@@ -10,11 +10,15 @@
 //! card would read available and the walk start from it, and the play
 //! would then fail through the screen. The rule is the resolution
 //! cache's ([`crate::commands::play_cache::cached_row_is_walked`]) for
-//! the flag off. With the flag on a positive the screen proved stands:
-//! for a show on the direct route a walk that starts from it and finds
-//! the id refusing goes on to the route, and for one off it the walk
-//! screens by genre as the row's did — where refusing it would probe a
-//! show with no id known on every read.
+//! the flag off. With the flag on a positive the screen proved stands.
+//! For a show on the direct route, a walk that starts from it and finds
+//! the id refusing goes on to the route; for a show with no id known,
+//! the walk screens by genre as the row's did, and the row carries no
+//! mark that tells it from one the screen proved with the flag off, so
+//! refusing those would probe such a show on every read. A show off the
+//! route with an id known — no count, a shared entry not explained, an
+//! episode past the count — walks hianime alone with the id checking,
+//! and such a row can name a pick the id refuses.
 
 use super::availability::AvailabilityResponse;
 use crate::app::AppState;
