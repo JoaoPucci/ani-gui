@@ -10,44 +10,10 @@ use crate::commands::play_native_title_grammar::normalized;
 use crate::commands::play_native_versions::{note_dead, versions_of, with_versions};
 use crate::commands::play_native_year::PageNames;
 
-/// One pick over `hits`, leaving out of its bounded head every listing
-/// `gate` refused, and noting in it when the year filter left out a
-/// listing that could have been picked for a page that lists no genre and no rating on the site's scale.
-///
-/// A transport verdict the pick stands in for its dead probes is named
-/// for the first lookup one of them failed, when one did
-/// ([`crate::commands::play_native_lookup`]).
+/// [`crate::commands::play_native_lookup::pick_over`], keeping in
+/// `lookup` the first failed lookup a listing probe met.
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn pick_over<P: Provider + ?Sized>(
-    client: &P,
-    hits: &[BrowseHit],
-    expected: Option<u32>,
-    search_title: &str,
-    entry_titles: &[&str],
-    year: Option<u32>,
-    subtype: Option<&str>,
-    gate: &mut crate::commands::play_native_genre::GenreRefusals,
-) -> Result<PickedShow> {
-    let mut lookup = None;
-    let picked = pick_noting_lookup(
-        client,
-        hits,
-        expected,
-        search_title,
-        entry_titles,
-        year,
-        subtype,
-        gate,
-        &mut lookup,
-    )
-    .await;
-    picked.map_err(|e| crate::commands::play_native_lookup::named_for_lookup(e, lookup))
-}
-
-/// [`pick_over`], keeping in `lookup` the first failed lookup a listing
-/// probe met.
-#[allow(clippy::too_many_arguments)]
-async fn pick_noting_lookup<P: Provider + ?Sized>(
+pub(crate) async fn pick_noting_lookup<P: Provider + ?Sized>(
     client: &P,
     hits: &[BrowseHit],
     expected: Option<u32>,
@@ -141,9 +107,7 @@ async fn pick_noting_lookup<P: Provider + ?Sized>(
                 let could_win = may_win(h, expected, &needle, entry, year, &pages, year_confirmed);
                 if !matches!(e, crate::error::AniError::Upstream { .. }) {
                     any_transport_failure = true;
-                    if lookup.is_none() && matches!(e, crate::error::AniError::DnsFailed { .. }) {
-                        *lookup = Some(e.clone());
-                    }
+                    crate::commands::play_native_lookup::note_lookup(lookup, &e);
                     best_failed = strongest_dead(
                         best_failed,
                         entry,
