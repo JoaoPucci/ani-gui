@@ -68,16 +68,47 @@ pub(super) async fn hosts_total(
         title: String::new(),
         listing: Vec::new(),
     };
+    // Asked only while the route's gate admits it, and heard by the
+    // gate as any walk's outcome is: these are the route's requests.
+    let gate = state.providers.gate(ProviderId::Megaplay);
+    if gate.is_refusing() {
+        return None;
+    }
     let client =
         crate::commands::providers::client_for(state, ProviderId::Megaplay, priority, Some(&probe))
             .ok()?;
-    let last = client.has_mode(pack(mal, sum), "sub").await.ok()?;
-    if !last {
-        return Some(None);
+    let answered = total_of(&*client, mal, sum).await;
+    let outcome = match &answered {
+        Ok(_) => Some(crate::scraper::gate::ScrapeOutcome::Success),
+        Err(crate::error::AniError::GateRefused) => None,
+        Err(crate::error::AniError::RateLimited {
+            retry_after_secs, ..
+        }) => Some(crate::scraper::gate::ScrapeOutcome::RateLimited {
+            retry_after: retry_after_secs.map(std::time::Duration::from_secs),
+        }),
+        Err(_) => Some(crate::scraper::gate::ScrapeOutcome::Failure),
+    };
+    if let Some(outcome) = outcome {
+        let at = client
+            .last_attempt_at()
+            .unwrap_or_else(tokio::time::Instant::now);
+        gate.record(outcome, at);
     }
-    let past = client
-        .has_mode(pack(mal, sum.checked_add(1)?), "sub")
-        .await
-        .ok()?;
-    Some((!past).then_some(sum))
+    answered.ok()
+}
+
+/// What the hosts answer of the entry's episodes `sum` and `sum + 1`.
+async fn total_of(
+    client: &dyn crate::scraper::provider::Provider,
+    mal: u32,
+    sum: u32,
+) -> crate::error::Result<Option<u32>> {
+    if !client.has_mode(pack(mal, sum), "sub").await? {
+        return Ok(None);
+    }
+    let Some(next) = sum.checked_add(1) else {
+        return Ok(None);
+    };
+    let past = client.has_mode(pack(mal, next), "sub").await?;
+    Ok((!past).then_some(sum))
 }

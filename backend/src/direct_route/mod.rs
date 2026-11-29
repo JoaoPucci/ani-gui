@@ -86,17 +86,25 @@ impl Route {
 }
 
 /// The route a walk for the Kitsu entry `kitsu_id` runs, asked at
-/// `priority` (the direct route's own host reads are paced at it).
-/// With the flag off it is [`Route::without_direct`], and nothing is
-/// read; with no entry, the same order with the flag noted on.
+/// `priority` (the direct route's own host reads are paced at it), for
+/// a play of episodes up to `upto` when it names one — the direct
+/// route then lists that far even past the aired count it knows, so an
+/// episode that aired since, or an extra the entry files after its
+/// last, is asked of the hosts rather than answered absent unasked.
+/// With the flag off — or the launch's flags not decided yet, which
+/// reads as off — it is [`Route::without_direct`], and nothing is read;
+/// with no entry, the same order with the flag noted on.
 pub async fn route_for(
     state: &AppState,
     kitsu_id: Option<&str>,
     priority: ScrapePriority,
+    upto: Option<u32>,
 ) -> Route {
     let configured = state.providers.order();
+    // The flags as they stand: a store the launch has not settled yet
+    // reads at its defaults, off, so no walk waits on it.
     if !configured.contains(&ProviderId::Megaplay)
-        || !state.flags.settled().await.enabled(&DIRECT_ROUTE_FIRST)
+        || !state.flags.current().enabled(&DIRECT_ROUTE_FIRST)
     {
         return Route::without_direct(state);
     }
@@ -106,7 +114,7 @@ pub async fn route_for(
             ..Route::without_direct(state)
         };
     };
-    let placement = place(state, kitsu_id, priority).await;
+    let placement = place(state, kitsu_id, priority, upto).await;
     Route {
         order: routed_order(true, configured, placement.show.is_some()),
         mal: placement.mal,
@@ -117,16 +125,17 @@ pub async fn route_for(
 
 /// The providers whose verdicts stand for `kitsu_id`'s rows, read
 /// without a request: the configured order, the direct route in it
-/// only while the flag is on and — for a named show — the show's last
-/// placement put it there ([`place::was_placed`]). With no show named,
-/// the providers the launch walks at all. A row this leaves out is not
-/// served, and the next look asks again, so the two can only ever
-/// disagree towards a probe, never towards a row served on nobody's
-/// word.
+/// only while the flag is on and — for a named show — unless the show's
+/// last placement left it off the route ([`place::was_placed`]). A show
+/// no placement has been kept for keeps the direct route ahead: nothing
+/// says it is not the show's, so a miss from behind it is not served
+/// until a walk has placed the show or not. With no show named, the
+/// providers the launch walks at all. With the flag off nothing is
+/// read.
 #[must_use]
 pub fn walked(state: &AppState, kitsu_id: Option<&str>) -> Vec<ProviderId> {
     let on = state.flags.current().enabled(&DIRECT_ROUTE_FIRST);
-    let placed = kitsu_id.is_none_or(|id| place::was_placed(state, id));
+    let placed = on && kitsu_id.is_none_or(|id| place::was_placed(state, id) != Some(false));
     routed_order(on, state.providers.order(), placed)
 }
 

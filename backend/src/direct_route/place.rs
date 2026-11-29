@@ -27,8 +27,13 @@ pub struct Placement {
 /// nothing: the walk runs without the direct route, and the next one
 /// asks again. Whether the show was placed is kept for the row readers
 /// ([`was_placed`]).
-pub async fn place(state: &AppState, kitsu_id: &str, priority: ScrapePriority) -> Placement {
-    place_at(state, kitsu_id, priority, None).await
+pub async fn place(
+    state: &AppState,
+    kitsu_id: &str,
+    priority: ScrapePriority,
+    upto: Option<u32>,
+) -> Placement {
+    place_at(state, kitsu_id, priority, upto, None).await
 }
 
 /// [`place`] asking AniList at `anilist` — a stub in tests, AniList
@@ -37,6 +42,7 @@ pub(crate) async fn place_at(
     state: &AppState,
     kitsu_id: &str,
     priority: ScrapePriority,
+    upto: Option<u32>,
     anilist: Option<&str>,
 ) -> Placement {
     let mal = match crate::commands::account::resolve_native_media_id(
@@ -58,7 +64,9 @@ pub(crate) async fn place_at(
         }
     };
     let show = match mal {
-        Some(mal) => placed_show(state, kitsu_id, mal, priority, anilist).await,
+        Some(mal) => placed_show(state, kitsu_id, mal, priority, anilist)
+            .await
+            .map(|(show, map)| listed_to(show, mal, &map, upto)),
         None => None,
     };
     remember_placed(state, kitsu_id, show.is_some());
@@ -74,7 +82,7 @@ async fn placed_show(
     mal: u32,
     priority: ScrapePriority,
     anilist: Option<&str>,
-) -> Option<DirectShow> {
+) -> Option<(DirectShow, EpisodeMap)> {
     let detail =
         crate::commands::kitsu::kitsu_anime_detail_with_anilist_base(state, kitsu_id, anilist)
             .await
@@ -88,11 +96,22 @@ async fn placed_show(
         .and_then(|status| status.aired);
     let cap = episode_cap(aired, detail.episode_count)?;
     let map = super::shared::map_for(state, &detail, mal, priority, anilist).await?;
-    Some(DirectShow {
+    let show = DirectShow {
         kitsu_id: kitsu_id.to_string(),
         title: detail.canonical_title.clone(),
         listing: listing(mal, &map, cap),
-    })
+    };
+    Some((show, map))
+}
+
+/// `show` listed up to episode `upto` when that runs past its count:
+/// the rows past it filed as the map files them.
+fn listed_to(mut show: DirectShow, mal: u32, map: &EpisodeMap, upto: Option<u32>) -> DirectShow {
+    let listed = u32::try_from(show.listing.len()).unwrap_or(u32::MAX);
+    if let Some(upto) = upto.filter(|n| *n > listed) {
+        show.listing = listing(mal, map, upto);
+    }
+    show
 }
 
 /// How many episodes the direct route lists: what AniList says has
@@ -152,11 +171,12 @@ pub(super) fn remember_placed(state: &AppState, kitsu_id: &str, placed: bool) {
 }
 
 /// Whether `kitsu_id`'s last placement, within its day, put it on the
-/// direct route. No placement kept is no placement.
+/// direct route; `None` when no placement is kept for it, or the row
+/// cannot be read.
 #[must_use]
-pub(super) fn was_placed(state: &AppState, kitsu_id: &str) -> bool {
-    matches!(
-        meta_cache_get(&state.cache_pool, &placed_key(kitsu_id)),
-        Ok(Some(body)) if body == "1"
-    )
+pub(super) fn was_placed(state: &AppState, kitsu_id: &str) -> Option<bool> {
+    match meta_cache_get(&state.cache_pool, &placed_key(kitsu_id)) {
+        Ok(Some(body)) => Some(body == "1"),
+        _ => None,
+    }
 }

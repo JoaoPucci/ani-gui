@@ -6,7 +6,10 @@
 //! the direct route was asked (`fallback`), or hianime answered a show
 //! the direct route could not be asked for — no MyAnimeList id, or a
 //! filing it could not explain (`unplaced`). A walk nobody answered is
-//! not counted: it says nothing about which provider serves. Nothing is
+//! not counted: it says nothing about which provider serves. Neither is
+//! one that listed the direct route and never asked it — it started
+//! from the provider a positive row remembers, or skipped the route
+//! while its gate refused. Nothing is
 //! counted with the flag off. The counts are kept in the metadata cache
 //! for a year from their last change and shown on the Diagnostics page.
 
@@ -40,12 +43,17 @@ pub enum Ended {
 }
 
 /// Where a walk that `answered` ended, given whether the direct route
-/// was in its order (`asked`). `None` for a walk nobody answered.
+/// was in its order (`listed`) and was asked in it (`asked`). `None`
+/// for a walk nobody answered, and for one that listed the direct
+/// route without asking it — started from a provider a positive row
+/// remembers, or skipped it while it refused — which says nothing
+/// about what it serves.
 #[must_use]
-pub fn ended(asked: bool, answered: Option<ProviderId>) -> Option<Ended> {
+pub fn ended(listed: bool, asked: bool, answered: Option<ProviderId>) -> Option<Ended> {
     match answered? {
         ProviderId::Megaplay => Some(Ended::Direct),
         _ if asked => Some(Ended::Fallback),
+        _ if listed => None,
         _ => Some(Ended::Unplaced),
     }
 }

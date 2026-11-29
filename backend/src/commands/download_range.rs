@@ -179,7 +179,8 @@ where
     };
     // The order this show walks, the direct route first when its flag
     // is on and the show is placed on it.
-    let route = crate::direct_route::route_for(state, args.kitsu_id.as_deref(), prio).await;
+    let route =
+        crate::direct_route::route_for(state, args.kitsu_id.as_deref(), prio, Some(last)).await;
     let attempted =
         match super::providers::run_from(state, &route, remembered, prio, &mut attempt).await {
             Ok(attempted) => attempted,

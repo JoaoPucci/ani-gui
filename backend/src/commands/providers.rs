@@ -937,21 +937,35 @@ pub async fn run_from<'a, A: Attempt>(
     priority: ScrapePriority,
     attempt: &mut A,
 ) -> Result<Attempted<'a, A::Output>, NativeError> {
+    // Whether the direct route was asked — its client built for an
+    // attempt — rather than only listed: a walk that started from a
+    // remembered provider, or skipped the route for refusing, asked it
+    // nothing.
+    let asked_direct = std::sync::atomic::AtomicBool::new(false);
     let answered = with_failover(
         &route.order,
         remembered,
         priority,
         RESOLVE_DEADLINE,
         PRIMARY_ATTEMPT_BUDGET,
-        |provider| client_for(state, provider, priority, route.direct.as_ref()),
+        |provider| {
+            if provider == ProviderId::Megaplay {
+                asked_direct.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            client_for(state, provider, priority, route.direct.as_ref())
+        },
         |provider| gate_of(state, provider),
         attempt,
     )
     .await;
     if route.on {
-        let asked = route.order.contains(&ProviderId::Megaplay);
+        let listed = route.order.contains(&ProviderId::Megaplay);
         let by = answered.as_ref().ok().map(|a| a.provider);
-        if let Some(how) = crate::direct_route::counts::ended(asked, by) {
+        if let Some(how) = crate::direct_route::counts::ended(
+            listed,
+            asked_direct.load(std::sync::atomic::Ordering::Relaxed),
+            by,
+        ) {
             crate::direct_route::counts::record(state, how);
         }
     }
