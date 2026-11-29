@@ -118,11 +118,20 @@ async fn placed_show(
             return Placing::Unread;
         }
     };
-    let airing = crate::commands::airing::airing_get_with_anilist_base(state, kitsu_id, anilist)
-        .await
-        .ok();
-    let aired = airing.as_ref().and_then(|status| status.aired);
-    let on_air = airing.is_some_and(|status| status.next_airing_at.is_some());
+    // A schedule AniList did not answer is unknown, not absent (a show
+    // AniList does not list answers an empty one): whether the show is
+    // on air decides the count and the episode the hosts are asked for.
+    let airing =
+        match crate::commands::airing::airing_get_with_anilist_base(state, kitsu_id, anilist).await
+        {
+            Ok(airing) => airing,
+            Err(error) => {
+                tracing::debug!(kitsu_id, ?error, "direct route: the schedule was not read");
+                return Placing::Unread;
+            }
+        };
+    let aired = airing.aired;
+    let on_air = airing.next_airing_at.is_some();
     let Some(cap) = episode_cap(aired, on_air, detail.episode_count) else {
         return Placing::Excluded;
     };
