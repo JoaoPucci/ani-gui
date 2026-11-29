@@ -288,9 +288,28 @@ describe('play route — the load tip', () => {
 	});
 
 	it('with Chromium’s own controls, a start that lasts a second shows it too', async () => {
-		await openEpisode('session-1', '1', true);
+		const media = await openEpisode('session-1', '1', true);
+		// Chromium's own controls are the ones on.
+		expect(playPause()).toBeNull();
+		expect(playerVideo().controls).toBe(true);
 		await until(() => loadTip() !== null, 'the load tip', 3000);
 		expect(loadTip()!.textContent).toContain(m.onboarding_player_up_next_1_title());
+		// It folds to the plate when the picture plays, and an Escape
+		// from Chromium's controls is theirs (their menus take it).
+		media.firstFrame();
+		await until(() => phase() === 'playing', 'the plate');
+		playerVideo().dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+		);
+		await wait(100);
+		expect(loadTip()).not.toBeNull();
+		// Its own Escape closes it, and focus lands on the frame: there are
+		// no app controls to take it.
+		gotIt()!.focus();
+		escape();
+		await until(() => loadTip() === null, 'closed');
+		expect(document.activeElement).toBe(frame());
+		expect(seen).toEqual(['player-up-next']);
 	});
 
 	it('a start that lands sooner never shows it', async () => {

@@ -20,9 +20,8 @@
 
   It sits in the player frame after the controls, so Tab reaches it
   there; it fills the frame and takes pointer events only on the note.
-  Playing, the plate fades with the player's own chrome: out when the
-  pointer leaves the frame, back while it is over the frame or focus is
-  in the plate.
+  Playing, the plate fades out when the pointer leaves the frame, and
+  comes back while it is over the frame or focus is in the plate.
   Focus rings are the app's own (`--ring`), never the show's colour.
 -->
 <script lang="ts">

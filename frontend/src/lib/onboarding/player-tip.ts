@@ -22,11 +22,18 @@ export function playerTip(
 /** Whether an Escape is the load tip's: not when something else took
  *  it, a dialog holds the page, or a menu or popover is open (the
  *  player's own, the downloads list, an account menu), which take it
- *  first. */
+ *  first, Chromium's own player controls included. */
 export function escapeIsTips(e: KeyboardEvent, playerMenuOpen: boolean, doc: Document): boolean {
 	if (e.key !== 'Escape' || e.defaultPrevented || playerMenuOpen || isModalOpen()) return false;
-	if (typingIn(e.target)) return false;
+	if (typingIn(e.target) || nativeControls(e.target)) return false;
 	return doc.querySelector('[aria-expanded="true"]') === null;
+}
+
+/** A <video> drawing Chromium's own controls: a key from its menus
+ *  reaches the page retargeted to the video, and may have closed one. */
+function nativeControls(target: EventTarget | null): boolean {
+	const el = target as HTMLVideoElement | null;
+	return !!el && el.tagName === 'VIDEO' && el.controls;
 }
 
 /** A text field: its Escape is its own (the search box clears with it). */
