@@ -42,13 +42,19 @@ pub const DIRECT_ROUTE_FIRST: FlagDecl = FlagDecl {
 };
 
 /// How long a walk waits on its show's placement before it walks
-/// without the direct route. Placement reads Kitsu, AniList and, for an
-/// entry other Kitsu entries share, the hosts, one after another, each
-/// on a client that allows a request half a minute; unbounded, a slow
+/// without the direct route. Placement reads Kitsu, AniList and the
+/// hosts (whether they carry the entry's last episode, or its total
+/// when other Kitsu entries share it), one after another, each on a
+/// client that allows a request half a minute; unbounded, a slow
 /// service would hold the play before any provider is asked, outside
 /// the walk's own [`RESOLVE_DEADLINE`]. Cut short, placement keeps no
 /// verdict ([`place`]), so the next walk reads on from what this one
-/// cached.
+/// cached. A host read cut off mid-request records no outcome on the
+/// route's gate, as any cancelled request records none: were it the
+/// gate's half-open trial, the next trial waits out
+/// [`HALF_OPEN_TRIAL_STALE`].
+///
+/// [`HALF_OPEN_TRIAL_STALE`]: crate::scraper::gate::HALF_OPEN_TRIAL_STALE
 ///
 /// [`RESOLVE_DEADLINE`]: crate::commands::play_native_resolve::RESOLVE_DEADLINE
 pub const PLACEMENT_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);

@@ -12,7 +12,8 @@
 //! - `anilist:media-id-for-mal:v1:<mal_id>` — AniList's `mediaId`
 //! - `anilist:mal-id-for-media:v1:<media_id>` — the `idMal` it records
 //! - `anilist:media-ids-recording-mal:v1:<mal_id>` — every media that
-//!   records the MAL id, which the episode map reads for ownership
+//!   records the MAL id, which the episode map reads for ownership, and
+//!   the direct route for the Kitsu entries sharing an entry
 //!
 //! A translation row's body is the translated id, or empty for "AniList
 //! does not index this" — an id is never empty, so the two cannot be
