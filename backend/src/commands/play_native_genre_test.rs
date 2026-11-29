@@ -469,6 +469,11 @@ fn verdict(kind: u8, status: u16) -> AniError {
         5 => AniError::ParseFailed {
             detail: format!("body {status}"),
         },
+        // Past the range the other cases draw from, so their mix of
+        // verdicts is as it was.
+        7 => AniError::DnsFailed {
+            host: format!("h{status}.invalid"),
+        },
         _ => AniError::Upstream { status },
     }
 }
@@ -521,9 +526,10 @@ proptest! {
     }
 
     /// The memo keeps a probe's not-found-shaped answer and a transport
-    /// death, each as itself, and no block or other failure.
+    /// death — a host whose name did not resolve among them — each as
+    /// itself, and no block or other failure.
     #[test]
-    fn the_memo_keeps_a_dead_listing_and_nothing_else(kind in 0u8..7, status in 400u16..600) {
+    fn the_memo_keeps_a_dead_listing_and_nothing_else(kind in 0u8..8, status in 400u16..600) {
         let e = verdict(kind, status);
         let kept = super::memo::replayed(&e).map(|k| format!("{k:?}"));
         // Every answer the pick reads as the candidate dead — not-found,
@@ -532,7 +538,10 @@ proptest! {
         // the pick, and nothing is kept for them.
         let keeps = matches!(
             e,
-            AniError::Network | AniError::Timeout | AniError::ParseFailed { .. }
+            AniError::Network
+                | AniError::DnsFailed { .. }
+                | AniError::Timeout
+                | AniError::ParseFailed { .. }
         ) || matches!(e, AniError::Upstream { .. } if !e.is_provider_block());
         prop_assert_eq!(kept, keeps.then(|| format!("{e:?}")));
     }
