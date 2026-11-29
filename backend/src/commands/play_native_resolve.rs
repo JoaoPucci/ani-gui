@@ -15,15 +15,12 @@
 
 use crate::commands::progress::ProgressLine;
 use crate::error::AniError;
-use crate::scraper::provider::{Provider, ProviderId, ShowKey, SubtitleTrack};
+use crate::scraper::provider::{Provider, ProviderId, SubtitleTrack};
 
 use super::play_native::pick_candidate_titled;
 pub use super::play_native_episode::resolve_episode;
-use super::play_native_episode::{classify_chain_failure, ChainOutcome};
-use super::play_native_merge::former_tags_of;
-use super::play_native_numbering::{extra_episode_tags, kitsu_episode_cap, numbering_offset};
+use super::play_native_served::Served;
 use super::play_native_transient::{attempt_at, Transients, WalkStage};
-use super::play_native_version_modes::resolve_in_any_version;
 
 /// A fully resolved native play: what the orchestrator needs to open
 /// a session, stamp caches, and write history.
@@ -275,113 +272,35 @@ where
                 .await
                 {
                     Ok(picked) => {
-                        // The listing was heard by the pick — before the
-                        // appended-extras rule's own reads.
-                        let heard = begun.picked();
-                        // The version asked for first, so the listing
-                        // the appended-extras rule reads is the one that
-                        // plays.
-                        let picked = super::play_native_appended::fit_appended(
-                            picked.choose(req.version),
-                            req.expected_count,
-                            req.tail,
-                        )
-                        .await;
-                        on_progress(ProgressLine::Matched {
-                            title: picked.hit.title.clone(),
-                        });
-                        // Every version's listing is at hand now, served
-                        // or not.
-                        crate::commands::listing_tags::hand_copies(
-                            req.heard,
-                            client.id(),
-                            &picked,
-                            heard,
-                        );
-                        // The version asked for, or the next that
-                        // carries the episode in the mode, each read
-                        // through its own display stamp.
-                        let (picked, resolved) = resolve_in_any_version(
+                        match super::play_native_served::serve_pick(
                             client,
+                            req,
                             picked,
-                            req.episode,
-                            req.stamps_beside,
-                            req.mode,
-                            req.quality,
-                            req.wanted,
+                            begun,
+                            on_progress,
                         )
-                        .await;
-                        let (versions, version) =
-                            crate::commands::play_native_versions::named_versions(
-                                client.id(),
-                                &picked,
-                            );
-                        let resolved = match resolved {
-                            Ok(resolved) => resolved,
-                            Err(ne) => match classify_chain_failure(ne) {
-                                ChainOutcome::Stop(ne) => return Err(ne),
-                                ChainOutcome::DeadEnd => {
-                                    any_answered_dead_end = true;
-                                    any_episode_dead_end = true;
-                                    continue;
-                                }
-                                ChainOutcome::Transient(ne) => {
-                                    // Stamped as the provider stamps
-                                    // it: with the attempt that
-                                    // produced it, or with none when
-                                    // no attempt did — its walk cut a
-                                    // server off while the gate still
-                                    // held the request — which the
-                                    // breaker reads as a deadline's
-                                    // elapse.
-                                    transients.note_at(
-                                        WalkStage::Chain,
-                                        ne.error,
-                                        client.last_attempt_at(),
-                                    );
-                                    continue;
-                                }
-                            },
-                        };
-                        on_progress(ProgressLine::LinksFetched {
-                            provider: client.label().into(),
-                        });
-                        let other_copies = picked
-                            .copies()
-                            .into_iter()
-                            .filter(|(hit, _)| hit.slug != picked.hit.slug)
-                            .map(|(hit, episodes)| {
-                                (
-                                    ShowKey::new(client.id(), hit.slug.clone()).to_string(),
-                                    episodes.to_vec(),
-                                )
-                            })
-                            .collect();
-                        let episode_cap = kitsu_episode_cap(&picked.episodes);
-                        let offset = numbering_offset(&picked.episodes);
-                        let extra_tags = extra_episode_tags(&picked.episodes);
-                        return Ok(NativeResolved {
-                            slug: ShowKey::new(client.id(), picked.hit.slug).to_string(),
-                            provider: client.id(),
-                            title: picked.hit.title,
-                            master_url: resolved.master_url,
-                            referer: resolved.referer,
-                            // Already bounded by the episode step,
-                            // which the range download shares.
-                            subtitles: resolved.subtitles,
-                            episode_cap,
-                            numbering_offset: offset,
-                            extra_tags,
-                            resolved_slot: resolved.slot,
-                            resolved_tag: resolved.tag,
-                            versions,
-                            version,
-                            former_tags: former_tags_of(&picked.episodes),
-                            other_copies,
-                            listing: picked.episodes.clone(),
-                            unread_past: picked.unread_past,
-                            heard: Some(heard),
-                        });
+                        .await
+                        {
+                            Served::Resolved(resolved) => return Ok(*resolved),
+                            Served::Stop(ne) => return Err(ne),
+                            Served::DeadEnd => {
+                                any_answered_dead_end = true;
+                                any_episode_dead_end = true;
+                            }
+                            Served::Transient(ne) => {
+                                // Stamped as the provider stamps it: with
+                                // the attempt that produced it, or with
+                                // none when no attempt did — its walk cut
+                                // a server off while the gate still held
+                                // the request — which the breaker reads as
+                                // a deadline's elapse.
+                                transients.note_at(
+                                    WalkStage::Chain,
+                                    ne.error,
+                                    client.last_attempt_at(),
+                                );
+                            }
+                        }
                     }
                     // A rejected pool is a clean verdict about THIS
                     // pool; the next alias may carry the real show.
