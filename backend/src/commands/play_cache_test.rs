@@ -1545,3 +1545,38 @@ fn a_row_is_id_checked_exactly_when_its_walk_knew_the_shows_id() {
     // The flag off: nothing was checked.
     assert!(!super::id_checked(&Route::default()));
 }
+
+#[tokio::test]
+async fn a_row_checked_by_id_is_not_replayed_once_the_flag_is_off() {
+    // With the flag on, hianime's pick was accepted by its MyAnimeList
+    // id, the genre screen standing down — a listing it files under
+    // Hentai included. With the flag off the screen decides again, and
+    // a replay would skip it.
+    let mock = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("HEAD"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&mock)
+        .await;
+    let td = tempfile::tempdir().expect("td");
+    let state = state_in(&td);
+    let args: crate::commands::play::PlayArgs = serde_json::from_value(
+        serde_json::json!({ "title": "Show", "episode": "1", "mode": "sub", "kitsu_id": "12" }),
+    )
+    .expect("args");
+    let cfg = crate::config::Config {
+        cache_resolutions: true,
+        ..Default::default()
+    };
+    let checked = seed_hianime_row(&state, &args, &mock, true);
+    assert!(try_serve_cached(&state, &checked, Default::default())
+        .await
+        .is_none());
+    assert!(super::try_launch_args_from_cache(&state, &args, &cfg)
+        .await
+        .is_none());
+    // A row the genre screen let through is replayed, as before.
+    let screened = seed_hianime_row(&state, &args, &mock, false);
+    assert!(try_serve_cached(&state, &screened, Default::default())
+        .await
+        .is_some());
+}
