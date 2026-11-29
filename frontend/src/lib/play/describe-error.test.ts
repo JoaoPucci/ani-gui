@@ -48,6 +48,7 @@ const nameOf = (key: string) => key.replaceAll('.', '_');
  *  so the key's message is what shows. */
 const FIELDS: Readonly<Record<string, Record<string, string | number>>> = {
 	'error.account.tracker_rejected': { status: 403 },
+	'error.network.dns_failed': { host: 'hianime.invalid' },
 	'error.network.upstream': { status: 400 },
 	'error.player.spawn_failed': { binary: 'mpv' },
 	'error.syncplay.spawn_failed': { binary: 'syncplay' }
@@ -112,6 +113,49 @@ describe('describeError resolves the key before the kind', () => {
 			expect(shown, locale).not.toContain('zokoanime.video');
 			expect(shown, locale).not.toContain('embed');
 		}
+	});
+
+	it('names the host a lookup failed for, and points to DNS or VPN settings, in every locale', () => {
+		// The one failure whose advice needs the host: the user's DNS
+		// or VPN refusing a name is answered in those settings, where
+		// the connection copy would send them to a connection that
+		// works. No filter or product is named.
+		for (const locale of locales) {
+			overwriteGetLocale(() => locale);
+			const shown = describeError({
+				kind: 'dns_failed',
+				key: 'error.network.dns_failed',
+				host: 'hianime.invalid'
+			});
+			expect(shown, locale).toBe(
+				rendered(catalogue(locale).error_network_dns_failed, { host: 'hianime.invalid' })
+			);
+			expect(shown, locale).toContain('hianime.invalid');
+			expect(shown, locale).toContain('DNS');
+			expect(shown, locale).toContain('VPN');
+			expect(shown, locale).not.toContain(';');
+			expect(shown, locale).not.toBe(describeError({ kind: 'network' }));
+		}
+	});
+
+	it('names whatever host the lookup was for, verbatim', () => {
+		fc.assert(
+			fc.property(fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,20}\.){1,3}[a-z]{2,10}$/), (host) => {
+				const shown = describeError({ kind: 'dns_failed', key: 'error.network.dns_failed', host });
+				expect(shown).toContain(host);
+			})
+		);
+	});
+
+	it('words a lookup failure that names no host as the connection failing', () => {
+		// A host is what the sentence is about; without one, the kind's
+		// grouping is the honest reading, never an empty name.
+		const byKind = describeError({ kind: 'network' });
+		expect(describeError({ kind: 'dns_failed', key: 'error.network.dns_failed' })).toBe(byKind);
+		expect(describeError({ kind: 'dns_failed', key: 'error.network.dns_failed', host: '' })).toBe(
+			byKind
+		);
+		expect(describeError({ kind: 'dns_failed' })).toBe(byKind);
 	});
 
 	it('fills a message’s placeholders from the envelope’s fields', () => {

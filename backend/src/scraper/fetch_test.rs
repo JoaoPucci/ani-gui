@@ -227,6 +227,80 @@ async fn a_failed_transfer_with_a_parsed_trailer_is_refused() {
     assert!(matches!(err, AniError::Network));
 }
 
+/// curl's exit 6 is the lookup failing, and the host it names
+/// survives as its own error: the play screen names it and sends the
+/// user to their DNS or VPN settings, which a dropped connection's
+/// copy would not.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_host_that_did_not_resolve_is_named_by_the_transport() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let fetch = stage_curl_stub(
+        dir.path(),
+        "printf '\n000'\necho 'curl: (6) Could not resolve host: hianime.invalid' >&2\nexit 6",
+    );
+    let err = fetch
+        .get("https://hianime.invalid/search?keyword=x")
+        .await
+        .expect_err("6");
+    assert!(
+        matches!(&err, AniError::DnsFailed { host } if host == "hianime.invalid"),
+        "{err:?}"
+    );
+}
+
+/// A held request fetched a hop at a time fails its lookup the same
+/// way, and names the hop's host.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_held_request_whose_host_did_not_resolve_is_named_too() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let fetch = stage_curl_stub(
+        dir.path(),
+        "echo 'curl: (6) Could not resolve host: hianime.invalid' >&2\nexit 6",
+    );
+    let err = fetch
+        .fetch(&FetchRequest::get("https://hianime.invalid/watch").held_to_origin())
+        .await
+        .expect_err("6");
+    assert!(
+        matches!(&err, AniError::DnsFailed { host } if host == "hianime.invalid"),
+        "{err:?}"
+    );
+}
+
+/// The real curl on this machine, on either packaged platform, asked
+/// for a name that cannot exist (RFC 6761's `.invalid`): exit 6 is
+/// what it answers, so the classifier reads what curl does rather than
+/// what a stub was written to say. Under a proxy variable — CI points
+/// every one at a name that never resolves — curl looks the proxy up
+/// first, and the name that failed is the proxy's. Skipped, and says
+/// so, on a machine with no curl on PATH.
+#[tokio::test]
+async fn the_system_curls_failed_lookup_is_named_by_the_transport() {
+    let path = std::env::var("PATH").unwrap_or_default();
+    let Some(fetch) = CurlImpersonateFetch::resolve(None, &path) else {
+        eprintln!("no curl on PATH: the system-curl lookup case did not run");
+        return;
+    };
+    // curl reads `http_proxy` only in lowercase, `all_proxy` in either.
+    let proxy_host = ["http_proxy", "all_proxy", "ALL_PROXY"]
+        .iter()
+        .find_map(|v| std::env::var(v).ok().filter(|p| !p.is_empty()))
+        .and_then(|p| url::Url::parse(&p).ok())
+        .and_then(|u| u.host_str().map(str::to_string));
+    let want = proxy_host.unwrap_or_else(|| "ani-gui-test.invalid".to_string());
+    let err = fetch
+        .get("http://ani-gui-test.invalid/")
+        .await
+        .expect_err("nothing resolves .invalid");
+    assert!(
+        matches!(&err, AniError::DnsFailed { host } if *host == want),
+        "{} answered {err:?}, wanted the lookup of {want}",
+        fetch.exe().display()
+    );
+}
+
 #[cfg(all(unix, target_os = "macos"))]
 #[tokio::test]
 async fn the_transport_pins_darwins_cipher_suites() {

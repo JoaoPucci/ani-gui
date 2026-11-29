@@ -312,6 +312,33 @@ describe('describePlayFailure — the provider being down names itself', () => {
 	});
 });
 
+describe('describePlayFailure — a host whose name did not resolve', () => {
+	it('names the host and the DNS or VPN settings, not the connection', () => {
+		// The provider's host, or a stream host on the episode's chain,
+		// did not resolve: the user's DNS or VPN refusing it. The copy
+		// names the host — the one failure whose advice needs it — on
+		// every play surface alike.
+		const e = { kind: 'dns_failed', key: 'error.network.dns_failed', host: 'hianime.invalid' };
+		const msg = describePlayFailure(e, { otherAudio: null });
+		expect(msg).toBe(describeError(e));
+		expect(msg).toContain('hianime.invalid');
+		expect(msg).toMatch(/DNS/);
+		expect(msg).toMatch(/VPN/);
+		expect(msg).not.toBe(m.play_play_failure_network());
+		expect(msg).not.toBe(m.play_play_failure_generic());
+		expect(describeExternalLaunchFailure(e, null)).toBe(msg);
+	});
+
+	it('has the message in every locale, naming the host, without a semicolon', () => {
+		for (const locale of ['en', 'pt-BR', 'es-419', 'ru'] as const) {
+			const text = m.backend_error_network_dns_failed({ host: 'hianime.invalid' }, { locale });
+			expect(text).toContain('hianime.invalid');
+			expect(text).not.toContain(';');
+			expect(text).not.toContain('—');
+		}
+	});
+});
+
 describe('describePlayFailure — a stream server that did not serve', () => {
 	it('names the source’s video server and the episode, not the user’s connection', () => {
 		// The backend's verdict for an episode chain that did not serve

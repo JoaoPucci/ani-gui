@@ -57,6 +57,9 @@ fn pairs() -> Vec<Pair> {
         AniError::FfmpegMissing => AniError::FfmpegMissing,
         AniError::Upstream { .. } => AniError::Upstream { status: 503 },
         AniError::Network => AniError::Network,
+        AniError::DnsFailed { .. } => AniError::DnsFailed {
+            host: "hianime.invalid".into(),
+        },
         AniError::GateRefused => AniError::GateRefused,
         AniError::PlayerSpawnFailed { .. } => AniError::PlayerSpawnFailed {
             binary: "vlc".into(),

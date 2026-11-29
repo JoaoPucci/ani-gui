@@ -617,4 +617,44 @@ mod tests {
             other => panic!("expected Upstream {{status:403}}, got {other:?}"),
         }
     }
+    /// A resolver that answers no name, so the lookup fails without
+    /// any DNS server being asked.
+    struct NoSuchName;
+
+    impl reqwest::dns::Resolve for NoSuchName {
+        fn resolve(&self, _name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+            Box::pin(async {
+                Err::<reqwest::dns::Addrs, _>(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "no such name",
+                ))
+                    as Box<dyn std::error::Error + Send + Sync>)
+            })
+        }
+    }
+
+    /// A stream host whose name did not resolve keeps its name through
+    /// the proxy's transport, as it does through the resolver's.
+    #[tokio::test]
+    async fn a_stream_host_that_did_not_resolve_is_named_by_the_proxys_transport() {
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .dns_resolver(std::sync::Arc::new(NoSuchName))
+            .build()
+            .expect("client");
+        let url = Url::parse("http://cdn.invalid/v/master.m3u8").unwrap();
+        let err = fetch_text(
+            &client,
+            &HostBudget::fresh(),
+            Admission::Player,
+            &url,
+            "https://hianime.invalid",
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(&err, AniError::DnsFailed { host } if host == "cdn.invalid"),
+            "{err:?}"
+        );
+    }
 }

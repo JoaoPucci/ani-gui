@@ -2194,6 +2194,30 @@ impl Fetch for Site {
                 }
             }
             "https://zokoanime.video/stream/mal/9/dropped/sub" => Err(AniError::Network),
+            // The same held server, then a zokoanime server whose host
+            // name does not resolve.
+            u if u == format!("{BASE}/api/theme/episode/servers?episodeId=21489") => {
+                if ajax {
+                    ok(
+                        r#"{"status":true,"html":"<div class=\"item server-item\" data-type=\"sub\" data-server-name=\"HD-1\" data-hash=\"aHR0cHM6Ly9tZWdhcGxheS5idXp6L3N0cmVhbS9zLTIvNzM0MzIwL3N1Yg==\"></div><div class=\"item server-item\" data-type=\"sub\" data-server-name=\"HD-2\" data-hash=\"aHR0cHM6Ly96b2tvYW5pbWUudmlkZW8vc3RyZWFtL21hbC85L3VucmVzb2x2ZWQvc3Vi\"></div>"}"#,
+                    )
+                } else {
+                    refused(403)
+                }
+            }
+            // That zokoanime server alone.
+            u if u == format!("{BASE}/api/theme/episode/servers?episodeId=21490") => {
+                if ajax {
+                    ok(
+                        r#"{"status":true,"html":"<div class=\"item server-item\" data-type=\"sub\" data-server-name=\"HD-2\" data-hash=\"aHR0cHM6Ly96b2tvYW5pbWUudmlkZW8vc3RyZWFtL21hbC85L3VucmVzb2x2ZWQvc3Vi\"></div>"}"#,
+                    )
+                } else {
+                    refused(403)
+                }
+            }
+            "https://zokoanime.video/stream/mal/9/unresolved/sub" => Err(AniError::DnsFailed {
+                host: "zokoanime.video".into(),
+            }),
             // The same undecodable page first, then a host whose page
             // decodes.
             u if u == format!("{BASE}/api/theme/episode/servers?episodeId=21423") => {
@@ -4867,5 +4891,39 @@ async fn only_the_requests_built_from_the_origin_are_held_to_it() {
     assert!(
         free.iter().any(|r| r.url.contains("hls.example")),
         "the CDN's playlists are asked unheld"
+    );
+}
+
+/// A stream host whose name did not resolve is that lookup, under its
+/// own name and host: the user's DNS or VPN refusing the host is what
+/// the play screen has to name, where the stream server's sentence
+/// would send them to try another episode on a host they cannot reach.
+#[tokio::test]
+async fn a_stream_host_that_did_not_resolve_is_named_for_its_lookup() {
+    let c = client();
+    let err = c
+        .master_playlist_url(21490, "sub")
+        .await
+        .expect_err("the host did not resolve");
+    assert!(
+        matches!(&err, AniError::DnsFailed { host } if host == "zokoanime.video"),
+        "{err:?}"
+    );
+}
+
+/// A host whose lookup failed is evidence about the chain, and
+/// outranks a server the gate held past its window, as a dropped
+/// connection does.
+#[tokio::test(start_paused = true)]
+async fn a_host_that_did_not_resolve_outranks_a_server_the_gate_held() {
+    let gate = crate::scraper::gate::ScraperGate::new();
+    let c = paced_client(&gate);
+    let err = c
+        .master_playlist_url(21489, "sub")
+        .await
+        .expect_err("nobody served it");
+    assert!(
+        matches!(&err, AniError::DnsFailed { host } if host == "zokoanime.video"),
+        "{err:?}"
     );
 }
