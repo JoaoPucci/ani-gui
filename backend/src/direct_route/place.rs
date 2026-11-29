@@ -148,12 +148,26 @@ async fn placed_show(
     Placing::Placed(show, map)
 }
 
-/// `show` listed up to episode `upto` when that runs past its count:
-/// the rows past it filed as the map files them.
-fn listed_to(mut show: DirectShow, mal: u32, map: &EpisodeMap, upto: Option<u32>) -> DirectShow {
+/// How far past its count a play's episode lists a placed show: an
+/// episode aired since the count was read, or an extra the entry files
+/// after its last, sits a few past it. A number further out is no
+/// episode the show has, and is left unlisted — an episode the route
+/// does not carry — rather than listing a row for every number up to it.
+pub const LISTED_PAST_COUNT: u32 = 100;
+
+/// `show` listed up to episode `upto` when that runs past its count,
+/// as far as [`LISTED_PAST_COUNT`] past it: the rows past it filed as
+/// the map files them.
+pub(super) fn listed_to(
+    mut show: DirectShow,
+    mal: u32,
+    map: &EpisodeMap,
+    upto: Option<u32>,
+) -> DirectShow {
     let listed = u32::try_from(show.listing.len()).unwrap_or(u32::MAX);
     if let Some(upto) = upto.filter(|n| *n > listed) {
-        show.listing = listing(mal, map, upto);
+        let reach = upto.min(listed.saturating_add(LISTED_PAST_COUNT));
+        show.listing = listing(mal, map, reach);
     }
     show
 }
