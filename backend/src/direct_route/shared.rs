@@ -123,9 +123,10 @@ async fn read_map(
         return Some(Kept::Unexplained);
     };
     if sharing.iter().all(|k| k.id == ours.id) {
-        // The entry is the show's alone: its episodes are the entry's,
-        // once the hosts carry the show's last on it — a Kitsu show
-        // that spans a chain of entries runs past the first's last.
+        // The entry is the show's alone: its episodes are the entry's
+        // as far as the hosts carry them there — the show's last, or
+        // the one before — since a Kitsu show that spans a chain of
+        // entries runs past the first's last.
         return Some(match hosts_carry(state, mal, confirm_at, priority).await? {
             Some(through) => Kept::Alone(through),
             None => Kept::Unexplained,
