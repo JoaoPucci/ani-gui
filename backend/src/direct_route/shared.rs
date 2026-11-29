@@ -53,13 +53,16 @@ fn kitsu_show_of(anime: &KitsuAnimeRef) -> KitsuShow {
 }
 
 /// The map filing `ours`'s episodes on MyAnimeList entry `mal`: as they
-/// are when no other Kitsu entry shares the entry, the shared entry's
+/// are when no other Kitsu entry shares the entry and the hosts carry
+/// its episode `confirm_at` (the show's last, or its newest aired) there
+/// ([`hosts_carry`]), the shared entry's
 /// placement when the rule explains it, and `Some(None)` — not placed —
 /// when it does not. A read that fails is `None` and kept nowhere.
 pub(super) async fn map_for(
     state: &AppState,
     ours: &KitsuAnimeRef,
     mal: u32,
+    confirm_at: u32,
     priority: ScrapePriority,
     anilist: Option<&str>,
 ) -> Option<Option<EpisodeMap>> {
@@ -71,7 +74,7 @@ pub(super) async fn map_for(
             });
         }
     }
-    let kept = read_map(state, ours, mal, priority, anilist).await?;
+    let kept = read_map(state, ours, mal, confirm_at, priority, anilist).await?;
     keep(state, &ours.id, mal, &kept);
     Some(match kept {
         Kept::Map(map) => Some(map),
@@ -84,6 +87,7 @@ async fn read_map(
     state: &AppState,
     ours: &KitsuAnimeRef,
     mal: u32,
+    confirm_at: u32,
     priority: ScrapePriority,
     anilist: Option<&str>,
 ) -> Option<Kept> {
@@ -92,8 +96,14 @@ async fn read_map(
         return Some(Kept::Unexplained);
     };
     if sharing.iter().all(|k| k.id == ours.id) {
-        // The entry is the show's alone: its episodes are the entry's.
-        return Some(Kept::Map(EpisodeMap::identity(Identity::CountUnknown)));
+        // The entry is the show's alone: its episodes are the entry's,
+        // once the hosts carry the show's last on it — a Kitsu show
+        // that spans a chain of entries runs past the first's last.
+        return Some(if hosts_carry(state, mal, confirm_at, priority).await? {
+            Kept::Map(EpisodeMap::identity(Identity::CountUnknown))
+        } else {
+            Kept::Unexplained
+        });
     }
     let sum = sharing.iter().try_fold(0u32, |sum, k| {
         k.episodes
@@ -121,6 +131,18 @@ async fn read_map(
     })
 }
 
+/// Keep `kitsu_id` as alone on `mal`, its episodes the entry's — the
+/// row a placement whose hosts confirmed it leaves, as a test sets it.
+#[cfg(test)]
+pub(crate) fn keep_alone(state: &AppState, kitsu_id: &str, mal: u32) {
+    keep(
+        state,
+        kitsu_id,
+        mal,
+        &Kept::Map(EpisodeMap::identity(Identity::CountUnknown)),
+    );
+}
+
 #[path = "shared_read.rs"]
 mod read;
-use read::{hosts_total, sharing};
+use read::{hosts_carry, hosts_total, sharing};

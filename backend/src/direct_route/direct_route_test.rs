@@ -117,8 +117,14 @@ fn mapped(entries: &[(&str, u32, &str)]) -> String {
 
 /// AniList's aired count for `kitsu_id`, as the airing row keeps it.
 fn aired(state: &AppState, kitsu_id: &str, aired: u32) {
-    let body =
-        json!({ "aired": aired, "next_episode": null, "next_airing_at": null, "upcoming": [] });
+    airing_row(state, kitsu_id, aired, false);
+}
+
+/// AniList's aired count for `kitsu_id`, with its next episode
+/// scheduled when `on_air`.
+fn airing_row(state: &AppState, kitsu_id: &str, aired: u32, on_air: bool) {
+    let body = json!({ "aired": aired, "next_episode": on_air.then_some(aired + 1),
+                       "next_airing_at": on_air.then_some(4_102_444_800u64), "upcoming": [] });
     crate::cache::meta_cache_put(
         &state.cache_pool,
         &format!("{}{kitsu_id}", crate::cache::families::AIRING),
@@ -200,6 +206,7 @@ async fn on_a_show_alone_on_its_entry_walks_the_direct_route_first() {
     kitsu_mapped(&kitsu, 1, mapped(&[("1", 26, "1998-04-03")])).await;
     let s = state(&kitsu.uri(), &hosts.uri(), true);
     aired(&s, "1", 26);
+    hosts_page(&hosts, 1, 26, true).await;
     let route = route_for(&s, Some("1"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Megaplay, ProviderId::Hianime]);
     assert_eq!(route.mal, Some(1));
@@ -207,7 +214,11 @@ async fn on_a_show_alone_on_its_entry_walks_the_direct_route_first() {
     assert_eq!(show.kitsu_id, "1");
     assert_eq!(show.title, "Cowboy Bebop");
     assert_eq!(ids(&route), (1..=26).map(|k| (1, k)).collect::<Vec<_>>());
-    assert_eq!(asked(&hosts).await, 0);
+    // One page says the entry carries the show's last episode, and the
+    // map is kept: placing the show again asks nothing.
+    assert_eq!(asked(&hosts).await, 1);
+    let _ = route_for(&s, Some("1"), ScrapePriority::Interactive, None).await;
+    assert_eq!(asked(&hosts).await, 1);
     assert_eq!(
         walked(&s, Some("1")),
         [ProviderId::Megaplay, ProviderId::Hianime]
@@ -226,7 +237,8 @@ async fn an_airing_show_lists_what_has_aired() {
     .await;
     kitsu_mapped(&kitsu, 70, mapped(&[("7", 12, "2026-10-01")])).await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
-    aired(&s, "7", 5);
+    airing_row(&s, "7", 5, true);
+    super::shared::keep_alone(&s, "7", 70);
     let route = route_for(&s, Some("7"), ScrapePriority::Interactive, None).await;
     assert_eq!(ids(&route), (1..=5).map(|k| (70, k)).collect::<Vec<_>>());
 }
@@ -243,7 +255,8 @@ async fn an_open_ended_show_lists_what_anilist_says_has_aired() {
     .await;
     kitsu_mapped(&kitsu, 21, mapped(&[("12", 0, "1999-10-20")])).await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
-    aired(&s, "12", 1180);
+    airing_row(&s, "12", 1180, true);
+    super::shared::keep_alone(&s, "12", 21);
     let route = route_for(&s, Some("12"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order.first(), Some(&ProviderId::Megaplay));
     assert_eq!(ids(&route).len(), 1180);
@@ -421,6 +434,7 @@ async fn on_a_placed_shows_probe_is_answered_by_the_video_hosts_and_counted() {
     hosts_page(&hosts, 1, 1, true).await;
     let mut s = state(&kitsu.uri(), &hosts.uri(), true);
     aired(&s, "1", 26);
+    hosts_page(&hosts, 1, 26, true).await;
     let table = hianime_table();
     Arc::get_mut(&mut s)
         .expect("sole")
@@ -443,6 +457,8 @@ async fn on_hosts_that_do_not_answer_leave_the_probe_to_hianime_and_it_is_counte
     bebop(&kitsu).await;
     let mut s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
     aired(&s, "1", 26);
+    // Placed when the hosts last answered; they do not now.
+    super::shared::keep_alone(&s, "1", 1);
     let table = hianime_table();
     Arc::get_mut(&mut s)
         .expect("sole")
@@ -491,7 +507,8 @@ async fn a_play_past_the_aired_count_lists_up_to_its_episode() {
     .await;
     kitsu_mapped(&kitsu, 70, mapped(&[("7", 12, "2026-10-01")])).await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
-    aired(&s, "7", 5);
+    airing_row(&s, "7", 5, true);
+    super::shared::keep_alone(&s, "7", 70);
     let route = route_for(&s, Some("7"), ScrapePriority::Interactive, Some(6)).await;
     assert_eq!(ids(&route), (1..=6).map(|k| (70, k)).collect::<Vec<_>>());
     // A play within the count lists the count.
@@ -524,6 +541,7 @@ async fn a_walk_that_started_from_hianimes_remembered_row_is_not_counted() {
     hosts_page(&hosts, 1, 1, true).await;
     let mut s = state(&kitsu.uri(), &hosts.uri(), true);
     aired(&s, "1", 26);
+    super::shared::keep_alone(&s, "1", 1);
     crate::cache::meta_cache_put(
         &s.cache_pool,
         &crate::commands::availability::cache_key("1", "sub"),
@@ -568,4 +586,68 @@ async fn kitsus_entry_not_answering_keeps_no_placement() {
         walked(&s, Some("11")),
         [ProviderId::Megaplay, ProviderId::Hianime]
     );
+}
+
+#[tokio::test]
+async fn a_show_that_runs_past_its_entrys_last_is_not_placed() {
+    // A Kitsu show spanning a chain of MyAnimeList entries (T.P BON's
+    // 24 episodes, its first entry's 12): alone on the entry, but the
+    // hosts carry neither of its last two episodes there.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "48",
+        anime("48", "Spans Two", Some(24), "2024-05-02", Some(56840)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 56840, mapped(&[("48", 24, "2024-05-02")])).await;
+    hosts_page(&hosts, 56840, 24, false).await;
+    hosts_page(&hosts, 56840, 23, false).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    aired(&s, "48", 24);
+    let route = route_for(&s, Some("48"), ScrapePriority::Interactive, None).await;
+    assert_eq!(route.order, [ProviderId::Hianime]);
+    assert_eq!(route.mal, Some(56840));
+    assert_eq!(walked(&s, Some("48")), [ProviderId::Hianime]);
+}
+
+#[tokio::test]
+async fn a_finished_show_anilist_files_in_parts_lists_kitsus_count() {
+    // Ranma ½: Kitsu and MyAnimeList count 161, AniList's entry 18.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "186",
+        anime("186", "Ranma", Some(161), "1989-04-15", Some(210)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 210, mapped(&[("186", 161, "1989-04-15")])).await;
+    hosts_page(&hosts, 210, 161, true).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    aired(&s, "186", 18);
+    let route = route_for(&s, Some("186"), ScrapePriority::Interactive, None).await;
+    assert_eq!(ids(&route).len(), 161);
+}
+
+#[tokio::test]
+async fn an_airing_shows_newest_episode_not_on_the_hosts_yet_still_places_it() {
+    // The newest aired episode may lag on the hosts: the one before it
+    // says the same of the entry.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "8",
+        anime("8", "On Air", Some(12), "2026-10-01", Some(80)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 80, mapped(&[("8", 12, "2026-10-01")])).await;
+    hosts_page(&hosts, 80, 5, false).await;
+    hosts_page(&hosts, 80, 4, true).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    airing_row(&s, "8", 5, true);
+    let route = route_for(&s, Some("8"), ScrapePriority::Interactive, None).await;
+    assert_eq!(ids(&route), (1..=5).map(|k| (80, k)).collect::<Vec<_>>());
 }

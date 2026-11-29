@@ -86,7 +86,7 @@
 	"start_look_still": "Episode still with a loader",
 	"start_look_card": "Title card",
 	"section_stream_route": "Stream route",
-	"stream_route_description": "Which sites a play asks for its stream, in order, and how often each answered since the direct route was turned on.",
+	"stream_route_description": "Which sites the app asks for a stream, in order, and how often each answered since the direct route was turned on.",
 	"stream_route_loading": "Reading the stream route…",
 	"stream_route_failed": "Could not read the stream route.",
 	"stream_route_flag": "Video hosts first ({name}): {state}",
