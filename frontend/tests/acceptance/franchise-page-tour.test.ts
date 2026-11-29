@@ -112,6 +112,11 @@ let target: HTMLElement;
 let apps: ReturnType<typeof mount>[] = [];
 let seen: string[];
 let pending = true;
+const PLACE_TOPS: Record<string, number> = {
+	'franchise-masthead': 100,
+	'franchise-order': 220,
+	'franchise-row': 340
+};
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
@@ -120,6 +125,13 @@ beforeEach(() => {
 	setRouteId('/anime/[id]/franchise');
 	vi.stubGlobal('IntersectionObserver', OnScreenIO);
 	vi.stubGlobal('ResizeObserver', MeasuredRO);
+	// Each place stands at its own height, so the lit frame moves as the
+	// steps do (happy-dom lays nothing out).
+	const real = Element.prototype.getBoundingClientRect;
+	vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+		const at = PLACE_TOPS[this.getAttribute('data-onboard') ?? ''];
+		return at === undefined ? real.call(this) : new DOMRect(40, at, 600, 80);
+	});
 	seen = [];
 	pending = true;
 	server.use(
@@ -164,6 +176,7 @@ afterEach(() => {
 	apps = [];
 	target.remove();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 	setRouteId(null);
 });
 
@@ -186,29 +199,37 @@ async function shown() {
 }
 
 const lit = () =>
-	(document.querySelector('[data-testid="onboarding-scrim"] .frame') as HTMLElement | null)?.style
-		.translate ?? null;
+	document.querySelector('[data-testid="onboarding-scrim"] .frame')?.getAttribute('style') ?? null;
 
 describe('the franchise page’s tour', () => {
 	it('lights the heading, the order note and the first row in turn, and Done ends it seen', async () => {
 		apps.push(mount(FranchisePage, { target }));
 		apps.push(mount(OnboardHost, { target }));
 		await shown();
-		expect(target.querySelectorAll('[data-onboard="franchise-row"]')).toHaveLength(1);
+		const marked = target.querySelectorAll('[data-onboard="franchise-row"]');
+		expect(marked).toHaveLength(1);
+		// The first row the main story shows, in linked order.
+		expect(marked[0]).toBe(target.querySelector('.main-story li'));
+		expect(marked[0].textContent).toContain(ORIGINS.title);
 		expect(balloon()!.textContent).toContain(m.onboarding_new());
 		expect(balloon()!.textContent).toContain('0.19.0');
 		expect(balloon()!.textContent).toContain(m.onboarding_franchise_page_1_title());
 		expect(balloon()!.textContent).toContain(m.onboarding_step_aria({ n: '1', total: '3' }));
+		await until(() => lit() !== null, 'the heading lit');
+		const atHeading = lit();
 		action(m.onboarding_next())!.click();
 		await until(
 			() => balloon()?.textContent?.includes(m.onboarding_franchise_page_2_title()) ?? false,
 			'step 2'
 		);
+		await until(() => lit() !== atHeading, 'the order note lit');
+		const atNote = lit();
 		action(m.onboarding_next())!.click();
 		await until(
 			() => balloon()?.textContent?.includes(m.onboarding_franchise_page_3_title()) ?? false,
 			'step 3'
 		);
+		await until(() => lit() !== atNote, 'the first row lit');
 		action(m.onboarding_done())!.click();
 		await until(() => balloon() === null, 'closed');
 		await until(() => seen.length === 1, 'the close sent');
@@ -224,6 +245,18 @@ describe('the franchise page’s tour', () => {
 		action(m.onboarding_skip())!.click();
 		await until(() => seen.length === 1, 'the close sent');
 		expect(seen).toEqual(['franchise-page']);
+	});
+
+	it('Escape ends it seen', async () => {
+		apps.push(mount(FranchisePage, { target }));
+		apps.push(mount(OnboardHost, { target }));
+		await shown();
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+		);
+		await until(() => seen.length === 1, 'the close sent');
+		expect(seen).toEqual(['franchise-page']);
+		expect(balloon()).toBeNull();
 	});
 
 	it('a first-ever install never sees it', async () => {

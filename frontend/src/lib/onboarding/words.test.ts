@@ -39,8 +39,14 @@ const WATCH_ORDER: Record<string, string[]> = {
 };
 /** Steps whose place holds more than a watch order: the franchise page
  *  (its films, side stories and recaps are strips beside the order), or
- *  the main story (which can open on a loop or a choice of ways). */
-const NOT_ALL_IN_ORDER = ['franchise_tour_1_body', 'franchise_tour_3_body'];
+ *  the main story or its first row (which can open on a loop or a
+ *  choice of ways). */
+const NOT_ALL_IN_ORDER = [
+	'franchise_tour_1_body',
+	'franchise_tour_3_body',
+	'franchise_page_1_body',
+	'franchise_page_3_body'
+];
 
 describe('the franchise steps’ words', () => {
 	it('do not say a place is all in watch order when it is not', () => {
