@@ -31,7 +31,7 @@ import type {
 
 import type { SessionSubtitle } from '../../src/lib/api';
 import type { CardLine, LinkCandidate, LinkVerdict } from '../../src/lib/api';
-import type { HeroPick, HeroPickBody, HeroWalkView } from '../../src/lib/api';
+import type { HeroPick, HeroPickBody, HeroWalkView, StreamRouteView } from '../../src/lib/api';
 import { errorAnswer } from '../answers';
 // Before any component mounts. See the stub for why happy-dom needs
 // it and why only post-mount DOM changes trip over its absence.
@@ -171,6 +171,15 @@ const heroRules = [
 		HttpResponse.json<HeroWalkView>({
 			flag: { name: 'hero_airing_first', on: false, origin: 'defaults' },
 			walk: null
+		})
+	),
+	// The Debug page's stream route, as the backend answers it with no
+	// flags file: the direct route off, hianime alone, nothing counted.
+	http.get(`${API_BASE}/api/diagnostics/stream-route`, () =>
+		HttpResponse.json<StreamRouteView>({
+			flag: { name: 'direct_route_first', on: false, origin: 'defaults' },
+			order: ['hianime'],
+			counts: { direct: 0, fallback: 0, unplaced: 0 }
 		})
 	)
 ];

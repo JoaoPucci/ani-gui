@@ -859,8 +859,10 @@ async fn a_walk_starts_from_the_remembered_provider() {
     let td = tempfile::tempdir().expect("td");
     let state = unroutable_state(&td, &ORDER);
     let mut attempt = Recording { asked: Vec::new() };
+    let route = crate::direct_route::Route::without_direct(&state);
     let _ = run_from(
         &state,
+        &route,
         Some(ProviderId::TestB),
         ScrapePriority::Interactive,
         &mut attempt,

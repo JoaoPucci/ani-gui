@@ -1798,6 +1798,10 @@ mod versions_tests;
 mod subtype_args_tests;
 
 #[cfg(test)]
+#[path = "availability_direct_route_test.rs"]
+mod direct_route_tests;
+
+#[cfg(test)]
 #[path = "availability_unwalked_test.rs"]
 mod unwalked_tests;
 

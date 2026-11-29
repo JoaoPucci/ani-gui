@@ -308,7 +308,7 @@ test("a test launch takes its flags from the test, not from GitHub", async () =>
     }));
     expect(seen).toEqual({
       origin: "test",
-      flags: { hero_airing_first: false, test_run_probe: false },
+      flags: { direct_route_first: false, hero_airing_first: false, test_run_probe: false },
     });
   } finally {
     await app.close();
@@ -826,7 +826,7 @@ test("the renderer cannot change the launch's flags", async () => {
     expect(seen).toEqual({
       flagsFrozen: true,
       bridgeFrozen: true,
-      flags: { hero_airing_first: false, test_run_probe: false },
+      flags: { direct_route_first: false, hero_airing_first: false, test_run_probe: false },
     });
   } finally {
     await app.close();
