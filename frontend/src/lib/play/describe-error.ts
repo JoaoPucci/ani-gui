@@ -38,15 +38,17 @@ const withStatus =
 	(e) =>
 		typeof e.status === 'number' ? message({ status: e.status }) : null;
 
-const withHost =
-	(message: (i: { host: string }) => string): KeyedMessage =>
-	(e) =>
-		typeof e.host === 'string' && e.host.length > 0 ? message({ host: e.host }) : null;
-
-const withBinary =
-	(message: (i: { binary: string }) => string): KeyedMessage =>
-	(e) =>
-		typeof e.binary === 'string' && e.binary.length > 0 ? message({ binary: e.binary }) : null;
+/** A message that names something — the binary a spawn failed on,
+ *  the host a lookup failed for — from the envelope's field of that
+ *  name, which must be a non-empty string. */
+const withName =
+	<F extends string>(field: F, message: (i: Record<F, string>) => string): KeyedMessage =>
+	(e) => {
+		const value = e[field];
+		return typeof value === 'string' && value.length > 0
+			? message({ [field]: value } as Record<F, string>)
+			: null;
+	};
 
 /** One entry per backend error key. `describe-error.test.ts` holds
  *  this table to `backend/error-keys.json`, so a key the backend adds
@@ -62,13 +64,13 @@ const MESSAGE_BY_KEY: Readonly<Record<string, KeyedMessage>> = {
 	'error.download.tool_spawn_failed': m.backend_error_download_tool_spawn_failed,
 	'error.io.generic': m.backend_error_io_generic,
 	'error.metadata.source': m.backend_error_metadata_source,
-	'error.network.dns_failed': withHost(m.backend_error_network_dns_failed),
+	'error.network.dns_failed': withName('host', m.backend_error_network_dns_failed),
 	'error.network.rate_limited': m.backend_error_network_rate_limited,
 	'error.network.unreachable': m.backend_error_network_unreachable,
 	'error.network.upstream': withStatus(m.backend_error_network_upstream),
 	'error.play.episode_unavailable': m.backend_error_play_episode_unavailable,
 	'error.play.stream_server_failed': m.backend_error_play_stream_server_failed,
-	'error.player.spawn_failed': withBinary(m.backend_error_player_spawn_failed),
+	'error.player.spawn_failed': withName('binary', m.backend_error_player_spawn_failed),
 	'error.request.invalid_body': m.backend_error_request_invalid_body,
 	'error.request.invalid_kitsu_id': m.backend_error_request_invalid_kitsu_id,
 	'error.request.invalid_search_offset': m.backend_error_request_invalid_search_offset,
@@ -76,7 +78,7 @@ const MESSAGE_BY_KEY: Readonly<Record<string, KeyedMessage>> = {
 	'error.scraper.timeout': m.backend_error_scraper_timeout,
 	'error.search.no_results': m.backend_error_search_no_results,
 	'error.stream.invalid_token': m.backend_error_stream_invalid_token,
-	'error.syncplay.spawn_failed': withBinary(m.backend_error_syncplay_spawn_failed)
+	'error.syncplay.spawn_failed': withName('binary', m.backend_error_syncplay_spawn_failed)
 };
 
 const REASON_BY_KIND: Readonly<Record<string, () => string>> = {
