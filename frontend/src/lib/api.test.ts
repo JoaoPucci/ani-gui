@@ -50,6 +50,7 @@ import {
 	kitsuTrendingAnilist,
 	heroPick,
 	heroWalk,
+	streamRoute,
 	onboardingDebug,
 	onboardingDebugSeen,
 	onboardingSeen,
@@ -86,6 +87,7 @@ import {
 	type DownloadResponse,
 	type HeroPick,
 	type HeroWalkView,
+	type StreamRouteView,
 	type KitsuAnimeRef,
 	type CardLine,
 	type LinkCandidate,
@@ -2021,6 +2023,20 @@ describe('heroWalk', () => {
 	});
 });
 
+describe('streamRoute', () => {
+	it('GETs /api/diagnostics/stream-route and returns the view', async () => {
+		const view: StreamRouteView = {
+			flag: { name: 'direct_route_first', on: true, origin: 'file' },
+			order: ['megaplay', 'hianime'],
+			counts: { direct: 1, fallback: 0, unplaced: 2 }
+		};
+		const fetchMock = mockFetchOnce<StreamRouteView>(view);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await streamRoute()).toEqual(view);
+		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/diagnostics/stream-route`);
+	});
+});
+
 describe('onboarding', () => {
 	it('GETs the tips offered from /api/onboarding', async () => {
 		const view: OnboardingView = {
@@ -2642,6 +2658,7 @@ describe('reads a page can cancel', () => {
 		['kitsuAnimeBySlug', (signal) => kitsuAnimeBySlug('frieren', { signal })],
 		['kitsuTrendingAnilist', (signal) => kitsuTrendingAnilist({ signal })],
 		['heroWalk', (signal) => heroWalk({ signal })],
+		['streamRoute', (signal) => streamRoute({ signal })],
 		['kitsuTopRated', (signal) => kitsuTopRated({ signal })],
 		['kitsuByMalIds', (signal) => kitsuByMalIds([1], { signal })],
 		['kitsuEpisodes', (signal) => kitsuEpisodes('7', 1, { signal })],
