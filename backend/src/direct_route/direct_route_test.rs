@@ -1,6 +1,6 @@
 //! The route a walk runs for one show, in each flag state, against
 //! Kitsu and the hosts as stubs. Cases from `.handoff/dr/cases.md`:
-//! F0-1, F1M1-1, F1M1-14/15, F1M0-1/3/4, S-1, S-2, S-3, S-6, S-7.
+//! F0-1, F0-2, F1M1-1, F1M1-14/15, F1M0-1/3/4/5, S-1, S-2, S-3, S-6, S-7.
 
 use std::sync::Arc;
 
@@ -386,6 +386,11 @@ async fn hosts_that_do_not_answer_place_a_shared_entry_nowhere_and_keep_nothing(
 
 /// hianime as a table: Cowboy Bebop, twenty-six episodes, sub.
 fn hianime_table() -> Arc<crate::scraper::table_provider::TableProvider> {
+    Arc::new(hianime_listing())
+}
+
+/// Hianime's one listing for "Cowboy Bebop", every episode in sub.
+fn hianime_listing() -> crate::scraper::table_provider::TableProvider {
     let mut table = crate::scraper::table_provider::TableProvider::new()
         .answering_as(ProviderId::Hianime)
         .search_default(vec![crate::scraper::provider::BrowseHit {
@@ -398,7 +403,7 @@ fn hianime_table() -> Arc<crate::scraper::table_provider::TableProvider> {
     for n in 1..=26u64 {
         table = table.mode(27_000 + n, "sub", true);
     }
-    Arc::new(table)
+    table
 }
 
 fn probe_args() -> crate::commands::availability::AvailabilityArgs {
@@ -498,8 +503,8 @@ async fn a_play_past_the_count_walks_hianime_and_keeps_the_placement() {
     // the hosts confirmed the entry for: for a show whose later
     // episodes are another MyAnimeList entry's it is not this entry's,
     // and the hosts' absence would end the walk. That walk asks hianime,
-    // whose pick the id still checks; the show stays placed for the
-    // episodes it counts.
+    // which picks as it does with the flag off; the show stays placed
+    // for the episodes it counts.
     let kitsu = MockServer::start().await;
     kitsu_entry(
         &kitsu,
@@ -925,4 +930,112 @@ async fn a_range_from_episode_0_walks_hianime() {
     )
     .await;
     assert_eq!(from_one.order.first(), Some(&ProviderId::Megaplay));
+}
+
+/// Hianime's table with its one listing filed under Hentai on its own
+/// entry page.
+fn hianime_hentai_table() -> Arc<crate::scraper::table_provider::TableProvider> {
+    Arc::new(hianime_listing().genres(27, &["Hentai"]))
+}
+
+#[tokio::test]
+async fn on_hianime_refuses_a_hentai_pick_in_every_walk_it_takes_as_it_does_off() {
+    // F0-2, F1M0-5, and hianime behind the route: with the flag on,
+    // every walk that reaches hianime picks as the flag-off walk does,
+    // its genre check included, whatever the route knew of the show.
+    #[derive(Debug, Clone, Copy)]
+    enum Case {
+        Off,
+        OnPlacedHostsDown,
+        OnIdKnownUnplaced,
+        OnNoId,
+    }
+    for case in [
+        Case::Off,
+        Case::OnPlacedHostsDown,
+        Case::OnIdKnownUnplaced,
+        Case::OnNoId,
+    ] {
+        let kitsu = MockServer::start().await;
+        let on = !matches!(case, Case::Off);
+        match case {
+            Case::Off | Case::OnPlacedHostsDown => bebop(&kitsu).await,
+            // No count from Kitsu nor AniList: not placed (F1M1-16).
+            Case::OnIdKnownUnplaced => {
+                kitsu_entry(
+                    &kitsu,
+                    "1",
+                    anime("1", "Cowboy Bebop", None, "1998-04-03", Some(1)),
+                )
+                .await;
+                kitsu_mapped(&kitsu, 1, mapped(&[("1", 26, "1998-04-03")])).await;
+            }
+            Case::OnNoId => {
+                kitsu_entry(
+                    &kitsu,
+                    "1",
+                    anime("1", "Cowboy Bebop", Some(26), "1998-04-03", None),
+                )
+                .await;
+            }
+        }
+        let mut s = state(&kitsu.uri(), "http://127.0.0.1:9", on);
+        match case {
+            Case::OnPlacedHostsDown => {
+                aired(&s, "1", 26);
+                super::shared::keep_alone(&s, "1", 1);
+            }
+            // Nothing aired by AniList's word, and no Kitsu count: no
+            // cap, so placement answers "not placed" (F1M1-16) without
+            // asking AniList itself.
+            Case::OnIdKnownUnplaced => aired(&s, "1", 0),
+            Case::Off | Case::OnNoId => {}
+        }
+        let table = hianime_hentai_table();
+        Arc::get_mut(&mut s)
+            .expect("sole")
+            .providers
+            .set_stub(Arc::clone(&table));
+        let got = crate::commands::availability::check_availability(&s, &probe_args()).await;
+        assert!(
+            got.as_ref().is_ok_and(|r| !r.available),
+            "{case:?}: {got:?}"
+        );
+        assert!(
+            table
+                .asked()
+                .contains(&crate::scraper::table_provider::Asked::Year(
+                    "cowboy-bebop-27".into()
+                )),
+            "{case:?}: the pick read the listing's page: {:?}",
+            table.asked()
+        );
+        // Each case took the walk it names.
+        let walked_now = walked(&s, Some("1"));
+        let ended = counts::read(&s);
+        match case {
+            Case::Off => {
+                assert_eq!(walked_now, [ProviderId::Hianime], "{case:?}");
+                assert_eq!(ended, counts::Counts::default(), "{case:?}");
+            }
+            Case::OnPlacedHostsDown => {
+                assert_eq!(
+                    walked_now,
+                    [ProviderId::Megaplay, ProviderId::Hianime],
+                    "{case:?}"
+                );
+                assert_eq!(ended.fallback, 0, "{case:?}: nobody answered");
+                assert!(
+                    route_for(&s, Some("1"), ScrapePriority::Interactive, None)
+                        .await
+                        .direct
+                        .is_some(),
+                    "{case:?}: placed"
+                );
+            }
+            Case::OnIdKnownUnplaced | Case::OnNoId => {
+                assert_eq!(walked_now, [ProviderId::Hianime], "{case:?}");
+            }
+        }
+    }
 }
