@@ -119,6 +119,15 @@ pub fn upto_for(episode: &str) -> Option<u32> {
     Some(episode.parse().ok().filter(|n| *n > 0).unwrap_or(u32::MAX))
 }
 
+/// The episode a range download from `first` to `last` names to
+/// [`route_for`]: its last, or past every listing when it starts at a
+/// prologue numbered 0, which the direct route's listing cannot name
+/// ([`upto_for`]).
+#[must_use]
+pub fn upto_for_range(first: u32, last: u32) -> Option<u32> {
+    Some(if first == 0 { u32::MAX } else { last })
+}
+
 /// The route a walk for the Kitsu entry `kitsu_id` runs, asked at
 /// `priority` (the direct route's own host reads are paced at it), for
 /// a play of episodes up to `upto` when it names one ([`upto_for`]) — a
