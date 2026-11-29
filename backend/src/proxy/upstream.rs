@@ -115,7 +115,8 @@ pub enum Admission {
 /// first response that is not a redirect.
 ///
 /// # Errors
-/// [`AniError::Network`] for a connection or DNS failure on any hop,
+/// [`AniError::DnsFailed`] for a hop whose host did not resolve,
+/// [`AniError::Network`] for any other connection failure on a hop,
 /// and once [`REDIRECT_HOP_CAP`] hops have all redirected.
 pub(crate) async fn send_paced_as(
     client: &reqwest::Client,
@@ -146,7 +147,7 @@ pub(crate) async fn send_paced_as(
             .await
             .map_err(|e| {
                 tracing::warn!(upstream = url.as_str(), error = %e, "upstream: transport failure");
-                AniError::Network
+                crate::scraper::dns_failure::reqwest_failure(&e)
             })?;
         let location = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok());
         match redirect_target(resp.status(), location, &url) {
@@ -266,7 +267,8 @@ pub async fn read_body_capped(
 /// is larger than a subtitle file can be.
 ///
 /// # Errors
-/// - [`AniError::Network`] for connection, DNS or body-read failures
+/// - [`AniError::DnsFailed`] when a hop's host did not resolve
+/// - [`AniError::Network`] for other connection or body-read failures
 /// - [`AniError::Upstream`] when the response status is not 2xx
 pub async fn fetch_subtitle(
     client: &reqwest::Client,
@@ -307,7 +309,8 @@ pub async fn fetch_subtitle(
 /// are relative to where it landed, not to the URL asked for.
 ///
 /// # Errors
-/// - [`AniError::Network`] for connection or DNS failures
+/// - [`AniError::DnsFailed`] when a hop's host did not resolve
+/// - [`AniError::Network`] for other connection failures
 /// - [`AniError::Upstream`] when the response status is not 2xx
 pub async fn fetch_text(
     client: &reqwest::Client,
@@ -362,7 +365,8 @@ pub async fn fetch_text(
 /// are followed hop by hop, each charged to the host it lands on.
 ///
 /// # Errors
-/// - [`AniError::Network`] for connection or DNS failures
+/// - [`AniError::DnsFailed`] when a hop's host did not resolve
+/// - [`AniError::Network`] for other connection failures
 /// - [`AniError::Upstream`] when the response status is not 2xx
 pub async fn fetch_streaming(
     client: &reqwest::Client,
@@ -616,5 +620,45 @@ mod tests {
             AniError::Upstream { status } => assert_eq!(status, 403),
             other => panic!("expected Upstream {{status:403}}, got {other:?}"),
         }
+    }
+    /// A resolver that answers no name, so the lookup fails without
+    /// any DNS server being asked.
+    struct NoSuchName;
+
+    impl reqwest::dns::Resolve for NoSuchName {
+        fn resolve(&self, _name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+            Box::pin(async {
+                Err::<reqwest::dns::Addrs, _>(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "no such name",
+                ))
+                    as Box<dyn std::error::Error + Send + Sync>)
+            })
+        }
+    }
+
+    /// A stream host whose name did not resolve keeps its name through
+    /// the proxy's transport, as it does through the resolver's.
+    #[tokio::test]
+    async fn a_stream_host_that_did_not_resolve_is_named_by_the_proxys_transport() {
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .dns_resolver(std::sync::Arc::new(NoSuchName))
+            .build()
+            .expect("client");
+        let url = Url::parse("http://cdn.invalid/v/master.m3u8").unwrap();
+        let err = fetch_text(
+            &client,
+            &HostBudget::fresh(),
+            Admission::Player,
+            &url,
+            "https://hianime.invalid",
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(&err, AniError::DnsFailed { host } if host == "cdn.invalid"),
+            "{err:?}"
+        );
     }
 }

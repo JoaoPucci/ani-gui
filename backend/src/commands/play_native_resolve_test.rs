@@ -1499,3 +1499,98 @@ mod each_file_once_props {
         }
     }
 }
+
+/// Every alias's search met a host whose name did not resolve: the
+/// walk's verdict is that lookup, host and all, so the play screen can
+/// name the host — not the connection the generic copy would blame.
+#[tokio::test]
+async fn a_search_whose_host_did_not_resolve_keeps_the_host_in_the_verdict() {
+    let unresolved = TableProvider::new()
+        .hits(
+            "the show",
+            Answer::fails(|| AniError::DnsFailed {
+                host: "hianime.invalid".into(),
+            }),
+        )
+        .hits(
+            "other alias",
+            Answer::fails(|| AniError::DnsFailed {
+                host: "hianime.invalid".into(),
+            }),
+        );
+    let (got, _) = run(
+        &unresolved,
+        "the show",
+        &["other alias".to_string()],
+        "2",
+        Some(2),
+    )
+    .await;
+    let ne = got.expect_err("nothing resolved");
+    assert!(
+        matches!(&ne.error, AniError::DnsFailed { host } if host == "hianime.invalid"),
+        "{:?}",
+        ne.error
+    );
+    assert!(!ne.clean_miss, "a lookup that failed proves no absence");
+}
+
+/// A stream host on the episode's chain whose name did not resolve is
+/// that lookup, not the stream server not serving: the user's DNS or
+/// VPN refusing the host is what the advice has to name.
+#[tokio::test]
+async fn a_chain_host_that_did_not_resolve_is_named_past_the_episode_step() {
+    let provider = chain_fails(|| AniError::DnsFailed {
+        host: "cdn.invalid".into(),
+    });
+    let (got, _) = run(&provider, "the show", &[], "2", Some(2)).await;
+    let ne = got.expect_err("nothing resolved");
+    assert!(
+        matches!(&ne.error, AniError::DnsFailed { host } if host == "cdn.invalid"),
+        "{:?}",
+        ne.error
+    );
+}
+
+/// A pool whose every listing probe met a host whose name did not
+/// resolve: the pick's transport verdict keeps that host, as the
+/// search's would, rather than the bare connection failure the pick
+/// stands in for its dead probes.
+#[tokio::test]
+async fn a_pick_whose_probes_did_not_resolve_keeps_the_host() {
+    let client = TableProvider::new()
+        .search_default(hits(&[("dead-66", "Dead Pool")]))
+        .listings_default(Answer::fails(|| AniError::DnsFailed {
+            host: "hianime.invalid".into(),
+        }))
+        .years_default(Answer::fails(|| AniError::DnsFailed {
+            host: "hianime.invalid".into(),
+        }));
+    let ne = resolve_native(
+        &client,
+        NativeResolveRequest {
+            title: "dead pool",
+            alt_titles: &[],
+            episode: "1",
+            mode: "sub",
+            quality: "best",
+            wanted: crate::scraper::track_preference::Wanted::locale("en"),
+            expected_count: Some(2),
+            year: None,
+            subtype: None,
+            version: None,
+            stamps_beside: None,
+            tail: None,
+            heard: None,
+        },
+        &mut |_| {},
+    )
+    .await
+    .expect_err("nothing resolved");
+    assert!(
+        matches!(&ne.error, AniError::DnsFailed { host } if host == "hianime.invalid"),
+        "{:?}",
+        ne.error
+    );
+    assert!(!ne.clean_miss);
+}

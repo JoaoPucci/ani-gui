@@ -9,6 +9,7 @@
 	"error_download_tool_spawn_failed": "The downloader couldn't be started. If you installed yt-dlp or ffmpeg yourself, check that it runs. If you didn't, reinstall ani-gui.",
 	"error_io_generic": "A file on this computer couldn't be read or written. Check free space and permissions, then try again.",
 	"error_metadata_source": "The account service couldn't complete this request. Try again, or reconnect the account in Settings.",
+	"error_network_dns_failed": "Couldn't look up {host}. Your DNS or VPN may be blocking it. Check those settings and try again.",
 	"error_network_rate_limited": "The service is busy right now. Wait a few seconds and try again.",
 	"error_network_unreachable": "Couldn't reach the service. Check your connection and try again.",
 	"error_network_upstream": "The service answered with an error (HTTP {status}). Try again later.",

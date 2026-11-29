@@ -283,6 +283,32 @@ describe('detail — play failures render the shared copy with the override', ()
 		expect(target.textContent).not.toContain(m.play_play_failure_network());
 	});
 
+	it('a host whose name did not resolve is named, with the DNS or VPN settings to check', async () => {
+		// The provider's host did not resolve on this machine — a DNS
+		// filter or a VPN's resolver answering no address for it. The
+		// overlay names the host so the user knows what to unblock,
+		// not the connection copy that would send them to a working
+		// connection.
+		useDetailHandlers();
+		await mountAndFailEpisode(
+			8,
+			wire<AniErrorPayload>({
+				kind: 'dns_failed',
+				key: 'error.network.dns_failed',
+				host: 'hianime.invalid'
+			})
+		);
+		await until(
+			() =>
+				(target.textContent ?? '').includes(
+					m.backend_error_network_dns_failed({ host: 'hianime.invalid' })
+				),
+			'the lookup-failure copy on the play failure overlay'
+		);
+		expect(target.textContent).toContain('hianime.invalid');
+		expect(target.textContent).not.toContain(m.play_play_failure_network());
+	});
+
 	it('a source answer the resolver could not read says so, and that an update may fix it', async () => {
 		// The provider answered with a page this version no longer
 		// reads. The detail is for the backend log; the overlay says

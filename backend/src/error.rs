@@ -177,9 +177,28 @@ pub enum AniError {
         status: u16,
     },
 
-    /// A network-layer failure (connection refused, DNS, TLS).
+    /// A network-layer failure (connection refused, TLS). A host whose
+    /// name did not resolve is [`Self::DnsFailed`] where the transport
+    /// can tell it apart.
     #[error("network error")]
     Network,
+
+    /// A host's name did not resolve: the lookup found no such name,
+    /// or got no answer. Told apart from [`Self::Network`] on both
+    /// transports a stream's hosts are reached through
+    /// ([`crate::scraper::dns_failure`]). To every walk it is the same
+    /// unreachable provider [`Self::Network`] is, and it moves on from
+    /// it; it has a key of its own so the renderer can name the host
+    /// and point the user to their DNS or VPN settings, which is what
+    /// answers a lookup a resolver or filter refused, where a dropped
+    /// connection would send them to check a connection that works.
+    #[error("dns lookup failed: {host}")]
+    DnsFailed {
+        /// The host whose name did not resolve, as the transport named
+        /// it. Surfaced verbatim in the localized message via the
+        /// `{host}` placeholder.
+        host: String,
+    },
 
     /// The scraper gate refused the request (breaker open, background
     /// priority). The gate's own answer, not the provider's: outcome
@@ -327,6 +346,7 @@ impl AniError {
             Self::TrackerRejected { .. } => crate::i18n::keys::ACCOUNT_TRACKER_REJECTED,
             Self::RateLimited { .. } => "error.network.rate_limited",
             Self::Network => "error.network.unreachable",
+            Self::DnsFailed { .. } => crate::i18n::keys::NETWORK_DNS_FAILED,
             // The user-facing story is the same transient
             // couldn't-reach; the variant exists for outcome
             // recording, not for copy.
@@ -428,7 +448,7 @@ impl AniError {
             // The tracker answered: the request cannot be carried out,
             // and asking again gets the same answer.
             Self::TrackerRejected { .. } => 422,
-            Self::Network => 503,
+            Self::Network | Self::DnsFailed { .. } => 503,
             Self::GateRefused => 503,
             Self::Timeout => 504,
             Self::UnsupportedPkce

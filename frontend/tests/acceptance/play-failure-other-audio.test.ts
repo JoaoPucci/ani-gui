@@ -256,8 +256,8 @@ const tile = (n: number) =>
 	(target.querySelector(`li[data-ep-num="${n}"] button`) as HTMLButtonElement | null) ?? null;
 
 /** Click episode `episode`'s tile and fail its interactive stream with
- *  the episode verdict. */
-async function clickAndFail(episode: number) {
+ *  `payload`, the episode verdict unless a case names another. */
+async function clickAndFail(episode: number, payload: string = VERDICT) {
 	await until(() => tile(episode) !== null, `the tile for episode ${episode}`);
 	tile(episode)!.click();
 	await until(
@@ -270,7 +270,7 @@ async function clickAndFail(episode: number) {
 	FakeEventSource.instances
 		.filter((i) => i.url.includes(`episode=${episode}`) && !i.url.includes('prefetch=1'))
 		.pop()!
-		.dispatch('error', VERDICT);
+		.dispatch('error', payload);
 }
 
 const SUGGESTS = () => m.play_play_failure_episode_unavailable_try_other_audio();
@@ -341,6 +341,36 @@ describe('play — the episode verdict and the other audio', () => {
 			expectCacheOnly(asked);
 		});
 	}
+});
+
+describe('play — a host whose name did not resolve', () => {
+	it('names the host and the DNS or VPN settings to check', async () => {
+		// The switch's resolve met the provider's host not resolving on
+		// this machine. The overlay names it, in place of the connection
+		// copy, and asks the cache nothing about the other audio: the
+		// episode was never reached.
+		const asked = useHandlers({ cached: {}, playable_episode_counts: {} });
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-dns', episode: '1', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await clickAndFail(
+			2,
+			wire<AniErrorPayload>({
+				kind: 'dns_failed',
+				key: 'error.network.dns_failed',
+				host: 'hianime.invalid'
+			})
+		);
+		await until(
+			() =>
+				(target.textContent ?? '').includes(
+					m.backend_error_network_dns_failed({ host: 'hianime.invalid' })
+				),
+			'the lookup-failure copy on the play failure overlay'
+		);
+		expect(target.textContent).not.toContain(m.play_play_failure_network());
+		expect(asked.batch.filter((b) => b.mode === 'dub')).toEqual([]);
+	});
 });
 
 const moreButton = () =>

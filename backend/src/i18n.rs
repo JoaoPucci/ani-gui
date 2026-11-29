@@ -70,6 +70,9 @@ pub mod keys {
     pub const METADATA_SOURCE: &str = "error.metadata.source";
 
     // --- error.network.* ---
+    /// A host's name did not resolve (`AniError::DnsFailed`). The copy
+    /// names the host and points to the DNS or VPN settings.
+    pub const NETWORK_DNS_FAILED: &str = "error.network.dns_failed";
     /// Could not reach the upstream host.
     pub const NETWORK_UNREACHABLE: &str = "error.network.unreachable";
     /// Upstream returned a non-success HTTP status.
@@ -139,6 +142,7 @@ mod tests {
             DOWNLOAD_TOOL_SPAWN_FAILED,
             IO_GENERIC,
             METADATA_SOURCE,
+            NETWORK_DNS_FAILED,
             NETWORK_UNREACHABLE,
             NETWORK_UPSTREAM,
             PLAY_EPISODE_UNAVAILABLE,

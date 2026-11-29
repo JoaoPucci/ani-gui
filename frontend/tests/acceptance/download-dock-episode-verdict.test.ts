@@ -163,6 +163,46 @@ describe('the download dock words a provider failure as the play page does', () 
 		expect(marker?.getAttribute('title')).not.toBe(m.backend_error_network_unreachable());
 	});
 
+	it('a host whose name did not resolve is named on its failed row', async () => {
+		// The download resolves through the same walk as play, and a
+		// provider host that did not resolve on this machine gets the
+		// play overlay's sentence: the host, and the DNS or VPN
+		// settings to check, not the connection copy.
+		const id = startDownload({
+			title: 'Frieren',
+			episode: '10',
+			mode: 'sub',
+			quality: '1080',
+			destDir: '/dl'
+		});
+		await until(
+			() => FakeEventSource.instances.some((i) => i.url.includes('/api/download/stream?')),
+			'the download stream'
+		);
+		const stream = FakeEventSource.instances.find((i) => i.url.includes('/api/download/stream?'))!;
+		stream.dispatch(
+			'error',
+			wire<AniErrorPayload>({
+				kind: 'dns_failed',
+				key: 'error.network.dns_failed',
+				host: 'hianime.invalid'
+			})
+		);
+		await until(
+			() => downloadStore.items.find((i) => i.id === id)?.status === 'error',
+			'the row to fail'
+		);
+
+		const pop = openDock();
+		const marker = pop.querySelector<HTMLElement>('span.dl-row-error');
+		expect(marker, 'the failed row carries its error marker').not.toBeNull();
+		expect(marker?.getAttribute('title')).toBe(
+			m.backend_error_network_dns_failed({ host: 'hianime.invalid' })
+		);
+		expect(marker?.getAttribute('title')).toContain('hianime.invalid');
+		expect(marker?.getAttribute('title')).not.toBe(m.backend_error_network_unreachable());
+	});
+
 	it('a source answer the resolver could not read says so on its failed row', async () => {
 		// The download walks the same provider as play. A page this
 		// version no longer reads gets the play overlay's sentence, not

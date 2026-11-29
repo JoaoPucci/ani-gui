@@ -9,6 +9,7 @@
   "error.download.tool_spawn_failed",
   "error.io.generic",
   "error.metadata.source",
+  "error.network.dns_failed",
   "error.network.rate_limited",
   "error.network.unreachable",
   "error.network.upstream",

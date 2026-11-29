@@ -310,3 +310,23 @@ proptest::proptest! {
         proptest::prop_assert_eq!(got, expected);
     }
 }
+
+/// A host that did not resolve is the provider unreachable, distress
+/// to its breaker like the transport failing, on either priority.
+#[test]
+fn a_host_that_did_not_resolve_is_distress_like_the_transport_failing() {
+    for priority in [ScrapePriority::Interactive, ScrapePriority::Background] {
+        let unresolved = NativeError {
+            error: AniError::DnsFailed {
+                host: "hianime.invalid".into(),
+            },
+            clean_miss: false,
+            failed_at: None,
+            refused_by_name: false,
+        };
+        assert!(matches!(
+            breaker_outcome::<()>(priority, &Err(unresolved)),
+            Some(ScrapeOutcome::Failure)
+        ));
+    }
+}

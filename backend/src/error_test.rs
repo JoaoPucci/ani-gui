@@ -393,3 +393,23 @@ fn the_stream_server_verdict_names_its_stage_and_host_for_the_log() {
         "stream server failed: stage=stream host=unnamed"
     );
 }
+
+/// A host whose name did not resolve has its own key, so the renderer
+/// can name the host and send the user to their DNS or VPN settings.
+/// The same gateway status as the transport failing, and neither a
+/// block nor absence: to the walks and the breaker it is the
+/// unreachable provider [`AniError::Network`] is.
+#[test]
+fn a_host_that_did_not_resolve_is_its_own_key_naming_the_host() {
+    let e = AniError::DnsFailed {
+        host: "hianime.invalid".into(),
+    };
+    assert_eq!(e.key(), "error.network.dns_failed");
+    assert_eq!(e.http_status_code(), 503);
+    assert!(!e.is_provider_block());
+    assert!(!e.is_not_found_shaped());
+    let json = serde_json::to_value(&e).expect("serializes");
+    assert_eq!(json["kind"], "dns_failed");
+    assert_eq!(json["host"], "hianime.invalid");
+    assert_eq!(format!("{e}"), "dns lookup failed: hianime.invalid");
+}

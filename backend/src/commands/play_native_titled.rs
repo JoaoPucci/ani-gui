@@ -10,11 +10,10 @@ use crate::commands::play_native_title_grammar::normalized;
 use crate::commands::play_native_versions::{note_dead, versions_of, with_versions};
 use crate::commands::play_native_year::PageNames;
 
-/// One pick over `hits`, leaving out of its bounded head every listing
-/// `gate` refused, and noting in it when the year filter left out a
-/// listing that could have been picked for a page that lists no genre and no rating on the site's scale.
+/// [`crate::commands::play_native_lookup::pick_over`], keeping in
+/// `lookup` the first failed lookup a listing probe met.
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn pick_over<P: Provider + ?Sized>(
+pub(crate) async fn pick_noting_lookup<P: Provider + ?Sized>(
     client: &P,
     hits: &[BrowseHit],
     expected: Option<u32>,
@@ -23,6 +22,7 @@ pub(crate) async fn pick_over<P: Provider + ?Sized>(
     year: Option<u32>,
     subtype: Option<&str>,
     gate: &mut crate::commands::play_native_genre::GenreRefusals,
+    lookup: &mut Option<crate::error::AniError>,
 ) -> Result<PickedShow> {
     if hits.is_empty() {
         // Nothing to probe: a clean absence of candidates, distinct
@@ -107,6 +107,7 @@ pub(crate) async fn pick_over<P: Provider + ?Sized>(
                 let could_win = may_win(h, expected, &needle, entry, year, &pages, year_confirmed);
                 if !matches!(e, crate::error::AniError::Upstream { .. }) {
                     any_transport_failure = true;
+                    crate::commands::play_native_lookup::note_lookup(lookup, &e);
                     best_failed = strongest_dead(
                         best_failed,
                         entry,

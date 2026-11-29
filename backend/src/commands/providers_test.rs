@@ -451,6 +451,63 @@ async fn when_every_provider_is_unreachable_the_primarys_error_surfaces() {
     assert_eq!(attempt.asked(), [ProviderId::TestA, ProviderId::TestB]);
 }
 
+/// A provider whose host did not resolve is unreachable: the walk
+/// moves on to the next one, and when nobody answers, the verdict the
+/// user is told about keeps the host whose lookup failed — the one
+/// failure whose advice needs the name — rather than becoming the
+/// next provider's dropped connection.
+#[tokio::test]
+async fn a_host_that_did_not_resolve_fails_over_and_its_host_survives_the_verdict() {
+    let gates = Gates::new();
+    let mut attempt = Scripted::new(&[
+        (
+            ProviderId::TestA,
+            Behavior::Unreachable(|| AniError::DnsFailed {
+                host: "a.invalid".into(),
+            }),
+        ),
+        (
+            ProviderId::TestB,
+            Behavior::Unreachable(|| AniError::Network),
+        ),
+    ]);
+    let err = run(&gates, ScrapePriority::Interactive, &mut attempt)
+        .await
+        .expect_err("nobody answered");
+    assert_eq!(
+        attempt.asked(),
+        [ProviderId::TestA, ProviderId::TestB],
+        "the lookup failure moved the walk on"
+    );
+    assert!(
+        matches!(&err.error, AniError::DnsFailed { host } if host == "a.invalid"),
+        "{:?}",
+        err.error
+    );
+    assert!(!err.clean_miss, "an unreachable provider proves no absence");
+}
+
+/// The fallback still answers past a primary whose host did not
+/// resolve, and its answer is the walk's.
+#[tokio::test]
+async fn the_fallback_answers_past_a_primary_whose_host_did_not_resolve() {
+    let gates = Gates::new();
+    let mut attempt = Scripted::new(&[
+        (
+            ProviderId::TestA,
+            Behavior::Unreachable(|| AniError::DnsFailed {
+                host: "a.invalid".into(),
+            }),
+        ),
+        (ProviderId::TestB, Behavior::Answer("from b")),
+    ]);
+    let got = run(&gates, ScrapePriority::Interactive, &mut attempt)
+        .await
+        .expect("answered");
+    assert_eq!(got.provider, ProviderId::TestB);
+    assert_eq!(got.value, "from b");
+}
+
 #[test]
 fn what_fails_over_is_the_provider_being_unreachable_refusing_or_broken() {
     for e in [
@@ -476,6 +533,12 @@ fn what_fails_over_is_the_provider_being_unreachable_refusing_or_broken() {
             host: None,
         }),
         "a stream server that did not serve stands for the transport and parse failures that failed over under their own names"
+    );
+    assert!(
+        fails_over(&AniError::DnsFailed {
+            host: "hianime.invalid".into(),
+        }),
+        "a host that did not resolve is the provider being unreachable"
     );
     assert!(!fails_over(&AniError::NoResults));
     assert!(
@@ -799,6 +862,7 @@ mod failover_props {
         prop_oneof![
             any::<()>().prop_map(|()| (AniError::Network, true)),
             any::<()>().prop_map(|()| (AniError::Timeout, true)),
+            "[a-z.]{1,16}".prop_map(|host| (AniError::DnsFailed { host }, true)),
             any::<()>().prop_map(|()| (AniError::GateRefused, true)),
             prop::option::of(0u64..100_000).prop_map(|retry_after_secs| (
                 AniError::RateLimited {
