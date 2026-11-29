@@ -15,10 +15,12 @@
 //! ([`crate::scraper::embed_hosts::HostWalk`]).
 
 pub mod address;
+#[path = "pages.rs"]
+mod pages;
 
 use crate::error::{AniError, Result};
 use crate::scraper::embed_hosts::servers::ServerEmbed;
-use crate::scraper::embed_hosts::{decode_embed, media_id, HostWalk};
+use crate::scraper::embed_hosts::HostWalk;
 use crate::scraper::fetch::{Fetch, FetchRequest};
 use crate::scraper::provider::{
     BrowseHit, EntryPage, EpisodeRef, Provider, ProviderId, ResolvedStream, StreamSource,
@@ -42,16 +44,6 @@ pub struct DirectShow {
     pub title: String,
     /// The episodes, in Kitsu's numbering.
     pub listing: Vec<EpisodeRef>,
-}
-
-/// What one host's page for an episode says.
-enum PageSays {
-    /// A player: the payload, or megaplay's player element.
-    Player,
-    /// The host's own card for an address it has nothing at.
-    Absent,
-    /// Neither: a page the client does not recognise.
-    Unknown,
 }
 
 /// The direct route's client. See the module docs.
@@ -93,35 +85,6 @@ impl<F: Fetch> DirectClient<F> {
     pub fn transport(&self) -> &F {
         self.hosts.transport()
     }
-
-    /// The episode's two pages in `mode`, megaplay's first.
-    fn pages(&self, episode_id: u64, mode: &str) -> Result<[String; 2]> {
-        let (mal, episode) = unpack(episode_id);
-        Ok([
-            page_url(&self.megaplay_base, mal, episode, mode)?,
-            page_url(&self.zokoanime_base, mal, episode, mode)?,
-        ])
-    }
-
-    /// What the host's page at `url` says, or the fetch's own failure.
-    /// An answered 404 status is the host's absence, as its card is.
-    async fn read(&self, url: &str) -> Result<PageSays> {
-        let req = FetchRequest::get(url).header("Referer", self.hosts.referer_for(url));
-        let page = match self.hosts.page(&req).await {
-            Ok(page) => page,
-            Err(AniError::Upstream { status: 404 }) => return Ok(PageSays::Absent),
-            Err(e) => return Err(e),
-        };
-        Ok(
-            if decode_embed(&page.body).is_ok() || media_id(&page.body).is_some() {
-                PageSays::Player
-            } else if self.hosts.is_absence(&page.body) {
-                PageSays::Absent
-            } else {
-                PageSays::Unknown
-            },
-        )
-    }
 }
 
 #[async_trait::async_trait]
@@ -158,29 +121,10 @@ impl<F: Fetch> Provider for DirectClient<F> {
         }
     }
 
-    /// Whether either host has a player for the episode in `mode`: one
-    /// page, or two when megaplay has nothing there. Both answering
-    /// their absence is the mode's absence; a page neither card nor
-    /// player, or a host that did not answer, leaves it unknown — the
-    /// failure, never an absence the probe would persist.
+    /// Whether either host has a player for the episode in `mode`
+    /// ([`Self::mode_present`]).
     async fn has_mode(&self, episode_id: u64, mode: &str) -> Result<bool> {
-        let mut failure = None;
-        for url in self.pages(episode_id, mode)? {
-            match self.read(&url).await {
-                Ok(PageSays::Player) => return Ok(true),
-                Ok(PageSays::Absent) => {}
-                Ok(PageSays::Unknown) => {
-                    failure.get_or_insert(AniError::ParseFailed {
-                        detail: format!("{LABEL}: a page that is neither a player nor a host's absence at {url}"),
-                    });
-                }
-                Err(AniError::GateRefused) => return Err(AniError::GateRefused),
-                Err(e) => {
-                    failure.get_or_insert(e);
-                }
-            }
-        }
-        failure.map_or(Ok(false), Err)
+        self.mode_present(episode_id, mode).await
     }
 
     async fn master_playlist_url(&self, episode_id: u64, mode: &str) -> Result<StreamSource> {

@@ -110,38 +110,6 @@ impl<F: Fetch> HostWalk<F> {
         }
     }
 
-    /// The walk asking each embed page with the page's own origin as
-    /// its `Referer`, rather than one fixed referer.
-    #[must_use]
-    pub fn referring_from_each_page(mut self) -> Self {
-        self.page_referer = None;
-        self
-    }
-
-    /// The walk reading megaplay's error card as the 404 it says
-    /// ([`super::megaplay::is_error_card`]).
-    #[must_use]
-    pub fn reading_megaplay_card(mut self) -> Self {
-        self.reads_megaplay_card = true;
-        self
-    }
-
-    /// Whether `page` is a host's own answer that it has nothing at the
-    /// address: zokoanime's not-found card, and megaplay's error card
-    /// when this walk reads it.
-    pub(crate) fn is_absence(&self, page: &str) -> bool {
-        super::embed::is_not_found_page(page)
-            || (self.reads_megaplay_card && super::megaplay::is_error_card(page))
-    }
-
-    /// The `Referer` the embed page at `url` is asked with.
-    pub(crate) fn referer_for(&self, url: &str) -> String {
-        match &self.page_referer {
-            Some(fixed) => fixed.clone(),
-            None => super::embed::embed_origin(url).unwrap_or_default(),
-        }
-    }
-
     /// Replace the per-server budget — the stalled-host tests' seam.
     #[cfg(test)]
     pub(crate) fn set_server_budget(&mut self, budget: std::time::Duration) {

@@ -15,6 +15,38 @@ use super::super::servers::{request_of, ServerEmbed};
 use super::{HostWalk, Page};
 
 impl<F: Fetch> HostWalk<F> {
+    /// The walk asking each embed page with the page's own origin as
+    /// its `Referer`, rather than one fixed referer.
+    #[must_use]
+    pub fn referring_from_each_page(mut self) -> Self {
+        self.page_referer = None;
+        self
+    }
+
+    /// The walk reading megaplay's error card as the 404 it says
+    /// ([`super::super::megaplay::is_error_card`]).
+    #[must_use]
+    pub fn reading_megaplay_card(mut self) -> Self {
+        self.reads_megaplay_card = true;
+        self
+    }
+
+    /// Whether `page` is a host's own answer that it has nothing at the
+    /// address: zokoanime's not-found card, and megaplay's error card
+    /// when this walk reads it.
+    pub(crate) fn is_absence(&self, page: &str) -> bool {
+        super::super::embed::is_not_found_page(page)
+            || (self.reads_megaplay_card && super::super::megaplay::is_error_card(page))
+    }
+
+    /// The `Referer` the embed page at `url` is asked with.
+    pub(crate) fn referer_for(&self, url: &str) -> String {
+        match &self.page_referer {
+            Some(fixed) => fixed.clone(),
+            None => super::super::embed::embed_origin(url).unwrap_or_default(),
+        }
+    }
+
     /// Perform `req` and hand back the page with the URL it came
     /// from, refusing — after `check`, which judges the answer before
     /// anything reads it — challenge pages and non-success statuses
