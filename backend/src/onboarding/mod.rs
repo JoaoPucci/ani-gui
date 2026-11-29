@@ -34,6 +34,54 @@ use release::Release;
 /// has.
 pub const TEST_VERSION_ENV: &str = "ANI_GUI_TEST_ONBOARDING_VERSION";
 
+/// A test run's stand-in for the shipped registry: the path of a
+/// registry file (tests/fixtures/onboarding), so the end-to-end suite
+/// can drive a tool no shipped tip uses. Honoured, like
+/// [`TEST_VERSION_ENV`], only in a test run of a `test-run-key` build.
+pub const TEST_REGISTRY_ENV: &str = "ANI_GUI_TEST_ONBOARDING_REGISTRY";
+
+/// The tips this process reads: the shipped registry, or a test run's
+/// stand-in. A stand-in that cannot be read or breaks the registry's
+/// rules stops the test run, which would otherwise test something else.
+#[must_use]
+pub fn running_registry() -> &'static [decl::TipDecl] {
+    #[cfg(feature = "test-run-key")]
+    {
+        static STAND_IN: std::sync::OnceLock<Option<Vec<decl::TipDecl>>> =
+            std::sync::OnceLock::new();
+        let stand_in = STAND_IN.get_or_init(|| {
+            let unattended = std::env::var_os(crate::flags::launch::UNATTENDED_ENV);
+            let path = std::env::var_os(TEST_REGISTRY_ENV);
+            test_run_registry(unattended.as_deref(), path.as_deref())
+                .map(|read| read.unwrap_or_else(|e| panic!("{TEST_REGISTRY_ENV}: {e}")))
+        });
+        if let Some(tips) = stand_in {
+            return tips;
+        }
+    }
+    &decl::TIPS
+}
+
+/// The registry a test run names, read and checked, if this is a test
+/// run and it names one.
+#[cfg(feature = "test-run-key")]
+fn test_run_registry(
+    unattended: Option<&std::ffi::OsStr>,
+    path: Option<&std::ffi::OsStr>,
+) -> Option<Result<Vec<decl::TipDecl>, String>> {
+    if unattended != Some(std::ffi::OsStr::new("1")) {
+        return None;
+    }
+    let path = std::path::Path::new(path?);
+    let read = || -> Result<Vec<decl::TipDecl>, String> {
+        let raw = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let tips: Vec<decl::TipDecl> = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        decl::validate(&tips, crate::flags::DECLARED)?;
+        Ok(tips)
+    };
+    Some(read().map_err(|e| format!("{}: {e}", path.display())))
+}
+
 /// The release the tips' windows are counted at for this process.
 #[must_use]
 pub fn running_version() -> Release {

@@ -12,6 +12,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::api::tests::{body_string, test_app_state};
+use crate::onboarding::decl::TIPS;
 use crate::onboarding::state::{load, path_in, Loaded};
 
 fn r(text: &str) -> Release {

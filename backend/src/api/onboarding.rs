@@ -28,27 +28,38 @@ use serde::Deserialize;
 use crate::app::AppState;
 use crate::error::AniError;
 use crate::flags::FlagValue;
-use crate::onboarding::decl::TIPS;
+use crate::onboarding::decl::TipDecl;
 use crate::onboarding::eligibility;
 use crate::onboarding::release::Release;
 use crate::onboarding::state::{self, Record};
 use crate::onboarding::view::{self, DebugView, OnboardingView};
 
-/// What the routes share: the release counted at, and the lock.
+/// What the routes share: the release counted at, the tips, and the
+/// lock.
 #[derive(Clone)]
 struct Ctx {
     version: Release,
+    tips: &'static [TipDecl],
     lock: Arc<tokio::sync::Mutex<()>>,
 }
 
-/// Mount the routes, counting at the running release. Called from
-/// [`crate::api::build_api_router`].
+/// Mount the routes, counting at the running release, over the running
+/// registry. Called from [`crate::api::build_api_router`].
 pub fn router() -> Router<Arc<AppState>> {
-    router_at(crate::onboarding::running_version())
+    router_with(
+        crate::onboarding::running_version(),
+        crate::onboarding::running_registry(),
+    )
 }
 
-/// The routes, counting at `version`.
+/// The routes over the shipped registry, counting at `version`.
+#[cfg(test)]
 pub(crate) fn router_at(version: Release) -> Router<Arc<AppState>> {
+    router_with(version, &crate::onboarding::decl::TIPS)
+}
+
+/// The routes over `tips`, counting at `version`.
+pub(crate) fn router_with(version: Release, tips: &'static [TipDecl]) -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/onboarding", get(get_onboarding))
         .route("/api/onboarding/seen", post(post_seen))
@@ -56,6 +67,7 @@ pub(crate) fn router_at(version: Release) -> Router<Arc<AppState>> {
         .route("/api/onboarding/debug/seen", put(put_debug_seen))
         .layer(Extension(Ctx {
             version,
+            tips,
             lock: Arc::default(),
         }))
 }
@@ -78,12 +90,12 @@ pub struct DebugSeenBody {
 
 /// The record with this launch taken in, the flags it was taken under,
 /// and where it lives. Written back when the launch changed it.
-async fn synced(state: &AppState, version: Release) -> (Record, impl Fn(&str) -> bool, PathBuf) {
+async fn synced(state: &AppState, ctx: &Ctx) -> (Record, impl Fn(&str) -> bool, PathBuf) {
     let flags = state.flags.settled().await;
     let flag_on = move |name: &str| flags.get(name) == Some(FlagValue::Bool(true));
     let path = state::path_in(&state.state_dir);
     let loaded = state::load(&path).or_empty();
-    let record = eligibility::sync(&TIPS, &loaded, version, &flag_on);
+    let record = eligibility::sync(ctx.tips, &loaded, ctx.version, &flag_on);
     if record != loaded {
         if let Err(e) = state::save(&path, &record) {
             tracing::warn!(target: "onboarding", error = %e, "could not write the onboarding record");
@@ -97,8 +109,8 @@ async fn get_onboarding(
     Extension(ctx): Extension<Ctx>,
 ) -> Json<OnboardingView> {
     let _held = ctx.lock.lock().await;
-    let (record, flag_on, _) = synced(&state, ctx.version).await;
-    Json(view::offered_view(&TIPS, &record, ctx.version, flag_on))
+    let (record, flag_on, _) = synced(&state, &ctx).await;
+    Json(view::offered_view(ctx.tips, &record, ctx.version, flag_on))
 }
 
 async fn get_debug(
@@ -106,8 +118,8 @@ async fn get_debug(
     Extension(ctx): Extension<Ctx>,
 ) -> Json<DebugView> {
     let _held = ctx.lock.lock().await;
-    let (record, flag_on, _) = synced(&state, ctx.version).await;
-    Json(view::debug_view(&TIPS, &record, ctx.version, flag_on))
+    let (record, flag_on, _) = synced(&state, &ctx).await;
+    Json(view::debug_view(ctx.tips, &record, ctx.version, flag_on))
 }
 
 /// Reads its own body, so a malformed one answers the app's keyed
@@ -136,8 +148,8 @@ async fn put_debug_seen(
 /// is an I/O failure.
 async fn mark(state: &AppState, ctx: &Ctx, id: &str, seen: bool) -> Result<StatusCode, AniError> {
     let _held = ctx.lock.lock().await;
-    let (record, _, path) = synced(state, ctx.version).await;
-    let next = view::mark(&TIPS, &record, id, seen).map_err(|_| AniError::InvalidRequestBody)?;
+    let (record, _, path) = synced(state, ctx).await;
+    let next = view::mark(ctx.tips, &record, id, seen).map_err(|_| AniError::InvalidRequestBody)?;
     if next != record {
         state::save(&path, &next).map_err(|_| AniError::Io)?;
     }
