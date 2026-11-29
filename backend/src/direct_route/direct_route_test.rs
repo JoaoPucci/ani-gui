@@ -279,6 +279,12 @@ async fn kitsu_not_answering_places_nothing() {
     let route = route_for(&s, Some("9"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
     assert_eq!(route.mal, None);
+    // A read that failed keeps no placement: nothing says the show is
+    // not the route's, so hianime's miss still waits on the route.
+    assert_eq!(
+        walked(&s, Some("9")),
+        [ProviderId::Megaplay, ProviderId::Hianime]
+    );
 }
 
 /// Attack on Titan's Final Chapters: Kitsu's two one-episode entries,
@@ -358,6 +364,11 @@ async fn hosts_that_do_not_answer_place_a_shared_entry_nowhere_and_keep_nothing(
     aired(&s, "47132", 1);
     let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
+    assert_eq!(
+        walked(&s, Some("47132")),
+        [ProviderId::Megaplay, ProviderId::Hianime],
+        "a total the hosts did not answer keeps no placement"
+    );
     let key = format!("{}47132:m51535", crate::cache::families::DIRECT_MAP);
     assert!(crate::cache::meta_cache_get(&s.cache_pool, &key)
         .expect("read")
@@ -533,4 +544,28 @@ async fn a_walk_that_started_from_hianimes_remembered_row_is_not_counted() {
     assert_eq!(got.provider, Some(ProviderId::Hianime));
     assert_eq!(asked(&hosts).await, 0);
     assert_eq!(counts::read(&s), counts::Counts::default());
+}
+
+#[tokio::test]
+async fn kitsus_entry_not_answering_keeps_no_placement() {
+    // The MyAnimeList id was read; the entry's detail was not.
+    let kitsu = MockServer::start().await;
+    let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    crate::cache::meta_cache_put(
+        &s.cache_pool,
+        &format!("{}11", crate::cache::families::KITSU_EXTERNAL_IDS),
+        r#"{"mal":11,"anilist":null,"cover":true}"#,
+        3600,
+    )
+    .expect("seed ids");
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&kitsu)
+        .await;
+    let route = route_for(&s, Some("11"), ScrapePriority::Interactive, None).await;
+    assert_eq!(route.order, [ProviderId::Hianime]);
+    assert_eq!(
+        walked(&s, Some("11")),
+        [ProviderId::Megaplay, ProviderId::Hianime]
+    );
 }

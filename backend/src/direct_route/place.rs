@@ -24,9 +24,11 @@ pub struct Placement {
 /// mapping, or AniList's bridge where Kitsu has none — its episodes'
 /// filing on that entry is explained ([`super::shared::map_for`]), and
 /// its count is known ([`episode_cap`]). A read that fails places
-/// nothing: the walk runs without the direct route, and the next one
-/// asks again. Whether the show was placed is kept for the row readers
-/// ([`was_placed`]).
+/// nothing and keeps nothing: the walk runs without the direct route,
+/// and since no verdict was reached the row readers still hold the
+/// route ahead ([`was_placed`]) until a walk reaches one. A placement
+/// that answered — the show on the route, or off it for want of an id,
+/// a count or an explained filing — is kept for the row readers.
 pub async fn place(
     state: &AppState,
     kitsu_id: &str,
@@ -55,53 +57,85 @@ pub(crate) async fn place_at(
     {
         Ok(mal) => mal.map(|m| m.0),
         Err(error) => {
+            // Unread, not absent: no placement is kept, so nothing
+            // stands in for a verdict the next walk can still reach.
             tracing::debug!(
                 kitsu_id,
                 ?error,
                 "direct route: the MyAnimeList id was not read"
             );
-            None
+            return Placement::default();
         }
     };
-    let show = match mal {
-        Some(mal) => placed_show(state, kitsu_id, mal, priority, anilist)
-            .await
-            .map(|(show, map)| listed_to(show, mal, &map, upto)),
-        None => None,
+    let Some(mal) = mal else {
+        remember_placed(state, kitsu_id, false);
+        return Placement::default();
+    };
+    let show = match placed_show(state, kitsu_id, mal, priority, anilist).await {
+        Placing::Placed(show, map) => Some(listed_to(show, mal, &map, upto)),
+        Placing::Excluded => None,
+        // A read failed: whatever the show is, nothing is kept of it.
+        Placing::Unread => {
+            return Placement {
+                mal: Some(mal),
+                show: None,
+            }
+        }
     };
     remember_placed(state, kitsu_id, show.is_some());
-    Placement { mal, show }
+    Placement {
+        mal: Some(mal),
+        show,
+    }
+}
+
+/// What placing a show with a MyAnimeList id came to.
+enum Placing {
+    /// On the route, listed, with the map that filed it.
+    Placed(DirectShow, EpisodeMap),
+    /// Answered off the route: no count, or a filing not explained.
+    Excluded,
+    /// A read failed, and nothing is known.
+    Unread,
 }
 
 /// The show the direct route plays for `kitsu_id` on MyAnimeList entry
-/// `mal`, or `None` when its count is unknown or its filing there is
-/// not explained.
+/// `mal` ([`Placing`]).
 async fn placed_show(
     state: &AppState,
     kitsu_id: &str,
     mal: u32,
     priority: ScrapePriority,
     anilist: Option<&str>,
-) -> Option<(DirectShow, EpisodeMap)> {
+) -> Placing {
     let detail =
         crate::commands::kitsu::kitsu_anime_detail_with_anilist_base(state, kitsu_id, anilist)
-            .await
-            .inspect_err(|error| {
-                tracing::debug!(kitsu_id, ?error, "direct route: Kitsu's entry was not read")
-            })
-            .ok()?;
+            .await;
+    let detail = match detail {
+        Ok(detail) => detail,
+        Err(error) => {
+            tracing::debug!(kitsu_id, ?error, "direct route: Kitsu's entry was not read");
+            return Placing::Unread;
+        }
+    };
     let aired = crate::commands::airing::airing_get_with_anilist_base(state, kitsu_id, anilist)
         .await
         .ok()
         .and_then(|status| status.aired);
-    let cap = episode_cap(aired, detail.episode_count)?;
-    let map = super::shared::map_for(state, &detail, mal, priority, anilist).await?;
+    let Some(cap) = episode_cap(aired, detail.episode_count) else {
+        return Placing::Excluded;
+    };
+    let map = match super::shared::map_for(state, &detail, mal, priority, anilist).await {
+        Some(Some(map)) => map,
+        Some(None) => return Placing::Excluded,
+        None => return Placing::Unread,
+    };
     let show = DirectShow {
         kitsu_id: kitsu_id.to_string(),
         title: detail.canonical_title.clone(),
         listing: listing(mal, &map, cap),
     };
-    Some((show, map))
+    Placing::Placed(show, map)
 }
 
 /// `show` listed up to episode `upto` when that runs past its count:
