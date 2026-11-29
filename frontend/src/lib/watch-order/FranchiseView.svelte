@@ -14,6 +14,7 @@
   component only words and draws it.
 -->
 <script lang="ts">
+	import { firstRowId } from './first-row';
 	import { resolve } from '$app/paths';
 	import { imageProxyUrl, type FranchiseWire, type RowWire, type WatchOrder } from '$lib/api';
 	import PosterCard from '$lib/components/PosterCard.svelte';
@@ -28,6 +29,7 @@
 	let { model, order }: { model: FranchiseWire; order: WatchOrder } = $props();
 
 	const accent = $derived(accentFor(model.art.id));
+	const firstRow = $derived(firstRowId(model.sections));
 </script>
 
 <div class="franchise" style:--accent={accent}>
@@ -95,68 +97,83 @@
 		</section>
 
 		{#snippet row(r: RowWire, numbered: boolean)}
-			{@const p = rowProgress(r)}
-			<li class:here={r.here} style:--row-accent={accentFor(r.entry.id)}>
-				<a
-					class="story-row"
-					class:compact={!numbered}
-					href={resolve('/anime/[id]', { id: r.entry.id })}
-					title={r.entry.title}
-					aria-current={r.here ? 'true' : undefined}
+			<!-- The first row carries the page tour's mark ($./first-row). -->
+			{#if r.entry.id === firstRow}
+				<li
+					class:here={r.here}
+					style:--row-accent={accentFor(r.entry.id)}
+					data-onboard="franchise-row"
 				>
-					{#if numbered}
-						<span class="row-num" aria-hidden="true"
-							>{r.position !== null ? numeral(r.position) : ''}</span
-						>
+					{@render rowLink(r, numbered)}
+				</li>
+			{:else}
+				<li class:here={r.here} style:--row-accent={accentFor(r.entry.id)}>
+					{@render rowLink(r, numbered)}
+				</li>
+			{/if}
+		{/snippet}
+
+		{#snippet rowLink(r: RowWire, numbered: boolean)}
+			{@const p = rowProgress(r)}
+			<a
+				class="story-row"
+				class:compact={!numbered}
+				href={resolve('/anime/[id]', { id: r.entry.id })}
+				title={r.entry.title}
+				aria-current={r.here ? 'true' : undefined}
+			>
+				{#if numbered}
+					<span class="row-num" aria-hidden="true"
+						>{r.position !== null ? numeral(r.position) : ''}</span
+					>
+				{/if}
+				<span class="row-poster">
+					{#if imageProxyUrl(r.entry.poster)}<img
+							src={imageProxyUrl(r.entry.poster)}
+							alt=""
+							loading="lazy"
+							decoding="async"
+						/>{/if}
+				</span>
+				<span class="row-text">
+					{#if r.here}<span class="here-key">{m.watchorder_franchise_here()}</span>{/if}
+					<span class="row-title">{r.entry.title}</span>
+					<MetaLine segments={metaLine(r.entry, false)} />
+					{#if r.leads_into !== null}
+						<span class="row-note">{m.watchorder_strip_leads_into({ title: r.leads_into })}</span>
 					{/if}
-					<span class="row-poster">
-						{#if imageProxyUrl(r.entry.poster)}<img
-								src={imageProxyUrl(r.entry.poster)}
-								alt=""
-								loading="lazy"
-								decoding="async"
-							/>{/if}
-					</span>
-					<span class="row-text">
-						{#if r.here}<span class="here-key">{m.watchorder_franchise_here()}</span>{/if}
-						<span class="row-title">{r.entry.title}</span>
-						<MetaLine segments={metaLine(r.entry, false)} />
-						{#if r.leads_into !== null}
-							<span class="row-note">{m.watchorder_strip_leads_into({ title: r.leads_into })}</span>
+				</span>
+				{#if p.kind !== 'none'}
+					<span class="row-progress" class:done={p.kind === 'watched'}>
+						<span class="row-caption"
+							>{#if p.kind === 'watched'}<svg
+									viewBox="0 0 16 16"
+									width="11"
+									height="11"
+									aria-hidden="true"
+									><path
+										d="M3 8.5l3 3 7-7"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+									/></svg
+								>{/if}{#each captionParts(p.caption) as part, k (k)}{#if part.digits}<span class="n"
+										>{part.text}</span
+									>{:else}{part.text}{/if}{/each}</span
+						>
+						{#if p.kind === 'partway'}
+							<span class="row-line" aria-hidden="true">
+								<span class="row-line-fill" style:inline-size={`${p.share * 100}%`}></span>
+							</span>
+						{:else}
+							<!-- The line's place, so every caption sits on one baseline. -->
+							<span class="row-line slot" aria-hidden="true"></span>
 						{/if}
 					</span>
-					{#if p.kind !== 'none'}
-						<span class="row-progress" class:done={p.kind === 'watched'}>
-							<span class="row-caption"
-								>{#if p.kind === 'watched'}<svg
-										viewBox="0 0 16 16"
-										width="11"
-										height="11"
-										aria-hidden="true"
-										><path
-											d="M3 8.5l3 3 7-7"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="2"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-										/></svg
-									>{/if}{#each captionParts(p.caption) as part, k (k)}{#if part.digits}<span
-											class="n">{part.text}</span
-										>{:else}{part.text}{/if}{/each}</span
-							>
-							{#if p.kind === 'partway'}
-								<span class="row-line" aria-hidden="true">
-									<span class="row-line-fill" style:inline-size={`${p.share * 100}%`}></span>
-								</span>
-							{:else}
-								<!-- The line's place, so every caption sits on one baseline. -->
-								<span class="row-line slot" aria-hidden="true"></span>
-							{/if}
-						</span>
-					{/if}
-				</a>
-			</li>
+				{/if}
+			</a>
 		{/snippet}
 
 		<section class="main-story" data-onboard="franchise-rows">

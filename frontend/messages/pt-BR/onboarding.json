@@ -21,5 +21,11 @@
 	"player_up_next_1_title": "O que vem depois",
 	"player_up_next_1_body": "Depois do último episódio, o player oferece o próximo título na ordem para assistir.",
 	"announce": "Novo na versão {version}: {title}",
-	"close_tip": "Fechar a dica"
+	"close_tip": "Fechar a dica",
+	"franchise_page_1_title": "A franquia inteira",
+	"franchise_page_1_body": "Todas as temporadas, filmes e especiais numa só página, na ordem para assistir.",
+	"franchise_page_2_title": "Você escolhe a ordem",
+	"franchise_page_2_body": "Siga os vínculos das bases de dados de anime ou as datas de lançamento. Mude isso nos Ajustes.",
+	"franchise_page_3_title": "Uma linha por título",
+	"franchise_page_3_body": "Na ordem para assistir. Um título que você começou mostra até onde chegou."
 }

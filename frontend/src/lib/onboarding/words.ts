@@ -41,6 +41,21 @@ export function stepWords(id: string, step: number): StepWords | null {
 				title: m.onboarding_franchise_tour_3_title,
 				body: m.onboarding_franchise_tour_3_body
 			};
+		case 'franchise-page#1':
+			return {
+				title: m.onboarding_franchise_page_1_title,
+				body: m.onboarding_franchise_page_1_body
+			};
+		case 'franchise-page#2':
+			return {
+				title: m.onboarding_franchise_page_2_title,
+				body: m.onboarding_franchise_page_2_body
+			};
+		case 'franchise-page#3':
+			return {
+				title: m.onboarding_franchise_page_3_title,
+				body: m.onboarding_franchise_page_3_body
+			};
 		case 'player-up-next#1':
 			return {
 				title: m.onboarding_player_up_next_1_title,

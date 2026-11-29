@@ -21,5 +21,11 @@
 	"player_up_next_1_title": "What comes next",
 	"player_up_next_1_body": "After the last episode, the player offers the next title in the watch order.",
 	"announce": "New in {version}: {title}",
-	"close_tip": "Close the tip"
+	"close_tip": "Close the tip",
+	"franchise_page_1_title": "The whole franchise",
+	"franchise_page_1_body": "Every season, film and special on one page, in the order to watch them.",
+	"franchise_page_2_title": "You choose the order",
+	"franchise_page_2_body": "Follow the anime databases' links or the release dates. Change it in Settings.",
+	"franchise_page_3_title": "One row per title",
+	"franchise_page_3_body": "In watch order. A title you started shows how far you got."
 }

@@ -8,6 +8,14 @@
 		"places": ["watch-order-strip"]
 	},
 	{
+		"id": "franchise-page",
+		"kind": "sequence",
+		"since": "0.19.0",
+		"surface": "franchise",
+		"moment": "arrive",
+		"places": ["franchise-masthead", "franchise-order", "franchise-row"]
+	},
+	{
 		"id": "franchise-entry",
 		"kind": "entry",
 		"since": "0.19.0",
