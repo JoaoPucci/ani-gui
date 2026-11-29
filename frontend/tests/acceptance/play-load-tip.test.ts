@@ -210,17 +210,17 @@ function controlled(video: HTMLVideoElement) {
 	};
 }
 
-async function openEpisode(sessionId = 'session-1', episode = '1') {
-	useShowHandlers();
-	return openMounted(sessionId, episode);
+async function openEpisode(sessionId = 'session-1', episode = '1', nativeControls = false) {
+	useShowHandlers({ nativeControls });
+	return openMounted(sessionId, episode, nativeControls);
 }
 
-async function openMounted(sessionId: string, episode: string) {
+async function openMounted(sessionId: string, episode: string, nativeControls = false) {
 	setUrl(`/play/${KITSU_ID}`, { session: sessionId, episode, kind: 'mp4' });
 	app = mount(PlayPage, { target });
 	await until(() => playerVideoInSlot(), 'the video in its slot');
 	await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
-	await until(() => playPause() !== null, 'the custom controls');
+	if (!nativeControls) await until(() => playPause() !== null, 'the custom controls');
 	const media = controlled(playerVideo());
 	// The source has attached once it marked the episode started.
 	await until(() => readPosition(KITSU_ID, 1) === 0, 'the stream to attach');
@@ -285,6 +285,12 @@ describe('play route — the load tip', () => {
 			m.onboarding_announce({ version: '0.19.0', title: m.onboarding_player_up_next_1_title() })
 		);
 		expect(document.activeElement).toBe(before);
+	});
+
+	it('with Chromium’s own controls, a start that lasts a second shows it too', async () => {
+		await openEpisode('session-1', '1', true);
+		await until(() => loadTip() !== null, 'the load tip', 3000);
+		expect(loadTip()!.textContent).toContain(m.onboarding_player_up_next_1_title());
 	});
 
 	it('a start that lands sooner never shows it', async () => {
