@@ -1,13 +1,16 @@
 //! Placing a show on the direct route: its MyAnimeList id, where the
 //! episode map files its episodes there, and how many it has.
 
-use crate::account::episode_map::{EpisodeMap, Target};
 use crate::account::provider::ProviderKind;
 use crate::app::AppState;
 use crate::cache::{meta_cache_get, meta_cache_put};
-use crate::scraper::direct::{pack, DirectShow};
+use crate::scraper::direct::DirectShow;
 use crate::scraper::gate::ScrapePriority;
-use crate::scraper::provider::EpisodeRef;
+
+#[path = "place_listing.rs"]
+mod listing;
+pub(super) use listing::counts_up_to;
+pub use listing::{episode_cap, listing};
 
 /// What placing a show found: its MyAnimeList id when one is known,
 /// and the show the direct route answers for when it can.
@@ -29,7 +32,8 @@ pub struct Placement {
 /// route ahead ([`was_placed`]) until a walk reaches one. A placement
 /// that answered — the show on the route, or off it for want of an id,
 /// a count or an explained filing — is kept for the row readers. A play
-/// of an episode past the show's count (`upto`) walks without the
+/// of an episode past the show's count (`upto`), or past the episode
+/// the hosts confirmed the show's filing as far as, walks without the
 /// direct route, the show kept as placed ([`counts_up_to`]).
 pub async fn place(
     state: &AppState,
@@ -73,9 +77,9 @@ pub(crate) async fn place_at(
         remember_placed(state, kitsu_id, false);
         return Placement::default();
     };
-    let show = match placed_show(state, kitsu_id, mal, priority, anilist).await {
-        Placing::Placed(show) => Some(show),
-        Placing::Excluded => None,
+    let (show, through) = match placed_show(state, kitsu_id, mal, priority, anilist).await {
+        Placing::Placed(show, through) => (Some(show), through),
+        Placing::Excluded => (None, 0),
         // A read failed: whatever the show is, nothing is kept of it.
         Placing::Unread => {
             return Placement {
@@ -87,24 +91,15 @@ pub(crate) async fn place_at(
     remember_placed(state, kitsu_id, show.is_some());
     Placement {
         mal: Some(mal),
-        show: show.filter(|show| counts_up_to(show, upto)),
+        show: show.filter(|show| counts_up_to(show, upto) && upto.is_none_or(|n| n <= through)),
     }
-}
-
-/// Whether `show`'s listing reaches episode `upto`, when a play names
-/// one. An episode past the count is none the hosts confirmed the
-/// entry for — one aired since the count was read, an extra filed after
-/// the last, or, for a show whose later episodes are the next
-/// MyAnimeList entry's, another entry's — so that walk goes without the
-/// direct route, and the show stays placed for the episodes it counts.
-pub(super) fn counts_up_to(show: &DirectShow, upto: Option<u32>) -> bool {
-    upto.is_none_or(|n| usize::try_from(n).is_ok_and(|n| n <= show.listing.len()))
 }
 
 /// What placing a show with a MyAnimeList id came to.
 enum Placing {
-    /// On the route, listed.
-    Placed(DirectShow),
+    /// On the route, listed, and the episode its filing holds as far
+    /// as ([`super::shared::Filing`]).
+    Placed(DirectShow, u32),
     /// Answered off the route: no count, or a filing not explained.
     Excluded,
     /// A read failed, and nothing is known.
@@ -147,60 +142,18 @@ async fn placed_show(
     let Some(cap) = episode_cap(aired, on_air, detail.episode_count) else {
         return Placing::Excluded;
     };
-    let map = match super::shared::map_for(state, &detail, mal, cap, priority, anilist).await {
-        Some(Some(map)) => map,
-        Some(None) => return Placing::Excluded,
-        None => return Placing::Unread,
-    };
+    let (map, through) =
+        match super::shared::map_for(state, &detail, mal, cap, priority, anilist).await {
+            Some(Some(filing)) => filing,
+            Some(None) => return Placing::Excluded,
+            None => return Placing::Unread,
+        };
     let show = DirectShow {
         kitsu_id: kitsu_id.to_string(),
         title: detail.canonical_title.clone(),
         listing: listing(mal, &map, cap),
     };
-    Placing::Placed(show)
-}
-
-/// How many episodes the direct route lists. A show on air (AniList
-/// schedules its next episode) lists what has aired, held to Kitsu's
-/// count when Kitsu has one. Any other show lists Kitsu's count, and
-/// AniList's only where Kitsu has none: AniList can file a long show as
-/// several entries (Ranma ½'s 161 episodes, an 18-episode entry there),
-/// and its count is then one part's. Neither known, or none aired,
-/// lists nothing, and the show is not placed: a wrong count would be a
-/// cap the strips grey episodes by.
-#[must_use]
-pub fn episode_cap(aired: Option<u32>, on_air: bool, kitsu: Option<u32>) -> Option<u32> {
-    let kitsu = kitsu.filter(|n| *n > 0);
-    let cap = match (aired, kitsu) {
-        (Some(aired), Some(count)) if on_air => aired.min(count),
-        (_, Some(count)) => count,
-        (Some(aired), None) => aired,
-        (None, None) => return None,
-    };
-    (cap > 0).then_some(cap)
-}
-
-/// Kitsu's episodes `1..=cap` as the direct route lists them: each
-/// numbered as Kitsu numbers it, its id the MyAnimeList entry and
-/// episode the map files it under ([`pack`]) — the entry Kitsu maps the
-/// show to and the same number, where the map leaves it as it is.
-#[must_use]
-pub fn listing(mal: u32, map: &EpisodeMap, cap: u32) -> Vec<EpisodeRef> {
-    (1..=cap)
-        .map(|k| {
-            let (entry, episode) = match map.target(k) {
-                Target::Identity => (mal, k),
-                Target::Mapped(write) => (write.entry, write.progress),
-            };
-            EpisodeRef {
-                id: pack(entry, episode),
-                number: k,
-                number2: None,
-                former_tag: None,
-                title: None,
-            }
-        })
-        .collect()
+    Placing::Placed(show, through)
 }
 
 fn placed_key(kitsu_id: &str) -> String {

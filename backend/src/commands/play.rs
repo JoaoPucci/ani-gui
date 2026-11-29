@@ -536,7 +536,7 @@ where
         state,
         args.kitsu_id.as_deref(),
         scrape_priority(args),
-        args.episode.trim().parse().ok(),
+        crate::direct_route::upto_for(&args.episode),
     )
     .await;
     let native = crate::commands::providers::run_from(
