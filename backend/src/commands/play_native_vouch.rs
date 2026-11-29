@@ -9,8 +9,8 @@ use crate::scraper::provider::{Provider, Vouch};
 use super::play_native::PickedShow;
 use super::play_native_genre::GenreRefusals;
 
-/// Whether a listing `picked` would serve — its hit, then each
-/// version's — is one the provider does not vouch for, each such
+/// Whether a listing `picked` would serve — its hit, or each part a
+/// stitched pick was made of, then each version's — is one the provider does not vouch for, each such
 /// listing joining `gate.excluded` so the pick is made again without
 /// it, as the genre screen leaves a refused listing out: one filed
 /// under another id is another show; one that names no id may be the
@@ -25,7 +25,18 @@ pub(crate) async fn refused_by_id<P: Provider + ?Sized>(
     gate: &mut GenreRefusals,
 ) -> Result<bool> {
     let mut refused = false;
-    let served = std::iter::once((&picked.hit, picked.episodes.as_slice())).chain(
+    // A stitched pick serves every part it was made of, each its own
+    // episodes; any other serves its hit's.
+    let lead: Vec<(&crate::scraper::provider::BrowseHit, &[_])> = if picked.parts.is_empty() {
+        vec![(&picked.hit, picked.episodes.as_slice())]
+    } else {
+        picked
+            .parts
+            .iter()
+            .map(|(hit, episodes)| (hit, episodes.as_slice()))
+            .collect()
+    };
+    let served = lead.into_iter().chain(
         picked
             .versions
             .iter()

@@ -54,6 +54,12 @@ pub struct PickedShow {
     /// from the one before it, so its rows can be untagged and
     /// numbered by position like a single listing's.
     pub stitched: bool,
+    /// The listings a stitched pick was made of, in order, each with
+    /// its own episodes as its probe returned them: every one serves
+    /// the episodes it gave, so each answers to a check of the show's
+    /// id ([`super::play_native_vouch::refused_by_id`]). Empty for a
+    /// pick of one listing.
+    pub parts: Vec<(BrowseHit, Vec<EpisodeRef>)>,
     /// Every version of the pick, in the provider's order, the one
     /// `hit` names among them — empty unless the pick has copies under
     /// another version tag (see `play_native_versions`).
@@ -76,6 +82,7 @@ impl PickedShow {
             hit,
             episodes: crate::commands::play_native_merge::mark_offset_recaps(episodes),
             stitched: false,
+            parts: Vec::new(),
             versions: Vec::new(),
             unread_past: None,
         }

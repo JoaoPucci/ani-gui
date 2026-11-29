@@ -729,6 +729,7 @@ fn picked(rows: Vec<EpisodeRef>) -> PickedShow {
         },
         episodes: rows,
         stitched: false,
+        parts: Vec::new(),
         versions: Vec::new(),
         unread_past: None,
     }
