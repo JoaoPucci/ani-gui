@@ -145,3 +145,43 @@ async fn a_provider_found_by_title_still_searches() {
     assert!(ne.clean_miss);
     assert!(searched(&provider));
 }
+
+#[tokio::test]
+async fn a_block_on_the_chain_ends_the_walk_as_the_block() {
+    // The Stop branch: a provider refusal is the provider's, as on the
+    // title path, never the episode's absence.
+    let provider = TableProvider::new()
+        .identifying(hit(), listing())
+        .stream_from(
+            9_002,
+            "sub",
+            crate::scraper::table_provider::Answer::fails(|| AniError::Upstream { status: 403 }),
+        );
+    let ne = resolve(&provider, "2").await.expect_err("blocked");
+    assert!(ne.error.is_provider_block(), "{:?}", ne.error);
+    assert!(!ne.clean_miss);
+}
+
+#[tokio::test]
+async fn a_chain_that_did_not_answer_is_transient_and_stamped_with_its_attempt() {
+    // The Transient branch: the hosts not answering is weather the
+    // walk fails over on, stamped with the attempt that met it.
+    let at = tokio::time::Instant::now();
+    let provider = TableProvider::new()
+        .identifying(hit(), listing())
+        .stamped(at)
+        .stream_from(
+            9_002,
+            "sub",
+            crate::scraper::table_provider::Answer::fails(|| AniError::Network),
+        );
+    let ne = resolve(&provider, "2").await.expect_err("unreachable");
+    assert!(
+        crate::commands::providers::fails_over(&ne.error),
+        "{:?}",
+        ne.error
+    );
+    assert!(!matches!(ne.error, AniError::EpisodeUnavailable));
+    assert!(!ne.clean_miss);
+    assert_eq!(ne.failed_at, Some(at));
+}

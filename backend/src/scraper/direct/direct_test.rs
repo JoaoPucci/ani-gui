@@ -62,6 +62,7 @@ const MASTER: &str = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x108
 /// connection.
 struct Hosts {
     pages: HashMap<String, (u16, String)>,
+    stalled: Vec<String>,
     log: Mutex<Vec<FetchRequest>>,
 }
 
@@ -69,12 +70,24 @@ impl Hosts {
     fn new() -> Self {
         Self {
             pages: HashMap::new(),
+            stalled: Vec::new(),
             log: Mutex::new(Vec::new()),
         }
     }
 
     fn page(mut self, url: &str, body: impl Into<String>) -> Self {
         self.pages.insert(url.to_string(), (200, body.into()));
+        self
+    }
+
+    fn status(mut self, url: &str, status: u16) -> Self {
+        self.pages.insert(url.to_string(), (status, String::new()));
+        self
+    }
+
+    /// A host that holds the connection open and never answers `url`.
+    fn stalling(mut self, url: &str) -> Self {
+        self.stalled.push(url.to_string());
         self
     }
 
@@ -106,6 +119,9 @@ impl Hosts {
 impl Fetch for Hosts {
     async fn fetch(&self, req: &FetchRequest) -> crate::error::Result<FetchResponse> {
         self.log.lock().expect("log").push(req.clone());
+        if self.stalled.contains(&req.url) {
+            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        }
         match self.pages.get(&req.url) {
             Some((status, body)) => Ok(FetchResponse {
                 status: *status,
@@ -333,4 +349,71 @@ fn a_walk_over_listed_servers_keeps_reading_megaplays_card_as_a_page_it_does_not
     );
     assert!(!listed.is_absence(&megaplay_card()));
     assert!(listed.is_absence(&zokoanime_card()));
+}
+
+#[tokio::test]
+async fn both_hosts_answering_gone_is_the_modes_absence() {
+    // A 410 is the not-found shape the episode step reads as absence;
+    // the mode question reads it the same way.
+    let c = client(
+        Hosts::new()
+            .status(&megaplay(1, "dub"), 410)
+            .status(&zokoanime(1, "dub"), 404),
+    );
+    assert!(!c.has_mode(pack(MAL, 1), "dub").await.expect("answered"));
+}
+
+#[tokio::test]
+async fn a_stalled_megaplay_page_leaves_the_mode_question_to_zokoanime() {
+    // F1M1-7: one host holding its connection open costs that page's
+    // bound, not the probe's whole attempt.
+    let c = DirectClient::new(
+        Hosts::new().stalling(&megaplay(1, "sub")).page(
+            &zokoanime(1, "sub"),
+            zokoanime_player("https://cdn.example/m.m3u8"),
+        ),
+        show(),
+    )
+    .with_server_budget(std::time::Duration::from_millis(60));
+    let answered = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        c.has_mode(pack(MAL, 1), "sub"),
+    )
+    .await
+    .expect("bounded");
+    assert!(answered.expect("zokoanime answered"));
+}
+
+#[tokio::test]
+async fn pages_neither_card_nor_player_are_no_absence_of_the_episode() {
+    // F1M1-9: the hosts changed shape under the client — the stream
+    // server failing, which fails over, never the episode's absence.
+    let odd = "<html><title>Something else</title></html>";
+    let c = client(
+        Hosts::new()
+            .page(&megaplay(1, "sub"), odd)
+            .page(&zokoanime(1, "sub"), odd),
+    );
+    let err = c
+        .stream_for(pack(MAL, 1), "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect_err("unread");
+    assert!(
+        matches!(err, AniError::StreamServerFailed { .. }),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+async fn megaplays_card_beside_an_unreachable_zokoanime_is_no_absence() {
+    // zokoanime was never heard from, so the episode may be there.
+    let c = client(Hosts::new().page(&megaplay(1, "sub"), megaplay_card()));
+    let err = c
+        .stream_for(pack(MAL, 1), "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect_err("not served");
+    assert!(
+        matches!(err, AniError::StreamServerFailed { .. }),
+        "{err:?}"
+    );
 }
