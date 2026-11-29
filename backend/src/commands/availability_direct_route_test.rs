@@ -224,7 +224,13 @@ async fn off_an_unread_count_does_not_keep_a_count_checked_by_id() {
         Some("817"),
         "sub",
         &at_start,
-        ResolveVerdict::served(ProviderId::Hianime, Some(14), &[]).with_count_unread(true),
+        ResolveVerdict::served(
+            ProviderId::Hianime,
+            Some(14),
+            &[],
+            &crate::direct_route::Route::default(),
+        )
+        .with_count_unread(true),
     )
     .await;
     let row = stored(&state, "817");
@@ -240,6 +246,12 @@ async fn off_an_unread_count_does_not_keep_a_count_checked_by_id() {
 async fn a_served_stamp_carries_the_mark_of_the_pick_that_served() {
     let td = tempfile::tempdir().expect("td");
     let state = state(&td, true);
+    // The walk ran with the flag on and the show's id known.
+    let checked = crate::direct_route::Route {
+        on: true,
+        mal: Some(1),
+        ..crate::direct_route::Route::default()
+    };
     for (id, mode, cap) in [("821", "sub", Some(12)), ("822", "dub", None)] {
         let at_start = RowAtStart::read(&state, Some(id), mode).await;
         stamp_after_native(
@@ -247,7 +259,7 @@ async fn a_served_stamp_carries_the_mark_of_the_pick_that_served() {
             Some(id),
             mode,
             &at_start,
-            ResolveVerdict::served(ProviderId::Hianime, cap, &[]).with_id_checked(true),
+            ResolveVerdict::served(ProviderId::Hianime, cap, &[], &checked),
         )
         .await;
         let body = crate::cache::meta_cache_get(&state.cache_pool, &cache_key(id, mode))
@@ -263,7 +275,12 @@ async fn a_served_stamp_carries_the_mark_of_the_pick_that_served() {
         Some("823"),
         "sub",
         &at_start,
-        ResolveVerdict::served(ProviderId::Hianime, Some(12), &[]),
+        ResolveVerdict::served(
+            ProviderId::Hianime,
+            Some(12),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     assert!(stored(&state, "823").get("id_checked").is_none());

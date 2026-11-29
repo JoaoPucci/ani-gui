@@ -174,9 +174,9 @@ pub struct AvailabilityResponse {
     /// uncensored version is the one a play naming none plays.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<crate::commands::play_native_versions::VersionInfo>,
-    /// Whether the walk that proved a positive row checked hianime's
-    /// pick by the show's MyAnimeList id, the genre screen standing
-    /// down: the direct route's flag on and the id known
+    /// Whether the walk that proved a positive row ran with the direct
+    /// route's flag on and the show's MyAnimeList id known, hianime's
+    /// pick then checked by the id with the genre screen standing down
     /// ([`crate::commands::play_cache::id_checked`]). With the flag off
     /// such a row is unknown ([`super::availability_checked`]): its pick
     /// may be one the genre screen refuses. `false` on negative rows,
@@ -350,21 +350,26 @@ pub struct ResolveVerdict<'a> {
     /// the rows past it ([`crate::commands::play_native::PickedShow::unread_past`]):
     /// its cap and extras are no answer about the count.
     pub count_unread: bool,
-    /// Whether the walk that served checked hianime's pick by the
-    /// show's MyAnimeList id ([`crate::commands::play_cache::id_checked`]):
-    /// what the positive row it writes records
-    /// ([`AvailabilityResponse::id_checked`]).
+    /// Whether the walk that served ran with the direct route's flag on
+    /// and the show's MyAnimeList id known, hianime's pick then checked
+    /// by it ([`crate::commands::play_cache::id_checked`]): what the
+    /// positive row it writes records ([`AvailabilityResponse::id_checked`]).
     pub id_checked: bool,
 }
 
 impl<'a> ResolveVerdict<'a> {
     /// A stream served by `provider`, from a listing with this cap
-    /// and these extras.
+    /// and these extras, by a walk along `route`: whose pick was checked
+    /// by the show's MyAnimeList id when the route ran with the flag on
+    /// and knew the id ([`Self::id_checked`]). Every served verdict
+    /// names its route, so no stamp of a served stream leaves the mark
+    /// out.
     #[must_use]
     pub fn served(
         provider: crate::scraper::provider::ProviderId,
         episode_cap: Option<u32>,
         extra_tags: &'a [String],
+        route: &crate::direct_route::Route,
     ) -> Self {
         Self {
             available: true,
@@ -374,24 +379,8 @@ impl<'a> ResolveVerdict<'a> {
             versions: &[],
             played: None,
             count_unread: false,
-            id_checked: false,
+            id_checked: crate::commands::play_cache::id_checked(route),
         }
-    }
-
-    /// The verdict of a walk along `route`, whose pick was checked by
-    /// the show's MyAnimeList id when the route knew it
-    /// ([`Self::id_checked`]).
-    #[must_use]
-    pub fn walked_along(self, route: &crate::direct_route::Route) -> Self {
-        self.with_id_checked(crate::commands::play_cache::id_checked(route))
-    }
-
-    /// The verdict whose pick was checked by id, or not
-    /// ([`Self::id_checked`]).
-    #[must_use]
-    pub fn with_id_checked(mut self, id_checked: bool) -> Self {
-        self.id_checked = id_checked;
-        self
     }
 
     /// The verdict naming the served pick's `versions`.
@@ -740,6 +729,7 @@ fn with_modes_kept(
 /// on is the one that stands when it writes — the resolve's, exact
 /// cap and failed-over provider included, not the one it saw on its
 /// way in.
+#[allow(clippy::too_many_arguments)]
 pub async fn stamp_after_cache_hit(
     state: &AppState,
     kitsu_id: Option<&str>,

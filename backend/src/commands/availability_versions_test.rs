@@ -106,8 +106,13 @@ async fn a_served_resolve_stamps_its_versions_into_the_row() {
         Some("777"),
         "sub",
         &at_start,
-        ResolveVerdict::served(crate::provider_set::ProviderSet::TEST_DEFAULT, Some(3), &[])
-            .with_versions(&versions),
+        ResolveVerdict::served(
+            crate::provider_set::ProviderSet::TEST_DEFAULT,
+            Some(3),
+            &[],
+            &crate::direct_route::Route::default(),
+        )
+        .with_versions(&versions),
     )
     .await;
     let body = crate::cache::meta_cache_get(&state.cache_pool, &cache_key("777", "sub"))
@@ -286,8 +291,13 @@ async fn a_plays_stamp_keeps_what_the_probe_said_of_each_version() {
         Some("777"),
         "sub",
         &at_start,
-        ResolveVerdict::served(crate::provider_set::ProviderSet::TEST_DEFAULT, Some(3), &[])
-            .with_versions(&versions),
+        ResolveVerdict::served(
+            crate::provider_set::ProviderSet::TEST_DEFAULT,
+            Some(3),
+            &[],
+            &crate::direct_route::Route::default(),
+        )
+        .with_versions(&versions),
     )
     .await;
     let body = crate::cache::meta_cache_get(&state.cache_pool, &cache_key("777", "sub"))
@@ -329,8 +339,13 @@ async fn a_dubbed_plays_stamp_keeps_the_versions_and_their_modes() {
         Some("777"),
         "dub",
         &at_start,
-        ResolveVerdict::served(crate::provider_set::ProviderSet::TEST_DEFAULT, Some(3), &[])
-            .with_versions(&versions),
+        ResolveVerdict::served(
+            crate::provider_set::ProviderSet::TEST_DEFAULT,
+            Some(3),
+            &[],
+            &crate::direct_route::Route::default(),
+        )
+        .with_versions(&versions),
     )
     .await;
     let row = row_of(&state, "dub");
@@ -349,8 +364,13 @@ async fn a_count_less_plays_stamp_keeps_the_versions() {
         Some("777"),
         "sub",
         &at_start,
-        ResolveVerdict::served(crate::provider_set::ProviderSet::TEST_DEFAULT, None, &[])
-            .with_versions(&versions),
+        ResolveVerdict::served(
+            crate::provider_set::ProviderSet::TEST_DEFAULT,
+            None,
+            &[],
+            &crate::direct_route::Route::default(),
+        )
+        .with_versions(&versions),
     )
     .await;
     assert_eq!(row_of(&state, "sub").versions, both_versions());
@@ -396,9 +416,14 @@ async fn the_version_that_served_carries_the_mode_in_the_row() {
         Some("777"),
         "dub",
         &at_start,
-        ResolveVerdict::served(crate::provider_set::ProviderSet::TEST_DEFAULT, Some(3), &[])
-            .with_versions(&versions)
-            .with_played(Some(VersionKind::Uncensored)),
+        ResolveVerdict::served(
+            crate::provider_set::ProviderSet::TEST_DEFAULT,
+            Some(3),
+            &[],
+            &crate::direct_route::Route::default(),
+        )
+        .with_versions(&versions)
+        .with_played(Some(VersionKind::Uncensored)),
     )
     .await;
     let modes: Vec<(VersionKind, Option<bool>)> = row_of(&state, "dub")

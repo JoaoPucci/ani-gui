@@ -233,13 +233,11 @@ where
         super::availability::ResolveVerdict::served(
             attempted.provider,
             super::play_native_numbering::kitsu_episode_cap(&picked.episodes),
-            &extra_tags,
-        )
+            &extra_tags, &route)
         .with_versions(&versions)
         // The copy that served the first episode carries the mode.
         .with_played(played)
-        .with_count_unread(picked.unread_past.is_some())
-        .walked_along(&route),
+        .with_count_unread(picked.unread_past.is_some()),
     )
     .await;
     let client = attempted.client;

@@ -136,7 +136,12 @@ async fn a_resolve_writes_while_the_replay_waits_for_the_row(
                 Some(ID),
                 MODE,
                 &at_start,
-                ResolveVerdict::served(resolved_by, Some(resolved_cap), &[]),
+                ResolveVerdict::served(
+                    resolved_by,
+                    Some(resolved_cap),
+                    &[],
+                    &crate::direct_route::Route::default(),
+                ),
             )
             .await;
         }
@@ -319,7 +324,12 @@ async fn a_probes_clean_miss_does_not_overwrite_a_positive_row_stamped_while_it_
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     search.release();
@@ -399,7 +409,12 @@ async fn a_native_miss_does_not_overwrite_a_positive_row_stamped_after_it_set_ou
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     stamp_after_native(
@@ -439,7 +454,12 @@ async fn a_native_miss_does_not_overwrite_a_positive_row_that_moved_after_it_set
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     stamp_after_native(
@@ -552,7 +572,12 @@ async fn a_native_miss_does_not_overwrite_a_positive_row_written_again_as_it_sto
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestA, Some(12), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestA,
+            Some(12),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     stamp_after_native(
@@ -611,7 +636,12 @@ async fn a_probes_clean_miss_does_not_overwrite_a_positive_row_written_again_whi
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestA, Some(12), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestA,
+            Some(12),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     search.release();
@@ -750,7 +780,12 @@ async fn a_later_native_success_does_not_overwrite_a_positive_row_written_after_
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     stamp_after_native(
@@ -758,7 +793,12 @@ async fn a_later_native_success_does_not_overwrite_a_positive_row_written_after_
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestA, Some(12), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestA,
+            Some(12),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
 
@@ -838,7 +878,12 @@ async fn a_probes_later_success_does_not_overwrite_a_positive_row_stamped_while_
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     search.release();
@@ -910,7 +955,12 @@ async fn a_refusal_a_play_overtook_while_it_was_out_is_superseded() {
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestA, Some(12), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestA,
+            Some(12),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     search.release();

@@ -366,11 +366,11 @@ where
                         attempted.provider,
                         attempted.value.episode_cap,
                         &attempted.value.extra_tags,
+                        &route,
                     )
                     .with_versions(&attempted.value.versions)
                     .with_played(attempted.value.version)
-                    .with_count_unread(attempted.value.unread_past.is_some())
-                    .walked_along(&route),
+                    .with_count_unread(attempted.value.unread_past.is_some()),
                 )
                 .await;
                 attempted.value
