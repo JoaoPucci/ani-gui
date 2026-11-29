@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-11-25_
+_Last updated: 2026-11-30_
 
 This document explains how ani-gui handles your data. It applies to
 the open-source ani-gui desktop application maintained at
@@ -254,11 +254,15 @@ kind of request:
   what is newly in view. These requests carry the search terms you
   typed or the anime IDs you're browsing, and no account identifier.
   With the direct route on, the requests to those two hosts carry the
-  show's MyAnimeList id and the episode number in their address, and no
-  account identifier. A show whose MyAnimeList entry another Kitsu entry
+  show's MyAnimeList id, the episode number and the audio mode in their
+  address, and no account identifier. Placing a show on that route
+  reads one of its episode pages there once, to tell the entry's
+  numbering is the show's. A show whose MyAnimeList entry another Kitsu entry
   shares has the hosts asked for two episodes once, to tell how many the
-  entry has. When hianime answers for such a show, the server list of
-  its pick's first episode is read once, to check the pick by that id.
+  entry has. When hianime answers for a show with a MyAnimeList id, the
+  server list of the first episode of each listing it would play (the
+  pick and each of its versions) is read once per listing, to check it
+  by that id.
   The MyAnimeList id comes from Kitsu's mappings, or from AniList's id
   translation, which the app already asks for other features. MyAnimeList
   itself is not contacted for it.

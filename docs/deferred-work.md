@@ -195,23 +195,21 @@ starting it, and delete it when you find it done.
   would have to keep those two picks.
 
 - **The provider's server listing names the MyAnimeList id of the show
-  an embed streams, which the walk never compares with Kitsu's.** For a
-  server on zokoanime.video, the base64 `data-hash` of an item in
-  `/api/theme/episode/servers?episodeId=<id>` decodes to
-  `https://zokoanime.video/stream/mal/<MAL id>/<episode>/<mode>`. Ohanashi
-  de Te Koi (Kitsu 40684, MAL 35061) was played as a hentai OVA whose
-  listing names MAL 36256 (episode 33370, 2026-10-16); HenSemi (TV) was
-  played as Medaka Box Abnormal, whose listing names MAL 14527. Kitsu's mapping is
-  already cached per entry (`kitsu:external-ids:v3:k<id>`). It waited
-  because it is not free where it would decide: the listing is fetched
-  only after the pick — for the requested episode on the play path, for
-  sampled episodes in the availability probe — so choosing among
-  candidates by it would cost a listing per candidate, and the resolve
-  carries no Kitsu identity to compare with. As a check on the pick it
-  could only add to the name rule, not override it: the megaplay.buzz
-  servers name an id of their own (`/stream/s-2/21649/…` for Medaka
-  Box Abnormal), so only some listings carry a MAL id, and a stitched
-  pick or a cut broad listing streams under a MAL id that is not the
+  an embed streams, which the walk compares with Kitsu's only behind
+  the direct route's flag.** For a server on zokoanime.video, the base64
+  `data-hash` of an item in `/api/theme/episode/servers?episodeId=<id>`
+  decodes to `https://zokoanime.video/stream/mal/<MAL id>/<episode>/<mode>`.
+  Ohanashi de Te Koi (Kitsu 40684, MAL 35061) was played as a hentai OVA
+  whose listing names MAL 36256 (episode 33370, 2026-10-16); HenSemi (TV)
+  was played as Medaka Box Abnormal, whose listing names MAL 14527. With
+  `direct_route_first` on, hianime's pick is checked by that id for a
+  show that has one, in the genre guard's place
+  ([title-resolution.md](./title-resolution.md#disambiguation-by-episode-count)).
+  With the flag off, which is how it ships, nothing compares it. What a
+  grep will not surface: only zokoanime's rows carry the id (megaplay's
+  name one of their own, `/stream/s-2/21649/…`), so a listing without a
+  zokoanime row on that address is left out unread, and a stitched pick
+  or a cut broad listing streams under a MyAnimeList id that is not the
   entry's.
 
 - **A listing that answers not-found never blocks a pick it would
@@ -857,8 +855,11 @@ starting it, and delete it when you find it done.
 
 ## A second provider, and what it would allow
 
-- **Add a second provider when one is worth having.** One provider
-  ships, hianime. The walk, the per-provider gates, the availability
+- **Add a second provider when one is worth having.** Two providers
+  ship: the direct route, which asks hianime's own video hosts by
+  MyAnimeList id, behind a rollout flag that ships off, and hianime.
+  Both read the same video library, so a second catalogue of its own is
+  still wanting. The walk, the per-provider gates, the availability
   rows that name their provider and the show keys that carry its
   label are all written for several, so a second is mostly a client
   behind the `Provider` trait; the recipe in
@@ -889,16 +890,17 @@ starting it, and delete it when you find it done.
   September 2026 hianime carried every request as the only working
   provider without visible pushback, and a breaker learns after the
   block, not before. And a provider order and switch in settings:
-  with one provider there is nothing to order, and the union should
+  with one catalogue there is nothing to order, and the union should
   come first, so that putting a provider first is a preference rather
   than a way of shrinking the catalogue to one site. The cache's read
   rule already copes with a provider the app no longer walks — a row
   naming it is not served, and re-probes.
 
   Two things a grep will not surface: only the zokoanime embed pages
-  carry the MyAnimeList id in their path, so a cross-check against
-  Kitsu's mapping is per host, not a signal every pick gets; and with
-  one provider load-bearing, its domain churn is the whole app's —
+  carry the MyAnimeList id in their path, so the cross-check against
+  Kitsu's mapping (behind the direct route's flag) is per host, not a
+  signal every pick gets; and with the flag off, hianime alone is
+  load-bearing, so its domain churn is the whole app's —
   the canonical domain is filtered per ISP, and the origin is a
   constant with a test override only.
 
