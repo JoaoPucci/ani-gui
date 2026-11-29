@@ -9,6 +9,18 @@ fn configured() -> impl Strategy<Value = Vec<ProviderId>> {
 }
 
 proptest! {
+    /// A whole episode number is the episode a walk plays; any other
+    /// text but none is past every listing, and none names no episode.
+    #[test]
+    fn a_walk_names_its_episode_as_the_listing_can(episode in "\\PC{0,8}") {
+        let got = upto_for(&episode);
+        match episode.trim().parse::<u32>() {
+            Ok(n) => prop_assert_eq!(got, Some(n)),
+            Err(_) if episode.trim().is_empty() => prop_assert_eq!(got, None),
+            Err(_) => prop_assert_eq!(got, Some(u32::MAX)),
+        }
+    }
+
     /// A placed show takes a play exactly when the episode asked is
     /// one it lists, and a walk naming no episode always.
     #[test]

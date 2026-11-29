@@ -877,3 +877,28 @@ async fn a_newest_episode_the_hosts_lack_is_walked_on_hianime() {
     let probe = route_for(&s, Some("41"), ScrapePriority::Interactive, None).await;
     assert_eq!(ids(&probe).len(), 13);
 }
+
+#[tokio::test]
+async fn a_fractional_episode_walks_hianime() {
+    // "3.5" is an extra hianime lists between two episodes; the
+    // route's listing numbers whole episodes only, so it cannot name
+    // it, and its absence there would end the walk.
+    assert_eq!(upto_for("3"), Some(3));
+    assert_eq!(upto_for(" 12 "), Some(12));
+    assert_eq!(upto_for(""), None);
+    let kitsu = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "7",
+        anime("7", "Airing", Some(12), "2026-10-01", Some(70)),
+    )
+    .await;
+    let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    airing_row(&s, "7", 5, true);
+    super::shared::keep_alone(&s, "7", 70);
+    let extra = route_for(&s, Some("7"), ScrapePriority::Interactive, upto_for("3.5")).await;
+    assert_eq!(extra.order, [ProviderId::Hianime]);
+    assert_eq!(extra.mal, Some(70));
+    let whole = route_for(&s, Some("7"), ScrapePriority::Interactive, upto_for("3")).await;
+    assert_eq!(whole.order.first(), Some(&ProviderId::Megaplay));
+}
