@@ -192,8 +192,8 @@ async fn every_version_the_pick_would_serve_is_checked() {
 }
 
 /// Steel Ball Run as hianime lists it mid-season: two listings, Kitsu's
-/// one entry of twelve, stitched. Each listing is its own MyAnimeList
-/// entry, the second the lead's sequel there.
+/// one entry of twelve, stitched, the second listing filed as a
+/// MyAnimeList entry of its own.
 fn steel_ball_run() -> crate::commands::play_native::PickedShow {
     let lead = "Steel Ball Run: JoJo's Bizarre Adventure";
     let second = "Steel Ball Run: JoJo's Bizarre Adventure 2nd Stage";
@@ -213,9 +213,9 @@ fn steel_ball_run() -> crate::commands::play_native::PickedShow {
 
 #[tokio::test]
 async fn a_stitched_picks_later_part_is_not_held_to_the_leads_id() {
-    // MyAnimeList files the second cour as an entry of its own, so the
-    // part names another id by construction: the id decides the lead
-    // alone.
+    // MyAnimeList can file the second cour as an entry of its own, so
+    // the part can name another id and still be the show's: the id
+    // decides the lead alone.
     let provider = TableProvider::new()
         .unscreened()
         .vouching("sbr-2", Vouch::Other);

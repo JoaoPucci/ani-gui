@@ -17,9 +17,9 @@ use super::play_native_genre::{refused_by_page, GenreRefusals};
 /// show, so the pool's miss is no clean one (`gate.unread`).
 ///
 /// A stitched pick's later parts are not held to the id: MyAnimeList
-/// files each cour of a split season as an entry of its own where Kitsu
-/// files one, so a later part names another id by construction. Its own
-/// page decides it instead, as the genre screen decided every part
+/// can file each cour of a split season as an entry of its own where
+/// Kitsu files one, so a later part can name another id than the show's
+/// and still be the show's. Its own page decides it instead, as the genre screen decided every part
 /// before the id check ([`refused_by_page`]).
 ///
 /// # Errors
