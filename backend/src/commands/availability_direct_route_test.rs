@@ -232,3 +232,58 @@ async fn off_an_unread_count_does_not_keep_a_count_checked_by_id() {
     assert!(row["episode_count"].is_null());
     assert!(cached_provider(&state, "817", "sub").is_some());
 }
+
+// Case A-10 and A-11: the stamps a play, a download, a range and a
+// handoff write, and a replay's, carry the mark of the pick that served.
+
+#[tokio::test]
+async fn a_served_stamp_carries_the_mark_of_the_pick_that_served() {
+    let td = tempfile::tempdir().expect("td");
+    let state = state(&td, true);
+    for (id, mode, cap) in [("821", "sub", Some(12)), ("822", "dub", None)] {
+        let at_start = RowAtStart::read(&state, Some(id), mode).await;
+        stamp_after_native(
+            &state,
+            Some(id),
+            mode,
+            &at_start,
+            ResolveVerdict::served(ProviderId::Hianime, cap, &[]).with_id_checked(true),
+        )
+        .await;
+        let body = crate::cache::meta_cache_get(&state.cache_pool, &cache_key(id, mode))
+            .expect("read")
+            .expect("row");
+        let row: serde_json::Value = serde_json::from_str(&body).expect("json");
+        assert_eq!(row["id_checked"], true, "{mode}");
+    }
+    // A pick the genre screen made writes no mark.
+    let at_start = RowAtStart::read(&state, Some("823"), "sub").await;
+    stamp_after_native(
+        &state,
+        Some("823"),
+        "sub",
+        &at_start,
+        ResolveVerdict::served(ProviderId::Hianime, Some(12), &[]),
+    )
+    .await;
+    assert!(stored(&state, "823").get("id_checked").is_none());
+}
+
+#[tokio::test]
+async fn a_replays_stamp_carries_the_mark_of_the_row_it_replayed() {
+    let td = tempfile::tempdir().expect("td");
+    let state = state(&td, true);
+    let at_start = RowAtStart::read(&state, Some("824"), "sub").await;
+    stamp_after_cache_hit(
+        &state,
+        Some("824"),
+        "sub",
+        &at_start,
+        ProviderId::Hianime,
+        true,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(stored(&state, "824")["id_checked"], true);
+}
