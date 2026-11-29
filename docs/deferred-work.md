@@ -208,9 +208,10 @@ starting it, and delete it when you find it done.
   With the flag off, which is how it ships, nothing compares it. What a
   grep will not surface: only zokoanime's rows carry the id (megaplay's
   name one of their own, `/stream/s-2/21649/…`), so a listing without a
-  zokoanime row on that address is left out unread, and a stitched pick
-  or a cut broad listing streams under a MyAnimeList id that is not the
-  entry's.
+  zokoanime row on that address is left out unread, and a cut broad
+  listing streams under a MyAnimeList id that is not the entry's. So can
+  a stitched pick's later parts, which is why their own pages decide
+  them in the id's place.
 
 - **A listing that answers not-found never blocks a pick it would
   have changed.** The pick guards a winner, an airing rescue and a
