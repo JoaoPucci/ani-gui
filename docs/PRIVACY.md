@@ -232,7 +232,11 @@ the list again when the saved copy is six hours old or more. For each
 kind of request:
 
 - **Anime catalogue lookups** — Kitsu, AniList, and the streaming
-  catalogue playback resolves against: hianime (reached at hianime.fm). anidb.app was asked first
+  catalogue playback resolves against: hianime (reached at hianime.fm), and,
+  while the direct route's rollout flag is on (it ships off), the video
+  hosts behind hianime's lists, zokoanime.video and megaplay.buzz, asked
+  directly for a show's episode by its MyAnimeList id and episode number
+  before hianime is searched. anidb.app was asked first
   until it was retired in October 2026, and nothing contacts it now.
   Searches and episode listings are asked for as you browse and play;
   the rows of shows on the home page and the search page, and a show
@@ -249,6 +253,15 @@ kind of request:
   episodes, or changing the audio mode, resolves
   what is newly in view. These requests carry the search terms you
   typed or the anime IDs you're browsing, and no account identifier.
+  With the direct route on, the requests to those two hosts carry the
+  show's MyAnimeList id and the episode number in their address, and no
+  account identifier. A show whose MyAnimeList entry another Kitsu entry
+  shares has the hosts asked for two episodes once, to tell how many the
+  entry has. When hianime answers for such a show, the server list of
+  its pick's first episode is read once, to check the pick by that id.
+  The MyAnimeList id comes from Kitsu's mappings, or from AniList's id
+  translation, which the app already asks for other features. MyAnimeList
+  itself is not contacted for it.
   MyAnimeList is reached only as your tracker, and reading a show's
   details from your tracker before writing your progress to it is a
   tracker request, which carries your sign-in (below). A request to hianime's own
