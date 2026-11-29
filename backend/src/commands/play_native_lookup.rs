@@ -14,8 +14,10 @@ use crate::error::AniError;
 /// the verdict is the bare transport failure standing in for the
 /// probes that died. Any other verdict is the pick's answer and stands.
 pub(super) fn named_for_lookup(verdict: AniError, lookup: Option<AniError>) -> AniError {
-    let _ = lookup;
-    verdict
+    match (verdict, lookup) {
+        (AniError::Network, Some(lookup)) => lookup,
+        (verdict, _) => verdict,
+    }
 }
 
 #[cfg(test)]
