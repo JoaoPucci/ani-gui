@@ -904,3 +904,37 @@ async fn a_fractional_episode_walks_hianime() {
     let whole = route_for(&s, Some("7"), ScrapePriority::Interactive, upto_for("3")).await;
     assert_eq!(whole.order.first(), Some(&ProviderId::Megaplay));
 }
+
+#[tokio::test]
+async fn a_range_from_episode_0_walks_hianime() {
+    // A range download names its last episode; one that starts at a
+    // prologue numbered 0 starts on an episode the listing cannot name.
+    assert_eq!(upto_for_range(1, 12), Some(12));
+    assert_eq!(upto_for_range(0, 3), Some(u32::MAX));
+    let kitsu = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "7",
+        anime("7", "Airing", Some(12), "2026-10-01", Some(70)),
+    )
+    .await;
+    let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    airing_row(&s, "7", 5, true);
+    super::shared::keep_alone(&s, "7", 70);
+    let from_zero = route_for(
+        &s,
+        Some("7"),
+        ScrapePriority::Interactive,
+        upto_for_range(0, 3),
+    )
+    .await;
+    assert_eq!(from_zero.order, [ProviderId::Hianime]);
+    let from_one = route_for(
+        &s,
+        Some("7"),
+        ScrapePriority::Interactive,
+        upto_for_range(1, 3),
+    )
+    .await;
+    assert_eq!(from_one.order.first(), Some(&ProviderId::Megaplay));
+}
