@@ -95,7 +95,7 @@ async fn a_replay_opens_a_session_named_for_the_episode_its_resolve_played() {
             versions: Vec::new(),
             version: None,
             episode_unverified: false,
-            routed: false,
+            id_checked: false,
         },
     );
     let resp = play_with_progress(&state, &asked, |_| {})
@@ -205,7 +205,7 @@ fn first_recap_row(upstream: &str) -> CachedResolution {
         versions: Vec::new(),
         version: None,
         episode_unverified: false,
-        routed: false,
+        id_checked: false,
     }
 }
 

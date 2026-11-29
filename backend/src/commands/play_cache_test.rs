@@ -35,7 +35,7 @@ fn cached_launch_args_lead_with_the_providers_default_track() {
         played: None,
         former_episode: None,
         episode_unverified: false,
-        routed: false,
+        id_checked: false,
     };
     let args: crate::commands::play::PlayArgs = serde_json::from_value(
         serde_json::json!({ "title": "Show", "episode": "1", "mode": "sub" }),
@@ -509,7 +509,7 @@ fn a_cached_watch_records_the_episode_played() {
         played: None,
         former_episode: None,
         episode_unverified: false,
-        routed: false,
+        id_checked: false,
     };
     let stamped = super::cached_watch(&row(Some(5)), "4");
     assert_eq!(
@@ -542,7 +542,7 @@ fn a_cached_watch_records_the_episode_the_resolve_matched() {
         versions: Vec::new(),
         version: None,
         episode_unverified: false,
-        routed: false,
+        id_checked: false,
     };
     assert_eq!(
         super::cached_watch(&row(Some("12.5")), "24.5").ep_no,
@@ -592,7 +592,7 @@ async fn a_cached_handoff_refreshes_the_providers_positive_row() {
             played: None,
             former_episode: None,
             episode_unverified: false,
-            routed: false,
+            id_checked: false,
         },
     );
     let cfg = crate::config::Config {
@@ -678,7 +678,7 @@ fn seed_cached_row(
             played: None,
             former_episode: None,
             episode_unverified: false,
-            routed: false,
+            id_checked: false,
         },
     );
 }
@@ -812,7 +812,7 @@ mod row_provider_props {
             played: None,
             former_episode: None,
             episode_unverified: false,
-            routed: false,
+            id_checked: false,
         }
     }
 
@@ -885,7 +885,7 @@ async fn row_redirecting_elsewhere(
             played: None,
             former_episode: None,
             episode_unverified: false,
-            routed: false,
+            id_checked: false,
         },
     );
     (mock, elsewhere)
@@ -1004,7 +1004,7 @@ fn seed_versioned_row(
             played: None,
             former_episode: None,
             episode_unverified: false,
-            routed: false,
+            id_checked: false,
         },
     );
 }
@@ -1470,20 +1470,20 @@ fn routed_state_in(td: &tempfile::TempDir) -> crate::app::AppState {
     }
 }
 
-/// hianime's live row for `args`, written by a walk that ran with the
-/// direct route's flag on (`routed`) or off.
+/// hianime's live row for `args`, written by a walk that checked its
+/// pick by the show's MyAnimeList id (`id_checked`) or did not.
 fn seed_hianime_row(
     state: &crate::app::AppState,
     args: &crate::commands::play::PlayArgs,
     mock: &wiremock::MockServer,
-    routed: bool,
+    id_checked: bool,
 ) -> CachedResolution {
     seed_cached_row(state, args, mock);
     let key = args.resolution_key();
     let mut row = crate::commands::play_resolution_cache::get(&state.cache_pool, &key)
         .expect("read")
         .expect("seeded");
-    row.routed = routed;
+    row.id_checked = id_checked;
     crate::commands::play_resolution_cache::put(&state.cache_pool, &key, &row);
     row
 }
@@ -1515,7 +1515,7 @@ async fn a_row_resolved_with_the_flag_off_is_not_replayed_once_it_is_on() {
     assert!(super::try_launch_args_from_cache(&state, &args, &cfg)
         .await
         .is_none());
-    // A row the walk wrote with the flag on is the checked pick's.
+    // A row whose walk checked the pick is replayed.
     let checked = seed_hianime_row(&state, &args, &mock, true);
     assert!(try_serve_cached(&state, &checked, Default::default())
         .await
@@ -1523,4 +1523,25 @@ async fn a_row_resolved_with_the_flag_off_is_not_replayed_once_it_is_on() {
     assert!(super::try_launch_args_from_cache(&state, &args, &cfg)
         .await
         .is_some());
+}
+
+#[test]
+fn a_row_is_id_checked_exactly_when_its_walk_knew_the_shows_id() {
+    use crate::direct_route::Route;
+    // The flag on and the id known: hianime's client checked its pick.
+    let checked = Route {
+        on: true,
+        mal: Some(1),
+        ..Route::default()
+    };
+    assert!(super::id_checked(&checked));
+    // The flag on but no id read — none known, a read that failed, a
+    // placement cut short, no Kitsu entry: the pick was genre-screened.
+    let unchecked = Route {
+        on: true,
+        ..Route::default()
+    };
+    assert!(!super::id_checked(&unchecked));
+    // The flag off: nothing was checked.
+    assert!(!super::id_checked(&Route::default()));
 }

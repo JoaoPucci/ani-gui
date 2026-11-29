@@ -163,7 +163,7 @@ async fn a_replay_from_a_page_records_its_id_before_any_mark_watched() {
             versions: Vec::new(),
             version: None,
             episode_unverified: false,
-            routed: false,
+            id_checked: false,
         },
     );
     let resp = play_with_progress(&state, &asked, |_| {})
@@ -318,7 +318,7 @@ async fn a_replay_whose_page_the_cache_refuses_records_no_id() {
             versions: Vec::new(),
             version: None,
             episode_unverified: false,
-            routed: false,
+            id_checked: false,
         },
     );
     let resp = play_with_progress(&state, &asked, |_| {})
@@ -392,7 +392,7 @@ async fn a_guessed_replay_on_its_cards_listing_records_the_guess() {
             versions: Vec::new(),
             version: None,
             episode_unverified: false,
-            routed: false,
+            id_checked: false,
         },
     );
     let resp = play_with_progress(&state, &asked, |_| {})
