@@ -1581,3 +1581,46 @@ async fn a_row_checked_by_id_is_not_replayed_once_the_flag_is_off() {
         .await
         .is_some());
 }
+
+#[tokio::test]
+async fn a_replays_availability_stamp_takes_the_mark_of_the_row_it_replayed() {
+    // Case A-11 of `.handoff/dr/cases.md`: with no positive row standing,
+    // the replay writes one, marked as the cached resolution is.
+    let td = tempfile::tempdir().expect("td");
+    let state = routed_state_in(&td);
+    for (kitsu_id, id_checked) in [("31", true), ("32", false)] {
+        let args: crate::commands::play::PlayArgs = serde_json::from_value(serde_json::json!({
+            "title": "Show", "episode": "1", "mode": "sub", "kitsu_id": kitsu_id
+        }))
+        .expect("args");
+        let cached = CachedResolution {
+            upstream_url: "https://cdn.example/x/master.m3u8".into(),
+            referer: String::new(),
+            media_kind: MediaKind::Hls,
+            show_id: "hianime:show-1".into(),
+            show_title: "Show".into(),
+            resolved_slot: Some(1),
+            subtitles: Vec::new(),
+            kitsu_id: None,
+            versions: Vec::new(),
+            version: None,
+            played: None,
+            former_episode: None,
+            episode_unverified: false,
+            id_checked,
+        };
+        let at_start = super::row_before_check(&state, &args).await;
+        super::stamp_availability_on_cache_hit(&state, &args, &cached, &at_start).await;
+        let key = crate::commands::availability::cache_key(kitsu_id, "sub");
+        let body = crate::cache::meta_cache_get(&state.cache_pool, &key)
+            .expect("read")
+            .expect("row written");
+        let row: serde_json::Value = serde_json::from_str(&body).expect("json");
+        assert_eq!(row["available"], true);
+        assert_eq!(
+            row.get("id_checked").and_then(serde_json::Value::as_bool),
+            id_checked.then_some(true),
+            "{kitsu_id}"
+        );
+    }
+}
