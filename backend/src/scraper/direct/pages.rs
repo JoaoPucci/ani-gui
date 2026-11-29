@@ -4,6 +4,7 @@
 
 use super::{page_url, unpack, DirectClient, LABEL};
 use crate::error::{AniError, Result};
+use crate::scraper::embed_hosts::walk::weightier;
 use crate::scraper::embed_hosts::{decode_embed, media_id};
 use crate::scraper::fetch::{Fetch, FetchRequest};
 
@@ -62,22 +63,27 @@ impl<F: Fetch> DirectClient<F> {
     /// on the other, leaves it unknown — the failure, never an absence
     /// the probe would persist.
     pub(super) async fn mode_present(&self, episode_id: u64, mode: &str) -> Result<bool> {
-        let mut failure = None;
+        // The loudest failure the hosts gave, as the stream walk keeps
+        // it ([`weightier`]): a rate limit above a block above a page
+        // the client cannot read above a dropped connection.
+        let mut failure: Option<(AniError, ())> = None;
         for url in self.pages(episode_id, mode)? {
-            match self.read(&url).await {
+            let failed = match self.read(&url).await {
                 Ok(PageSays::Player) => return Ok(true),
-                Ok(PageSays::Absent) => {}
-                Ok(PageSays::Unknown) => {
-                    failure.get_or_insert(AniError::ParseFailed {
-                        detail: format!("{LABEL}: a page that is neither a player nor a host's absence at {url}"),
-                    });
-                }
+                Ok(PageSays::Absent) => continue,
+                Ok(PageSays::Unknown) => AniError::ParseFailed {
+                    detail: format!(
+                        "{LABEL}: a page that is neither a player nor a host's absence at {url}"
+                    ),
+                },
                 Err(AniError::GateRefused) => return Err(AniError::GateRefused),
-                Err(e) => {
-                    failure.get_or_insert(e);
-                }
-            }
+                Err(e) => e,
+            };
+            failure = Some(match failure.take() {
+                Some(kept) => weightier(kept, (failed, ())),
+                None => (failed, ()),
+            });
         }
-        failure.map_or(Ok(false), Err)
+        failure.map_or(Ok(false), |(e, ())| Err(e))
     }
 }

@@ -417,3 +417,76 @@ async fn megaplays_card_beside_an_unreachable_zokoanime_is_no_absence() {
         "{err:?}"
     );
 }
+
+#[tokio::test]
+async fn a_rate_limit_from_the_second_host_outranks_the_first_hosts_failure() {
+    // The rate limit opens the breaker's advertised pause at once, so
+    // it is the failure the mode question answers, as the stream walk
+    // keeps the loudest of its hosts' failures.
+    let c = client(
+        Hosts::new()
+            .page(
+                &megaplay(1, "sub"),
+                "<html><title>Something else</title></html>",
+            )
+            .status(&zokoanime(1, "sub"), 429),
+    );
+    let err = c.has_mode(pack(MAL, 1), "sub").await.expect_err("limited");
+    assert!(
+        matches!(
+            err,
+            AniError::Upstream { status: 429 } | AniError::RateLimited { .. }
+        ),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_listing_is_the_shows_alone_and_no_entry_page_is_read() {
+    let c = client(Hosts::new());
+    assert_eq!(c.episodes("1").await.expect("its own"), show().listing);
+    assert!(matches!(
+        c.episodes("2").await,
+        Err(AniError::Upstream { status: 404 })
+    ));
+    assert_eq!(c.detail_year("1").await.expect("none"), None);
+    assert_eq!(
+        c.detail_page("1").await.expect("empty"),
+        crate::scraper::provider::EntryPage::default()
+    );
+    assert!(c.transport().asked().is_empty());
+}
+
+#[tokio::test]
+async fn the_master_is_megaplays_and_its_playlist_reads_with_the_referer_given() {
+    let master = "https://cdn.example/bebop/m.m3u8";
+    let sources = format!(r#"{{"sources":{{"file":"{master}"}},"tracks":[]}}"#);
+    let c = DirectClient::with_bases(
+        Hosts::new()
+            .page(&megaplay(3, "sub"), megaplay_player())
+            .page(MEGAPLAY_SOURCES, sources)
+            .page(master, MASTER),
+        show(),
+        "https://megaplay.buzz/",
+        "https://zokoanime.video",
+    );
+    let source = c
+        .master_playlist_url(pack(MAL, 3), "sub")
+        .await
+        .expect("served");
+    assert_eq!(source.master_url, master);
+    assert_eq!(source.referer.as_deref(), Some("https://megaplay.buzz/"));
+    let body = c
+        .playlist(master, Some("https://megaplay.buzz/"))
+        .await
+        .expect("a playlist");
+    assert_eq!(body, MASTER);
+    assert_eq!(
+        c.transport().referer_of(master).as_deref(),
+        Some("https://megaplay.buzz/")
+    );
+    // The attempt's bound is told to the walk and taken back.
+    c.bound_attempt(Some(tokio::time::Instant::now()));
+    c.bound_attempt(None);
+    assert_eq!(c.last_attempt_at(), None, "the stub tracks no attempt");
+}
