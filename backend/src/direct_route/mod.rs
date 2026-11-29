@@ -17,6 +17,7 @@
 //! rest of the configured order, which keeps hianime as the fallback.
 
 pub mod counts;
+mod hosts_outcome;
 mod place;
 mod shared;
 

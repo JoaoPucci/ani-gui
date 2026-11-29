@@ -100,31 +100,15 @@ async fn ask_hosts(
     let client =
         crate::commands::providers::client_for(state, ProviderId::Megaplay, priority, Some(&probe))
             .ok()?;
-    let mut answered = Ok(Vec::with_capacity(episodes.len()));
-    for &ep in episodes {
-        match client.has_mode(pack(mal, ep), "sub").await {
-            Ok(has) => {
-                if let Ok(seen) = answered.as_mut() {
-                    seen.push(has);
-                }
-            }
-            Err(e) => {
-                answered = Err(e);
-                break;
-            }
+    let answered = async {
+        let mut seen = Vec::with_capacity(episodes.len());
+        for &ep in episodes {
+            seen.push(client.has_mode(pack(mal, ep), "sub").await?);
         }
+        Ok(seen)
     }
-    let outcome = match &answered {
-        Ok(_) => Some(crate::scraper::gate::ScrapeOutcome::Success),
-        Err(crate::error::AniError::GateRefused) => None,
-        Err(crate::error::AniError::RateLimited {
-            retry_after_secs, ..
-        }) => Some(crate::scraper::gate::ScrapeOutcome::RateLimited {
-            retry_after: retry_after_secs.map(std::time::Duration::from_secs),
-        }),
-        Err(_) => Some(crate::scraper::gate::ScrapeOutcome::Failure),
-    };
-    if let Some(outcome) = outcome {
+    .await;
+    if let Some(outcome) = super::super::hosts_outcome::heard(&answered) {
         let at = client
             .last_attempt_at()
             .unwrap_or_else(tokio::time::Instant::now);
