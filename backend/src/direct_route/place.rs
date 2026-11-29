@@ -29,7 +29,8 @@ pub struct Placement {
 /// route ahead ([`was_placed`]) until a walk reaches one. A placement
 /// that answered — the show on the route, or off it for want of an id,
 /// a count or an explained filing — is kept for the row readers. A play
-/// of an episode past the show's count (`upto`) walks without the
+/// of an episode past the show's count (`upto`), or past the episode
+/// the hosts confirmed the show's filing as far as, walks without the
 /// direct route, the show kept as placed ([`counts_up_to`]).
 pub async fn place(
     state: &AppState,
@@ -73,9 +74,9 @@ pub(crate) async fn place_at(
         remember_placed(state, kitsu_id, false);
         return Placement::default();
     };
-    let show = match placed_show(state, kitsu_id, mal, priority, anilist).await {
-        Placing::Placed(show) => Some(show),
-        Placing::Excluded => None,
+    let (show, through) = match placed_show(state, kitsu_id, mal, priority, anilist).await {
+        Placing::Placed(show, through) => (Some(show), through),
+        Placing::Excluded => (None, 0),
         // A read failed: whatever the show is, nothing is kept of it.
         Placing::Unread => {
             return Placement {
@@ -87,7 +88,7 @@ pub(crate) async fn place_at(
     remember_placed(state, kitsu_id, show.is_some());
     Placement {
         mal: Some(mal),
-        show: show.filter(|show| counts_up_to(show, upto)),
+        show: show.filter(|show| counts_up_to(show, upto) && upto.is_none_or(|n| n <= through)),
     }
 }
 
@@ -103,8 +104,9 @@ pub(super) fn counts_up_to(show: &DirectShow, upto: Option<u32>) -> bool {
 
 /// What placing a show with a MyAnimeList id came to.
 enum Placing {
-    /// On the route, listed.
-    Placed(DirectShow),
+    /// On the route, listed, and the episode its filing holds as far
+    /// as ([`super::shared::Filing`]).
+    Placed(DirectShow, u32),
     /// Answered off the route: no count, or a filing not explained.
     Excluded,
     /// A read failed, and nothing is known.
@@ -147,17 +149,18 @@ async fn placed_show(
     let Some(cap) = episode_cap(aired, on_air, detail.episode_count) else {
         return Placing::Excluded;
     };
-    let map = match super::shared::map_for(state, &detail, mal, cap, priority, anilist).await {
-        Some(Some(map)) => map,
-        Some(None) => return Placing::Excluded,
-        None => return Placing::Unread,
-    };
+    let (map, through) =
+        match super::shared::map_for(state, &detail, mal, cap, priority, anilist).await {
+            Some(Some(filing)) => filing,
+            Some(None) => return Placing::Excluded,
+            None => return Placing::Unread,
+        };
     let show = DirectShow {
         kitsu_id: kitsu_id.to_string(),
         title: detail.canonical_title.clone(),
         listing: listing(mal, &map, cap),
     };
-    Placing::Placed(show)
+    Placing::Placed(show, through)
 }
 
 /// How many episodes the direct route lists. A show on air (AniList
