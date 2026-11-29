@@ -5,9 +5,9 @@
  * so its first-ever detection, its windows and its record are what the
  * page shows.
  *
- * The build is numbered 0.18.1 on master, outside the tip's window
- * (0.19.0 to 0.21.0), so the launch names 0.19.0 as the release the
- * test-run backend counts at (`onboardingVersion`). An update is a
+ * The build's own number moves with every release, in or out of the
+ * tip's window (0.19.0 to 0.21.0), so the launch names 0.19.0 as the
+ * release the test-run backend counts at (`onboardingVersion`). An update is a
  * profile that already holds a watch history; a first-ever install an
  * empty one.
  *
