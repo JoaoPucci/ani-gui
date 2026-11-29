@@ -95,6 +95,7 @@ async fn a_plays_session_and_its_playlist_name_the_stream_proxys_origin() {
             versions: Vec::new(),
             version: None,
             episode_unverified: false,
+            id_checked: false,
         },
     );
 

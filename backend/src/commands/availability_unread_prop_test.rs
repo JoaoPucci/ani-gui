@@ -43,6 +43,7 @@ fn pick(
         },
         episodes,
         stitched: false,
+        parts: Vec::new(),
         versions: Vec::new(),
         unread_past,
     }

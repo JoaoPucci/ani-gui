@@ -190,3 +190,71 @@ async fn every_version_the_pick_would_serve_is_checked() {
     assert_eq!(gate.excluded, ["the-show-6"]);
     assert!(!gate.unread);
 }
+
+/// Steel Ball Run as hianime lists it mid-season: two listings, Kitsu's
+/// one entry of twelve, stitched, the second listing filed as a
+/// MyAnimeList entry of its own.
+fn steel_ball_run() -> crate::commands::play_native::PickedShow {
+    let lead = "Steel Ball Run: JoJo's Bizarre Adventure";
+    let second = "Steel Ball Run: JoJo's Bizarre Adventure 2nd Stage";
+    let (a, b) = (hit("sbr-1", lead), hit("sbr-2", second));
+    // Distances from Kitsu's twelve: 11 and 10.
+    let probed = vec![
+        (&a, listing_of(100, 1), 11, true),
+        (&b, listing_of(200, 2), 10, true),
+    ];
+    let titles = [lead];
+    let entry = crate::commands::play_native_title_marker::EntryTitles::new(&titles);
+    let picked =
+        crate::commands::play_native_split::stitched(&probed, 12, 10, entry).expect("stitched");
+    assert!(picked.stitched);
+    picked
+}
+
+#[tokio::test]
+async fn a_stitched_picks_later_part_is_not_held_to_the_leads_id() {
+    // MyAnimeList can file the second cour as an entry of its own, so
+    // the part can name another id and still be the show's: the id
+    // decides the lead alone.
+    let provider = TableProvider::new()
+        .unscreened()
+        .vouching("sbr-2", Vouch::Other);
+    let mut gate = super::super::play_native_genre::GenreRefusals::default();
+    let refused =
+        super::super::play_native_vouch::refused_by_id(&provider, &steel_ball_run(), &mut gate)
+            .await
+            .expect("checked");
+    assert!(!refused, "the second cour is the show's");
+    assert!(gate.excluded.is_empty());
+}
+
+#[tokio::test]
+async fn a_stitched_picks_later_part_its_page_files_as_hentai_refuses_the_pick() {
+    // The id cannot decide a later part, so its page's genre does, as
+    // the genre screen decided every part before the id check.
+    let provider = TableProvider::new()
+        .unscreened()
+        .vouching("sbr-2", Vouch::Other)
+        .genres("sbr-2", &["Hentai"]);
+    let mut gate = super::super::play_native_genre::GenreRefusals::default();
+    let refused =
+        super::super::play_native_vouch::refused_by_id(&provider, &steel_ball_run(), &mut gate)
+            .await
+            .expect("checked");
+    assert!(refused, "a later part filed as hentai is not the show's");
+    assert_eq!(gate.excluded, ["sbr-2"]);
+}
+
+#[tokio::test]
+async fn a_stitched_picks_lead_answers_to_the_id() {
+    let provider = TableProvider::new()
+        .unscreened()
+        .vouching("sbr-1", Vouch::Other);
+    let mut gate = super::super::play_native_genre::GenreRefusals::default();
+    let refused =
+        super::super::play_native_vouch::refused_by_id(&provider, &steel_ball_run(), &mut gate)
+            .await
+            .expect("checked");
+    assert!(refused);
+    assert_eq!(gate.excluded, ["sbr-1"]);
+}

@@ -1,5 +1,7 @@
 //! The listing row of every AniList media recording a MAL id, which the
-//! episode map reads for ownership. Split from [`super`] so each file
+//! episode map reads for ownership, and the direct route for the Kitsu
+//! entries sharing an entry ([`crate::commands::tracker_map::owners_of_mal_entry`]).
+//! Split from [`super`] so each file
 //! stays inside the CRAP gate's per-file bar.
 
 use crate::app::AppState;

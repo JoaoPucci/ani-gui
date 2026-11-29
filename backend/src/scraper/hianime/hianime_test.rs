@@ -1018,6 +1018,7 @@ async fn a_fractional_episode_resolves_through_the_client_by_its_tag() {
         },
         episodes,
         stitched: false,
+        parts: Vec::new(),
         versions: Vec::new(),
         unread_past: None,
     };

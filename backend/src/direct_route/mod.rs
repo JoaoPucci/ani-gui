@@ -17,6 +17,7 @@
 //! rest of the configured order, which keeps hianime as the fallback.
 
 pub mod counts;
+mod hosts_outcome;
 mod place;
 mod shared;
 
@@ -39,6 +40,24 @@ pub const DIRECT_ROUTE_FIRST: FlagDecl = FlagDecl {
                    hianime stays behind it for every show, and off is the build's own \
                    order, hianime alone",
 };
+
+/// How long a walk waits on its show's placement before it walks
+/// without the direct route. Placement reads Kitsu, AniList and the
+/// hosts (whether they carry the entry's last episode, or its total
+/// when other Kitsu entries share it), one after another, each on a
+/// client that allows a request half a minute; unbounded, a slow
+/// service would hold the play before any provider is asked, outside
+/// the walk's own [`RESOLVE_DEADLINE`]. Cut short, placement keeps no
+/// verdict ([`place`]), so the next walk reads on from what this one
+/// cached. A host read cut off mid-request records no outcome on the
+/// route's gate, as any cancelled request records none: were it the
+/// gate's half-open trial, the next trial waits out
+/// [`HALF_OPEN_TRIAL_STALE`].
+///
+/// [`HALF_OPEN_TRIAL_STALE`]: crate::scraper::gate::HALF_OPEN_TRIAL_STALE
+///
+/// [`RESOLVE_DEADLINE`]: crate::commands::play_native_resolve::RESOLVE_DEADLINE
+pub const PLACEMENT_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The provider order for one show: `configured` as it stands when
 /// the direct route is on and the show is `placed` on it, and without
@@ -93,7 +112,8 @@ impl Route {
 /// last, is asked of the hosts rather than answered absent unasked.
 /// With the flag off — or the launch's flags not decided yet, which
 /// reads as off — it is [`Route::without_direct`], and nothing is read;
-/// with no entry, the same order with the flag noted on.
+/// with no entry, or a placement that outlasts [`PLACEMENT_BUDGET`],
+/// the same order with the flag noted on.
 pub async fn route_for(
     state: &AppState,
     kitsu_id: Option<&str>,
@@ -101,11 +121,7 @@ pub async fn route_for(
     upto: Option<u32>,
 ) -> Route {
     let configured = state.providers.order();
-    // The flags as they stand: a store the launch has not settled yet
-    // reads at its defaults, off, so no walk waits on it.
-    if !configured.contains(&ProviderId::Megaplay)
-        || !state.flags.current().enabled(&DIRECT_ROUTE_FIRST)
-    {
+    if !is_on(state) {
         return Route::without_direct(state);
     }
     let Some(kitsu_id) = kitsu_id.filter(|id| !id.is_empty()) else {
@@ -114,13 +130,30 @@ pub async fn route_for(
             ..Route::without_direct(state)
         };
     };
-    let placement = place(state, kitsu_id, priority, upto).await;
+    let placed = tokio::time::timeout(PLACEMENT_BUDGET, place(state, kitsu_id, priority, upto));
+    let Ok(placement) = placed.await else {
+        tracing::debug!(kitsu_id, "direct route: placement outlasted its budget");
+        return Route {
+            on: true,
+            ..Route::without_direct(state)
+        };
+    };
     Route {
         order: routed_order(true, configured, placement.show.is_some()),
         mal: placement.mal,
         direct: placement.show,
         on: true,
     }
+}
+
+/// Whether a walk now runs with the direct route on: its flag on, as
+/// the flags stand — a store the launch has not settled yet reads at
+/// its defaults, off, so no walk waits on it — and the route in the
+/// configured order. What [`Route::on`] records of the walk.
+#[must_use]
+pub fn is_on(state: &AppState) -> bool {
+    state.providers.order().contains(&ProviderId::Megaplay)
+        && state.flags.current().enabled(&DIRECT_ROUTE_FIRST)
 }
 
 /// The providers whose verdicts stand for `kitsu_id`'s rows, read

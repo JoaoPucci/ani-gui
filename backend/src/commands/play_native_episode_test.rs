@@ -32,6 +32,7 @@ fn show(episodes: Vec<EpisodeRef>) -> PickedShow {
         },
         episodes,
         stitched: false,
+        parts: Vec::new(),
         versions: Vec::new(),
         unread_past: None,
     }

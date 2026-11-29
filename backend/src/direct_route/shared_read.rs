@@ -5,53 +5,42 @@
 
 use super::kitsu_show_of;
 use crate::account::episode_map::KitsuShow;
-use crate::account::provider::{ProviderKind, ProviderMediaId};
 use crate::app::AppState;
 use crate::meta::kitsu::KitsuAnimeRef;
 use crate::scraper::direct::{pack, DirectShow};
 use crate::scraper::gate::ScrapePriority;
 use crate::scraper::provider::ProviderId;
 
-/// Every Kitsu entry filed on MyAnimeList entry `mal` — those Kitsu
-/// maps to it whose own id resolution lands there, and `ours` — or
-/// `Some(None)` when Kitsu's page did not hold every mapping, which
-/// leaves the set unknown. `None` for a read that failed.
+/// Every Kitsu entry filed on MyAnimeList entry `mal`, `ours` first:
+/// those the tracker episode map's ownership test says own it
+/// ([`crate::commands::tracker_map::owners_of_mal_entry`]) — mapped to
+/// it on Kitsu by its id, or by an AniList media recording it, and
+/// whose own id resolution lands there — or `Some(None)` when Kitsu's
+/// pages did not hold every mapping, which leaves the set unknown.
+/// `None` for a read that failed.
 pub(super) async fn sharing(
     state: &AppState,
     ours: &KitsuAnimeRef,
     mal: u32,
     anilist: Option<&str>,
 ) -> Option<Option<Vec<KitsuShow>>> {
-    let mapped = state
-        .kitsu
-        .anime_by_external_id("myanimelist/anime", mal)
+    let (owners, complete) = crate::commands::tracker_map::owners_of_mal_entry(state, mal, anilist)
         .await
         .inspect_err(|error| {
             tracing::debug!(
                 mal,
                 ?error,
-                "direct route: Kitsu's mappings to the entry were not read"
+                "direct route: the Kitsu entries filed on the entry were not read"
             )
         })
         .ok()?;
-    if !mapped.complete {
+    if !complete {
         return Some(None);
     }
-    let mut shows = vec![kitsu_show_of(ours)];
-    for anime in mapped.entries.iter().filter(|a| a.id != ours.id) {
-        let lands = crate::commands::account::resolve_native_media_id(
-            state,
-            ProviderKind::MyAnimeList,
-            &anime.id,
-            anilist,
-        )
-        .await
-        .ok()?;
-        if lands == Some(ProviderMediaId(mal)) {
-            shows.push(kitsu_show_of(anime));
-        }
-    }
-    Some(Some(shows))
+    let others = owners.iter().filter(|a| a.id != ours.id).map(kitsu_show_of);
+    Some(Some(
+        std::iter::once(kitsu_show_of(ours)).chain(others).collect(),
+    ))
 }
 
 /// The entry's total as the hosts answer it: `Some(Some(sum))` when
@@ -116,31 +105,15 @@ async fn ask_hosts(
         None,
     )
     .ok()?;
-    let mut answered = Ok(Vec::with_capacity(episodes.len()));
-    for &ep in episodes {
-        match client.has_mode(pack(mal, ep), "sub").await {
-            Ok(has) => {
-                if let Ok(seen) = answered.as_mut() {
-                    seen.push(has);
-                }
-            }
-            Err(e) => {
-                answered = Err(e);
-                break;
-            }
+    let answered = async {
+        let mut seen = Vec::with_capacity(episodes.len());
+        for &ep in episodes {
+            seen.push(client.has_mode(pack(mal, ep), "sub").await?);
         }
+        Ok(seen)
     }
-    let outcome = match &answered {
-        Ok(_) => Some(crate::scraper::gate::ScrapeOutcome::Success),
-        Err(crate::error::AniError::GateRefused) => None,
-        Err(crate::error::AniError::RateLimited {
-            retry_after_secs, ..
-        }) => Some(crate::scraper::gate::ScrapeOutcome::RateLimited {
-            retry_after: retry_after_secs.map(std::time::Duration::from_secs),
-        }),
-        Err(_) => Some(crate::scraper::gate::ScrapeOutcome::Failure),
-    };
-    if let Some(outcome) = outcome {
+    .await;
+    if let Some(outcome) = super::super::hosts_outcome::heard(&answered) {
         let at = client
             .last_attempt_at()
             .unwrap_or_else(tokio::time::Instant::now);

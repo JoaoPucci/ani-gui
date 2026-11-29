@@ -125,6 +125,7 @@ proptest! {
             played: played.clone(),
             former_episode: None,
             episode_unverified: false,
+            id_checked: false,
         };
         let args: crate::commands::play::PlayArgs = serde_json::from_value(serde_json::json!({
             "title": show,

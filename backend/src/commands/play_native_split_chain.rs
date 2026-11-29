@@ -92,6 +92,10 @@ pub(crate) fn stitched(
         hit: probed[chain[0]].0.clone(),
         episodes: merge_parts(&listings),
         stitched: true,
+        parts: chain
+            .iter()
+            .map(|&i| (probed[i].0.clone(), probed[i].1.clone()))
+            .collect(),
         versions: Vec::new(),
         unread_past: None,
     })

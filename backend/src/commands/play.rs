@@ -483,7 +483,9 @@ where
                 return Ok(resp);
             }
             // The row is not served: its provider is no longer walked,
-            // its tracks may be a listing cut for another choice, or
+            // its pick was not checked by the show's id while the
+            // direct route's flag is on, its tracks may be a listing
+            // cut for another choice, or
             // the check failed — a URL dead or refused, or one the
             // host's budget kept from being asked within the check's
             // deadline, which reads the same. Evict it and fall through
@@ -495,7 +497,7 @@ where
             tracing::info!(
                 title = %args.title,
                 episode = %args.episode,
-                "play: cache row unservable (provider not walked, or its tracks may be a cut listing, or check failed or timed out), evicted, resolving afresh",
+                "play: cache row unservable (provider not walked, or its pick not checked by id, or its tracks may be a cut listing, or check failed or timed out), evicted, resolving afresh",
             );
         }
     }
@@ -630,7 +632,10 @@ where
     // as MP4 and probed the stream upstream through the metadata
     // client.
     let kind = MediaKind::Hls;
-    let cached_resolution = cached_resolution_for(&native);
+    let cached_resolution = CachedResolution {
+        id_checked: crate::commands::play_cache::id_checked(&route),
+        ..cached_resolution_for(&native)
+    };
     tracing::info!(
         title = %args.title,
         episode = %args.episode,
@@ -740,6 +745,7 @@ pub(crate) fn cached_resolution_for(native: &NativeResolved) -> CachedResolution
         kitsu_id: None,
         versions: native.versions.clone(),
         version: native.version,
+        id_checked: false,
     }
 }
 
@@ -1320,6 +1326,7 @@ pub(crate) mod tests {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            id_checked: false,
         }
     }
 
@@ -1742,6 +1749,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                id_checked: false,
             },
         );
     }
@@ -1792,6 +1800,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                id_checked: false,
             },
         );
     }
@@ -2234,6 +2243,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                id_checked: false,
             },
         );
         let cfg = external_cfg();

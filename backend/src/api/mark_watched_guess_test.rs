@@ -37,6 +37,7 @@ async fn recorded_id(guess_row: Option<&str>) -> Option<String> {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            id_checked: false,
         },
     );
     let history = state.history_path.clone();
@@ -120,6 +121,7 @@ async fn recorded_over_from(recorded: &str, kitsu_id: &str, field: &str) -> Opti
             played: None,
             former_episode: None,
             episode_unverified: false,
+            id_checked: false,
         },
     );
     let history = state.history_path.clone();
@@ -272,6 +274,7 @@ async fn a_card_watch_on_a_new_row_of_its_listing_never_names_another_show() {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            id_checked: false,
         },
     );
     let history = state.history_path.clone();

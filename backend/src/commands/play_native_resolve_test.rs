@@ -1332,6 +1332,7 @@ fn one_episode_show() -> crate::commands::play_native::PickedShow {
             title: None,
         }],
         stitched: false,
+        parts: Vec::new(),
         versions: Vec::new(),
         unread_past: None,
     }

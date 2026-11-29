@@ -285,6 +285,14 @@ pub struct CachedResolution {
     /// `false` on rows from before the field.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub episode_unverified: bool,
+    /// Whether the walk that wrote the row checked hianime's pick by the
+    /// show's MyAnimeList id: the direct route's flag on and the id
+    /// known ([`crate::commands::play_cache::id_checked`]). While the
+    /// flag is on, a row whose pick was not checked is not replayed
+    /// ([`crate::commands::play_cache::cached_row_is_walked`]): a fresh
+    /// pick may be. `false` on rows from before the field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub id_checked: bool,
 }
 
 /// Build the SQLite key for a play resolution. Keyed on what the

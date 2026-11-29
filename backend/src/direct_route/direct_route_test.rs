@@ -205,6 +205,7 @@ async fn on_a_show_alone_on_its_entry_walks_the_direct_route_first() {
     .await;
     kitsu_mapped(&kitsu, 1, mapped(&[("1", 26, "1998-04-03")])).await;
     let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 1, &[]);
     aired(&s, "1", 26);
     hosts_page(&hosts, 1, 26, true).await;
     let route = route_for(&s, Some("1"), ScrapePriority::Interactive, None).await;
@@ -332,6 +333,7 @@ async fn a_later_part_sharing_its_entry_plays_the_entrys_later_episode() {
     hosts_page(&hosts, 51535, 2, true).await;
     hosts_page(&hosts, 51535, 3, false).await;
     let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 51535, &[]);
     aired(&s, "47132", 1);
     aired(&s, "46038", 1);
     let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
@@ -357,6 +359,7 @@ async fn parts_that_do_not_sum_to_the_hosts_total_are_not_placed() {
     hosts_page(&hosts, 51535, 2, true).await;
     hosts_page(&hosts, 51535, 3, true).await;
     let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 51535, &[]);
     aired(&s, "47132", 1);
     let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
@@ -374,6 +377,7 @@ async fn hosts_that_do_not_answer_place_a_shared_entry_nowhere_and_keep_nothing(
     let kitsu = MockServer::start().await;
     final_chapters(&kitsu).await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    anilist_records(&s, 51535, &[]);
     aired(&s, "47132", 1);
     let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
@@ -433,6 +437,7 @@ async fn on_a_placed_shows_probe_is_answered_by_the_video_hosts_and_counted() {
     bebop(&kitsu).await;
     hosts_page(&hosts, 1, 1, true).await;
     let mut s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 1, &[]);
     aired(&s, "1", 26);
     hosts_page(&hosts, 1, 26, true).await;
     let table = hianime_table();
@@ -605,6 +610,7 @@ async fn a_show_that_runs_past_its_entrys_last_is_not_placed() {
     hosts_page(&hosts, 56840, 24, false).await;
     hosts_page(&hosts, 56840, 23, false).await;
     let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 56840, &[]);
     aired(&s, "48", 24);
     let route = route_for(&s, Some("48"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
@@ -626,6 +632,7 @@ async fn a_finished_show_anilist_files_in_parts_lists_kitsus_count() {
     kitsu_mapped(&kitsu, 210, mapped(&[("186", 161, "1989-04-15")])).await;
     hosts_page(&hosts, 210, 161, true).await;
     let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 210, &[]);
     aired(&s, "186", 18);
     let route = route_for(&s, Some("186"), ScrapePriority::Interactive, None).await;
     assert_eq!(ids(&route).len(), 161);
@@ -647,7 +654,106 @@ async fn an_airing_shows_newest_episode_not_on_the_hosts_yet_still_places_it() {
     hosts_page(&hosts, 80, 5, false).await;
     hosts_page(&hosts, 80, 4, true).await;
     let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 80, &[]);
     airing_row(&s, "8", 5, true);
     let route = route_for(&s, Some("8"), ScrapePriority::Interactive, None).await;
     assert_eq!(ids(&route), (1..=5).map(|k| (80, k)).collect::<Vec<_>>());
+}
+
+/// The AniList media recording MyAnimeList entry `mal`: `media`, the
+/// answer the sharing set reads beside Kitsu's, kept so no test asks
+/// AniList itself.
+fn anilist_records(state: &AppState, mal: u32, media: &[u32]) {
+    let body: Vec<String> = media.iter().map(u32::to_string).collect();
+    crate::cache::meta_cache_put(
+        &state.cache_pool,
+        &format!(
+            "{}{mal}",
+            crate::cache::families::ANILIST_MEDIA_RECORDING_MAL
+        ),
+        &body.join(","),
+        3600,
+    )
+    .expect("seed AniList's media for the entry");
+}
+
+#[tokio::test]
+async fn a_part_kitsu_files_only_under_anilist_still_shares_the_entry() {
+    // Part 1 carries no MyAnimeList mapping on Kitsu, only AniList's
+    // media 146984, whose idMal is 51535; Part 2 maps to 51535 itself.
+    // Part 2 is the entry's second episode, not its first.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let part1 = json!({
+        "data": { "id": "46038", "type": "anime", "attributes": {
+            "canonicalTitle": "Part 1", "titles": { "en_jp": "Part 1" }, "abbreviatedTitles": [],
+            "slug": "show-46038", "synopsis": "", "startDate": "2023-03-03", "endDate": "2023-03-03",
+            "episodeCount": 1, "subtype": "TV", "status": "finished" }},
+        "included": [{ "id": "a46038", "type": "mappings",
+            "attributes": { "externalSite": "anilist/anime", "externalId": "146984" } }]
+    })
+    .to_string();
+    kitsu_entry(&kitsu, "46038", part1).await;
+    kitsu_entry(
+        &kitsu,
+        "47132",
+        anime("47132", "Part 2", Some(1), "2023-11-04", Some(51535)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 51535, mapped(&[("47132", 1, "2023-11-04")])).await;
+    kitsu_mapped(&kitsu, 146_984, mapped(&[("46038", 1, "2023-03-03")])).await;
+    hosts_page(&hosts, 51535, 1, true).await;
+    hosts_page(&hosts, 51535, 2, true).await;
+    hosts_page(&hosts, 51535, 3, false).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 51535, &[146_984]);
+    crate::cache::meta_cache_put(
+        &s.cache_pool,
+        &format!("{}146984", crate::cache::families::ANILIST_MAL_FOR_MEDIA),
+        "51535",
+        3600,
+    )
+    .expect("seed AniList's idMal");
+    aired(&s, "47132", 1);
+    let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
+    assert_eq!(ids(&route), [(51535, 2)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_placement_that_outlasts_its_budget_walks_hianime_and_keeps_nothing() {
+    // Kitsu accepts the request and answers nothing for half a minute:
+    // the walk does not wait on it past the placement's budget. The
+    // runtime's clock is paused, so the budget elapses as soon as
+    // nothing else is left to run; the wall clock says the walk did not
+    // wait out Kitsu.
+    assert!(PLACEMENT_BUDGET < crate::commands::play_native_resolve::RESOLVE_DEADLINE);
+    let kitsu = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("{}")
+                .set_delay(std::time::Duration::from_secs(30)),
+        )
+        .mount(&kitsu)
+        .await;
+    let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    let wall = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
+    let route = route_for(&s, Some("13"), ScrapePriority::Interactive, None).await;
+    assert!(
+        wall.elapsed() < std::time::Duration::from_secs(20),
+        "the walk waited out Kitsu: {:?}",
+        wall.elapsed()
+    );
+    assert!(
+        started.elapsed() >= PLACEMENT_BUDGET,
+        "it ends at the budget"
+    );
+    assert_eq!(route.order, [ProviderId::Hianime]);
+    assert!(route.direct.is_none() && route.on);
+    assert_eq!(
+        walked(&s, Some("13")),
+        [ProviderId::Megaplay, ProviderId::Hianime],
+        "a placement cut short keeps no verdict"
+    );
 }

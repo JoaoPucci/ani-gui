@@ -54,6 +54,7 @@ use cache::{cached, remember, remember_for};
 mod kitsu_side;
 #[path = "tracker_map_owners.rs"]
 mod owners;
+pub(crate) use owners::owners_of_mal_entry;
 #[path = "tracker_map_parts.rs"]
 mod parts_walk;
 #[path = "tracker_map_prequels.rs"]

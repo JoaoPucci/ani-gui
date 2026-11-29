@@ -47,6 +47,7 @@ fn router_over(td: &TempDir, named: Option<&str>) -> (axum::Router, std::path::P
             played: None,
             former_episode: None,
             episode_unverified: false,
+            id_checked: false,
         },
     );
     let history = state.history_path.clone();
