@@ -757,3 +757,42 @@ async fn a_placement_that_outlasts_its_budget_walks_hianime_and_keeps_nothing() 
         "a placement cut short keeps no verdict"
     );
 }
+
+#[tokio::test]
+async fn an_airing_read_that_failed_keeps_no_placement() {
+    // AniList did not answer the schedule: whether the show is on air,
+    // and so which episode the hosts are asked for, is unknown. A
+    // verdict reached without it — here, the hosts not carrying Kitsu's
+    // planned twelfth or eleventh — is not kept.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "21",
+        anime("21", "On Air Maybe", Some(12), "2026-10-01", Some(2100)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 2100, mapped(&[("21", 12, "2026-10-01")])).await;
+    hosts_page(&hosts, 2100, 12, false).await;
+    hosts_page(&hosts, 2100, 11, false).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 2100, &[]);
+    let placed = super::place::place_at(
+        &s,
+        "21",
+        ScrapePriority::Interactive,
+        None,
+        Some("http://127.0.0.1:9"),
+    )
+    .await;
+    assert_eq!(placed.show, None);
+    assert_eq!(
+        walked(&s, Some("21")),
+        [ProviderId::Megaplay, ProviderId::Hianime],
+        "a placement missing the schedule keeps no verdict"
+    );
+    let key = format!("{}21:m2100", crate::cache::families::DIRECT_MAP);
+    assert!(crate::cache::meta_cache_get(&s.cache_pool, &key)
+        .expect("read")
+        .is_none());
+}
