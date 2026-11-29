@@ -16,7 +16,8 @@
 	import { scrollBehavior } from '$lib/motion/scroll';
 	import Balloon from './Balloon.svelte';
 	import Scrim from './Scrim.svelte';
-	import { arrivingNow, surfaceOf, watchedHere } from './gate';
+	import { beginArrival, chooseArrival } from './arrival';
+	import { arrivesOn, surfaceOf, watchedHere } from './gate';
 	import { placeBalloon } from './place';
 	import { litArea, passHoles } from './spotlight';
 	import { SpotlightSession } from './spotlight-session.svelte';
@@ -34,7 +35,14 @@
 	let scrim = $state<HTMLDivElement | undefined>();
 
 	const surface = $derived(surfaceOf(page.route?.id ?? null));
-	const watched = $derived(watchedHere(onboarding.tips, surface).map((t) => t.places[0]));
+	const watched = $derived([
+		...new Set([
+			...watchedHere(onboarding.tips, surface).map((t) => t.places[0]),
+			...(onboarding.armed && arrivesOn({ ...onboarding.armed, pending: true }, surface)
+				? onboarding.armed.places.slice(0, 1)
+				: [])
+		])
+	]);
 	const words = $derived(session ? stepWords(session.tip.id, 1) : null);
 	const lit = $derived(session ? litArea(session.rect, session.view) : null);
 	const placement = $derived(session && lit && size ? placeBalloon(lit, size, session.view) : null);
@@ -96,27 +104,26 @@
 		});
 	});
 
-	// Show the tip whose place has settled, when none is up.
+	// Show a tip asked for on demand, else the pending tip whose place
+	// has settled, when none is up.
 	$effect(() => {
 		if (session) return;
-		const tip = arrivingNow(onboarding.tips, {
-			surface,
-			fullscreen,
-			modalOpen,
-			closedThisVisit,
-			settled: (p) => settled.has(p)
-		});
-		if (!tip || !stepWords(tip.id, 1)) return;
-		const el = placeElement(document, tip.places[0]);
+		const screen = { surface, fullscreen, modalOpen, settled: (p: string) => settled.has(p) };
+		const choice = chooseArrival(onboarding, { ...screen, closedThisVisit });
+		if (!choice || !stepWords(choice.tip.id, 1)) return;
+		const el = placeElement(document, choice.tip.places[0]);
 		if (!el) return;
 		untrack(() => {
+			// $./arrival: a preview marks nothing seen and is asked for
+			// again if it gives way; a tip closed for good ends the visit's.
+			const arrival = beginArrival(onboarding, choice, () => (closedThisVisit = true));
 			size = null;
-			session = new SpotlightSession(tip, el, {
+			session = new SpotlightSession(choice.tip, el, {
 				doc: document,
 				now: () => performance.now(),
-				markSeen: (id) => onboarding.markSeen(id),
+				markSeen: arrival.markSeen,
 				onClosed: (seen) => {
-					if (seen) closedThisVisit = true;
+					arrival.closed(seen);
 					session = null;
 				}
 			});
