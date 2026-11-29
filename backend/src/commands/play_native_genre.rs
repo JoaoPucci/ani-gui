@@ -21,11 +21,14 @@ use crate::scraper::provider::{BrowseHit, Provider};
 
 use super::play_native::{pick_over, PickedShow};
 use super::play_native_title_marker::EntryTitles;
-use super::play_native_year::{genre_of, Genre};
 
 #[path = "play_native_genre_memo.rs"]
 mod memo;
 pub(crate) use memo::Memo;
+
+#[path = "play_native_genre_page.rs"]
+mod page;
+pub(crate) use page::{refused_by_page, refused_served};
 
 /// [`super::play_native::pick_candidate`] told every title the
 /// requested entry goes by — the canonical title and its fallbacks, not
@@ -141,59 +144,6 @@ impl GenreRefusals {
     pub(crate) fn miss(&self, verdict: AniError) -> AniError {
         unread_miss(verdict, self.unread, self.unread_evidence)
     }
-}
-
-/// Whether a listing `picked` would serve — its hit, then each
-/// version's — is one its own page refuses: filed under Hentai or rated
-/// Rx, or listing no genre and no rating on the site's scale, which sets
-/// `gate.unread`. Each one refused joins `gate.excluded`. A page that
-/// answers says nothing new is read once ([`Memo`]); one whose genre is
-/// unread is logged, since a markup change that lost both the Genres
-/// row and the rating would refuse every listing.
-///
-/// # Errors
-/// A page's provider block or transport failure, verbatim: as in the
-/// year filter, probing the next page would turn one block into a
-/// burst.
-pub(crate) async fn refused_served<P: Provider + ?Sized>(
-    client: &P,
-    picked: &PickedShow,
-    gate: &mut GenreRefusals,
-) -> Result<bool> {
-    let mut refused = false;
-    let served = std::iter::once(&picked.hit).chain(picked.versions.iter().map(|v| &v.hit));
-    for hit in served {
-        refused |= refused_by_page(client, hit, gate).await?;
-    }
-    Ok(refused)
-}
-
-/// Whether `hit`'s own page refuses it — files it under the genre,
-/// rates it Rx, or lists neither a genre nor a rating on the site's
-/// scale — the listing then joining `gate.excluded`, as
-/// [`refused_served`] leaves each one out. A listing already left out
-/// is not read again.
-///
-/// # Errors
-/// The page read's provider block or transport failure, verbatim.
-pub(crate) async fn refused_by_page<P: Provider + ?Sized>(
-    client: &P,
-    hit: &crate::scraper::provider::BrowseHit,
-    gate: &mut GenreRefusals,
-) -> Result<bool> {
-    if gate.excluded.contains(&hit.slug) {
-        return Ok(false);
-    }
-    match genre_of(&client.detail_page(&hit.slug).await?) {
-        Genre::Listed => return Ok(false),
-        Genre::Hentai => {}
-        Genre::Unread => {
-            tracing::warn!(slug = %hit.slug, "pick: the entry page lists no genre and no rating on the site's scale; not taken as safe");
-            gate.unread = true;
-        }
-    }
-    gate.excluded.push(hit.slug.clone());
-    Ok(true)
 }
 
 /// The pool's verdict once listings whose pages listed no genre and no rating on the site's scale were
