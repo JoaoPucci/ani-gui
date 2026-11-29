@@ -267,7 +267,8 @@ pub async fn read_body_capped(
 /// is larger than a subtitle file can be.
 ///
 /// # Errors
-/// - [`AniError::Network`] for connection, DNS or body-read failures
+/// - [`AniError::DnsFailed`] when a hop's host did not resolve
+/// - [`AniError::Network`] for other connection or body-read failures
 /// - [`AniError::Upstream`] when the response status is not 2xx
 pub async fn fetch_subtitle(
     client: &reqwest::Client,
@@ -308,7 +309,8 @@ pub async fn fetch_subtitle(
 /// are relative to where it landed, not to the URL asked for.
 ///
 /// # Errors
-/// - [`AniError::Network`] for connection or DNS failures
+/// - [`AniError::DnsFailed`] when a hop's host did not resolve
+/// - [`AniError::Network`] for other connection failures
 /// - [`AniError::Upstream`] when the response status is not 2xx
 pub async fn fetch_text(
     client: &reqwest::Client,
@@ -363,7 +365,8 @@ pub async fn fetch_text(
 /// are followed hop by hop, each charged to the host it lands on.
 ///
 /// # Errors
-/// - [`AniError::Network`] for connection or DNS failures
+/// - [`AniError::DnsFailed`] when a hop's host did not resolve
+/// - [`AniError::Network`] for other connection failures
 /// - [`AniError::Upstream`] when the response status is not 2xx
 pub async fn fetch_streaming(
     client: &reqwest::Client,
