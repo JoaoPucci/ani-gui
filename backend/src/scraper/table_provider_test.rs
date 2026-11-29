@@ -147,7 +147,7 @@ pub(crate) struct TableProvider {
     screens: bool,
     /// Whether each pick, by slug, is vouched for by the show's id;
     /// unlisted slugs are.
-    vouches: HashMap<String, Answer<bool>>,
+    vouches: HashMap<String, Answer<crate::scraper::provider::Vouch>>,
 }
 
 impl Default for TableProvider {
@@ -204,7 +204,11 @@ impl TableProvider {
     }
 
     /// What the id check answers for the pick `slug`.
-    pub(crate) fn vouching(mut self, slug: &str, answer: impl Into<Answer<bool>>) -> Self {
+    pub(crate) fn vouching(
+        mut self,
+        slug: &str,
+        answer: impl Into<Answer<crate::scraper::provider::Vouch>>,
+    ) -> Self {
         self.vouches.insert(slug.to_string(), answer.into());
         self
     }
@@ -531,8 +535,14 @@ impl Provider for TableProvider {
         self.screens
     }
 
-    async fn vouches_for(&self, slug: &str, _episodes: &[EpisodeRef]) -> Result<bool> {
-        self.vouches.get(slug).map_or(Ok(true), Answer::get)
+    async fn vouches_for(
+        &self,
+        slug: &str,
+        _episodes: &[EpisodeRef],
+    ) -> Result<crate::scraper::provider::Vouch> {
+        self.vouches
+            .get(slug)
+            .map_or(Ok(crate::scraper::provider::Vouch::Same), Answer::get)
     }
 
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {
@@ -656,7 +666,11 @@ impl<P: Provider> Provider for Gated<'_, P> {
         self.inner.screens_by_genre()
     }
 
-    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+    async fn vouches_for(
+        &self,
+        slug: &str,
+        episodes: &[EpisodeRef],
+    ) -> Result<crate::scraper::provider::Vouch> {
         self.admit().await?;
         self.inner.vouches_for(slug, episodes).await
     }
@@ -715,7 +729,11 @@ impl<P: Provider + ?Sized> Provider for &P {
         (**self).screens_by_genre()
     }
 
-    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+    async fn vouches_for(
+        &self,
+        slug: &str,
+        episodes: &[EpisodeRef],
+    ) -> Result<crate::scraper::provider::Vouch> {
         (**self).vouches_for(slug, episodes).await
     }
 
@@ -787,7 +805,11 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
         (**self).screens_by_genre()
     }
 
-    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+    async fn vouches_for(
+        &self,
+        slug: &str,
+        episodes: &[EpisodeRef],
+    ) -> Result<crate::scraper::provider::Vouch> {
         (**self).vouches_for(slug, episodes).await
     }
 

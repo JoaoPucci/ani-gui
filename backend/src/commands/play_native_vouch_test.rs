@@ -1,23 +1,28 @@
-//! The walks take a title pick only once the provider vouches for it
-//! by the show's id; a provider checking by id lets the genre decide
-//! nothing. Cases F1M1-11, F1M1-13 and F1M0-5 of `.handoff/dr/cases.md`.
+//! A provider that checks its pick by the show's id has the id decide
+//! in the genre screen's place: a listing it does not vouch for is left
+//! out of the pool and the pick is made again, as a listing the genre
+//! refuses is. Cases F1M1-10..13 and F1M0-5 of `.handoff/dr/cases.md`.
 
 use super::super::play_native_test_provider::{scripted, THE_SHOW};
 use super::*;
-use crate::scraper::table_provider::{Answer, Asked, TableProvider};
+use crate::scraper::provider::{BrowseHit, Vouch};
+use crate::scraper::table_provider::{listing_of, Answer, Asked, TableProvider};
 
-async fn resolve(provider: &TableProvider, alts: &[String]) -> Result<NativeResolved, NativeError> {
+async fn resolve_with(
+    provider: &TableProvider,
+    year: Option<u32>,
+) -> Result<NativeResolved, NativeError> {
     resolve_native(
         provider,
         NativeResolveRequest {
             title: "the show",
-            alt_titles: alts,
+            alt_titles: &[],
             episode: "2",
             mode: "sub",
             quality: "best",
             wanted: crate::scraper::track_preference::Wanted::locale("en"),
             expected_count: Some(3),
-            year: None,
+            year,
             subtype: None,
             version: None,
             stamps_beside: None,
@@ -29,48 +34,124 @@ async fn resolve(provider: &TableProvider, alts: &[String]) -> Result<NativeReso
     .await
 }
 
+async fn resolve(provider: &TableProvider) -> Result<NativeResolved, NativeError> {
+    resolve_with(provider, None).await
+}
+
+fn hit(slug: &str, title: &str) -> BrowseHit {
+    BrowseHit {
+        slug: slug.into(),
+        title: title.into(),
+        kind: None,
+        jname: None,
+    }
+}
+
+/// Two listings named for the show, the first another entry's: a pool
+/// where only the id tells the two apart.
+fn two_named() -> TableProvider {
+    TableProvider::new()
+        .unscreened()
+        .search_default(vec![
+            hit("the-show-5", "The Show"),
+            hit("the-show-6", "The Show"),
+        ])
+        .listing(5, listing_of(5, 3))
+        .listing(6, listing_of(6, 3))
+        .stream(5_002, "sub", "https://cdn.example/5/master.m3u8")
+        .stream(6_002, "sub", "https://cdn.example/6/master.m3u8")
+}
+
 #[tokio::test]
-async fn a_pick_the_provider_does_not_vouch_for_is_never_played() {
-    let provider = scripted(&[("the show", THE_SHOW)]).vouching("the-show-77", false);
-    let ne = resolve(&provider, &[]).await.expect_err("refused");
-    assert!(!ne.clean_miss, "a refused pick is no clean miss");
+async fn a_listing_filed_under_another_id_leaves_the_pool_and_the_next_is_picked() {
+    // F1M1-11: the walk does not stop at the first title match.
+    let provider = two_named().vouching("the-show-5", Vouch::Other);
+    let resolved = resolve(&provider).await.expect("the other listing");
+    assert_eq!(resolved.master_url, "https://cdn.example/6/master.m3u8");
+}
+
+#[tokio::test]
+async fn a_pool_with_nothing_filed_under_the_id_is_the_clean_miss() {
+    let provider = scripted(&[("the show", THE_SHOW)])
+        .unscreened()
+        .vouching("the-show-77", Vouch::Other);
+    let ne = resolve(&provider).await.expect_err("not the show");
+    assert!(ne.clean_miss, "nothing the catalogue lists is the show");
     assert!(
         !provider
             .asked()
             .iter()
             .any(|a| matches!(a, Asked::Master(..))),
-        "no episode of a refused pick is asked"
+        "no episode of a refused listing is asked"
     );
 }
 
 #[tokio::test]
+async fn a_listing_that_names_no_id_is_left_out_and_the_miss_is_not_clean() {
+    // F1M1-12: it may have been the show.
+    let provider = scripted(&[("the show", THE_SHOW)])
+        .unscreened()
+        .vouching("the-show-77", Vouch::Unnamed);
+    let ne = resolve(&provider).await.expect_err("unnamed");
+    assert!(!ne.clean_miss);
+}
+
+#[tokio::test]
 async fn a_vouched_pick_plays_as_before() {
-    let provider = scripted(&[("the show", THE_SHOW)]).vouching("the-show-77", true);
-    assert!(resolve(&provider, &[]).await.is_ok());
+    // F1M1-10
+    let provider = scripted(&[("the show", THE_SHOW)])
+        .unscreened()
+        .vouching("the-show-77", Vouch::Same);
+    assert!(resolve(&provider).await.is_ok());
 }
 
 #[tokio::test]
 async fn a_failed_check_is_transient_and_a_block_ends_the_walk() {
     let transient = scripted(&[("the show", THE_SHOW)])
+        .unscreened()
         .vouching("the-show-77", Answer::fails(|| AniError::Network));
-    let ne = resolve(&transient, &[]).await.expect_err("transient");
+    let ne = resolve(&transient).await.expect_err("transient");
     assert!(
         crate::commands::providers::fails_over(&ne.error),
         "{:?}",
         ne.error
     );
-    let blocked = scripted(&[("the show", THE_SHOW)]).vouching(
+    let blocked = scripted(&[("the show", THE_SHOW)]).unscreened().vouching(
         "the-show-77",
         Answer::fails(|| AniError::Upstream { status: 403 }),
     );
-    let ne = resolve(&blocked, &[]).await.expect_err("blocked");
+    let ne = resolve(&blocked).await.expect_err("blocked");
     assert!(ne.error.is_provider_block(), "{:?}", ne.error);
 }
 
 #[tokio::test]
-async fn the_pick_walk_refuses_an_unvouched_pick_too() {
-    let provider = scripted(&[("the show", THE_SHOW)]).vouching("the-show-77", false);
-    let ne = super::super::play_native_walk::pick_native_walk(
+async fn checked_by_id_a_listing_filed_under_hentai_is_picked_dated_or_not() {
+    // F1M1-13: the id, not the genre, says it is the show — through
+    // the undated pick's page reads and the dated year filter alike.
+    for year in [None, Some(2001)] {
+        let provider = scripted(&[("the show", THE_SHOW)])
+            .genres("the-show-77", &["Hentai"])
+            .year(77u64, year)
+            .unscreened();
+        assert!(resolve_with(&provider, year).await.is_ok(), "{year:?}");
+    }
+}
+
+#[tokio::test]
+async fn screened_a_listing_filed_under_hentai_is_never_picked_dated_or_not() {
+    // F1M0-5: no id to check by, today's guard.
+    for year in [None, Some(2001)] {
+        let provider = scripted(&[("the show", THE_SHOW)])
+            .genres("the-show-77", &["Hentai"])
+            .year(77u64, year);
+        assert!(resolve_with(&provider, year).await.is_err(), "{year:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_pick_walk_leaves_out_a_listing_filed_under_another_id_too() {
+    let provider = two_named().vouching("the-show-5", Vouch::Other);
+    let picked = super::super::play_native_walk::pick_native_walk(
         &provider,
         "the show",
         &[],
@@ -80,26 +161,32 @@ async fn the_pick_walk_refuses_an_unvouched_pick_too() {
         None,
     )
     .await
-    .expect_err("refused");
-    assert!(!ne.clean_miss);
-    assert!(
-        ne.refused_by_name,
-        "the catalogue lists nothing that is the show"
-    );
+    .expect("picked");
+    assert_eq!(picked.hit.slug, "the-show-6");
 }
 
 #[tokio::test]
-async fn checked_by_id_a_listing_filed_under_hentai_is_picked() {
-    // F1M1-13: the id, not the genre, says it is the show.
-    let provider = scripted(&[("the show", THE_SHOW)])
-        .genres("the-show-77", &["Hentai"])
-        .unscreened();
-    assert!(resolve(&provider, &[]).await.is_ok());
-}
-
-#[tokio::test]
-async fn screened_a_listing_filed_under_hentai_is_never_picked() {
-    // F1M0-5: no id to check by, today's guard.
-    let provider = scripted(&[("the show", THE_SHOW)]).genres("the-show-77", &["Hentai"]);
-    assert!(resolve(&provider, &[]).await.is_err());
+async fn every_version_the_pick_would_serve_is_checked() {
+    // A copy under another version tag plays when it is asked for, so
+    // it answers to the id as the pick does.
+    use super::super::play_native::PickedShow;
+    use super::super::play_native_versions::{ShowVersion, VersionKind};
+    let provider = TableProvider::new()
+        .unscreened()
+        .vouching("the-show-6", Vouch::Other);
+    let picked = PickedShow {
+        versions: vec![ShowVersion {
+            kind: VersionKind::Uncensored,
+            hit: hit("the-show-6", "The Show (Uncensored)"),
+            episodes: listing_of(6, 3),
+        }],
+        ..PickedShow::listed(hit("the-show-5", "The Show"), listing_of(5, 3))
+    };
+    let mut gate = super::super::play_native_genre::GenreRefusals::default();
+    let refused = super::super::play_native_vouch::refused_by_id(&provider, &picked, &mut gate)
+        .await
+        .expect("checked");
+    assert!(refused);
+    assert_eq!(gate.excluded, ["the-show-6"]);
+    assert!(!gate.unread);
 }

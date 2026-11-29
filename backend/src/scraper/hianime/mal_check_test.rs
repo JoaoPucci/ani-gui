@@ -10,7 +10,7 @@ use proptest::prelude::*;
 use super::*;
 use crate::scraper::fetch::{Fetch, FetchRequest, FetchResponse};
 use crate::scraper::hianime::{mal_check, HianimeClient};
-use crate::scraper::provider::{EpisodeRef, Provider};
+use crate::scraper::provider::{EpisodeRef, Provider, Vouch};
 
 fn server(url: &str) -> ServerEmbed {
     ServerEmbed {
@@ -123,40 +123,54 @@ async fn a_pick_whose_listing_names_the_shows_id_is_vouched_for_and_kept() {
     // F1M1-10, C-6
     let pool = crate::cache::open_in_memory().expect("pool");
     let c = client("https://zokoanime.video/stream/mal/1/1/sub", 1, &pool);
-    assert!(c
+    let first = c
         .vouches_for("cowboy-bebop-27", &episodes())
         .await
-        .expect("read"));
+        .expect("read");
+    assert_eq!(first, Vouch::Same);
     assert!(!c.screens_by_genre(), "the id decides, not the genre");
     // The number is kept: a second check reads no listing.
-    assert!(c
+    let again = c
         .vouches_for("cowboy-bebop-27", &episodes())
         .await
-        .expect("kept"));
+        .expect("kept");
+    assert_eq!(again, Vouch::Same);
     assert_eq!(c.transport().log.lock().expect("log").len(), 1);
 }
 
 #[tokio::test]
-async fn a_pick_whose_listing_names_another_id_is_refused() {
+async fn a_pick_whose_listing_names_another_id_is_another_show() {
     // F1M1-11
     let pool = crate::cache::open_in_memory().expect("pool");
     let c = client("https://zokoanime.video/stream/mal/2/1/sub", 1, &pool);
-    assert!(!c
+    let got = c
         .vouches_for("sibling-28", &episodes())
         .await
-        .expect("read"));
+        .expect("read");
+    assert_eq!(got, Vouch::Other);
 }
 
 #[tokio::test]
-async fn a_pick_whose_listing_names_no_id_is_refused() {
+async fn a_pick_whose_listing_names_no_id_is_unnamed_and_kept_for_a_day() {
     // F1M1-12
     let pool = crate::cache::open_in_memory().expect("pool");
     let c = client("https://zokoanime.video/stream/anime/2510/1/sub", 1, &pool);
-    assert!(!c.vouches_for("jojo-29", &episodes()).await.expect("read"));
-    assert!(!c
+    let got = c.vouches_for("jojo-29", &episodes()).await.expect("read");
+    assert_eq!(got, Vouch::Unnamed);
+    let empty = c
         .vouches_for("empty-30", &[])
         .await
-        .expect("nothing to read"));
+        .expect("nothing to read");
+    assert_eq!(empty, Vouch::Unnamed);
+    // Kept, for a day rather than the filing's month.
+    let again = c.vouches_for("jojo-29", &episodes()).await.expect("kept");
+    assert_eq!(again, Vouch::Unnamed);
+    assert_eq!(c.transport().log.lock().expect("log").len(), 1);
+    let key = format!("{}jojo-29", crate::cache::families::HIANIME_MAL);
+    let row = crate::cache::meta_cache_row(&pool, &key)
+        .expect("read")
+        .expect("kept");
+    assert!(row.ttl_seconds <= 24 * 60 * 60, "{}", row.ttl_seconds);
 }
 
 #[tokio::test]
@@ -170,9 +184,10 @@ async fn without_an_id_the_client_checks_nothing_and_screens_by_genre() {
         "http://stub",
     );
     assert!(c.screens_by_genre());
-    assert!(c
+    let got = c
         .vouches_for("anything-1", &episodes())
         .await
-        .expect("nothing"));
+        .expect("nothing");
+    assert_eq!(got, Vouch::Same);
     assert!(c.transport().log.lock().expect("log").is_empty());
 }
