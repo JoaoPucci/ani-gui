@@ -90,6 +90,15 @@ describe('beginArrival', () => {
 		expect(visitClosed).not.toHaveBeenCalled();
 	});
 
+	it('a walkthrough that gives way is asked for again as a walkthrough', () => {
+		const guide = tip('g', { kind: 'sequence', pending: false });
+		const s = store({ armed: guide, armedAs: 'guide' });
+		const a = beginArrival(s, { tip: guide, asked: true }, vi.fn());
+		expect(a.shownAs).toBe('guide');
+		a.closed(false);
+		expect(s.rearm).toHaveBeenCalledWith(guide, 'guide');
+	});
+
 	it('a pending tip marks itself seen, and one that gives way stays pending', () => {
 		const a = tip('a');
 		const s = store({ tips: [a] });
