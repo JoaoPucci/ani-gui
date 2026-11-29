@@ -459,3 +459,7 @@ mod prop_tests;
 #[cfg(test)]
 #[path = "play_native_identified_test.rs"]
 mod identified_tests;
+
+#[cfg(test)]
+#[path = "play_native_vouch_test.rs"]
+mod vouch_tests;

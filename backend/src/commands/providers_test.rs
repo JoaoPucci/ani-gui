@@ -654,7 +654,7 @@ fn each_shipped_provider_gets_a_client_of_its_own_on_its_own_gate() {
         listing: Vec::new(),
     };
     for p in ProviderId::ALL.iter().copied() {
-        let client = client_for(&state, p, ScrapePriority::Interactive, Some(&show))
+        let client = client_for(&state, p, ScrapePriority::Interactive, Some(&show), None)
             .expect("a curl on PATH");
         assert_eq!(client.id(), p);
     }
@@ -669,6 +669,7 @@ fn the_direct_route_with_no_show_placed_on_it_has_no_client() {
             &state,
             ProviderId::Megaplay,
             ScrapePriority::Interactive,
+            None,
             None
         ),
         Err(AniError::Network)
@@ -766,7 +767,7 @@ fn a_test_only_provider_answers_only_from_a_registered_table() {
     for p in ProviderId::TEST.iter().copied() {
         assert!(
             matches!(
-                client_for(&state, p, ScrapePriority::Interactive, None),
+                client_for(&state, p, ScrapePriority::Interactive, None, None),
                 Err(AniError::Network)
             ),
             "{p:?} is nobody's site"
@@ -3220,4 +3221,29 @@ async fn refusals_by_every_provider_asked_are_a_refusal_by_name() {
     .await
     .expect_err("refused");
     assert!(ne.refused_by_name);
+}
+
+#[test]
+fn hianime_checks_its_pick_by_the_routes_mal_id_and_only_then() {
+    // F0-1: no id, the genre screen as before; an id, the id decides.
+    let td = tempfile::tempdir().expect("td");
+    let state = shipped_state(&td);
+    let plain = client_for(
+        &state,
+        ProviderId::Hianime,
+        ScrapePriority::Interactive,
+        None,
+        None,
+    )
+    .expect("a curl on PATH");
+    assert!(plain.screens_by_genre());
+    let checked = client_for(
+        &state,
+        ProviderId::Hianime,
+        ScrapePriority::Interactive,
+        None,
+        Some(1),
+    )
+    .expect("a curl on PATH");
+    assert!(!checked.screens_by_genre());
 }

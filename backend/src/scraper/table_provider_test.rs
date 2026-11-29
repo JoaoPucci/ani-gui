@@ -143,6 +143,11 @@ pub(crate) struct TableProvider {
     hold: Option<crate::held::Hold>,
     search_hold: Option<crate::held::Hold>,
     identified: Option<(BrowseHit, Vec<EpisodeRef>)>,
+    /// Whether picks are screened by genre ([`Provider::screens_by_genre`]).
+    screens: bool,
+    /// Whether each pick, by slug, is vouched for by the show's id;
+    /// unlisted slugs are.
+    vouches: HashMap<String, Answer<bool>>,
 }
 
 impl Default for TableProvider {
@@ -179,6 +184,8 @@ impl TableProvider {
             hold: None,
             search_hold: None,
             identified: None,
+            screens: true,
+            vouches: HashMap::new(),
         }
     }
 
@@ -186,6 +193,19 @@ impl TableProvider {
     /// pick a walk takes without searching ([`Provider::identified`]).
     pub(crate) fn identifying(mut self, hit: BrowseHit, listing: Vec<EpisodeRef>) -> Self {
         self.identified = Some((hit, listing));
+        self
+    }
+
+    /// A provider that checks its picks by the show's id rather than
+    /// screening them by genre.
+    pub(crate) fn unscreened(mut self) -> Self {
+        self.screens = false;
+        self
+    }
+
+    /// What the id check answers for the pick `slug`.
+    pub(crate) fn vouching(mut self, slug: &str, answer: impl Into<Answer<bool>>) -> Self {
+        self.vouches.insert(slug.to_string(), answer.into());
         self
     }
 
@@ -507,6 +527,14 @@ impl Provider for TableProvider {
         self.identified.clone()
     }
 
+    fn screens_by_genre(&self) -> bool {
+        self.screens
+    }
+
+    async fn vouches_for(&self, slug: &str, _episodes: &[EpisodeRef]) -> Result<bool> {
+        self.vouches.get(slug).map_or(Ok(true), Answer::get)
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {
         self.note(Asked::Search(query.to_string())).await;
         if let Some(hold) = &self.search_hold {
@@ -624,6 +652,15 @@ impl<P: Provider> Provider for Gated<'_, P> {
         self.inner.identified()
     }
 
+    fn screens_by_genre(&self) -> bool {
+        self.inner.screens_by_genre()
+    }
+
+    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+        self.admit().await?;
+        self.inner.vouches_for(slug, episodes).await
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {
         self.admit().await?;
         self.inner.search(query).await
@@ -672,6 +709,14 @@ impl<P: Provider + ?Sized> Provider for &P {
 
     fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
         (**self).identified()
+    }
+
+    fn screens_by_genre(&self) -> bool {
+        (**self).screens_by_genre()
+    }
+
+    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+        (**self).vouches_for(slug, episodes).await
     }
 
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {
@@ -736,6 +781,14 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
 
     fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
         (**self).identified()
+    }
+
+    fn screens_by_genre(&self) -> bool {
+        (**self).screens_by_genre()
+    }
+
+    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+        (**self).vouches_for(slug, episodes).await
     }
 
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {
