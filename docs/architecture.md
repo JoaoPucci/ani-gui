@@ -528,8 +528,9 @@ can switch nothing on that the maintainer has not signed before (an
 older signed pair, below). That is also why the flags still apply while
 signing is not set up, or when a signature is stale: an unsigned edit
 can still turn a feature off. What is cached is the admitted document
-(see "The last good copy" below). The shipped build trusts no key yet,
-so no file turns anything on until a release adds one. Signing,
+(see "The last good copy" below). The shipped build trusts the
+maintainer's key, so a file the maintainer signed can turn a feature
+on; an older release, which trusts no key, turns nothing on. Signing,
 trusting and rotating a key are in [`development.md`](./development.md#signing-the-flags-file).
 
 What a signature does not cover: the cached copy is the user's own disk

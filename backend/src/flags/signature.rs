@@ -22,10 +22,9 @@ use minisign_verify::{PublicKey, Signature};
 use super::resolve::Document;
 
 /// The base64 minisign public keys the flags file is trusted under:
-/// the second line of a `minisign.pub`. Empty until the maintainer
-/// generates the signing key and adds its public half in a release;
-/// with none, no file verifies.
-pub const TRUSTED_KEYS: &[&str] = &[];
+/// the second line of a `minisign.pub`. It holds the maintainer's
+/// flags signing key; a rotation adds the next key here beside it.
+pub const TRUSTED_KEYS: &[&str] = &["RWTsXb9396ru60haWNO7XKMbM4jOx9xNkfLZxlqWu4aQZbzuAzd0YfPV"];
 
 /// The keys a test run's file (`ANI_GUI_TEST_FLAGS_FILE`) is trusted
 /// under as well as [`TRUSTED_KEYS`], so a backend test (a unit or
