@@ -200,6 +200,11 @@ async function shown() {
 
 const lit = () =>
 	document.querySelector('[data-testid="onboarding-scrim"] .frame')?.getAttribute('style') ?? null;
+/** The lit frame's top, from its translate. */
+const litY = () => {
+	const at = /translate:\s*[-\d.]+px\s+([-\d.]+)px/.exec(lit() ?? '');
+	return at ? Number(at[1]) : null;
+};
 
 describe('the franchise page’s tour', () => {
 	it('lights the heading, the order note and the first row in turn, and Done ends it seen', async () => {
@@ -215,21 +220,26 @@ describe('the franchise page’s tour', () => {
 		expect(balloon()!.textContent).toContain('0.19.0');
 		expect(balloon()!.textContent).toContain(m.onboarding_franchise_page_1_title());
 		expect(balloon()!.textContent).toContain(m.onboarding_step_aria({ n: '1', total: '3' }));
-		await until(() => lit() !== null, 'the heading lit');
-		const atHeading = lit();
+		await until(() => litY() !== null, 'the heading lit');
+		const atHeading = litY()!;
 		action(m.onboarding_next())!.click();
 		await until(
 			() => balloon()?.textContent?.includes(m.onboarding_franchise_page_2_title()) ?? false,
 			'step 2'
 		);
-		await until(() => lit() !== atHeading, 'the order note lit');
-		const atNote = lit();
+		// The places stand top to bottom, so each step lights lower.
+		await until(() => (litY() ?? 0) > atHeading, 'the order note lit');
+		const atNote = litY()!;
 		action(m.onboarding_next())!.click();
 		await until(
 			() => balloon()?.textContent?.includes(m.onboarding_franchise_page_3_title()) ?? false,
 			'step 3'
 		);
-		await until(() => lit() !== atNote, 'the first row lit');
+		await until(() => (litY() ?? 0) > atNote, 'the first row lit');
+		expect(litY()! - atNote).toBe(PLACE_TOPS['franchise-row'] - PLACE_TOPS['franchise-order']);
+		expect(atNote - atHeading).toBe(
+			PLACE_TOPS['franchise-order'] - PLACE_TOPS['franchise-masthead']
+		);
 		action(m.onboarding_done())!.click();
 		await until(() => balloon() === null, 'closed');
 		await until(() => seen.length === 1, 'the close sent');

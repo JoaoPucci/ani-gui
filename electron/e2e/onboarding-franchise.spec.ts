@@ -135,6 +135,18 @@ const litTop = (page: Page) =>
 		return f ? f.style.translate : null;
 	});
 
+/** Whether the lit frame covers the place marked `place`. */
+const litCovers = (page: Page, place: string) =>
+	page.evaluate((p) => {
+		const f = document.querySelector('[data-testid="onboarding-scrim"] .frame');
+		const el = document.querySelector(`[data-onboard="${p}"]`);
+		if (!f || !el) return false;
+		const a = f.getBoundingClientRect();
+		const b = el.getBoundingClientRect();
+		const across = a.left <= b.left + 1 && a.right >= b.right - 1;
+		return across && a.top <= b.top + 1 && a.bottom >= b.bottom - 1;
+	}, place);
+
 test('after an update the franchise page is toured once, step by step, to Done', async () => {
 	test.setTimeout(240_000);
 	const { app, page } = await launch('update');
@@ -145,12 +157,15 @@ test('after an update the franchise page is toured once, step by step, to Done',
 		await expect(balloon(page)).toContainText('0.19.0');
 		await expect(balloon(page)).toContainText(/1 of 3/);
 		await expect(balloon(page).getByRole('button', { name: /next/i })).toBeFocused();
+		await expect.poll(() => litCovers(page, 'franchise-masthead')).toBe(true);
 		const first = await litTop(page);
 		await balloon(page).getByRole('button', { name: /next/i }).click();
 		await expect(balloon(page)).toContainText(/2 of 3/);
 		await expect.poll(() => litTop(page)).not.toBe(first);
+		await expect.poll(() => litCovers(page, 'franchise-order')).toBe(true);
 		await balloon(page).getByRole('button', { name: /next/i }).click();
 		await expect(balloon(page)).toContainText(/3 of 3/);
+		await expect.poll(() => litCovers(page, 'franchise-row')).toBe(true);
 		await expect(page.locator('[data-onboard="franchise-row"]')).toHaveCount(1);
 		// The mark is on the first row the main story shows.
 		expect(
