@@ -54,29 +54,29 @@ fn kitsu_show_of(anime: &KitsuAnimeRef) -> KitsuShow {
 
 /// The map filing `ours`'s episodes on MyAnimeList entry `mal`: as they
 /// are when no other Kitsu entry shares the entry, the shared entry's
-/// placement when the rule explains it, and `None` — not placed — when
-/// it does not. A read that fails is `None` and kept nowhere.
+/// placement when the rule explains it, and `Some(None)` — not placed —
+/// when it does not. A read that fails is `None` and kept nowhere.
 pub(super) async fn map_for(
     state: &AppState,
     ours: &KitsuAnimeRef,
     mal: u32,
     priority: ScrapePriority,
     anilist: Option<&str>,
-) -> Option<EpisodeMap> {
+) -> Option<Option<EpisodeMap>> {
     if let Ok(Some(body)) = meta_cache_get(&state.cache_pool, &key(&ours.id, mal)) {
         if let Ok(kept) = serde_json::from_str::<Kept>(&body) {
-            return match kept {
+            return Some(match kept {
                 Kept::Map(map) => Some(map),
                 Kept::Unexplained => None,
-            };
+            });
         }
     }
     let kept = read_map(state, ours, mal, priority, anilist).await?;
     keep(state, &ours.id, mal, &kept);
-    match kept {
+    Some(match kept {
         Kept::Map(map) => Some(map),
         Kept::Unexplained => None,
-    }
+    })
 }
 
 /// [`map_for`] past its kept row.
