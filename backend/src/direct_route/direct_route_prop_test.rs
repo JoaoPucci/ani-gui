@@ -9,6 +9,15 @@ fn configured() -> impl Strategy<Value = Vec<ProviderId>> {
 }
 
 proptest! {
+    /// A range names its last episode, or past every listing when it
+    /// starts at 0, which no listing names.
+    #[test]
+    fn a_range_names_its_last_episode_unless_it_starts_at_0(first in 0u32..50, len in 0u32..50) {
+        let last = first + len;
+        let want = if first == 0 { u32::MAX } else { last };
+        prop_assert_eq!(upto_for_range(first, last), Some(want));
+    }
+
     /// A whole episode number from 1 is the episode a walk plays; any
     /// other text but none is past every listing, and none names no
     /// episode.
