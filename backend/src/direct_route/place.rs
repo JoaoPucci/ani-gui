@@ -28,7 +28,9 @@ pub struct Placement {
 /// and since no verdict was reached the row readers still hold the
 /// route ahead ([`was_placed`]) until a walk reaches one. A placement
 /// that answered — the show on the route, or off it for want of an id,
-/// a count or an explained filing — is kept for the row readers.
+/// a count or an explained filing — is kept for the row readers. A play
+/// of an episode past the show's count (`upto`) walks without the
+/// direct route, the show kept as placed ([`counts_up_to`]).
 pub async fn place(
     state: &AppState,
     kitsu_id: &str,
@@ -72,7 +74,7 @@ pub(crate) async fn place_at(
         return Placement::default();
     };
     let show = match placed_show(state, kitsu_id, mal, priority, anilist).await {
-        Placing::Placed(show, map) => Some(listed_to(show, mal, &map, upto)),
+        Placing::Placed(show) => Some(show),
         Placing::Excluded => None,
         // A read failed: whatever the show is, nothing is kept of it.
         Placing::Unread => {
@@ -85,14 +87,24 @@ pub(crate) async fn place_at(
     remember_placed(state, kitsu_id, show.is_some());
     Placement {
         mal: Some(mal),
-        show,
+        show: show.filter(|show| counts_up_to(show, upto)),
     }
+}
+
+/// Whether `show`'s listing reaches episode `upto`, when a play names
+/// one. An episode past the count is none the hosts confirmed the
+/// entry for — one aired since the count was read, an extra filed after
+/// the last, or, for a show whose later episodes are the next
+/// MyAnimeList entry's, another entry's — so that walk goes without the
+/// direct route, and the show stays placed for the episodes it counts.
+fn counts_up_to(show: &DirectShow, upto: Option<u32>) -> bool {
+    upto.is_none_or(|n| usize::try_from(n).is_ok_and(|n| n <= show.listing.len()))
 }
 
 /// What placing a show with a MyAnimeList id came to.
 enum Placing {
-    /// On the route, listed, with the map that filed it.
-    Placed(DirectShow, EpisodeMap),
+    /// On the route, listed.
+    Placed(DirectShow),
     /// Answered off the route: no count, or a filing not explained.
     Excluded,
     /// A read failed, and nothing is known.
@@ -145,31 +157,7 @@ async fn placed_show(
         title: detail.canonical_title.clone(),
         listing: listing(mal, &map, cap),
     };
-    Placing::Placed(show, map)
-}
-
-/// How far past its count a play's episode lists a placed show: an
-/// episode aired since the count was read, or an extra the entry files
-/// after its last, sits a few past it. A number further out is no
-/// episode the show has, and is left unlisted — an episode the route
-/// does not carry — rather than listing a row for every number up to it.
-pub const LISTED_PAST_COUNT: u32 = 100;
-
-/// `show` listed up to episode `upto` when that runs past its count,
-/// as far as [`LISTED_PAST_COUNT`] past it: the rows past it filed as
-/// the map files them.
-pub(super) fn listed_to(
-    mut show: DirectShow,
-    mal: u32,
-    map: &EpisodeMap,
-    upto: Option<u32>,
-) -> DirectShow {
-    let listed = u32::try_from(show.listing.len()).unwrap_or(u32::MAX);
-    if let Some(upto) = upto.filter(|n| *n > listed) {
-        let reach = upto.min(listed.saturating_add(LISTED_PAST_COUNT));
-        show.listing = listing(mal, map, reach);
-    }
-    show
+    Placing::Placed(show)
 }
 
 /// How many episodes the direct route lists. A show on air (AniList
