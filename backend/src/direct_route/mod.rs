@@ -35,10 +35,11 @@ use crate::scraper::provider::ProviderId;
 pub const DIRECT_ROUTE_FIRST: FlagDecl = FlagDecl {
     name: "direct_route_first",
     kind: FlagKind::Rollout,
-    safe_because: "on, a show whose MyAnimeList id is known is asked of the video hosts \
-                   behind hianime directly, by that id, before hianime is searched; \
-                   hianime stays behind it for every show, and off is the build's own \
-                   order, hianime alone",
+    safe_because: "on, a show placed on the route (its MyAnimeList id known, its count \
+                   and filing settled) is asked of the video hosts behind hianime \
+                   directly, by that id, before hianime is searched; hianime stays \
+                   behind it for every show and picks as it does off, and off is the \
+                   build's own order, hianime alone",
 };
 
 /// How long a walk waits on its show's placement before it walks

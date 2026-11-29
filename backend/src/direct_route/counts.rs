@@ -1,15 +1,17 @@
 //! How often each provider answers while the direct route is on: the
 //! numbers the decision to drop hianime as the fallback waits on.
 //!
-//! Every walk that ends with an answer is counted once, by where it
-//! ended: the direct route answered (`direct`), hianime answered after
+//! Every walk that ends with an answer — a stream, or a probe's verdict
+//! on a show it found, the mode there or not — is counted once, by
+//! where it ended: the direct route answered (`direct`), hianime answered after
 //! the direct route was asked (`fallback`), or hianime answered a show
 //! the direct route could not be asked for — no MyAnimeList id, a
 //! filing it could not explain, a placement whose reads failed or ran
 //! out of time, or an episode the route does not take: past its count,
 //! past the episode the hosts confirmed, or one its listing cannot name
-//! (`unplaced`). A walk nobody answered is
-//! not counted: it says nothing about which provider serves. Neither is
+//! (`unplaced`). A walk that ends in a miss (the show not found, or its
+//! pick refused) or with nobody answering is not counted: it says
+//! nothing about which provider serves. Neither is
 //! one that listed the direct route and never asked it — it started
 //! from the provider a positive row remembers, or skipped the route
 //! while its gate refused. Nothing is
@@ -47,7 +49,8 @@ pub enum Ended {
 
 /// Where a walk that `answered` ended, given whether the direct route
 /// was in its order (`listed`) and was asked in it (`asked`). `None`
-/// for a walk nobody answered, and for one that listed the direct
+/// for a walk that ended in a miss or that nobody answered (`answered`
+/// is `None`), and for one that listed the direct
 /// route without asking it — started from a provider a positive row
 /// remembers, or skipped it while it refused — which says nothing
 /// about what it serves.

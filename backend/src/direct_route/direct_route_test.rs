@@ -194,7 +194,8 @@ async fn on_a_walk_with_no_kitsu_entry_walks_hianime_alone() {
 
 #[tokio::test]
 async fn on_a_show_alone_on_its_entry_walks_the_direct_route_first() {
-    // F1M1-1, S-6: no host is asked to place a show alone on its entry.
+    // F1M1-1, S-6: one host page places a show alone on its entry, and
+    // the kept filing asks nothing again.
     let kitsu = MockServer::start().await;
     let hosts = MockServer::start().await;
     kitsu_entry(
@@ -215,7 +216,7 @@ async fn on_a_show_alone_on_its_entry_walks_the_direct_route_first() {
     assert_eq!(show.title, "Cowboy Bebop");
     assert_eq!(ids(&route), (1..=26).map(|k| (1, k)).collect::<Vec<_>>());
     // One page says the entry carries the show's last episode, and the
-    // map is kept: placing the show again asks nothing.
+    // filing is kept: placing the show again asks nothing.
     assert_eq!(asked(&hosts).await, 1);
     let _ = route_for(&s, Some("1"), ScrapePriority::Interactive, None).await;
     assert_eq!(asked(&hosts).await, 1);
@@ -1024,7 +1025,10 @@ async fn on_hianime_refuses_a_hentai_pick_in_every_walk_it_takes_as_it_does_off(
                     [ProviderId::Megaplay, ProviderId::Hianime],
                     "{case:?}"
                 );
-                assert_eq!(ended.fallback, 0, "{case:?}: nobody answered");
+                assert_eq!(
+                    ended.fallback, 0,
+                    "{case:?}: a refused pick is a miss, nothing counted"
+                );
                 assert!(
                     route_for(&s, Some("1"), ScrapePriority::Interactive, None)
                         .await

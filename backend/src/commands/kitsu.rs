@@ -649,13 +649,15 @@ pub async fn try_put_allmanga_kitsu_mapping(
     kitsu_id: &str,
     begun: crate::history::guard::Epoch,
 ) -> bool {
-    // Every provider's ids are guarded. The resolve carries no
-    // identity the guard could defer to — no Kitsu or MyAnimeList
-    // id, only the title, year and count the picker scored — so a
-    // wrongly picked sibling cour on any provider would otherwise
-    // persist the caller's Kitsu id under its slug, the row Continue
-    // Watching and resume then read. Lifting the guard for a provider
-    // wants identity provenance the resolve does not carry yet.
+    // Every provider's ids are guarded, the direct route's included. A
+    // hianime resolve carries no identity the guard could defer to — no
+    // Kitsu or MyAnimeList id, only the title, year and count the picker
+    // scored — so a wrongly picked sibling cour would otherwise persist
+    // the caller's Kitsu id under its slug, the row Continue Watching
+    // and resume then read. The direct route's key is the Kitsu id the
+    // play named, so its pick cannot be a sibling cour; the guard is not
+    // lifted for it either. Lifting the guard for a provider wants
+    // identity provenance the resolve does not carry yet.
     if cour_pairing_disagrees(state, show_title, kitsu_id).await {
         tracing::warn!(
             show_id = %show_id,
