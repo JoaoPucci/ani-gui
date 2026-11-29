@@ -106,10 +106,9 @@ impl Route {
 
 /// The route a walk for the Kitsu entry `kitsu_id` runs, asked at
 /// `priority` (the direct route's own host reads are paced at it), for
-/// a play of episodes up to `upto` when it names one — the direct
-/// route then lists that far even past the aired count it knows, so an
-/// episode that aired since, or an extra the entry files after its
-/// last, is asked of the hosts rather than answered absent unasked.
+/// a play of episodes up to `upto` when it names one — a play past the
+/// count the direct route knows walks without it, since the hosts
+/// confirmed the entry only that far.
 /// With the flag off — or the launch's flags not decided yet, which
 /// reads as off — it is [`Route::without_direct`], and nothing is read;
 /// with no entry, or a placement that outlasts [`PLACEMENT_BUDGET`],

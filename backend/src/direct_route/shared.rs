@@ -21,12 +21,33 @@ use crate::cache::{meta_cache_get, meta_cache_put};
 use crate::meta::kitsu::KitsuAnimeRef;
 use crate::scraper::gate::ScrapePriority;
 
-/// What a show's map row keeps: the map, or that its filing was not
+/// What a show's map row keeps: the shared entry's map; that the show
+/// is alone on its entry, its episodes the entry's, as far as the
+/// episode the hosts confirmed it at; or that its filing was not
 /// explained.
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Kept {
     Map(EpisodeMap),
+    Alone(u32),
     Unexplained,
+}
+
+impl Kept {
+    /// The map the row gives for a show confirmed at `confirm_at`, or
+    /// `Some(None)` — not placed; `None` when the row does not reach
+    /// that far: a show alone on its entry confirmed at an earlier
+    /// episode, which an airing show spanning a chain of entries can
+    /// run past.
+    fn for_episode(self, confirm_at: u32) -> Option<Option<EpisodeMap>> {
+        match self {
+            Kept::Map(map) => Some(Some(map)),
+            Kept::Alone(through) if confirm_at <= through => {
+                Some(Some(EpisodeMap::identity(Identity::CountUnknown)))
+            }
+            Kept::Alone(_) => None,
+            Kept::Unexplained => Some(None),
+        }
+    }
 }
 
 fn key(kitsu_id: &str, mal: u32) -> String {
@@ -35,7 +56,7 @@ fn key(kitsu_id: &str, mal: u32) -> String {
 
 fn keep(state: &AppState, kitsu_id: &str, mal: u32, kept: &Kept) {
     let ttl = match kept {
-        Kept::Map(_) => crate::cache::ttl::TRACKER_MAP_TTL,
+        Kept::Map(_) | Kept::Alone(_) => crate::cache::ttl::TRACKER_MAP_TTL,
         Kept::Unexplained => crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL,
     };
     if let Ok(body) = serde_json::to_string(kept) {
@@ -55,9 +76,11 @@ fn kitsu_show_of(anime: &KitsuAnimeRef) -> KitsuShow {
 /// The map filing `ours`'s episodes on MyAnimeList entry `mal`: as they
 /// are when no other Kitsu entry shares the entry and the hosts carry
 /// its episode `confirm_at` (the show's last, or its newest aired) there
-/// ([`hosts_carry`]), the shared entry's
-/// placement when the rule explains it, and `Some(None)` — not placed —
-/// when it does not. A read that fails is `None` and kept nowhere.
+/// ([`hosts_carry`]), the shared entry's placement when the rule
+/// explains it, and `Some(None)` — not placed — when it does not. A
+/// show kept as alone is asked again once `confirm_at` runs past the
+/// episode it was confirmed at. A read that fails is `None` and kept
+/// nowhere.
 pub(super) async fn map_for(
     state: &AppState,
     ours: &KitsuAnimeRef,
@@ -67,19 +90,14 @@ pub(super) async fn map_for(
     anilist: Option<&str>,
 ) -> Option<Option<EpisodeMap>> {
     if let Ok(Some(body)) = meta_cache_get(&state.cache_pool, &key(&ours.id, mal)) {
-        if let Ok(kept) = serde_json::from_str::<Kept>(&body) {
-            return Some(match kept {
-                Kept::Map(map) => Some(map),
-                Kept::Unexplained => None,
-            });
+        let kept = serde_json::from_str::<Kept>(&body).ok();
+        if let Some(map) = kept.and_then(|kept| kept.for_episode(confirm_at)) {
+            return Some(map);
         }
     }
     let kept = read_map(state, ours, mal, confirm_at, priority, anilist).await?;
     keep(state, &ours.id, mal, &kept);
-    Some(match kept {
-        Kept::Map(map) => Some(map),
-        Kept::Unexplained => None,
-    })
+    kept.for_episode(confirm_at)
 }
 
 /// [`map_for`] past its kept row.
@@ -100,7 +118,7 @@ async fn read_map(
         // once the hosts carry the show's last on it — a Kitsu show
         // that spans a chain of entries runs past the first's last.
         return Some(if hosts_carry(state, mal, confirm_at, priority).await? {
-            Kept::Map(EpisodeMap::identity(Identity::CountUnknown))
+            Kept::Alone(confirm_at)
         } else {
             Kept::Unexplained
         });
@@ -131,16 +149,12 @@ async fn read_map(
     })
 }
 
-/// Keep `kitsu_id` as alone on `mal`, its episodes the entry's — the
-/// row a placement whose hosts confirmed it leaves, as a test sets it.
+/// Keep `kitsu_id` as alone on `mal`, its episodes the entry's, every
+/// one of them — the row a placement whose hosts confirmed it leaves,
+/// as a test sets it.
 #[cfg(test)]
 pub(crate) fn keep_alone(state: &AppState, kitsu_id: &str, mal: u32) {
-    keep(
-        state,
-        kitsu_id,
-        mal,
-        &Kept::Map(EpisodeMap::identity(Identity::CountUnknown)),
-    );
+    keep(state, kitsu_id, mal, &Kept::Alone(u32::MAX));
 }
 
 #[path = "shared_read.rs"]
