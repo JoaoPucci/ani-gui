@@ -104,11 +104,26 @@ impl Route {
     }
 }
 
+/// The episode a walk that plays `episode` names to [`route_for`]: its
+/// number when it is a whole one from 1, and past every listing when it
+/// is anything else — an extra hianime lists between two episodes
+/// ("3.5"), or a prologue numbered 0, which the direct route's listing,
+/// numbered in whole episodes from 1, cannot name, so that walk goes
+/// without it. `None` for no episode.
+#[must_use]
+pub fn upto_for(episode: &str) -> Option<u32> {
+    let episode = episode.trim();
+    if episode.is_empty() {
+        return None;
+    }
+    Some(episode.parse().ok().filter(|n| *n > 0).unwrap_or(u32::MAX))
+}
+
 /// The route a walk for the Kitsu entry `kitsu_id` runs, asked at
 /// `priority` (the direct route's own host reads are paced at it), for
-/// a play of episodes up to `upto` when it names one — a play past the
-/// count the direct route knows walks without it, since the hosts
-/// confirmed the entry only that far.
+/// a play of episodes up to `upto` when it names one ([`upto_for`]) — a
+/// play past the count the direct route knows, or past the episode the
+/// hosts confirmed the show's filing as far as, walks without it.
 /// With the flag off — or the launch's flags not decided yet, which
 /// reads as off — it is [`Route::without_direct`], and nothing is read;
 /// with no entry, or a placement that outlasts [`PLACEMENT_BUDGET`],

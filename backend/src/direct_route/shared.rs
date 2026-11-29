@@ -32,18 +32,26 @@ enum Kept {
     Unexplained,
 }
 
+/// A show's filing on its entry, and the episode it holds as far as:
+/// every one for a shared entry's map, the episode the hosts confirmed
+/// for a show alone on its entry.
+pub(super) type Filing = (EpisodeMap, u32);
+
 impl Kept {
-    /// The map the row gives for a show confirmed at `confirm_at`, or
-    /// `Some(None)` — not placed; `None` when the row does not reach
-    /// that far: a show alone on its entry confirmed at an earlier
-    /// episode, which an airing show spanning a chain of entries can
-    /// run past.
-    fn for_episode(self, confirm_at: u32) -> Option<Option<EpisodeMap>> {
+    /// The filing the row gives for a show asked to be confirmed at
+    /// `confirm_at`, or `Some(None)` — not placed; `None` when the row
+    /// does not reach that far. A show alone on its entry confirmed at
+    /// an earlier episode is served while `confirm_at` is at most the
+    /// one after it — the newest, which the hosts may not have yet — and
+    /// asked again past that, since an airing show spanning a chain of
+    /// entries can run past the first.
+    fn for_episode(self, confirm_at: u32) -> Option<Option<Filing>> {
         match self {
-            Kept::Map(map) => Some(Some(map)),
-            Kept::Alone(through) if confirm_at <= through => {
-                Some(Some(EpisodeMap::identity(Identity::CountUnknown)))
-            }
+            Kept::Map(map) => Some(Some((map, u32::MAX))),
+            Kept::Alone(through) if confirm_at <= through.saturating_add(1) => Some(Some((
+                EpisodeMap::identity(Identity::CountUnknown),
+                through,
+            ))),
             Kept::Alone(_) => None,
             Kept::Unexplained => Some(None),
         }
@@ -73,14 +81,15 @@ fn kitsu_show_of(anime: &KitsuAnimeRef) -> KitsuShow {
     }
 }
 
-/// The map filing `ours`'s episodes on MyAnimeList entry `mal`: as they
+/// The filing of `ours`'s episodes on MyAnimeList entry `mal`: as they
 /// are when no other Kitsu entry shares the entry and the hosts carry
-/// its episode `confirm_at` (the show's last, or its newest aired) there
-/// ([`hosts_carry`]), the shared entry's placement when the rule
-/// explains it, and `Some(None)` — not placed — when it does not. A
-/// show kept as alone is asked again once `confirm_at` runs past the
-/// episode it was confirmed at. A read that fails is `None` and kept
-/// nowhere.
+/// its episode `confirm_at` (the show's last, or its newest aired), or
+/// the one before, there ([`hosts_carry`]) — held as far as the episode
+/// they carried — the shared entry's placement when the rule explains
+/// it, and `Some(None)` — not placed — when it does not. A show kept as
+/// alone is asked again once `confirm_at` runs more than one past the
+/// episode it was confirmed at ([`Kept::for_episode`]). A read that
+/// fails is `None` and kept nowhere.
 pub(super) async fn map_for(
     state: &AppState,
     ours: &KitsuAnimeRef,
@@ -88,7 +97,7 @@ pub(super) async fn map_for(
     confirm_at: u32,
     priority: ScrapePriority,
     anilist: Option<&str>,
-) -> Option<Option<EpisodeMap>> {
+) -> Option<Option<Filing>> {
     if let Ok(Some(body)) = meta_cache_get(&state.cache_pool, &key(&ours.id, mal)) {
         let kept = serde_json::from_str::<Kept>(&body).ok();
         if let Some(map) = kept.and_then(|kept| kept.for_episode(confirm_at)) {
@@ -114,13 +123,13 @@ async fn read_map(
         return Some(Kept::Unexplained);
     };
     if sharing.iter().all(|k| k.id == ours.id) {
-        // The entry is the show's alone: its episodes are the entry's,
-        // once the hosts carry the show's last on it — a Kitsu show
-        // that spans a chain of entries runs past the first's last.
-        return Some(if hosts_carry(state, mal, confirm_at, priority).await? {
-            Kept::Alone(confirm_at)
-        } else {
-            Kept::Unexplained
+        // The entry is the show's alone: its episodes are the entry's
+        // as far as the hosts carry them there — the show's last, or
+        // the one before — since a Kitsu show that spans a chain of
+        // entries runs past the first's last.
+        return Some(match hosts_carry(state, mal, confirm_at, priority).await? {
+            Some(through) => Kept::Alone(through),
+            None => Kept::Unexplained,
         });
     }
     let sum = sharing.iter().try_fold(0u32, |sum, k| {

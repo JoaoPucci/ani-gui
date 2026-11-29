@@ -6,7 +6,8 @@
 //! the direct route was asked (`fallback`), or hianime answered a show
 //! the direct route could not be asked for — no MyAnimeList id, a
 //! filing it could not explain, a placement whose reads failed or ran
-//! out of time, or an episode past the count the route knows
+//! out of time, or an episode the route does not take: past its count,
+//! past the episode the hosts confirmed, or one its listing cannot name
 //! (`unplaced`). A walk nobody answered is
 //! not counted: it says nothing about which provider serves. Neither is
 //! one that listed the direct route and never asked it — it started

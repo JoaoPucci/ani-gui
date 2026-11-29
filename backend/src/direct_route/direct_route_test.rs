@@ -841,3 +841,66 @@ async fn an_alone_entry_confirmed_early_is_asked_again_once_the_show_airs_past_i
         "episode 8 is not the first entry's"
     );
 }
+
+#[tokio::test]
+async fn a_newest_episode_the_hosts_lack_is_walked_on_hianime() {
+    // On air at its thirteenth, which the hosts do not carry on the
+    // entry while they carry the twelfth: the entry is confirmed as far
+    // as the twelfth. The thirteenth may be the next entry's first, so
+    // its play walks hianime; the twelfth plays on the route.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "41",
+        anime(
+            "41",
+            "Into A Second Entry",
+            Some(24),
+            "2026-07-01",
+            Some(4100),
+        ),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 4100, mapped(&[("41", 24, "2026-07-01")])).await;
+    hosts_page(&hosts, 4100, 13, false).await;
+    hosts_page(&hosts, 4100, 12, true).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 4100, &[]);
+    airing_row(&s, "41", 13, true);
+    let newest = route_for(&s, Some("41"), ScrapePriority::Interactive, Some(13)).await;
+    assert_eq!(newest.order, [ProviderId::Hianime]);
+    assert_eq!(newest.mal, Some(4100));
+    let confirmed = route_for(&s, Some("41"), ScrapePriority::Interactive, Some(12)).await;
+    assert_eq!(confirmed.order.first(), Some(&ProviderId::Megaplay));
+    // The probe still lists what has aired, so no tile greys.
+    let probe = route_for(&s, Some("41"), ScrapePriority::Interactive, None).await;
+    assert_eq!(ids(&probe).len(), 13);
+}
+
+#[tokio::test]
+async fn a_fractional_episode_walks_hianime() {
+    // "3.5" is an extra hianime lists between two episodes; the
+    // route's listing numbers whole episodes only, so it cannot name
+    // it, and its absence there would end the walk.
+    assert_eq!(upto_for("3"), Some(3));
+    assert_eq!(upto_for(" 12 "), Some(12));
+    assert_eq!(upto_for(""), None);
+    // A prologue numbered 0 is no row of a listing that starts at 1.
+    assert_eq!(upto_for("0"), Some(u32::MAX));
+    let kitsu = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "7",
+        anime("7", "Airing", Some(12), "2026-10-01", Some(70)),
+    )
+    .await;
+    let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    airing_row(&s, "7", 5, true);
+    super::shared::keep_alone(&s, "7", 70);
+    let extra = route_for(&s, Some("7"), ScrapePriority::Interactive, upto_for("3.5")).await;
+    assert_eq!(extra.order, [ProviderId::Hianime]);
+    assert_eq!(extra.mal, Some(70));
+    let whole = route_for(&s, Some("7"), ScrapePriority::Interactive, upto_for("3")).await;
+    assert_eq!(whole.order.first(), Some(&ProviderId::Megaplay));
+}

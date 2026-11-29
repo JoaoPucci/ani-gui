@@ -57,25 +57,26 @@ pub(super) async fn hosts_total(
     Some((carried == [true, false]).then_some(sum))
 }
 
-/// Whether the hosts carry the entry's episode `at` in sub, or — for a
-/// show whose newest episode they may not have yet — the one before
-/// it: what says a show alone on its entry numbers as the entry does.
-/// A Kitsu show that spans a chain of MyAnimeList entries runs past
-/// the first entry's last, and its last episodes are not the entry's.
-/// `None` when the hosts did not answer.
+/// The episode the hosts confirm a show alone on its entry as far as:
+/// `at` when they carry it in sub, or — for a show whose newest episode
+/// they may not have yet — the one before it, and `Some(None)` when they
+/// carry neither: what says the show numbers as the entry does, that
+/// far. A Kitsu show that spans a chain of MyAnimeList entries runs
+/// past the first entry's last, and its last episodes are not the
+/// entry's. `None` when the hosts did not answer.
 pub(super) async fn hosts_carry(
     state: &AppState,
     mal: u32,
     at: u32,
     priority: ScrapePriority,
-) -> Option<bool> {
+) -> Option<Option<u32>> {
     if ask_hosts(state, mal, &[at], priority).await? == [true] {
-        return Some(true);
+        return Some(Some(at));
     }
     let Some(before) = at.checked_sub(1).filter(|n| *n > 0) else {
-        return Some(false);
+        return Some(None);
     };
-    Some(ask_hosts(state, mal, &[before], priority).await? == [true])
+    Some((ask_hosts(state, mal, &[before], priority).await? == [true]).then_some(before))
 }
 
 /// Whether the hosts carry each of the entry's `episodes` in sub, asked
