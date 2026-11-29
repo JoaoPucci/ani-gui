@@ -84,7 +84,8 @@
       "S256"
     ],
     "ProviderId": [
-      "hianime"
+      "hianime",
+      "megaplay"
     ],
     "ProviderKind": [
       "anilist",

@@ -31,8 +31,16 @@ pub struct HostWalk<F> {
     /// client by.
     label: &'static str,
     /// The `Referer` every embed page is asked with: the embed hosts
-    /// check that a site sent the viewer.
-    page_referer: String,
+    /// check that a site sent the viewer. `None` asks each page with
+    /// its own origin.
+    page_referer: Option<String>,
+    /// Whether megaplay's own error card — the page it answers, under
+    /// a 200 status, for an address it has nothing at — is read as the
+    /// 404 it says. A client that builds the address itself meets that
+    /// card for every episode a host lacks; a client whose servers the
+    /// site listed meets it only for a listed row gone bad, and keeps
+    /// reading it as a page it does not recognise.
+    reads_megaplay_card: bool,
     server_budget: std::time::Duration,
     /// The deadline of the walk's attempt this client runs under,
     /// when the walk has told it one ([`Provider::bound_attempt`]).
@@ -93,11 +101,44 @@ impl<F: Fetch> HostWalk<F> {
         Self {
             fetch,
             label,
-            page_referer,
+            page_referer: Some(page_referer),
+            reads_megaplay_card: false,
             server_budget,
             attempt_deadline: std::sync::Mutex::new(None),
             kept_attempt_at: std::sync::Mutex::new(None),
             last_url: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// The walk asking each embed page with the page's own origin as
+    /// its `Referer`, rather than one fixed referer.
+    #[must_use]
+    pub fn referring_from_each_page(mut self) -> Self {
+        self.page_referer = None;
+        self
+    }
+
+    /// The walk reading megaplay's error card as the 404 it says
+    /// ([`super::megaplay::is_error_card`]).
+    #[must_use]
+    pub fn reading_megaplay_card(mut self) -> Self {
+        self.reads_megaplay_card = true;
+        self
+    }
+
+    /// Whether `page` is a host's own answer that it has nothing at the
+    /// address: zokoanime's not-found card, and megaplay's error card
+    /// when this walk reads it.
+    pub(crate) fn is_absence(&self, page: &str) -> bool {
+        super::embed::is_not_found_page(page)
+            || (self.reads_megaplay_card && super::megaplay::is_error_card(page))
+    }
+
+    /// The `Referer` the embed page at `url` is asked with.
+    pub(crate) fn referer_for(&self, url: &str) -> String {
+        match &self.page_referer {
+            Some(fixed) => fixed.clone(),
+            None => super::embed::embed_origin(url).unwrap_or_default(),
         }
     }
 

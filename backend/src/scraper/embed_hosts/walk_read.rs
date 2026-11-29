@@ -8,7 +8,7 @@ use crate::scraper::provider::{
     is_cloudflare_interstitial, Provider, ResolvedStream, StreamSource,
 };
 
-use super::super::embed::{decode_embed, embed_origin, is_not_found_page, EmbedPayload};
+use super::super::embed::{decode_embed, embed_origin, EmbedPayload};
 use super::super::megaplay::{media_id, sources_url};
 use super::super::megaplay_sources::parse_sources;
 use super::super::servers::{request_of, ServerEmbed};
@@ -74,7 +74,7 @@ impl<F: Fetch> HostWalk<F> {
         // apart, so a page is fetched at one URL whichever listed row
         // it was kept for.
         let embed = FetchRequest::get(request_of(&server.embed_url).to_owned())
-            .header("Referer", self.page_referer.clone());
+            .header("Referer", self.referer_for(&server.embed_url));
         let page = match self.page(&embed).await {
             Ok(page) => page,
             Err(e) => return (Err(e), server.embed_url.clone()),
@@ -119,7 +119,7 @@ impl<F: Fetch> HostWalk<F> {
             decoded => return decoded,
         }
         let Some(id) = media_id(page) else {
-            return Err(if is_not_found_page(page) {
+            return Err(if self.is_absence(page) {
                 AniError::Upstream { status: 404 }
             } else {
                 AniError::NoResults

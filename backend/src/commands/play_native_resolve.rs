@@ -252,6 +252,9 @@ where
     // A show was picked and its episode chain answered a dead end —
     // the episode's verdict, distinct from a pool that matched nothing.
     let mut any_episode_dead_end = false;
+    if let Some((hit, episodes)) = client.identified() {
+        return resolve_identified(client, req, hit, episodes, on_progress).await;
+    }
     for t in std::iter::once(req.title).chain(req.alt_titles.iter().map(String::as_str)) {
         match client.search(t).await {
             Ok(hits) => {
@@ -386,6 +389,53 @@ where
         failed_at: None,
         refused_by_name: false,
     })
+}
+
+/// [`resolve_native`] for a client that knows its show by id
+/// ([`Provider::identified`]): no search, the show it names is the
+/// pick, and the episode is served from it. The episode chain's dead
+/// end is the episode's verdict — the show is there, this episode is
+/// not — and never the clean miss.
+async fn resolve_identified<P, F>(
+    client: &P,
+    req: NativeResolveRequest<'_>,
+    hit: crate::scraper::provider::BrowseHit,
+    episodes: Vec<crate::scraper::provider::EpisodeRef>,
+    on_progress: &mut F,
+) -> std::result::Result<NativeResolved, NativeError>
+where
+    P: Provider + ?Sized,
+    F: FnMut(ProgressLine) + Send,
+{
+    let begun = crate::commands::listing_tags::Begun::now();
+    let picked = super::play_native::PickedShow::listed(hit, episodes);
+    match super::play_native_served::serve_pick(client, req, picked, begun, on_progress).await {
+        Served::Resolved(resolved) => Ok(*resolved),
+        Served::Stop(ne) => Err(ne),
+        Served::DeadEnd => Err(NativeError {
+            error: AniError::EpisodeUnavailable,
+            clean_miss: false,
+            failed_at: None,
+            refused_by_name: false,
+        }),
+        Served::Transient(ne) => {
+            let mut transients = Transients::default();
+            transients.note_at(WalkStage::Chain, ne.error, client.last_attempt_at());
+            Err(transients.verdict().unwrap_or_else(ne_unreachable))
+        }
+    }
+}
+
+/// The transport failure standing in for a transient verdict no
+/// failure was noted for — which [`Transients::verdict`] never leaves
+/// once one was.
+fn ne_unreachable() -> NativeError {
+    NativeError {
+        error: AniError::Network,
+        clean_miss: false,
+        failed_at: None,
+        refused_by_name: false,
+    }
 }
 
 /// The tracks of a listing the resolve carries: each file once — a
