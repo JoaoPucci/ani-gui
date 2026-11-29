@@ -800,10 +800,10 @@ asked for (a feature's walkthrough) and is never offered. The backend's
 tests hold the file to these rules (`onboarding::decl::validate`).
 0.19.0 registers two tips, both for the franchise feature: the strip's
 (`watch-order`, on the show page) and the franchise page's tour
-(`franchise-page`). A test run of a backend built with the
-`test-run-key` feature reads its tips instead from the registry
-`ANI_GUI_TEST_ONBOARDING_REGISTRY` names, held to the same rules. That
-is how the tests drive a tool no shipped tip uses
+(`franchise-page`). A test run (`ANI_GUI_UNATTENDED=1`) of a backend
+built with the `test-run-key` feature reads its tips instead from the
+registry `ANI_GUI_TEST_ONBOARDING_REGISTRY` names, held to the same
+rules. That is how the tests drive a tool no shipped tip uses
 (`tests/fixtures/onboarding`).
 
 **Windows.** A tip is offered for two minor releases from the one that
