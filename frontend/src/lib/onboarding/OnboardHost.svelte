@@ -16,8 +16,8 @@
 	import { scrollBehavior } from '$lib/motion/scroll';
 	import Balloon from './Balloon.svelte';
 	import Scrim from './Scrim.svelte';
-	import { arrivesOn, arrivingNow, surfaceOf, watchedHere } from './gate';
-	import { armedNow } from './on-demand';
+	import { beginArrival, chooseArrival } from './arrival';
+	import { arrivesOn, surfaceOf, watchedHere } from './gate';
 	import { placeBalloon } from './place';
 	import { litArea, passHoles } from './spotlight';
 	import { SpotlightSession } from './spotlight-session.svelte';
@@ -115,33 +115,26 @@
 	$effect(() => {
 		if (session) return;
 		const screen = { surface, fullscreen, modalOpen, settled: (p: string) => settled.has(p) };
-		const asked = armedNow(onboarding.armed, screen);
-		const tip = asked ?? arrivingNow(onboarding.tips, { ...screen, closedThisVisit });
-		if (!tip || !stepWords(tip.id, 1)) return;
-		const found = foundSteps(tip.places, (p) => placeElement(document, p));
+		const choice = chooseArrival(onboarding, { ...screen, closedThisVisit });
+		if (!choice || !stepWords(choice.tip.id, 1)) return;
+		const found = foundSteps(choice.tip.places, (p) => placeElement(document, p));
 		if (found[0]?.n !== 1) return;
 		untrack(() => {
-			const askedAs = onboarding.armedAs;
-			shownAs = asked ? askedAs : 'tip';
-			if (asked) onboarding.disarm();
+			// $./arrival: a tip asked for (a preview, or a walkthrough)
+			// marks nothing seen and is asked for again if it gives way; a
+			// tip closed for good ends the visit's one tip.
+			const arrival = beginArrival(onboarding, choice, () => (closedThisVisit = true));
+			shownAs = arrival.shownAs;
 			size = null;
 			session = new SpotlightSession(
-				tip,
+				choice.tip,
 				found.map((f) => f.el),
 				{
 					doc: document,
 					now: () => performance.now(),
-					// A tip shown on demand (a preview, or a walkthrough asked
-					// for) marks nothing seen, and counts as the visit's one tip,
-					// so a pending tip does not follow it on the same visit.
-					markSeen: (id) => {
-						if (!asked) onboarding.markSeen(id);
-					},
+					markSeen: arrival.markSeen,
 					onClosed: (seen) => {
-						if (seen) closedThisVisit = true;
-						// A tip asked for that gave way is asked for again, as
-						// it was, so it never comes back as the real tip.
-						else if (asked) onboarding.rearm(tip, askedAs);
+						arrival.closed(seen);
 						session = null;
 					}
 				},
