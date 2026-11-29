@@ -148,6 +148,8 @@ describe('a message about the show says "anime"', () => {
 		// The feature tips' words about the franchise's shows.
 		'onboarding.franchise_entry_1_body',
 		'onboarding.franchise_tour_3_body',
+		'onboarding.franchise_page_3_title',
+		'onboarding.franchise_page_3_body',
 		'onboarding.player_up_next_1_body',
 		'play.error_no_session',
 		'play.error_stream_back_to_show',
