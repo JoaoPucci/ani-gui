@@ -86,7 +86,7 @@
 	"start_look_still": "Imagem do episódio com indicador de carregamento",
 	"start_look_card": "Cartão de título",
 	"section_stream_route": "Rota do vídeo",
-	"stream_route_description": "Quais sites o app consulta para achar o vídeo, em ordem, e quantas vezes cada um respondeu desde que a rota direta foi ligada.",
+	"stream_route_description": "Quais sites o app consulta para achar o vídeo, em ordem, e quantas vezes cada um respondeu enquanto a rota direta esteve ligada.",
 	"stream_route_loading": "Lendo a rota do vídeo…",
 	"stream_route_failed": "Não foi possível ler a rota do vídeo.",
 	"stream_route_flag": "Servidores de vídeo primeiro ({name}): {state}",

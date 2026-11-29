@@ -9,9 +9,11 @@
 //! filing it could not explain, a placement whose reads failed or ran
 //! out of time, or an episode the route does not take: past its count,
 //! past the episode the hosts confirmed, or one its listing cannot name
-//! (`unplaced`). A walk that ends in a miss (the show not found, or its
-//! pick refused) or with nobody answering is not counted: it says
-//! nothing about which provider serves. Neither is
+//! (`unplaced`). A walk that ends in a miss (the show not found, its
+//! pick refused, or its episode found with nothing to play), in a probe
+//! that found the show and could not tell the mode, or with nobody
+//! answering is not counted: it says nothing about which provider
+//! serves. Neither is
 //! one that listed the direct route and never asked it — it started
 //! from the provider a positive row remembers, or skipped the route
 //! while its gate refused. Nothing is
