@@ -74,6 +74,7 @@ fn sample_resolution() -> CachedResolution {
         played: None,
         former_episode: None,
         episode_unverified: false,
+        routed: false,
     }
 }
 

@@ -116,6 +116,7 @@ async fn a_replayed_resolution_says_whether_it_lands_on_the_cards_listing() {
             versions: Vec::new(),
             version: None,
             episode_unverified: false,
+            routed: false,
         },
     );
     let resp = play_with_progress(&state, &asked, |_| {})
@@ -394,6 +395,7 @@ async fn a_named_cards_replayed_play_of_another_listing_notes_the_card() {
             versions: Vec::new(),
             version: None,
             episode_unverified: false,
+            routed: false,
         },
     );
     let resp = play_with_progress(&state, &asked, |_| {})

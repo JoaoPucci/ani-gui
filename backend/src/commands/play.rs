@@ -1320,6 +1320,7 @@ pub(crate) mod tests {
             played: None,
             former_episode: None,
             episode_unverified: false,
+            routed: false,
         }
     }
 
@@ -1742,6 +1743,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                routed: false,
             },
         );
     }
@@ -1792,6 +1794,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                routed: false,
             },
         );
     }
@@ -2234,6 +2237,7 @@ pub(crate) mod tests {
                 played: None,
                 former_episode: None,
                 episode_unverified: false,
+                routed: false,
             },
         );
         let cfg = external_cfg();
