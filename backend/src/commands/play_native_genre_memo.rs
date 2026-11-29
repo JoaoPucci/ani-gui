@@ -37,9 +37,6 @@ impl<P: Provider + ?Sized> Provider for Memo<'_, P> {
     fn label(&self) -> &'static str {
         self.inner.label()
     }
-    fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
-        self.inner.identified()
-    }
     fn screens_by_genre(&self) -> bool {
         self.inner.screens_by_genre()
     }
