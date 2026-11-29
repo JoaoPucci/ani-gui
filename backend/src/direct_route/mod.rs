@@ -104,6 +104,20 @@ impl Route {
     }
 }
 
+/// The episode a walk that plays `episode` names to [`route_for`]: its
+/// number when it is a whole one, and past every listing when it is any
+/// other text — an extra hianime lists between two episodes ("3.5"),
+/// which the direct route's listing, numbered in whole episodes, cannot
+/// name, so that walk goes without it. `None` for no episode.
+#[must_use]
+pub fn upto_for(episode: &str) -> Option<u32> {
+    let episode = episode.trim();
+    if episode.is_empty() {
+        return None;
+    }
+    Some(episode.parse().unwrap_or(u32::MAX))
+}
+
 /// The route a walk for the Kitsu entry `kitsu_id` runs, asked at
 /// `priority` (the direct route's own host reads are paced at it), for
 /// a play of episodes up to `upto` when it names one — a play past the
