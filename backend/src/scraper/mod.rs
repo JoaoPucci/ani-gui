@@ -8,10 +8,11 @@
 //! resolve from the transport's other failures; [`hls`] is what every
 //! provider's playlists have in common; [`hianime`] is the provider
 //! client — the parsers for that site's search, episode listing,
-//! server listing and embed pages over the transport. [`gate`] paces the traffic and trips a breaker
-//! when the provider starts refusing, [`outcome`] classifies what a
-//! request's result says about the provider's health, and
-//! [`reservation`] keeps concurrent callers from stampeding it.
+//! server listing and embed pages over the transport. [`gate`] paces
+//! the traffic and trips a breaker when the provider starts refusing,
+//! [`outcome`] classifies what a request's result says about the
+//! provider's health, and [`reservation`] keeps concurrent callers
+//! from stampeding it.
 //!
 //! The commands in [`crate::commands`] compose these into the play,
 //! download and availability walks; nothing here decides policy.
