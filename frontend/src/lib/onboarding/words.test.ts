@@ -32,15 +32,19 @@ describe('stepWords', () => {
 
 /** Each locale's words for "in the order to watch". */
 const WATCH_ORDER: Record<string, string[]> = {
-	en: ['order to watch', 'watch order'],
-	'pt-BR': ['ordem para assistir'],
-	'es-419': ['orden para ver'],
+	en: ['order to watch', 'watch order', 'in order'],
+	'pt-BR': ['ordem para assistir', 'em ordem'],
+	'es-419': ['orden para ver', 'en orden'],
 	ru: ['порядке просмотра']
 };
 /** Steps whose place holds more than a watch order: the franchise page
  *  (its films, side stories and recaps are strips beside the order), or
  *  the main story (which can open on a loop or a choice of ways). */
-const NOT_ALL_IN_ORDER = ['franchise_tour_1_body', 'franchise_tour_3_body'];
+const NOT_ALL_IN_ORDER = [
+	'franchise_entry_1_body',
+	'franchise_tour_1_body',
+	'franchise_tour_3_body'
+];
 
 describe('the franchise steps’ words', () => {
 	it('do not say a place is all in watch order when it is not', () => {
