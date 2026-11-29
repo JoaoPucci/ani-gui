@@ -630,6 +630,7 @@ fn availability(full: bool) -> AvailabilityResponse {
         } else {
             Vec::new()
         },
+        id_checked: full,
     }
 }
 

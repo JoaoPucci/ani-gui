@@ -22,6 +22,7 @@ fn positive(count: u32) -> AvailabilityResponse {
         unsettled: None,
         provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
         versions: Vec::new(),
+        id_checked: false,
     }
 }
 
@@ -177,6 +178,7 @@ fn negative() -> AvailabilityResponse {
         unsettled: None,
         provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
         versions: Vec::new(),
+        id_checked: false,
     }
 }
 

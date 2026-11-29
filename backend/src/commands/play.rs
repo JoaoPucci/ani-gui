@@ -955,6 +955,7 @@ pub(crate) mod tests {
                 unsettled: None,
                 provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
                 versions: Vec::new(),
+                id_checked: false,
             },
         );
         let args = PlayArgs {
@@ -2033,6 +2034,7 @@ pub(crate) mod tests {
                 unsettled: None,
                 provider: Some(crate::scraper::provider::ProviderId::Hianime),
                 versions: Vec::new(),
+                id_checked: false,
             },
         );
         seed_play_cache_from(

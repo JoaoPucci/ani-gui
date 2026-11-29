@@ -790,6 +790,7 @@
           "12.5"
         ],
         "gate_refused": true,
+        "id_checked": true,
         "provider": "hianime",
         "unsettled": "refused",
         "versions": [

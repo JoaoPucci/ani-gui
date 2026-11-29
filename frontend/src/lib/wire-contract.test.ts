@@ -721,6 +721,7 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		extra_episodes: 'string[]',
 		episode_count_approximate: 'boolean',
 		gate_refused: '?boolean',
+		id_checked: '?boolean',
 		provider: 'string|null',
 		unsettled: '?string',
 		versions: '?object[]'

@@ -19,6 +19,7 @@ fn negative_row(provider: Option<crate::scraper::provider::ProviderId>) -> Avail
         unsettled: None,
         provider,
         versions: Vec::new(),
+        id_checked: false,
     }
 }
 

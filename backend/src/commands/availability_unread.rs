@@ -62,7 +62,8 @@ pub(crate) fn counts_for(
 }
 
 /// The row standing at `row` whose count an unread one leaves standing
-/// ([`counts_for`]), if one does.
+/// ([`counts_for`]), if one does — never a row nothing serves for how
+/// its pick was checked ([`super::availability_checked::checked_as_now`]).
 pub(crate) fn standing_counted_row(
     state: &AppState,
     row: &str,
@@ -70,7 +71,8 @@ pub(crate) fn standing_counted_row(
 ) -> Option<AvailabilityResponse> {
     let body = meta_cache_get(&state.cache_pool, row).ok().flatten()?;
     let stood: AvailabilityResponse = serde_json::from_str(&body).ok()?;
-    counts_for(&stood, provider).then_some(stood)
+    (counts_for(&stood, provider) && super::availability_checked::checked_as_now(state, &stood))
+        .then_some(stood)
 }
 
 /// The cap and extras a probe's pick gives: the listing's, unless the

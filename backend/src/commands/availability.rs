@@ -174,6 +174,15 @@ pub struct AvailabilityResponse {
     /// uncensored version is the one a play naming none plays.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<crate::commands::play_native_versions::VersionInfo>,
+    /// Whether the walk that proved a positive row checked hianime's
+    /// pick by the show's MyAnimeList id, the genre screen standing
+    /// down: the direct route's flag on and the id known
+    /// ([`crate::commands::play_cache::id_checked`]). With the flag off
+    /// such a row is unknown ([`super::availability_checked`]): its pick
+    /// may be one the genre screen refuses. `false` on negative rows,
+    /// and on rows from before the field — no walk then checked by id.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub id_checked: bool,
 }
 
 /// Why an availability probe reached no verdict, on the wire as a
@@ -213,6 +222,7 @@ impl AvailabilityResponse {
             provider: None,
             unsettled: Some(reason),
             versions: Vec::new(),
+            id_checked: false,
         }
     }
 }
@@ -308,12 +318,15 @@ fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bo
 /// the app no longer walks stands behind none of it: its negative
 /// would hide a show the walked providers carry, its positive would
 /// gate the strip with another catalogue's cap. A row that names no
-/// provider predates attribution and is nobody's verdict. Neither is
-/// served; the probe runs again.
+/// provider predates attribution and is nobody's verdict. Nor is a
+/// positive whose pick was checked otherwise than a walk now would
+/// check it ([`super::availability_checked::checked_as_now`]). None of
+/// them is served; the probe runs again.
 fn row_is_walked(state: &AppState, parsed: &AvailabilityResponse) -> bool {
-    parsed
-        .provider
-        .is_some_and(|p| crate::direct_route::walked(state, None).contains(&p))
+    super::availability_checked::checked_as_now(state, parsed)
+        && parsed
+            .provider
+            .is_some_and(|p| crate::direct_route::walked(state, None).contains(&p))
 }
 
 /// What a native resolve learned about a show, for its availability
@@ -600,6 +613,7 @@ pub async fn stamp_after_native(
                                 verdict.versions,
                                 verdict.played,
                             ),
+                            id_checked: false,
                         },
                     );
                 }
@@ -1199,6 +1213,7 @@ pub async fn check_availability(
                 unsettled: None,
                 provider,
                 versions: versions.clone(),
+                id_checked: false,
             });
         };
         // A verdict is measured against the row as it stands now,
@@ -1220,6 +1235,7 @@ pub async fn check_availability(
                 unsettled: None,
                 provider,
                 versions: versions.clone(),
+                id_checked: false,
             });
         }
         // A count no reading reached does not write over one that
@@ -1249,6 +1265,9 @@ pub async fn check_availability(
                 // carries the show.
                 provider,
                 versions: versions.clone(),
+                // Cached: with the flag off, a positive whose pick the
+                // id checked is unknown.
+                id_checked: available && crate::commands::play_cache::id_checked(&route),
             },
         );
     }
@@ -1262,6 +1281,7 @@ pub async fn check_availability(
         unsettled: None,
         provider,
         versions: versions.clone(),
+        id_checked: false,
     })
 }
 
@@ -1409,8 +1429,11 @@ impl crate::commands::providers::Attempt for ProbeAttempt<'_> {
 
 /// The provider a positive availability row remembers for
 /// `(kitsu_id, mode)` — the one that proved the show playable — or
-/// nothing: negative rows, rows from before the field, and rows the
-/// cache does not hold remember no provider. A play starts from it.
+/// nothing: negative rows, rows from before the field, rows the cache
+/// does not hold, and a positive whose pick was checked otherwise than
+/// a walk now would check it
+/// ([`super::availability_checked::checked_as_now`]) remember no
+/// provider. A play starts from it.
 #[must_use]
 pub(crate) fn cached_provider(
     state: &AppState,
@@ -1419,7 +1442,9 @@ pub(crate) fn cached_provider(
 ) -> Option<crate::scraper::provider::ProviderId> {
     let body = meta_cache_get(&state.cache_pool, &cache_key(kitsu_id, mode)).ok()??;
     let row: AvailabilityResponse = serde_json::from_str(&body).ok()?;
-    row.available.then_some(row.provider).flatten()
+    (row.available && super::availability_checked::checked_as_now(state, &row))
+        .then_some(row.provider)
+        .flatten()
 }
 
 /// Persist a boolean availability row with no count and no versions:
@@ -1470,6 +1495,7 @@ fn write_boolean_row(
             unsettled: None,
             provider,
             versions,
+            id_checked: false,
         },
     );
 }
