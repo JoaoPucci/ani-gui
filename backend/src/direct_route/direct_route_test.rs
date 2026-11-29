@@ -886,6 +886,8 @@ async fn a_fractional_episode_walks_hianime() {
     assert_eq!(upto_for("3"), Some(3));
     assert_eq!(upto_for(" 12 "), Some(12));
     assert_eq!(upto_for(""), None);
+    // A prologue numbered 0 is no row of a listing that starts at 1.
+    assert_eq!(upto_for("0"), Some(u32::MAX));
     let kitsu = MockServer::start().await;
     kitsu_entry(
         &kitsu,
