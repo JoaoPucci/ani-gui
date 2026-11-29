@@ -230,28 +230,43 @@ fn a_field_the_registry_does_not_know_is_refused() {
 }
 
 #[test]
-fn the_tools_ship_as_on_demand_demonstrations_of_an_entry_and_its_walkthrough() {
-    let entry = find(&TIPS, "franchise-entry").expect("declared");
-    assert!(entry.on_demand, "a demonstration is never offered");
-    assert_eq!(entry.kind, Kind::Entry);
-    assert_eq!(entry.places, ["watch-order-franchise"]);
-    assert_eq!(entry.how_to.as_deref(), Some("franchise-tour"));
-    let tour = find(&TIPS, "franchise-tour").expect("declared");
-    assert!(tour.on_demand);
-    assert_eq!(tour.kind, Kind::Sequence);
-    assert_eq!(tour.surface, Surface::Franchise);
-    assert_eq!(
-        tour.places,
-        ["franchise-masthead", "franchise-order", "franchise-rows"]
-    );
+fn the_release_registers_exactly_the_two_franchise_tips() {
+    let ids: Vec<&str> = TIPS.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, ["watch-order", "franchise-page"]);
+}
+
+/// The registries a test run names in place of the shipped one
+/// (`super::super::TEST_REGISTRY_ENV`), to drive the tools no shipped
+/// tip uses.
+fn test_registry(name: &str) -> Vec<TipDecl> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/fixtures/onboarding")
+        .join(name);
+    let raw = std::fs::read_to_string(&path).expect("the test registry");
+    serde_json::from_str(&raw).expect("a registry")
 }
 
 #[test]
-fn the_player_load_tip_ships_as_an_on_demand_demonstration() {
-    let tip = find(&TIPS, "player-up-next").expect("declared");
-    assert!(tip.on_demand, "a demonstration is never offered");
-    assert_eq!(tip.kind, Kind::Single);
-    assert_eq!(tip.surface, Surface::Play);
-    assert_eq!(tip.moment, Moment::StreamLoad);
-    assert_eq!(tip.places, ["player-frame"]);
+fn the_test_registries_hold_to_the_rules_and_drive_the_tools_no_shipped_tip_uses() {
+    let tools = test_registry("tools.json");
+    validate(&tools, crate::flags::DECLARED).expect("tools.json holds to the rules");
+    let entry = tools
+        .iter()
+        .find(|t| t.kind == Kind::Entry)
+        .expect("an entry");
+    let how_to = entry.how_to.as_deref().expect("a walkthrough");
+    let guide = find(&tools, how_to).expect("declared");
+    assert!(entry.on_demand && guide.on_demand);
+    assert_eq!(guide.kind, Kind::Sequence);
+
+    let load = test_registry("load-tip.json");
+    validate(&load, crate::flags::DECLARED).expect("load-tip.json holds to the rules");
+    assert!(load
+        .iter()
+        .any(|t| t.moment == Moment::StreamLoad && t.surface == Surface::Play));
+    // Their ids are the shipped tips', so the tools show words the
+    // release has.
+    for tip in tools.iter().chain(&load) {
+        assert!(find(&TIPS, &tip.id).is_some(), "{} is a shipped id", tip.id);
+    }
 }

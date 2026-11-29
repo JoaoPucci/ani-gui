@@ -1,9 +1,12 @@
 #!/bin/sh
 # Architectural invariant: every feature tip the backend declares
 # (backend/src/onboarding/tips.json) points at places the renderer has,
-# and has its words in every locale.
+# and has its words in every locale. So does every tip of the test
+# registries under tests/fixtures/onboarding, which a test run reads in
+# place of the shipped one to drive the tools no shipped tip uses: the
+# places they light are the renderer's too.
 #
-# For each declared tip, read with Python's JSON parser:
+# For each such tip, read with Python's JSON parser:
 #
 #   - each of its places is marked `data-onboard="<place>"` exactly once
 #     across the .svelte files under frontend/src. This counts marks in
@@ -33,7 +36,14 @@ import pathlib
 import sys
 
 root = pathlib.Path(sys.argv[1])
-tips = json.loads((root / "backend/src/onboarding/tips.json").read_text(encoding="utf-8"))
+registries = [root / "backend/src/onboarding/tips.json"] + sorted(
+    (root / "tests/fixtures/onboarding").glob("*.json")
+)
+tips = [
+    (reg.relative_to(root), tip)
+    for reg in registries
+    for tip in json.loads(reg.read_text(encoding="utf-8"))
+]
 locales = json.loads((root / "frontend/project.inlang/settings.json").read_text(encoding="utf-8"))["locales"]
 sources = [
     p.read_text(encoding="utf-8")
@@ -57,14 +67,14 @@ for loc in locales:
         words[loc] = {}
         fail(f"{path.relative_to(root)} does not exist")
 
-for tip in tips:
-    tid = tip["id"]
+for reg, tip in tips:
+    tid = f'{tip["id"]} ({reg})'
     for place in tip["places"]:
         mark = f'data-onboard="{place}"'
         count = sum(src.count(mark) for src in sources)
         if count != 1:
             fail(f"{tid}: {mark} appears {count} times in frontend/src/**/*.svelte, not once")
-    stem = tid.replace("-", "_")
+    stem = tip["id"].replace("-", "_")
     for n in range(1, len(tip["places"]) + 1):
         for part in ("title", "body"):
             key = f"{stem}_{n}_{part}"
@@ -73,6 +83,9 @@ for tip in tips:
                     fail(f"{tid}: step {n} has no {key} in {loc}/onboarding.json")
 
 if not failed:
-    print(f"arch/onboarding_places: {len(tips)} tips, places and words in step")
+    print(
+        f"arch/onboarding_places: {len(tips)} tips in {len(registries)} registries,"
+        " places and words in step"
+    )
 sys.exit(1 if failed else 0)
 PY

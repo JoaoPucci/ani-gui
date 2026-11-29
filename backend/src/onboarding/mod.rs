@@ -78,3 +78,7 @@ mod tests {
 #[cfg(all(test, feature = "test-run-key"))]
 #[path = "version_test.rs"]
 mod version_tests;
+
+#[cfg(all(test, feature = "test-run-key"))]
+#[path = "registry_test.rs"]
+mod registry_tests;

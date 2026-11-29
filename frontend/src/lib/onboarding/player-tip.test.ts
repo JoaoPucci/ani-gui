@@ -5,7 +5,7 @@ import { openModal } from '$lib/components/modal-layer';
 import { escapeIsTips, focusPlayer, playerTip } from './player-tip';
 
 const tip = (over: Partial<OnboardingTip> = {}): OnboardingTip => ({
-	id: 'player-up-next',
+	id: 'a-load-tip',
 	kind: 'single',
 	surface: 'play',
 	moment: 'stream-load',

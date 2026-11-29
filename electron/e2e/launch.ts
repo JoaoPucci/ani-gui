@@ -144,7 +144,9 @@ export function removeAfterExit(dir: string): void {
  *  `env`, inherited from the shell that runs the suite or not, is
  *  dropped, so a launch without it runs with the defaults.
  *  `onboardingVersion` is, the same way, the only way to name the
- *  release the backend counts the feature tips at. */
+ *  release the backend counts the feature tips at, and
+ *  `onboardingRegistry` the registry it reads them from in place of the
+ *  shipped one (tests/fixtures/onboarding). */
 export async function launchPackagedApp(
 	env: NonNullable<Parameters<typeof _electron.launch>[0]>['env'],
 	{
@@ -152,6 +154,7 @@ export async function launchPackagedApp(
 		profile,
 		flagsFile,
 		onboardingVersion,
+		onboardingRegistry,
 		switches = [],
 		cwd
 	}: {
@@ -159,6 +162,7 @@ export async function launchPackagedApp(
 		profile?: string;
 		flagsFile?: string;
 		onboardingVersion?: string;
+		onboardingRegistry?: string;
 		switches?: readonly string[];
 		/** The directory the app is started in; the runner's own when unset. */
 		cwd?: string;
@@ -182,7 +186,12 @@ export async function launchPackagedApp(
 		app = await _electron.launch({
 			executablePath: binary,
 			args: [...testLaunchSwitches, ...switches],
-			env: appEnv(env, { proxyOrigin: proxy.origin, flagsFile, onboardingVersion }),
+			env: appEnv(env, {
+				proxyOrigin: proxy.origin,
+				flagsFile,
+				onboardingVersion,
+				onboardingRegistry
+			}),
 			cwd
 		});
 	} catch (err) {

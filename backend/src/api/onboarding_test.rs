@@ -222,3 +222,33 @@ async fn a_record_that_cannot_be_written_fails_the_close_but_not_the_read() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(answer["kind"], json!("io"));
 }
+
+#[tokio::test]
+async fn the_routes_serve_the_registry_they_are_given() {
+    let td = TempDir::new().expect("tempdir");
+    let tips: &'static [crate::onboarding::decl::TipDecl] = Box::leak(
+        serde_json::from_value::<Vec<_>>(json!([{
+            "id": "watch-order", "kind": "single", "since": "0.19.0",
+            "surface": "play", "moment": "stream-load", "places": ["player-frame"],
+            "on_demand": true,
+        }]))
+        .expect("a registry")
+        .into_boxed_slice(),
+    );
+    let app = router_with(r("0.19.0"), tips).with_state(Arc::new(test_app_state(&td)));
+    let req = Request::builder()
+        .uri("/api/onboarding/debug")
+        .body(Body::empty())
+        .expect("a request");
+    let body: Value =
+        serde_json::from_str(&body_string(app.oneshot(req).await.expect("an answer")).await)
+            .expect("json");
+    let ids: Vec<&str> = body["tips"]
+        .as_array()
+        .expect("tips")
+        .iter()
+        .map(|t| t["id"].as_str().expect("an id"))
+        .collect();
+    assert_eq!(ids, ["watch-order"]);
+    assert_eq!(body["tips"][0]["surface"], json!("play"));
+}
