@@ -256,13 +256,14 @@ kind of request:
   With the direct route on, the requests to those two hosts carry the
   show's MyAnimeList id, the episode number and the audio mode in their
   address, and no account identifier. Placing a show on that route
-  reads one of its episode pages there once, to tell the entry's
-  numbering is the show's. A show whose MyAnimeList entry another Kitsu entry
+  asks the hosts whether they carry its last episode, or the one before
+  it, to tell the entry's numbering is the show's; the answer is kept
+  with the show. A show whose MyAnimeList entry another Kitsu entry
   shares has the hosts asked for two episodes once, to tell how many the
   entry has. When hianime answers for a show with a MyAnimeList id, the
   server list of the first episode of each listing it would play (the
-  pick and each of its versions) is read once per listing, to check it
-  by that id.
+  pick and each of its versions, or a stitched pick's first part) is
+  read once per listing, to check it by that id.
   The MyAnimeList id comes from Kitsu's mappings, or from AniList's id
   translation, which the app already asks for other features. MyAnimeList
   itself is not contacted for it.
