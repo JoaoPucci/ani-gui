@@ -49,6 +49,9 @@ pub struct DirectShow {
 /// The direct route's client. See the module docs.
 pub struct DirectClient<F> {
     hosts: HostWalk<F>,
+    /// The walk's per-server budget, which bounds a mode question's
+    /// page reads too ([`Self::mode_present`]).
+    server_budget: std::time::Duration,
     show: DirectShow,
     megaplay_base: String,
     zokoanime_base: String,
@@ -75,10 +78,19 @@ impl<F: Fetch> DirectClient<F> {
             // says, since the client builds every address itself.
             .referring_from_each_page()
             .reading_megaplay_card(),
+            server_budget: crate::scraper::hianime::SERVER_ATTEMPT_BUDGET,
             show,
             megaplay_base: megaplay.trim_end_matches('/').to_string(),
             zokoanime_base: zokoanime.trim_end_matches('/').to_string(),
         }
+    }
+
+    /// Replace the per-server budget — the stalled-host tests' seam.
+    #[cfg(test)]
+    pub(crate) fn with_server_budget(mut self, budget: std::time::Duration) -> Self {
+        self.hosts.set_server_budget(budget);
+        self.server_budget = budget;
+        self
     }
 
     /// The transport this client fetches through.

@@ -212,7 +212,9 @@ where
 }
 
 /// Search the request's title then its fallbacks in order, pick, and
-/// resolve the episode for the mode to a master-playlist URL.
+/// resolve the episode for the mode to a master-playlist URL — or, for
+/// a client that knows its show by id ([`Provider::identified`]), take
+/// that show as the pick and search nothing ([`resolve_identified`]).
 ///
 /// - Gate admission is the transport's job: the production client
 ///   wraps its fetch in [`crate::scraper::gated::GatedFetch`], which

@@ -28,12 +28,19 @@ impl<F: Fetch> DirectClient<F> {
     }
 
     /// What the host's page at `url` says, or the fetch's own failure.
-    /// An answered 404 status is the host's absence, as its card is.
+    /// An answered not-found status — 404 or 410 — is the host's
+    /// absence, as its card is. The read is bounded by one request's
+    /// worth of the walk's per-server budget, so a host that holds its
+    /// connection open costs that and leaves the other host its turn.
     async fn read(&self, url: &str) -> Result<PageSays> {
         let req = FetchRequest::get(url).header("Referer", self.hosts.referer_for(url));
-        let page = match self.hosts.page(&req).await {
+        let bound = crate::scraper::embed_hosts::windows::chain_worth(self.server_budget, 1);
+        let fetched = tokio::time::timeout(bound, self.hosts.page(&req))
+            .await
+            .unwrap_or(Err(AniError::Timeout));
+        let page = match fetched {
             Ok(page) => page,
-            Err(AniError::Upstream { status: 404 }) => return Ok(PageSays::Absent),
+            Err(e) if e.is_not_found_shaped() => return Ok(PageSays::Absent),
             Err(e) => return Err(e),
         };
         Ok(
@@ -47,11 +54,13 @@ impl<F: Fetch> DirectClient<F> {
         )
     }
 
-    /// Whether either host has a player for the episode in `mode`: one
-    /// page, or two when megaplay has nothing there. Both answering
-    /// their absence is the mode's absence; a page neither card nor
-    /// player, or a host that did not answer, leaves it unknown — the
-    /// failure, never an absence the probe would persist.
+    /// Whether either host has a player for the episode in `mode`:
+    /// megaplay's page, and zokoanime's when megaplay's shows no player
+    /// — its card, a page it does not recognise, or no answer. Both
+    /// answering their absence is the mode's absence; a page neither
+    /// card nor player, or a host that did not answer, with no player
+    /// on the other, leaves it unknown — the failure, never an absence
+    /// the probe would persist.
     pub(super) async fn mode_present(&self, episode_id: u64, mode: &str) -> Result<bool> {
         let mut failure = None;
         for url in self.pages(episode_id, mode)? {
