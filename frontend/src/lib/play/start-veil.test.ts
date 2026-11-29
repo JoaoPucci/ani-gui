@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { clock, episodeInPages, episodeNumeral, veilMode, type VeilInput } from './start-veil';
+import {
+	clock,
+	episodeInPages,
+	episodeNumeral,
+	loadVeil,
+	veilMode,
+	type VeilInput
+} from './start-veil';
 import { episodeAnswer } from '$lib/testing/wire-answers';
 import type { StartPhase } from './start-state';
 
@@ -67,6 +74,52 @@ describe('veilMode', () => {
 						input.phase !== 'stalled'
 					)
 						expect(mode).toBe('off');
+				}
+			)
+		);
+	});
+});
+
+describe('loadVeil', () => {
+	it('reads a start or a stall whichever controls draw it', () => {
+		for (const customControls of [true, false]) {
+			expect(loadVeil({ ...base, customControls, phase: 'starting' })).toBe('start');
+			expect(loadVeil({ ...base, customControls, phase: 'stalled' })).toBe('stall');
+			expect(loadVeil({ ...base, customControls, phase: 'playing' })).toBe('off');
+		}
+	});
+
+	it('is the custom veil whatever the controls (property)', () => {
+		const phase = fc.constantFrom<StartPhase>('idle', 'starting', 'playing', 'paused', 'stalled');
+		fc.assert(
+			fc.property(
+				phase,
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				(
+					p,
+					resumeHolding,
+					switchBusy,
+					fullscreen,
+					videoFullscreen,
+					playerError,
+					customControls
+				) => {
+					const input = {
+						phase: p,
+						resumeHolding,
+						switchBusy,
+						fullscreen,
+						videoFullscreen,
+						playerError
+					};
+					return (
+						loadVeil({ ...input, customControls }) === veilMode({ ...input, customControls: true })
+					);
 				}
 			)
 		);

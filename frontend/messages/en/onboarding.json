@@ -1,0 +1,21 @@
+{
+	"new": "New",
+	"got_it": "Got it",
+	"watch_order_1_title": "Watch order",
+	"watch_order_1_body": "See where this anime sits in its franchise, what came before it and what to watch next.",
+	"next": "Next",
+	"back": "Back",
+	"skip": "Skip",
+	"done": "Done",
+	"show_how": "Show me how",
+	"guide": "How it works",
+	"step_aria": "Step {n} of {total}",
+	"announce": "New in {version}: {title}",
+	"close_tip": "Close the tip",
+	"franchise_page_1_title": "The whole franchise",
+	"franchise_page_1_body": "Every season, film and special on one page, with the main story first.",
+	"franchise_page_2_title": "You choose the order",
+	"franchise_page_2_body": "Follow the anime databases' links or the release dates. Change it in Settings.",
+	"franchise_page_3_title": "One row per title",
+	"franchise_page_3_body": "Titles you started show how far you got."
+}

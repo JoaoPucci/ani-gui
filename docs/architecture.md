@@ -781,6 +781,147 @@ One request per launch, and at most one an hour after the first few
 retries of a session whose fetch keeps failing, is far below any
 plausible one. A rate-limited answer is a failed fetch like any other.
 
+## Feature tips
+
+The backend keeps a registry of feature tips, short notes about what an
+update brought, each meant to be shown once per install. It decides
+which ones an install is offered and records the ones closed. It sends
+ids and places, never words. The code is in `backend/src/onboarding/`.
+
+**The registry.** Each tip is declared in
+`backend/src/onboarding/tips.json`: its id (the key its seen state is
+kept under), its tool (`single`, `sequence` of at most three steps, or
+`entry`, a balloon on a feature's entry point that offers the feature's
+walkthrough), the release that shipped it (`since`), an optional end
+(`until`), its page, its moment (`arrive`, or `stream-load` in the
+player), an optional flag, and its places, the `data-onboard` ids of the
+elements its steps point at. A tip marked `on_demand` runs only when
+asked for (a feature's walkthrough) and is never offered. The backend's
+tests hold the file to these rules (`onboarding::decl::validate`).
+0.19.0 registers two tips, both for the franchise feature: the strip's
+(`watch-order`, on the show page) and the franchise page's tour
+(`franchise-page`). A test run (`ANI_GUI_UNATTENDED=1`) of a backend
+built with the `test-run-key` feature reads its tips instead from the
+registry `ANI_GUI_TEST_ONBOARDING_REGISTRY` names, held to the same
+rules. That is how the tests drive a tool no shipped tip uses
+(`tests/fixtures/onboarding`).
+
+**Windows.** A tip is offered for two minor releases from the one that
+shipped it, unless it declares its own end: shipped in 0.19.0, it is
+offered in 0.19.x and 0.20.x and gone from 0.21.0. The count stays within
+one major number, so a major release closes every window the one before
+it opened. A tip whose feature is behind a flag is offered only while the
+flag is on, and its two releases count from the first read of the tips
+with the flag on, with its declared end, which a flagged tip must have,
+as a hard limit. A tip
+offered and not yet seen is pending. Seen is per tip and forever:
+`POST /api/onboarding/seen` marks it, whatever closed it.
+
+**The record.** `onboarding.json` in the state directory, beside the
+watch history (`config::paths::state_dir`, so on Linux
+`$XDG_STATE_HOME/ani-gui/` and on Windows the app's folder under
+`%LOCALAPPDATA%`). It holds the tips seen, the release a first-ever
+install started on, and per flag a tip names the release of the first
+read with it on. A file that cannot be read reads as an update's empty
+record, and the next write replaces it. Writes go through a temporary
+file, synced to disk and renamed over it.
+
+**First-ever installs.** A new install has nothing new to be shown.
+0.19.0 is the first release with the record, so "no record" cannot mean
+"new install": every earlier install has none either. The launch asks,
+before it creates anything in the profile, whether a watch history, a
+metadata cache or a settings file is there; if none is, it records a
+first-ever install, and the first read of the tips marks seen every tip
+offered then, under that launch's flags. A flagged tip whose flag is off
+then is not marked seen, so it is new to that install when the flag comes
+on. A profile whose cache was deleted, with no history and no settings
+ever saved, reads as new.
+
+**On screen.** The renderer (`frontend/src/lib/onboarding/`) asks for
+the tips once per launch and shows a pending one only on its own page,
+never in the player, in fullscreen or over one of the app's dialogs, and
+at most one per page visit. It waits until the tip's first place has
+been on screen, half of it or 160 px of a tall one below the top bar,
+and still for 600 ms: an IntersectionObserver sees it cross into view,
+and a scroll of the page, or of a scroller holding the place, starts the
+wait again. The place is read only while the page scrolls. Then the page
+dims around the place and a balloon beside it explains it, with the
+release that brought it. The dim is a layer cut out with `clip-path`, so
+a Windows contrast theme keeps it, and the lit place gets a Highlight
+outline there. The balloon is the topmost modal
+(`$lib/components/modal-layer`): focus moves to "Got it", Tab stays in
+the balloon, the app's shortcuts stand down, and the rest of the page is
+inert except the place itself and the window's own buttons, which a
+press still reaches. "Got it", Escape, a press on the place (which also
+does what the place does) or a press outside (which goes no further)
+close it, and the renderer tells `POST /api/onboarding/seen`. A press in
+its first 400 ms after the balloon takes the page was aimed at the page:
+outside it does nothing, and on the place it does what the place does
+and leaves the tip up. A dialog opening over it, fullscreen, leaving the
+page or the place leaving it closes it without marking it seen, and
+focus stays where the page put it. A place that changes size is
+followed. The About page lists the tips offered in the running version,
+seen or not. Each step's words are the renderer's
+(`$lib/onboarding/words.ts`), and `tests/arch/onboarding_places.sh`
+holds every declared place to exactly one `data-onboard` mark in the
+renderer's source and every step to its words in every locale.
+
+**The other tools.** A sequence tip lights up to three places on one
+page in turn, with Next, Back and Skip, a "Step 2 of 3" readout and a
+still film strip, the lit area gliding between steps (it jumps with
+reduced motion). Done, Skip or any close ends it as seen, and a step
+whose place is not on the page is left out. An entry tip lights a
+feature's entry point with "Show me how" beside "Got it": "Show me how"
+closes it as seen, asks for the feature's walkthrough (an on-demand
+sequence on the feature's own page) and presses the entry point. A
+walkthrough asked for, by that or by a "Show me how" link a feature with
+a walkthrough may place on its page
+(`$lib/onboarding/ShowMeHow.svelte`), says "How it works", names no
+version and marks nothing seen. One not shown before a page that is not
+its own comes up is dropped. Each step after the first is announced, and
+a step's place off screen is brought into room as the step comes up. The
+franchise page's tour is a sequence: its heading, then the order note,
+then the first row. No shipped tip uses the entry point or a
+walkthrough: they ship as tools.
+
+**In the player.** A tip whose moment is `stream-load` shows in the
+player while an episode's stream first loads, before playback starts,
+with the app's controls or Chromium's own, once the start has lasted a
+second (a start after a pause, a replay or a recovery is not a load); a
+faster start never flashes it, and the tip waits, pending, for a later
+slower one. It never starts in a stall, in fullscreen, over the error
+panel or over a dialog, and any of those takes it away, still pending.
+It sits in the frame's top corner, clear of the title card, the
+subtitles and the controls (the app's are hidden until the first frame),
+and after the controls in the frame, so Tab reaches it there. It never
+takes focus, so the player's keys keep working while focus is elsewhere,
+and it is announced once in a polite live region outside the frame,
+which is busy while the stream loads. When the first frame comes it
+stays, folded to a small plate that fades when the pointer leaves the
+player and comes back while the pointer is over it or focus is in it,
+until "Got it" or Escape close it, seen. An open menu, popover or
+dialog, a text field, or Chromium's own player controls take Escape
+first. If it leaves with focus in it, focus goes to the app's player
+controls, or else (with Chromium's own, or in fullscreen) to the frame,
+so the chrome can still hide. No shipped tip loads in the player: it
+ships as a tool.
+
+**Routes.** `GET /api/onboarding` answers the release counted at and the
+tips offered, each with its tool, page, moment, places and whether it is
+pending; `POST /api/onboarding/seen {id}` records a tip closed.
+`GET /api/onboarding/debug` answers every declared tip with its window
+and state, and `PUT /api/onboarding/debug/seen {id, seen}` sets seen
+either way. The Debug page lists every declared tip by key from the
+first, with its tool, its window for this install and a Seen toggle that
+uses the second. Its "Show it" asks for a tip the next time its first
+place settles on its page, seen or not: shown that way, a tip marks
+nothing seen, and it is the visit's one tip. A tip that loads in the
+player shows that way on the next start that lasts a second, and a wait
+for a tip's place can be called off. No route sends
+words: each
+step's title and body are the renderer's messages, named after the tip
+and the step (`onboarding_<id>_<step>_title` and `_body`).
+
 ## Embedded playback
 
 Playback happens inside the desktop window — not in a detached `mpv` process. Implementation:

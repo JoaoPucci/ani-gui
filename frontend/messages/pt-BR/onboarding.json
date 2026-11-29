@@ -1,0 +1,21 @@
+{
+	"new": "Novo",
+	"got_it": "Entendi",
+	"watch_order_1_title": "Ordem para assistir",
+	"watch_order_1_body": "Veja onde este anime fica na franquia, o que vem antes e o que assistir depois.",
+	"next": "Próximo",
+	"back": "Voltar",
+	"skip": "Pular",
+	"done": "Concluir",
+	"show_how": "Mostrar como",
+	"guide": "Como funciona",
+	"step_aria": "Passo {n} de {total}",
+	"announce": "Novo na versão {version}: {title}",
+	"close_tip": "Fechar a dica",
+	"franchise_page_1_title": "A franquia inteira",
+	"franchise_page_1_body": "Todas as temporadas, filmes e especiais numa só página, com a história principal primeiro.",
+	"franchise_page_2_title": "Você escolhe a ordem",
+	"franchise_page_2_body": "Siga os vínculos das bases de dados de anime ou as datas de lançamento. Altere isso em Ajustes.",
+	"franchise_page_3_title": "Uma linha por anime",
+	"franchise_page_3_body": "Os animes que você começou mostram até onde chegou."
+}

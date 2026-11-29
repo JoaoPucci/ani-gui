@@ -220,9 +220,10 @@
 	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
 	import { chromeReadsPlaying, type StartPhase } from '$lib/play/start-state';
 	import { watchStart, type StartWatch } from '$lib/play/start-watch';
+	import LoadTipHost from '$lib/onboarding/LoadTipHost.svelte';
 	import StartVeil from '$lib/play/StartVeil.svelte';
 	import StartAnnounce from '$lib/play/StartAnnounce.svelte';
-	import { episodeInPages, veilMode } from '$lib/play/start-veil';
+	import { episodeInPages, loadVeil, veilMode } from '$lib/play/start-veil';
 	import { loadStartLook } from '$lib/play/start-look';
 	import { browserStorage } from '$lib/hero/prefs';
 	import { HandoffGate } from '$lib/play/handoff-gate';
@@ -549,6 +550,8 @@
 	// individual `change` event bumps it so `availableTracks` and
 	// `captionsOn` re-derive.
 	let ccMenuOpen = $state(false);
+	/** What the load tip says in the live region ($lib/onboarding). */
+	let loadTipSaid = $state('');
 	let ccMenuAnchor = $state<HTMLButtonElement | null>(null);
 	let textTracksTick = $state(0);
 	const availableTracks = $derived.by(() => {
@@ -1152,6 +1155,18 @@
 	const startLook = loadStartLook(browserStorage());
 	const startVeil = $derived(
 		veilMode({
+			phase: startPhase,
+			resumeHolding,
+			switchBusy,
+			fullscreen: isFullscreen,
+			videoFullscreen,
+			playerError: playerError !== null,
+			customControls: USE_CUSTOM_PLAYER_CONTROLS
+		})
+	);
+	// The load tip waits on a start whichever controls draw it.
+	const tipVeil = $derived(
+		loadVeil({
 			phase: startPhase,
 			resumeHolding,
 			switchBusy,
@@ -4311,8 +4326,21 @@
 				</div>
 			{/if}
 		{/if}
+		<!-- A feature tip while the stream loads ($lib/onboarding): after
+		     the controls, so Tab reaches it there. It never takes focus. -->
+		<LoadTipHost
+			veil={tipVeil}
+			blocked={isFullscreen || playerError !== null}
+			playerMenuOpen={ccMenuOpen || pcMenuOpen}
+			{accent}
+			source="{id}#{episodeNum}"
+			announce={(text) => (loadTipSaid = text)}
+		/>
 	</section>
 	<StartAnnounce mode={startVeil} />
+	<!-- The load tip's announcement, outside the frame, which is busy for
+	     the very start the tip appears in. -->
+	<p class="load-tip-said" role="status">{loadTipSaid}</p>
 
 	<div class="watch-column">
 		{#if playLink.slip !== 'none'}
@@ -6849,6 +6877,15 @@
 				0 1px 2px rgb(0 0 0 / 0.4),
 				0 0 0 6px color-mix(in oklab, var(--accent) 0%, transparent);
 		}
+	}
+	/* Heard, not seen: the load tip's announcement. */
+	.load-tip-said {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	/* A forced-colours theme (a Windows contrast theme) turns every
 	   background into its canvas colour, so a state shown by a fill

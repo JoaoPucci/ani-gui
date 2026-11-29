@@ -12,6 +12,17 @@
 
 const FLAGS_FILE = "ANI_GUI_TEST_FLAGS_FILE";
 
+// The release a test-run backend counts the feature tips' windows at
+// (backend/src/onboarding/mod.rs), named by the launch's
+// `onboardingVersion` alone, for the same reason as the flags file.
+const ONBOARDING_VERSION = "ANI_GUI_TEST_ONBOARDING_VERSION";
+
+// The registry a test-run backend reads the feature tips from in place
+// of the shipped one, so a spec can drive a tool no shipped tip uses
+// (tests/fixtures/onboarding), named by the launch's
+// `onboardingRegistry` alone, for the same reason.
+const ONBOARDING_REGISTRY = "ANI_GUI_TEST_ONBOARDING_REGISTRY";
+
 /** What every test launch sets, whatever the spec passes: a test run
  *  (`ANI_GUI_UNATTENDED=1`). A boot that fails then exits instead of
  *  waiting on a dialog nobody reads (lib/boot-failure.cjs), and the
@@ -38,14 +49,22 @@ function proxyEnv(origin) {
   return env;
 }
 
-/** The app's environment: `env` without a flags file, the proxy at
- *  `proxyOrigin`, a test run's variables, and `flagsFile` as the flags
- *  file when one is given. */
-function appEnv(env, { proxyOrigin, flagsFile } = {}) {
-  const { [FLAGS_FILE]: _dropped, ...rest } = env ?? {};
+/** The app's environment: `env` without a flags file or an onboarding
+ *  release or registry, the proxy at `proxyOrigin`, a test run's
+ *  variables, and `flagsFile`, `onboardingVersion` and
+ *  `onboardingRegistry` when they are given. */
+function appEnv(env, { proxyOrigin, flagsFile, onboardingVersion, onboardingRegistry } = {}) {
+  const {
+    [FLAGS_FILE]: _dropped,
+    [ONBOARDING_VERSION]: _droppedToo,
+    [ONBOARDING_REGISTRY]: _droppedAlso,
+    ...rest
+  } = env ?? {};
   return {
     ...rest,
     ...(flagsFile === undefined ? {} : { [FLAGS_FILE]: flagsFile }),
+    ...(onboardingVersion === undefined ? {} : { [ONBOARDING_VERSION]: onboardingVersion }),
+    ...(onboardingRegistry === undefined ? {} : { [ONBOARDING_REGISTRY]: onboardingRegistry }),
     ...proxyEnv(proxyOrigin),
     ...TEST_RUN_ENV,
   };

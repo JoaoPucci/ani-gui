@@ -1,0 +1,18 @@
+[
+	{
+		"id": "watch-order",
+		"kind": "single",
+		"since": "0.19.0",
+		"surface": "show",
+		"moment": "arrive",
+		"places": ["watch-order-strip"]
+	},
+	{
+		"id": "franchise-page",
+		"kind": "sequence",
+		"since": "0.19.0",
+		"surface": "franchise",
+		"moment": "arrive",
+		"places": ["franchise-masthead", "franchise-order", "franchise-row"]
+	}
+]

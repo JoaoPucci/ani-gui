@@ -38,6 +38,14 @@ export function veilMode(input: VeilInput): VeilMode {
 	return 'off';
 }
 
+/** The start as the load tip ($lib/onboarding/LoadTipHost.svelte)
+ *  reads it: the veil's mode as if the custom controls drew it. With
+ *  Chromium's own controls the frame draws no veil, but a start is
+ *  still a start. */
+export function loadVeil(input: VeilInput): VeilMode {
+	return veilMode({ ...input, customControls: true });
+}
+
 /** A playback position as the player's time readout reads it: m:ss
  *  under an hour, h:mm:ss from there. */
 export function clock(seconds: number): string {
