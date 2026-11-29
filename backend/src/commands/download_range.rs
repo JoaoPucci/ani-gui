@@ -238,7 +238,8 @@ where
         .with_versions(&versions)
         // The copy that served the first episode carries the mode.
         .with_played(played)
-        .with_count_unread(picked.unread_past.is_some()),
+        .with_count_unread(picked.unread_past.is_some())
+        .walked_along(&route),
     )
     .await;
     let client = attempted.client;

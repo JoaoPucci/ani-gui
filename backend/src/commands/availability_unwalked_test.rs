@@ -198,6 +198,7 @@ async fn a_replay_over_a_positive_row_nobody_walked_writes_the_walked_providers_
             "sub",
             &at_start,
             ProviderId::Hianime,
+            false,
             &[],
             None,
         )

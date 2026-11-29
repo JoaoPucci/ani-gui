@@ -386,6 +386,10 @@ pub(super) async fn stamp_availability_after_native(
             versions,
             played,
             count_unread,
+            // Its one caller stamps a clean miss, which no id check
+            // decides; a served stream stamps through
+            // `ResolveVerdict::walked_along`.
+            id_checked: false,
         },
     )
     .await;
@@ -617,7 +621,8 @@ where
         )
         .with_versions(&native.versions)
         .with_played(native.version)
-        .with_count_unread(native.unread_past.is_some()),
+        .with_count_unread(native.unread_past.is_some())
+        .walked_along(&route),
     )
     .await;
 

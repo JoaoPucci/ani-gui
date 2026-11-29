@@ -369,7 +369,8 @@ where
                     )
                     .with_versions(&attempted.value.versions)
                     .with_played(attempted.value.version)
-                    .with_count_unread(attempted.value.unread_past.is_some()),
+                    .with_count_unread(attempted.value.unread_past.is_some())
+                    .walked_along(&route),
                 )
                 .await;
                 attempted.value

@@ -146,8 +146,17 @@ async fn a_resolve_writes_while_the_replay_waits_for_the_row(
     let replay = tokio::spawn({
         let state = state.clone();
         async move {
-            stamp_after_cache_hit(&state, Some(ID), MODE, &at_start, replayed_from, &[], None)
-                .await;
+            stamp_after_cache_hit(
+                &state,
+                Some(ID),
+                MODE,
+                &at_start,
+                replayed_from,
+                false,
+                &[],
+                None,
+            )
+            .await;
         }
     });
     tokio::task::yield_now().await;
@@ -247,6 +256,7 @@ async fn a_replay_through_another_provider_leaves_the_standing_positive_row_as_i
         MODE,
         &at_start,
         ProviderId::TestA,
+        false,
         &[],
         None,
     )
@@ -351,6 +361,7 @@ async fn a_replay_leaves_a_standing_positive_row_its_own_lifetime() {
         MODE,
         &at_start,
         ProviderId::TestB,
+        false,
         &[],
         None,
     )
@@ -475,6 +486,7 @@ async fn a_replay_past_the_rows_lifetime_writes_the_providers_positive_row_again
         MODE,
         &at_start,
         ProviderId::TestB,
+        false,
         &[],
         None,
     )
@@ -694,6 +706,7 @@ async fn a_replay_over_a_standing_row_counts_as_a_positive_for_a_miss_that_set_o
         MODE,
         &at_start,
         ProviderId::TestB,
+        false,
         &[],
         None,
     )

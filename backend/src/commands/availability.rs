@@ -350,6 +350,11 @@ pub struct ResolveVerdict<'a> {
     /// the rows past it ([`crate::commands::play_native::PickedShow::unread_past`]):
     /// its cap and extras are no answer about the count.
     pub count_unread: bool,
+    /// Whether the walk that served checked hianime's pick by the
+    /// show's MyAnimeList id ([`crate::commands::play_cache::id_checked`]):
+    /// what the positive row it writes records
+    /// ([`AvailabilityResponse::id_checked`]).
+    pub id_checked: bool,
 }
 
 impl<'a> ResolveVerdict<'a> {
@@ -369,7 +374,24 @@ impl<'a> ResolveVerdict<'a> {
             versions: &[],
             played: None,
             count_unread: false,
+            id_checked: false,
         }
+    }
+
+    /// The verdict of a walk along `route`, whose pick was checked by
+    /// the show's MyAnimeList id when the route knew it
+    /// ([`Self::id_checked`]).
+    #[must_use]
+    pub fn walked_along(self, route: &crate::direct_route::Route) -> Self {
+        self.with_id_checked(crate::commands::play_cache::id_checked(route))
+    }
+
+    /// The verdict whose pick was checked by id, or not
+    /// ([`Self::id_checked`]).
+    #[must_use]
+    pub fn with_id_checked(mut self, id_checked: bool) -> Self {
+        self.id_checked = id_checked;
+        self
     }
 
     /// The verdict naming the served pick's `versions`.
@@ -412,6 +434,7 @@ impl<'a> ResolveVerdict<'a> {
             versions: &[],
             played: None,
             count_unread: false,
+            id_checked: false,
         }
     }
 }
@@ -613,7 +636,7 @@ pub async fn stamp_after_native(
                                 verdict.versions,
                                 verdict.played,
                             ),
-                            id_checked: false,
+                            id_checked: verdict.id_checked,
                         },
                     );
                 }
@@ -628,6 +651,7 @@ pub async fn stamp_after_native(
                     true,
                     verdict.provider,
                     with_modes_kept(state, &row, verdict.versions, verdict.played),
+                    verdict.id_checked,
                 ),
                 super::availability_unread::ServedStamp::Standing => {}
             }
@@ -689,9 +713,11 @@ fn with_modes_kept(
 /// the replay write the boolean positive row a served resolve
 /// without a cap writes, naming `provider` — count-less, so the next
 /// look at the show reprobes it for its cap, starting from that
-/// provider. Where a positive row stands, the replay is counted as
-/// served from it: a stream just played, which a miss out at the
-/// time never weighed, so a resolve that set out before the replay
+/// provider, and saying whether the cached resolution's pick was
+/// checked by the show's MyAnimeList id (`id_checked`,
+/// [`AvailabilityResponse::id_checked`]). Where a positive row
+/// stands, the replay is counted as served from it: a stream just
+/// played, which a miss out at the time never weighed, so a resolve that set out before the replay
 /// does not write its miss over the row — while a later success,
 /// which weighs against rows written, is still free to write its
 /// own. The row's lifetime, and all of it but the served version's
@@ -720,6 +746,7 @@ pub async fn stamp_after_cache_hit(
     mode: &str,
     at_start: &RowAtStart,
     provider: crate::scraper::provider::ProviderId,
+    id_checked: bool,
     versions: &[crate::commands::play_native_versions::VersionInfo],
     played: Option<crate::commands::play_native_versions::VersionKind>,
 ) {
@@ -746,6 +773,7 @@ pub async fn stamp_after_cache_hit(
                     true,
                     Some(provider),
                     with_modes_kept(state, &row, versions, played),
+                    id_checked,
                 );
             }
         },
@@ -1460,12 +1488,22 @@ pub fn write_cache(
     available: bool,
     provider: Option<crate::scraper::provider::ProviderId>,
 ) {
-    write_boolean_row(state, kitsu_id, mode, available, provider, Vec::new());
+    write_boolean_row(
+        state,
+        kitsu_id,
+        mode,
+        available,
+        provider,
+        Vec::new(),
+        false,
+    );
 }
 
 /// [`write_cache`] naming the show's `versions`: a positive stamp keeps
 /// them, so the row still says the show has versions — and what was
-/// learned of each one's mode — where its count is not known.
+/// learned of each one's mode — where its count is not known. A
+/// positive records whether its pick was checked by id
+/// ([`AvailabilityResponse::id_checked`]).
 fn write_boolean_row(
     state: &AppState,
     kitsu_id: &str,
@@ -1473,6 +1511,7 @@ fn write_boolean_row(
     available: bool,
     provider: Option<crate::scraper::provider::ProviderId>,
     versions: Vec<crate::commands::play_native_versions::VersionInfo>,
+    id_checked: bool,
 ) {
     // Status unknown at this call site (play / download success /
     // failure paths). Use ongoing TTL — the next detail-page probe
@@ -1495,7 +1534,7 @@ fn write_boolean_row(
             unsettled: None,
             provider,
             versions,
-            id_checked: false,
+            id_checked: available && id_checked,
         },
     );
 }
