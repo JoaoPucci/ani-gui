@@ -42,6 +42,21 @@ describe('escapeIsTips', () => {
 		expect(escapeIsTips(new KeyboardEvent('keydown', { key: 'k' }), false, document)).toBe(false);
 	});
 
+	it('leaves it to Chromium’s own player controls, whose menus take it', () => {
+		const video = document.createElement('video');
+		video.controls = true;
+		document.body.appendChild(video);
+		const ev = esc({ bubbles: true });
+		let taken: boolean | null = null;
+		video.addEventListener('keydown', (e) => (taken = escapeIsTips(e, false, document)));
+		video.dispatchEvent(ev);
+		expect(taken).toBe(false);
+		video.controls = false;
+		video.dispatchEvent(esc({ bubbles: true }));
+		expect(taken).toBe(true);
+		video.remove();
+	});
+
 	it('leaves it to a text field the Escape was typed in', () => {
 		document.body.innerHTML = '<input id="q"><div id="e" contenteditable="true"></div>';
 		for (const id of ['q', 'e']) {
