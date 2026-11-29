@@ -234,7 +234,8 @@ pub(crate) async fn cached_row_is_live_within(
 
 /// Serve a cached row as a fresh CreateSessionResponse when the row
 /// is live ([`cached_row_is_live`]), or `None` when its provider is
-/// no longer walked, its tracks may be a cut listing, or its stream
+/// no longer walked, its pick was not checked by the show's id while
+/// the direct route's flag is on, its tracks may be a cut listing, or its stream
 /// or one of its tracks is dead, unreachable or answers an error
 /// status — the caller falls through to a fresh resolve.
 pub(crate) async fn try_serve_cached(
@@ -274,7 +275,8 @@ pub(crate) async fn try_serve_cached(
 /// ready-to-launch `LaunchArgs` when the play_resolution_cache has a
 /// live row ([`cached_row_is_live`]), otherwise `None` (caller falls
 /// through to a fresh resolve). A row from a provider no longer
-/// walked, a dead stream or a dead track evicts the row before
+/// walked, one whose pick was not checked by the show's id while the
+/// direct route's flag is on, a dead stream or a dead track evicts the row before
 /// returning None so the next attempt isn't bitten by the same row.
 pub(crate) async fn try_launch_args_from_cache(
     state: &AppState,
@@ -297,7 +299,7 @@ pub(crate) async fn try_launch_args_from_cache(
         tracing::info!(
             title = %args.title,
             episode = %args.episode,
-            "play_external: cache row unservable (provider not walked, or its tracks may be a cut listing, or the stream's HEAD or a track's read failed, or the check timed out), evicted, resolving afresh",
+            "play_external: cache row unservable (provider not walked, or its pick not checked by id, or its tracks may be a cut listing, or the stream's HEAD or a track's read failed, or the check timed out), evicted, resolving afresh",
         );
         return None;
     }
