@@ -72,9 +72,8 @@ pub fn routed_order(on: bool, configured: &[ProviderId], placed: bool) -> Vec<Pr
         .collect()
 }
 
-/// What a walk for one show runs against: the order, the show the
-/// direct route answers for when it is in that order, and the
-/// MyAnimeList id the show's Kitsu entry gives, when one is known.
+/// What a walk for one show runs against: the order, and the show the
+/// direct route answers for when it is in that order.
 #[derive(Debug, Clone, Default)]
 pub struct Route {
     /// The providers asked, in order.
@@ -82,8 +81,6 @@ pub struct Route {
     /// The show the direct route's client is built for; `Some` exactly
     /// when the direct route is in [`Self::order`].
     pub direct: Option<DirectShow>,
-    /// The show's MyAnimeList id, when the flag is on and one is known.
-    pub mal: Option<u32>,
     /// Whether the flag was on for this walk: what it ends in is
     /// counted then ([`counts`]), and only then.
     pub on: bool,
@@ -98,7 +95,6 @@ impl Route {
         Self {
             order: routed_order(false, state.providers.order(), false),
             direct: None,
-            mal: None,
             on: false,
         }
     }
@@ -168,7 +164,6 @@ pub async fn route_for(
     };
     Route {
         order: routed_order(true, configured, placement.show.is_some()),
-        mal: placement.mal,
         direct: placement.show,
         on: true,
     }

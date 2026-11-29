@@ -173,7 +173,7 @@ async fn off_a_show_walks_hianime_alone_and_nothing_is_read() {
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", false);
     let route = route_for(&s, Some("1"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
-    assert!(route.direct.is_none() && route.mal.is_none() && !route.on);
+    assert!(route.direct.is_none() && !route.on);
     assert_eq!(asked(&kitsu).await, 0);
     assert_eq!(walked(&s, Some("1")), [ProviderId::Hianime]);
     assert_eq!(walked(&s, None), [ProviderId::Hianime]);
@@ -210,7 +210,6 @@ async fn on_a_show_alone_on_its_entry_walks_the_direct_route_first() {
     hosts_page(&hosts, 1, 26, true).await;
     let route = route_for(&s, Some("1"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Megaplay, ProviderId::Hianime]);
-    assert_eq!(route.mal, Some(1));
     let show = route.direct.as_ref().expect("placed");
     assert_eq!(show.kitsu_id, "1");
     assert_eq!(show.title, "Cowboy Bebop");
@@ -276,7 +275,6 @@ async fn a_show_with_no_mal_id_walks_hianime_alone() {
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
     let route = route_for(&s, Some("5"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
-    assert_eq!(route.mal, None);
     assert!(route.on);
     assert_eq!(walked(&s, Some("5")), [ProviderId::Hianime]);
 }
@@ -292,7 +290,6 @@ async fn kitsu_not_answering_places_nothing() {
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
     let route = route_for(&s, Some("9"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
-    assert_eq!(route.mal, None);
     // A read that failed keeps no placement: nothing says the show is
     // not the route's, so hianime's miss still waits on the route.
     assert_eq!(
@@ -363,11 +360,6 @@ async fn parts_that_do_not_sum_to_the_hosts_total_are_not_placed() {
     aired(&s, "47132", 1);
     let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
-    assert_eq!(
-        route.mal,
-        Some(51535),
-        "hianime still checks its pick by it"
-    );
     assert_eq!(walked(&s, Some("47132")), [ProviderId::Hianime]);
 }
 
@@ -521,7 +513,6 @@ async fn a_play_past_the_count_walks_hianime_and_keeps_the_placement() {
     super::shared::keep_alone(&s, "7", 70);
     let past = route_for(&s, Some("7"), ScrapePriority::Interactive, Some(6)).await;
     assert_eq!(past.order, [ProviderId::Hianime]);
-    assert_eq!(past.mal, Some(70));
     assert_eq!(
         walked(&s, Some("7")),
         [ProviderId::Megaplay, ProviderId::Hianime]
@@ -627,7 +618,6 @@ async fn a_show_that_runs_past_its_entrys_last_is_not_placed() {
     aired(&s, "48", 24);
     let route = route_for(&s, Some("48"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
-    assert_eq!(route.mal, Some(56840));
     assert_eq!(walked(&s, Some("48")), [ProviderId::Hianime]);
 }
 
@@ -870,7 +860,6 @@ async fn a_newest_episode_the_hosts_lack_is_walked_on_hianime() {
     airing_row(&s, "41", 13, true);
     let newest = route_for(&s, Some("41"), ScrapePriority::Interactive, Some(13)).await;
     assert_eq!(newest.order, [ProviderId::Hianime]);
-    assert_eq!(newest.mal, Some(4100));
     let confirmed = route_for(&s, Some("41"), ScrapePriority::Interactive, Some(12)).await;
     assert_eq!(confirmed.order.first(), Some(&ProviderId::Megaplay));
     // The probe still lists what has aired, so no tile greys.
@@ -900,7 +889,6 @@ async fn a_fractional_episode_walks_hianime() {
     super::shared::keep_alone(&s, "7", 70);
     let extra = route_for(&s, Some("7"), ScrapePriority::Interactive, upto_for("3.5")).await;
     assert_eq!(extra.order, [ProviderId::Hianime]);
-    assert_eq!(extra.mal, Some(70));
     let whole = route_for(&s, Some("7"), ScrapePriority::Interactive, upto_for("3")).await;
     assert_eq!(whole.order.first(), Some(&ProviderId::Megaplay));
 }

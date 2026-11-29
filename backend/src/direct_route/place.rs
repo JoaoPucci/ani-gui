@@ -12,12 +12,10 @@ mod listing;
 pub(super) use listing::counts_up_to;
 pub use listing::{episode_cap, listing};
 
-/// What placing a show found: its MyAnimeList id when one is known,
-/// and the show the direct route answers for when it can.
+/// What placing a show found: the show the direct route answers for
+/// when it can.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Placement {
-    /// The MyAnimeList id the show's Kitsu entry gives.
-    pub mal: Option<u32>,
     /// The show the direct route plays, `None` when it cannot.
     pub show: Option<DirectShow>,
 }
@@ -81,16 +79,10 @@ pub(crate) async fn place_at(
         Placing::Placed(show, through) => (Some(show), through),
         Placing::Excluded => (None, 0),
         // A read failed: whatever the show is, nothing is kept of it.
-        Placing::Unread => {
-            return Placement {
-                mal: Some(mal),
-                show: None,
-            }
-        }
+        Placing::Unread => return Placement::default(),
     };
     remember_placed(state, kitsu_id, show.is_some());
     Placement {
-        mal: Some(mal),
         show: show.filter(|show| counts_up_to(show, upto) && upto.is_none_or(|n| n <= through)),
     }
 }
