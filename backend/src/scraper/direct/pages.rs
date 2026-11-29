@@ -66,7 +66,9 @@ impl<F: Fetch> DirectClient<F> {
         // The loudest failure the hosts gave, as the stream walk keeps
         // it ([`weightier`]): a rate limit above a block above a page
         // the client cannot read above a dropped connection.
-        let mut failure: Option<(AniError, ())> = None;
+        // Each failure rides with the attempt that met it, so the one
+        // kept is reported as observed when it was.
+        let mut failure: Option<(AniError, Option<tokio::time::Instant>)> = None;
         for url in self.pages(episode_id, mode)? {
             let failed = match self.read(&url).await {
                 Ok(PageSays::Player) => return Ok(true),
@@ -79,11 +81,18 @@ impl<F: Fetch> DirectClient<F> {
                 Err(AniError::GateRefused) => return Err(AniError::GateRefused),
                 Err(e) => e,
             };
+            let at = self.hosts.transport().last_attempt_at();
             failure = Some(match failure.take() {
-                Some(kept) => weightier(kept, (failed, ())),
-                None => (failed, ()),
+                Some(kept) => weightier(kept, (failed, at)),
+                None => (failed, at),
             });
         }
-        failure.map_or(Ok(false), |(e, ())| Err(e))
+        match failure {
+            None => Ok(false),
+            Some((e, at)) => {
+                self.hosts.keep_attempt(at);
+                Err(e)
+            }
+        }
     }
 }

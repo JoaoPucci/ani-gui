@@ -64,6 +64,9 @@ struct Hosts {
     pages: HashMap<String, (u16, String)>,
     stalled: Vec<String>,
     log: Mutex<Vec<FetchRequest>>,
+    /// When each request was made, in order: the transport's attempt
+    /// stamps, as the gated transport reports them.
+    at: Mutex<Vec<tokio::time::Instant>>,
 }
 
 impl Hosts {
@@ -72,6 +75,7 @@ impl Hosts {
             pages: HashMap::new(),
             stalled: Vec::new(),
             log: Mutex::new(Vec::new()),
+            at: Mutex::new(Vec::new()),
         }
     }
 
@@ -117,8 +121,16 @@ impl Hosts {
 
 #[async_trait::async_trait]
 impl Fetch for Hosts {
+    fn last_attempt_at(&self) -> Option<tokio::time::Instant> {
+        self.at.lock().expect("at").last().copied()
+    }
+
     async fn fetch(&self, req: &FetchRequest) -> crate::error::Result<FetchResponse> {
         self.log.lock().expect("log").push(req.clone());
+        self.at
+            .lock()
+            .expect("at")
+            .push(tokio::time::Instant::now());
         if self.stalled.contains(&req.url) {
             tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
         }
@@ -488,5 +500,22 @@ async fn the_master_is_megaplays_and_its_playlist_reads_with_the_referer_given()
     // The attempt's bound is told to the walk and taken back.
     c.bound_attempt(Some(tokio::time::Instant::now()));
     c.bound_attempt(None);
-    assert_eq!(c.last_attempt_at(), None, "the stub tracks no attempt");
+    assert!(c.last_attempt_at().is_some(), "the transport's stamp");
+}
+
+#[tokio::test]
+async fn the_mode_questions_failure_carries_the_attempt_that_met_it() {
+    // megaplay's rate limit is the verdict; zokoanime's later answer is
+    // not the moment the gate must be told it was observed, or a
+    // recovery recorded between the two would not discard it.
+    let c = client(
+        Hosts::new()
+            .status(&megaplay(1, "sub"), 429)
+            .page(&zokoanime(1, "sub"), zokoanime_card()),
+    );
+    let err = c.has_mode(pack(MAL, 1), "sub").await.expect_err("limited");
+    assert!(matches!(err, AniError::Upstream { status: 429 }), "{err:?}");
+    let at = c.transport().at.lock().expect("at").clone();
+    assert_eq!(at.len(), 2);
+    assert_eq!(c.last_attempt_at(), Some(at[0]));
 }
