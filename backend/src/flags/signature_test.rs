@@ -9,6 +9,8 @@ const SIG_BY_TWO: &str =
 const KEY_ONE: &str = include_str!("../../tests/fixtures/flags-signature/test-key-one.pub");
 const KEY_TWO: &str = include_str!("../../tests/fixtures/flags-signature/test-key-two.pub");
 const TEST_RUN_KEY: &str = include_str!("../../tests/fixtures/flags-signature/test-run-key.pub");
+const SIG_BY_TEST_RUN_KEY: &str =
+    include_str!("../../tests/fixtures/flags-signature/flags.json.by-test-run-key.minisig");
 
 fn keys(list: &[&'static str]) -> Vec<&'static str> {
     list.iter().map(|k| k.trim()).collect()
@@ -83,13 +85,22 @@ fn a_signature_that_is_not_one_is_refused() {
     );
 }
 
-/// Pinned until the maintainer generates the signing key and adds its
-/// public half. Adding it is the one-line change to `TRUSTED_KEYS`,
-/// and this test changes with it; no other test depends on the list
-/// being empty.
+/// The maintainer's flags signing key, the second line of its
+/// `minisign.pub`.
+const MAINTAINER_KEY: &str = "RWTsXb9396ru60haWNO7XKMbM4jOx9xNkfLZxlqWu4aQZbzuAzd0YfPV";
+
+/// Pinned to exactly the keys a release trusts. Adding or rotating a
+/// key changes `TRUSTED_KEYS`, and this test changes with it; no other
+/// test depends on which keys the list holds.
 #[test]
-fn the_shipped_build_trusts_no_key_until_the_maintainer_adds_one() {
-    assert!(std::hint::black_box(super::TRUSTED_KEYS).is_empty());
+fn the_shipped_build_trusts_exactly_the_maintainers_key() {
+    assert_eq!(std::hint::black_box(super::TRUSTED_KEYS), &[MAINTAINER_KEY]);
+    for key in super::TRUSTED_KEYS {
+        assert!(
+            minisign_verify::PublicKey::from_base64(key).is_ok(),
+            "{key} is not a minisign public key, so it would trust nothing"
+        );
+    }
     assert_eq!(super::SIGNATURE_SUFFIX, ".minisig");
 }
 
@@ -99,6 +110,24 @@ fn no_test_key_is_ever_trusted() {
         assert!(
             !std::hint::black_box(super::TRUSTED_KEYS).contains(&key.trim()),
             "a fixture key, whose secret anyone can derive, is in TRUSTED_KEYS"
+        );
+    }
+}
+
+/// The fixture keys' secrets are public, so a file any of them signed
+/// is one anybody could have written: under the keys a release trusts
+/// it turns nothing on, whatever those keys are.
+#[test]
+fn a_file_signed_by_a_fixture_key_fails_under_the_shipped_keys() {
+    for (name, sig) in [
+        ("key one", SIG),
+        ("key two", SIG_BY_TWO),
+        ("the test-run key", SIG_BY_TEST_RUN_KEY),
+    ] {
+        assert_eq!(
+            verify(FILE, Some(sig), std::hint::black_box(super::TRUSTED_KEYS)),
+            Verdict::Invalid,
+            "a file signed by {name} verified under TRUSTED_KEYS"
         );
     }
 }

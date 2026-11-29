@@ -362,9 +362,10 @@ file (see [Signing the flags file](#signing-the-flags-file)); `false`
 counts in any file. A release declares one flag, `hero_airing_first`
 (the home hero's airing preference, in
 [`architecture.md`](./architecture.md#the-hero-banner)); a test-run
-build also declares the probe the end-to-end suite drives. Once a
-release trusts a key ([Signing the flags file](#signing-the-flags-file),
-step 2), a signed file like this turns the airing preference on:
+build also declares the probe the end-to-end suite drives. The shipped
+build trusts the maintainer's key
+([Signing the flags file](#signing-the-flags-file), step 2), so a file
+like this, signed with it, turns the airing preference on:
 
 ```json
 {
@@ -544,9 +545,9 @@ the build trusts (`backend/src/flags/signature.rs`, `TRUSTED_KEYS`).
 Each launch fetches `flags.json.minisig` from beside `flags.json` on the
 `flags` branch. An unsigned file, a signature that does not verify, or a
 build that trusts no key keeps the file's `false` values and drops every
-`true`. The shipped build trusts no key yet: the maintainer generates
-the key, and its public half goes into a release, before any flag is
-turned on remotely.
+`true`. The shipped build trusts the maintainer's key: its public half
+is in `TRUSTED_KEYS`, and a file the maintainer signs with it can turn
+a flag on remotely.
 
 The private key never goes into this repository, a pull request, CI or
 any shared drive. Keep it, and its password, offline with the
@@ -600,16 +601,18 @@ holds two lines; the second is the public key, a base64 string starting
 pub const TRUSTED_KEYS: &[&str] = &["RW…the second line of ani-gui-flags.pub…"];
 ```
 
-Then change what pins the shipped build as trusting no key: the test
-`the_shipped_build_trusts_no_key_until_the_maintainer_adds_one` in
-`signature_test.rs`, to pin the list you added, and the sentence in
-`docs/PRIVACY.md` saying this version trusts no signing key. Sentences
-that describe the shipped build as trusting no key also go stale: the
-first paragraph of this section, the `TRUSTED_KEYS` comment in
-`signature.rs`, and the end of "What a signature adds" in
+Then change what pins the list: the test
+`the_shipped_build_trusts_exactly_the_maintainers_key` in
+`signature_test.rs`, to pin the list as it now stands. Sentences that
+describe which key the shipped build trusts go stale with it: the
+sentence in `docs/PRIVACY.md` about the signing key this version
+trusts, the paragraph on the file's format in
+[Remote flags](#remote-flags), the first paragraph of this section, the
+`TRUSTED_KEYS` comment in `signature.rs`, and the end of "What a
+signature adds" in
 [`architecture.md`](./architecture.md#remote-flags). Ship the
-release. Installs on older releases ignore the signature and turn
-nothing on; that is the safe direction.
+release. Installs on releases that do not trust the key ignore the
+signature and turn nothing on; that is the safe direction.
 
 **3. Sign and publish.** After every edit of `flags.json`, sign the
 exact bytes you push, then commit the file and its signature together:
@@ -666,8 +669,8 @@ every edit in the worktree; an edit already made there needs this step
 at once.
 
 **4. Rotating the key.** Make the new pair (step 1), add its public key
-to `TRUSTED_KEYS` beside the old one, and ship that release. Once it is
-out, sign with the new key only. A release later, remove the old key
+to `TRUSTED_KEYS` beside the old one, change what step 2 says pins the
+list, and ship that release. Once it is out, sign with the new key only. A release later, remove the old key
 from the list. If a secret key is lost or leaked, delete
 `flags.json.minisig` from the branch at once, and ship a release that
 removes that key. An install turns off every feature the file turned on

@@ -389,8 +389,8 @@ kind of request:
   (`flags.json.minisig`), a second small request to the same server.
   The app switches a feature on only when that signature proves the
   maintainer wrote the file. This version declares one such feature,
-  which puts airing shows first in the home banner, but trusts no
-  signing key yet, so the file cannot switch it on.
+  which puts airing shows first in the home banner, and a file the
+  maintainer signed can switch it on.
   Like the update check, each request tells GitHub your IP address,
   when it was made, and that it comes from ani-gui.
   Nothing else is sent: no account
