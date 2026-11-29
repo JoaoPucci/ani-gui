@@ -190,3 +190,31 @@ async fn every_version_the_pick_would_serve_is_checked() {
     assert_eq!(gate.excluded, ["the-show-6"]);
     assert!(!gate.unread);
 }
+
+#[tokio::test]
+async fn every_part_of_a_stitched_pick_is_checked() {
+    // A split season stitched from two listings plays the second's
+    // episodes too, so the second answers to the id as the lead does.
+    let provider = TableProvider::new()
+        .unscreened()
+        .vouching("sbr-2", Vouch::Other);
+    let lead = "Steel Ball Run: JoJo's Bizarre Adventure";
+    let second = "Steel Ball Run: JoJo's Bizarre Adventure 2nd Stage";
+    let (a, b) = (hit("sbr-1", lead), hit("sbr-2", second));
+    // Distances from Kitsu's twelve: 11 and 10.
+    let probed = vec![
+        (&a, listing_of(100, 1), 11, true),
+        (&b, listing_of(200, 2), 10, true),
+    ];
+    let titles = [lead];
+    let entry = crate::commands::play_native_title_marker::EntryTitles::new(&titles);
+    let picked =
+        crate::commands::play_native_split::stitched(&probed, 12, 10, entry).expect("stitched");
+    assert!(picked.stitched);
+    let mut gate = super::super::play_native_genre::GenreRefusals::default();
+    let refused = super::super::play_native_vouch::refused_by_id(&provider, &picked, &mut gate)
+        .await
+        .expect("checked");
+    assert!(refused, "a part filed under another id refuses the pick");
+    assert_eq!(gate.excluded, ["sbr-2"]);
+}
