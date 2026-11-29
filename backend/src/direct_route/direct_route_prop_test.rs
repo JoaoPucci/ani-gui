@@ -9,6 +9,27 @@ fn configured() -> impl Strategy<Value = Vec<ProviderId>> {
 }
 
 proptest! {
+    /// However far past the count a play asks, the listing reaches the
+    /// episode asked or the bound past the count, whichever is nearer,
+    /// and never shrinks below the count.
+    #[test]
+    fn a_listing_runs_past_its_count_no_further_than_the_bound(
+        cap in 1u32..2_000,
+        upto in proptest::option::of(any::<u32>()),
+    ) {
+        let map = crate::account::episode_map::EpisodeMap::identity(
+            crate::account::episode_map::Identity::CountUnknown,
+        );
+        let show = crate::scraper::direct::DirectShow {
+            kitsu_id: "1".into(),
+            title: "Show".into(),
+            listing: place::listing(7, &map, cap),
+        };
+        let listed = place::listed_to(show, 7, &map, upto).listing.len();
+        let reach = upto.map_or(cap, |n| n.max(cap).min(cap + place::LISTED_PAST_COUNT));
+        prop_assert_eq!(listed, reach as usize);
+    }
+
     #[test]
     fn the_direct_route_is_walked_only_on_and_placed(
         order in configured(),

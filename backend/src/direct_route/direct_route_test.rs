@@ -828,3 +828,25 @@ async fn an_alone_entry_confirmed_early_is_asked_again_once_the_show_airs_past_i
         "episode 8 is not the first entry's"
     );
 }
+
+#[tokio::test]
+async fn a_play_far_past_the_count_lists_no_further_than_the_bound() {
+    // An episode number no show reaches lists nothing past the bound,
+    // rather than a row for every number up to it.
+    let kitsu = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "7",
+        anime("7", "Airing", Some(12), "2026-10-01", Some(70)),
+    )
+    .await;
+    let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    airing_row(&s, "7", 5, true);
+    super::shared::keep_alone(&s, "7", 70);
+    let route = route_for(&s, Some("7"), ScrapePriority::Interactive, Some(u32::MAX)).await;
+    let listed = route.direct.expect("placed").listing.len();
+    assert!(
+        listed <= 5 + super::place::LISTED_PAST_COUNT as usize,
+        "listed {listed} rows"
+    );
+}
