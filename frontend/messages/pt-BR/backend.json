@@ -9,6 +9,7 @@
 	"error_download_tool_spawn_failed": "Não foi possível iniciar o programa de download. Se você instalou o yt-dlp ou o ffmpeg por conta própria, verifique se ele funciona. Se não instalou, reinstale o ani-gui.",
 	"error_io_generic": "Não foi possível ler ou gravar um arquivo neste computador. Verifique o espaço livre e as permissões e tente de novo.",
 	"error_metadata_source": "O serviço da conta não conseguiu concluir este pedido. Tente de novo ou reconecte a conta em Ajustes.",
+	"error_network_dns_failed": "Não foi possível encontrar o endereço de {host}. Seu DNS ou sua VPN pode estar bloqueando. Confira essas configurações e tente de novo.",
 	"error_network_rate_limited": "O serviço está ocupado agora. Aguarde alguns segundos e tente de novo.",
 	"error_network_unreachable": "Não foi possível acessar o serviço. Verifique sua conexão e tente de novo.",
 	"error_network_upstream": "O serviço respondeu com um erro (HTTP {status}). Tente de novo mais tarde.",

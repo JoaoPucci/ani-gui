@@ -83,6 +83,12 @@ function isUnreadableAnswer(e: unknown): boolean {
 	return typeof e === 'object' && e !== null && (e as { kind?: unknown }).kind === 'parse_failed';
 }
 
+/** Whether a play failure is a host whose name did not resolve. Read
+ *  from the kind alone, like the unreadable answer. */
+function isLookupFailure(e: unknown): boolean {
+	return typeof e === 'object' && e !== null && (e as { kind?: unknown }).kind === 'dns_failed';
+}
+
 /** User-facing copy for a play-call failure. The message branches
  *  match (in order): rate_limited / upstream 429 → busy source (with
  *  the upstream's own retry hint when it sent one); upstream 5xx →
@@ -90,7 +96,9 @@ function isUnreadableAnswer(e: unknown): boolean {
  *  the source answered with an error; parse_failed → the source
  *  answered in a shape this version cannot read, which an update may
  *  fix (chosen by the kind alone, so no word in the log detail can
- *  pick another branch); episode_unavailable → the show
+ *  pick another branch); dns_failed → the host whose name did not
+ *  resolve and the DNS or VPN settings to check (the key's own
+ *  sentence, by the kind alone too); episode_unavailable → the show
  *  is there and this episode is not, suggesting the other audio only
  *  when `ctx.otherAudio` is true; stream_server_failed → the show
  *  is there and its video server did not serve the episode (the
@@ -111,6 +119,13 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// the same answer the same way, so the generic try-again copy
 		// would send the user after a retry that cannot help.
 		return m.play_play_failure_unreadable();
+	}
+	if (isLookupFailure(e)) {
+		// A host whose name did not resolve: the key's own sentence names
+		// the host and the DNS or VPN settings, the same on every surface.
+		// Read before the connection branch below, which it would
+		// otherwise fall past to the generic copy.
+		return describeError(e);
 	}
 	const raw = classifierText(e);
 	if (isEpisodeUnavailable(e)) {

@@ -49,20 +49,19 @@ const CURL_UNRESOLVED_PROXY: &str = "Could not resolve proxy: ";
 /// say which proxy it was, since the request's host is not the name
 /// that failed.
 pub(crate) fn curl_failure(code: Option<i32>, stderr: &str, url: &str) -> AniError {
-    let _ = (code, stderr, url);
-    AniError::Network
+    curl_unresolved_host(code, stderr, url)
+        .map_or(AniError::Network, |host| AniError::DnsFailed { host })
 }
 
 /// The host a curl child failed to resolve, if that is how it failed.
 pub(crate) fn curl_unresolved_host(code: Option<i32>, stderr: &str, url: &str) -> Option<String> {
-    let _ = (
-        code,
-        named_on_stderr(stderr, CURL_UNRESOLVED_HOST),
-        named_on_stderr(stderr, CURL_UNRESOLVED_PROXY),
-        host_of(url),
-        CURLE_COULDNT_RESOLVE_PROXY,
-    );
-    None
+    match code? {
+        CURLE_COULDNT_RESOLVE_HOST => {
+            named_on_stderr(stderr, CURL_UNRESOLVED_HOST).or_else(|| host_of(url))
+        }
+        CURLE_COULDNT_RESOLVE_PROXY => named_on_stderr(stderr, CURL_UNRESOLVED_PROXY),
+        _ => None,
+    }
 }
 
 /// The name curl's error line gives after `lead`, up to the first
@@ -93,20 +92,29 @@ const HYPER_DNS_ERROR: &str = "dns error";
 /// failed: the URL the error carries — the hop that failed — read
 /// only when its source chain holds hyper's lookup failure.
 pub(crate) fn reqwest_unresolved_host(err: &reqwest::Error) -> Option<String> {
-    let _ = (err, chain_has_lookup_failure(err));
-    None
+    if !chain_has_lookup_failure(err) {
+        return None;
+    }
+    err.url()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .filter(|h| !h.is_empty())
 }
 
 /// The error a reqwest send failure stands for: the host whose name
 /// did not resolve, or the transport failing otherwise.
 pub(crate) fn reqwest_failure(err: &reqwest::Error) -> AniError {
-    let _ = err;
-    AniError::Network
+    reqwest_unresolved_host(err).map_or(AniError::Network, |host| AniError::DnsFailed { host })
 }
 
 /// Whether any link of `err`'s source chain is a failed lookup.
 pub(crate) fn chain_has_lookup_failure(err: &(dyn std::error::Error + 'static)) -> bool {
-    let _ = (err, HYPER_DNS_ERROR);
+    let mut link: Option<&(dyn std::error::Error + 'static)> = Some(err);
+    while let Some(e) = link {
+        if e.to_string() == HYPER_DNS_ERROR {
+            return true;
+        }
+        link = e.source();
+    }
     false
 }
 

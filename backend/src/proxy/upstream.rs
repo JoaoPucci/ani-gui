@@ -115,7 +115,8 @@ pub enum Admission {
 /// first response that is not a redirect.
 ///
 /// # Errors
-/// [`AniError::Network`] for a connection or DNS failure on any hop,
+/// [`AniError::DnsFailed`] for a hop whose host did not resolve,
+/// [`AniError::Network`] for any other connection failure on a hop,
 /// and once [`REDIRECT_HOP_CAP`] hops have all redirected.
 pub(crate) async fn send_paced_as(
     client: &reqwest::Client,
@@ -146,7 +147,7 @@ pub(crate) async fn send_paced_as(
             .await
             .map_err(|e| {
                 tracing::warn!(upstream = url.as_str(), error = %e, "upstream: transport failure");
-                AniError::Network
+                crate::scraper::dns_failure::reqwest_failure(&e)
             })?;
         let location = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok());
         match redirect_target(resp.status(), location, &url) {

@@ -12,7 +12,8 @@
  *      what failed (`error.metadata.source`). Each key has one message
  *      per locale in `messages/<locale>/backend.json`, and the message
  *      may interpolate the envelope's structured fields (an HTTP
- *      status, the binary a spawn failed on). `tests/arch/error_keys.sh`
+ *      status, the binary a spawn failed on, the host a lookup failed
+ *      for). `tests/arch/error_keys.sh`
  *      holds those catalogues to the backend's published key list.
  *   3. The envelope's `kind` — the variant's coarser grouping, for an
  *      envelope with no key, a key this build has no message for, or
@@ -37,6 +38,11 @@ const withStatus =
 	(e) =>
 		typeof e.status === 'number' ? message({ status: e.status }) : null;
 
+const withHost =
+	(message: (i: { host: string }) => string): KeyedMessage =>
+	(e) =>
+		typeof e.host === 'string' && e.host.length > 0 ? message({ host: e.host }) : null;
+
 const withBinary =
 	(message: (i: { binary: string }) => string): KeyedMessage =>
 	(e) =>
@@ -56,6 +62,7 @@ const MESSAGE_BY_KEY: Readonly<Record<string, KeyedMessage>> = {
 	'error.download.tool_spawn_failed': m.backend_error_download_tool_spawn_failed,
 	'error.io.generic': m.backend_error_io_generic,
 	'error.metadata.source': m.backend_error_metadata_source,
+	'error.network.dns_failed': withHost(m.backend_error_network_dns_failed),
 	'error.network.rate_limited': m.backend_error_network_rate_limited,
 	'error.network.unreachable': m.backend_error_network_unreachable,
 	'error.network.upstream': withStatus(m.backend_error_network_upstream),
@@ -74,6 +81,7 @@ const MESSAGE_BY_KEY: Readonly<Record<string, KeyedMessage>> = {
 
 const REASON_BY_KIND: Readonly<Record<string, () => string>> = {
 	network: m.errors_reason_network,
+	dns_failed: m.errors_reason_network,
 	gate_refused: m.errors_reason_network,
 	upstream: m.errors_reason_answered_error,
 	tracker_rejected: m.errors_reason_answered_error,

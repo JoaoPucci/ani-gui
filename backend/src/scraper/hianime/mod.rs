@@ -845,7 +845,11 @@ fn host_of(url: &str) -> String {
 /// that the app could not read a provider it read all the way to this
 /// host. A block, a rate limit, an answered status and the answered
 /// absence stand as they are: each is a host answering, and the walk
-/// above and the breaker read them for what they say.
+/// above and the breaker read them for what they say. So does a host
+/// whose name did not resolve, which names the host already: what
+/// answers it is the user's DNS or VPN settings, and the stream
+/// server's sentence would send them to another episode on a host
+/// they cannot reach.
 fn stream_server_verdict(weather: AniError, site: Site) -> AniError {
     match weather {
         AniError::Network | AniError::Timeout | AniError::ParseFailed { .. } => {
@@ -900,14 +904,14 @@ fn final_verdict<T: Default>(
 /// How loudly a host's failure speaks: a rate limit above all, any
 /// other provider block above a parse failure — the block is what
 /// the shared walk stops on, the parse failure is transient to it —
-/// a parse failure above a transport failure, a transport failure
-/// above the rest.
+/// a parse failure above a transport failure — a host whose name did
+/// not resolve among them — a transport failure above the rest.
 fn weather_rank(weather: &AniError) -> u8 {
     match weather {
         AniError::RateLimited { .. } | AniError::Upstream { status: 429 } => 4,
         w if w.is_provider_block() => 3,
         AniError::ParseFailed { .. } => 2,
-        AniError::Network | AniError::Timeout => 1,
+        AniError::Network | AniError::DnsFailed { .. } | AniError::Timeout => 1,
         _ => 0,
     }
 }

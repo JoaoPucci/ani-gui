@@ -103,11 +103,15 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Attempted<'_, T> {
 /// did not serve stands for the transport and parse failures of an
 /// episode's chain, which failed over under their own names: the
 /// provider found the show and could not serve it, and another may.
+/// A host whose name did not resolve is unreachable like a dropped
+/// connection; the walk moves on, and when nobody answers the
+/// verdict it surfaces carries the host.
 #[must_use]
 pub fn fails_over(error: &AniError) -> bool {
     matches!(
         error,
         AniError::Network
+            | AniError::DnsFailed { .. }
             | AniError::Timeout
             | AniError::GateRefused
             | AniError::RateLimited { .. }

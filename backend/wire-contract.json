@@ -157,6 +157,11 @@
       "kind": "network"
     },
     {
+      "host": "hianime.invalid",
+      "key": "error.network.dns_failed",
+      "kind": "dns_failed"
+    },
+    {
       "key": "error.network.unreachable",
       "kind": "gate_refused"
     },

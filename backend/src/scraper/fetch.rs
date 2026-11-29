@@ -146,6 +146,7 @@ pub trait Fetch: Send + Sync {
     ///
     /// # Errors
     /// [`AniError::Network`] on spawn/transport failure,
+    /// [`AniError::DnsFailed`] when a host's name did not resolve,
     /// [`AniError::Timeout`] when the request exceeds its deadline.
     async fn fetch(&self, req: &FetchRequest) -> Result<FetchResponse>;
 
@@ -632,15 +633,24 @@ impl CurlImpersonateFetch {
         // The -w trailer reports the last HTTP status even when the
         // transfer then failed, so a nonzero exit means the body is
         // not to be trusted whatever the trailer parses to.
+        //
+        // A host whose name did not resolve keeps that name
+        // ([`crate::scraper::dns_failure`]); every other exit is the
+        // transport failing.
         if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
             tracing::debug!(
                 url = %redacted_url(url),
                 exe = %self.exe.display(),
                 code = ?output.status.code(),
-                stderr = %scrub_stderr(&String::from_utf8_lossy(&output.stderr), url),
+                stderr = %scrub_stderr(&stderr, url),
                 "transport child failed"
             );
-            return Err(AniError::Network);
+            return Err(crate::scraper::dns_failure::curl_failure(
+                output.status.code(),
+                &stderr,
+                url,
+            ));
         }
         let text = String::from_utf8_lossy(&output.stdout);
         let (body, status_field, url_field) = split_trailer(&text);

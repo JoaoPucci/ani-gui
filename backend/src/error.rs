@@ -346,7 +346,7 @@ impl AniError {
             Self::TrackerRejected { .. } => crate::i18n::keys::ACCOUNT_TRACKER_REJECTED,
             Self::RateLimited { .. } => "error.network.rate_limited",
             Self::Network => "error.network.unreachable",
-            Self::DnsFailed { .. } => "error.network.unreachable",
+            Self::DnsFailed { .. } => crate::i18n::keys::NETWORK_DNS_FAILED,
             // The user-facing story is the same transient
             // couldn't-reach; the variant exists for outcome
             // recording, not for copy.

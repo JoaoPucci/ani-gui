@@ -534,7 +534,8 @@ export function externalPlayerStandard(kind: ExternalPlayerKind): Promise<Standa
  * which has a message per locale, with `kind` as the fallback for a key
  * the renderer has no message for — and from the fields that change
  * what the user should do: `status` on an upstream, `retry_after_secs`
- * on a rate limit, `binary` on a spawn failure (see `describeError` in
+ * on a rate limit, `binary` on a spawn failure, `host` on a lookup
+ * failure (see `describeError` in
  * $lib/play/describe-error and the mappers beside it). `detail` is
  * free text for logs and is never shown.
  */
@@ -548,7 +549,9 @@ export interface AniErrorPayload {
 	refused_by?: string;
 	binary?: string;
 	/** Where a stream server failed (`embed`, …) and which host, on a
-	 *  stream server failure. For logs, like `detail`. */
+	 *  stream server failure — for logs, like `detail` — or the host
+	 *  whose name did not resolve, on a lookup failure, which the copy
+	 *  names. */
 	stage?: string;
 	host?: string | null;
 }

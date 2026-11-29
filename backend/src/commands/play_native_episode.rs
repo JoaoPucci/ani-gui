@@ -55,7 +55,9 @@ pub(super) fn classify_chain_failure(ne: NativeError) -> ChainOutcome {
 /// connection nor the app failing to read the provider, and told
 /// either the user would be misled. The provider's client names the
 /// stage and host when it can; one that reaches this step unnamed is
-/// named for the chain as a whole. A provider block, a gate refusal
+/// named for the chain as a whole. A host whose name did not resolve
+/// passes through under its own name and host, for the DNS or VPN
+/// advice it needs. A provider block, a gate refusal
 /// and any other upstream status pass through as they are; they say
 /// nothing about the episode — a 400 or 401 is the provider rejecting
 /// this request, and told to try another episode on it the user
