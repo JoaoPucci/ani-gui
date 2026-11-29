@@ -718,3 +718,42 @@ async fn a_part_kitsu_files_only_under_anilist_still_shares_the_entry() {
     let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
     assert_eq!(ids(&route), [(51535, 2)]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_placement_that_outlasts_its_budget_walks_hianime_and_keeps_nothing() {
+    // Kitsu accepts the request and answers nothing for half a minute:
+    // the walk does not wait on it past the placement's budget. The
+    // runtime's clock is paused, so the budget elapses as soon as
+    // nothing else is left to run; the wall clock says the walk did not
+    // wait out Kitsu.
+    assert!(PLACEMENT_BUDGET < crate::commands::play_native_resolve::RESOLVE_DEADLINE);
+    let kitsu = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("{}")
+                .set_delay(std::time::Duration::from_secs(30)),
+        )
+        .mount(&kitsu)
+        .await;
+    let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    let wall = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
+    let route = route_for(&s, Some("13"), ScrapePriority::Interactive, None).await;
+    assert!(
+        wall.elapsed() < std::time::Duration::from_secs(20),
+        "the walk waited out Kitsu: {:?}",
+        wall.elapsed()
+    );
+    assert!(
+        started.elapsed() >= PLACEMENT_BUDGET,
+        "it ends at the budget"
+    );
+    assert_eq!(route.order, [ProviderId::Hianime]);
+    assert!(route.direct.is_none() && route.on);
+    assert_eq!(
+        walked(&s, Some("13")),
+        [ProviderId::Megaplay, ProviderId::Hianime],
+        "a placement cut short keeps no verdict"
+    );
+}
