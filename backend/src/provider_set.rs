@@ -61,10 +61,13 @@ pub struct ProviderSet {
 }
 
 impl ProviderSet {
-    /// The providers the app ships, in the order a walk asks them.
+    /// The providers the app ships, in the order a walk asks them: the
+    /// direct route, then hianime. The direct route is asked only for a
+    /// show placed on it while its flag is on ([`crate::direct_route`]);
+    /// every other walk runs this order without it.
     #[must_use]
     pub fn shipped() -> Self {
-        Self::listing(vec![ProviderId::Hianime])
+        Self::listing(vec![ProviderId::Megaplay, ProviderId::Hianime])
     }
 
     /// A set walking `order`, with a fresh gate for every known

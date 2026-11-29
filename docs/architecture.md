@@ -486,9 +486,11 @@ declared as a `flags::FlagKind::Rollout`: a feature that ships off. Any
 file may send `false` for it. `true` turns the feature on, and counts
 only in a file whose signature verifies (see "What a signature adds"
 below); from any other file it is dropped, and the flag stays off. A
-release declares one flag, `hero_airing_first`, the home hero's
-airing preference ([The hero banner](#the-hero-banner)); a test-run
-build also declares the probe the end-to-end suite drives.
+release declares two flags: `hero_airing_first`, the home hero's
+airing preference ([The hero banner](#the-hero-banner)), and
+`direct_route_first`, which asks the video hosts for a show by its
+MyAnimeList id before hianime ([Providers and failover](#providers-and-failover));
+a test-run build also declares the probe the end-to-end suite drives.
 
 **Read through the declaration, on only for `true`.** Consumers read a
 flag through its declaration (`Resolved::enabled`), never through a name

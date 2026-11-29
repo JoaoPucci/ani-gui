@@ -29,6 +29,7 @@ pub mod app;
 pub mod cache;
 pub mod commands;
 pub mod config;
+pub mod direct_route;
 pub mod error;
 pub mod flags;
 #[cfg(test)]

@@ -171,7 +171,8 @@ pub(crate) fn cached_row_may_be_cut(tracks: &[crate::scraper::provider::Subtitle
 /// the field — is not replayed: the play resolves afresh and the
 /// fresh row replaces it.
 pub(crate) fn cached_row_is_walked(state: &AppState, cached: &CachedResolution) -> bool {
-    cached_row_provider(cached).is_some_and(|p| state.providers.order().contains(&p))
+    cached_row_provider(cached)
+        .is_some_and(|p| crate::direct_route::walked(state, None).contains(&p))
 }
 
 /// How many of a cached row's tracks its check reads: the one the

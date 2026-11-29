@@ -1,0 +1,170 @@
+//! Which providers a play, a probe, a download or a hand-off walks for
+//! one show, and in what order: the direct route first, behind its
+//! rollout flag, when the show is placed on it.
+//!
+//! The direct route ([`crate::scraper::direct`]) asks the video hosts
+//! for a show by its MyAnimeList id. It can answer only for a show
+//! *placed* on it ([`place`]): one whose Kitsu entry gives a MyAnimeList
+//! id — from Kitsu's mappings, or AniList's bridge where Kitsu has none
+//! — whose episodes the tracker episode map files on that entry, and
+//! whose episode count is known. Every other show walks the configured
+//! order without it.
+//!
+//! [`DIRECT_ROUTE_FIRST`] off — the default, and every read failure —
+//! the route is never placed and no walk asks it: the order is the
+//! configured one without the direct route, and nothing is read to
+//! decide that. On, a show placed on the route walks it first, then the
+//! rest of the configured order, which keeps hianime as the fallback.
+
+pub mod counts;
+mod place;
+mod shared;
+
+pub use place::{place, Placement};
+
+use crate::app::AppState;
+#[cfg(test)]
+use crate::flags::Resolved;
+use crate::flags::{FlagDecl, FlagKind};
+use crate::scraper::direct::DirectShow;
+use crate::scraper::gate::ScrapePriority;
+use crate::scraper::provider::ProviderId;
+
+/// The flag that walks the direct route first for a show placed on it.
+pub const DIRECT_ROUTE_FIRST: FlagDecl = FlagDecl {
+    name: "direct_route_first",
+    kind: FlagKind::Rollout,
+    safe_because: "on, a show whose MyAnimeList id is known is asked of the video hosts \
+                   behind hianime directly, by that id, before hianime is searched; \
+                   hianime stays behind it for every show, and off is the build's own \
+                   order, hianime alone",
+};
+
+/// The provider order for one show: `configured` as it stands when
+/// the direct route is on and the show is `placed` on it, and without
+/// the direct route otherwise. The configured order of the rest is
+/// kept.
+#[must_use]
+pub fn routed_order(on: bool, configured: &[ProviderId], placed: bool) -> Vec<ProviderId> {
+    configured
+        .iter()
+        .copied()
+        .filter(|p| *p != ProviderId::Megaplay || (on && placed))
+        .collect()
+}
+
+/// What a walk for one show runs against: the order, the show the
+/// direct route answers for when it is in that order, and the
+/// MyAnimeList id the show's Kitsu entry gives, when one is known.
+#[derive(Debug, Clone, Default)]
+pub struct Route {
+    /// The providers asked, in order.
+    pub order: Vec<ProviderId>,
+    /// The show the direct route's client is built for; `Some` exactly
+    /// when the direct route is in [`Self::order`].
+    pub direct: Option<DirectShow>,
+    /// The show's MyAnimeList id, when the flag is on and one is known.
+    pub mal: Option<u32>,
+    /// Whether the flag was on for this walk: what it ends in is
+    /// counted then ([`counts`]), and only then.
+    pub on: bool,
+}
+
+impl Route {
+    /// The configured order without the direct route: what every walk
+    /// ran before the route existed, and what a walk with no Kitsu
+    /// entry behind it runs.
+    #[must_use]
+    pub fn without_direct(state: &AppState) -> Self {
+        Self {
+            order: routed_order(false, state.providers.order(), false),
+            direct: None,
+            mal: None,
+            on: false,
+        }
+    }
+}
+
+/// The route a walk for the Kitsu entry `kitsu_id` runs, asked at
+/// `priority` (the direct route's own host reads are paced at it).
+/// With the flag off it is [`Route::without_direct`], and nothing is
+/// read; with no entry, the same order with the flag noted on.
+pub async fn route_for(
+    state: &AppState,
+    kitsu_id: Option<&str>,
+    priority: ScrapePriority,
+) -> Route {
+    let configured = state.providers.order();
+    if !configured.contains(&ProviderId::Megaplay)
+        || !state.flags.settled().await.enabled(&DIRECT_ROUTE_FIRST)
+    {
+        return Route::without_direct(state);
+    }
+    let Some(kitsu_id) = kitsu_id.filter(|id| !id.is_empty()) else {
+        return Route {
+            on: true,
+            ..Route::without_direct(state)
+        };
+    };
+    let placement = place(state, kitsu_id, priority).await;
+    Route {
+        order: routed_order(true, configured, placement.show.is_some()),
+        mal: placement.mal,
+        direct: placement.show,
+        on: true,
+    }
+}
+
+/// The providers whose verdicts stand for `kitsu_id`'s rows, read
+/// without a request: the configured order, the direct route in it
+/// only while the flag is on and — for a named show — the show's last
+/// placement put it there ([`place::was_placed`]). With no show named,
+/// the providers the launch walks at all. A row this leaves out is not
+/// served, and the next look asks again, so the two can only ever
+/// disagree towards a probe, never towards a row served on nobody's
+/// word.
+#[must_use]
+pub fn walked(state: &AppState, kitsu_id: Option<&str>) -> Vec<ProviderId> {
+    let on = state.flags.current().enabled(&DIRECT_ROUTE_FIRST);
+    let placed = kitsu_id.is_none_or(|id| place::was_placed(state, id));
+    routed_order(on, state.providers.order(), placed)
+}
+
+/// Keep that `kitsu_id`'s last placement put it on the direct route, or
+/// did not — the row [`walked`] reads, as a test sets it.
+#[cfg(test)]
+pub(crate) fn mark_placed(state: &AppState, kitsu_id: &str, placed: bool) {
+    place::remember_placed(state, kitsu_id, placed);
+}
+
+/// The flag-matrix check with the direct route off: a placed show
+/// walks hianime alone.
+#[cfg(test)]
+pub(crate) fn check_off(r: &Resolved) {
+    let configured = [ProviderId::Megaplay, ProviderId::Hianime];
+    assert_eq!(
+        routed_order(r.enabled(&DIRECT_ROUTE_FIRST), &configured, true),
+        [ProviderId::Hianime]
+    );
+}
+
+/// The flag-matrix check with the direct route on: a placed show walks
+/// the direct route, then hianime; an unplaced one, hianime alone.
+#[cfg(test)]
+pub(crate) fn check_on(r: &Resolved) {
+    let configured = [ProviderId::Megaplay, ProviderId::Hianime];
+    let on = r.enabled(&DIRECT_ROUTE_FIRST);
+    assert_eq!(
+        routed_order(on, &configured, true),
+        [ProviderId::Megaplay, ProviderId::Hianime]
+    );
+    assert_eq!(routed_order(on, &configured, false), [ProviderId::Hianime]);
+}
+
+#[cfg(test)]
+#[path = "direct_route_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "direct_route_prop_test.rs"]
+mod prop_tests;

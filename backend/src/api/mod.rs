@@ -35,6 +35,7 @@ mod link_rules;
 mod onboarding;
 mod refill;
 mod sse_abort;
+mod stream_route;
 mod syncplay;
 mod update;
 pub mod watch_order;
@@ -186,6 +187,7 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .merge(hero::router())
         .merge(onboarding::router())
         .merge(refill::router())
+        .merge(stream_route::router())
         .merge(watch_order::router())
         .with_state(state.clone())
         // Every route answers only the app's own callers: a request

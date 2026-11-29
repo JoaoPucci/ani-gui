@@ -133,7 +133,7 @@ pub struct AvailabilityResponse {
     /// number counts half episodes as whole ones, so it runs one high
     /// for shows carrying them, and advancing to it forwards an
     /// episode that does not exist. Rows carrying this are treated as
-    /// cache misses so they re-probe; see [`cache_hit_is_usable`].
+    /// cache misses so they re-probe; see [`cache_hit_is_usable_for`].
     /// Absent from rows written before the flag existed, which
     /// `default` reads as exact.
     #[serde(default)]
@@ -232,12 +232,16 @@ impl AvailabilityResponse {
 ///
 /// Either way a row is served only on the word of a provider the
 /// state walks ([`row_is_walked`]).
-fn cache_hit_is_usable(state: &AppState, parsed: &AvailabilityResponse) -> bool {
+fn cache_hit_is_usable_for(
+    state: &AppState,
+    kitsu_id: &str,
+    parsed: &AvailabilityResponse,
+) -> bool {
     if !row_is_walked(state, parsed) {
         return false;
     }
     if !parsed.available {
-        return negative_row_is_backed(state, parsed);
+        return negative_row_is_backed_for(state, kitsu_id, parsed);
     }
     parsed.episode_count.is_some() && !parsed.episode_count_approximate
 }
@@ -264,9 +268,16 @@ fn cache_hit_is_usable(state: &AppState, parsed: &AvailabilityResponse) -> bool 
 /// the fallback's row yield to the trial. Otherwise the row is not
 /// served and the probe runs again. A negative that names no
 /// provider, or one the state no longer walks, has nobody to stand
-/// behind it ([`row_is_walked`]).
-fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bool {
-    let order = state.providers.order();
+/// behind it ([`row_is_walked`]). The order is the one `kitsu_id`
+/// walks: the direct route ahead only where the show is placed on it.
+fn negative_row_is_backed_for(
+    state: &AppState,
+    kitsu_id: &str,
+    parsed: &AvailabilityResponse,
+) -> bool {
+    // The order this show walks: the direct route ahead only while it
+    // would be asked for the show ([`crate::direct_route::walked`]).
+    let order = crate::direct_route::walked(state, Some(kitsu_id));
     let Some(provider) = parsed.provider else {
         return false;
     };
@@ -275,6 +286,20 @@ fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bo
     };
     let gate = |p: &crate::scraper::provider::ProviderId| state.providers.gate(*p);
     gate(&provider).is_recovered() && order[..position].iter().all(|p| gate(p).is_refusing())
+}
+
+/// [`cache_hit_is_usable_for`] for a show the direct route does not
+/// take: the order the launch walks.
+#[cfg(test)]
+fn cache_hit_is_usable(state: &AppState, parsed: &AvailabilityResponse) -> bool {
+    cache_hit_is_usable_for(state, "", parsed)
+}
+
+/// [`negative_row_is_backed_for`] for a show the direct route does
+/// not take: the order the launch walks.
+#[cfg(test)]
+fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bool {
+    negative_row_is_backed_for(state, "", parsed)
 }
 
 /// Whether a row is the verdict of a provider the state walks. A row
@@ -288,7 +313,7 @@ fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bo
 fn row_is_walked(state: &AppState, parsed: &AvailabilityResponse) -> bool {
     parsed
         .provider
-        .is_some_and(|p| state.providers.order().contains(&p))
+        .is_some_and(|p| crate::direct_route::walked(state, None).contains(&p))
 }
 
 /// What a native resolve learned about a show, for its availability
@@ -955,7 +980,7 @@ pub async fn check_availability(
     let at_start = RowAtStart::read(state, args.kitsu_id.as_deref(), mode).await;
 
     // Cache short-circuit. Skipped when no kitsu_id is supplied.
-    // Which rows may be served is [`cache_hit_is_usable`]'s call —
+    // Which rows may be served is [`cache_hit_is_usable_for`]'s call —
     // legacy count-less rows and gate-refused approximate counts both
     // re-probe so they self-heal.
     if let Some(id) = args
@@ -967,7 +992,7 @@ pub async fn check_availability(
         let key = cache_key(id, mode);
         if let Ok(Some(body)) = meta_cache_get(&state.cache_pool, &key) {
             if let Ok(parsed) = serde_json::from_str::<AvailabilityResponse>(&body) {
-                if cache_hit_is_usable(state, &parsed) {
+                if cache_hit_is_usable_for(state, id, &parsed) {
                     return Ok(parsed);
                 }
             }
@@ -1011,7 +1036,11 @@ pub async fn check_availability(
         answered_by: None,
         heard: &recorder,
     };
-    let probed = crate::commands::providers::run_from(state, remembered, prio, &mut attempt).await;
+    // The order this show walks, the direct route first when its flag
+    // is on and the show is placed on it.
+    let route = crate::direct_route::route_for(state, args.kitsu_id.as_deref(), prio).await;
+    let probed =
+        crate::commands::providers::run_from(state, &route, remembered, prio, &mut attempt).await;
     let (available, episode_count, extra_episodes, provider, versions, count_unread) = match probed
     {
         Ok(attempted) => {
@@ -1660,7 +1689,7 @@ pub fn batch_cached(state: &AppState, args: &AvailabilityBatchArgs) -> Availabil
                 // provider cannot back now, is not served: the card
                 // renders, and the page's probe re-asks.
                 if !row_is_walked(state, &parsed)
-                    || (!parsed.available && !negative_row_is_backed(state, &parsed))
+                    || (!parsed.available && !negative_row_is_backed_for(state, id, &parsed))
                 {
                     continue;
                 }
@@ -1730,7 +1759,7 @@ pub(super) fn schedule_seed_ids(state: &AppState, items: &[AvailabilityArgs]) ->
 
 /// Whether the cache holds a row for `(kitsu_id, mode)` that the
 /// readers would serve — fresh, and usable under
-/// [`cache_hit_is_usable`]: a count-less or approximate positive
+/// [`cache_hit_is_usable_for`]: a count-less or approximate positive
 /// re-probes, and so does a negative row whose provider no longer
 /// stands behind it.
 pub(super) fn has_usable_row(state: &AppState, kitsu_id: &str, mode: &str) -> bool {
@@ -1738,7 +1767,7 @@ pub(super) fn has_usable_row(state: &AppState, kitsu_id: &str, mode: &str) -> bo
         return false;
     };
     serde_json::from_str::<AvailabilityResponse>(&body)
-        .is_ok_and(|parsed| cache_hit_is_usable(state, &parsed))
+        .is_ok_and(|parsed| cache_hit_is_usable_for(state, kitsu_id, &parsed))
 }
 
 /// How long the warm loop sleeps after one probe, given its outcome.

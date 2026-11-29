@@ -1,0 +1,162 @@
+//! Placing a show on the direct route: its MyAnimeList id, where the
+//! episode map files its episodes there, and how many it has.
+
+use crate::account::episode_map::{EpisodeMap, Target};
+use crate::account::provider::ProviderKind;
+use crate::app::AppState;
+use crate::cache::{meta_cache_get, meta_cache_put};
+use crate::scraper::direct::{pack, DirectShow};
+use crate::scraper::gate::ScrapePriority;
+use crate::scraper::provider::EpisodeRef;
+
+/// What placing a show found: its MyAnimeList id when one is known,
+/// and the show the direct route answers for when it can.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Placement {
+    /// The MyAnimeList id the show's Kitsu entry gives.
+    pub mal: Option<u32>,
+    /// The show the direct route plays, `None` when it cannot.
+    pub show: Option<DirectShow>,
+}
+
+/// Place the Kitsu entry `kitsu_id` on the direct route. The show is
+/// placed when its Kitsu entry gives a MyAnimeList id — Kitsu's
+/// mapping, or AniList's bridge where Kitsu has none — its episodes'
+/// filing on that entry is explained ([`super::shared::map_for`]), and
+/// its count is known ([`episode_cap`]). A read that fails places
+/// nothing: the walk runs without the direct route, and the next one
+/// asks again. Whether the show was placed is kept for the row readers
+/// ([`was_placed`]).
+pub async fn place(state: &AppState, kitsu_id: &str, priority: ScrapePriority) -> Placement {
+    place_at(state, kitsu_id, priority, None).await
+}
+
+/// [`place`] asking AniList at `anilist` — a stub in tests, AniList
+/// itself when `None`.
+pub(crate) async fn place_at(
+    state: &AppState,
+    kitsu_id: &str,
+    priority: ScrapePriority,
+    anilist: Option<&str>,
+) -> Placement {
+    let mal = match crate::commands::account::resolve_native_media_id(
+        state,
+        ProviderKind::MyAnimeList,
+        kitsu_id,
+        anilist,
+    )
+    .await
+    {
+        Ok(mal) => mal.map(|m| m.0),
+        Err(error) => {
+            tracing::debug!(
+                kitsu_id,
+                ?error,
+                "direct route: the MyAnimeList id was not read"
+            );
+            None
+        }
+    };
+    let show = match mal {
+        Some(mal) => placed_show(state, kitsu_id, mal, priority, anilist).await,
+        None => None,
+    };
+    remember_placed(state, kitsu_id, show.is_some());
+    Placement { mal, show }
+}
+
+/// The show the direct route plays for `kitsu_id` on MyAnimeList entry
+/// `mal`, or `None` when its count is unknown or its filing there is
+/// not explained.
+async fn placed_show(
+    state: &AppState,
+    kitsu_id: &str,
+    mal: u32,
+    priority: ScrapePriority,
+    anilist: Option<&str>,
+) -> Option<DirectShow> {
+    let detail =
+        crate::commands::kitsu::kitsu_anime_detail_with_anilist_base(state, kitsu_id, anilist)
+            .await
+            .inspect_err(|error| {
+                tracing::debug!(kitsu_id, ?error, "direct route: Kitsu's entry was not read")
+            })
+            .ok()?;
+    let aired = crate::commands::airing::airing_get_with_anilist_base(state, kitsu_id, anilist)
+        .await
+        .ok()
+        .and_then(|status| status.aired);
+    let cap = episode_cap(aired, detail.episode_count)?;
+    let map = super::shared::map_for(state, &detail, mal, priority, anilist).await?;
+    Some(DirectShow {
+        kitsu_id: kitsu_id.to_string(),
+        title: detail.canonical_title.clone(),
+        listing: listing(mal, &map, cap),
+    })
+}
+
+/// How many episodes the direct route lists: what AniList says has
+/// aired, held to Kitsu's count when both are known — the tiles are
+/// Kitsu's, and an airing show has aired fewer than it will have — and
+/// whichever is known alone. Neither known, or none aired, lists
+/// nothing, and the show is not placed: a wrong count would be a cap
+/// the strips grey episodes by.
+#[must_use]
+pub fn episode_cap(aired: Option<u32>, kitsu: Option<u32>) -> Option<u32> {
+    let cap = match (aired, kitsu.filter(|n| *n > 0)) {
+        (Some(aired), Some(count)) => aired.min(count),
+        (Some(aired), None) => aired,
+        (None, Some(count)) => count,
+        (None, None) => return None,
+    };
+    (cap > 0).then_some(cap)
+}
+
+/// Kitsu's episodes `1..=cap` as the direct route lists them: each
+/// numbered as Kitsu numbers it, its id the MyAnimeList entry and
+/// episode the map files it under ([`pack`]) — the entry Kitsu maps the
+/// show to and the same number, where the map leaves it as it is.
+#[must_use]
+pub fn listing(mal: u32, map: &EpisodeMap, cap: u32) -> Vec<EpisodeRef> {
+    (1..=cap)
+        .map(|k| {
+            let (entry, episode) = match map.target(k) {
+                Target::Identity => (mal, k),
+                Target::Mapped(write) => (write.entry, write.progress),
+            };
+            EpisodeRef {
+                id: pack(entry, episode),
+                number: k,
+                number2: None,
+                former_tag: None,
+                title: None,
+            }
+        })
+        .collect()
+}
+
+fn placed_key(kitsu_id: &str) -> String {
+    format!("{}{kitsu_id}", crate::cache::families::DIRECT_PLACED)
+}
+
+/// Keep whether `kitsu_id`'s placement put it on the direct route, for
+/// a day: the count it rests on moves as a show airs.
+pub(super) fn remember_placed(state: &AppState, kitsu_id: &str, placed: bool) {
+    let ttl = crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL.as_secs();
+    let _ = meta_cache_put(
+        &state.cache_pool,
+        &placed_key(kitsu_id),
+        if placed { "1" } else { "0" },
+        ttl,
+    );
+}
+
+/// Whether `kitsu_id`'s last placement, within its day, put it on the
+/// direct route. No placement kept is no placement.
+#[must_use]
+pub(super) fn was_placed(state: &AppState, kitsu_id: &str) -> bool {
+    matches!(
+        meta_cache_get(&state.cache_pool, &placed_key(kitsu_id)),
+        Ok(Some(body)) if body == "1"
+    )
+}

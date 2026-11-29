@@ -1,0 +1,126 @@
+//! Where a show's episodes sit on its MyAnimeList entry, when other
+//! Kitsu entries share it: the tracker episode map's rule for Kitsu
+//! entries sharing one entry, read with the hosts' own count for the
+//! entry's total.
+//!
+//! MyAnimeList files Attack on Titan's Final Chapters as one entry of
+//! two episodes, and Kitsu maps both of its one-episode entries to it,
+//! so Part 2's episode 1 is the entry's episode 2. The rule
+//! ([`crate::account::episode_map_rules::map_show`]) places each part
+//! after the parts before it when the entries sharing the tracker's
+//! entry, in airing order, sum exactly to its total. The direct route
+//! reads no tracker, so the total is the hosts' answer: the entry has
+//! exactly that many episodes when the hosts carry the sum's last and
+//! not the one after it. Anything else — parts that do not sum, dates
+//! that do not order them, a host that did not answer — leaves the
+//! show unplaced, and hianime plays it as it did before.
+
+use crate::account::episode_map::{EpisodeMap, Evidence, Identity, KitsuShow, Shape, TrackerShow};
+use crate::app::AppState;
+use crate::cache::{meta_cache_get, meta_cache_put};
+use crate::meta::kitsu::KitsuAnimeRef;
+use crate::scraper::gate::ScrapePriority;
+
+/// What a show's map row keeps: the map, or that its filing was not
+/// explained.
+#[derive(serde::Serialize, serde::Deserialize)]
+enum Kept {
+    Map(EpisodeMap),
+    Unexplained,
+}
+
+fn key(kitsu_id: &str, mal: u32) -> String {
+    format!("{}{kitsu_id}:m{mal}", crate::cache::families::DIRECT_MAP)
+}
+
+fn keep(state: &AppState, kitsu_id: &str, mal: u32, kept: &Kept) {
+    let ttl = match kept {
+        Kept::Map(_) => crate::cache::ttl::TRACKER_MAP_TTL,
+        Kept::Unexplained => crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL,
+    };
+    if let Ok(body) = serde_json::to_string(kept) {
+        let _ = meta_cache_put(&state.cache_pool, &key(kitsu_id, mal), &body, ttl.as_secs());
+    }
+}
+
+fn kitsu_show_of(anime: &KitsuAnimeRef) -> KitsuShow {
+    KitsuShow {
+        id: anime.id.clone(),
+        episodes: anime.episode_count,
+        start: anime.start_date.clone(),
+        end: anime.end_date.clone(),
+    }
+}
+
+/// The map filing `ours`'s episodes on MyAnimeList entry `mal`: as they
+/// are when no other Kitsu entry shares the entry, the shared entry's
+/// placement when the rule explains it, and `None` — not placed — when
+/// it does not. A read that fails is `None` and kept nowhere.
+pub(super) async fn map_for(
+    state: &AppState,
+    ours: &KitsuAnimeRef,
+    mal: u32,
+    priority: ScrapePriority,
+    anilist: Option<&str>,
+) -> Option<EpisodeMap> {
+    if let Ok(Some(body)) = meta_cache_get(&state.cache_pool, &key(&ours.id, mal)) {
+        if let Ok(kept) = serde_json::from_str::<Kept>(&body) {
+            return match kept {
+                Kept::Map(map) => Some(map),
+                Kept::Unexplained => None,
+            };
+        }
+    }
+    let kept = read_map(state, ours, mal, priority, anilist).await?;
+    keep(state, &ours.id, mal, &kept);
+    match kept {
+        Kept::Map(map) => Some(map),
+        Kept::Unexplained => None,
+    }
+}
+
+/// [`map_for`] past its kept row.
+async fn read_map(
+    state: &AppState,
+    ours: &KitsuAnimeRef,
+    mal: u32,
+    priority: ScrapePriority,
+    anilist: Option<&str>,
+) -> Option<Kept> {
+    let sharing = sharing(state, ours, mal, anilist).await?;
+    let Some(sharing) = sharing else {
+        return Some(Kept::Unexplained);
+    };
+    if sharing.iter().all(|k| k.id == ours.id) {
+        // The entry is the show's alone: its episodes are the entry's.
+        return Some(Kept::Map(EpisodeMap::identity(Identity::CountUnknown)));
+    }
+    let sum = sharing.iter().try_fold(0u32, |sum, k| {
+        k.episodes
+            .filter(|n| *n > 0)
+            .and_then(|n| sum.checked_add(n))
+    });
+    let Some(sum) = sum else {
+        return Some(Kept::Unexplained);
+    };
+    let total = hosts_total(state, mal, sum, priority).await?;
+    let map = crate::account::episode_map_rules::map_show(&Evidence {
+        kitsu: kitsu_show_of(ours),
+        entry: TrackerShow {
+            id: mal,
+            episodes: total,
+            ..TrackerShow::default()
+        },
+        sharing,
+        ..Evidence::default()
+    });
+    Some(if map.shape == Shape::SharedEntry {
+        Kept::Map(map)
+    } else {
+        Kept::Unexplained
+    })
+}
+
+#[path = "shared_read.rs"]
+mod read;
+use read::{hosts_total, sharing};

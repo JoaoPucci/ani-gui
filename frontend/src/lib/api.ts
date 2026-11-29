@@ -1712,6 +1712,31 @@ export function heroWalk(opts: ReadOptions = {}): Promise<HeroWalkView> {
 	return getJson<HeroWalkView>('/api/home/hero/walk', opts);
 }
 
+/** How often each provider answered while the direct route's flag was
+ *  on (backend/src/direct_route/counts.rs). */
+export interface StreamRouteCounts {
+	/** Walks the direct route's video hosts answered. */
+	direct: number;
+	/** Walks hianime answered after the hosts were asked. */
+	fallback: number;
+	/** Walks hianime answered for a show the hosts could not be asked for. */
+	unplaced: number;
+}
+
+/** The Debug page's view of the stream route. */
+export interface StreamRouteView {
+	flag: HeroFlagView;
+	/** The providers the launch asks, in order. */
+	order: StreamProvider[];
+	counts: StreamRouteCounts;
+}
+
+/** The Debug page's view of the stream route: the direct route's flag,
+ *  the order the launch asks providers in, and who answered. */
+export function streamRoute(opts: ReadOptions = {}): Promise<StreamRouteView> {
+	return getJson<StreamRouteView>('/api/diagnostics/stream-route', opts);
+}
+
 /** A feature tip's tool (backend/src/onboarding): one balloon, a short
  *  sequence, or a balloon on a feature's entry point that offers its
  *  walkthrough. */

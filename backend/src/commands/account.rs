@@ -736,7 +736,7 @@ fn rail_cards(
 /// all that's needed to push progress to a show — including one not
 /// yet on the user's list (the basis for currently-watching tracking).
 pub(crate) async fn resolve_native_media_id(
-    state: &Arc<AppState>,
+    state: &AppState,
     kind: ProviderKind,
     kitsu_id: &str,
     anilist_base: Option<&str>,

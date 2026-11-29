@@ -71,44 +71,52 @@ pub async fn resolve_launch_args(
     // The verdict is stamped as the embedded player stamps its own:
     // a served stream names the provider that served it, a clean
     // miss the provider whose miss it is.
-    let native = match crate::commands::providers::run_from(state, remembered, prio, &mut attempt)
-        .await
-    {
-        Ok(attempted) => {
-            // The numbering is put right before the row a probe
-            // would take instead of the listing that repairs it.
-            crate::commands::play_native_record::stamp_numbering(state, &attempted.value, asked);
-            crate::commands::availability::stamp_after_native(
-                state,
-                args.kitsu_id.as_deref(),
-                &args.mode,
-                &at_start,
-                crate::commands::availability::ResolveVerdict::served(
-                    attempted.provider,
-                    attempted.value.episode_cap,
-                    &attempted.value.extra_tags,
-                )
-                .with_versions(&attempted.value.versions)
-                .with_played(attempted.value.version)
-                .with_count_unread(attempted.value.unread_past.is_some()),
-            )
-            .await;
-            attempted.value
-        }
-        Err(ne) => {
-            if ne.clean_miss {
+    // The order this show walks, the direct route first when its flag
+    // is on and the show is placed on it.
+    let route = crate::direct_route::route_for(state, args.kitsu_id.as_deref(), prio).await;
+    let native =
+        match crate::commands::providers::run_from(state, &route, remembered, prio, &mut attempt)
+            .await
+        {
+            Ok(attempted) => {
+                // The numbering is put right before the row a probe
+                // would take instead of the listing that repairs it.
+                crate::commands::play_native_record::stamp_numbering(
+                    state,
+                    &attempted.value,
+                    asked,
+                );
                 crate::commands::availability::stamp_after_native(
                     state,
                     args.kitsu_id.as_deref(),
                     &args.mode,
                     &at_start,
-                    crate::commands::availability::ResolveVerdict::missed(attempt.answered_by),
+                    crate::commands::availability::ResolveVerdict::served(
+                        attempted.provider,
+                        attempted.value.episode_cap,
+                        &attempted.value.extra_tags,
+                    )
+                    .with_versions(&attempted.value.versions)
+                    .with_played(attempted.value.version)
+                    .with_count_unread(attempted.value.unread_past.is_some()),
                 )
                 .await;
+                attempted.value
             }
-            return Err(ne.error);
-        }
-    };
+            Err(ne) => {
+                if ne.clean_miss {
+                    crate::commands::availability::stamp_after_native(
+                        state,
+                        args.kitsu_id.as_deref(),
+                        &args.mode,
+                        &at_start,
+                        crate::commands::availability::ResolveVerdict::missed(attempt.answered_by),
+                    )
+                    .await;
+                }
+                return Err(ne.error);
+            }
+        };
     let watch = crate::commands::play_native_record::Watch::of(&native, &args.episode);
     Ok((launch_args_for(native, args, &cfg), watch))
 }
