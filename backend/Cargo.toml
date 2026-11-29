@@ -1,6 +1,6 @@
 [package]
 name = "ani-gui"
-version = "0.18.1"
+version = "0.19.0"
 edition = "2021"
 rust-version = "1.92"
 description = "Headless backend for the ani-gui Electron desktop app"
