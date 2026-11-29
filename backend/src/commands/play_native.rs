@@ -55,10 +55,11 @@ pub struct PickedShow {
     /// numbered by position like a single listing's.
     pub stitched: bool,
     /// The listings a stitched pick was made of, in order, each with
-    /// its own episodes as its probe returned them: every one serves
-    /// the episodes it gave, so each answers to a check of the show's
-    /// id ([`super::play_native_vouch::refused_by_id`]). Empty for a
-    /// pick of one listing.
+    /// its own episodes as the pick read them: every one serves the
+    /// episodes it gave, so each is checked before the pick stands —
+    /// the lead by the show's id, the parts after it by their own pages
+    /// ([`super::play_native_vouch::refused_by_id`]). Empty for a pick
+    /// of one listing.
     pub parts: Vec<(BrowseHit, Vec<EpisodeRef>)>,
     /// Every version of the pick, in the provider's order, the one
     /// `hit` names among them — empty unless the pick has copies under

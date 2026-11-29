@@ -7,14 +7,20 @@ use crate::error::Result;
 use crate::scraper::provider::{Provider, Vouch};
 
 use super::play_native::PickedShow;
-use super::play_native_genre::GenreRefusals;
+use super::play_native_genre::{refused_by_page, GenreRefusals};
 
-/// Whether a listing `picked` would serve — its hit, or each part a
-/// stitched pick was made of, then each version's — is one the provider does not vouch for, each such
+/// Whether a listing `picked` would serve — its hit, then each
+/// version's — is one the provider does not vouch for, each such
 /// listing joining `gate.excluded` so the pick is made again without
 /// it, as the genre screen leaves a refused listing out: one filed
 /// under another id is another show; one that names no id may be the
 /// show, so the pool's miss is no clean one (`gate.unread`).
+///
+/// A stitched pick's later parts are not held to the id: MyAnimeList
+/// files each cour of a split season as an entry of its own where Kitsu
+/// files one, so a later part names another id by construction. Its own
+/// page decides it instead, as the genre screen decided every part
+/// before the id check ([`refused_by_page`]).
 ///
 /// # Errors
 /// A check's provider block or transport failure, verbatim, as a page
@@ -25,18 +31,12 @@ pub(crate) async fn refused_by_id<P: Provider + ?Sized>(
     gate: &mut GenreRefusals,
 ) -> Result<bool> {
     let mut refused = false;
-    // A stitched pick serves every part it was made of, each its own
-    // episodes; any other serves its hit's.
-    let lead: Vec<(&crate::scraper::provider::BrowseHit, &[_])> = if picked.parts.is_empty() {
-        vec![(&picked.hit, picked.episodes.as_slice())]
-    } else {
-        picked
-            .parts
-            .iter()
-            .map(|(hit, episodes)| (hit, episodes.as_slice()))
-            .collect()
-    };
-    let served = lead.into_iter().chain(
+    // A stitched pick's lead serves its own episodes, not the merge.
+    let lead = picked.parts.first().map_or(
+        (&picked.hit, picked.episodes.as_slice()),
+        |(hit, episodes)| (hit, episodes.as_slice()),
+    );
+    let served = std::iter::once(lead).chain(
         picked
             .versions
             .iter()
@@ -53,6 +53,9 @@ pub(crate) async fn refused_by_id<P: Provider + ?Sized>(
         }
         gate.excluded.push(hit.slug.clone());
         refused = true;
+    }
+    for (hit, _) in picked.parts.iter().skip(1) {
+        refused |= refused_by_page(client, hit, gate).await?;
     }
     Ok(refused)
 }

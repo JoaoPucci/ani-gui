@@ -163,21 +163,37 @@ pub(crate) async fn refused_served<P: Provider + ?Sized>(
     let mut refused = false;
     let served = std::iter::once(&picked.hit).chain(picked.versions.iter().map(|v| &v.hit));
     for hit in served {
-        if gate.excluded.contains(&hit.slug) {
-            continue;
-        }
-        match genre_of(&client.detail_page(&hit.slug).await?) {
-            Genre::Listed => continue,
-            Genre::Hentai => {}
-            Genre::Unread => {
-                tracing::warn!(slug = %hit.slug, "pick: the entry page lists no genre and no rating on the site's scale; not taken as safe");
-                gate.unread = true;
-            }
-        }
-        gate.excluded.push(hit.slug.clone());
-        refused = true;
+        refused |= refused_by_page(client, hit, gate).await?;
     }
     Ok(refused)
+}
+
+/// Whether `hit`'s own page refuses it — files it under the genre,
+/// rates it Rx, or lists neither a genre nor a rating on the site's
+/// scale — the listing then joining `gate.excluded`, as
+/// [`refused_served`] leaves each one out. A listing already left out
+/// is not read again.
+///
+/// # Errors
+/// The page read's provider block or transport failure, verbatim.
+pub(crate) async fn refused_by_page<P: Provider + ?Sized>(
+    client: &P,
+    hit: &crate::scraper::provider::BrowseHit,
+    gate: &mut GenreRefusals,
+) -> Result<bool> {
+    if gate.excluded.contains(&hit.slug) {
+        return Ok(false);
+    }
+    match genre_of(&client.detail_page(&hit.slug).await?) {
+        Genre::Listed => return Ok(false),
+        Genre::Hentai => {}
+        Genre::Unread => {
+            tracing::warn!(slug = %hit.slug, "pick: the entry page lists no genre and no rating on the site's scale; not taken as safe");
+            gate.unread = true;
+        }
+    }
+    gate.excluded.push(hit.slug.clone());
+    Ok(true)
 }
 
 /// The pool's verdict once listings whose pages listed no genre and no rating on the site's scale were
