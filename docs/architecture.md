@@ -794,11 +794,17 @@ kept under), its tool (`single`, `sequence` of at most three steps, or
 `entry`, a balloon on a feature's entry point that offers the feature's
 walkthrough), the release that shipped it (`since`), an optional end
 (`until`), its page, its moment (`arrive`, or `stream-load` in the
-player), an optional flag, and its places, the `data-onboard` ids of
-the elements its steps point at. A tip marked `on_demand` runs only when
-asked for (a walkthrough, or a tool's demonstration)
-and is never offered. The backend's tests hold the file to these rules
-(`onboarding::decl::validate`).
+player), an optional flag, and its places, the `data-onboard` ids of the
+elements its steps point at. A tip marked `on_demand` runs only when
+asked for (a feature's walkthrough) and is never offered. The backend's
+tests hold the file to these rules (`onboarding::decl::validate`).
+0.19.0 registers two tips, both for the franchise feature: the strip's
+(`watch-order`, on the show page) and the franchise page's tour
+(`franchise-page`). A test run (`ANI_GUI_UNATTENDED=1`) of a backend
+built with the `test-run-key` feature reads its tips instead from the
+registry `ANI_GUI_TEST_ONBOARDING_REGISTRY` names, held to the same
+rules. That is how the tests drive a tool no shipped tip uses
+(`tests/fixtures/onboarding`).
 
 **Windows.** A tip is offered for two minor releases from the one that
 shipped it, unless it declares its own end: shipped in 0.19.0, it is
@@ -869,14 +875,14 @@ feature's entry point with "Show me how" beside "Got it": "Show me how"
 closes it as seen, asks for the feature's walkthrough (an on-demand
 sequence on the feature's own page) and presses the entry point. A
 walkthrough asked for, by that or by a "Show me how" link a feature with
-a walkthrough may place on its page (`$lib/onboarding/ShowMeHow.svelte`),
-says "How it works", names no version and marks nothing seen. One not
-shown before a page that is not its own comes up is dropped. Each step
-after the first is announced, and a step's place off screen is brought
-into room as the step comes up. 0.19.0 declares both tools only as
-on-demand demonstrations on the franchise link and the franchise page,
-which the Debug page's "Show it" starts. No tip offered to users uses
-them.
+a walkthrough may place on its page
+(`$lib/onboarding/ShowMeHow.svelte`), says "How it works", names no
+version and marks nothing seen. One not shown before a page that is not
+its own comes up is dropped. Each step after the first is announced, and
+a step's place off screen is brought into room as the step comes up. The
+franchise page's tour is a sequence: its heading, then the order note,
+then the first row. No shipped tip uses the entry point or a
+walkthrough: they ship as tools.
 
 **In the player.** A tip whose moment is `stream-load` shows in the
 player while an episode's stream first loads, before playback starts,
@@ -897,8 +903,8 @@ until "Got it" or Escape close it, seen. An open menu, popover or
 dialog, a text field, or Chromium's own player controls take Escape
 first. If it leaves with focus in it, focus goes to the app's player
 controls, or else (with Chromium's own, or in fullscreen) to the frame,
-so the chrome can still hide. 0.19.0 declares it only as an on-demand
-demonstration (`player-up-next`).
+so the chrome can still hide. No shipped tip loads in the player: it
+ships as a tool.
 
 **Routes.** `GET /api/onboarding` answers the release counted at and the
 tips offered, each with its tool, page, moment, places and whether it is

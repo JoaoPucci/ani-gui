@@ -69,3 +69,16 @@ test("the launch's own onboarding release is the one the app counts tips at", ()
   );
   assert.equal(env.ANI_GUI_TEST_ONBOARDING_VERSION, "0.19.0");
 });
+
+test("an onboarding registry inherited from the shell does not reach the app", () => {
+  const env = appEnv({ ANI_GUI_TEST_ONBOARDING_REGISTRY: "/elsewhere.json" }, { proxyOrigin: ORIGIN });
+  assert.equal("ANI_GUI_TEST_ONBOARDING_REGISTRY" in env, false);
+});
+
+test("the launch's own onboarding registry is the one the app reads its tips from", () => {
+  const env = appEnv(
+    { ANI_GUI_TEST_ONBOARDING_REGISTRY: "/elsewhere.json" },
+    { proxyOrigin: ORIGIN, onboardingRegistry: "/fixtures/tools.json" }
+  );
+  assert.equal(env.ANI_GUI_TEST_ONBOARDING_REGISTRY, "/fixtures/tools.json");
+});

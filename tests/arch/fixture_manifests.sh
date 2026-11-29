@@ -39,8 +39,8 @@
 # MANIFEST.json that is not a regular file fails.
 #
 # What this does not cover: a directory under tests/fixtures/ with no
-# MANIFEST.json and no manifest-carrying parent (history/ and arch/
-# hold hand-written inputs and carry none) — its contents, links
+# MANIFEST.json and no manifest-carrying parent (history/, arch/ and
+# onboarding/ hold hand-written inputs and carry none) — its contents, links
 # included, are not examined. Size is checked only where an entry
 # records it. A name repeated
 # within one manifest is not reported: JSON.parse keeps the last of

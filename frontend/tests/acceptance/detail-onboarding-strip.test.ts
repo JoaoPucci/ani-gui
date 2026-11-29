@@ -345,14 +345,16 @@ describe('detail route — the strip’s feature tip', () => {
 	it('the entry point offers Show me how, which closes it and asks for the walkthrough where the feature lives', async () => {
 		useShow(false);
 		onboarding.showNow({
-			id: 'franchise-entry',
+			// The entry tool, which no shipped tip uses, under a shipped
+			// tip's id so it has words (tests/fixtures/onboarding).
+			id: 'watch-order',
 			kind: 'entry',
 			surface: 'show',
 			moment: 'arrive',
 			since: '0.19.0',
 			places: ['watch-order-franchise'],
 			how_to: {
-				id: 'franchise-tour',
+				id: 'franchise-page',
 				surface: 'franchise',
 				places: ['franchise-masthead', 'franchise-order', 'franchise-rows']
 			},
@@ -360,7 +362,7 @@ describe('detail route — the strip’s feature tip', () => {
 		});
 		mountPage();
 		await until(() => balloon()?.style.visibility === 'visible', 'the entry balloon');
-		expect(balloon()!.textContent).toContain(m.onboarding_franchise_entry_1_title());
+		expect(balloon()!.textContent).toContain(m.onboarding_watch_order_1_title());
 		const buttons = [...balloon()!.querySelectorAll('button')].map((b) => b.textContent?.trim());
 		expect(buttons).toEqual([m.onboarding_show_how(), m.onboarding_got_it()]);
 		const link = target.querySelector<HTMLAnchorElement>('[data-onboard="watch-order-franchise"]')!;
@@ -371,7 +373,7 @@ describe('detail route — the strip’s feature tip', () => {
 			.click();
 		await until(() => balloon() === null, 'closed');
 		expect(pressed).toHaveBeenCalledTimes(1);
-		expect(onboarding.armed?.id).toBe('franchise-tour');
+		expect(onboarding.armed?.id).toBe('franchise-page');
 		expect(onboarding.armedAs).toBe('guide');
 		expect(seen).toEqual([]);
 	});

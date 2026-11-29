@@ -55,9 +55,12 @@ const STRIP: OnboardingDebugTip = {
 	places: ['watch-order-strip'],
 	how_to: null
 };
+/** A tip that loads in the player, which no shipped tip does. It takes
+ *  the other shipped id, since STRIP holds `watch-order`: only its
+ *  words matter here. */
 const PLAYER: OnboardingDebugTip = {
 	...STRIP,
-	id: 'player-up-next',
+	id: 'franchise-page',
 	surface: 'play',
 	moment: 'stream-load',
 	places: ['player-frame']
@@ -225,24 +228,24 @@ describe('the Debug page’s feature tips', () => {
 		await until(() => seenBox('watch-order')!.disabled, 'held');
 		// Every other toggle waits too, so no two changes and their
 		// re-reads cross.
-		expect(seenBox('player-up-next')!.disabled).toBe(true);
+		expect(seenBox('franchise-page')!.disabled).toBe(true);
 		release();
 		await until(() => !seenBox('watch-order')!.disabled, 'released');
-		expect(seenBox('player-up-next')!.disabled).toBe(false);
+		expect(seenBox('franchise-page')!.disabled).toBe(false);
 		expect(puts).toHaveLength(1);
 	});
 
 	it('offers Show it for a tip that loads in the player, none for a tip with no words, and a wait can be called off', async () => {
 		useTips();
 		app = mount(DiagnosticsPage, { target });
-		await until(() => row('player-up-next') !== null, 'the list');
+		await until(() => row('franchise-page') !== null, 'the list');
 		const buttons = (id: string) => [...row(id)!.querySelectorAll('button')];
 		const show = (id: string) =>
 			buttons(id).find((b) => b.textContent?.trim() === m.diagnostics_tips_show());
 		expect(show('no-words-yet')).toBeUndefined();
-		show('player-up-next')!.click();
-		await until(() => onboarding.armed?.id === 'player-up-next', 'armed');
-		buttons('player-up-next')
+		show('franchise-page')!.click();
+		await until(() => onboarding.armed?.id === 'franchise-page', 'armed');
+		buttons('franchise-page')
 			.find((b) => b.textContent?.trim() === m.diagnostics_tips_cancel())!
 			.click();
 		await until(() => onboarding.armed === null, 'called off');

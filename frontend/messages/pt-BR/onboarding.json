@@ -10,16 +10,12 @@
 	"show_how": "Mostrar como",
 	"guide": "Como funciona",
 	"step_aria": "Passo {n} de {total}",
-	"franchise_entry_1_title": "Veja a franquia inteira",
-	"franchise_entry_1_body": "Abra para ver todas as temporadas, filmes e especiais, e onde você está.",
-	"franchise_tour_1_title": "A franquia inteira",
-	"franchise_tour_1_body": "Todas as temporadas, filmes e especiais numa só página, com a história principal primeiro.",
-	"franchise_tour_2_title": "Você escolhe a ordem",
-	"franchise_tour_2_body": "Siga os vínculos das bases de dados de anime ou as datas de lançamento. Altere isso em Ajustes.",
-	"franchise_tour_3_title": "História principal",
-	"franchise_tour_3_body": "Uma linha por anime. Os animes que você começou mostram até onde chegou.",
-	"player_up_next_1_title": "O que vem depois",
-	"player_up_next_1_body": "Depois do último episódio, o player oferece o próximo anime na ordem para assistir.",
 	"announce": "Novo na versão {version}: {title}",
-	"close_tip": "Fechar a dica"
+	"close_tip": "Fechar a dica",
+	"franchise_page_1_title": "A franquia inteira",
+	"franchise_page_1_body": "Todas as temporadas, filmes e especiais numa só página, com a história principal primeiro.",
+	"franchise_page_2_title": "Você escolhe a ordem",
+	"franchise_page_2_body": "Siga os vínculos das bases de dados de anime ou as datas de lançamento. Altere isso em Ajustes.",
+	"franchise_page_3_title": "Uma linha por anime",
+	"franchise_page_3_body": "Os animes que você começou mostram até onde chegou."
 }

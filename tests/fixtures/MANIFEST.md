@@ -4,7 +4,7 @@ Every fixture under `tests/fixtures/` is a recorded response or sample input
 used by tests across every layer (Bash, Rust, TypeScript). Each directory of
 recorded or synthesized fixtures carries a `MANIFEST.json` recording where
 every file came from and its SHA-256, and in most its size and capture date.
-The hand-written inputs in `history/` and `arch/` carry none. Every fixture is small and committed as an ordinary file;
+The hand-written inputs in `history/`, `arch/` and `onboarding/` carry none. Every fixture is small and committed as an ordinary file;
 git-LFS is not configured.
 
 ## Subdirectories (populated as tests are added)
@@ -25,6 +25,7 @@ git-LFS is not configured.
 | `title-words/` | Shared vectors for the title-word rule the frontend's Continue resolution and the backend's show-id resolve both apply to a Kitsu search hit: pairs of a show's titles with its Kitsu entry, the unrelated hits Kitsu returned for the provider's Seitokai ni mo Ana wa Aru! title, and the rule's edges, sequel markers among them. |
 | `tracker-map/` | Recorded cases for the episode map that files a Kitsu episode under a tracker's entry (`backend/src/account/episode_map_rules.rs`): one file per tracker (`anilist.json`, `mal.json`) holding a case per show, each the evidence as the readers return it — Kitsu's entry, the tracker's entry, its sequel chain, the Kitsu entries sharing or chained under it, the numbers its episode list carries — and the map the documented rules answer for it. `wire/` holds the bodies AniList, MyAnimeList and Kitsu served for the shows the evidence readers are checked against, captured with the production queries. |
 | `arch/` | Stand-in checks the bats harness under `tests/bash/arch/` drives: a check a stray environment can redirect. |
+| `onboarding/` | Feature-tip registries a test run reads in place of the shipped `backend/src/onboarding/tips.json` (`ANI_GUI_TEST_ONBOARDING_REGISTRY`), written by hand: `tools.json` declares the entry point and its walkthrough, `load-tip.json` the player's load tip, the tools no shipped tip uses. Their tips take the shipped tips' ids, so they show words the release has. |
 
 ## Keeping manifests true
 

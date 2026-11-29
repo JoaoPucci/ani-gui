@@ -1,9 +1,12 @@
 /**
  * The player's load tip, on the packaged app: a stream played through
  * the backend's play route and stream proxy (real-play.ts) from a local
- * server that holds every fragment back as a slow host does. The tip is
- * the on-demand `player-up-next`, started from the Debug page's "Show
- * it", as the maintainer starts it.
+ * server that holds every fragment back as a slow host does. No shipped
+ * tip loads in the player, so the backend reads its tips from the test
+ * registry tests/fixtures/onboarding/load-tip.json, which declares the
+ * load tip on demand under a shipped tip's id (`watch-order`), so it
+ * shows words the release has. It is started from the Debug page's
+ * "Show it", as the maintainer starts a tip.
  *
  * A start that lasts a second shows it over the start veil. It never
  * takes focus, and when the first frame comes it stays, folded to a
@@ -88,7 +91,14 @@ async function launch(holdMs: number) {
       XDG_CACHE_HOME: path.join(tmp, "cache"),
       XDG_DATA_HOME: path.join(tmp, "data"),
     },
-    { profile: tmp, onboardingVersion: "0.19.0" },
+    {
+      profile: tmp,
+      onboardingVersion: "0.19.0",
+      onboardingRegistry: path.resolve(
+        __dirname,
+        "../../tests/fixtures/onboarding/load-tip.json",
+      ),
+    },
   );
   const page = await appWindow(app);
   const play = await routeRealPlay(page, {
@@ -115,7 +125,7 @@ async function go(page: Page, href: string): Promise<void> {
 
 async function showPlayerTip(page: Page): Promise<void> {
   await go(page, "/diagnostics");
-  const row = page.locator('[data-testid="tip-key"][data-id="player-up-next"]');
+  const row = page.locator('[data-testid="tip-key"][data-id="watch-order"]');
   await row.getByRole("button", { name: /show it/i }).click();
   await expect(row).toContainText(/waiting/i);
   await go(page, "/");

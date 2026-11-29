@@ -1,6 +1,8 @@
-// Acceptance: the short sequence and the entry point, the tools 0.19.0
-// ships before a feature uses them, run here as the Debug page's "Show
-// it" and a feature's "Show me how" start them.
+// Acceptance: the short sequence as a walkthrough, and the entry point,
+// tools 0.19.0 ships with no tip of its own using them. They run here
+// under the shipped tips' ids, so they have words, as the test
+// registries in tests/fixtures/onboarding declare them, and as the
+// Debug page's "Show it" and a feature's "Show me how" start them.
 //
 // - A walkthrough asked for on the franchise page says "How it works"
 //   and names no version, counts its steps, and moves with Next and
@@ -92,7 +94,7 @@ const FRANCHISE: Franchise = {
 };
 
 const GUIDE = {
-	id: 'franchise-tour',
+	id: 'franchise-page',
 	surface: 'franchise' as const,
 	places: ['franchise-masthead', 'franchise-order', 'franchise-rows']
 };
@@ -188,23 +190,23 @@ describe('the short sequence, as a walkthrough asked for', () => {
 		await shown();
 		expect(balloon()!.textContent).toContain(m.onboarding_guide());
 		expect(balloon()!.textContent).not.toContain('0.19.0');
-		expect(balloon()!.textContent).toContain(m.onboarding_franchise_tour_1_title());
+		expect(balloon()!.textContent).toContain(m.onboarding_franchise_page_1_title());
 		expect(balloon()!.textContent).toContain(m.onboarding_step_aria({ n: '1', total: '3' }));
 		expect(action(m.onboarding_back())).toBeNull();
 		action(m.onboarding_next())!.click();
 		await until(
-			() => balloon()?.textContent?.includes(m.onboarding_franchise_tour_2_title()) ?? false,
+			() => balloon()?.textContent?.includes(m.onboarding_franchise_page_2_title()) ?? false,
 			'step 2'
 		);
 		expect(document.activeElement).toBe(action(m.onboarding_next()));
 		// Each step is announced: the button that keeps focus from step to
 		// step says nothing new by itself.
 		const said = () => balloon()?.querySelector('[aria-live="polite"]')?.textContent ?? '';
-		await until(() => said().includes(m.onboarding_franchise_tour_2_title()), 'step 2 announced');
+		await until(() => said().includes(m.onboarding_franchise_page_2_title()), 'step 2 announced');
 		expect(said()).toContain(m.onboarding_step_aria({ n: '2', total: '3' }));
 		action(m.onboarding_back())!.click();
 		await until(
-			() => balloon()?.textContent?.includes(m.onboarding_franchise_tour_1_title()) ?? false,
+			() => balloon()?.textContent?.includes(m.onboarding_franchise_page_1_title()) ?? false,
 			'step 1 again'
 		);
 		// Back is gone on the first step: focus lands on Next.
@@ -213,7 +215,7 @@ describe('the short sequence, as a walkthrough asked for', () => {
 		await until(() => action(m.onboarding_back()) !== null, 'step 2 again');
 		action(m.onboarding_next())!.click();
 		await until(() => action(m.onboarding_done()) !== null, 'the last step');
-		expect(balloon()!.textContent).toContain(m.onboarding_franchise_tour_3_title());
+		expect(balloon()!.textContent).toContain(m.onboarding_franchise_page_3_title());
 		expect(action(m.onboarding_skip())).toBeNull();
 		action(m.onboarding_done())!.click();
 		await until(() => balloon() === null, 'closed');

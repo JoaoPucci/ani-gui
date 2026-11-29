@@ -105,9 +105,8 @@ pub struct TipDecl {
     /// own page when asked for.
     #[serde(default)]
     pub how_to: Option<String>,
-    /// Runs only when asked for (a feature's walkthrough, or a tool's
-    /// demonstration): never offered on its own, never pending, and
-    /// never marked seen.
+    /// Runs only when asked for (a feature's walkthrough): never offered
+    /// on its own, never pending, and never marked seen.
     #[serde(default)]
     pub on_demand: bool,
 }

@@ -1,9 +1,13 @@
 /**
- * The tools 0.19.0 ships before a feature uses them, on the packaged app
- * with the real backend answering the feature tips' routes, started the
- * way the maintainer starts them: the Debug page's "Show it".
+ * The tools 0.19.0 ships with no tip of its own using them, on the
+ * packaged app with the real backend answering the feature tips'
+ * routes, started the way the maintainer starts them: the Debug page's
+ * "Show it". The backend reads its tips from the test registry
+ * tests/fixtures/onboarding/tools.json, which declares the tools under
+ * the shipped tips' ids, so they show words the release has.
  *
- * - the entry point: "Show it" on `franchise-entry`, then the show page,
+ * - the entry point: "Show it" on the entry (`watch-order` there), then
+ *   the show page,
  *   where the franchise link is lit with "Show me how" and "Got it";
  *   "Show me how" opens the franchise page, and its walkthrough runs
  *   there ("How it works", no version);
@@ -54,6 +58,9 @@ const franchiseAnswer = scenarioAnswer(
 
 type Profile = 'update' | 'first-ever';
 
+/** The test registry the backend reads in place of the shipped one. */
+const TOOLS_REGISTRY = path.resolve(__dirname, '../../tests/fixtures/onboarding/tools.json');
+
 async function launch(profile: Profile): Promise<{ app: ElectronApplication; page: Page }> {
 	const tmp = path.join(os.tmpdir(), `ani-gui-onboarding-${process.pid}-${Date.now()}`);
 	fs.mkdirSync(tmp, { recursive: true });
@@ -71,7 +78,7 @@ async function launch(profile: Profile): Promise<{ app: ElectronApplication; pag
 			XDG_CACHE_HOME: path.join(tmp, 'cache'),
 			XDG_DATA_HOME: path.join(tmp, 'data')
 		},
-		{ profile: tmp, onboardingVersion: '0.19.0' }
+		{ profile: tmp, onboardingVersion: '0.19.0', onboardingRegistry: TOOLS_REGISTRY }
 	);
 	const page = await appWindow(app);
 	await page.route('**/api/**', async (r) => {
@@ -153,15 +160,17 @@ const lit = (page: Page) =>
 test('the entry point leads to its walkthrough, which steps to Done and marks nothing seen', async () => {
 	test.setTimeout(240_000);
 	const { app, page } = await launch('update');
+	// Every close the renderer sends, so nothing shown this way can be
+	// marked seen unnoticed (the backend refuses an on-demand tip's).
+	const closes: string[] = [];
+	page.on('request', (r) => {
+		if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/onboarding/seen') {
+			closes.push(r.postData() ?? '');
+		}
+	});
 	try {
 		await page.setViewportSize({ width: 1280, height: 800 });
-		// The strip's own tip, pending after an update, is marked seen
-		// first, so the show page's one tip is the one asked for.
-		await go(page, '/diagnostics');
-		const strip = page.locator('[data-testid="tip-key"][data-id="watch-order"] input[type="checkbox"]');
-		await strip.check();
-		await expect(strip).toBeEnabled();
-		await showIt(page, 'franchise-entry');
+		await showIt(page, 'watch-order');
 		await go(page, `/anime/${stripShow.id}`);
 		// The tip waits for its place to be on screen and still.
 		const link = page.locator('[data-onboard="watch-order-franchise"]');
@@ -194,13 +203,9 @@ test('the entry point leads to its walkthrough, which steps to Done and marks no
 		await balloon(page).getByRole('button', { name: /done/i }).click();
 		await expect(balloon(page)).toHaveCount(0);
 
-		// Nothing shown this way was marked seen.
+		// Nothing shown this way asked to be marked seen.
 		await go(page, '/diagnostics');
-		for (const key of ['franchise-entry', 'franchise-tour']) {
-			await expect(
-				page.locator(`[data-testid="tip-key"][data-id="${key}"] input[type="checkbox"]`)
-			).not.toBeChecked();
-		}
+		expect(closes).toEqual([]);
 	} finally {
 		await stopApp(app);
 	}
@@ -210,7 +215,7 @@ test('Skip ends a walkthrough at once', async () => {
 	test.setTimeout(240_000);
 	const { app, page } = await launch('update');
 	try {
-		await showIt(page, 'franchise-tour');
+		await showIt(page, 'franchise-page');
 		await go(page, `/anime/${stripShow.id}/franchise`);
 		await expect(balloon(page)).toBeVisible({ timeout: 15_000 });
 		await balloon(page).getByRole('button', { name: /skip/i }).click();

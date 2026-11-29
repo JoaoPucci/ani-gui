@@ -7,6 +7,10 @@
 // shows it. When the first frame comes it stays, folded to a plate,
 // until Got it or Escape close it, seen. An open player menu takes
 // Escape first. An error takes it away, still pending.
+//
+// No shipped tip loads in the player, so the tip here is the load tip
+// under a shipped tip's id, which has words, as the test registry in
+// tests/fixtures/onboarding/load-tip.json declares it.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -237,7 +241,7 @@ function useTip(pending = true) {
 				version: '0.19.0',
 				tips: [
 					{
-						id: 'player-up-next',
+						id: 'watch-order',
 						kind: 'single',
 						surface: 'play',
 						moment: 'stream-load',
@@ -280,9 +284,9 @@ describe('play route — the load tip', () => {
 		expect(loadTip()).toBeNull();
 		await until(() => loadTip() !== null, 'the load tip', 3000);
 		expect(phase()).toBe('loading');
-		expect(loadTip()!.textContent).toContain(m.onboarding_player_up_next_1_title());
+		expect(loadTip()!.textContent).toContain(m.onboarding_watch_order_1_title());
 		expect(said()).toBe(
-			m.onboarding_announce({ version: '0.19.0', title: m.onboarding_player_up_next_1_title() })
+			m.onboarding_announce({ version: '0.19.0', title: m.onboarding_watch_order_1_title() })
 		);
 		expect(document.activeElement).toBe(before);
 	});
@@ -293,7 +297,7 @@ describe('play route — the load tip', () => {
 		expect(playPause()).toBeNull();
 		expect(playerVideo().controls).toBe(true);
 		await until(() => loadTip() !== null, 'the load tip', 3000);
-		expect(loadTip()!.textContent).toContain(m.onboarding_player_up_next_1_title());
+		expect(loadTip()!.textContent).toContain(m.onboarding_watch_order_1_title());
 		// It folds to the plate when the picture plays, and an Escape
 		// from Chromium's controls is theirs (their menus take it).
 		media.firstFrame();
@@ -309,7 +313,7 @@ describe('play route — the load tip', () => {
 		escape();
 		await until(() => loadTip() === null, 'closed');
 		expect(document.activeElement).toBe(frame());
-		expect(seen).toEqual(['player-up-next']);
+		expect(seen).toEqual(['watch-order']);
 	});
 
 	it('a start that lands sooner never shows it', async () => {
@@ -330,7 +334,7 @@ describe('play route — the load tip', () => {
 		gotIt()!.click();
 		await until(() => loadTip() === null, 'closed');
 		await until(() => seen.length === 1, 'the close sent');
-		expect(seen).toEqual(['player-up-next']);
+		expect(seen).toEqual(['watch-order']);
 	});
 
 	it('Escape closes it, but an open menu takes Escape first', async () => {
@@ -410,7 +414,7 @@ describe('play route — the load tip', () => {
 	it('a tip asked for from the Debug page shows, is used up, and marks nothing seen', async () => {
 		useTip(false);
 		onboarding.showNow({
-			id: 'player-up-next',
+			id: 'watch-order',
 			kind: 'single',
 			surface: 'play',
 			moment: 'stream-load',
@@ -432,7 +436,7 @@ describe('play route — the load tip', () => {
 		await openEpisode();
 		await until(() => loadTip() !== null, 'the load tip', 3000);
 		const status = [...target.querySelectorAll('[role="status"]')].find((el) =>
-			el.textContent?.includes(m.onboarding_player_up_next_1_title())
+			el.textContent?.includes(m.onboarding_watch_order_1_title())
 		);
 		expect(status).toBeDefined();
 		expect(frame().contains(status!)).toBe(false);
