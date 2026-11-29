@@ -103,3 +103,22 @@ async fn on_the_direct_routes_rows_stand() {
     seed(&state, "804", DIRECT_POSITIVE);
     assert!(has_usable_row(&state, "804", "sub"));
 }
+
+#[tokio::test]
+async fn on_hianimes_miss_yields_for_a_show_no_placement_is_kept_for() {
+    // Nothing says the show is not the direct route's: the miss from
+    // behind it waits for a walk to place the show or not.
+    let td = tempfile::tempdir().expect("td");
+    let state = state(&td, true);
+    seed(&state, "805", HIANIME_NEGATIVE);
+    assert!(!has_usable_row(&state, "805", "sub"));
+}
+
+#[tokio::test]
+async fn off_hianimes_miss_stands_whatever_a_placement_kept() {
+    let td = tempfile::tempdir().expect("td");
+    let state = state(&td, false);
+    crate::direct_route::mark_placed(&state, "806", true);
+    seed(&state, "806", HIANIME_NEGATIVE);
+    assert!(has_usable_row(&state, "806", "sub"));
+}

@@ -35,12 +35,19 @@ proptest! {
     }
 
     #[test]
-    fn a_walk_is_counted_by_who_answered(asked in any::<bool>(), by in proptest::option::of(proptest::sample::select(vec![ProviderId::Megaplay, ProviderId::Hianime]))) {
-        let how = ended(asked, by);
+    fn a_walk_is_counted_by_who_answered_and_what_was_asked(
+        listed in any::<bool>(),
+        asked in any::<bool>(),
+        by in proptest::option::of(proptest::sample::select(vec![ProviderId::Megaplay, ProviderId::Hianime])),
+    ) {
+        // Asked implies listed: a provider is asked only from the order.
+        let listed = listed || asked;
+        let how = ended(listed, asked, by);
         match by {
             None => prop_assert_eq!(how, None),
             Some(ProviderId::Megaplay) => prop_assert_eq!(how, Some(Ended::Direct)),
             Some(_) if asked => prop_assert_eq!(how, Some(Ended::Fallback)),
+            Some(_) if listed => prop_assert_eq!(how, None),
             Some(_) => prop_assert_eq!(how, Some(Ended::Unplaced)),
         }
     }

@@ -165,7 +165,7 @@ async fn off_a_show_walks_hianime_alone_and_nothing_is_read() {
     // F0-1
     let kitsu = MockServer::start().await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", false);
-    let route = route_for(&s, Some("1"), ScrapePriority::Interactive).await;
+    let route = route_for(&s, Some("1"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
     assert!(route.direct.is_none() && route.mal.is_none() && !route.on);
     assert_eq!(asked(&kitsu).await, 0);
@@ -177,7 +177,7 @@ async fn off_a_show_walks_hianime_alone_and_nothing_is_read() {
 async fn on_a_walk_with_no_kitsu_entry_walks_hianime_alone() {
     // F1M0-3: a guessed Continue card, a direct API caller.
     let s = state("http://127.0.0.1:9", "http://127.0.0.1:9", true);
-    let route = route_for(&s, None, ScrapePriority::Interactive).await;
+    let route = route_for(&s, None, ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
     assert!(route.direct.is_none() && route.on);
     assert_eq!(
@@ -200,7 +200,7 @@ async fn on_a_show_alone_on_its_entry_walks_the_direct_route_first() {
     kitsu_mapped(&kitsu, 1, mapped(&[("1", 26, "1998-04-03")])).await;
     let s = state(&kitsu.uri(), &hosts.uri(), true);
     aired(&s, "1", 26);
-    let route = route_for(&s, Some("1"), ScrapePriority::Interactive).await;
+    let route = route_for(&s, Some("1"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Megaplay, ProviderId::Hianime]);
     assert_eq!(route.mal, Some(1));
     let show = route.direct.as_ref().expect("placed");
@@ -227,7 +227,7 @@ async fn an_airing_show_lists_what_has_aired() {
     kitsu_mapped(&kitsu, 70, mapped(&[("7", 12, "2026-10-01")])).await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
     aired(&s, "7", 5);
-    let route = route_for(&s, Some("7"), ScrapePriority::Interactive).await;
+    let route = route_for(&s, Some("7"), ScrapePriority::Interactive, None).await;
     assert_eq!(ids(&route), (1..=5).map(|k| (70, k)).collect::<Vec<_>>());
 }
 
@@ -244,7 +244,7 @@ async fn an_open_ended_show_lists_what_anilist_says_has_aired() {
     kitsu_mapped(&kitsu, 21, mapped(&[("12", 0, "1999-10-20")])).await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
     aired(&s, "12", 1180);
-    let route = route_for(&s, Some("12"), ScrapePriority::Interactive).await;
+    let route = route_for(&s, Some("12"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order.first(), Some(&ProviderId::Megaplay));
     assert_eq!(ids(&route).len(), 1180);
 }
@@ -260,7 +260,7 @@ async fn a_show_with_no_mal_id_walks_hianime_alone() {
     )
     .await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
-    let route = route_for(&s, Some("5"), ScrapePriority::Interactive).await;
+    let route = route_for(&s, Some("5"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
     assert_eq!(route.mal, None);
     assert!(route.on);
@@ -276,7 +276,7 @@ async fn kitsu_not_answering_places_nothing() {
         .mount(&kitsu)
         .await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
-    let route = route_for(&s, Some("9"), ScrapePriority::Interactive).await;
+    let route = route_for(&s, Some("9"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
     assert_eq!(route.mal, None);
 }
@@ -315,17 +315,17 @@ async fn a_later_part_sharing_its_entry_plays_the_entrys_later_episode() {
     let s = state(&kitsu.uri(), &hosts.uri(), true);
     aired(&s, "47132", 1);
     aired(&s, "46038", 1);
-    let route = route_for(&s, Some("47132"), ScrapePriority::Interactive).await;
+    let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order.first(), Some(&ProviderId::Megaplay));
     assert_eq!(ids(&route), [(51535, 2)]);
     let before = asked(&hosts).await;
     assert!(before > 0, "the entry's total is the hosts' to tell");
     // The map is kept: placing the show again asks no host.
-    let again = route_for(&s, Some("47132"), ScrapePriority::Interactive).await;
+    let again = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
     assert_eq!(ids(&again), [(51535, 2)]);
     assert_eq!(asked(&hosts).await, before);
     // Part 1 is the entry's first episode.
-    let first = route_for(&s, Some("46038"), ScrapePriority::Interactive).await;
+    let first = route_for(&s, Some("46038"), ScrapePriority::Interactive, None).await;
     assert_eq!(ids(&first), [(51535, 1)]);
 }
 
@@ -339,7 +339,7 @@ async fn parts_that_do_not_sum_to_the_hosts_total_are_not_placed() {
     hosts_page(&hosts, 51535, 3, true).await;
     let s = state(&kitsu.uri(), &hosts.uri(), true);
     aired(&s, "47132", 1);
-    let route = route_for(&s, Some("47132"), ScrapePriority::Interactive).await;
+    let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
     assert_eq!(
         route.mal,
@@ -356,7 +356,7 @@ async fn hosts_that_do_not_answer_place_a_shared_entry_nowhere_and_keep_nothing(
     final_chapters(&kitsu).await;
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
     aired(&s, "47132", 1);
-    let route = route_for(&s, Some("47132"), ScrapePriority::Interactive).await;
+    let route = route_for(&s, Some("47132"), ScrapePriority::Interactive, None).await;
     assert_eq!(route.order, [ProviderId::Hianime]);
     let key = format!("{}47132:m51535", crate::cache::families::DIRECT_MAP);
     assert!(crate::cache::meta_cache_get(&s.cache_pool, &key)
@@ -464,5 +464,73 @@ async fn off_the_probe_asks_hianime_alone_and_counts_nothing() {
     assert_eq!(got.provider, Some(ProviderId::Hianime));
     assert_eq!(asked(&hosts).await, 0);
     assert_eq!(asked(&kitsu).await, 0);
+    assert_eq!(counts::read(&s), counts::Counts::default());
+}
+
+#[tokio::test]
+async fn a_play_past_the_aired_count_lists_up_to_its_episode() {
+    // An episode aired since the count was read, or an extra the entry
+    // files after its last, is asked of the hosts.
+    let kitsu = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "7",
+        anime("7", "Airing", Some(12), "2026-10-01", Some(70)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 70, mapped(&[("7", 12, "2026-10-01")])).await;
+    let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    aired(&s, "7", 5);
+    let route = route_for(&s, Some("7"), ScrapePriority::Interactive, Some(6)).await;
+    assert_eq!(ids(&route), (1..=6).map(|k| (70, k)).collect::<Vec<_>>());
+    // A play within the count lists the count.
+    let within = route_for(&s, Some("7"), ScrapePriority::Interactive, Some(3)).await;
+    assert_eq!(ids(&within).len(), 5);
+}
+
+#[tokio::test]
+async fn flags_the_launch_has_not_decided_read_as_off_and_nothing_waits() {
+    let kitsu = MockServer::start().await;
+    let mut s = state(&kitsu.uri(), "http://127.0.0.1:9", false);
+    Arc::get_mut(&mut s).expect("sole").flags = FlagStore::pending(crate::flags::DECLARED);
+    let route = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        route_for(&s, Some("1"), ScrapePriority::Interactive, None),
+    )
+    .await
+    .expect("no wait on the flags");
+    assert_eq!(route.order, [ProviderId::Hianime]);
+    assert!(!route.on);
+    assert_eq!(asked(&kitsu).await, 0);
+}
+
+#[tokio::test]
+async fn a_walk_that_started_from_hianimes_remembered_row_is_not_counted() {
+    // Item: the direct route was listed and never asked.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    bebop(&kitsu).await;
+    hosts_page(&hosts, 1, 1, true).await;
+    let mut s = state(&kitsu.uri(), &hosts.uri(), true);
+    aired(&s, "1", 26);
+    crate::cache::meta_cache_put(
+        &s.cache_pool,
+        &crate::commands::availability::cache_key("1", "sub"),
+        r#"{"available":true,"episode_count":26,"extra_episodes":[],"provider":"hianime"}"#,
+        3600,
+    )
+    .expect("seed");
+    let table = hianime_table();
+    Arc::get_mut(&mut s)
+        .expect("sole")
+        .providers
+        .set_stub(Arc::clone(&table));
+    let mut args = probe_args();
+    args.bypass_cache = true;
+    let got = crate::commands::availability::check_availability(&s, &args)
+        .await
+        .expect("answered");
+    assert_eq!(got.provider, Some(ProviderId::Hianime));
+    assert_eq!(asked(&hosts).await, 0);
     assert_eq!(counts::read(&s), counts::Counts::default());
 }
