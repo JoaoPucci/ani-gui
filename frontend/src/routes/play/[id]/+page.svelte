@@ -223,7 +223,7 @@
 	import LoadTipHost from '$lib/onboarding/LoadTipHost.svelte';
 	import StartVeil from '$lib/play/StartVeil.svelte';
 	import StartAnnounce from '$lib/play/StartAnnounce.svelte';
-	import { episodeInPages, veilMode } from '$lib/play/start-veil';
+	import { episodeInPages, loadVeil, veilMode } from '$lib/play/start-veil';
 	import { loadStartLook } from '$lib/play/start-look';
 	import { browserStorage } from '$lib/hero/prefs';
 	import { HandoffGate } from '$lib/play/handoff-gate';
@@ -1155,6 +1155,18 @@
 	const startLook = loadStartLook(browserStorage());
 	const startVeil = $derived(
 		veilMode({
+			phase: startPhase,
+			resumeHolding,
+			switchBusy,
+			fullscreen: isFullscreen,
+			videoFullscreen,
+			playerError: playerError !== null,
+			customControls: USE_CUSTOM_PLAYER_CONTROLS
+		})
+	);
+	// The load tip waits on a start whichever controls draw it.
+	const tipVeil = $derived(
+		loadVeil({
 			phase: startPhase,
 			resumeHolding,
 			switchBusy,
@@ -4317,7 +4329,7 @@
 		<!-- A feature tip while the stream loads ($lib/onboarding): after
 		     the controls, so Tab reaches it there. It never takes focus. -->
 		<LoadTipHost
-			veil={startVeil}
+			veil={tipVeil}
 			blocked={isFullscreen || playerError !== null}
 			playerMenuOpen={ccMenuOpen || pcMenuOpen}
 			{accent}
