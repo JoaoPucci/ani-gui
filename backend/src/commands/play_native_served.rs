@@ -48,12 +48,18 @@ where
     let heard = begun.picked();
     // The version asked for first, so the listing the appended-extras
     // rule reads is the one that plays.
-    let picked = super::play_native_appended::fit_appended(
-        picked.choose(req.version),
-        req.expected_count,
-        req.tail,
-    )
-    .await;
+    // A show known by id lists its entry's own episodes, every one: no
+    // appended-extras reading applies to its rows.
+    let picked = if client.identified().is_some() {
+        picked.choose(req.version)
+    } else {
+        super::play_native_appended::fit_appended(
+            picked.choose(req.version),
+            req.expected_count,
+            req.tail,
+        )
+        .await
+    };
     on_progress(ProgressLine::Matched {
         title: picked.hit.title.clone(),
     });

@@ -70,12 +70,9 @@ pub async fn pick_native_walk_heard<P: Provider + ?Sized>(
         // Known by id: the show it names is the pick, and no title is
         // searched.
         let hearing = crate::commands::listing_tags::Begun::now().picked();
-        let picked = super::play_native_appended::fit_appended(
-            PickedShow::listed(hit, episodes),
-            expected_count,
-            tail,
-        )
-        .await;
+        // Its rows are the entry's own episodes, every one: no
+        // appended-extras reading applies.
+        let picked = PickedShow::listed(hit, episodes);
         crate::commands::listing_tags::hand_copies(heard, client.id(), &picked, hearing);
         return Ok(picked);
     }
