@@ -204,10 +204,11 @@ impl super::super::play_native_appended::TailSource for CountedTail {
 
 #[tokio::test]
 async fn a_show_known_by_id_listed_past_its_count_reads_no_appended_extras() {
-    // The direct route lists a play past the count it knows — an
-    // episode aired since, an extra its entry numbers after its last —
-    // and those rows are the entry's own episodes: no appended-extras
-    // reading applies to them, on the pick walk or the resolve.
+    // A listing the direct route serves is the entry's own episodes,
+    // however many there are past Kitsu's count — an episode aired
+    // since, an extra its entry numbers after its last: no
+    // appended-extras reading applies to them, on the pick walk or the
+    // resolve.
     let rows: Vec<EpisodeRef> = (1..=14)
         .map(|n| EpisodeRef {
             id: 9_000 + u64::from(n),

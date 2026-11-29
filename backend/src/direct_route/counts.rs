@@ -4,8 +4,10 @@
 //! Every walk that ends with an answer is counted once, by where it
 //! ended: the direct route answered (`direct`), hianime answered after
 //! the direct route was asked (`fallback`), or hianime answered a show
-//! the direct route could not be asked for — no MyAnimeList id, or a
-//! filing it could not explain (`unplaced`). A walk nobody answered is
+//! the direct route could not be asked for — no MyAnimeList id, a
+//! filing it could not explain, a placement whose reads failed or ran
+//! out of time, or an episode past the count the route knows
+//! (`unplaced`). A walk nobody answered is
 //! not counted: it says nothing about which provider serves. Neither is
 //! one that listed the direct route and never asked it — it started
 //! from the provider a positive row remembers, or skipped the route

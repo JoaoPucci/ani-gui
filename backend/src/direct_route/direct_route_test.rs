@@ -500,9 +500,14 @@ async fn off_the_probe_asks_hianime_alone_and_counts_nothing() {
 }
 
 #[tokio::test]
-async fn a_play_past_the_aired_count_lists_up_to_its_episode() {
-    // An episode aired since the count was read, or an extra the entry
-    // files after its last, is asked of the hosts.
+async fn a_play_past_the_count_walks_hianime_and_keeps_the_placement() {
+    // An episode past the count the route knows (one aired since the
+    // schedule was read, an extra filed after the last) is no episode
+    // the hosts confirmed the entry for: for a show whose later
+    // episodes are another MyAnimeList entry's it is not this entry's,
+    // and the hosts' absence would end the walk. That walk asks hianime,
+    // whose pick the id still checks; the show stays placed for the
+    // episodes it counts.
     let kitsu = MockServer::start().await;
     kitsu_entry(
         &kitsu,
@@ -514,8 +519,16 @@ async fn a_play_past_the_aired_count_lists_up_to_its_episode() {
     let s = state(&kitsu.uri(), "http://127.0.0.1:9", true);
     airing_row(&s, "7", 5, true);
     super::shared::keep_alone(&s, "7", 70);
-    let route = route_for(&s, Some("7"), ScrapePriority::Interactive, Some(6)).await;
-    assert_eq!(ids(&route), (1..=6).map(|k| (70, k)).collect::<Vec<_>>());
+    let past = route_for(&s, Some("7"), ScrapePriority::Interactive, Some(6)).await;
+    assert_eq!(past.order, [ProviderId::Hianime]);
+    assert_eq!(past.mal, Some(70));
+    assert_eq!(
+        walked(&s, Some("7")),
+        [ProviderId::Megaplay, ProviderId::Hianime]
+    );
+    // Nothing is listed for a number no show reaches.
+    let far = route_for(&s, Some("7"), ScrapePriority::Interactive, Some(u32::MAX)).await;
+    assert_eq!(far.order, [ProviderId::Hianime]);
     // A play within the count lists the count.
     let within = route_for(&s, Some("7"), ScrapePriority::Interactive, Some(3)).await;
     assert_eq!(ids(&within).len(), 5);
@@ -795,4 +808,36 @@ async fn an_airing_read_that_failed_keeps_no_placement() {
     assert!(crate::cache::meta_cache_get(&s.cache_pool, &key)
         .expect("read")
         .is_none());
+}
+
+#[tokio::test]
+async fn an_alone_entry_confirmed_early_is_asked_again_once_the_show_airs_past_it() {
+    // An airing Kitsu show whose first twelve episodes are one
+    // MyAnimeList entry and the rest the next: confirmed at its fifth,
+    // it is asked again once its eighth has aired — and here the hosts
+    // carry neither the eighth nor the seventh on the first entry.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "31",
+        anime("31", "Two Cours", Some(24), "2026-10-01", Some(3100)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 3100, mapped(&[("31", 24, "2026-10-01")])).await;
+    hosts_page(&hosts, 3100, 5, true).await;
+    hosts_page(&hosts, 3100, 8, false).await;
+    hosts_page(&hosts, 3100, 7, false).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 3100, &[]);
+    airing_row(&s, "31", 5, true);
+    let early = route_for(&s, Some("31"), ScrapePriority::Interactive, None).await;
+    assert_eq!(ids(&early), (1..=5).map(|k| (3100, k)).collect::<Vec<_>>());
+    airing_row(&s, "31", 8, true);
+    let later = route_for(&s, Some("31"), ScrapePriority::Interactive, None).await;
+    assert_eq!(
+        later.order,
+        [ProviderId::Hianime],
+        "episode 8 is not the first entry's"
+    );
 }

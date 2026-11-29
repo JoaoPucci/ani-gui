@@ -9,6 +9,24 @@ fn configured() -> impl Strategy<Value = Vec<ProviderId>> {
 }
 
 proptest! {
+    /// A placed show takes a play exactly when the episode asked is
+    /// one it lists, and a walk naming no episode always.
+    #[test]
+    fn a_show_takes_a_play_only_within_its_count(
+        cap in 0u32..2_000,
+        upto in proptest::option::of(any::<u32>()),
+    ) {
+        let map = crate::account::episode_map::EpisodeMap::identity(
+            crate::account::episode_map::Identity::CountUnknown,
+        );
+        let show = crate::scraper::direct::DirectShow {
+            kitsu_id: "1".into(),
+            title: "Show".into(),
+            listing: place::listing(7, &map, cap),
+        };
+        prop_assert_eq!(place::counts_up_to(&show, upto), upto.is_none_or(|n| n <= cap));
+    }
+
     #[test]
     fn the_direct_route_is_walked_only_on_and_placed(
         order in configured(),
