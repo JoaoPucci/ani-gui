@@ -97,7 +97,7 @@ pub(crate) async fn place_at(
 /// the last, or, for a show whose later episodes are the next
 /// MyAnimeList entry's, another entry's — so that walk goes without the
 /// direct route, and the show stays placed for the episodes it counts.
-fn counts_up_to(show: &DirectShow, upto: Option<u32>) -> bool {
+pub(super) fn counts_up_to(show: &DirectShow, upto: Option<u32>) -> bool {
     upto.is_none_or(|n| usize::try_from(n).is_ok_and(|n| n <= show.listing.len()))
 }
 
