@@ -21,6 +21,7 @@ use super::play_native::pick_candidate_titled;
 pub use super::play_native_episode::resolve_episode;
 use super::play_native_served::Served;
 use super::play_native_transient::{attempt_at, Transients, WalkStage};
+use super::play_native_vouch::Vouched;
 
 /// A fully resolved native play: what the orchestrator needs to open
 /// a session, stamp caches, and write history.
@@ -284,6 +285,25 @@ where
                 .await
                 {
                     Ok(picked) => {
+                        match super::play_native_vouch::vouch(client, &picked).await {
+                            Vouched::Yes => {}
+                            Vouched::Refused => {
+                                any_answered_dead_end = true;
+                                continue;
+                            }
+                            Vouched::Stop(e) => {
+                                return Err(NativeError {
+                                    error: e,
+                                    clean_miss: false,
+                                    failed_at: None,
+                                    refused_by_name: false,
+                                });
+                            }
+                            Vouched::Transient(e) => {
+                                transients.note(WalkStage::Pick, e, attempt_at(client));
+                                continue;
+                            }
+                        }
                         match super::play_native_served::serve_pick(
                             client,
                             req,

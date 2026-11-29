@@ -251,6 +251,27 @@ pub trait Provider: Send + Sync {
         None
     }
 
+    /// Whether the pick reads its listings' entry pages for their genre
+    /// and refuses the adult ones (`commands::play_native_genre`). True
+    /// — the default — for a provider whose picks nothing else vouches
+    /// for; false for one that checks its pick by the show's own id
+    /// ([`Self::vouches_for`]), which a listing that merely shares a
+    /// name fails.
+    fn screens_by_genre(&self) -> bool {
+        true
+    }
+
+    /// Whether the pick `slug`, listing `episodes`, is the show asked
+    /// for by the provider's own word on the show's id. `Ok(true)` — the
+    /// default — for a provider that checks nothing.
+    ///
+    /// # Errors
+    /// The read's own refusals, parse and transport failures.
+    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+        let _ = (slug, episodes);
+        Ok(true)
+    }
+
     /// Search by title. An empty list is the provider answering
     /// absence; a body that does not show the search shape is a
     /// parse failure, never absence.

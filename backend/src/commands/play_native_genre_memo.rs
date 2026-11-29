@@ -40,6 +40,12 @@ impl<P: Provider + ?Sized> Provider for Memo<'_, P> {
     fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
         self.inner.identified()
     }
+    fn screens_by_genre(&self) -> bool {
+        self.inner.screens_by_genre()
+    }
+    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+        self.inner.vouches_for(slug, episodes).await
+    }
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {
         self.inner.search(query).await
     }

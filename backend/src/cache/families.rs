@@ -167,6 +167,8 @@ pub(crate) const DIRECT_PLACED: &str = "direct-route:placed:v1:";
 /// How often each provider answered the walks the direct route was
 /// asked in, and the walks it could not be.
 pub(crate) const DIRECT_COUNTS: &str = "direct-route:counts:v1";
+/// The MyAnimeList id a hianime pick's server listing names.
+pub(crate) const HIANIME_MAL: &str = "hianime-mal:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -236,6 +238,7 @@ pub fn live() -> Vec<Family> {
         TRACKER_MAP,
         DIRECT_MAP,
         DIRECT_PLACED,
+        HIANIME_MAL,
         LISTING_TAGS,
     ]
     .into_iter()

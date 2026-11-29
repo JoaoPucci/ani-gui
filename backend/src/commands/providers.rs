@@ -834,7 +834,8 @@ pub fn gate_of(state: &AppState, provider: ProviderId) -> &ScraperGate {
 /// provider request the pacing contract covers, not just the search.
 ///
 /// The direct route's client is built for one show, `direct`: the
-/// show a route placed on it.
+/// show a route placed on it. hianime's checks its pick by `mal`, the
+/// show's MyAnimeList id, when the route gives one.
 ///
 /// # Errors
 /// [`AniError::Network`] when no curl binary resolves at all — the
@@ -845,6 +846,7 @@ pub fn client_for<'a>(
     provider: ProviderId,
     priority: ScrapePriority,
     direct: Option<&crate::scraper::direct::DirectShow>,
+    mal: Option<u32>,
 ) -> crate::error::Result<Box<dyn Provider + 'a>> {
     #[cfg(test)]
     if let Some(table) = state.providers.stub(provider) {
@@ -867,12 +869,20 @@ pub fn client_for<'a>(
         crate::scraper::gated::GatedFetch::new(fetch, Some(gate_of(state, provider)), priority);
     let origin = state.providers.origin(provider);
     Ok(match provider {
-        ProviderId::Hianime => match origin {
-            Some(base) => Box::new(crate::scraper::hianime::HianimeClient::with_base(
-                fetch, base,
-            )),
-            None => Box::new(crate::scraper::hianime::HianimeClient::new(fetch)),
-        },
+        ProviderId::Hianime => {
+            let client = match origin {
+                Some(base) => crate::scraper::hianime::HianimeClient::with_base(fetch, base),
+                None => crate::scraper::hianime::HianimeClient::new(fetch),
+            };
+            // A show with a MyAnimeList id has its pick checked by it.
+            Box::new(match mal {
+                Some(mal) => client.checking_mal(crate::scraper::hianime::mal_check::MalCheck {
+                    mal,
+                    pool: state.cache_pool.clone(),
+                }),
+                None => client,
+            })
+        }
         // The direct route answers for the one show a route placed on
         // it; asked without one, it has nothing to answer for and is
         // unreachable.
@@ -952,7 +962,7 @@ pub async fn run_from<'a, A: Attempt>(
             if provider == ProviderId::Megaplay {
                 asked_direct.store(true, std::sync::atomic::Ordering::Relaxed);
             }
-            client_for(state, provider, priority, route.direct.as_ref())
+            client_for(state, provider, priority, route.direct.as_ref(), route.mal)
         },
         |provider| gate_of(state, provider),
         attempt,

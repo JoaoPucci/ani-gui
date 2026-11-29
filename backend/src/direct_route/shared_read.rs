@@ -74,9 +74,14 @@ pub(super) async fn hosts_total(
     if gate.is_refusing() {
         return None;
     }
-    let client =
-        crate::commands::providers::client_for(state, ProviderId::Megaplay, priority, Some(&probe))
-            .ok()?;
+    let client = crate::commands::providers::client_for(
+        state,
+        ProviderId::Megaplay,
+        priority,
+        Some(&probe),
+        None,
+    )
+    .ok()?;
     let answered = total_of(&*client, mal, sum).await;
     let outcome = match &answered {
         Ok(_) => Some(crate::scraper::gate::ScrapeOutcome::Success),

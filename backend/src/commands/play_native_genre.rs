@@ -70,7 +70,10 @@ pub async fn pick_candidate_titled<P: Provider + ?Sized>(
         // every part's year to match, which an undated entry has none
         // of.
         debug_assert!(year.is_some() || !picked.stitched);
-        if year.is_some() || !refused_served(&client, &picked, &mut gate).await? {
+        if year.is_some()
+            || !client.screens_by_genre()
+            || !refused_served(&client, &picked, &mut gate).await?
+        {
             return Ok(picked);
         }
         // Each round leaves out at least one listing of the bounded

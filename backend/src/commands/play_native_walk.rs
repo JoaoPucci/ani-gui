@@ -8,6 +8,7 @@ use crate::scraper::provider::Provider;
 use super::play_native::{pick_candidate_titled, PickedShow};
 use super::play_native_resolve::NativeError;
 use super::play_native_transient::{attempt_at, Transients, WalkStage};
+use super::play_native_vouch::Vouched;
 
 /// The walk's pick half, shared with the availability probes and the
 /// range download's start: search canonical then fallbacks, pick per
@@ -99,6 +100,26 @@ pub async fn pick_native_walk_heard<P: Provider + ?Sized>(
                 .await
                 {
                     Ok(picked) => {
+                        match super::play_native_vouch::vouch(client, &picked).await {
+                            Vouched::Yes => {}
+                            Vouched::Refused => {
+                                any_answered_dead_end = true;
+                                any_refused_by_name = true;
+                                continue;
+                            }
+                            Vouched::Stop(e) => {
+                                return Err(NativeError {
+                                    error: e,
+                                    clean_miss: false,
+                                    failed_at: None,
+                                    refused_by_name: false,
+                                });
+                            }
+                            Vouched::Transient(e) => {
+                                transients.note(WalkStage::Pick, e, attempt_at(client));
+                                continue;
+                            }
+                        }
                         let hearing = begun.picked();
                         let picked =
                             super::play_native_appended::fit_appended(picked, expected_count, tail)

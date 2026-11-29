@@ -21,6 +21,7 @@
 
 pub mod ajax;
 pub mod detail;
+pub mod mal_check;
 mod markup;
 mod origin;
 pub mod parse;
@@ -116,6 +117,9 @@ pub const SERVER_ATTEMPT_BUDGET: std::time::Duration = std::time::Duration::from
 pub struct HianimeClient<F> {
     hosts: HostWalk<F>,
     base: String,
+    /// The check of the pick by the show's MyAnimeList id, when the
+    /// show has one and the route asks for it ([`mal_check`]).
+    mal_check: Option<mal_check::MalCheck>,
 }
 
 impl<F: Fetch> HianimeClient<F> {
@@ -131,7 +135,16 @@ impl<F: Fetch> HianimeClient<F> {
             // The embed host checks that the site sent the viewer.
             hosts: HostWalk::new(fetch, LABEL, format!("{base}/"), SERVER_ATTEMPT_BUDGET),
             base: base.to_string(),
+            mal_check: None,
         }
+    }
+
+    /// The client checking its pick by `check`'s MyAnimeList id
+    /// ([`mal_check`]) instead of screening its listings by genre.
+    #[must_use]
+    pub fn checking_mal(mut self, check: mal_check::MalCheck) -> Self {
+        self.mal_check = Some(check);
+        self
     }
 
     /// Replace the per-server budget — the seam the stalled-host
@@ -194,6 +207,44 @@ impl<F: Fetch> HianimeClient<F> {
 impl<F: Fetch> Provider for HianimeClient<F> {
     fn id(&self) -> ProviderId {
         ProviderId::Hianime
+    }
+
+    /// With the pick checked by the show's MyAnimeList id, a listing's
+    /// genre decides nothing: the id tells an adult listing that shares
+    /// a name from the show.
+    fn screens_by_genre(&self) -> bool {
+        self.mal_check.is_none()
+    }
+
+    /// The MyAnimeList entry the pick's first episode's server listing
+    /// names ([`mal_check::listed_mal`]), against the show's: the same
+    /// entry vouches for the pick, another or none refuses it. Read
+    /// once per pick and kept with its slug. A pick with no episode
+    /// names nothing, and is refused.
+    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+        let Some(check) = &self.mal_check else {
+            return Ok(true);
+        };
+        let listed = match check.kept(slug) {
+            Some(listed) => listed,
+            None => {
+                let Some(first) = episodes.first() else {
+                    return Ok(false);
+                };
+                let listed = mal_check::listed_mal(&self.servers(first.id).await?.servers);
+                check.keep(slug, listed);
+                listed
+            }
+        };
+        if listed != Some(check.mal) {
+            tracing::info!(
+                slug,
+                listed = ?listed,
+                mal = check.mal,
+                "hianime: the pick's listing names another MyAnimeList entry, or none; refused"
+            );
+        }
+        Ok(listed == Some(check.mal))
     }
 
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {

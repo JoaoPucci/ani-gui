@@ -145,6 +145,7 @@ mod play_native_version_copies;
 mod play_native_version_modes;
 mod play_native_version_tag;
 pub mod play_native_versions;
+mod play_native_vouch;
 pub mod play_native_walk;
 mod play_native_wide_listing;
 pub mod play_native_year;

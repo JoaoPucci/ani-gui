@@ -104,7 +104,13 @@ pub(crate) async fn year_filtered<'a, P: Provider + ?Sized>(
         // detail page is the provider blocking this client — probing
         // the rest of the pool would turn one block into a burst.
         let page = client.detail_page(&h.slug).await?;
-        let genre = genre_of(&page);
+        // A provider that checks its pick by the show's id has nothing
+        // for the genre to decide.
+        let genre = if client.screens_by_genre() {
+            genre_of(&page)
+        } else {
+            Genre::Listed
+        };
         if !page.names.is_empty() {
             pages.insert(h.slug.clone(), page.names);
         }
