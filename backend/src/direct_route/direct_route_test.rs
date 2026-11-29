@@ -796,3 +796,35 @@ async fn an_airing_read_that_failed_keeps_no_placement() {
         .expect("read")
         .is_none());
 }
+
+#[tokio::test]
+async fn an_alone_entry_confirmed_early_is_asked_again_once_the_show_airs_past_it() {
+    // An airing Kitsu show whose first twelve episodes are one
+    // MyAnimeList entry and the rest the next: confirmed at its fifth,
+    // it is asked again once its eighth has aired — and here the hosts
+    // carry neither the eighth nor the seventh on the first entry.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "31",
+        anime("31", "Two Cours", Some(24), "2026-10-01", Some(3100)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 3100, mapped(&[("31", 24, "2026-10-01")])).await;
+    hosts_page(&hosts, 3100, 5, true).await;
+    hosts_page(&hosts, 3100, 8, false).await;
+    hosts_page(&hosts, 3100, 7, false).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 3100, &[]);
+    airing_row(&s, "31", 5, true);
+    let early = route_for(&s, Some("31"), ScrapePriority::Interactive, None).await;
+    assert_eq!(ids(&early), (1..=5).map(|k| (3100, k)).collect::<Vec<_>>());
+    airing_row(&s, "31", 8, true);
+    let later = route_for(&s, Some("31"), ScrapePriority::Interactive, None).await;
+    assert_eq!(
+        later.order,
+        [ProviderId::Hianime],
+        "episode 8 is not the first entry's"
+    );
+}
