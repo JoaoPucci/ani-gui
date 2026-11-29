@@ -16,8 +16,8 @@
 	import { scrollBehavior } from '$lib/motion/scroll';
 	import Balloon from './Balloon.svelte';
 	import Scrim from './Scrim.svelte';
-	import { arrivesOn, arrivingNow, surfaceOf, watchedHere } from './gate';
-	import { armedNow } from './on-demand';
+	import { beginArrival, chooseArrival } from './arrival';
+	import { arrivesOn, surfaceOf, watchedHere } from './gate';
 	import { placeBalloon } from './place';
 	import { litArea, passHoles } from './spotlight';
 	import { SpotlightSession } from './spotlight-session.svelte';
@@ -109,28 +109,21 @@
 	$effect(() => {
 		if (session) return;
 		const screen = { surface, fullscreen, modalOpen, settled: (p: string) => settled.has(p) };
-		const asked = armedNow(onboarding.armed, screen);
-		const tip = asked ?? arrivingNow(onboarding.tips, { ...screen, closedThisVisit });
-		if (!tip || !stepWords(tip.id, 1)) return;
-		const el = placeElement(document, tip.places[0]);
+		const choice = chooseArrival(onboarding, { ...screen, closedThisVisit });
+		if (!choice || !stepWords(choice.tip.id, 1)) return;
+		const el = placeElement(document, choice.tip.places[0]);
 		if (!el) return;
 		untrack(() => {
-			if (asked) onboarding.disarm();
+			// $./arrival: a preview marks nothing seen and is asked for
+			// again if it gives way; a tip closed for good ends the visit's.
+			const arrival = beginArrival(onboarding, choice, () => (closedThisVisit = true));
 			size = null;
-			session = new SpotlightSession(tip, el, {
+			session = new SpotlightSession(choice.tip, el, {
 				doc: document,
 				now: () => performance.now(),
-				// A tip shown on demand is a preview: it marks nothing seen,
-				// and counts as the visit's one tip, so a pending tip does
-				// not follow it on the same visit.
-				markSeen: (id) => {
-					if (!asked) onboarding.markSeen(id);
-				},
+				markSeen: arrival.markSeen,
 				onClosed: (seen) => {
-					if (seen) closedThisVisit = true;
-					// A preview that gave way is asked for again, so it never
-					// comes back as the real tip.
-					else if (asked) onboarding.rearm(tip, 'preview');
+					arrival.closed(seen);
 					session = null;
 				}
 			});
