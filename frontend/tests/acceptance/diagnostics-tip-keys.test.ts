@@ -55,8 +55,9 @@ const STRIP: OnboardingDebugTip = {
 	places: ['watch-order-strip'],
 	how_to: null
 };
-/** The load tip, which no shipped tip uses, under a shipped tip's id
- *  so it has words (tests/fixtures/onboarding). */
+/** A tip that loads in the player, which no shipped tip does. It takes
+ *  the other shipped id, since STRIP holds `watch-order`: only its
+ *  words matter here. */
 const PLAYER: OnboardingDebugTip = {
 	...STRIP,
 	id: 'franchise-page',

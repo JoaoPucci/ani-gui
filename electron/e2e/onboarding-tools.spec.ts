@@ -160,6 +160,14 @@ const lit = (page: Page) =>
 test('the entry point leads to its walkthrough, which steps to Done and marks nothing seen', async () => {
 	test.setTimeout(240_000);
 	const { app, page } = await launch('update');
+	// Every close the renderer sends, so nothing shown this way can be
+	// marked seen unnoticed (the backend refuses an on-demand tip's).
+	const closes: string[] = [];
+	page.on('request', (r) => {
+		if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/onboarding/seen') {
+			closes.push(r.postData() ?? '');
+		}
+	});
 	try {
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await showIt(page, 'watch-order');
@@ -195,13 +203,9 @@ test('the entry point leads to its walkthrough, which steps to Done and marks no
 		await balloon(page).getByRole('button', { name: /done/i }).click();
 		await expect(balloon(page)).toHaveCount(0);
 
-		// Nothing shown this way was marked seen.
+		// Nothing shown this way asked to be marked seen.
 		await go(page, '/diagnostics');
-		for (const key of ['watch-order', 'franchise-page']) {
-			await expect(
-				page.locator(`[data-testid="tip-key"][data-id="${key}"] input[type="checkbox"]`)
-			).not.toBeChecked();
-		}
+		expect(closes).toEqual([]);
 	} finally {
 		await stopApp(app);
 	}
