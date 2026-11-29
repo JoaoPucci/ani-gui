@@ -20,6 +20,7 @@ pub(crate) mod anilist_ids;
 pub mod aniskip;
 pub mod app_info;
 pub mod availability;
+mod availability_checked;
 pub(crate) mod availability_flight;
 mod availability_mode;
 pub mod availability_refresh;

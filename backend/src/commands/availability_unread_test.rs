@@ -34,6 +34,7 @@ fn seed(state: &AppState, provider: ProviderId, approximate: bool) {
             unsettled: None,
             provider: Some(provider),
             versions: Vec::new(),
+            id_checked: false,
         },
     );
 }
@@ -52,7 +53,13 @@ async fn stamp_unread(state: &AppState, served_by: ProviderId) {
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(served_by, Some(14), &[]).with_count_unread(true),
+        ResolveVerdict::served(
+            served_by,
+            Some(14),
+            &[],
+            &crate::direct_route::Route::default(),
+        )
+        .with_count_unread(true),
     )
     .await;
 }

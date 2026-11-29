@@ -174,6 +174,15 @@ pub struct AvailabilityResponse {
     /// uncensored version is the one a play naming none plays.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<crate::commands::play_native_versions::VersionInfo>,
+    /// Whether the walk that proved a positive row ran with the direct
+    /// route's flag on and the show's MyAnimeList id known, hianime's
+    /// pick then checked by the id with the genre screen standing down
+    /// ([`crate::commands::play_cache::id_checked`]). With the flag off
+    /// such a row is unknown ([`super::availability_checked`]): its pick
+    /// may be one the genre screen refuses. `false` on negative rows,
+    /// and on rows from before the field — no walk then checked by id.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub id_checked: bool,
 }
 
 /// Why an availability probe reached no verdict, on the wire as a
@@ -213,6 +222,7 @@ impl AvailabilityResponse {
             provider: None,
             unsettled: Some(reason),
             versions: Vec::new(),
+            id_checked: false,
         }
     }
 }
@@ -308,12 +318,15 @@ fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bo
 /// the app no longer walks stands behind none of it: its negative
 /// would hide a show the walked providers carry, its positive would
 /// gate the strip with another catalogue's cap. A row that names no
-/// provider predates attribution and is nobody's verdict. Neither is
-/// served; the probe runs again.
+/// provider predates attribution and is nobody's verdict. Nor is a
+/// positive whose pick was checked otherwise than a walk now would
+/// check it ([`super::availability_checked::checked_as_now`]). None of
+/// them is served; the probe runs again.
 fn row_is_walked(state: &AppState, parsed: &AvailabilityResponse) -> bool {
-    parsed
-        .provider
-        .is_some_and(|p| crate::direct_route::walked(state, None).contains(&p))
+    super::availability_checked::checked_as_now(state, parsed)
+        && parsed
+            .provider
+            .is_some_and(|p| crate::direct_route::walked(state, None).contains(&p))
 }
 
 /// What a native resolve learned about a show, for its availability
@@ -337,16 +350,26 @@ pub struct ResolveVerdict<'a> {
     /// the rows past it ([`crate::commands::play_native::PickedShow::unread_past`]):
     /// its cap and extras are no answer about the count.
     pub count_unread: bool,
+    /// Whether the walk that served ran with the direct route's flag on
+    /// and the show's MyAnimeList id known, hianime's pick then checked
+    /// by it ([`crate::commands::play_cache::id_checked`]): what the
+    /// positive row it writes records ([`AvailabilityResponse::id_checked`]).
+    pub id_checked: bool,
 }
 
 impl<'a> ResolveVerdict<'a> {
     /// A stream served by `provider`, from a listing with this cap
-    /// and these extras.
+    /// and these extras, by a walk along `route`: whose pick was checked
+    /// by the show's MyAnimeList id when the route ran with the flag on
+    /// and knew the id ([`Self::id_checked`]). Every served verdict
+    /// names its route, so no stamp of a served stream leaves the mark
+    /// out.
     #[must_use]
     pub fn served(
         provider: crate::scraper::provider::ProviderId,
         episode_cap: Option<u32>,
         extra_tags: &'a [String],
+        route: &crate::direct_route::Route,
     ) -> Self {
         Self {
             available: true,
@@ -356,6 +379,7 @@ impl<'a> ResolveVerdict<'a> {
             versions: &[],
             played: None,
             count_unread: false,
+            id_checked: crate::commands::play_cache::id_checked(route),
         }
     }
 
@@ -399,6 +423,7 @@ impl<'a> ResolveVerdict<'a> {
             versions: &[],
             played: None,
             count_unread: false,
+            id_checked: false,
         }
     }
 }
@@ -600,6 +625,7 @@ pub async fn stamp_after_native(
                                 verdict.versions,
                                 verdict.played,
                             ),
+                            id_checked: verdict.id_checked,
                         },
                     );
                 }
@@ -614,6 +640,7 @@ pub async fn stamp_after_native(
                     true,
                     verdict.provider,
                     with_modes_kept(state, &row, verdict.versions, verdict.played),
+                    verdict.id_checked,
                 ),
                 super::availability_unread::ServedStamp::Standing => {}
             }
@@ -675,9 +702,11 @@ fn with_modes_kept(
 /// the replay write the boolean positive row a served resolve
 /// without a cap writes, naming `provider` — count-less, so the next
 /// look at the show reprobes it for its cap, starting from that
-/// provider. Where a positive row stands, the replay is counted as
-/// served from it: a stream just played, which a miss out at the
-/// time never weighed, so a resolve that set out before the replay
+/// provider, and saying whether the cached resolution's pick was
+/// checked by the show's MyAnimeList id (`id_checked`,
+/// [`AvailabilityResponse::id_checked`]). Where a positive row
+/// stands, the replay is counted as served from it: a stream just
+/// played, which a miss out at the time never weighed, so a resolve that set out before the replay
 /// does not write its miss over the row — while a later success,
 /// which weighs against rows written, is still free to write its
 /// own. The row's lifetime, and all of it but the served version's
@@ -700,12 +729,14 @@ fn with_modes_kept(
 /// on is the one that stands when it writes — the resolve's, exact
 /// cap and failed-over provider included, not the one it saw on its
 /// way in.
+#[allow(clippy::too_many_arguments)]
 pub async fn stamp_after_cache_hit(
     state: &AppState,
     kitsu_id: Option<&str>,
     mode: &str,
     at_start: &RowAtStart,
     provider: crate::scraper::provider::ProviderId,
+    id_checked: bool,
     versions: &[crate::commands::play_native_versions::VersionInfo],
     played: Option<crate::commands::play_native_versions::VersionKind>,
 ) {
@@ -732,6 +763,7 @@ pub async fn stamp_after_cache_hit(
                     true,
                     Some(provider),
                     with_modes_kept(state, &row, versions, played),
+                    id_checked,
                 );
             }
         },
@@ -1199,6 +1231,7 @@ pub async fn check_availability(
                 unsettled: None,
                 provider,
                 versions: versions.clone(),
+                id_checked: false,
             });
         };
         // A verdict is measured against the row as it stands now,
@@ -1220,6 +1253,7 @@ pub async fn check_availability(
                 unsettled: None,
                 provider,
                 versions: versions.clone(),
+                id_checked: false,
             });
         }
         // A count no reading reached does not write over one that
@@ -1249,6 +1283,9 @@ pub async fn check_availability(
                 // carries the show.
                 provider,
                 versions: versions.clone(),
+                // Cached: with the flag off, a positive whose pick the
+                // id checked is unknown.
+                id_checked: available && crate::commands::play_cache::id_checked(&route),
             },
         );
     }
@@ -1262,6 +1299,7 @@ pub async fn check_availability(
         unsettled: None,
         provider,
         versions: versions.clone(),
+        id_checked: false,
     })
 }
 
@@ -1409,8 +1447,11 @@ impl crate::commands::providers::Attempt for ProbeAttempt<'_> {
 
 /// The provider a positive availability row remembers for
 /// `(kitsu_id, mode)` — the one that proved the show playable — or
-/// nothing: negative rows, rows from before the field, and rows the
-/// cache does not hold remember no provider. A play starts from it.
+/// nothing: negative rows, rows from before the field, rows the cache
+/// does not hold, and a positive whose pick was checked otherwise than
+/// a walk now would check it
+/// ([`super::availability_checked::checked_as_now`]) remember no
+/// provider. A play starts from it.
 #[must_use]
 pub(crate) fn cached_provider(
     state: &AppState,
@@ -1419,7 +1460,9 @@ pub(crate) fn cached_provider(
 ) -> Option<crate::scraper::provider::ProviderId> {
     let body = meta_cache_get(&state.cache_pool, &cache_key(kitsu_id, mode)).ok()??;
     let row: AvailabilityResponse = serde_json::from_str(&body).ok()?;
-    row.available.then_some(row.provider).flatten()
+    (row.available && super::availability_checked::checked_as_now(state, &row))
+        .then_some(row.provider)
+        .flatten()
 }
 
 /// Persist a boolean availability row with no count and no versions:
@@ -1435,12 +1478,22 @@ pub fn write_cache(
     available: bool,
     provider: Option<crate::scraper::provider::ProviderId>,
 ) {
-    write_boolean_row(state, kitsu_id, mode, available, provider, Vec::new());
+    write_boolean_row(
+        state,
+        kitsu_id,
+        mode,
+        available,
+        provider,
+        Vec::new(),
+        false,
+    );
 }
 
 /// [`write_cache`] naming the show's `versions`: a positive stamp keeps
 /// them, so the row still says the show has versions — and what was
-/// learned of each one's mode — where its count is not known.
+/// learned of each one's mode — where its count is not known. A
+/// positive records whether its pick was checked by id
+/// ([`AvailabilityResponse::id_checked`]).
 fn write_boolean_row(
     state: &AppState,
     kitsu_id: &str,
@@ -1448,6 +1501,7 @@ fn write_boolean_row(
     available: bool,
     provider: Option<crate::scraper::provider::ProviderId>,
     versions: Vec<crate::commands::play_native_versions::VersionInfo>,
+    id_checked: bool,
 ) {
     // Status unknown at this call site (play / download success /
     // failure paths). Use ongoing TTL — the next detail-page probe
@@ -1470,6 +1524,7 @@ fn write_boolean_row(
             unsettled: None,
             provider,
             versions,
+            id_checked: available && id_checked,
         },
     );
 }

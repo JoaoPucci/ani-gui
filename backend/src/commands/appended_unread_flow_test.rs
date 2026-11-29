@@ -273,6 +273,7 @@ async fn a_refresh_that_leaves_the_row_standing_takes_it_from_no_one() {
             unsettled: None,
             provider: Some(ProviderId::TestA),
             versions: Vec::new(),
+            id_checked: false,
         },
     );
     let at_start = RowAtStart::read(&state, Some(KITSU), "sub").await;
@@ -295,7 +296,12 @@ async fn a_refresh_that_leaves_the_row_standing_takes_it_from_no_one() {
         Some(KITSU),
         "sub",
         &at_start,
-        ResolveVerdict::served(ProviderId::TestA, Some(12), &proved),
+        ResolveVerdict::served(
+            ProviderId::TestA,
+            Some(12),
+            &proved,
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     assert_eq!(stamped(&state), (Some(12), proved));

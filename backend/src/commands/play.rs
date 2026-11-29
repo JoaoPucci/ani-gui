@@ -386,6 +386,10 @@ pub(super) async fn stamp_availability_after_native(
             versions,
             played,
             count_unread,
+            // Its one caller stamps a clean miss, which no id check
+            // decides; a served stream stamps through
+            // `ResolveVerdict::served`, which names its route.
+            id_checked: false,
         },
     )
     .await;
@@ -614,6 +618,7 @@ where
             native.provider,
             native.episode_cap,
             &native.extra_tags,
+            &route,
         )
         .with_versions(&native.versions)
         .with_played(native.version)
@@ -955,6 +960,7 @@ pub(crate) mod tests {
                 unsettled: None,
                 provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
                 versions: Vec::new(),
+                id_checked: false,
             },
         );
         let args = PlayArgs {
@@ -2033,6 +2039,7 @@ pub(crate) mod tests {
                 unsettled: None,
                 provider: Some(crate::scraper::provider::ProviderId::Hianime),
                 versions: Vec::new(),
+                id_checked: false,
             },
         );
         seed_play_cache_from(

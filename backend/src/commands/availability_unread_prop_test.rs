@@ -113,6 +113,7 @@ proptest! {
             unsettled: None,
             provider: named,
             versions: Vec::new(),
+            id_checked: false,
         };
         let want = available
             && count.is_some()

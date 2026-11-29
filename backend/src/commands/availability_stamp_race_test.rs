@@ -58,6 +58,7 @@ fn positive_row(provider: ProviderId, cap: Option<u32>) -> AvailabilityResponse 
         unsettled: None,
         provider: Some(provider),
         versions: Vec::new(),
+        id_checked: false,
     }
 }
 
@@ -135,7 +136,12 @@ async fn a_resolve_writes_while_the_replay_waits_for_the_row(
                 Some(ID),
                 MODE,
                 &at_start,
-                ResolveVerdict::served(resolved_by, Some(resolved_cap), &[]),
+                ResolveVerdict::served(
+                    resolved_by,
+                    Some(resolved_cap),
+                    &[],
+                    &crate::direct_route::Route::default(),
+                ),
             )
             .await;
         }
@@ -145,8 +151,17 @@ async fn a_resolve_writes_while_the_replay_waits_for_the_row(
     let replay = tokio::spawn({
         let state = state.clone();
         async move {
-            stamp_after_cache_hit(&state, Some(ID), MODE, &at_start, replayed_from, &[], None)
-                .await;
+            stamp_after_cache_hit(
+                &state,
+                Some(ID),
+                MODE,
+                &at_start,
+                replayed_from,
+                false,
+                &[],
+                None,
+            )
+            .await;
         }
     });
     tokio::task::yield_now().await;
@@ -246,6 +261,7 @@ async fn a_replay_through_another_provider_leaves_the_standing_positive_row_as_i
         MODE,
         &at_start,
         ProviderId::TestA,
+        false,
         &[],
         None,
     )
@@ -308,7 +324,12 @@ async fn a_probes_clean_miss_does_not_overwrite_a_positive_row_stamped_while_it_
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     search.release();
@@ -350,6 +371,7 @@ async fn a_replay_leaves_a_standing_positive_row_its_own_lifetime() {
         MODE,
         &at_start,
         ProviderId::TestB,
+        false,
         &[],
         None,
     )
@@ -387,7 +409,12 @@ async fn a_native_miss_does_not_overwrite_a_positive_row_stamped_after_it_set_ou
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     stamp_after_native(
@@ -427,7 +454,12 @@ async fn a_native_miss_does_not_overwrite_a_positive_row_that_moved_after_it_set
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     stamp_after_native(
@@ -474,6 +506,7 @@ async fn a_replay_past_the_rows_lifetime_writes_the_providers_positive_row_again
         MODE,
         &at_start,
         ProviderId::TestB,
+        false,
         &[],
         None,
     )
@@ -539,7 +572,12 @@ async fn a_native_miss_does_not_overwrite_a_positive_row_written_again_as_it_sto
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestA, Some(12), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestA,
+            Some(12),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     stamp_after_native(
@@ -598,7 +636,12 @@ async fn a_probes_clean_miss_does_not_overwrite_a_positive_row_written_again_whi
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestA, Some(12), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestA,
+            Some(12),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     search.release();
@@ -693,6 +736,7 @@ async fn a_replay_over_a_standing_row_counts_as_a_positive_for_a_miss_that_set_o
         MODE,
         &at_start,
         ProviderId::TestB,
+        false,
         &[],
         None,
     )
@@ -736,7 +780,12 @@ async fn a_later_native_success_does_not_overwrite_a_positive_row_written_after_
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     stamp_after_native(
@@ -744,7 +793,12 @@ async fn a_later_native_success_does_not_overwrite_a_positive_row_written_after_
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestA, Some(12), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestA,
+            Some(12),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
 
@@ -824,7 +878,12 @@ async fn a_probes_later_success_does_not_overwrite_a_positive_row_stamped_while_
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestB, Some(24), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestB,
+            Some(24),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     search.release();
@@ -896,7 +955,12 @@ async fn a_refusal_a_play_overtook_while_it_was_out_is_superseded() {
         Some(ID),
         MODE,
         &at_start,
-        ResolveVerdict::served(ProviderId::TestA, Some(12), &[]),
+        ResolveVerdict::served(
+            ProviderId::TestA,
+            Some(12),
+            &[],
+            &crate::direct_route::Route::default(),
+        ),
     )
     .await;
     search.release();

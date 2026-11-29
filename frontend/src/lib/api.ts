@@ -1435,6 +1435,14 @@ export interface AvailabilityResponse {
 	 *  is why the cap retry does not spend an attempt on it. Absent
 	 *  (false) otherwise. */
 	gate_refused?: boolean;
+	/** True on a positive read from the backend's cache whose walk ran
+	 *  with the direct route's flag on and the show's MyAnimeList id
+	 *  known. The backend's own mark on its cached rows: it decides
+	 *  which of them it serves, and the renderer reads nothing from it.
+	 *  Only a row the backend returns from its cache carries it,
+	 *  including one it returns in place of a probe's verdict. Absent
+	 *  (false) otherwise. */
+	id_checked?: boolean;
 	/** The provider whose catalogue carries the show — the one that
 	 *  answered `available`. `null` on negative rows and on rows from
 	 *  before the backend named it. */

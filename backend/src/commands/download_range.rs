@@ -234,6 +234,7 @@ where
             attempted.provider,
             super::play_native_numbering::kitsu_episode_cap(&picked.episodes),
             &extra_tags,
+            &route,
         )
         .with_versions(&versions)
         // The copy that served the first episode carries the mode.
