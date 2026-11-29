@@ -118,14 +118,15 @@ async fn placed_show(
             return Placing::Unread;
         }
     };
-    let aired = crate::commands::airing::airing_get_with_anilist_base(state, kitsu_id, anilist)
+    let airing = crate::commands::airing::airing_get_with_anilist_base(state, kitsu_id, anilist)
         .await
-        .ok()
-        .and_then(|status| status.aired);
-    let Some(cap) = episode_cap(aired, detail.episode_count) else {
+        .ok();
+    let aired = airing.as_ref().and_then(|status| status.aired);
+    let on_air = airing.is_some_and(|status| status.next_airing_at.is_some());
+    let Some(cap) = episode_cap(aired, on_air, detail.episode_count) else {
         return Placing::Excluded;
     };
-    let map = match super::shared::map_for(state, &detail, mal, priority, anilist).await {
+    let map = match super::shared::map_for(state, &detail, mal, cap, priority, anilist).await {
         Some(Some(map)) => map,
         Some(None) => return Placing::Excluded,
         None => return Placing::Unread,
@@ -148,18 +149,21 @@ fn listed_to(mut show: DirectShow, mal: u32, map: &EpisodeMap, upto: Option<u32>
     show
 }
 
-/// How many episodes the direct route lists: what AniList says has
-/// aired, held to Kitsu's count when both are known — the tiles are
-/// Kitsu's, and an airing show has aired fewer than it will have — and
-/// whichever is known alone. Neither known, or none aired, lists
-/// nothing, and the show is not placed: a wrong count would be a cap
-/// the strips grey episodes by.
+/// How many episodes the direct route lists. A show on air (AniList
+/// schedules its next episode) lists what has aired, held to Kitsu's
+/// count when Kitsu has one. Any other show lists Kitsu's count, and
+/// AniList's only where Kitsu has none: AniList can file a long show as
+/// several entries (Ranma ½'s 161 episodes, an 18-episode entry there),
+/// and its count is then one part's. Neither known, or none aired,
+/// lists nothing, and the show is not placed: a wrong count would be a
+/// cap the strips grey episodes by.
 #[must_use]
-pub fn episode_cap(aired: Option<u32>, kitsu: Option<u32>) -> Option<u32> {
-    let cap = match (aired, kitsu.filter(|n| *n > 0)) {
-        (Some(aired), Some(count)) => aired.min(count),
+pub fn episode_cap(aired: Option<u32>, on_air: bool, kitsu: Option<u32>) -> Option<u32> {
+    let kitsu = kitsu.filter(|n| *n > 0);
+    let cap = match (aired, kitsu) {
+        (Some(aired), Some(count)) if on_air => aired.min(count),
+        (_, Some(count)) => count,
         (Some(aired), None) => aired,
-        (None, Some(count)) => count,
         (None, None) => return None,
     };
     (cap > 0).then_some(cap)

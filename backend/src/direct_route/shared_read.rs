@@ -63,13 +63,47 @@ pub(super) async fn hosts_total(
     sum: u32,
     priority: ScrapePriority,
 ) -> Option<Option<u32>> {
+    let next = sum.checked_add(1)?;
+    let carried = ask_hosts(state, mal, &[sum, next], priority).await?;
+    Some((carried == [true, false]).then_some(sum))
+}
+
+/// Whether the hosts carry the entry's episode `at` in sub, or — for a
+/// show whose newest episode they may not have yet — the one before
+/// it: what says a show alone on its entry numbers as the entry does.
+/// A Kitsu show that spans a chain of MyAnimeList entries runs past
+/// the first entry's last, and its last episodes are not the entry's.
+/// `None` when the hosts did not answer.
+pub(super) async fn hosts_carry(
+    state: &AppState,
+    mal: u32,
+    at: u32,
+    priority: ScrapePriority,
+) -> Option<bool> {
+    if ask_hosts(state, mal, &[at], priority).await? == [true] {
+        return Some(true);
+    }
+    let Some(before) = at.checked_sub(1).filter(|n| *n > 0) else {
+        return Some(false);
+    };
+    Some(ask_hosts(state, mal, &[before], priority).await? == [true])
+}
+
+/// Whether the hosts carry each of the entry's `episodes` in sub, asked
+/// in order through the direct route's client, only while the route's
+/// gate admits it, and heard by the gate as any walk's outcome is:
+/// these are the route's requests. `None` when they did not answer.
+async fn ask_hosts(
+    state: &AppState,
+    mal: u32,
+    episodes: &[u32],
+    priority: ScrapePriority,
+) -> Option<Vec<bool>> {
     let probe = DirectShow {
         kitsu_id: String::new(),
         title: String::new(),
         listing: Vec::new(),
     };
-    // Asked only while the route's gate admits it, and heard by the
-    // gate as any walk's outcome is: these are the route's requests.
     let gate = state.providers.gate(ProviderId::Megaplay);
     if gate.is_refusing() {
         return None;
@@ -82,7 +116,20 @@ pub(super) async fn hosts_total(
         None,
     )
     .ok()?;
-    let answered = total_of(&*client, mal, sum).await;
+    let mut answered = Ok(Vec::with_capacity(episodes.len()));
+    for &ep in episodes {
+        match client.has_mode(pack(mal, ep), "sub").await {
+            Ok(has) => {
+                if let Ok(seen) = answered.as_mut() {
+                    seen.push(has);
+                }
+            }
+            Err(e) => {
+                answered = Err(e);
+                break;
+            }
+        }
+    }
     let outcome = match &answered {
         Ok(_) => Some(crate::scraper::gate::ScrapeOutcome::Success),
         Err(crate::error::AniError::GateRefused) => None,
@@ -100,20 +147,4 @@ pub(super) async fn hosts_total(
         gate.record(outcome, at);
     }
     answered.ok()
-}
-
-/// What the hosts answer of the entry's episodes `sum` and `sum + 1`.
-async fn total_of(
-    client: &dyn crate::scraper::provider::Provider,
-    mal: u32,
-    sum: u32,
-) -> crate::error::Result<Option<u32>> {
-    if !client.has_mode(pack(mal, sum), "sub").await? {
-        return Ok(None);
-    }
-    let Some(next) = sum.checked_add(1) else {
-        return Ok(None);
-    };
-    let past = client.has_mode(pack(mal, next), "sub").await?;
-    Ok((!past).then_some(sum))
 }
