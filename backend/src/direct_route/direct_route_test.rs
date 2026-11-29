@@ -938,3 +938,43 @@ async fn a_range_from_episode_0_walks_hianime() {
     .await;
     assert_eq!(from_one.order.first(), Some(&ProviderId::Megaplay));
 }
+
+/// The availability row standing for Cowboy Bebop in sub, as stored.
+fn bebop_row(state: &AppState) -> serde_json::Value {
+    let key = crate::commands::availability::cache_key("1", "sub");
+    let body = crate::cache::meta_cache_get(&state.cache_pool, &key)
+        .expect("read")
+        .expect("row");
+    serde_json::from_str(&body).expect("json")
+}
+
+#[tokio::test]
+async fn a_probe_marks_its_positive_checked_by_id_exactly_when_the_walk_knew_the_id() {
+    // A-10, the probe: on with the id known, hianime's pick was checked
+    // by it, and the row says so — with the flag off nothing reads it.
+    let kitsu = MockServer::start().await;
+    bebop(&kitsu).await;
+    let mut on = state(&kitsu.uri(), "http://127.0.0.1:9", true);
+    aired(&on, "1", 26);
+    super::shared::keep_alone(&on, "1", 1);
+    let table = hianime_table();
+    Arc::get_mut(&mut on)
+        .expect("sole")
+        .providers
+        .set_stub(Arc::clone(&table));
+    let got = crate::commands::availability::check_availability(&on, &probe_args())
+        .await
+        .expect("answered");
+    assert_eq!(got.provider, Some(ProviderId::Hianime));
+    assert_eq!(bebop_row(&on)["id_checked"], true);
+
+    let mut off = state(&kitsu.uri(), "http://127.0.0.1:9", false);
+    Arc::get_mut(&mut off)
+        .expect("sole")
+        .providers
+        .set_stub(hianime_table());
+    crate::commands::availability::check_availability(&off, &probe_args())
+        .await
+        .expect("answered");
+    assert!(bebop_row(&off).get("id_checked").is_none());
+}
