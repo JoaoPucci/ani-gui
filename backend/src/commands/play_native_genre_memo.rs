@@ -43,7 +43,11 @@ impl<P: Provider + ?Sized> Provider for Memo<'_, P> {
     fn screens_by_genre(&self) -> bool {
         self.inner.screens_by_genre()
     }
-    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+    async fn vouches_for(
+        &self,
+        slug: &str,
+        episodes: &[EpisodeRef],
+    ) -> Result<crate::scraper::provider::Vouch> {
         self.inner.vouches_for(slug, episodes).await
     }
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {

@@ -1,6 +1,9 @@
-//! The pick's genre gate: no listing its own entry page files under
-//! Hentai or rates Rx is ever a pick, and none whose page lists no
-//! genre and no rating on the site's scale is taken as safe — split from `play_native_titled` so each file stays inside
+//! The pick's genre gate: for a provider that screens its listings by
+//! genre ([`Provider::screens_by_genre`]) no listing its own entry page
+//! files under Hentai or rates Rx is ever a pick, and none whose page
+//! lists no genre and no rating on the site's scale is taken as safe;
+//! a provider that checks its pick by the show's id has the id decide
+//! in their place (`play_native_vouch`) — split from `play_native_titled` so each file stays inside
 //! the complexity ratchet's per-file bar.
 //!
 //! A dated entry's year filter reads every considered hit's page and
@@ -70,10 +73,15 @@ pub async fn pick_candidate_titled<P: Provider + ?Sized>(
         // every part's year to match, which an undated entry has none
         // of.
         debug_assert!(year.is_some() || !picked.stitched);
-        if year.is_some()
-            || !client.screens_by_genre()
-            || !refused_served(&client, &picked, &mut gate).await?
-        {
+        // A provider that checks its pick by the show's id has the id
+        // decide in the genre's place, dated or not.
+        if !client.screens_by_genre() {
+            if !super::play_native_vouch::refused_by_id(&client, &picked, &mut gate).await? {
+                return Ok(picked);
+            }
+            continue;
+        }
+        if year.is_some() || !refused_served(&client, &picked, &mut gate).await? {
             return Ok(picked);
         }
         // Each round leaves out at least one listing of the bounded

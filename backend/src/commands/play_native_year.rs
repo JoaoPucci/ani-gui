@@ -67,7 +67,8 @@ pub(crate) fn genre_of(page: &EntryPage) -> Genre {
 /// vouching for the candidate.
 /// An unknown year (a page without a season link) never excludes on
 /// its own, so a markup change that loses the year degrades to
-/// year-blind picking. A hit its page files under [`HENTAI`], or whose
+/// year-blind picking. For a provider that screens by genre
+/// ([`Provider::screens_by_genre`]), a hit its page files under [`HENTAI`], or whose
 /// heading rates it [`ADULT_RATING`], is excluded the same way a year
 /// off is: Kitsu's search, browse and reads by id serve no adult entry,
 /// so only a show bridged in by its MAL or AniList id can be one.

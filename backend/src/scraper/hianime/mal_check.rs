@@ -42,7 +42,7 @@ pub fn listed_mal(servers: &[ServerEmbed]) -> Option<u32> {
 /// the number each pick's listing names is kept.
 #[derive(Clone)]
 pub struct MalCheck {
-    /// The MyAnimeList id the show's Kitsu entry gives.
+    /// The show's MyAnimeList id: Kitsu's mapping, or AniList's bridge.
     pub mal: u32,
     /// The metadata cache the read numbers are kept in.
     pub pool: SqlitePool,
@@ -51,6 +51,9 @@ pub struct MalCheck {
 /// How long a pick's number is kept: what a listing names moves only
 /// when the site refiles the show.
 const KEPT_FOR: std::time::Duration = crate::cache::ttl::TITLE_MATCH_TTL;
+
+/// How long a listing that named no number is kept as naming none.
+const NONE_KEPT_FOR: std::time::Duration = crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL;
 
 fn key(slug: &str) -> String {
     format!("{}{slug}", crate::cache::families::HIANIME_MAL)
@@ -67,10 +70,16 @@ impl MalCheck {
         body.parse().ok().map(Some)
     }
 
-    /// Keep `listed` as what `slug`'s listing names.
+    /// Keep `listed` as what `slug`'s listing names: a number for as
+    /// long as the site's filing lasts, and that it names none for a
+    /// day — a server list caught without its zokoanime row, or a row
+    /// not yet listed for a new episode, is asked again soon.
     pub(super) fn keep(&self, slug: &str, listed: Option<u32>) {
-        let body = listed.map(|n| n.to_string()).unwrap_or_default();
-        let _ = meta_cache_put(&self.pool, &key(slug), &body, KEPT_FOR.as_secs());
+        let (body, ttl) = match listed {
+            Some(n) => (n.to_string(), KEPT_FOR),
+            None => (String::new(), NONE_KEPT_FOR),
+        };
+        let _ = meta_cache_put(&self.pool, &key(slug), &body, ttl.as_secs());
     }
 }
 

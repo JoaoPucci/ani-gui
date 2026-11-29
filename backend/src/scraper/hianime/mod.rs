@@ -52,7 +52,7 @@ use crate::scraper::embed_hosts::walk::{HostWalk, Page, Site};
 use crate::scraper::fetch::{Fetch, FetchRequest};
 use crate::scraper::provider::{
     encode_query, BrowseHit, EntryPage, EpisodeRef, Provider, ProviderId, ResolvedStream,
-    StreamSource,
+    StreamSource, Vouch,
 };
 
 /// The label hianime's walk of an episode's servers names it by in
@@ -216,35 +216,40 @@ impl<F: Fetch> Provider for HianimeClient<F> {
         self.mal_check.is_none()
     }
 
-    /// The MyAnimeList entry the pick's first episode's server listing
-    /// names ([`mal_check::listed_mal`]), against the show's: the same
-    /// entry vouches for the pick, another or none refuses it. Read
-    /// once per pick and kept with its slug. A pick with no episode
-    /// names nothing, and is refused.
-    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+    /// The MyAnimeList entry the listing's first episode's server
+    /// listing names ([`mal_check::listed_mal`]), against the show's:
+    /// the same entry vouches for it, another refuses it, and none —
+    /// no episode, or no zokoanime row on the direct address — leaves
+    /// it unnamed. Read once per listing and kept with its slug.
+    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<Vouch> {
         let Some(check) = &self.mal_check else {
-            return Ok(true);
+            return Ok(Vouch::Same);
         };
         let listed = match check.kept(slug) {
             Some(listed) => listed,
             None => {
                 let Some(first) = episodes.first() else {
-                    return Ok(false);
+                    return Ok(Vouch::Unnamed);
                 };
                 let listed = mal_check::listed_mal(&self.servers(first.id).await?.servers);
                 check.keep(slug, listed);
                 listed
             }
         };
-        if listed != Some(check.mal) {
+        let vouch = match listed {
+            Some(n) if n == check.mal => Vouch::Same,
+            Some(_) => Vouch::Other,
+            None => Vouch::Unnamed,
+        };
+        if vouch != Vouch::Same {
             tracing::info!(
                 slug,
                 listed = ?listed,
                 mal = check.mal,
-                "hianime: the pick's listing names another MyAnimeList entry, or none; refused"
+                "hianime: the listing names another MyAnimeList entry, or none; not the pick"
             );
         }
-        Ok(listed == Some(check.mal))
+        Ok(vouch)
     }
 
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {

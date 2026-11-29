@@ -104,6 +104,19 @@ impl ProviderId {
 #[path = "provider_prop_test.rs"]
 mod prop_tests;
 
+/// What a provider says of a listing against the show's id
+/// ([`Provider::vouches_for`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Vouch {
+    /// The listing is filed under the show's id, or nothing is checked.
+    Same,
+    /// The listing is filed under another id: another show.
+    Other,
+    /// The listing names no id the provider reads: it may be the show,
+    /// and nothing says so.
+    Unnamed,
+}
+
 /// One search hit: the slug the provider's API is keyed on, and the
 /// display title.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,15 +274,16 @@ pub trait Provider: Send + Sync {
         true
     }
 
-    /// Whether the pick `slug`, listing `episodes`, is the show asked
-    /// for by the provider's own word on the show's id. `Ok(true)` — the
-    /// default — for a provider that checks nothing.
+    /// Whether the listing `slug`, of `episodes`, is the show asked for
+    /// by the provider's own word on the show's id ([`Vouch`]).
+    /// [`Vouch::Same`] — the default — for a provider that checks
+    /// nothing.
     ///
     /// # Errors
     /// The read's own refusals, parse and transport failures.
-    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<bool> {
+    async fn vouches_for(&self, slug: &str, episodes: &[EpisodeRef]) -> Result<Vouch> {
         let _ = (slug, episodes);
-        Ok(true)
+        Ok(Vouch::Same)
     }
 
     /// Search by title. An empty list is the provider answering
