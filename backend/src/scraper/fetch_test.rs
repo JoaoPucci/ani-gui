@@ -275,7 +275,7 @@ async fn a_held_request_whose_host_did_not_resolve_is_named_too() {
 /// what a stub was written to say. Under a proxy variable — CI points
 /// every one at a name that never resolves — curl looks the proxy up
 /// first, and the name that failed is the proxy's. Skipped, and says
-/// so, on a machine with no curl on PATH.
+/// so, on a machine with no curl on PATH or with a proxy that resolves.
 #[tokio::test]
 async fn the_system_curls_failed_lookup_is_named_by_the_transport() {
     let path = std::env::var("PATH").unwrap_or_default();
@@ -284,12 +284,24 @@ async fn the_system_curls_failed_lookup_is_named_by_the_transport() {
         return;
     };
     // curl reads `http_proxy` only in lowercase, `all_proxy` in either.
-    let proxy_host = ["http_proxy", "all_proxy", "ALL_PROXY"]
+    let proxy = ["http_proxy", "all_proxy", "ALL_PROXY"]
         .iter()
         .find_map(|v| std::env::var(v).ok().filter(|p| !p.is_empty()))
-        .and_then(|p| url::Url::parse(&p).ok())
-        .and_then(|u| u.host_str().map(str::to_string));
-    let want = proxy_host.unwrap_or_else(|| "ani-gui-test.invalid".to_string());
+        .and_then(|p| url::Url::parse(&p).ok());
+    let want = match proxy {
+        None => "ani-gui-test.invalid".to_string(),
+        Some(p) => {
+            let host = p.host_str().unwrap_or_default().to_string();
+            let port = p.port_or_known_default().unwrap_or(80);
+            if std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port)).is_ok() {
+                // A proxy that resolves answers the request itself, and
+                // what it answers is the proxy's to say.
+                eprintln!("a working proxy is set: the system-curl lookup case did not run");
+                return;
+            }
+            host
+        }
+    };
     let err = fetch
         .get("http://ani-gui-test.invalid/")
         .await
