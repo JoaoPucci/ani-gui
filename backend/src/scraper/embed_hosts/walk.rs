@@ -424,6 +424,16 @@ impl<F: Fetch> HostWalk<F> {
         }
     }
 
+    /// Keep `at` as the attempt that produced the failure a client's
+    /// own reads answer with, while no later fetch moves the
+    /// transport's stamp — what [`Self::last_attempt_at`] reports.
+    pub(crate) fn keep_attempt(&self, at: Option<tokio::time::Instant>) {
+        *self.kept_attempt_at.lock().expect("kept attempt lock") = Some(KeptAttempt {
+            at,
+            transport_then: self.fetch.last_attempt_at(),
+        });
+    }
+
     /// The attempt's deadline, as [`Provider::bound_attempt`] tells it.
     pub(crate) fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         *self.attempt_deadline.lock().expect("attempt deadline") = deadline;
