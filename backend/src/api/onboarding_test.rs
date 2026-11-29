@@ -43,7 +43,7 @@ fn record_path(td: &TempDir) -> std::path::PathBuf {
 }
 
 #[tokio::test]
-async fn an_update_to_0_19_0_has_the_strip_tip_pending() {
+async fn an_update_to_0_19_0_has_the_strip_and_the_franchise_tour_pending() {
     let td = TempDir::new().expect("tempdir");
     let (status, body) = call(&td, "0.19.0", "GET", "/api/onboarding", None).await;
     assert_eq!(status, StatusCode::OK);
@@ -58,6 +58,15 @@ async fn an_update_to_0_19_0_has_the_strip_tip_pending() {
                 "moment": "arrive",
                 "since": "0.19.0",
                 "places": ["watch-order-strip"],
+                "how_to": null,
+                "pending": true,
+            }, {
+                "id": "franchise-page",
+                "kind": "sequence",
+                "surface": "franchise",
+                "moment": "arrive",
+                "since": "0.19.0",
+                "places": ["franchise-masthead", "franchise-order", "franchise-row"],
                 "how_to": null,
                 "pending": true,
             }],
@@ -101,6 +110,8 @@ async fn a_first_ever_install_is_offered_the_strip_tip_already_seen() {
     let (_, body) = call(&td, "0.19.0", "GET", "/api/onboarding", None).await;
     assert_eq!(body["tips"][0]["id"], json!("watch-order"));
     assert_eq!(body["tips"][0]["pending"], json!(false));
+    assert_eq!(body["tips"][1]["id"], json!("franchise-page"));
+    assert_eq!(body["tips"][1]["pending"], json!(false));
     let Loaded::Record(rec) = load(&record_path(&td)) else {
         panic!("the record was written");
     };

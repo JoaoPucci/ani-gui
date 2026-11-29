@@ -35,16 +35,27 @@ fn the_shipped_registry_holds_to_the_rules() {
 }
 
 #[test]
-fn the_tips_offered_in_0_19_0_are_the_watch_order_strip_alone() {
+fn the_tips_offered_in_0_19_0_are_the_strip_and_the_franchise_pages_tour() {
     let offered: Vec<(&str, &[String])> = TIPS
         .iter()
         .filter(|t| !t.on_demand && t.since == Release::new(0, 19, 0))
         .map(|t| (t.id.as_str(), t.places.as_slice()))
         .collect();
+    let places = |p: &[&str]| p.iter().map(|&s| s.to_owned()).collect::<Vec<_>>();
+    let strip_places = places(&["watch-order-strip"]);
+    let tour_places = places(&["franchise-masthead", "franchise-order", "franchise-row"]);
     assert_eq!(
         offered,
-        vec![("watch-order", &["watch-order-strip".to_owned()][..])]
+        vec![
+            ("watch-order", &strip_places[..]),
+            ("franchise-page", &tour_places[..]),
+        ]
     );
+    let tour = find(&TIPS, "franchise-page").expect("declared");
+    assert_eq!(tour.kind, Kind::Sequence);
+    assert_eq!(tour.surface, Surface::Franchise);
+    assert_eq!(tour.moment, Moment::Arrive);
+    assert_eq!(tour.until, None, "it takes the default window");
     let strip = find(&TIPS, "watch-order").expect("declared");
     assert_eq!(strip.kind, Kind::Single);
     assert_eq!(strip.surface, Surface::Show);
