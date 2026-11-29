@@ -101,11 +101,7 @@ pub async fn route_for(
     upto: Option<u32>,
 ) -> Route {
     let configured = state.providers.order();
-    // The flags as they stand: a store the launch has not settled yet
-    // reads at its defaults, off, so no walk waits on it.
-    if !configured.contains(&ProviderId::Megaplay)
-        || !state.flags.current().enabled(&DIRECT_ROUTE_FIRST)
-    {
+    if !is_on(state) {
         return Route::without_direct(state);
     }
     let Some(kitsu_id) = kitsu_id.filter(|id| !id.is_empty()) else {
@@ -121,6 +117,16 @@ pub async fn route_for(
         direct: placement.show,
         on: true,
     }
+}
+
+/// Whether a walk now runs with the direct route on: its flag on, as
+/// the flags stand — a store the launch has not settled yet reads at
+/// its defaults, off, so no walk waits on it — and the route in the
+/// configured order. What [`Route::on`] records of the walk.
+#[must_use]
+pub fn is_on(state: &AppState) -> bool {
+    state.providers.order().contains(&ProviderId::Megaplay)
+        && state.flags.current().enabled(&DIRECT_ROUTE_FIRST)
 }
 
 /// The providers whose verdicts stand for `kitsu_id`'s rows, read

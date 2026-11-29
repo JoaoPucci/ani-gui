@@ -630,7 +630,10 @@ where
     // as MP4 and probed the stream upstream through the metadata
     // client.
     let kind = MediaKind::Hls;
-    let cached_resolution = cached_resolution_for(&native);
+    let cached_resolution = CachedResolution {
+        routed: route.on,
+        ..cached_resolution_for(&native)
+    };
     tracing::info!(
         title = %args.title,
         episode = %args.episode,
@@ -740,6 +743,7 @@ pub(crate) fn cached_resolution_for(native: &NativeResolved) -> CachedResolution
         kitsu_id: None,
         versions: native.versions.clone(),
         version: native.version,
+        routed: false,
     }
 }
 
