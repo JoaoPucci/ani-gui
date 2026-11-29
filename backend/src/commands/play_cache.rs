@@ -166,18 +166,6 @@ pub(crate) fn cached_row_may_be_cut(tracks: &[crate::scraper::provider::Subtitle
     tracks.len() >= crate::proxy::upstream::SUBTITLE_TRACK_CAP
 }
 
-/// Whether a cached row was resolved through a provider the state
-/// walks, as a walk now would. A row naming another provider, or none —
-/// a row from before the field — is not replayed: the play resolves
-/// afresh and the fresh row replaces it. Nor, while the direct route's
-/// flag is on, is a row a walk with it off wrote: its pick was never
-/// checked by the show's MyAnimeList id, which a fresh pick would be.
-pub(crate) fn cached_row_is_walked(state: &AppState, cached: &CachedResolution) -> bool {
-    (cached.routed || !crate::direct_route::is_on(state))
-        && cached_row_provider(cached)
-            .is_some_and(|p| crate::direct_route::walked(state, None).contains(&p))
-}
-
 /// How many of a cached row's tracks its check reads: the one the
 /// built-in player starts on and the next most wanted
 /// ([`crate::scraper::track_preference::preference_order`]).
@@ -374,6 +362,10 @@ pub(crate) fn cached_launch_args(
             ),
     }
 }
+
+#[path = "play_cache_walked.rs"]
+mod walked;
+pub(crate) use walked::{cached_row_is_walked, id_checked};
 
 #[cfg(test)]
 #[path = "play_cache_test.rs"]

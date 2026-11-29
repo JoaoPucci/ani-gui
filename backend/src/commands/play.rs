@@ -631,7 +631,7 @@ where
     // client.
     let kind = MediaKind::Hls;
     let cached_resolution = CachedResolution {
-        routed: route.on,
+        id_checked: crate::commands::play_cache::id_checked(&route),
         ..cached_resolution_for(&native)
     };
     tracing::info!(
@@ -743,7 +743,7 @@ pub(crate) fn cached_resolution_for(native: &NativeResolved) -> CachedResolution
         kitsu_id: None,
         versions: native.versions.clone(),
         version: native.version,
-        routed: false,
+        id_checked: false,
     }
 }
 
