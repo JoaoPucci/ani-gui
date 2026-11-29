@@ -130,7 +130,8 @@ pub fn upto_for_range(first: u32, last: u32) -> Option<u32> {
 
 /// The route a walk for the Kitsu entry `kitsu_id` runs, asked at
 /// `priority` (the direct route's own host reads are paced at it), for
-/// a play of episodes up to `upto` when it names one ([`upto_for`]) — a
+/// a play of episodes up to `upto` when it names one ([`upto_for`],
+/// [`upto_for_range`]) — a
 /// play past the count the direct route knows, or past the episode the
 /// hosts confirmed the show's filing as far as, walks without it.
 /// With the flag off — or the launch's flags not decided yet, which
