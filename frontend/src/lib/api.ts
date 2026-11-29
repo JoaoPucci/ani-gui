@@ -1439,7 +1439,9 @@ export interface AvailabilityResponse {
 	 *  with the direct route's flag on and the show's MyAnimeList id
 	 *  known. The backend's own mark on its cached rows: it decides
 	 *  which of them it serves, and the renderer reads nothing from it.
-	 *  A fresh answer never carries it. Absent (false) otherwise. */
+	 *  Only a row the backend returns from its cache carries it,
+	 *  including one it returns in place of a probe's verdict. Absent
+	 *  (false) otherwise. */
 	id_checked?: boolean;
 	/** The provider whose catalogue carries the show — the one that
 	 *  answered `available`. `null` on negative rows and on rows from
