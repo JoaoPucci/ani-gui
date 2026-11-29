@@ -443,3 +443,7 @@ mod tests;
 #[cfg(test)]
 #[path = "play_native_resolve_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "play_native_identified_test.rs"]
+mod identified_tests;
