@@ -9,6 +9,8 @@ const SIG_BY_TWO: &str =
 const KEY_ONE: &str = include_str!("../../tests/fixtures/flags-signature/test-key-one.pub");
 const KEY_TWO: &str = include_str!("../../tests/fixtures/flags-signature/test-key-two.pub");
 const TEST_RUN_KEY: &str = include_str!("../../tests/fixtures/flags-signature/test-run-key.pub");
+const SIG_BY_TEST_RUN_KEY: &str =
+    include_str!("../../tests/fixtures/flags-signature/flags.json.by-test-run-key.minisig");
 
 fn keys(list: &[&'static str]) -> Vec<&'static str> {
     list.iter().map(|k| k.trim()).collect()
@@ -99,6 +101,24 @@ fn no_test_key_is_ever_trusted() {
         assert!(
             !std::hint::black_box(super::TRUSTED_KEYS).contains(&key.trim()),
             "a fixture key, whose secret anyone can derive, is in TRUSTED_KEYS"
+        );
+    }
+}
+
+/// The fixture keys' secrets are public, so a file any of them signed
+/// is one anybody could have written: under the keys a release trusts
+/// it turns nothing on, whatever those keys are.
+#[test]
+fn a_file_signed_by_a_fixture_key_fails_under_the_shipped_keys() {
+    for (name, sig) in [
+        ("key one", SIG),
+        ("key two", SIG_BY_TWO),
+        ("the test-run key", SIG_BY_TEST_RUN_KEY),
+    ] {
+        assert_eq!(
+            verify(FILE, Some(sig), std::hint::black_box(super::TRUSTED_KEYS)),
+            Verdict::Invalid,
+            "a file signed by {name} verified under TRUSTED_KEYS"
         );
     }
 }
