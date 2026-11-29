@@ -23,6 +23,8 @@
 	import { SpotlightSession } from './spotlight-session.svelte';
 	import { onboarding } from './tips.svelte';
 	import { PlaceWatcher, browserWatchDeps, placeElement } from './watch';
+	import { foundSteps } from './tip-steps.svelte';
+	import { balloonActions, runAction } from './balloon-actions';
 	import { stepWords } from './words';
 
 	let settled = $state<ReadonlySet<string>>(new Set());
@@ -43,7 +45,10 @@
 				: [])
 		])
 	]);
-	const words = $derived(session ? stepWords(session.tip.id, 1) : null);
+	const words = $derived(session ? stepWords(session.tip.id, session.steps.number) : null);
+	/** How the tip on screen shows: as offered, as a Debug preview, or as
+	 *  a walkthrough asked for ("How it works", no version). */
+	let shownAs = $state<'tip' | 'preview' | 'guide'>('tip');
 	const lit = $derived(session ? litArea(session.rect, session.view) : null);
 	const placement = $derived(session && lit && size ? placeBalloon(lit, size, session.view) : null);
 
@@ -101,6 +106,7 @@
 		untrack(() => {
 			session?.close('yield');
 			closedThisVisit = false;
+			onboarding.pageChanged(surface, page.url.pathname);
 		});
 	});
 
@@ -111,22 +117,29 @@
 		const screen = { surface, fullscreen, modalOpen, settled: (p: string) => settled.has(p) };
 		const choice = chooseArrival(onboarding, { ...screen, closedThisVisit });
 		if (!choice || !stepWords(choice.tip.id, 1)) return;
-		const el = placeElement(document, choice.tip.places[0]);
-		if (!el) return;
+		const found = foundSteps(choice.tip.places, (p) => placeElement(document, p));
+		if (found[0]?.n !== 1) return;
 		untrack(() => {
-			// $./arrival: a preview marks nothing seen and is asked for
-			// again if it gives way; a tip closed for good ends the visit's.
+			// $./arrival: a tip asked for (a preview, or a walkthrough)
+			// marks nothing seen and is asked for again if it gives way; a
+			// tip closed for good ends the visit's one tip.
 			const arrival = beginArrival(onboarding, choice, () => (closedThisVisit = true));
+			shownAs = arrival.shownAs;
 			size = null;
-			session = new SpotlightSession(choice.tip, el, {
-				doc: document,
-				now: () => performance.now(),
-				markSeen: arrival.markSeen,
-				onClosed: (seen) => {
-					arrival.closed(seen);
-					session = null;
-				}
-			});
+			session = new SpotlightSession(
+				choice.tip,
+				found.map((f) => f.el),
+				{
+					doc: document,
+					now: () => performance.now(),
+					markSeen: arrival.markSeen,
+					onClosed: (seen) => {
+						arrival.closed(seen);
+						session = null;
+					}
+				},
+				found.map((f) => f.n)
+			);
 		});
 	});
 
@@ -158,19 +171,29 @@
 		passHoles={passHoles(session.buttons, lit)}
 		view={session.view}
 		accent={session.accent}
+		travelling={session.steps.travelling}
+		step={session.steps.seq.index}
+		onArrived={() => session?.steps.arrived()}
 		onOutside={() => session?.close('outside')}
 	/>
 	<Balloon
 		bind:root={balloon}
 		title={words.title()}
 		body={words.body()}
-		version={session.tip.since}
-		newLabel={m.onboarding_new()}
+		version={shownAs === 'guide' ? '' : session.tip.since}
+		newLabel={shownAs === 'guide' ? m.onboarding_guide() : m.onboarding_new()}
 		{placement}
 		accent={session.accent}
 		compact={session.view.h < 700}
-		actions={[{ id: 'got-it', label: m.onboarding_got_it(), kind: 'primary' }]}
-		onAction={() => session?.close('got-it')}
+		actions={balloonActions(session.tip, session.steps.seq)}
+		step={session.steps.seq.total > 1
+			? { index: session.steps.seq.index + 1, total: session.steps.seq.total }
+			: null}
+		stepLabel={m.onboarding_step_aria({
+			n: String(session.steps.seq.index + 1),
+			total: String(session.steps.seq.total)
+		})}
+		onAction={(id) => session && runAction(id, session, onboarding)}
 		measure={(s) => (size = s)}
 	/>
 {/if}

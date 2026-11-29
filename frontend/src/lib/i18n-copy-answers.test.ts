@@ -145,6 +145,9 @@ describe('a message about the show says "anime"', () => {
 		'detail.error_no_id_detail',
 		'download.disabled_all_tooltip',
 		'download.range_error_over_cap',
+		// The feature tips' words about the franchise's shows.
+		'onboarding.franchise_entry_1_body',
+		'onboarding.franchise_tour_3_body',
 		'play.error_no_session',
 		'play.error_stream_back_to_show',
 		'play.error_stream_unavailable_in_dub',

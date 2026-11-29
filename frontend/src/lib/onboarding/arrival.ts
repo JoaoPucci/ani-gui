@@ -1,11 +1,12 @@
 /**
  * Which tip the host shows next, and what its closing does: a tip
- * asked for on demand ($./on-demand) before the pending tip whose place
- * has settled ($./gate). A tip asked for is a preview: showing it takes
- * the request off, closing it marks nothing seen, and one that gives
- * way (a dialog, fullscreen, a page change) is asked for again, as it
- * was, so it never comes back as the real tip. A tip closed for good,
- * either kind, is the visit's one tip. Rendering: the host
+ * asked for on demand ($./on-demand: a Debug preview, or a walkthrough
+ * a "Show me how" asked for) before the pending tip whose place has
+ * settled ($./gate). Showing a tip asked for takes the request off,
+ * closing it marks nothing seen, and one that gives way (a dialog,
+ * fullscreen, a page change) is asked for again, as it was, so it
+ * never comes back as the real tip. A tip closed for good, either
+ * kind, is the visit's one tip. Rendering: the host
  * ($./OnboardHost.svelte) passes the store and the screen in.
  */
 import type { OnboardingTip } from '$lib/api';
@@ -16,9 +17,9 @@ import { armedNow } from './on-demand';
 export interface ArrivalStore {
 	readonly tips: readonly OnboardingTip[];
 	readonly armed: OnboardingTip | null;
-	readonly armedAs: 'preview';
+	readonly armedAs: 'preview' | 'guide';
 	disarm(): void;
-	rearm(tip: OnboardingTip, as: 'preview'): void;
+	rearm(tip: OnboardingTip, as: 'preview' | 'guide'): void;
 	markSeen(id: string): void;
 }
 
@@ -38,7 +39,7 @@ export function chooseArrival(store: ArrivalStore, now: ScreenNow): Choice | nul
 
 export interface Arrival {
 	/** How the tip shows: as asked for, or as the offered tip. */
-	shownAs: 'preview' | 'tip';
+	shownAs: 'preview' | 'guide' | 'tip';
 	/** The session's seen write: a tip asked for sends none. */
 	markSeen(id: string): void;
 	/** The session closed, seen or not. */
