@@ -37,3 +37,7 @@ pub(crate) fn checked_as_now(state: &AppState, row: &AvailabilityResponse) -> bo
         crate::direct_route::is_on(state),
     )
 }
+
+#[cfg(test)]
+#[path = "availability_checked_prop_test.rs"]
+mod prop_tests;
