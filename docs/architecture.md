@@ -526,12 +526,12 @@ which can only leave features off: so someone who rewrote the file in
 transit, or got write access to the branch without the signing key,
 can switch nothing on that the maintainer has not signed before (an
 older signed pair, below). That is also why the flags still apply while
-signing is not set up, or when a signature is stale: an unsigned edit
+the file is unsigned, or when a signature is stale: an unsigned edit
 can still turn a feature off. What is cached is the admitted document
 (see "The last good copy" below). The shipped build trusts the
 maintainer's key, so a file the maintainer signed can turn a feature
-on; an older release, which trusts no key, turns nothing on. Signing,
-trusting and rotating a key are in [`development.md`](./development.md#signing-the-flags-file).
+on. 0.18.1 and earlier declare no flag, so their file turns nothing
+on. Signing, trusting and rotating a key are in [`development.md`](./development.md#signing-the-flags-file).
 
 What a signature does not cover: the cached copy is the user's own disk
 and is read back without checking again, so a feature a verified file

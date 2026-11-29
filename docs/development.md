@@ -546,7 +546,8 @@ Each launch fetches `flags.json.minisig` from beside `flags.json` on the
 `flags` branch. An unsigned file, a signature that does not verify, or a
 build that trusts no key keeps the file's `false` values and drops every
 `true`. The shipped build trusts the maintainer's key: its public half
-is in `TRUSTED_KEYS`, and a file it signs can turn a flag on remotely.
+is in `TRUSTED_KEYS`, and a file the maintainer signs with it can turn
+a flag on remotely.
 
 The private key never goes into this repository, a pull request, CI or
 any shared drive. Keep it, and its password, offline with the
@@ -668,8 +669,8 @@ every edit in the worktree; an edit already made there needs this step
 at once.
 
 **4. Rotating the key.** Make the new pair (step 1), add its public key
-to `TRUSTED_KEYS` beside the old one, and ship that release. Once it is
-out, sign with the new key only. A release later, remove the old key
+to `TRUSTED_KEYS` beside the old one, change what step 2 says pins the
+list, and ship that release. Once it is out, sign with the new key only. A release later, remove the old key
 from the list. If a secret key is lost or leaked, delete
 `flags.json.minisig` from the branch at once, and ship a release that
 removes that key. An install turns off every feature the file turned on
