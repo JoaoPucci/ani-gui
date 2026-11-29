@@ -1,4 +1,4 @@
-//! The sources answer hianime's megaplay pages lead to: the captions
+//! The sources answer megaplay's pages lead to: the captions
 //! tracks in the clear, and the master playlist as ciphertext under
 //! the site's own constants ([`super::megaplay_cipher`]). Which
 //! endpoint answers, and for which CDN family, is

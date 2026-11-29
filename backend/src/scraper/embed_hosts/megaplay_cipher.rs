@@ -1,4 +1,4 @@
-//! The cipher hianime's megaplay sources answer is written under:
+//! The cipher megaplay's sources answer is written under:
 //! the constants the site's own player script opens it with, and the
 //! plaintext they open a blob to. What the plaintext says is
 //! [`super::megaplay_sources`]'s to read.
