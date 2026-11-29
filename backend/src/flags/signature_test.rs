@@ -85,13 +85,22 @@ fn a_signature_that_is_not_one_is_refused() {
     );
 }
 
-/// Pinned until the maintainer generates the signing key and adds its
-/// public half. Adding it is the one-line change to `TRUSTED_KEYS`,
-/// and this test changes with it; no other test depends on the list
-/// being empty.
+/// The maintainer's flags signing key, the second line of its
+/// `minisign.pub`.
+const MAINTAINER_KEY: &str = "RWTsXb9396ru60haWNO7XKMbM4jOx9xNkfLZxlqWu4aQZbzuAzd0YfPV";
+
+/// Pinned to exactly the keys a release trusts. Adding or rotating a
+/// key changes `TRUSTED_KEYS`, and this test changes with it; no other
+/// test depends on which keys the list holds.
 #[test]
-fn the_shipped_build_trusts_no_key_until_the_maintainer_adds_one() {
-    assert!(std::hint::black_box(super::TRUSTED_KEYS).is_empty());
+fn the_shipped_build_trusts_exactly_the_maintainers_key() {
+    assert_eq!(std::hint::black_box(super::TRUSTED_KEYS), &[MAINTAINER_KEY]);
+    for key in super::TRUSTED_KEYS {
+        assert!(
+            minisign_verify::PublicKey::from_base64(key).is_ok(),
+            "{key} is not a minisign public key, so it would trust nothing"
+        );
+    }
     assert_eq!(super::SIGNATURE_SUFFIX, ".minisig");
 }
 
