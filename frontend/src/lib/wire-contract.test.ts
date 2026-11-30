@@ -727,7 +727,8 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		gate_refused: '?boolean',
 		provider: 'string|null',
 		unsettled: '?string',
-		versions: '?object[]'
+		versions: '?object[]',
+		extras_unread: '?boolean'
 	} satisfies Spec<AvailabilityResponse>,
 	AvailabilityBatchResponse: {
 		cached: 'object',

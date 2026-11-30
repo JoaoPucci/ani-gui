@@ -1157,3 +1157,6 @@ async fn a_dub_hand_off_the_direct_route_serves_tells_the_player_english() {
     assert_eq!(launch.stream_url, format!("{}/ep/master.m3u8", hosts.uri()));
     assert_eq!(launch.audio_language.as_deref(), Some("en"));
 }
+
+#[path = "extras_test.rs"]
+mod extras;

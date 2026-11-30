@@ -149,6 +149,7 @@ fn warm_backoff_keeps_the_pacing_gap_for_other_outcomes() {
         provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
         extra_episodes: Vec::new(),
         versions: Vec::new(),
+        extras_unread: false,
     });
     assert_eq!(warm_backoff(&ok), std::time::Duration::from_millis(500));
     let other: Result<AvailabilityResponse> = Err(crate::error::AniError::Network);
@@ -182,6 +183,7 @@ fn response_round_trips_with_episode_count_and_extras() {
         provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
         extra_episodes: vec!["1061.5".into()],
         versions: Vec::new(),
+        extras_unread: false,
     };
     let json = serde_json::to_string(&r).expect("serialize");
     let back: AvailabilityResponse = serde_json::from_str(&json).expect("deserialize");
@@ -1202,6 +1204,7 @@ fn a_negative_row_is_backed_exactly_when_its_provider_answers_and_those_ahead_re
                     unsettled: None,
                     provider,
                     versions: Vec::new(),
+                    extras_unread: false,
                 };
                 let a_refusing = a_broken || a_paused;
                 let b_refusing = b_broken || b_paused;
@@ -1234,6 +1237,7 @@ fn the_remembered_provider_is_read_off_a_positive_row_alone() {
         unsettled: None,
         provider,
         versions: Vec::new(),
+        extras_unread: false,
     };
     write_cache_full(
         &state,
@@ -1883,6 +1887,7 @@ fn write_cache_full_round_trips_via_batch_cached() {
             unsettled: None,
             provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
             versions: Vec::new(),
+            extras_unread: false,
         },
     );
     let resp = batch_cached(
@@ -1916,6 +1921,7 @@ fn write_cache_full_skips_empty_kitsu_id() {
             unsettled: None,
             provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
             versions: Vec::new(),
+            extras_unread: false,
         },
     );
     // No row in the cache → batch_cached returns an empty map
@@ -2308,6 +2314,7 @@ fn batch_cached_returns_playable_episode_counts() {
             unsettled: None,
             provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
             versions: Vec::new(),
+            extras_unread: false,
         },
     );
     write_cache_full(
@@ -2324,6 +2331,7 @@ fn batch_cached_returns_playable_episode_counts() {
             unsettled: None,
             provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
             versions: Vec::new(),
+            extras_unread: false,
         },
     );
     // Cached as unavailable — no playable count to surface.
@@ -2341,6 +2349,7 @@ fn batch_cached_returns_playable_episode_counts() {
             unsettled: None,
             provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
             versions: Vec::new(),
+            extras_unread: false,
         },
     );
     let resp = batch_cached(
@@ -2404,6 +2413,7 @@ async fn bypass_cache_goes_to_the_network_despite_a_usable_row() {
             unsettled: None,
             provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
             versions: Vec::new(),
+            extras_unread: false,
         },
     );
 
@@ -2488,6 +2498,7 @@ async fn a_lookup_leaves_the_row_alone_when_a_refresh_answered_first() {
             unsettled: None,
             provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
             versions: Vec::new(),
+            extras_unread: false,
         },
     );
     provider.release();
@@ -2580,6 +2591,7 @@ async fn a_lookup_holds_the_row_while_it_decides_whether_to_write() {
             unsettled: None,
             provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
             versions: Vec::new(),
+            extras_unread: false,
         },
     );
     drop(guard);
@@ -2652,6 +2664,7 @@ fn an_approximate_cached_count_is_not_a_usable_hit() {
         unsettled: None,
         provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
         versions: Vec::new(),
+        extras_unread: false,
     };
     assert!(
         cache_hit_is_usable(&state, &exact),
@@ -2690,6 +2703,7 @@ fn usable_hit_rules_for_legacy_and_negative_rows() {
         unsettled: None,
         provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
         versions: Vec::new(),
+        extras_unread: false,
     };
     assert!(
         !cache_hit_is_usable(&state, &legacy),
@@ -2705,6 +2719,7 @@ fn usable_hit_rules_for_legacy_and_negative_rows() {
         unsettled: None,
         provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
         versions: Vec::new(),
+        extras_unread: false,
     };
     assert!(
         cache_hit_is_usable(&state, &negative),
@@ -2762,6 +2777,7 @@ fn usability_is_negative_or_a_confirmed_count() {
                 unsettled: None,
                 provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
                 versions: Vec::new(),
+                extras_unread: false,
             };
             proptest::prop_assert_eq!(
                 cache_hit_is_usable(&state, &row),
@@ -2794,6 +2810,7 @@ fn an_unconfirmed_available_row_is_never_served() {
                 unsettled: None,
                 provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
                 versions: Vec::new(),
+                extras_unread: false,
             };
             proptest::prop_assert!(!cache_hit_is_usable(&state, &row));
             Ok(())
@@ -2821,6 +2838,7 @@ fn write_cache_full_round_trips_the_approximate_flag() {
             unsettled: None,
             provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
             versions: Vec::new(),
+            extras_unread: false,
         },
     );
     let raw = meta_cache_get(&state.cache_pool, &cache_key("kid-approx", "sub"))

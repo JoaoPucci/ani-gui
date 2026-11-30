@@ -1,0 +1,360 @@
+//! A show's extras — hianime's fractional recaps and OADs — beside a
+//! direct route whose listing, numbered in whole episodes, names none.
+//!
+//! A save the direct route answered never stands as evidence that the
+//! show has no extras: the probe, the play, the hand-off and the
+//! download each keep the extras the row already holds, and a row with
+//! none to keep says its extras are unread. An interactive probe reads
+//! hianime's listing for them once, after it has answered; a failure
+//! there records nothing and the next interactive probe asks again.
+//! With hianime gone, every regular episode still plays, hands off and
+//! downloads through the route, and the probe answers as fast as the
+//! route does.
+
+use super::*;
+
+use crate::commands::availability::cache_key;
+use crate::scraper::provider::{BrowseHit, EpisodeRef};
+use crate::scraper::table_provider::TableProvider;
+
+const SIMPLE_MASTER: &str = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x1080\nv.m3u8\n";
+
+/// Cowboy Bebop placed on the direct route, megaplay serving its
+/// episode 1 in sub from a master on `hosts`, and hianime as `hianime`.
+async fn bebop_on_the_hosts(
+    kitsu: &MockServer,
+    hosts: &MockServer,
+    hianime: TableProvider,
+) -> crate::scratch::Scratch<Arc<AppState>> {
+    bebop(kitsu).await;
+    let mut s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 1, &[]);
+    aired(&s, "1", 26);
+    hosts_page(hosts, 1, 26, true).await;
+    hosts_page(hosts, 1, 1, true).await;
+    let master = format!("{}/ep/master.m3u8", hosts.uri());
+    Mock::given(method("GET"))
+        .and(path("/stream/getSourcesNew"))
+        .and(query_param("id", "41019"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(
+                json!({ "sources": { "file": master }, "tracks": [] }).to_string(),
+            ),
+        )
+        .mount(hosts)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ep/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(SIMPLE_MASTER))
+        .mount(hosts)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ep/v.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\ns.ts\n#EXT-X-ENDLIST\n",
+        ))
+        .mount(hosts)
+        .await;
+    Arc::get_mut(&mut s)
+        .expect("sole")
+        .providers
+        .set_stub(Arc::new(hianime.answering_as(ProviderId::Hianime)));
+    s
+}
+
+/// hianime as it lists Cowboy Bebop: twenty-six episodes and a recap
+/// tagged `12.5`, every one in sub.
+fn hianime_with_a_recap() -> TableProvider {
+    let mut listing = crate::scraper::table_provider::listing_of(27, 26);
+    listing.insert(
+        12,
+        EpisodeRef {
+            id: 27_999,
+            number: 13,
+            number2: Some("12.5".into()),
+            former_tag: None,
+            title: None,
+        },
+    );
+    let mut table = TableProvider::new()
+        .search_default(vec![BrowseHit {
+            slug: "cowboy-bebop-27".into(),
+            title: "Cowboy Bebop".into(),
+            kind: None,
+            jname: None,
+        }])
+        .listing(27, listing);
+    for n in 1..=26u64 {
+        table = table.mode(27_000 + n, "sub", true);
+    }
+    table
+}
+
+/// The row an earlier hianime probe wrote: its count and its recap.
+fn seed_hianime_row(s: &AppState) {
+    let row: crate::commands::availability::AvailabilityResponse = serde_json::from_value(json!({
+        "available": true,
+        "episode_count": 26,
+        "extra_episodes": ["12.5"],
+        "episode_count_approximate": false,
+        "provider": "hianime",
+    }))
+    .expect("row");
+    crate::commands::availability::write_cache_full(s, "1", "sub", Some("finished"), &row);
+}
+
+/// The sub row as it is stored.
+fn stored(s: &AppState) -> serde_json::Value {
+    let body = crate::cache::meta_cache_get(&s.cache_pool, &cache_key("1", "sub"))
+        .expect("read")
+        .expect("a row");
+    serde_json::from_str(&body).expect("json")
+}
+
+fn extras_of(row: &serde_json::Value) -> serde_json::Value {
+    row["extra_episodes"].clone()
+}
+
+fn unread(row: &serde_json::Value) -> bool {
+    row.get("extras_unread")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
+fn probe(background: bool, bypass_cache: bool) -> crate::commands::availability::AvailabilityArgs {
+    serde_json::from_value(json!({
+        "title": "Cowboy Bebop",
+        "mode": "sub",
+        "kitsu_id": "1",
+        "episode_count": 26,
+        "status": "finished",
+        "background": background,
+        "bypass_cache": bypass_cache
+    }))
+    .expect("args")
+}
+
+fn play_args() -> crate::commands::play::PlayArgs {
+    serde_json::from_value(json!({
+        "title": "Cowboy Bebop",
+        "episode": "1",
+        "mode": "sub",
+        "quality": "best",
+        "kitsu_id": "1",
+        "episode_count": 26
+    }))
+    .expect("args")
+}
+
+/// Wait up to `limit` for `done` to hold of the stored row.
+async fn row_comes_to(
+    s: &AppState,
+    limit: std::time::Duration,
+    done: impl Fn(&serde_json::Value) -> bool,
+) -> serde_json::Value {
+    let until = std::time::Instant::now() + limit;
+    loop {
+        let row = stored(s);
+        if done(&row) || std::time::Instant::now() >= until {
+            return row;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_probe_the_route_answers_keeps_the_extras_the_row_holds() {
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    seed_hianime_row(&s);
+    let got = crate::commands::availability::check_availability(&s, &probe(true, true))
+        .await
+        .expect("answered");
+    assert_eq!(got.provider, Some(ProviderId::Megaplay));
+    assert_eq!(got.extra_episodes, ["12.5"]);
+    let row = stored(&s);
+    assert_eq!(row["provider"], "megaplay");
+    assert_eq!(extras_of(&row), json!(["12.5"]));
+    assert!(!unread(&row), "the extras were read from hianime's listing");
+}
+
+#[tokio::test]
+async fn a_probe_the_route_answers_with_nothing_to_keep_records_its_extras_unread() {
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    crate::commands::availability::check_availability(&s, &probe(true, false))
+        .await
+        .expect("answered");
+    let row = stored(&s);
+    assert_eq!(row["provider"], "megaplay");
+    assert_eq!(row["episode_count"], 26);
+    assert_eq!(extras_of(&row), json!([]));
+    assert!(unread(&row), "no listing named the show's extras");
+}
+
+#[tokio::test]
+async fn a_play_the_route_serves_keeps_the_extras_the_row_holds() {
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    seed_hianime_row(&s);
+    crate::commands::play::play(&s, &play_args())
+        .await
+        .expect("the regular episode plays with hianime gone");
+    let row = stored(&s);
+    assert_eq!(row["provider"], "megaplay");
+    assert_eq!(extras_of(&row), json!(["12.5"]));
+}
+
+#[tokio::test]
+async fn a_hand_off_the_route_serves_keeps_the_extras_the_row_holds() {
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    seed_hianime_row(&s);
+    let args = play_args();
+    let asked = crate::history::guard::Asked::now(&s.history_path, args.kitsu_id.as_deref());
+    let (launch, _) = crate::commands::play_handoff::resolve_launch_args(&s, &args, asked)
+        .await
+        .expect("the regular episode hands off with hianime gone");
+    assert_eq!(launch.stream_url, format!("{}/ep/master.m3u8", hosts.uri()));
+    let row = stored(&s);
+    assert_eq!(row["provider"], "megaplay");
+    assert_eq!(extras_of(&row), json!(["12.5"]));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_download_the_route_serves_keeps_the_extras_the_row_holds() {
+    use std::os::unix::fs::PermissionsExt;
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    seed_hianime_row(&s);
+    let bin = tempfile::tempdir().expect("bin");
+    let dest = tempfile::tempdir().expect("dest");
+    // A yt-dlp that writes the file it was told to.
+    let tool = bin.path().join("yt-dlp");
+    std::fs::write(
+        &tool,
+        "#!/bin/sh\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then printf video > \"$a\"; fi; prev=\"$a\"; done\nexit 0\n",
+    )
+    .expect("write tool");
+    let mut perms = std::fs::metadata(&tool).expect("meta").permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&tool, perms).expect("chmod");
+    let args: crate::commands::download::DownloadArgs = serde_json::from_value(json!({
+        "title": "Cowboy Bebop",
+        "episode": "1",
+        "mode": "sub",
+        "kitsu_id": "1",
+        "episode_count": 26,
+        "download_dir": dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    crate::commands::download::download_with_tools(
+        &s,
+        &args,
+        &bin.path().display().to_string(),
+        |_| {},
+    )
+    .await
+    .expect("the regular episode downloads with hianime gone");
+    let row = stored(&s);
+    assert_eq!(row["provider"], "megaplay");
+    assert_eq!(extras_of(&row), json!(["12.5"]));
+}
+
+#[tokio::test]
+async fn an_interactive_probe_reads_the_extras_from_hianime_once_after_answering() {
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, hianime_with_a_recap()).await;
+    let got = crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    assert_eq!(got.provider, Some(ProviderId::Megaplay));
+    let row = row_comes_to(&s, std::time::Duration::from_secs(5), |r| !unread(r)).await;
+    assert_eq!(row["provider"], "megaplay");
+    assert_eq!(extras_of(&row), json!(["12.5"]));
+    assert!(!unread(&row));
+    // Read once: the next interactive probe asks hianime nothing.
+    let table = s.providers.stub(ProviderId::Hianime).expect("stub");
+    let searched = table.searched().len();
+    let again = crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    assert_eq!(again.extra_episodes, ["12.5"]);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(table.searched().len(), searched, "hianime was asked again");
+}
+
+#[tokio::test]
+async fn a_background_probe_never_asks_hianime_for_the_extras() {
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, hianime_with_a_recap()).await;
+    crate::commands::availability_flight::check_shared(&s, probe(true, false))
+        .await
+        .expect("answered");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let table = s.providers.stub(ProviderId::Hianime).expect("stub");
+    assert!(table.asked().is_empty(), "{:?}", table.asked());
+    assert!(unread(&stored(&s)));
+}
+
+#[tokio::test]
+async fn hianime_gone_records_nothing_and_the_next_page_open_asks_again() {
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    let got = crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("the regular tiles' answer");
+    assert!(got.available);
+    assert_eq!(got.episode_count, Some(26));
+    let table = s.providers.stub(ProviderId::Hianime).expect("stub");
+    let first = row_comes_to(&s, std::time::Duration::from_secs(2), |_| {
+        !table.searched().is_empty()
+    })
+    .await;
+    assert!(!table.searched().is_empty(), "the extras were asked for");
+    assert!(unread(&first), "a failed read settles nothing");
+    assert_eq!(extras_of(&first), json!([]));
+    let asked = table.searched().len();
+    crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    let _ = row_comes_to(&s, std::time::Duration::from_secs(2), |_| {
+        table.searched().len() > asked
+    })
+    .await;
+    assert!(table.searched().len() > asked, "the next open asks again");
+    assert!(unread(&stored(&s)));
+}
+
+#[tokio::test]
+async fn hianime_stalling_does_not_slow_the_probe() {
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::new().stalling()).await;
+    // Placement first, so the timing below is the probe's alone.
+    let _ = route_for(&s, Some("1"), ScrapePriority::Interactive, None).await;
+    let started = std::time::Instant::now();
+    let got = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        crate::commands::availability_flight::check_shared(&s, probe(false, false)),
+    )
+    .await
+    .expect("the probe answers without waiting on hianime")
+    .expect("answered");
+    assert!(got.available);
+    assert_eq!(got.provider, Some(ProviderId::Megaplay));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(3),
+        "{:?}",
+        started.elapsed()
+    );
+}

@@ -174,6 +174,14 @@ pub struct AvailabilityResponse {
     /// uncensored version is the one a play naming none plays.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<crate::commands::play_native_versions::VersionInfo>,
+    /// Whether `extra_episodes` is unread: the answer came from a
+    /// listing that names no extras — the direct route's, numbered in
+    /// whole episodes — and no hianime listing has named them since.
+    /// The extras the row holds, if any, were kept from the row before
+    /// it. An interactive probe reads hianime's listing for them
+    /// ([`crate::commands::availability_extras`]). Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extras_unread: bool,
 }
 
 /// Why an availability probe reached no verdict, on the wire as a
@@ -213,6 +221,7 @@ impl AvailabilityResponse {
             provider: None,
             unsettled: Some(reason),
             versions: Vec::new(),
+            extras_unread: false,
         }
     }
 }
@@ -449,7 +458,7 @@ impl<'a> ResolveVerdict<'a> {
 /// to write its own.
 #[derive(Debug, Clone, Copy)]
 pub struct RowAtStart {
-    generation: u64,
+    pub(crate) generation: u64,
     positives: u64,
     replays: u64,
     remembered: Option<crate::scraper::provider::ProviderId>,
@@ -577,6 +586,13 @@ pub async fn stamp_after_native(
                 standing,
             ) {
                 super::availability_unread::ServedStamp::Count(cap) => {
+                    let (extra_episodes, extras_unread) = super::availability_extras::kept_for(
+                        state,
+                        Some(id),
+                        mode,
+                        (true, verdict.provider),
+                        verdict.extra_tags.to_vec(),
+                    );
                     write_cache_full(
                         state,
                         id,
@@ -588,8 +604,9 @@ pub async fn stamp_after_native(
                             // Derived from the listing the resolve paid
                             // for — the same tags a fractional play
                             // matches against number2, so they outrank
-                            // whatever an older probe stored.
-                            extra_episodes: verdict.extra_tags.to_vec(),
+                            // whatever an older probe stored — when
+                            // that listing names extras at all.
+                            extra_episodes,
                             episode_count_approximate: false,
                             gate_refused: false,
                             unsettled: None,
@@ -600,6 +617,7 @@ pub async fn stamp_after_native(
                                 verdict.versions,
                                 verdict.played,
                             ),
+                            extras_unread,
                         },
                     );
                 }
@@ -607,11 +625,10 @@ pub async fn stamp_after_native(
                 // dub, none listed, or rows past Kitsu's count no
                 // reading reached) writes the boolean row, the versions
                 // kept.
-                super::availability_unread::ServedStamp::NoCount => write_boolean_row(
+                super::availability_unread::ServedStamp::NoCount => write_served_row(
                     state,
                     id,
                     mode,
-                    true,
                     verdict.provider,
                     with_modes_kept(state, &row, verdict.versions, verdict.played),
                 ),
@@ -1160,6 +1177,16 @@ pub async fn check_availability(
     };
     let episode_count_approximate = false;
     let gate_refused = false;
+    // The direct route's listing names no extras: its answer keeps the
+    // ones the row holds and says they are unread, never that there are
+    // none ([`super::availability_extras`]).
+    let (extra_episodes, extras_unread) = super::availability_extras::kept_for(
+        state,
+        args.kitsu_id.as_deref(),
+        mode,
+        (available, provider),
+        extra_episodes,
+    );
 
     if let Some(id) = args.kitsu_id.as_deref().filter(|s| !s.is_empty()) {
         // A refresh that answered while this was out has already put a
@@ -1199,6 +1226,7 @@ pub async fn check_availability(
                 unsettled: None,
                 provider,
                 versions: versions.clone(),
+                extras_unread,
             });
         };
         // A verdict is measured against the row as it stands now,
@@ -1220,6 +1248,7 @@ pub async fn check_availability(
                 unsettled: None,
                 provider,
                 versions: versions.clone(),
+                extras_unread,
             });
         }
         // A count no reading reached does not write over one that
@@ -1231,6 +1260,15 @@ pub async fn check_availability(
         {
             return Ok(stood);
         }
+        // Read again under the lock: the row as it stands now is the
+        // one the write replaces.
+        let (extra_episodes, extras_unread) = super::availability_extras::kept_for(
+            state,
+            Some(id),
+            mode,
+            (available, provider),
+            extra_episodes.clone(),
+        );
         seed_airing_for_negative(state, id, available, args.status.as_deref()).await;
         write_cache_full(
             state,
@@ -1249,6 +1287,7 @@ pub async fn check_availability(
                 // carries the show.
                 provider,
                 versions: versions.clone(),
+                extras_unread,
             },
         );
     }
@@ -1262,6 +1301,7 @@ pub async fn check_availability(
         unsettled: None,
         provider,
         versions: versions.clone(),
+        extras_unread,
     })
 }
 
@@ -1438,6 +1478,42 @@ pub fn write_cache(
     write_boolean_row(state, kitsu_id, mode, available, provider, Vec::new());
 }
 
+/// The positive boolean row a served stamp with no count writes: the
+/// extras a listing that names none cannot vouch for are kept from the
+/// row it replaces ([`super::availability_extras`]).
+fn write_served_row(
+    state: &AppState,
+    kitsu_id: &str,
+    mode: &str,
+    provider: Option<crate::scraper::provider::ProviderId>,
+    versions: Vec<crate::commands::play_native_versions::VersionInfo>,
+) {
+    let (extra_episodes, extras_unread) = super::availability_extras::kept_for(
+        state,
+        Some(kitsu_id),
+        mode,
+        (true, provider),
+        Vec::new(),
+    );
+    write_cache_full(
+        state,
+        kitsu_id,
+        mode,
+        None,
+        &AvailabilityResponse {
+            available: true,
+            episode_count: None,
+            extra_episodes,
+            episode_count_approximate: false,
+            gate_refused: false,
+            unsettled: None,
+            provider,
+            versions,
+            extras_unread,
+        },
+    );
+}
+
 /// [`write_cache`] naming the show's `versions`: a positive stamp keeps
 /// them, so the row still says the show has versions — and what was
 /// learned of each one's mode — where its count is not known.
@@ -1470,6 +1546,7 @@ fn write_boolean_row(
             unsettled: None,
             provider,
             versions,
+            extras_unread: false,
         },
     );
 }
