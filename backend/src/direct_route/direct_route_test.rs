@@ -1158,9 +1158,6 @@ async fn a_dub_hand_off_the_direct_route_serves_tells_the_player_english() {
     assert_eq!(launch.audio_language.as_deref(), Some("en"));
 }
 
-#[path = "extras_test.rs"]
-mod extras;
-
 #[tokio::test]
 async fn a_play_of_the_newest_episode_asks_the_hosts_again_once_they_lacked_it() {
     // Placed while the hosts carried the one before the newest, the
@@ -1199,3 +1196,44 @@ async fn a_play_of_the_newest_episode_asks_the_hosts_again_once_they_lacked_it()
     assert_eq!(route.order.first(), Some(&ProviderId::Megaplay));
     assert_eq!(asked(&hosts).await, before);
 }
+
+#[tokio::test]
+async fn a_play_of_the_newest_that_finds_neither_keeps_the_held_bound() {
+    // Asking again for the newest only ever widens the held bound: an
+    // answer that the hosts carry neither it nor the one before (a
+    // host dropping an episode, a not-found card for a moment) leaves
+    // the earlier episodes on the route.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "8",
+        anime("8", "On Air", Some(12), "2026-10-01", Some(80)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 80, mapped(&[("8", 12, "2026-10-01")])).await;
+    hosts_page(&hosts, 80, 5, false).await;
+    hosts_page(&hosts, 80, 4, true).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 80, &[]);
+    airing_row(&s, "8", 5, true);
+    let _ = route_for(&s, Some("8"), ScrapePriority::Interactive, Some(5)).await;
+    hosts.reset().await;
+    hosts_page(&hosts, 80, 5, false).await;
+    hosts_page(&hosts, 80, 4, false).await;
+    let route = route_for(&s, Some("8"), ScrapePriority::Interactive, Some(5)).await;
+    assert_eq!(route.order, [ProviderId::Hianime]);
+    let route = route_for(&s, Some("8"), ScrapePriority::Interactive, Some(3)).await;
+    assert_eq!(
+        route.order,
+        [ProviderId::Megaplay, ProviderId::Hianime],
+        "the earlier episodes stay on the route"
+    );
+    assert_eq!(
+        walked(&s, Some("8")),
+        [ProviderId::Megaplay, ProviderId::Hianime]
+    );
+}
+
+#[path = "extras_test.rs"]
+mod extras;
