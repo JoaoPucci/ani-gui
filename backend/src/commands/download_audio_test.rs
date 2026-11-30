@@ -191,7 +191,14 @@ proptest! {
         }
         let parsed: Vec<crate::scraper::hls::MasterVariant> =
             crate::scraper::hls::parse_master_variants(&master);
-        match crate::scraper::hls::select_variant(&parsed, quality) {
+        // At best the master is kept whole and ffmpeg takes the
+        // highest itself, so nothing is left out.
+        let chosen = if quality == "best" {
+            None
+        } else {
+            crate::scraper::hls::select_variant(&parsed, quality)
+        };
+        match chosen {
             None => prop_assert!(out.is_empty()),
             Some(chosen) => {
                 let i: usize = chosen.url.trim_start_matches('v').trim_end_matches(".m3u8").parse().expect("index");
