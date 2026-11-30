@@ -89,10 +89,14 @@ export function airedTargets(targets: number[], airing: AiringStatus | null): nu
  * `null` when neither is known.
  */
 export function routeCount(kitsu: number | null, airing: AiringStatus | null): number | null {
+	// A Kitsu count of 0 is no count, and a cap of 0 lists nothing.
+	const known = kitsu !== null && kitsu > 0 ? kitsu : null;
 	const aired = airing?.aired ?? null;
+	let cap: number | null;
 	if (airing?.next_airing_at != null) {
-		if (aired === null) return kitsu;
-		return kitsu === null ? aired : Math.min(kitsu, aired);
+		cap = aired === null ? known : known === null ? aired : Math.min(known, aired);
+	} else {
+		cap = known ?? aired;
 	}
-	return kitsu ?? aired;
+	return cap !== null && cap > 0 ? cap : null;
 }

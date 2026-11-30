@@ -43,8 +43,9 @@ pub struct SwitchArgs {
     pub card: String,
     /// The episode playing on the card's session.
     pub episode: f64,
-    /// The pick's last episode available: Kitsu's count, capped at the
-    /// episodes aired for a show still airing, when known.
+    /// The pick's last episode available as Continue reads it: Kitsu's
+    /// count, capped at the episodes AniList says aired whatever the
+    /// show's state, when known.
     #[serde(default)]
     pub episode_count: Option<u32>,
     /// The pick's episodes with a kept position: left part-way.
