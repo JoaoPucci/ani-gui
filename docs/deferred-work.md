@@ -926,7 +926,7 @@ starting it, and delete it when you find it done.
 ## Show extras without hianime
 
 - **Choose where a show's extras come from when hianime is not
-  there.** A show's extras, the recaps and OADs listed between its
+  there.** A show's extras, the recaps and OADs listed beside its
   episodes ("12.5"), are known only from hianime's episode list. The
   direct route lists whole episodes from Kitsu's count, so with it on,
   a show's extras are read from hianime once, after an interactive
