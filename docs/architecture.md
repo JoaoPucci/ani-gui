@@ -818,7 +818,9 @@ backend it built for the overrides route, which must be absent from a
 release shape and present in a branch shape; the e2e workflow searches
 its release-shaped backends for it, and runs a Playwright check of the
 release-shaped package's Debug page. `tests/arch/flag_overrides.sh`
-holds the scripts and those steps to that.
+runs the packaging scripts with recording stand-ins for cargo and the
+other tools, holds what they build to that, and holds the workflows to
+those steps; its header says what it does not see.
 
 **Rate limits.** `raw.githubusercontent.com` is GitHub's content CDN,
 not the REST API. The request does not count against the 60 requests

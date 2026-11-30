@@ -575,8 +575,10 @@ Debug page shows no such section. The feature is a default one, so
 does (`cargo test --no-default-features` runs the test that finds no
 override route). CI lints and runs the flag tests both ways, the
 Packages workflow searches each backend it builds for the overrides
-route, and `tests/arch/flag_overrides.sh` holds the release scripts to
-leaving it out ([`architecture.md`](./architecture.md#remote-flags)).
+route, and `tests/arch/flag_overrides.sh` runs the release and branch
+scripts with recording stand-ins for cargo and the other tools and
+holds what they build to that; its header says what it does not see
+([`architecture.md`](./architecture.md#remote-flags)).
 
 **Declaring a flag** (for the change that adds one). Declare it as a
 `pub const FlagDecl` of kind `FlagKind::Rollout`, list it in
