@@ -809,3 +809,50 @@ async fn a_dub_the_hosts_lack_beside_a_sub_they_carry_settles_the_show_without_i
     assert_eq!(got.provider, Some(ProviderId::Megaplay));
     assert!(table.asked().is_empty(), "hianime was not asked");
 }
+
+#[tokio::test]
+async fn the_hosts_refusing_the_other_audio_read_are_heard_as_refusing() {
+    // The read that tells a lacking episode from a lacking audio is the
+    // route's own request: a rate limit there is the hosts refusing,
+    // heard by the route's gate as any walk's is, not an answer.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    bebop(&kitsu).await;
+    let mut s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 1, &[]);
+    aired(&s, "1", 26);
+    hosts_page(&hosts, 1, 26, true).await;
+    for host in ["megaplay", "zokoanime"] {
+        Mock::given(method("GET"))
+            .and(path(format!("/{host}/stream/mal/1/1/dub")))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string(if host == "megaplay" {
+                    CARD
+                } else {
+                    ZOKO_CARD
+                }),
+            )
+            .mount(&hosts)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/megaplay/stream/mal/1/1/sub"))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "30"))
+        .mount(&hosts)
+        .await;
+    Arc::get_mut(&mut s)
+        .expect("sole")
+        .providers
+        .set_stub(Arc::new(
+            TableProvider::unreachable().answering_as(ProviderId::Hianime),
+        ));
+    // Placement first, so the gate's state below is the probe's.
+    let _ = route_for(&s, Some("1"), ScrapePriority::Background, None).await;
+    let mut args = probe(true, false);
+    args.mode = "dub".into();
+    let _ = crate::commands::availability::check_availability(&s, &args).await;
+    assert!(
+        s.providers.gate(ProviderId::Megaplay).is_refusing(),
+        "the hosts' rate limit was heard"
+    );
+}
