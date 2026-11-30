@@ -319,3 +319,22 @@ fn the_spoken_language_reads_language_then_name() {
     );
     assert_eq!(spoken(&audio("a", "Track 1", None, false)), None);
 }
+
+#[test]
+fn the_hint_lists_other_languages_from_every_group() {
+    // ffmpeg discards by language across every audio stream, so a
+    // second group's Japanese, spelled differently, is listed too.
+    let master = "#EXTM3U\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"Japanese\",LANGUAGE=\"ja\",DEFAULT=YES,URI=\"ja.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"English\",LANGUAGE=\"en\",URI=\"en.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"ec3\",NAME=\"Japanese 5.1\",LANGUAGE=\"jpn\",DEFAULT=YES,URI=\"ja6.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"ec3\",NAME=\"English 5.1\",LANGUAGE=\"EN\",URI=\"en6.m3u8\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"aac\"\nv.m3u8\n";
+    assert_eq!(
+        hint(master.as_bytes(), Wanted::Dubbed),
+        Some(AudioHint {
+            language: "en".into(),
+            others: vec!["ja".into(), "jpn".into()],
+        })
+    );
+}

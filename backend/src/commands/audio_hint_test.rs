@@ -88,3 +88,42 @@ async fn a_read_past_the_deadline_is_no_hint() {
     assert_eq!(hint_for(&server, &url, "dub").await, None);
     assert!(started.elapsed() < AUDIO_HINT_DEADLINE + std::time::Duration::from_secs(1));
 }
+
+/// The read is the master as the built-in player reads it: a
+/// language spelled with an `EXT-X-DEFINE` variable is the language
+/// the variable names.
+#[tokio::test]
+async fn the_master_is_read_as_the_player_reads_it() {
+    let server = MockServer::start().await;
+    let master = "#EXTM3U\n#EXT-X-DEFINE:NAME=\"dub\",VALUE=\"en\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Japanese\",LANGUAGE=\"ja\",DEFAULT=YES,URI=\"ja.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Dub\",LANGUAGE=\"{$dub}\",URI=\"en.m3u8\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\nv.m3u8\n";
+    Mock::given(method("GET"))
+        .and(path("/ep/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(master))
+        .mount(&server)
+        .await;
+    let url = format!("{}/ep/master.m3u8", server.uri());
+    assert_eq!(
+        hint_for(&server, &url, "dub").await.map(|h| h.language),
+        Some("en".into())
+    );
+}
+
+/// A stream that is not a playlist — an mp4 an older cached row names —
+/// is not read whole: past the cap the read gives up, and so does the
+/// hint.
+#[tokio::test]
+async fn a_body_past_the_cap_is_no_hint() {
+    let server = MockServer::start().await;
+    let mut big = JAPANESE_DEFAULT.to_string();
+    big.push_str(&"#".repeat(AUDIO_HINT_BODY_CAP));
+    Mock::given(method("GET"))
+        .and(path("/ep/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(big))
+        .mount(&server)
+        .await;
+    let url = format!("{}/ep/master.m3u8", server.uri());
+    assert_eq!(hint_for(&server, &url, "dub").await, None);
+}
