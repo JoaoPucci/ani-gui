@@ -85,8 +85,12 @@ function fake(
 	return f;
 }
 
-// Every case starts with no guessed play noted in the run.
+// Every case starts with no guessed play noted in the run, and with
+// extras able to play.
 beforeEach(() => __resetGuessPlaysForTests());
+afterEach(async () => {
+	await readExtrasReach(async () => ({ unreachable: false }));
+});
 
 describe('the episode the picker names', () => {
 	it('is the one the surface it opened from shows for the card', async () => {
@@ -128,7 +132,6 @@ describe('the episode the picker names', () => {
 		await s.arrive(row.id, GUESS);
 		await s.start();
 		expect(s.episode).toBe('12');
-		await readExtrasReach(async () => ({ unreachable: false }));
 	});
 
 	it('is the one the backend measures the candidates against', async () => {
