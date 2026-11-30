@@ -1455,7 +1455,8 @@ export interface AvailabilityResponse {
 	/** Present, true, when `extra_episodes` is unread: the direct route
 	 *  answered, its listing names no extras, and the ones shown were
 	 *  kept from an earlier answer. The backend reads them from hianime
-	 *  after an interactive probe; the page needs nothing of its own. */
+	 *  after an interactive probe, and the page-load lookup asks again
+	 *  while this holds ($lib/detail/availability-lookup). */
 	extras_unread?: boolean;
 	/** Present, true, when the extras cannot play now: they play only
 	 *  through hianime, whose breaker has tripped with nothing answered

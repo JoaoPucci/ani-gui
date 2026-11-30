@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { startAvailabilityLookup, type AvailabilityLookupDeps } from './availability-lookup';
 import type { AvailabilityPatch } from './availability-writeback';
 import type { AvailabilityResponse, VersionInfo } from '$lib/api';
@@ -453,5 +453,116 @@ describe('startAvailabilityLookup — extras still being read', () => {
 		pending.forEach((fn) => fn());
 		await settled();
 		expect(h.sent.length).toBe(1);
+	});
+});
+
+describe('startAvailabilityLookup — a re-ask and the writeback', () => {
+	it('writes the read extras only where the writeback still gives them to this lookup', async () => {
+		// A cap-gate re-ask answered between the first answer and this
+		// lookup's own re-ask, and owns the row now: the re-ask's
+		// extras are not this lookup's to write.
+		const answers: AvailabilityResponse[] = [
+			{ ...answer({ extra_episodes: [] }), extras_unread: true } as AvailabilityResponse,
+			answer({ extra_episodes: ['3.5'] })
+		];
+		const h = harness(() => Promise.resolve(answers.shift() ?? answer()));
+		// The lookup's ticket, settled again for the re-ask: by then a
+		// refresh has claimed every field.
+		let settles = 0;
+		h.deps.begin = () => (a) => {
+			settles += 1;
+			return settles === 1
+				? {
+						available: a.available,
+						count: a.count,
+						extraEpisodes: a.extraEpisodes,
+						versions: a.versions
+					}
+				: {};
+		};
+		Object.assign(h.deps, {
+			later: (fn: () => void) => {
+				queueMicrotask(fn);
+				return () => {};
+			}
+		});
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		for (let i = 0; i < 10; i += 1) await settled();
+		expect(h.sent.length).toBe(2);
+		expect(settles).toBe(2);
+		expect(h.applied.map((p) => p.extraEpisodes)).toEqual([[]]);
+	});
+});
+
+describe('startAvailabilityLookup — the re-ask, every way it can end', () => {
+	const unread = () => ({ ...answer(), extras_unread: true }) as AvailabilityResponse;
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('waits on a timer of its own, and a cancel clears it', async () => {
+		vi.useFakeTimers();
+		const h = harness(() => Promise.resolve(unread()));
+		const cancel = startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await vi.advanceTimersByTimeAsync(0);
+		cancel();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(h.sent.length).toBe(1);
+	});
+
+	it('asks at each wait, and stops after the last', async () => {
+		vi.useFakeTimers();
+		const h = harness(() => Promise.resolve(unread()));
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(h.sent.length).toBe(4);
+		expect(h.applied.length).toBe(1);
+	});
+
+	it('keeps the first answer when a re-ask fails, or settles nothing', async () => {
+		for (const again of [
+			() => Promise.reject(new Error('down')),
+			() => Promise.resolve({ ...answer(), unsettled: 'unanswered' } as AvailabilityResponse)
+		]) {
+			let first = true;
+			const h = harness(() => {
+				if (!first) return again();
+				first = false;
+				return Promise.resolve(unread());
+			});
+			Object.assign(h.deps, {
+				later: (fn: () => void) => {
+					queueMicrotask(fn);
+					return () => {};
+				}
+			});
+			startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+			for (let i = 0; i < 10; i += 1) await settled();
+			expect(h.sent.length).toBe(2);
+			expect(h.applied.length).toBe(1);
+		}
+	});
+
+	it('writes nothing when cancelled while a re-ask is out', async () => {
+		let release!: (r: AvailabilityResponse) => void;
+		let first = true;
+		const h = harness(() => {
+			if (!first) return new Promise((r) => (release = r));
+			first = false;
+			return Promise.resolve(unread());
+		});
+		Object.assign(h.deps, {
+			later: (fn: () => void) => {
+				queueMicrotask(fn);
+				return () => {};
+			}
+		});
+		const cancel = startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		for (let i = 0; i < 5; i += 1) await settled();
+		cancel();
+		release(answer({ extra_episodes: ['3.5'] }));
+		for (let i = 0; i < 5; i += 1) await settled();
+		expect(h.applied.length).toBe(1);
 	});
 });
