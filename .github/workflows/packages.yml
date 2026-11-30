@@ -67,8 +67,9 @@ jobs:
     outputs:
       build: ${{ steps.detect.outputs.build }}
       sha: ${{ steps.resolve.outputs.sha }}
-      # A branch shape's artifacts say so in their names, so a test
-      # package is never taken for a release file.
+      # A branch shape's artifacts end in -branch, so a run's test
+      # packages are named apart from a release run's (the files inside
+      # keep the release's names).
       label: ${{ steps.shape.outputs.shape == 'branch' && format('{0}-branch', steps.resolve.outputs.label) || steps.resolve.outputs.label }}
       shape: ${{ steps.shape.outputs.shape }}
     steps:
