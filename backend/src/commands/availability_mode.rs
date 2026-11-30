@@ -79,6 +79,30 @@ pub(crate) async fn mode_present<P: Provider + ?Sized>(
 /// episode id the provider no longer serves — and says nothing about
 /// the mode in either direction. Weather propagates: the caller
 /// feeds it to the breaker and persists nothing.
+/// `present`, the mode answer a provider gave for `episodes`, unless it
+/// is the direct route's "not there": the hosts answer an episode they
+/// lack with the same cards as an audio they lack, so that answer
+/// stands only when the other audio plays at the same first episode,
+/// which says the episode is there. Otherwise it is no answer, and the
+/// walk asks the next provider. A failed read of the other audio is no
+/// answer too.
+pub(crate) async fn route_absence<P: Provider + ?Sized>(
+    client: &P,
+    episodes: &[EpisodeRef],
+    mode: &str,
+    present: Option<bool>,
+) -> Option<bool> {
+    if present != Some(false) || client.id() != crate::scraper::provider::ProviderId::Megaplay {
+        return present;
+    }
+    let first = episodes.first()?;
+    let other = if mode == "dub" { "sub" } else { "dub" };
+    match client.has_mode(first.id, other).await {
+        Ok(true) => Some(false),
+        _ => None,
+    }
+}
+
 async fn row_mode<P: Provider + ?Sized>(
     client: &P,
     episode_id: u64,
