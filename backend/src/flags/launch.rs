@@ -194,3 +194,7 @@ mod keys_tests;
 #[cfg(all(test, feature = "flag-overrides"))]
 #[path = "launch_overrides_test.rs"]
 mod overrides_tests;
+
+#[cfg(all(test, not(feature = "flag-overrides")))]
+#[path = "launch_no_overrides_test.rs"]
+mod no_overrides_tests;
