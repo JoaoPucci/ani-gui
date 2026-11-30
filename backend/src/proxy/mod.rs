@@ -178,13 +178,14 @@ async fn handle_master(
         .unwrap_or_default();
     // A source with a single quality may answer with the media
     // playlist itself rather than a master.
-    let Ok(rewritten) = m3u8::rewrite_served(
+    let Ok(rewritten) = m3u8::rewrite_served_for(
         &body,
         &served_from,
         &state.origin,
         session,
         &state.secret,
         &vars,
+        sess.audio,
     ) else {
         return error_response(StatusCode::BAD_GATEWAY, "upstream manifest unparseable");
     };

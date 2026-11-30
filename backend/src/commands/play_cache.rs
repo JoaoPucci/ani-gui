@@ -257,7 +257,7 @@ pub(crate) async fn try_serve_cached(
         return None;
     }
     let session_args = CreateSessionArgs {
-        audio: None,
+        audio: viewer.audio,
         subtitles: cached.subtitles.clone(),
         upstream_url: cached.upstream_url.clone(),
         referer: cached.referer.clone(),

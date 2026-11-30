@@ -155,6 +155,7 @@ fn create_session_inner(
         );
     }
     session.subtitles = tracks.to_vec();
+    session.audio = args.audio;
     let id = session.id;
     state.sessions.insert(session);
 

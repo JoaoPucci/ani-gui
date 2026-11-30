@@ -208,6 +208,21 @@ pub fn rewrite_master_naming(
     secret: &AppSecret,
     vars: &str,
 ) -> Result<String> {
+    rewrite_master_with(body, master_url, origin, session, secret, vars, None)
+}
+
+/// [`rewrite_master_naming`] for a session whose play asks for `audio`:
+/// each audio group starts on the rendition the play's mode asks for
+/// ([`crate::scraper::audio_track::start_on`]).
+fn rewrite_master_with(
+    body: &[u8],
+    master_url: &Url,
+    origin: &ProxyOrigin,
+    session: SessionId,
+    secret: &AppSecret,
+    vars: &str,
+    audio: Option<crate::scraper::audio_track::Wanted>,
+) -> Result<String> {
     let body =
         super::m3u8_define::substitute(body, master_url, &super::m3u8_define::Variables::new());
     let body = &*player_lines(&body);
@@ -246,6 +261,9 @@ pub fn rewrite_master_naming(
         alternatives.push(a);
     }
     out.alternatives = alternatives;
+    if let Some(wanted) = audio {
+        crate::scraper::audio_track::start_on(&mut out.alternatives, wanted);
+    }
     for key in &mut out.session_key {
         if let Some(uri) = key.0.uri.as_mut() {
             let resolved = resolve(master_url, uri)?;
@@ -284,8 +302,12 @@ pub fn rewrite_served_for(
     vars: &str,
     audio: Option<crate::scraper::audio_track::Wanted>,
 ) -> Result<String> {
-    let _ = audio;
-    rewrite_served(body, url, origin, session, secret, vars)
+    let parsed = super::m3u8_define::substitute(body, url, &super::m3u8_define::Variables::new());
+    if reads_as_media(&player_lines(&parsed)) {
+        rewrite_media(body, url, origin, session, secret)
+    } else {
+        rewrite_master_with(body, url, origin, session, secret, vars, audio)
+    }
 }
 
 /// Rewrite what the session's URL served: a master, or — from a source
@@ -308,12 +330,7 @@ pub fn rewrite_served(
     secret: &AppSecret,
     vars: &str,
 ) -> Result<String> {
-    let parsed = super::m3u8_define::substitute(body, url, &super::m3u8_define::Variables::new());
-    if reads_as_media(&player_lines(&parsed)) {
-        rewrite_media(body, url, origin, session, secret)
-    } else {
-        rewrite_master_naming(body, url, origin, session, secret, vars)
-    }
+    rewrite_served_for(body, url, origin, session, secret, vars, None)
 }
 
 /// The kind of stream an `EXT-X-MEDIA` rendition carries. An alternate
