@@ -466,19 +466,19 @@ describe('startAvailabilityLookup — a re-ask and the writeback', () => {
 			answer({ extra_episodes: ['3.5'] })
 		];
 		const h = harness(() => Promise.resolve(answers.shift() ?? answer()));
-		let tickets = 0;
-		h.deps.begin = () => {
-			tickets += 1;
-			// The first ticket passes everything; the next finds a refresh
-			// has claimed every field.
-			return tickets === 1
-				? (a) => ({
+		// The lookup's ticket, settled again for the re-ask: by then a
+		// refresh has claimed every field.
+		let settles = 0;
+		h.deps.begin = () => (a) => {
+			settles += 1;
+			return settles === 1
+				? {
 						available: a.available,
 						count: a.count,
 						extraEpisodes: a.extraEpisodes,
 						versions: a.versions
-					})
-				: () => ({});
+					}
+				: {};
 		};
 		Object.assign(h.deps, {
 			later: (fn: () => void) => {
@@ -489,7 +489,7 @@ describe('startAvailabilityLookup — a re-ask and the writeback', () => {
 		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
 		for (let i = 0; i < 10; i += 1) await settled();
 		expect(h.sent.length).toBe(2);
-		expect(tickets).toBe(2);
+		expect(settles).toBe(2);
 		expect(h.applied.map((p) => p.extraEpisodes)).toEqual([[]]);
 	});
 });
