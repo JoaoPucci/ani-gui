@@ -396,6 +396,22 @@ describe('startDownload', () => {
 		}
 	});
 
+	it('says the downloader stopped responding when the app lost hold of it', async () => {
+		// The backend raises the download-tool variant with this key when
+		// the tool would not go away after it was taken down, or the app
+		// could not read or wait on it. Nothing about the download folder
+		// is wrong, so the dock must not send the user to check it.
+		const failure: AniErrorPayload = { kind: 'scraper', key: 'error.download.tool_lost' };
+		apiMock.downloadStream.mockRejectedValueOnce(failure);
+		startDownload(baseArgs);
+		await Promise.resolve();
+		await Promise.resolve();
+		const shown = storeMock.downloadStore.markError.mock.calls[0]?.[1] as string;
+		expect(shown).toMatch(/stopped responding/i);
+		expect(shown).not.toMatch(/folder/i);
+		expect(shown).not.toBe(describeError({ kind: 'scraper', key: 'error.download.tool_failed' }));
+	});
+
 	it('says the downloader could not start when the tool cannot be spawned', async () => {
 		// The backend raises the download-tool variant with its own key
 		// when yt-dlp or ffmpeg is found but cannot be started; a tool

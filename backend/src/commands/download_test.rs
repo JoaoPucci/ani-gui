@@ -5179,6 +5179,13 @@ async fn a_tree_that_outlives_its_teardown_gets_no_retry_beside_it() {
     )
     .await;
     assert!(got.is_err(), "the download ends: {got:?}");
+    // The tool would not go away: the dock says so, and does not blame
+    // the download folder, which did nothing wrong.
+    assert_eq!(
+        got.as_ref().err().map(AniError::key),
+        Some("error.download.tool_lost"),
+        "{got:?}"
+    );
     assert!(
         !ran.exists(),
         "ffmpeg was started beside a tree that had not exited"
@@ -6449,6 +6456,11 @@ async fn an_ffmpeg_that_rejects_the_option_and_outlives_its_teardown_is_not_run_
     )
     .await;
     assert!(got.is_err(), "the download ends: {got:?}");
+    assert_eq!(
+        got.as_ref().err().map(AniError::key),
+        Some("error.download.tool_lost"),
+        "an outlived fallback is the tool's failure, not the folder's: {got:?}"
+    );
     let runs = lines.iter().filter(|l| l.starts_with("ffmpeg ")).count();
     assert_eq!(runs, 1, "no second run beside the outlived tree: {lines:?}");
 }
