@@ -167,6 +167,8 @@ describe('detail route — Continue on a recap while extras cannot play', () => 
 	});
 
 	it('goes back to the recap once extras can play', async () => {
+		// The last answer said they cannot: this one flips it back.
+		await readExtrasReach(async () => ({ unreachable: true }));
 		unreachable = false;
 		savePosition(KITSU_ID, LAST, 600, 1420);
 		useShowHandlers();

@@ -8,7 +8,10 @@
 // - `groupMembers`: commands/link_verdict.rs `group_members`, and
 //   `cardListing`: commands/history_link_plan.rs `card_listing`
 // - `cardLines`: commands/card_line.rs `card_lines`
-// - `switchEpisode`: commands/switch_episode.rs `switch_episode`
+// - `switchEpisode`: commands/switch_episode.rs `switch_episode`, the
+//   rule while extras can play; the backend's plan also moves a pick
+//   left on an extra on while they cannot (`switch_episode_while`),
+//   which this fake does not model
 // - `candidates`: commands/link_candidates.rs and link_rules.rs. A
 //   title's season is read here with the renderer's own reader, which
 //   the backend's mirrors on titles; a slug's as the backend reads it.
