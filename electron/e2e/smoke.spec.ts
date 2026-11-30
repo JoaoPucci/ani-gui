@@ -137,6 +137,8 @@ async function launchAppWithStubsOnce(
   // The feature tips are the backend's own: a fresh profile is a
   // first-ever install, so none is pending.
   await stub("**/api/onboarding", (r) => r.continue());
+  // Whether extras can play is the backend's own: nothing has failed.
+  await stub("**/api/extras", (r) => r.continue());
   // No newer release: the backend's answer when there is none.
   await stub("**/api/update-check*", (r) => answer(r, { status: 204 }));
   await stub("**/api/settings", (r) =>
