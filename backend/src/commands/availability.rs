@@ -1402,7 +1402,8 @@ async fn probe_show<P: crate::scraper::provider::Provider + ?Sized>(
         .map_err(fail)?;
     let present =
         crate::commands::availability_mode::route_absence(client, &picked.episodes, mode, present)
-            .await;
+            .await
+            .map_err(fail)?;
     // Each version is asked too: the provider need not carry one mode
     // for every copy of a season.
     let modes = crate::commands::play_native_version_modes::modes_of_versions(
