@@ -249,8 +249,10 @@ describe('detail route — tiles past the count while extras cannot play', () =>
 		await until(() => target.querySelector('li[data-ep-num="12"]') !== null, 'the grid');
 		await new Promise((r) => setTimeout(r, 200));
 		// The grid pages by twelve: 13 and 14 would make a second page,
-		// and with it the pager's jump.
-		expect(target.querySelector('form.ep-jump')).toBeNull();
+		// which the range line names.
+		const paged = m.detail_episodes_range_pagination({ epStart: '1', epEnd: '12', total: '12' });
+		expect(target.textContent ?? '').toContain(m.detail_episodes_range_all({ count: '12' }));
+		expect(target.textContent ?? '').not.toContain(paged);
 		unmount(app);
 		app = null;
 		unreachable = false;
@@ -259,9 +261,6 @@ describe('detail route — tiles past the count while extras cannot play', () =>
 		useShowHandlers();
 		app = mount(DetailPage, { target });
 		await until(() => extrasAsked > 0, 'the extras question again');
-		await until(
-			() => target.querySelector('form.ep-jump') !== null,
-			'the second page of 13 and 14'
-		);
+		await until(() => (target.textContent ?? '').includes(paged), 'the second page of 13 and 14');
 	});
 });
