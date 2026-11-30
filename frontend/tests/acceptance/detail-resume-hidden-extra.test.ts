@@ -80,6 +80,8 @@ let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(async () => {
+	show = { kitsu: 12, aired: 12, provider: 12, last: String(LAST) };
+	extrasAsked = 0;
 	await readExtrasReach(async () => ({ unreachable: false }));
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
@@ -107,15 +109,25 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
 }
 
+/** The show's counts and the episode its history stands at. */
+/** How many times the page asked whether extras can play. */
+let extrasAsked = 0;
+
+let show = { kitsu: 12 as number | null, aired: 12, provider: 12, last: String(LAST) };
+
 function useShowHandlers() {
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
-			HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'finished' })
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, TITLE, 12),
+				episode_count: show.kitsu,
+				status: 'finished'
+			})
 		),
 		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
 			HttpResponse.json<AiringStatus>({
-				aired: 12,
+				aired: show.aired,
 				next_episode: null,
 				next_airing_at: null,
 				upcoming: []
@@ -127,24 +139,27 @@ function useShowHandlers() {
 			HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
 					available: true,
-					episode_count: 12,
+					episode_count: show.provider,
 					extra_episodes: [],
 					episode_count_approximate: false
 				})
 			)
 		),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl')),
-		http.get(`${API_BASE}/api/extras`, () => HttpResponse.json<ExtrasView>({ unreachable })),
+		http.get(`${API_BASE}/api/extras`, () => {
+			extrasAsked += 1;
+			return HttpResponse.json<ExtrasView>({ unreachable });
+		}),
 		http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
 			HttpResponse.json<HistoryRowByKitsu | null>({
 				id: 'show-1',
-				ep_no: String(LAST),
+				ep_no: show.last,
 				title: TITLE
 			})
 		),
 		// The row read again once the lookup answers reads as it did.
 		http.get(`${API_BASE}/api/history/show-1/number`, () =>
-			HttpResponse.json<HistoryNumber | null>({ ep_no: String(LAST) })
+			HttpResponse.json<HistoryNumber | null>({ ep_no: show.last })
 		)
 	);
 }
@@ -175,5 +190,35 @@ describe('detail route — Continue on a recap while extras cannot play', () => 
 		app = mount(DetailPage, { target });
 		const label = m.detail_play_button_resume({ episode: '7.5' });
 		await until(() => playButton(label) !== null, 'the Play button naming the recap');
+	});
+});
+
+describe('detail route — Continue past the count while extras cannot play', () => {
+	it('offers the last regular episode for one past the count', async () => {
+		// Episode 13 of a show Kitsu counts 12, left part-way; hianime
+		// lists 14.
+		unreachable = true;
+		show = { kitsu: 12, aired: 12, provider: 14, last: '13' };
+		savePosition(KITSU_ID, 13, 600, 1420);
+		useShowHandlers();
+		app = mount(DetailPage, { target });
+		await until(() => extrasAsked > 0, 'the extras question');
+		const label = m.detail_play_button_resume({ episode: '12' });
+		await until(() => playButton(label) !== null, 'the Play button naming episode 12');
+	});
+
+	it("reads the count as the route does: Kitsu's, for a finished show AniList files in parts", async () => {
+		// Ranma ½: AniList's entry has 18 of Kitsu's 161. Episode 50 is a
+		// regular episode on the route, and Continue goes back to it.
+		unreachable = true;
+		show = { kitsu: 161, aired: 18, provider: 161, last: '50' };
+		savePosition(KITSU_ID, 50, 600, 1420);
+		useShowHandlers();
+		app = mount(DetailPage, { target });
+		await until(() => extrasAsked > 0, 'the extras question');
+		await new Promise((r) => setTimeout(r, 200));
+		const label = m.detail_play_button_resume({ episode: '50' });
+		await until(() => playButton(label) !== null, 'the Play button naming episode 50');
+		expect(playButton(m.detail_play_button_resume({ episode: '18' }))).toBeNull();
 	});
 });

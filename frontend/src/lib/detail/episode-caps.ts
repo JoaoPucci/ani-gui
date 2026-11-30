@@ -80,3 +80,10 @@ export function airedCap(cap: number | null, airing: AiringStatus | null): numbe
 export function airedTargets(targets: number[], airing: AiringStatus | null): number[] {
 	return targets.filter((n) => !epAirState(n, airing).unaired);
 }
+
+/**
+ * The count the direct route lists a show to.
+ */
+export function routeCount(kitsu: number | null, airing: AiringStatus | null): number | null {
+	return airedCap(kitsu, airing);
+}

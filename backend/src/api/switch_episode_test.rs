@@ -180,7 +180,8 @@ async fn a_pick_left_on_an_extra_opens_the_next_regular_episode_while_extras_can
         row("12.5", OWN, 1_000, Some("8063")),
     ];
     let body = serde_json::json!({
-        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 24, "part_way": [12.5]
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 24, "route_count": 24,
+        "part_way": [12.5]
     });
     assert_eq!(
         ask_with_extras_down(&rows, body.clone()).await,
@@ -191,7 +192,8 @@ async fn a_pick_left_on_an_extra_opens_the_next_regular_episode_while_extras_can
         serde_json::json!({ "episode": 12.5 })
     );
     let capped = serde_json::json!({
-        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "part_way": [12.5]
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "route_count": 12,
+        "part_way": [12.5]
     });
     assert_eq!(
         ask_with_extras_down(&rows, capped).await,
@@ -208,7 +210,8 @@ async fn a_pick_left_past_the_count_opens_the_last_regular_episode_while_extras_
         row("13", OWN, 1_000, Some("8063")),
     ];
     let body = serde_json::json!({
-        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "part_way": [13]
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "route_count": 12,
+        "part_way": [13]
     });
     assert_eq!(
         ask_with_extras_down(&rows, body.clone()).await,
@@ -217,5 +220,23 @@ async fn a_pick_left_past_the_count_opens_the_last_regular_episode_while_extras_
     assert_eq!(
         ask(&rows, body).await,
         serde_json::json!({ "episode": 13.0 })
+    );
+}
+
+#[tokio::test]
+async fn the_route_count_not_continues_cap_decides_what_is_past_it() {
+    // Ranma ½: Continue's cap is AniList's 18, the route lists Kitsu's
+    // 161. A pick left part-way on 50 is a regular episode on the route.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("50", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 18, "route_count": 161,
+        "part_way": [50]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body).await,
+        serde_json::json!({ "episode": 50.0 })
     );
 }
