@@ -206,10 +206,11 @@ mod hidden_extra_props {
             if episode.fract() == 0.0 && episode >= 1.0 {
                 prop_assert_eq!(out, without_hidden_extra(episode, route, (true, route)));
             } else {
-                let bound = match (cap, route) {
-                    (Some(c), Some(r)) if r >= 1 => Some(c.min(r)),
-                    (None, Some(r)) if r >= 1 => Some(r),
-                    _ => cap,
+                // A cap or count of 0 is no bound.
+                let bound = match (cap.filter(|c| *c >= 1), route.filter(|r| *r >= 1)) {
+                    (Some(c), Some(r)) => Some(c.min(r)),
+                    (None, Some(r)) => Some(r),
+                    (c, None) => c,
                 };
                 prop_assert_eq!(out, without_hidden_extra(episode, bound, (true, bound)));
             }
