@@ -971,6 +971,14 @@
         "status": "watching"
       }
     },
+    "ExtrasView": {
+      "full": {
+        "unreachable": true
+      },
+      "min": {
+        "unreachable": false
+      }
+    },
     "Eyebrow": {
       "full": {
         "position": 1,

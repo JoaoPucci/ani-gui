@@ -27,6 +27,7 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 
 mod account;
 mod airing;
+mod extras;
 #[cfg(feature = "flag-overrides")]
 mod flag_overrides;
 mod flags;
@@ -200,6 +201,7 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .merge(onboarding::router())
         .merge(refill::router())
         .merge(stream_route::router())
+        .merge(extras::router())
         .merge(watch_order::router())
         .merge(flag_overrides_router())
         .with_state(state.clone())

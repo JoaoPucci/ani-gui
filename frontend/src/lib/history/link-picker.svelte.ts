@@ -12,6 +12,7 @@
  */
 
 import { continueEpisode } from '$lib/play/next-episode';
+import { extrasHidden } from '$lib/availability/extras-reach.svelte';
 import { visitSeries, type Visit } from '$lib/navigation/visit';
 import type { LinkCandidate, LinkWarning } from '$lib/api';
 import { loadCandidates, searchCandidates, type LinkDeps, type LinkOffer } from './link-offer';
@@ -52,7 +53,13 @@ export class LinkPicker {
 	#episodeNumber(offer: LinkOffer): number {
 		return (
 			this.shownEpisode ??
-			continueEpisode(offer.current.id, offer.entry.ep_no, offer.current.episode_count)
+			continueEpisode(
+				offer.current.id,
+				offer.entry.ep_no,
+				offer.current.episode_count,
+				undefined,
+				extrasHidden()
+			)
 		);
 	}
 

@@ -25,6 +25,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { resolveResumeEpisode } from './resume-episode';
 import { pickNextEpisode, resumeOr } from '$lib/play/next-episode';
+import { withoutHiddenExtra } from '$lib/play/extra-fallback';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
 import { settledRow } from './settled-row';
@@ -129,6 +130,10 @@ export interface StartResumeDeps {
 	/** Whether `episode` of `kitsuId` was left part-way, its position
 	 *  kept. Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
+	/** Whether extras cannot play now: a click on a card whose episode
+	 *  is one plays the regular episode after it
+	 *  ($lib/play/extra-fallback). Omitted, they can. */
+	extrasHidden?: () => boolean;
 	/** Marks `episode` of `kitsuId` started — before the resolve, which
 	 *  records the watch. Omitted, nothing is marked. A local position
 	 *  keyed by the card's show, written for a guessed match too: it is
@@ -242,10 +247,10 @@ export function makeStartResume(deps: StartResumeDeps): (
 				: pickNextEpisode(last, count ?? match.episode_count ?? null);
 		// The last watched episode was left part-way: going back to it,
 		// not on to the next, is what Continue means.
-		const episode = resumeOr(
-			last,
-			next,
-			last !== null && (deps.leftPartWay?.(match.id, last) ?? false)
+		const episode = withoutHiddenExtra(
+			resumeOr(last, next, last !== null && (deps.leftPartWay?.(match.id, last) ?? false)),
+			count ?? match.episode_count ?? null,
+			deps.extrasHidden?.() ?? false
 		);
 		if (typeof count === 'number' && asFound(entry.id)) {
 			deps.setPlayableCount(entry.id, count, approximate);

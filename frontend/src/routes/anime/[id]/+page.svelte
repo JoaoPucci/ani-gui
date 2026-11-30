@@ -138,6 +138,8 @@
 	import { isMusicSubtype } from '$lib/history/resolve';
 	import { audioKey, mergeRow, rowFor, type AvailabilityRow } from '$lib/availability/row';
 	import { pickResumeEpisode } from '$lib/play/next-episode';
+	import { withoutHiddenExtra } from '$lib/play/extra-fallback';
+	import { extrasHidden, readExtrasReach } from '$lib/availability/extras-reach.svelte';
 	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { markStarted, movePosition, readPosition } from '$lib/play/watch-position';
@@ -1358,6 +1360,9 @@
 	});
 
 	onMount(() => {
+		// Whether Continue on an extra can resume it
+		// ($lib/play/extra-fallback).
+		void readExtrasReach();
 		void pageReads
 			.keep(settingsGet({ signal: pageReads.signal }))
 			.then((c) => (config = c))
@@ -1622,7 +1627,10 @@
 		// user watched through the aired episodes gets Replay of the
 		// last aired one instead of Continue into an unaired episode.
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
-		return pickResumeEpisode(last, airedCap(episodeCap, airing), leftPartWay(last));
+		const cap = airedCap(episodeCap, airing);
+		// An extra that cannot play now goes on to the regular episode
+		// after it ($lib/play/extra-fallback).
+		return withoutHiddenExtra(pickResumeEpisode(last, cap, leftPartWay(last)), cap, extrasHidden());
 	}
 
 	/** Whether the last watched episode was left part-way, its position
