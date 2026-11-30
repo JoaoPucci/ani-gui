@@ -43,9 +43,9 @@ pub enum AniError {
     Timeout,
 
     /// A download's transfer ran past its ceiling: the download tool
-    /// still running, or the download still waiting for the lane or for
-    /// another download of the same file, when the deadline it was
-    /// given passed. Raised only after the stream resolved, so the
+    /// still running or not yet runnable, or the download still waiting
+    /// for the lane or for another download of the same file, when the
+    /// deadline it was given passed. Raised only after the stream resolved, so the
     /// renderer can tell a cut-off download from a provider that never
     /// answered ([`Self::Timeout`]).
     #[error("transfer deadline exceeded")]

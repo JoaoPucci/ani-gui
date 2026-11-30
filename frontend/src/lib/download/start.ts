@@ -80,8 +80,10 @@ export function startDownload(args: DownloadArgs & { destDir: string }): string 
 			// catalogue miss, every upstream status, a provider answer
 			// this version could not read and a provider that did not
 			// answer in time likewise read as they do on the play page:
-			// the download walks the same provider, and raises no parse
-			// failure of its own. A `timeout` is only ever the resolve —
+			// the download walks the same provider. (Its own parse
+			// failure, a stream address that is not http(s), is one more
+			// answer this version could not read.) A `timeout` is only
+			// ever the resolve —
 			// the transfer's own deadline is `transfer_timeout` — so it
 			// names the source, not a download that was cut off.
 			// (`scraper` does not: in a download it is the download tool

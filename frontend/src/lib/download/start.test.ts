@@ -389,7 +389,7 @@ describe('startDownload', () => {
 	});
 
 	it('says a download was cut off when its transfer ran past its deadline', async () => {
-		// `transfer_timeout` is the transfer's own one-hour deadline,
+		// `transfer_timeout` is the transfer running past its ceiling,
 		// raised only once the stream resolved: a download ran and was
 		// stopped, which is not a service being slow.
 		const failure: AniErrorPayload = {

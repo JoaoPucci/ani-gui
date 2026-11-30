@@ -2,9 +2,9 @@
  * Dock copy for the download failures that mean something different
  * in a download than describeError's general sentence says:
  *
- *   - `transfer_timeout`: the transfer's own one-hour deadline,
- *     including a wait for the lane or for another download of the
- *     same file. A resolve that timed out is `timeout` and never
+ *   - `transfer_timeout`: the transfer running past its ceiling (an
+ *     hour, or a paced run's own), including a wait for the lane or for
+ *     another download of the same file. A resolve that timed out is `timeout` and never
  *     reaches here: start.ts words it as the play page does, since
  *     nothing was transferred
  *   - `io`: the destination folder refusing the file
