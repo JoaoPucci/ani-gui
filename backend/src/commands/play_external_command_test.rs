@@ -1114,3 +1114,130 @@ async fn the_player_a_request_names_is_ignored_and_the_configured_one_runs() {
         "the program the request named must not run"
     );
 }
+
+/// megaplay.buzz's master for a dub episode: Japanese is the default.
+const JAPANESE_DEFAULT: &str =
+    include_str!("../../../tests/fixtures/hls/dual_audio_japanese_default.m3u8");
+
+/// The CDN serves the dual-audio master at `at` on `mock`.
+async fn serve_dual_audio(mock: &MockServer, at: &str) {
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(ResponseTemplate::new(200).set_body_string(JAPANESE_DEFAULT))
+        .mount(mock)
+        .await;
+}
+
+fn dub_args() -> PlayArgs {
+    PlayArgs {
+        mode: "dub".into(),
+        ..play_args()
+    }
+}
+
+/// A dub played in mpv from a master that marks Japanese the default
+/// starts mpv on the English audio, which the master also carries.
+#[tokio::test]
+async fn a_fresh_dub_handoff_starts_the_player_on_the_dub() {
+    let mock = MockServer::start().await;
+    serve_dual_audio(&mock, "/x/master.m3u8").await;
+    let provider = Arc::new(
+        TableProvider::new()
+            .hits(
+                "the show",
+                vec![BrowseHit {
+                    slug: "the-show-77".into(),
+                    title: "The Show".into(),
+                    kind: None,
+                    jname: None,
+                }],
+            )
+            .listing(
+                77,
+                vec![
+                    EpisodeRef {
+                        id: 701,
+                        number: 1,
+                        number2: None,
+                        former_tag: None,
+                        title: None,
+                    },
+                    EpisodeRef {
+                        id: 702,
+                        number: 2,
+                        number2: None,
+                        former_tag: None,
+                        title: None,
+                    },
+                ],
+            )
+            .stream(702, "dub", &format!("{}/x/master.m3u8", mock.uri())),
+    );
+    let dir = tempfile::tempdir().expect("tmp");
+    let (player, argv_file) = stage_recorder(dir.path());
+    let state = state_for(dir.path(), &provider);
+    std::fs::write(
+        &state.config_path,
+        format!(
+            "external_player = {}\n",
+            crate::stub_file::toml_quote(&player)
+        ),
+    )
+    .expect("write config");
+
+    play_external(&state, &dub_args()).await.expect("plays");
+
+    let argv = wait_for(&argv_file).await;
+    assert!(argv.lines().any(|l| l == "--alang=en"), "{argv}");
+}
+
+/// The same from a cached row.
+#[tokio::test]
+async fn a_cached_dub_handoff_starts_the_player_on_the_dub() {
+    let mock = MockServer::start().await;
+    Mock::given(method("HEAD"))
+        .and(path("/cached/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&mock)
+        .await;
+    serve_dual_audio(&mock, "/cached/master.m3u8").await;
+    let dir = tempfile::tempdir().expect("tmp");
+    let (player, argv_file) = stage_recorder(dir.path());
+    let state = state_for(dir.path(), &Arc::new(TableProvider::unreachable()));
+    std::fs::write(
+        &state.config_path,
+        format!(
+            "external_player = {}\ncache_resolutions = true\n",
+            crate::stub_file::toml_quote(&player)
+        ),
+    )
+    .expect("write config");
+    let args = dub_args();
+    crate::commands::play_resolution_cache::put(
+        &state.cache_pool,
+        &args.resolution_key(),
+        &crate::commands::play_resolution_cache::CachedResolution {
+            upstream_url: format!("{}/cached/master.m3u8", mock.uri()),
+            referer: String::new(),
+            media_kind: crate::proxy::MediaKind::Hls,
+            show_id: walked_key("cached-show-9"),
+            show_title: "Cached Show".into(),
+            resolved_slot: Some(2),
+            subtitles: Vec::new(),
+            kitsu_id: None,
+            versions: Vec::new(),
+            version: None,
+            played: None,
+            former_episode: None,
+            episode_unverified: false,
+        },
+    );
+
+    play_external(&state, &args)
+        .await
+        .expect("plays from the cache");
+
+    let argv = wait_for(&argv_file).await;
+    assert!(argv.contains("/cached/master.m3u8"), "{argv}");
+    assert!(argv.lines().any(|l| l == "--alang=en"), "{argv}");
+}

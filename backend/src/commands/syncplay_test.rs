@@ -2,6 +2,7 @@ use super::*;
 
 fn args(stream: &str, binary: &str) -> SyncplayLaunchArgs {
     SyncplayLaunchArgs {
+        audio_language: None,
         stream_url: stream.into(),
         binary: binary.into(),
         referer: None,
@@ -256,6 +257,7 @@ fn open_syncplay_with_unknown_binary_carries_binary_name() {
 
 fn with_tracks(kind: ExternalPlayerKind, referer: Option<&str>) -> SyncplayLaunchArgs {
     SyncplayLaunchArgs {
+        audio_language: None,
         stream_url: "https://cdn.example/x/master.m3u8".into(),
         binary: "syncplay".into(),
         referer: referer.map(str::to_string),
