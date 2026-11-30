@@ -198,3 +198,24 @@ async fn a_pick_left_on_an_extra_opens_the_next_regular_episode_while_extras_can
         serde_json::json!({ "episode": 12.0 })
     );
 }
+
+#[tokio::test]
+async fn a_pick_left_past_the_count_opens_the_last_regular_episode_while_extras_cannot_play() {
+    // Episode 13 of a show Kitsu counts 12 is one hianime lists past
+    // the count: while extras cannot play, the switch opens 12.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("13", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "part_way": [13]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body.clone()).await,
+        serde_json::json!({ "episode": 12.0 })
+    );
+    assert_eq!(
+        ask(&rows, body).await,
+        serde_json::json!({ "episode": 13.0 })
+    );
+}

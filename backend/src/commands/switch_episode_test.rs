@@ -171,7 +171,14 @@ mod hidden_extra_props {
             prop_assert_eq!(without_hidden_extra(episode, cap, false), episode);
             let out = without_hidden_extra(episode, cap, true);
             if episode.fract() == 0.0 && episode >= 1.0 {
-                prop_assert_eq!(out, episode);
+                // A whole episode past a known count gives way to the
+                // last regular one; any other stays.
+                match cap {
+                    Some(c) if c >= 1 && episode > f64::from(c) => {
+                        prop_assert_eq!(out, f64::from(c));
+                    }
+                    _ => prop_assert_eq!(out, episode),
+                }
             } else {
                 prop_assert_eq!(out.fract(), 0.0);
                 prop_assert!(out >= 1.0);

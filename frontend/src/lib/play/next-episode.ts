@@ -77,7 +77,8 @@ export function resumeOr(lastWatched: number | null, next: number, leftPartWay: 
 /** The episode a Continue card plays for a history row of `kitsuId`:
  *  {@link pickResumeEpisodeFor} on the row's episode as
  *  {@link parseHistoryEpisode} reads it, and the regular episode after
- *  it when that is an extra and `extrasHidden`
+ *  it when that is an extra (or a whole episode past `routeCount`, the
+ *  route's count, which defaults to `episodeCap`) and `extrasHidden`
  *  ($lib/play/extra-fallback). Shared by the home card and its row
  *  handler so the two cannot disagree. */
 export function continueEpisode(
@@ -85,11 +86,12 @@ export function continueEpisode(
 	epNo: string,
 	episodeCap: number | null,
 	leftPartWay?: (kitsuId: string, episode: number) => boolean,
-	extrasHidden = false
+	extrasHidden = false,
+	routeCount: number | null = episodeCap
 ): number {
 	return withoutHiddenExtra(
 		pickResumeEpisodeFor(kitsuId, parseHistoryEpisode(epNo), episodeCap, leftPartWay),
-		episodeCap,
+		routeCount,
 		extrasHidden
 	);
 }

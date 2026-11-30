@@ -1722,7 +1722,8 @@
 				entry.ep_no,
 				playableCount ?? match?.episode_count ?? null,
 				match ? leftPartWay : undefined,
-				extrasHidden()
+				extrasHidden(),
+				match?.episode_count ?? null
 			)}
 			{@const offered = match ? nextEpisode : null}
 			<!-- The episode wait is per offered episode, armed as the card
