@@ -153,6 +153,20 @@ jobs:
           grep -qaF -- "$key" "$backend"
 
       - if: needs.filter.outputs.relevant == 'true'
+        name: The e2e package's backend has the Debug page's flag overrides
+        # Its build names no --no-default-features, so it keeps the
+        # flag-overrides feature, and the overrides spec drives the
+        # panel. Found here, it also shows the release-shaped jobs'
+        # search for the overrides route can find it.
+        # tests/arch/flag_overrides.sh holds that this step exists.
+        working-directory: electron
+        run: |
+          set -euo pipefail
+          backend=dist-e2e/linux-unpacked/resources/ani-gui-backend
+          test -f "$backend"
+          grep -qaF -- /api/flags/overrides "$backend"
+
+      - if: needs.filter.outputs.relevant == 'true'
         name: Run Playwright tests under Xvfb
         working-directory: electron
         run: xvfb-run --auto-servernum pnpm run e2e:fast
@@ -271,6 +285,23 @@ jobs:
             exit 1
           fi
 
+      - if: needs.filter.outputs.relevant == 'true'
+        name: The release-shaped backend has no flag overrides
+        # A release is built without the Debug page's flag overrides
+        # (`build:backend:linux` passes --no-default-features), so a
+        # released app switches a flag through the signed file alone.
+        # The e2e job finds the same route in its own package's backend.
+        # tests/arch/flag_overrides.sh holds that this step exists.
+        working-directory: electron
+        run: |
+          set -euo pipefail
+          backend=dist/linux-unpacked/resources/ani-gui-backend
+          test -f "$backend"
+          if grep -qaF -- /api/flags/overrides "$backend"; then
+            echo "the packaged backend has the Debug page's flag overrides" >&2
+            exit 1
+          fi
+
   release-backend-windows:
     needs: filter
     name: release-shaped backend (Windows)
@@ -300,7 +331,8 @@ jobs:
       - if: needs.filter.outputs.relevant == 'true'
         name: Build the backend as a Windows release does
         # `build:backend` is the script `package:win` runs before the
-        # installer is made: a release build, no features, with the
+        # installer is made: a release build, no features (not even the
+        # default flag-overrides), with the
         # static C runtime backend/.cargo/config.toml sets for MSVC.
         # The installer itself is not built here.
         working-directory: electron
@@ -335,5 +367,20 @@ jobs:
           fi
           if grep -qaiF -- vcruntime140 "$backend"; then
             echo "the Windows release backend links the C runtime dynamically" >&2
+            exit 1
+          fi
+
+      - if: needs.filter.outputs.relevant == 'true'
+        name: The Windows release backend has no flag overrides
+        # As on Linux: `build:backend` passes --no-default-features.
+        # tests/arch/flag_overrides.sh holds that this step exists.
+        working-directory: electron
+        shell: bash
+        run: |
+          set -euo pipefail
+          backend=../backend/target/release/ani-gui-backend.exe
+          test -f "$backend"
+          if grep -qaF -- /api/flags/overrides "$backend"; then
+            echo "the Windows release backend has the Debug page's flag overrides" >&2
             exit 1
           fi

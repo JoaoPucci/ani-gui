@@ -22,6 +22,16 @@ name: 'Packages'
 #     A workflow-level path filter would leave a required name waiting
 #     forever on every pull request it skipped.
 #
+# Each run builds one of two shapes, which the filter job decides
+# (tools/package-shape.sh). A release shape is built with the release
+# scripts, as above, and its backend has no Debug page flag overrides:
+# a run on a tag, on any commit a tag points at, and on every pull
+# request. A branch shape is built with `package:win:branch` and
+# `package:branch`, whose backend keeps them: a run started by hand on a
+# commit no tag points at, a test package. Each job then searches the
+# backend it built for the overrides route, which must be absent from a
+# release shape and present in a branch shape.
+#
 # Whenever the AppImage is built, the `catalog` job starts it the way
 # the AppImageHub catalog's test does (tools/appimage-catalog-check.sh):
 # on ubuntu-22.04, offline under firejail, and it has to come up. On a
@@ -58,6 +68,7 @@ jobs:
       build: ${{ steps.detect.outputs.build }}
       sha: ${{ steps.resolve.outputs.sha }}
       label: ${{ steps.resolve.outputs.label }}
+      shape: ${{ steps.shape.outputs.shape }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,6 +108,21 @@ jobs:
             printf 'sha=%s\n' "$sha"
             printf 'label=%s-%s\n' "$name" "${sha:0:9}"
           } >> "$GITHUB_OUTPUT"
+      - name: Which shape the builds take
+        id: shape
+        # `release` builds with the release's own scripts, whose backend
+        # has no Debug page flag overrides; `branch` with the branch
+        # scripts, whose backend has them. Only a run started by hand on
+        # a commit no tag points at is a branch: a tag, any commit a tag
+        # points at (a branch whose head is a released commit builds
+        # that release), and a pull request are a release
+        # (tools/package-shape.sh, which
+        # tests/bash/arch/package_shape.bats runs).
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ inputs.ref }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: sh tools/package-shape.sh "$EVENT" "$REF" "$GITHUB_REF" "$SHA" >> "$GITHUB_OUTPUT"
       - id: detect
         env:
           EVENT: ${{ github.event_name }}
@@ -157,8 +183,16 @@ jobs:
         # binaries, and runs electron-builder --win. No GitHub token is
         # in the environment: one would make electron-builder treat the
         # build as a release to publish.
+        if: needs.filter.outputs.shape == 'release'
         working-directory: electron
         run: pnpm run package:win
+
+      - name: Package the installer from a branch (package:win:branch)
+        # The same, with a backend that keeps the Debug page's flag
+        # overrides: a test package from a branch, never a release.
+        if: needs.filter.outputs.shape == 'branch'
+        working-directory: electron
+        run: pnpm run package:win:branch
 
       - name: The installer's backend trusts no test-run key
         # The search e2e.yml's release-shaped jobs make (see there for
@@ -182,6 +216,31 @@ jobs:
             echo "the installer's backend declares the test-run probe" >&2
             exit 1
           fi
+
+      - name: The installer's backend has flag overrides only off a release
+        # A release's backend is built without the Debug page's flag
+        # overrides (the flag-overrides cargo feature), so a released
+        # app switches a flag through the signed file alone; a branch's
+        # keeps them. The overrides route is in the binary exactly when
+        # the feature is. tests/arch/flag_overrides.sh holds that this
+        # step exists.
+        working-directory: electron
+        shell: bash
+        env:
+          SHAPE: ${{ needs.filter.outputs.shape }}
+        run: |
+          set -euo pipefail
+          backend=../backend/target/release/ani-gui-backend.exe
+          test -f "$backend"
+          if grep -qaF -- /api/flags/overrides "$backend"; then has=yes; else has=no; fi
+          echo "shape: $SHAPE, overrides: $has"
+          case "$SHAPE:$has" in
+            release:no | branch:yes) ;;
+            *)
+              echo "a $SHAPE build's backend has overrides: $has" >&2
+              exit 1
+              ;;
+          esac
 
       - name: Record what was built
         id: built
@@ -272,8 +331,16 @@ jobs:
 
       - name: Package the AppImage and the .deb (package:release)
         # No GitHub token in the environment, as on Windows.
+        if: needs.filter.outputs.shape == 'release'
         working-directory: electron
         run: pnpm run package:release
+
+      - name: Package the AppImage and the .deb from a branch (package:branch)
+        # The same, with a backend that keeps the Debug page's flag
+        # overrides: a test package from a branch, never a release.
+        if: needs.filter.outputs.shape == 'branch'
+        working-directory: electron
+        run: pnpm run package:branch
 
       - name: The packaged backend trusts no test-run key
         # The search e2e.yml's release-shaped job makes (see there for
@@ -295,6 +362,27 @@ jobs:
             echo "the packaged backend declares the test-run probe" >&2
             exit 1
           fi
+
+      - name: The packaged backend has flag overrides only off a release
+        # As on Windows: no overrides in a release's backend, and a
+        # branch's keeps them. tests/arch/flag_overrides.sh holds that
+        # this step exists.
+        working-directory: electron
+        env:
+          SHAPE: ${{ needs.filter.outputs.shape }}
+        run: |
+          set -euo pipefail
+          backend=dist/linux-unpacked/resources/ani-gui-backend
+          test -f "$backend"
+          if grep -qaF -- /api/flags/overrides "$backend"; then has=yes; else has=no; fi
+          echo "shape: $SHAPE, overrides: $has"
+          case "$SHAPE:$has" in
+            release:no | branch:yes) ;;
+            *)
+              echo "a $SHAPE build's backend has overrides: $has" >&2
+              exit 1
+              ;;
+          esac
 
       - name: The packaged backend needs no system C library
         # The same assertion e2e.yml makes of its build.
