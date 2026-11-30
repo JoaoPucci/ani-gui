@@ -525,6 +525,10 @@
 	// the provider isn't known yet (cold cache); null when neither is
 	// known and the surface should treat the cap as unbounded.
 	const episodeCap = $derived(playableEpisodeCount ?? detail?.episode_count ?? null);
+	// The list editor's cap: what the provider lists, whether or not the
+	// episodes past the route's count can play right now — they are
+	// still episodes the tracker counts.
+	const trackerCap = $derived(knownRow.count ?? detail?.episode_count ?? null);
 
 	// Most-recent history entry (if any) whose provider show_id maps
 	// to this Kitsu id, via the reverse cache stamped by every
@@ -2104,7 +2108,7 @@
 								<ListEntryEditor
 									kitsuId={id}
 									total={detail.episode_count ?? null}
-									cap={episodeCap}
+									cap={trackerCap}
 									current={listEntry}
 									airing={detail.status != null && detail.status !== 'finished'}
 									disabled={listEntryLoading || listEntryError}
