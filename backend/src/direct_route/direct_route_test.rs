@@ -1160,3 +1160,42 @@ async fn a_dub_hand_off_the_direct_route_serves_tells_the_player_english() {
 
 #[path = "extras_test.rs"]
 mod extras;
+
+#[tokio::test]
+async fn a_play_of_the_newest_episode_asks_the_hosts_again_once_they_lacked_it() {
+    // Placed while the hosts carried the one before the newest, the
+    // show is held as far as that one. A play of the newest asks the
+    // hosts again rather than trusting the held bound for the map's
+    // whole lifetime: once they carry it, it plays from them.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "8",
+        anime("8", "On Air", Some(12), "2026-10-01", Some(80)),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 80, mapped(&[("8", 12, "2026-10-01")])).await;
+    hosts_page(&hosts, 80, 5, false).await;
+    hosts_page(&hosts, 80, 4, true).await;
+    let s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 80, &[]);
+    airing_row(&s, "8", 5, true);
+    let route = route_for(&s, Some("8"), ScrapePriority::Interactive, Some(5)).await;
+    assert_eq!(route.order, [ProviderId::Hianime], "the hosts lack 5");
+    // The hosts now carry episode 5.
+    hosts.reset().await;
+    hosts_page(&hosts, 80, 5, true).await;
+    let route = route_for(&s, Some("8"), ScrapePriority::Interactive, Some(5)).await;
+    assert_eq!(
+        route.order,
+        [ProviderId::Megaplay, ProviderId::Hianime],
+        "a play of 5 asked the hosts again"
+    );
+    assert_eq!(ids(&route).last(), Some(&(80, 5)));
+    // An earlier episode plays from the held bound, asking nothing.
+    let before = asked(&hosts).await;
+    let route = route_for(&s, Some("8"), ScrapePriority::Interactive, Some(3)).await;
+    assert_eq!(route.order.first(), Some(&ProviderId::Megaplay));
+    assert_eq!(asked(&hosts).await, before);
+}
