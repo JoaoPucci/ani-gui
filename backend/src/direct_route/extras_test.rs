@@ -550,3 +550,43 @@ async fn hianime_not_carrying_the_show_settles_its_extras_as_none() {
     let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::new()).await;
     settles_and_asks_once(&s, &s).await;
 }
+
+#[tokio::test]
+async fn the_extras_stay_hidden_past_the_cooldown_until_hianime_answers() {
+    // Past its cooldown the breaker refuses nobody, but nothing has
+    // answered: with the direct route serving every regular episode,
+    // nothing may ask hianime again, and a hianime that is gone for
+    // good would show its extras again a minute after it tripped. They
+    // stay hidden until a success closes the breaker.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    seed_hianime_row(&s);
+    let gate = s.providers.gate(ProviderId::Hianime);
+    for _ in 0..crate::scraper::gate::FAILURE_THRESHOLD {
+        gate.record(
+            crate::scraper::gate::ScrapeOutcome::Failure,
+            tokio::time::Instant::now(),
+        );
+    }
+    tokio::time::pause();
+    tokio::time::advance(
+        crate::scraper::gate::BREAKER_COOLDOWN + std::time::Duration::from_millis(1),
+    )
+    .await;
+    assert!(!gate.is_refusing(), "half-open: the clock refuses nobody");
+    let got = crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    let wire = serde_json::to_value(&got).expect("json");
+    assert_eq!(wire["extras_unreachable"], true, "{wire}");
+    gate.record(
+        crate::scraper::gate::ScrapeOutcome::Success,
+        tokio::time::Instant::now(),
+    );
+    let got = crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    let wire = serde_json::to_value(&got).expect("json");
+    assert!(wire.get("extras_unreachable").is_none(), "{wire}");
+}
