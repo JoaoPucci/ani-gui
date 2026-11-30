@@ -97,7 +97,13 @@
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
-	import { airedCap, beyondPlayable, displayCap, minCap } from '$lib/detail/episode-caps';
+	import {
+		airedCap,
+		beyondPlayable,
+		displayCap,
+		minCap,
+		routeCount
+	} from '$lib/detail/episode-caps';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -1632,10 +1638,9 @@
 		// after it ($lib/play/extra-fallback).
 		// The route's count is Kitsu's, held to the episodes aired, not
 		// the provider's.
-		const routeCount = airedCap(detail?.episode_count ?? null, airing);
 		return withoutHiddenExtra(
 			pickResumeEpisode(last, cap, leftPartWay(last)),
-			routeCount,
+			routeCount(detail?.episode_count ?? null, airing),
 			extrasHidden()
 		);
 	}

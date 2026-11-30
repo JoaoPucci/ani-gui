@@ -50,6 +50,12 @@ pub struct SwitchArgs {
     /// The pick's episodes with a kept position: left part-way.
     #[serde(default)]
     pub part_way: Vec<f64>,
+    /// The count the direct route lists the pick to: a show on air to
+    /// the episodes aired, held to Kitsu's count, any other to Kitsu's
+    /// count. What is past it plays only through hianime
+    /// ([`without_hidden_extra`]); unknown, nothing is.
+    #[serde(default)]
+    pub route_count: Option<u32>,
 }
 
 /// Where a switch opens the pick.
@@ -97,9 +103,9 @@ fn resume(own: f64, cap: Option<u32>, part_way: &[f64]) -> f64 {
 
 /// `episode`, unless extras cannot play and it is an extra (not a whole
 /// episode from 1) — then the regular episode after it, held to `cap`
-/// when one is known — or a whole episode past a known `cap`, Kitsu's
-/// count held to the episodes aired as the switch is sent it — then
-/// `cap`, the last regular one. The renderer's `withoutHiddenExtra`
+/// when one is known — or a whole episode past a known `cap`, the
+/// route's count ([`SwitchArgs::route_count`]) — then `cap`, the last
+/// regular one. The renderer's `withoutHiddenExtra`
 /// (`frontend/src/lib/play/extra-fallback.ts`).
 #[must_use]
 pub fn without_hidden_extra(episode: f64, cap: Option<u32>, extras_hidden: bool) -> f64 {
@@ -136,7 +142,7 @@ pub fn switch_episode(
     cap: Option<u32>,
     part_way: &[f64],
 ) -> Option<f64> {
-    switch_episode_while(card_episode, own, cap, part_way, false)
+    switch_episode_while(card_episode, own, cap, part_way, (false, cap))
 }
 
 /// [`switch_episode`] while extras can or cannot play: a pick left on
@@ -148,9 +154,9 @@ pub fn switch_episode_while(
     own: Option<f64>,
     cap: Option<u32>,
     part_way: &[f64],
-    extras_hidden: bool,
+    (extras_hidden, route_count): (bool, Option<u32>),
 ) -> Option<f64> {
-    let opened = without_hidden_extra(resume(own?, cap, part_way), cap, extras_hidden);
+    let opened = without_hidden_extra(resume(own?, cap, part_way), route_count, extras_hidden);
     (opened > card_episode).then_some(opened)
 }
 
@@ -171,7 +177,10 @@ pub fn plan(state: &AppState, args: &SwitchArgs) -> Result<SwitchEpisode> {
             own,
             args.episode_count,
             &args.part_way,
-            crate::commands::availability_extras::source_down(state),
+            (
+                crate::commands::availability_extras::source_down(state),
+                args.route_count,
+            ),
         ),
     })
 }

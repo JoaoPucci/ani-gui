@@ -624,7 +624,8 @@
         "episode",
         "episode_count",
         "part_way",
-        "pick"
+        "pick",
+        "route_count"
       ],
       "requires": [
         "card",

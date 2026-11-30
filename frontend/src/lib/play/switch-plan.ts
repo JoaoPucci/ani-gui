@@ -15,7 +15,7 @@
  */
 
 import type { AiringStatus, KitsuAnimeRef, SwitchEpisode, SwitchEpisodeRequest } from '$lib/api';
-import { airedCap } from '$lib/detail/episode-caps';
+import { airedCap, routeCount } from '$lib/detail/episode-caps';
 
 export interface SwitchPlanDeps {
 	ask: (request: SwitchEpisodeRequest) => Promise<SwitchEpisode>;
@@ -37,6 +37,7 @@ export async function switchEpisodeAsk(
 		card,
 		episode,
 		episode_count: airedCap(count, airing),
+		route_count: routeCount(count, airing),
 		part_way: deps.kept(to.id)
 	});
 	return answer.episode;

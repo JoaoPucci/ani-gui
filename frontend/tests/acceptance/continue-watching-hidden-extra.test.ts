@@ -234,5 +234,8 @@ describe('a Continue card on an extra while extras cannot play', () => {
 		await until(() => asked, 'the extras question');
 		await until(() => offers(12), 'the card to offer episode 12');
 		expect(offers(13)).toBe(false);
+		resumeButton()!.click();
+		await until(() => FakeEventSource.instances.length > 0, 'the resume play stream');
+		expect(new URL(FakeEventSource.instances[0].url).searchParams.get('episode')).toBe('12');
 	});
 });

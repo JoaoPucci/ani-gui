@@ -249,8 +249,9 @@ export function makeStartResume(deps: StartResumeDeps): (
 		// not on to the next, is what Continue means.
 		const episode = withoutHiddenExtra(
 			resumeOr(last, next, last !== null && (deps.leftPartWay?.(match.id, last) ?? false)),
-			// The route's count is Kitsu's, not the provider's.
-			match.episode_count ?? null,
+			// The route's count is Kitsu's, not the provider's; the
+			// provider's only where Kitsu has none.
+			match.episode_count ?? count ?? null,
 			deps.extrasHidden?.() ?? false
 		);
 		if (typeof count === 'number' && asFound(entry.id)) {
