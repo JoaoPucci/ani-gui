@@ -171,8 +171,15 @@ impl FlagStore {
     /// Where `decl`'s value came from: [`Origin::Override`] when the
     /// launch's overrides set it, and [`FlagStore::origin`] otherwise.
     #[must_use]
-    pub fn origin_of(&self, _decl: &FlagDecl) -> Origin {
-        self.origin()
+    pub fn origin_of(&self, decl: &FlagDecl) -> Origin {
+        let snap = self.tx.borrow();
+        #[cfg(feature = "flag-overrides")]
+        if snap.origin != Origin::Pending && snap.overrides.contains_key(decl.name) {
+            return Origin::Override;
+        }
+        #[cfg(not(feature = "flag-overrides"))]
+        let _ = decl;
+        snap.origin
     }
 
     /// Whether the launch's flags are decided.
@@ -249,8 +256,14 @@ impl FlagStore {
     /// Take the launch's overrides, to lay over the flags when they
     /// settle. Refused once they have: an override never changes a
     /// launch's flags after a reader may have seen them.
-    pub fn adopt(&self, _overrides: super::overrides::Overrides) -> bool {
-        false
+    pub fn adopt(&self, overrides: super::overrides::Overrides) -> bool {
+        self.tx.send_if_modified(|snap| {
+            if snap.origin != Origin::Pending {
+                return false;
+            }
+            snap.overrides = overrides;
+            true
+        })
     }
 
     /// The overrides this launch's flags were settled with.
@@ -283,12 +296,19 @@ impl FlagStore {
     /// write.
     pub async fn save_override(
         &self,
-        _name: &str,
-        _value: Option<bool>,
+        name: &str,
+        value: Option<bool>,
     ) -> Result<super::overrides::Overrides, SaveError> {
+        use super::overrides::{read, with_set, write};
         let saved = self.saved.as_deref().ok_or(SaveError::NoFile)?;
         let _held = saved.lock.lock().await;
-        Err(SaveError::NoFile)
+        let current = read(&saved.path, self.decls);
+        let next = with_set(self.decls, &current, name, value).ok_or(SaveError::Undeclared)?;
+        write(&saved.path, &next).map_err(|e| {
+            tracing::warn!(error = %e, "could not save the flag overrides");
+            SaveError::Write
+        })?;
+        Ok(next)
     }
 }
 

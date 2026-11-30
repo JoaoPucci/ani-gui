@@ -27,6 +27,8 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 
 mod account;
 mod airing;
+#[cfg(feature = "flag-overrides")]
+mod flag_overrides;
 mod flags;
 mod franchise;
 pub mod gate;
@@ -92,6 +94,16 @@ fn ani_error_payload(e: &AniError) -> serde_json::Value {
         );
     }
     payload
+}
+
+/// The Debug page's flag override routes, in a build that has them
+/// (`flag_overrides`); none in a release.
+fn flag_overrides_router() -> Router<Arc<AppState>> {
+    #[cfg(feature = "flag-overrides")]
+    let router = flag_overrides::router();
+    #[cfg(not(feature = "flag-overrides"))]
+    let router = Router::new();
+    router
 }
 
 /// Build the API router. Returns a `Router<()>` (state already
@@ -187,6 +199,7 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .merge(onboarding::router())
         .merge(refill::router())
         .merge(watch_order::router())
+        .merge(flag_overrides_router())
         .with_state(state.clone())
         // Every route answers only the app's own callers: a request
         // without the launch's secret is refused before any handler

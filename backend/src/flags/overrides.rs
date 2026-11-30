@@ -34,7 +34,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::Path;
 
-use super::decl::FlagDecl;
+use super::decl::{FlagDecl, FlagValue};
 use super::resolve::Resolved;
 
 /// The test-run switch that lets a test run read the profile's
@@ -53,8 +53,9 @@ pub type Overrides = BTreeMap<&'static str, bool>;
 /// run (`unattended` is `1`), which reads them only when `opt_in` is
 /// `1` as well.
 #[must_use]
-pub fn honoured(_unattended: Option<&OsStr>, _opt_in: Option<&OsStr>) -> bool {
-    false
+pub fn honoured(unattended: Option<&OsStr>, opt_in: Option<&OsStr>) -> bool {
+    let one = Some(OsStr::new("1"));
+    unattended != one || opt_in == one
 }
 
 /// The overrides `bytes` hold for `decls`. Anything that is not a
@@ -62,39 +63,75 @@ pub fn honoured(_unattended: Option<&OsStr>, _opt_in: Option<&OsStr>) -> bool {
 /// name no declaration has and a value its declaration does not allow
 /// are skipped, one at a time.
 #[must_use]
-pub fn parse(_decls: &[FlagDecl], _bytes: &[u8]) -> Overrides {
-    Overrides::new()
+pub fn parse(decls: &[FlagDecl], bytes: &[u8]) -> Overrides {
+    if bytes.len() > MAX_BYTES {
+        return Overrides::new();
+    }
+    let Ok(serde_json::Value::Object(mut top)) = serde_json::from_slice(bytes) else {
+        return Overrides::new();
+    };
+    let Some(serde_json::Value::Object(inner)) = top.remove("overrides") else {
+        return Overrides::new();
+    };
+    decls
+        .iter()
+        .filter_map(|d| {
+            let raw = inner.get(d.name)?;
+            let FlagValue::Bool(v) = d.accept(raw)?;
+            Some((d.name, v))
+        })
+        .collect()
 }
 
 /// The file's bytes for `overrides`.
 #[must_use]
-pub fn serialize(_overrides: &Overrides) -> Vec<u8> {
-    Vec::new()
+pub fn serialize(overrides: &Overrides) -> Vec<u8> {
+    let mut bytes = serde_json::to_vec_pretty(&serde_json::json!({ "overrides": overrides }))
+        .unwrap_or_default();
+    bytes.push(b'\n');
+    bytes
 }
 
 /// `base` with every override laid over it.
 #[must_use]
-pub fn apply(base: &Resolved, _decls: &[FlagDecl], _overrides: &Overrides) -> Resolved {
-    base.clone()
+pub fn apply(base: &Resolved, decls: &[FlagDecl], overrides: &Overrides) -> Resolved {
+    let mut flags = base.clone();
+    for decl in decls {
+        let Some(&v) = overrides.get(decl.name) else {
+            continue;
+        };
+        if let Some(value) = decl.accept(&serde_json::Value::Bool(v)) {
+            flags.set(decl.name, value);
+        }
+    }
+    flags
 }
 
 /// `saved` with `name`'s override set to `value`, or removed when
 /// `value` is `None`; `None` when no flag in `decls` is named `name`.
 #[must_use]
 pub fn with_set(
-    _decls: &[FlagDecl],
-    _saved: &Overrides,
-    _name: &str,
-    _value: Option<bool>,
+    decls: &[FlagDecl],
+    saved: &Overrides,
+    name: &str,
+    value: Option<bool>,
 ) -> Option<Overrides> {
-    None
+    let decl = decls.iter().find(|d| d.name == name)?;
+    let mut next = saved.clone();
+    match value {
+        Some(v) => next.insert(decl.name, v),
+        None => next.remove(decl.name),
+    };
+    Some(next)
 }
 
 /// The overrides saved at `path`; none when it is missing, unreadable
 /// or not an overrides file.
 #[must_use]
-pub fn read(_path: &Path, _decls: &[FlagDecl]) -> Overrides {
-    Overrides::new()
+pub fn read(path: &Path, decls: &[FlagDecl]) -> Overrides {
+    std::fs::read(path)
+        .map(|bytes| parse(decls, &bytes))
+        .unwrap_or_default()
 }
 
 /// Write `overrides` to `path`, whole or not at all: to a file beside
@@ -102,8 +139,17 @@ pub fn read(_path: &Path, _decls: &[FlagDecl]) -> Overrides {
 ///
 /// # Errors
 /// The I/O error that stopped the write.
-pub fn write(_path: &Path, _overrides: &Overrides) -> std::io::Result<()> {
-    Ok(())
+pub fn write(path: &Path, overrides: &Overrides) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    let part = std::path::PathBuf::from(part);
+    std::fs::write(&part, serialize(overrides))?;
+    std::fs::rename(&part, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })
 }
 
 #[cfg(test)]
