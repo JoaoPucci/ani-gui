@@ -1409,6 +1409,7 @@ proptest::proptest! {
         // The kept failure rides with its attempt, the doubt with
         // the listing's; the verdict's is the winner's.
         let (verdict, at) = final_verdict(
+            LABEL,
             kept.map(|k| (k, Some(1u8))),
             uncertain.then_some(Some(2u8)),
             "sub",
@@ -1585,7 +1586,7 @@ proptest! {
         path in "/stream/[a-z0-9/-]{1,20}",
     ) {
         let embed_url = format!("https://{host}{path}");
-        let verdict = payload_missing_verdict(&embed_url);
+        let verdict = payload_missing_verdict(LABEL, &embed_url);
         if ajax::readable(&embed_url) {
             match verdict {
                 Some(AniError::ParseFailed { detail }) => prop_assert!(detail.contains(&host), "{detail}"),

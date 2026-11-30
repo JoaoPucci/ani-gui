@@ -81,7 +81,7 @@ pub fn decode_embed(html: &str) -> Result<EmbedPayload> {
         return Err(AniError::NoResults);
     }
     let undecodable = |what: &str| AniError::ParseFailed {
-        detail: format!("hianime embed payload: {what}"),
+        detail: format!("zokoanime embed payload: {what}"),
     };
     // The page carries the payload; only the one assignment form the
     // parser knows is extractable from it.
@@ -122,12 +122,12 @@ pub fn decode_embed(html: &str) -> Result<EmbedPayload> {
             .filter(|t| {
                 let fetchable = is_fetchable(&t.src);
                 if !fetchable {
-                    tracing::debug!(lang = %t.lang, src = %t.src, "hianime embed: subtitle source not fetchable, row dropped");
+                    tracing::debug!(lang = %t.lang, src = %t.src, "zokoanime embed: subtitle source not fetchable, row dropped");
                     return false;
                 }
                 let bounded = t.src.len() <= SUBTITLE_URL_CAP;
                 if !bounded {
-                    tracing::debug!(lang = %t.lang, len = t.src.len(), "hianime embed: subtitle source longer than any a CDN signs, row dropped");
+                    tracing::debug!(lang = %t.lang, len = t.src.len(), "zokoanime embed: subtitle source longer than any a CDN signs, row dropped");
                 }
                 bounded
             })
