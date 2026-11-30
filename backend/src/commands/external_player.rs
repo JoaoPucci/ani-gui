@@ -69,7 +69,7 @@ pub struct LaunchArgs {
     /// `Custom`. Tokens supported: `{url}`, `{referer}`, `{title}`,
     /// `{subtitle}` (the first sidecar track's URL — the one the
     /// built-in player starts on; none when it starts on none, or for
-    /// a show remembered Off).
+    /// a show remembered Off), `{audio_language}` ([`Self::audio_language`]).
     /// A token containing a missing/empty placeholder is dropped
     /// from argv entirely (so optional flags don't end up as
     /// `--referrer=` with nothing after the equals), as is one a
@@ -124,7 +124,8 @@ pub(crate) fn ensure_stream_url(s: &str) -> Result<()> {
 /// Build the argv that would be passed to `Command::new(player).args(...)`.
 /// Pure: no spawn happens here so unit tests can lock the contract.
 ///
-/// Order across all kinds: title, referrer, URL last.
+/// Order across all kinds: title, referrer, audio language, subtitles,
+/// URL last.
 #[must_use]
 pub fn build_argv(args: &LaunchArgs) -> Vec<String> {
     match args.player_kind {
@@ -132,6 +133,7 @@ pub fn build_argv(args: &LaunchArgs) -> Vec<String> {
             args,
             "--force-media-title=",
             "--referrer=",
+            "--alang=",
             SubFlag::Each("--sub-file=", "--sid=no"),
         ),
         // VLC takes one --sub-file: the first track, the one the
@@ -140,12 +142,14 @@ pub fn build_argv(args: &LaunchArgs) -> Vec<String> {
             args,
             "--meta-title=",
             "--http-referrer=",
+            "--audio-language=",
             SubFlag::First("--sub-file="),
         ),
         ExternalPlayerKind::Iina => build_argv_with_template(
             args,
             "--mpv-force-media-title=",
             "--mpv-referrer=",
+            "--mpv-alang=",
             SubFlag::Each("--mpv-sub-file=", "--mpv-sid=no"),
         ),
         ExternalPlayerKind::Custom => build_argv_custom(args),

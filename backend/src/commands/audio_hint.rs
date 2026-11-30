@@ -29,8 +29,15 @@ pub(crate) async fn audio_hint(
     referer: Option<&str>,
     mode: &str,
 ) -> Option<AudioHint> {
-    let _ = (client, budget, admission, url, referer, mode);
-    None
+    let wanted = crate::scraper::audio_track::Wanted::for_mode(mode)?;
+    let url = url::Url::parse(url).ok()?;
+    let read =
+        crate::proxy::upstream::fetch_text(client, budget, admission, &url, referer.unwrap_or(""));
+    let (body, _, _) = tokio::time::timeout(AUDIO_HINT_DEADLINE, read)
+        .await
+        .ok()?
+        .ok()?;
+    crate::scraper::audio_track::hint(&body, wanted)
 }
 
 #[cfg(test)]

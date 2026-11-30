@@ -321,7 +321,13 @@ pub(crate) async fn try_launch_args_from_cache(
     );
     stamp_availability_on_cache_hit(state, args, &cached, &at_start).await;
     let watch = cached_watch(&cached, &args.episode);
-    Some((cached_launch_args(cached, args, cfg), watch))
+    let launch = super::play_handoff::with_starting_audio(
+        state,
+        cached_launch_args(cached, args, cfg),
+        &args.mode,
+    )
+    .await;
+    Some((launch, watch))
 }
 
 /// The watch a cached resolution describes, for the command to
