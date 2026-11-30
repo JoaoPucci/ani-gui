@@ -390,3 +390,25 @@ describe("startAvailabilityLookup — the show's versions", () => {
 		]);
 	});
 });
+
+describe('startAvailabilityLookup — extras whose source refuses', () => {
+	it('writes no extras while the answer says they cannot play', async () => {
+		const h = harness(() =>
+			Promise.resolve({
+				...answer({ extra_episodes: ['3.5'] }),
+				extras_unreachable: true
+			} as AvailabilityResponse)
+		);
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		expect(h.applied.map((p) => p.extraEpisodes)).toEqual([[]]);
+		expect(h.applied.map((p) => p.count)).toEqual([4]);
+	});
+
+	it('writes the extras once the answer says they play again', async () => {
+		const h = harness(() => Promise.resolve(answer({ extra_episodes: ['3.5'] })));
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		expect(h.applied.map((p) => p.extraEpisodes)).toEqual([['3.5']]);
+	});
+});

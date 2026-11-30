@@ -6,6 +6,7 @@ import {
 	type CapGateAnswer,
 	type CapGateRefresh
 } from './cap-gate-probe';
+import type { AvailabilityResponse } from '$lib/api';
 
 /** Drain the microtask queue. Counting `await Promise.resolve()`
  *  ticks is brittle — the settle path runs through then/catch/finally
@@ -697,5 +698,26 @@ describe('createCapGateProbe — a superseded recheck', () => {
 		// The lookup that replaced it is still the one a supersede stops.
 		gate.supersede();
 		expect(calls[1]?.aborted).toBe(true);
+	});
+});
+
+describe('capGateAnswerFrom — extras whose source refuses', () => {
+	it('reads no extras while the answer says they cannot play', () => {
+		expect(
+			capGateAnswerFrom({
+				available: true,
+				episode_count: 7,
+				extra_episodes: ['7.5'],
+				episode_count_approximate: false,
+				provider: 'megaplay',
+				extras_unreachable: true
+			} as AvailabilityResponse)
+		).toEqual({
+			count: 7,
+			approximate: false,
+			available: true,
+			extraEpisodes: [],
+			versions: []
+		});
 	});
 });

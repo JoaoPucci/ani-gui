@@ -9,8 +9,10 @@ use crate::scraper::provider::ProviderId;
 
 /// Read the show's extras from hianime's listing and write them to its
 /// row, when the row still stands positive with its extras unread. A
-/// failed read, or a pick past Kitsu's count whose rows were not read,
-/// writes nothing.
+/// listing with no extras, and hianime answering that it has no such
+/// show, write none, read, for the row's own lifetime. A failed read,
+/// or a pick past Kitsu's count whose rows were not read, writes
+/// nothing.
 pub(super) async fn read(state: &AppState, args: &AvailabilityArgs, mode: &str) {
     let Some(id) = args.kitsu_id.as_deref() else {
         return;
@@ -26,22 +28,27 @@ pub(super) async fn read(state: &AppState, args: &AvailabilityArgs, mode: &str) 
             .map(|t| t as &dyn super::play_native_appended::TailSource),
         heard: &recorder,
     };
-    let Ok(attempted) = crate::commands::providers::run_from(
+    let picked = crate::commands::providers::run_from(
         state,
         &route,
         None,
         crate::scraper::gate::ScrapePriority::Interactive,
         &mut attempt,
     )
-    .await
-    else {
-        return;
+    .await;
+    let extras = match picked {
+        // A pick whose rows past Kitsu's count were not read cannot
+        // vouch for the extras among them.
+        Ok(attempted) if attempted.value.unread_past.is_some() => return,
+        Ok(attempted) => {
+            crate::commands::play_native_numbering::extra_episode_tags(&attempted.value.episodes)
+        }
+        // hianime answered that it has no such show, so no extras for
+        // it: a reading, kept for the row's own lifetime.
+        Err(ne) if ne.clean_miss => Vec::new(),
+        // A read that failed says nothing; the next check asks again.
+        Err(_) => return,
     };
-    if attempted.value.unread_past.is_some() {
-        return;
-    }
-    let extras =
-        crate::commands::play_native_numbering::extra_episode_tags(&attempted.value.episodes);
     let key = cache_key(id, mode);
     crate::commands::availability_refresh::with_row_if_ours(
         &state.availability_refreshes,
@@ -74,6 +81,7 @@ fn write_extras(state: &AppState, key: &str, extras: &[String]) {
         let Ok(body) = serde_json::to_string(&AvailabilityResponse {
             extra_episodes: extras.to_vec(),
             extras_unread: false,
+            extras_unreachable: false,
             ..stood
         }) else {
             return;

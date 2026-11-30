@@ -728,7 +728,8 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		provider: 'string|null',
 		unsettled: '?string',
 		versions: '?object[]',
-		extras_unread: '?boolean'
+		extras_unread: '?boolean',
+		extras_unreachable: '?boolean'
 	} satisfies Spec<AvailabilityResponse>,
 	AvailabilityBatchResponse: {
 		cached: 'object',

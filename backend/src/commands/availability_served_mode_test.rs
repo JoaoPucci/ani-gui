@@ -23,6 +23,7 @@ fn row(available: bool, versions: Vec<VersionInfo>) -> String {
         provider: None,
         versions,
         extras_unread: false,
+        extras_unreachable: false,
     })
     .expect("serializes")
 }

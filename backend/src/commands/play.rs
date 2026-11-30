@@ -952,6 +952,7 @@ pub(crate) mod tests {
                 provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
                 versions: Vec::new(),
                 extras_unread: false,
+                extras_unreachable: false,
             },
         );
         let args = PlayArgs {
@@ -2028,6 +2029,7 @@ pub(crate) mod tests {
                 provider: Some(crate::scraper::provider::ProviderId::Hianime),
                 versions: Vec::new(),
                 extras_unread: false,
+                extras_unreachable: false,
             },
         );
         seed_play_cache_from(

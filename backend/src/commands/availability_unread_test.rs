@@ -35,6 +35,7 @@ fn seed(state: &AppState, provider: ProviderId, approximate: bool) {
             provider: Some(provider),
             versions: Vec::new(),
             extras_unread: false,
+            extras_unreachable: false,
         },
     );
 }

@@ -9,8 +9,10 @@
 //! reads hianime's listing for them once, after it has answered, so
 //! the page never waits on it ([`read_later`]). A background probe
 //! never asks, and neither does any probe while hianime's breaker
-//! refuses. A read that fails records nothing, and the next
-//! interactive probe asks again. The read writes the extras into the
+//! refuses. A listing with no extras, or hianime answering that it has
+//! no such show, records none, read, for the row's lifetime; a read
+//! that fails records nothing, and the next interactive probe asks
+//! again. The read writes the extras into the
 //! row in place: its window kept, and no fresh proof counted.
 //!
 //! Extras are known only from hianime's listing, so they depend on
@@ -70,6 +72,24 @@ pub(super) fn row(state: &AppState, key: &str) -> Option<AvailabilityResponse> {
     serde_json::from_str(&body).ok()
 }
 
+/// Whether every provider behind the direct route refuses — hianime's
+/// breaker open, or its rate-limit pause running: the providers a
+/// show's extras are read from and played through.
+fn source_refusing(state: &AppState) -> bool {
+    crate::direct_route::Route::without_direct(state)
+        .order
+        .iter()
+        .all(|p| crate::commands::providers::gate_of(state, *p).is_refusing())
+}
+
+/// `answer`, as the page receives it, marked when its extras cannot
+/// play now ([`AvailabilityResponse::extras_unreachable`]). The extras
+/// stay in it: nothing saved is dropped, and the next answer past the
+/// breaker shows them again.
+pub(crate) fn mark_unreachable(state: &AppState, answer: &mut AvailabilityResponse) {
+    answer.extras_unreachable = !answer.extra_episodes.is_empty() && source_refusing(state);
+}
+
 /// A row's read, out: the row leaves the set when the read ends,
 /// however it ends.
 struct Reading {
@@ -105,11 +125,7 @@ pub(crate) fn read_later(
     // A hianime that refuses would answer nothing, and each read it
     // failed would add to the failures the route's fallback goes
     // through; the next open past its breaker asks.
-    let refusing = crate::direct_route::Route::without_direct(state)
-        .order
-        .iter()
-        .all(|p| crate::commands::providers::gate_of(state, *p).is_refusing());
-    if refusing {
+    if source_refusing(state) {
         return;
     }
     let mode = if args.mode == "dub" { "dub" } else { "sub" };
