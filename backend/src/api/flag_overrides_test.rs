@@ -153,6 +153,7 @@ async fn a_save_for_no_such_flag_or_a_body_it_cannot_read_is_refused() {
         ("/api/flags/overrides/test_a", json!({ "value": "on" })),
         ("/api/flags/overrides/test_a", json!({ "valeu": true })),
         ("/api/flags/overrides/test_a", json!([true])),
+        ("/api/flags/overrides/test_a", json!({})),
     ] {
         let (status, err) = call(&state, "PUT", uri, Some(body.clone())).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{uri} {body}");
@@ -180,6 +181,14 @@ async fn a_save_with_nowhere_to_go_is_an_error() {
     )
     .await;
     assert!(status.is_server_error(), "{status}");
+    let (_, err) = call(
+        &state,
+        "PUT",
+        "/api/flags/overrides/test_a",
+        Some(json!({ "value": null })),
+    )
+    .await;
+    assert_eq!(err["key"], json!("error.io.generic"));
     let (status, body) = call(&state, "GET", "/api/flags/overrides", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["flags"][0]["saved"], Value::Null);
