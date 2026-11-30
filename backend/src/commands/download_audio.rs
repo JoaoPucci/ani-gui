@@ -15,8 +15,12 @@ use crate::scraper::audio_track::AudioHint;
 /// there is no hint.
 #[must_use]
 pub(crate) fn ytdlp_format(audio: Option<&AudioHint>) -> Vec<String> {
-    let _ = audio;
-    Vec::new()
+    audio.map_or_else(Vec::new, |hint| {
+        vec![
+            "-f".to_string(),
+            format!("bv*+ba[language={}]/bv*+ba/b", hint.language),
+        ]
+    })
 }
 
 /// ffmpeg's input options, placed before `-i`: every other language's
@@ -24,8 +28,12 @@ pub(crate) fn ytdlp_format(audio: Option<&AudioHint>) -> Vec<String> {
 /// Nothing when there is no hint.
 #[must_use]
 pub(crate) fn ffmpeg_discards(audio: Option<&AudioHint>) -> Vec<String> {
-    let _ = audio;
-    Vec::new()
+    audio.map_or_else(Vec::new, |hint| {
+        hint.others
+            .iter()
+            .flat_map(|other| [format!("-discard:a:m:language:{other}"), "all".to_string()])
+            .collect()
+    })
 }
 
 #[cfg(test)]

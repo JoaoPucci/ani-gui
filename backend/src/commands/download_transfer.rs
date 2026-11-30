@@ -35,6 +35,10 @@ use std::path::{Path, PathBuf};
 /// one with an episode to sit beside either: the staged tracks drop
 /// the same way, and nothing is reported written.
 ///
+/// `mode` is the download's: the tools are told the audio a play in it
+/// starts on ([`super::audio_hint`]), read from the master before the
+/// tool starts.
+///
 /// `dest` is created first when it is not there — a show's folder
 /// inside the chosen one, on the show's first download — and a folder
 /// that cannot be made is [`crate::error::AniError::Io`], before
@@ -77,9 +81,28 @@ where
         super::download_pacing::sidecar_phase_deadline(live, source.subtitles.len()),
         super::download_pacing::sidecar_concurrency(live),
     ));
-    let _ = mode;
-    let mut transfer = std::pin::pin!(super::download::spawn_download_tool_paced(
-        source, dest, file_stem, quality, path_env, timeout, on_line, pacing,
+    // The tools read the master themselves, past the proxy's rewrite,
+    // so they are told the audio to start on — read once, as
+    // background traffic like the transfer's own.
+    let audio = super::audio_hint::audio_hint(
+        client,
+        budget,
+        crate::proxy::upstream::Admission::Background,
+        &source.master_url,
+        source.referer.as_deref(),
+        mode,
+    )
+    .await;
+    let mut transfer = std::pin::pin!(super::download::spawn_download_tool_for(
+        source,
+        dest,
+        file_stem,
+        quality,
+        path_env,
+        timeout,
+        on_line,
+        pacing,
+        audio.as_ref(),
     ));
     let mut staged = None;
     let transferred = loop {

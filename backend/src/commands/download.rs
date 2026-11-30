@@ -1384,7 +1384,6 @@ pub(crate) async fn spawn_download_tool_for<F>(
 where
     F: FnMut(&str) + Send,
 {
-    let _ = audio;
     let master_url = source.master_url.as_str();
     // yt-dlp takes the stream as a bare argument among its options: one
     // from the provider's answer that is not an http(s) URL could read
@@ -1546,7 +1545,7 @@ where
                     super::download_pacing::rate_limit(live),
                 ),
             };
-            let cmd = ytdlp_command(
+            let mut cmd = ytdlp_command(
                 &exe,
                 child_path.as_deref(),
                 run_referer,
@@ -1557,6 +1556,7 @@ where
                 rate,
                 relayed.is_some(),
             );
+            cmd.args(super::download_audio::ytdlp_format(audio));
             tracing::info!(
                 fragments,
                 rate_limit = rate.unwrap_or("none"),
@@ -1714,6 +1714,7 @@ where
             .arg("pipe:1")
             .args(ffmpeg_referer_args(input_referer))
             .args(ffmpeg_pace_args(live && relayed.is_none()))
+            .args(super::download_audio::ffmpeg_discards(audio))
             .arg("-i")
             .arg(input)
             .arg("-c")
