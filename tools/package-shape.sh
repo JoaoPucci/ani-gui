@@ -22,8 +22,8 @@
 #     builds that release;
 #   - a pull request is a release: its run checks what a release would
 #     ship, and publishes nothing to install;
-#   - anything else, an empty commit, or one this checkout does not
-#     have, is a release.
+#   - anything else, an empty commit, one this checkout does not have,
+#     or a tag lookup that fails, is a release.
 #
 # tests/bash/arch/package_shape.bats runs this over a scratch repository.
 

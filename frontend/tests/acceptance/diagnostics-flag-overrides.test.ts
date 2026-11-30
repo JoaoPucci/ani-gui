@@ -125,6 +125,8 @@ describe('the Debug page’s flag overrides', () => {
 			() => target.textContent!.includes(m.diagnostics_section_metadata_cache()),
 			'the page'
 		);
+		// A 404 leaves nothing on the page to wait for: give the read's
+		// answer a moment to settle before asserting the section is absent.
 		await new Promise((r) => setTimeout(r, 50));
 		expect(section()).toBeNull();
 		expect(target.textContent).not.toContain(m.diagnostics_section_flag_overrides());
@@ -163,6 +165,7 @@ describe('the Debug page’s flag overrides', () => {
 		expect(radio(m.diagnostics_flag_overrides_on())!.checked).toBe(true);
 		radio(m.diagnostics_flag_overrides_off())!.click();
 		await until(() => row()?.dataset.saved === 'false', 'Off saved');
+		expect(row()!.textContent).toContain(m.diagnostics_flag_overrides_waiting());
 		radio(m.diagnostics_flag_overrides_default())!.click();
 		await until(() => row()?.dataset.saved === 'null', 'Default saved');
 		expect(row()!.textContent).not.toContain(m.diagnostics_flag_overrides_waiting());
