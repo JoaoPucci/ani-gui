@@ -1399,11 +1399,10 @@ async fn probe_show<P: crate::scraper::provider::Provider + ?Sized>(
     };
     let present = crate::commands::availability_mode::mode_present(client, &picked.episodes, mode)
         .await
-        .map_err(fail)?
-        // The hosts answer an episode they lack as they answer an audio
-        // they lack: the route's "not there" settles nothing, and the
-        // walk asks the next provider.
-        .filter(|present| *present || client.id() != crate::scraper::provider::ProviderId::Megaplay);
+        .map_err(fail)?;
+    let present =
+        crate::commands::availability_mode::route_absence(client, &picked.episodes, mode, present)
+            .await;
     // Each version is asked too: the provider need not carry one mode
     // for every copy of a season.
     let modes = crate::commands::play_native_version_modes::modes_of_versions(
