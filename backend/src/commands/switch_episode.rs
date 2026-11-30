@@ -24,6 +24,10 @@
 //! and its episode is the one playing, not the pick's progress. Which
 //! of the pick's episodes were left part-way is what only the renderer
 //! keeps (the positions stay on this computer), and arrives as facts.
+//!
+//! While extras cannot play (hianime, which they play through, is
+//! down), a pick left on an extra opens the regular episode after it,
+//! as a Continue card does ([`without_hidden_extra`]).
 
 use serde::{Deserialize, Serialize};
 
@@ -91,9 +95,31 @@ fn resume(own: f64, cap: Option<u32>, part_way: &[f64]) -> f64 {
     }
 }
 
+/// `episode`, unless it is an extra (not a whole episode from 1) and
+/// extras cannot play: then the regular episode after it, held to `cap`
+/// when one is known. The renderer's `withoutHiddenExtra`
+/// (`frontend/src/lib/play/extra-fallback.ts`).
+#[must_use]
+pub fn without_hidden_extra(episode: f64, cap: Option<u32>, extras_hidden: bool) -> f64 {
+    let regular = episode.fract() == 0.0 && episode >= 1.0;
+    if !extras_hidden || regular || !episode.is_finite() {
+        return episode;
+    }
+    let next = if episode.fract() == 0.0 {
+        1.0
+    } else {
+        episode.ceil().max(1.0)
+    };
+    match cap {
+        Some(cap) if cap >= 1 => next.min(f64::from(cap)),
+        _ => next,
+    }
+}
+
 /// The pick's own episode a switch from the card's `card_episode`
 /// opens, when its own row stands at `own` and Continue would take it
 /// past the card's; `None` keeps the card's episode.
+#[cfg(test)]
 #[must_use]
 pub fn switch_episode(
     card_episode: f64,
@@ -101,7 +127,21 @@ pub fn switch_episode(
     cap: Option<u32>,
     part_way: &[f64],
 ) -> Option<f64> {
-    let opened = resume(own?, cap, part_way);
+    switch_episode_while(card_episode, own, cap, part_way, false)
+}
+
+/// [`switch_episode`] while extras can or cannot play: a pick left on
+/// an extra that cannot play opens the regular episode after it
+/// ([`without_hidden_extra`]), as a Continue card does.
+#[must_use]
+pub fn switch_episode_while(
+    card_episode: f64,
+    own: Option<f64>,
+    cap: Option<u32>,
+    part_way: &[f64],
+    extras_hidden: bool,
+) -> Option<f64> {
+    let opened = without_hidden_extra(resume(own?, cap, part_way), cap, extras_hidden);
     (opened > card_episode).then_some(opened)
 }
 
@@ -117,7 +157,13 @@ pub fn plan(state: &AppState, args: &SwitchArgs) -> Result<SwitchEpisode> {
     })?;
     let own = own.and_then(|r| row_episode(&r.ep_no));
     Ok(SwitchEpisode {
-        episode: switch_episode(args.episode, own, args.episode_count, &args.part_way),
+        episode: switch_episode_while(
+            args.episode,
+            own,
+            args.episode_count,
+            &args.part_way,
+            crate::commands::availability_extras::source_down(state),
+        ),
     })
 }
 

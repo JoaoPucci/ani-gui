@@ -136,3 +136,65 @@ async fn a_pick_that_is_no_kitsu_id_is_refused() {
         .expect("oneshot");
     assert!(response.status().is_client_error());
 }
+
+/// [`ask`] while every provider an extra plays through is down: their
+/// breakers tripped, nothing answered since.
+async fn ask_with_extras_down(
+    rows: &[crate::history::HistoryEntry],
+    body: serde_json::Value,
+) -> serde_json::Value {
+    let td = TempDir::new().expect("tempdir");
+    let state = test_app_state(&td);
+    crate::history::write_atomic(&state.history_path, rows).expect("history");
+    for provider in crate::direct_route::Route::without_direct(&state).order {
+        let gate = crate::commands::providers::gate_of(&state, provider);
+        for _ in 0..crate::scraper::gate::FAILURE_THRESHOLD {
+            gate.record(
+                crate::scraper::gate::ScrapeOutcome::Failure,
+                tokio::time::Instant::now(),
+            );
+        }
+    }
+    let response = test_router(Arc::new(state))
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/history/switch-episode")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::OK);
+    serde_json::from_str(&body_string(response).await).expect("json")
+}
+
+#[tokio::test]
+async fn a_pick_left_on_an_extra_opens_the_next_regular_episode_while_extras_cannot_play() {
+    // The pick's own row is a recap left part-way. While extras cannot
+    // play, the switch opens the regular episode after it, as a
+    // Continue card does, or the last regular one when none follows.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("12.5", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 24, "part_way": [12.5]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body.clone()).await,
+        serde_json::json!({ "episode": 13.0 })
+    );
+    assert_eq!(
+        ask(&rows, body).await,
+        serde_json::json!({ "episode": 12.5 })
+    );
+    let capped = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "part_way": [12.5]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, capped).await,
+        serde_json::json!({ "episode": 12.0 })
+    );
+}

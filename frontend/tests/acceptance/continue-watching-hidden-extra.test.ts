@@ -32,9 +32,16 @@ import HomePage from '../../src/routes/+page.svelte';
 import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { m } from '../../src/lib/paraglide/messages';
-import { savePosition } from '../../src/lib/play/watch-position';
+import { readPosition, savePosition } from '../../src/lib/play/watch-position';
+import { readExtrasReach } from '../../src/lib/availability/extras-reach.svelte';
 
-import type { AvailabilityResponse, CreateSessionResponse, KitsuAnimeRef } from '../../src/lib/api';
+import type {
+	AvailabilityResponse,
+	CreateSessionResponse,
+	ExtrasView,
+	KitsuAnimeRef,
+	KitsuEpisode
+} from '../../src/lib/api';
 import { availabilityAnswer, sessionAnswer, wire } from '../answers';
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
@@ -63,8 +70,11 @@ const ROW = 'hianime:recap-show-4';
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 
-beforeEach(() => {
+beforeEach(async () => {
 	window.localStorage.clear();
+	// The answer is the app's own state: each case starts from "extras
+	// can play", as a launch does.
+	await readExtrasReach(async () => ({ unreachable: false }));
 	vi.mocked(goto).mockClear();
 	__resetApiBaseForTests(API_BASE);
 	server.use(
@@ -97,9 +107,22 @@ const resumeButton = () =>
 const offers = (episode: number) =>
 	resumeButton()?.textContent?.includes(m.home_resume_episode_label({ episode })) ?? false;
 
+/** Kitsu's episode list, each titled by its number. */
+const EPISODES = Array.from({ length: 24 }, (_, i) => ({
+	id: `e${i + 1}`,
+	canonical_title: `Title ${i + 1}`,
+	season_number: 1,
+	number: i + 1,
+	relative_number: i + 1,
+	length: 24,
+	synopsis: null,
+	airdate: null,
+	thumbnail: null
+}));
+
 /** Home over a row whose recap 12.5 was left part-way, with extras
- *  playable or not. */
-function mountRecapRow(unreachable: boolean) {
+ *  playable or not; the answer waits for `held` when given. */
+function mountRecapRow(unreachable: boolean, held?: Promise<void>, titled = false) {
 	savePosition('1', 12.5, 600, 1420);
 	let asked = false;
 	server.use(
@@ -112,9 +135,13 @@ function mountRecapRow(unreachable: boolean) {
 					availabilityAnswer({ available: true, episode_count: 24 })
 				)
 			),
-			http.get(`${API_BASE}/api/extras`, () => {
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				HttpResponse.json<KitsuEpisode[]>(titled ? EPISODES : [])
+			),
+			http.get(`${API_BASE}/api/extras`, async () => {
+				await held;
 				asked = true;
-				return HttpResponse.json<{ unreachable: boolean }>({ unreachable });
+				return HttpResponse.json<ExtrasView>({ unreachable });
 			})
 		])
 	);
@@ -141,11 +168,29 @@ describe('a Continue card on an extra while extras cannot play', () => {
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the play page');
 		const url = String(vi.mocked(goto).mock.calls.at(-1)?.[0] ?? '');
 		expect(new URL(url, 'http://app.test').searchParams.get('episode')).toBe('13');
-		// The recap's place is kept for when extras play again.
-		expect(window.localStorage.length).toBeGreaterThan(0);
+		// Episode 13 from the start, and the recap's place kept for when
+		// extras play again.
+		expect(readPosition('1', 13) ?? 0).toBe(0);
+		expect(readPosition('1', 12.5)).toBe(600);
+	});
+
+	it('names the episode it offers once a late answer says extras cannot play', async () => {
+		// The card is drawn before the answer lands: it offers the recap,
+		// then the answer moves it on, still and title included.
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		const asked = mountRecapRow(true, held, true);
+		await until(() => offers(12.5), 'the card to offer the recap first');
+		release();
+		await until(asked, 'the extras question');
+		await until(
+			() => (resumeButton()?.textContent ?? '').includes('Title 13'),
+			"the card to carry episode 13's title"
+		);
 	});
 
 	it('resumes the extra again once extras can play', async () => {
+		await readExtrasReach(async () => ({ unreachable: true }));
 		const asked = mountRecapRow(false);
 		await until(asked, 'the extras question');
 		await until(() => offers(12.5), 'the card to resume the recap');
