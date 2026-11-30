@@ -815,7 +815,7 @@ async fn the_ffmpeg_fallback_shares_the_transfer_deadline() {
         "the fallback ran: a chain cut off before it proves nothing about its deadline: {got:?}"
     );
     assert!(
-        matches!(got, Err(AniError::Timeout)),
+        matches!(got, Err(ref e) if e.key() == "error.download.transfer_timeout"),
         "the fallback runs against what is left of the deadline: {got:?}"
     );
     let pid = std::fs::read_to_string(&started).expect("the fallback's pid");
@@ -865,8 +865,17 @@ async fn a_permanently_busy_executable_gives_up_at_the_deadline() {
     .await
     .expect("the spawn loop must not outlive its deadline");
     assert!(
-        matches!(got, Err(AniError::Timeout)),
+        matches!(got, Err(ref e) if e.key() == "error.download.transfer_timeout"),
         "a tool that never becomes runnable ends as a timeout: {got:?}"
+    );
+    // The renderer tells the transfer's deadline from the provider's
+    // by the kind: a resolve that timed out transferred nothing.
+    let Err(e) = got else {
+        unreachable!("asserted above")
+    };
+    assert_eq!(
+        serde_json::to_value(&e).expect("an error serializes")["kind"],
+        "transfer_timeout"
     );
 }
 
@@ -1640,7 +1649,7 @@ async fn waiting_for_a_same_process_download_is_charged_to_the_deadline() {
     .ended_by(deadline, "the queued download's wait");
     let queued = queued.expect("the queued download must end at its own deadline");
     assert!(
-        matches!(queued, Err(AniError::Timeout)),
+        matches!(queued, Err(ref e) if e.key() == "error.download.transfer_timeout"),
         "a download that spends its deadline waiting for a same-process holder \
          has timed out, exactly as it would waiting for another instance: {queued:?}"
     );
@@ -1724,7 +1733,7 @@ async fn waiting_for_another_instance_is_bounded_by_the_transfer_deadline() {
          until the holder releases",
     );
     assert!(
-        matches!(outcome, Err(AniError::Timeout)),
+        matches!(outcome, Err(ref e) if e.key() == "error.download.transfer_timeout"),
         "a wait that runs out of deadline is a timeout: {outcome:?}"
     );
     assert!(
@@ -5899,7 +5908,7 @@ async fn an_ffmpeg_fallback_waiting_for_the_lane_fails_at_its_deadline() {
         )
         .await;
         assert!(
-            matches!(second, Err(AniError::Timeout)),
+            matches!(second, Err(ref e) if e.key() == "error.download.transfer_timeout"),
             "the queued fallback fails at its own deadline: {second:?}"
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(3));

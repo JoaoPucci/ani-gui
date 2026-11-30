@@ -13,7 +13,6 @@
 
 use super::download::{acquire_instance_lock, target_lock_path};
 use super::download_lock_deadline_test::Deadline;
-use crate::error::AniError;
 
 /// The lock actually excludes a second handle, and lets go afterwards.
 ///
@@ -43,7 +42,7 @@ async fn a_held_lock_excludes_a_second_holder_and_releases() {
     )
     .await;
     assert!(
-        matches!(blocked, Err(AniError::Timeout)),
+        matches!(blocked, Err(ref e) if e.key() == "error.download.transfer_timeout"),
         "a lock another handle holds must not be acquirable: {blocked:?}"
     );
 
