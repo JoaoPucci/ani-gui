@@ -38,6 +38,7 @@ mod cour_ordinal_form;
 mod cour_pairing;
 pub mod cour_same_name;
 pub mod download;
+mod download_audio;
 mod download_episode_stem;
 mod download_folder_name;
 mod download_names;

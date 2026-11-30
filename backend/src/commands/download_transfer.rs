@@ -51,6 +51,7 @@ pub(crate) async fn transfer_with_sidecars<F>(
     timeout: std::time::Duration,
     on_line: &mut F,
     pacing: &super::download_pacing::Pacing<'_>,
+    mode: &str,
 ) -> Result<Vec<PathBuf>>
 where
     F: FnMut(&str) + Send,
@@ -76,6 +77,7 @@ where
         super::download_pacing::sidecar_phase_deadline(live, source.subtitles.len()),
         super::download_pacing::sidecar_concurrency(live),
     ));
+    let _ = mode;
     let mut transfer = std::pin::pin!(super::download::spawn_download_tool_paced(
         source, dest, file_stem, quality, path_env, timeout, on_line, pacing,
     ));

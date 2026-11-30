@@ -436,6 +436,7 @@ where
             });
         },
         &pacing,
+        &args.mode,
     )
     .await?;
 
@@ -1355,6 +1356,35 @@ pub(crate) async fn spawn_download_tool_paced<F>(
 where
     F: FnMut(&str) + Send,
 {
+    spawn_download_tool_for(
+        source, dest, file_stem, quality, path_env, timeout, on_line, pacing, None,
+    )
+    .await
+}
+
+/// [`spawn_download_tool_paced`] told the audio the download starts
+/// on: yt-dlp selects that language's rendition, and the ffmpeg
+/// fallback leaves the others' out ([`super::download_audio`]). `None`
+/// leaves both tools to the master's default.
+///
+/// # Errors
+/// As [`spawn_download_tool_paced`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn spawn_download_tool_for<F>(
+    source: &StreamSource,
+    dest: &std::path::Path,
+    file_stem: &str,
+    quality: Option<&str>,
+    path_env: &str,
+    timeout: std::time::Duration,
+    on_line: &mut F,
+    pacing: &super::download_pacing::Pacing<'_>,
+    audio: Option<&crate::scraper::audio_track::AudioHint>,
+) -> Result<Transferred>
+where
+    F: FnMut(&str) + Send,
+{
+    let _ = audio;
     let master_url = source.master_url.as_str();
     // yt-dlp takes the stream as a bare argument among its options: one
     // from the provider's answer that is not an http(s) URL could read
@@ -2231,3 +2261,7 @@ mod tests;
 #[cfg(all(test, unix))]
 #[path = "download_parts_flow_test.rs"]
 mod parts_flow_tests;
+
+#[cfg(all(test, unix))]
+#[path = "download_audio_flow_test.rs"]
+mod audio_flow_tests;
