@@ -8,7 +8,7 @@ name: 'Packages'
 #     tag or commit, it uploads the three packages as artifacts with a
 #     SHA256SUMS naming them, so they can be installed on a machine
 #     nobody in CI has, and a release can take its files from one run
-#     on its commit. Only a deliberate run uploads the packages:
+#     on its tag. Only a deliberate run uploads the packages:
 #     release-style builds appearing beside a pull request on their own
 #     would invite someone who does not know what they are to install
 #     one.
@@ -67,7 +67,9 @@ jobs:
     outputs:
       build: ${{ steps.detect.outputs.build }}
       sha: ${{ steps.resolve.outputs.sha }}
-      label: ${{ steps.resolve.outputs.label }}
+      # A branch shape's artifacts say so in their names, so a test
+      # package is never taken for a release file.
+      label: ${{ steps.shape.outputs.shape == 'branch' && format('{0}-branch', steps.resolve.outputs.label) || steps.resolve.outputs.label }}
       shape: ${{ steps.shape.outputs.shape }}
     steps:
       - uses: actions/checkout@v4
@@ -122,7 +124,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ inputs.ref }}
           SHA: ${{ steps.resolve.outputs.sha }}
-        run: sh tools/package-shape.sh "$EVENT" "$REF" "$GITHUB_REF" "$SHA" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          out=$(sh tools/package-shape.sh "$EVENT" "$REF" "$GITHUB_REF" "$SHA")
+          printf '%s\n' "$out" >> "$GITHUB_OUTPUT"
+          printf '### Shape\n\n%s: %s\n\n' "${out#shape=}" \
+            "$([ "$out" = shape=branch ] && echo 'test packages, with the Debug page flag overrides, never release files' || echo 'release scripts, no flag overrides')" \
+            >> "$GITHUB_STEP_SUMMARY"
       - id: detect
         env:
           EVENT: ${{ github.event_name }}
@@ -232,7 +240,9 @@ jobs:
           set -euo pipefail
           backend=../backend/target/release/ani-gui-backend.exe
           test -f "$backend"
-          if grep -qaF -- /api/flags/overrides "$backend"; then has=yes; else has=no; fi
+          # The route, or the overrides file's name, which only the
+          # feature's code names.
+          if grep -qaF -- /api/flags/overrides "$backend" || grep -qaF -- flag-overrides.json "$backend"; then has=yes; else has=no; fi
           echo "shape: $SHAPE, overrides: $has"
           case "$SHAPE:$has" in
             release:no | branch:yes) ;;
@@ -374,7 +384,7 @@ jobs:
           set -euo pipefail
           backend=dist/linux-unpacked/resources/ani-gui-backend
           test -f "$backend"
-          if grep -qaF -- /api/flags/overrides "$backend"; then has=yes; else has=no; fi
+          if grep -qaF -- /api/flags/overrides "$backend" || grep -qaF -- flag-overrides.json "$backend"; then has=yes; else has=no; fi
           echo "shape: $SHAPE, overrides: $has"
           case "$SHAPE:$has" in
             release:no | branch:yes) ;;

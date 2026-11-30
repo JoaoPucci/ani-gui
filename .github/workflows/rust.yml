@@ -91,9 +91,11 @@ jobs:
         run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
       - if: needs.filter.outputs.relevant == 'true'
         name: cargo test, the flags as a release builds them
-        # The flags' tests and the API's without the overrides: no
-        # override route is served (api/flag_overrides_absent_test.rs),
-        # and the flags settle as they did before overrides existed.
+        # The flags' tests and the API's without the overrides, here in
+        # the lint job because they need no runtime tools: no override
+        # route is served (api/flag_overrides_absent_test.rs), and a
+        # saved overrides file changes nothing
+        # (flags/launch_no_overrides_test.rs).
         working-directory: backend
         run: cargo test --workspace --no-default-features --lib flag
 
