@@ -192,8 +192,9 @@ mod hidden_extra_props {
     }
 
     proptest! {
-        /// The two bounds are independent: the extras step reads the cap,
-        /// the whole-episode step the route's count.
+        /// The whole-episode step reads the route's count alone; the
+        /// extras step is held to the cap and, when it is known, to the
+        /// route's count too.
         #[test]
         fn each_step_reads_its_own_bound(
             tenths in -20i32..400,
@@ -205,7 +206,12 @@ mod hidden_extra_props {
             if episode.fract() == 0.0 && episode >= 1.0 {
                 prop_assert_eq!(out, without_hidden_extra(episode, route, (true, route)));
             } else {
-                prop_assert_eq!(out, without_hidden_extra(episode, cap, (true, cap)));
+                let bound = match (cap, route) {
+                    (Some(c), Some(r)) if r >= 1 => Some(c.min(r)),
+                    (None, Some(r)) if r >= 1 => Some(r),
+                    _ => cap,
+                };
+                prop_assert_eq!(out, without_hidden_extra(episode, bound, (true, bound)));
             }
         }
     }

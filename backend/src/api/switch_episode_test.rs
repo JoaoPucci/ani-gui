@@ -257,3 +257,21 @@ async fn a_pick_left_on_an_extra_is_held_to_continues_cap_when_the_route_count_i
         serde_json::json!({ "episode": 12.0 })
     );
 }
+
+#[tokio::test]
+async fn a_pick_left_on_an_extra_is_held_to_the_route_count_below_continues_cap() {
+    // Continue's cap is the provider's 14, the route's count 12: the
+    // recap after 12 gives way to 12, not to a 13 only hianime plays.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("12.5", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 14, "route_count": 12,
+        "part_way": [12.5]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body).await,
+        serde_json::json!({ "episode": 12.0 })
+    );
+}

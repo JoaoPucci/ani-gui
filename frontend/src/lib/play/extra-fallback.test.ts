@@ -43,7 +43,10 @@ describe('withoutHiddenExtra', () => {
 		expect(withoutHiddenExtra(13, 12, true, null)).toBe(13);
 		expect(withoutHiddenExtra(20, 12, true, 24)).toBe(20);
 		expect(withoutHiddenExtra(25, 30, true, 24)).toBe(24);
-		expect(withoutHiddenExtra(12.5, null, true, 12)).toBe(13);
+		expect(withoutHiddenExtra(12.5, null, true, 12)).toBe(12);
+		// Held to the route's count below Continue's cap too.
+		expect(withoutHiddenExtra(12.5, 14, true, 12)).toBe(12);
+		expect(withoutHiddenExtra(10.5, 14, true, 12)).toBe(11);
 	});
 });
 
