@@ -923,6 +923,20 @@ starting it, and delete it when you find it done.
   the stream's own playlist are a different case: they can be turned
   off.
 
+## Show extras without hianime
+
+- **Choose where a show's extras come from when hianime is not
+  there.** A show's extras, the recaps and OADs listed between its
+  episodes ("12.5"), are known only from hianime's episode list. The
+  direct route lists whole episodes from Kitsu's count, so with it on,
+  a show's extras are read from hianime once, after an interactive
+  availability check such as the detail page's, and an extra plays
+  only through hianime. If hianime goes away, the extras already saved
+  still show but fail to play, and no new ones appear. It waits on a
+  decision: a source for extras that no provider owns, or dropping
+  extras and listing only what Kitsu lists. The maintainer's stance is
+  that Kitsu is the source and anything a provider adds is a bonus.
+
 ## Following a provider's legitimate domain move
 
 - **Let a provider's move to another domain reach the app without a
