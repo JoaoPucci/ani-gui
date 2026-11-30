@@ -1661,12 +1661,14 @@ export interface HeroPick {
 	walk: HeroWalk;
 }
 
-/** The airing preference, as the Debug page shows it. */
+/** One flag as the Debug page shows it: the airing preference, or the
+ *  direct route's in the Stream route section. */
 export interface HeroFlagView {
 	name: string;
 	on: boolean;
-	/** Where the launch's flags came from: `file`, `cache`, `defaults`,
-	 *  `test` or `pending`. */
+	/** Where this flag's value came from: what decided the launch's flags
+	 *  (`file`, `cache`, `defaults`, `test` or `pending`), or `override`
+	 *  for a Debug override of this flag. */
 	origin: string;
 }
 
