@@ -61,7 +61,8 @@ pub struct OverridesView {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OverrideBody {
-    /// On, off, or `null` for no override.
+    /// On, off, or `null` for no override. Required: a body without it
+    /// is refused rather than read as `null`.
     pub value: Option<bool>,
 }
 
@@ -101,10 +102,12 @@ async fn put_override(
     Path(name): Path<String>,
     body: axum::body::Bytes,
 ) -> Result<Json<OverridesView>, AniError> {
-    // An object only: serde would read `[true]` as the struct's fields
-    // in order.
+    // An object that names `value`: serde would read `[true]` as the
+    // struct's fields in order, and `{}` as a `null` nobody sent.
     let body: OverrideBody = match serde_json::from_slice(&body) {
-        Ok(v @ serde_json::Value::Object(_)) => serde_json::from_value(v).ok(),
+        Ok(serde_json::Value::Object(o)) if o.contains_key("value") => {
+            serde_json::from_value(serde_json::Value::Object(o)).ok()
+        }
         _ => None,
     }
     .ok_or(AniError::InvalidRequestBody)?;
@@ -114,7 +117,7 @@ async fn put_override(
         .await
         .map_err(|e| match e {
             SaveError::Undeclared => AniError::InvalidRequestBody,
-            SaveError::NoFile => AniError::Config,
+            SaveError::NoFile => AniError::Io,
             SaveError::Write => AniError::Io,
         })?;
     Ok(Json(view(&state, &saved).await))
