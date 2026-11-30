@@ -1630,7 +1630,14 @@
 		const cap = airedCap(episodeCap, airing);
 		// An extra that cannot play now goes on to the regular episode
 		// after it ($lib/play/extra-fallback).
-		return withoutHiddenExtra(pickResumeEpisode(last, cap, leftPartWay(last)), cap, extrasHidden());
+		// The route's count is Kitsu's, held to the episodes aired, not
+		// the provider's.
+		const routeCount = airedCap(detail?.episode_count ?? null, airing);
+		return withoutHiddenExtra(
+			pickResumeEpisode(last, cap, leftPartWay(last)),
+			routeCount,
+			extrasHidden()
+		);
 	}
 
 	/** Whether the last watched episode was left part-way, its position

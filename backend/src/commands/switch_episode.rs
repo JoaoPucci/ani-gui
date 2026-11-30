@@ -95,15 +95,24 @@ fn resume(own: f64, cap: Option<u32>, part_way: &[f64]) -> f64 {
     }
 }
 
-/// `episode`, unless it is an extra (not a whole episode from 1) and
-/// extras cannot play: then the regular episode after it, held to `cap`
-/// when one is known. The renderer's `withoutHiddenExtra`
+/// `episode`, unless extras cannot play and it is an extra (not a whole
+/// episode from 1) — then the regular episode after it, held to `cap`
+/// when one is known — or a whole episode past a known `cap`, Kitsu's
+/// count held to the episodes aired as the switch is sent it — then
+/// `cap`, the last regular one. The renderer's `withoutHiddenExtra`
 /// (`frontend/src/lib/play/extra-fallback.ts`).
 #[must_use]
 pub fn without_hidden_extra(episode: f64, cap: Option<u32>, extras_hidden: bool) -> f64 {
-    let regular = episode.fract() == 0.0 && episode >= 1.0;
-    if !extras_hidden || regular || !episode.is_finite() {
+    if !extras_hidden || !episode.is_finite() {
         return episode;
+    }
+    if episode.fract() == 0.0 && episode >= 1.0 {
+        // A whole episode past the count plays only through hianime too:
+        // the last regular one instead, when the count is known.
+        return match cap {
+            Some(cap) if cap >= 1 && episode > f64::from(cap) => f64::from(cap),
+            _ => episode,
+        };
     }
     let next = if episode.fract() == 0.0 {
         1.0
