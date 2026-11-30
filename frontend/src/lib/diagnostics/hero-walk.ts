@@ -62,11 +62,12 @@ const ORIGIN: Record<string, () => string> = {
 	cache: m.diagnostics_hero_walk_origin_cache,
 	defaults: m.diagnostics_hero_walk_origin_defaults,
 	test: m.diagnostics_hero_walk_origin_test,
-	pending: m.diagnostics_hero_walk_origin_pending
+	pending: m.diagnostics_hero_walk_origin_pending,
+	override: m.diagnostics_hero_walk_origin_override
 };
 
-/** Where the launch's flags came from; an origin this build does not
- *  know is shown as the backend named it. */
+/** Where the launch's flags came from, or a flag's own override; an
+ *  origin this build does not know is shown as the backend named it. */
 export function originLabel(origin: string): string {
 	const label = Object.hasOwn(ORIGIN, origin) ? ORIGIN[origin] : undefined;
 	return label ? label() : origin;

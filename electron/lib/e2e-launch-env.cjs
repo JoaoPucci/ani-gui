@@ -23,6 +23,11 @@ const ONBOARDING_VERSION = "ANI_GUI_TEST_ONBOARDING_VERSION";
 // `onboardingRegistry` alone, for the same reason.
 const ONBOARDING_REGISTRY = "ANI_GUI_TEST_ONBOARDING_REGISTRY";
 
+// Whether a test run reads the profile's Debug page flag overrides
+// (backend/src/flags/overrides.rs), set by the launch's `flagOverrides`
+// alone: a test run that does not ask settles as if none were saved.
+const FLAG_OVERRIDES = "ANI_GUI_TEST_FLAG_OVERRIDES";
+
 /** What every test launch sets, whatever the spec passes: a test run
  *  (`ANI_GUI_UNATTENDED=1`). A boot that fails then exits instead of
  *  waiting on a dialog nobody reads (lib/boot-failure.cjs), and the
@@ -49,15 +54,17 @@ function proxyEnv(origin) {
   return env;
 }
 
-/** The app's environment: `env` without a flags file or an onboarding
- *  release or registry, the proxy at `proxyOrigin`, a test run's
- *  variables, and `flagsFile`, `onboardingVersion` and
- *  `onboardingRegistry` when they are given. */
-function appEnv(env, { proxyOrigin, flagsFile, onboardingVersion, onboardingRegistry } = {}) {
+/** The app's environment: `env` without a flags file, an onboarding
+ *  release or registry, or the flag overrides switch, the proxy at
+ *  `proxyOrigin`, a test run's variables, and `flagsFile`,
+ *  `onboardingVersion` and `onboardingRegistry` when they are given,
+ *  and the overrides switch when `flagOverrides` is true. */
+function appEnv(env, { proxyOrigin, flagsFile, onboardingVersion, onboardingRegistry, flagOverrides } = {}) {
   const {
     [FLAGS_FILE]: _dropped,
     [ONBOARDING_VERSION]: _droppedToo,
     [ONBOARDING_REGISTRY]: _droppedAlso,
+    [FLAG_OVERRIDES]: _droppedAsWell,
     ...rest
   } = env ?? {};
   return {
@@ -65,6 +72,7 @@ function appEnv(env, { proxyOrigin, flagsFile, onboardingVersion, onboardingRegi
     ...(flagsFile === undefined ? {} : { [FLAGS_FILE]: flagsFile }),
     ...(onboardingVersion === undefined ? {} : { [ONBOARDING_VERSION]: onboardingVersion }),
     ...(onboardingRegistry === undefined ? {} : { [ONBOARDING_REGISTRY]: onboardingRegistry }),
+    ...(flagOverrides === true ? { [FLAG_OVERRIDES]: "1" } : {}),
     ...proxyEnv(proxyOrigin),
     ...TEST_RUN_ENV,
   };
