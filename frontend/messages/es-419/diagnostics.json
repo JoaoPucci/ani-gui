@@ -116,8 +116,8 @@
 	"flag_overrides_off": "Desactivada",
 	"flag_overrides_default": "Predeterminado",
 	"flag_overrides_on": "Activada",
-	"flag_overrides_default_is": "Predeterminado: {state}, según {origin}.",
-	"flag_overrides_now": "Ahora: {state}, según {origin}.",
+	"flag_overrides_default_is": "Predeterminado: {state} (origen: {origin}).",
+	"flag_overrides_now": "Ahora: {state} (origen: {origin}).",
 	"flag_overrides_waiting": "Guardado. Se aplica la próxima vez que abras ani-gui.",
 	"flag_overrides_failed": "No se pudo guardar el cambio."
 }

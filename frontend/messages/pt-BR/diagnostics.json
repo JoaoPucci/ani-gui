@@ -112,7 +112,7 @@
 	"tips_cancel": "Cancelar",
 	"tips_seen_failed": "Não foi possível mudar. Tente de novo.",
 	"section_flag_overrides": "Substituir flags",
-	"flag_overrides_description": "Ligue ou desligue uma flag só neste computador. «Padrão» segue o arquivo de flags assinado. A mudança vale na próxima vez que o ani-gui abrir.",
+	"flag_overrides_description": "Ligue ou desligue uma flag só neste computador. \"Padrão\" segue o arquivo de flags assinado. A mudança vale na próxima vez que o ani-gui abrir.",
 	"flag_overrides_off": "Desligado",
 	"flag_overrides_default": "Padrão",
 	"flag_overrides_on": "Ligado",
