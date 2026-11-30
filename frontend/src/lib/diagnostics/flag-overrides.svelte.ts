@@ -8,7 +8,13 @@
  * saved one. Rendering glue: the panel on screen.
  */
 import type { FlagOverrideRow, FlagOverridesView } from '$lib/api';
-import type { FlagChoice, FlagOverridesState } from './flag-overrides';
+import {
+	choiceOf,
+	readFlagOverrides,
+	valueOf,
+	type FlagChoice,
+	type FlagOverridesState
+} from './flag-overrides';
 
 export interface PanelDeps {
 	/** Read the view. */
@@ -34,12 +40,21 @@ export class FlagOverridePanel {
 
 	/** Read the view. */
 	async load(): Promise<void> {
-		void this.#deps;
+		this.state = await readFlagOverrides(this.#deps.read);
 	}
 
 	/** `row`'s choice was set to `choice`. */
-	async choose(_row: FlagOverrideRow, _choice: FlagChoice): Promise<void> {
-		void _row;
-		void _choice;
+	async choose(row: FlagOverrideRow, choice: FlagChoice): Promise<void> {
+		if (this.busy || choice === choiceOf(row)) return;
+		this.busy = true;
+		this.failed = false;
+		try {
+			const view = await this.#deps.send(row.name, valueOf(choice));
+			this.state = { kind: 'read', view };
+		} catch {
+			this.failed = true;
+		}
+		this.version += 1;
+		this.busy = false;
 	}
 }

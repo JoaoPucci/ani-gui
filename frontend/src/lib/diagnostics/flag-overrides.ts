@@ -13,6 +13,8 @@
  */
 
 import type { FlagOverrideRow, FlagOverridesView } from '$lib/api';
+import { m } from '$lib/paraglide/messages';
+import { originLabel } from './hero-walk';
 
 /** The three choices, in the order the panel offers them. */
 export type FlagChoice = 'off' | 'default' | 'on';
@@ -25,47 +27,60 @@ export type FlagOverridesState =
 	| { kind: 'absent' }
 	| { kind: 'read'; view: FlagOverridesView };
 
-/** Read the overrides. */
+/** Read the overrides; absent when the backend has none to read (a
+ *  404, or no answer). */
 export async function readFlagOverrides(
-	_read: () => Promise<FlagOverridesView>
+	read: () => Promise<FlagOverridesView>
 ): Promise<FlagOverridesState> {
-	void _read;
-	return { kind: 'absent' };
+	try {
+		return { kind: 'read', view: await read() };
+	} catch {
+		return { kind: 'absent' };
+	}
 }
 
 /** The choice a row's saved override makes. */
-export function choiceOf(_row: FlagOverrideRow): FlagChoice {
-	void _row;
-	return 'default';
+export function choiceOf(row: FlagOverrideRow): FlagChoice {
+	return row.saved === null ? 'default' : row.saved ? 'on' : 'off';
 }
 
 /** The override a choice saves: `null` for Default. */
-export function valueOf(_choice: FlagChoice): boolean | null {
-	void _choice;
-	return null;
+export function valueOf(choice: FlagChoice): boolean | null {
+	return choice === 'default' ? null : choice === 'on';
 }
+
+const CHOICE: Record<FlagChoice, () => string> = {
+	off: m.diagnostics_flag_overrides_off,
+	default: m.diagnostics_flag_overrides_default,
+	on: m.diagnostics_flag_overrides_on
+};
 
 /** A choice, in words. */
-export function choiceLabel(_choice: FlagChoice): string {
-	void _choice;
-	return '';
+export function choiceLabel(choice: FlagChoice): string {
+	return CHOICE[choice]();
 }
 
+const state = (on: boolean) =>
+	on ? m.diagnostics_hero_walk_flag_on() : m.diagnostics_hero_walk_flag_off();
+
 /** What Default gives this launch, and where that came from, in words. */
-export function defaultLine(_row: FlagOverrideRow): string {
-	void _row;
-	return '';
+export function defaultLine(row: FlagOverrideRow): string {
+	return m.diagnostics_flag_overrides_default_is({
+		state: state(row.base),
+		origin: originLabel(row.base_origin)
+	});
 }
 
 /** The flag's value this launch, and where it came from, in words. */
-export function launchLine(_row: FlagOverrideRow): string {
-	void _row;
-	return '';
+export function launchLine(row: FlagOverrideRow): string {
+	return m.diagnostics_flag_overrides_now({
+		state: state(row.value),
+		origin: originLabel(row.origin)
+	});
 }
 
 /** Whether the saved choice differs from the one this launch applied:
  *  it waits for the next start. */
-export function waitsForRestart(_row: FlagOverrideRow): boolean {
-	void _row;
-	return false;
+export function waitsForRestart(row: FlagOverrideRow): boolean {
+	return row.saved !== row.launch;
 }
