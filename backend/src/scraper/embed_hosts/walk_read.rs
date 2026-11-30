@@ -169,8 +169,8 @@ impl<F: Fetch> HostWalk<F> {
     /// A server's stream, validated the way the episode step needs
     /// it: the master fetched with the embed host's origin as the
     /// referer and required to be a playlist, the quality selected
-    /// from it, and the chosen rendition fetched and required to be
-    /// one too — the shared selection every provider's episode step
+    /// from it, and the chosen rendition, when one is chosen, fetched
+    /// and required to be one too — the shared selection every provider's episode step
     /// runs ([`crate::scraper::hls::stream_url`]), run here so a
     /// server that does not serve the play is one the walk steps
     /// over. A payload names a host that may be down — on 2026-09-12

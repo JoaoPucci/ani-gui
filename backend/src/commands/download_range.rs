@@ -327,6 +327,7 @@ where
                 });
             },
             &pacing,
+            &args.mode,
         )
         .await?;
         reveal.note(&place.dir);

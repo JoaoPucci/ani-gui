@@ -7,6 +7,7 @@ use crate::commands::external_player::{ExternalPlayerKind, LaunchArgs};
 #[test]
 fn the_projection_carries_the_tracks_with_the_stream_and_referer() {
     let launch = LaunchArgs {
+        audio_language: None,
         stream_url: "https://cdn.example/x/master.m3u8".into(),
         referer: Some("https://embed.example/".into()),
         title: Some("The Show · ep 1".into()),
@@ -34,6 +35,7 @@ fn the_projection_carries_the_tracks_with_the_stream_and_referer() {
 
 fn launch() -> LaunchArgs {
     LaunchArgs {
+        audio_language: None,
         stream_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         title: None,

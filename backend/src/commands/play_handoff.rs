@@ -110,7 +110,31 @@ pub async fn resolve_launch_args(
         }
     };
     let watch = crate::commands::play_native_record::Watch::of(&native, &args.episode);
-    Ok((launch_args_for(native, args, &cfg), watch))
+    let launch = with_starting_audio(state, launch_args_for(native, args, &cfg), &args.mode).await;
+    Ok((launch, watch))
+}
+
+/// `launch` told the audio language a play in `mode` starts on, read
+/// from the master it plays ([`crate::commands::audio_hint`]): the
+/// player reads the upstream master itself, so the proxy's rewrite
+/// never reaches it. A handoff is a click, so the read is the player's
+/// traffic at the host.
+pub(crate) async fn with_starting_audio(
+    state: &AppState,
+    mut launch: LaunchArgs,
+    mode: &str,
+) -> LaunchArgs {
+    launch.audio_language = crate::commands::audio_hint::audio_hint(
+        &state.proxy_http,
+        &state.host_budget,
+        crate::proxy::upstream::Admission::Player,
+        &launch.stream_url,
+        launch.referer.as_deref(),
+        mode,
+    )
+    .await
+    .map(|hint| hint.language);
+    launch
 }
 
 /// The launch a resolve describes: the stream, the referer its
@@ -121,6 +145,7 @@ pub async fn resolve_launch_args(
 pub(crate) fn launch_args_for(native: NativeResolved, args: &PlayArgs, cfg: &Config) -> LaunchArgs {
     let played = crate::commands::play_native_record::matched_episode(&native, &args.episode);
     LaunchArgs {
+        audio_language: None,
         title: Some(window_title(&args.title, &played)),
         stream_url: native.master_url,
         referer: native.referer,

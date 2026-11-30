@@ -177,6 +177,10 @@ pub struct StreamSession {
     /// the player: what the proxy fetches for it is background traffic
     /// at the host's budget, and does not mark playback live.
     pub background: bool,
+    /// The audio the play asks for, from its mode: the master the
+    /// proxy serves starts on it ([`crate::scraper::audio_track`]).
+    /// `None` serves the host's choice.
+    pub audio: Option<crate::scraper::audio_track::Wanted>,
 }
 
 impl StreamSession {
@@ -198,6 +202,7 @@ impl StreamSession {
             subtitles: Vec::new(),
             expires_at: SystemTime::now() + DEFAULT_SESSION_TTL,
             background: false,
+            audio: None,
         }
     }
 

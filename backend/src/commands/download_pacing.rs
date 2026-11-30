@@ -11,7 +11,7 @@
 //! or concurrency mid-run, so when playback starts or stops under a
 //! running download the supervisor takes the tool down and starts it
 //! again on the same output, which yt-dlp resumes from the fragments
-//! it already has ([`super::download::spawn_download_tool_paced`]).
+//! it already has ([`super::download::spawn_download_tool_for`]).
 //!
 //! Paced runs take [`PACED_LANE`] in turn, one download for the whole
 //! app, so two episodes downloading during playback put one yt-dlp

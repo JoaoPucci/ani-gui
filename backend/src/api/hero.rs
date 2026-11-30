@@ -41,8 +41,9 @@ pub struct FlagView {
     pub name: &'static str,
     /// Whether it is on for this launch.
     pub on: bool,
-    /// Where the launch's flags came from. On implies a file whose
-    /// signature verified, since no other file may turn a flag on.
+    /// Where its value came from. On implies a file whose signature
+    /// verified, since no other file may turn a flag on, or the Debug
+    /// page's override (`override`), in a build that has them.
     pub origin: Origin,
 }
 
@@ -82,7 +83,7 @@ async fn get_walk(
         flag: FlagView {
             name: HERO_AIRING_FIRST.name,
             on: flags.enabled(&HERO_AIRING_FIRST),
-            origin: state.flags.origin(),
+            origin: state.flags.origin_of(&HERO_AIRING_FIRST),
         },
         walk: last.get(),
     })

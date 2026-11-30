@@ -20,6 +20,7 @@
 //! The commands in [`crate::commands`] compose these into the play,
 //! download and availability walks; nothing here decides policy.
 
+pub mod audio_track;
 pub mod direct;
 pub mod dns_failure;
 pub mod embed_hosts;

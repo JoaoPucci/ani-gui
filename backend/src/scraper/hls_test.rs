@@ -365,3 +365,54 @@ async fn a_failed_master_fetch_propagates_instead_of_reporting_success() {
         "got {err:?}"
     );
 }
+
+/// A master whose audio sits in renditions of its own: its variants'
+/// segments are video only (megaplay.buzz's and zokoanime's dual-audio
+/// encodes are), so a download handed one variant would be silent.
+/// The quality stays the download tool's to apply to the master —
+/// yt-dlp's resolution sort — and the master is what comes back,
+/// without a rendition fetched.
+#[tokio::test]
+async fn a_set_quality_keeps_a_master_whose_audio_is_separate() {
+    let master = "https://cdn.example/dub/master.m3u8";
+    for fixture_name in [
+        "dual_audio_japanese_default.m3u8",
+        "dual_audio_english_default.m3u8",
+    ] {
+        let cdn = crate::scraper::table_provider::TableProvider::new()
+            .playlist(master, fixture(fixture_name))
+            .playlist(
+                "https://cdn.example/dub/index-f2.m3u8",
+                "#EXTM3U\n".to_string(),
+            )
+            .playlist(
+                "https://cdn.example/dub/720/index.m3u8",
+                "#EXTM3U\n".to_string(),
+            );
+        for quality in ["720", "worst"] {
+            let url = cdn
+                .quality_stream_url(&source(master), quality)
+                .await
+                .expect("served master");
+            assert_eq!(url, master, "{fixture_name} at {quality}");
+        }
+    }
+}
+
+/// A master whose variants carry their own audio still narrows to the
+/// rendition a set quality names.
+#[tokio::test]
+async fn a_set_quality_still_narrows_a_master_with_muxed_audio() {
+    let master = "https://cdn.example/sub/master.m3u8";
+    let cdn = crate::scraper::table_provider::TableProvider::new()
+        .playlist(master, fixture("single_audio.m3u8"))
+        .playlist(
+            "https://cdn.example/sub/index-f2.m3u8",
+            "#EXTM3U\n".to_string(),
+        );
+    let url = cdn
+        .quality_stream_url(&source(master), "720")
+        .await
+        .expect("served master");
+    assert_eq!(url, "https://cdn.example/sub/index-f2.m3u8");
+}

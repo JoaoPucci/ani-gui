@@ -50,6 +50,7 @@
 	"hero_walk_origin_defaults": "the built-in defaults",
 	"hero_walk_origin_test": "a test run's file",
 	"hero_walk_origin_pending": "not decided yet",
+	"hero_walk_origin_override": "an override on this computer",
 	"hero_walk_signed_note": "On means a signed file turned it on. An unsigned file can only turn it off.",
 	"hero_walk_summary": "Read {read} of {entries} trending shows with the airing preference {preference}. The shows not read are in the trending row, a repeated show once.",
 	"hero_walk_col_rank": "Rank",
@@ -109,5 +110,14 @@
 	"tips_kind_sequence": "Short sequence",
 	"tips_kind_entry": "Entry point",
 	"tips_cancel": "Cancel",
-	"tips_seen_failed": "Could not change it. Try again."
+	"tips_seen_failed": "Could not change it. Try again.",
+	"section_flag_overrides": "Flag overrides",
+	"flag_overrides_description": "Turn a flag on or off on this computer only. Default follows the signed flags file. A change applies the next time ani-gui starts.",
+	"flag_overrides_off": "Off",
+	"flag_overrides_default": "Default",
+	"flag_overrides_on": "On",
+	"flag_overrides_default_is": "Default is {state}, from {origin}.",
+	"flag_overrides_now": "This launch: {state}, from {origin}.",
+	"flag_overrides_waiting": "Saved. It applies the next time ani-gui starts.",
+	"flag_overrides_failed": "Could not save the change."
 }
