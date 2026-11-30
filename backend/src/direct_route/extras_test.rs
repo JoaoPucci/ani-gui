@@ -358,3 +358,83 @@ async fn hianime_stalling_does_not_slow_the_probe() {
         started.elapsed()
     );
 }
+
+#[tokio::test]
+async fn a_replay_the_route_served_with_no_row_standing_records_its_extras_unread() {
+    // A cached resolution replayed after its availability row expired
+    // writes the row afresh: from the direct route, it says nothing of
+    // the show's extras.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    let at_start = crate::commands::availability::RowAtStart::read(&s, Some("1"), "sub").await;
+    crate::commands::availability::stamp_after_cache_hit(
+        &s,
+        Some("1"),
+        "sub",
+        &at_start,
+        ProviderId::Megaplay,
+        &[],
+        None,
+    )
+    .await;
+    let row = stored(&s);
+    assert_eq!(row["provider"], "megaplay");
+    assert_eq!(extras_of(&row), json!([]));
+    assert!(unread(&row), "a replay of the route read no extras");
+}
+
+#[tokio::test]
+async fn the_extras_read_is_no_new_proof_the_show_is_carried() {
+    // The read re-saves the standing row's verdict with its extras; a
+    // negative or a play's stamp out meanwhile must not take it for a
+    // positive written since they set out, and the row keeps its window.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, hianime_with_a_recap()).await;
+    crate::commands::availability::check_availability(&s, &probe(true, false))
+        .await
+        .expect("answered");
+    let key = cache_key("1", "sub");
+    let positives = s.availability_refreshes.positives(&key);
+    let window = crate::cache::meta_cache_row(&s.cache_pool, &key)
+        .expect("read")
+        .expect("row")
+        .ttl_seconds;
+    crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    let row = row_comes_to(&s, std::time::Duration::from_secs(5), |r| !unread(r)).await;
+    assert_eq!(extras_of(&row), json!(["12.5"]));
+    assert_eq!(s.availability_refreshes.positives(&key), positives);
+    let after = crate::cache::meta_cache_row(&s.cache_pool, &key)
+        .expect("read")
+        .expect("row")
+        .ttl_seconds;
+    assert_eq!(after, window, "the row keeps its window");
+}
+
+#[tokio::test]
+async fn a_hianime_refusing_is_not_asked_for_the_extras() {
+    // An open breaker means hianime is failing: the read would add to
+    // the failures the route's fallback goes through, and answer
+    // nothing. The next open past the breaker asks.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, hianime_with_a_recap()).await;
+    let gate = s.providers.gate(ProviderId::Hianime);
+    for _ in 0..crate::scraper::gate::FAILURE_THRESHOLD {
+        gate.record(
+            crate::scraper::gate::ScrapeOutcome::Failure,
+            tokio::time::Instant::now(),
+        );
+    }
+    assert!(gate.is_refusing());
+    crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let table = s.providers.stub(ProviderId::Hianime).expect("stub");
+    assert!(table.asked().is_empty(), "{:?}", table.asked());
+    assert!(unread(&stored(&s)));
+}

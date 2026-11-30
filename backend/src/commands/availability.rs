@@ -742,11 +742,10 @@ pub async fn stamp_after_cache_hit(
                     state, &row, versions, played,
                 );
             } else {
-                write_boolean_row(
+                write_served_row(
                     state,
                     id,
                     mode,
-                    true,
                     Some(provider),
                     with_modes_kept(state, &row, versions, played),
                 );
@@ -1475,7 +1474,13 @@ pub fn write_cache(
     available: bool,
     provider: Option<crate::scraper::provider::ProviderId>,
 ) {
-    write_boolean_row(state, kitsu_id, mode, available, provider, Vec::new());
+    // A positive keeps the extras a listing that names none cannot
+    // vouch for, as every served stamp does.
+    if available {
+        write_served_row(state, kitsu_id, mode, provider, Vec::new());
+    } else {
+        write_boolean_row(state, kitsu_id, mode, false, provider, Vec::new());
+    }
 }
 
 /// The positive boolean row a served stamp with no count writes: the
