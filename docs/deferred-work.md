@@ -937,7 +937,7 @@ starting it, and delete it when you find it done.
   a show's extras are read from hianime once, after an interactive
   availability check such as the detail page's, and an extra plays
   only through hianime. If hianime goes away, the extras already saved
-  still show but fail to play, and no new ones appear. It waits on a
+  are hidden while its breaker refuses, and no new ones appear. It waits on a
   decision: a source for extras that no provider owns, or dropping
   extras and listing only what Kitsu lists. The maintainer's stance is
   that Kitsu is the source and anything a provider adds is a bonus.
