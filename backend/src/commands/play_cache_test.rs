@@ -1394,6 +1394,7 @@ async fn a_cached_rows_check_reads_the_shows_remembered_language() {
         &cached,
         std::time::Duration::from_secs(8),
         super::Viewer {
+            audio: None,
             remembered: Some("es-419"),
             ..Default::default()
         },
@@ -1420,6 +1421,7 @@ async fn a_row_as_long_as_the_track_cap_is_not_replayed() {
             &state,
             &whole,
             super::Viewer {
+                audio: None,
                 remembered: Some("vi"),
                 locale: Some("en")
             }
@@ -1434,6 +1436,7 @@ async fn a_row_as_long_as_the_track_cap_is_not_replayed() {
             &state,
             &at_cap,
             super::Viewer {
+                audio: None,
                 remembered: Some("vi"),
                 locale: Some("en")
             }

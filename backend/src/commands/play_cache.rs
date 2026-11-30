@@ -105,13 +105,16 @@ pub(crate) async fn row_before_check(
     .await
 }
 
-/// Whom a cached row's check reads tracks for: the show's remembered
-/// captions choice (a BCP 47 tag, or `off`) and the locale the
-/// renderer runs in, each `None` when the request names none.
+/// Whom a cached row is replayed for: the show's remembered captions
+/// choice (a BCP 47 tag, or `off`) and the locale the renderer runs
+/// in, which the row's check reads tracks for, each `None` when the
+/// request names none; and the audio the play's mode asks for, which
+/// the session it opens starts on.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Viewer<'a> {
     pub(crate) remembered: Option<&'a str>,
     pub(crate) locale: Option<&'a str>,
+    pub(crate) audio: Option<crate::scraper::audio_track::Wanted>,
 }
 
 /// How long a cached row may take to prove itself live. The row is
@@ -254,6 +257,7 @@ pub(crate) async fn try_serve_cached(
         return None;
     }
     let session_args = CreateSessionArgs {
+        audio: None,
         subtitles: cached.subtitles.clone(),
         upstream_url: cached.upstream_url.clone(),
         referer: cached.referer.clone(),
@@ -382,3 +386,7 @@ mod replay_prop_tests;
 #[cfg(test)]
 #[path = "play_ui_locale_test.rs"]
 mod ui_locale_tests;
+
+#[cfg(test)]
+#[path = "play_cache_audio_test.rs"]
+mod audio_tests;

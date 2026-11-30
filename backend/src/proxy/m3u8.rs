@@ -271,6 +271,23 @@ pub fn rewrite_master_naming(
         })
 }
 
+/// [`rewrite_served`] for a session whose play asks for `audio`.
+///
+/// # Errors
+/// As [`rewrite_served`].
+pub fn rewrite_served_for(
+    body: &[u8],
+    url: &Url,
+    origin: &ProxyOrigin,
+    session: SessionId,
+    secret: &AppSecret,
+    vars: &str,
+    audio: Option<crate::scraper::audio_track::Wanted>,
+) -> Result<String> {
+    let _ = audio;
+    rewrite_served(body, url, origin, session, secret, vars)
+}
+
 /// Rewrite what the session's URL served: a master, or — from a source
 /// with a single quality — the media playlist of the main stream
 /// itself. Which one it is goes by hls.js's test — any line starting
@@ -918,3 +935,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "m3u8_audio_test.rs"]
+mod audio_tests;

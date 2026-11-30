@@ -233,6 +233,7 @@ impl PlayArgs {
         crate::commands::play_cache::Viewer {
             remembered: self.caption.as_deref(),
             locale: self.locale.as_deref(),
+            audio: None,
         }
     }
 
@@ -673,6 +674,7 @@ where
 
     let former_episode = crate::commands::play_native_merge::former_number(&native);
     let session_args = CreateSessionArgs {
+        audio: None,
         upstream_url: native.master_url,
         referer: cached_resolution.referer,
         subtitles: cached_resolution.subtitles,

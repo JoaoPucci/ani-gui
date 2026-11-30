@@ -30,6 +30,9 @@ pub struct CreateSessionArgs {
     /// the resolver's to name, since the proxy fetches a session's
     /// tracks on the caller's behalf.
     pub subtitles: Vec<SubtitleTrack>,
+    /// The audio the play's mode asks for, which the session's master
+    /// starts on ([`StreamSession::audio`]).
+    pub audio: Option<crate::scraper::audio_track::Wanted>,
 }
 
 /// What the frontend gets back: a session id, the proxy URL the
@@ -239,6 +242,7 @@ mod tests {
         let resp = create_session_with_kind(
             &state,
             &CreateSessionArgs {
+                audio: None,
                 upstream_url: "https://cdn.example/master.m3u8".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
@@ -269,6 +273,7 @@ mod tests {
         let resp = create_session_with_kind(
             &state,
             &CreateSessionArgs {
+                audio: None,
                 upstream_url: "https://cdn.example/master.m3u8".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
@@ -292,6 +297,7 @@ mod tests {
         let r = create_session_with_kind(
             &state,
             &CreateSessionArgs {
+                audio: None,
                 upstream_url: "not a url".into(),
                 referer: String::new(),
                 subtitles: Vec::new(),
@@ -308,6 +314,7 @@ mod tests {
         let r = create_session_with_kind(
             &state,
             &CreateSessionArgs {
+                audio: None,
                 upstream_url: "file:///etc/passwd".into(),
                 referer: String::new(),
                 subtitles: Vec::new(),
@@ -324,6 +331,7 @@ mod tests {
         let resp = create_session_with_kind(
             &state,
             &CreateSessionArgs {
+                audio: None,
                 upstream_url: "http://insecure.example/master.m3u8".into(),
                 referer: String::new(),
                 subtitles: Vec::new(),
@@ -369,6 +377,7 @@ mod tests {
         let resp = create_session_with_kind(
             &state,
             &CreateSessionArgs {
+                audio: None,
                 upstream_url: "https://video.example/1080/file.mp4".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
@@ -391,6 +400,7 @@ mod tests {
         let resp = create_session_with_kind(
             &state,
             &CreateSessionArgs {
+                audio: None,
                 upstream_url: "https://cdn.example/master.m3u8".into(),
                 referer: "https://allmanga.to".into(),
                 subtitles: Vec::new(),
