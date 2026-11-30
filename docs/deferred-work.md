@@ -301,8 +301,12 @@ starting it, and delete it when you find it done.
   CI time. Either is new to the stack and the maintainer's decision.
 - **Test builds and release builds from the Packages workflow.** A
   run started by hand builds whatever version the committed manifests
-  carry, so a test build and a release build of the same version look
-  alike. It could offer two kinds instead: a test build whose version
+  carry, so a test build and a release build of the same version carry
+  the same version. They are no longer the same build: a run on a
+  commit no tag points at builds test packages, whose backend has the
+  Debug page's flag overrides, and names its artifacts with a `-branch`
+  ending, while a run on a tag or a tagged commit builds the release.
+  What is still open is the version itself. It could offer two kinds instead: a test build whose version
   is generated (for example `<next patch>-test.<run number>`, marked
   as a test in its file names, and below the real release in semver so
   the update notifier still offers that release), and a release build

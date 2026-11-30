@@ -558,7 +558,7 @@ override. To try it in a dev run:
 
 1. `cd backend && cargo build --bin ani-gui-backend` (the debug build
    has the overrides; nothing to pass).
-2. `cd electron && pnpm dev`, open **Debug** in the rail, and pick On
+2. `cd ../electron && pnpm dev`, open **Debug** in the rail, and pick On
    for `hero_airing_first` under "Flag overrides". The section says the
    change applies the next time ani-gui starts.
 3. Quit the app and run `pnpm dev` again. The section now shows the
