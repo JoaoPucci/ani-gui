@@ -143,7 +143,10 @@ pub(crate) fn keep_alone(state: &AppState, kitsu_id: &str, mal: u32) {
 
 #[path = "shared_read.rs"]
 mod read;
-use read::read_map;
+use filing::read_map;
+
+#[path = "shared_filing.rs"]
+mod filing;
 
 #[cfg(test)]
 #[path = "shared_prop_test.rs"]
