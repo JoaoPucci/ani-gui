@@ -1,5 +1,5 @@
 //! The language an audio rendition is spoken in, as the audio-track
-//! rule reads it; split from [`super`] so each file stays inside the
+//! rule reads it, and the shape a tag must have to reach a tool; split from [`super`] so each file stays inside the
 //! CRAP gate's per-file bar.
 
 use m3u8_rs::AlternativeMedia;
@@ -38,4 +38,16 @@ fn primary_language(tag: &str) -> Option<String> {
         crate::scraper::subtitle_language::language_of_code(&primary)
             .map_or(primary, str::to_string),
     )
+}
+
+/// Whether `tag` is shaped like a plain language tag — letters, then
+/// `-`-separated letters and digits — and so safe on a tool's command
+/// line, inside a format filter or a stream specifier.
+pub(super) fn is_plain_tag(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    let first_ok = parts
+        .next()
+        .is_some_and(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphabetic()));
+    first_ok
+        && parts.all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
 }

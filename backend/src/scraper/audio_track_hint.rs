@@ -2,6 +2,7 @@
 //! itself; split from [`super`] so each file stays inside the CRAP
 //! gate's per-file bar.
 
+use super::language::is_plain_tag;
 use super::Wanted;
 use m3u8_rs::AlternativeMediaType;
 
@@ -64,18 +65,6 @@ pub fn hint(master: &[u8], wanted: Wanted) -> Option<AudioHint> {
         }
     }
     Some(AudioHint { language, others })
-}
-
-/// Whether `tag` is shaped like a plain language tag — letters, then
-/// `-`-separated letters and digits — and so safe on a tool's command
-/// line, inside a format filter or a stream specifier.
-fn is_plain_tag(tag: &str) -> bool {
-    let mut parts = tag.split('-');
-    let first_ok = parts
-        .next()
-        .is_some_and(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphabetic()));
-    first_ok
-        && parts.all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 /// Whether `master` names audio renditions with playlists of their own
