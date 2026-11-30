@@ -112,12 +112,12 @@
 	"tips_cancel": "Cancelar",
 	"tips_seen_failed": "Não foi possível mudar. Tente de novo.",
 	"section_flag_overrides": "Substituir flags",
-	"flag_overrides_description": "Ligue ou desligue uma flag só neste computador. Padrão segue o arquivo de flags assinado. A mudança vale na próxima vez que o ani-gui abrir.",
-	"flag_overrides_off": "Desligada",
+	"flag_overrides_description": "Ligue ou desligue uma flag só neste computador. «Padrão» segue o arquivo de flags assinado. A mudança vale na próxima vez que o ani-gui abrir.",
+	"flag_overrides_off": "Desligado",
 	"flag_overrides_default": "Padrão",
-	"flag_overrides_on": "Ligada",
-	"flag_overrides_default_is": "Padrão: {state}, vindo de {origin}.",
-	"flag_overrides_now": "Agora: {state}, vindo de {origin}.",
+	"flag_overrides_on": "Ligado",
+	"flag_overrides_default_is": "Padrão: {state} (origem: {origin}).",
+	"flag_overrides_now": "Agora: {state} (origem: {origin}).",
 	"flag_overrides_waiting": "Salvo. Vale na próxima vez que o ani-gui abrir.",
 	"flag_overrides_failed": "Não deu para salvar a mudança."
 }

@@ -112,7 +112,7 @@
 	"tips_cancel": "Cancelar",
 	"tips_seen_failed": "No se pudo cambiar. Inténtalo de nuevo.",
 	"section_flag_overrides": "Forzar flags",
-	"flag_overrides_description": "Activa o desactiva una flag solo en esta computadora. Predeterminado sigue el archivo de flags firmado. El cambio se aplica la próxima vez que abras ani-gui.",
+	"flag_overrides_description": "Activa o desactiva una flag solo en esta computadora. «Predeterminado» sigue el archivo de flags firmado. El cambio se aplica la próxima vez que abras ani-gui.",
 	"flag_overrides_off": "Desactivada",
 	"flag_overrides_default": "Predeterminado",
 	"flag_overrides_on": "Activada",
