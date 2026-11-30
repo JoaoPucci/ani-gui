@@ -34,13 +34,50 @@ pub(crate) async fn audio_hint(
 ) -> Option<AudioHint> {
     let wanted = crate::scraper::audio_track::Wanted::for_mode(mode)?;
     let url = url::Url::parse(url).ok()?;
-    let read =
-        crate::proxy::upstream::fetch_text(client, budget, admission, &url, referer.unwrap_or(""));
-    let (body, _, _) = tokio::time::timeout(AUDIO_HINT_DEADLINE, read)
+    let read = read_capped(client, budget, admission, &url, referer);
+    let (body, served_from) = tokio::time::timeout(AUDIO_HINT_DEADLINE, read)
         .await
-        .ok()?
-        .ok()?;
+        .ok()??;
+    let body = crate::proxy::m3u8::as_the_player_reads(&body, &served_from);
     crate::scraper::audio_track::hint(&body, wanted)
+}
+
+/// The body at `url` and where it was served from, when it answers 2xx
+/// within [`AUDIO_HINT_BODY_CAP`].
+async fn read_capped(
+    client: &reqwest::Client,
+    budget: &HostBudget,
+    admission: Admission,
+    url: &url::Url,
+    referer: Option<&str>,
+) -> Option<(bytes::Bytes, url::Url)> {
+    use reqwest::header::{HeaderMap, HeaderValue, REFERER, USER_AGENT};
+    let mut headers = HeaderMap::new();
+    if let Some(v) = referer.and_then(crate::proxy::upstream::referer_header) {
+        headers.insert(REFERER, v);
+    }
+    headers.insert(
+        USER_AGENT,
+        HeaderValue::from_static(crate::proxy::upstream::UA),
+    );
+    let resp = crate::proxy::upstream::send_paced_as(
+        client,
+        budget,
+        admission,
+        reqwest::Method::GET,
+        url,
+        headers,
+    )
+    .await
+    .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let served_from = resp.url().clone();
+    match crate::proxy::upstream::read_body_capped(resp, AUDIO_HINT_BODY_CAP).await {
+        Ok(crate::proxy::upstream::CappedBody::Whole(body)) => Some((body, served_from)),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

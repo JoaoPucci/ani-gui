@@ -128,7 +128,7 @@ pub async fn stream_url<P: Provider + ?Sized>(
     // that carry video alone: one of them on its own downloads silent.
     // The master goes to the tool, which applies the quality itself
     // (yt-dlp's resolution sort).
-    if quality == MASTER || crate::scraper::audio_track::has_separate_audio(body.as_bytes()) {
+    if quality == MASTER || separate_audio(&body, master_url) {
         return Ok(master_url.to_string());
     }
     let variants = parse_master_variants(&body);
@@ -172,6 +172,15 @@ pub async fn stream_url<P: Provider + ?Sized>(
         }
         Err(e) => Err(e),
     }
+}
+
+/// Whether the master served from `url` names separate audio
+/// renditions, read as the player reads it.
+fn separate_audio(body: &str, url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| {
+        let read = crate::proxy::m3u8::as_the_player_reads(body.as_bytes(), &u);
+        crate::scraper::audio_track::has_separate_audio(&read)
+    })
 }
 
 /// The one marker every HLS playlist opens with; anything else is a

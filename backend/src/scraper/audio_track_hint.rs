@@ -6,14 +6,16 @@ use super::Wanted;
 use m3u8_rs::AlternativeMediaType;
 
 /// What a tool reading the master itself is told: the language of the
-/// rendition the play starts on, and the languages of the others in
-/// its group.
+/// rendition the play starts on, and the other languages the master's
+/// audio renditions are tagged with, in any group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioHint {
     /// The starting rendition's `LANGUAGE`, as the playlist writes it.
     pub language: String,
-    /// The other renditions' `LANGUAGE`s in its group, as written,
-    /// each once.
+    /// The other audio renditions' `LANGUAGE`s, in every group, as
+    /// written, each once. A rendition with no `LANGUAGE`, or one not
+    /// shaped like a plain tag, is not among them: a tool that drops
+    /// renditions by language (the ffmpeg fallback) cannot name it.
     pub others: Vec<String>,
 }
 
@@ -21,10 +23,11 @@ pub struct AudioHint {
 /// wanting `wanted`: the first audio group, in playlist order, whose
 /// starting rendition the rule moves to or confirms. `None` when no
 /// group has one, when that rendition carries no `LANGUAGE`, or when
-/// another rendition in its group carries the same one — a tool that
-/// selects by language could not tell them apart — and when a
-/// language is not shaped like a plain tag, since the text goes into a
-/// tool's command line.
+/// another rendition in its group carries the same one, in any casing
+/// — a tool that selects by language could not tell them apart — and
+/// when the language is not shaped like a plain tag, since the text
+/// goes into a tool's command line. `master` is read as the player
+/// reads it ([`crate::proxy::m3u8::as_the_player_reads`]).
 #[must_use]
 pub fn hint(master: &[u8], wanted: Wanted) -> Option<AudioHint> {
     let alternatives = m3u8_rs::parse_master_playlist_res(master)
@@ -39,15 +42,24 @@ pub fn hint(master: &[u8], wanted: Wanted) -> Option<AudioHint> {
         .language
         .clone()
         .filter(|l| is_plain_tag(l))?;
+    let shares = |i: usize| {
+        i != members[k]
+            && alternatives[i]
+                .language
+                .as_deref()
+                .is_some_and(|l| l.eq_ignore_ascii_case(&language))
+    };
+    if members.iter().any(|&i| shares(i)) {
+        return None;
+    }
     let mut others: Vec<String> = Vec::new();
-    for (j, &i) in members.iter().enumerate() {
-        let Some(other) = alternatives[i].language.as_deref() else {
-            continue;
-        };
-        if j != k && other.eq_ignore_ascii_case(&language) {
-            return None;
-        }
-        if j != k && is_plain_tag(other) && !others.iter().any(|o| o == other) {
+    let tagged = alternatives
+        .iter()
+        .filter(|a| a.media_type == AlternativeMediaType::Audio)
+        .filter_map(|a| a.language.as_deref())
+        .filter(|l| !l.eq_ignore_ascii_case(&language) && is_plain_tag(l));
+    for other in tagged {
+        if !others.iter().any(|o| o == other) {
             others.push(other.to_string());
         }
     }

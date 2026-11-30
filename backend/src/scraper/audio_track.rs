@@ -17,7 +17,10 @@
 //! ([`crate::scraper::subtitle_language::listed_tag`]). Each audio group
 //! is decided on its own. A group with one rendition, a group where
 //! nothing matches, and a mode other than sub or dub keep the
-//! playlist's own choice.
+//! playlist's own choice. The rule takes the original audio to be
+//! Japanese: for a show first made in another language, a dub play of
+//! a group with that language and Japanese, and no English, starts on
+//! the original.
 //!
 //! Two expressions of the one rule: [`start_on`] rewrites a parsed
 //! master's flags, which the proxy serves to the built-in player, and

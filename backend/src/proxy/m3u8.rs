@@ -289,6 +289,18 @@ fn rewrite_master_with(
         })
 }
 
+/// `body`, served from `url`, as the rewrite and the player read it:
+/// its `EXT-X-DEFINE` variables substituted and its lines ended where
+/// hls.js ends them. What a tool is told about a master
+/// ([`crate::scraper::audio_track::hint`]) is read from this, so it
+/// agrees with what the proxy serves the built-in player.
+#[must_use]
+pub fn as_the_player_reads(body: &[u8], url: &Url) -> Vec<u8> {
+    let substituted =
+        super::m3u8_define::substitute(body, url, &super::m3u8_define::Variables::new());
+    player_lines(&substituted).into_owned()
+}
+
 /// [`rewrite_served`] for a session whose play asks for `audio`.
 ///
 /// # Errors
