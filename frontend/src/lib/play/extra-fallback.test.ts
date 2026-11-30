@@ -27,4 +27,14 @@ describe('withoutHiddenExtra', () => {
 		expect(withoutHiddenExtra(1, 24, true)).toBe(1);
 		expect(withoutHiddenExtra(13, 24, true)).toBe(13);
 	});
+
+	it('takes a whole episode past the count back to the last regular one', () => {
+		expect(withoutHiddenExtra(13, 12, true)).toBe(12);
+		expect(withoutHiddenExtra(14, 12, true)).toBe(12);
+		expect(withoutHiddenExtra(13, 12, false)).toBe(13);
+	});
+
+	it('leaves a whole episode alone when the count is unknown', () => {
+		expect(withoutHiddenExtra(13, null, true)).toBe(13);
+	});
 });
