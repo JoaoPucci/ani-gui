@@ -579,7 +579,7 @@ async fn a_waiter_that_gives_up_keeps_a_file_another_handle_holds() {
     )
     .await;
     assert!(
-        matches!(got, Err(crate::error::AniError::Timeout)),
+        matches!(got, Err(ref e) if e.key() == "error.download.transfer_timeout"),
         "the lock is held: {got:?}"
     );
     assert!(

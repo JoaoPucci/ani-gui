@@ -133,6 +133,10 @@
       "kind": "timeout"
     },
     {
+      "key": "error.download.transfer_timeout",
+      "kind": "transfer_timeout"
+    },
+    {
       "key": "error.search.no_results",
       "kind": "no_results"
     },
