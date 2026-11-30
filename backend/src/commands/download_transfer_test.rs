@@ -86,6 +86,7 @@ async fn sidecars_are_fetched_while_the_transfer_runs() {
         std::time::Duration::from_secs(30),
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
+        "",
     )
     .await
     .expect("the transfer completes");
@@ -131,6 +132,7 @@ async fn a_failed_transfer_does_not_wait_on_a_stalling_track() {
         std::time::Duration::from_secs(30),
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
+        "",
     )
     .await
     .expect_err("the transfer failed");
@@ -219,6 +221,7 @@ async fn a_failed_transfer_leaves_no_sidecar_it_fetched() {
         std::time::Duration::from_secs(30),
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
+        "",
     )
     .await
     .expect_err("the transfer failed");
@@ -273,6 +276,7 @@ async fn a_sidecar_takes_its_name_only_once_the_transfer_has_succeeded() {
         std::time::Duration::from_secs(30),
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
+        "",
     )
     .await
     .expect("the transfer completes");
@@ -321,6 +325,7 @@ async fn a_tool_that_writes_nothing_installs_no_sidecar() {
         std::time::Duration::from_secs(30),
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
+        "",
     )
     .await
     .expect("a tool that writes nothing is not a failed transfer");
@@ -370,6 +375,7 @@ async fn sidecars_install_beside_an_episode_already_at_its_name() {
         std::time::Duration::from_secs(30),
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
+        "",
     )
     .await
     .expect("having the episode already is not a failure");
@@ -455,6 +461,7 @@ async fn sidecars_beside_live_playback_are_fetched_one_at_a_time() {
         std::time::Duration::from_secs(30),
         &mut |_| {},
         &pacing,
+        "",
     )
     .await
     .expect("the transfer completes");
@@ -573,6 +580,7 @@ async fn the_shows_folder_is_made_first_or_the_transfer_fails_before_fetching() 
                 std::time::Duration::from_secs(30),
                 &mut |_| {},
                 &super::super::download_pacing::Pacing::never(),
+                "",
             )
             .await
         }

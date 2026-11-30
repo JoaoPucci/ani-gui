@@ -301,12 +301,17 @@ starting it, and delete it when you find it done.
   CI time. Either is new to the stack and the maintainer's decision.
 - **Test builds and release builds from the Packages workflow.** A
   run started by hand builds whatever version the committed manifests
-  carry, so a test build and a release build of the same version look
-  alike. It could offer two kinds instead: a test build whose version
-  is generated (for example `<next patch>-test.<run number>`, marked
-  as a test in its file names, and below the real release in semver so
-  the update notifier still offers that release), and a release build
-  on the committed version, run on the release commit. The point is
+  carry, so a test build cannot be told from a release by its version.
+  The builds themselves differ now: a run on a commit no tag points at
+  builds test packages, whose backend has the Debug page's flag
+  overrides, and ends its artifact names in `-branch`, while a run on a
+  tag or a tagged commit builds the release. The version, and the file
+  names inside the artifacts, are still the release's. It could give
+  a test build a generated version (for example
+  `<next patch>-test.<run number>`, marked as a test in its file names,
+  and below the real release in semver so the update notifier still
+  offers that release), and keep the committed version for a release
+  build, run on the release tag. The point is
   telling test builds apart and ordering them, not installing one over
   another: the Windows installer already replaces an existing install
   whatever its version, since electron-builder's NSIS template runs the

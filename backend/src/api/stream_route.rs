@@ -1,6 +1,6 @@
 //! The direct route's Diagnostics view (`crate::direct_route`):
 //! `GET /api/diagnostics/stream-route` answers whether the flag is on
-//! for this launch and where the flags came from, the providers the
+//! for this launch and where it came from, the providers the
 //! launch walks in order, and how often each answered since the flag
 //! was first on. Read-only. Split from `api/mod.rs` like `api/hero.rs`.
 
@@ -40,7 +40,7 @@ async fn get_stream_route(State(state): State<Arc<AppState>>) -> Json<StreamRout
         flag: FlagView {
             name: DIRECT_ROUTE_FIRST.name,
             on: flags.enabled(&DIRECT_ROUTE_FIRST),
-            origin: state.flags.origin(),
+            origin: state.flags.origin_of(&DIRECT_ROUTE_FIRST),
         },
         order: crate::direct_route::walked(&state, None),
         counts: crate::direct_route::counts::read(&state),

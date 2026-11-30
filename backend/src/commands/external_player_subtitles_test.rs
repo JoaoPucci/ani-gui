@@ -4,6 +4,7 @@ use super::*;
 
 fn args(kind: ExternalPlayerKind, template: Option<&str>, tracks: &[&str]) -> LaunchArgs {
     LaunchArgs {
+        audio_language: None,
         stream_url: "https://cdn.example/x/master.m3u8".into(),
         referer: Some("https://embed.example/".into()),
         title: Some("The Show · ep 1".into()),

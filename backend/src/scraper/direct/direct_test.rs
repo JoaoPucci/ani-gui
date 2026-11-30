@@ -519,3 +519,24 @@ async fn the_mode_questions_failure_carries_the_attempt_that_met_it() {
     assert_eq!(at.len(), 2);
     assert_eq!(c.last_attempt_at(), Some(at[0]));
 }
+
+#[tokio::test]
+async fn a_master_with_audio_of_its_own_is_kept_whatever_the_quality() {
+    // megaplay's dub masters carry their audio in renditions of their
+    // own: a variant alone is silent, so a quality setting keeps the
+    // master and the tool selects from it, as on hianime's walk.
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let sources = format!(r#"{{"sources":{{"file":"{master}"}},"tracks":[]}}"#);
+    let dual = fixture("hls/dual_audio_japanese_default.m3u8");
+    let c = client(
+        Hosts::new()
+            .page(&megaplay(1, "dub"), megaplay_player())
+            .page(MEGAPLAY_SOURCES, sources)
+            .page(master, dual),
+    );
+    let stream = c
+        .stream_for(pack(MAL, 1), "dub", "720")
+        .await
+        .expect("served");
+    assert_eq!(stream.url, master);
+}

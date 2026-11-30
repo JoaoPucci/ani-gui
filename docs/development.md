@@ -188,15 +188,28 @@ sudo apt install musl-tools   # musl-gcc, for the C the backend compiles in (SQL
 that backend themselves (`pnpm run build:backend:linux`). The dev loop
 keeps using the ordinary debug build.
 
+The release scripts build the backend with `--no-default-features`,
+which leaves out the Debug page's flag overrides
+([Overriding a flag on this computer](#remote-flags)):
+`build:backend:linux` here and `build:backend` for Windows. To package
+a branch with the overrides, as the Packages workflow does on a run
+started by hand on a commit no tag points at, use `pnpm run
+package:branch` (AppImage and `.deb`) or `pnpm run package:win:branch`
+(Windows). Never take release files from those.
+
 Artifacts land in `electron/dist/`. No workflow triggers on a tag and
 nothing publishes installers: release files are uploaded to the GitHub
 release by hand. They can come from either of two places.
 
 - **The Packages workflow.** `.github/workflows/packages.yml`, started
-  by hand on the release commit, builds all three packages on GitHub's
+  by hand on the release tag, builds all three packages on GitHub's
   runners with the same commands as below and keeps them as run
   artifacts for thirty days, with a `SHA256SUMS` naming them. "Packages
-  built in CI" in `docs/testing.md` has the steps.
+  built in CI" in `docs/testing.md` has the steps. A run on a tag, or
+  on any commit a tag points at, builds with the release scripts; a run
+  on a commit no tag points at builds test packages with the branch
+  scripts above, whose backend has the flag overrides, and checks that
+  it does.
 - **A matching host**, with the commands below.
 
 (The e2e workflow also runs `pnpm run dist` on Linux, in its
@@ -291,6 +304,7 @@ curl -sI http://127.0.0.1:42337/healthz
 | `VITE_ANI_GUI_API_BASE` | browser-only dev: point the Vite renderer at a separately-running backend. The backend refuses every API request from such a tab (see the question below) |
 | `ANI_GUI_UNATTENDED` | set to `1` by a harness with nobody at the screen (the e2e launch helper and the backend's integration tests always do): a packaged build whose startup fails then exits at once instead of showing its error dialog, and the backend never fetches the live remote flags file, taking its flags from `ANI_GUI_TEST_FLAGS_FILE` or the defaults ([Remote flags](#remote-flags)) |
 | `ANI_GUI_TEST_FLAGS_FILE` | only with `ANI_GUI_UNATTENDED=1`: a flags file, in the remote file's format, that the test run's flags come from. A `true` in it counts only when a `.minisig` beside it verifies under the build's keys, as for the live file, or, in a backend built with the `test-run-key` feature, under the fixture test-run key ([Remote flags](#remote-flags)). Ignored on any other launch |
+| `ANI_GUI_TEST_FLAG_OVERRIDES` | only with `ANI_GUI_UNATTENDED=1`, and only in a backend that has the Debug page's flag overrides: `1` makes the test run read the profile's saved overrides, which a test run otherwise never does ([Overriding a flag on this computer](#remote-flags)). The e2e launch helper sets it only for a launch that asks (`flagOverrides`) |
 | `ANI_GUI_DEV` | forces the dev data profile (`ani-gui-dev` dirs) — see below. Auto-set by the Electron dev launcher; rarely needed by hand |
 | `ANI_GUI_TEST_PROFILE_ROOT` | the backend's test harness only, never set by the app or by hand: roots the backend's whole profile (config, cache, state, logs, default downloads) under one folder on every platform, ahead of everything else here. The backend's integration tests set it ([Testing](testing.md#running-tests-locally)) |
 
@@ -481,13 +495,16 @@ finished one, or none airing that week, is visible there
 ([`architecture.md`](./architecture.md#the-hero-banner)).
 
 **Development and test runs.** `pnpm dev` is a normal launch: it reads
-the live file, so a flag flipped on the branch reaches a dev run too.
-Test runs never do. The end-to-end launch helper and the backend's
-integration tests set `ANI_GUI_UNATTENDED=1`, and their flags come from
+the live file, so a flag flipped on the branch reaches a dev run too,
+and then lays the Debug page's overrides over it
+([below](#remote-flags)). Test runs never read
+either. The end-to-end launch helper and the backend's integration
+tests set `ANI_GUI_UNATTENDED=1`, and their flags come from
 `ANI_GUI_TEST_FLAGS_FILE` or the defaults (see the table of
-environment variables above). That file is admitted like the live one,
-so it turns a feature on only with a `.minisig` beside it that verifies
-under the build's keys.
+environment variables above), with no override unless the test asks
+with `ANI_GUI_TEST_FLAG_OVERRIDES=1`. That file is admitted like the
+live one, so it turns a feature on only with a `.minisig` beside it
+that verifies under the build's keys.
 
 A backend built with the `test-run-key` cargo feature also accepts a
 test run's `.minisig` made with the fixture test-run key, so a backend
@@ -528,6 +545,43 @@ files, makes the same key and probe search on the backend of each
 package it builds: the Windows installer's and the AppImage and
 `.deb`'s. `tests/arch/test_run_key.sh` holds that all four searches
 exist.
+
+**Overriding a flag on this computer.** A build that is not a release
+(`pnpm dev`, a package built from a branch, the e2e package) has a
+"Flag overrides" section on the Debug page (**Debug** in the rail).
+Each declared flag gets Off, Default and On. Default is no override:
+the flag follows the signed file, then the cache, then the defaults,
+and the line under the choice says what Default gives this launch and
+where that came from. Off and On beat all of those, the signature rule
+included. A choice is saved in `flag-overrides.json` beside
+`config.toml` in the profile's config directory (`ani-gui-dev` for a
+dev run), and applies the next time ani-gui starts: quit the app and
+start it again, then the section shows the flag's origin as an
+override. To try it in a dev run:
+
+1. `cd backend && cargo build --bin ani-gui-backend` (the debug build
+   has the overrides; nothing to pass).
+2. `cd ../electron && pnpm dev`, open **Debug** in the rail, and pick On
+   for `hero_airing_first` under "Flag overrides". The section says the
+   change applies the next time ani-gui starts.
+3. Quit the app and run `pnpm dev` again. The section now shows the
+   flag on, from an override on this computer, and the "Home banner
+   pick" section shows the same.
+4. Pick Default and start the app again to give the flag back to the
+   signed file.
+
+A release has none of this: its backend is built without the
+`flag-overrides` cargo feature, so it has no override route, and the
+Debug page shows no such section. The feature is a default one, so
+`cargo build`, `cargo test` and `cargo clippy` carry it; pass
+`--no-default-features` to build or test the backend as a release
+does (`cargo test --no-default-features` runs the test that finds no
+override route). CI lints and runs the flag tests both ways, the
+Packages workflow searches each backend it builds for the overrides
+route, and `tests/arch/flag_overrides.sh` runs the release and branch
+scripts with recording stand-ins for cargo and the other tools and
+holds what they build to that; its header says what it does not see
+([`architecture.md`](./architecture.md#remote-flags)).
 
 **Declaring a flag** (for the change that adds one). Declare it as a
 `pub const FlagDecl` of kind `FlagKind::Rollout`, list it in

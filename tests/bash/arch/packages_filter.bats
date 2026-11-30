@@ -101,6 +101,7 @@ filter() {
         rust-toolchain.toml \
         .github/workflows/packages.yml \
         tools/packages-filter.sh \
+        tools/package-shape.sh \
         tools/appimage-catalog-check.sh \
         .github/actions/pnpm-install/action.yml \
         .github/actions/apt-install/action.yml \

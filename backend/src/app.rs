@@ -114,6 +114,15 @@ pub struct AppState {
     pub flags: crate::flags::FlagStore,
 }
 
+/// The launch's flag store: pending, and in a build with the Debug
+/// page's overrides, saving them beside the config file.
+fn launch_flags() -> crate::flags::FlagStore {
+    let store = crate::flags::FlagStore::pending(crate::flags::DECLARED);
+    #[cfg(feature = "flag-overrides")]
+    let store = store.with_overrides_file(crate::config::paths::flag_overrides());
+    store
+}
+
 impl AppState {
     /// Build state from the resolved proxy origin and the shared http
     /// client. `resource_dir` is the packaged resources directory; its
@@ -196,7 +205,7 @@ impl AppState {
             account_write_locks: AccountWriteLocks::new(),
             availability_refreshes:
                 crate::commands::availability_refresh::AvailabilityRefreshes::new(),
-            flags: crate::flags::FlagStore::pending(crate::flags::DECLARED),
+            flags: launch_flags(),
         };
         // What a provider the app no longer walks left in the history
         // and the cache goes before anything is served, so no surface

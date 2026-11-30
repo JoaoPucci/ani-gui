@@ -105,13 +105,16 @@ pub(crate) async fn row_before_check(
     .await
 }
 
-/// Whom a cached row's check reads tracks for: the show's remembered
-/// captions choice (a BCP 47 tag, or `off`) and the locale the
-/// renderer runs in, each `None` when the request names none.
+/// Whom a cached row is replayed for: the show's remembered captions
+/// choice (a BCP 47 tag, or `off`) and the locale the renderer runs
+/// in, which the row's check reads tracks for, each `None` when the
+/// request names none; and the audio the play's mode asks for, which
+/// the session it opens starts on.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Viewer<'a> {
     pub(crate) remembered: Option<&'a str>,
     pub(crate) locale: Option<&'a str>,
+    pub(crate) audio: Option<crate::scraper::audio_track::Wanted>,
 }
 
 /// How long a cached row may take to prove itself live. The row is
@@ -255,6 +258,7 @@ pub(crate) async fn try_serve_cached(
         return None;
     }
     let session_args = CreateSessionArgs {
+        audio: viewer.audio,
         subtitles: cached.subtitles.clone(),
         upstream_url: cached.upstream_url.clone(),
         referer: cached.referer.clone(),
@@ -318,7 +322,13 @@ pub(crate) async fn try_launch_args_from_cache(
     );
     stamp_availability_on_cache_hit(state, args, &cached, &at_start).await;
     let watch = cached_watch(&cached, &args.episode);
-    Some((cached_launch_args(cached, args, cfg), watch))
+    let launch = super::play_handoff::with_starting_audio(
+        state,
+        cached_launch_args(cached, args, cfg),
+        &args.mode,
+    )
+    .await;
+    Some((launch, watch))
 }
 
 /// The watch a cached resolution describes, for the command to
@@ -350,6 +360,7 @@ pub(crate) fn cached_launch_args(
 ) -> LaunchArgs {
     let played = cached_watch(&cached, &args.episode).ep_no;
     LaunchArgs {
+        audio_language: None,
         title: Some(super::play_handoff::window_title(&args.title, &played)),
         stream_url: cached.upstream_url,
         referer: if cached.referer.is_empty() {
@@ -383,3 +394,7 @@ mod replay_prop_tests;
 #[cfg(test)]
 #[path = "play_ui_locale_test.rs"]
 mod ui_locale_tests;
+
+#[cfg(test)]
+#[path = "play_cache_audio_test.rs"]
+mod audio_tests;

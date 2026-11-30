@@ -83,7 +83,9 @@ pub fn select_variant<'a>(
 /// The stream URL a quality setting selects from a master playlist,
 /// mirroring the script's `select_quality`. `best` keeps the adaptive
 /// master URL (the player chooses among its levels) after one validating
-/// fetch; any other setting parses its variants and returns the
+/// fetch, and so does any setting on a master whose audio is in
+/// renditions of its own, whose variants alone carry no sound; any
+/// other setting parses its variants and returns the
 /// matching height's URI resolved against the master's URL. Soft only
 /// on a SERVED playlist that misses — an unserved height, an
 /// unparseable body or variant URI — where the master URL comes back
@@ -122,7 +124,11 @@ pub async fn stream_url<P: Provider + ?Sized>(
             detail: "master URL did not answer with an HLS playlist".into(),
         });
     }
-    if quality == MASTER {
+    // A master whose audio sits in renditions of its own has variants
+    // that carry video alone: one of them on its own downloads silent.
+    // The master goes to the tool, which applies the quality itself
+    // (yt-dlp's resolution sort).
+    if quality == MASTER || separate_audio(&body, master_url) {
         return Ok(master_url.to_string());
     }
     let variants = parse_master_variants(&body);
@@ -166,6 +172,15 @@ pub async fn stream_url<P: Provider + ?Sized>(
         }
         Err(e) => Err(e),
     }
+}
+
+/// Whether the master served from `url` names separate audio
+/// renditions, read as the player reads it.
+fn separate_audio(body: &str, url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| {
+        let read = crate::proxy::m3u8::as_the_player_reads(body.as_bytes(), &u);
+        crate::scraper::audio_track::has_separate_audio(&read)
+    })
 }
 
 /// The one marker every HLS playlist opens with; anything else is a

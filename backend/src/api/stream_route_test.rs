@@ -77,3 +77,28 @@ async fn on_the_launch_walks_the_direct_route_first_and_shows_its_counts() {
         })
     );
 }
+
+#[cfg(feature = "flag-overrides")]
+#[tokio::test]
+async fn an_overridden_flag_names_the_override_as_its_origin() {
+    // The flag's own origin, not the launch's: an override of
+    // `direct_route_first` laid over a file that leaves it off is what
+    // turned the route on, and the panel says so.
+    let td = TempDir::new().expect("tempdir");
+    let store = FlagStore::pending(crate::flags::DECLARED);
+    assert!(store.adopt(
+        [(crate::direct_route::DIRECT_ROUTE_FIRST.name, true)]
+            .into_iter()
+            .collect()
+    ));
+    let doc = crate::flags::resolve::parse_document(br#"{"flags":{}}"#);
+    assert!(store.settle(doc.as_ref(), Origin::File));
+    let router = test_router(state_with(&td, store));
+    let (status, body) = send(&router, "GET", "/api/diagnostics/stream-route", "").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["flag"],
+        json!({ "name": "direct_route_first", "on": true, "origin": "override" })
+    );
+    assert_eq!(body["order"], json!(["megaplay", "hianime"]));
+}

@@ -1043,3 +1043,117 @@ async fn on_hianime_refuses_a_hentai_pick_in_every_walk_it_takes_as_it_does_off(
         }
     }
 }
+
+/// megaplay.buzz's master for a dub episode: Japanese is the default.
+const JAPANESE_DEFAULT: &str =
+    include_str!("../../../tests/fixtures/hls/dual_audio_japanese_default.m3u8");
+
+/// Cowboy Bebop placed on the direct route, whose episode 1 in dub
+/// megaplay serves from its player page, its sources naming the
+/// dual-audio master on `hosts`; hianime a table that is never asked.
+async fn bebop_dub_on_the_hosts(
+    kitsu: &MockServer,
+    hosts: &MockServer,
+) -> crate::scratch::Scratch<Arc<AppState>> {
+    bebop(kitsu).await;
+    let mut s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 1, &[]);
+    aired(&s, "1", 26);
+    hosts_page(hosts, 1, 26, true).await;
+    Mock::given(method("GET"))
+        .and(path("/megaplay/stream/mal/1/1/dub"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(PLAYER))
+        .mount(hosts)
+        .await;
+    let master = format!("{}/ep/master.m3u8", hosts.uri());
+    Mock::given(method("GET"))
+        .and(path("/stream/getSourcesNew"))
+        .and(query_param("id", "41019"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(
+                json!({ "sources": { "file": master }, "tracks": [] }).to_string(),
+            ),
+        )
+        .mount(hosts)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ep/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(JAPANESE_DEFAULT))
+        .mount(hosts)
+        .await;
+    Arc::get_mut(&mut s)
+        .expect("sole")
+        .providers
+        .set_stub(hianime_table());
+    s
+}
+
+fn dub_play_args() -> crate::commands::play::PlayArgs {
+    serde_json::from_value(json!({
+        "title": "Cowboy Bebop",
+        "episode": "1",
+        "mode": "dub",
+        "quality": "best",
+        "kitsu_id": "1",
+        "episode_count": 26
+    }))
+    .expect("args")
+}
+
+/// The `NAME`s of the audio renditions `master` marks `DEFAULT=YES`.
+fn default_audio(master: &str) -> Vec<String> {
+    master
+        .lines()
+        .filter(|l| l.starts_with("#EXT-X-MEDIA:") && l.contains("TYPE=AUDIO"))
+        .filter(|l| l.contains("DEFAULT=YES"))
+        .filter_map(|l| {
+            let name = l.split("NAME=\"").nth(1)?;
+            Some(name.split('"').next()?.to_string())
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_dub_play_the_direct_route_serves_starts_on_english() {
+    // The session a direct-route play opens asks for the dub's audio,
+    // and the master the proxy serves the player starts on it.
+    use http_body_util::BodyExt as _;
+    use tower::ServiceExt as _;
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_dub_on_the_hosts(&kitsu, &hosts).await;
+    let session = crate::commands::play::play(&s, &dub_play_args())
+        .await
+        .expect("served");
+    assert_eq!(counts::read(&s).direct, 1, "the direct route answered");
+    let proxy = crate::proxy::build_router(s.proxy_state());
+    let served = proxy
+        .oneshot(
+            axum::http::Request::builder()
+                .uri(format!("/s/{}/master.m3u8", session.session_id))
+                .body(axum::body::Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(served.status(), axum::http::StatusCode::OK);
+    let bytes = served.into_body().collect().await.expect("body").to_bytes();
+    let master = String::from_utf8(bytes.to_vec()).expect("utf8");
+    assert_eq!(default_audio(&master), ["English"], "{master}");
+}
+
+#[tokio::test]
+async fn a_dub_hand_off_the_direct_route_serves_tells_the_player_english() {
+    // An external player reads the upstream master itself: it is told
+    // the language to start on, read from the master the route served.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_dub_on_the_hosts(&kitsu, &hosts).await;
+    let args = dub_play_args();
+    let asked = crate::history::guard::Asked::now(&s.history_path, args.kitsu_id.as_deref());
+    let (launch, _) = crate::commands::play_handoff::resolve_launch_args(&s, &args, asked)
+        .await
+        .expect("served");
+    assert_eq!(launch.stream_url, format!("{}/ep/master.m3u8", hosts.uri()));
+    assert_eq!(launch.audio_language.as_deref(), Some("en"));
+}
