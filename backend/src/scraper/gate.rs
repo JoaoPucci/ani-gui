@@ -293,8 +293,9 @@ impl ScraperGate {
     /// success has closed it since — open, or half-open past its
     /// cooldown — or an advertised pause is running. Unlike
     /// [`ScraperGate::is_refusing`] it does not lapse with the clock: a
-    /// provider nothing asks again after it tripped stays down until a
-    /// request through it succeeds. A read, never a state change.
+    /// provider nothing asks again after it tripped stays down until it
+    /// answers — a success, or a rate limit, whose pause then ends on
+    /// the clock. A read, never a state change.
     #[must_use]
     pub fn is_tripped(&self) -> bool {
         let s = self.inner.lock().expect("gate lock");
