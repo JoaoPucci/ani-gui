@@ -23,8 +23,9 @@ export function isExtraEpisode(episode: number): boolean {
 
 /** `episode`, unless extras are hidden and it is an extra — then the
  *  regular episode after it, held to `cap` when one is known — or a
- *  whole episode past a known `cap`, the route's count (Kitsu's, held
- *  to the episodes aired) — then the last regular one, `cap`. */
+ *  whole episode past a known `cap`, the route's count
+ *  ($lib/detail/episode-caps `routeCount`) — then the last regular
+ *  one, `cap`. */
 export function withoutHiddenExtra(
 	episode: number,
 	cap: number | null,

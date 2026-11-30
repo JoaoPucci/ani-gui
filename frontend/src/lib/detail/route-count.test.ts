@@ -30,4 +30,11 @@ describe('routeCount', () => {
 		expect(routeCount(null, airing(null, false))).toBeNull();
 		expect(routeCount(24, null)).toBe(24);
 	});
+
+	it('reads a Kitsu count of 0 as unknown, and lists nothing to a count of 0', () => {
+		expect(routeCount(0, airing(18, false))).toBe(18);
+		expect(routeCount(0, airing(18, true))).toBe(18);
+		expect(routeCount(0, null)).toBeNull();
+		expect(routeCount(null, airing(0, false))).toBeNull();
+	});
 });

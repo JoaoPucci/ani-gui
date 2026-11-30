@@ -5,7 +5,9 @@
  * (what Continue takes as left part-way, which only the renderer
  * keeps), and its last episode available — Kitsu's count capped at the
  * episodes aired, as the detail page's Continue caps it (`airedCap`),
- * Kitsu's count alone when the airing cannot be read. Home's Continue
+ * Kitsu's count alone when the airing cannot be read — and the count
+ * the direct route lists it to (`routeCount`), past which an episode
+ * plays only through hianime. Home's Continue
  * also caps at the streaming source's own count; that takes a request
  * to the provider, which a switch does not make, so a pick whose next
  * episode is aired but not on the source yet fails the switch rather

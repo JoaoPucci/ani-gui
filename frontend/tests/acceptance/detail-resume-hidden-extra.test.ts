@@ -80,8 +80,9 @@ let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(async () => {
-	show = { kitsu: 12, aired: 12, provider: 12, last: String(LAST) };
+	show = { kitsu: 12, aired: 12, provider: 12, last: String(LAST), status: 'finished' };
 	extrasAsked = 0;
+	airingAsked = 0;
 	await readExtrasReach(async () => ({ unreachable: false }));
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
@@ -109,11 +110,21 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
 }
 
-/** The show's counts and the episode its history stands at. */
 /** How many times the page asked whether extras can play. */
 let extrasAsked = 0;
 
-let show = { kitsu: 12 as number | null, aired: 12, provider: 12, last: String(LAST) };
+/** The show's counts and the episode its history stands at. */
+
+let show = {
+	kitsu: 12 as number | null,
+	aired: 12,
+	provider: 12,
+	last: String(LAST),
+	status: 'finished' as 'finished' | 'current'
+};
+
+/** How many times the page read the airing schedule. */
+let airingAsked = 0;
 
 function useShowHandlers() {
 	server.use(
@@ -122,17 +133,18 @@ function useShowHandlers() {
 			HttpResponse.json<KitsuAnimeRef>({
 				...kitsuRef(KITSU_ID, TITLE, 12),
 				episode_count: show.kitsu,
-				status: 'finished'
+				status: show.status
 			})
 		),
-		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
-			HttpResponse.json<AiringStatus>({
+		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () => {
+			airingAsked += 1;
+			return HttpResponse.json<AiringStatus>({
 				aired: show.aired,
 				next_episode: null,
 				next_airing_at: null,
 				upcoming: []
-			})
-		),
+			});
+		}),
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => HttpResponse.json<KitsuEpisode[]>([])),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, () =>
@@ -198,7 +210,7 @@ describe('detail route — Continue past the count while extras cannot play', ()
 		// Episode 13 of a show Kitsu counts 12, left part-way; hianime
 		// lists 14.
 		unreachable = true;
-		show = { kitsu: 12, aired: 12, provider: 14, last: '13' };
+		show = { kitsu: 12, aired: 12, provider: 14, last: '13', status: 'finished' };
 		savePosition(KITSU_ID, 13, 600, 1420);
 		useShowHandlers();
 		app = mount(DetailPage, { target });
@@ -207,18 +219,17 @@ describe('detail route — Continue past the count while extras cannot play', ()
 		await until(() => playButton(label) !== null, 'the Play button naming episode 12');
 	});
 
-	it("reads the count as the route does: Kitsu's, for a finished show AniList files in parts", async () => {
-		// Ranma ½: AniList's entry has 18 of Kitsu's 161. Episode 50 is a
-		// regular episode on the route, and Continue goes back to it.
+	it("reads the count as the route does: Kitsu's, for a show not on air", async () => {
+		// A show Kitsu calls current with nothing scheduled: AniList has
+		// 12 aired of Kitsu's 24, and the route lists Kitsu's 24, so
+		// episode 20 is a regular one and Continue goes back to it.
 		unreachable = true;
-		show = { kitsu: 161, aired: 18, provider: 161, last: '50' };
-		savePosition(KITSU_ID, 50, 600, 1420);
+		show = { kitsu: 24, aired: 12, provider: 24, last: '20', status: 'current' };
+		savePosition(KITSU_ID, 20, 600, 1420);
 		useShowHandlers();
 		app = mount(DetailPage, { target });
-		await until(() => extrasAsked > 0, 'the extras question');
-		await new Promise((r) => setTimeout(r, 200));
-		const label = m.detail_play_button_resume({ episode: '50' });
-		await until(() => playButton(label) !== null, 'the Play button naming episode 50');
-		expect(playButton(m.detail_play_button_resume({ episode: '18' }))).toBeNull();
+		await until(() => extrasAsked > 0 && airingAsked > 0, 'the extras question and the airing');
+		const label = m.detail_play_button_resume({ episode: '20' });
+		await until(() => playButton(label) !== null, 'the Play button naming episode 20');
 	});
 });
