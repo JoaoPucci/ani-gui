@@ -63,7 +63,7 @@ pub(crate) fn kept_for(
     }
 }
 
-fn row(state: &AppState, key: &str) -> Option<AvailabilityResponse> {
+pub(super) fn row(state: &AppState, key: &str) -> Option<AvailabilityResponse> {
     let body = crate::cache::meta_cache_get(&state.cache_pool, key)
         .ok()
         .flatten()?;
@@ -130,120 +130,8 @@ pub(crate) fn read_later(
     tokio::spawn(crate::meta::anilist_gate::in_class(
         crate::meta::anilist_gate::current_class(),
         async move {
-            read(&state, &args, mode).await;
+            super::availability_extras_read::read(&state, &args, mode).await;
             drop(out);
         },
     ));
-}
-
-/// Read the show's extras from hianime's listing and write them to its
-/// row, when the row still stands positive with its extras unread. A
-/// failed read, or a pick past Kitsu's count whose rows were not read,
-/// writes nothing.
-async fn read(state: &AppState, args: &AvailabilityArgs, mode: &str) {
-    let Some(id) = args.kitsu_id.as_deref() else {
-        return;
-    };
-    let at_start = crate::commands::availability::RowAtStart::read(state, Some(id), mode).await;
-    let route = crate::direct_route::Route::without_direct(state);
-    let tail = super::kitsu_tail::KitsuTail::for_entry(state, Some(id));
-    let recorder = crate::commands::listing_tags::Recorder::new(state);
-    let mut attempt = ExtrasAttempt {
-        args,
-        tail: tail
-            .as_ref()
-            .map(|t| t as &dyn super::play_native_appended::TailSource),
-        heard: &recorder,
-    };
-    let Ok(attempted) = crate::commands::providers::run_from(
-        state,
-        &route,
-        None,
-        crate::scraper::gate::ScrapePriority::Interactive,
-        &mut attempt,
-    )
-    .await
-    else {
-        return;
-    };
-    if attempted.value.unread_past.is_some() {
-        return;
-    }
-    let extras =
-        crate::commands::play_native_numbering::extra_episode_tags(&attempted.value.episodes);
-    let key = cache_key(id, mode);
-    crate::commands::availability_refresh::with_row_if_ours(
-        &state.availability_refreshes,
-        &key,
-        at_start.generation,
-        false,
-        || write_extras(state, &key, &extras),
-    )
-    .await;
-}
-
-/// How many times [`write_extras`] reads a row changed under it again.
-const ATTEMPTS: usize = 3;
-
-/// `extras` written into the row at `key` in place, when it still
-/// stands positive with its extras unread: its window and every other
-/// field kept, and no fresh positive counted, since the read proves
-/// nothing about whether the show is carried.
-fn write_extras(state: &AppState, key: &str, extras: &[String]) {
-    for _ in 0..ATTEMPTS {
-        let Ok(Some(seen)) = crate::cache::meta_cache_row(&state.cache_pool, key) else {
-            return;
-        };
-        let Some(stood) = serde_json::from_str::<AvailabilityResponse>(&seen.body)
-            .ok()
-            .filter(|r| r.available && r.extras_unread)
-        else {
-            return;
-        };
-        let Ok(body) = serde_json::to_string(&AvailabilityResponse {
-            extra_episodes: extras.to_vec(),
-            extras_unread: false,
-            ..stood
-        }) else {
-            return;
-        };
-        if !matches!(
-            crate::cache::meta_cache_rebody(&state.cache_pool, key, &seen, &body),
-            Ok(false)
-        ) {
-            return;
-        }
-    }
-}
-
-/// The pick alone, as a walk the runner can move between providers:
-/// the listing is what names the extras.
-struct ExtrasAttempt<'r> {
-    args: &'r AvailabilityArgs,
-    tail: Option<&'r dyn super::play_native_appended::TailSource>,
-    heard: &'r dyn crate::commands::listing_tags::ListingSink,
-}
-
-#[async_trait::async_trait]
-impl crate::commands::providers::Attempt for ExtrasAttempt<'_> {
-    type Output = crate::commands::play_native::PickedShow;
-
-    async fn run(
-        &mut self,
-        provider: &dyn crate::scraper::provider::Provider,
-    ) -> std::result::Result<Self::Output, crate::commands::play_native_resolve::NativeError> {
-        super::play_native_walk::pick_native_walk_heard(
-            provider,
-            &self.args.title,
-            &self.args.alt_titles,
-            self.args.episode_count,
-            self.args.year,
-            self.args.subtype.as_deref(),
-            self.tail,
-            Some(self.heard),
-        )
-        .await
-    }
-
-    fn missed_by(&mut self, _provider: ProviderId) {}
 }

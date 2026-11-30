@@ -1462,11 +1462,12 @@ pub(crate) fn cached_provider(
 }
 
 /// Persist a boolean availability row with no count and no versions:
-/// what a resolve's clean miss stamps ([`stamp_after_native`]). A
-/// positive a resolve or a replay stamps without a count goes through
-/// [`write_boolean_row`], which keeps the show's versions. Public for
-/// the tests that seed rows; the next detail-page probe fills in a
-/// count-less row.
+/// a negative is what a resolve's clean miss stamps
+/// ([`stamp_after_native`]); a positive goes through
+/// [`write_served_row`], as every positive stamped without a count
+/// does, so it keeps the extras a listing that names none cannot vouch
+/// for. Public for the tests that seed rows; the next detail-page
+/// probe fills in a count-less row.
 pub fn write_cache(
     state: &AppState,
     kitsu_id: &str,
@@ -1479,13 +1480,18 @@ pub fn write_cache(
     if available {
         write_served_row(state, kitsu_id, mode, provider, Vec::new());
     } else {
-        write_boolean_row(state, kitsu_id, mode, false, provider, Vec::new());
+        write_negative_row(state, kitsu_id, mode, provider);
     }
 }
 
 /// The positive boolean row a served stamp with no count writes: the
 /// extras a listing that names none cannot vouch for are kept from the
-/// row it replaces ([`super::availability_extras`]).
+/// row it replaces ([`super::availability_extras`]). Its status is
+/// unknown at these call sites, so it takes the ongoing TTL, and the
+/// next detail-page probe fills in the count. The provider is kept: the
+/// row is the affinity the next play starts from, and a stamp that
+/// dropped it would send the next episode back to a provider that may
+/// not carry the show.
 fn write_served_row(
     state: &AppState,
     kitsu_id: &str,
@@ -1519,38 +1525,30 @@ fn write_served_row(
     );
 }
 
-/// [`write_cache`] naming the show's `versions`: a positive stamp keeps
-/// them, so the row still says the show has versions — and what was
-/// learned of each one's mode — where its count is not known.
-fn write_boolean_row(
+/// The negative row [`write_cache`] writes: no count, no extras, no
+/// versions. The provider is kept: the row says whose miss it is, and
+/// is served only while that provider answers.
+fn write_negative_row(
     state: &AppState,
     kitsu_id: &str,
     mode: &str,
-    available: bool,
     provider: Option<crate::scraper::provider::ProviderId>,
-    versions: Vec<crate::commands::play_native_versions::VersionInfo>,
 ) {
-    // Status unknown at this call site (play / download success /
-    // failure paths). Use ongoing TTL — the next detail-page probe
-    // will overwrite this row anyway, since check_availability's
-    // self-heal kicks in for rows with episode_count=None. The
-    // provider is kept: the row is the affinity the next play starts
-    // from, and a boolean stamp that dropped it would send the next
-    // episode back to a provider that may not carry the show.
+    // Status unknown at this call site; ongoing TTL.
     write_cache_full(
         state,
         kitsu_id,
         mode,
         None,
         &AvailabilityResponse {
-            available,
+            available: false,
             episode_count: None,
             extra_episodes: Vec::new(),
             episode_count_approximate: false,
             gate_refused: false,
             unsettled: None,
             provider,
-            versions,
+            versions: Vec::new(),
             extras_unread: false,
         },
     );
