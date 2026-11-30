@@ -9,7 +9,9 @@
  *   - `io`: the destination folder refusing the file
  *   - `config`: no download folder set and no default to fall back to
  *   - `scraper`: the download tool exiting non-zero, or (with the key
- *     `error.download.tool_spawn_failed`) not starting at all
+ *     `error.download.tool_spawn_failed`) not starting at all, or (with
+ *     `error.download.tool_lost`) getting out of the app's hold once
+ *     running, which is not the download folder's doing
  *
  * Every other kind gets describeError's sentence.
  */
@@ -31,6 +33,9 @@ export function describeDownloadFailure(e: unknown): string {
 	// found but could not be started at all.
 	if (kind === 'scraper' && obj?.key === 'error.download.tool_spawn_failed') {
 		return m.download_failure_tool_spawn();
+	}
+	if (kind === 'scraper' && obj?.key === 'error.download.tool_lost') {
+		return m.download_failure_tool_lost();
 	}
 	if (typeof kind === 'string' && Object.hasOwn(COPY_BY_KIND, kind)) return COPY_BY_KIND[kind]();
 	return describeError(e);

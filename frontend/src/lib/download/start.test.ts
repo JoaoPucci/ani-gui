@@ -46,6 +46,7 @@ const failureStoreMock = vi.hoisted(() => ({
 vi.mock('./failure-store.svelte', () => failureStoreMock);
 
 import { startDownload } from './start';
+import { describeDownloadFailure } from './failure-copy';
 import { m } from '$lib/paraglide/messages';
 import { describeError, describePlayFailure } from '$lib/play/error-copy';
 
@@ -394,6 +395,24 @@ describe('startDownload', () => {
 			expect(shown, JSON.stringify(failure)).toMatch(copy);
 			expect(shown, JSON.stringify(failure)).not.toBe(describeError(failure));
 		}
+	});
+
+	it('says the downloader stopped responding when the app lost hold of it', async () => {
+		// The backend raises the download-tool variant with this key when
+		// the tool would not go away after it was taken down, or the app
+		// could not read or wait on it. Nothing about the download folder
+		// is wrong, so the dock must not send the user to check it.
+		const failure: AniErrorPayload = { kind: 'scraper', key: 'error.download.tool_lost' };
+		apiMock.downloadStream.mockRejectedValueOnce(failure);
+		startDownload(baseArgs);
+		await Promise.resolve();
+		await Promise.resolve();
+		const shown = storeMock.downloadStore.markError.mock.calls[0]?.[1] as string;
+		expect(shown).toMatch(/stopped responding/i);
+		expect(shown).not.toMatch(/folder/i);
+		expect(shown).not.toBe(
+			describeDownloadFailure({ kind: 'scraper', key: 'error.download.tool_failed' })
+		);
 	});
 
 	it('says the downloader could not start when the tool cannot be spawned', async () => {

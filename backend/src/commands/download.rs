@@ -1376,7 +1376,9 @@ where
 /// ([`super::external_player::is_stream_url`]), before any tool runs;
 /// [`AniError::FfmpegMissing`] when neither tool is on `path_env`
 /// (the typed error the install modal renders);
-/// [`AniError::Scraper`] when the chosen tool exits non-zero;
+/// [`AniError::Scraper`] when the chosen tool exits non-zero, and with
+/// [`DownloadToolFailure::Lost`] when the app loses hold of it (see
+/// [`run_tool`] and the tree outliving its teardown);
 /// [`AniError::Timeout`] past the transfer deadline, including while
 /// the fallback waits for the lane. A paced run, and a fallback
 /// started while playback is live, run under a ceiling of their own,
@@ -1620,7 +1622,7 @@ where
                 // The old tree may still be writing here and holds a
                 // connection to the host: the download ends rather than
                 // start a retry beside it.
-                Ok(ToolRun::Outlived) => return Err(AniError::Io),
+                Ok(ToolRun::Outlived) => return Err(tool_lost()),
                 // A run that fetched everything and left only the wrong
                 // container behind did not fail because of the relay.
                 Err(e) => break (e, repackage_failed, relayed.is_some() && !repackage_failed),
@@ -1776,7 +1778,7 @@ where
     };
     match run? {
         ToolEnd::Exited => finish(&scratch, &target, on_line).await,
-        ToolEnd::Outlived => Err(AniError::Io),
+        ToolEnd::Outlived => Err(tool_lost()),
     }
 }
 
@@ -2108,14 +2110,25 @@ enum ToolEnd {
     Outlived,
 }
 
+/// The error for a tool the app lost hold of once it was running: its
+/// tree outlived the teardown, its output could not be attached, or
+/// waiting on it failed. The tool's failure, not the folder's.
+fn tool_lost() -> AniError {
+    AniError::Scraper {
+        failure: DownloadToolFailure::Lost,
+    }
+}
+
 /// Run one download tool to completion, streaming its stderr lines and
 /// its speed.
 ///
 /// # Errors
 /// [`AniError::Timeout`] past the deadline; [`AniError::Scraper`] on a
-/// non-zero exit, and with [`DownloadToolFailure::NotStarted`] when the
+/// non-zero exit, with [`DownloadToolFailure::NotStarted`] when the
 /// tool cannot be started at all (a tool that will not start is the
-/// tool failing, not the network).
+/// tool failing, not the network), and with
+/// [`DownloadToolFailure::Lost`] when its output cannot be attached or
+/// waiting on it fails.
 async fn run_tool<F>(
     cmd: tokio::process::Command,
     deadline: tokio::time::Instant,
@@ -2216,8 +2229,8 @@ where
     // Dropped unreaped — the dock's Cancel aborting the SSE task, or
     // the transfer deadline elapsing — the guard takes the tool's
     // tree down; a tree already gone is left alone.
-    let stderr = child.stderr_mut().take().ok_or(AniError::Io)?;
-    let stdout = child.stdout_mut().take().ok_or(AniError::Io)?;
+    let stderr = child.stderr_mut().take().ok_or_else(tool_lost)?;
+    let stdout = child.stdout_mut().take().ok_or_else(tool_lost)?;
     // Whether the run reported a speed: if it did, it reports zero as
     // it ends, however it ends, so the indicators do not go on showing
     // its last speed while nothing moves.
@@ -2232,7 +2245,7 @@ where
             resumed,
         )
         .await?;
-        child.wait().await.map_err(|_| AniError::Io)
+        child.wait().await.map_err(|_| tool_lost())
     };
     // Whichever resolves first: the tool running to its end (or the
     // deadline), or the caller's stop. The drive is dropped here
