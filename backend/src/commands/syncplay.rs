@@ -76,6 +76,10 @@ pub struct SyncplayLaunchArgs {
     /// Whether the show's remembered captions choice is Off: the
     /// wrapped player starts with its subtitles off.
     pub subtitles_off: bool,
+    /// The audio language the wrapped player starts on, forwarded past
+    /// `--` in its own flag
+    /// ([`crate::commands::external_player::LaunchArgs::audio_language`]).
+    pub audio_language: Option<String>,
 }
 
 /// Build the argv that would be passed to `Command::new(binary).args(...)`.
@@ -196,3 +200,7 @@ pub fn open_syncplay(args: &SyncplayLaunchArgs) -> Result<()> {
 #[cfg(test)]
 #[path = "syncplay_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "syncplay_audio_test.rs"]
+mod audio_tests;

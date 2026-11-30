@@ -353,6 +353,7 @@ pub(crate) fn cached_launch_args(
 ) -> LaunchArgs {
     let played = cached_watch(&cached, &args.episode).ep_no;
     LaunchArgs {
+        audio_language: None,
         title: Some(super::play_handoff::window_title(&args.title, &played)),
         stream_url: cached.upstream_url,
         referer: if cached.referer.is_empty() {

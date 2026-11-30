@@ -106,6 +106,7 @@ pub(crate) fn syncplay_launch_for(
     player_binary: String,
 ) -> SyncplayLaunchArgs {
     SyncplayLaunchArgs {
+        audio_language: None,
         stream_url: launch.stream_url,
         binary,
         referer: launch.referer,

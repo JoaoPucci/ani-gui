@@ -121,6 +121,7 @@ pub async fn resolve_launch_args(
 pub(crate) fn launch_args_for(native: NativeResolved, args: &PlayArgs, cfg: &Config) -> LaunchArgs {
     let played = crate::commands::play_native_record::matched_episode(&native, &args.episode);
     LaunchArgs {
+        audio_language: None,
         title: Some(window_title(&args.title, &played)),
         stream_url: native.master_url,
         referer: native.referer,

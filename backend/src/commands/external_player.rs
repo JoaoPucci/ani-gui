@@ -87,6 +87,13 @@ pub struct LaunchArgs {
     /// Whether the show's remembered captions choice is Off: the player
     /// starts with its subtitles off.
     pub subtitles_off: bool,
+    /// The `LANGUAGE` of the audio rendition the play starts on, when
+    /// the master offers several and one fits the play's mode
+    /// ([`crate::scraper::audio_track::hint`]): mpv and IINA take it as
+    /// `--alang=`, VLC as `--audio-language=`, a custom template as
+    /// `{audio_language}`. `None` leaves the player to the master's
+    /// default.
+    pub audio_language: Option<String>,
 }
 
 /// Whether `s` can go on a player's command line as the stream: an
@@ -268,3 +275,7 @@ mod subtitle_tests;
 #[cfg(test)]
 #[path = "external_player_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "external_player_audio_test.rs"]
+mod audio_tests;

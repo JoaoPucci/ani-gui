@@ -19,6 +19,7 @@ pub mod anilist_eps_thumbs;
 pub(crate) mod anilist_ids;
 pub mod aniskip;
 pub mod app_info;
+pub(crate) mod audio_hint;
 pub mod availability;
 pub(crate) mod availability_flight;
 mod availability_mode;
