@@ -2666,6 +2666,7 @@ describe('historyLink', () => {
 			card: 'hianime:jojo-diu-1388',
 			episode: 2,
 			episode_count: 48,
+			route_count: 48,
 			part_way: [6]
 		};
 		expect(await historySwitchEpisode(request)).toEqual({ episode: 7 });

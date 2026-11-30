@@ -1125,6 +1125,7 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			card: 'required',
 			episode: 'required',
 			episode_count: 'required',
+			route_count: 'required',
 			part_way: 'required'
 		} satisfies BodySpec<SwitchEpisodeRequest>
 	}

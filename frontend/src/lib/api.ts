@@ -899,6 +899,10 @@ export interface SwitchEpisodeRequest {
 	card: string;
 	episode: number;
 	episode_count: number | null;
+	/** The count the direct route lists the pick to
+	 *  ($lib/detail/episode-caps `routeCount`): what is past it plays
+	 *  only through hianime. */
+	route_count: number | null;
 	part_way: number[];
 }
 

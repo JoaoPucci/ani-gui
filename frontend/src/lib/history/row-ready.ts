@@ -128,8 +128,9 @@ export function makeContinueRowReadyHandler(
 			cap,
 			deps.leftPartWay,
 			deps.extrasHidden?.() ?? false,
-			// The route's count is Kitsu's, not the provider's.
-			match.episode_count ?? null
+			// The route's count is Kitsu's, not the provider's; the
+			// provider's only where Kitsu has none.
+			match.episode_count ?? cap
 		);
 		const kitsuPage = Math.max(1, Math.ceil(nextEpisode / EPISODES_KITSU_PAGE_SIZE));
 		const target = `${match.id}|${kitsuPage}|${nextEpisode}`;
