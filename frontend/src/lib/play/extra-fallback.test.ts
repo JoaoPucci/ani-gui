@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { withoutHiddenExtra } from './extra-fallback';
+import { playableWhileHidden, withoutHiddenExtra } from './extra-fallback';
 
 describe('withoutHiddenExtra', () => {
 	it('keeps every episode while extras can play', () => {
@@ -44,5 +44,18 @@ describe('withoutHiddenExtra', () => {
 		expect(withoutHiddenExtra(20, 12, true, 24)).toBe(20);
 		expect(withoutHiddenExtra(25, 30, true, 24)).toBe(24);
 		expect(withoutHiddenExtra(12.5, null, true, 12)).toBe(13);
+	});
+});
+
+describe('playableWhileHidden', () => {
+	it("holds the provider's count to the route's while extras cannot play", () => {
+		expect(playableWhileHidden(14, 12, true)).toBe(12);
+		expect(playableWhileHidden(10, 12, true)).toBe(10);
+	});
+
+	it('leaves the count alone while extras can play, or with the route count unknown', () => {
+		expect(playableWhileHidden(14, 12, false)).toBe(14);
+		expect(playableWhileHidden(14, null, true)).toBe(14);
+		expect(playableWhileHidden(null, 12, true)).toBeNull();
 	});
 });

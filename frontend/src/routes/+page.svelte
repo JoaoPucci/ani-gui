@@ -580,6 +580,8 @@
 	const cardLink = new InPlaceLinkSession({
 		...appLinkDeps(),
 		notify: (notice) => toastStore.push(notice),
+		// The card's own count, so the picker names what the card offers.
+		playableCount: (offer) => historyPlayableCounts[offer.entry.id] ?? null,
 		// The card's show's own Sub or Dub, else the Settings default, as
 		// its resume plays it; none known before the settings are read.
 		audioInForce: (shown) => (config ? audioFor(shown, pickAvailabilityMode(config)) : null)

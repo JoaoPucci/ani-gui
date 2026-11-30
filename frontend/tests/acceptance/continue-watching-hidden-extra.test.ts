@@ -31,6 +31,7 @@ vi.mock('$app/navigation', () => ({
 import HomePage from '../../src/routes/+page.svelte';
 import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { m } from '../../src/lib/paraglide/messages';
 import { readPosition, savePosition } from '../../src/lib/play/watch-position';
 import { readExtrasReach } from '../../src/lib/availability/extras-reach.svelte';
@@ -77,6 +78,9 @@ beforeEach(async () => {
 	await readExtrasReach(async () => ({ unreachable: false }));
 	vi.mocked(goto).mockClear();
 	__resetApiBaseForTests(API_BASE);
+	// Each case's plays are its own: a play an earlier case left in
+	// flight would otherwise answer this one's click.
+	__resetPlayCacheForTests();
 	server.use(
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
 	);
@@ -292,5 +296,8 @@ describe('a Continue card on an extra while extras cannot play', () => {
 		await until(() => asked, 'the extras question');
 		await until(() => offers(12), 'the card to offer episode 12');
 		expect(offers(13)).toBe(false);
+		resumeButton()!.click();
+		await until(() => FakeEventSource.instances.length > 0, 'the resume play stream');
+		expect(new URL(FakeEventSource.instances[0].url).searchParams.get('episode')).toBe('12');
 	});
 });

@@ -236,3 +236,31 @@ describe('detail route — Continue past the count while extras cannot play', ()
 		expect(playButton(m.detail_play_button_resume({ episode: '12' }))).toBeNull();
 	});
 });
+
+describe('detail route — tiles past the count while extras cannot play', () => {
+	it('hides the episodes hianime lists past the count, and shows them once extras play', async () => {
+		// Kitsu counts 12; hianime lists 14. Episodes 13 and 14 play only
+		// through hianime.
+		unreachable = true;
+		show = { kitsu: 12, aired: 12, provider: 14, last: '5', status: 'finished' };
+		useShowHandlers();
+		app = mount(DetailPage, { target });
+		await until(() => extrasAsked > 0, 'the extras question');
+		await until(() => target.querySelector('li[data-ep-num="12"]') !== null, 'the grid');
+		await new Promise((r) => setTimeout(r, 200));
+		// The grid pages by twelve: 13 and 14 would make a second page,
+		// which the range line names.
+		const paged = m.detail_episodes_range_pagination({ epStart: '1', epEnd: '12', total: '12' });
+		expect(target.textContent ?? '').toContain(m.detail_episodes_range_all({ count: '12' }));
+		expect(target.textContent ?? '').not.toContain(paged);
+		unmount(app);
+		app = null;
+		unreachable = false;
+		await readExtrasReach(async () => ({ unreachable: false }));
+		extrasAsked = 0;
+		useShowHandlers();
+		app = mount(DetailPage, { target });
+		await until(() => extrasAsked > 0, 'the extras question again');
+		await until(() => (target.textContent ?? '').includes(paged), 'the second page of 13 and 14');
+	});
+});

@@ -8,6 +8,7 @@ import { m } from '$lib/paraglide/messages';
 import { LinkSession, type LinkNotice, type LinkSessionDeps } from './link-session.svelte';
 import { notePlayed, __resetGuessPlaysForTests } from './guess-plays';
 import { ruleDeps } from '../../test/link-rules-fake';
+import { readExtrasReach } from '$lib/availability/extras-reach.svelte';
 
 function ref(id: string, over: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
 	return {
@@ -100,6 +101,34 @@ describe('the episode the picker names', () => {
 		await s.arrive(CARD.id, GUESS);
 		await s.start();
 		expect(s.episode).toBe('4');
+	});
+
+	it('goes back to an episode left part-way, as the Continue card does', async () => {
+		const f = fake();
+		Object.assign(f.deps, { leftPartWay: (id: string, ep: number) => id === GUESS && ep === 3 });
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		expect(s.episode).toBe('3');
+	});
+
+	it("counts as the Continue card does: the provider's count, and the route's while extras cannot play", async () => {
+		// A recap left part-way after the provider's last episode, 12,
+		// with Kitsu's count unknown: the card offers 12 while extras
+		// cannot play, and so does the picker.
+		const row = { ...CARD, ep_no: '12.5' };
+		await readExtrasReach(async () => ({ unreachable: true }));
+		const f = fake({ history: async () => [row] });
+		f.rows = [row];
+		Object.assign(f.deps, {
+			playableCount: () => 12,
+			leftPartWay: (id: string, ep: number) => id === GUESS && ep === 12.5
+		});
+		const s = new LinkSession(f.deps);
+		await s.arrive(row.id, GUESS);
+		await s.start();
+		expect(s.episode).toBe('12');
+		await readExtrasReach(async () => ({ unreachable: false }));
 	});
 
 	it('is the one the backend measures the candidates against', async () => {
