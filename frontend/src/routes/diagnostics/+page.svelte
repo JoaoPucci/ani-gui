@@ -24,7 +24,6 @@
 	import { FlagOverridePanel } from '$lib/diagnostics/flag-overrides.svelte';
 	import {
 		choiceLabel,
-		choiceOf,
 		defaultLine,
 		FLAG_CHOICES,
 		launchLine,
@@ -301,43 +300,42 @@
 			{#if flagPanel.failed}
 				<p role="alert">{m.diagnostics_flag_overrides_failed()}</p>
 			{/if}
-			{#key flagPanel.version}
-				{#each flagView.flags as flag (flag.name)}
-					<fieldset
-						class="flag-override"
-						data-testid="flag-override"
-						data-name={flag.name}
-						data-value={String(flag.value)}
-						data-origin={flag.origin}
-						data-saved={String(flag.saved)}
-					>
-						<legend><code>{flag.name}</code></legend>
-						<div class="flag-choices">
-							{#each FLAG_CHOICES as choice (choice)}
-								<label>
-									<input
-										type="radio"
-										name={`flag-override-${flag.name}`}
-										value={choice}
-										checked={choiceOf(flag) === choice}
-										disabled={flagPanel.busy}
-										onchange={() => flagPanel.choose(flag, choice)}
-									/>
-									{choiceLabel(choice)}
-								</label>
-							{/each}
-						</div>
-						<p>
-							{defaultLine(flag)}
-							<br />
-							{launchLine(flag)}
-						</p>
-						{#if waitsForRestart(flag)}
-							<p data-testid="flag-override-waiting">{m.diagnostics_flag_overrides_waiting()}</p>
-						{/if}
-					</fieldset>
-				{/each}
-			{/key}
+			{#each flagView.flags as flag (flag.name)}
+				<fieldset
+					class="flag-override"
+					data-testid="flag-override"
+					data-name={flag.name}
+					data-value={String(flag.value)}
+					data-origin={flag.origin}
+					data-saved={String(flag.saved)}
+					aria-busy={flagPanel.busy}
+				>
+					<legend><code>{flag.name}</code></legend>
+					<div class="flag-choices">
+						{#each FLAG_CHOICES as choice (choice)}
+							<label>
+								<input
+									type="radio"
+									name={`flag-override-${flag.name}`}
+									value={choice}
+									bind:group={flagPanel.choices[flag.name]}
+									aria-disabled={flagPanel.busy}
+									onchange={() => flagPanel.choose(flag, choice)}
+								/>
+								{choiceLabel(choice)}
+							</label>
+						{/each}
+					</div>
+					<p>
+						{defaultLine(flag)}
+						<br />
+						{launchLine(flag)}
+					</p>
+					{#if waitsForRestart(flag)}
+						<p data-testid="flag-override-waiting">{m.diagnostics_flag_overrides_waiting()}</p>
+					{/if}
+				</fieldset>
+			{/each}
 		</section>
 	{/if}
 

@@ -3,9 +3,11 @@
  * reads and names the rows): one change at a time, every choice held
  * while it is out; the view the backend answers a save with replaces
  * the one on show; a save the backend refuses leaves the view as it
- * was and says so. Every attempt that ends bumps `version`, which the
- * page keys the choices on, so a refused choice is drawn back to the
- * saved one. Rendering glue: the panel on screen.
+ * was and says so. The radios show `choices`, a choice per flag the
+ * panel keeps: the saved one after every read and save, so a refused
+ * choice, or one made while another save is out, goes back to it
+ * without the radios being drawn again (a keyboard user keeps their
+ * place). Rendering glue: the panel on screen.
  */
 import type { FlagOverrideRow, FlagOverridesView } from '$lib/api';
 import {
@@ -30,8 +32,6 @@ export class FlagOverridePanel {
 	busy = $state(false);
 	/** The last save failed. */
 	failed = $state(false);
-	/** Bumped when a save ends, kept or refused. */
-	version = $state(0);
 	/** The choice each flag's radios show, by name. */
 	choices = $state<Record<string, FlagChoice>>({});
 	readonly #deps: PanelDeps;
@@ -42,21 +42,35 @@ export class FlagOverridePanel {
 
 	/** Read the view. */
 	async load(): Promise<void> {
-		this.state = await readFlagOverrides(this.#deps.read);
+		this.#show(await readFlagOverrides(this.#deps.read));
+	}
+
+	#show(state: FlagOverridesState): void {
+		this.state = state;
+		this.#reset();
+	}
+
+	/** Every flag's radios back to its saved choice. */
+	#reset(): void {
+		if (this.state.kind !== 'read') return;
+		this.choices = Object.fromEntries(this.state.view.flags.map((f) => [f.name, choiceOf(f)]));
 	}
 
 	/** `row`'s choice was set to `choice`. */
 	async choose(row: FlagOverrideRow, choice: FlagChoice): Promise<void> {
-		if (this.busy || choice === choiceOf(row)) return;
+		if (this.busy) {
+			this.choices[row.name] = choiceOf(row);
+			return;
+		}
+		if (choice === choiceOf(row)) return;
 		this.busy = true;
 		this.failed = false;
 		try {
-			const view = await this.#deps.send(row.name, valueOf(choice));
-			this.state = { kind: 'read', view };
+			this.#show({ kind: 'read', view: await this.#deps.send(row.name, valueOf(choice)) });
 		} catch {
 			this.failed = true;
+			this.#reset();
 		}
-		this.version += 1;
 		this.busy = false;
 	}
 }
