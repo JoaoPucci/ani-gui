@@ -35,12 +35,21 @@ pub enum AniError {
         failure: DownloadToolFailure,
     },
 
-    /// A deadline elapsed. The shared one: a bounded resolve and an
-    /// availability probe both talk to the provider and both end here,
-    /// and so does a download whose transfer ran past its hour, which
-    /// is not the provider's doing at all.
+    /// A deadline elapsed while talking to a provider: a bounded
+    /// resolve, an availability probe, a fetch past its own deadline.
+    /// A download's transfer running past its ceiling is
+    /// [`Self::TransferTimeout`] instead.
     #[error("deadline exceeded")]
     Timeout,
+
+    /// A download's transfer ran past its ceiling: the download tool
+    /// still running, or the download still waiting for the lane or for
+    /// another download of the same file, when the deadline it was
+    /// given passed. Raised only after the stream resolved, so the
+    /// renderer can tell a cut-off download from a provider that never
+    /// answered ([`Self::Timeout`]).
+    #[error("transfer deadline exceeded")]
+    TransferTimeout,
 
     /// The streaming source has no match for the title: raised while
     /// resolving a play or a download, not by the catalogue search.
@@ -334,7 +343,8 @@ impl AniError {
             Self::Scraper {
                 failure: DownloadToolFailure::NotStarted,
             } => crate::i18n::keys::DOWNLOAD_TOOL_SPAWN_FAILED,
-            Self::Timeout => "error.scraper.timeout",
+            Self::Timeout => crate::i18n::keys::SCRAPER_TIMEOUT,
+            Self::TransferTimeout => crate::i18n::keys::DOWNLOAD_TRANSFER_TIMEOUT,
             Self::NoResults | Self::RefusedByName => "error.search.no_results",
             Self::EpisodeUnavailable => crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE,
             Self::StreamServerFailed { .. } => crate::i18n::keys::PLAY_STREAM_SERVER_FAILED,
@@ -450,7 +460,7 @@ impl AniError {
             Self::TrackerRejected { .. } => 422,
             Self::Network | Self::DnsFailed { .. } => 503,
             Self::GateRefused => 503,
-            Self::Timeout => 504,
+            Self::Timeout | Self::TransferTimeout => 504,
             Self::UnsupportedPkce
             | Self::InvalidKitsuId
             | Self::InvalidSearchOffset
