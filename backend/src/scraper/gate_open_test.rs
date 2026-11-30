@@ -195,7 +195,15 @@ mod recovery_props {
             for answered in [false, true] {
                 let recovered = recovered_at(answered, failures, open_until, paused_until, base);
                 let refusing = refusing_at(open_until, paused_until, base);
+                let tripped = tripped_at(open_until, paused_until, base);
                 prop_assert!(!(recovered && refusing));
+                prop_assert!(!refusing || tripped, "refusing is down");
+                prop_assert!(!(tripped && recovered), "down is not recovered");
+                prop_assert_eq!(
+                    tripped,
+                    open_until.is_some() || paused_until.is_some_and(|p| base < p),
+                    "down until a success clears the breaker, or while a pause runs"
+                );
                 if let Some(until) = open_until {
                     if base >= until {
                         let pause_running = paused_until.is_some_and(|p| base < p);

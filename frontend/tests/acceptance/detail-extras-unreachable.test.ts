@@ -65,7 +65,11 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
 }
 
+/** How many availability answers the page has been sent. */
+let answered = 0;
+
 function useShow(unreachable: boolean) {
+	answered = 0;
 	const answer = {
 		...availabilityAnswer({
 			available: true,
@@ -93,9 +97,10 @@ function useShow(unreachable: boolean) {
 		),
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => HttpResponse.json<KitsuEpisode[]>([])),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
-		http.post(`${API_BASE}/api/availability`, () =>
-			HttpResponse.json<AvailabilityResponse>(answer)
-		),
+		http.post(`${API_BASE}/api/availability`, () => {
+			answered += 1;
+			return HttpResponse.json<AvailabilityResponse>(answer);
+		}),
 		http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
 			HttpResponse.json<HistoryRowByKitsu | null>(null)
 		),
@@ -107,10 +112,11 @@ function useShow(unreachable: boolean) {
 	);
 }
 
-/** Whether the page has settled on its availability answer: the
- *  regular tiles are there and no longer waiting on it. */
+/** Wait until the page has its availability answer: the regular
+ *  tiles are there and the answer has been sent and applied. */
 async function settled() {
 	await until(() => target.querySelector('li[data-ep-num="12"]') !== null, 'the grid');
+	await until(() => answered > 0, 'the availability answer');
 	await new Promise((r) => setTimeout(r, 100));
 }
 

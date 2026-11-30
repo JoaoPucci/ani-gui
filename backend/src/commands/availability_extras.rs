@@ -83,11 +83,24 @@ fn source_refusing(state: &AppState) -> bool {
 }
 
 /// `answer`, as the page receives it, marked when its extras cannot
-/// play now ([`AvailabilityResponse::extras_unreachable`]). The extras
+/// play now: every provider they play through is down
+/// ([`AvailabilityResponse::extras_unreachable`]). The extras
 /// stay in it: nothing saved is dropped, and the next answer past the
 /// breaker shows them again.
 pub(crate) fn mark_unreachable(state: &AppState, answer: &mut AvailabilityResponse) {
-    answer.extras_unreachable = !answer.extra_episodes.is_empty() && source_refusing(state);
+    answer.extras_unreachable = !answer.extra_episodes.is_empty() && source_down(state);
+}
+
+/// Whether every provider behind the direct route is down: its breaker
+/// tripped and nothing has answered through it since, or its pause
+/// running. It outlasts the cooldown on purpose: with the route serving
+/// every regular episode, nothing may ask hianime again, and extras
+/// shown a minute after it tripped would only fail.
+fn source_down(state: &AppState) -> bool {
+    crate::direct_route::Route::without_direct(state)
+        .order
+        .iter()
+        .all(|p| crate::commands::providers::gate_of(state, *p).is_tripped())
 }
 
 /// A row's read, out: the row leaves the set when the read ends,

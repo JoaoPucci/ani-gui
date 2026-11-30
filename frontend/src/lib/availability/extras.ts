@@ -1,12 +1,14 @@
 /**
  * The extra episodes a page shows from an availability answer.
  *
- * An extra plays only through hianime. While hianime refuses — its
- * breaker open — the backend marks the answer (`extras_unreachable`)
- * and keeps the extras in it; a tile for one would only fail, so the
- * page shows none, and auto-play, which steps between extras the row
- * names, steps into none. Nothing is dropped from the backend's row:
- * the next answer past the breaker shows them again. Both pages read
+ * An extra plays only through hianime. While hianime is down — its
+ * breaker tripped and nothing answered through it since, or its
+ * rate-limit pause running — the backend marks the answer
+ * (`extras_unreachable`) and keeps the extras in it; a tile for one
+ * would only fail, so the page shows none, and auto-play, which steps
+ * between extras the row names, steps into none. Nothing is dropped
+ * from the backend's row: the next answer after hianime answers again
+ * shows them. Both pages read
  * answers through `$lib/detail/availability-lookup` and
  * `$lib/detail/cap-gate-probe`, which take the extras from here.
  */

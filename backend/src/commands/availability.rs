@@ -184,7 +184,8 @@ pub struct AvailabilityResponse {
     pub extras_unread: bool,
     /// Whether the extras cannot play now: an extra plays only through
     /// the providers behind the direct route, and every one of them is
-    /// refusing (hianime's breaker open). The extras stay in the answer
+    /// down (hianime's breaker tripped with nothing answered since, or
+    /// its rate-limit pause running). The extras stay in the answer
     /// and the row; the page shows none while this holds. Set on the
     /// answer the page receives, never stored
     /// ([`crate::commands::availability_extras::mark_unreachable`]).
