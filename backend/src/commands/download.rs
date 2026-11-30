@@ -1377,7 +1377,8 @@ where
 /// [`AniError::FfmpegMissing`] when neither tool is on `path_env`
 /// (the typed error the install modal renders);
 /// [`AniError::Scraper`] when the chosen tool exits non-zero, and with
-/// [`DownloadToolFailure::Lost`] when its tree outlives the teardown;
+/// [`DownloadToolFailure::Lost`] when the app loses hold of it (see
+/// [`run_tool`] and the tree outliving its teardown);
 /// [`AniError::Timeout`] past the transfer deadline, including while
 /// the fallback waits for the lane. A paced run, and a fallback
 /// started while playback is live, run under a ceiling of their own,
@@ -2103,6 +2104,12 @@ enum ToolRun {
 /// tool exited, or its tree was still running when the teardown's wait
 /// ran out — which the caller must not start anything beside, and so
 /// cannot be folded into an ordinary failure a caller may retry after.
+#[derive(Debug, PartialEq, Eq)]
+enum ToolEnd {
+    Exited,
+    Outlived,
+}
+
 /// The error for a tool the app lost hold of once it was running: its
 /// tree outlived the teardown, its output could not be attached, or
 /// waiting on it failed. The tool's failure, not the folder's.
@@ -2110,12 +2117,6 @@ fn tool_lost() -> AniError {
     AniError::Scraper {
         failure: DownloadToolFailure::Lost,
     }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum ToolEnd {
-    Exited,
-    Outlived,
 }
 
 /// Run one download tool to completion, streaming its stderr lines and
