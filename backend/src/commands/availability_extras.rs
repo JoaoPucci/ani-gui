@@ -1,5 +1,5 @@
-//! A show's extras — the recaps and OADs hianime lists between its
-//! episodes ("12.5") — beside a provider whose listing names none.
+//! A show's extras — the recaps and OADs hianime lists beside its
+//! episodes ("12.5") — and a provider whose listing names none.
 //!
 //! The direct route lists a show in whole episodes from Kitsu's count,
 //! so its answer says nothing of the show's extras. A row it answers
@@ -8,8 +8,10 @@
 //! there are none. An interactive probe that answers such a row then
 //! reads hianime's listing for them once, after it has answered, so
 //! the page never waits on it ([`read_later`]). A background probe
-//! never asks. A read that fails records nothing, and the next
-//! interactive probe asks again.
+//! never asks, and neither does any probe while hianime's breaker
+//! refuses. A read that fails records nothing, and the next
+//! interactive probe asks again. The read writes the extras into the
+//! row in place: its window kept, and no fresh proof counted.
 //!
 //! Extras are known only from hianime's listing, so they depend on
 //! hianime even with the direct route: `docs/deferred-work.md`, "Show
@@ -68,6 +70,22 @@ fn row(state: &AppState, key: &str) -> Option<AvailabilityResponse> {
     serde_json::from_str(&body).ok()
 }
 
+/// A row's read, out: the row leaves the set when the read ends,
+/// however it ends.
+struct Reading {
+    reads: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+    key: String,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.reads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.key);
+    }
+}
+
 /// After an interactive probe answered `got` for `args`: when its
 /// extras are unread, read them from hianime's listing in a task of
 /// their own, so the answer never waits on it. A background probe, an
@@ -84,6 +102,16 @@ pub(crate) fn read_later(
     let Some(id) = args.kitsu_id.as_deref().filter(|id| !id.is_empty()) else {
         return;
     };
+    // A hianime that refuses would answer nothing, and each read it
+    // failed would add to the failures the route's fallback goes
+    // through; the next open past its breaker asks.
+    let refusing = crate::direct_route::Route::without_direct(state)
+        .order
+        .iter()
+        .all(|p| crate::commands::providers::gate_of(state, *p).is_refusing());
+    if refusing {
+        return;
+    }
     let mode = if args.mode == "dub" { "dub" } else { "sub" };
     let key = cache_key(id, mode);
     // One read per row at a time, so a page opened twice asks hianime
@@ -96,16 +124,14 @@ pub(crate) fn read_later(
     {
         return;
     }
+    let out = Reading { reads, key };
     let state = Arc::clone(state);
     let args = args.clone();
     tokio::spawn(crate::meta::anilist_gate::in_class(
         crate::meta::anilist_gate::current_class(),
         async move {
             read(&state, &args, mode).await;
-            reads
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&key);
+            drop(out);
         },
     ));
 }
@@ -151,24 +177,43 @@ async fn read(state: &AppState, args: &AvailabilityArgs, mode: &str) {
         &key,
         at_start.generation,
         false,
-        || {
-            let Some(stood) = row(state, &key).filter(|r| r.available && r.extras_unread) else {
-                return;
-            };
-            crate::commands::availability::write_cache_full(
-                state,
-                id,
-                mode,
-                args.status.as_deref(),
-                &AvailabilityResponse {
-                    extra_episodes: extras,
-                    extras_unread: false,
-                    ..stood
-                },
-            );
-        },
+        || write_extras(state, &key, &extras),
     )
     .await;
+}
+
+/// How many times [`write_extras`] reads a row changed under it again.
+const ATTEMPTS: usize = 3;
+
+/// `extras` written into the row at `key` in place, when it still
+/// stands positive with its extras unread: its window and every other
+/// field kept, and no fresh positive counted, since the read proves
+/// nothing about whether the show is carried.
+fn write_extras(state: &AppState, key: &str, extras: &[String]) {
+    for _ in 0..ATTEMPTS {
+        let Ok(Some(seen)) = crate::cache::meta_cache_row(&state.cache_pool, key) else {
+            return;
+        };
+        let Some(stood) = serde_json::from_str::<AvailabilityResponse>(&seen.body)
+            .ok()
+            .filter(|r| r.available && r.extras_unread)
+        else {
+            return;
+        };
+        let Ok(body) = serde_json::to_string(&AvailabilityResponse {
+            extra_episodes: extras.to_vec(),
+            extras_unread: false,
+            ..stood
+        }) else {
+            return;
+        };
+        if !matches!(
+            crate::cache::meta_cache_rebody(&state.cache_pool, key, &seen, &body),
+            Ok(false)
+        ) {
+            return;
+        }
+    }
 }
 
 /// The pick alone, as a walk the runner can move between providers:
