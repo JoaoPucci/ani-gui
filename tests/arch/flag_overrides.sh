@@ -39,9 +39,10 @@
 #     `needs.filter.outputs.shape == 'release'` and `pnpm run
 #     package:branch` only under `== 'branch'`, the Windows job the same
 #     with `package:win` and `package:win:branch`, no other step there
-#     runs a package or build script (`pnpm run package…`, `pnpm
-#     package…`, `pnpm run build…`, `pnpm build…`, `pnpm run dist…`,
-#     `pnpm dist…`), and each job has a later step that is given
+#     calls a script of electron/package.json whose name begins with
+#     `package`, `build` or `dist` (a word after `run`, or a script's
+#     name right after `pnpm`, `npm` or `yarn`, anywhere in the step's
+#     `run`, read as shell words), and each job has a later step that is given
 #     the shape and names its backend binary and the marker
 #     `/api/flags/overrides`;
 #   - in e2e.yml, the release-shaped Linux job (`pnpm run dist`), the
@@ -189,7 +190,32 @@ elif ! "$py" -I - <<'PY'; then
 import sys
 import yaml
 
+import json
+import shlex
+
 MARKER = '/api/flags/overrides'
+with open('electron/package.json', encoding='utf-8') as f:
+    SCRIPTS = json.load(f).get('scripts', {})
+
+
+def words_of(cmd):
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+    lex.whitespace_split = True
+    try:
+        return list(lex)
+    except ValueError:
+        return cmd.split()
+
+
+def runs(words, scripts):
+    called = set()
+    for i, w in enumerate(words[:-1]):
+        nxt = words[i + 1]
+        if (w == 'run' and i > 0) or (w in ('pnpm', 'npm', 'yarn') and nxt in scripts):
+            called.add(nxt)
+    return called
+
+
 SHAPE_IS = "needs.filter.outputs.shape == '{}'"
 
 
@@ -240,8 +266,8 @@ for runner, release, branch, binary in PLATFORMS:
     seen = {}
     for i, step in enumerate(steps):
         run = run_of(step)
-        if not run.startswith(('pnpm run package', 'pnpm package', 'pnpm run build', 'pnpm build',
-                               'pnpm run dist', 'pnpm dist')):
+        called = runs(words_of(run), SCRIPTS)
+        if not any(c.startswith(('package', 'build', 'dist')) for c in called):
             continue
         cond = str(step.get('if', '')).strip()
         if run == release and cond == SHAPE_IS.format('release'):

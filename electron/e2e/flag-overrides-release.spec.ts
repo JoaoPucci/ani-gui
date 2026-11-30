@@ -57,7 +57,7 @@ test('the Debug page has no flag overrides panel, and the backend no override ro
 	fs.mkdirSync(config, { recursive: true });
 	fs.writeFileSync(
 		path.join(config, 'flag-overrides.json'),
-		JSON.stringify({ overrides: { hero_airing_first: true, direct_route_first: true } })
+		JSON.stringify({ overrides: { hero_airing_first: true } })
 	);
 	const app = await launchPackagedApp(
 		{ ...(process.env as Record<string, string>), ...env },
