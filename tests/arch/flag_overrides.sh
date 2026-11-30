@@ -16,24 +16,27 @@
 #   - the packaging scripts, by running them. Every script of
 #     electron/package.json runs on its own in a scratch copy of the
 #     tree's layout (electron/, an empty backend/, a frontend/ whose
-#     `build` does nothing), with `pnpm`, `cargo`, `node`,
+#     `build` does nothing), with `pnpm`, `cargo`, `node`, `electron`,
 #     `electron-builder` and `playwright` replaced by stand-ins that
 #     record their arguments. The stand-in `pnpm` runs `pnpm run <name>
 #     [args]` and `pnpm <name> [args]` as pnpm does: the script of that
 #     name in the nearest package.json, under `sh -c`, with the
 #     arguments appended and its `pre`/`post` scripts around it. A
 #     missing script fails, and so does any other form of pnpm (an
-#     option before the name, `exec`, `dlx`), which the stand-in does
-#     not model and the check refuses. What is asserted is what the
-#     scripts did, not what their text says:
-#       - every ruled script below runs to the end (exit 0), so nothing
-#         it would have built after a failed step goes unseen, and runs
-#         cargo only as a plain `cargo build`;
+#     option before the name, or one of pnpm's own commands such as
+#     `exec`, `dlx` or `install` in place of a script), which the
+#     stand-in does not model. What is asserted is what the scripts
+#     did, not what their text says:
+#       - every script runs to the end (exit 0), so nothing it would
+#         have built after a failed step goes unseen;
+#       - only the scripts ruled below run cargo at all, and they run it
+#         only as a plain `cargo build`;
 #       - the release scripts (`build:backend`, `build:backend:linux`,
 #         `package`, `package:release`, `dist`, `dist:release`,
 #         `package:win`) build the backend at least once, and every
 #         build passes --no-default-features and names no features
-#         (`--features`, `-F`, `--all-features`);
+#         (`--features`, `--features=`, `--all-features`, or `F` in a
+#         cluster of short options such as `-F` or `-rF`);
 #       - the branch scripts (`build:backend:branch`,
 #         `build:backend:linux:branch`, `package:branch`,
 #         `package:win:branch`) build it at least once, and no build
@@ -49,8 +52,8 @@
 #       - the e2e builds (`build:backend:e2e`, `package:e2e`) build the
 #         backend, and no e2e script (those and `e2e`) passes
 #         --no-default-features;
-#       - no other script builds the backend (a new one is refused
-#         until it is given a rule here), and `dist:win`, which packages
+#       - a new script that runs cargo is refused until it is given a
+#         rule here, and `dist:win`, which packages
 #         whatever `package:win` or a person built before it, builds
 #         none;
 #   - in packages.yml, read with PyYAML, the filter job publishes a
@@ -76,15 +79,16 @@
 # workflow or a person running cargo directly, RUSTFLAGS, a
 # .cargo/config.toml), how a script behaves under cmd.exe rather than
 # sh (the scripts hold no shell syntax beyond `cd` and `&&`, which both
-# read alike), anything a `node` script or electron-builder would do
-# (both are recorded, never run, so a build started from
+# read alike), anything a `node` script, Electron or electron-builder
+# would do (all are recorded, never run, so a build started from
 # electron/scripts/*.mjs is not seen), pnpm behaviour the stand-in does
 # not model beyond what it refuses (workspaces, `--filter`, the
 # packageManager field), a step that runs the scripts through a
 # composite action (`uses:`), a step's or a job's `continue-on-error`,
-# or whether the workflows' triggers run these jobs at all. A release built on a host with `pnpm run package:release` or
-# `pnpm run package:win` gets the release scripts; one built with the
-# branch scripts carries the overrides, and nothing here can tell.
+# or whether the workflows' triggers run these jobs at all. A release
+# built on a host with `pnpm run package:release` or `pnpm run
+# package:win` gets the release scripts; one built with the branch
+# scripts carries the overrides, and nothing here can tell.
 
 set -eu
 
@@ -136,6 +140,13 @@ if cmd != 'pnpm':
 words = argv[1:] if argv[:1] == ['run'] else argv
 if not words or words[0].startswith('-'):
     sys.exit(97)
+# pnpm's own commands, which pnpm runs ahead of a script of the same
+# name; `run` is never followed by one.
+BUILTINS = {'install', 'i', 'add', 'remove', 'rm', 'update', 'up', 'rebuild', 'rb', 'pack',
+            'publish', 'exec', 'dlx', 'link', 'unlink', 'prune', 'store', 'fetch', 'import',
+            'patch', 'create', 'init', 'deploy', 'env', 'setup'}
+if argv[:1] != ['run'] and words[0] in BUILTINS:
+    sys.exit(96)
 name, extra = words[0], words[1:]
 here = os.getcwd()
 while not os.path.exists(os.path.join(here, 'package.json')):
@@ -155,7 +166,7 @@ for step, args in (('pre' + name, []), (name, extra), ('post' + name, [])):
     if code:
         sys.exit(code)
 STUB
-for cmd in pnpm cargo node electron-builder playwright; do
+for cmd in pnpm cargo node electron electron-builder playwright; do
     # The stand-in reads its paths from the environment when it runs.
     # shellcheck disable=SC2016
     printf '#!/bin/sh\nexec "$ARCH_PY" -I "$ARCH_STUBS/stub.py" %s "$@"\n' "$cmd" >"$scratch/stubs/$cmd"
@@ -204,6 +215,8 @@ for name in RELEASE + BRANCH + E2E + NO_BUILD:
         bad.append(f'electron/package.json: no "{name}"')
 for name, (code, seq) in runs.items():
     ruled = name in RELEASE + BRANCH + E2E + NO_BUILD
+    if code != 0:
+        bad.append(f'"{name}" did not run to the end (exit {code}), so what it builds is not all seen')
     for c in seq:
         if c['cmd'] == 'pnpm':
             words = c['argv'][1:] if c['argv'][:1] == ['run'] else c['argv']
@@ -211,12 +224,11 @@ for name, (code, seq) in runs.items():
                 bad.append(f'"{name}": runs pnpm {" ".join(c["argv"])}, which the stand-in does not model')
     cargo = [(i, c) for i, c in enumerate(seq) if c['cmd'] == 'cargo']
     got = [(i, c) for i, c in cargo if c['argv'][:1] == ['build']]
-    if ruled:
-        if code != 0:
-            bad.append(f'"{name}" did not run to the end (exit {code}), so what it builds is not all seen')
-        for _, c in cargo:
-            if c['argv'][:1] != ['build']:
-                bad.append(f'"{name}": runs cargo {" ".join(c["argv"])}, which is not a plain `cargo build`')
+    for _, c in cargo:
+        if not ruled:
+            bad.append(f'"{name}" runs cargo, and this check has no rule for it: cargo {" ".join(c["argv"])}')
+        elif c['argv'][:1] != ['build']:
+            bad.append(f'"{name}": runs cargo {" ".join(c["argv"])}, which is not a plain `cargo build`')
     nodefault = [c for _, c in got if '--no-default-features' in c['argv']]
     if name in RELEASE + BRANCH:
         if not got:
@@ -232,7 +244,8 @@ for name, (code, seq) in runs.items():
             if len(nodefault) != len(got):
                 bad.append(f'"{name}": a release script runs a build without --no-default-features')
             for _, c in got:
-                if any(a in FEATURE_WORDS or a.startswith(('--features=', '-F')) for a in c['argv']):
+                if any(a in FEATURE_WORDS or a.startswith('--features=')
+                       or (a.startswith('-') and not a.startswith('--') and 'F' in a) for a in c['argv']):
                     bad.append(f'"{name}": a release build names features: cargo {" ".join(c["argv"])}')
         if name in BRANCH and nodefault:
             bad.append(f'"{name}": a branch script runs a build with --no-default-features, which drops the overrides')
@@ -241,8 +254,6 @@ for name, (code, seq) in runs.items():
             bad.append(f'"{name}" builds no backend')
         if nodefault:
             bad.append(f'"{name}": an e2e script builds without the overrides')
-    elif got:
-        bad.append(f'"{name}" builds the backend, and this check has no rule for it')
     for pkg, flag in [(LINUX_PACKAGES, '--linux'), (WIN_PACKAGES, '--win')]:
         if name not in pkg:
             continue
