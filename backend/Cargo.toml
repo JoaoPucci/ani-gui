@@ -28,6 +28,18 @@ path = "src/bin/backend.rs"
 # (electron's `build:backend:e2e`, into target-e2e); no release script
 # may (tests/arch/test_run_key.sh).
 test-run-key = []
+# The Debug page's flag overrides (src/flags/overrides.rs): a switch per
+# declared flag, saved in the app's config directory and applied over
+# the signed file, the cache and the defaults at the next launch. On by
+# default, so a debug build (`pnpm dev`), `cargo test` and a package
+# built from a branch carry it with no extra flag. A release is built
+# without it: the release scripts (electron's `build:backend` and
+# `build:backend:linux`) pass --no-default-features, and the Packages
+# workflow builds a commit a release tag points at with those scripts
+# alone (tests/arch/flag_overrides.sh, and a search of each built
+# backend for the overrides route).
+flag-overrides = []
+default = ["flag-overrides"]
 
 [dependencies]
 # Async runtime + HTTP server (streaming proxy + API)
