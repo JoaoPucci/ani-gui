@@ -82,3 +82,15 @@ test("the launch's own onboarding registry is the one the app reads its tips fro
   );
   assert.equal(env.ANI_GUI_TEST_ONBOARDING_REGISTRY, "/fixtures/tools.json");
 });
+
+test("a flag overrides switch inherited from the shell does not reach the app", () => {
+  const env = appEnv({ ANI_GUI_TEST_FLAG_OVERRIDES: "1" }, { proxyOrigin: ORIGIN });
+  assert.equal("ANI_GUI_TEST_FLAG_OVERRIDES" in env, false);
+});
+
+test("a launch that asks for the profile's flag overrides has the app read them", () => {
+  const env = appEnv({}, { proxyOrigin: ORIGIN, flagOverrides: true });
+  assert.equal(env.ANI_GUI_TEST_FLAG_OVERRIDES, "1");
+  const not = appEnv({ ANI_GUI_TEST_FLAG_OVERRIDES: "1" }, { proxyOrigin: ORIGIN, flagOverrides: false });
+  assert.equal("ANI_GUI_TEST_FLAG_OVERRIDES" in not, false);
+});
