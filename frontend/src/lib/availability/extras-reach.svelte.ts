@@ -1,8 +1,8 @@
 /**
  * Whether a show's extras can play at all right now, as the backend
  * answers `GET /api/extras`: they play only through hianime, and while
- * hianime is down they cannot. Read once when Home or the detail page
- * opens; a failed read leaves the last answer, which starts as "they
+ * hianime is down they cannot. Read once when Home, the detail page or
+ * the player opens; a failed read leaves the last answer, which starts as "they
  * can". The entry points that start a play from history read it
  * ($lib/play/extra-fallback).
  */

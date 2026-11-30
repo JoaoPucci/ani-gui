@@ -5,7 +5,7 @@
 // player does not offer Next past 12, and once it answers it does
 // again.
 //
-// The stream is an mp4 session, as in the handoff spec: an HLS one
+// The stream is an mp4 session, as in play-handoff-kitsu-id.test.ts: an HLS one
 // would ask hls.js for a MediaSource happy-dom does not have.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -45,7 +45,7 @@ import type {
 } from '../../src/lib/api';
 import { availabilityAnswer } from '../answers';
 const KITSU_ID = '42';
-const TITLE = 'Ongoing Show';
+const TITLE = 'Finished Show';
 
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
@@ -75,12 +75,15 @@ let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 /** How many times the page asked whether extras can play. */
 let extrasAsked = 0;
+/** How many availability answers the page was sent. */
+let availabilityAnswered = 0;
 
 beforeEach(async () => {
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
 	await readExtrasReach(async () => ({ unreachable: false }));
 	extrasAsked = 0;
+	availabilityAnswered = 0;
 	FakeEventSource.instances.length = 0;
 	g.EventSource = FakeEventSource;
 	setParams({ id: KITSU_ID });
@@ -137,16 +140,18 @@ function useShow(unreachable: boolean) {
 			HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(12))
 		),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
-		http.post(`${API_BASE}/api/availability`, () =>
-			HttpResponse.json<AvailabilityResponse>(
+		http.post(`${API_BASE}/api/availability`, () => {
+			availabilityAnswered += 1;
+			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
 					available: true,
 					episode_count: 14,
 					extra_episodes: [],
 					episode_count_approximate: false
 				})
-			)
-		),
+			);
+		}),
+
 		http.get(`${API_BASE}/api/extras`, () => {
 			extrasAsked += 1;
 			return HttpResponse.json<ExtrasView>({ unreachable });
@@ -165,7 +170,7 @@ const next = () =>
 async function mountOn12() {
 	setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '12', kind: 'mp4' });
 	app = mount(PlayPage, { target });
-	await until(() => extrasAsked > 0, 'the extras question');
+	await until(() => extrasAsked > 0 && availabilityAnswered > 0, 'the answers');
 	await until(() => next() !== null, 'the next-episode button');
 	await new Promise((r) => setTimeout(r, 300));
 }
