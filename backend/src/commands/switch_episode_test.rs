@@ -168,8 +168,8 @@ mod hidden_extra_props {
             cap in proptest::option::of(0u32..40),
         ) {
             let episode = f64::from(tenths) / 10.0;
-            prop_assert_eq!(without_hidden_extra(episode, cap, false), episode);
-            let out = without_hidden_extra(episode, cap, true);
+            prop_assert_eq!(without_hidden_extra(episode, cap, (false, cap)), episode);
+            let out = without_hidden_extra(episode, cap, (true, cap));
             if episode.fract() == 0.0 && episode >= 1.0 {
                 // A whole episode past a known count gives way to the
                 // last regular one; any other stays.

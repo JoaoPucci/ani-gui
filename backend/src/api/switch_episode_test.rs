@@ -240,3 +240,20 @@ async fn the_route_count_not_continues_cap_decides_what_is_past_it() {
         serde_json::json!({ "episode": 50.0 })
     );
 }
+
+#[tokio::test]
+async fn a_pick_left_on_an_extra_is_held_to_continues_cap_when_the_route_count_is_unknown() {
+    // With no route count sent, the recap after the last episode still
+    // gives way to that last episode, not to one past it.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("12.5", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "part_way": [12.5]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body).await,
+        serde_json::json!({ "episode": 12.0 })
+    );
+}

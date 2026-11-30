@@ -266,4 +266,31 @@ describe('a Continue card on an extra while extras cannot play', () => {
 		await new Promise((r) => setTimeout(r, 200));
 		expect(offers(10)).toBe(false);
 	});
+
+	it("holds the recap's next episode to the provider's count when Kitsu has none", async () => {
+		// A recap after the provider's last episode, 12: with Kitsu's
+		// count unknown the card plays 12 again, not a 13 nobody lists.
+		savePosition('1', 12.5, 600, 1420);
+		let asked = false;
+		server.use(
+			...homeHandlers({ history: [{ ep_no: '12.5', id: ROW, title: SHOW }] }, [
+				http.post(`${API_BASE}/api/kitsu/search`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([{ ...kitsuRef('1', SHOW, 12), episode_count: null }])
+				),
+				http.post(`${API_BASE}/api/availability`, () =>
+					HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({ available: true, episode_count: 12 })
+					)
+				),
+				http.get(`${API_BASE}/api/extras`, () => {
+					asked = true;
+					return HttpResponse.json<ExtrasView>({ unreachable: true });
+				})
+			])
+		);
+		app = mount(HomePage, { target });
+		await until(() => asked, 'the extras question');
+		await until(() => offers(12), 'the card to offer episode 12');
+		expect(offers(13)).toBe(false);
+	});
 });

@@ -91,7 +91,8 @@ export function continueEpisode(
 ): number {
 	return withoutHiddenExtra(
 		pickResumeEpisodeFor(kitsuId, parseHistoryEpisode(epNo), episodeCap, leftPartWay),
-		routeCount,
-		extrasHidden
+		episodeCap,
+		extrasHidden,
+		routeCount
 	);
 }

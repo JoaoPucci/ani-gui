@@ -128,8 +128,9 @@ export function makeContinueRowReadyHandler(
 			cap,
 			deps.leftPartWay,
 			deps.extrasHidden?.() ?? false,
-			// The route's count is Kitsu's, not the provider's; with
-			// Kitsu's unknown it is too, and nothing is pulled back.
+			// The route's count, as far as Home can tell it: Kitsu's.
+			// Home reads no schedule, so with Kitsu's unknown nothing is
+			// pulled back.
 			match.episode_count ?? null
 		);
 		const kitsuPage = Math.max(1, Math.ceil(nextEpisode / EPISODES_KITSU_PAGE_SIZE));

@@ -43,9 +43,9 @@ pub struct SwitchArgs {
     pub card: String,
     /// The episode playing on the card's session.
     pub episode: f64,
-    /// The pick's last episode available as Continue reads it: Kitsu's
-    /// count, capped at the episodes AniList says aired whatever the
-    /// show's state, when known.
+    /// The pick's last episode available as the detail page's Continue
+    /// reads it: Kitsu's count, capped at the episodes AniList says aired
+    /// whatever the show's state, when known.
     #[serde(default)]
     pub episode_count: Option<u32>,
     /// The pick's episodes with a kept position: left part-way.
@@ -103,21 +103,25 @@ fn resume(own: f64, cap: Option<u32>, part_way: &[f64]) -> f64 {
 }
 
 /// `episode`, unless extras cannot play and it is an extra (not a whole
-/// episode from 1) — then the regular episode after it, held to `cap`
-/// when one is known — or a whole episode past a known `cap`, the
-/// route's count ([`SwitchArgs::route_count`]) — then `cap`, the last
-/// regular one. The renderer's `withoutHiddenExtra`
+/// episode from 1) — then the regular episode after it, held to `cap`,
+/// Continue's, when one is known — or a whole episode past a known
+/// `route_count` ([`SwitchArgs::route_count`]) — then that count, the
+/// last regular episode. The renderer's `withoutHiddenExtra`
 /// (`frontend/src/lib/play/extra-fallback.ts`).
 #[must_use]
-pub fn without_hidden_extra(episode: f64, cap: Option<u32>, extras_hidden: bool) -> f64 {
+pub fn without_hidden_extra(
+    episode: f64,
+    cap: Option<u32>,
+    (extras_hidden, route_count): (bool, Option<u32>),
+) -> f64 {
     if !extras_hidden || !episode.is_finite() {
         return episode;
     }
     if episode.fract() == 0.0 && episode >= 1.0 {
         // A whole episode past the count plays only through hianime too:
         // the last regular one instead, when the count is known.
-        return match cap {
-            Some(cap) if cap >= 1 && episode > f64::from(cap) => f64::from(cap),
+        return match route_count {
+            Some(count) if count >= 1 && episode > f64::from(count) => f64::from(count),
             _ => episode,
         };
     }
@@ -157,7 +161,11 @@ pub fn switch_episode_while(
     part_way: &[f64],
     (extras_hidden, route_count): (bool, Option<u32>),
 ) -> Option<f64> {
-    let opened = without_hidden_extra(resume(own?, cap, part_way), route_count, extras_hidden);
+    let opened = without_hidden_extra(
+        resume(own?, cap, part_way),
+        cap,
+        (extras_hidden, route_count),
+    );
     (opened > card_episode).then_some(opened)
 }
 

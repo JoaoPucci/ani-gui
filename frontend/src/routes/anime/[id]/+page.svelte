@@ -1640,8 +1640,9 @@
 		// the provider's.
 		return withoutHiddenExtra(
 			pickResumeEpisode(last, cap, leftPartWay(last)),
-			routeCount(detail?.episode_count ?? null, airing),
-			extrasHidden()
+			cap,
+			extrasHidden(),
+			routeCount(detail?.episode_count ?? null, airing)
 		);
 	}
 
