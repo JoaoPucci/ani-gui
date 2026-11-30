@@ -767,3 +767,45 @@ async fn a_missing_first_episode_on_the_hosts_does_not_settle_the_show_absent() 
     assert!(got.available, "{got:?}");
     assert_eq!(got.provider, Some(ProviderId::Hianime));
 }
+
+#[tokio::test]
+async fn a_dub_the_hosts_lack_beside_a_sub_they_carry_settles_the_show_without_it() {
+    // Episode 1 plays in sub on the hosts and not in dub: the episode
+    // is there, so the dub's absence is the hosts' answer, and it is
+    // kept, as before, without asking hianime.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    bebop(&kitsu).await;
+    let mut s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 1, &[]);
+    aired(&s, "1", 26);
+    hosts_page(&hosts, 1, 26, true).await;
+    hosts_page(&hosts, 1, 1, true).await;
+    for host in ["megaplay", "zokoanime"] {
+        Mock::given(method("GET"))
+            .and(path(format!("/{host}/stream/mal/1/1/dub")))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string(if host == "megaplay" {
+                    CARD
+                } else {
+                    ZOKO_CARD
+                }),
+            )
+            .mount(&hosts)
+            .await;
+    }
+    let table = Arc::new(TableProvider::unreachable().answering_as(ProviderId::Hianime));
+    Arc::get_mut(&mut s)
+        .expect("sole")
+        .providers
+        .set_stub(Arc::clone(&table));
+    let mut args = probe(true, false);
+    args.mode = "dub".into();
+    let got = crate::commands::availability::check_availability(&s, &args)
+        .await
+        .expect("answered");
+    assert!(!got.available, "{got:?}");
+    assert_eq!(got.unsettled, None, "settled: {got:?}");
+    assert_eq!(got.provider, Some(ProviderId::Megaplay));
+    assert!(table.asked().is_empty(), "hianime was not asked");
+}
