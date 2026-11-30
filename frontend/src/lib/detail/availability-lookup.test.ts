@@ -455,3 +455,41 @@ describe('startAvailabilityLookup — extras still being read', () => {
 		expect(h.sent.length).toBe(1);
 	});
 });
+
+describe('startAvailabilityLookup — a re-ask and the writeback', () => {
+	it('writes the read extras only where the writeback still gives them to this lookup', async () => {
+		// A cap-gate re-ask answered between the first answer and this
+		// lookup's own re-ask, and owns the row now: the re-ask's
+		// extras are not this lookup's to write.
+		const answers: AvailabilityResponse[] = [
+			{ ...answer({ extra_episodes: [] }), extras_unread: true } as AvailabilityResponse,
+			answer({ extra_episodes: ['3.5'] })
+		];
+		const h = harness(() => Promise.resolve(answers.shift() ?? answer()));
+		let tickets = 0;
+		h.deps.begin = () => {
+			tickets += 1;
+			// The first ticket passes everything; the next finds a refresh
+			// has claimed every field.
+			return tickets === 1
+				? (a) => ({
+						available: a.available,
+						count: a.count,
+						extraEpisodes: a.extraEpisodes,
+						versions: a.versions
+					})
+				: () => ({});
+		};
+		Object.assign(h.deps, {
+			later: (fn: () => void) => {
+				queueMicrotask(fn);
+				return () => {};
+			}
+		});
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		for (let i = 0; i < 10; i += 1) await settled();
+		expect(h.sent.length).toBe(2);
+		expect(tickets).toBe(2);
+		expect(h.applied.map((p) => p.extraEpisodes)).toEqual([[]]);
+	});
+});
