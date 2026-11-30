@@ -900,21 +900,30 @@ pub fn client_for<'a>(
     })
 }
 
-/// Run `attempt` against the state's providers in order, under the
-/// resolve deadline, each on its own gate. See [`with_failover`].
+/// Run `attempt` against the state's providers in order, without the
+/// direct route, under the resolve deadline, each on its own gate —
+/// the walks' tests' entry. See [`with_failover`].
 ///
 /// # Errors
 /// As [`with_failover`].
-pub async fn run<'a, A: Attempt>(
-    state: &'a AppState,
+#[cfg(test)]
+pub async fn run<A: Attempt>(
+    state: &AppState,
     priority: ScrapePriority,
     attempt: &mut A,
-) -> Result<Attempted<'a, A::Output>, NativeError> {
-    run_from(state, None, priority, attempt).await
+) -> Result<(), NativeError> {
+    let route = crate::direct_route::Route::without_direct(state);
+    run_from(state, &route, None, priority, attempt)
+        .await
+        .map(|_| ())
 }
 
-/// [`run`] starting from `remembered` — the provider a positive
-/// availability row named — when the state lists it. A show the
+/// Run `attempt` along `route` — the order the show walks, and the show the
+/// direct route answers for when it is in it ([`crate::direct_route`])
+/// — starting from `remembered` — the provider a positive
+/// availability row named — when the route lists it. With the direct
+/// route's flag on, where the walk ended is counted
+/// ([`crate::direct_route::counts`]). A show the
 /// fallback proved playable during a primary outage stays playable
 /// after the primary recovers: its clean miss would otherwise end
 /// the walk on a show the row says is there.
@@ -923,21 +932,44 @@ pub async fn run<'a, A: Attempt>(
 /// As [`with_failover`].
 pub async fn run_from<'a, A: Attempt>(
     state: &'a AppState,
+    route: &'a crate::direct_route::Route,
     remembered: Option<ProviderId>,
     priority: ScrapePriority,
     attempt: &mut A,
 ) -> Result<Attempted<'a, A::Output>, NativeError> {
-    with_failover(
-        state.providers.order(),
+    // Whether the direct route was asked — its client built for an
+    // attempt — rather than only listed: a walk that started from a
+    // remembered provider, or skipped the route for refusing, asked it
+    // nothing.
+    let asked_direct = std::sync::atomic::AtomicBool::new(false);
+    let answered = with_failover(
+        &route.order,
         remembered,
         priority,
         RESOLVE_DEADLINE,
         PRIMARY_ATTEMPT_BUDGET,
-        |provider| client_for(state, provider, priority, None),
+        |provider| {
+            if provider == ProviderId::Megaplay {
+                asked_direct.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            client_for(state, provider, priority, route.direct.as_ref())
+        },
         |provider| gate_of(state, provider),
         attempt,
     )
-    .await
+    .await;
+    if route.on {
+        let listed = route.order.contains(&ProviderId::Megaplay);
+        let by = answered.as_ref().ok().map(|a| a.provider);
+        if let Some(how) = crate::direct_route::counts::ended(
+            listed,
+            asked_direct.load(std::sync::atomic::Ordering::Relaxed),
+            by,
+        ) {
+            crate::direct_route::counts::record(state, how);
+        }
+    }
+    answered
 }
 
 /// `order` with `remembered` moved to the front when it is listed;

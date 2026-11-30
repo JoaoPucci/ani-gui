@@ -136,3 +136,142 @@ async fn a_pick_that_is_no_kitsu_id_is_refused() {
         .expect("oneshot");
     assert!(response.status().is_client_error());
 }
+
+/// [`ask`] while every provider an extra plays through is down: their
+/// breakers tripped, nothing answered since.
+async fn ask_with_extras_down(
+    rows: &[crate::history::HistoryEntry],
+    body: serde_json::Value,
+) -> serde_json::Value {
+    let td = TempDir::new().expect("tempdir");
+    let state = test_app_state(&td);
+    crate::history::write_atomic(&state.history_path, rows).expect("history");
+    for provider in crate::direct_route::Route::without_direct(&state).order {
+        let gate = crate::commands::providers::gate_of(&state, provider);
+        for _ in 0..crate::scraper::gate::FAILURE_THRESHOLD {
+            gate.record(
+                crate::scraper::gate::ScrapeOutcome::Failure,
+                tokio::time::Instant::now(),
+            );
+        }
+    }
+    let response = test_router(Arc::new(state))
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/history/switch-episode")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::OK);
+    serde_json::from_str(&body_string(response).await).expect("json")
+}
+
+#[tokio::test]
+async fn a_pick_left_on_an_extra_opens_the_next_regular_episode_while_extras_cannot_play() {
+    // The pick's own row is a recap left part-way. While extras cannot
+    // play, the switch opens the regular episode after it, as a
+    // Continue card does, or the last regular one when none follows.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("12.5", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 24, "route_count": 24,
+        "part_way": [12.5]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body.clone()).await,
+        serde_json::json!({ "episode": 13.0 })
+    );
+    assert_eq!(
+        ask(&rows, body).await,
+        serde_json::json!({ "episode": 12.5 })
+    );
+    let capped = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "route_count": 12,
+        "part_way": [12.5]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, capped).await,
+        serde_json::json!({ "episode": 12.0 })
+    );
+}
+
+#[tokio::test]
+async fn a_pick_left_past_the_count_opens_the_last_regular_episode_while_extras_cannot_play() {
+    // Episode 13 of a show Kitsu counts 12 is one hianime lists past
+    // the count: while extras cannot play, the switch opens 12.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("13", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "route_count": 12,
+        "part_way": [13]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body.clone()).await,
+        serde_json::json!({ "episode": 12.0 })
+    );
+    assert_eq!(
+        ask(&rows, body).await,
+        serde_json::json!({ "episode": 13.0 })
+    );
+}
+
+#[tokio::test]
+async fn the_route_count_not_continues_cap_decides_what_is_past_it() {
+    // Ranma ½: Continue's cap is AniList's 18, the route lists Kitsu's
+    // 161. A pick left part-way on 50 is a regular episode on the route.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("50", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 18, "route_count": 161,
+        "part_way": [50]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body).await,
+        serde_json::json!({ "episode": 50.0 })
+    );
+}
+
+#[tokio::test]
+async fn a_pick_left_on_an_extra_is_held_to_continues_cap_when_the_route_count_is_unknown() {
+    // With no route count sent, the recap after the last episode still
+    // gives way to that last episode, not to one past it.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("12.5", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 12, "part_way": [12.5]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body).await,
+        serde_json::json!({ "episode": 12.0 })
+    );
+}
+
+#[tokio::test]
+async fn a_pick_left_on_an_extra_is_held_to_the_route_count_below_continues_cap() {
+    // Continue's cap is the provider's 14, the route's count 12: the
+    // recap after 12 gives way to 12, not to a 13 only hianime plays.
+    let rows = [
+        row("10", CARD, 3_000, Some("8063")),
+        row("12.5", OWN, 1_000, Some("8063")),
+    ];
+    let body = serde_json::json!({
+        "pick": "8063", "card": CARD, "episode": 10, "episode_count": 14, "route_count": 12,
+        "part_way": [12.5]
+    });
+    assert_eq!(
+        ask_with_extras_down(&rows, body).await,
+        serde_json::json!({ "episode": 12.0 })
+    );
+}

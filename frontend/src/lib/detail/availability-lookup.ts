@@ -14,6 +14,7 @@
  * this side, where it can be driven directly.
  */
 
+import { shownExtras } from '$lib/availability/extras';
 import { probeScope } from '$lib/availability/probe-scope';
 import type { AvailabilityArgs, AvailabilityResponse } from '$lib/api';
 import type { AvailabilityAnswer, AvailabilityPatch } from './availability-writeback';
@@ -51,7 +52,19 @@ export interface AvailabilityLookupDeps {
 	 *  nothing is published here — the page's own handling of the
 	 *  re-ask's patch is what sets it then. */
 	setListed: (listed: boolean | null) => void;
+	/** Call `fn` after `ms`; returns the canceller. Omitted, a timer. */
+	later?: (fn: () => void, ms: number) => () => void;
 }
+
+/** How long the lookup waits before each time it asks again for extras
+ *  still being read: the read is one hianime search and listing, made
+ *  after the answer. Past the last, the next lookup asks. */
+export const EXTRAS_WAITS = [3000, 8000, 20000] as const;
+
+const timer = (fn: () => void, ms: number) => {
+	const id = setTimeout(() => fn(), ms);
+	return () => clearTimeout(id);
+};
 
 /**
  * Start one lookup. Returns the canceller: after it runs, nothing
@@ -70,20 +83,53 @@ export function startAvailabilityLookup(
 	deps.setResolved(false);
 	deps.setListed(null);
 	const settle = deps.begin();
+	const args: AvailabilityArgs = {
+		title: subject.title,
+		mode,
+		alt_titles: subject.altTitles,
+		episode_count: subject.episodeCount,
+		year: subject.year,
+		kitsu_id: subject.kitsuId,
+		status: subject.status,
+		subtype: subject.subtype
+	};
+	let stopWaiting = () => {};
+	// An answer whose extras are still being read from hianime (the
+	// direct route answered, `extras_unread`): the read lands in the
+	// row after the answer, so the page asks again, a few times, and
+	// draws the extras and the versions the read named once it has.
+	const askAgain = (attempt: number) => {
+		const wait = EXTRAS_WAITS[attempt];
+		if (cancelled || wait === undefined) return;
+		stopWaiting = (deps.later ?? timer)(() => {
+			if (cancelled) return;
+			deps
+				.check(args, { signal: run.signal })
+				.then((again) => {
+					if (cancelled || availabilityVerdict(again) !== true) return;
+					if (again.extras_unread === true) {
+						askAgain(attempt + 1);
+						return;
+					}
+					// Settled against the lookup's own ticket: what a
+					// re-ask established since is the re-ask's, and only the
+					// extras and versions are this one's to add.
+					const owned = settle({
+						available: true,
+						count: again.episode_count,
+						extraEpisodes: shownExtras(again),
+						versions: again.versions ?? []
+					});
+					if (owned.extraEpisodes === undefined) return;
+					deps.apply({ extraEpisodes: owned.extraEpisodes, versions: owned.versions });
+				})
+				.catch(() => {
+					// Unanswered: the page keeps what the first answer drew.
+				});
+		}, wait);
+	};
 	void deps
-		.check(
-			{
-				title: subject.title,
-				mode,
-				alt_titles: subject.altTitles,
-				episode_count: subject.episodeCount,
-				year: subject.year,
-				kitsu_id: subject.kitsuId,
-				status: subject.status,
-				subtype: subject.subtype
-			},
-			{ signal: run.signal }
-		)
+		.check(args, { signal: run.signal })
 		.then((r) => {
 			if (cancelled) return;
 			// An unsettled answer reached the provider and established
@@ -102,12 +148,13 @@ export function startAvailabilityLookup(
 			const patch = settle({
 				available,
 				count: r.episode_count,
-				extraEpisodes: r.extra_episodes,
+				extraEpisodes: shownExtras(r),
 				versions: r.versions ?? [],
 				...(refusedByName(r) ? { refused: true } : {})
 			});
 			if (patch.available !== undefined) deps.setListed(patch.available);
 			deps.apply(patch);
+			if (r.extras_unread === true) askAgain(0);
 		})
 		.catch(() => {
 			// Nothing established. The page keeps what it had for this
@@ -119,6 +166,7 @@ export function startAvailabilityLookup(
 		});
 	return () => {
 		cancelled = true;
+		stopWaiting();
 		run.end();
 	};
 }

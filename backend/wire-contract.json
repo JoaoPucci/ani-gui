@@ -624,7 +624,8 @@
         "episode",
         "episode_count",
         "part_way",
-        "pick"
+        "pick",
+        "route_count"
       ],
       "requires": [
         "card",
@@ -789,6 +790,8 @@
         "extra_episodes": [
           "12.5"
         ],
+        "extras_unreachable": true,
+        "extras_unread": true,
         "gate_refused": true,
         "provider": "hianime",
         "unsettled": "refused",
@@ -967,6 +970,14 @@
       "min": {
         "progress": 8,
         "status": "watching"
+      }
+    },
+    "ExtrasView": {
+      "full": {
+        "unreachable": true
+      },
+      "min": {
+        "unreachable": false
       }
     },
     "Eyebrow": {

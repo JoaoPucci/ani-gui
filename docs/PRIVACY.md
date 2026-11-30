@@ -388,9 +388,12 @@ kind of request:
   Beside it, the same launch downloads the file's signature
   (`flags.json.minisig`), a second small request to the same server.
   The app switches a feature on only when that signature proves the
-  maintainer wrote the file. This version declares one such feature,
-  which puts airing shows first in the home banner, and a file the
-  maintainer signed can switch it on.
+  maintainer wrote the file. This version declares two such features,
+  and a file the maintainer signed can switch either on: one puts
+  airing shows first in the home banner, the other asks the video
+  hosts behind hianime — zokoanime.video and megaplay.buzz, which
+  playback already reaches through hianime's listings — for a show by
+  its MyAnimeList id, before hianime is searched.
   Like the update check, each request tells GitHub your IP address,
   when it was made, and that it comes from ani-gui.
   Nothing else is sent: no account

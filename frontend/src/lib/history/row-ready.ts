@@ -42,6 +42,9 @@ export interface ContinueRowReadyDeps {
 	 *  kept — the card then shows that episode, which its click plays.
 	 *  Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
+	/** Whether extras cannot play now: a card on one offers the regular
+	 *  episode after it ($lib/play/extra-fallback). Omitted, they can. */
+	extrasHidden?: () => boolean;
 }
 
 /**
@@ -119,7 +122,17 @@ export function makeContinueRowReadyHandler(
 		// through the same continueEpisode (a recap's "7.5" stays 7.5),
 		// which lets pickNextEpisode collapse a missing one to episode 1.
 		const cap = playableCount ?? match.episode_count ?? null;
-		const nextEpisode = continueEpisode(match.id, entry.ep_no, cap, deps.leftPartWay);
+		const nextEpisode = continueEpisode(
+			match.id,
+			entry.ep_no,
+			cap,
+			deps.leftPartWay,
+			deps.extrasHidden?.() ?? false,
+			// The route's count, as far as Home can tell it: Kitsu's.
+			// Home reads no schedule, so with Kitsu's unknown nothing is
+			// pulled back.
+			match.episode_count ?? null
+		);
 		const kitsuPage = Math.max(1, Math.ceil(nextEpisode / EPISODES_KITSU_PAGE_SIZE));
 		const target = `${match.id}|${kitsuPage}|${nextEpisode}`;
 		if (inFlight.get(entryId)?.target === target) return;

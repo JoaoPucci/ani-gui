@@ -59,6 +59,7 @@ import {
 	type AvailabilityArgs,
 	type AvailabilityBatchBody,
 	type AvailabilityBatchResponse,
+	type ExtrasView,
 	type AvailabilityResponse,
 	type AvailabilityWarmBody,
 	type CandidatesRequest,
@@ -727,8 +728,11 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		gate_refused: '?boolean',
 		provider: 'string|null',
 		unsettled: '?string',
-		versions: '?object[]'
+		versions: '?object[]',
+		extras_unread: '?boolean',
+		extras_unreachable: '?boolean'
 	} satisfies Spec<AvailabilityResponse>,
+	ExtrasView: { unreachable: 'boolean' } satisfies Spec<ExtrasView>,
 	AvailabilityBatchResponse: {
 		cached: 'object',
 		playable_episode_counts: 'object'
@@ -1121,6 +1125,7 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			card: 'required',
 			episode: 'required',
 			episode_count: 'required',
+			route_count: 'required',
 			part_way: 'required'
 		} satisfies BodySpec<SwitchEpisodeRequest>
 	}

@@ -274,6 +274,13 @@ fn responses() -> Value {
         response(&availability(true), &availability(false)),
     );
     put(
+        "ExtrasView",
+        response(
+            &super::extras::ExtrasView { unreachable: true },
+            &super::extras::ExtrasView { unreachable: false },
+        ),
+    );
+    put(
         "AvailabilityBatchResponse",
         response(&availability_batch(true), &availability_batch(false)),
     );
@@ -634,6 +641,8 @@ fn availability(full: bool) -> AvailabilityResponse {
         } else {
             Vec::new()
         },
+        extras_unread: full,
+        extras_unreachable: full,
     }
 }
 

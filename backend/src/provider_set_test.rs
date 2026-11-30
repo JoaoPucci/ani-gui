@@ -3,11 +3,12 @@
 use super::*;
 
 #[test]
-fn the_shipped_set_walks_hianime_alone() {
-    // anidb.app redirects every page to an unrelated site; asked, it
-    // can only fail over. The walk asks hianime and nothing else.
+fn the_shipped_set_walks_the_direct_route_then_hianime() {
+    // The direct route is asked first only for a show placed on it
+    // while its flag is on; every other walk runs this order without
+    // it (`direct_route::routed_order`). anidb.app is gone.
     let set = ProviderSet::shipped();
-    assert_eq!(set.order(), &[ProviderId::Hianime]);
+    assert_eq!(set.order(), &[ProviderId::Megaplay, ProviderId::Hianime]);
 }
 
 /// Whether `id` ships — written as a match with no wildcard, so a

@@ -51,6 +51,8 @@ import {
 	heroPick,
 	flagOverrides,
 	heroWalk,
+	streamRoute,
+	extrasReach,
 	onboardingDebug,
 	onboardingDebugSeen,
 	setFlagOverride,
@@ -89,6 +91,8 @@ import {
 	type HeroPick,
 	type FlagOverridesView,
 	type HeroWalkView,
+	type StreamRouteView,
+	type ExtrasView,
 	type KitsuAnimeRef,
 	type CardLine,
 	type LinkCandidate,
@@ -2024,6 +2028,30 @@ describe('heroWalk', () => {
 	});
 });
 
+describe('extrasReach', () => {
+	it('GETs /api/extras and returns the answer', async () => {
+		const view: ExtrasView = { unreachable: true };
+		const fetchMock = mockFetchOnce<ExtrasView>(view);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await extrasReach()).toEqual(view);
+		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/extras`);
+	});
+});
+
+describe('streamRoute', () => {
+	it('GETs /api/diagnostics/stream-route and returns the view', async () => {
+		const view: StreamRouteView = {
+			flag: { name: 'direct_route_first', on: true, origin: 'file' },
+			order: ['megaplay', 'hianime'],
+			counts: { direct: 1, fallback: 0, unplaced: 2 }
+		};
+		const fetchMock = mockFetchOnce<StreamRouteView>(view);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await streamRoute()).toEqual(view);
+		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/diagnostics/stream-route`);
+	});
+});
+
 describe('flag overrides', () => {
 	const view: FlagOverridesView = {
 		flags: [
@@ -2638,6 +2666,7 @@ describe('historyLink', () => {
 			card: 'hianime:jojo-diu-1388',
 			episode: 2,
 			episode_count: 48,
+			route_count: 48,
 			part_way: [6]
 		};
 		expect(await historySwitchEpisode(request)).toEqual({ episode: 7 });
@@ -2699,6 +2728,7 @@ describe('reads a page can cancel', () => {
 		['kitsuAnimeBySlug', (signal) => kitsuAnimeBySlug('frieren', { signal })],
 		['kitsuTrendingAnilist', (signal) => kitsuTrendingAnilist({ signal })],
 		['heroWalk', (signal) => heroWalk({ signal })],
+		['streamRoute', (signal) => streamRoute({ signal })],
 		['kitsuTopRated', (signal) => kitsuTopRated({ signal })],
 		['kitsuByMalIds', (signal) => kitsuByMalIds([1], { signal })],
 		['kitsuEpisodes', (signal) => kitsuEpisodes('7', 1, { signal })],

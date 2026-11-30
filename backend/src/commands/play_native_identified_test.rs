@@ -185,3 +185,76 @@ async fn a_chain_that_did_not_answer_is_transient_and_stamped_with_its_attempt()
     assert!(!ne.clean_miss);
     assert_eq!(ne.failed_at, Some(at));
 }
+
+/// A tail source that counts how often it is read.
+#[derive(Debug, Default)]
+struct CountedTail(std::sync::atomic::AtomicUsize);
+
+#[async_trait::async_trait]
+impl super::super::play_native_appended::TailSource for CountedTail {
+    async fn tail(
+        &self,
+        _listing: &[EpisodeRef],
+        _count: u32,
+    ) -> Option<super::super::play_native_appended::EntryTail> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        None
+    }
+}
+
+#[tokio::test]
+async fn a_show_known_by_id_listed_past_its_count_reads_no_appended_extras() {
+    // A listing the direct route serves is the entry's own episodes,
+    // however many there are past Kitsu's count — an episode aired
+    // since, an extra its entry numbers after its last: no
+    // appended-extras reading applies to them, on the pick walk or the
+    // resolve.
+    let rows: Vec<EpisodeRef> = (1..=14)
+        .map(|n| EpisodeRef {
+            id: 9_000 + u64::from(n),
+            number: n,
+            number2: None,
+            former_tag: None,
+            title: None,
+        })
+        .collect();
+    let provider = TableProvider::new()
+        .identifying(hit(), rows.clone())
+        .stream(9_013, "sub", MASTER);
+    let tail = CountedTail::default();
+    let picked = super::super::play_native_walk::pick_native_walk(
+        &provider,
+        "Some Title",
+        &[],
+        Some(12),
+        None,
+        None,
+        Some(&tail),
+    )
+    .await
+    .expect("picked");
+    assert_eq!(picked.episodes, rows);
+    let resolved = resolve_native(
+        &provider,
+        NativeResolveRequest {
+            title: "Some Title",
+            alt_titles: &[],
+            episode: "13",
+            mode: "sub",
+            quality: "best",
+            wanted: crate::scraper::track_preference::Wanted::locale("en"),
+            expected_count: Some(12),
+            year: None,
+            subtype: None,
+            version: None,
+            stamps_beside: None,
+            tail: Some(&tail),
+            heard: None,
+        },
+        &mut |_| {},
+    )
+    .await
+    .expect("resolved");
+    assert_eq!(resolved.resolved_slot, 13);
+    assert_eq!(tail.0.load(std::sync::atomic::Ordering::SeqCst), 0);
+}

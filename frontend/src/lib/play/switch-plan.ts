@@ -5,7 +5,9 @@
  * (what Continue takes as left part-way, which only the renderer
  * keeps), and its last episode available — Kitsu's count capped at the
  * episodes aired, as the detail page's Continue caps it (`airedCap`),
- * Kitsu's count alone when the airing cannot be read. Home's Continue
+ * Kitsu's count alone when the airing cannot be read — and the count
+ * the direct route lists it to (`routeCount`), past which an episode
+ * plays only through hianime. Home's Continue
  * also caps at the streaming source's own count; that takes a request
  * to the provider, which a switch does not make, so a pick whose next
  * episode is aired but not on the source yet fails the switch rather
@@ -15,7 +17,7 @@
  */
 
 import type { AiringStatus, KitsuAnimeRef, SwitchEpisode, SwitchEpisodeRequest } from '$lib/api';
-import { airedCap } from '$lib/detail/episode-caps';
+import { airedCap, routeCount } from '$lib/detail/episode-caps';
 
 export interface SwitchPlanDeps {
 	ask: (request: SwitchEpisodeRequest) => Promise<SwitchEpisode>;
@@ -37,6 +39,7 @@ export async function switchEpisodeAsk(
 		card,
 		episode,
 		episode_count: airedCap(count, airing),
+		route_count: routeCount(count, airing),
 		part_way: deps.kept(to.id)
 	});
 	return answer.episode;

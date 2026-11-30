@@ -133,7 +133,7 @@ pub struct AvailabilityResponse {
     /// number counts half episodes as whole ones, so it runs one high
     /// for shows carrying them, and advancing to it forwards an
     /// episode that does not exist. Rows carrying this are treated as
-    /// cache misses so they re-probe; see [`cache_hit_is_usable`].
+    /// cache misses so they re-probe; see [`cache_hit_is_usable_for`].
     /// Absent from rows written before the flag existed, which
     /// `default` reads as exact.
     #[serde(default)]
@@ -174,6 +174,24 @@ pub struct AvailabilityResponse {
     /// uncensored version is the one a play naming none plays.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<crate::commands::play_native_versions::VersionInfo>,
+    /// Whether `extra_episodes` is unread: the answer came from a
+    /// listing that names no extras — the direct route's, numbered in
+    /// whole episodes — and no hianime listing has named them since.
+    /// The extras the row holds, if any, were kept from the row before
+    /// it. An interactive probe reads hianime's listing for them
+    /// ([`crate::commands::availability_extras`]). Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extras_unread: bool,
+    /// Whether the extras cannot play now: an extra plays only through
+    /// the providers behind the direct route, and every one of them is
+    /// down (hianime's breaker tripped with nothing answered since, or
+    /// its rate-limit pause running). The extras stay in the answer
+    /// and the row; the page shows none while this holds. Set on the
+    /// answer the page receives, never stored
+    /// ([`crate::commands::availability_extras::mark_unreachable`]).
+    /// Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extras_unreachable: bool,
 }
 
 /// Why an availability probe reached no verdict, on the wire as a
@@ -213,6 +231,8 @@ impl AvailabilityResponse {
             provider: None,
             unsettled: Some(reason),
             versions: Vec::new(),
+            extras_unread: false,
+            extras_unreachable: false,
         }
     }
 }
@@ -232,12 +252,16 @@ impl AvailabilityResponse {
 ///
 /// Either way a row is served only on the word of a provider the
 /// state walks ([`row_is_walked`]).
-fn cache_hit_is_usable(state: &AppState, parsed: &AvailabilityResponse) -> bool {
+fn cache_hit_is_usable_for(
+    state: &AppState,
+    kitsu_id: &str,
+    parsed: &AvailabilityResponse,
+) -> bool {
     if !row_is_walked(state, parsed) {
         return false;
     }
     if !parsed.available {
-        return negative_row_is_backed(state, parsed);
+        return negative_row_is_backed_for(state, kitsu_id, parsed);
     }
     parsed.episode_count.is_some() && !parsed.episode_count_approximate
 }
@@ -264,9 +288,16 @@ fn cache_hit_is_usable(state: &AppState, parsed: &AvailabilityResponse) -> bool 
 /// the fallback's row yield to the trial. Otherwise the row is not
 /// served and the probe runs again. A negative that names no
 /// provider, or one the state no longer walks, has nobody to stand
-/// behind it ([`row_is_walked`]).
-fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bool {
-    let order = state.providers.order();
+/// behind it ([`row_is_walked`]). The order is the one `kitsu_id`
+/// walks: the direct route ahead only where the show is placed on it.
+fn negative_row_is_backed_for(
+    state: &AppState,
+    kitsu_id: &str,
+    parsed: &AvailabilityResponse,
+) -> bool {
+    // The order this show walks: the direct route ahead only while it
+    // would be asked for the show ([`crate::direct_route::walked`]).
+    let order = crate::direct_route::walked(state, Some(kitsu_id));
     let Some(provider) = parsed.provider else {
         return false;
     };
@@ -275,6 +306,20 @@ fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bo
     };
     let gate = |p: &crate::scraper::provider::ProviderId| state.providers.gate(*p);
     gate(&provider).is_recovered() && order[..position].iter().all(|p| gate(p).is_refusing())
+}
+
+/// [`cache_hit_is_usable_for`] for a show the direct route does not
+/// take: the order the launch walks.
+#[cfg(test)]
+fn cache_hit_is_usable(state: &AppState, parsed: &AvailabilityResponse) -> bool {
+    cache_hit_is_usable_for(state, "", parsed)
+}
+
+/// [`negative_row_is_backed_for`] for a show the direct route does
+/// not take: the order the launch walks.
+#[cfg(test)]
+fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bool {
+    negative_row_is_backed_for(state, "", parsed)
 }
 
 /// Whether a row is the verdict of a provider the state walks. A row
@@ -288,7 +333,7 @@ fn negative_row_is_backed(state: &AppState, parsed: &AvailabilityResponse) -> bo
 fn row_is_walked(state: &AppState, parsed: &AvailabilityResponse) -> bool {
     parsed
         .provider
-        .is_some_and(|p| state.providers.order().contains(&p))
+        .is_some_and(|p| crate::direct_route::walked(state, None).contains(&p))
 }
 
 /// What a native resolve learned about a show, for its availability
@@ -424,7 +469,7 @@ impl<'a> ResolveVerdict<'a> {
 /// to write its own.
 #[derive(Debug, Clone, Copy)]
 pub struct RowAtStart {
-    generation: u64,
+    pub(crate) generation: u64,
     positives: u64,
     replays: u64,
     remembered: Option<crate::scraper::provider::ProviderId>,
@@ -552,6 +597,13 @@ pub async fn stamp_after_native(
                 standing,
             ) {
                 super::availability_unread::ServedStamp::Count(cap) => {
+                    let (extra_episodes, extras_unread) = super::availability_extras::kept_for(
+                        state,
+                        Some(id),
+                        mode,
+                        (true, verdict.provider),
+                        verdict.extra_tags.to_vec(),
+                    );
                     write_cache_full(
                         state,
                         id,
@@ -563,18 +615,21 @@ pub async fn stamp_after_native(
                             // Derived from the listing the resolve paid
                             // for — the same tags a fractional play
                             // matches against number2, so they outrank
-                            // whatever an older probe stored.
-                            extra_episodes: verdict.extra_tags.to_vec(),
+                            // whatever an older probe stored — when
+                            // that listing names extras at all.
+                            extra_episodes,
                             episode_count_approximate: false,
                             gate_refused: false,
                             unsettled: None,
                             provider: verdict.provider,
-                            versions: with_modes_kept(
+                            versions: super::availability_extras::kept_versions(
                                 state,
                                 &row,
-                                verdict.versions,
-                                verdict.played,
+                                (true, verdict.provider),
+                                with_modes_kept(state, &row, verdict.versions, verdict.played),
                             ),
+                            extras_unread,
+                            extras_unreachable: false,
                         },
                     );
                 }
@@ -582,11 +637,10 @@ pub async fn stamp_after_native(
                 // dub, none listed, or rows past Kitsu's count no
                 // reading reached) writes the boolean row, the versions
                 // kept.
-                super::availability_unread::ServedStamp::NoCount => write_boolean_row(
+                super::availability_unread::ServedStamp::NoCount => write_served_row(
                     state,
                     id,
                     mode,
-                    true,
                     verdict.provider,
                     with_modes_kept(state, &row, verdict.versions, verdict.played),
                 ),
@@ -700,11 +754,10 @@ pub async fn stamp_after_cache_hit(
                     state, &row, versions, played,
                 );
             } else {
-                write_boolean_row(
+                write_served_row(
                     state,
                     id,
                     mode,
-                    true,
                     Some(provider),
                     with_modes_kept(state, &row, versions, played),
                 );
@@ -955,7 +1008,7 @@ pub async fn check_availability(
     let at_start = RowAtStart::read(state, args.kitsu_id.as_deref(), mode).await;
 
     // Cache short-circuit. Skipped when no kitsu_id is supplied.
-    // Which rows may be served is [`cache_hit_is_usable`]'s call —
+    // Which rows may be served is [`cache_hit_is_usable_for`]'s call —
     // legacy count-less rows and gate-refused approximate counts both
     // re-probe so they self-heal.
     if let Some(id) = args
@@ -967,7 +1020,7 @@ pub async fn check_availability(
         let key = cache_key(id, mode);
         if let Ok(Some(body)) = meta_cache_get(&state.cache_pool, &key) {
             if let Ok(parsed) = serde_json::from_str::<AvailabilityResponse>(&body) {
-                if cache_hit_is_usable(state, &parsed) {
+                if cache_hit_is_usable_for(state, id, &parsed) {
                     return Ok(parsed);
                 }
             }
@@ -1011,7 +1064,11 @@ pub async fn check_availability(
         answered_by: None,
         heard: &recorder,
     };
-    let probed = crate::commands::providers::run_from(state, remembered, prio, &mut attempt).await;
+    // The order this show walks, the direct route first when its flag
+    // is on and the show is placed on it.
+    let route = crate::direct_route::route_for(state, args.kitsu_id.as_deref(), prio, None).await;
+    let probed =
+        crate::commands::providers::run_from(state, &route, remembered, prio, &mut attempt).await;
     let (available, episode_count, extra_episodes, provider, versions, count_unread) = match probed
     {
         Ok(attempted) => {
@@ -1131,6 +1188,25 @@ pub async fn check_availability(
     };
     let episode_count_approximate = false;
     let gate_refused = false;
+    // The direct route's listing names no extras: its answer keeps the
+    // ones the row holds and says they are unread, never that there are
+    // none ([`super::availability_extras`]).
+    let (extra_episodes, extras_unread) = super::availability_extras::kept_for(
+        state,
+        args.kitsu_id.as_deref(),
+        mode,
+        (available, provider),
+        extra_episodes,
+    );
+    let versions = match args.kitsu_id.as_deref().filter(|id| !id.is_empty()) {
+        Some(id) => super::availability_extras::kept_versions(
+            state,
+            &cache_key(id, mode),
+            (available, provider),
+            versions,
+        ),
+        None => versions,
+    };
 
     if let Some(id) = args.kitsu_id.as_deref().filter(|s| !s.is_empty()) {
         // A refresh that answered while this was out has already put a
@@ -1170,6 +1246,8 @@ pub async fn check_availability(
                 unsettled: None,
                 provider,
                 versions: versions.clone(),
+                extras_unread,
+                extras_unreachable: false,
             });
         };
         // A verdict is measured against the row as it stands now,
@@ -1191,6 +1269,8 @@ pub async fn check_availability(
                 unsettled: None,
                 provider,
                 versions: versions.clone(),
+                extras_unread,
+                extras_unreachable: false,
             });
         }
         // A count no reading reached does not write over one that
@@ -1202,6 +1282,15 @@ pub async fn check_availability(
         {
             return Ok(stood);
         }
+        // Read again under the lock: the row as it stands now is the
+        // one the write replaces.
+        let (extra_episodes, extras_unread) = super::availability_extras::kept_for(
+            state,
+            Some(id),
+            mode,
+            (available, provider),
+            extra_episodes.clone(),
+        );
         seed_airing_for_negative(state, id, available, args.status.as_deref()).await;
         write_cache_full(
             state,
@@ -1220,6 +1309,8 @@ pub async fn check_availability(
                 // carries the show.
                 provider,
                 versions: versions.clone(),
+                extras_unread,
+                extras_unreachable: false,
             },
         );
     }
@@ -1233,6 +1324,8 @@ pub async fn check_availability(
         unsettled: None,
         provider,
         versions: versions.clone(),
+        extras_unread,
+        extras_unreachable: false,
     })
 }
 
@@ -1307,6 +1400,10 @@ async fn probe_show<P: crate::scraper::provider::Provider + ?Sized>(
     let present = crate::commands::availability_mode::mode_present(client, &picked.episodes, mode)
         .await
         .map_err(fail)?;
+    let present =
+        crate::commands::availability_mode::route_absence(client, &picked.episodes, mode, present)
+            .await
+            .map_err(fail)?;
     // Each version is asked too: the provider need not carry one mode
     // for every copy of a season.
     let modes = crate::commands::play_native_version_modes::modes_of_versions(
@@ -1394,11 +1491,12 @@ pub(crate) fn cached_provider(
 }
 
 /// Persist a boolean availability row with no count and no versions:
-/// what a resolve's clean miss stamps ([`stamp_after_native`]). A
-/// positive a resolve or a replay stamps without a count goes through
-/// [`write_boolean_row`], which keeps the show's versions. Public for
-/// the tests that seed rows; the next detail-page probe fills in a
-/// count-less row.
+/// a negative is what a resolve's clean miss stamps
+/// ([`stamp_after_native`]); a positive goes through
+/// [`write_served_row`], as every positive stamped without a count
+/// does, so it keeps the extras a listing that names none cannot vouch
+/// for. Public for the tests that seed rows; the next detail-page
+/// probe fills in a count-less row.
 pub fn write_cache(
     state: &AppState,
     kitsu_id: &str,
@@ -1406,41 +1504,89 @@ pub fn write_cache(
     available: bool,
     provider: Option<crate::scraper::provider::ProviderId>,
 ) {
-    write_boolean_row(state, kitsu_id, mode, available, provider, Vec::new());
+    // A positive keeps the extras a listing that names none cannot
+    // vouch for, as every served stamp does.
+    if available {
+        write_served_row(state, kitsu_id, mode, provider, Vec::new());
+    } else {
+        write_negative_row(state, kitsu_id, mode, provider);
+    }
 }
 
-/// [`write_cache`] naming the show's `versions`: a positive stamp keeps
-/// them, so the row still says the show has versions — and what was
-/// learned of each one's mode — where its count is not known.
-fn write_boolean_row(
+/// The positive boolean row a served stamp with no count writes: the
+/// extras a listing that names none cannot vouch for are kept from the
+/// row it replaces ([`super::availability_extras`]). Its status is
+/// unknown at these call sites, so it takes the ongoing TTL, and the
+/// next detail-page probe fills in the count. The provider is kept: the
+/// row is the affinity the next play starts from, and a stamp that
+/// dropped it would send the next episode back to a provider that may
+/// not carry the show.
+fn write_served_row(
     state: &AppState,
     kitsu_id: &str,
     mode: &str,
-    available: bool,
     provider: Option<crate::scraper::provider::ProviderId>,
     versions: Vec<crate::commands::play_native_versions::VersionInfo>,
 ) {
-    // Status unknown at this call site (play / download success /
-    // failure paths). Use ongoing TTL — the next detail-page probe
-    // will overwrite this row anyway, since check_availability's
-    // self-heal kicks in for rows with episode_count=None. The
-    // provider is kept: the row is the affinity the next play starts
-    // from, and a boolean stamp that dropped it would send the next
-    // episode back to a provider that may not carry the show.
+    let (extra_episodes, extras_unread) = super::availability_extras::kept_for(
+        state,
+        Some(kitsu_id),
+        mode,
+        (true, provider),
+        Vec::new(),
+    );
+    let versions = super::availability_extras::kept_versions(
+        state,
+        &cache_key(kitsu_id, mode),
+        (true, provider),
+        versions,
+    );
     write_cache_full(
         state,
         kitsu_id,
         mode,
         None,
         &AvailabilityResponse {
-            available,
+            available: true,
+            episode_count: None,
+            extra_episodes,
+            episode_count_approximate: false,
+            gate_refused: false,
+            unsettled: None,
+            provider,
+            versions,
+            extras_unread,
+            extras_unreachable: false,
+        },
+    );
+}
+
+/// The negative row [`write_cache`] writes: no count, no extras, no
+/// versions. The provider is kept: the row says whose miss it is, and
+/// is served only while that provider answers.
+fn write_negative_row(
+    state: &AppState,
+    kitsu_id: &str,
+    mode: &str,
+    provider: Option<crate::scraper::provider::ProviderId>,
+) {
+    // Status unknown at this call site; ongoing TTL.
+    write_cache_full(
+        state,
+        kitsu_id,
+        mode,
+        None,
+        &AvailabilityResponse {
+            available: false,
             episode_count: None,
             extra_episodes: Vec::new(),
             episode_count_approximate: false,
             gate_refused: false,
             unsettled: None,
             provider,
-            versions,
+            versions: Vec::new(),
+            extras_unread: false,
+            extras_unreachable: false,
         },
     );
 }
@@ -1660,7 +1806,7 @@ pub fn batch_cached(state: &AppState, args: &AvailabilityBatchArgs) -> Availabil
                 // provider cannot back now, is not served: the card
                 // renders, and the page's probe re-asks.
                 if !row_is_walked(state, &parsed)
-                    || (!parsed.available && !negative_row_is_backed(state, &parsed))
+                    || (!parsed.available && !negative_row_is_backed_for(state, id, &parsed))
                 {
                     continue;
                 }
@@ -1730,7 +1876,7 @@ pub(super) fn schedule_seed_ids(state: &AppState, items: &[AvailabilityArgs]) ->
 
 /// Whether the cache holds a row for `(kitsu_id, mode)` that the
 /// readers would serve — fresh, and usable under
-/// [`cache_hit_is_usable`]: a count-less or approximate positive
+/// [`cache_hit_is_usable_for`]: a count-less or approximate positive
 /// re-probes, and so does a negative row whose provider no longer
 /// stands behind it.
 pub(super) fn has_usable_row(state: &AppState, kitsu_id: &str, mode: &str) -> bool {
@@ -1738,7 +1884,7 @@ pub(super) fn has_usable_row(state: &AppState, kitsu_id: &str, mode: &str) -> bo
         return false;
     };
     serde_json::from_str::<AvailabilityResponse>(&body)
-        .is_ok_and(|parsed| cache_hit_is_usable(state, &parsed))
+        .is_ok_and(|parsed| cache_hit_is_usable_for(state, kitsu_id, &parsed))
 }
 
 /// How long the warm loop sleeps after one probe, given its outcome.
@@ -1796,6 +1942,10 @@ mod versions_tests;
 #[cfg(test)]
 #[path = "availability_subtype_args_test.rs"]
 mod subtype_args_tests;
+
+#[cfg(test)]
+#[path = "availability_direct_route_test.rs"]
+mod direct_route_tests;
 
 #[cfg(test)]
 #[path = "availability_unwalked_test.rs"]

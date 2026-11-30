@@ -112,7 +112,9 @@ proptest! {
             unsettled: None,
             provider: named,
             versions: Vec::new(),
-        };
+extras_unread: false,
+extras_unreachable: false,
+};
         let want = available
             && count.is_some()
             && !approximate

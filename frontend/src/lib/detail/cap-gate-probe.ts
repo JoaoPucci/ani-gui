@@ -1,4 +1,5 @@
 import { probeScope, type ProbeRun } from '$lib/availability/probe-scope';
+import { shownExtras } from '$lib/availability/extras';
 import type { AvailabilityResponse, VersionInfo } from '$lib/api';
 import { beyondPlayable } from './episode-caps';
 import { availabilityVerdict, refusedByName } from '$lib/availability/verdict';
@@ -118,7 +119,7 @@ export function capGateAnswerFrom(r: AvailabilityResponse): CapGateAnswer | null
 		count: r.episode_count,
 		approximate: r.episode_count_approximate === true,
 		available,
-		extraEpisodes: r.extra_episodes ?? [],
+		extraEpisodes: shownExtras(r),
 		versions: r.versions ?? [],
 		// Present only when true, as every answer before refusals reads.
 		...(refusedByName(r) ? { refused: true } : {})

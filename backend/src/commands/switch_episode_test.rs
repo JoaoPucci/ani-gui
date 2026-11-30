@@ -154,3 +154,66 @@ proptest! {
         }
     }
 }
+
+mod hidden_extra_props {
+    use super::*;
+
+    proptest! {
+        /// While extras can play nothing changes; while they cannot, an
+        /// extra gives way to a regular episode, the one after it held
+        /// to the count, and a regular episode stays as it is.
+        #[test]
+        fn an_extra_gives_way_only_while_extras_cannot_play(
+            tenths in -20i32..400,
+            cap in proptest::option::of(0u32..40),
+        ) {
+            let episode = f64::from(tenths) / 10.0;
+            prop_assert_eq!(without_hidden_extra(episode, cap, (false, cap)), episode);
+            let out = without_hidden_extra(episode, cap, (true, cap));
+            if episode.fract() == 0.0 && episode >= 1.0 {
+                // A whole episode past a known count gives way to the
+                // last regular one; any other stays.
+                match cap {
+                    Some(c) if c >= 1 && episode > f64::from(c) => {
+                        prop_assert_eq!(out, f64::from(c));
+                    }
+                    _ => prop_assert_eq!(out, episode),
+                }
+            } else {
+                prop_assert_eq!(out.fract(), 0.0);
+                prop_assert!(out >= 1.0);
+                let next = if episode.fract() == 0.0 { 1.0 } else { episode.ceil().max(1.0) };
+                match cap {
+                    Some(c) if c >= 1 => prop_assert_eq!(out, next.min(f64::from(c))),
+                    _ => prop_assert_eq!(out, next),
+                }
+            }
+        }
+    }
+
+    proptest! {
+        /// The whole-episode step reads the route's count alone; the
+        /// extras step is held to the cap and, when it is known, to the
+        /// route's count too.
+        #[test]
+        fn each_step_reads_its_own_bound(
+            tenths in -20i32..400,
+            cap in proptest::option::of(0u32..40),
+            route in proptest::option::of(0u32..40),
+        ) {
+            let episode = f64::from(tenths) / 10.0;
+            let out = without_hidden_extra(episode, cap, (true, route));
+            if episode.fract() == 0.0 && episode >= 1.0 {
+                prop_assert_eq!(out, without_hidden_extra(episode, route, (true, route)));
+            } else {
+                // A cap or count of 0 is no bound.
+                let bound = match (cap.filter(|c| *c >= 1), route.filter(|r| *r >= 1)) {
+                    (Some(c), Some(r)) => Some(c.min(r)),
+                    (None, Some(r)) => Some(r),
+                    (c, None) => c,
+                };
+                prop_assert_eq!(out, without_hidden_extra(episode, bound, (true, bound)));
+            }
+        }
+    }
+}

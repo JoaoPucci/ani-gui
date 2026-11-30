@@ -899,6 +899,10 @@ export interface SwitchEpisodeRequest {
 	card: string;
 	episode: number;
 	episode_count: number | null;
+	/** The count the direct route lists the pick to
+	 *  ($lib/detail/episode-caps `routeCount`): what is past it plays
+	 *  only through hianime. */
+	route_count: number | null;
 	part_way: number[];
 }
 
@@ -1452,6 +1456,18 @@ export interface AvailabilityResponse {
 	/** The show's versions, in the provider's order, when its pick has
 	 *  several; absent when it has one. */
 	versions?: VersionInfo[];
+	/** Present, true, when `extra_episodes` is unread: the direct route
+	 *  answered, its listing names no extras, and the ones shown were
+	 *  kept from an earlier answer. The backend reads them from hianime
+	 *  after an interactive probe, and the page-load lookup asks again
+	 *  while this holds ($lib/detail/availability-lookup). */
+	extras_unread?: boolean;
+	/** Present, true, when the extras cannot play now: they play only
+	 *  through hianime, whose breaker has tripped with nothing answered
+	 *  since, or whose rate-limit pause is running. They stay in
+	 *  `extra_episodes`; the page shows none while this holds
+	 *  ($lib/availability/extras). */
+	extras_unreachable?: boolean;
 }
 
 /** Why an availability probe reached no verdict
@@ -1661,12 +1677,14 @@ export interface HeroPick {
 	walk: HeroWalk;
 }
 
-/** The airing preference, as the Debug page shows it. */
+/** One flag as the Debug page shows it: the airing preference, or the
+ *  direct route's in the Stream route section. */
 export interface HeroFlagView {
 	name: string;
 	on: boolean;
-	/** Where the launch's flags came from: `file`, `cache`, `defaults`,
-	 *  `test` or `pending`. */
+	/** Where this flag's value came from: what decided the launch's flags
+	 *  (`file`, `cache`, `defaults`, `test` or `pending`), or `override`
+	 *  for a Debug override of this flag. */
 	origin: string;
 }
 
@@ -1710,6 +1728,43 @@ export function heroPick(body: HeroPickBody, opts: ReadOptions = {}): Promise<He
  *  airing preference it ran under. */
 export function heroWalk(opts: ReadOptions = {}): Promise<HeroWalkView> {
 	return getJson<HeroWalkView>('/api/home/hero/walk', opts);
+}
+
+/** How often each provider answered while the direct route's flag was
+ *  on (backend/src/direct_route/counts.rs). */
+export interface StreamRouteCounts {
+	/** Walks the direct route's video hosts answered. */
+	direct: number;
+	/** Walks hianime answered after the hosts were asked. */
+	fallback: number;
+	/** Walks hianime answered for a show the hosts could not be asked for. */
+	unplaced: number;
+}
+
+/** The Debug page's view of the stream route. */
+export interface StreamRouteView {
+	flag: HeroFlagView;
+	/** The providers the launch asks, in order. */
+	order: StreamProvider[];
+	counts: StreamRouteCounts;
+}
+
+/** Whether a show's extras can play at all right now
+ *  (`GET /api/extras`, backend/src/api/extras.rs): `unreachable` while
+ *  hianime, which they play through, is down. */
+export interface ExtrasView {
+	unreachable: boolean;
+}
+
+/** Ask whether extras can play ($lib/availability/extras-reach). */
+export function extrasReach(opts: ReadOptions = {}): Promise<ExtrasView> {
+	return getJson<ExtrasView>('/api/extras', opts);
+}
+
+/** The Debug page's view of the stream route: the direct route's flag,
+ *  the order the launch asks providers in, and who answered. */
+export function streamRoute(opts: ReadOptions = {}): Promise<StreamRouteView> {
+	return getJson<StreamRouteView>('/api/diagnostics/stream-route', opts);
 }
 
 /** One declared flag, as the Debug page's flag overrides panel shows it

@@ -16,6 +16,7 @@
 		metaCacheClear,
 		onboardingDebug,
 		onboardingDebugSeen,
+		streamRoute,
 		setFlagOverride,
 		type OnboardingDebugTip
 	} from '$lib/api';
@@ -40,6 +41,12 @@
 	import { legacySweepView } from '$lib/diagnostics/legacy-sweep';
 	import { retiredSweepView } from '$lib/diagnostics/retired-sweep';
 	import { cacheReclaimView } from '$lib/diagnostics/cache-reclaim';
+	import {
+		countsLine,
+		orderLine,
+		readStreamRoute,
+		type StreamRouteState
+	} from '$lib/diagnostics/stream-route';
 	import {
 		artLabel,
 		originLabel,
@@ -112,6 +119,11 @@
 	// $lib/diagnostics/hero-walk. Read once, when the page opens.
 	let heroWalkState = $state<HeroWalkState>({ kind: 'loading' });
 
+	// The stream route: the direct route's flag, the order, and who
+	// answered — see $lib/diagnostics/stream-route. Read once, when the
+	// page opens.
+	let streamRouteState = $state<StreamRouteState>({ kind: 'loading' });
+
 	// The feature tips, by key, with this install's state, and their
 	// Seen toggles — see $lib/diagnostics/tip-seen-toggle. Read when the
 	// page opens.
@@ -139,6 +151,9 @@
 		void actions.refresh();
 		void readHeroWalk(() => heroWalk({ signal: reads.signal })).then((s) => {
 			if (!reads.signal.aborted) heroWalkState = s;
+		});
+		void readStreamRoute(() => streamRoute({ signal: reads.signal })).then((s) => {
+			if (!reads.signal.aborted) streamRouteState = s;
 		});
 		void tipToggles.load();
 		void flagPanel.load();
@@ -404,6 +419,36 @@
 					</tbody>
 				</table>
 			{/if}
+		{/if}
+	</section>
+
+	<section data-testid="stream-route">
+		<h2>{m.diagnostics_section_stream_route()}</h2>
+		<p>{m.diagnostics_stream_route_description()}</p>
+		{#if streamRouteState.kind === 'loading'}
+			<p>{m.diagnostics_stream_route_loading()}</p>
+		{:else if streamRouteState.kind === 'failed'}
+			<p>{m.diagnostics_stream_route_failed()}</p>
+		{:else}
+			{@const route = streamRouteState.view}
+			<p
+				data-testid="stream-route-flag"
+				data-on={String(route.flag.on)}
+				data-origin={route.flag.origin}
+			>
+				{m.diagnostics_stream_route_flag({
+					name: route.flag.name,
+					state: route.flag.on
+						? m.diagnostics_hero_walk_flag_on()
+						: m.diagnostics_hero_walk_flag_off()
+				})}
+				<br />
+				{m.diagnostics_hero_walk_origin({ origin: originLabel(route.flag.origin) })}
+			</p>
+			<p data-testid="stream-route-order" data-order={route.order.join(',')}>
+				{orderLine(route)}
+			</p>
+			<p data-testid="stream-route-counts">{countsLine(route)}</p>
 		{/if}
 	</section>
 

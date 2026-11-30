@@ -640,6 +640,8 @@ fn refresh_verdict() -> crate::commands::availability::AvailabilityResponse {
         unsettled: None,
         provider: Some(crate::scraper::provider::ProviderId::Hianime),
         versions: Vec::new(),
+        extras_unread: false,
+        extras_unreachable: false,
     }
 }
 

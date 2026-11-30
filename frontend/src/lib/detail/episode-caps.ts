@@ -80,3 +80,23 @@ export function airedCap(cap: number | null, airing: AiringStatus | null): numbe
 export function airedTargets(targets: number[], airing: AiringStatus | null): number[] {
 	return targets.filter((n) => !epAirState(n, airing).unaired);
 }
+
+/**
+ * The count the direct route lists a show to (backend
+ * `direct_route::episode_cap`): a show on air to the episodes aired,
+ * held to Kitsu's count; any other show to Kitsu's count, AniList's only
+ * where Kitsu has none, since AniList can file a long show in parts.
+ * `null` when neither is known.
+ */
+export function routeCount(kitsu: number | null, airing: AiringStatus | null): number | null {
+	// A Kitsu count of 0 is no count, and a cap of 0 lists nothing.
+	const known = kitsu !== null && kitsu > 0 ? kitsu : null;
+	const aired = airing?.aired ?? null;
+	let cap: number | null;
+	if (airing?.next_airing_at != null) {
+		cap = aired === null ? known : known === null ? aired : Math.min(known, aired);
+	} else {
+		cap = known ?? aired;
+	}
+	return cap !== null && cap > 0 ? cap : null;
+}

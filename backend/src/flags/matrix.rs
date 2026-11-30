@@ -24,8 +24,8 @@ pub(crate) struct FlagCase {
     pub(crate) check: fn(&Resolved),
 }
 
-/// Every consumer's cases: the home hero's airing preference, and a
-/// test-run build's probe.
+/// Every consumer's cases: the home hero's airing preference, the
+/// direct route's order, and a test-run build's probe.
 pub(crate) const CASES: &[FlagCase] = &[
     FlagCase {
         flag: crate::hero::HERO_AIRING_FIRST,
@@ -36,6 +36,16 @@ pub(crate) const CASES: &[FlagCase] = &[
         flag: crate::hero::HERO_AIRING_FIRST,
         value: FlagValue::Bool(true),
         check: crate::hero::check_on,
+    },
+    FlagCase {
+        flag: crate::direct_route::DIRECT_ROUTE_FIRST,
+        value: FlagValue::Bool(false),
+        check: crate::direct_route::check_off,
+    },
+    FlagCase {
+        flag: crate::direct_route::DIRECT_ROUTE_FIRST,
+        value: FlagValue::Bool(true),
+        check: crate::direct_route::check_on,
     },
     #[cfg(feature = "test-run-key")]
     FlagCase {

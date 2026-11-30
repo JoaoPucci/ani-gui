@@ -31,7 +31,7 @@ import type {
 
 import type { SessionSubtitle } from '../../src/lib/api';
 import type { CardLine, LinkCandidate, LinkVerdict } from '../../src/lib/api';
-import type { HeroPick, HeroPickBody, HeroWalkView } from '../../src/lib/api';
+import type { HeroPick, HeroPickBody, HeroWalkView, StreamRouteView } from '../../src/lib/api';
 import { errorAnswer } from '../answers';
 // Before any component mounts. See the stub for why happy-dom needs
 // it and why only post-mount DOM changes trip over its absence.
@@ -77,6 +77,9 @@ export const API_BASE = 'http://127.0.0.1:31337';
  * - the Debug page's flag overrides, answered as a release's backend
  *   answers them, which has no such route (404): the page then shows no
  *   overrides section;
+ * - whether a show's extras can play at all, which Home and the detail
+ *   page ask once on load; a failed read keeps the last answer, which
+ *   starts as "they can";
  * - the background warm of an episode the user has not asked for:
  *   with no EventSource installed it is a plain `/api/play` POST
  *   marked `prefetch`. A play the user asked for carries no
@@ -93,6 +96,7 @@ export const API_BASE = 'http://127.0.0.1:31337';
 const absentBackend = () => HttpResponse.error();
 const incidental = [
 	http.get(`${API_BASE}/api/download/default-dir`, absentBackend),
+	http.get(`${API_BASE}/api/extras`, absentBackend),
 	http.get(`${API_BASE}/api/history/by-kitsu/:id`, absentBackend),
 	http.get(`${API_BASE}/api/history`, absentBackend),
 	http.post(`${API_BASE}/api/history/by-kitsu`, absentBackend),
@@ -175,6 +179,15 @@ const heroRules = [
 		HttpResponse.json<HeroWalkView>({
 			flag: { name: 'hero_airing_first', on: false, origin: 'defaults' },
 			walk: null
+		})
+	),
+	// The Debug page's stream route, as the backend answers it with no
+	// flags file: the direct route off, hianime alone, nothing counted.
+	http.get(`${API_BASE}/api/diagnostics/stream-route`, () =>
+		HttpResponse.json<StreamRouteView>({
+			flag: { name: 'direct_route_first', on: false, origin: 'defaults' },
+			order: ['hianime'],
+			counts: { direct: 0, fallback: 0, unplaced: 0 }
 		})
 	)
 ];

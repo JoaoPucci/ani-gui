@@ -137,6 +137,8 @@ async function launchAppWithStubsOnce(
   // The feature tips are the backend's own: a fresh profile is a
   // first-ever install, so none is pending.
   await stub("**/api/onboarding", (r) => r.continue());
+  // Whether extras can play is the backend's own: nothing has failed.
+  await stub("**/api/extras", (r) => r.continue());
   // No newer release: the backend's answer when there is none.
   await stub("**/api/update-check*", (r) => answer(r, { status: 204 }));
   await stub("**/api/settings", (r) =>
@@ -308,7 +310,7 @@ test("a test launch takes its flags from the test, not from GitHub", async () =>
     }));
     expect(seen).toEqual({
       origin: "test",
-      flags: { hero_airing_first: false, test_run_probe: false },
+      flags: { direct_route_first: false, hero_airing_first: false, test_run_probe: false },
     });
   } finally {
     await app.close();
@@ -826,7 +828,7 @@ test("the renderer cannot change the launch's flags", async () => {
     expect(seen).toEqual({
       flagsFrozen: true,
       bridgeFrozen: true,
-      flags: { hero_airing_first: false, test_run_probe: false },
+      flags: { direct_route_first: false, hero_airing_first: false, test_run_probe: false },
     });
   } finally {
     await app.close();

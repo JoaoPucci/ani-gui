@@ -129,11 +129,19 @@ pub async fn check_shared(
     state: &Arc<AppState>,
     args: AvailabilityArgs,
 ) -> Result<AvailabilityResponse> {
-    state
+    let asked = args.clone();
+    let mut got = state
         .availability_refreshes
         .flights
         .check(state, args)
-        .await
+        .await;
+    if let Ok(answer) = &mut got {
+        // Extras the answer could not name are read after it, never
+        // before; extras that cannot play now are marked on it.
+        super::availability_extras::read_later(state, &asked, answer);
+        super::availability_extras::mark_unreachable(state, answer);
+    }
+    got
 }
 
 impl AvailabilityFlights {

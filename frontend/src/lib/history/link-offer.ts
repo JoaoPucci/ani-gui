@@ -51,6 +51,13 @@ export interface LinkDeps {
 	link: (card: string, rows: string[], kitsuId: string) => Promise<LinkOutcome>;
 	/** The rows a link from a card would write ($lib/api `historyLinkGroup`). */
 	group: (request: LinkGroupRequest) => Promise<string[]>;
+	/** The provider's playable count for the offer's row, as the surface
+	 *  holds it — what the Continue card counts by. Omitted, or null,
+	 *  Kitsu's count stands in, as it does on the card. */
+	playableCount?: (offer: LinkOffer) => number | null;
+	/** Whether `episode` of `kitsuId` was left part-way. Omitted, the
+	 *  kept positions on this computer say ($lib/play/watch-position). */
+	leftPartWay?: (kitsuId: string, episode: number) => boolean;
 }
 
 /** The offer: the card's row, and the show it is guessed as. For a

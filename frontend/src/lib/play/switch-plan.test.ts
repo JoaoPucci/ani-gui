@@ -28,6 +28,7 @@ describe('switchEpisodeAsk', () => {
 			card: 'hianime:card-1',
 			episode: 2,
 			episode_count: 48,
+			route_count: 48,
 			part_way: [6]
 		});
 		expect(d.kept).toHaveBeenCalledWith('8063');
@@ -58,5 +59,18 @@ describe('switchEpisodeAsk', () => {
 	it('rejects when the backend cannot answer', async () => {
 		const d = deps({ ask: vi.fn(async () => Promise.reject(new Error('down'))) });
 		await expect(switchEpisodeAsk(d, pick(12), 2, 'hianime:card-1')).rejects.toThrow('down');
+	});
+
+	it("sends the route's count beside Continue's cap: Kitsu's for a show not on air", async () => {
+		// Ranma ½: AniList's entry has 18 of Kitsu's 161, and the show
+		// is finished. Continue caps at 18 as it always did; the route
+		// lists Kitsu's 161.
+		const d = deps({ airing: vi.fn(async () => airing(18)) });
+		await switchEpisodeAsk(d, pick(161), 2, 'hianime:card-1');
+		const sent = vi.mocked(d.ask).mock.calls[0][0] as SwitchEpisodeRequest & {
+			route_count?: number | null;
+		};
+		expect(sent.episode_count).toBe(18);
+		expect(sent.route_count).toBe(161);
 	});
 });

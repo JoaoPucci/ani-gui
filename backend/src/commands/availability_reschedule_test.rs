@@ -24,6 +24,8 @@ fn body(available: bool) -> String {
         unsettled: None,
         provider: None,
         versions: Vec::new(),
+        extras_unread: false,
+        extras_unreachable: false,
     })
     .expect("serializes")
 }
@@ -230,6 +232,8 @@ fn positive_with(count: u32) -> String {
         unsettled: None,
         provider: None,
         versions: Vec::new(),
+        extras_unread: false,
+        extras_unreachable: false,
     })
     .expect("serializes")
 }

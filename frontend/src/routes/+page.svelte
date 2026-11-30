@@ -182,6 +182,7 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo } from '$lib/detail/play-label';
 	import { continueEpisode } from '$lib/play/next-episode';
+	import { extrasHidden, readExtrasReach } from '$lib/availability/extras-reach.svelte';
 	import {
 		clearRowPositions,
 		clearShowPositions,
@@ -382,7 +383,8 @@
 			const ep = historyEpisodes[id];
 			if (ep && ep.id === episodeId && !ep.thumbnail?.original) ep.thumbnail = { ...thumbnail };
 		},
-		leftPartWay
+		leftPartWay,
+		extrasHidden
 	});
 
 	// A card's row, read again for each answer that can put it right —
@@ -578,6 +580,8 @@
 	const cardLink = new InPlaceLinkSession({
 		...appLinkDeps(),
 		notify: (notice) => toastStore.push(notice),
+		// The card's own count, so the picker names what the card offers.
+		playableCount: (offer) => historyPlayableCounts[offer.entry.id] ?? null,
 		// The card's show's own Sub or Dub, else the Settings default, as
 		// its resume plays it; none known before the settings are read.
 		audioInForce: (shown) => (config ? audioFor(shown, pickAvailabilityMode(config)) : null)
@@ -682,6 +686,17 @@
 	});
 
 	onMount(() => {
+		// Whether a Continue card on an extra can resume it
+		// ($lib/play/extra-fallback). A card drawn before the answer
+		// lands is fired again when it changes what cards offer, so its
+		// still and title follow the episode it offers now.
+		const before = extrasHidden();
+		void readExtrasReach().then(() => {
+			if (extrasHidden() === before) return;
+			for (const [id, m] of Object.entries(historyMatches)) {
+				if (m) rowReady(id, m, historyPlayableCounts[id] ?? null);
+			}
+		});
 		// Every read Home starts takes the page visit's signal; what it
 		// answers after the page has gone reaches nothing
 		// ($lib/navigation/visit).
@@ -1217,6 +1232,7 @@
 		claimNavigation: () => navigationClaims.claim(),
 		since: () => relink.since(),
 		leftPartWay,
+		extrasHidden,
 		markStarted: (kitsuId, episode, row) => markStarted(kitsuId, episode, undefined, row),
 		currentNumber: (entryId) => historyNumber(entryId),
 		movePosition: (kitsuId, from, to) => movePosition(kitsuId, from, to),
@@ -1707,7 +1723,9 @@
 				match?.id ?? '',
 				entry.ep_no,
 				playableCount ?? match?.episode_count ?? null,
-				match ? leftPartWay : undefined
+				match ? leftPartWay : undefined,
+				extrasHidden(),
+				match?.episode_count ?? null
 			)}
 			{@const offered = match ? nextEpisode : null}
 			<!-- The episode wait is per offered episode, armed as the card

@@ -159,6 +159,14 @@ pub(crate) const LISTING_TAGS: &str = "listing-tags:v3:";
 pub(crate) const IMAGE_DEAD: &str = "image:dead:v1:";
 /// A tracker's mapping of a Kitsu entry.
 pub(crate) const TRACKER_MAP: &str = "tracker-map:v3:";
+/// Where the direct route files a Kitsu entry's episodes: its
+/// MyAnimeList entry and the episode map, or that it files none.
+pub(crate) const DIRECT_MAP: &str = "direct-route:map:v1:";
+/// Whether a Kitsu entry's last placement put it on the direct route.
+pub(crate) const DIRECT_PLACED: &str = "direct-route:placed:v1:";
+/// How often each provider answered the walks the direct route was
+/// asked in, and the walks it could not be.
+pub(crate) const DIRECT_COUNTS: &str = "direct-route:counts:v1";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -226,6 +234,8 @@ pub fn live() -> Vec<Family> {
         ANILIST_MEDIA_RECORDING_MAL,
         IMAGE_DEAD,
         TRACKER_MAP,
+        DIRECT_MAP,
+        DIRECT_PLACED,
         LISTING_TAGS,
     ]
     .into_iter()
@@ -235,6 +245,7 @@ pub fn live() -> Vec<Family> {
     families.extend([
         Family::key(KITSU_TRENDING),
         Family::key(KITSU_TOP_RATED),
+        Family::key(DIRECT_COUNTS),
         Family::key(ANILIST_TRENDING).read_after_expiry(),
         Family::prefix(availability()).read_after_expiry(),
         Family::prefix(mapping()).read_after_expiry(),

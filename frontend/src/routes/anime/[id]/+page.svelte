@@ -97,7 +97,13 @@
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
-	import { airedCap, beyondPlayable, displayCap, minCap } from '$lib/detail/episode-caps';
+	import {
+		airedCap,
+		beyondPlayable,
+		displayCap,
+		minCap,
+		routeCount
+	} from '$lib/detail/episode-caps';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -138,6 +144,8 @@
 	import { isMusicSubtype } from '$lib/history/resolve';
 	import { audioKey, mergeRow, rowFor, type AvailabilityRow } from '$lib/availability/row';
 	import { pickResumeEpisode } from '$lib/play/next-episode';
+	import { playableWhileHidden, withoutHiddenExtra } from '$lib/play/extra-fallback';
+	import { extrasHidden, readExtrasReach } from '$lib/availability/extras-reach.svelte';
 	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { markStarted, movePosition, readPosition } from '$lib/play/watch-position';
@@ -223,7 +231,16 @@
 	// alongside availability. This is the authoritative "what's
 	// streamable RIGHT NOW" number — Kitsu's episode_count lags real
 	// airing for ongoing shows (One Piece: Kitsu 1106, the provider 1161).
-	const playableEpisodeCount = $derived(knownRow.count);
+	// While extras cannot play, the episodes the provider lists past the
+	// route's count count as extras: held to it here, they hide from the
+	// grid and the actions ($lib/play/extra-fallback).
+	const playableEpisodeCount = $derived.by(() =>
+		playableWhileHidden(
+			knownRow.count,
+			routeCount(detail?.episode_count ?? null, airing),
+			extrasHidden()
+		)
+	);
 
 	// The show's versions, when the provider lists it twice ("Versions
 	// of one pick" in docs/title-resolution.md), as the availability
@@ -508,6 +525,10 @@
 	// the provider isn't known yet (cold cache); null when neither is
 	// known and the surface should treat the cap as unbounded.
 	const episodeCap = $derived(playableEpisodeCount ?? detail?.episode_count ?? null);
+	// The list editor's cap: what the provider lists, whether or not the
+	// episodes past the route's count can play right now — they are
+	// still episodes the tracker counts.
+	const trackerCap = $derived(knownRow.count ?? detail?.episode_count ?? null);
 
 	// Most-recent history entry (if any) whose provider show_id maps
 	// to this Kitsu id, via the reverse cache stamped by every
@@ -1358,6 +1379,9 @@
 	});
 
 	onMount(() => {
+		// Whether Continue on an extra can resume it
+		// ($lib/play/extra-fallback).
+		void readExtrasReach();
 		void pageReads
 			.keep(settingsGet({ signal: pageReads.signal }))
 			.then((c) => (config = c))
@@ -1622,7 +1646,17 @@
 		// user watched through the aired episodes gets Replay of the
 		// last aired one instead of Continue into an unaired episode.
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
-		return pickResumeEpisode(last, airedCap(episodeCap, airing), leftPartWay(last));
+		const cap = airedCap(episodeCap, airing);
+		// An extra that cannot play now goes on to the regular episode
+		// after it ($lib/play/extra-fallback).
+		// The route's count ($lib/detail/episode-caps `routeCount`), not
+		// the provider's.
+		return withoutHiddenExtra(
+			pickResumeEpisode(last, cap, leftPartWay(last)),
+			cap,
+			extrasHidden(),
+			routeCount(detail?.episode_count ?? null, airing)
+		);
 	}
 
 	/** Whether the last watched episode was left part-way, its position
@@ -1836,6 +1870,8 @@
 	const linkSession = new LinkSession({
 		...appLinkDeps(),
 		notify: (notice) => toastStore.push(notice),
+		// This page's count, for an offer of the show it shows.
+		playableCount: (offer) => (offer.current.id === id ? playableEpisodeCount : null),
 		/* eslint-disable svelte/no-navigation-without-resolve -- resolve() plus the guessed card's query */
 		showPage: (kitsuId, row) =>
 			void goto(resolve('/anime/[id]', { id: kitsuId }) + guessedQuery(row !== null, row), {
@@ -2072,7 +2108,7 @@
 								<ListEntryEditor
 									kitsuId={id}
 									total={detail.episode_count ?? null}
-									cap={episodeCap}
+									cap={trackerCap}
 									current={listEntry}
 									airing={detail.status != null && detail.status !== 'finished'}
 									disabled={listEntryLoading || listEntryError}
