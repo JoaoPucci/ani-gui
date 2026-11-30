@@ -1,8 +1,11 @@
 /**
  * A release's package has no Debug page flag overrides: its backend is
  * built without the `flag-overrides` feature (`build:backend:linux`
- * passes --no-default-features), so it serves no override route, and
- * the Debug page shows no panel. The rest of the page is there.
+ * passes --no-default-features), so it serves no override route, the
+ * Debug page shows no panel, and an overrides file beside the config,
+ * where a build with them keeps them (flag-overrides.spec.ts holds that
+ * one is read from there), turns nothing on, even in a test run that
+ * asks. The rest of the page is there.
  *
  * It runs on the release-shaped package `pnpm run dist` makes, in the
  * e2e workflow's release-shaped job, which names it with
@@ -50,12 +53,21 @@ test('the Debug page has no flag overrides panel, and the backend no override ro
 	] as const) {
 		env[name] = path.join(dir, sub);
 	}
+	const config = path.join(env.XDG_CONFIG_HOME, 'ani-gui');
+	fs.mkdirSync(config, { recursive: true });
+	fs.writeFileSync(
+		path.join(config, 'flag-overrides.json'),
+		JSON.stringify({ overrides: { hero_airing_first: true, direct_route_first: true } })
+	);
 	const app = await launchPackagedApp(
 		{ ...(process.env as Record<string, string>), ...env },
 		{ binary: RELEASE, profile: dir, flagOverrides: true }
 	);
 	try {
 		const page = await appWindow(app);
+		const flags = (await page.evaluate(() => window.aniGui?.flags)) ?? {};
+		expect(Object.keys(flags)).toContain('hero_airing_first');
+		for (const [name, on] of Object.entries(flags)) expect(on, name).toBe(false);
 		const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/flags/overrides');
 		await go(page, '/diagnostics');
 		expect((await asked).status()).toBe(404);
@@ -67,8 +79,7 @@ test('the Debug page has no flag overrides panel, and the backend no override ro
 			apiBase: window.aniGui?.apiBase,
 			secret: window.aniGui?.internalSecret
 		}));
-		const name = Object.keys((await page.evaluate(() => window.aniGui?.flags)) ?? {})[0];
-		expect(name).toBeTruthy();
+		const name = Object.keys(flags)[0];
 		const put = await fetch(`${apiBase}/api/flags/overrides/${name}`, {
 			method: 'PUT',
 			headers: { 'x-ani-gui-internal-secret': secret ?? '', 'content-type': 'application/json' },

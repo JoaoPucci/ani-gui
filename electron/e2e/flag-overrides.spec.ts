@@ -10,6 +10,8 @@
  * - The next launch has it: On turns a flag on over the test run's
  *   defaults, Off turns it off over a signed file that turned it on,
  *   and Default gives the flag back to what decided the launch.
+ * - The file a saved choice lands in is the one beside the config, in
+ *   the app's config directory: one written there by hand is read too.
  * - A test run reads the profile's overrides only when it asks
  *   (`ANI_GUI_TEST_FLAG_OVERRIDES=1`, the launch's `flagOverrides`):
  *   one that does not settles exactly as it would with none saved.
@@ -31,7 +33,7 @@ import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { writeFlagsFile } from './flags-file';
-import { appWindow, launchPackagedApp, packagedBinary, stopApp } from './launch';
+import { appWindow, launchPackagedApp, packagedBinary, removeAfterExit, stopApp } from './launch';
 
 const FLAG = 'test_run_probe';
 
@@ -42,7 +44,8 @@ test.beforeAll(() => {
 });
 
 /** A profile kept across the launches of one test: its HOME and XDG
- *  directories. Removed when the test ends. */
+ *  directories. Removed when the test ends, and again once its last
+ *  backend has had time to stop (removeAfterExit). */
 function profile(): { dir: string; env: Record<string, string> } {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-overrides-'));
 	const env: Record<string, string> = { HOME: dir };
@@ -116,7 +119,7 @@ test('the panel lists every flag of the launch with Off, Default and On', async 
 		await expect(probe.getByTestId('flag-override-waiting')).toHaveCount(0);
 	} finally {
 		await stopApp(app);
-		fs.rmSync(p.dir, { recursive: true, force: true });
+		removeAfterExit(p.dir);
 	}
 });
 
@@ -148,7 +151,7 @@ test('On is saved for the next launch, which has the flag on, and Default gives 
 		await expect(row(page, FLAG)).toHaveAttribute('data-origin', 'test');
 	} finally {
 		await stopApp(app);
-		fs.rmSync(p.dir, { recursive: true, force: true });
+		removeAfterExit(p.dir);
 	}
 });
 
@@ -170,7 +173,7 @@ test('Off is saved for the next launch, which has the flag off over a signed fil
 		await expect(probe.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
 	} finally {
 		await stopApp(app);
-		fs.rmSync(p.dir, { recursive: true, force: true });
+		removeAfterExit(p.dir);
 	}
 });
 
@@ -189,6 +192,26 @@ test('a test run that does not ask reads no override, saved or not', async () =>
 		await expect(probe).toHaveAttribute('data-saved', 'true');
 	} finally {
 		await stopApp(app);
-		fs.rmSync(p.dir, { recursive: true, force: true });
+		removeAfterExit(p.dir);
+	}
+});
+
+test('the overrides file beside the config is the one a launch reads', async () => {
+	const p = profile();
+	const dir = path.join(p.env.XDG_CONFIG_HOME, 'ani-gui');
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(
+		path.join(dir, 'flag-overrides.json'),
+		JSON.stringify({ overrides: { [FLAG]: true } })
+	);
+	const { app, page } = await launch(p, { flagOverrides: true });
+	try {
+		expect((await launchFlags(page)).flags?.[FLAG]).toBe(true);
+		await go(page, '/diagnostics');
+		await expect(row(page, FLAG)).toHaveAttribute('data-origin', 'override');
+		await expect(row(page, FLAG)).toHaveAttribute('data-saved', 'true');
+	} finally {
+		await stopApp(app);
+		removeAfterExit(p.dir);
 	}
 });
