@@ -9,8 +9,10 @@
 //! reads hianime's listing for them once, after it has answered, so
 //! the page never waits on it ([`read_later`]). A background probe
 //! never asks, and neither does any probe while hianime's breaker
-//! refuses. A read that fails records nothing, and the next
-//! interactive probe asks again. The read writes the extras into the
+//! refuses. A listing with no extras, or hianime answering that it has
+//! no such show, records none, read, for the row's lifetime; a read
+//! that fails records nothing, and the next interactive probe asks
+//! again. The read writes the extras into the
 //! row in place: its window kept, and no fresh proof counted.
 //!
 //! Extras are known only from hianime's listing, so they depend on
