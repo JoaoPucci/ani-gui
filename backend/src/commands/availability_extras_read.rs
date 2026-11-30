@@ -36,16 +36,21 @@ pub(super) async fn read(state: &AppState, args: &AvailabilityArgs, mode: &str) 
         &mut attempt,
     )
     .await;
-    let extras = match picked {
+    let (extras, versions) = match picked {
         // A pick whose rows past Kitsu's count were not read cannot
         // vouch for the extras among them.
         Ok(attempted) if attempted.value.unread_past.is_some() => return,
-        Ok(attempted) => {
-            crate::commands::play_native_numbering::extra_episode_tags(&attempted.value.episodes)
-        }
+        Ok(attempted) => (
+            crate::commands::play_native_numbering::extra_episode_tags(&attempted.value.episodes),
+            crate::commands::play_native_versions::named_versions(
+                attempted.provider,
+                &attempted.value,
+            )
+            .0,
+        ),
         // hianime answered that it has no such show, so no extras for
         // it: a reading, kept for the row's own lifetime.
-        Err(ne) if ne.clean_miss => Vec::new(),
+        Err(ne) if ne.clean_miss => (Vec::new(), Vec::new()),
         // A read that failed says nothing; the next check asks again.
         Err(_) => return,
     };
@@ -55,7 +60,7 @@ pub(super) async fn read(state: &AppState, args: &AvailabilityArgs, mode: &str) 
         &key,
         at_start.generation,
         false,
-        || write_extras(state, &key, &extras),
+        || write_extras(state, &key, &extras, versions),
     )
     .await;
 }
@@ -64,10 +69,16 @@ pub(super) async fn read(state: &AppState, args: &AvailabilityArgs, mode: &str) 
 const ATTEMPTS: usize = 3;
 
 /// `extras` written into the row at `key` in place, when it still
-/// stands positive with its extras unread: its window and every other
+/// stands positive with its extras unread, beside the `versions`
+/// hianime lists when the row names none: its window and every other
 /// field kept, and no fresh positive counted, since the read proves
 /// nothing about whether the show is carried.
-fn write_extras(state: &AppState, key: &str, extras: &[String]) {
+fn write_extras(
+    state: &AppState,
+    key: &str,
+    extras: &[String],
+    versions: Vec<crate::commands::play_native_versions::VersionInfo>,
+) {
     for _ in 0..ATTEMPTS {
         let Ok(Some(seen)) = crate::cache::meta_cache_row(&state.cache_pool, key) else {
             return;
@@ -78,10 +89,16 @@ fn write_extras(state: &AppState, key: &str, extras: &[String]) {
         else {
             return;
         };
+        let versions = if stood.versions.is_empty() {
+            versions.clone()
+        } else {
+            stood.versions.clone()
+        };
         let Ok(body) = serde_json::to_string(&AvailabilityResponse {
             extra_episodes: extras.to_vec(),
             extras_unread: false,
             extras_unreachable: false,
+            versions,
             ..stood
         }) else {
             return;

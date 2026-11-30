@@ -622,11 +622,11 @@ pub async fn stamp_after_native(
                             gate_refused: false,
                             unsettled: None,
                             provider: verdict.provider,
-                            versions: with_modes_kept(
+                            versions: super::availability_extras::kept_versions(
                                 state,
                                 &row,
-                                verdict.versions,
-                                verdict.played,
+                                (true, verdict.provider),
+                                with_modes_kept(state, &row, verdict.versions, verdict.played),
                             ),
                             extras_unread,
                             extras_unreachable: false,
@@ -1198,6 +1198,15 @@ pub async fn check_availability(
         (available, provider),
         extra_episodes,
     );
+    let versions = match args.kitsu_id.as_deref().filter(|id| !id.is_empty()) {
+        Some(id) => super::availability_extras::kept_versions(
+            state,
+            &cache_key(id, mode),
+            (available, provider),
+            versions,
+        ),
+        None => versions,
+    };
 
     if let Some(id) = args.kitsu_id.as_deref().filter(|s| !s.is_empty()) {
         // A refresh that answered while this was out has already put a
@@ -1390,7 +1399,11 @@ async fn probe_show<P: crate::scraper::provider::Provider + ?Sized>(
     };
     let present = crate::commands::availability_mode::mode_present(client, &picked.episodes, mode)
         .await
-        .map_err(fail)?;
+        .map_err(fail)?
+        // The hosts answer an episode they lack as they answer an audio
+        // they lack: the route's "not there" settles nothing, and the
+        // walk asks the next provider.
+        .filter(|present| *present || client.id() != crate::scraper::provider::ProviderId::Megaplay);
     // Each version is asked too: the provider need not carry one mode
     // for every copy of a season.
     let modes = crate::commands::play_native_version_modes::modes_of_versions(
@@ -1521,6 +1534,12 @@ fn write_served_row(
         mode,
         (true, provider),
         Vec::new(),
+    );
+    let versions = super::availability_extras::kept_versions(
+        state,
+        &cache_key(kitsu_id, mode),
+        (true, provider),
+        versions,
     );
     write_cache_full(
         state,

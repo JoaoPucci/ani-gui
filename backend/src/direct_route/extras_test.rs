@@ -640,3 +640,130 @@ async fn the_app_asks_whether_extras_can_play_whatever_a_show_holds() {
     );
     assert_eq!(extras_reach(&s).await, json!({ "unreachable": false }));
 }
+
+/// hianime listing Cowboy Bebop twice, the second copy uncensored.
+fn hianime_with_two_copies() -> TableProvider {
+    let hit = |slug: &str, title: &str| BrowseHit {
+        slug: slug.into(),
+        title: title.into(),
+        kind: Some("TV".into()),
+        jname: None,
+    };
+    let mut table = TableProvider::new()
+        .search_default(vec![
+            hit("cowboy-bebop-27", "Cowboy Bebop"),
+            hit("cowboy-bebop-28", "Cowboy Bebop (Uncensored)"),
+        ])
+        .listing(27, crate::scraper::table_provider::listing_of(27, 26))
+        .listing(28, crate::scraper::table_provider::listing_of(28, 26))
+        .year(27, Some(1998))
+        .year(28, Some(1998));
+    for n in 1..=26u64 {
+        table = table
+            .mode(27_000 + n, "sub", true)
+            .mode(28_000 + n, "sub", true);
+    }
+    table
+}
+
+/// The row an earlier hianime probe wrote for a show listed twice.
+fn seed_hianime_row_with_versions(s: &AppState) {
+    let row: crate::commands::availability::AvailabilityResponse = serde_json::from_value(json!({
+        "available": true,
+        "episode_count": 26,
+        "extra_episodes": [],
+        "episode_count_approximate": false,
+        "provider": "hianime",
+        "versions": [
+            { "kind": "standard", "show_key": "hianime:cowboy-bebop-27", "has_mode": true },
+            { "kind": "uncensored", "show_key": "hianime:cowboy-bebop-28", "has_mode": true }
+        ],
+    }))
+    .expect("row");
+    crate::commands::availability::write_cache_full(s, "1", "sub", Some("finished"), &row);
+}
+
+#[tokio::test]
+async fn a_probe_the_route_answers_keeps_the_versions_the_row_holds() {
+    // The route plays an entry's one copy and names no versions: its
+    // answer is no evidence that hianime lists none.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    seed_hianime_row_with_versions(&s);
+    let got = crate::commands::availability::check_availability(&s, &probe(true, true))
+        .await
+        .expect("answered");
+    assert_eq!(got.provider, Some(ProviderId::Megaplay));
+    let row = stored(&s);
+    assert_eq!(row["provider"], "megaplay");
+    assert_eq!(
+        row["versions"].as_array().map(Vec::len),
+        Some(2),
+        "the versions stand: {row}"
+    );
+}
+
+#[tokio::test]
+async fn the_extras_read_names_the_versions_hianime_lists() {
+    // First seen with the route on, the row names no versions; the
+    // read of hianime's listing names them, as it names the extras.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, hianime_with_two_copies()).await;
+    // As the detail page asks: with the show's year and format, which
+    // tell hianime's two copies of one show from two shows.
+    let mut args = probe(false, false);
+    args.year = Some(1998);
+    args.subtype = Some("TV".into());
+    crate::commands::availability_flight::check_shared(&s, args)
+        .await
+        .expect("answered");
+    let row = row_comes_to(&s, std::time::Duration::from_secs(5), |r| !unread(r)).await;
+    assert_eq!(
+        row["versions"].as_array().map(Vec::len),
+        Some(2),
+        "the versions hianime lists: {row}"
+    );
+}
+
+#[tokio::test]
+async fn a_play_naming_a_version_walks_hianime() {
+    // A version is one of hianime's copies; the route plays the
+    // entry's one copy and cannot honour it.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    let mut args = play_args();
+    args.version = Some(crate::commands::play_native_versions::VersionKind::Uncensored);
+    let asked = crate::history::guard::Asked::now(&s.history_path, args.kitsu_id.as_deref());
+    let got = crate::commands::play_handoff::resolve_launch_args(&s, &args, asked).await;
+    assert!(got.is_err(), "hianime, unreachable, was the only one asked");
+    assert_eq!(counts::read(&s).direct, 0);
+}
+
+#[tokio::test]
+async fn a_missing_first_episode_on_the_hosts_does_not_settle_the_show_absent() {
+    // Placement confirmed the last episode in sub; the hosts lacking
+    // episode 1 says nothing of the show's audio, and the probe asks
+    // hianime rather than record the show as not carried.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    bebop(&kitsu).await;
+    let mut s = state(&kitsu.uri(), &hosts.uri(), true);
+    anilist_records(&s, 1, &[]);
+    aired(&s, "1", 26);
+    hosts_page(&hosts, 1, 26, true).await;
+    hosts_page(&hosts, 1, 1, false).await;
+    Arc::get_mut(&mut s)
+        .expect("sole")
+        .providers
+        .set_stub(Arc::new(
+            hianime_with_a_recap().answering_as(ProviderId::Hianime),
+        ));
+    let got = crate::commands::availability::check_availability(&s, &probe(true, false))
+        .await
+        .expect("answered");
+    assert!(got.available, "{got:?}");
+    assert_eq!(got.provider, Some(ProviderId::Hianime));
+}

@@ -341,7 +341,7 @@ where
         state,
         args.kitsu_id.as_deref(),
         prio,
-        crate::direct_route::upto_for(&args.episode),
+        crate::direct_route::upto_for_version(&args.episode, args.version.is_some()),
     )
     .await;
     let resolved =
