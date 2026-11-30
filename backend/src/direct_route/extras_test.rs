@@ -555,9 +555,9 @@ async fn hianime_not_carrying_the_show_settles_its_extras_as_none() {
 async fn the_extras_stay_hidden_past_the_cooldown_until_hianime_answers() {
     // Past its cooldown the breaker refuses nobody, but nothing has
     // answered: with the direct route serving every regular episode,
-    // nothing may ask hianime again, and a hianime that is gone for
-    // good would show its extras again a minute after it tripped. They
-    // stay hidden until a success closes the breaker.
+    // nothing on the show's pages need ask hianime again, and a hianime
+    // gone for good would show its extras again a minute after it
+    // tripped. They stay hidden until hianime answers.
     let kitsu = MockServer::start().await;
     let hosts = MockServer::start().await;
     let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
@@ -574,6 +574,9 @@ async fn the_extras_stay_hidden_past_the_cooldown_until_hianime_answers() {
         crate::scraper::gate::BREAKER_COOLDOWN + std::time::Duration::from_millis(1),
     )
     .await;
+    // The clock runs again, so a walk the check might make waits on
+    // real time, not on a paused clock's auto-advance.
+    tokio::time::resume();
     assert!(!gate.is_refusing(), "half-open: the clock refuses nobody");
     let got = crate::commands::availability_flight::check_shared(&s, probe(false, false))
         .await
