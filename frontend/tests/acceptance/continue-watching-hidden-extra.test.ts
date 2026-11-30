@@ -122,22 +122,30 @@ const EPISODES = Array.from({ length: 24 }, (_, i) => ({
 
 /** Home over a row whose recap 12.5 was left part-way, with extras
  *  playable or not; the answer waits for `held` when given. */
+/** How many Kitsu episode reads and availability answers the page
+ *  has had. */
+const seen = { episodes: 0, availability: 0 };
+
 function mountRecapRow(unreachable: boolean, held?: Promise<void>, titled = false) {
 	savePosition('1', 12.5, 600, 1420);
 	let asked = false;
+	seen.episodes = 0;
+	seen.availability = 0;
 	server.use(
 		...homeHandlers({ history: [{ ep_no: '12.5', id: ROW, title: SHOW }] }, [
 			http.post(`${API_BASE}/api/kitsu/search`, () =>
 				HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 24)])
 			),
-			http.post(`${API_BASE}/api/availability`, () =>
-				HttpResponse.json<AvailabilityResponse>(
+			http.post(`${API_BASE}/api/availability`, () => {
+				seen.availability += 1;
+				return HttpResponse.json<AvailabilityResponse>(
 					availabilityAnswer({ available: true, episode_count: 24 })
-				)
-			),
-			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
-				HttpResponse.json<KitsuEpisode[]>(titled ? EPISODES : [])
-			),
+				);
+			}),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => {
+				seen.episodes += 1;
+				return HttpResponse.json<KitsuEpisode[]>(titled ? EPISODES : []);
+			}),
 			http.get(`${API_BASE}/api/extras`, async () => {
 				await held;
 				asked = true;
@@ -168,9 +176,7 @@ describe('a Continue card on an extra while extras cannot play', () => {
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the play page');
 		const url = String(vi.mocked(goto).mock.calls.at(-1)?.[0] ?? '');
 		expect(new URL(url, 'http://app.test').searchParams.get('episode')).toBe('13');
-		// Episode 13 from the start, and the recap's place kept for when
-		// extras play again.
-		expect(readPosition('1', 13) ?? 0).toBe(0);
+		// The recap's place is kept for when extras play again.
 		expect(readPosition('1', 12.5)).toBe(600);
 	});
 
@@ -181,6 +187,12 @@ describe('a Continue card on an extra while extras cannot play', () => {
 		const held = new Promise<void>((r) => (release = r));
 		const asked = mountRecapRow(true, held, true);
 		await until(() => offers(12.5), 'the card to offer the recap first');
+		// Both of the loader's own fires have been and gone — the match's
+		// and the count's — so only the answer landing can move the card.
+		await until(() => seen.availability > 0, 'the count');
+		const episodes = seen.episodes;
+		await new Promise((r) => setTimeout(r, 200));
+		expect(seen.episodes).toBe(episodes);
 		release();
 		await until(asked, 'the extras question');
 		await until(

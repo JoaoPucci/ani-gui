@@ -52,6 +52,7 @@ import {
 	flagOverrides,
 	heroWalk,
 	streamRoute,
+	extrasReach,
 	onboardingDebug,
 	onboardingDebugSeen,
 	setFlagOverride,
@@ -91,6 +92,7 @@ import {
 	type FlagOverridesView,
 	type HeroWalkView,
 	type StreamRouteView,
+	type ExtrasView,
 	type KitsuAnimeRef,
 	type CardLine,
 	type LinkCandidate,
@@ -2023,6 +2025,16 @@ describe('heroWalk', () => {
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		expect(await heroWalk()).toEqual(view);
 		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/home/hero/walk`);
+	});
+});
+
+describe('extrasReach', () => {
+	it('GETs /api/extras and returns the answer', async () => {
+		const view: ExtrasView = { unreachable: true };
+		const fetchMock = mockFetchOnce<ExtrasView>(view);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await extrasReach()).toEqual(view);
+		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/extras`);
 	});
 });
 
