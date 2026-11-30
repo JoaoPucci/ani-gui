@@ -44,14 +44,22 @@ impl Kept {
     /// an earlier episode is served while `confirm_at` is at most the
     /// one after it — the newest, which the hosts may not have yet — and
     /// asked again past that, since an airing show spanning a chain of
-    /// entries can run past the first.
-    fn for_episode(self, confirm_at: u32) -> Option<Option<Filing>> {
+    /// entries can run past the first. It is asked again, too, for a
+    /// play of an episode past the one it was confirmed at (`want`)
+    /// within `confirm_at`: the newest the hosts lacked then, which they
+    /// may carry now.
+    fn for_episode(self, confirm_at: u32, want: Option<u32>) -> Option<Option<Filing>> {
         match self {
             Kept::Map(map) => Some(Some((map, u32::MAX))),
-            Kept::Alone(through) if confirm_at <= through.saturating_add(1) => Some(Some((
-                EpisodeMap::identity(Identity::CountUnknown),
-                through,
-            ))),
+            Kept::Alone(through)
+                if confirm_at <= through.saturating_add(1)
+                    && !want.is_some_and(|w| w > through && w <= confirm_at) =>
+            {
+                Some(Some((
+                    EpisodeMap::identity(Identity::CountUnknown),
+                    through,
+                )))
+            }
             Kept::Alone(_) => None,
             Kept::Unexplained => Some(None),
         }
@@ -88,25 +96,26 @@ fn kitsu_show_of(anime: &KitsuAnimeRef) -> KitsuShow {
 /// they carried — the shared entry's placement when the rule explains
 /// it, and `Some(None)` — not placed — when it does not. A show kept as
 /// alone is asked again once `confirm_at` runs more than one past the
-/// episode it was confirmed at ([`Kept::for_episode`]). A read that
-/// fails is `None` and kept nowhere.
+/// episode it was confirmed at, or a play asks for an episode past it
+/// (`want`) ([`Kept::for_episode`]). A read that fails is `None` and
+/// kept nowhere.
 pub(super) async fn map_for(
     state: &AppState,
     ours: &KitsuAnimeRef,
     mal: u32,
-    confirm_at: u32,
+    (confirm_at, want): (u32, Option<u32>),
     priority: ScrapePriority,
     anilist: Option<&str>,
 ) -> Option<Option<Filing>> {
     if let Ok(Some(body)) = meta_cache_get(&state.cache_pool, &key(&ours.id, mal)) {
         let kept = serde_json::from_str::<Kept>(&body).ok();
-        if let Some(map) = kept.and_then(|kept| kept.for_episode(confirm_at)) {
+        if let Some(map) = kept.and_then(|kept| kept.for_episode(confirm_at, want)) {
             return Some(map);
         }
     }
     let kept = read_map(state, ours, mal, confirm_at, priority, anilist).await?;
     keep(state, &ours.id, mal, &kept);
-    kept.for_episode(confirm_at)
+    kept.for_episode(confirm_at, None)
 }
 
 /// [`map_for`] past its kept row.
@@ -169,3 +178,7 @@ pub(crate) fn keep_alone(state: &AppState, kitsu_id: &str, mal: u32) {
 #[path = "shared_read.rs"]
 mod read;
 use read::{hosts_carry, hosts_total, sharing};
+
+#[cfg(test)]
+#[path = "shared_prop_test.rs"]
+mod prop_tests;

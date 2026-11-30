@@ -75,7 +75,7 @@ pub(crate) async fn place_at(
         remember_placed(state, kitsu_id, false);
         return Placement::default();
     };
-    let (show, through) = match placed_show(state, kitsu_id, mal, priority, anilist).await {
+    let (show, through) = match placed_show(state, kitsu_id, mal, (priority, upto), anilist).await {
         Placing::Placed(show, through) => (Some(show), through),
         Placing::Excluded => (None, 0),
         // A read failed: whatever the show is, nothing is kept of it.
@@ -104,7 +104,7 @@ async fn placed_show(
     state: &AppState,
     kitsu_id: &str,
     mal: u32,
-    priority: ScrapePriority,
+    (priority, upto): (ScrapePriority, Option<u32>),
     anilist: Option<&str>,
 ) -> Placing {
     let detail =
@@ -135,7 +135,7 @@ async fn placed_show(
         return Placing::Excluded;
     };
     let (map, through) =
-        match super::shared::map_for(state, &detail, mal, cap, priority, anilist).await {
+        match super::shared::map_for(state, &detail, mal, (cap, upto), priority, anilist).await {
             Some(Some(filing)) => filing,
             Some(None) => return Placing::Excluded,
             None => return Placing::Unread,
