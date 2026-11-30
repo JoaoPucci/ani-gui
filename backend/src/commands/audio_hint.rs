@@ -33,13 +33,28 @@ pub(crate) async fn audio_hint(
     mode: &str,
 ) -> Option<AudioHint> {
     let wanted = crate::scraper::audio_track::Wanted::for_mode(mode)?;
+    let body = read_master(client, budget, admission, url, referer).await?;
+    crate::scraper::audio_track::hint(&body, wanted)
+}
+
+/// The master at `url` as the player reads it
+/// ([`crate::proxy::m3u8::as_the_player_reads`]): read with `referer`
+/// at `admission`, under [`AUDIO_HINT_DEADLINE`] and
+/// [`AUDIO_HINT_BODY_CAP`]. `None` when the URL is not one, or the
+/// read fails, times out or runs past the cap.
+pub(crate) async fn read_master(
+    client: &reqwest::Client,
+    budget: &HostBudget,
+    admission: Admission,
+    url: &str,
+    referer: Option<&str>,
+) -> Option<Vec<u8>> {
     let url = url::Url::parse(url).ok()?;
     let read = read_capped(client, budget, admission, &url, referer);
     let (body, served_from) = tokio::time::timeout(AUDIO_HINT_DEADLINE, read)
         .await
         .ok()??;
-    let body = crate::proxy::m3u8::as_the_player_reads(&body, &served_from);
-    crate::scraper::audio_track::hint(&body, wanted)
+    Some(crate::proxy::m3u8::as_the_player_reads(&body, &served_from))
 }
 
 /// The body at `url` and where it was served from, when it answers 2xx

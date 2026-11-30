@@ -5,7 +5,9 @@
 //! maps one, each by its own preference — both settle on the
 //! rendition the master marks the default. So yt-dlp is given a format
 //! that takes the hinted language's rendition first, and ffmpeg is told
-//! to discard the other languages' renditions before it chooses.
+//! to discard the other languages' renditions before it chooses. At a
+//! set quality ffmpeg is also told to leave out the other variants'
+//! video, since it would otherwise take the highest.
 
 use crate::scraper::audio_track::AudioHint;
 
@@ -44,8 +46,42 @@ pub(crate) fn ffmpeg_discards(audio: Option<&AudioHint>) -> Vec<String> {
 /// variant.
 #[must_use]
 pub(crate) fn other_variant_bitrates(master: &[u8], quality: Option<&str>) -> Vec<u64> {
-    let _ = (master, quality);
-    Vec::new()
+    if !crate::scraper::audio_track::has_separate_audio(master) {
+        return Vec::new();
+    }
+    let Ok(parsed) = m3u8_rs::parse_master_playlist_res(master) else {
+        return Vec::new();
+    };
+    let variants: Vec<(u64, u64)> = parsed
+        .variants
+        .iter()
+        .filter(|v| !v.is_i_frame)
+        .filter_map(|v| v.resolution.map(|r| (r.height, v.bandwidth)))
+        .collect();
+    let Some(chosen) = chosen_bitrate(&variants, quality) else {
+        return Vec::new();
+    };
+    let mut others: Vec<u64> = Vec::new();
+    for &(_, bandwidth) in &variants {
+        if bandwidth != chosen && !others.contains(&bandwidth) {
+            others.push(bandwidth);
+        }
+    }
+    others
+}
+
+/// The bandwidth of the variant `quality` names among `variants`
+/// (height, bandwidth), as [`crate::scraper::hls::select_variant`]
+/// chooses: `worst` the lowest, a height that height exactly.
+fn chosen_bitrate(variants: &[(u64, u64)], quality: Option<&str>) -> Option<u64> {
+    match quality? {
+        "best" => None,
+        "worst" => variants.iter().min_by_key(|(h, _)| *h).map(|(_, b)| *b),
+        q => variants
+            .iter()
+            .find(|(h, _)| h.to_string() == q)
+            .map(|(_, b)| *b),
+    }
 }
 
 /// ffmpeg's input options, placed before `-i`, that leave the video of
@@ -53,8 +89,15 @@ pub(crate) fn other_variant_bitrates(master: &[u8], quality: Option<&str>) -> Ve
 /// would otherwise take the highest.
 #[must_use]
 pub(crate) fn ffmpeg_video_discards(bitrates: &[u64]) -> Vec<String> {
-    let _ = bitrates;
-    Vec::new()
+    bitrates
+        .iter()
+        .flat_map(|b| {
+            [
+                format!("-discard:v:m:variant_bitrate:{b}"),
+                "all".to_string(),
+            ]
+        })
+        .collect()
 }
 
 #[cfg(test)]
