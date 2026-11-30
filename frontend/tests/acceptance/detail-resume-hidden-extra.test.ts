@@ -229,7 +229,10 @@ describe('detail route — Continue past the count while extras cannot play', ()
 		useShowHandlers();
 		app = mount(DetailPage, { target });
 		await until(() => extrasAsked > 0 && airingAsked > 0, 'the extras question and the airing');
+		// The schedule lands after its request: let the page draw it.
+		await new Promise((r) => setTimeout(r, 300));
 		const label = m.detail_play_button_resume({ episode: '20' });
 		await until(() => playButton(label) !== null, 'the Play button naming episode 20');
+		expect(playButton(m.detail_play_button_resume({ episode: '12' }))).toBeNull();
 	});
 });
