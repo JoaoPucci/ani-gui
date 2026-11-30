@@ -51,7 +51,7 @@ changed=$(git diff --name-only --no-renames "$base...$head")
 # is built, and the other workflows build and test that code on every
 # platform.
 if printf '%s\n' "$changed" |
-    grep -qE '^(electron/package\.json$|electron/electron-builder\.|(electron/)?\.npmrc$|electron/build-resources/|electron/scripts/fetch-(windows|linux)-deps\.mjs$|electron/scripts/repack-appimage\.mjs$|electron/lib/(dep-staging|linux-launcher|appimage-tree|sandbox-probe)\.cjs$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|package\.json$|backend/\.cargo/|rust-toolchain\.toml$|tools/packages-filter\.sh$|tools/appimage-catalog-check\.sh$|\.github/workflows/packages\.yml$|\.github/actions/(pnpm|apt)-install/)'; then
+    grep -qE '^(electron/package\.json$|electron/electron-builder\.|(electron/)?\.npmrc$|electron/build-resources/|electron/scripts/fetch-(windows|linux)-deps\.mjs$|electron/scripts/repack-appimage\.mjs$|electron/lib/(dep-staging|linux-launcher|appimage-tree|sandbox-probe)\.cjs$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|package\.json$|backend/\.cargo/|rust-toolchain\.toml$|tools/packages-filter\.sh$|tools/package-shape\.sh$|tools/appimage-catalog-check\.sh$|\.github/workflows/packages\.yml$|\.github/actions/(pnpm|apt)-install/)'; then
     echo 'build=true'
 else
     echo 'build=false'

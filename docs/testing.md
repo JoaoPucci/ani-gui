@@ -379,14 +379,21 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | `frontend.yml` | PR touches `frontend/**` | yes |
 | `arch.yml` | always | yes |
 | `mutation.yml` | nightly cron + manual dispatch | no (informational) |
-| `packages.yml` | every PR; the builds run only when the PR touches `electron/package.json`, `electron/build-resources/**`, `electron/scripts/fetch-{windows,linux}-deps.mjs`, `electron/scripts/repack-appimage.mjs`, `electron/lib/{dep-staging,linux-launcher,appimage-tree,sandbox-probe}.cjs`, an `electron/electron-builder.*` config, an `.npmrc` (root or `electron/`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `backend/.cargo/**`, `rust-toolchain.toml`, `.github/actions/{pnpm,apt}-install/`, its filter, `tools/appimage-catalog-check.sh` or the workflow — decided by `tools/packages-filter.sh`, which `tests/bash/arch/packages_filter.bats` runs, from the PR's own changes since it branched; also started by hand | yes, its `packages-build` job, which passes when the builds and the AppImage start-up check passed or were not needed |
+| `packages.yml` | every PR; the builds run only when the PR touches `electron/package.json`, `electron/build-resources/**`, `electron/scripts/fetch-{windows,linux}-deps.mjs`, `electron/scripts/repack-appimage.mjs`, `electron/lib/{dep-staging,linux-launcher,appimage-tree,sandbox-probe}.cjs`, an `electron/electron-builder.*` config, an `.npmrc` (root or `electron/`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `backend/.cargo/**`, `rust-toolchain.toml`, `.github/actions/{pnpm,apt}-install/`, its filter, `tools/package-shape.sh`, `tools/appimage-catalog-check.sh` or the workflow — decided by `tools/packages-filter.sh`, which `tests/bash/arch/packages_filter.bats` runs, from the PR's own changes since it branched; also started by hand | yes, its `packages-build` job, which passes when the builds and the AppImage start-up check passed or were not needed |
 
 ### Packages built in CI
 
 `packages.yml` builds the Windows NSIS installer on `windows-latest`
 with `pnpm run package:win`, and the AppImage and the `.deb` on
 `ubuntu-24.04` with `pnpm run package:release`, the commands a release
-host runs. The Ubuntu runner is pinned so a new runner image never
+host runs, on a pull request, a tag or any commit a tag points at. A run
+started by hand on a commit no tag points at builds test packages
+instead, with `pnpm run package:win:branch` and `pnpm run
+package:branch`, whose backend keeps the Debug page's flag overrides
+(`tools/package-shape.sh` decides, and
+`tests/bash/arch/package_shape.bats` runs it); each job then checks the
+backend it built has the overrides route exactly when the shape says
+so. The Ubuntu runner is pinned so a new runner image never
 changes a release build unannounced. Nothing in the Linux packages
 links against the runner's C library (the backend is static musl, which
 the job asserts, and Electron, the AppImage runtime and the bundled
@@ -439,7 +446,9 @@ machine. To build a branch, tag or commit:
    one). Its summary page lists four artifacts
    under **Artifacts**, each named after the ref and the commit:
    `ani-gui-windows-installer-…`, `ani-gui-appimage-…`, `ani-gui-deb-…`
-   and `ani-gui-sha256sums-…`. Clicking one downloads it as a zip
+   and `ani-gui-sha256sums-…`; a run that built test packages (a commit
+   no tag points at) ends each name in `-branch`, and its summary says
+   which shape it built. Clicking one downloads it as a zip
    holding the one file. They are kept for thirty days (GitHub's default
    is ninety; a run's packages come to some 380 MB).
 4. Unzip them into one folder and run
@@ -452,8 +461,10 @@ machine. To build a branch, tag or commit:
    unsigned, so SmartScreen warns before it runs: More info, then Run
    anyway.
 
-For a release, run it on the release commit and upload the three
-packages to the GitHub release.
+For a release, run it on the release tag (a run on the tagged commit
+builds the same release shape) and upload the three packages to the
+GitHub release. Packages from a run on any other commit carry the flag
+overrides and are never release files.
 
 ## The season picker
 

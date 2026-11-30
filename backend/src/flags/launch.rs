@@ -88,7 +88,33 @@ pub fn start(
     plan: LaunchPlan,
 ) -> tokio::task::JoinHandle<()> {
     let keys = build_keys(&plan);
+    #[cfg(feature = "flag-overrides")]
+    adopt_overrides(
+        &store,
+        std::env::var_os(UNATTENDED_ENV).as_deref(),
+        std::env::var_os(super::overrides::OPT_IN_ENV).as_deref(),
+    );
     start_trusting(store, client, plan, keys)
+}
+
+/// Hand `store` the overrides saved in its file, when this launch
+/// reads them ([`super::overrides::honoured`]: not in a test run that
+/// did not ask). Before the flags are decided, so they settle with
+/// them. Returns whether the store took any.
+#[cfg(feature = "flag-overrides")]
+pub(crate) fn adopt_overrides(
+    store: &FlagStore,
+    unattended: Option<&OsStr>,
+    opt_in: Option<&OsStr>,
+) -> bool {
+    if !super::overrides::honoured(unattended, opt_in) {
+        return false;
+    }
+    let Some(path) = store.overrides_file() else {
+        return false;
+    };
+    let saved = super::overrides::read(path, store.decls());
+    !saved.is_empty() && store.adopt(saved)
 }
 
 /// The keys this build trusts `plan`'s file under. The live file:
@@ -164,3 +190,7 @@ mod tests;
 #[cfg(test)]
 #[path = "launch_keys_test.rs"]
 mod keys_tests;
+
+#[cfg(all(test, feature = "flag-overrides"))]
+#[path = "launch_overrides_test.rs"]
+mod overrides_tests;
