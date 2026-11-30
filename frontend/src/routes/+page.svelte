@@ -182,6 +182,7 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo } from '$lib/detail/play-label';
 	import { continueEpisode } from '$lib/play/next-episode';
+	import { extrasHidden, readExtrasReach } from '$lib/availability/extras-reach.svelte';
 	import {
 		clearRowPositions,
 		clearShowPositions,
@@ -382,7 +383,8 @@
 			const ep = historyEpisodes[id];
 			if (ep && ep.id === episodeId && !ep.thumbnail?.original) ep.thumbnail = { ...thumbnail };
 		},
-		leftPartWay
+		leftPartWay,
+		extrasHidden
 	});
 
 	// A card's row, read again for each answer that can put it right —
@@ -682,6 +684,9 @@
 	});
 
 	onMount(() => {
+		// Whether a Continue card on an extra can resume it
+		// ($lib/play/extra-fallback).
+		void readExtrasReach();
 		// Every read Home starts takes the page visit's signal; what it
 		// answers after the page has gone reaches nothing
 		// ($lib/navigation/visit).
@@ -1217,6 +1222,7 @@
 		claimNavigation: () => navigationClaims.claim(),
 		since: () => relink.since(),
 		leftPartWay,
+		extrasHidden,
 		markStarted: (kitsuId, episode, row) => markStarted(kitsuId, episode, undefined, row),
 		currentNumber: (entryId) => historyNumber(entryId),
 		movePosition: (kitsuId, from, to) => movePosition(kitsuId, from, to),
@@ -1707,7 +1713,8 @@
 				match?.id ?? '',
 				entry.ep_no,
 				playableCount ?? match?.episode_count ?? null,
-				match ? leftPartWay : undefined
+				match ? leftPartWay : undefined,
+				extrasHidden()
 			)}
 			{@const offered = match ? nextEpisode : null}
 			<!-- The episode wait is per offered episode, armed as the card

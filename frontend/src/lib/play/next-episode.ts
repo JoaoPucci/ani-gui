@@ -1,4 +1,5 @@
 import { nextEpisode, parseHistoryEpisode } from './episode-number';
+import { withoutHiddenExtra } from './extra-fallback';
 
 /**
  * Pick the episode the player should jump to when the user clicks
@@ -75,13 +76,20 @@ export function resumeOr(lastWatched: number | null, next: number, leftPartWay: 
 
 /** The episode a Continue card plays for a history row of `kitsuId`:
  *  {@link pickResumeEpisodeFor} on the row's episode as
- *  {@link parseHistoryEpisode} reads it. Shared by the home card and
- *  its row handler so the two cannot disagree. */
+ *  {@link parseHistoryEpisode} reads it, and the regular episode after
+ *  it when that is an extra and `extrasHidden`
+ *  ($lib/play/extra-fallback). Shared by the home card and its row
+ *  handler so the two cannot disagree. */
 export function continueEpisode(
 	kitsuId: string,
 	epNo: string,
 	episodeCap: number | null,
-	leftPartWay?: (kitsuId: string, episode: number) => boolean
+	leftPartWay?: (kitsuId: string, episode: number) => boolean,
+	extrasHidden = false
 ): number {
-	return pickResumeEpisodeFor(kitsuId, parseHistoryEpisode(epNo), episodeCap, leftPartWay);
+	return withoutHiddenExtra(
+		pickResumeEpisodeFor(kitsuId, parseHistoryEpisode(epNo), episodeCap, leftPartWay),
+		episodeCap,
+		extrasHidden
+	);
 }

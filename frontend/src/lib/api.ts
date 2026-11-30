@@ -1744,6 +1744,18 @@ export interface StreamRouteView {
 	counts: StreamRouteCounts;
 }
 
+/** Whether a show's extras can play at all right now
+ *  (`GET /api/extras`, backend/src/api/extras.rs): `unreachable` while
+ *  hianime, which they play through, is down. */
+export interface ExtrasView {
+	unreachable: boolean;
+}
+
+/** Ask whether extras can play ($lib/availability/extras-reach). */
+export function extrasReach(opts: ReadOptions = {}): Promise<ExtrasView> {
+	return getJson<ExtrasView>('/api/extras', opts);
+}
+
 /** The Debug page's view of the stream route: the direct route's flag,
  *  the order the launch asks providers in, and who answered. */
 export function streamRoute(opts: ReadOptions = {}): Promise<StreamRouteView> {

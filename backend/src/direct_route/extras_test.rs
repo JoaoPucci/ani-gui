@@ -593,3 +593,50 @@ async fn the_extras_stay_hidden_past_the_cooldown_until_hianime_answers() {
     let wire = serde_json::to_value(&got).expect("json");
     assert!(wire.get("extras_unreachable").is_none(), "{wire}");
 }
+
+/// `GET /api/extras` through the API router.
+async fn extras_reach(s: &Arc<AppState>) -> serde_json::Value {
+    use http_body_util::BodyExt as _;
+    use tower::ServiceExt as _;
+    let response = crate::api::test_router(Arc::clone(s))
+        .oneshot(
+            axum::http::Request::builder()
+                .uri("/api/extras")
+                .body(axum::body::Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    serde_json::from_slice(&bytes).expect("json")
+}
+
+#[tokio::test]
+async fn the_app_asks_whether_extras_can_play_whatever_a_show_holds() {
+    // A Continue card resumes from history, not from a show's row: it
+    // asks once whether extras can play at all, and the answer is the
+    // one the rows' answers carry, for every show.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    assert_eq!(extras_reach(&s).await, json!({ "unreachable": false }));
+    let gate = s.providers.gate(ProviderId::Hianime);
+    for _ in 0..crate::scraper::gate::FAILURE_THRESHOLD {
+        gate.record(
+            crate::scraper::gate::ScrapeOutcome::Failure,
+            tokio::time::Instant::now(),
+        );
+    }
+    assert_eq!(extras_reach(&s).await, json!({ "unreachable": true }));
+    gate.record(
+        crate::scraper::gate::ScrapeOutcome::Success,
+        tokio::time::Instant::now(),
+    );
+    assert_eq!(extras_reach(&s).await, json!({ "unreachable": false }));
+}

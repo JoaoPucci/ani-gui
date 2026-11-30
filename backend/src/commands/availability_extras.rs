@@ -96,7 +96,7 @@ pub(crate) fn mark_unreachable(state: &AppState, answer: &mut AvailabilityRespon
 /// running. It outlasts the cooldown on purpose: with the route serving
 /// every regular episode, nothing on the show's pages need ask hianime
 /// again, and extras shown a minute after it tripped would only fail.
-fn source_down(state: &AppState) -> bool {
+pub(crate) fn source_down(state: &AppState) -> bool {
     crate::direct_route::Route::without_direct(state)
         .order
         .iter()
