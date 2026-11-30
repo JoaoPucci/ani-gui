@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+
+import { withoutHiddenExtra } from './extra-fallback';
+
+describe('withoutHiddenExtra', () => {
+	it('keeps every episode while extras can play', () => {
+		expect(withoutHiddenExtra(12.5, 24, false)).toBe(12.5);
+		expect(withoutHiddenExtra(13, 24, false)).toBe(13);
+	});
+
+	it('goes on from a hidden extra to the regular episode after it', () => {
+		expect(withoutHiddenExtra(12.5, 24, true)).toBe(13);
+		expect(withoutHiddenExtra(0.5, 24, true)).toBe(1);
+		expect(withoutHiddenExtra(24.5, null, true)).toBe(25);
+	});
+
+	it('plays the last regular episode when no regular one follows the extra', () => {
+		expect(withoutHiddenExtra(12.5, 12, true)).toBe(12);
+		expect(withoutHiddenExtra(12.1, 12, true)).toBe(12);
+	});
+
+	it('takes a prologue numbered 0 on to episode 1', () => {
+		expect(withoutHiddenExtra(0, 24, true)).toBe(1);
+	});
+
+	it('leaves regular episodes alone while extras are hidden', () => {
+		expect(withoutHiddenExtra(1, 24, true)).toBe(1);
+		expect(withoutHiddenExtra(13, 24, true)).toBe(13);
+	});
+});

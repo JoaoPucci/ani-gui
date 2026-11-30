@@ -1,0 +1,154 @@
+// Acceptance: a Continue card whose episode is an extra while extras
+// cannot play.
+//
+// A recap, 12.5, left part-way: the card resumes it. An extra plays
+// only through hianime, and while hianime is down (the backend says so
+// at `GET /api/extras`) its play could only fail, and the card would
+// fail on every click. So the card offers the regular episode after
+// it, 13, and a click plays that from the start. Once hianime answers
+// again the card resumes the recap. Nothing in history changes.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page } from './page-state.svelte';
+import { homeHandlers, kitsuRef } from './home-handlers';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import HomePage from '../../src/routes/+page.svelte';
+import { goto } from '$app/navigation';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { m } from '../../src/lib/paraglide/messages';
+import { savePosition } from '../../src/lib/play/watch-position';
+
+import type { AvailabilityResponse, CreateSessionResponse, KitsuAnimeRef } from '../../src/lib/api';
+import { availabilityAnswer, sessionAnswer, wire } from '../answers';
+type EsHandler = (ev: MessageEvent) => void;
+class FakeEventSource {
+	static instances: FakeEventSource[] = [];
+	url: string;
+	listeners: Record<string, EsHandler[]> = {};
+	constructor(url: string) {
+		this.url = url;
+		FakeEventSource.instances.push(this);
+	}
+	addEventListener(name: string, handler: EsHandler) {
+		(this.listeners[name] ??= []).push(handler);
+	}
+	close() {}
+	dispatch(name: string, data: string) {
+		const ev = { data, type: name } as unknown as MessageEvent;
+		for (const h of this.listeners[name] ?? []) h(ev);
+	}
+}
+type GlobalLike = { EventSource?: typeof FakeEventSource };
+const g = globalThis as unknown as GlobalLike;
+
+const SHOW = 'Recap Show';
+const ROW = 'hianime:recap-show-4';
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	window.localStorage.clear();
+	vi.mocked(goto).mockClear();
+	__resetApiBaseForTests(API_BASE);
+	server.use(
+		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
+	);
+	FakeEventSource.instances.length = 0;
+	g.EventSource = FakeEventSource;
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	delete g.EventSource;
+	target.remove();
+});
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
+}
+
+const resumeButton = () =>
+	Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.includes(SHOW)) ?? null;
+const offers = (episode: number) =>
+	resumeButton()?.textContent?.includes(m.home_resume_episode_label({ episode })) ?? false;
+
+/** Home over a row whose recap 12.5 was left part-way, with extras
+ *  playable or not. */
+function mountRecapRow(unreachable: boolean) {
+	savePosition('1', 12.5, 600, 1420);
+	let asked = false;
+	server.use(
+		...homeHandlers({ history: [{ ep_no: '12.5', id: ROW, title: SHOW }] }, [
+			http.post(`${API_BASE}/api/kitsu/search`, () =>
+				HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 24)])
+			),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({ available: true, episode_count: 24 })
+				)
+			),
+			http.get(`${API_BASE}/api/extras`, () => {
+				asked = true;
+				return HttpResponse.json<{ unreachable: boolean }>({ unreachable });
+			})
+		])
+	);
+	app = mount(HomePage, { target });
+	return () => asked;
+}
+
+describe('a Continue card on an extra while extras cannot play', () => {
+	it('offers the regular episode after the extra, and plays it from the start', async () => {
+		const asked = mountRecapRow(true);
+		await until(asked, 'the extras question');
+		await until(() => offers(13), 'the card to offer episode 13');
+		expect(offers(12.5)).toBe(false);
+		resumeButton()!.click();
+		await until(() => FakeEventSource.instances.length > 0, 'the resume play stream');
+		const stream = FakeEventSource.instances[0];
+		expect(new URL(stream.url).searchParams.get('episode')).toBe('13');
+		stream.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({ session_id: 's-1', media_url: 'x', media_kind: 'hls', episode: '13' })
+			)
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the play page');
+		const url = String(vi.mocked(goto).mock.calls.at(-1)?.[0] ?? '');
+		expect(new URL(url, 'http://app.test').searchParams.get('episode')).toBe('13');
+		// The recap's place is kept for when extras play again.
+		expect(window.localStorage.length).toBeGreaterThan(0);
+	});
+
+	it('resumes the extra again once extras can play', async () => {
+		const asked = mountRecapRow(false);
+		await until(asked, 'the extras question');
+		await until(() => offers(12.5), 'the card to resume the recap');
+		expect(offers(13)).toBe(false);
+	});
+});

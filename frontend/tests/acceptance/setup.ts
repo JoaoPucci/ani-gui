@@ -77,6 +77,8 @@ export const API_BASE = 'http://127.0.0.1:31337';
  * - the Debug page's flag overrides, answered as a release's backend
  *   answers them, which has no such route (404): the page then shows no
  *   overrides section;
+ * - whether a show's extras can play at all, which Home and the detail
+ *   page ask once on load, and which a failed read answers as they can;
  * - the background warm of an episode the user has not asked for:
  *   with no EventSource installed it is a plain `/api/play` POST
  *   marked `prefetch`. A play the user asked for carries no
@@ -93,6 +95,7 @@ export const API_BASE = 'http://127.0.0.1:31337';
 const absentBackend = () => HttpResponse.error();
 const incidental = [
 	http.get(`${API_BASE}/api/download/default-dir`, absentBackend),
+	http.get(`${API_BASE}/api/extras`, absentBackend),
 	http.get(`${API_BASE}/api/history/by-kitsu/:id`, absentBackend),
 	http.get(`${API_BASE}/api/history`, absentBackend),
 	http.post(`${API_BASE}/api/history/by-kitsu`, absentBackend),
