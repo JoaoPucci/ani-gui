@@ -164,7 +164,9 @@ fi
 #    overrides; `package:branch`, the Packages workflow's test package
 #    from a branch, begins with `build:backend:linux:branch`, the same
 #    musl build keeping them (tests/arch/flag_overrides.sh holds which
-#    scripts may reach which). Asserted on
+#    scripts may reach which). Both build into `--target-dir target`,
+#    the directory the Linux packages take the backend from, whatever
+#    CARGO_TARGET_DIR says. Asserted on
 #    the parsed scripts as exact text: each one begins with the build
 #    followed by `&&`, so nothing runs before it and a failed build
 #    stops the packaging, and the build script is exactly the musl
@@ -172,14 +174,14 @@ fi
 if ! node -e '
 const s = require(process.argv[1]).scripts || {};
 const musl = "cd ../backend && cargo build --bin ani-gui-backend --release --target x86_64-unknown-linux-musl";
-const build = musl + " --no-default-features";
+const build = musl + " --target-dir target --no-default-features";
 const first = "pnpm run build:backend:linux && ";
 const bad = ["package", "package:release", "dist", "dist:release"]
   .filter((n) => typeof s[n] !== "string" || !s[n].startsWith(first));
 if (s["build:backend:linux"] !== build) bad.push("build:backend:linux");
 const branch = s["package:branch"];
 if (typeof branch !== "string" || !branch.startsWith("pnpm run build:backend:linux:branch && ")) bad.push("package:branch");
-if (s["build:backend:linux:branch"] !== musl) bad.push("build:backend:linux:branch");
+if (s["build:backend:linux:branch"] !== musl + " --target-dir target") bad.push("build:backend:linux:branch");
 const e2e = "pnpm run build:backend:e2e && pnpm run build:frontend && pnpm run fetch:linux-deps && electron-builder --linux dir --config electron-builder.e2e.cjs";
 if (s["package:e2e"] !== e2e) bad.push("package:e2e");
 // e2e runs it unchanged: arguments after a script name reach its last command.

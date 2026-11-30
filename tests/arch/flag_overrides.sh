@@ -10,17 +10,23 @@
 # holds, each with a real parser (Python's TOML, JSON and YAML
 # readers, and its shell lexer for the words of a script):
 #
-#   - backend/Cargo.toml declares the feature and lists it in `default`
-#     directly, so a build that names no features carries it;
+#   - backend/Cargo.toml declares the feature and its `default` is
+#     exactly `["flag-overrides"]`, so a build that names no features
+#     carries it and --no-default-features leaves out nothing else;
 #   - every script in electron/package.json or the root package.json
 #     that runs `cargo build` is one of five, each with its own rule:
 #     the release builds (`build:backend`, `build:backend:linux`) pass
 #     --no-default-features; the branch builds (`build:backend:branch`,
 #     `build:backend:linux:branch`) and the e2e build
-#     (`build:backend:e2e`) do not. A sixth script that builds the
-#     backend is refused until it is given a rule here;
-#   - following the scripts each script runs (`pnpm run <name>`, read
-#     as words), no release packaging script (`package`,
+#     (`build:backend:e2e`) do not. The release and branch builds pass
+#     `--target-dir target`, the directory electron-builder packages
+#     from, so a CARGO_TARGET_DIR in the environment cannot send the
+#     build elsewhere and leave an older binary, with or without the
+#     overrides, to be packaged. A sixth script that builds the backend
+#     is refused until it is given a rule here;
+#   - following the scripts each script runs (`pnpm run <name>`, or a
+#     script's name straight after `pnpm`, `npm` or `yarn`, read as
+#     words), no release packaging script (`package`,
 #     `package:release`, `package:win`, `dist`, `dist:release`,
 #     `dist:win`) reaches a branch build, `package:branch` reaches the
 #     Linux branch build and no release build (a release build after
@@ -33,7 +39,9 @@
 #     `needs.filter.outputs.shape == 'release'` and `pnpm run
 #     package:branch` only under `== 'branch'`, the Windows job the same
 #     with `package:win` and `package:win:branch`, no other step there
-#     runs a package script, and each job has a later step that is given
+#     runs a package or build script (`pnpm run package…`, `pnpm
+#     package…`, `pnpm run build…`, `pnpm build…`, `pnpm run dist…`,
+#     `pnpm dist…`), and each job has a later step that is given
 #     the shape and names its backend binary and the marker
 #     `/api/flags/overrides`;
 #   - in e2e.yml, the release-shaped Linux job (`pnpm run dist`), the
@@ -66,8 +74,8 @@ with open(sys.argv[1], 'rb') as f:
     features = tomllib.load(f).get('features', {})
 if 'flag-overrides' not in features:
     sys.exit('backend/Cargo.toml declares no flag-overrides feature')
-if 'flag-overrides' not in features.get('default', []):
-    sys.exit('backend/Cargo.toml does not list flag-overrides in its default features')
+if features.get('default') != ['flag-overrides']:
+    sys.exit('backend/Cargo.toml: default features are not exactly ["flag-overrides"]')
 PY
     printf 'arch/flag_overrides FAIL: backend/Cargo.toml (see above)\n' >&2
     failed=1
@@ -93,9 +101,17 @@ def words_of(cmd):
     return list(lex)
 
 
-def runs(words):
-    # `pnpm run <name>`, `npm run <name>`, `yarn run <name>`.
-    return {words[i + 1] for i, w in enumerate(words[:-1]) if w == 'run' and i > 0}
+def runs(words, scripts):
+    # `pnpm run <name>`, and `pnpm <name>` (npm and yarn alike), which
+    # pnpm reads as the script of that name.
+    called = set()
+    for i, w in enumerate(words[:-1]):
+        nxt = words[i + 1]
+        if w == 'run' and i > 0:
+            called.add(nxt)
+        elif w in ('pnpm', 'npm', 'yarn') and nxt in scripts:
+            called.add(nxt)
+    return called
 
 
 bad = []
@@ -106,7 +122,12 @@ for path in sys.argv[1:]:
     for name, cmd in scripts.items():
         if 'cargo build' not in cmd:
             continue
-        no_default = '--no-default-features' in words_of(cmd)
+        words = words_of(cmd)
+        no_default = '--no-default-features' in words
+        if electron and name in RELEASE_BUILDS | BRANCH_BUILDS:
+            at = words.index('--target-dir') + 1 if '--target-dir' in words else None
+            if at is None or at >= len(words) or words[at] != 'target':
+                bad.append(f'{path} "{name}": does not build into --target-dir target, the directory electron-builder packages from')
         if electron and name in RELEASE_BUILDS:
             if not no_default:
                 bad.append(f'{path} "{name}": a release build without --no-default-features')
@@ -128,7 +149,7 @@ for path in sys.argv[1:]:
             if s in seen or s not in scripts:
                 continue
             seen.add(s)
-            todo.extend(runs(words_of(scripts[s])))
+            todo.extend(runs(words_of(scripts[s]), scripts))
         return seen
 
     for name in RELEASE_PACKAGES:
@@ -219,7 +240,8 @@ for runner, release, branch, binary in PLATFORMS:
     seen = {}
     for i, step in enumerate(steps):
         run = run_of(step)
-        if not run.startswith('pnpm run package'):
+        if not run.startswith(('pnpm run package', 'pnpm package', 'pnpm run build', 'pnpm build',
+                               'pnpm run dist', 'pnpm dist')):
             continue
         cond = str(step.get('if', '')).strip()
         if run == release and cond == SHAPE_IS.format('release'):
