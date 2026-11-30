@@ -49,7 +49,8 @@ esac
 if [ -n "$ref" ] && git show-ref --verify --quiet "refs/tags/$ref"; then
     release
 fi
-if [ -n "$(git tag --points-at "$sha")" ]; then
+tags=$(git tag --points-at "$sha") || release
+if [ -n "$tags" ]; then
     release
 fi
 echo 'shape=branch'
