@@ -238,4 +238,32 @@ describe('a Continue card on an extra while extras cannot play', () => {
 		await until(() => FakeEventSource.instances.length > 0, 'the resume play stream');
 		expect(new URL(FakeEventSource.instances[0].url).searchParams.get('episode')).toBe('12');
 	});
+
+	it('leaves a whole episode alone when Kitsu has no count', async () => {
+		// Home has no airing to read: with Kitsu's count unknown, the
+		// route's is too, and nothing is pulled back.
+		savePosition('1', 11, 600, 1420);
+		let asked = false;
+		server.use(
+			...homeHandlers({ history: [{ ep_no: '11', id: ROW, title: SHOW }] }, [
+				http.post(`${API_BASE}/api/kitsu/search`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([{ ...kitsuRef('1', SHOW, 12), episode_count: null }])
+				),
+				http.post(`${API_BASE}/api/availability`, () =>
+					HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({ available: true, episode_count: 10 })
+					)
+				),
+				http.get(`${API_BASE}/api/extras`, () => {
+					asked = true;
+					return HttpResponse.json<ExtrasView>({ unreachable: true });
+				})
+			])
+		);
+		app = mount(HomePage, { target });
+		await until(() => asked, 'the extras question');
+		await until(() => offers(11), 'the card to resume episode 11');
+		await new Promise((r) => setTimeout(r, 200));
+		expect(offers(10)).toBe(false);
+	});
 });
