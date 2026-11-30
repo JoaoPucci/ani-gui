@@ -10,7 +10,8 @@
 //! embed hosts the catalogues stream from and walks an episode's
 //! servers on them; [`hianime`] is the provider client — the parsers
 //! for that site's search, episode listing and server listing over
-//! the transport. [`gate`] paces
+//! the transport; [`direct`] asks the embed hosts for a show by its
+//! MyAnimeList id, with no catalogue in between. [`gate`] paces
 //! the traffic and trips a breaker when the provider starts refusing,
 //! [`outcome`] classifies what a request's result says about the
 //! provider's health, and [`reservation`] keeps concurrent callers
@@ -20,6 +21,7 @@
 //! download and availability walks; nothing here decides policy.
 
 pub mod audio_track;
+pub mod direct;
 pub mod dns_failure;
 pub mod embed_hosts;
 pub mod fetch;

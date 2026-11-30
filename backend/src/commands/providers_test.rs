@@ -646,10 +646,33 @@ async fn resolve_unreachable(state: &AppState) -> NativeError {
 fn each_shipped_provider_gets_a_client_of_its_own_on_its_own_gate() {
     let td = tempfile::tempdir().expect("td");
     let state = shipped_state(&td);
+    // The direct route's client is built for the show a route placed
+    // on it.
+    let show = crate::scraper::direct::DirectShow {
+        kitsu_id: "1".into(),
+        title: "Cowboy Bebop".into(),
+        listing: Vec::new(),
+    };
     for p in ProviderId::ALL.iter().copied() {
-        let client = client_for(&state, p, ScrapePriority::Interactive).expect("a curl on PATH");
+        let client = client_for(&state, p, ScrapePriority::Interactive, Some(&show))
+            .expect("a curl on PATH");
         assert_eq!(client.id(), p);
     }
+}
+
+#[test]
+fn the_direct_route_with_no_show_placed_on_it_has_no_client() {
+    let td = tempfile::tempdir().expect("td");
+    let state = shipped_state(&td);
+    assert!(matches!(
+        client_for(
+            &state,
+            ProviderId::Megaplay,
+            ScrapePriority::Interactive,
+            None
+        ),
+        Err(AniError::Network)
+    ));
 }
 
 /// A walk over the real arm of `client_for`: the shipped client, over
@@ -743,7 +766,7 @@ fn a_test_only_provider_answers_only_from_a_registered_table() {
     for p in ProviderId::TEST.iter().copied() {
         assert!(
             matches!(
-                client_for(&state, p, ScrapePriority::Interactive),
+                client_for(&state, p, ScrapePriority::Interactive, None),
                 Err(AniError::Network)
             ),
             "{p:?} is nobody's site"

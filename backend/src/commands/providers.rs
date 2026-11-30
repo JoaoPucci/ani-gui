@@ -833,13 +833,18 @@ pub fn gate_of(state: &AppState, provider: ProviderId) -> &ScraperGate {
 /// candidate probes and the episode chain, and each of those is a
 /// provider request the pacing contract covers, not just the search.
 ///
+/// The direct route's client is built for one show, `direct`: the
+/// show a route placed on it.
+///
 /// # Errors
 /// [`AniError::Network`] when no curl binary resolves at all — the
-/// host cannot reach any provider by any transport.
+/// host cannot reach any provider by any transport — and for the
+/// direct route asked with no show to answer for.
 pub fn client_for<'a>(
     state: &'a AppState,
     provider: ProviderId,
     priority: ScrapePriority,
+    direct: Option<&crate::scraper::direct::DirectShow>,
 ) -> crate::error::Result<Box<dyn Provider + 'a>> {
     #[cfg(test)]
     if let Some(table) = state.providers.stub(provider) {
@@ -868,6 +873,26 @@ pub fn client_for<'a>(
             )),
             None => Box::new(crate::scraper::hianime::HianimeClient::new(fetch)),
         },
+        // The direct route answers for the one show a route placed on
+        // it; asked without one, it has nothing to answer for and is
+        // unreachable.
+        ProviderId::Megaplay => {
+            let Some(show) = direct else {
+                return Err(AniError::Network);
+            };
+            match origin {
+                Some(base) => Box::new(crate::scraper::direct::DirectClient::with_bases(
+                    fetch,
+                    show.clone(),
+                    &format!("{base}/megaplay"),
+                    &format!("{base}/zokoanime"),
+                )),
+                None => Box::new(crate::scraper::direct::DirectClient::new(
+                    fetch,
+                    show.clone(),
+                )),
+            }
+        }
         // A test-only provider is nobody's site: it answers from the
         // table a test registered, or not at all.
         #[cfg(test)]
@@ -908,7 +933,7 @@ pub async fn run_from<'a, A: Attempt>(
         priority,
         RESOLVE_DEADLINE,
         PRIMARY_ATTEMPT_BUDGET,
-        |provider| client_for(state, provider, priority),
+        |provider| client_for(state, provider, priority, None),
         |provider| gate_of(state, provider),
         attempt,
     )

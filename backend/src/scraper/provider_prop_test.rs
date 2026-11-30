@@ -21,6 +21,7 @@ fn provider() -> impl Strategy<Value = ProviderId> {
 fn pinned_label(id: ProviderId) -> &'static str {
     match id {
         ProviderId::Hianime => "hianime",
+        ProviderId::Megaplay => "megaplay",
         ProviderId::TestA => "test-a",
         ProviderId::TestB => "test-b",
     }

@@ -40,6 +40,11 @@ pub enum ProviderId {
     /// hianime — the provider ani-cli moved to when anidb.app went
     /// dark in September 2026.
     Hianime,
+    /// The direct route: the video hosts behind hianime, megaplay.buzz
+    /// then zokoanime.video, addressed by the show's MyAnimeList id
+    /// and episode number, with no catalogue of their own to search.
+    /// Labelled for megaplay, whose address is asked first.
+    Megaplay,
     /// A provider that exists only in tests: the orchestrator's walks
     /// are written for any number of providers, and their tests need
     /// two that are nobody's site.
@@ -54,7 +59,7 @@ impl ProviderId {
     /// Every provider the app knows, whether or not a state orders
     /// it: the set a gate exists for, and the set a stored label can
     /// name.
-    pub const ALL: &'static [ProviderId] = &[Self::Hianime];
+    pub const ALL: &'static [ProviderId] = &[Self::Hianime, Self::Megaplay];
 
     /// The providers that exist only in tests. They have gates like
     /// every known provider and answer only from a table a test
@@ -86,6 +91,7 @@ impl ProviderId {
             // The brand, not a domain: the site's domain churns and is
             // filtered per ISP, and the label names who answered.
             Self::Hianime => "hianime",
+            Self::Megaplay => "megaplay",
             #[cfg(test)]
             Self::TestA => "test-a",
             #[cfg(test)]
@@ -234,6 +240,15 @@ pub trait Provider: Send + Sync {
     /// The label progress lines carry.
     fn label(&self) -> &'static str {
         self.id().label()
+    }
+
+    /// The show this client was built for, when it knows the show by
+    /// id rather than finding it by title: the hit it plays as, and
+    /// its listing. A walk asks it first and, when it answers, takes
+    /// that show as the pick without searching. `None` — the default
+    /// — for a provider whose shows are found by title search.
+    fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
+        None
     }
 
     /// Search by title. An empty list is the provider answering

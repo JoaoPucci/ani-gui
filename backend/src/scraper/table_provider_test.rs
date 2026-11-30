@@ -142,6 +142,7 @@ pub(crate) struct TableProvider {
     delay: Option<std::time::Duration>,
     hold: Option<crate::held::Hold>,
     search_hold: Option<crate::held::Hold>,
+    identified: Option<(BrowseHit, Vec<EpisodeRef>)>,
 }
 
 impl Default for TableProvider {
@@ -177,7 +178,15 @@ impl TableProvider {
             delay: None,
             hold: None,
             search_hold: None,
+            identified: None,
         }
+    }
+
+    /// A provider that knows its show by id: `hit` with `listing`, the
+    /// pick a walk takes without searching ([`Provider::identified`]).
+    pub(crate) fn identifying(mut self, hit: BrowseHit, listing: Vec<EpisodeRef>) -> Self {
+        self.identified = Some((hit, listing));
+        self
     }
 
     /// A provider whose every request dies on transport.
@@ -494,6 +503,10 @@ impl Provider for TableProvider {
         self.id
     }
 
+    fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
+        self.identified.clone()
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {
         self.note(Asked::Search(query.to_string())).await;
         if let Some(hold) = &self.search_hold {
@@ -607,6 +620,10 @@ impl<P: Provider> Provider for Gated<'_, P> {
         self.inner.id()
     }
 
+    fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
+        self.inner.identified()
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {
         self.admit().await?;
         self.inner.search(query).await
@@ -651,6 +668,10 @@ impl<P: Provider> Provider for Gated<'_, P> {
 impl<P: Provider + ?Sized> Provider for &P {
     fn id(&self) -> ProviderId {
         (**self).id()
+    }
+
+    fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
+        (**self).identified()
     }
 
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {
@@ -711,6 +732,10 @@ impl<P: Provider + ?Sized> Provider for &P {
 impl<P: Provider + ?Sized> Provider for Arc<P> {
     fn id(&self) -> ProviderId {
         (**self).id()
+    }
+
+    fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
+        (**self).identified()
     }
 
     async fn search(&self, query: &str) -> Result<Vec<BrowseHit>> {

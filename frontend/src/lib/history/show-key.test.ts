@@ -11,6 +11,10 @@ describe('providerOfShowId', () => {
 		expect(providerOfShowId('hianime:cowboy-bebop-1281')).toBe('hianime');
 	});
 
+	it("reads the direct route's prefix as megaplay, its slug a Kitsu id", () => {
+		expect(providerOfShowId('megaplay:1')).toBe('megaplay');
+	});
+
 	it('reads a bare id as naming no provider, the allanime-era ids included', () => {
 		expect(providerOfShowId('cowboy-bebop-1281')).toBeNull();
 		expect(providerOfShowId('vDTSJHSpYnrkZnAvG')).toBeNull();

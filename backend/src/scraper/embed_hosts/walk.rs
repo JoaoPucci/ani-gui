@@ -31,8 +31,16 @@ pub struct HostWalk<F> {
     /// client by.
     label: &'static str,
     /// The `Referer` every embed page is asked with: the embed hosts
-    /// check that a site sent the viewer.
-    page_referer: String,
+    /// check that a site sent the viewer. `None` asks each page with
+    /// its own origin.
+    page_referer: Option<String>,
+    /// Whether megaplay's own error card — the page it answers, under
+    /// a 200 status, for an address it has nothing at — is read as the
+    /// 404 it says. A client that builds the address itself meets that
+    /// card for every episode a host lacks; a client whose servers the
+    /// site listed meets it only for a listed row gone bad, and keeps
+    /// reading it as a page it does not recognise.
+    reads_megaplay_card: bool,
     server_budget: std::time::Duration,
     /// The deadline of the walk's attempt this client runs under,
     /// when the walk has told it one ([`Provider::bound_attempt`]).
@@ -93,7 +101,8 @@ impl<F: Fetch> HostWalk<F> {
         Self {
             fetch,
             label,
-            page_referer,
+            page_referer: Some(page_referer),
+            reads_megaplay_card: false,
             server_budget,
             attempt_deadline: std::sync::Mutex::new(None),
             kept_attempt_at: std::sync::Mutex::new(None),
@@ -413,6 +422,16 @@ impl<F: Fetch> HostWalk<F> {
             Some(kept) if kept.transport_then == transport => kept.at,
             _ => transport,
         }
+    }
+
+    /// Keep `at` as the attempt that produced the failure a client's
+    /// own reads answer with, while no later fetch moves the
+    /// transport's stamp — what [`Self::last_attempt_at`] reports.
+    pub(crate) fn keep_attempt(&self, at: Option<tokio::time::Instant>) {
+        *self.kept_attempt_at.lock().expect("kept attempt lock") = Some(KeptAttempt {
+            at,
+            transport_then: self.fetch.last_attempt_at(),
+        });
     }
 
     /// The attempt's deadline, as [`Provider::bound_attempt`] tells it.

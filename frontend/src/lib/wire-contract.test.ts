@@ -1130,7 +1130,7 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 
 const UNSETTLED = ['refused', 'unanswered', 'past_affinity', 'superseded'] as const;
 same<(typeof UNSETTLED)[number], UnsettledReason>(true);
-const STREAM_PROVIDERS = ['hianime'] as const;
+const STREAM_PROVIDERS = ['hianime', 'megaplay'] as const;
 same<(typeof STREAM_PROVIDERS)[number], StreamProvider>(true);
 const PLAYER_KINDS = ['mpv', 'vlc', 'iina', 'custom'] as const;
 same<(typeof PLAYER_KINDS)[number], ExternalPlayerKind>(true);
