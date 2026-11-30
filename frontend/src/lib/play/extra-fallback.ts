@@ -43,13 +43,17 @@ export function withoutHiddenExtra(
 	return cap !== null && cap >= 1 ? Math.min(next, cap) : next;
 }
 
-/** The provider's playable count as the pages show it. */
+/** The provider's playable count as the pages draw and step through
+ *  it: while extras cannot play, held to the route's count, since an
+ *  episode the provider lists past it plays only through hianime and
+ *  counts as an extra. The tiles past it hide, Next and auto-play stop
+ *  at it, and both come back once hianime answers; nothing is dropped
+ *  from the row. */
 export function playableWhileHidden(
 	playable: number | null,
 	routeCount: number | null,
 	extrasHidden: boolean
 ): number | null {
-	void routeCount;
-	void extrasHidden;
-	return playable;
+	if (!extrasHidden || playable === null || routeCount === null) return playable;
+	return Math.min(playable, routeCount);
 }

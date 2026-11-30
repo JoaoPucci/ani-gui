@@ -73,7 +73,9 @@
 	} from '$lib/api';
 	import { airingPending, epAirState, formatAirDate } from '$lib/detail/episode-airing';
 	import { datedAired, withAiredFloor } from '$lib/detail/aired-evidence';
-	import { airedCap, beyondPlayable, displayCap } from '$lib/detail/episode-caps';
+	import { airedCap, beyondPlayable, displayCap, routeCount } from '$lib/detail/episode-caps';
+	import { playableWhileHidden } from '$lib/play/extra-fallback';
+	import { extrasHidden, readExtrasReach } from '$lib/availability/extras-reach.svelte';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import {
 		capGateAnswerFrom,
@@ -300,6 +302,8 @@
 	const playLink = new InPlaceLinkSession({
 		...appLinkDeps(),
 		notify: (notice) => toastStore.push(notice),
+		// This page's count, for an offer of the show it plays.
+		playableCount: (offer) => (offer.current.id === id ? playableEpisodeCount : null),
 		// The shown show's own Sub or Dub, else the one this session was
 		// switched in, else Settings — asked of the show the link was made
 		// for, whichever page is on screen when it answers.
@@ -1387,7 +1391,16 @@
 	let availabilityRow = $state<AvailabilityRow | null>(null);
 	const rowKey = $derived(audioKey(detail?.id, audio));
 	const knownRow = $derived(rowFor(availabilityRow, rowKey));
-	const playableEpisodeCount = $derived(knownRow.count);
+	// While extras cannot play, the episodes the provider lists past the
+	// route's count count as extras: held to it here, they hide from the
+	// strip, and Next and auto-play stop at it ($lib/play/extra-fallback).
+	const playableEpisodeCount = $derived.by(() =>
+		playableWhileHidden(
+			knownRow.count,
+			routeCount(detail?.episode_count ?? null, airing),
+			extrasHidden()
+		)
+	);
 	/**
 	 * Clicking a cap-gated tile re-asks the provider rather than staying
 	 * inert. The count is a snapshot from when the strip loaded and
@@ -2614,6 +2627,9 @@
 	});
 
 	onMount(() => {
+		// Whether the episodes past the route's count can play
+		// ($lib/play/extra-fallback).
+		void readExtrasReach();
 		if (!id) {
 			detailError = m.play_error_no_show_id();
 			return;

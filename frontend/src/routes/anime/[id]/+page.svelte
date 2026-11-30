@@ -144,7 +144,7 @@
 	import { isMusicSubtype } from '$lib/history/resolve';
 	import { audioKey, mergeRow, rowFor, type AvailabilityRow } from '$lib/availability/row';
 	import { pickResumeEpisode } from '$lib/play/next-episode';
-	import { withoutHiddenExtra } from '$lib/play/extra-fallback';
+	import { playableWhileHidden, withoutHiddenExtra } from '$lib/play/extra-fallback';
 	import { extrasHidden, readExtrasReach } from '$lib/availability/extras-reach.svelte';
 	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
@@ -231,7 +231,16 @@
 	// alongside availability. This is the authoritative "what's
 	// streamable RIGHT NOW" number — Kitsu's episode_count lags real
 	// airing for ongoing shows (One Piece: Kitsu 1106, the provider 1161).
-	const playableEpisodeCount = $derived(knownRow.count);
+	// While extras cannot play, the episodes the provider lists past the
+	// route's count count as extras: held to it here, they hide from the
+	// grid and the actions ($lib/play/extra-fallback).
+	const playableEpisodeCount = $derived.by(() =>
+		playableWhileHidden(
+			knownRow.count,
+			routeCount(detail?.episode_count ?? null, airing),
+			extrasHidden()
+		)
+	);
 
 	// The show's versions, when the provider lists it twice ("Versions
 	// of one pick" in docs/title-resolution.md), as the availability
@@ -1857,6 +1866,8 @@
 	const linkSession = new LinkSession({
 		...appLinkDeps(),
 		notify: (notice) => toastStore.push(notice),
+		// This page's count, for an offer of the show it shows.
+		playableCount: (offer) => (offer.current.id === id ? playableEpisodeCount : null),
 		/* eslint-disable svelte/no-navigation-without-resolve -- resolve() plus the guessed card's query */
 		showPage: (kitsuId, row) =>
 			void goto(resolve('/anime/[id]', { id: kitsuId }) + guessedQuery(row !== null, row), {

@@ -13,6 +13,7 @@
 
 import { continueEpisode } from '$lib/play/next-episode';
 import { extrasHidden } from '$lib/availability/extras-reach.svelte';
+import { readPosition } from '$lib/play/watch-position';
 import { visitSeries, type Visit } from '$lib/navigation/visit';
 import type { LinkCandidate, LinkWarning } from '$lib/api';
 import { loadCandidates, searchCandidates, type LinkDeps, type LinkOffer } from './link-offer';
@@ -51,15 +52,18 @@ export class LinkPicker {
 	}
 
 	#episodeNumber(offer: LinkOffer): number {
-		return (
-			this.shownEpisode ??
-			continueEpisode(
-				offer.current.id,
-				offer.entry.ep_no,
-				offer.current.episode_count,
-				undefined,
-				extrasHidden()
-			)
+		if (this.shownEpisode !== null) return this.shownEpisode;
+		// The Continue card's rule and counts: the provider's count, else
+		// Kitsu's, as Continue's cap; Kitsu's as the route's; and the
+		// episode left part-way.
+		const kitsu = offer.current.episode_count ?? null;
+		return continueEpisode(
+			offer.current.id,
+			offer.entry.ep_no,
+			this.#pickerDeps.playableCount?.(offer) ?? kitsu,
+			this.#pickerDeps.leftPartWay ?? ((id, ep) => readPosition(id, ep) !== null),
+			extrasHidden(),
+			kitsu
 		);
 	}
 
