@@ -15,10 +15,15 @@ name: 'e2e (Playwright + Electron)'
 #     release configuration reads (electron/lib/e2e-package.cjs).
 #   - `release-package` builds the package the release scripts build
 #     (`pnpm run dist`) and checks the backend it carries: statically
-#     linked, and holding no test-run key.
+#     linked, holding no test-run key and no Debug page flag overrides.
+#     It then starts the package under Xvfb for one Playwright spec
+#     (e2e/flag-overrides-release.spec.ts): no overrides panel on the
+#     Debug page, no override route, and a saved overrides file read by
+#     nothing.
 #   - `release-backend-windows` builds the Windows backend with the
 #     script a Windows release runs (`pnpm run build:backend`) and
-#     checks it holds no test-run key. This workflow builds no Windows
+#     checks it holds no test-run key and no flag overrides. This
+#     workflow builds no Windows
 #     installer: the Packages workflow (packages.yml) does, and searches
 #     its backend for the key too, whenever it builds.
 #
@@ -153,6 +158,20 @@ jobs:
           grep -qaF -- "$key" "$backend"
 
       - if: needs.filter.outputs.relevant == 'true'
+        name: The e2e package's backend has the Debug page's flag overrides
+        # Its build names no --no-default-features, so it keeps the
+        # flag-overrides feature, and the overrides spec drives the
+        # panel. Found here, it also shows the release-shaped jobs'
+        # search for the overrides route can find it.
+        # tests/arch/flag_overrides.sh holds that this step exists.
+        working-directory: electron
+        run: |
+          set -euo pipefail
+          backend=dist-e2e/linux-unpacked/resources/ani-gui-backend
+          test -f "$backend"
+          grep -qaF -- /api/flags/overrides "$backend"
+
+      - if: needs.filter.outputs.relevant == 'true'
         name: Run Playwright tests under Xvfb
         working-directory: electron
         run: xvfb-run --auto-servernum pnpm run e2e:fast
@@ -197,10 +216,18 @@ jobs:
           node-version: 22
 
       - if: needs.filter.outputs.relevant == 'true'
-        name: Linux deps for the static backend
+        name: Linux deps for the static backend, Electron and Xvfb
+        # musl-tools for the backend; the rest, as the e2e job's list,
+        # for the one Playwright spec this job runs on its package.
         uses: ./.github/actions/apt-install
         with:
-          packages: musl-tools
+          packages: >-
+            musl-tools
+            xvfb
+            libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64
+            libcups2t64 libdrm2 libxkbcommon0 libxcomposite1
+            libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0
+            libcairo2 libasound2t64
 
       - if: needs.filter.outputs.relevant == 'true'
         name: pnpm install (workspace)
@@ -271,6 +298,35 @@ jobs:
             exit 1
           fi
 
+      - if: needs.filter.outputs.relevant == 'true'
+        name: The release-shaped backend has no flag overrides
+        # A release is built without the Debug page's flag overrides
+        # (`build:backend:linux` passes --no-default-features), so a
+        # released app switches a flag through the signed file alone.
+        # The e2e job finds the same route in its own package's backend.
+        # tests/arch/flag_overrides.sh holds that this step exists.
+        working-directory: electron
+        run: |
+          set -euo pipefail
+          backend=dist/linux-unpacked/resources/ani-gui-backend
+          test -f "$backend"
+          if grep -qaF -- /api/flags/overrides "$backend" || grep -qaF -- flag-overrides.json "$backend"; then
+            echo "the packaged backend has the Debug page's flag overrides" >&2
+            exit 1
+          fi
+
+      - if: needs.filter.outputs.relevant == 'true'
+        name: The release-shaped package's Debug page has no flag overrides (Playwright under Xvfb)
+        # The package started as the e2e suite starts its own, muted and
+        # offline: the Debug page shows no overrides panel, the rest of
+        # the page is there, and the backend answers the override routes
+        # 404 (e2e/flag-overrides-release.spec.ts, skipped in the e2e
+        # job, whose package keeps them).
+        working-directory: electron
+        env:
+          ANI_GUI_E2E_RELEASE_PACKAGE: ${{ github.workspace }}/electron/dist/linux-unpacked/ani-gui
+        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/flag-overrides-release.spec.ts
+
   release-backend-windows:
     needs: filter
     name: release-shaped backend (Windows)
@@ -300,7 +356,8 @@ jobs:
       - if: needs.filter.outputs.relevant == 'true'
         name: Build the backend as a Windows release does
         # `build:backend` is the script `package:win` runs before the
-        # installer is made: a release build, no features, with the
+        # installer is made: a release build, no features (not even the
+        # default flag-overrides), with the
         # static C runtime backend/.cargo/config.toml sets for MSVC.
         # The installer itself is not built here.
         working-directory: electron
@@ -335,5 +392,20 @@ jobs:
           fi
           if grep -qaiF -- vcruntime140 "$backend"; then
             echo "the Windows release backend links the C runtime dynamically" >&2
+            exit 1
+          fi
+
+      - if: needs.filter.outputs.relevant == 'true'
+        name: The Windows release backend has no flag overrides
+        # As on Linux: `build:backend` passes --no-default-features.
+        # tests/arch/flag_overrides.sh holds that this step exists.
+        working-directory: electron
+        shell: bash
+        run: |
+          set -euo pipefail
+          backend=../backend/target/release/ani-gui-backend.exe
+          test -f "$backend"
+          if grep -qaF -- /api/flags/overrides "$backend" || grep -qaF -- flag-overrides.json "$backend"; then
+            echo "the Windows release backend has the Debug page's flag overrides" >&2
             exit 1
           fi

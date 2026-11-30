@@ -436,6 +436,7 @@ where
             });
         },
         &pacing,
+        &args.mode,
     )
     .await?;
 
@@ -1305,6 +1306,41 @@ where
     .await
 }
 
+/// [`spawn_download_tool_for`] with no audio hint: the tool keeps the
+/// master's default audio. The pacing cases' entry point.
+///
+/// # Errors
+/// As [`spawn_download_tool_for`].
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn spawn_download_tool_paced<F>(
+    source: &StreamSource,
+    dest: &std::path::Path,
+    file_stem: &str,
+    quality: Option<&str>,
+    path_env: &str,
+    timeout: std::time::Duration,
+    on_line: &mut F,
+    pacing: &super::download_pacing::Pacing<'_>,
+) -> Result<Transferred>
+where
+    F: FnMut(&str) + Send,
+{
+    spawn_download_tool_for(
+        source,
+        dest,
+        file_stem,
+        quality,
+        path_env,
+        timeout,
+        on_line,
+        pacing,
+        None,
+        &[],
+    )
+    .await
+}
+
 /// Spawn the download tool on a resolved stream URL — yt-dlp when
 /// present, falling back to ffmpeg stream-copy when yt-dlp is missing
 /// or fails, as the script's download() chained them — yielding to
@@ -1330,6 +1366,11 @@ where
 /// `path_env` is the PATH searched for the tools — the caller passes
 /// the process environment; tests stage stub executables.
 ///
+/// `audio` is the audio the download starts on: yt-dlp selects that
+/// language's rendition, and the ffmpeg fallback discards the others'
+/// ([`super::download_audio`]). `None` leaves both tools to the
+/// master's default.
+///
 /// # Errors
 /// [`AniError::ParseFailed`] when the stream is not an http(s) URL
 /// ([`super::external_player::is_stream_url`]), before any tool runs;
@@ -1342,7 +1383,7 @@ where
 /// and a wait for the lane during playback under none; the time a
 /// paced run or that wait took extends the transfer's.
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn spawn_download_tool_paced<F>(
+pub(crate) async fn spawn_download_tool_for<F>(
     source: &StreamSource,
     dest: &std::path::Path,
     file_stem: &str,
@@ -1351,6 +1392,8 @@ pub(crate) async fn spawn_download_tool_paced<F>(
     timeout: std::time::Duration,
     on_line: &mut F,
     pacing: &super::download_pacing::Pacing<'_>,
+    audio: Option<&crate::scraper::audio_track::AudioHint>,
+    video_discards: &[u64],
 ) -> Result<Transferred>
 where
     F: FnMut(&str) + Send,
@@ -1516,7 +1559,7 @@ where
                     super::download_pacing::rate_limit(live),
                 ),
             };
-            let cmd = ytdlp_command(
+            let mut cmd = ytdlp_command(
                 &exe,
                 child_path.as_deref(),
                 run_referer,
@@ -1527,6 +1570,7 @@ where
                 rate,
                 relayed.is_some(),
             );
+            cmd.args(super::download_audio::ytdlp_format(audio));
             tracing::info!(
                 fragments,
                 rate_limit = rate.unwrap_or("none"),
@@ -1684,6 +1728,8 @@ where
             .arg("pipe:1")
             .args(ffmpeg_referer_args(input_referer))
             .args(ffmpeg_pace_args(live && relayed.is_none()))
+            .args(super::download_audio::ffmpeg_discards(audio))
+            .args(super::download_audio::ffmpeg_video_discards(video_discards))
             .arg("-i")
             .arg(input)
             .arg("-c")
@@ -2231,3 +2277,7 @@ mod tests;
 #[cfg(all(test, unix))]
 #[path = "download_parts_flow_test.rs"]
 mod parts_flow_tests;
+
+#[cfg(all(test, unix))]
+#[path = "download_audio_flow_test.rs"]
+mod audio_flow_tests;

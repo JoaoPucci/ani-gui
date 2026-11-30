@@ -6,6 +6,7 @@ use super::*;
 
 fn args(stream: &str) -> LaunchArgs {
     LaunchArgs {
+        audio_language: None,
         stream_url: stream.into(),
         referer: None,
         title: None,

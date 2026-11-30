@@ -15,6 +15,27 @@
       "size": 234,
       "sha256": "1224c9b6620cb1bef9beb616d87cfc0837dc792467a68c80106d9c4054afed1d",
       "notes": "Read by backend/src/scraper/hls_test.rs. An HLS master is the same document whichever site served it."
+    },
+    "dual_audio_japanese_default.m3u8": {
+      "source": "fetched from the stream host's CDN on 2026-11-30 through the app's bundled impersonating curl, with the embed page's origin as Referer, and kept as served: megaplay.buzz's master for a dub episode (Nia Liston episode 2, English dub)",
+      "captured_at": "2026-11-30",
+      "size": 650,
+      "sha256": "7ca98a9704ec81713c659a3e783c946a86fc5e1b74e94b0da4c0b9d36a0c063b",
+      "notes": "Two audio renditions in group \"aac\": Japanese (LANGUAGE=\"ja\") DEFAULT=YES AUTOSELECT=YES and English (LANGUAGE=\"en\") DEFAULT=NO AUTOSELECT=NO, on a dub page. The variants' segments carry video only. Read by the audio-track rule's, the proxy rewrite's and the download tests."
+    },
+    "dual_audio_english_default.m3u8": {
+      "source": "fetched from the stream host's CDN on 2026-11-30 through the app's bundled impersonating curl, with the embed page's origin as Referer, and kept as served: zokoanime's master for the same dub episode",
+      "captured_at": "2026-11-30",
+      "size": 594,
+      "sha256": "fe5aa94201e476cebfcde8b78e495fca0e24a230dd7dbb3fe3496021027e21e5",
+      "notes": "Two audio renditions in group \"aud\": Japanese DEFAULT=NO AUTOSELECT=YES and English DEFAULT=YES AUTOSELECT=YES. The same episode's other host, defaulting to the dub."
+    },
+    "single_audio.m3u8": {
+      "source": "fetched from the stream host's CDN on 2026-11-30 through the app's bundled impersonating curl, with the embed page's origin as Referer, and kept as served: megaplay.buzz's master for a sub episode (One Piece episode 1180)",
+      "captured_at": "2026-11-30",
+      "size": 254,
+      "sha256": "1bfd0169d661f927dcb723b118aaa316e29054e9311f04589a4936af7af1722e",
+      "notes": "Three variants and no EXT-X-MEDIA: the audio rides in the variants' segments, and nothing chooses a track."
     }
   }
 }

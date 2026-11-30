@@ -37,6 +37,7 @@ fn state() -> crate::scratch::Scratch<AppState> {
 fn a_session_offers_its_sidecar_tracks_through_the_proxy() {
     let state = state();
     let args = CreateSessionArgs {
+        audio: None,
         upstream_url: "https://cdn.example/x/master.m3u8".into(),
         referer: "https://embed.example/".into(),
         subtitles: vec![
@@ -85,6 +86,7 @@ fn a_session_offers_its_sidecar_tracks_through_the_proxy() {
 fn a_session_without_tracks_offers_none() {
     let state = state();
     let args = CreateSessionArgs {
+        audio: None,
         upstream_url: "https://cdn.example/x/master.m3u8".into(),
         referer: String::new(),
         subtitles: Vec::new(),
@@ -102,6 +104,7 @@ fn a_session_keeps_only_the_first_cap_many_tracks() {
     let state = state();
     let total = SUBTITLE_TRACK_CAP + 5;
     let args = CreateSessionArgs {
+        audio: None,
         upstream_url: "https://cdn.example/x/master.m3u8".into(),
         referer: "https://embed.example/".into(),
         subtitles: (0..total)

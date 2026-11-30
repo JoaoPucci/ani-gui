@@ -119,6 +119,7 @@ pub(crate) fn syncplay_launch_for(
         },
         subtitle_urls: launch.subtitle_urls,
         subtitles_off: launch.subtitles_off,
+        audio_language: launch.audio_language,
     }
 }
 

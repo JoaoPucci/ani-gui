@@ -35,6 +35,10 @@ use std::path::{Path, PathBuf};
 /// one with an episode to sit beside either: the staged tracks drop
 /// the same way, and nothing is reported written.
 ///
+/// `mode` is the download's: the tools are told the audio a play in it
+/// starts on ([`super::audio_hint`]), read from the master before the
+/// tool starts.
+///
 /// `dest` is created first when it is not there — a show's folder
 /// inside the chosen one, on the show's first download — and a folder
 /// that cannot be made is [`crate::error::AniError::Io`], before
@@ -51,6 +55,7 @@ pub(crate) async fn transfer_with_sidecars<F>(
     timeout: std::time::Duration,
     on_line: &mut F,
     pacing: &super::download_pacing::Pacing<'_>,
+    mode: &str,
 ) -> Result<Vec<PathBuf>>
 where
     F: FnMut(&str) + Send,
@@ -76,8 +81,22 @@ where
         super::download_pacing::sidecar_phase_deadline(live, source.subtitles.len()),
         super::download_pacing::sidecar_concurrency(live),
     ));
-    let mut transfer = std::pin::pin!(super::download::spawn_download_tool_paced(
-        source, dest, file_stem, quality, path_env, timeout, on_line, pacing,
+    // The tools read the master themselves, past the proxy's rewrite,
+    // so they are told the audio to start on, and the ffmpeg fallback
+    // which variants a set quality leaves out — from one read of it,
+    // as background traffic like the transfer's own.
+    let (audio, video_discards) = tool_selection(client, budget, source, quality, mode).await;
+    let mut transfer = std::pin::pin!(super::download::spawn_download_tool_for(
+        source,
+        dest,
+        file_stem,
+        quality,
+        path_env,
+        timeout,
+        on_line,
+        pacing,
+        audio.as_ref(),
+        &video_discards,
     ));
     let mut staged = None;
     let transferred = loop {
@@ -98,6 +117,37 @@ where
         None => sidecars.await,
     };
     Ok(install_staged(staged))
+}
+
+/// What the tools are told about `source`'s master for a download in
+/// `mode` at `quality` ([`super::audio_hint`], [`super::download_audio`]):
+/// nothing, without a read, when neither the mode nor the quality asks
+/// for a choice.
+async fn tool_selection(
+    client: &reqwest::Client,
+    budget: &crate::proxy::host_budget::HostBudget,
+    source: &StreamSource,
+    quality: Option<&str>,
+    mode: &str,
+) -> (Option<crate::scraper::audio_track::AudioHint>, Vec<u64>) {
+    let wanted = crate::scraper::audio_track::Wanted::for_mode(mode);
+    if wanted.is_none() && matches!(quality, None | Some("best")) {
+        return (None, Vec::new());
+    }
+    let Some(master) = super::audio_hint::read_master(
+        client,
+        budget,
+        crate::proxy::upstream::Admission::Background,
+        &source.master_url,
+        source.referer.as_deref(),
+    )
+    .await
+    else {
+        return (None, Vec::new());
+    };
+    let audio = wanted.and_then(|w| crate::scraper::audio_track::hint(&master, w));
+    let video = super::download_audio::other_variant_bitrates(&master, quality);
+    (audio, video)
 }
 
 /// Install every staged track at its name, in the order given, and
