@@ -468,7 +468,10 @@ The backend reads it from
 and its detached signature from the same address with `.minisig`
 appended. The renderer never fetches either. `GET /api/flags` answers, once the
 launch's flags are decided, with their values and where they came from
-(`origin`: `file`, `cache`, `defaults`, or `test` in a test run).
+(`origin`: `file`, `cache`, `defaults`, or `test` in a test run). A
+build that is not a release can override a flag from the Debug page
+("Overrides on the Debug page" below), and the values then carry the
+override.
 
 **Every flag is declared in code**, in `flags::DECLARED`, with a name, a
 kind and a stated reason. The kind fixes the only values the file may
@@ -772,7 +775,50 @@ the release files, makes the same check on each package's backend.
 `ANI_GUI_TEST_FLAGS_FILE` means nothing without `ANI_GUI_UNATTENDED=1`. `backend/tests/flags_launch.rs` proves
 it by watching the network: a test run never asks for
 raw.githubusercontent.com, and a normal launch does. Development runs
-(`pnpm dev`) are normal launches and read the live file.
+(`pnpm dev`) are normal launches and read the live file, and the
+Debug page's overrides (below).
+
+**Overrides on the Debug page, in every build but a release.** A build
+with the backend's `flag-overrides` cargo feature has a "Flag overrides"
+section on the Debug page: each declared flag gets Off, Default and On,
+and Default is no override, so the flag follows the signed file, then
+the cache, then the defaults, as above. Beside the choice the page says
+what Default gives this launch and where that came from, and what this
+launch has. An override beats every other origin, the signature rule
+included, and the flag's origin then reads `override` (the hero's Debug
+view says so too; `GET /api/flags`'s `origin` stays what decided the
+rest). The choices are kept in `flag-overrides.json` beside
+`config.toml`, under the profile's config directory (`ani-gui-dev` for
+a dev run), written whole through a renamed temporary file, and read
+once, when the backend starts, before the flags settle. A choice made
+on the page is saved for the next launch and changes nothing in the
+running one: the renderer's flags are fixed when its window opens, and
+the backend's readers act on the settled flags, so a change applied
+mid-session would leave the two disagreeing. The page says the change
+applies the next time ani-gui starts. A test run reads no overrides
+unless it asks with `ANI_GUI_TEST_FLAG_OVERRIDES=1`, so overrides saved
+in a real profile never reach a test that did not save them itself
+(`backend/src/flags/overrides.rs`).
+
+The feature is a default one, so a debug build (`pnpm dev`), `cargo
+test` and the end-to-end package carry it with no flag of their own. A
+release is built without it: the release scripts (`build:backend`,
+`build:backend:linux`) pass `--no-default-features`, which compiles the
+module and its routes (`GET /api/flags/overrides`, `PUT
+/api/flags/overrides/:name`) out of the backend. The renderer shows the
+section only when that route answers, so a release has no panel and no
+way to switch a flag but the signed file; the section's code is in
+every renderer bundle and has nothing to call there. The Packages
+workflow builds a release shape (the release scripts) on a pull
+request, on a tag and on any commit a tag points at, and a branch shape
+(`package:branch`, `package:win:branch`, the same backends with their
+default features) only on a run started by hand on a commit no tag
+points at (`tools/package-shape.sh`). Each job then searches the
+backend it built for the overrides route, which must be absent from a
+release shape and present in a branch shape; the e2e workflow searches
+its release-shaped backends for it, and runs a Playwright check of the
+release-shaped package's Debug page. `tests/arch/flag_overrides.sh`
+holds the scripts and those steps to that.
 
 **Rate limits.** `raw.githubusercontent.com` is GitHub's content CDN,
 not the REST API. The request does not count against the 60 requests

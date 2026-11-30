@@ -386,7 +386,14 @@ Every PR runs all gating workflows; merge blocks until they're green:
 `packages.yml` builds the Windows NSIS installer on `windows-latest`
 with `pnpm run package:win`, and the AppImage and the `.deb` on
 `ubuntu-24.04` with `pnpm run package:release`, the commands a release
-host runs. The Ubuntu runner is pinned so a new runner image never
+host runs, on a pull request, a tag or any commit a tag points at. A run
+started by hand on a commit no tag points at builds test packages
+instead, with `pnpm run package:win:branch` and `pnpm run
+package:branch`, whose backend keeps the Debug page's flag overrides
+(`tools/package-shape.sh` decides, and
+`tests/bash/arch/package_shape.bats` runs it); each job then checks the
+backend it built has the overrides route exactly when the shape says
+so. The Ubuntu runner is pinned so a new runner image never
 changes a release build unannounced. Nothing in the Linux packages
 links against the runner's C library (the backend is static musl, which
 the job asserts, and Electron, the AppImage runtime and the bundled
@@ -452,8 +459,10 @@ machine. To build a branch, tag or commit:
    unsigned, so SmartScreen warns before it runs: More info, then Run
    anyway.
 
-For a release, run it on the release commit and upload the three
-packages to the GitHub release.
+For a release, run it on the release tag (a run on the tagged commit
+builds the same release shape) and upload the three packages to the
+GitHub release. Packages from a run on any other commit carry the flag
+overrides and are never release files.
 
 ## The season picker
 
