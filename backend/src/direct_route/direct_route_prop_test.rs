@@ -149,3 +149,13 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    /// A walk naming a version goes past every listing, so without the
+    /// route; one naming none names what `upto_for` names.
+    #[test]
+    fn a_version_walks_past_every_listing(episode in "[0-9.]{0,6}", named: bool) {
+        let want = if named { Some(u32::MAX) } else { upto_for(&episode) };
+        prop_assert_eq!(upto_for_version(&episode, named), want);
+    }
+}

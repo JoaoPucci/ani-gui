@@ -183,7 +183,12 @@ where
         state,
         args.kitsu_id.as_deref(),
         prio,
-        crate::direct_route::upto_for_range(first, last),
+        // A version is one of hianime's copies: the route cannot play it.
+        if args.version.is_some() {
+            Some(u32::MAX)
+        } else {
+            crate::direct_route::upto_for_range(first, last)
+        },
     )
     .await;
     let attempted =

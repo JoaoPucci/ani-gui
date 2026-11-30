@@ -117,6 +117,18 @@ pub fn upto_for(episode: &str) -> Option<u32> {
     Some(episode.parse().ok().filter(|n| *n > 0).unwrap_or(u32::MAX))
 }
 
+/// [`upto_for`] for a walk that names a version (`version_named`):
+/// past every listing, since a version is one of hianime's copies of a
+/// show and the direct route plays the entry's one copy, so that walk
+/// goes without it.
+#[must_use]
+pub fn upto_for_version(episode: &str, version_named: bool) -> Option<u32> {
+    if version_named {
+        return Some(u32::MAX);
+    }
+    upto_for(episode)
+}
+
 /// The episode a range download from `first` to `last` names to
 /// [`route_for`]: its last, or past every listing when it starts at a
 /// prologue numbered 0, which the direct route's listing cannot name

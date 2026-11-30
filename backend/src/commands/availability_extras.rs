@@ -65,6 +65,27 @@ pub(crate) fn kept_for(
     }
 }
 
+/// The versions a row written for an answer names: `listed`, unless
+/// the answer is a positive from a listing that names none (the direct
+/// route plays an entry's one copy), which keeps those of the positive
+/// row standing at `key`. A route answer is no evidence that hianime
+/// lists one copy only.
+#[must_use]
+pub(crate) fn kept_versions(
+    state: &AppState,
+    key: &str,
+    (available, provider): (bool, Option<ProviderId>),
+    listed: Vec<crate::commands::play_native_versions::VersionInfo>,
+) -> Vec<crate::commands::play_native_versions::VersionInfo> {
+    if !available || names_extras(provider) || !listed.is_empty() {
+        return listed;
+    }
+    row(state, key)
+        .filter(|r| r.available)
+        .map(|r| r.versions)
+        .unwrap_or_default()
+}
+
 pub(super) fn row(state: &AppState, key: &str) -> Option<AvailabilityResponse> {
     let body = crate::cache::meta_cache_get(&state.cache_pool, key)
         .ok()
