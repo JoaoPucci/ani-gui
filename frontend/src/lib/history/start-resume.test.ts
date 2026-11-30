@@ -437,6 +437,51 @@ describe('makeStartResume — an episode left part-way', () => {
 	});
 });
 
+describe('makeStartResume — while extras cannot play', () => {
+	const played = (h: Harness) =>
+		(vi.mocked(h.deps.resolvePlay).mock.calls[0][0] as { episode: number }).episode;
+
+	it("plays the episode after a recap held to the provider's count when Kitsu has none", async () => {
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			leftPartWay: () => true,
+			extrasHidden: () => true
+		});
+		await makeStartResume(h.deps)(
+			makeEntry('h1', '12.5', 'Show'),
+			makeMatch('k1', null),
+			null,
+			false
+		);
+		expect(played(h)).toBe(12);
+	});
+
+	it("plays the last regular episode for one past Kitsu's count", async () => {
+		const h = makeHarness({
+			getPlayableCount: () => 14,
+			leftPartWay: () => true,
+			extrasHidden: () => true
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '13', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(played(h)).toBe(12);
+	});
+
+	it('leaves a whole episode alone when Kitsu has no count', async () => {
+		const h = makeHarness({
+			getPlayableCount: () => 10,
+			leftPartWay: () => true,
+			extrasHidden: () => true
+		});
+		await makeStartResume(h.deps)(
+			makeEntry('h1', '11', 'Show'),
+			makeMatch('k1', null),
+			null,
+			false
+		);
+		expect(played(h)).toBe(11);
+	});
+});
+
 describe('makeStartResume — the episode is marked started before its watch is recorded', () => {
 	// The resolve records the watch, so a click that never reaches the
 	// player — navigation cancelled, the app closed — must still leave

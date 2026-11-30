@@ -190,4 +190,23 @@ mod hidden_extra_props {
             }
         }
     }
+
+    proptest! {
+        /// The two bounds are independent: the extras step reads the cap,
+        /// the whole-episode step the route's count.
+        #[test]
+        fn each_step_reads_its_own_bound(
+            tenths in -20i32..400,
+            cap in proptest::option::of(0u32..40),
+            route in proptest::option::of(0u32..40),
+        ) {
+            let episode = f64::from(tenths) / 10.0;
+            let out = without_hidden_extra(episode, cap, (true, route));
+            if episode.fract() == 0.0 && episode >= 1.0 {
+                prop_assert_eq!(out, without_hidden_extra(episode, route, (true, route)));
+            } else {
+                prop_assert_eq!(out, without_hidden_extra(episode, cap, (true, cap)));
+            }
+        }
+    }
 }
