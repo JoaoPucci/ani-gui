@@ -82,6 +82,20 @@ jobs:
         name: cargo clippy
         working-directory: backend
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - if: needs.filter.outputs.relevant == 'true'
+        name: cargo clippy, as a release is built
+        # A release builds the backend with --no-default-features, which
+        # leaves out the Debug page's flag overrides (the flag-overrides
+        # feature) and compiles code the run above does not.
+        working-directory: backend
+        run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      - if: needs.filter.outputs.relevant == 'true'
+        name: cargo test, the flags as a release builds them
+        # The flags' tests and the API's without the overrides: no
+        # override route is served (api/flag_overrides_absent_test.rs),
+        # and the flags settle as they did before overrides existed.
+        working-directory: backend
+        run: cargo test --workspace --no-default-features --lib flag
 
   deny:
     needs: filter
