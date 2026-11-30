@@ -646,7 +646,7 @@ fn hianime_with_two_copies() -> TableProvider {
     let hit = |slug: &str, title: &str| BrowseHit {
         slug: slug.into(),
         title: title.into(),
-        kind: None,
+        kind: Some("TV".into()),
         jname: None,
     };
     let mut table = TableProvider::new()
@@ -655,7 +655,9 @@ fn hianime_with_two_copies() -> TableProvider {
             hit("cowboy-bebop-28", "Cowboy Bebop (Uncensored)"),
         ])
         .listing(27, crate::scraper::table_provider::listing_of(27, 26))
-        .listing(28, crate::scraper::table_provider::listing_of(28, 26));
+        .listing(28, crate::scraper::table_provider::listing_of(28, 26))
+        .year(27, Some(1998))
+        .year(28, Some(1998));
     for n in 1..=26u64 {
         table = table
             .mode(27_000 + n, "sub", true)
@@ -709,7 +711,12 @@ async fn the_extras_read_names_the_versions_hianime_lists() {
     let kitsu = MockServer::start().await;
     let hosts = MockServer::start().await;
     let s = bebop_on_the_hosts(&kitsu, &hosts, hianime_with_two_copies()).await;
-    crate::commands::availability_flight::check_shared(&s, probe(false, false))
+    // As the detail page asks: with the show's year and format, which
+    // tell hianime's two copies of one show from two shows.
+    let mut args = probe(false, false);
+    args.year = Some(1998);
+    args.subtype = Some("TV".into());
+    crate::commands::availability_flight::check_shared(&s, args)
         .await
         .expect("answered");
     let row = row_comes_to(&s, std::time::Duration::from_secs(5), |r| !unread(r)).await;
