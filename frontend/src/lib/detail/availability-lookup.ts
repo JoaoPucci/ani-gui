@@ -111,7 +111,17 @@ export function startAvailabilityLookup(
 						askAgain(attempt + 1);
 						return;
 					}
-					deps.apply({ extraEpisodes: shownExtras(again), versions: again.versions ?? [] });
+					// Settled against the lookup's own ticket: what a
+					// re-ask established since is the re-ask's, and only the
+					// extras and versions are this one's to add.
+					const owned = settle({
+						available: true,
+						count: again.episode_count,
+						extraEpisodes: shownExtras(again),
+						versions: again.versions ?? []
+					});
+					if (owned.extraEpisodes === undefined) return;
+					deps.apply({ extraEpisodes: owned.extraEpisodes, versions: owned.versions });
 				})
 				.catch(() => {
 					// Unanswered: the page keeps what the first answer drew.
