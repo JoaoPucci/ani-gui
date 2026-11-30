@@ -71,3 +71,59 @@ proptest! {
         }
     }
 }
+
+/// megaplay.buzz's master for a dub episode: variants at 5500000
+/// (1080p), 2800000 (720p) and 800000 (360p), audio separate.
+const SEPARATE: &str = include_str!("../../../tests/fixtures/hls/dual_audio_japanese_default.m3u8");
+/// A master whose variants carry their own audio.
+const MUXED: &str = include_str!("../../../tests/fixtures/hls/single_audio.m3u8");
+
+#[test]
+fn a_set_quality_leaves_out_the_other_variants() {
+    assert_eq!(
+        other_variant_bitrates(SEPARATE.as_bytes(), Some("720")),
+        [5_500_000, 800_000]
+    );
+    assert_eq!(
+        other_variant_bitrates(SEPARATE.as_bytes(), Some("worst")),
+        [5_500_000, 2_800_000]
+    );
+}
+
+#[test]
+fn nothing_is_left_out_at_best_or_for_an_unserved_height() {
+    assert!(other_variant_bitrates(SEPARATE.as_bytes(), Some("best")).is_empty());
+    assert!(other_variant_bitrates(SEPARATE.as_bytes(), None).is_empty());
+    assert!(other_variant_bitrates(SEPARATE.as_bytes(), Some("480")).is_empty());
+}
+
+#[test]
+fn a_master_with_muxed_audio_is_already_narrowed() {
+    assert!(other_variant_bitrates(MUXED.as_bytes(), Some("720")).is_empty());
+}
+
+#[test]
+fn ffmpeg_discards_each_left_out_variants_video() {
+    assert_eq!(
+        ffmpeg_video_discards(&[5_500_000, 800_000]),
+        [
+            "-discard:v:m:variant_bitrate:5500000",
+            "all",
+            "-discard:v:m:variant_bitrate:800000",
+            "all"
+        ]
+    );
+    assert!(ffmpeg_video_discards(&[]).is_empty());
+}
+
+#[test]
+fn a_variant_sharing_the_chosen_bitrate_is_kept() {
+    let master = "#EXTM3U\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"en\",LANGUAGE=\"en\",DEFAULT=YES,URI=\"en.m3u8\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=100,RESOLUTION=1280x720,AUDIO=\"a\"\na.m3u8\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=100,RESOLUTION=1920x1080,AUDIO=\"a\"\nb.m3u8\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=50,RESOLUTION=640x360,AUDIO=\"a\"\nc.m3u8\n";
+    // ffmpeg names a variant's streams by bandwidth alone; a discard
+    // of 100 would take the chosen 720p with it.
+    assert_eq!(other_variant_bitrates(master.as_bytes(), Some("720")), [50]);
+}

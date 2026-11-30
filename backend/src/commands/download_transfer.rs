@@ -103,6 +103,7 @@ where
         on_line,
         pacing,
         audio.as_ref(),
+        &[],
     ));
     let mut staged = None;
     let transferred = loop {

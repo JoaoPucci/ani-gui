@@ -36,6 +36,27 @@ pub(crate) fn ffmpeg_discards(audio: Option<&AudioHint>) -> Vec<String> {
     })
 }
 
+/// The `BANDWIDTH`s of the variants a download at `quality` does not
+/// take, from a master whose audio sits in renditions of their own —
+/// the one master [`crate::scraper::hls::stream_url`] keeps whole at a
+/// set quality. Empty at `best`, for a height the master does not
+/// serve, and for any other master, whose URL already names the
+/// variant.
+#[must_use]
+pub(crate) fn other_variant_bitrates(master: &[u8], quality: Option<&str>) -> Vec<u64> {
+    let _ = (master, quality);
+    Vec::new()
+}
+
+/// ffmpeg's input options, placed before `-i`, that leave the video of
+/// the variants at `bitrates` out of its automatic selection, which
+/// would otherwise take the highest.
+#[must_use]
+pub(crate) fn ffmpeg_video_discards(bitrates: &[u64]) -> Vec<String> {
+    let _ = bitrates;
+    Vec::new()
+}
+
 #[cfg(test)]
 #[path = "download_audio_test.rs"]
 mod tests;

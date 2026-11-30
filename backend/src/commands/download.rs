@@ -1327,7 +1327,16 @@ where
     F: FnMut(&str) + Send,
 {
     spawn_download_tool_for(
-        source, dest, file_stem, quality, path_env, timeout, on_line, pacing, None,
+        source,
+        dest,
+        file_stem,
+        quality,
+        path_env,
+        timeout,
+        on_line,
+        pacing,
+        None,
+        &[],
     )
     .await
 }
@@ -1384,6 +1393,7 @@ pub(crate) async fn spawn_download_tool_for<F>(
     on_line: &mut F,
     pacing: &super::download_pacing::Pacing<'_>,
     audio: Option<&crate::scraper::audio_track::AudioHint>,
+    video_discards: &[u64],
 ) -> Result<Transferred>
 where
     F: FnMut(&str) + Send,
@@ -1719,6 +1729,7 @@ where
             .args(ffmpeg_referer_args(input_referer))
             .args(ffmpeg_pace_args(live && relayed.is_none()))
             .args(super::download_audio::ffmpeg_discards(audio))
+            .args(super::download_audio::ffmpeg_video_discards(video_discards))
             .arg("-i")
             .arg(input)
             .arg("-c")

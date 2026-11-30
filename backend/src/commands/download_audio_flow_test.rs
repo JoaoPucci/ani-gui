@@ -73,6 +73,7 @@ async fn spawn_with(bin: &std::path::Path, dest: &std::path::Path, audio: Option
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         audio,
+        &[],
     )
     .await
     .expect("the transfer runs");
@@ -262,4 +263,47 @@ async fn a_set_quality_dub_download_keeps_the_audio() {
         "{runs:?}"
     );
     assert_eq!(format_of(&runs[0]), Some(ENGLISH_FIRST), "{runs:?}");
+}
+
+/// The ffmpeg fallback of a download at a set quality, from a master
+/// whose audio is separate, leaves the other variants' video out, so
+/// its own selection takes the height asked for, not the highest.
+#[tokio::test]
+async fn the_ffmpeg_fallback_keeps_a_set_quality() {
+    let mock = serving_the_master().await;
+    let master = format!("{}/x/master.m3u8", mock.uri());
+    let provider = std::sync::Arc::new(
+        TableProvider::one_show("", ("dub-show-31", "Dub Show"), &[(3101, 1)], &[], "")
+            .stream(3101, "dub", &master)
+            .playlist(&master, JAPANESE_DEFAULT.to_string()),
+    );
+    let td = tempfile::tempdir().expect("td");
+    let state = state_for(&td, &provider);
+    let bin = tempfile::tempdir().expect("bin");
+    let dest = tempfile::tempdir().expect("dest");
+    let log = td.path().join("calls.log");
+    stage_tool(bin.path(), "ffmpeg", &recording(&log));
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Dub Show",
+        "episode": "1",
+        "mode": "dub",
+        "quality": "720",
+        "download_dir": dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    download_with_tools(&state, &args, &bin.path().display().to_string(), |_| {})
+        .await
+        .expect("the download runs");
+    let run = &runs(&log)[0];
+    let input = run.iter().position(|a| a == "-i").expect("an input");
+    for bitrate in ["5500000", "800000"] {
+        let at = run
+            .iter()
+            .position(|a| *a == format!("-discard:v:m:variant_bitrate:{bitrate}"))
+            .unwrap_or_else(|| panic!("{bitrate} is left out: {run:?}"));
+        assert!(at < input && run[at + 1] == "all", "{run:?}");
+    }
+    assert!(!run
+        .iter()
+        .any(|a| a == "-discard:v:m:variant_bitrate:2800000"));
 }
