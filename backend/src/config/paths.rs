@@ -116,7 +116,9 @@ pub fn config_file() -> Option<PathBuf> {
 
 /// `$XDG_CONFIG_HOME/ani-gui/flag-overrides.json` (or
 /// platform-equivalent), beside `config.toml`: the Debug page's flag
-/// overrides, in a build that has them (see `crate::flags::overrides`).
+/// overrides, in a build that has them (see `crate::flags::overrides`);
+/// a release has neither the module nor this path.
+#[cfg(feature = "flag-overrides")]
 #[must_use]
 pub fn flag_overrides() -> Option<PathBuf> {
     config_file().map(|f| f.with_file_name("flag-overrides.json"))
