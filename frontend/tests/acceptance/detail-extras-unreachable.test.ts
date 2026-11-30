@@ -120,7 +120,7 @@ describe('detail route — extras while hianime refuses', () => {
 		app = mount(DetailPage, { target });
 		await settled();
 		expect(target.querySelector('li[data-ep-num="12.5"]')).toBeNull();
-		for (const n of ['1', '12', '13']) {
+		for (const n of ['1', '2', '12']) {
 			expect(target.querySelector(`li[data-ep-num="${n}"]`)).not.toBeNull();
 		}
 	});
