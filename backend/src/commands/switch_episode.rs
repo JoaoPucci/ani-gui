@@ -121,10 +121,7 @@ pub fn without_hidden_extra(
     if episode.fract() == 0.0 && episode >= 1.0 {
         // A whole episode past the count plays only through hianime too:
         // the last regular one instead, when the count is known.
-        return match route_count {
-            Some(count) if count >= 1 && episode > f64::from(count) => f64::from(count),
-            _ => episode,
-        };
+        return held_to(episode, route_count);
     }
     let next = if episode.fract() == 0.0 {
         1.0
@@ -133,14 +130,14 @@ pub fn without_hidden_extra(
     };
     // Held to Continue's cap, and to the route's count where it is known:
     // an episode past it plays only through hianime too.
-    let held = match cap {
-        Some(cap) if cap >= 1 => next.min(f64::from(cap)),
-        _ => next,
-    };
-    match route_count {
-        Some(count) if count >= 1 => held.min(f64::from(count)),
-        _ => held,
-    }
+    held_to(held_to(next, cap), route_count)
+}
+
+/// `episode`, no higher than `bound` when one is known (0 is none).
+fn held_to(episode: f64, bound: Option<u32>) -> f64 {
+    bound
+        .filter(|b| *b >= 1)
+        .map_or(episode, |b| episode.min(f64::from(b)))
 }
 
 /// The pick's own episode a switch from the card's `card_episode`
