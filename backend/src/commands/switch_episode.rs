@@ -104,7 +104,7 @@ fn resume(own: f64, cap: Option<u32>, part_way: &[f64]) -> f64 {
 
 /// `episode`, unless extras cannot play and it is an extra (not a whole
 /// episode from 1) — then the regular episode after it, held to `cap`,
-/// Continue's, when one is known — or a whole episode past a known
+/// Continue's, and to `route_count` where each is known — or a whole episode past a known
 /// `route_count` ([`SwitchArgs::route_count`]) — then that count, the
 /// last regular episode. The renderer's `withoutHiddenExtra`
 /// (`frontend/src/lib/play/extra-fallback.ts`).
@@ -130,9 +130,15 @@ pub fn without_hidden_extra(
     } else {
         episode.ceil().max(1.0)
     };
-    match cap {
+    // Held to Continue's cap, and to the route's count where it is known:
+    // an episode past it plays only through hianime too.
+    let held = match cap {
         Some(cap) if cap >= 1 => next.min(f64::from(cap)),
         _ => next,
+    };
+    match route_count {
+        Some(count) if count >= 1 => held.min(f64::from(count)),
+        _ => held,
     }
 }
 

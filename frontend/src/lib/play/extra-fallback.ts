@@ -22,7 +22,8 @@ export function isExtraEpisode(episode: number): boolean {
 }
 
 /** `episode`, unless extras are hidden and it is an extra — then the
- *  regular episode after it, held to `cap` (Continue's) when known — or
+ *  regular episode after it, held to `cap` (Continue's) and `routeCount`
+ *  where each is known — or
  *  a whole episode past a known `routeCount`, the route's count
  *  ($lib/detail/episode-caps `routeCount`, defaulting to `cap`) — then
  *  the last regular one, `routeCount`. */
@@ -40,7 +41,10 @@ export function withoutHiddenExtra(
 	}
 	// A prologue numbered 0 goes on to 1; a fraction to the whole above it.
 	const next = Number.isInteger(episode) ? 1 : Math.max(1, Math.ceil(episode));
-	return cap !== null && cap >= 1 ? Math.min(next, cap) : next;
+	// Held to Continue's cap, and to the route's count where it is known:
+	// an episode past it plays only through hianime too.
+	const held = cap !== null && cap >= 1 ? Math.min(next, cap) : next;
+	return routeCount !== null && routeCount >= 1 ? Math.min(held, routeCount) : held;
 }
 
 /** The provider's playable count as the pages draw and step through
