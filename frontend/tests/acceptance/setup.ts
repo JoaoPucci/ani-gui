@@ -78,7 +78,8 @@ export const API_BASE = 'http://127.0.0.1:31337';
  *   answers them, which has no such route (404): the page then shows no
  *   overrides section;
  * - whether a show's extras can play at all, which Home and the detail
- *   page ask once on load, and which a failed read answers as they can;
+ *   page ask once on load; a failed read keeps the last answer, which
+ *   starts as "they can";
  * - the background warm of an episode the user has not asked for:
  *   with no EventSource installed it is a plain `/api/play` POST
  *   marked `prefetch`. A play the user asked for carries no

@@ -1,0 +1,177 @@
+// Acceptance: the detail page's Continue on a recap left part-way
+// while extras cannot play.
+//
+// An extra plays only through hianime. While hianime is down
+// (`GET /api/extras` answers unreachable) Continue on the recap could
+// only fail: it offers the regular episode after it instead, and goes
+// back to the recap once extras play again.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams } from './page-state.svelte';
+import { appConfig, kitsuRef } from './home-handlers';
+import { m } from '../../src/lib/paraglide/messages';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { savePosition } from '../../src/lib/play/watch-position';
+import { readExtrasReach } from '../../src/lib/availability/extras-reach.svelte';
+
+import type {
+	AiringStatus,
+	AvailabilityResponse,
+	Config,
+	ExtrasView,
+	HistoryNumber,
+	HistoryRowByKitsu,
+	KitsuAnimeRef,
+	KitsuEpisode
+} from '../../src/lib/api';
+import { availabilityAnswer } from '../answers';
+const KITSU_ID = '42';
+const TITLE = 'Ongoing Show';
+/** The last episode the history records as watched. */
+const LAST = 7.5;
+
+/** Whether the backend answers that extras cannot play. */
+let unreachable = false;
+
+type EsHandler = (ev: MessageEvent) => void;
+class FakeEventSource {
+	static instances: FakeEventSource[] = [];
+	url: string;
+	listeners: Record<string, EsHandler[]> = {};
+	closed = false;
+	constructor(url: string) {
+		this.url = url;
+		FakeEventSource.instances.push(this);
+	}
+	addEventListener(name: string, handler: EsHandler) {
+		(this.listeners[name] ??= []).push(handler);
+	}
+	close() {
+		this.closed = true;
+	}
+	dispatch(name: string, data?: string) {
+		const ev = { data: data ?? '', type: name } as unknown as MessageEvent;
+		for (const h of this.listeners[name] ?? []) h(ev);
+	}
+}
+type GlobalLike = { EventSource?: typeof FakeEventSource };
+const g = globalThis as unknown as GlobalLike;
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(async () => {
+	await readExtrasReach(async () => ({ unreachable: false }));
+	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
+	FakeEventSource.instances.length = 0;
+	g.EventSource = FakeEventSource;
+	window.localStorage.clear();
+	setParams({ id: KITSU_ID });
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	delete g.EventSource;
+	target.remove();
+});
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
+}
+
+function useShowHandlers() {
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'finished' })
+		),
+		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+			HttpResponse.json<AiringStatus>({
+				aired: 12,
+				next_episode: null,
+				next_airing_at: null,
+				upcoming: []
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => HttpResponse.json<KitsuEpisode[]>([])),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.post(`${API_BASE}/api/availability`, () =>
+			HttpResponse.json<AvailabilityResponse>(
+				availabilityAnswer({
+					available: true,
+					episode_count: 12,
+					extra_episodes: [],
+					episode_count_approximate: false
+				})
+			)
+		),
+		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl')),
+		http.get(`${API_BASE}/api/extras`, () => HttpResponse.json<ExtrasView>({ unreachable })),
+		http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>({
+				id: 'show-1',
+				ep_no: String(LAST),
+				title: TITLE
+			})
+		),
+		// The row read again once the lookup answers reads as it did.
+		http.get(`${API_BASE}/api/history/show-1/number`, () =>
+			HttpResponse.json<HistoryNumber | null>({ ep_no: String(LAST) })
+		)
+	);
+}
+
+/** The page's primary action, found by what it says. */
+const playButton = (label: string) =>
+	Array.from(target.querySelectorAll('button')).find((b) =>
+		(b.textContent ?? '').includes(label)
+	) ?? null;
+
+describe('detail route — Continue on a recap while extras cannot play', () => {
+	it('offers the regular episode after the recap', async () => {
+		unreachable = true;
+		savePosition(KITSU_ID, LAST, 600, 1420);
+		useShowHandlers();
+		app = mount(DetailPage, { target });
+		const label = m.detail_play_button_resume({ episode: '8' });
+		await until(() => playButton(label) !== null, 'the Play button naming episode 8');
+		expect(playButton(m.detail_play_button_resume({ episode: '7.5' }))).toBeNull();
+	});
+
+	it('goes back to the recap once extras can play', async () => {
+		unreachable = false;
+		savePosition(KITSU_ID, LAST, 600, 1420);
+		useShowHandlers();
+		app = mount(DetailPage, { target });
+		const label = m.detail_play_button_resume({ episode: '7.5' });
+		await until(() => playButton(label) !== null, 'the Play button naming the recap');
+	});
+});
