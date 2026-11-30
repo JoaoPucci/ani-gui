@@ -295,3 +295,7 @@ impl FlagStore {
 #[cfg(test)]
 #[path = "store_test.rs"]
 mod tests;
+
+#[cfg(all(test, feature = "flag-overrides"))]
+#[path = "store_overrides_test.rs"]
+mod overrides_tests;

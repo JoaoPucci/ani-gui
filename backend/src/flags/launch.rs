@@ -190,3 +190,7 @@ mod tests;
 #[cfg(test)]
 #[path = "launch_keys_test.rs"]
 mod keys_tests;
+
+#[cfg(all(test, feature = "flag-overrides"))]
+#[path = "launch_overrides_test.rs"]
+mod overrides_tests;

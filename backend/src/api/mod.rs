@@ -1016,6 +1016,14 @@ mod kitsu_search_page_test;
 #[path = "flags_test.rs"]
 mod flags_tests;
 
+#[cfg(all(test, feature = "flag-overrides"))]
+#[path = "flag_overrides_test.rs"]
+mod flag_overrides_tests;
+
+#[cfg(all(test, not(feature = "flag-overrides")))]
+#[path = "flag_overrides_absent_test.rs"]
+mod flag_overrides_absent_tests;
+
 #[cfg(test)]
 #[path = "hero_test.rs"]
 mod hero_tests;

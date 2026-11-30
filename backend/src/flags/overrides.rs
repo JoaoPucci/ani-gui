@@ -105,3 +105,11 @@ pub fn read(_path: &Path, _decls: &[FlagDecl]) -> Overrides {
 pub fn write(_path: &Path, _overrides: &Overrides) -> std::io::Result<()> {
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "overrides_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "overrides_prop_test.rs"]
+mod prop_tests;
