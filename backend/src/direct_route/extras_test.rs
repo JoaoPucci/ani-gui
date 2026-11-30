@@ -438,3 +438,63 @@ async fn a_hianime_refusing_is_not_asked_for_the_extras() {
     assert!(table.asked().is_empty(), "{:?}", table.asked());
     assert!(unread(&stored(&s)));
 }
+
+#[tokio::test]
+async fn the_answer_says_the_extras_cannot_play_while_hianime_refuses_and_keeps_them() {
+    // An extra plays only through hianime. While its breaker refuses,
+    // the answer tells the page the extras would fail; they stay in the
+    // answer and in the row, and the next answer past the breaker plays
+    // them again.
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    seed_hianime_row(&s);
+    let gate = s.providers.gate(ProviderId::Hianime);
+    for _ in 0..crate::scraper::gate::FAILURE_THRESHOLD {
+        gate.record(
+            crate::scraper::gate::ScrapeOutcome::Failure,
+            tokio::time::Instant::now(),
+        );
+    }
+    let refused = crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    let wire = serde_json::to_value(&refused).expect("json");
+    assert_eq!(wire["extras_unreachable"], true, "{wire}");
+    assert_eq!(wire["extra_episodes"], json!(["12.5"]));
+    let row = stored(&s);
+    assert_eq!(extras_of(&row), json!(["12.5"]), "nothing saved is deleted");
+    assert!(
+        row.get("extras_unreachable").is_none(),
+        "never stored: {row}"
+    );
+    gate.record(
+        crate::scraper::gate::ScrapeOutcome::Success,
+        tokio::time::Instant::now(),
+    );
+    let back = crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    let wire = serde_json::to_value(&back).expect("json");
+    assert!(wire.get("extras_unreachable").is_none(), "{wire}");
+    assert_eq!(wire["extra_episodes"], json!(["12.5"]));
+}
+
+#[tokio::test]
+async fn an_answer_with_no_extras_says_nothing_of_hianime() {
+    let kitsu = MockServer::start().await;
+    let hosts = MockServer::start().await;
+    let s = bebop_on_the_hosts(&kitsu, &hosts, TableProvider::unreachable()).await;
+    let gate = s.providers.gate(ProviderId::Hianime);
+    for _ in 0..crate::scraper::gate::FAILURE_THRESHOLD {
+        gate.record(
+            crate::scraper::gate::ScrapeOutcome::Failure,
+            tokio::time::Instant::now(),
+        );
+    }
+    let got = crate::commands::availability_flight::check_shared(&s, probe(false, false))
+        .await
+        .expect("answered");
+    let wire = serde_json::to_value(&got).expect("json");
+    assert!(wire.get("extras_unreachable").is_none(), "{wire}");
+}
