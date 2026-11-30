@@ -32,7 +32,9 @@ pub struct Placement {
 /// a count or an explained filing — is kept for the row readers. A play
 /// of an episode past the show's count (`upto`), or past the episode
 /// the hosts confirmed the show's filing as far as, walks without the
-/// direct route, the show kept as placed ([`counts_up_to`]).
+/// direct route, the show kept as placed ([`counts_up_to`]); a play past
+/// that confirmed episode within the count asks the hosts again first
+/// ([`super::shared::map_for`]).
 pub async fn place(
     state: &AppState,
     kitsu_id: &str,
