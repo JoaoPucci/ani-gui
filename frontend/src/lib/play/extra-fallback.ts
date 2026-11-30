@@ -42,3 +42,14 @@ export function withoutHiddenExtra(
 	const next = Number.isInteger(episode) ? 1 : Math.max(1, Math.ceil(episode));
 	return cap !== null && cap >= 1 ? Math.min(next, cap) : next;
 }
+
+/** The provider's playable count as the pages show it. */
+export function playableWhileHidden(
+	playable: number | null,
+	routeCount: number | null,
+	extrasHidden: boolean
+): number | null {
+	void routeCount;
+	void extrasHidden;
+	return playable;
+}
