@@ -54,8 +54,34 @@ impl Wanted {
 /// `ja`). `None` when neither names a language.
 #[must_use]
 pub fn spoken(rendition: &AlternativeMedia) -> Option<String> {
-    let _ = rendition;
-    None
+    let from_language = rendition
+        .language
+        .as_deref()
+        .map(|l| crate::scraper::subtitle_language::listed_tag(l, ""));
+    [
+        from_language,
+        Some(crate::scraper::subtitle_language::listed_tag(
+            "",
+            &rendition.name,
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(|tag| primary_language(&tag))
+}
+
+/// The language subtag `tag` opens with, a three-letter code read as
+/// the two-letter one it stands for. `None` for the tags that name no
+/// language.
+fn primary_language(tag: &str) -> Option<String> {
+    let primary = tag.split('-').next()?.to_ascii_lowercase();
+    if matches!(primary.as_str(), "und" | "mul" | "zxx" | "mis" | "") {
+        return None;
+    }
+    Some(
+        crate::scraper::subtitle_language::language_of_code(&primary)
+            .map_or(primary, str::to_string),
+    )
 }
 
 /// Of `group` — the audio renditions of one group, in playlist order —
@@ -63,8 +89,16 @@ pub fn spoken(rendition: &AlternativeMedia) -> Option<String> {
 /// to keep the playlist's choice.
 #[must_use]
 pub fn starting(group: &[&AlternativeMedia], wanted: Wanted) -> Option<usize> {
-    let _ = (group, wanted);
-    None
+    if group.len() < 2 {
+        return None;
+    }
+    let languages: Vec<Option<String>> = group.iter().map(|r| spoken(r)).collect();
+    let first =
+        |fit: &dyn Fn(&str) -> bool| languages.iter().position(|l| l.as_deref().is_some_and(fit));
+    match wanted {
+        Wanted::Original => first(&|l| l == "ja"),
+        Wanted::Dubbed => first(&|l| l == "en").or_else(|| first(&|l| l != "ja")),
+    }
 }
 
 /// Make each audio group's starting rendition ([`starting`]) the one
@@ -73,7 +107,26 @@ pub fn starting(group: &[&AlternativeMedia], wanted: Wanted) -> Option<usize> {
 /// its group `DEFAULT=NO`. Groups the rule keeps, and every
 /// alternative that is not audio, are left as they are.
 pub fn start_on(alternatives: &mut [AlternativeMedia], wanted: Wanted) {
-    let _ = (alternatives, wanted);
+    for members in audio_groups(alternatives) {
+        let Some(k) = starting_in(alternatives, &members, wanted) else {
+            continue;
+        };
+        for (j, &i) in members.iter().enumerate() {
+            alternatives[i].default = j == k;
+        }
+        alternatives[members[k]].autoselect = true;
+    }
+}
+
+/// [`starting`] for the group whose renditions sit at `members` in
+/// `alternatives`.
+fn starting_in(
+    alternatives: &[AlternativeMedia],
+    members: &[usize],
+    wanted: Wanted,
+) -> Option<usize> {
+    let group: Vec<&AlternativeMedia> = members.iter().map(|&i| &alternatives[i]).collect();
+    starting(&group, wanted)
 }
 
 /// What a tool reading the master itself is told: the language of the
@@ -98,16 +151,52 @@ pub struct AudioHint {
 /// tool's command line.
 #[must_use]
 pub fn hint(master: &[u8], wanted: Wanted) -> Option<AudioHint> {
-    let _ = (master, wanted);
-    None
+    let alternatives = m3u8_rs::parse_master_playlist_res(master)
+        .ok()?
+        .alternatives;
+    let (members, k) = audio_groups(&alternatives)
+        .into_iter()
+        .find_map(|members| starting_in(&alternatives, &members, wanted).map(|k| (members, k)))?;
+    let language = alternatives[members[k]]
+        .language
+        .clone()
+        .filter(|l| is_plain_tag(l))?;
+    let mut others: Vec<String> = Vec::new();
+    for (j, &i) in members.iter().enumerate() {
+        let Some(other) = alternatives[i].language.as_deref() else {
+            continue;
+        };
+        if j != k && other.eq_ignore_ascii_case(&language) {
+            return None;
+        }
+        if j != k && is_plain_tag(other) && !others.iter().any(|o| o == other) {
+            others.push(other.to_string());
+        }
+    }
+    Some(AudioHint { language, others })
+}
+
+/// Whether `tag` is shaped like a plain language tag — letters, then
+/// `-`-separated letters and digits — and so safe on a tool's command
+/// line, inside a format filter or a stream specifier.
+fn is_plain_tag(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    let first_ok = parts
+        .next()
+        .is_some_and(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphabetic()));
+    first_ok
+        && parts.all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 /// Whether `master` names audio renditions with playlists of their own
 /// — its variants then carry no audio a tool could keep on its own.
 #[must_use]
 pub fn has_separate_audio(master: &[u8]) -> bool {
-    let _ = master;
-    false
+    m3u8_rs::parse_master_playlist_res(master).is_ok_and(|m| {
+        m.alternatives
+            .iter()
+            .any(|a| a.media_type == AlternativeMediaType::Audio && a.uri.is_some())
+    })
 }
 
 /// The audio renditions in `alternatives`, by group in the order each
