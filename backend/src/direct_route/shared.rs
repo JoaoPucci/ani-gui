@@ -97,8 +97,8 @@ fn kitsu_show_of(anime: &KitsuAnimeRef) -> KitsuShow {
 /// it, and `Some(None)` — not placed — when it does not. A show kept as
 /// alone is asked again once `confirm_at` runs more than one past the
 /// episode it was confirmed at, or a play asks for an episode past it
-/// (`want`) ([`Kept::for_episode`]). A read that fails is `None` and
-/// kept nowhere.
+/// (`want`) ([`Kept::for_episode`]); that ask only ever widens the
+/// bound it holds. A read that fails is `None` and kept nowhere.
 pub(super) async fn map_for(
     state: &AppState,
     ours: &KitsuAnimeRef,
@@ -107,13 +107,28 @@ pub(super) async fn map_for(
     priority: ScrapePriority,
     anilist: Option<&str>,
 ) -> Option<Option<Filing>> {
+    // The row a play of the newest asks past, which still holds for
+    // every earlier episode.
+    let mut held = None;
     if let Ok(Some(body)) = meta_cache_get(&state.cache_pool, &key(&ours.id, mal)) {
-        let kept = serde_json::from_str::<Kept>(&body).ok();
-        if let Some(map) = kept.and_then(|kept| kept.for_episode(confirm_at, want)) {
-            return Some(map);
+        if let Ok(kept) = serde_json::from_str::<Kept>(&body) {
+            if let Kept::Alone(through) = kept {
+                held = Kept::Alone(through).for_episode(confirm_at, None).flatten();
+            }
+            if let Some(map) = kept.for_episode(confirm_at, want) {
+                return Some(map);
+            }
         }
     }
     let kept = read_map(state, ours, mal, confirm_at, priority, anilist).await?;
+    // Asking again for the newest only widens the held bound: an answer
+    // that falls short of it leaves the row, and the earlier episodes on
+    // the route.
+    if let Some(filing) = held {
+        if !matches!(kept, Kept::Alone(through) if through >= filing.1) {
+            return Some(Some(filing));
+        }
+    }
     keep(state, &ours.id, mal, &kept);
     kept.for_episode(confirm_at, None)
 }
