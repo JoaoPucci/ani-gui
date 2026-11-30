@@ -11,12 +11,12 @@ use crate::proxy::host_budget::HostBudget;
 use crate::proxy::upstream::Admission;
 use crate::scraper::audio_track::AudioHint;
 
-/// How long the read may take. The master is one small playlist the
-/// tool is about to fetch itself; past this the tool starts as it
-/// would have without the hint.
 /// The most of a body the read takes: a master is a few kilobytes.
 pub(crate) const AUDIO_HINT_BODY_CAP: usize = 1 << 20;
 
+/// How long the read may take. The master is one small playlist the
+/// tool is about to fetch itself; past this the tool starts as it
+/// would have without the hint.
 pub(crate) const AUDIO_HINT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The hint for a play in `mode` of the master at `url`: read with
