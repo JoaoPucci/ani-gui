@@ -1458,7 +1458,8 @@ export interface AvailabilityResponse {
 	 *  after an interactive probe; the page needs nothing of its own. */
 	extras_unread?: boolean;
 	/** Present, true, when the extras cannot play now: they play only
-	 *  through hianime, and its breaker is open. They stay in
+	 *  through hianime, whose breaker has tripped with nothing answered
+	 *  since, or whose rate-limit pause is running. They stay in
 	 *  `extra_episodes`; the page shows none while this holds
 	 *  ($lib/availability/extras). */
 	extras_unreachable?: boolean;

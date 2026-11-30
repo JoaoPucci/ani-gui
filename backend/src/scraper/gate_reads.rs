@@ -15,6 +15,19 @@ pub(super) fn refusing_at(
     open_until.is_some_and(|until| now < until) || paused_until.is_some_and(|paused| now < paused)
 }
 
+/// Whether the provider is down at `now`: its breaker has opened and
+/// no success has closed it since — refusing, or half-open past its
+/// cooldown with nothing answered yet — or an advertised pause is
+/// running. Pure, beside [`refusing_at`]: refusing implies down, and
+/// down implies not recovered.
+pub(super) fn tripped_at(
+    open_until: Option<Instant>,
+    paused_until: Option<Instant>,
+    now: Instant,
+) -> bool {
+    open_until.is_some() || paused_until.is_some_and(|paused| now < paused)
+}
+
 /// Whether the provider has recovered at `now`: the provider has
 /// `answered` through the gate, nothing has failed since it last
 /// did (`consecutive_failures` is zero), the breaker is closed — by

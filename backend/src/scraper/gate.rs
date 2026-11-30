@@ -33,7 +33,7 @@ pub use super::outcome::ScrapeOutcome;
 
 #[path = "gate_reads.rs"]
 mod reads;
-use reads::{breaker_gate, recovered_at, refusing_at};
+use reads::{breaker_gate, recovered_at, refusing_at, tripped_at};
 
 /// Minimum spacing between background scraper requests. Matches the
 /// cadence the warm loop always intended (one probe per 500 ms) but
@@ -287,6 +287,18 @@ impl ScraperGate {
     pub fn is_refusing(&self) -> bool {
         let s = self.inner.lock().expect("gate lock");
         refusing_at(s.open_until, s.paused_until, Instant::now())
+    }
+
+    /// Whether the provider is down: its breaker has opened and no
+    /// success has closed it since — open, or half-open past its
+    /// cooldown — or an advertised pause is running. Unlike
+    /// [`ScraperGate::is_refusing`] it does not lapse with the clock: a
+    /// provider nothing asks again after it tripped stays down until a
+    /// request through it succeeds. A read, never a state change.
+    #[must_use]
+    pub fn is_tripped(&self) -> bool {
+        let s = self.inner.lock().expect("gate lock");
+        tripped_at(s.open_until, s.paused_until, Instant::now())
     }
 
     /// Whether the provider has been seen answering since it last
