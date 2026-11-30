@@ -412,3 +412,46 @@ describe('startAvailabilityLookup — extras whose source refuses', () => {
 		expect(h.applied.map((p) => p.extraEpisodes)).toEqual([['3.5']]);
 	});
 });
+
+describe('startAvailabilityLookup — extras still being read', () => {
+	it('asks again while the answer says its extras are unread, and writes them once read', async () => {
+		const answers: AvailabilityResponse[] = [
+			{ ...answer({ extra_episodes: [] }), extras_unread: true } as AvailabilityResponse,
+			{ ...answer({ extra_episodes: [] }), extras_unread: true } as AvailabilityResponse,
+			answer({ extra_episodes: ['3.5'] })
+		];
+		const h = harness(() => Promise.resolve(answers.shift() ?? answer()));
+		const waits: number[] = [];
+		Object.assign(h.deps, {
+			later: (fn: () => void, ms: number) => {
+				waits.push(ms);
+				queueMicrotask(fn);
+				return () => {};
+			}
+		});
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		for (let i = 0; i < 10; i += 1) await settled();
+		expect(h.applied.at(-1)?.extraEpisodes).toEqual(['3.5']);
+		expect(h.sent.length).toBe(3);
+		expect(waits.length).toBe(2);
+	});
+
+	it('stops asking once the lookup is cancelled', async () => {
+		const h = harness(() =>
+			Promise.resolve({ ...answer(), extras_unread: true } as AvailabilityResponse)
+		);
+		const pending: (() => void)[] = [];
+		Object.assign(h.deps, {
+			later: (fn: () => void) => {
+				pending.push(fn);
+				return () => {};
+			}
+		});
+		const cancel = startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		cancel();
+		pending.forEach((fn) => fn());
+		await settled();
+		expect(h.sent.length).toBe(1);
+	});
+});

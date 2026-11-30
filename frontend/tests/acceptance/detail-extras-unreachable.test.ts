@@ -147,3 +147,37 @@ describe('detail route — extras while hianime refuses', () => {
 		);
 	});
 });
+
+describe('detail route — extras read while the page is open', () => {
+	it('shows the extra tile once the read the first answer was waiting on lands', async () => {
+		// The first answer's extras are still being read from hianime;
+		// the page asks again and draws them when they are, without being
+		// opened again.
+		useShow(false);
+		let asked = 0;
+		server.use(
+			http.post(`${API_BASE}/api/availability`, () => {
+				asked += 1;
+				answered += 1;
+				const read = asked > 1;
+				return HttpResponse.json<AvailabilityResponse>({
+					...availabilityAnswer({
+						available: true,
+						episode_count: 24,
+						extra_episodes: read ? ['12.5'] : [],
+						episode_count_approximate: false
+					}),
+					...(read ? {} : { extras_unread: true })
+				});
+			})
+		);
+		app = mount(DetailPage, { target });
+		await settled();
+		expect(target.querySelector('li[data-ep-num="12.5"]')).toBeNull();
+		await until(
+			() => target.querySelector('li[data-ep-num="12.5"]') !== null,
+			'the 12.5 tile once read',
+			15000
+		);
+	}, 20000);
+});
