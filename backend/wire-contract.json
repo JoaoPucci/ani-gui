@@ -789,6 +789,7 @@
         "extra_episodes": [
           "12.5"
         ],
+        "extras_unread": true,
         "gate_refused": true,
         "provider": "hianime",
         "unsettled": "refused",

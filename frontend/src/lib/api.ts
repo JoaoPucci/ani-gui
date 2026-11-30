@@ -1452,6 +1452,11 @@ export interface AvailabilityResponse {
 	/** The show's versions, in the provider's order, when its pick has
 	 *  several; absent when it has one. */
 	versions?: VersionInfo[];
+	/** Present, true, when `extra_episodes` is unread: the direct route
+	 *  answered, its listing names no extras, and the ones shown were
+	 *  kept from an earlier answer. The backend reads them from hianime
+	 *  after an interactive probe; the page needs nothing of its own. */
+	extras_unread?: boolean;
 }
 
 /** Why an availability probe reached no verdict

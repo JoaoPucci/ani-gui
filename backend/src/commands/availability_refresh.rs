@@ -68,6 +68,9 @@ pub struct AvailabilityRefreshes {
     pub(crate) flights: crate::commands::availability_flight::AvailabilityFlights,
     /// The warm's queue and its one worker.
     pub(crate) warm_queue: crate::commands::availability_warm::WarmQueue,
+    /// The rows whose extras a read is out for
+    /// ([`crate::commands::availability_extras`]).
+    pub(crate) extras_reads: Arc<Mutex<std::collections::HashSet<String>>>,
     locks: Arc<Mutex<HashMap<String, RowLock>>>,
 }
 

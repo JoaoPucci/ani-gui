@@ -634,6 +634,7 @@ fn availability(full: bool) -> AvailabilityResponse {
         } else {
             Vec::new()
         },
+        extras_unread: full,
     }
 }
 
