@@ -146,7 +146,10 @@ export function removeAfterExit(dir: string): void {
  *  `onboardingVersion` is, the same way, the only way to name the
  *  release the backend counts the feature tips at, and
  *  `onboardingRegistry` the registry it reads them from in place of the
- *  shipped one (tests/fixtures/onboarding). */
+ *  shipped one (tests/fixtures/onboarding). `flagOverrides` is, the
+ *  same way, the only way to have the test run read the profile's
+ *  Debug page flag overrides (`ANI_GUI_TEST_FLAG_OVERRIDES`); without
+ *  it a launch reads none. */
 export async function launchPackagedApp(
 	env: NonNullable<Parameters<typeof _electron.launch>[0]>['env'],
 	{
@@ -155,6 +158,7 @@ export async function launchPackagedApp(
 		flagsFile,
 		onboardingVersion,
 		onboardingRegistry,
+		flagOverrides,
 		switches = [],
 		cwd
 	}: {
@@ -163,6 +167,7 @@ export async function launchPackagedApp(
 		flagsFile?: string;
 		onboardingVersion?: string;
 		onboardingRegistry?: string;
+		flagOverrides?: boolean;
 		switches?: readonly string[];
 		/** The directory the app is started in; the runner's own when unset. */
 		cwd?: string;
@@ -190,7 +195,8 @@ export async function launchPackagedApp(
 				proxyOrigin: proxy.origin,
 				flagsFile,
 				onboardingVersion,
-				onboardingRegistry
+				onboardingRegistry,
+				flagOverrides
 			}),
 			cwd
 		});

@@ -211,10 +211,18 @@ jobs:
           node-version: 22
 
       - if: needs.filter.outputs.relevant == 'true'
-        name: Linux deps for the static backend
+        name: Linux deps for the static backend, Electron and Xvfb
+        # musl-tools for the backend; the rest, as the e2e job's list,
+        # for the one Playwright spec this job runs on its package.
         uses: ./.github/actions/apt-install
         with:
-          packages: musl-tools
+          packages: >-
+            musl-tools
+            xvfb
+            libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64
+            libcups2t64 libdrm2 libxkbcommon0 libxcomposite1
+            libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0
+            libcairo2 libasound2t64
 
       - if: needs.filter.outputs.relevant == 'true'
         name: pnpm install (workspace)
@@ -301,6 +309,18 @@ jobs:
             echo "the packaged backend has the Debug page's flag overrides" >&2
             exit 1
           fi
+
+      - if: needs.filter.outputs.relevant == 'true'
+        name: The release-shaped package's Debug page has no flag overrides (Playwright under Xvfb)
+        # The package started as the e2e suite starts its own, muted and
+        # offline: the Debug page shows no overrides panel, the rest of
+        # the page is there, and the backend answers the override routes
+        # 404 (e2e/flag-overrides-release.spec.ts, skipped in the e2e
+        # job, whose package keeps them).
+        working-directory: electron
+        env:
+          ANI_GUI_E2E_RELEASE_PACKAGE: ${{ github.workspace }}/electron/dist/linux-unpacked/ani-gui
+        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/flag-overrides-release.spec.ts
 
   release-backend-windows:
     needs: filter
