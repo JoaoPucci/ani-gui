@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-11-25_
+_Last updated: 2026-11-30_
 
 This document explains how ani-gui handles your data. It applies to
 the open-source ani-gui desktop application maintained at
@@ -232,7 +232,11 @@ the list again when the saved copy is six hours old or more. For each
 kind of request:
 
 - **Anime catalogue lookups** — Kitsu, AniList, and the streaming
-  catalogue playback resolves against: hianime (reached at hianime.fm). anidb.app was asked first
+  catalogue playback resolves against: hianime (reached at hianime.fm), and,
+  while the direct route's rollout flag is on (it ships off), the video
+  hosts behind hianime's lists, zokoanime.video and megaplay.buzz, asked
+  directly, for a show placed on that route, for its episode by its
+  MyAnimeList id and episode number before hianime is searched. anidb.app was asked first
   until it was retired in October 2026, and nothing contacts it now.
   Searches and episode listings are asked for as you browse and play;
   the rows of shows on the home page and the search page, and a show
@@ -249,6 +253,24 @@ kind of request:
   episodes, or changing the audio mode, resolves
   what is newly in view. These requests carry the search terms you
   typed or the anime IDs you're browsing, and no account identifier.
+  With the direct route on, the requests to those two hosts carry the
+  show's MyAnimeList id, the episode number and the audio mode in their
+  address, and no account identifier; a play from them reaches what a
+  hianime play of that host's page reaches — on megaplay's, its sources
+  endpoint and the delivery network the app asks for; on zokoanime's,
+  the host its page names (below). Placing a show alone on its
+  MyAnimeList entry asks the hosts whether they carry its last episode
+  (for a show on air, its newest), or the one before it, to tell the
+  entry's numbering is the show's; the answer is kept with the show,
+  for 30 days when they carry one of them and a day otherwise, and
+  asked again as a show on air moves past it. A show whose MyAnimeList
+  entry another Kitsu entry shares has the hosts asked for two
+  episodes, to tell how many the entry has; the answer is kept with the
+  show, for 30 days when it explains the filing and a day otherwise.
+  Whenever hianime is asked, it is asked as it is with the flag off.
+  The MyAnimeList id comes from Kitsu's mappings, or from AniList's id
+  translation, which the app already asks for other features. MyAnimeList
+  itself is not contacted for it.
   MyAnimeList is reached only as your tracker, and reading a show's
   details from your tracker before writing your progress to it is a
   tracker request, which carries your sign-in (below). A request to hianime's own
@@ -392,8 +414,9 @@ kind of request:
   and a file the maintainer signed can switch either on: one puts
   airing shows first in the home banner, the other asks the video
   hosts behind hianime — zokoanime.video and megaplay.buzz, which
-  playback already reaches through hianime's listings — for a show by
-  its MyAnimeList id, before hianime is searched.
+  playback already reaches through hianime's listings — about a show
+  by its MyAnimeList id, to place it on that route and then to play it,
+  before hianime is searched.
   Like the update check, each request tells GitHub your IP address,
   when it was made, and that it comes from ani-gui.
   Nothing else is sent: no account

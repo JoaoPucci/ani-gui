@@ -862,8 +862,11 @@ starting it, and delete it when you find it done.
 
 ## A second provider, and what it would allow
 
-- **Add a second provider when one is worth having.** One provider
-  ships, hianime. The walk, the per-provider gates, the availability
+- **Add a second catalogue when one is worth having.** Two providers
+  ship: the direct route, which asks hianime's own video hosts by
+  MyAnimeList id, behind a rollout flag that ships off, and hianime.
+  Both read the same video library, so a second catalogue of its own is
+  still wanting. The walk, the per-provider gates, the availability
   rows that name their provider and the show keys that carry its
   label are all written for several, so a second is mostly a client
   behind the `Provider` trait; the recipe in
@@ -894,16 +897,18 @@ starting it, and delete it when you find it done.
   September 2026 hianime carried every request as the only working
   provider without visible pushback, and a breaker learns after the
   block, not before. And a provider order and switch in settings:
-  with one provider there is nothing to order, and the union should
+  with one catalogue there is nothing to order, and the union should
   come first, so that putting a provider first is a preference rather
   than a way of shrinking the catalogue to one site. The cache's read
   rule already copes with a provider the app no longer walks — a row
   naming it is not served, and re-probes.
 
-  Two things a grep will not surface: only the zokoanime embed pages
-  carry the MyAnimeList id in their path, so a cross-check against
+  Two things a grep will not surface: only zokoanime's rows in
+  hianime's server listing name a MyAnimeList id (megaplay's name
+  `/stream/s-2/<id>`), so a cross-check against
   Kitsu's mapping is per host, not a signal every pick gets; and with
-  one provider load-bearing, its domain churn is the whole app's —
+  the flag off, hianime alone is load-bearing, so its domain churn is
+  the whole app's —
   the canonical domain is filtered per ISP, and the origin is a
   constant with a test override only.
 
