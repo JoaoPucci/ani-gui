@@ -216,3 +216,50 @@ async fn each_episode_of_a_dub_range_starts_on_the_dubbed_audio() {
         assert_eq!(format_of(run), Some(ENGLISH_FIRST), "{runs:?}");
     }
 }
+
+/// A download at a set quality of a master whose audio sits in
+/// renditions of its own gets the master, the quality as yt-dlp's
+/// resolution sort and the dub's audio — not one variant, whose
+/// segments carry no audio at all.
+#[tokio::test]
+async fn a_set_quality_dub_download_keeps_the_audio() {
+    let mock = serving_the_master().await;
+    let master = format!("{}/x/master.m3u8", mock.uri());
+    // The resolve validates the master and the variant through the
+    // provider; the tools fetch from the CDN.
+    let provider = std::sync::Arc::new(
+        TableProvider::one_show("", ("dub-show-31", "Dub Show"), &[(3101, 1)], &[], "")
+            .stream(3101, "dub", &master)
+            .playlist(&master, JAPANESE_DEFAULT.to_string())
+            .playlist(
+                &format!("{}/x/index-f2.m3u8", mock.uri()),
+                "#EXTM3U\n".to_string(),
+            ),
+    );
+    let td = tempfile::tempdir().expect("td");
+    let state = state_for(&td, &provider);
+    let bin = tempfile::tempdir().expect("bin");
+    let dest = tempfile::tempdir().expect("dest");
+    let log = td.path().join("calls.log");
+    stage_tool(bin.path(), "yt-dlp", &recording(&log));
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Dub Show",
+        "episode": "1",
+        "mode": "dub",
+        "quality": "720",
+        "download_dir": dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    download_with_tools(&state, &args, &bin.path().display().to_string(), |_| {})
+        .await
+        .expect("the download runs");
+    let runs = runs(&log);
+    assert!(runs[0].contains(&master), "{runs:?}");
+    assert!(
+        runs[0]
+            .windows(2)
+            .any(|w| w[0] == "-S" && w[1] == "res:720"),
+        "{runs:?}"
+    );
+    assert_eq!(format_of(&runs[0]), Some(ENGLISH_FIRST), "{runs:?}");
+}
