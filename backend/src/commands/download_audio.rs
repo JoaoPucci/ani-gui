@@ -52,32 +52,34 @@ pub(crate) fn other_variant_bitrates(master: &[u8], quality: Option<&str>) -> Ve
     let Ok(parsed) = m3u8_rs::parse_master_playlist_res(master) else {
         return Vec::new();
     };
-    let variants: Vec<(u64, u64)> = parsed
-        .variants
-        .iter()
-        .filter(|v| !v.is_i_frame)
-        .filter_map(|v| v.resolution.map(|r| (r.height, v.bandwidth)))
-        .collect();
+    let variants: Vec<&m3u8_rs::VariantStream> =
+        parsed.variants.iter().filter(|v| !v.is_i_frame).collect();
     let Some(chosen) = chosen_bitrate(&variants, quality) else {
         return Vec::new();
     };
     let mut others: Vec<u64> = Vec::new();
-    for &(_, bandwidth) in &variants {
-        if bandwidth != chosen && !others.contains(&bandwidth) {
-            others.push(bandwidth);
+    for v in &variants {
+        if v.bandwidth != chosen && !others.contains(&v.bandwidth) {
+            others.push(v.bandwidth);
         }
     }
     others
 }
 
-/// The bandwidth of the variant `quality` names among `variants`
-/// (height, bandwidth), as [`crate::scraper::hls::select_variant`]
-/// chooses: `worst` the lowest, a height that height exactly.
-fn chosen_bitrate(variants: &[(u64, u64)], quality: Option<&str>) -> Option<u64> {
+/// The bandwidth of the variant `quality` names, as
+/// [`crate::scraper::hls::select_variant`] picks it from the variants
+/// with a resolution, highest first and in playlist order within a
+/// height: `worst` the last, a height the first of it.
+fn chosen_bitrate(variants: &[&m3u8_rs::VariantStream], quality: Option<&str>) -> Option<u64> {
+    let mut sized: Vec<(u64, u64)> = variants
+        .iter()
+        .filter_map(|v| v.resolution.map(|r| (r.height, v.bandwidth)))
+        .collect();
+    sized.sort_by(|a, b| b.0.cmp(&a.0));
     match quality? {
         "best" => None,
-        "worst" => variants.iter().min_by_key(|(h, _)| *h).map(|(_, b)| *b),
-        q => variants
+        "worst" => sized.last().map(|(_, b)| *b),
+        q => sized
             .iter()
             .find(|(h, _)| h.to_string() == q)
             .map(|(_, b)| *b),
