@@ -1737,6 +1737,44 @@ export function streamRoute(opts: ReadOptions = {}): Promise<StreamRouteView> {
 	return getJson<StreamRouteView>('/api/diagnostics/stream-route', opts);
 }
 
+/** One declared flag, as the Debug page's flag overrides panel shows it
+ *  (`GET /api/flags/overrides`, backend/src/api/flag_overrides.rs). Only
+ *  a build with the backend's `flag-overrides` feature serves the
+ *  route; a release answers 404. */
+export interface FlagOverrideRow {
+	name: string;
+	/** Its value for this launch. */
+	value: boolean;
+	/** Where that came from: `override`, or what decided the launch
+	 *  (`file`, `cache`, `defaults`, `test`). */
+	origin: string;
+	/** Its value for this launch without an override: what Default gives. */
+	base: boolean;
+	/** Where that came from. */
+	base_origin: string;
+	/** The override this launch applied, if any. */
+	launch: boolean | null;
+	/** The override saved for the next launch, if any. */
+	saved: boolean | null;
+}
+
+/** The panel's view: every declared flag. */
+export interface FlagOverridesView {
+	flags: FlagOverrideRow[];
+}
+
+/** Every declared flag with its overrides. Rejects with a 404 in a build
+ *  without them. */
+export function flagOverrides(opts: ReadOptions = {}): Promise<FlagOverridesView> {
+	return getJson<FlagOverridesView>('/api/flags/overrides', opts);
+}
+
+/** Save flag `name`'s override for the next launch: on, off, or `null`
+ *  for none. Answers with the view as it now stands. */
+export function setFlagOverride(name: string, value: boolean | null): Promise<FlagOverridesView> {
+	return putJson<FlagOverridesView>(`/api/flags/overrides/${encodeURIComponent(name)}`, { value });
+}
+
 /** A feature tip's tool (backend/src/onboarding): one balloon, a short
  *  sequence, or a balloon on a feature's entry point that offers its
  *  walkthrough. */

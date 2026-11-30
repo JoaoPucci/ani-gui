@@ -58,6 +58,13 @@ impl Resolved {
             .unwrap_or_else(|| decl.default_value())
     }
 
+    /// Set `name` to `value`: for the overlay of an override, which
+    /// checks the declaration allows it.
+    #[cfg(feature = "flag-overrides")]
+    pub(super) fn set(&mut self, name: &'static str, value: FlagValue) {
+        self.0.insert(name, value);
+    }
+
     /// Every resolved flag and its value, by name.
     pub fn iter(&self) -> impl Iterator<Item = (&'static str, FlagValue)> + '_ {
         self.0.iter().map(|(k, v)| (*k, *v))

@@ -50,6 +50,7 @@
 	"hero_walk_origin_defaults": "встроенные значения по умолчанию",
 	"hero_walk_origin_test": "файл тестового запуска",
 	"hero_walk_origin_pending": "ещё не определён",
+	"hero_walk_origin_override": "переопределение на этом компьютере",
 	"hero_walk_signed_note": "Включено значит, что его включил подписанный файл. Файл без подписи может только выключить.",
 	"hero_walk_summary": "Просмотрено {read} из {entries} аниме из трендов, приоритет онгоингов {preference}. Непросмотренные есть в ряду трендов, каждый повтор один раз.",
 	"hero_walk_col_rank": "Место",
@@ -116,5 +117,14 @@
 	"tips_kind_sequence": "Несколько шагов",
 	"tips_kind_entry": "Точка входа",
 	"tips_cancel": "Отменить",
-	"tips_seen_failed": "Не удалось изменить. Попробуйте снова."
+	"tips_seen_failed": "Не удалось изменить. Попробуйте снова.",
+	"section_flag_overrides": "Переопределение флагов",
+	"flag_overrides_description": "Включите или выключите флаг только на этом компьютере. «По умолчанию» следует подписанному файлу флагов. Изменение вступит в силу при следующем запуске ani-gui.",
+	"flag_overrides_off": "Выкл.",
+	"flag_overrides_default": "По умолчанию",
+	"flag_overrides_on": "Вкл.",
+	"flag_overrides_default_is": "По умолчанию: {state}, источник: {origin}.",
+	"flag_overrides_now": "Сейчас: {state}, источник: {origin}.",
+	"flag_overrides_waiting": "Сохранено. Вступит в силу при следующем запуске ani-gui.",
+	"flag_overrides_failed": "Не удалось сохранить изменение."
 }

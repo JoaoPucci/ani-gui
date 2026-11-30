@@ -74,6 +74,9 @@ export const API_BASE = 'http://127.0.0.1:31337';
  * - the feature tips the layout asks for once at launch, which a
  *   failed read answers with none, and the Debug page's list of them,
  *   which then says it could not read them;
+ * - the Debug page's flag overrides, answered as a release's backend
+ *   answers them, which has no such route (404): the page then shows no
+ *   overrides section;
  * - the background warm of an episode the user has not asked for:
  *   with no EventSource installed it is a plain `/api/play` POST
  *   marked `prefetch`. A play the user asked for carries no
@@ -107,6 +110,7 @@ const incidental = [
 	http.get(`${API_BASE}/api/external-player/standard`, absentBackend),
 	http.get(`${API_BASE}/api/onboarding`, absentBackend),
 	http.get(`${API_BASE}/api/onboarding/debug`, absentBackend),
+	http.get(`${API_BASE}/api/flags/overrides`, () => new HttpResponse(null, { status: 404 })),
 	http.post(`${API_BASE}/api/play`, async ({ request, requestId }) => {
 		const body = (await request
 			.clone()

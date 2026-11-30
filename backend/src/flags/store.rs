@@ -11,6 +11,14 @@
 //! [`FlagStore::current`] does not wait and is for diagnostics only:
 //! before the store settles it answers with the defaults, which a
 //! feature must not act on.
+//!
+//! In a build with the `flag-overrides` feature the store also holds
+//! the overrides the launch read ([`FlagStore::adopt`]), and lays them
+//! over the flags when it settles: what every reader gets is the
+//! decided flags with the overrides in force, and [`FlagStore::base`]
+//! what they would have been without. Saving an override
+//! ([`FlagStore::save_override`]) writes the file for the next launch
+//! and changes nothing in this one.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -48,6 +56,10 @@ pub enum Origin {
     Defaults,
     /// A test run's own file, or the defaults when it gave none.
     Test,
+    /// One flag's Debug page override, which beat whatever decided the
+    /// rest. Only [`FlagStore::origin_of`] names it, and only in a build
+    /// with the `flag-overrides` feature.
+    Override,
 }
 
 impl Origin {
@@ -60,6 +72,7 @@ impl Origin {
             Self::Cache => "cache",
             Self::Defaults => "defaults",
             Self::Test => "test",
+            Self::Override => "override",
         }
     }
 }
@@ -68,6 +81,12 @@ impl Origin {
 struct Snapshot {
     flags: Resolved,
     origin: Origin,
+    /// The flags as decided, before the overrides.
+    #[cfg(feature = "flag-overrides")]
+    base: Resolved,
+    /// The overrides the launch read, laid over `base` when it settles.
+    #[cfg(feature = "flag-overrides")]
+    overrides: super::overrides::Overrides,
 }
 
 /// The launch's flags, shared by every handler.
@@ -75,6 +94,9 @@ struct Snapshot {
 pub struct FlagStore {
     decls: &'static [FlagDecl],
     tx: Arc<watch::Sender<Snapshot>>,
+    /// Where the overrides are saved, and the lock their writes take.
+    #[cfg(feature = "flag-overrides")]
+    saved: Option<Arc<saved::SavedOverrides>>,
 }
 
 impl FlagStore {
@@ -94,11 +116,23 @@ impl FlagStore {
         let (tx, _rx) = watch::channel(Snapshot {
             flags: resolve(decls, None),
             origin,
+            #[cfg(feature = "flag-overrides")]
+            base: resolve(decls, None),
+            #[cfg(feature = "flag-overrides")]
+            overrides: super::overrides::Overrides::new(),
         });
         Self {
             decls,
             tx: Arc::new(tx),
+            #[cfg(feature = "flag-overrides")]
+            saved: None,
         }
+    }
+
+    /// The flags this build declares.
+    #[must_use]
+    pub fn decls(&self) -> &'static [FlagDecl] {
+        self.decls
     }
 
     /// The flags as they stand, settled or not. Diagnostics only: a
@@ -112,6 +146,20 @@ impl FlagStore {
     #[must_use]
     pub fn origin(&self) -> Origin {
         self.tx.borrow().origin
+    }
+
+    /// Where `decl`'s value came from: [`Origin::Override`] when the
+    /// launch's overrides set it, and [`FlagStore::origin`] otherwise.
+    #[must_use]
+    pub fn origin_of(&self, decl: &FlagDecl) -> Origin {
+        let snap = self.tx.borrow();
+        #[cfg(feature = "flag-overrides")]
+        if snap.origin != Origin::Pending && snap.overrides.contains_key(decl.name) {
+            return Origin::Override;
+        }
+        #[cfg(not(feature = "flag-overrides"))]
+        let _ = decl;
+        snap.origin
     }
 
     /// Whether the launch's flags are decided.
@@ -142,17 +190,39 @@ impl FlagStore {
     /// Decide the launch's flags from `doc`, unless they are decided
     /// already. Returns whether this call decided them.
     pub(crate) fn settle(&self, doc: Option<&Document>, origin: Origin) -> bool {
-        let flags = resolve(self.decls, doc);
+        let decided = resolve(self.decls, doc);
+        let decls = self.decls;
         self.tx.send_if_modified(|snap| {
             if snap.origin != Origin::Pending {
                 return false;
             }
-            *snap = Snapshot { flags, origin };
+            #[cfg(feature = "flag-overrides")]
+            {
+                snap.flags = super::overrides::apply(&decided, decls, &snap.overrides);
+                snap.base = decided;
+            }
+            #[cfg(not(feature = "flag-overrides"))]
+            {
+                let _ = decls;
+                snap.flags = decided;
+            }
+            snap.origin = origin;
             true
         })
     }
 }
 
+/// The overrides: only in a build with the `flag-overrides` feature.
+#[cfg(feature = "flag-overrides")]
+#[path = "store_saved.rs"]
+mod saved;
+#[cfg(feature = "flag-overrides")]
+pub use saved::SaveError;
+
 #[cfg(test)]
 #[path = "store_test.rs"]
 mod tests;
+
+#[cfg(all(test, feature = "flag-overrides"))]
+#[path = "store_overrides_test.rs"]
+mod overrides_tests;

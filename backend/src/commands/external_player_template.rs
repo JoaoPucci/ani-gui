@@ -6,11 +6,13 @@
 use super::*;
 
 /// Shared argv assembly for the three known players — same shape,
-/// different flag names. Order: title, referrer, subtitles, URL last.
+/// different flag names. Order: title, referrer, audio language,
+/// subtitles, URL last.
 pub(super) fn build_argv_with_template(
     args: &LaunchArgs,
     title_flag: &str,
     referrer_flag: &str,
+    audio_flag: &str,
     sub_flag: SubFlag,
 ) -> Vec<String> {
     let mut argv = Vec::with_capacity(3 + args.subtitle_urls.len());
@@ -19,6 +21,9 @@ pub(super) fn build_argv_with_template(
     }
     if let Some(r) = &args.referer {
         argv.push(format!("{referrer_flag}{r}"));
+    }
+    if let Some(l) = &args.audio_language {
+        argv.push(format!("{audio_flag}{l}"));
     }
     match sub_flag {
         SubFlag::Each(flag, off) => {
@@ -87,23 +92,31 @@ pub(super) fn build_argv_custom(args: &LaunchArgs) -> Vec<String> {
     } else {
         args.subtitle_urls.first().map_or("", String::as_str)
     };
-    let url = args.stream_url.as_str();
-    super::tokens::kept_tokens(tokens, |tok| {
-        substitute_token(tok, url, referer, title, subtitle)
-    })
+    let values = Values {
+        url: args.stream_url.as_str(),
+        referer,
+        title,
+        subtitle,
+        audio_language: args.audio_language.as_deref().unwrap_or(""),
+    };
+    super::tokens::kept_tokens(tokens, |tok| substitute_token(tok, &values))
+}
+
+/// What a custom template's placeholders are filled with, each empty
+/// when the launch has none.
+struct Values<'a> {
+    url: &'a str,
+    referer: &'a str,
+    title: &'a str,
+    subtitle: &'a str,
+    audio_language: &'a str,
 }
 
 /// Returns `Some(rendered)` when every placeholder in `tok` had a
 /// non-empty value, `None` if any placeholder was empty (drop rule).
 /// `{url}` is always present — tokens containing only `{url}` always
 /// render. Unknown `{...}` placeholders pass through verbatim.
-fn substitute_token(
-    tok: &str,
-    url: &str,
-    referer: &str,
-    title: &str,
-    subtitle: &str,
-) -> Option<String> {
+fn substitute_token(tok: &str, values: &Values<'_>) -> Option<String> {
     let mut out = String::with_capacity(tok.len());
     let mut chars = tok.chars().peekable();
     while let Some(c) = chars.next() {
@@ -128,10 +141,11 @@ fn substitute_token(
             continue;
         }
         let value = match name.as_str() {
-            "url" => url,
-            "referer" => referer,
-            "subtitle" => subtitle,
-            "title" => title,
+            "url" => values.url,
+            "referer" => values.referer,
+            "subtitle" => values.subtitle,
+            "title" => values.title,
+            "audio_language" => values.audio_language,
             // Unknown placeholder — preserve verbatim.
             other => {
                 out.push('{');

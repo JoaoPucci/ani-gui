@@ -49,10 +49,12 @@ import {
 	kitsuByMalIds,
 	kitsuTrendingAnilist,
 	heroPick,
+	flagOverrides,
 	heroWalk,
 	streamRoute,
 	onboardingDebug,
 	onboardingDebugSeen,
+	setFlagOverride,
 	onboardingSeen,
 	onboardingTips,
 	markWatched,
@@ -86,6 +88,7 @@ import {
 	type DownloadProgress,
 	type DownloadResponse,
 	type HeroPick,
+	type FlagOverridesView,
 	type HeroWalkView,
 	type StreamRouteView,
 	type KitsuAnimeRef,
@@ -2034,6 +2037,60 @@ describe('streamRoute', () => {
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 		expect(await streamRoute()).toEqual(view);
 		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/diagnostics/stream-route`);
+	});
+});
+
+describe('flag overrides', () => {
+	const view: FlagOverridesView = {
+		flags: [
+			{
+				name: 'hero_airing_first',
+				value: true,
+				origin: 'override',
+				base: false,
+				base_origin: 'file',
+				launch: true,
+				saved: true
+			}
+		]
+	};
+
+	it('GETs /api/flags/overrides and returns the view', async () => {
+		const fetchMock = mockFetchOnce<FlagOverridesView>(view);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const signal = new AbortController().signal;
+		expect(await flagOverrides({ signal })).toEqual(view);
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/flags/overrides`);
+		expect(init?.signal).toBe(signal);
+	});
+
+	it('rejects in a build without overrides, which answers 404', async () => {
+		// axum's 404 for a route it does not have carries no body.
+		const notFound = {
+			ok: false,
+			status: 404,
+			async json() {
+				throw new SyntaxError('Unexpected end of JSON input');
+			},
+			async text() {
+				return '';
+			}
+		} as unknown as Response;
+		globalThis.fetch = vi.fn(async () => notFound) as unknown as typeof fetch;
+		await expect(flagOverrides()).rejects.toEqual({ kind: 'http', status: 404 });
+	});
+
+	it('PUTs each choice to /api/flags/overrides/<name>', async () => {
+		for (const value of [true, false, null]) {
+			const fetchMock = mockFetchOnce<FlagOverridesView>(view);
+			globalThis.fetch = fetchMock as unknown as typeof fetch;
+			expect(await setFlagOverride('hero_airing_first', value)).toEqual(view);
+			const { url, init } = lastCall(fetchMock);
+			expect(url).toBe(`${BASE}/api/flags/overrides/hero_airing_first`);
+			expect(init?.method).toBe('PUT');
+			expect(JSON.parse(String(init?.body))).toEqual({ value });
+		}
 	});
 });
 

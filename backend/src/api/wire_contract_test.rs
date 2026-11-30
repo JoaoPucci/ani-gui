@@ -45,7 +45,11 @@
 //! `cached`); the launch flags, and the copy of the secret header's
 //! name the Electron main process keeps (`electron/lib/secret-handoff.cjs`,
 //! held to this source by its own test; both the main process's, not
-//! the renderer's); and the value types of request fields — a
+//! the renderer's); the Debug page's flag overrides view
+//! (`api::flag_overrides`), which only a build with the
+//! `flag-overrides` feature serves, so a release's contract could not
+//! hold it, and whose shape `api/flag_overrides_test.rs` pins instead;
+//! and the value types of request fields — a
 //! request's fields are held by name and by whether they are required.
 //! Only the `full` samples are probed: a `min` sample is taken as
 //! written, so a field set in one would publish as always sent.

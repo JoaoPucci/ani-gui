@@ -76,6 +76,10 @@ pub struct SyncplayLaunchArgs {
     /// Whether the show's remembered captions choice is Off: the
     /// wrapped player starts with its subtitles off.
     pub subtitles_off: bool,
+    /// The audio language the wrapped player starts on, forwarded past
+    /// `--` in its own flag
+    /// ([`crate::commands::external_player::LaunchArgs::audio_language`]).
+    pub audio_language: Option<String>,
 }
 
 /// Build the argv that would be passed to `Command::new(binary).args(...)`.
@@ -122,6 +126,9 @@ pub fn build_argv(args: &SyncplayLaunchArgs) -> Vec<String> {
     let mut player_opts = Vec::new();
     if let Some(r) = args.referer.as_deref().filter(|s| !s.is_empty()) {
         player_opts.push(format!("{referrer_flag}{r}"));
+    }
+    if let Some(l) = args.audio_language.as_deref() {
+        player_opts.push(format!("{}{l}", audio_flag(args.player_kind)));
     }
     // A show remembered Off starts the player with its subtitles off:
     // every track still there to turn on where the player takes them
@@ -196,3 +203,18 @@ pub fn open_syncplay(args: &SyncplayLaunchArgs) -> Result<()> {
 #[cfg(test)]
 #[path = "syncplay_test.rs"]
 mod tests;
+
+/// The flag the wrapped player of `kind` takes the audio language in,
+/// as the direct launch passes it
+/// ([`crate::commands::external_player::build_argv`]).
+fn audio_flag(kind: ExternalPlayerKind) -> &'static str {
+    match kind {
+        ExternalPlayerKind::Vlc => "--audio-language=",
+        ExternalPlayerKind::Iina => "--mpv-alang=",
+        ExternalPlayerKind::Mpv | ExternalPlayerKind::Custom => "--alang=",
+    }
+}
+
+#[cfg(test)]
+#[path = "syncplay_audio_test.rs"]
+mod audio_tests;

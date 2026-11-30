@@ -9,6 +9,7 @@
 	import { resolve } from '$app/paths';
 	import {
 		appInfo,
+		flagOverrides,
 		heroWalk,
 		historyClear,
 		historyList,
@@ -16,10 +17,19 @@
 		onboardingDebug,
 		onboardingDebugSeen,
 		streamRoute,
+		setFlagOverride,
 		type OnboardingDebugTip
 	} from '$lib/api';
 	import { asRunnable, installLabel, windowLabel } from '$lib/diagnostics/tip-keys';
 	import { TipSeenToggles } from '$lib/diagnostics/tip-seen-toggle.svelte';
+	import { FlagOverridePanel } from '$lib/diagnostics/flag-overrides.svelte';
+	import {
+		choiceLabel,
+		defaultLine,
+		FLAG_CHOICES,
+		launchLine,
+		waitsForRestart
+	} from '$lib/diagnostics/flag-overrides';
 	import { onboarding } from '$lib/onboarding/tips.svelte';
 	import { previewable } from '$lib/onboarding/on-demand';
 	import { stepWords } from '$lib/onboarding/words';
@@ -122,6 +132,14 @@
 		read: () => onboardingDebug({ signal: reads.signal }),
 		tell: (id, seen) => onboarding.seenHere(id, seen)
 	});
+	// The flag overrides, in a build that has them — see
+	// $lib/diagnostics/flag-overrides. A release's backend has no such
+	// route, and then the panel is not shown. Read when the page opens.
+	const flagPanel = new FlagOverridePanel({
+		read: () => flagOverrides({ signal: reads.signal }),
+		send: (name, value) => setFlagOverride(name, value)
+	});
+
 	const kindLabel = (k: OnboardingDebugTip['kind']) =>
 		k === 'single'
 			? m.diagnostics_tips_kind_single()
@@ -138,6 +156,7 @@
 			if (!reads.signal.aborted) streamRouteState = s;
 		});
 		void tipToggles.load();
+		void flagPanel.load();
 	});
 </script>
 
@@ -288,6 +307,53 @@
 		</p>
 	</section>
 
+	{#if flagPanel.state.kind === 'read'}
+		{@const flagView = flagPanel.state.view}
+		<section data-testid="flag-overrides">
+			<h2>{m.diagnostics_section_flag_overrides()}</h2>
+			<p>{m.diagnostics_flag_overrides_description()}</p>
+			{#if flagPanel.failed}
+				<p role="alert">{m.diagnostics_flag_overrides_failed()}</p>
+			{/if}
+			{#each flagView.flags as flag (flag.name)}
+				<fieldset
+					class="flag-override"
+					data-testid="flag-override"
+					data-name={flag.name}
+					data-value={String(flag.value)}
+					data-origin={flag.origin}
+					data-saved={String(flag.saved)}
+					aria-busy={flagPanel.busy}
+				>
+					<legend><code>{flag.name}</code></legend>
+					<div class="flag-choices">
+						{#each FLAG_CHOICES as choice (choice)}
+							<label>
+								<input
+									type="radio"
+									name={`flag-override-${flag.name}`}
+									value={choice}
+									bind:group={flagPanel.choices[flag.name]}
+									aria-disabled={flagPanel.busy}
+									onchange={() => flagPanel.choose(flag, choice)}
+								/>
+								{choiceLabel(choice)}
+							</label>
+						{/each}
+					</div>
+					<p>
+						{defaultLine(flag)}
+						<br />
+						{launchLine(flag)}
+					</p>
+					{#if waitsForRestart(flag)}
+						<p data-testid="flag-override-waiting">{m.diagnostics_flag_overrides_waiting()}</p>
+					{/if}
+				</fieldset>
+			{/each}
+		</section>
+	{/if}
+
 	<section data-testid="hero-walk">
 		<h2>{m.diagnostics_section_hero_walk()}</h2>
 		<p>{m.diagnostics_hero_walk_description()}</p>
@@ -306,7 +372,7 @@
 				<br />
 				{m.diagnostics_hero_walk_origin({ origin: originLabel(flag.origin) })}
 			</p>
-			{#if flag.on}<p>{m.diagnostics_hero_walk_signed_note()}</p>{/if}
+			{#if flag.on && flag.origin !== 'override'}<p>{m.diagnostics_hero_walk_signed_note()}</p>{/if}
 			{#if walk === null}
 				<p>{m.diagnostics_hero_walk_none()}</p>
 			{:else}
@@ -510,6 +576,23 @@
 	.start-look legend {
 		margin-block-end: 0.4rem;
 		padding: 0;
+	}
+	/* A flag's override: a named group of three radios in a row, its
+	   lines under it. */
+	.flag-override {
+		margin: 0;
+		margin-block-end: var(--space-4);
+		padding: 0;
+		border: 0;
+	}
+	.flag-override legend {
+		margin-block-end: 0.4rem;
+		padding: 0;
+	}
+	.flag-choices {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem var(--space-4);
 	}
 	/* Diagnostics is a utilitarian, design-pass-exempt page. Just
 	   enough wrapping to keep the back button and prose off the rail

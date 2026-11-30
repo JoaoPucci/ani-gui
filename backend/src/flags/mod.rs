@@ -19,7 +19,10 @@
 //! - [`launch`] — the live file for a normal launch, the test's own
 //!   file for a test run;
 //! - [`store`] — what the rest of the backend reads: the flags decided
-//!   once per launch.
+//!   once per launch;
+//! - `overrides` — the Debug page's switch per flag, laid over the
+//!   decided flags at the next launch. Only a build with the
+//!   `flag-overrides` cargo feature has it, and no release does.
 //!
 //! **The rule.** Flags are default OFF, and any read failure means
 //! OFF. A flag's default is `false` ([`decl::FlagDecl::default_value`]),
@@ -46,6 +49,8 @@
 pub mod cache;
 pub mod decl;
 pub mod launch;
+#[cfg(feature = "flag-overrides")]
+pub mod overrides;
 pub mod refresh;
 pub mod remote;
 pub mod resolve;

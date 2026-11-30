@@ -159,26 +159,37 @@ fi
 #    a target given there, or appended by its caller, would override the
 #    e2e configuration's and make an installable package carrying the
 #    test-run backend. tests/arch/test_run_key.sh
-#    holds which scripts may name them. Asserted on
+#    holds which scripts may name them. The release build passes
+#    --no-default-features, which leaves out the Debug page's flag
+#    overrides; `package:branch`, the Packages workflow's test package
+#    from a branch, begins with `build:backend:linux:branch`, the same
+#    musl build keeping them (tests/arch/flag_overrides.sh holds which
+#    scripts may reach which). Both build into `--target-dir target`,
+#    the directory the Linux packages take the backend from, whatever
+#    CARGO_TARGET_DIR says. Asserted on
 #    the parsed scripts as exact text: each one begins with the build
 #    followed by `&&`, so nothing runs before it and a failed build
 #    stops the packaging, and the build script is exactly the musl
 #    build. A reordered or merely mentioning script fails.
 if ! node -e '
 const s = require(process.argv[1]).scripts || {};
-const build = "cd ../backend && cargo build --bin ani-gui-backend --release --target x86_64-unknown-linux-musl";
+const musl = "cd ../backend && cargo build --bin ani-gui-backend --release --target x86_64-unknown-linux-musl";
+const build = musl + " --target-dir target --no-default-features";
 const first = "pnpm run build:backend:linux && ";
 const bad = ["package", "package:release", "dist", "dist:release"]
   .filter((n) => typeof s[n] !== "string" || !s[n].startsWith(first));
 if (s["build:backend:linux"] !== build) bad.push("build:backend:linux");
+const branch = s["package:branch"];
+if (typeof branch !== "string" || !branch.startsWith("pnpm run build:backend:linux:branch && ")) bad.push("package:branch");
+if (s["build:backend:linux:branch"] !== musl + " --target-dir target") bad.push("build:backend:linux:branch");
 const e2e = "pnpm run build:backend:e2e && pnpm run build:frontend && pnpm run fetch:linux-deps && electron-builder --linux dir --config electron-builder.e2e.cjs";
 if (s["package:e2e"] !== e2e) bad.push("package:e2e");
 // e2e runs it unchanged: arguments after a script name reach its last command.
 if (s.e2e !== "pnpm run package:e2e && playwright test") bad.push("e2e");
-if (s["build:backend:e2e"] !== build + " --features test-run-key --target-dir target-e2e") bad.push("build:backend:e2e");
+if (s["build:backend:e2e"] !== musl + " --features test-run-key --target-dir target-e2e") bad.push("build:backend:e2e");
 if (bad.length) { console.error(bad.join(" ")); process.exit(1); }
 ' "$REPO_ROOT/$PKG"; then
-    printf 'arch/linux_deps FAIL: %s scripts above do not begin with the static backend build, or build:backend:linux, build:backend:e2e, package:e2e or e2e is not exactly its pinned text\n' "$PKG" >&2
+    printf 'arch/linux_deps FAIL: %s scripts above do not begin with the static backend build, or build:backend:linux, build:backend:linux:branch, build:backend:e2e, package:e2e or e2e is not exactly its pinned text\n' "$PKG" >&2
     failed=1
 fi
 
