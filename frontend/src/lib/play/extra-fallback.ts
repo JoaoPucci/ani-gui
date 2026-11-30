@@ -22,20 +22,21 @@ export function isExtraEpisode(episode: number): boolean {
 }
 
 /** `episode`, unless extras are hidden and it is an extra — then the
- *  regular episode after it, held to `cap` when one is known — or a
- *  whole episode past a known `cap`, the route's count
- *  ($lib/detail/episode-caps `routeCount`) — then the last regular
- *  one, `cap`. */
+ *  regular episode after it, held to `cap` (Continue's) when known — or
+ *  a whole episode past a known `routeCount`, the route's count
+ *  ($lib/detail/episode-caps `routeCount`, defaulting to `cap`) — then
+ *  the last regular one, `routeCount`. */
 export function withoutHiddenExtra(
 	episode: number,
 	cap: number | null,
-	extrasHidden: boolean
+	extrasHidden: boolean,
+	routeCount: number | null = cap
 ): number {
 	if (!extrasHidden || !Number.isFinite(episode)) return episode;
 	if (!isExtraEpisode(episode)) {
-		// A whole episode past the count plays only through hianime too:
-		// the last regular one instead, when the count is known.
-		return cap !== null && cap >= 1 && episode > cap ? cap : episode;
+		// A whole episode past the route's count plays only through
+		// hianime too: the last regular one instead, when it is known.
+		return routeCount !== null && routeCount >= 1 && episode > routeCount ? routeCount : episode;
 	}
 	// A prologue numbered 0 goes on to 1; a fraction to the whole above it.
 	const next = Number.isInteger(episode) ? 1 : Math.max(1, Math.ceil(episode));
