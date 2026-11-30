@@ -46,6 +46,7 @@ const failureStoreMock = vi.hoisted(() => ({
 vi.mock('./failure-store.svelte', () => failureStoreMock);
 
 import { startDownload } from './start';
+import { describeDownloadFailure } from './failure-copy';
 import { m } from '$lib/paraglide/messages';
 import { describeError, describePlayFailure } from '$lib/play/error-copy';
 
@@ -409,7 +410,9 @@ describe('startDownload', () => {
 		const shown = storeMock.downloadStore.markError.mock.calls[0]?.[1] as string;
 		expect(shown).toMatch(/stopped responding/i);
 		expect(shown).not.toMatch(/folder/i);
-		expect(shown).not.toBe(describeError({ kind: 'scraper', key: 'error.download.tool_failed' }));
+		expect(shown).not.toBe(
+			describeDownloadFailure({ kind: 'scraper', key: 'error.download.tool_failed' })
+		);
 	});
 
 	it('says the downloader could not start when the tool cannot be spawned', async () => {
