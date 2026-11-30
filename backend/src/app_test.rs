@@ -219,3 +219,61 @@ async fn a_launch_in_a_used_profile_records_an_update() {
         assert!(!rec.baseline_pending, "{parts:?}");
     }
 }
+
+/// A release's launch — a build without the `flag-overrides` feature —
+/// reads no saved override: with a file beside the config turning every
+/// declared flag on, and a test run that asks for overrides, the flags
+/// settle off from the test run, as before overrides existed. Built
+/// through `AppState::build`, so the store is the launch's own; the same
+/// test in a build with the feature finds every flag on. CI's
+/// release-features step runs it (`--lib flag`).
+#[cfg(not(feature = "flag-overrides"))]
+#[test]
+fn a_release_launch_reads_no_saved_flag_override() {
+    use crate::flags::launch::{plan_from_env, start, TEST_FLAGS_ENV, UNATTENDED_ENV};
+    use crate::flags::store::Origin;
+    use crate::flags::{FlagValue, DECLARED};
+    const OPT_IN_ENV: &str = "ANI_GUI_TEST_FLAG_OVERRIDES";
+
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let _enter = runtime.enter();
+    let (_td, state) = build_in_profile(|root| {
+        let config = root.join("config");
+        std::fs::create_dir_all(&config).expect("mkdir");
+        let all_on: serde_json::Map<String, serde_json::Value> = DECLARED
+            .iter()
+            .map(|d| (d.name.to_string(), serde_json::Value::Bool(true)))
+            .collect();
+        let file = serde_json::json!({ "overrides": all_on }).to_string();
+        std::fs::write(config.join("flag-overrides.json"), file).expect("write");
+    });
+
+    let _guard = crate::config::paths::TEST_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let vars = [UNATTENDED_ENV, OPT_IN_ENV, TEST_FLAGS_ENV];
+    let saved: Vec<_> = vars.iter().map(std::env::var_os).collect();
+    std::env::set_var(UNATTENDED_ENV, "1");
+    std::env::set_var(OPT_IN_ENV, "1");
+    std::env::remove_var(TEST_FLAGS_ENV);
+    let store = state.flags.clone();
+    runtime
+        .block_on(async {
+            let plan = plan_from_env(None);
+            start(store.clone(), reqwest::Client::new(), plan).await
+        })
+        .expect("join");
+    for (v, old) in vars.iter().zip(saved) {
+        match old {
+            Some(value) => std::env::set_var(v, value),
+            None => std::env::remove_var(v),
+        }
+    }
+
+    assert_eq!(state.flags.origin(), Origin::Test);
+    for decl in DECLARED {
+        let value = state.flags.current().get(decl.name);
+        assert_eq!(value, Some(FlagValue::Bool(false)), "{}", decl.name);
+        assert_eq!(state.flags.origin_of(decl), Origin::Test, "{}", decl.name);
+    }
+}
