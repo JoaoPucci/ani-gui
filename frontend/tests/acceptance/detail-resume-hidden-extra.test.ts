@@ -83,6 +83,7 @@ beforeEach(async () => {
 	show = { kitsu: 12, aired: 12, provider: 12, last: String(LAST), status: 'finished' };
 	extrasAsked = 0;
 	airingAsked = 0;
+	availabilityAnswered = 0;
 	await readExtrasReach(async () => ({ unreachable: false }));
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
@@ -123,6 +124,9 @@ let show = {
 	status: 'finished' as 'finished' | 'current'
 };
 
+/** How many availability answers the page was sent. */
+let availabilityAnswered = 0;
+
 /** How many times the page read the airing schedule. */
 let airingAsked = 0;
 
@@ -147,16 +151,17 @@ function useShowHandlers() {
 		}),
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => HttpResponse.json<KitsuEpisode[]>([])),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
-		http.post(`${API_BASE}/api/availability`, () =>
-			HttpResponse.json<AvailabilityResponse>(
+		http.post(`${API_BASE}/api/availability`, () => {
+			availabilityAnswered += 1;
+			return HttpResponse.json<AvailabilityResponse>(
 				availabilityAnswer({
 					available: true,
 					episode_count: show.provider,
 					extra_episodes: [],
 					episode_count_approximate: false
 				})
-			)
-		),
+			);
+		}),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl')),
 		http.get(`${API_BASE}/api/extras`, () => {
 			extrasAsked += 1;
@@ -245,7 +250,7 @@ describe('detail route — tiles past the count while extras cannot play', () =>
 		show = { kitsu: 12, aired: 12, provider: 14, last: '5', status: 'finished' };
 		useShowHandlers();
 		app = mount(DetailPage, { target });
-		await until(() => extrasAsked > 0, 'the extras question');
+		await until(() => extrasAsked > 0 && availabilityAnswered > 0, 'the answers');
 		await until(() => target.querySelector('li[data-ep-num="12"]') !== null, 'the grid');
 		await new Promise((r) => setTimeout(r, 200));
 		// The grid pages by twelve: 13 and 14 would make a second page,
