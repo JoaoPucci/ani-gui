@@ -14,19 +14,26 @@
 #     build that names no features carries it and --no-default-features
 #     leaves out nothing else;
 #   - the packaging scripts, by running them. Every script of
-#     electron/package.json runs in a scratch copy of the tree's layout
-#     (electron/, an empty backend/, a frontend/ whose `build` does
-#     nothing) under `sh`, as pnpm runs a script, with `pnpm`, `cargo`,
-#     `node` and `electron-builder` replaced by stand-ins that record
-#     their arguments; the stand-in `pnpm` runs `pnpm run <name>` and
-#     `pnpm <name>` as the script of that name in the directory it is
-#     called from, the way pnpm does, and anything else it is asked it
-#     only records. What is asserted is what the scripts did, not what
-#     their text says:
+#     electron/package.json runs on its own in a scratch copy of the
+#     tree's layout (electron/, an empty backend/, a frontend/ whose
+#     `build` does nothing), with `pnpm`, `cargo`, `node`,
+#     `electron-builder` and `playwright` replaced by stand-ins that
+#     record their arguments. The stand-in `pnpm` runs `pnpm run <name>
+#     [args]` and `pnpm <name> [args]` as pnpm does: the script of that
+#     name in the nearest package.json, under `sh -c`, with the
+#     arguments appended and its `pre`/`post` scripts around it. A
+#     missing script fails, and so does any other form of pnpm (an
+#     option before the name, `exec`, `dlx`), which the stand-in does
+#     not model and the check refuses. What is asserted is what the
+#     scripts did, not what their text says:
+#       - every ruled script below runs to the end (exit 0), so nothing
+#         it would have built after a failed step goes unseen, and runs
+#         cargo only as a plain `cargo build`;
 #       - the release scripts (`build:backend`, `build:backend:linux`,
 #         `package`, `package:release`, `dist`, `dist:release`,
 #         `package:win`) build the backend at least once, and every
-#         build passes --no-default-features;
+#         build passes --no-default-features and names no features
+#         (`--features`, `-F`, `--all-features`);
 #       - the branch scripts (`build:backend:branch`,
 #         `build:backend:linux:branch`, `package:branch`,
 #         `package:win:branch`) build it at least once, and no build
@@ -39,8 +46,9 @@
 #         packaged; each runs in backend/;
 #       - the Linux package scripts run electron-builder with `--linux`
 #         and the Windows ones with `--win`, after their last build;
-#       - the e2e scripts (`build:backend:e2e`, `package:e2e`, `e2e`)
-#         never pass --no-default-features;
+#       - the e2e builds (`build:backend:e2e`, `package:e2e`) build the
+#         backend, and no e2e script (those and `e2e`) passes
+#         --no-default-features;
 #       - no other script builds the backend (a new one is refused
 #         until it is given a rule here), and `dist:win`, which packages
 #         whatever `package:win` or a person built before it, builds
@@ -48,7 +56,8 @@
 #   - in packages.yml, read with PyYAML, the filter job publishes a
 #     `shape` output from a step that runs tools/package-shape.sh (which
 #     tests/bash/arch/package_shape.bats runs); in the Linux and Windows
-#     jobs the only steps whose `run` contains the text `pnpm` are
+#     jobs the only steps whose `run` contains the text `pnpm`, `npm`,
+#     `yarn`, `cargo`, `package:` or `build:backend` are
 #     exactly `pnpm run package:release` under
 #     `needs.filter.outputs.shape == 'release'` and `pnpm run
 #     package:branch` under `== 'branch'` (Windows: `package:win` and
@@ -67,10 +76,13 @@
 # workflow or a person running cargo directly, RUSTFLAGS, a
 # .cargo/config.toml), how a script behaves under cmd.exe rather than
 # sh (the scripts hold no shell syntax beyond `cd` and `&&`, which both
-# read alike), a stand-in pnpm's differences from the real one beyond
-# running a named script with `sh -c`, a step's or a job's
-# `continue-on-error`, or whether the workflows' triggers run these jobs
-# at all. A release built on a host with `pnpm run package:release` or
+# read alike), anything a `node` script or electron-builder would do
+# (both are recorded, never run, so a build started from
+# electron/scripts/*.mjs is not seen), pnpm behaviour the stand-in does
+# not model beyond what it refuses (workspaces, `--filter`, the
+# packageManager field), a step that runs the scripts through a
+# composite action (`uses:`), a step's or a job's `continue-on-error`,
+# or whether the workflows' triggers run these jobs at all. A release built on a host with `pnpm run package:release` or
 # `pnpm run package:win` gets the release scripts; one built with the
 # branch scripts carries the overrides, and nothing here can tell.
 
@@ -94,82 +106,119 @@ PY
     failed=1
 fi
 
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/arch-flag-overrides-XXXXXX")
+# The scratch tree lives under /tmp, whatever TMPDIR says: its path goes
+# into the scripts' PATH, which cannot hold a `:`.
+scratch=$(env -u TMPDIR mktemp -d /tmp/arch-flag-overrides-XXXXXX)
 trap 'rm -rf "$scratch"' EXIT
+trap 'rm -rf "$scratch"; exit 130' INT TERM
 mkdir -p "$scratch/stubs" "$scratch/tree/electron" "$scratch/tree/backend" "$scratch/tree/frontend" "$scratch/logs"
 cp electron/package.json "$scratch/tree/electron/package.json"
 printf '{ "scripts": { "build": "true" } }\n' >"$scratch/tree/frontend/package.json"
+python=$(command -v python3)
 
-# The recorder every stand-in hands its arguments to: one JSON line per
-# call, with the directory it was called from.
-cat >"$scratch/stubs/record.py" <<'REC'
-import json, os, sys
+# Every stand-in is this one Python program, told which command it is.
+# It records its arguments and the directory it was called from, one
+# JSON line per call. As `pnpm` it does what pnpm does with a script:
+# `pnpm run <name> [args]` and `pnpm <name> [args]` run the script of
+# that name in the nearest package.json at or above the directory it is
+# called from, under `sh -c`, with the arguments appended, and its
+# `pre<name>` and `post<name>` scripts around it; a name with no script
+# fails, and any other form of pnpm (an option before the name, `exec`,
+# `dlx`) fails as well, since the stand-in does not model it.
+cat >"$scratch/stubs/stub.py" <<'STUB'
+import json, os, shlex, subprocess, sys
+
+cmd, argv = sys.argv[1], sys.argv[2:]
 with open(os.environ['ARCH_LOG'], 'a', encoding='utf-8') as f:
-    f.write(json.dumps({'cmd': sys.argv[1], 'cwd': os.getcwd(), 'argv': sys.argv[2:]}) + '\n')
-REC
-for cmd in cargo node electron-builder; do
-    printf '#!/bin/sh\nexec python3 -I "%s/record.py" %s "$@"\n' "$scratch/stubs" "$cmd" >"$scratch/stubs/$cmd"
-done
-# pnpm: `run <name>` or `<name>` runs that script of the package.json in
-# the directory it is called from, with sh, as pnpm does; anything else
-# is only recorded.
-cat >"$scratch/stubs/pnpm" <<STUB
-#!/bin/sh
-python3 -I "$scratch/stubs/record.py" pnpm "\$@"
-[ "\${1-}" = run ] && shift
-[ -n "\${1-}" ] || exit 0
-script=\$(python3 -I -c 'import json, sys
-scripts = json.load(open("package.json")).get("scripts", {})
-if sys.argv[1] not in scripts:
-    sys.exit(3)
-print(scripts[sys.argv[1]])' "\$1") || exit 0
-exec sh -c "\$script"
+    f.write(json.dumps({'cmd': cmd, 'cwd': os.getcwd(), 'argv': argv}) + '\n')
+if cmd != 'pnpm':
+    sys.exit(0)
+words = argv[1:] if argv[:1] == ['run'] else argv
+if not words or words[0].startswith('-'):
+    sys.exit(97)
+name, extra = words[0], words[1:]
+here = os.getcwd()
+while not os.path.exists(os.path.join(here, 'package.json')):
+    up = os.path.dirname(here)
+    if up == here:
+        sys.exit(98)
+    here = up
+with open(os.path.join(here, 'package.json'), encoding='utf-8') as f:
+    scripts = json.load(f).get('scripts', {})
+if name not in scripts:
+    sys.exit(99)
+for step, args in (('pre' + name, []), (name, extra), ('post' + name, [])):
+    if step not in scripts:
+        continue
+    line = ' '.join([scripts[step]] + [shlex.quote(a) for a in args])
+    code = subprocess.call(['sh', '-c', line], cwd=here)
+    if code:
+        sys.exit(code)
 STUB
-chmod +x "$scratch/stubs/"*
-
-names=$(python3 -I -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1]))["scripts"]))' electron/package.json)
-for name in $names; do
-    log="$scratch/logs/$(printf '%s' "$name" | tr ':' '_').jsonl"
-    : >"$log"
-    (cd "$scratch/tree/electron" &&
-        env -i PATH="$scratch/stubs:/usr/bin:/bin" HOME="$scratch" ARCH_LOG="$log" \
-            pnpm run "$name" >/dev/null 2>&1) || true
+for cmd in pnpm cargo node electron-builder playwright; do
+    # The stand-in reads its paths from the environment when it runs.
+    # shellcheck disable=SC2016
+    printf '#!/bin/sh\nexec "$ARCH_PY" -I "$ARCH_STUBS/stub.py" %s "$@"\n' "$cmd" >"$scratch/stubs/$cmd"
+    chmod +x "$scratch/stubs/$cmd"
 done
 
-if ! python3 -I - "$scratch/logs" <<'PY'; then
-import json, os, sys
+# Each script runs on its own, with its own log and its exit status kept
+# beside it; the names come from the manifest's JSON, never split as
+# words.
+if ! "$python" -I - "$scratch" "$python" <<'PY'; then
+import json, os, subprocess, sys
 
-logs = sys.argv[1]
+scratch, python = sys.argv[1], sys.argv[2]
+with open(os.path.join(scratch, 'tree', 'electron', 'package.json'), encoding='utf-8') as f:
+    scripts = list(json.load(f).get('scripts', {}))
+runs = {}
+for n, name in enumerate(scripts):
+    log = os.path.join(scratch, 'logs', f'{n}.jsonl')
+    open(log, 'w').close()
+    env = {
+        'PATH': os.path.join(scratch, 'stubs') + ':/usr/bin:/bin',
+        'HOME': scratch,
+        'ARCH_LOG': log,
+        'ARCH_PY': python,
+        'ARCH_STUBS': os.path.join(scratch, 'stubs'),
+    }
+    code = subprocess.call(
+        [os.path.join(scratch, 'stubs', 'pnpm'), 'run', name],
+        cwd=os.path.join(scratch, 'tree', 'electron'), env=env,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    with open(log, encoding='utf-8') as f:
+        runs[name] = (code, [json.loads(line) for line in f if line.strip()])
+
 RELEASE = ['build:backend', 'build:backend:linux', 'package', 'package:release', 'dist', 'dist:release', 'package:win']
 BRANCH = ['build:backend:branch', 'build:backend:linux:branch', 'package:branch', 'package:win:branch']
 E2E = ['build:backend:e2e', 'package:e2e', 'e2e']
 LINUX_PACKAGES = ['package', 'package:release', 'dist', 'dist:release', 'package:branch']
 WIN_PACKAGES = ['package:win', 'package:win:branch']
 NO_BUILD = ['dist:win']
-
-
-def calls(name):
-    path = os.path.join(logs, name.replace(':', '_') + '.jsonl')
-    if not os.path.exists(path):
-        return None
-    with open(path, encoding='utf-8') as f:
-        return [json.loads(line) for line in f if line.strip()]
-
-
-def builds(seq):
-    return [(i, c) for i, c in enumerate(seq) if c['cmd'] == 'cargo' and c['argv'][:1] == ['build']]
-
+FEATURE_WORDS = ('--features', '--all-features', '-F')
 
 bad = []
-names = [f[:-6].replace('_', ':') for f in os.listdir(logs) if f.endswith('.jsonl')]
 for name in RELEASE + BRANCH + E2E + NO_BUILD:
-    if name not in names:
+    if name not in runs:
         bad.append(f'electron/package.json: no "{name}"')
-for name in sorted(names):
-    seq = calls(name)
-    got = builds(seq)
+for name, (code, seq) in runs.items():
+    ruled = name in RELEASE + BRANCH + E2E + NO_BUILD
+    for c in seq:
+        if c['cmd'] == 'pnpm':
+            words = c['argv'][1:] if c['argv'][:1] == ['run'] else c['argv']
+            if not words or words[0].startswith('-'):
+                bad.append(f'"{name}": runs pnpm {" ".join(c["argv"])}, which the stand-in does not model')
+    cargo = [(i, c) for i, c in enumerate(seq) if c['cmd'] == 'cargo']
+    got = [(i, c) for i, c in cargo if c['argv'][:1] == ['build']]
+    if ruled:
+        if code != 0:
+            bad.append(f'"{name}" did not run to the end (exit {code}), so what it builds is not all seen')
+        for _, c in cargo:
+            if c['argv'][:1] != ['build']:
+                bad.append(f'"{name}": runs cargo {" ".join(c["argv"])}, which is not a plain `cargo build`')
     nodefault = [c for _, c in got if '--no-default-features' in c['argv']]
-    if name in RELEASE or name in BRANCH:
+    if name in RELEASE + BRANCH:
         if not got:
             bad.append(f'"{name}" builds no backend')
         for _, c in got:
@@ -179,11 +228,17 @@ for name in sorted(names):
                 bad.append(f'"{name}": a build without --target-dir target: cargo {" ".join(argv)}')
             if os.path.basename(c['cwd']) != 'backend':
                 bad.append(f'"{name}": a build outside backend/: {c["cwd"]}')
-        if name in RELEASE and len(nodefault) != len(got):
-            bad.append(f'"{name}": a release script runs a build without --no-default-features')
+        if name in RELEASE:
+            if len(nodefault) != len(got):
+                bad.append(f'"{name}": a release script runs a build without --no-default-features')
+            for _, c in got:
+                if any(a in FEATURE_WORDS or a.startswith(('--features=', '-F')) for a in c['argv']):
+                    bad.append(f'"{name}": a release build names features: cargo {" ".join(c["argv"])}')
         if name in BRANCH and nodefault:
             bad.append(f'"{name}": a branch script runs a build with --no-default-features, which drops the overrides')
     elif name in E2E:
+        if name != 'e2e' and not got:
+            bad.append(f'"{name}" builds no backend')
         if nodefault:
             bad.append(f'"{name}": an e2e script builds without the overrides')
     elif got:
@@ -268,7 +323,7 @@ for runner, release, branch, binary in PLATFORMS:
     seen = {}
     for i, step in enumerate(steps):
         run = run_of(step)
-        if 'pnpm' not in run:
+        if not any(w in run for w in ('pnpm', 'npm', 'yarn', 'cargo', 'package:', 'build:backend')):
             continue
         cond = str(step.get('if', '')).strip()
         if run == release and cond == SHAPE_IS.format('release'):
@@ -276,7 +331,7 @@ for runner, release, branch, binary in PLATFORMS:
         elif run == branch and cond == SHAPE_IS.format('branch'):
             seen['branch'] = i
         else:
-            bad.append(f'packages.yml {runner}: a step naming pnpm (`{run}` under `{cond}`) is not one of the two shaped package steps')
+            bad.append(f'packages.yml {runner}: a step naming a package manager, cargo or a package script (`{run}` under `{cond}`) is not one of the two shaped package steps')
     for shape in ('release', 'branch'):
         if shape not in seen:
             bad.append(f'packages.yml {runner}: no package step for the {shape} shape')
