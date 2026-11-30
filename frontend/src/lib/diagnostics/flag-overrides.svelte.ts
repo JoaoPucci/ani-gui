@@ -32,6 +32,8 @@ export class FlagOverridePanel {
 	failed = $state(false);
 	/** Bumped when a save ends, kept or refused. */
 	version = $state(0);
+	/** The choice each flag's radios show, by name. */
+	choices = $state<Record<string, FlagChoice>>({});
 	readonly #deps: PanelDeps;
 
 	constructor(deps: PanelDeps) {

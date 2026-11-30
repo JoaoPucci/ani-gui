@@ -18,6 +18,7 @@ describe('FlagOverridePanel', () => {
 		const p = new FlagOverridePanel({ read: async () => view(null), send: vi.fn() });
 		await p.load();
 		expect(p.state).toEqual({ kind: 'read', view: view(null) });
+		expect(p.choices).toEqual({ hero_airing_first: 'default' });
 	});
 
 	it('shows no panel in a build without overrides', async () => {
@@ -38,14 +39,14 @@ describe('FlagOverridePanel', () => {
 			['off', false],
 			['default', null]
 		] as const) {
-			const before = p.version;
 			const current = p.state.kind === 'read' ? p.state.view.flags[0] : row(null);
+			p.choices[current.name] = choice;
 			await p.choose(current, choice);
 			expect(send).toHaveBeenLastCalledWith('hero_airing_first', value);
 			expect(p.state).toEqual({ kind: 'read', view: view(value) });
+			expect(p.choices).toEqual({ hero_airing_first: choice });
 			expect(p.failed).toBe(false);
 			expect(p.busy).toBe(false);
-			expect(p.version).toBe(before + 1);
 		}
 	});
 
@@ -57,18 +58,18 @@ describe('FlagOverridePanel', () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 
-	it('a refused save keeps the view, says so, and draws the choice back', async () => {
+	it('a refused save keeps the view, says so, and puts the choice back', async () => {
 		const p = new FlagOverridePanel({
 			read: async () => view(null),
 			send: () => Promise.reject(new Error('503'))
 		});
 		await p.load();
-		const before = p.version;
+		p.choices.hero_airing_first = 'on';
 		await p.choose(row(null), 'on');
 		expect(p.state).toEqual({ kind: 'read', view: view(null) });
+		expect(p.choices).toEqual({ hero_airing_first: 'default' });
 		expect(p.failed).toBe(true);
 		expect(p.busy).toBe(false);
-		expect(p.version).toBe(before + 1);
 	});
 
 	it('holds every choice while a save is out', async () => {
@@ -81,13 +82,17 @@ describe('FlagOverridePanel', () => {
 		);
 		const p = new FlagOverridePanel({ read: async () => view(null), send });
 		await p.load();
+		p.choices.hero_airing_first = 'on';
 		const first = p.choose(row(null), 'on');
 		expect(p.busy).toBe(true);
+		p.choices.hero_airing_first = 'off';
 		await p.choose(row(null), 'off');
 		expect(send).toHaveBeenCalledTimes(1);
+		expect(p.choices).toEqual({ hero_airing_first: 'default' });
 		release(view(true));
 		await first;
 		expect(p.busy).toBe(false);
 		expect(p.state).toEqual({ kind: 'read', view: view(true) });
+		expect(p.choices).toEqual({ hero_airing_first: 'on' });
 	});
 });
