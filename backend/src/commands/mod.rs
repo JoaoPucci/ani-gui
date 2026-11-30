@@ -22,6 +22,7 @@ pub mod app_info;
 pub(crate) mod audio_hint;
 pub mod availability;
 mod availability_extras;
+mod availability_extras_read;
 pub(crate) mod availability_flight;
 mod availability_mode;
 pub mod availability_refresh;
