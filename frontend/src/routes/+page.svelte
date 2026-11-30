@@ -685,8 +685,16 @@
 
 	onMount(() => {
 		// Whether a Continue card on an extra can resume it
-		// ($lib/play/extra-fallback).
-		void readExtrasReach();
+		// ($lib/play/extra-fallback). A card drawn before the answer
+		// lands is fired again when it changes what cards offer, so its
+		// still and title follow the episode it offers now.
+		const before = extrasHidden();
+		void readExtrasReach().then(() => {
+			if (extrasHidden() === before) return;
+			for (const [id, m] of Object.entries(historyMatches)) {
+				if (m) rowReady(id, m, historyPlayableCounts[id] ?? null);
+			}
+		});
 		// Every read Home starts takes the page visit's signal; what it
 		// answers after the page has gone reaches nothing
 		// ($lib/navigation/visit).

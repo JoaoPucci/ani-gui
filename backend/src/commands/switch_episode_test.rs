@@ -154,3 +154,33 @@ proptest! {
         }
     }
 }
+
+mod hidden_extra_props {
+    use super::*;
+
+    proptest! {
+        /// While extras can play nothing changes; while they cannot, an
+        /// extra gives way to a regular episode, the one after it held
+        /// to the count, and a regular episode stays as it is.
+        #[test]
+        fn an_extra_gives_way_only_while_extras_cannot_play(
+            tenths in -20i32..400,
+            cap in proptest::option::of(0u32..40),
+        ) {
+            let episode = f64::from(tenths) / 10.0;
+            prop_assert_eq!(without_hidden_extra(episode, cap, false), episode);
+            let out = without_hidden_extra(episode, cap, true);
+            if episode.fract() == 0.0 && episode >= 1.0 {
+                prop_assert_eq!(out, episode);
+            } else {
+                prop_assert_eq!(out.fract(), 0.0);
+                prop_assert!(out >= 1.0);
+                let next = if episode.fract() == 0.0 { 1.0 } else { episode.ceil().max(1.0) };
+                match cap {
+                    Some(c) if c >= 1 => prop_assert_eq!(out, next.min(f64::from(c))),
+                    _ => prop_assert_eq!(out, next),
+                }
+            }
+        }
+    }
+}
