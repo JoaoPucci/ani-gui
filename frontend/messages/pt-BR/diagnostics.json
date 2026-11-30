@@ -50,6 +50,7 @@
 	"hero_walk_origin_defaults": "os valores padrão do app",
 	"hero_walk_origin_test": "o arquivo de uma execução de teste",
 	"hero_walk_origin_pending": "ainda não definida",
+	"hero_walk_origin_override": "uma substituição neste computador",
 	"hero_walk_signed_note": "Ligado quer dizer que um arquivo assinado ligou. Um arquivo sem assinatura só consegue desligar.",
 	"hero_walk_summary": "Leu {read} de {entries} animes em alta com a preferência por animes em exibição {preference}. Os que não foram lidos estão na fileira de em alta, e um anime repetido aparece uma vez só.",
 	"hero_walk_col_rank": "Posição",
@@ -109,5 +110,14 @@
 	"tips_kind_sequence": "Sequência curta",
 	"tips_kind_entry": "Ponto de entrada",
 	"tips_cancel": "Cancelar",
-	"tips_seen_failed": "Não foi possível mudar. Tente de novo."
+	"tips_seen_failed": "Não foi possível mudar. Tente de novo.",
+	"section_flag_overrides": "Substituir flags",
+	"flag_overrides_description": "Ligue ou desligue uma flag só neste computador. Padrão segue o arquivo de flags assinado. A mudança vale na próxima vez que o ani-gui abrir.",
+	"flag_overrides_off": "Desligada",
+	"flag_overrides_default": "Padrão",
+	"flag_overrides_on": "Ligada",
+	"flag_overrides_default_is": "Padrão: {state}, vindo de {origin}.",
+	"flag_overrides_now": "Agora: {state}, vindo de {origin}.",
+	"flag_overrides_waiting": "Salvo. Vale na próxima vez que o ani-gui abrir.",
+	"flag_overrides_failed": "Não deu para salvar a mudança."
 }

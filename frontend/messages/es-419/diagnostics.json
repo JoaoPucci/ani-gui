@@ -50,6 +50,7 @@
 	"hero_walk_origin_defaults": "los valores predeterminados de la app",
 	"hero_walk_origin_test": "el archivo de una ejecución de prueba",
 	"hero_walk_origin_pending": "todavía sin decidir",
+	"hero_walk_origin_override": "un ajuste forzado en esta computadora",
 	"hero_walk_signed_note": "Activada quiere decir que un archivo firmado la activó. Un archivo sin firma solo puede desactivarla.",
 	"hero_walk_summary": "Leyó {read} de {entries} animes en tendencia con la preferencia por animes en emisión {preference}. Los que no leyó están en la fila de tendencias, y un anime repetido aparece una sola vez.",
 	"hero_walk_col_rank": "Posición",
@@ -109,5 +110,14 @@
 	"tips_kind_sequence": "Secuencia corta",
 	"tips_kind_entry": "Punto de entrada",
 	"tips_cancel": "Cancelar",
-	"tips_seen_failed": "No se pudo cambiar. Inténtalo de nuevo."
+	"tips_seen_failed": "No se pudo cambiar. Inténtalo de nuevo.",
+	"section_flag_overrides": "Forzar flags",
+	"flag_overrides_description": "Activa o desactiva una flag solo en esta computadora. Predeterminado sigue el archivo de flags firmado. El cambio se aplica la próxima vez que abras ani-gui.",
+	"flag_overrides_off": "Desactivada",
+	"flag_overrides_default": "Predeterminado",
+	"flag_overrides_on": "Activada",
+	"flag_overrides_default_is": "Predeterminado: {state}, según {origin}.",
+	"flag_overrides_now": "Ahora: {state}, según {origin}.",
+	"flag_overrides_waiting": "Guardado. Se aplica la próxima vez que abras ani-gui.",
+	"flag_overrides_failed": "No se pudo guardar el cambio."
 }
