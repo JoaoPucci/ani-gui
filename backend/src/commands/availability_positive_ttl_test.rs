@@ -23,6 +23,7 @@ fn positive(count: u32) -> AvailabilityResponse {
         provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
         versions: Vec::new(),
         extras_unread: false,
+        extras_unreachable: false,
     }
 }
 
@@ -179,6 +180,7 @@ fn negative() -> AvailabilityResponse {
         provider: Some(crate::provider_set::ProviderSet::TEST_DEFAULT),
         versions: Vec::new(),
         extras_unread: false,
+        extras_unreachable: false,
     }
 }
 

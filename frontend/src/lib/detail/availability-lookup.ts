@@ -14,6 +14,7 @@
  * this side, where it can be driven directly.
  */
 
+import { shownExtras } from '$lib/availability/extras';
 import { probeScope } from '$lib/availability/probe-scope';
 import type { AvailabilityArgs, AvailabilityResponse } from '$lib/api';
 import type { AvailabilityAnswer, AvailabilityPatch } from './availability-writeback';
@@ -102,7 +103,7 @@ export function startAvailabilityLookup(
 			const patch = settle({
 				available,
 				count: r.episode_count,
-				extraEpisodes: r.extra_episodes,
+				extraEpisodes: shownExtras(r),
 				versions: r.versions ?? [],
 				...(refusedByName(r) ? { refused: true } : {})
 			});

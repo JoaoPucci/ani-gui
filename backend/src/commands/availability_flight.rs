@@ -130,14 +130,16 @@ pub async fn check_shared(
     args: AvailabilityArgs,
 ) -> Result<AvailabilityResponse> {
     let asked = args.clone();
-    let got = state
+    let mut got = state
         .availability_refreshes
         .flights
         .check(state, args)
         .await;
-    // Extras the answer could not name are read after it, never before.
-    if let Ok(answer) = &got {
+    if let Ok(answer) = &mut got {
+        // Extras the answer could not name are read after it, never
+        // before; extras that cannot play now are marked on it.
         super::availability_extras::read_later(state, &asked, answer);
+        super::availability_extras::mark_unreachable(state, answer);
     }
     got
 }

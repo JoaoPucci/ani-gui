@@ -182,6 +182,15 @@ pub struct AvailabilityResponse {
     /// ([`crate::commands::availability_extras`]). Absent when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub extras_unread: bool,
+    /// Whether the extras cannot play now: an extra plays only through
+    /// the providers behind the direct route, and every one of them is
+    /// refusing (hianime's breaker open). The extras stay in the answer
+    /// and the row; the page shows none while this holds. Set on the
+    /// answer the page receives, never stored
+    /// ([`crate::commands::availability_extras::mark_unreachable`]).
+    /// Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extras_unreachable: bool,
 }
 
 /// Why an availability probe reached no verdict, on the wire as a
@@ -222,6 +231,7 @@ impl AvailabilityResponse {
             unsettled: Some(reason),
             versions: Vec::new(),
             extras_unread: false,
+            extras_unreachable: false,
         }
     }
 }
@@ -618,6 +628,7 @@ pub async fn stamp_after_native(
                                 verdict.played,
                             ),
                             extras_unread,
+                            extras_unreachable: false,
                         },
                     );
                 }
@@ -1226,6 +1237,7 @@ pub async fn check_availability(
                 provider,
                 versions: versions.clone(),
                 extras_unread,
+                extras_unreachable: false,
             });
         };
         // A verdict is measured against the row as it stands now,
@@ -1248,6 +1260,7 @@ pub async fn check_availability(
                 provider,
                 versions: versions.clone(),
                 extras_unread,
+                extras_unreachable: false,
             });
         }
         // A count no reading reached does not write over one that
@@ -1287,6 +1300,7 @@ pub async fn check_availability(
                 provider,
                 versions: versions.clone(),
                 extras_unread,
+                extras_unreachable: false,
             },
         );
     }
@@ -1301,6 +1315,7 @@ pub async fn check_availability(
         provider,
         versions: versions.clone(),
         extras_unread,
+        extras_unreachable: false,
     })
 }
 
@@ -1521,6 +1536,7 @@ fn write_served_row(
             provider,
             versions,
             extras_unread,
+            extras_unreachable: false,
         },
     );
 }
@@ -1550,6 +1566,7 @@ fn write_negative_row(
             provider,
             versions: Vec::new(),
             extras_unread: false,
+            extras_unreachable: false,
         },
     );
 }

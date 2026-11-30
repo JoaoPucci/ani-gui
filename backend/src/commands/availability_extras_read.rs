@@ -74,6 +74,7 @@ fn write_extras(state: &AppState, key: &str, extras: &[String]) {
         let Ok(body) = serde_json::to_string(&AvailabilityResponse {
             extra_episodes: extras.to_vec(),
             extras_unread: false,
+            extras_unreachable: false,
             ..stood
         }) else {
             return;

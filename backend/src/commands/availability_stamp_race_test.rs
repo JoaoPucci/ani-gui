@@ -59,6 +59,7 @@ fn positive_row(provider: ProviderId, cap: Option<u32>) -> AvailabilityResponse 
         provider: Some(provider),
         versions: Vec::new(),
         extras_unread: false,
+        extras_unreachable: false,
     }
 }
 
