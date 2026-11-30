@@ -181,7 +181,8 @@ proptest! {
 
     /// The hint names the language of the rendition the rewrite makes
     /// the default in the first group it decides, and lists every
-    /// other plainly tagged language of that group, never its own.
+    /// other plainly tagged audio language of the master, in any group,
+    /// never its own.
     #[test]
     fn the_hint_names_what_the_rewrite_marks(
         alts in proptest::collection::vec(rendition(), 0..7),
@@ -204,12 +205,14 @@ proptest! {
         let marked = members.iter().copied().find(|&i| after[i].default).expect("a default");
         prop_assert_eq!(parsed[marked].language.as_deref(), Some(h.language.as_str()));
         prop_assert!(!h.others.contains(&h.language));
-        for &i in &members {
-            if i == marked {
-                continue;
-            }
-            if let Some(l) = parsed[i].language.as_deref().filter(|l| *l != "x y") {
-                prop_assert!(h.others.iter().any(|o| o == l));
+        prop_assert!(members.contains(&marked));
+        for other in &parsed {
+            if let Some(l) = other
+                .language
+                .as_deref()
+                .filter(|l| *l != "x y" && !l.eq_ignore_ascii_case(&h.language))
+            {
+                prop_assert!(h.others.iter().any(|o| o == l), "{l} missing from {h:?}");
             }
         }
     }
