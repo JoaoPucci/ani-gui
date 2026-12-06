@@ -40,6 +40,7 @@ pub mod i18n;
 pub mod kitsu_id;
 pub mod lanes;
 pub mod legacy_script;
+pub mod logging;
 pub mod meta;
 pub mod onboarding;
 pub mod parent_watch;

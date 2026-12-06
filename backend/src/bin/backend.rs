@@ -44,6 +44,8 @@
 
 use std::sync::Arc;
 
+use tracing_subscriber::util::SubscriberInitExt;
+
 use ani_gui::lanes::{Lane, Lanes};
 use ani_gui::{api, app, flags, lanes, parent_watch, proxy, shutdown, AniError};
 
@@ -66,19 +68,9 @@ fn announce(lines: &[String]) -> std::io::Result<()> {
 fn main() -> std::process::ExitCode {
     // Logging — RUST_LOG honoured, default keeps the noise down.
     let filter = std::env::var("RUST_LOG").unwrap_or_else(|_| ani_gui::DEFAULT_LOG_FILTER.into());
-    tracing_subscriber::fmt()
-        // A log line that cannot be written is a line lost, nothing
-        // more. Left on, the logger reports a failed write with
-        // `eprintln!`, which panics when stderr fails as well — and
-        // both fail together, being pipes to a parent, the moment
-        // that parent dies. This build aborts on a panic, so the
-        // first line logged after the parent's death would kill the
-        // backend before it had stopped anything it started.
-        .log_internal_errors(false)
-        .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
-        .with_target(true)
-        .compact()
-        .init();
+    // Built in `ani_gui::logging`, where the tests that ask what the
+    // default log keeps build the same one.
+    ani_gui::logging::subscriber(&filter, std::io::stdout).init();
 
     tracing::info!(version = ani_gui::VERSION, "starting ani-gui-backend");
 
