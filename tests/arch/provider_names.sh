@@ -41,7 +41,8 @@
 #          measurements that name other sources,
 #        - under its site client: `backend/src/scraper/<name>/`, or
 #          the one file `backend/src/scraper/<name>.rs` with the
-#          files named `<name>_*.rs` beside it, and for a source with
+#          files named `<name>_*.rs` in the same directory, and for a
+#          source with
 #          neither directory nor file, under
 #          `backend/src/scraper/direct/` and
 #          `backend/src/scraper/embed_hosts/`, the two modules that
@@ -56,9 +57,9 @@
 #      offer is `backend/src/offer/`, `backend/src/offer.rs` and the
 #      files named `offer_*.rs` beside it, where its tests sit.
 #      Beside rule 1, with no entry of the list allowed for it, the
-#      texts `scraper::` and `crate::scraper` do not appear in it, in
-#      code or in a comment. While none of those paths exists the
-#      rule has no subject, and the run says so.
+#      texts `scraper::`, `crate::scraper` and `scraper/` do not
+#      appear in it, in code or in a comment. While none of those
+#      paths exists the rule has no subject, and the run says so.
 #   4. Under `frontend/src`, no file names a source except a test
 #      (`*.test.ts`, `*.spec.ts`, what vitest runs) or a file on the
 #      list, held to its count like rule 1.
@@ -69,6 +70,10 @@
 # is lowered, so a count cannot drift down and creep back up. No
 # entry may sit under `backend/src/sources/` or be for the offer:
 # code written after the rule has no excuse.
+#
+# A file a search cannot read fails the run on its own account: what
+# was found is then not all there is. When it was a search for a
+# name, the list is not compared.
 #
 # Deliberately not covered, and said so:
 #   - whether shared code is shaped for one source's catalogue
@@ -81,10 +86,12 @@
 #   - rule 2 for a module reached through a grouped import
 #     (`use super::{a, b}`) or an alias;
 #   - rule 3 for the scraper reached under another name
-#     (`use crate::{scraper as s}`), and rule 3's "only": the two
-#     texts keep the scraper out, and that the offer imports nothing
-#     else but the contract, the registry and the health record is
-#     not something a fixed string decides;
+#     (`use crate::{scraper as s}`), or for something of the
+#     scraper's that another module re-exports and the offer takes
+#     from there. The three texts refuse the scraper named by its
+#     path. That the offer imports nothing else but the contract, the
+#     registry and the health record is not something a fixed string
+#     decides;
 #   - which sources the shared modules read. A source with no
 #     directory or file named for it under `backend/src/scraper/` is
 #     taken to be one of them. One whose client sits under another
@@ -94,7 +101,7 @@
 #     directories, and a `direct.rs` in their place is not
 #     recognised, which fails;
 #   - a file reached through a symbolic link inside a directory that
-#     is searched, which the searches do not follow;
+#     is searched, which GNU grep does not follow;
 #   - a source referred to by another spelling than its label: an
 #     abbreviation, or a name assembled at run time;
 #   - how many times a line names a source. Lines are counted;
@@ -163,8 +170,13 @@ permitted() {
         backend/src/sources/*/trusts.rs) return 0 ;;
         "backend/src/scraper/$1/"* | "backend/src/scraper/$1.rs") return 0 ;;
         "backend/src/scraper/$1_"*.rs)
-            # The one-file client's test files, beside it.
-            [ ! -f "backend/src/scraper/$1.rs" ] || return 0
+            # The one-file client's test files, in its directory and
+            # no deeper: the pattern alone would also take a file
+            # under a directory whose name starts the same way.
+            case "${2#backend/src/scraper/}" in
+                */*) ;;
+                *) [ ! -f "backend/src/scraper/$1.rs" ] || return 0 ;;
+            esac
             ;;
         *.test.ts | *.spec.ts)
             case "$2" in
@@ -183,6 +195,16 @@ permitted() {
     return 1
 }
 
+# A search that met a file it could not read says so on a line of
+# its own, `unread<TAB>where`, among what it found. These two tell
+# the kinds of line apart.
+unread_in() {
+    printf '%s\n' "$1" | awk -F '\t' '$1 == "unread" { print $2 }'
+}
+found_in() {
+    printf '%s\n' "$1" | awk -F '\t' '$0 != "" && $1 != "unread"'
+}
+
 # Every file under `$2` that names `$1` outside a permitted path, as
 # `name<TAB>lines<TAB>path`.
 occurrences() {
@@ -190,7 +212,7 @@ occurrences() {
     status=0
     files=$(grep -rilF -e "$1" "$2") || status=$?
     if [ "$status" -gt 1 ]; then
-        printf 'error\t0\tgrep could not run over %s (status %s)\n' "$2" "$status"
+        printf 'unread\tunder %s (grep status %s)\n' "$2" "$status"
         return 0
     fi
     printf '%s\n' "$files" |
@@ -202,12 +224,15 @@ occurrences() {
         done
 }
 
-observed=$(
+searched=$(
     for name in $names; do
         occurrences "$name" backend/src
         occurrences "$name" frontend/src
     done | sort
 )
+unread=$(unread_in "$searched")
+names_unread=$unread
+observed=$(found_in "$searched")
 
 # The names on one line, since a value handed to awk may not span
 # lines in every awk.
@@ -246,7 +271,6 @@ differences=$(
                 }
             }
             $0 == "" { next }
-            $1 == "error" { printf "  %s\n", $3; unread = 1; next }
             {
                 key = $1 "\t" $3
                 seen[key] = 1
@@ -258,9 +282,6 @@ differences=$(
                     printf "  %s names %s on %d line(s) and its entry still says %d: lower the entry to %d\n", $3, $1, $2, allowed[key], $2
             }
             END {
-                # A search that could not run found nothing, which
-                # says nothing about what the list still needs.
-                if (unread) exit
                 for (key in allowed) {
                     if (key in seen) continue
                     split(key, part, "\t")
@@ -269,7 +290,9 @@ differences=$(
             }
         ' | sort
 )
-if [ -n "$differences" ]; then
+# With a file unread the counts are short, and comparing them with
+# the list would report entries to lower or remove that are not.
+if [ -n "$differences" ] && [ -z "$names_unread" ]; then
     fail "a video source is named outside its own directory, the registry and the trust files, or $ALLOW no longer says what the tree holds:"
     printf '%s\n' "$differences" >&2
     printf '  Move what needs the name into the source'"'"'s directory or the registry, or have the caller pass it in.\n' >&2
@@ -278,21 +301,21 @@ fi
 
 # --- rule 2: no source reaches into another's module ---------------
 
-# The lines grep finds for the texts and paths in `$@`, each with its
-# file and line number, or one line saying grep could not run. The
-# empty file is searched too, so that a single file is named as a
-# directory's files are.
+# The lines grep finds for the texts in `$@` under the path that ends
+# it, each with its file and line number, and an `unread` line when a
+# file there could not be read. The empty file is searched too, so
+# that a single file is named as a directory's files are.
 lines_with() {
+    for last in "$@"; do :; done
     status=0
     found=$(grep -rnF "$@" /dev/null) || status=$?
+    [ -z "$found" ] || printf '%s\n' "$found"
     if [ "$status" -gt 1 ]; then
-        printf 'grep could not run (status %s)\n' "$status"
-    elif [ -n "$found" ]; then
-        printf '%s\n' "$found"
+        printf 'unread\tunder %s (grep status %s)\n' "$last" "$status"
     fi
 }
 
-reaching=$(
+searched=$(
     for own in $names; do
         [ -d "backend/src/sources/$own" ] || continue
         for other in $names; do
@@ -301,6 +324,8 @@ reaching=$(
         done
     done
 )
+unread=$(printf '%s\n%s\n' "$unread" "$(unread_in "$searched")")
+reaching=$(found_in "$searched")
 if [ -n "$reaching" ]; then
     fail 'a source reaches into another source'"'"'s module. Two sources meet only in their caller:'
     printf '%s\n' "$reaching" | sed 's/^/  /' >&2
@@ -317,18 +342,29 @@ offer_places=$(
     done
 )
 if [ -n "$offer_places" ]; then
-    clients=$(
+    searched=$(
         printf '%s\n' "$offer_places" |
             while IFS= read -r place; do
-                lines_with -e 'scraper::' -e 'crate::scraper' "$place"
+                lines_with -e 'scraper::' -e 'crate::scraper' -e 'scraper/' "$place"
             done
     )
+    unread=$(printf '%s\n%s\n' "$unread" "$(unread_in "$searched")")
+    clients=$(found_in "$searched")
     if [ -n "$clients" ]; then
         fail "$OFFER reaches a site client or the scraper around it. It asks sources through the contract and the registry:"
         printf '%s\n' "$clients" | sed 's/^/  /' >&2
     fi
 else
     printf 'arch/provider_names: %s does not exist yet, so rule 3 has no subject\n' "$OFFER"
+fi
+
+# --- a file no search could read -----------------------------------
+
+unread=$(printf '%s\n' "$unread" | grep . | sort -u || true)
+if [ -n "$unread" ]; then
+    fail 'a search could not read every file, so what this run found is not all there is:'
+    printf '%s\n' "$unread" | sed 's/^/  /' >&2
+    [ -z "$names_unread" ] || printf '  The list was not compared with the tree.\n' >&2
 fi
 
 if [ "$failed" -ne 0 ]; then
