@@ -3,8 +3,8 @@
 # What the provider-names check holds: a video source is named only
 # under its own directory, in the registry, in the trust files, under
 # its site client, and in the files of a list that only shrinks; no
-# source reaches into another's module; the offer reaches no site
-# client; and no frontend file but a test names a source.
+# source reaches into another's module; the offer names nothing of
+# the scraper; and no frontend file but a test names a source.
 #
 # Each case runs the real check against a repository it builds,
 # through the ARCH_REPO_ROOT seam every check in tests/arch/ takes.
@@ -386,17 +386,51 @@ planted_repo() {
     [ "$status" -eq 0 ]
 }
 
-@test "a search that could not run is the only thing reported about the list" {
-    # With nothing found because nothing could be read, every entry
-    # would otherwise be reported as one to remove.
+@test "a file the search could not read is reported as that, and the list is not judged" {
+    # What was found is then not all there is. Nothing about the list
+    # is known: not that a source is named out of place, not that an
+    # entry should go or come down.
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     plant backend/src/commands/locked.rs '// alpha'
     chmod 000 "$root/backend/src/commands/locked.rs"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     chmod 644 "$root/backend/src/commands/locked.rs"
-    [[ "$output" == *"grep could not run over backend/src"* ]]
+    [[ "$output" == *"a search could not read every file"* ]]
+    [[ "$output" == *"under backend/src (grep status 2)"* ]]
     [[ "$output" != *"remove its entry"* ]]
+    [[ "$output" != *"is named outside its own directory"* ]]
+    [[ "$output" != *"An entry is lowered"* ]]
+}
+
+@test "a file of the offer the search could not read is not reported as reaching the scraper" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    plant backend/src/offer/locked.rs 'use crate::sources::Source;'
+    chmod 000 "$root/backend/src/offer/locked.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 644 "$root/backend/src/offer/locked.rs"
+    [[ "$output" == *"a search could not read every file"* ]]
+    [[ "$output" != *"reaches a site client"* ]]
+}
+
+@test "a one-file client owns the files beside it, not a directory that starts with its name" {
+    root=$(planted_repo)
+    plant backend/src/scraper/beta.rs '// the beta client'
+    plant backend/src/scraper/direct/mod.rs '// reads a page by number'
+    plant backend/src/scraper/embed_hosts/mod.rs '// decodes a payload'
+    plant backend/src/scraper/beta_shared/deep/other.rs '// beta is named here'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/scraper/beta_shared/deep/other.rs names beta on 1 line(s) and is not on the list"* ]]
+}
+
+@test "an offer that takes a file of the scraper by its path is caught" {
+    # A module can be declared from any file by path, with no `::`
+    # between the scraper and what is taken from it.
+    root=$(planted_repo)
+    plant backend/src/offer.rs "$(printf '#[path = "scraper/direct/mod.rs"]\nmod d;')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer.rs:1:"* ]]
 }
 
 @test "a frontend file that names a source is caught" {
