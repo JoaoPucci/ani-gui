@@ -236,15 +236,6 @@ pub trait Provider: Send + Sync {
         self.id().label()
     }
 
-    /// The show this client was built for, when it knows the show by
-    /// id rather than finding it by title: the hit it plays as, and
-    /// its listing. A walk asks it first and, when it answers, takes
-    /// that show as the pick without searching. `None` — the default
-    /// — for a provider whose shows are found by title search.
-    fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
-        None
-    }
-
     /// Search by title. An empty list is the provider answering
     /// absence; a body that does not show the search shape is a
     /// parse failure, never absence.
