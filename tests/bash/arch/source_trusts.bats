@@ -258,3 +258,67 @@ $ROW_TWO" >"$root/docs/sources.md"
     ARCH_REPO_ROOT="$root" run sh "$CHECK"
     [ "$status" -eq 0 ]
 }
+
+@test "the file that defines the types may not use the shorthand either" {
+    # A set of trusts may be written there, so the no-shorthand rule
+    # looks there too: a second set completed from a source's is the
+    # borrowed declaration the rule exists to refuse.
+    root=$(planted_repo)
+    printf 'pub const LENIENT: Trusts = Trusts { ..alpha::TRUSTS };\n' \
+        >>"$root/backend/src/sources/trusts.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"two dots in a row"* ]]
+    [[ "$output" == *"backend/src/sources/trusts.rs:4:"* ]]
+}
+
+@test "a single trust written outside a trust file is caught" {
+    # The order's own trust is one trust and no set. Written where the
+    # no-shorthand rule does not look, its evidence could be completed
+    # from another's.
+    root=$(planted_repo)
+    mkdir -p "$root/backend/src/offer"
+    printf 'static FIRST: Trust = Trust::Trusted {\n    because: Evidence { study: "x", ..OTHER },\n};\n' \
+        >"$root/backend/src/offer/plan.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"outside a trust file"* ]]
+    [[ "$output" == *"backend/src/offer/plan.rs"* ]]
+}
+
+@test "a single checked trust written in a source's other files is caught" {
+    root=$(planted_repo)
+    printf 'static LENGTH: Trust = Trust::Checked {\n    because: MEASURED,\n};\n' \
+        >"$root/backend/src/sources/alpha/mod.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"outside a trust file"* ]]
+    [[ "$output" == *"backend/src/sources/alpha/mod.rs"* ]]
+}
+
+@test "a test file may build a single trust" {
+    root=$(planted_repo)
+    printf 'fn fake() -> Trust {\n    Trust::Trusted { because: EVIDENCE }\n}\n' \
+        >"$root/backend/src/sources/trusts_test.rs"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "a trust listed twice is caught and named, whatever the page shows" {
+    # The page carrying the line once is a second finding. The first
+    # is the listing's, and it is the one a reader can act on.
+    root=$(planted_repo)
+    printf 'alpha\tlength\tchecked\ta count\t1 of 42 slots\t2026-12-06\n' \
+        >>"$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"lists alpha's length twice (lines 1 and 3)"* ]]
+}
+
+@test "a trust listed twice with two standings is caught when the page agrees" {
+    root=$(planted_repo)
+    printf 'alpha\tlength\ttrusted\ta count\t1 of 42 slots\t2026-12-06\n' \
+        >>"$root/backend/src/sources/trusts.tsv"
+    page_with "$HEAD
+$ROW_ONE
+$ROW_TWO
+| alpha | length | trusted | a count | 1 of 42 slots | 2026-12-06 |" >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"lists alpha's length twice (lines 1 and 3)"* ]]
+}
