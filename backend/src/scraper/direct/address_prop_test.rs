@@ -25,10 +25,14 @@ proptest! {
     #[test]
     fn no_other_mode_has_an_address(mode in "[a-z]{0,6}") {
         prop_assume!(mode != "sub" && mode != "dub");
-        let refused = matches!(
-            page_url(ZOKOANIME_BASE, 1, 1, &mode),
-            Err(AniError::ParseFailed { .. })
-        );
+        // The refusal says which mode, and names the sites it is
+        // theirs to serve.
+        let refused = match page_url(ZOKOANIME_BASE, 1, 1, &mode) {
+            Err(AniError::ParseFailed { detail }) => {
+                detail == format!("megaplay and zokoanime serve no address for audio mode {mode:?}")
+            }
+            _ => false,
+        };
         prop_assert!(refused, "{}", mode);
     }
 }
