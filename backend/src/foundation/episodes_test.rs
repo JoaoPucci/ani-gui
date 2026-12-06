@@ -147,6 +147,36 @@ fn a_page_that_is_not_full_ends_the_list() {
 }
 
 #[test]
+fn only_the_furthest_page_with_episodes_says_where_the_list_ends() {
+    // The first page was kept when the show had seven episodes, and
+    // the second later, full. The list goes on past both, so the
+    // seventh episode is not where it ends.
+    let grown = pages(vec![(1, page(1, 7)), (2, page(21, 40))]);
+    assert_eq!(listed(&grown, 20).end, None);
+    // An empty page kept back then says nothing once a page past it
+    // holds episodes.
+    let past_it = pages(vec![(1, page(1, 20)), (2, Vec::new()), (3, page(41, 45))]);
+    assert_eq!(listed(&past_it, 20).end, Some(45));
+    let past_it_and_full = pages(vec![(1, page(1, 20)), (2, Vec::new()), (3, page(41, 60))]);
+    assert_eq!(listed(&past_it_and_full, 20).end, None);
+}
+
+#[test]
+fn the_end_is_the_highest_episode_at_hand_wherever_it_is_listed() {
+    // Kitsu's pages are not always in the order of the numbers. Where
+    // the list is seen to end, its last episode is the highest one,
+    // not the last page's highest.
+    let at_hand = pages(vec![
+        (
+            1,
+            vec![kitsu(Some(1), None, None), kitsu(Some(3), None, None)],
+        ),
+        (2, vec![kitsu(Some(2), None, None)]),
+    ]);
+    assert_eq!(listed(&at_hand, 2).end, Some(3));
+}
+
+#[test]
 fn full_pages_alone_do_not_say_where_the_list_ends() {
     let at_hand = pages(vec![(1, page(1, 20)), (2, page(21, 40))]);
     assert_eq!(listed(&at_hand, 20).end, None);
