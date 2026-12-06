@@ -267,20 +267,22 @@ kind of request:
   name can be reached through one it did, ahead of hosts listed after it —
   and on megaplay's pages the sources endpoint of the host that served the
   page as well, since that is where its player gets the stream, and the
-  host that served a page is not always the one the site's listing named,
-  because the site moves those pages between hosts and the request follows
-  the move. The site chooses those hosts, and they can change without an
-  app update; at the time of writing the listings name zokoanime.video,
-  megaplay.buzz — and the numbered mirrors the site serves megaplay's
-  player from, `megaplay-1.buzz` and the like, which the client reads as
-  it reads the host — and vidtube.site, and the client fetches from
-  whichever the site lists for the episode. The site can stream an episode
-  from more than one content delivery network, and the sources request
-  says which one it is answered for; the app fetches a megaplay page by
-  its origin and path, without the network the site's listing named it
-  for, and asks every megaplay server for the one network whose streams
-  it can play, whichever network the listing named. So the hosts a megaplay page leads
-  to are that network's, and no other's.
+  host that served a page is not always the one hianime's listing named,
+  because a host can redirect a page to another host and the request
+  follows the redirect, as megaplay does between its own host and its
+  numbered mirrors. hianime chooses the hosts its listings name, and they
+  can change without an app update; at the time of writing the listings
+  name zokoanime.video, megaplay.buzz — and megaplay's numbered mirrors,
+  `megaplay-1.buzz` and the like, which megaplay serves its player from
+  and the client reads as it reads megaplay.buzz — and vidtube.site, and
+  the client fetches from whichever hianime lists for the episode.
+  megaplay can stream an episode from more than one content delivery
+  network, and the sources request says which one it is answered for; the
+  app fetches a megaplay page by its origin and path, without the network
+  hianime's listing named it for, and asks every megaplay server for the
+  one network whose streams it can play, whichever network the listing
+  named. So the hosts a megaplay page leads to are that network's, and no
+  other's.
 - **Images** — posters, covers, banners, episode thumbnails and, with
   an account connected, your tracker avatar are fetched from the host
   the catalogue or tracker names for them (Kitsu's and AniList's image
