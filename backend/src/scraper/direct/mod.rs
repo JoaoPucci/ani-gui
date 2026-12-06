@@ -7,8 +7,9 @@
 //! its own, served under a 200 status. megaplay's is recorded for an
 //! episode past a show's last, zokoanime's for the only episode of an
 //! entry it had nothing for. What megaplay answers for a show it does
-//! not carry at all is not recorded: if that is not its card, it is a
-//! page the client could not read, and no absence.
+//! not carry at all is not recorded: if that is neither its card nor a
+//! 404 or 410 status, it is not read as an absence, and a page of
+//! another shape is one the client could not read.
 //!
 //! Neither has a search or a listing, so neither is a provider
 //! ([`crate::scraper::provider::Provider`]): a caller that already
@@ -26,9 +27,9 @@
 //! resolved and validated, by the steps the walk of an episode's
 //! servers takes for one server
 //! ([`crate::scraper::embed_hosts::HostWalk`]). The walk itself is not
-//! run: it orders several servers, gives each a window and folds their
-//! failures into one verdict, and a client with one page has none of
-//! that to do. Its failures are handed to the caller as they are.
+//! run: it orders several servers, gives all but one a window and
+//! folds their failures into one verdict, and a client with one page
+//! has none of that to do. Its failures are handed to the caller as they are.
 //!
 //! The transport follows redirects, and an answer is read as the
 //! site's whichever host ended up serving it: a page megaplay serves
@@ -78,8 +79,8 @@ impl DirectSite {
     }
 
     /// The reader of the site's not-found card (see the module docs
-    /// for the addresses each card is recorded at). Each site has its
-    /// own, and a client reads its own site's alone.
+    /// for what each card is recorded for). Each site has its own, and
+    /// a client reads its own site's alone.
     fn absence_card(self) -> fn(&str) -> bool {
         match self {
             Self::Megaplay => crate::scraper::embed_hosts::megaplay::is_error_card,

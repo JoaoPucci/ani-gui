@@ -15,7 +15,8 @@ use super::*;
 use crate::error::AniError;
 use crate::scraper::fetch::{Fetch, FetchRequest, FetchResponse};
 
-/// Cowboy Bebop's MyAnimeList entry, which the recorded pages are for.
+/// Cowboy Bebop's MyAnimeList entry, which megaplay's recorded pages
+/// are for.
 const MAL: u32 = 1;
 
 fn fixture(path: &str) -> String {
@@ -353,8 +354,10 @@ async fn an_episode_streams_from_zokoanimes_payload_with_zokoanimes_origin_as_re
 
 #[tokio::test]
 async fn a_sites_card_is_the_episodes_absence_there_not_a_failure() {
-    // An episode past the show's last: the site answered, and has
-    // nothing at the address.
+    // The site answered with its card: it has nothing at the address.
+    // megaplay's card is recorded for an episode past the show's last;
+    // zokoanime's, recorded for another entry, is read the same way
+    // here.
     let m = megaplay_client(
         Hosts::new()
             .page(&megaplay(27, "sub"), megaplay_card())
@@ -432,9 +435,8 @@ fn megaplays_error_card_is_its_absence_and_its_player_page_is_not() {
 
 #[test]
 fn zokoanimes_card_reader_reads_zokoanimes_card_and_not_megaplays() {
-    // The reader the walk of listed servers uses. hianime's walk meets
-    // megaplay's card only for a listed row gone bad, and megaplay's
-    // card is no card to that reader.
+    // The reader the walk of listed servers uses: megaplay's card is
+    // no card to it.
     assert!(!crate::scraper::embed_hosts::is_not_found_page(
         &megaplay_card()
     ));
@@ -833,9 +835,10 @@ async fn a_base_given_with_a_trailing_slash_is_asked_at_the_same_address() {
 
 #[tokio::test]
 async fn a_master_with_audio_of_its_own_is_kept_whatever_the_quality() {
-    // megaplay's dub masters carry their audio in renditions of their
-    // own: a variant alone is silent, so a quality setting keeps the
-    // master and the tool selects from it, as on hianime's walk.
+    // megaplay's recorded dub master carries its audio in renditions
+    // of their own: a variant alone is silent, so a quality setting
+    // keeps the master and the tool selects from it, as on hianime's
+    // walk.
     let master = "https://cdn.example/bebop/master.m3u8";
     let dual = fixture("hls/dual_audio_japanese_default.m3u8");
     let c = megaplay_client(

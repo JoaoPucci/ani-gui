@@ -11,9 +11,11 @@ use crate::scraper::provider::is_cloudflare_interstitial;
 /// What a site's page for an episode says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PageSays {
-    /// A player: zokoanime's payload, or megaplay's player element.
+    /// A player: zokoanime's payload, or megaplay's player element
+    /// naming its media.
     Player,
-    /// The site's own not-found card.
+    /// The site's own not-found card, or an answered 404 or 410
+    /// status.
     Absent,
     /// Neither: a page the client does not recognise.
     Unknown,
