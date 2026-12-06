@@ -7,9 +7,7 @@
 //! its own, served under a 200 status. megaplay's is recorded for an
 //! episode past a show's last, zokoanime's for the only episode of an
 //! entry it had nothing for. What megaplay answers for a show it does
-//! not carry at all is not recorded: if that is neither its card nor a
-//! 404 or 410 status, it is not read as an absence, and a page of
-//! another shape is one the client could not read.
+//! not carry at all is not recorded.
 //!
 //! Neither has a search or a listing, so neither is a provider
 //! ([`crate::scraper::provider::Provider`]): a caller that already
@@ -18,10 +16,11 @@
 //! resolves to ([`DirectClient::resolve`]).
 //!
 //! The two are separate sites and one client type: a [`DirectClient`]
-//! is built for one [`DirectSite`], asks only that site, with that
-//! site's origin as `Referer`, and reads only that site's card as its
-//! absence. Which site is asked first, and what follows when one has
-//! nothing, is its caller's to decide.
+//! is built for one [`DirectSite`]. Of the two sites' addresses it
+//! asks for that site's alone, with that site's origin as `Referer`,
+//! and of the two cards it reads that site's alone. Which site is
+//! asked first, and what follows when one has nothing, is its caller's
+//! to decide.
 //!
 //! A site's page is read by its shape, and the stream it names is
 //! resolved and validated, by the steps the walk of an episode's
@@ -171,8 +170,7 @@ impl<F: Fetch> DirectClient<F> {
     /// # Errors
     /// Everything that is not the stream or the page's absence, each
     /// as the failure it was, so a caller can tell a site it could not
-    /// reach from a page it could not read. Which request met the
-    /// failure — the site's or its CDN's — is not said:
+    /// reach from a page it could not read:
     ///
     /// - the transport's own failure for a request nothing answered,
     ///   and [`AniError::GateRefused`] when a gate in front of the

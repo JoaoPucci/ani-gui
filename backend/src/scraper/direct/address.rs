@@ -15,9 +15,8 @@ pub const ZOKOANIME_BASE: &str = "https://zokoanime.video";
 /// sites answer. `base` is an origin written with no trailing slash.
 ///
 /// # Errors
-/// [`AniError::ParseFailed`] for a mode the sites have no address for:
-/// only `sub` and `dub` are asked, and anything else would be read as
-/// the site answering absence.
+/// [`AniError::ParseFailed`] for a mode other than `sub` and `dub`,
+/// the two the address is written for: nothing else is asked.
 pub fn page_url(base: &str, mal: u32, episode: u32, mode: &str) -> Result<String> {
     if !matches!(mode, "sub" | "dub") {
         return Err(AniError::ParseFailed {
