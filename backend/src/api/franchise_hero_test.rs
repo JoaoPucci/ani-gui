@@ -339,29 +339,34 @@ async fn fetched(images: &MockServer) -> Vec<String> {
 }
 
 /// Kitsu can serve a size as a presigned link whose signature lasts
-/// minutes. A listing fetches the bytes of the one cover and one poster
-/// each entry is drawn with, as before; the other sizes it now keeps
-/// are fetched for the show a franchise page is named for, when that
-/// page is read, and for no other show.
+/// minutes, while a listing is kept for a day or a week. Every signed
+/// size a listing keeps, of every show it relates, is fetched as the
+/// listing is stored, while the signatures hold. A franchise page read
+/// from the stored listings afterwards, however much later, draws its
+/// show's upload from the bytes kept, as a show's own page does after
+/// its detail read.
 #[tokio::test]
-async fn reading_the_page_fetches_the_signed_artwork_of_its_show_alone() {
+async fn a_listing_s_signed_artwork_is_kept_while_its_signatures_hold() {
     let images = MockServer::start().await;
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0u8; 8]))
         .mount(&images)
         .await;
     let signed = |name: &str| format!("{}/{name}.png?X-Amz-Signature=deadbeef", images.uri());
-    // Each show's cover has its sized variants on the CDN and its
-    // upload behind a signature: the entry is drawn with `large`.
+    // Each show's sized variants are on the CDN and its uploads behind
+    // a signature, as the recorded listing of anime 12 has anime 11551:
+    // an entry is drawn with its `large` cover, which is not signed.
     let mut tv_cover = cover(TV);
     tv_cover["original"] = json!(signed("tv-cover"));
+    let mut tv_poster = poster(TV);
+    tv_poster["original"] = json!(signed("tv-poster"));
     let mut sc_cover = cover(SC);
     sc_cover["original"] = json!(signed("sc-cover"));
     let kitsu = MockServer::start().await;
     for (of, body) in [
         (
             SC,
-            listing("prequel", TV, "2012-10-06", &poster(TV), &tv_cover),
+            listing("prequel", TV, "2012-10-06", &tv_poster, &tv_cover),
         ),
         (
             TV,
@@ -378,16 +383,39 @@ async fn reading_the_page_fetches_the_signed_artwork_of_its_show_alone() {
     let state = std::sync::Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
-    // The walk alone, as a strip or the rail reads it: the listings are
-    // read and stored, and neither upload is fetched.
+    // The walk alone, as a show page's strip or the rail reads it: the
+    // listings are read and stored, and every upload they keep is
+    // fetched. The fetches are spawned: poll for them; the deadline
+    // only bounds a failure.
     crate::commands::franchise::franchise(&state, SC)
         .await
         .expect("the walk");
+    let uploads = ["/sc-cover.png", "/tv-cover.png", "/tv-poster.png"];
+    let kept = || async {
+        let mut paths = fetched(&images).await;
+        paths.sort();
+        paths.dedup();
+        paths
+    };
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    while kept().await.len() < uploads.len() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!(kept().await, uploads);
+    // A fetch is seen by the host before its bytes are on disk.
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    assert_eq!(fetched(&images).await, Vec::<String>::new());
 
-    // The page, named for the 2012 series.
-    let router = crate::api::test_router(state);
+    // The signatures lapse: the host refuses every link from here on.
+    images.reset().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&images)
+        .await;
+
+    // The page, named for the 2012 series, read from the stored
+    // listings: it carries the signed uploads, and each is served from
+    // the bytes kept.
+    let router = crate::api::test_router(state.clone());
     let r = router
         .oneshot(
             Request::builder()
@@ -400,12 +428,25 @@ async fn reading_the_page_fetches_the_signed_artwork_of_its_show_alone() {
         .await
         .expect("oneshot");
     assert_eq!(r.status(), StatusCode::OK);
-    // The fetch is spawned: poll for it; the deadline only bounds a
-    // failure.
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-    while fetched(&images).await.is_empty() && tokio::time::Instant::now() < deadline {
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    let bytes = axum::body::to_bytes(r.into_body(), 1024 * 1024)
+        .await
+        .expect("body");
+    let view: Value = serde_json::from_slice(&bytes).expect("json");
+    let hero = &view["page"]["hero"];
+    assert_eq!(hero["cover_image"]["original"], json!(signed("tv-cover")));
+    assert_eq!(hero["poster_image"]["original"], json!(signed("tv-poster")));
+    for name in ["tv-cover", "tv-poster", "sc-cover"] {
+        let served = crate::meta::images::get_or_fetch(
+            &state.meta_http,
+            &state.image_cache_dir,
+            &state.cache_pool,
+            &signed(name),
+        )
+        .await;
+        assert!(
+            served.is_ok(),
+            "{name} is drawn from the bytes kept, not asked of the host again: {served:?}"
+        );
     }
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    assert_eq!(fetched(&images).await, vec!["/tv-cover.png".to_string()]);
+    assert_eq!(fetched(&images).await, Vec::<String>::new());
 }
