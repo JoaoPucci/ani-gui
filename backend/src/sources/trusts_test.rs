@@ -165,6 +165,19 @@ fn a_day_is_a_date_by_its_shape_and_ranges() {
     }
 }
 
+/// The committed listing is what the registry declares, byte for
+/// byte. A source added, a trust changed or a measurement re-dated
+/// is a line of `trusts.tsv` that changes with it, where a reviewer
+/// reads it. The test runs the registry. It reads no source, and no
+/// clock.
+#[test]
+fn the_committed_listing_is_what_the_registry_declares() {
+    assert_eq!(
+        crate::sources::registry::listing(),
+        include_str!("trusts.tsv")
+    );
+}
+
 /// Fails to compile once any of the types implements the trait: the
 /// call below then has two impls to choose between and names neither.
 /// Both guards are what makes "nobody is trusted by omission" a rule

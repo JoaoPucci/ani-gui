@@ -1,0 +1,15 @@
+//! zokoanime as a video source.
+//!
+//! zokoanime is asked directly: a show's MyAnimeList number, an
+//! episode number and the audio name one page, and there is no list
+//! of shows to look a show up in. So it brings numbered episodes, in
+//! both audios, with the subtitles served beside the file, and nothing
+//! a list would carry: no label for a recap or an extra episode, one
+//! copy per number, and no show without a MyAnimeList number.
+//!
+//! The client that reads its pages is
+//! [`crate::scraper::direct::DirectClient`]. Nothing here asks it yet.
+
+#[cfg(test)]
+#[path = "descriptor_test.rs"]
+mod tests;

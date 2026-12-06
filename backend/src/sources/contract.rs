@@ -1,0 +1,260 @@
+//! The questions every video source answers, and the words they are
+//! asked and answered in.
+//!
+//! A caller holds a show as the catalogue knows it ([`ShowQuery`]) and
+//! asks a [`Source`] one of three things: whether it carries the show
+//! in an audio at all ([`Source::carries`]), how far it goes
+//! ([`Source::survey`]), and what one episode resolves to
+//! ([`Source::resolve`]). Each answer is that source's alone. A source
+//! is never handed another source's answer, and what two sources say
+//! about one episode meets only in its caller.
+//!
+//! The types here are the contract's first shape. [`Survey`],
+//! [`EpisodeAsk`] and [`Served`] carry what the contract needs to be
+//! written against and tested; the sources and the checks that fill
+//! them are not built yet.
+
+use crate::error::AniError;
+use crate::scraper::provider::ResolvedStream;
+
+use super::Descriptor;
+
+/// The audio a show is asked for in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Audio {
+    /// The original audio, subtitled.
+    Sub,
+    /// The dubbed audio.
+    Dub,
+}
+
+impl Audio {
+    /// The audio as the site clients take it: `sub` or `dub`.
+    #[must_use]
+    pub const fn mode(self) -> &'static str {
+        let _ = self;
+        ""
+    }
+
+    /// The audio `mode` names: `sub` or `dub`, spelled exactly so, and
+    /// nothing else.
+    #[must_use]
+    pub fn for_mode(mode: &str) -> Option<Self> {
+        let _ = mode;
+        None
+    }
+}
+
+/// What a request is for. A source may pace or refuse by it: a card
+/// check never queues ahead of a viewer waiting on a play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RequestClass {
+    /// A viewer pressed play, or the player is preparing what plays
+    /// next.
+    ViewerPlay,
+    /// A show's page is being drawn.
+    ShowPage,
+    /// A card on a list of shows is being checked for whether the
+    /// show can be played.
+    CardCheck,
+}
+
+/// Whether a source may contact its site for this request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SiteAccess {
+    /// The source is taken to be reachable and may be asked.
+    Open,
+    /// The source is switched on but taken to be down. It is still
+    /// called for what only it can address, and may answer from what
+    /// it has stored without contacting its site. A source with
+    /// nothing stored answers [`SourceError::Unreachable`] at once.
+    Closed,
+}
+
+/// What every question to a source is asked with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cx {
+    /// What the request is for.
+    pub class: RequestClass,
+    /// Whether the source may contact its site.
+    pub site: SiteAccess,
+}
+
+/// A show as the catalogue knows it: what a source is given to find
+/// the show by. It carries no age rating, and a source asked by
+/// tracker number applies none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShowQuery {
+    /// The show's Kitsu id.
+    pub kitsu_id: String,
+    /// The show's title.
+    pub title: String,
+    /// The other names the catalogue gives the show.
+    pub aliases: Vec<String>,
+    /// The show's MyAnimeList number, when one is known.
+    pub mal_id: Option<u32>,
+    /// How many episodes Kitsu gives the show, when it gives a count.
+    pub episode_count: Option<u32>,
+}
+
+/// How far a survey is asked to look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ceiling {
+    /// The show is finished and Kitsu counts this many episodes.
+    Count(u32),
+    /// The show is on air and this many episodes are thought to have
+    /// aired. A hint: the source may hold more, or fewer.
+    Hint(u32),
+    /// The show is on air and nothing says how far it has got.
+    Unknown,
+}
+
+/// How far a source goes for a show in one audio, and what else it
+/// lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Survey {
+    /// The highest numbered episode the source holds in the audio
+    /// asked. Zero when it holds none.
+    pub reach: u32,
+    /// The labels of what the source lists beside numbered episodes,
+    /// in its order: a recap's `12.5`. Empty for a source asked by
+    /// tracker number, which has no list to carry a label.
+    pub extras: Vec<String>,
+    /// The copies of the show the source lists, by the label it gives
+    /// each, in its order. Empty when it lists the show once.
+    pub versions: Vec<String>,
+}
+
+/// One episode, asked of one source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpisodeAsk {
+    /// The episode as the app numbers it: `7`, or an extra's `12.5`.
+    pub episode: String,
+    /// The audio it is asked in.
+    pub audio: Audio,
+    /// The quality the stream is selected for, as the site clients
+    /// take it.
+    pub quality: String,
+    /// The copy asked for, by the label its source lists it under.
+    /// `None` asks for the copy the episode's number plays.
+    pub version: Option<String>,
+}
+
+impl EpisodeAsk {
+    /// The episode's number, when the ask is for a numbered episode:
+    /// digits alone, naming an episode from 1 up. An extra's label
+    /// names none.
+    #[must_use]
+    pub fn number(&self) -> Option<u32> {
+        let _ = self;
+        None
+    }
+}
+
+/// What a source resolved an episode to: the stream, and what the
+/// checks on a file read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Served {
+    /// The stream the player loads, with the referer its fetches need
+    /// and the subtitle tracks served beside it.
+    pub stream: ResolvedStream,
+    /// The file's length in seconds, when the source measured it.
+    pub length_secs: Option<f64>,
+    /// The languages of the file's separate audio tracks, in its
+    /// order. Empty when the file carries its audio in one track.
+    pub audio_languages: Vec<String>,
+}
+
+impl Served {
+    /// The languages of the subtitle tracks served with the stream,
+    /// in the order they were listed, each once.
+    #[must_use]
+    pub fn subtitle_languages(&self) -> Vec<&str> {
+        let _ = self;
+        Vec::new()
+    }
+}
+
+/// How a source fails to answer.
+#[derive(Debug, Clone, thiserror::Error)]
+pub enum SourceError {
+    /// The source did not answer, or answered as a site that is down
+    /// or refusing does. The one failure that says anything about the
+    /// source's health.
+    #[error("the source could not be reached: {0}")]
+    Unreachable(#[source] AniError),
+    /// The source answered, and does not have the show, or cannot be
+    /// asked about it.
+    #[error("the source does not carry the show")]
+    NotCarried,
+    /// The source has the show and not the episode asked for.
+    #[error("the source does not have the episode")]
+    NoSuchEpisode,
+    /// The source answered and the answer settles nothing either way.
+    #[error("the source's answer settles nothing")]
+    Inconclusive,
+}
+
+impl SourceError {
+    /// Whether the failure counts against the source's health. Only
+    /// [`Self::Unreachable`] does: a source that answered "not here"
+    /// answered.
+    #[must_use]
+    pub const fn feeds_health(&self) -> bool {
+        let _ = self;
+        false
+    }
+}
+
+/// One video source. See the module docs.
+#[async_trait::async_trait]
+pub trait Source: Send + Sync {
+    /// What the source says about itself.
+    fn descriptor(&self) -> &'static Descriptor;
+
+    /// Whether the source holds the show in `audio` at all: the
+    /// question a card on a list of shows is checked with.
+    ///
+    /// # Errors
+    /// [`SourceError::Unreachable`] when the source did not answer,
+    /// [`SourceError::Inconclusive`] when its answer settles nothing.
+    /// A show the source cannot be asked about is
+    /// [`SourceError::NotCarried`], answered without a request.
+    async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError>;
+
+    /// How far the source goes for the show in `audio`, looking as
+    /// far as `ceiling`, with whatever else it lists.
+    ///
+    /// # Errors
+    /// As [`Self::carries`], and [`SourceError::NotCarried`] for a
+    /// show the source does not have.
+    async fn survey(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        ceiling: Ceiling,
+    ) -> Result<Survey, SourceError>;
+
+    /// The stream of one episode, with what the checks on a file
+    /// read: its length when known, its audio tracks, its subtitle
+    /// languages.
+    ///
+    /// # Errors
+    /// As [`Self::survey`], and [`SourceError::NoSuchEpisode`] when
+    /// the source has the show and not the episode.
+    async fn resolve(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        ask: &EpisodeAsk,
+    ) -> Result<Served, SourceError>;
+}
+
+#[cfg(test)]
+#[path = "contract_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "contract_prop_test.rs"]
+mod prop_tests;

@@ -1,0 +1,112 @@
+//! The contract's own words: the audio a show is asked in, the number
+//! an ask names, the languages a served stream lists, and which
+//! failure says anything about a source's health.
+
+use super::*;
+use crate::scraper::provider::SubtitleTrack;
+
+#[test]
+fn an_audio_is_the_mode_the_site_clients_take() {
+    assert_eq!(Audio::Sub.mode(), "sub");
+    assert_eq!(Audio::Dub.mode(), "dub");
+    assert_eq!(Audio::for_mode("sub"), Some(Audio::Sub));
+    assert_eq!(Audio::for_mode("dub"), Some(Audio::Dub));
+    for other in ["", "raw", "SUB", "Dub", " sub", "sub ", "subbed"] {
+        assert_eq!(Audio::for_mode(other), None, "{other:?}");
+    }
+}
+
+fn ask(episode: &str) -> EpisodeAsk {
+    EpisodeAsk {
+        episode: episode.to_string(),
+        audio: Audio::Sub,
+        quality: "best".to_string(),
+        version: None,
+    }
+}
+
+#[test]
+fn an_ask_names_a_number_only_for_a_numbered_episode() {
+    for (episode, number) in [("1", 1), ("7", 7), ("1180", 1180), ("007", 7)] {
+        assert_eq!(ask(episode).number(), Some(number), "{episode:?}");
+    }
+    for episode in [
+        "",
+        "0",
+        "00",
+        "12.5",
+        "-1",
+        "+1",
+        " 7",
+        "7 ",
+        "7a",
+        "٧",
+        "4294967296",
+    ] {
+        assert_eq!(ask(episode).number(), None, "{episode:?}");
+    }
+}
+
+fn track(lang: &str) -> SubtitleTrack {
+    SubtitleTrack {
+        lang: lang.to_string(),
+        label: lang.to_uppercase(),
+        default: false,
+        url: format!("https://cdn.example/subs/{lang}.vtt"),
+    }
+}
+
+fn served(languages: &[&str]) -> Served {
+    Served {
+        stream: ResolvedStream {
+            url: "https://cdn.example/master.m3u8".to_string(),
+            referer: None,
+            subtitles: languages.iter().map(|l| track(l)).collect(),
+        },
+        length_secs: Some(1420.5),
+        audio_languages: Vec::new(),
+    }
+}
+
+#[test]
+fn a_served_streams_subtitle_languages_are_its_tracks_languages_once_each_in_order() {
+    assert_eq!(
+        served(&["en", "pt", "en", "es", "pt"]).subtitle_languages(),
+        ["en", "pt", "es"]
+    );
+    assert!(served(&[]).subtitle_languages().is_empty());
+}
+
+#[test]
+fn only_a_source_that_could_not_be_reached_counts_against_its_health() {
+    assert!(SourceError::Unreachable(AniError::Timeout).feeds_health());
+    assert!(SourceError::Unreachable(AniError::Upstream { status: 503 }).feeds_health());
+    for answered in [
+        SourceError::NotCarried,
+        SourceError::NoSuchEpisode,
+        SourceError::Inconclusive,
+    ] {
+        assert!(!answered.feeds_health(), "{answered:?}");
+    }
+}
+
+#[test]
+fn a_failure_to_reach_a_source_keeps_what_went_wrong() {
+    let failure = SourceError::Unreachable(AniError::Upstream { status: 503 });
+    let cause = std::error::Error::source(&failure).expect("the cause is kept");
+    assert_eq!(
+        cause.to_string(),
+        AniError::Upstream { status: 503 }.to_string()
+    );
+    assert!(std::error::Error::source(&SourceError::NotCarried).is_none());
+}
+
+// A source is asked through the trait alone, from any task: the
+// contract holds no generic method and no borrowed state that would
+// keep it from being boxed or sent.
+const _: fn(&dyn Source) = |_| {};
+const _: fn() = || {
+    fn sent_and_shared<T: ?Sized + Send + Sync>() {}
+    sent_and_shared::<dyn Source>();
+    sent_and_shared::<Box<dyn Source>>();
+};
