@@ -7,13 +7,33 @@ use super::kitsu_side::{kitsu_show_of, site};
 use super::*;
 use crate::meta::kitsu::{KitsuAnimeRef, KitsuMapped};
 
+/// What an ownership question reads through: the app's state, the
+/// tracker whose entry is owned, and the AniList endpoint the id
+/// translations go to (`None` in production). No user's bearer: who
+/// owns an entry is public.
+struct Owners<'a> {
+    state: &'a Arc<AppState>,
+    kind: ProviderKind,
+    anilist_base: Option<&'a str>,
+}
+
+impl<'a> Owners<'a> {
+    fn of(ask: &MapAsk<'a>) -> Self {
+        Self {
+            state: ask.state,
+            kind: ask.kind,
+            anilist_base: ask.anilist_base,
+        }
+    }
+}
+
 /// The Kitsu entries that may own `show` on the asking tracker: those
 /// mapped to it by the tracker's own id, and those mapped to it by its
 /// id on the other tracker (AniList's recorded MAL id, or every AniList
 /// media that records a MAL id), since the write's id resolution reaches a
 /// tracker entry either way. Not complete when a page did not hold
 /// every mapping Kitsu counts.
-async fn candidates(ask: &MapAsk<'_>, show: &TrackerShow) -> Result<KitsuMapped> {
+async fn candidates(ask: &Owners<'_>, show: &TrackerShow) -> Result<KitsuMapped> {
     let mut found = ask
         .state
         .kitsu
@@ -53,7 +73,7 @@ async fn candidates(ask: &MapAsk<'_>, show: &TrackerShow) -> Result<KitsuMapped>
 /// ([`crate::commands::account::resolve_native_media_id`]) takes it
 /// there. The one ownership test the map's claims and shares read, so
 /// they cannot drift from where a write would go.
-pub(super) async fn owns(ask: &MapAsk<'_>, kitsu_id: &str, entry: u32) -> Result<bool> {
+async fn owns(ask: &Owners<'_>, kitsu_id: &str, entry: u32) -> Result<bool> {
     let resolved = crate::commands::account::resolve_native_media_id(
         ask.state,
         ask.kind,
@@ -67,7 +87,7 @@ pub(super) async fn owns(ask: &MapAsk<'_>, kitsu_id: &str, entry: u32) -> Result
 /// The Kitsu entries that own `show` ([`owns`]) among its
 /// [`candidates`], and whether the candidates were every mapping Kitsu
 /// counts.
-async fn owners(ask: &MapAsk<'_>, show: &TrackerShow) -> Result<(Vec<KitsuAnimeRef>, bool)> {
+async fn owners(ask: &Owners<'_>, show: &TrackerShow) -> Result<(Vec<KitsuAnimeRef>, bool)> {
     let found = candidates(ask, show).await?;
     let mut owners = Vec::new();
     for anime in found.entries {
@@ -81,7 +101,7 @@ async fn owners(ask: &MapAsk<'_>, show: &TrackerShow) -> Result<(Vec<KitsuAnimeR
 /// Whether some Kitsu entry owns `show` — or may, when Kitsu did not
 /// list every mapping to it.
 pub(super) async fn claimed_on_kitsu(ask: &MapAsk<'_>, show: &TrackerShow) -> Result<bool> {
-    let (owners, complete) = owners(ask, show).await?;
+    let (owners, complete) = owners(&Owners::of(ask), show).await?;
     Ok(!owners.is_empty() || !complete)
 }
 
@@ -90,7 +110,7 @@ pub(super) async fn sharing_on_kitsu(
     ask: &MapAsk<'_>,
     entry: &TrackerShow,
 ) -> Result<Vec<KitsuShow>> {
-    let (owners, complete) = owners(ask, entry).await?;
+    let (owners, complete) = owners(&Owners::of(ask), entry).await?;
     // A page that did not hold every mapping Kitsu counts stands for
     // what it left out with one entry it did not list: no id, no count,
     // so nothing sums with it and the show is not the entry's only one.
