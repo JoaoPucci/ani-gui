@@ -115,6 +115,17 @@ impl ProviderSet {
         &self.order
     }
 
+    /// The providers this build knows: the ones the set was built
+    /// with, and any a later order put into the walk. Never fewer
+    /// than are walked, and a provider taken out of the walk stays
+    /// known. What a provider left in the user's stores is read
+    /// against this, so leaving one out of the walk does not make its
+    /// rows a retired provider's.
+    #[must_use]
+    pub fn known(&self) -> &[ProviderId] {
+        &self.order
+    }
+
     /// Replace the walk order. Gates and origins are untouched.
     pub fn set_order(&mut self, order: Vec<ProviderId>) {
         self.order = order;
@@ -189,3 +200,7 @@ impl ProviderSet {
 #[cfg(test)]
 #[path = "provider_set_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "provider_set_prop_test.rs"]
+mod prop_tests;

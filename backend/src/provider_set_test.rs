@@ -105,3 +105,47 @@ fn the_order_can_be_replaced_without_touching_gates_or_origins() {
     assert!(std::ptr::eq(set.gate(ProviderId::TestA), gate_before));
     assert_eq!(set.origin(ProviderId::TestA), Some("http://127.0.0.1:1"));
 }
+
+/// What a set knows is what it was built with. Taking a provider out
+/// of the walk does not make the build forget it: what it left on
+/// disk is still a known provider's.
+#[test]
+fn a_set_knows_the_providers_it_was_built_with_whatever_is_walked_later() {
+    let mut set = ProviderSet::listing(vec![ProviderId::TestA, ProviderId::TestB]);
+    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::TestB]);
+    set.set_order(vec![ProviderId::TestB]);
+    assert_eq!(set.order(), &[ProviderId::TestB]);
+    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::TestB]);
+    set.set_order(Vec::new());
+    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::TestB]);
+}
+
+/// A provider that is walked is known, however it came to be walked.
+#[test]
+fn a_provider_put_into_the_walk_later_is_known_from_then_on() {
+    let mut set = ProviderSet::for_tests();
+    set.set_order(vec![ProviderId::Hianime, ProviderId::TestA]);
+    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::Hianime]);
+    set.set_order(vec![ProviderId::TestA]);
+    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::Hianime]);
+}
+
+#[test]
+fn a_provider_listed_twice_is_known_once() {
+    let set = ProviderSet::listing(vec![
+        ProviderId::TestA,
+        ProviderId::TestB,
+        ProviderId::TestA,
+    ]);
+    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::TestB]);
+}
+
+/// A shipped build knows exactly the providers it walks, so reading
+/// "known" where the launch sweep read "walked" changes nothing for
+/// it.
+#[test]
+fn a_shipped_set_knows_exactly_what_it_walks() {
+    let set = ProviderSet::shipped();
+    assert_eq!(set.known(), set.order());
+    assert_eq!(set.known(), ProviderId::ALL);
+}
