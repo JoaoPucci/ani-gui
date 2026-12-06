@@ -44,6 +44,9 @@ use resume::resumed_partials;
 #[path = "download_scratch.rs"]
 mod scratch;
 use scratch::*;
+#[path = "download_tool_end.rs"]
+mod tool_end;
+use tool_end::ToolRun;
 
 /// Wire payload for the download endpoint. A near-clone of [`PlayArgs`]
 /// (so the renderer can pass through the same metadata it gathered for
@@ -2089,19 +2092,6 @@ fn ytdlp_command(
     cmd
 }
 
-/// How a tool run ended when it did not fail: the tool exited
-/// successfully, or the caller's `stop` resolved first and the tool
-/// was taken down mid-run for the caller to start again — or, however
-/// it ended, its tree was still running when the teardown's wait ran
-/// out, and nothing that would meet it may start: not a respawn, not
-/// a retry.
-#[derive(Debug, PartialEq, Eq)]
-enum ToolRun {
-    Exited,
-    Interrupted,
-    Outlived,
-}
-
 /// How a run with nothing to stop it ended when it did not fail: the
 /// tool exited, or its tree was still running when the teardown's wait
 /// ran out — which the caller must not start anything beside, and so
@@ -2263,30 +2253,10 @@ where
     super::download_tool_output::report_end(&measured, on_line);
     // However the run ended, the tree is taken down before anything
     // follows it: when the tool is still running, and for helpers still
-    // in it when the tool exited by itself. A tree that outlives the
-    // teardown's ceiling ends the run as outlived — nothing respawns or
-    // retries beside it, though the caller's sweep of its scratch then
-    // runs beside it. This comes before the deadline on purpose: a run
-    // cut at its deadline whose tree will not go away ends as outlived,
-    // not as timed out, because a downloader that is still running is
-    // the more useful of the two to tell the viewer, and because a
-    // timeout is a failure yt-dlp's loop goes on to the ffmpeg fallback
-    // from, which a paced run cut at its own ceiling still has the
-    // time to start.
-    if !child.take_down().await {
-        return Ok(ToolRun::Outlived);
-    }
-    let Some(run) = outcome else {
-        return Ok(ToolRun::Interrupted);
-    };
-    let status = run.map_err(|_| AniError::TransferTimeout)??;
-    if status.success() {
-        Ok(ToolRun::Exited)
-    } else {
-        Err(AniError::Scraper {
-            failure: DownloadToolFailure::Exited,
-        })
-    }
+    // in it when the tool exited by itself. What the run ends as is
+    // decided from whether the tree went and how the run stopped, the
+    // tree first ([`tool_end::run_end`]).
+    tool_end::taken_down(&mut child, outcome).await
 }
 
 #[cfg(test)]
