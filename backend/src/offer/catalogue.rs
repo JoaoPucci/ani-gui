@@ -26,10 +26,9 @@ pub async fn show(
     cx: &Cx,
     witnesses: &[&dyn Witness],
 ) -> Option<Show> {
-    // Not written yet: no mode reads the catalogue.
-    let _ = (ask, cx, witnesses, crate::foundation::show);
     match of(state).await {
-        Mode::Legacy | Mode::Sources(_) => None,
+        Mode::Legacy => None,
+        Mode::Sources(on) => Some(crate::foundation::show(state, on, ask, cx, witnesses).await),
     }
 }
 

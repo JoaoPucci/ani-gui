@@ -6,11 +6,13 @@ A video source is one site the app can ask for an episode's stream. This page li
 
 ## The rollout switch
 
-Asking the sources through this list ships behind a rollout switch, the flag `video_sources` ([Remote flags](./architecture.md#remote-flags)). It is off in every build, and only a signed flags file turns it on.
+Asking the sources through this list ships behind a rollout switch, the flag `video_sources` ([Remote flags](./architecture.md#remote-flags)). It is off by default in every build, and a release turns it on only from a signed flags file.
 
 One function reads it: `offer::mode::of` (`backend/src/offer/mode.rs`), which answers with the mode a request runs in. Off, and for every failure to read the flags, the mode is the released path: the play is resolved exactly as before the switch existed. On, the mode is the video sources. The mode is read from the flags the launch decided, which are decided once, so one launch never runs some requests one way and some the other. A request that arrives before the flags are decided waits for them, for the three seconds the flags themselves are waited on at most, and then runs the released path.
 
 **No entry point branches on the mode yet.** Play, download, hand-off, episode switch and the playable check all run the released path whatever the switch says. So turning the switch on changes nothing a user can see in this build. Each entry point gains its branch with the work that gives the new mode something to do there.
+
+One function does read the mode already: `offer::catalogue::show` (`backend/src/offer/catalogue.rs`), the way to [what the catalogue reads for every source](#what-the-catalogue-reads-for-every-source) from code that does not hold a mode yet. On the released path it answers nothing, having asked Kitsu nothing, asked no site and kept no row. Nothing calls it from a play either.
 
 An entry point never tests the flag itself. Under `backend/src` the switch is named in three places and nowhere else: `offer/mode.rs` with its tests beside it, the list of declared flags (`flags/mod.rs`) and the flag matrix (`flags/matrix.rs`). `tests/arch/rollout_switch.sh` holds that, so a second place cannot start deciding the mode and disagree with the first. The check reads fixed strings, and its header lists what gets past it.
 
