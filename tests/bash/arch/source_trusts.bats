@@ -347,13 +347,17 @@ $ROW_TWO
     [[ "$output" == *"lists alpha's length twice (lines 1 and 3)"* ]]
 }
 
+# A backend tree the check cannot read whole is not searched: what a
+# search of it found would not be all there is.
+TREE_UNREAD='not every file under backend/src can be read'
+
 @test "a listing that cannot be read is reported as that" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     chmod 000 "$root/backend/src/sources/trusts.tsv"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     chmod 644 "$root/backend/src/sources/trusts.tsv"
-    [[ "$output" == *"arch/source_trusts FAIL: backend/src/sources/trusts.tsv cannot be read"* ]]
+    [[ "$output" == *"arch/source_trusts FAIL: $TREE_UNREAD"* ]]
 }
 
 @test "a page that cannot be read is reported as that, not as missing its markers" {
@@ -366,14 +370,22 @@ $ROW_TWO
     [[ "$output" != *"must carry"* ]]
 }
 
+@test "a page that cannot be reached is not called missing and nothing more" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
+    root=$(planted_repo)
+    chmod 000 "$root/docs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 755 "$root/docs"
+    [[ "$output" == *"arch/source_trusts FAIL: docs/sources.md is missing or cannot be reached"* ]]
+}
+
 @test "a trust file that cannot be read is reported as that, not as carrying two dots" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     chmod 000 "$root/backend/src/sources/alpha/trusts.rs"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     chmod 644 "$root/backend/src/sources/alpha/trusts.rs"
-    [[ "$output" == *"a search could not read every file"* ]]
-    [[ "$output" == *"  backend/src/sources/alpha/trusts.rs (grep status 2)"* ]]
+    [[ "$output" == *"arch/source_trusts FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"two dots"* ]]
     [[ "$output" != *"could not run"* ]]
 }
@@ -386,10 +398,32 @@ $ROW_TWO
     chmod 000 "$root/backend/src/commands/locked.rs"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     chmod 644 "$root/backend/src/commands/locked.rs"
-    [[ "$output" == *"a search could not read every file"* ]]
-    [[ "$output" == *"  under backend/src (grep status 2)"* ]]
+    [[ "$output" == *"arch/source_trusts FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"is written outside a trust file"* ]]
     [[ "$output" != *"could not run"* ]]
+}
+
+@test "a backend directory that cannot be read stops the check the same way" {
+    # A grep may pass over a directory it cannot open and say nothing,
+    # and a set of trusts written inside it would then pass.
+    [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
+    root=$(planted_repo)
+    mkdir -p "$root/backend/src/commands"
+    printf 'const T: Trusts = Trusts {\n};\n' >"$root/backend/src/commands/play.rs"
+    chmod 000 "$root/backend/src/commands"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 755 "$root/backend/src/commands"
+    [[ "$output" == *"arch/source_trusts FAIL: $TREE_UNREAD"* ]]
+}
+
+@test "markers out of order are caught on a page with a NUL byte" {
+    # A grep that takes the page for binary prints no line of it, and
+    # the order of the markers would go unread.
+    root=$(planted_repo)
+    printf 'Some\0prose.\n\n<!-- trusts:end -->\n\n<!-- trusts:begin -->\n%s\n%s\n%s\n' \
+        "$HEAD" "$ROW_ONE" "$ROW_TWO" >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"the end marker is above the begin marker"* ]]
 }
 
 @test "the shorthand in a trust file with a NUL byte is caught" {

@@ -397,46 +397,108 @@ planted_repo() {
     [ "$status" -eq 0 ]
 }
 
-@test "a file the search could not read is reported as that, and the list is not judged" {
-    # What was found is then not all there is. Nothing about the list
-    # is known: not that a source is named out of place, not that an
-    # entry should go or come down.
+# A tree the check cannot read whole is not searched: whatever a
+# search of it found would not be all there is. The cases below hold
+# that nothing is then said about the list, about a source reaching
+# into another, or about the offer.
+TREE_UNREAD='not every file under backend/src can be read'
+
+@test "a file that cannot be read stops the check before the list is judged" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     plant backend/src/commands/locked.rs '// alpha'
     chmod 000 "$root/backend/src/commands/locked.rs"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     chmod 644 "$root/backend/src/commands/locked.rs"
-    [[ "$output" == *"a search could not read every file"* ]]
-    [[ "$output" == *"under backend/src (grep status 2)"* ]]
-    [[ "$output" == *"The list was not compared with the tree."* ]]
+    [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"remove its entry"* ]]
     [[ "$output" != *"is named outside its own directory"* ]]
     [[ "$output" != *"An entry is lowered"* ]]
 }
 
-@test "a file of the offer the search could not read is not reported as reaching the scraper" {
+@test "a directory that cannot be read stops the check the same way" {
+    # A grep may pass over a directory it cannot open and say nothing.
+    [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
+    root=$(planted_repo)
+    chmod 000 "$root/backend/src/commands"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 755 "$root/backend/src/commands"
+    [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
+    [[ "$output" != *"remove its entry"* ]]
+}
+
+@test "a file of the offer that cannot be read is not reported as reaching the scraper" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     plant backend/src/offer/locked.rs 'use crate::sources::Source;'
     chmod 000 "$root/backend/src/offer/locked.rs"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     chmod 644 "$root/backend/src/offer/locked.rs"
-    [[ "$output" == *"a search could not read every file"* ]]
-    [[ "$output" == *"  under backend/src/offer (grep status 2)"* ]]
+    [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"reaches a site client"* ]]
 }
 
-@test "a file of a source the search could not read is not reported as reaching into another" {
+@test "a file of a source that cannot be read is not reported as reaching into another" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     plant backend/src/sources/alpha/locked.rs '// alpha keeps this'
     chmod 000 "$root/backend/src/sources/alpha/locked.rs"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     chmod 644 "$root/backend/src/sources/alpha/locked.rs"
-    [[ "$output" == *"a search could not read every file"* ]]
-    [[ "$output" == *"  under backend/src/sources/alpha (grep status 2)"* ]]
+    [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"reaches into another source"* ]]
+}
+
+@test "a listing that cannot be read is reported as that, not as naming no source" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    chmod 000 "$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 644 "$root/backend/src/sources/trusts.tsv"
+    [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
+    [[ "$output" != *"names no source"* ]]
+}
+
+@test "a list that cannot be read is reported as that" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    chmod 000 "$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 644 "$root/tests/arch/provider_names.allow"
+    [[ "$output" == *"arch/provider_names FAIL: tests/arch/provider_names.allow cannot be read"* ]]
+}
+
+@test "a tree that is not there fails rather than passing about nothing" {
+    root=$(planted_repo)
+    rm -r "$root/frontend/src"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: frontend/src is missing or cannot be reached"* ]]
+}
+
+@test "a tree that cannot be reached fails the same way" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
+    root=$(planted_repo)
+    plant frontend/src/lib/player.ts '// alpha plays here'
+    chmod 000 "$root/frontend"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 755 "$root/frontend"
+    [[ "$output" == *"arch/provider_names FAIL: frontend/src is missing or cannot be reached"* ]]
+}
+
+@test "a path with a tab in it is refused, since the check splits its lines on tabs" {
+    # Read as it stands, the file below would be taken for the listed
+    # one beside it.
+    root=$(planted_repo)
+    plant "$(printf 'backend/src/commands/play.rs\tx.rs')" "$(printf '// asks alpha\nfn alpha_first() {}')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: a path under backend/src carries a tab or a line break"* ]]
+}
+
+@test "a path with a line break in it is refused too" {
+    root=$(planted_repo)
+    plant "$(printf 'frontend/src/lib/a\nb.ts')" '// no source here'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: a path under frontend/src carries a tab or a line break"* ]]
 }
 
 @test "a needless entry is called that when it is the last line and has no line ending" {
@@ -447,9 +509,10 @@ planted_repo() {
     [[ "$output" == *"backend/src/scraper/alpha/mod.rs is where alpha may be named with no entry: remove its entry"* ]]
 }
 
-@test "a source is held whatever its label, the words the check keeps for itself included" {
-    # The check marks two kinds of line among what its searches give
-    # back. A source may be called by either word.
+@test "a source called needless or unread is held like any other" {
+    # The check marks a needless entry among the lines it compares,
+    # and once marked an unread file the same way. A source may be
+    # called by either word.
     root=$(planted_repo)
     printf 'needless\tlength\tchecked\ta\tb\t2026-12-06\nunread\tlength\tchecked\ta\tb\t2026-12-06\n' \
         >>"$root/backend/src/sources/trusts.tsv"
@@ -457,7 +520,7 @@ planted_repo() {
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"backend/src/commands/kitsu.rs names needless on 1 line(s) and is not on the list"* ]]
     [[ "$output" == *"backend/src/commands/kitsu.rs names unread on 1 line(s) and is not on the list"* ]]
-    [[ "$output" != *"could not read every file"* ]]
+    [[ "$output" != *"can be read"* ]]
 }
 
 @test "an offer that reaches the scraper in a file with a NUL byte is caught" {
