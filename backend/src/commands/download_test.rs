@@ -5256,98 +5256,17 @@ async fn on_the_real_clock_from<T>(
     out
 }
 
-/// One tool run cut at its deadline while the tool, staged as `yt-dlp`
-/// in `bin` and marking its start in `started`, is running. The clock
-/// stands still until the tool has marked its start and from then on
+/// A whole download whose transfer deadline passes while a tool staged
+/// in `bin` runs. The clock stands still until `started` resolves — the
+/// tool the deadline is to cut has marked its start — and from then on
 /// moves only to the next timer ([`crate::held::frozen_until`]), so the
 /// deadline cannot pass before the tool runs and passes at once after,
-/// however slow the machine. A run whose tool never started does not
-/// answer for one that did: the wait for the mark gives up and fails
-/// the case ([`written`]). What the run then ends as is up to the
-/// tool's tree, which the case decides.
-#[cfg(unix)]
-async fn a_tool_run_cut_at_its_deadline(
-    bin: &std::path::Path,
-    started: &std::path::Path,
-) -> Result<ToolRun> {
-    let run = async {
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-        on_the_real_clock_from(
-            deadline,
-            run_tool_until(
-                tokio::process::Command::new(bin.join("yt-dlp")),
-                deadline,
-                &mut |_: &str| {},
-                &mut false,
-                crate::commands::download_progress::Resumed::default(),
-                std::future::pending(),
-            ),
-        )
-        .await
-    };
-    crate::held::frozen_until(run, tool_started(bin, "yt-dlp", started))
-        .await
-        .out
-}
-
-/// The deadline and a tree that will not go away, both at once: the
-/// run ends as outlived, not as timed out. The order is deliberate. A
-/// downloader that is still running is the more useful of the two to
-/// tell the viewer, and an outlived run is the one nothing is started
-/// beside. `run_tool_until` makes the choice by looking at the
-/// teardown before it looks at how the run ended.
-///
-/// Unix only, for the harness and not the subject: the shell stub and
-/// the probe that makes a kill land late exist only there. The order
-/// is the same code on every platform, but a run builds its own guard,
-/// whose tree only that stub and that probe can make outlive a
-/// teardown, so nothing runs this pair on Windows.
-#[cfg(unix)]
-#[tokio::test]
-async fn a_run_cut_at_its_deadline_whose_tree_will_not_go_away_ends_as_outlived() {
-    let bin = tempfile::tempdir().expect("bin");
-    let _slow = SlowTreeKill::register_for("3", bin.path()).await;
-    let started = stage_a_tool_that_runs_on(bin.path(), "yt-dlp");
-    let got = a_tool_run_cut_at_its_deadline(bin.path(), &started).await;
-    assert!(
-        !matches!(got, Err(AniError::TransferTimeout)),
-        "the deadline passed and the tree outlived its teardown: the run is outlived, not \
-         timed out"
-    );
-    assert!(
-        matches!(got, Ok(ToolRun::Outlived)),
-        "a run cut at its deadline whose tree will not go away ends as outlived: {got:?}"
-    );
-}
-
-/// Its sibling, which differs only in the tree: the same run, cut at
-/// the same deadline, whose tree goes away when it is killed ends as
-/// the transfer's timeout. Together the two say which failure a run
-/// reports when both apply, and that the deadline alone is still the
-/// timeout.
-#[cfg(unix)]
-#[tokio::test]
-async fn a_run_cut_at_its_deadline_whose_tree_goes_away_ends_as_the_transfer_timeout() {
-    // The tree must die when it is asked to: no other case's probe may
-    // make the kill land late meanwhile.
-    let _probe_scope = crate::spawn::TREE_KILL_PROBE_SCOPE.lock().await;
-    let bin = tempfile::tempdir().expect("bin");
-    let started = stage_a_tool_that_runs_on(bin.path(), "yt-dlp");
-    let got = a_tool_run_cut_at_its_deadline(bin.path(), &started).await;
-    assert!(
-        matches!(got, Err(AniError::TransferTimeout)),
-        "a run cut at its deadline whose tree went away ends as the transfer's timeout: {got:?}"
-    );
-    let pid = std::fs::read_to_string(&started).expect("the tool's pid");
-    until_gone(pid.trim(), "the tool cut at its deadline").await;
-}
-
-/// A whole download whose transfer deadline passes while a tool staged
-/// in `bin` runs: the clock stands still until `started` resolves — the
-/// tool the deadline is to cut has marked its start — as in
-/// [`a_tool_run_cut_at_its_deadline`]. The download's deadline is the
-/// moment of the call plus its timeout, which the frozen clock makes
-/// the same moment the clock is given back at.
+/// however slow the machine. A download whose tool never started does
+/// not answer for one that did: the wait for the mark gives up and
+/// fails the case ([`written`]). The download's deadline is the moment
+/// of the call plus its timeout, which the frozen clock makes the same
+/// moment the clock is given back at. What the download then ends as
+/// is up to the tool's tree, which the case decides.
 #[cfg(unix)]
 async fn a_download_cut_at_its_deadline(
     bin: &std::path::Path,
@@ -5377,14 +5296,18 @@ async fn a_download_cut_at_its_deadline(
     crate::held::frozen_until(run, started).await.out
 }
 
-/// What the viewer is told when both apply: the download's error is
-/// the lost tool's, "the downloader stopped responding", not the
-/// transfer's timeout. The outlived run reaches the dock as that key
-/// whichever tool it was; this is yt-dlp's run, and
+/// The deadline and a tool that will not go away, both at once, from
+/// end to end: the download's error is the lost tool's, "the downloader
+/// stopped responding", not the transfer's timeout. The order between
+/// the two is decided in `tool_end::run_end`, whose own cases hold it
+/// on every platform; this holds that a real run is wired to it — a
+/// tree that really outlives its teardown, at a deadline that really
+/// passed, reaches the dock as that key. This is yt-dlp's run, and
 /// [`a_fallback_past_the_deadline_that_will_not_go_away_says_the_tool_was_lost`]
-/// is ffmpeg's. Unix only for its harness, as
-/// [`a_run_cut_at_its_deadline_whose_tree_will_not_go_away_ends_as_outlived`]
-/// is.
+/// is ffmpeg's, which reaches the dock by a mapping of its own.
+///
+/// Unix only, for the harness: the shell stub and the probe that makes
+/// a kill land late exist only there.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_download_past_its_deadline_whose_tool_will_not_go_away_says_the_tool_was_lost() {
@@ -5428,7 +5351,9 @@ async fn a_download_past_its_deadline_whose_tool_goes_away_says_the_transfer_tim
 
 /// The ffmpeg fallback's run, which reaches the dock by a mapping of
 /// its own: past the deadline with a tree that will not go away it
-/// says the tool was lost too. Its sibling is
+/// says the tool was lost too. Like yt-dlp's case it holds the wiring
+/// of a real run, on Unix for its harness; the order is
+/// `tool_end::run_end`'s, held there on every platform. Its sibling is
 /// [`the_ffmpeg_fallback_shares_the_transfer_deadline`], whose
 /// fallback is cut at the deadline, goes away, and is the transfer's
 /// timeout.

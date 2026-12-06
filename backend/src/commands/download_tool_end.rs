@@ -4,7 +4,10 @@
 //! the caller's stop, or a failure of the drive itself.
 //!
 //! Split from the runner so the choice between them is a function of
-//! two values, with no tool, no process and no clock in it.
+//! two values, with no tool, no process and no clock in it: its cases
+//! run on every platform the backend is tested on. The runner's own
+//! cases of a tree that outlives its teardown need a shell stub and a
+//! kill made to land late, which only a Unix runner has.
 
 use crate::error::{AniError, DownloadToolFailure, Result};
 
@@ -103,3 +106,11 @@ pub(super) async fn taken_down(
     let tree_gone = child.take_down().await;
     run_end(tree_gone, Driven::of(waited))
 }
+
+#[cfg(test)]
+#[path = "download_tool_end_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "download_tool_end_prop_test.rs"]
+mod prop_tests;
