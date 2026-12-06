@@ -1,10 +1,13 @@
 <!--
-  The franchise page, in the show page's frame: a hero band and
-  masthead carrying the name the franchise read gives, then the main
-  story as a numbered list, other versions, films, side stories and
-  recaps. Numbered stretches carry the oversized numeral; ways to
-  continue stand side by side and titles with no clear order form one
-  group, both unnumbered. A franchise read in part has no numbers,
+  The franchise page, in the show page's frame: the show page's own
+  hero band ($lib/hero/HeroBand.svelte), drawn for the title the
+  franchise is named after from the artwork the backend hands over
+  (`hero`), and a masthead whose poster rises into its foot, carrying
+  the name the franchise read gives, then the main story as a numbered
+  list, other versions, films, side stories and recaps. Numbered
+  stretches carry the oversized numeral; ways to continue stand side
+  by side and titles with no clear order form one group, both
+  unnumbered. A franchise read in part has no numbers,
   title count or recap count. The title the page was opened from is
   "You are here". A row says how far it is watched in its right
   column: a caption, with a line under it only for a title part-way
@@ -20,6 +23,7 @@
 	import PosterCard from '$lib/components/PosterCard.svelte';
 	import Strip from '$lib/components/Strip.svelte';
 	import { accentFor } from '$lib/design/accent';
+	import HeroBand from '$lib/hero/HeroBand.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import MetaLine from './MetaLine.svelte';
 	import { loopGroupText, metaLine, numeral, waysKeyText } from './meta';
@@ -33,12 +37,7 @@
 </script>
 
 <div class="franchise" style:--accent={accent}>
-	<section class="hero" aria-hidden="true">
-		{#if imageProxyUrl(model.art.cover)}
-			<img class="hero-img" src={imageProxyUrl(model.art.cover)} alt="" />
-		{/if}
-		<div class="hero-scrim"></div>
-	</section>
+	<HeroBand art={model.hero} showId={model.art.id} />
 
 	<div class="content">
 		<section class="masthead">
@@ -261,31 +260,6 @@
 			transform: translateY(8px);
 		}
 	}
-	.hero {
-		position: relative;
-		aspect-ratio: var(--hero-aspect);
-		overflow: hidden;
-		background: color-mix(in oklab, var(--accent) 18%, var(--ink-050));
-	}
-	.hero-img {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		object-fit: cover;
-		object-position: center 30%;
-	}
-	.hero-scrim {
-		position: absolute;
-		inset: 0;
-		background: linear-gradient(
-			180deg,
-			color-mix(in oklab, var(--ink-000) 20%, transparent) 0%,
-			transparent 30%,
-			color-mix(in oklab, var(--ink-000) 70%, transparent) 75%,
-			var(--ink-000) 100%
-		);
-	}
 	.content {
 		max-inline-size: 90rem;
 		margin-inline: auto;
@@ -296,7 +270,10 @@
 		grid-template-columns: minmax(10rem, 13rem) 1fr;
 		gap: var(--space-7);
 		align-items: end;
-		margin-block-start: -8rem;
+		/* Into the band's foot, as far as the show page's masthead rises
+		   into its own. The poster rides up onto the picture; the words
+		   do not (.masthead-text). */
+		margin-block-start: calc(-1 * var(--hero-masthead-rise));
 		padding-inline: var(--space-8);
 	}
 	.poster-frame {
@@ -318,6 +295,14 @@
 	}
 	.masthead-text {
 		min-inline-size: 0;
+		/* The words start where the band ends. The masthead's rise takes
+		   it across the gap the band's frame leaves beneath it
+		   ($lib/hero/HeroBand.svelte: --space-7 and the topbar's height)
+		   and on over the band's foot, where the poster rides up onto the
+		   picture; this is that last part, given back to the text, so it
+		   is read over the page and never over the image, whatever the
+		   image is. */
+		padding-block-start: calc(var(--hero-masthead-rise) - var(--space-7) - var(--topbar-h));
 	}
 	.title {
 		margin: var(--space-3) 0 var(--space-5);
