@@ -66,7 +66,7 @@ const INSTANCE_LOCK_LOSSES: u32 = 40;
 /// [`sweep_once`]).
 ///
 /// # Errors
-/// [`AniError::Timeout`] when the deadline passes with another
+/// [`AniError::TransferTimeout`] when the deadline passes with another
 /// instance still holding it — the transfer's own ceiling, since a
 /// download blocked on another instance is spending the wait the
 /// transfer was given. [`AniError::Io`] when the lock file cannot be
@@ -184,12 +184,12 @@ async fn note_loss(losses: &mut u32, deadline: tokio::time::Instant) -> Result<(
     poll_until(deadline).await
 }
 
-/// Sleep one poll interval, clipped to `deadline`; [`AniError::Timeout`]
+/// Sleep one poll interval, clipped to `deadline`; [`AniError::TransferTimeout`]
 /// once it has passed.
 async fn poll_until(deadline: tokio::time::Instant) -> Result<()> {
     let now = tokio::time::Instant::now();
     if now >= deadline {
-        return Err(AniError::Timeout);
+        return Err(AniError::TransferTimeout);
     }
     tokio::time::sleep_until(deadline.min(now + INSTANCE_LOCK_POLL)).await;
     Ok(())
