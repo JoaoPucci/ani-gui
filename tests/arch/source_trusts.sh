@@ -79,7 +79,7 @@
 #     one, though it reads the file that defines the types through
 #     one, and for rule 4 GNU grep does not follow one under
 #     `backend/src`. The reading before the searches does not follow
-#     one either;
+#     one either, `backend/src` itself included;
 #   - what follows a NUL byte on its own line. Rules 2 and 3 read a
 #     file grep would take for binary as text, and a grep may still
 #     stop reading a line at that byte;
@@ -98,9 +98,14 @@
 # trust through its accessors.
 # Before anything is searched, `backend/src` is read whole. A file or
 # a directory under it that cannot be read fails the run there: what
-# a search of it found would not be all it holds. A page that cannot
-# be read fails the run as that, and a search that fails after all
-# this stops the run too.
+# a search of it found would not be all it holds. So does a path
+# under it with a tab or a line break in it, which rule 4 would take
+# for another path. The page is not read that way: it is one file,
+# and one that cannot be read fails the run as that. A grep that
+# fails after all this does not end a run green: the searches for
+# the markers' lines, of a trust file and of the backend stop the run
+# as a search that failed, and the ones that count the markers and
+# compare the rows fail it under rule 2.
 # A green run means the lines between the markers are the listing's
 # table and that no file rule 3 looks at carries the shorthand.
 
@@ -127,17 +132,30 @@ fail() {
 
 # A search says what a tree holds only if all of it was read. Reading
 # every file once, here, is how that is known: `find` fails on a
-# directory it cannot open and `cat` on a file it cannot read, where
-# a grep may pass over either and say nothing.
-if [ -d backend/src ] && ! find backend/src -type f -exec cat {} + >/dev/null 2>&1; then
-    fail 'not every file under backend/src can be read, so a search of it would not say what it holds'
-    exit 1
+# directory it cannot open and `cat` on a file it cannot read. A
+# grep's exit status does not always carry that. GNU grep's does, and
+# busybox's does not for a directory. What the two tools said names
+# the path.
+if [ -d backend/src ]; then
+    if ! unread=$(find backend/src -type f -exec cat {} + 2>&1 >/dev/null); then
+        fail 'not every file under backend/src can be read, so a search of it would not say what it holds:'
+        printf '%s\n' "$unread" | sed 's/^/  /' >&2
+        exit 1
+    fi
+    # Rule 4 reads the paths a search lists a line at a time, so a
+    # path with a line break in it would be read as two.
+    nl='
+'
+    if [ -n "$(find backend/src -name "*[$(printf '\t')$nl]*")" ]; then
+        fail 'a path under backend/src carries a tab or a line break. The check reads paths a line at a time, so it would take the path for another'
+        exit 1
+    fi
 fi
 
 # --- 1. the listing ------------------------------------------------
 
 if [ ! -f "$LISTING" ]; then
-    fail "$LISTING is missing: the trusts every source declares are listed there"
+    fail "$LISTING is missing or cannot be reached: the trusts every source declares are listed there"
     exit 1
 fi
 if [ ! -s "$LISTING" ]; then
@@ -219,8 +237,18 @@ else
         # a page that ends with its table is the table.
         # `-a`: a page grep takes for binary is read as text all the
         # same, or neither line would be printed.
-        begin_at=$(grep -anFx -e "$BEGIN" "$PAGE" | cut -d : -f 1)
-        end_at=$(grep -anFx -e "$END" "$PAGE" | cut -d : -f 1)
+        # Each marker was counted once above, so a search that does
+        # not find it here has failed.
+        status=0
+        begin_at=$(grep -anFx -e "$BEGIN" "$PAGE") || status=$?
+        end_at=$(grep -anFx -e "$END" "$PAGE") || status=$?
+        if [ "$status" -ne 0 ]; then
+            fail 'a search failed, so what this run found is not all there is:'
+            printf '  for the markers in %s (grep status %s)\n' "$PAGE" "$status" >&2
+            exit 1
+        fi
+        begin_at=${begin_at%%:*}
+        end_at=${end_at%%:*}
         if [ "$end_at" -lt "$begin_at" ]; then
             fail "the end marker is above the begin marker in $PAGE (lines $end_at and $begin_at)"
         fi

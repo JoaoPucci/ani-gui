@@ -77,7 +77,11 @@
 # be all it holds, and nothing is then said about the list, the
 # sources or the offer. So does a path with a tab or a line break in
 # it, which the check would take for another path, and a list that
-# cannot be read. A search that fails after that stops the run too.
+# cannot be read. A grep that fails after that does not end a run
+# green: the searches of the trees, the count of a file's lines and
+# the check of the labels stop the run as a search that failed, and
+# the one that drops the registry's name from the sources' fails it
+# as a listing that names no source.
 #
 # Rules 2 and 3 are fixed strings and err on the strict side. Their
 # texts are refused in a comment as in code, and inside any longer
@@ -112,7 +116,8 @@
 #     recognised, which fails;
 #   - a file reached through a symbolic link inside a directory that
 #     is searched. The reading before the searches does not follow
-#     one, and GNU grep does not either;
+#     one, and GNU grep does not either. A searched tree that is
+#     itself a link is searched and not read first;
 #   - what follows a NUL byte on its own line. Rules 2 and 3 read a
 #     file grep would take for binary as text, and a grep may still
 #     stop reading a line at that byte;
@@ -146,8 +151,10 @@ fail() {
 
 # A search says what a tree holds only if all of it was read. Reading
 # every file once, here, is how that is known: `find` fails on a
-# directory it cannot open and `cat` on a file it cannot read, where
-# a grep may pass over either and say nothing.
+# directory it cannot open and `cat` on a file it cannot read. A
+# grep's exit status does not always carry that. GNU grep's does, and
+# busybox's does not for a directory. What the two tools said names
+# the path.
 tab=$(printf '\t')
 nl='
 '
@@ -156,8 +163,9 @@ for tree in backend/src frontend/src; do
         fail "$tree is missing or cannot be reached: the check would pass about nothing there"
         exit 1
     fi
-    if ! find "$tree" -type f -exec cat {} + >/dev/null 2>&1; then
-        fail "not every file under $tree can be read, so a search of it would not say what it holds"
+    if ! unread=$(find "$tree" -type f -exec cat {} + 2>&1 >/dev/null); then
+        fail "not every file under $tree can be read, so a search of it would not say what it holds:"
+        printf '%s\n' "$unread" | sed 's/^/  /' >&2
         exit 1
     fi
     if [ -n "$(find "$tree" -name "*[$tab$nl]*")" ]; then
@@ -179,14 +187,20 @@ if [ -z "$names" ]; then
 fi
 # A label is a word of lower-case letters, digits and hyphens. One
 # that is not would be read as part of a pattern below.
-odd=$(printf '%s\n' "$names" | grep -vE '^[a-z0-9-]+$' || true)
+status=0
+odd=$(printf '%s\n' "$names" | grep -vE '^[a-z0-9-]+$') || status=$?
+if [ "$status" -gt 1 ]; then
+    fail 'a search failed, so what this run found is not all there is:'
+    printf '  of the labels in %s (grep status %s)\n' "$LISTING" "$status" >&2
+    exit 1
+fi
 if [ -n "$odd" ]; then
     fail "$LISTING files a line under a name that is not a source's label: $odd"
     exit 1
 fi
 
 if [ ! -f "$ALLOW" ]; then
-    fail "$ALLOW is missing: it lists the files that named a source before the rule"
+    fail "$ALLOW is missing or cannot be reached: it lists the files that named a source before the rule"
     exit 1
 fi
 if [ ! -r "$ALLOW" ]; then
@@ -242,8 +256,10 @@ permitted() {
 # `!failed<TAB>where`, in what it gives back, and the run stops on
 # that line here. The mark starts with a character no source's label
 # and no searched path starts with, so a line that was found is never
-# taken for it. With the trees read whole above, a grep has no file
-# left that it cannot read. This is for whatever else fails it.
+# taken for it. With the trees read whole above, little is left to
+# fail a grep: a tree that is itself a symbolic link, which the
+# reading does not follow and a grep that is handed it does, or a
+# fault of the grep's own.
 stop_if_a_search_failed() {
     broken=$(printf '%s\n' "$1" | awk -F '\t' '$1 == "!failed" { print $2 }' | sort -u)
     [ -n "$broken" ] || return 0
@@ -265,7 +281,12 @@ occurrences() {
         while IFS= read -r file; do
             [ -n "$file" ] || continue
             permitted "$1" "$file" && continue
-            lines=$(grep -ciF -e "$1" "$file") || true
+            status=0
+            lines=$(grep -ciF -e "$1" "$file") || status=$?
+            if [ "$status" -gt 1 ]; then
+                printf '!failed\tin %s (grep status %s)\n' "$file" "$status"
+                continue
+            fi
             printf '%s\t%s\t%s\n' "$1" "$lines" "$file"
         done
 }
