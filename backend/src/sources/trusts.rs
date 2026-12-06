@@ -12,27 +12,29 @@
 //! Nobody is trusted by omission. [`Trusts`] has no `Default` and is
 //! not `Clone`, so a declaration writes every field, and
 //! `tests/arch/source_trusts.sh` refuses the struct-update shorthand
-//! wherever shipped code may write a trust. A source cannot borrow
-//! another's declaration either: `tests/arch/provider_names.sh`
-//! refuses a source's directory that reaches into another source's
-//! module. So a source added later has each of its trusts chosen by
-//! whoever adds it, with the reason written down.
+//! in the files where shipped code may write a trust by its plain
+//! name. `tests/arch/provider_names.sh` refuses a source's directory
+//! that reaches into another source's module, which is how a source
+//! would take another's declaration whole. Each check's header says
+//! what gets past it. What nothing gets past is the listing: every
+//! trust in a source's descriptor is a line under the source's own
+//! name, with the words it rests on, in a file a reviewer reads.
 //!
 //! The declarations are listed one per line ([`listing`]), and a test
 //! holds the listing to the committed `trusts.tsv`, so a new source or
 //! a changed trust is a diff in a file a reviewer reads.
 //!
 //! This file holds the types and nothing that needs two dots in a
-//! row: the same check refuses them here as in a trust file, so no
-//! set of trusts is completed from another one anywhere shipped code
-//! may write it.
+//! row: the same check refuses them here as in a trust file.
 
 /// The measurement a trust rests on.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Evidence {
     /// The measurement's name, as `docs/sources.md` describes it.
     pub study: &'static str,
-    /// What was counted, in the measurement's own numbers.
+    /// What the measurement found, in its own numbers where it
+    /// counted. A check kept on though nothing was found against the
+    /// source says why after it.
     pub sample: &'static str,
     /// The day it was measured, `YYYY-MM-DD`, in Japan Standard Time.
     pub measured_on: &'static str,

@@ -11,8 +11,9 @@ use super::evidence::is_cour;
 
 /// Title matches under a segment that is neither a walked provider's
 /// label nor the legacy one, unless a remaining row is read by them: a
-/// row the app knows the provider of but no longer walks still files
-/// its matches under that provider's label. Only the current version
+/// kept row whose provider the build can still name, though the set
+/// no longer knows it, still files its matches under that provider's
+/// label. Only the current version
 /// is scanned: a match under a retired segment is a v3 key, which the
 /// cache reclaim deleted before the sweep runs.
 pub(super) fn title_matches(state: &AppState, remaining: &[HistoryEntry]) -> Result<Vec<String>> {

@@ -985,7 +985,7 @@ starting it, and delete it when you find it done.
   an episode plays from whichever server hianime lists for it. An
   episode's server list names several servers by slot and hianime
   moves the slots between hosts; the client reads a page by its shape,
-  not the host's name. Two shapes are read today: zokoanime's page,
+  not the host's name. Two shapes are read: zokoanime's page,
   which carries the stream in a payload, and megaplay's, which names a
   media id megaplay's own sources endpoint answers for. vidtube.site
   is the host seen in listings whose page the client does not read; a

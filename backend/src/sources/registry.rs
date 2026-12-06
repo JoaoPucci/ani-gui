@@ -40,8 +40,8 @@ pub enum SourceId {
     Hianime,
 }
 
-/// The sources in the order they are asked in. Fixed: a setting may
-/// switch a source off, and never moves one.
+/// The sources in the order they are asked in. Fixed: nothing a user
+/// sets moves a source.
 pub const ORDER: &[SourceId] = &[SourceId::Megaplay, SourceId::Zokoanime, SourceId::Hianime];
 
 /// The name the listing of trusts files the registry's own trusts
@@ -49,8 +49,8 @@ pub const ORDER: &[SourceId] = &[SourceId::Megaplay, SourceId::Zokoanime, Source
 pub const NAME: &str = "registry";
 
 impl SourceId {
-    /// The label stored rows, settings and diagnostics name the
-    /// source by. Lower-case, stable, never shown as it is.
+    /// The label a stored row names the source by. Lower-case and
+    /// stable.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {

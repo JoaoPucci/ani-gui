@@ -131,7 +131,9 @@ impl ProviderSet {
     ///
     /// It is what the set was told, not a list of every provider the
     /// build has: a set built without a provider does not know it, and
-    /// the launch sweep then removes what that provider left. So a
+    /// the launch sweep then treats what that provider left as a
+    /// retired provider's, removing its cache rows and every history
+    /// row another provider's row resumes over. So a
     /// provider that is only switched off is taken out with
     /// [`Self::set_order`] from a set that was built with it, never by
     /// building the set without it. A shipped set is built with

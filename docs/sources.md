@@ -43,7 +43,7 @@ Two checks can run on a file before it is played:
 - **`dub_same_as_sub`**: a file served as a dub is compared with the same source's sub for that episode, so that a copy of the sub filed under a dub address, with no dubbed audio in it, is not played as a dub. A file that carries both audio tracks is a dub and a sub at once, and is not what this catches.
 - **`length`**: the file's length is compared with the length Kitsu gives the episode, so that a different episode or film filed under the number is caught.
 
-For each check a source is either `checked`, meaning the check runs on its files, or `trusted`, meaning it does not. Nobody is trusted by omission: the code has no default, so a source's declaration does not compile until both are chosen and the measurement behind each choice is written beside it. A source cannot take another's declaration in place of its own either, since its directory may not reach into another source's ([Where a source may be named](#where-a-source-may-be-named)).
+For each check a source is either `checked`, meaning the check runs on its files, or `trusted`, meaning it does not. Nobody is trusted by omission: the code has no default, so a source's declaration does not compile until both are chosen and the measurement behind each choice is written beside it. A source's directory may also not reach into another source's module ([Where a source may be named](#where-a-source-may-be-named)), which is how it would take another's declaration whole. The headers of the two checks say which ways of writing either get past them. What nothing gets past is the listing: whatever a source declares is a line under its own name in `backend/src/sources/trusts.tsv`.
 
 One more trust belongs to the list itself: `megaplay_first`, the choice to ask megaplay before the others.
 
@@ -54,7 +54,7 @@ The checks themselves are not built yet. What exists is the declaration.
 Both were taken on 2026-12-06.
 
 - **fake-dub**: the dub pages of 60 shows were read on megaplay and on zokoanime, at episode 1 and at one late episode, and each dub was compared with the same episode's sub. megaplay answered 106 dub pages: 93 were a separate file whose audio differs from the sub's, 13 were one file carrying both audio tracks, and none was identical to its sub. zokoanime answered 108: 90 separate files, 12 with both tracks, and 6 identical to their sub, all at episode 1. Those 6 are what the table calls fake.
-- **flag-compare**: plays of 22 shows were resolved both through hianime's list and by number, and the files compared. megaplay's numbered address named the file hianime's list names for megaplay in 41 of the 42 slots where the two could be compared. In the other one the number led to a different, much longer file, and hianime's row to the right one. In all 25 of hianime's listings that were sampled, the zokoanime rows were zokoanime's own numbered addresses. So no number on zokoanime led to a file other than the one the list names, which is what the table's "no wrong file found" counts. With megaplay refused, hianime's list served the JoJo dub on zokoanime that is identical to its sub.
+- **flag-compare**: plays of 22 shows, and of 8 further entries of shows split across seasons, were resolved both through hianime's list and by number, and the files compared. megaplay's numbered address named the file hianime's list names for megaplay in 41 of the 42 slots where the two could be compared. In the other one the number led to a different, much longer file, and hianime's row to the right one. In all 25 of hianime's listings that were sampled, the zokoanime rows were zokoanime's own numbered addresses. So on zokoanime a number and the list name one file, and no file's length was measured there. With megaplay refused, hianime's list served the JoJo dub on zokoanime that is identical to its sub.
 
 ### The declared trusts
 
@@ -72,7 +72,7 @@ One row per trust, as `backend/src/sources/trusts.tsv` lists them.
 | registry | megaplay_first | trusted | flag-compare, fake-dub | wrong file 1 of 42; fake dub 0 of 106 | 2026-12-06 |
 <!-- trusts:end -->
 
-A `checked` row says why the check is worth running. A `trusted` row says what the source was measured doing to earn it. The date is the day of the measurement, in Japan Standard Time.
+A `checked` row says why the check is worth running. A `trusted` row says what the source was measured doing to earn it. Where nothing was found against a source and its check is kept on all the same, the row ends with the reason, that the check is one small request. That is what the check is meant to cost. It is not built, and nothing measured its cost. The date is the day of the measurement, in Japan Standard Time.
 
 ### Changing a trust
 

@@ -308,8 +308,8 @@ kind of request:
   list of hosts, so the provider's choice is what it reaches. For hianime the CDN sees a normal `Referer` naming the origin
   of the embed page the stream was read from — the host that actually
   served that page, which is not always the host the catalogue's listing
-  named, because the catalogue moves those pages between hosts and the
-  request follows the move. Nothing identifying you is sent with it. The CDN is also reached
+  named, because a host can redirect a page to another host and the
+  request follows the redirect. Nothing identifying you is sent with it. The CDN is also reached
   before any playback, whenever an episode is resolved or a cached
   resolution is reused: a resolve — a page warm, a play or hand-off
   that finds nothing cached, or a download, which always resolves
