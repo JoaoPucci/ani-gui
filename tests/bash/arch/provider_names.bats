@@ -409,6 +409,7 @@ planted_repo() {
     chmod 644 "$root/backend/src/commands/locked.rs"
     [[ "$output" == *"a search could not read every file"* ]]
     [[ "$output" == *"under backend/src (grep status 2)"* ]]
+    [[ "$output" == *"The list was not compared with the tree."* ]]
     [[ "$output" != *"remove its entry"* ]]
     [[ "$output" != *"is named outside its own directory"* ]]
     [[ "$output" != *"An entry is lowered"* ]]
@@ -422,7 +423,28 @@ planted_repo() {
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     chmod 644 "$root/backend/src/offer/locked.rs"
     [[ "$output" == *"a search could not read every file"* ]]
+    [[ "$output" == *"  under backend/src/offer (grep status 2)"* ]]
     [[ "$output" != *"reaches a site client"* ]]
+}
+
+@test "a file of a source the search could not read is not reported as reaching into another" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    plant backend/src/sources/alpha/locked.rs '// alpha keeps this'
+    chmod 000 "$root/backend/src/sources/alpha/locked.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 644 "$root/backend/src/sources/alpha/locked.rs"
+    [[ "$output" == *"a search could not read every file"* ]]
+    [[ "$output" == *"  under backend/src/sources/alpha (grep status 2)"* ]]
+    [[ "$output" != *"reaches into another source"* ]]
+}
+
+@test "a needless entry is called that when it is the last line and has no line ending" {
+    root=$(planted_repo)
+    printf 'alpha\t1\tbackend/src/scraper/alpha/mod.rs' \
+        >>"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/scraper/alpha/mod.rs is where alpha may be named with no entry: remove its entry"* ]]
 }
 
 @test "a source is held whatever its label, the words the check keeps for itself included" {
