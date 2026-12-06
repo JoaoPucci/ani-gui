@@ -29,18 +29,23 @@
 #   1. `trusts.tsv` exists and is not empty. Every line has six
 #      fields separated by tabs, none empty and none carrying a table
 #      bar; the third is `checked` or `trusted`; the sixth is a date
-#      written YYYY-MM-DD.
+#      written YYYY-MM-DD. No two lines share their first two fields:
+#      a source's check is listed once.
 #   2. `docs/sources.md` has each of the two markers once, on a line
-#      of its own, and the lines between them are exactly the table
-#      built from the listing: the header, the rule, and one row per
-#      line, `| a | b | c | d | e | f |`, in the listing's order.
+#      of its own, and the lines between them are the table built
+#      from the listing: the header, the rule, and one row per line,
+#      `| a | b | c | d | e | f |`, in the listing's order, with
+#      nothing before, between or among them. Blank lines just above
+#      the end marker are let through.
 #   3. No trust file (`backend/src/sources/*/trusts.rs`) contains two
 #      dots in a row, which is how the struct-update shorthand is
-#      written. At least one trust file exists.
-#   4. The text `Trusts {` appears in `backend/src` only in a trust
-#      file, in `backend/src/sources/trusts.rs`, which defines the
-#      type, and in test files (`*_test.rs`). So a set of trusts is
-#      written out only where rule 3 looks.
+#      written, and neither does `backend/src/sources/trusts.rs`,
+#      which defines the types. At least one trust file exists.
+#   4. The texts `Trusts {`, `Trust::Checked {` and `Trust::Trusted {`
+#      appear in `backend/src` only in the files rule 3 looks at and
+#      in test files (`*_test.rs`). So a set of trusts, or a single
+#      trust, is written out in shipped code only where the shorthand
+#      is refused.
 #
 # Deliberately not covered, and said so:
 #   - whether a row's words are true. This proves that the page shows
@@ -49,16 +54,32 @@
 #   - whether the listing matches the declarations in code. The
 #     listing test in `backend/src/sources/trusts_test.rs` does that,
 #     by running the registry;
-#   - how old a date is;
-#   - a set of trusts built without the text of rule 4: through an
-#     alias of the type, or as `Self {` in a function added to the
-#     type's own file. Rule 3 is a fixed string, so it also refuses
-#     two dots in a comment or a range in a trust file, which is the
-#     direction it is meant to err in;
+#   - how the page renders. The lines are read, not the page: markers
+#     and a table inside a fenced block, a comment or hidden markup
+#     satisfy rule 2 and show a reader something else;
+#   - whether a date is a day, and how old it is. Rule 1 holds the
+#     shape, so 0000-00-00 passes here; the listing test refuses a
+#     month or a day out of range;
+#   - a trust built without the texts of rule 4: through an alias of
+#     a type, after `use Trust::*`, or as `Self {` in a function added
+#     to the types' own file;
+#   - the evidence inside a trust. A trust file may name evidence
+#     built in another file, shorthand and all. What it comes to is
+#     on the listing either way, word for word;
+#   - test files, which may build any trust any way: nothing a test
+#     builds is a source's declaration;
+#   - a file reached through a symbolic link, which the search of
+#     rule 4 does not follow;
 #   - a `Default` or a `Clone` for the types. A guard in
-#     `trusts_test.rs` stops compiling if either appears.
-# A green run means the page's table is the listing and that no trust
-# file uses the shorthand.
+#     `trusts_test.rs` stops compiling if either appears;
+#   - a source taking another source's whole declaration by name.
+#     `tests/arch/provider_names.sh` refuses that, as one source
+#     reaching into another's module.
+# Rule 3 is a fixed string, so it also refuses two dots in a comment
+# or a range in those files, which is the direction it is meant to
+# err in.
+# A green run means the lines between the markers are the listing's
+# table and that no file rule 3 looks at carries the shorthand.
 
 set -eu
 
@@ -113,6 +134,28 @@ if [ -n "$malformed" ]; then
     printf '%s\n' "$malformed" >&2
 fi
 
+# A source's check listed twice: one complaint per repeat, naming
+# both lines.
+twice=$(
+    awk -F '\t' '
+        NF != 6 { next }
+        {
+            key = $1 "\t" $2
+            if (key in first)
+                printf "%s'"'"'s %s twice (lines %d and %d)\n", $1, $2, first[key], NR
+            else
+                first[key] = NR
+        }
+    ' "$LISTING"
+)
+if [ -n "$twice" ]; then
+    printf '%s\n' "$twice" |
+        while IFS= read -r repeat; do
+            printf 'arch/source_trusts FAIL: %s lists %s: a trust is listed once\n' "$LISTING" "$repeat" >&2
+        done
+    failed=1
+fi
+
 # --- 2. the documented table ---------------------------------------
 
 expected=$(
@@ -163,21 +206,24 @@ else
             )
             [ -z "$missing" ] || printf '%s\n' "$missing" >&2
             [ -z "$unexpected" ] || printf '%s\n' "$unexpected" >&2
-            if [ -z "$missing" ] && [ -z "$unexpected" ]; then
+            if [ -z "$missing" ] && [ -z "$unexpected" ] && [ -z "$twice" ]; then
                 printf '  the rows are the same and their order is not: the table follows the listing line for line\n' >&2
             fi
         fi
     fi
 fi
 
-# --- 3. no shorthand in a trust file -------------------------------
+# --- 3. no shorthand where a trust is written ----------------------
 
 trust_files=$(find backend/src/sources -mindepth 2 -type f -name trusts.rs | sort)
 if [ -z "$trust_files" ]; then
     fail 'no trust file (backend/src/sources/*/trusts.rs) exists: the check would pass about nothing'
 fi
 shorthand=$(
-    printf '%s\n' "$trust_files" |
+    {
+        printf '%s\n' "$trust_files"
+        [ ! -f "$DEFINITION" ] || printf '%s\n' "$DEFINITION"
+    } |
         while IFS= read -r file; do
             [ -n "$file" ] || continue
             status=0
@@ -193,14 +239,14 @@ shorthand=$(
         done
 )
 if [ -n "$shorthand" ]; then
-    fail 'a trust file carries two dots in a row. A set of trusts writes every field: no struct-update shorthand, and no range or ellipsis either, so that a fixed string can hold the rule:'
+    fail 'a file that may write a trust carries two dots in a row. A trust writes every field: no struct-update shorthand, and no range or ellipsis either, so that a fixed string can hold the rule:'
     printf '%s\n' "$shorthand" >&2
 fi
 
-# --- 4. a set of trusts is written out only in a trust file --------
+# --- 4. a trust is written out only where rule 3 looks -------------
 
 status=0
-named=$(grep -rlF -e 'Trusts {' backend/src) || status=$?
+named=$(grep -rlF -e 'Trusts {' -e 'Trust::Checked {' -e 'Trust::Trusted {' backend/src) || status=$?
 if [ "$status" -gt 1 ]; then
     fail "grep could not run over backend/src (status $status)"
 fi
@@ -217,7 +263,7 @@ elsewhere=$(
         done
 )
 if [ -n "$elsewhere" ]; then
-    fail 'a set of trusts ("Trusts {") is written outside a trust file (backend/src/sources/*/trusts.rs), where the no-shorthand rule does not look:'
+    fail 'a trust ("Trusts {", "Trust::Checked {" or "Trust::Trusted {") is written outside a trust file (backend/src/sources/*/trusts.rs), where the no-shorthand rule does not look:'
     printf '%s\n' "$elsewhere" >&2
 fi
 
