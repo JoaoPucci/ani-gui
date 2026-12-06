@@ -9,7 +9,10 @@
 //! and never works either out for itself, so two sources cannot
 //! disagree about which episode of which entry a show's episode is.
 //!
-//! [`ceiling`] is the one part written so far: how far a survey is
-//! asked to look.
+//! Two parts are written so far, both of them plain functions of
+//! what is at hand: [`ceiling`], how far a survey is asked to look,
+//! and [`episodes`], Kitsu's facts of a show's episodes from the
+//! pages of them the app holds.
 
 pub mod ceiling;
+pub mod episodes;

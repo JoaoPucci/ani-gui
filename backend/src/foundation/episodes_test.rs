@@ -1,0 +1,189 @@
+//! Kitsu's facts of a show's episodes, read from the pages at hand.
+
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
+
+use super::*;
+
+/// Kitsu's record of one episode.
+pub(crate) fn kitsu(
+    number: Option<u32>,
+    length: Option<u32>,
+    airdate: Option<&str>,
+) -> KitsuEpisode {
+    KitsuEpisode {
+        id: number.map_or_else(|| "x".to_string(), |n| format!("e{n}")),
+        canonical_title: None,
+        season_number: Some(1),
+        number,
+        relative_number: number,
+        length,
+        synopsis: None,
+        airdate: airdate.map(str::to_string),
+        thumbnail: None,
+    }
+}
+
+/// A page of episodes `from..=to`, each 24 minutes and undated.
+fn page(from: u32, to: u32) -> Vec<KitsuEpisode> {
+    (from..=to)
+        .map(|n| kitsu(Some(n), Some(24), None))
+        .collect()
+}
+
+fn pages(pages: Vec<(u32, Vec<KitsuEpisode>)>) -> BTreeMap<u32, Vec<KitsuEpisode>> {
+    pages.into_iter().collect()
+}
+
+#[test]
+fn an_episodes_length_and_air_day_are_read_from_its_record() {
+    let at_hand = pages(vec![(
+        1,
+        vec![
+            kitsu(Some(1), Some(24), Some("2026-12-07")),
+            kitsu(Some(2), Some(23), None),
+        ],
+    )]);
+    let listed = listed(&at_hand, 20);
+    assert_eq!(
+        listed.episodes,
+        [
+            EpisodeFacts {
+                number: 1,
+                length_minutes: NonZeroU32::new(24),
+                aired_on: Some(20_794),
+            },
+            EpisodeFacts {
+                number: 2,
+                length_minutes: NonZeroU32::new(23),
+                aired_on: None,
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_length_kitsu_does_not_give_is_absent_and_so_is_a_zero() {
+    let at_hand = pages(vec![(
+        1,
+        vec![kitsu(Some(1), None, None), kitsu(Some(2), Some(0), None)],
+    )]);
+    let listed = listed(&at_hand, 20);
+    assert_eq!(listed.episodes.len(), 2);
+    assert!(listed.episodes.iter().all(|e| e.length_minutes.is_none()));
+}
+
+#[test]
+fn a_date_that_names_no_real_day_is_no_air_day() {
+    let at_hand = pages(vec![(
+        1,
+        vec![
+            kitsu(Some(1), Some(24), Some("2026-02-30")),
+            kitsu(Some(2), Some(24), Some("2026-12")),
+            kitsu(Some(3), Some(24), Some("soon")),
+        ],
+    )]);
+    let listed = listed(&at_hand, 20);
+    assert_eq!(listed.episodes.len(), 3);
+    assert!(listed.episodes.iter().all(|e| e.aired_on.is_none()));
+}
+
+#[test]
+fn an_episode_with_no_number_or_number_zero_has_no_facts() {
+    let at_hand = pages(vec![(
+        1,
+        vec![
+            kitsu(None, Some(24), None),
+            kitsu(Some(0), Some(24), None),
+            kitsu(Some(1), Some(24), None),
+        ],
+    )]);
+    let numbers: Vec<u32> = listed(&at_hand, 20)
+        .episodes
+        .iter()
+        .map(|e| e.number)
+        .collect();
+    assert_eq!(numbers, [1]);
+}
+
+#[test]
+fn episodes_come_in_the_order_of_their_numbers_each_once() {
+    // Two pages kept at different times can overlap once Kitsu has
+    // added an episode ahead of them. The earlier page's record is
+    // kept.
+    let at_hand = pages(vec![
+        (
+            2,
+            vec![
+                kitsu(Some(3), Some(30), None),
+                kitsu(Some(4), Some(24), None),
+            ],
+        ),
+        (
+            1,
+            vec![
+                kitsu(Some(2), Some(24), None),
+                kitsu(Some(1), Some(24), None),
+                kitsu(Some(3), Some(24), None),
+            ],
+        ),
+    ]);
+    let listed = listed(&at_hand, 3);
+    let read: Vec<(u32, u32)> = listed
+        .episodes
+        .iter()
+        .map(|e| (e.number, e.length_minutes.map_or(0, NonZeroU32::get)))
+        .collect();
+    assert_eq!(read, [(1, 24), (2, 24), (3, 24), (4, 24)]);
+}
+
+#[test]
+fn a_page_that_is_not_full_ends_the_list() {
+    let at_hand = pages(vec![(1, page(1, 20)), (2, page(21, 27))]);
+    assert_eq!(listed(&at_hand, 20).end, Some(27));
+    // The last page alone says where the list ends.
+    let last_only = pages(vec![(3, page(41, 47))]);
+    assert_eq!(listed(&last_only, 20).end, Some(47));
+}
+
+#[test]
+fn full_pages_alone_do_not_say_where_the_list_ends() {
+    let at_hand = pages(vec![(1, page(1, 20)), (2, page(21, 40))]);
+    assert_eq!(listed(&at_hand, 20).end, None);
+    assert_eq!(listed(&BTreeMap::new(), 20), Listed::default());
+}
+
+#[test]
+fn an_empty_page_ends_the_list_at_the_full_page_before_it() {
+    // Forty episodes exactly: the third page is empty.
+    let at_hand = pages(vec![(2, page(21, 40)), (3, Vec::new())]);
+    assert_eq!(listed(&at_hand, 20).end, Some(40));
+}
+
+#[test]
+fn an_empty_page_alone_says_nothing_of_where_the_list_ends() {
+    // The page before it is not at hand, so the last episode is not
+    // either.
+    let at_hand = pages(vec![(1, page(1, 20)), (3, Vec::new())]);
+    assert_eq!(listed(&at_hand, 20).end, None);
+    // A show Kitsu lists no episodes for has no last episode.
+    let none = pages(vec![(1, Vec::new())]);
+    assert_eq!(listed(&none, 20), Listed::default());
+}
+
+#[test]
+fn a_last_page_of_unnumbered_records_gives_no_end() {
+    let at_hand = pages(vec![(1, vec![kitsu(None, Some(24), None)])]);
+    assert_eq!(listed(&at_hand, 20).end, None);
+}
+
+#[test]
+fn the_page_holding_an_episode_counts_twenty_to_a_page() {
+    assert_eq!(page_holding(1, 20), Some(1));
+    assert_eq!(page_holding(20, 20), Some(1));
+    assert_eq!(page_holding(21, 20), Some(2));
+    assert_eq!(page_holding(1100, 20), Some(55));
+    assert_eq!(page_holding(0, 20), None);
+    assert_eq!(page_holding(5, 0), None);
+    assert_eq!(page_holding(u32::MAX, 1), Some(u32::MAX));
+}
