@@ -136,8 +136,8 @@ impl<F: Fetch> DirectClient<F> {
     /// `mode` at `quality` on this site, or `None` when the site
     /// answered that it has nothing at the address: its own card, a
     /// 404 or 410 status for the page, or — on megaplay — a 404 or 410
-    /// from the sources endpoint the page's player asks, which sits on
-    /// megaplay's own origin.
+    /// from the sources endpoint the page's player asks, which sits
+    /// under the origin that served the page.
     ///
     /// The page is read by its shape and the stream it names is
     /// validated, as the hosts' walk does for one server

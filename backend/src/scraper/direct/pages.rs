@@ -83,7 +83,10 @@ impl<F: Fetch> DirectClient<F> {
     /// - [`AniError::Timeout`] when the read was cut off at its
     ///   allowance: the site had not answered, or a gate in front of
     ///   the transport was still holding the request and no site had
-    ///   seen it — the two are not told apart here;
+    ///   seen it. The failure is the same for both; the transport
+    ///   tells them apart afterwards
+    ///   ([`Fetch::awaiting_admission`], through
+    ///   [`DirectClient::transport`]);
     /// - the transport's own failure for a request nothing answered,
     ///   [`AniError::GateRefused`] when such a gate refused it, and
     ///   the site's refusal, rate limit or server error, by its
