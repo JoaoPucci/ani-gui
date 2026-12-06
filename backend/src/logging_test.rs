@@ -20,8 +20,11 @@
 //! whatever its target), in a span or an `#[instrument]` attribute, in
 //! a comment, and in code that has nothing to do with logging, such as
 //! a variable or a field named `target` that is given a string on that
-//! line. A failure on one of the last is not a dropped line: the name
-//! is what tripped it, and another name passes.
+//! line. Only for an event's target does a failure mean a dropped
+//! line. A span's target the filter does not keep costs the span, and
+//! with it the context its lines would carry, not the lines; a comment
+//! writes no line; and for a variable or a field the name is what
+//! tripped the check, and another name passes.
 //!
 //! What it does not see:
 //!
@@ -96,14 +99,16 @@ fn kept(target: &str) -> bool {
 /// The strings that follow `target:` or `target =` on `line`.
 fn targets_named(line: &str) -> Vec<String> {
     let mut found = Vec::new();
-    let mut rest = line;
-    while let Some(at) = rest.find("target") {
-        let before = rest[..at].chars().next_back();
-        rest = &rest[at + "target".len()..];
+    let mut from = 0;
+    while let Some(at) = line[from..].find("target").map(|i| from + i) {
+        // Read from the whole line, so a `target` that ends a longer
+        // name is seen as that name wherever the search resumed.
+        let before = line[..at].chars().next_back();
+        from = at + "target".len();
         if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
             continue;
         }
-        let after = rest.trim_start();
+        let after = line[from..].trim_start();
         let Some(after) = after.strip_prefix(':').or_else(|| after.strip_prefix('=')) else {
             continue;
         };
@@ -115,7 +120,7 @@ fn targets_named(line: &str) -> Vec<String> {
         };
         found.push(after[..end].to_owned());
         // On from the string's end: what it holds is not read again.
-        rest = &after[end + 1..];
+        from = line.len() - after.len() + end + 1;
     }
     found
 }
@@ -177,6 +182,11 @@ fn a_target_that_is_no_string_is_not_read() {
         r#"    my_target: "words","#,
         r#"    "not a target: {seen}""#,
         "tracing::info!(target: NAME, \"words\");",
+        r#"tracing::info!(target: r"raw", "words");"#,
+        r##"tracing::info!(target: r#"raw"#, "words");"##,
+        "    target:",
+        r#"    targettarget: "words","#,
+        r#"    a_target_target: "words","#,
     ] {
         assert_eq!(targets_named(line), Vec::<String>::new(), "{line}");
     }
@@ -284,10 +294,11 @@ fn every_target_a_log_call_names_is_one_the_default_log_keeps() {
     let dropped = dropped_under(&src);
     assert!(
         dropped.is_empty(),
-        "the default log ({}) drops every line written under these targets. \
-         A log call that names no target gets its module's path, which the log keeps. \
-         The check reads text, not Rust: if one of these is no log target but a \
-         variable or a field named `target`, another name passes it.\n{}",
+        "the default log ({}) keeps nothing under these targets: a line a log call \
+         writes under one is dropped, and a span under one is not entered. A log call \
+         that names no target gets its module's path, which the log keeps. The check \
+         reads text, not Rust: if one of these is a comment's example, reword it, and \
+         if it is a variable or a field named `target`, another name passes it.\n{}",
         crate::DEFAULT_LOG_FILTER,
         dropped.join("\n")
     );
