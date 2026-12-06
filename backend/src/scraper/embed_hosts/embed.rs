@@ -172,3 +172,11 @@ pub fn embed_origin(embed_url: &str) -> Option<String> {
     }
     Some(format!("{}/", parsed.origin().ascii_serialization()))
 }
+
+#[cfg(test)]
+#[path = "embed_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "embed_prop_test.rs"]
+mod prop_tests;

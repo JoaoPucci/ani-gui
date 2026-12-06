@@ -43,10 +43,6 @@ pub use detail::{
 pub use parse::{parse_search, slug_id};
 
 use crate::error::{AniError, Result};
-#[cfg(test)]
-use crate::scraper::embed_hosts::walk::{
-    final_verdict, host_of, payload_missing_verdict, weightier,
-};
 use crate::scraper::embed_hosts::walk::{HostWalk, Page, Site};
 use crate::scraper::embed_hosts::SERVER_ATTEMPT_BUDGET;
 use crate::scraper::fetch::{Fetch, FetchRequest};

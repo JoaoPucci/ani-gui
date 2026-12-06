@@ -1,5 +1,7 @@
 use super::*;
 use crate::error::AniError;
+use crate::scraper::embed_hosts::servers::{servers_for, ServerEmbed};
+use crate::scraper::embed_hosts::windows::chain_reserve;
 use crate::scraper::provider::{BrowseHit, EpisodeRef, SubtitleTrack};
 
 // ── search page ─────────────────────────────────────────────────────
@@ -1421,62 +1423,6 @@ fn megaplays_servers_come_first_then_zokoanimes_then_the_sites_order() {
     assert!(servers_for(&renamed, "raw").is_empty());
 }
 
-/// Two rows are one attempt when they make the same request. On
-/// megaplay's hosts that is the same page — origin and path,
-/// whatever the query — since the client asks a megaplay page for
-/// one network whatever the listing named it for, and the page
-/// itself is fetched by origin and path, the listing's query going
-/// nowhere. On every other host the embed request carries the
-/// query as listed, and a query can name a different server, so
-/// there two rows are one attempt only when the whole URL is the
-/// same. The first in the site's order is kept. Rows on different
-/// pages, mirrors included, are distinct attempts, and so are rows
-/// for different modes.
-#[test]
-fn rows_that_make_the_same_request_are_one_attempt() {
-    let row = |mode: &str, url: &str| ServerEmbed {
-        mode: mode.into(),
-        name: "HD".into(),
-        embed_url: url.into(),
-    };
-    let servers = vec![
-        row("sub", "https://megaplay.buzz/stream/s-2/1/sub?s=tcdn"),
-        row("sub", "https://megaplay.buzz/stream/s-2/1/sub?s=bcdn"),
-        row("sub", "https://megaplay.buzz/stream/s-2/1/sub"),
-        row("sub", "https://megaplay-1.buzz/stream/s-2/1/sub?s=bcdn"),
-        row("sub", "https://zokoanime.video/stream/mal/1/1/sub"),
-        row("sub", "https://zokoanime.video/stream/mal/1/1/sub"),
-        row("sub", "https://zokoanime.video/stream/mal/1/1/sub?k=second"),
-        row("sub", "https://vidtube.site/embed/1/sub?t=one"),
-        row("sub", "https://vidtube.site/embed/1/sub?t=two"),
-        row("sub", "https://vidtube.site/embed/1/sub?t=one"),
-        row("dub", "https://megaplay.buzz/stream/s-2/1/dub?s=tcdn"),
-        row("dub", "https://megaplay.buzz/stream/s-2/1/dub?s=bcdn"),
-    ];
-    assert_eq!(
-        servers_for(&servers, "sub")
-            .iter()
-            .map(|s| s.embed_url.as_str())
-            .collect::<Vec<_>>(),
-        vec![
-            "https://megaplay.buzz/stream/s-2/1/sub?s=tcdn",
-            "https://megaplay-1.buzz/stream/s-2/1/sub?s=bcdn",
-            "https://zokoanime.video/stream/mal/1/1/sub",
-            "https://zokoanime.video/stream/mal/1/1/sub?k=second",
-            "https://vidtube.site/embed/1/sub?t=one",
-            "https://vidtube.site/embed/1/sub?t=two",
-        ],
-        "megaplay's rows by page; every other host's by the whole URL"
-    );
-    assert_eq!(
-        servers_for(&servers, "dub")
-            .iter()
-            .map(|s| s.embed_url.as_str())
-            .collect::<Vec<_>>(),
-        vec!["https://megaplay.buzz/stream/s-2/1/dub?s=tcdn"]
-    );
-}
-
 /// The page the client fetches for a megaplay row is the row's
 /// request — origin and path, without the network the listing named
 /// — so the row kept for a page is asked at the same URL whichever
@@ -1512,65 +1458,6 @@ async fn a_megaplay_page_is_asked_by_origin_and_path_whatever_network_the_listin
 /// restating it.
 const EMBED_BLOB: &str = "FFYSGRYPX08KERBdBQtAWwkHBgMAFQMIFEETHhlbDAoGWQAfTAhXWE4TQ1YSHhdZDBkOABcPTGoUVg0KG0pHV0AACg9aEwMVAw4ZD19PJwsDQR9CB1ZNSRFIAwwXCRAPTEUdAQRHV14XDkBfRkUCRR8HW0RaRQkeTAAcTBtBAxFOHVpeEA8RSgFDWEcbAEMWKAFHHgkMFA9MXxoYDRY=";
 
-#[test]
-fn the_embed_payload_decodes_from_the_page_blob() {
-    let page = format!(
-        r#"<!doctype html><html><body><div id="player"></div><script>window.__P="{EMBED_BLOB}"</script><script type="module" src="/player.js?v=13"></script></body></html>"#
-    );
-    let payload = decode_embed(&page).expect("decoded");
-    assert_eq!(payload.src, "https://hls.example/v/master.m3u8");
-    assert_eq!(
-        payload.subtitles,
-        vec![SubtitleTrack {
-            lang: "en".into(),
-            label: "English".into(),
-            default: true,
-            url: "https://hls.example/v/subs/en.vtt".into(),
-        }]
-    );
-}
-
-#[test]
-fn an_embed_page_without_the_blob_carries_no_playlist() {
-    let err = decode_embed("<html><body>Player</body></html>").expect_err("no marker");
-    assert!(matches!(err, AniError::NoResults), "{err:?}");
-}
-
-#[test]
-fn a_payload_assignment_in_another_form_is_a_parse_failure() {
-    // The marker is there; the assignment is not the one the parser
-    // extracts. That is the site having reformatted its page, and it
-    // must not read as an episode without a playlist.
-    for page in [
-        r#"<script>window.__P = "AAAA"</script>"#,
-        r#"<script>window.__P='AAAA'</script>"#,
-        r#"<script>window.__P=BLOB</script>"#,
-    ] {
-        let err = decode_embed(page).expect_err("refused");
-        assert!(
-            matches!(err, AniError::ParseFailed { .. }),
-            "{page}: {err:?}"
-        );
-    }
-}
-
-#[test]
-fn a_blob_that_no_longer_decodes_is_a_parse_failure() {
-    // The marker is there and the bytes are not what the key opens:
-    // the versioned key rotated, or the payload changed shape. That
-    // is the site having changed, never "this episode has no stream".
-    for page in [
-        r#"<script>window.__P="not base64 at all!"</script>"#,
-        r#"<script>window.__P="AAAA"</script>"#,
-    ] {
-        let err = decode_embed(page).expect_err("refused");
-        assert!(
-            matches!(err, AniError::ParseFailed { .. }),
-            "{page}: {err:?}"
-        );
-    }
-}
-
 /// The page's payload as the site ships it: the player JSON XOR'd
 /// under the versioned key, then base64'd — for payloads a table
 /// writes in the clear.
@@ -1584,97 +1471,6 @@ fn embed_page(json: &str) -> String {
         .collect();
     let blob = base64::engine::general_purpose::STANDARD.encode(xored);
     format!(r#"<html><body><script>window.__P="{blob}"</script></body></html>"#)
-}
-
-/// The tracks are optional, and the stream is not: a payload whose
-/// source is usable decodes whatever its subtitle list looks like —
-/// `null`, absent, not a list, or holding rows the client cannot
-/// read — because skipping a host over its subtitle list would fail
-/// an episode whose stream is right there. The rows the client can
-/// read are kept, in order; the rest are dropped.
-#[test]
-fn a_payload_decodes_to_its_stream_whatever_its_subtitle_list_looks_like() {
-    let src = "https://hls.example/v/master.m3u8";
-    let good = |lang: &str| serde_json::json!({"lang": lang, "label": lang.to_uppercase(), "default": false, "src": format!("https://hls.example/v/subs/{lang}.vtt")});
-    let cases: Vec<(&str, serde_json::Value, Vec<&str>)> = vec![
-        (
-            "null tracks",
-            serde_json::json!({"src": src, "subtitles": null}),
-            vec![],
-        ),
-        ("no tracks field", serde_json::json!({"src": src}), vec![]),
-        (
-            "tracks not a list",
-            serde_json::json!({"src": src, "subtitles": "en"}),
-            vec![],
-        ),
-        (
-            "a row without its source",
-            serde_json::json!({"src": src, "subtitles": [good("en"), {"lang": "de", "label": "German"}]}),
-            vec!["en"],
-        ),
-        (
-            "a row without its language",
-            serde_json::json!({"src": src, "subtitles": [{"label": "English", "src": "https://hls.example/v/subs/x.vtt"}, good("fr")]}),
-            vec!["fr"],
-        ),
-        (
-            "a row that is not an object",
-            serde_json::json!({"src": src, "subtitles": ["en", good("es"), 7]}),
-            vec!["es"],
-        ),
-        // A row whose source the transport cannot fetch — relative
-        // to a page the client does not carry, or under another
-        // scheme — would ride into the proxy, the handoffs and the
-        // cache row as a track that never loads, and a cached row
-        // with one is refused whole on every replay.
-        (
-            "a row whose source is relative",
-            serde_json::json!({"src": src, "subtitles": [good("en"), {"lang": "de", "label": "German", "src": "/subs/de.vtt"}, good("fr")]}),
-            vec!["en", "fr"],
-        ),
-        (
-            "a row whose source is under another scheme",
-            serde_json::json!({"src": src, "subtitles": [{"lang": "it", "label": "Italian", "src": "ftp://hls.example/v/subs/it.vtt"}, good("pt")]}),
-            vec!["pt"],
-        ),
-        // A row whose source is absolute and fetchable but far longer
-        // than any track URL a CDN signs: the hand-offs put every
-        // track URL on the player's command line, whose budget the
-        // packaged platforms set differently and Windows sets
-        // smallest, so one such row would fail Open External and
-        // Watch Together for the whole episode.
-        (
-            "a row whose source is overlong",
-            serde_json::json!({"src": src, "subtitles": [good("en"), {"lang": "de", "label": "German", "src": format!("https://hls.example/v/subs/{}.vtt", "a".repeat(4096))}, good("fr")]}),
-            vec!["en", "fr"],
-        ),
-    ];
-    for (what, json, expected) in cases {
-        let payload = decode_embed(&embed_page(&json.to_string()))
-            .unwrap_or_else(|e| panic!("{what}: refused a usable stream: {e:?}"));
-        assert_eq!(payload.src, src, "{what}");
-        let langs: Vec<&str> = payload.subtitles.iter().map(|t| t.lang.as_str()).collect();
-        assert_eq!(langs, expected, "{what}");
-    }
-}
-
-/// The stream stays required: a payload with tracks and no source
-/// is still the site having changed.
-#[test]
-fn a_payload_without_its_source_is_a_parse_failure_whatever_its_tracks() {
-    let json = serde_json::json!({"subtitles": [{"lang": "en", "label": "English", "src": "https://hls.example/v/subs/en.vtt"}]});
-    let err = decode_embed(&embed_page(&json.to_string())).expect_err("refused");
-    assert!(matches!(err, AniError::ParseFailed { .. }), "{err:?}");
-}
-
-#[test]
-fn the_embed_origin_is_the_referer_the_cdn_wants() {
-    assert_eq!(
-        embed_origin("https://zokoanime.video/stream/mal/1/1/sub").as_deref(),
-        Some("https://zokoanime.video/")
-    );
-    assert_eq!(embed_origin("not a url"), None);
 }
 
 // ── the client over the seam ────────────────────────────────────────
@@ -3952,181 +3748,6 @@ fn client_with_server_budget(ms: u64) -> HianimeClient<Site> {
     client().with_server_budget(std::time::Duration::from_millis(ms))
 }
 
-/// The reserve is sized against the attempt it is carved out of. A
-/// provider's attempt has twenty seconds for the search, the
-/// candidate, the listings and every server together; the reserve
-/// holds ten of them for the server that runs on the remainder,
-/// which is a whole chain at a pace a loaded CDN keeps and still
-/// leaves the attempt room for the work ahead of the walk and for a
-/// bounded server besides.
-#[test]
-fn the_reserve_is_one_chain_of_the_attempts_budget() {
-    let reserve = chain_reserve(SERVER_ATTEMPT_BUDGET);
-    assert_eq!(reserve, std::time::Duration::from_secs(10), "{reserve:?}");
-    assert!(
-        reserve + SERVER_ATTEMPT_BUDGET < crate::commands::providers::PRIMARY_ATTEMPT_BUDGET,
-        "the reserve left the attempt no room for a bounded server ahead of it: {reserve:?}"
-    );
-}
-
-/// A bounded server's share is carved out of what the attempt has
-/// left, and what it has left is not always more than the reserve:
-/// the search, the candidate and the listings are spent before the
-/// first server is asked, and a slow site can leave the walk the
-/// reserve and nothing over. Held back whole there, the reserve
-/// would cap every server ahead of the remainder's at nothing, and
-/// each would be stepped over without a request window while the
-/// attempt still ran — a stream the walk had and did not take,
-/// should the remainder's server be the dead one. The reserve gives
-/// way instead: what remains is split among the servers ahead and
-/// the remainder's server alike, so each of them has a window, and
-/// the remainder's server is left no less than any one of them.
-#[test]
-fn a_server_ahead_of_the_remainder_keeps_a_window_when_only_the_reserve_is_left() {
-    let bound = SERVER_ATTEMPT_BUDGET;
-    let reserve = chain_reserve(bound);
-    for ahead in 1..4usize {
-        for remaining in [std::time::Duration::from_millis(1), reserve / 2, reserve] {
-            let cap = ServerCaps::for_walk(reserve, Some(remaining), ahead).cap(
-                bound,
-                Some(remaining),
-                ahead,
-            );
-            assert!(
-                !cap.is_zero(),
-                "a healthy server was capped at nothing with {remaining:?} of the \
-                 attempt left and {ahead} server(s) ahead of the remainder's"
-            );
-            assert!(cap <= bound, "{cap:?} past the per-server bound");
-            assert!(
-                cap <= remaining,
-                "{cap:?} past the {remaining:?} the attempt has left"
-            );
-            let spent = cap * u32::try_from(ahead).expect("servers ahead");
-            assert!(
-                spent <= remaining - cap,
-                "the servers ahead spent {spent:?} of {remaining:?} and left the \
-                 remainder's server less than one of their shares"
-            );
-        }
-    }
-}
-
-/// What remains does not stop at the reserve and then jump. A slow
-/// site can leave the walk the reserve and a millisecond, and the
-/// reserve held back whole from the first millisecond over it caps
-/// every server ahead of the remainder's at that millisecond — a
-/// narrower window than the same server had with *less* of the
-/// attempt left, and far too narrow for a chain of four sequential
-/// requests. A healthy server cut off there is a stream the walk
-/// had and did not take, the more so when the server that runs on
-/// the remainder is the dead one. The share is monotone in what
-/// remains instead: from the reserve upward a server ahead keeps no
-/// less than the share it had at the reserve itself. Each of these
-/// is a walk of its own, asked at its first server, where what the
-/// attempt has left is what it set out with.
-#[test]
-fn a_bounded_servers_share_does_not_collapse_just_above_the_reserve() {
-    let bound = SERVER_ATTEMPT_BUDGET;
-    let reserve = chain_reserve(bound);
-    let at_reserve = ServerCaps::for_walk(reserve, Some(reserve), 1).cap(bound, Some(reserve), 1);
-    assert_eq!(
-        at_reserve,
-        reserve / 2,
-        "with only the reserve left, the server ahead and the remainder's split it evenly"
-    );
-    let sliver = std::time::Duration::from_millis(1);
-    let just_over = ServerCaps::for_walk(reserve, Some(reserve + sliver), 1).cap(
-        bound,
-        Some(reserve + sliver),
-        1,
-    );
-    assert!(
-        just_over >= at_reserve,
-        "a millisecond more of the attempt cut the server ahead from {at_reserve:?} \
-         down to {just_over:?}"
-    );
-}
-
-/// Above the band the reserve is whole again. The share of what is
-/// over the reserve grows with what remains, and once it reaches
-/// the window the server had at the reserve boundary — from
-/// reserve·(2·ahead+1)/(ahead+1) upward — it governs alone: the
-/// servers ahead take their shares of what is over, and the server
-/// that runs on the remainder finds the reserve untouched. The
-/// reserve is what gives way in the band, and only there.
-#[test]
-fn the_reserve_is_whole_again_once_the_share_after_it_reaches_the_boundary_share() {
-    let bound = SERVER_ATTEMPT_BUDGET;
-    let reserve = chain_reserve(bound);
-    let ahead = 1u32;
-    let whole_from = reserve * (2 * ahead + 1) / (ahead + 1);
-    let cap = ServerCaps::for_walk(reserve, Some(whole_from), ahead as usize).cap(
-        bound,
-        Some(whole_from),
-        ahead as usize,
-    );
-    assert_eq!(
-        cap,
-        (whole_from - reserve) / ahead,
-        "the share is what is over the reserve, split among the servers ahead"
-    );
-    let left = whole_from - cap * ahead;
-    assert!(
-        left >= reserve,
-        "the servers ahead reached into the reserve: {left:?} left of {reserve:?}"
-    );
-}
-
-/// The floor under those windows belongs to the walk, not to the
-/// server being asked. It is the window a server ahead has where
-/// what remains is the reserve exactly — the reserve split among
-/// the servers ahead and the remainder's server alike — and the
-/// walk works it out once, before it asks anything, out of what the
-/// attempt had left and how many servers ran ahead of the
-/// remainder's there.
-///
-/// Worked out again for each server it climbs as the servers ahead
-/// run out: the same reserve over one server and the remainder's is
-/// half of it where over two and the remainder's it was a third. A
-/// second stalled server is then handed a wider window than the
-/// first had, out of an attempt with less left in it, and the pair
-/// spend between them the reserve the attempt had set aside and
-/// could afford. Held to the walk's floor, the second server keeps
-/// what its own remainder affords — no wider than the first — and
-/// the chain behind them finds the reserve whole.
-#[test]
-fn the_floor_under_a_bounded_servers_share_is_the_one_the_walk_set_out_with() {
-    let bound = SERVER_ATTEMPT_BUDGET;
-    let reserve = chain_reserve(bound);
-    // The attempt has the reserve and a share for each of the two
-    // servers ahead: wider than the walk's floor, the reserve over
-    // three; narrower than the reserve over two, which is the floor
-    // the second server meets when the floor is worked out again.
-    let share = reserve * 2 / 5;
-    let start = reserve + share * 2;
-    let caps = ServerCaps::for_walk(reserve, Some(start), 2);
-    let first = caps.cap(bound, Some(start), 2);
-    assert_eq!(
-        first, share,
-        "the first server's share of what the attempt has over the reserve"
-    );
-    // The first server stalls out its whole window; the walk reads
-    // what is left afresh for the second, one fewer server ahead.
-    let left = start - first;
-    let second = caps.cap(bound, Some(left), 1);
-    assert!(
-        second <= first,
-        "the second server was handed {second:?} where the first had {first:?}, \
-         out of an attempt with less left in it"
-    );
-    assert!(
-        left - second >= reserve,
-        "the two servers ahead reached {:?} into the {reserve:?} the attempt had funded",
-        reserve.saturating_sub(left - second)
-    );
-}
-
 /// A stream host can hold a connection open without answering; the
 /// transport gives such a fetch ten seconds, and the walk of one
 /// provider has twenty in all, part of them spent on the search and
@@ -4223,36 +3844,6 @@ async fn a_moved_megaplay_embed_asks_the_sources_of_the_host_that_served_it() {
         header(sources[0], "Referer"),
         Some("https://megaplay-2.buzz/"),
         "the referer is the origin that served the page"
-    );
-}
-
-/// A mirror sorts with the hosts the client reads, ahead of the
-/// hosts it never read, whatever order the site listed them in.
-#[test]
-fn a_megaplay_mirror_sorts_with_the_readable_hosts() {
-    let servers = vec![
-        ServerEmbed {
-            mode: "sub".into(),
-            name: "VidTube".into(),
-            embed_url: "https://vidtube.site/embed/1/sub".into(),
-        },
-        ServerEmbed {
-            mode: "sub".into(),
-            name: "MegaPlay".into(),
-            embed_url: "https://megaplay-1.buzz/stream/s-2/1/sub".into(),
-        },
-    ];
-    let ordered: Vec<&str> = servers_for(&servers, "sub")
-        .into_iter()
-        .map(|s| s.embed_url.as_str())
-        .collect();
-    assert_eq!(
-        ordered,
-        vec![
-            "https://megaplay-1.buzz/stream/s-2/1/sub",
-            "https://vidtube.site/embed/1/sub"
-        ],
-        "the mirror is a host the client reads"
     );
 }
 
@@ -4444,26 +4035,6 @@ async fn the_first_bounded_servers_window_is_not_a_share_split_with_the_servers_
         "the preferred server's loaded chain was served within a whole window"
     );
     assert_eq!(stream.referer.as_deref(), Some("https://megaplay.buzz/"));
-}
-
-/// A bounded server's window is a whole chain's worth — the longest
-/// chain, four requests, at the allowance — whatever host the
-/// listing names, since the page's shape, and so its chain, is known
-/// only once fetched. The reserve is that same worth.
-#[test]
-fn every_bounded_servers_window_is_the_longest_chains_worth() {
-    use super::ajax::{chain_reserve, chain_worth, CHAIN_REQUESTS};
-    let budget = std::time::Duration::from_millis(1200);
-    assert_eq!(CHAIN_REQUESTS, 4);
-    assert_eq!(chain_worth(budget, CHAIN_REQUESTS), chain_reserve(budget));
-    assert_eq!(
-        chain_worth(budget, 4),
-        std::time::Duration::from_millis(2000)
-    );
-    assert_eq!(
-        chain_worth(budget, 3),
-        std::time::Duration::from_millis(1500)
-    );
 }
 
 /// The same listing under an attempt that can fund the reserve and

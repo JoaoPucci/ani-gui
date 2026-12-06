@@ -144,3 +144,11 @@ pub fn remainder_index(ordered: &[&ServerEmbed]) -> Option<usize> {
 }
 
 pub use super::windows::{chain_reserve, chain_worth, ServerCaps, CHAIN_REQUESTS};
+
+#[cfg(test)]
+#[path = "servers_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "servers_prop_test.rs"]
+mod prop_tests;
