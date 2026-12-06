@@ -73,6 +73,7 @@ mod download_tool_output;
 mod download_transfer;
 pub mod external_player;
 pub mod franchise;
+pub mod franchise_art;
 pub mod franchise_first_hop;
 pub mod franchise_walk;
 pub(crate) mod guess_guard;

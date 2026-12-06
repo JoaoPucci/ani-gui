@@ -2220,11 +2220,28 @@ export interface TitleRef {
 	title: string;
 }
 
+/**
+ * A show's artwork as a hero banner is picked from it ($lib/hero): the
+ * fields a show's detail carries, under the same names.
+ */
+export interface Artwork {
+	/** AniList's banner for the show, when the app holds one. */
+	anilist_banner?: string;
+	cover_image: KitsuCoverImage | null;
+	poster_image: KitsuPosterImage | null;
+}
+
 /** The franchise page. */
 export interface FranchiseWire {
 	name: string;
 	/** The title the name comes from: the masthead's artwork and accent. */
 	art: FranchiseEntry;
+	/**
+	 * That title's artwork, for the hero band: what the app already
+	 * holds of it, the show's stored detail before the franchise's own
+	 * reads. Nothing is fetched to learn more.
+	 */
+	hero: Artwork;
 	/** Every title the page lists; null for a franchise read in part. */
 	total: number | null;
 	/** The franchise is the show alone, from a read whole. */

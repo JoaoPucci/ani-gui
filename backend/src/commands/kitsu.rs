@@ -1259,12 +1259,7 @@ async fn anime_detail_fetch(
         .filter(|url| !crate::meta::images::is_dead(&state.cache_pool, url));
         if let Some(banner) = banner {
             detail.anilist_banner = Some(banner.clone());
-            detail.cover_image = Some(KitsuCoverImage {
-                tiny: None,
-                small: None,
-                large: Some(banner.clone()),
-                original: Some(banner),
-            });
+            detail.cover_image = Some(KitsuCoverImage::of_banner(banner));
         }
     }
 

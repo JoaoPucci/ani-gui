@@ -1,7 +1,8 @@
 //! The watch order's reads: the franchise walk (`commands::franchise`),
 //! the history rows its entries resume from, as the resume lookup names
-//! them (`commands::history_by_kitsu`), and the order setting. The
-//! decisions are `crate::watch_order`'s.
+//! them (`commands::history_by_kitsu`), the order setting, and, for the
+//! franchise page, the artwork its banner is picked from
+//! (`commands::franchise_art`). The decisions are `crate::watch_order`'s.
 //!
 //! A franchise that cannot be read fails the read (the page shows no
 //! strip, no card); history that cannot be read reads as no rows (a
@@ -98,7 +99,8 @@ pub async fn show(state: &AppState, id: &str, today: &str) -> Result<ShowView> {
 /// # Errors
 /// As the walk's.
 pub async fn franchise_page(state: &AppState, id: &str, today: &str) -> Result<FranchiseView> {
-    let (franchise, rows) = read(state, id).await?;
+    let (franchise, art) = crate::commands::franchise::franchise_with_art(state, id).await?;
+    let rows = rows_for(state, &ids_of(&franchise));
     let mut view = franchise_view(
         &franchise,
         rows.as_deref().unwrap_or_default(),
@@ -107,6 +109,9 @@ pub async fn franchise_page(state: &AppState, id: &str, today: &str) -> Result<F
         today,
     );
     view.history = rows.is_some();
+    if let Some(page) = &mut view.page {
+        page.hero = crate::commands::franchise_art::lead_art(state, &art, &page.art);
+    }
     Ok(view)
 }
 

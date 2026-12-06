@@ -6,10 +6,17 @@
 //! Separate from [`super::relations`] (`media_relationships`), which
 //! asks one page with no titles or artwork and feeds the tracker map;
 //! the two are cached under families of their own.
+//!
+//! Beside the listing the read keeps each related anime's artwork in
+//! every size Kitsu serves ([`Artwork`]): an entry carries one poster
+//! and one cover, which is all a card draws, and the franchise page
+//! frames its banner from the sizes the show's own page picks from.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::KitsuClient;
+use super::{KitsuAnimeRef, KitsuClient, KitsuCoverImage, KitsuPosterImage};
 use crate::error::{AniError, Result};
 
 #[path = "kitsu_franchise_parse.rs"]
@@ -35,6 +42,56 @@ pub struct FranchiseEntry {
     pub poster: Option<String>,
     /// Its cover: the large size, else the original.
     pub cover: Option<String>,
+}
+
+/// An anime's artwork as a hero banner is picked from it: Kitsu's cover
+/// and poster in every size it serves, and AniList's banner where the
+/// app holds one. The fields are the ones a show's detail carries
+/// ([`KitsuAnimeRef`]), under the same names.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Artwork {
+    /// AniList's banner for the show, when the app holds it; absent
+    /// when it does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anilist_banner: Option<String>,
+    /// Kitsu's cover, or none where Kitsu has none.
+    pub cover_image: Option<KitsuCoverImage>,
+    /// Kitsu's poster, or none where Kitsu has none.
+    pub poster_image: Option<KitsuPosterImage>,
+}
+
+impl Artwork {
+    /// The artwork a show's detail carries.
+    #[must_use]
+    pub fn of_detail(d: &KitsuAnimeRef) -> Self {
+        Self {
+            anilist_banner: d.anilist_banner.clone(),
+            cover_image: d.cover_image.clone(),
+            poster_image: d.poster_image.clone(),
+        }
+    }
+
+    /// The artwork an entry alone carries: its one cover and its one
+    /// poster, each in the slot the entry prefers.
+    #[must_use]
+    pub fn of_entry(e: &FranchiseEntry) -> Self {
+        Self {
+            anilist_banner: None,
+            cover_image: e.cover.clone().map(|large| KitsuCoverImage {
+                tiny: None,
+                small: None,
+                large: Some(large),
+                original: None,
+            }),
+            poster_image: e.poster.clone().map(|medium| KitsuPosterImage {
+                tiny: None,
+                small: None,
+                medium: Some(medium),
+                large: None,
+                original: None,
+            }),
+        }
+    }
 }
 
 /// One relation of an entry's listing.
@@ -63,6 +120,17 @@ pub struct FranchiseListing {
     pub complete: bool,
 }
 
+/// A listing as it was read, with the artwork its pages carried.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FranchiseRead {
+    /// The listing.
+    #[serde(flatten)]
+    pub listing: FranchiseListing,
+    /// Each related anime's artwork, by its Kitsu id.
+    #[serde(default)]
+    pub art: BTreeMap<String, Artwork>,
+}
+
 /// One page of a listing: its relations, how many rows it held (a
 /// relation pointing nowhere included) and how many Kitsu counts in
 /// all.
@@ -70,6 +138,8 @@ pub struct FranchiseListing {
 pub struct FranchisePage {
     /// The relations that point somewhere.
     pub relations: Vec<FranchiseRelation>,
+    /// Each related anime's artwork, by its Kitsu id.
+    pub art: BTreeMap<String, Artwork>,
     /// The rows the page held.
     pub read: usize,
     /// Kitsu's `meta.count`.
@@ -109,7 +179,17 @@ impl KitsuClient {
     /// [`AniError::Upstream`] for a non-success status, and the
     /// parser's errors.
     pub async fn franchise_relations(&self, anime_id: &str) -> Result<FranchiseListing> {
+        Ok(self.franchise_read(anime_id).await?.listing)
+    }
+
+    /// [`Self::franchise_relations`], with the artwork the pages carried
+    /// of each related anime.
+    ///
+    /// # Errors
+    /// As [`Self::franchise_relations`].
+    pub async fn franchise_read(&self, anime_id: &str) -> Result<FranchiseRead> {
         let mut relations = Vec::new();
+        let mut art = BTreeMap::new();
         let mut rows = 0;
         let mut pages = 0;
         loop {
@@ -117,10 +197,14 @@ impl KitsuClient {
             pages += 1;
             rows += page.read;
             relations.extend(page.relations);
+            art.extend(page.art);
             if !more_pages(pages, rows, page.read, page.count) {
-                return Ok(FranchiseListing {
-                    relations,
-                    complete: listing_complete(rows, page.count),
+                return Ok(FranchiseRead {
+                    listing: FranchiseListing {
+                        relations,
+                        complete: listing_complete(rows, page.count),
+                    },
+                    art,
                 });
             }
         }
