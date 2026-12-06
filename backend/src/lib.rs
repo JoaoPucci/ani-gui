@@ -53,6 +53,7 @@ pub mod scraper;
 #[path = "scratch_test.rs"]
 pub(crate) mod scratch;
 pub mod shutdown;
+pub mod sources;
 pub mod spawn;
 #[cfg(all(test, unix))]
 #[path = "stub_file_test.rs"]
