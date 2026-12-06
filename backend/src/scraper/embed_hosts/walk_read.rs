@@ -80,7 +80,7 @@ impl<F: Fetch> HostWalk<F> {
     ///
     /// The outcome's errors are [`Self::read_page`]'s and the embed
     /// fetch's own refusals and transport failures.
-    pub(crate) async fn read_server(&self, server: &ServerEmbed) -> (Result<EmbedPayload>, String) {
+    pub(super) async fn read_server(&self, server: &ServerEmbed) -> (Result<EmbedPayload>, String) {
         // The embed host checks that a site sent the viewer. The
         // page is asked for by the row's request — on megaplay's
         // hosts its origin and path, without the network the listing
@@ -127,7 +127,7 @@ impl<F: Fetch> HostWalk<F> {
     /// sources fetch's own refusals and transport failures; a parse
     /// failure for a payload or a sources answer the client cannot
     /// use.
-    pub(super) async fn read_page(&self, served_by: &str, page: &str) -> Result<EmbedPayload> {
+    pub(crate) async fn read_page(&self, served_by: &str, page: &str) -> Result<EmbedPayload> {
         match decode_embed(page) {
             Err(AniError::NoResults) => {}
             decoded => return decoded,

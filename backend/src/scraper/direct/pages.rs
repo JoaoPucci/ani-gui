@@ -3,12 +3,14 @@
 
 use super::{page_url, DirectClient};
 use crate::error::{AniError, Result};
+use crate::scraper::embed_hosts::walk::Page;
 use crate::scraper::embed_hosts::{decode_embed, media_id};
-use crate::scraper::fetch::{Fetch, FetchRequest};
+use crate::scraper::fetch::{Fetch, FetchRequest, FetchResponse};
+use crate::scraper::provider::is_cloudflare_interstitial;
 
 /// What a site's page for an episode says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PageSays {
+pub(super) enum PageSays {
     /// A player: zokoanime's payload, or megaplay's player element.
     Player,
     /// The site's own card for an address it has nothing at.
@@ -30,7 +32,7 @@ enum PageSays {
 /// marker over a payload the client cannot use: the site changed under
 /// the client, which is neither a player nor an absence, whatever card
 /// the page also carries.
-fn says(page: &str, absent: fn(&str) -> bool) -> Result<PageSays> {
+pub(super) fn says(page: &str, absent: fn(&str) -> bool) -> Result<PageSays> {
     match decode_embed(page) {
         Ok(_) => return Ok(PageSays::Player),
         Err(AniError::NoResults) => {}
@@ -45,36 +47,66 @@ fn says(page: &str, absent: fn(&str) -> bool) -> Result<PageSays> {
     })
 }
 
+/// Refuses a challenge page answered under a 404 or 410 status. A
+/// challenge is in front of the site and says nothing of the address;
+/// under either status it would read as the site having nothing
+/// there, and an absence is an answer a caller keeps. Any other
+/// answer passes: a challenge under another status is refused by the
+/// fetch itself, with that status.
+///
+/// # Errors
+/// [`AniError::Upstream`] with 403 for such a page.
+fn no_challenge_as_absence(answer: &FetchResponse) -> Result<()> {
+    if matches!(answer.status, 404 | 410) && is_cloudflare_interstitial(&answer.body) {
+        return Err(AniError::Upstream { status: 403 });
+    }
+    Ok(())
+}
+
 impl<F: Fetch> DirectClient<F> {
     /// The page this client's site serves the episode at in `mode`.
     pub(super) fn page(&self, mal: u32, episode: u32, mode: &str) -> Result<String> {
         page_url(&self.base, mal, episode, mode)
     }
 
-    /// What the site's page at `url` says ([`says`]), or the fetch's
-    /// own failure. An answered not-found status — 404 or 410 — is the
-    /// site's absence, as its card is. The read is given one request's
-    /// allowance of the per-server budget and cut off there, so a site
-    /// that holds its connection open costs that and no more.
-    async fn read(&self, url: &str) -> Result<PageSays> {
+    /// The site's page at `url`, asked with the site's origin as
+    /// `Referer`, or `None` when the request was answered with a 404
+    /// or 410 status — the site's absence, as its card is. Every other
+    /// failure of the fetch is handed on, a challenge page under
+    /// either of those statuses among them
+    /// ([`no_challenge_as_absence`]).
+    pub(super) async fn fetched(&self, url: &str) -> Result<Option<Page>> {
         let req = FetchRequest::get(url).header("Referer", self.referer.clone());
-        let allowance = crate::scraper::embed_hosts::windows::chain_worth(self.server_budget, 1);
-        let fetched = tokio::time::timeout(allowance, self.hosts.page(&req))
-            .await
-            .unwrap_or(Err(AniError::Timeout));
-        match fetched {
-            Ok(page) => says(&page.body, self.site.absence_card()),
-            Err(e) if e.is_not_found_shaped() => Ok(PageSays::Absent),
+        match self.hosts.page_checked(&req, no_challenge_as_absence).await {
+            Ok(page) => Ok(Some(page)),
+            Err(e) if e.is_not_found_shaped() => Ok(None),
             Err(e) => Err(e),
+        }
+    }
+
+    /// What the site's page at `url` says ([`says`]), an answered
+    /// not-found status being its absence ([`Self::fetched`]). The
+    /// read is given one request's allowance of the per-server budget
+    /// and cut off there, so a site that holds its connection open
+    /// costs that and no more.
+    async fn read(&self, url: &str) -> Result<PageSays> {
+        let allowance = crate::scraper::embed_hosts::windows::chain_worth(self.server_budget, 1);
+        let fetched = tokio::time::timeout(allowance, self.fetched(url))
+            .await
+            .unwrap_or(Err(AniError::Timeout))?;
+        match fetched {
+            Some(page) => says(&page.body, self.site.absence_card()),
+            None => Ok(PageSays::Absent),
         }
     }
 
     /// Whether this site has a player for MyAnimeList entry `mal`'s
     /// episode `episode` in `mode`: one request for the episode's
     /// page. A player page is the episode present; the site's own
-    /// card, or a 404 or 410 status, is its absence. A player page
-    /// says the site has the episode, not that its stream plays —
-    /// that is [`Self::resolve`]'s to say.
+    /// card, or a 404 or 410 status, is its absence, which does not
+    /// say whether it is the show, the episode or the audio mode the
+    /// site lacks. A player page says the site has the episode, not
+    /// that its stream plays — that is [`Self::resolve`]'s to say.
     ///
     /// # Errors
     /// Everything that leaves the episode unknown, and is never an
@@ -84,13 +116,15 @@ impl<F: Fetch> DirectClient<F> {
     ///   allowance: the site had not answered, or a gate in front of
     ///   the transport was still holding the request and no site had
     ///   seen it. The failure is the same for both; the transport
-    ///   tells them apart afterwards
-    ///   ([`Fetch::awaiting_admission`], through
-    ///   [`DirectClient::transport`]);
+    ///   tells them apart ([`Fetch::awaiting_admission`], through
+    ///   [`DirectClient::transport`]) until the next request is made
+    ///   through it, so a caller that asks one question at a time
+    ///   reads it straight after;
     /// - the transport's own failure for a request nothing answered,
     ///   [`AniError::GateRefused`] when such a gate refused it, and
-    ///   the site's refusal, rate limit or server error, by its
-    ///   status;
+    ///   [`AniError::Upstream`] with the status of the site's refusal,
+    ///   rate limit or server error — and with 403 for a challenge
+    ///   page under a not-found status, which is no absence;
     /// - [`AniError::ParseFailed`] for a page that is neither a player
     ///   nor the site's card, for a payload the client could not use,
     ///   and for a mode the site has no address for, for which nothing
