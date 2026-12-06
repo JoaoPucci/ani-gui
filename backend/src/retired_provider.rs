@@ -134,7 +134,7 @@ pub fn sweep(state: &AppState) -> RetiredSweepReport {
             renumbered = report.renumbered.len(),
             numbering_rows = report.numbering_rows,
             cache_rows = report.cache_rows,
-            "removed what a provider the app no longer walks left behind"
+            "removed what a provider the app no longer has left behind"
         );
     }
     report
