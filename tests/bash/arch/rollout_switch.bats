@@ -171,6 +171,31 @@ planted_repo() {
     [[ "$output" == *"carries a line break"* ]]
 }
 
+@test "a path with a tab in it fails the run" {
+    root=$(planted_repo)
+    plant "$(printf 'backend/src/commands/a\tb.rs')" 'fn f() {}'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/rollout_switch FAIL: a path under backend/src carries a line break, a tab or a colon"* ]]
+}
+
+@test "a directory with a colon in its name does not pass for the mode file" {
+    # The check reads each found line up to its first colon as the
+    # path. Read as it stands, the entry point below would be taken
+    # for `backend/src/offer/mode.rs` and excused.
+    root=$(planted_repo)
+    plant 'backend/src/offer/mode.rs:x/play.rs' 'if flags.enabled(&crate::offer::mode::VIDEO_SOURCES) {}'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/rollout_switch FAIL: a path under backend/src carries a line break, a tab or a colon"* ]]
+}
+
+@test "a file with a colon in its name does not pass for a test" {
+    # Cut at its first colon, the path below ends in `_test.rs`.
+    root=$(planted_repo)
+    plant 'backend/src/commands/a_test.rs:b.rs' 'if flags.get("video_sources") {}'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/rollout_switch FAIL: a path under backend/src carries a line break, a tab or a colon"* ]]
+}
+
 @test "a stray REPO_ROOT does not redirect the check" {
     run env REPO_ROOT=/tmp sh "$CHECK"
     [ "$status" -eq 0 ]
