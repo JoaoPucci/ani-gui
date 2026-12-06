@@ -3,6 +3,54 @@
 //! split from the server order so each file stays inside the
 //! complexity ratchet's per-file bar.
 
+/// The per-server budget for a walk of these hosts, which a client
+/// builds its walk with ([`super::walk::HostWalk::new`]): the base a
+/// server's window is carved from. One request's worth of patience is
+/// five twelfths of this, and every bounded server is given the
+/// longest chain's worth — its page, its sources answer, its master
+/// and the chosen rendition, four requests ([`chain_reserve`]) —
+/// before the walk steps to the next server. Sized against the
+/// attempt the walk runs inside when a catalogue's client drives it,
+/// as hianime's does: a provider's whole attempt has twenty seconds,
+/// of which the search, the entry and the listings take about a
+/// second and a half when the catalogue's site is healthy, and a host
+/// that holds a connection open costs the transport its full
+/// ten-second wait. Six seconds a server lets three servers be tried
+/// inside the attempt, where an unbounded server's single stalled
+/// master would spend the whole attempt with the episode's other
+/// servers unasked — which is the outage of 2026-09-12 as the walk
+/// would have met it.
+///
+/// The bound holds time back for the servers still to come, so it
+/// applies to every server but the last. The last server — a lone
+/// server included — runs on whatever the attempt has left: the
+/// walk above the client cancels the attempt at its own deadline,
+/// and the transport below it gives up on any one request at its
+/// own wait, so an unanswered last server ends the attempt on one
+/// of those two bounds rather than on this one. Holding the last
+/// server to this bound would cut off a chain that is merely slower
+/// than six seconds, with nobody left to give the time to. And the
+/// bound is the most a bounded server gets, not the least: told the
+/// attempt's deadline, the walk gives each bounded server its share
+/// of what the attempt has left once a whole chain's worth is held
+/// back for the last ([`ServerCaps`], [`chain_reserve`]), so stalled
+/// servers cannot spend the remainder that last server runs on. A
+/// chain's worth and not this bound: the chain is four requests deep,
+/// and a bound spread over four of them is less than a loaded host
+/// takes to answer. What is held back is a share of the attempt and
+/// never the whole of what is left of it: a bounded server keeps at
+/// least the share it would have if what remained were the chain's
+/// worth exactly, that worth split among the servers ahead and the
+/// last together. When the attempt cannot fund both that share and
+/// the chain's worth behind it, the chain's worth is what gives way,
+/// so no bounded server is skipped — or cut off a moment into its
+/// chain — for want of a window while the attempt still runs. That
+/// floor under the shares is settled at the walk's first server and
+/// holds for the walk: a floor worked out again for each server
+/// climbs as the servers ahead run out, and the last of them would
+/// then be handed a wider window than the first had out of less.
+pub const SERVER_ATTEMPT_BUDGET: std::time::Duration = std::time::Duration::from_secs(6);
+
 /// How many requests the longest of a server's chains makes: on
 /// megaplay's hosts the embed page, the sources answer, the master
 /// playlist and the chosen rendition — four, each waiting on the one

@@ -22,6 +22,7 @@ pub use embed::{decode_embed, embed_origin, is_not_found_page, EmbedPayload};
 pub use megaplay::{media_id, sources_url};
 pub use megaplay_sources::{lang_of_track, parse_sources};
 pub use walk::HostWalk;
+pub use windows::SERVER_ATTEMPT_BUDGET;
 
 #[cfg(test)]
 #[path = "megaplay_test.rs"]

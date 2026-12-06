@@ -190,9 +190,10 @@ impl<F: Fetch> HostWalk<F> {
         // bound even when its page would read, so that a trailing host
         // the client never read takes no time from a named one.
         //
-        // The bound is the walk's per-server budget at most —
-        // hianime's is its `SERVER_ATTEMPT_BUDGET` — and less
-        // when the attempt's deadline says so ([`ServerCaps`]): the
+        // The bound is the walk's per-server budget at most — the
+        // one its client built it with ([`Self::new`]), for which the
+        // hosts keep `SERVER_ATTEMPT_BUDGET` — and less when the
+        // attempt's deadline says so ([`ServerCaps`]): the
         // attempt above this client bounds the search, the candidate,
         // the listings and the servers together, and part of it is
         // spent before the first server is asked, so a fixed bound per
