@@ -215,6 +215,7 @@
 	"failure_write": "Não foi possível salvar o arquivo na pasta de download. Verifique se a pasta existe, permite gravação e tem espaço livre.",
 	"failure_no_folder": "Nenhuma pasta de download definida. Escolha uma e tente de novo.",
 	"failure_tool": "O programa de download parou com um erro. Tente de novo mais tarde.",
+	"failure_tool_lost": "O programa de download parou de responder. Tente de novo em instantes.",
 	"failure_tool_spawn": "Não foi possível iniciar o programa de download. Se você instalou o yt-dlp ou o ffmpeg por conta própria, verifique se ele funciona. Se não instalou, reinstale o ani-gui.",
 	"speed_kbps": "{value} KB/s",
 	"speed_mbps": "{value} MB/s"
