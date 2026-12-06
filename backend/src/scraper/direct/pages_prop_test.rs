@@ -1,0 +1,88 @@
+//! What a page says, over every page: the reading the question and
+//! the stream share.
+
+use super::*;
+use crate::scraper::embed_hosts::is_not_found_page;
+use crate::scraper::embed_hosts::megaplay::is_error_card;
+use proptest::prelude::*;
+
+/// zokoanime's payload marker, megaplay's player element, and the mark
+/// of each site's card.
+const PAYLOAD: &str = "window.__P";
+const PLAYER: &str = "id=\"megaplay-player\"";
+const MEGAPLAY_CARD: &str = "Error Code: <span>404</span>";
+const ZOKOANIME_CARD: &str = "class=\"code\">404<";
+
+/// Prose carrying none of the four marks.
+fn prose() -> impl Strategy<Value = String> {
+    "[ -~]{0,80}".prop_filter("no mark of any shape", |s| {
+        ![PAYLOAD, PLAYER, MEGAPLAY_CARD, ZOKOANIME_CARD]
+            .iter()
+            .any(|mark| s.contains(mark))
+    })
+}
+
+proptest! {
+    /// A page naming megaplay's media is a player, whatever card it
+    /// also carries and whichever site is asking.
+    #[test]
+    fn a_page_naming_its_media_is_a_player_whatever_else_it_says(
+        before in prose(),
+        after in prose(),
+        n in 0u64..100_000,
+        megaplay_card in any::<bool>(),
+        zokoanime_card in any::<bool>(),
+    ) {
+        let mut page = format!(r#"{before}<div id="megaplay-player" data-id="{n}"></div>{after}"#);
+        if megaplay_card {
+            page.push_str(MEGAPLAY_CARD);
+        }
+        if zokoanime_card {
+            page.push_str(ZOKOANIME_CARD);
+        }
+        prop_assert_eq!(says(&page, is_error_card).expect("read"), PageSays::Player);
+        prop_assert_eq!(says(&page, is_not_found_page).expect("read"), PageSays::Player);
+    }
+
+    /// A card is its own site's absence and a page the other site's
+    /// client does not recognise.
+    #[test]
+    fn a_card_is_the_absence_of_the_site_whose_card_it_is(before in prose(), after in prose()) {
+        let megaplays = format!("{before}{MEGAPLAY_CARD}{after}");
+        prop_assert_eq!(says(&megaplays, is_error_card).expect("read"), PageSays::Absent);
+        prop_assert_eq!(says(&megaplays, is_not_found_page).expect("read"), PageSays::Unknown);
+        let zokoanimes = format!("{before}{ZOKOANIME_CARD}{after}");
+        prop_assert_eq!(says(&zokoanimes, is_not_found_page).expect("read"), PageSays::Absent);
+        prop_assert_eq!(says(&zokoanimes, is_error_card).expect("read"), PageSays::Unknown);
+    }
+
+    /// A page with no mark of any shape is unknown to both.
+    #[test]
+    fn a_page_with_no_mark_is_unknown(page in prose()) {
+        prop_assert_eq!(says(&page, is_error_card).expect("read"), PageSays::Unknown);
+        prop_assert_eq!(says(&page, is_not_found_page).expect("read"), PageSays::Unknown);
+    }
+
+    /// A page carrying the payload marker over a blob the key does not
+    /// open is a failure to read it — never a player, and never an
+    /// absence, whatever card it also carries.
+    #[test]
+    fn a_payload_that_does_not_open_is_a_failure_whatever_else_the_page_says(
+        before in prose(),
+        after in prose(),
+        megaplay_card in any::<bool>(),
+        zokoanime_card in any::<bool>(),
+    ) {
+        let mut page = format!(r#"{before}<script>window.__P="not base64!";</script>{after}"#);
+        if megaplay_card {
+            page.push_str(MEGAPLAY_CARD);
+        }
+        if zokoanime_card {
+            page.push_str(ZOKOANIME_CARD);
+        }
+        for card in [is_error_card as fn(&str) -> bool, is_not_found_page] {
+            let unread = matches!(says(&page, card), Err(AniError::ParseFailed { .. }));
+            prop_assert!(unread, "{}", page);
+        }
+    }
+}
