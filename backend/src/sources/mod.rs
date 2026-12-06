@@ -11,10 +11,11 @@
 //!
 //! [`registry`] holds the sources in the one order they are asked in,
 //! and is where a source's module is declared. A source's descriptor
-//! is written in the source's own directory, and outside that
-//! directory and the registry no code names a source
-//! (`tests/arch/provider_names.sh` holds the rule and lists what it
-//! does not cover yet).
+//! is written in the source's own directory, and a source is named
+//! only there, in the registry, in the trust files and under its site
+//! client. `tests/arch/provider_names.sh` holds that, with a list of
+//! the files that named a source before the rule, which only
+//! shrinks, and says in its header what it does not cover.
 //!
 //! Nothing asks a source through this module yet: no type implements
 //! [`Source`]. The resolver's walks go through

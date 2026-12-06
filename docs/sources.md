@@ -85,3 +85,7 @@ A trust is written in three places, and they are held to each other:
 A test renders the declarations and fails when they differ from `trusts.tsv` by a byte. `tests/arch/source_trusts.sh` builds the table from `trusts.tsv` and fails when the table above differs from it. So a new source, a changed trust or a newer measurement shows as a changed line in a file a reviewer reads.
 
 What none of this proves is that the words in a row are true. The checks hold the three places to each other, and a person holds them to the measurement.
+
+## Where a source may be named
+
+A source's name belongs in its own directory, in the registry, in the trust files, in the client that reads its site and in the docs. `tests/arch/provider_names.sh` holds that for `backend/src` and `frontend/src`, with a list (`tests/arch/provider_names.allow`) of the files that named a source before the rule existed, each with the number of its lines that do. That list only shrinks: a file on it may name the source on fewer lines, never on more, and no file joins it. Frontend tests are outside the rule, and so is everything outside those two directories.

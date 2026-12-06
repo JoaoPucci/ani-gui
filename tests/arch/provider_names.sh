@@ -1,0 +1,289 @@
+#!/bin/sh
+
+# Advisories that `-o all` enables and that do not apply to a script
+# whose job is to inspect this repository and report what it finds:
+#
+#   SC2310 — functions are called in `if` and `||` conditions on
+#       purpose, so a failing check reports rather than aborting the run
+#   SC2312 — command substitutions are read for their text, and a
+#       failure arrives as an empty result that the assertion catches
+#
+# shellcheck disable=SC2310,SC2312
+# Architectural invariant: a video source is named only where it
+# lives.
+#
+# The video sources are one kind of thing behind one contract
+# (`backend/src/sources/`). That holds only while the code around
+# them does not know which source it is talking to: a walk that
+# branches on a source's name, or shared code that carries one
+# source's quirk under its name, makes the next source a change to
+# all of it. So a source's name stays in its own directory, the
+# registry, the trust files and the docs.
+#
+# The names are the labels the listing of trusts files its lines
+# under (`backend/src/sources/trusts.tsv`, first field, the
+# registry's own name aside), which `cargo test` holds to the
+# registry. A source added to the registry is therefore a name here
+# without anyone remembering to add it.
+#
+# Every rule is a fixed string that a grep finds or does not, per the
+# AGENTS.md rule on how these checks may read source. A name is
+# matched without regard to case, anywhere in a line: code, comment,
+# string or part of a longer word.
+#
+#   1. Under `backend/src`, a source's name appears only
+#        - under its own directory, `backend/src/sources/<name>/`,
+#        - in the registry: `backend/src/sources/registry.rs`, its
+#          tests beside it and `backend/src/sources/registry/`,
+#        - in the trust files: `backend/src/sources/trusts.tsv`,
+#          `backend/src/sources/trusts_test.rs` and every
+#          `backend/src/sources/*/trusts.rs`, which quote
+#          measurements that name other sources,
+#        - under its site client: `backend/src/scraper/<name>/`, and
+#          for a source whose client is the one in
+#          `backend/src/scraper/direct/`, there and under
+#          `backend/src/scraper/embed_hosts/`, the two modules that
+#          read megaplay's and zokoanime's pages,
+#        - in a file on the list (`tests/arch/provider_names.allow`),
+#          on exactly as many lines as its entry says.
+#      Test files are held like any other file.
+#   2. Under a source's directory, no file reaches into another
+#      source's module: the texts `::<other>` and `<other>::` do not
+#      appear. The list cannot excuse this.
+#   3. `backend/src/offer/` names no source and reaches no site
+#      client: beside rule 1, with no entry of the list allowed under
+#      it, the texts `scraper::direct` and `scraper::embed_hosts` do
+#      not appear. While the directory does not exist the rule has no
+#      subject, and the run says so.
+#   4. Under `frontend/src`, no file names a source except a test
+#      (`*.test.ts`, `*.spec.ts`, what vitest runs) or a file on the
+#      list, held to its count like rule 1.
+#
+# The list only shrinks. It was seeded with every file that named a
+# source when the rule was written, and an entry is an exact count of
+# matching lines: one more fails, and one fewer fails until the entry
+# is lowered, so a count cannot drift down and creep back up. No
+# entry may sit under `backend/src/sources/` or `backend/src/offer/`:
+# code written after the rule has no excuse.
+#
+# Deliberately not covered, and said so:
+#   - whether shared code is shaped for one source's catalogue
+#     without naming it. A grep cannot tell, and that stays review's
+#     job;
+#   - that the list was not raised. This check reads one tree and
+#     cannot see the tree before it. An entry added or a count raised
+#     shows in the diff of `provider_names.allow`, and refusing it is
+#     review's job;
+#   - rule 2 for a module reached through a grouped import
+#     (`use super::{a, b}`) or an alias, and rule 3's "only": that
+#     `offer/` imports nothing but the contract, the registry and the
+#     health record is not something a fixed string decides;
+#   - a source referred to by another spelling than its label: an
+#     abbreviation, or a name assembled at run time;
+#   - how many times a line names a source. Lines are counted;
+#   - anything outside `backend/src` and `frontend/src`: the
+#     integration tests under `backend/tests`, fixtures, tools, the
+#     Electron shell, workflows, and the docs, where a source's name
+#     belongs.
+# A green run means that no file under those two trees names a source
+# outside the places above and the list as committed.
+
+set -eu
+
+REPO_ROOT="${ARCH_REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+cd "$REPO_ROOT"
+
+LISTING=backend/src/sources/trusts.tsv
+ALLOW=tests/arch/provider_names.allow
+REGISTRY_NAME=registry
+OFFER=backend/src/offer
+
+failed=0
+fail() {
+    printf 'arch/provider_names FAIL: %s\n' "$1" >&2
+    failed=1
+}
+
+# --- the names -----------------------------------------------------
+
+if [ ! -s "$LISTING" ]; then
+    fail "$LISTING is missing or empty: the sources' names are read from it, and without them the check would pass about nothing"
+    exit 1
+fi
+names=$(cut -f 1 "$LISTING" | sort -u | grep -vFx -e "$REGISTRY_NAME" || true)
+if [ -z "$names" ]; then
+    fail "$LISTING names no source"
+    exit 1
+fi
+# A label is a word of lower-case letters, digits and hyphens. One
+# that is not would be read as part of a pattern below.
+odd=$(printf '%s\n' "$names" | grep -vE '^[a-z0-9-]+$' || true)
+if [ -n "$odd" ]; then
+    fail "$LISTING files a line under a name that is not a source's label: $odd"
+    exit 1
+fi
+
+if [ ! -f "$ALLOW" ]; then
+    fail "$ALLOW is missing: it lists the files that named a source before the rule"
+    exit 1
+fi
+
+# --- rules 1 and 4: where a name may appear ------------------------
+
+# Whether the source has a site client directory of its own. One that
+# has none is read by the two shared modules rule 1 names.
+has_own_client() {
+    [ -d "backend/src/scraper/$1" ]
+}
+
+# Whether `$2` is a path `$1` may be named under without an entry.
+permitted() {
+    case "$2" in
+        "backend/src/sources/$1/"*) return 0 ;;
+        backend/src/sources/registry.rs | backend/src/sources/registry/*) return 0 ;;
+        backend/src/sources/registry_test.rs | backend/src/sources/registry_prop_test.rs) return 0 ;;
+        backend/src/sources/trusts.tsv | backend/src/sources/trusts_test.rs) return 0 ;;
+        backend/src/sources/*/trusts.rs) return 0 ;;
+        "backend/src/scraper/$1/"*) return 0 ;;
+        *.test.ts | *.spec.ts)
+            case "$2" in
+                frontend/src/*) return 0 ;;
+                *) ;;
+            esac
+            ;;
+        *) ;;
+    esac
+    if ! has_own_client "$1"; then
+        case "$2" in
+            backend/src/scraper/direct/* | backend/src/scraper/embed_hosts/*) return 0 ;;
+            *) ;;
+        esac
+    fi
+    return 1
+}
+
+# Every file under `$2` that names `$1` outside a permitted path, as
+# `name<TAB>lines<TAB>path`.
+occurrences() {
+    [ -d "$2" ] || return 0
+    status=0
+    files=$(grep -rilF -e "$1" "$2") || status=$?
+    if [ "$status" -gt 1 ]; then
+        printf 'error\t0\tgrep could not run over %s (status %s)\n' "$2" "$status"
+        return 0
+    fi
+    printf '%s\n' "$files" |
+        while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            permitted "$1" "$file" && continue
+            lines=$(grep -ciF -e "$1" "$file") || true
+            printf '%s\t%s\t%s\n' "$1" "$lines" "$file"
+        done
+}
+
+observed=$(
+    for name in $names; do
+        occurrences "$name" backend/src
+        occurrences "$name" frontend/src
+    done | sort
+)
+
+# The names on one line, since a value handed to awk may not span
+# lines in every awk.
+names_on_a_line=$(printf '%s\n' "$names" | tr '\n' ' ')
+
+# The list against what was found, one line per difference. The list
+# has a declared format, `name<TAB>lines<TAB>path`, with `#` comments
+# and blank lines, so splitting it on tabs is reading it.
+differences=$(
+    printf '%s\n' "$observed" |
+        awk -F '\t' -v allow="$ALLOW" -v names="$names_on_a_line" '
+            BEGIN {
+                count = split(names, listed, " ")
+                for (i = 1; i <= count; i++) known[listed[i]] = 1
+                while ((getline line < allow) > 0) {
+                    if (line == "" || substr(line, 1, 1) == "#") continue
+                    fields = split(line, f, "\t")
+                    if (fields != 3 || f[2] !~ /^[1-9][0-9]*$/) {
+                        printf "  an entry is not \"name<TAB>lines<TAB>path\": %s\n", line
+                        continue
+                    }
+                    if (!(f[1] in known)) {
+                        printf "  an entry is for \"%s\", which is no source: %s\n", f[1], f[3]
+                        continue
+                    }
+                    if (index(f[3], "backend/src/sources/") == 1 || index(f[3], "backend/src/offer/") == 1) {
+                        printf "  %s is on the list for %s: no entry may sit under the sources or the offer\n", f[3], f[1]
+                        continue
+                    }
+                    key = f[1] "\t" f[3]
+                    if (key in allowed) {
+                        printf "  %s is on the list twice for %s\n", f[3], f[1]
+                        continue
+                    }
+                    allowed[key] = f[2]
+                }
+            }
+            $0 == "" { next }
+            $1 == "error" { printf "  %s\n", $3; next }
+            {
+                key = $1 "\t" $3
+                seen[key] = 1
+                if (!(key in allowed))
+                    printf "  %s names %s on %d line(s) and is not on the list\n", $3, $1, $2
+                else if ($2 + 0 > allowed[key] + 0)
+                    printf "  %s names %s on %d line(s) and its entry allows %d: the list only shrinks\n", $3, $1, $2, allowed[key]
+                else if ($2 + 0 < allowed[key] + 0)
+                    printf "  %s names %s on %d line(s) and its entry still says %d: lower the entry to %d\n", $3, $1, $2, allowed[key], $2
+            }
+            END {
+                for (key in allowed) {
+                    if (key in seen) continue
+                    split(key, part, "\t")
+                    printf "  %s no longer names %s: remove its entry\n", part[2], part[1]
+                }
+            }
+        ' | sort
+)
+if [ -n "$differences" ]; then
+    fail "a video source is named outside its own directory, the registry and the trust files, or $ALLOW no longer says what the tree holds:"
+    printf '%s\n' "$differences" >&2
+    printf '  Move what needs the name into the source'"'"'s directory or the registry, or have the caller pass it in.\n' >&2
+    printf '  An entry is lowered or removed when its file names the source less. It is never raised and none is added.\n' >&2
+fi
+
+# --- rule 2: no source reaches into another's module ---------------
+
+reaching=$(
+    for own in $names; do
+        [ -d "backend/src/sources/$own" ] || continue
+        for other in $names; do
+            [ "$other" != "$own" ] || continue
+            grep -rnF -e "::$other" -e "$other::" "backend/src/sources/$own" || true
+        done
+    done
+)
+if [ -n "$reaching" ]; then
+    fail 'a source reaches into another source'"'"'s module. Two sources meet only in their caller:'
+    printf '%s\n' "$reaching" | sed 's/^/  /' >&2
+fi
+
+# --- rule 3: the offer reaches no site client ----------------------
+
+if [ -d "$OFFER" ]; then
+    clients=$(grep -rnF -e 'scraper::direct' -e 'scraper::embed_hosts' "$OFFER" || true)
+    if [ -n "$clients" ]; then
+        fail "$OFFER reaches a site client. It asks sources through the contract and the registry:"
+        printf '%s\n' "$clients" | sed 's/^/  /' >&2
+    fi
+else
+    printf 'arch/provider_names: %s does not exist yet, so rule 3 has no subject\n' "$OFFER"
+fi
+
+if [ "$failed" -ne 0 ]; then
+    exit 1
+fi
+printf 'arch/provider_names: ok (%s names, %s entries on the list)\n' \
+    "$(printf '%s\n' "$names" | grep -c .)" \
+    "$(grep -cvE '^(#|$)' "$ALLOW" || true)"
+exit 0
