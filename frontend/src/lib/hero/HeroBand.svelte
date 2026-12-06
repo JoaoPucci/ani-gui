@@ -26,6 +26,7 @@
 		noteHeroImageSize,
 		type HeroImageInput
 	} from './framing';
+	import './framing.css';
 	import HeroFramingSwitch from './HeroFramingSwitch.svelte';
 	import { browserStorage, loadHeroPrefs, saveHeroPrefs, type HeroPrefs } from './prefs';
 
@@ -174,27 +175,10 @@
 			filter: brightness(1);
 		}
 	}
-	.hero-img {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		object-fit: cover;
-		object-position: center 30%;
-		will-change: transform;
-		animation: hero-in var(--dur-slow) var(--ease-out-soft) both;
-	}
-	@keyframes hero-in {
-		from {
-			opacity: 0;
-		}
-		to {
-			opacity: 1;
-		}
-	}
-	.hero-fallback .hero-img {
-		filter: blur(28px) brightness(0.55) saturate(0.85);
-	}
+	/* How the image, its backdrop and the grain are drawn under each
+	   framing is ./framing.css, the one copy Home's hero draws by too.
+	   What follows is the band's own: its darkening, which keeps to
+	   where a page's masthead sets its text, and its fade at the foot. */
 	.hero-scrim {
 		position: absolute;
 		inset: 0;
@@ -222,7 +206,6 @@
 	.hero.framing-focus {
 		mask-image: linear-gradient(180deg, #000 0%, #000 84%, transparent 100%);
 		-webkit-mask-image: linear-gradient(180deg, #000 0%, #000 84%, transparent 100%);
-		container-type: size;
 	}
 	.framing-contain .hero-scrim,
 	.framing-pillar .hero-scrim,
@@ -239,55 +222,6 @@
 				color-mix(in oklab, var(--ink-000) 55%, transparent) 100%
 			);
 	}
-	.hero.framing-focus:not(.hero-fallback) .hero-img {
-		object-position: 50% 50%;
-	}
-	.hero-backdrop {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		object-fit: cover;
-		filter: blur(44px) brightness(0.28) saturate(1.1);
-		animation: hero-in var(--dur-slow) var(--ease-out-soft) both;
-	}
-	/* Fill the height: the whole upload at the band's full height,
-	   centred — pillarboxed over its backdrop when narrower than the
-	   band, cropped at the sides only when wider. */
-	.hero.framing-pillar:not(.hero-fallback) .hero-img {
-		--ratio: 4.2;
-		inset-block: 0;
-		inset-inline-start: calc(50% - 100cqb * var(--ratio) / 2);
-		block-size: 100cqb;
-		inline-size: calc(100cqb * var(--ratio));
-		max-inline-size: none;
-		object-fit: cover;
-		mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
-	}
-	.hero.framing-contain:not(.hero-fallback) .hero-img {
-		inset: 0;
-		margin: auto;
-		/* Until the image decodes and its own ratio arrives inline. */
-		--ratio: 4.2;
-		inline-size: min(100cqi, 100cqb * var(--ratio));
-		block-size: auto;
-		aspect-ratio: auto var(--ratio);
-		object-fit: cover;
-		mask-image:
-			linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent),
-			linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent);
-		mask-composite: intersect;
-	}
-	.hero-grain {
-		position: absolute;
-		inset: 0;
-		opacity: 0.18;
-		pointer-events: none;
-		background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-		background-size: 160px 160px;
-		mix-blend-mode: overlay;
-	}
-
 	/* — The band's skeleton, while the show loads. */
 	.hero-skeleton-img {
 		inline-size: 100%;
