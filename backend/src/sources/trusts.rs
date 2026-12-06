@@ -58,15 +58,17 @@ impl Trust {
     /// Whether the check is left out for the source.
     #[must_use]
     pub const fn is_trusted(&self) -> bool {
-        let _ = self;
-        false
+        matches!(self, Self::Trusted { because: _ })
     }
 
     /// The choice as the listing writes it: `checked` or `trusted`.
     #[must_use]
     pub const fn standing(&self) -> &'static str {
-        let _ = self;
-        ""
+        if self.is_trusted() {
+            TRUSTED
+        } else {
+            CHECKED
+        }
     }
 }
 
@@ -126,14 +128,14 @@ impl<'a> Line<'a> {
     /// The line for `source`'s `check`, declared as `trust`.
     #[must_use]
     pub const fn of(source: &'a str, check: &'a str, trust: &'a Trust) -> Self {
-        let _ = (source, check, trust);
+        let because = trust.because();
         Self {
-            source: "",
-            check: "",
-            standing: "",
-            study: "",
-            sample: "",
-            measured_on: "",
+            source,
+            check,
+            standing: trust.standing(),
+            study: because.study,
+            sample: because.sample,
+            measured_on: because.measured_on,
         }
     }
 
@@ -156,8 +158,11 @@ impl<'a> Line<'a> {
     /// the day is a date ([`is_date`]).
     #[must_use]
     pub fn well_formed(&self) -> bool {
-        let _ = self;
-        true
+        let plain = self
+            .fields()
+            .iter()
+            .all(|f| !f.is_empty() && !f.contains(['\t', '\n', '\r', '|']));
+        plain && matches!(self.standing, CHECKED | TRUSTED) && is_date(self.measured_on)
     }
 }
 
@@ -165,8 +170,10 @@ impl<'a> Line<'a> {
 /// line ended by a line feed. The shape `trusts.tsv` is committed in.
 #[must_use]
 pub fn render(lines: &[Line<'_>]) -> String {
-    let _ = lines;
-    String::new()
+    lines
+        .iter()
+        .map(|line| line.fields().join("\t") + "\n")
+        .collect()
 }
 
 /// Whether `day` is written `YYYY-MM-DD` with a month from 01 to 12
@@ -174,8 +181,18 @@ pub fn render(lines: &[Line<'_>]) -> String {
 /// passes, since nothing here does arithmetic on the day.
 #[must_use]
 pub fn is_date(day: &str) -> bool {
-    let _ = day;
-    false
+    let bytes = day.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(at, b)| match at {
+            4 | 7 => *b == b'-',
+            _ => b.is_ascii_digit(),
+        });
+    if !shaped {
+        return false;
+    }
+    let number =
+        |from: usize| u32::from(bytes[from] - b'0') * 10 + u32::from(bytes[from + 1] - b'0');
+    (1..=12).contains(&number(5)) && (1..=31).contains(&number(8))
 }
 
 #[cfg(test)]
