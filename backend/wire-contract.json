@@ -129,6 +129,10 @@
       "kind": "scraper"
     },
     {
+      "key": "error.download.tool_lost",
+      "kind": "scraper"
+    },
+    {
       "key": "error.scraper.timeout",
       "kind": "timeout"
     },
