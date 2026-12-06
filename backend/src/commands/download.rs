@@ -1377,7 +1377,7 @@ where
 /// [`AniError::FfmpegMissing`] when neither tool is on `path_env`
 /// (the typed error the install modal renders);
 /// [`AniError::Scraper`] when the chosen tool exits non-zero;
-/// [`AniError::Timeout`] past the transfer deadline, including while
+/// [`AniError::TransferTimeout`] past the transfer deadline, including while
 /// the fallback waits for the lane. A paced run, and a fallback
 /// started while playback is live, run under a ceiling of their own,
 /// and a wait for the lane during playback under none; the time a
@@ -1422,7 +1422,7 @@ where
     // invocation writing this path.
     let lock = target_lock(&target);
     let Ok(_writing) = tokio::time::timeout_at(deadline, lock.lock()).await else {
-        return Err(AniError::Timeout);
+        return Err(AniError::TransferTimeout);
     };
     // And the other app instance's download. Taken after the
     // in-process mutex so this process's own tasks queue on the cheap
@@ -1670,7 +1670,7 @@ where
     // relayed run failed; the host at full speed otherwise.
     let _turn = tokio::time::timeout_at(deadline, pacing.lane())
         .await
-        .map_err(|_| AniError::Timeout)?;
+        .map_err(|_| AniError::TransferTimeout)?;
     let live = pacing.is_live();
     // Started while playback is live, the fallback reads through the
     // relay when there is one — at whatever pace the budget leaves it,
@@ -2112,7 +2112,7 @@ enum ToolEnd {
 /// its speed.
 ///
 /// # Errors
-/// [`AniError::Timeout`] past the deadline; [`AniError::Scraper`] on a
+/// [`AniError::TransferTimeout`] past the deadline; [`AniError::Scraper`] on a
 /// non-zero exit, and with [`DownloadToolFailure::NotStarted`] when the
 /// tool cannot be started at all (a tool that will not start is the
 /// tool failing, not the network).
@@ -2190,7 +2190,7 @@ where
         // cannot cover it — the deadline has to, or a tool that
         // never becomes runnable spins here forever.
         if tokio::time::Instant::now() >= deadline {
-            return Err(AniError::Timeout);
+            return Err(AniError::TransferTimeout);
         }
         match cmd.spawn() {
             Ok(c) => break c,
@@ -2256,7 +2256,7 @@ where
     let Some(run) = outcome else {
         return Ok(ToolRun::Interrupted);
     };
-    let status = run.map_err(|_| AniError::Timeout)??;
+    let status = run.map_err(|_| AniError::TransferTimeout)??;
     if status.success() {
         Ok(ToolRun::Exited)
     } else {

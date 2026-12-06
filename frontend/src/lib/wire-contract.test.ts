@@ -1226,6 +1226,7 @@ const ERROR_KINDS_NAMED = [
 	'stream_server_failed',
 	'syncplay_spawn_failed',
 	'timeout',
+	'transfer_timeout',
 	'upstream'
 ];
 

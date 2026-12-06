@@ -62,6 +62,7 @@ const MESSAGE_BY_KEY: Readonly<Record<string, KeyedMessage>> = {
 	'error.download.ffmpeg_missing': m.backend_error_download_ffmpeg_missing,
 	'error.download.tool_failed': m.backend_error_download_tool_failed,
 	'error.download.tool_spawn_failed': m.backend_error_download_tool_spawn_failed,
+	'error.download.transfer_timeout': m.backend_error_download_transfer_timeout,
 	'error.io.generic': m.backend_error_io_generic,
 	'error.metadata.source': m.backend_error_metadata_source,
 	'error.network.dns_failed': withName('host', m.backend_error_network_dns_failed),
