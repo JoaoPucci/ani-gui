@@ -126,7 +126,10 @@ pub struct FranchiseRead {
     /// The listing.
     #[serde(flatten)]
     pub listing: FranchiseListing,
-    /// Each related anime's artwork, by its Kitsu id.
+    /// Each related anime's artwork, by its Kitsu id. A stored body
+    /// without the field reads as a listing that carried none, and a
+    /// banner is then picked from each entry's one cover and one
+    /// poster; every body this read stores has it.
     #[serde(default)]
     pub art: BTreeMap<String, Artwork>,
 }

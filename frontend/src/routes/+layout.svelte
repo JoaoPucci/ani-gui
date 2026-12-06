@@ -780,9 +780,10 @@
 		/* Extra inline gutter on both sides so the main column
 		   doesn't feel glued to the rail on the left or the
 		   window edge on the right. Stacks on top of each route's
-		   own padding-inline. Banners (Home's .hero, the show page's
-		   .hero-frame, .masthead) escape this gutter via negative
-		   margins so they stay full-bleed. */
+		   own padding-inline. Banners (Home's .hero, the hero band's
+		   .hero-frame on the show and franchise pages, .masthead)
+		   escape this gutter via negative margins so they stay
+		   full-bleed. */
 		padding-inline: var(--space-7);
 	}
 	@media (max-inline-size: 720px) {

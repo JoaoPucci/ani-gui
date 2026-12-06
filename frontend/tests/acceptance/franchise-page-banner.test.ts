@@ -423,14 +423,16 @@ describe('the franchise page’s banner', () => {
 		});
 	});
 
-	it('leaves the masthead’s name, button and order note outside the band, below it', async () => {
+	it('keeps the masthead out of the band’s frame, after it in the page', async () => {
 		openFranchise(ART.banner);
 		await drawn('Saga');
 		const frame = target.querySelector('.hero-frame')!;
 		const masthead = target.querySelector('.masthead')!;
 		expect(frame.contains(masthead)).toBe(false);
 		expect(frame.compareDocumentPosition(masthead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-		// The fade the masthead's text is read over.
+		// The band's own darkening is drawn, as on the show's page. Where
+		// the masthead sits against the band is a layout question, held
+		// in the packaged app (electron/e2e/franchise-hero.spec.ts).
 		expect(target.querySelector('section.hero .hero-scrim')).not.toBeNull();
 	});
 
