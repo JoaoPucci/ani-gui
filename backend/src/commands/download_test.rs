@@ -5201,6 +5201,278 @@ async fn a_tree_that_outlives_its_teardown_gets_no_retry_beside_it() {
     );
 }
 
+/// Stage, as `name` in `bin`, a tool that marks its start with its pid
+/// and then runs on far past any deadline a case sets, so the deadline
+/// is what ends its run. Returns the mark's path.
+#[cfg(unix)]
+fn stage_a_tool_that_runs_on(bin: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let started = bin.join(format!("{name}-started"));
+    stage_tool(
+        bin,
+        name,
+        &format!(
+            "echo $$ > {started}\nsleep 30 >/dev/null 2>&1 &\nwait",
+            started = crate::stub_file::sh_quote(&started)
+        ),
+    );
+    started
+}
+
+/// Resolves once the tool staged as `name` in `bin` has marked its
+/// start in `started` ([`written`], which also sees a busy spawn of it
+/// past its retry). The watch on its spawn opens at the call, before
+/// the run that spawns it is first polled: a retry noted before the
+/// watch opened is one it never sees.
+#[cfg(unix)]
+fn tool_started(
+    bin: &std::path::Path,
+    name: &str,
+    started: &std::path::Path,
+) -> impl std::future::Future<Output = ()> {
+    let busy = crate::held::queue(bin.join(name).display().to_string());
+    written(started.to_path_buf(), busy)
+}
+
+/// `run`, with tokio's clock given back at `deadline` and paused again
+/// once `run` has ended. For a run on a paused clock
+/// ([`crate::held::frozen_until`]) that tears a tool's tree down at
+/// `deadline`: a teardown's ceiling is on the wall clock and its waits
+/// between looks are on tokio's, which paused ends each of them at
+/// once, so a teardown that waits its ceiling out would spin through
+/// it. From the deadline on the teardown is timed as the app times it.
+/// Paused again at the end because `frozen_until`, which paused the
+/// clock, is what resumes it.
+#[cfg(unix)]
+async fn on_the_real_clock_from<T>(
+    deadline: tokio::time::Instant,
+    run: impl std::future::Future<Output = T>,
+) -> T {
+    let give_back = async {
+        tokio::time::sleep_until(deadline).await;
+        tokio::time::resume();
+    };
+    let (out, ()) = tokio::join!(run, give_back);
+    tokio::time::pause();
+    out
+}
+
+/// One tool run cut at its deadline while the tool, staged as `yt-dlp`
+/// in `bin` and marking its start in `started`, is running. The clock
+/// stands still until the tool has marked its start and from then on
+/// moves only to the next timer ([`crate::held::frozen_until`]), so the
+/// deadline cannot pass before the tool runs and passes at once after,
+/// however slow the machine. A run whose tool never started does not
+/// answer for one that did: the wait for the mark gives up and fails
+/// the case ([`written`]). What the run then ends as is up to the
+/// tool's tree, which the case decides.
+#[cfg(unix)]
+async fn a_tool_run_cut_at_its_deadline(
+    bin: &std::path::Path,
+    started: &std::path::Path,
+) -> Result<ToolRun> {
+    let run = async {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        on_the_real_clock_from(
+            deadline,
+            run_tool_until(
+                tokio::process::Command::new(bin.join("yt-dlp")),
+                deadline,
+                &mut |_: &str| {},
+                &mut false,
+                crate::commands::download_progress::Resumed::default(),
+                std::future::pending(),
+            ),
+        )
+        .await
+    };
+    crate::held::frozen_until(run, tool_started(bin, "yt-dlp", started))
+        .await
+        .out
+}
+
+/// The deadline and a tree that will not go away, both at once: the
+/// run ends as outlived, not as timed out. The order is deliberate. A
+/// downloader that is still running is the more useful of the two to
+/// tell the viewer, and an outlived run is the one nothing is started
+/// beside. `run_tool_until` makes the choice by looking at the
+/// teardown before it looks at how the run ended.
+///
+/// Unix only, for the harness and not the subject: the shell stub and
+/// the probe that makes a kill land late exist only there. The order
+/// is the same code on every platform, but a run builds its own guard,
+/// whose tree only that stub and that probe can make outlive a
+/// teardown, so nothing runs this pair on Windows.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_run_cut_at_its_deadline_whose_tree_will_not_go_away_ends_as_outlived() {
+    let bin = tempfile::tempdir().expect("bin");
+    let _slow = SlowTreeKill::register_for("3", bin.path()).await;
+    let started = stage_a_tool_that_runs_on(bin.path(), "yt-dlp");
+    let got = a_tool_run_cut_at_its_deadline(bin.path(), &started).await;
+    assert!(
+        !matches!(got, Err(AniError::TransferTimeout)),
+        "the deadline passed and the tree outlived its teardown: the run is outlived, not \
+         timed out"
+    );
+    assert!(
+        matches!(got, Ok(ToolRun::Outlived)),
+        "a run cut at its deadline whose tree will not go away ends as outlived: {got:?}"
+    );
+}
+
+/// Its sibling, which differs only in the tree: the same run, cut at
+/// the same deadline, whose tree goes away when it is killed ends as
+/// the transfer's timeout. Together the two say which failure a run
+/// reports when both apply, and that the deadline alone is still the
+/// timeout.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_run_cut_at_its_deadline_whose_tree_goes_away_ends_as_the_transfer_timeout() {
+    // The tree must die when it is asked to: no other case's probe may
+    // make the kill land late meanwhile.
+    let _probe_scope = crate::spawn::TREE_KILL_PROBE_SCOPE.lock().await;
+    let bin = tempfile::tempdir().expect("bin");
+    let started = stage_a_tool_that_runs_on(bin.path(), "yt-dlp");
+    let got = a_tool_run_cut_at_its_deadline(bin.path(), &started).await;
+    assert!(
+        matches!(got, Err(AniError::TransferTimeout)),
+        "a run cut at its deadline whose tree went away ends as the transfer's timeout: {got:?}"
+    );
+    let pid = std::fs::read_to_string(&started).expect("the tool's pid");
+    until_gone(pid.trim(), "the tool cut at its deadline").await;
+}
+
+/// A whole download whose transfer deadline passes while a tool staged
+/// in `bin` runs: the clock stands still until `started` resolves — the
+/// tool the deadline is to cut has marked its start — as in
+/// [`a_tool_run_cut_at_its_deadline`]. The download's deadline is the
+/// moment of the call plus its timeout, which the frozen clock makes
+/// the same moment the clock is given back at.
+#[cfg(unix)]
+async fn a_download_cut_at_its_deadline(
+    bin: &std::path::Path,
+    started: impl std::future::Future<Output = ()>,
+) -> Result<Transferred> {
+    let dest = tempfile::tempdir().expect("dest");
+    let run = async {
+        let timeout = std::time::Duration::from_secs(10);
+        on_the_real_clock_from(
+            tokio::time::Instant::now() + timeout,
+            spawn_download_tool(
+                &StreamSource {
+                    master_url: "https://cdn.example/x/master.m3u8".into(),
+                    referer: None,
+                    subtitles: Vec::new(),
+                },
+                dest.path(),
+                "Show Episode 9",
+                None,
+                &bin.display().to_string(),
+                timeout,
+                &mut |_l: &str| {},
+            ),
+        )
+        .await
+    };
+    crate::held::frozen_until(run, started).await.out
+}
+
+/// What the viewer is told when both apply: the download's error is
+/// the lost tool's, "the downloader stopped responding", not the
+/// transfer's timeout. The outlived run reaches the dock as that key
+/// whichever tool it was; this is yt-dlp's run, and
+/// [`a_fallback_past_the_deadline_that_will_not_go_away_says_the_tool_was_lost`]
+/// is ffmpeg's. Unix only for its harness, as
+/// [`a_run_cut_at_its_deadline_whose_tree_will_not_go_away_ends_as_outlived`]
+/// is.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_download_past_its_deadline_whose_tool_will_not_go_away_says_the_tool_was_lost() {
+    let bin = tempfile::tempdir().expect("bin");
+    let _slow = SlowTreeKill::register_for("3", bin.path()).await;
+    let started = stage_a_tool_that_runs_on(bin.path(), "yt-dlp");
+    let got =
+        a_download_cut_at_its_deadline(bin.path(), tool_started(bin.path(), "yt-dlp", &started))
+            .await;
+    let key = got.as_ref().err().map(AniError::key);
+    assert_ne!(
+        key,
+        Some("error.download.transfer_timeout"),
+        "the deadline passed and the tool would not go away: the dock says the tool was lost, \
+         not that the transfer timed out"
+    );
+    assert_eq!(key, Some("error.download.tool_lost"), "{got:?}");
+}
+
+/// Its sibling: the same download, past the same deadline, whose tool
+/// goes away when it is killed says the transfer timed out.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_download_past_its_deadline_whose_tool_goes_away_says_the_transfer_timed_out() {
+    // The tree must die when it is asked to: no other case's probe may
+    // make the kill land late meanwhile.
+    let _probe_scope = crate::spawn::TREE_KILL_PROBE_SCOPE.lock().await;
+    let bin = tempfile::tempdir().expect("bin");
+    let started = stage_a_tool_that_runs_on(bin.path(), "yt-dlp");
+    let got =
+        a_download_cut_at_its_deadline(bin.path(), tool_started(bin.path(), "yt-dlp", &started))
+            .await;
+    assert_eq!(
+        got.as_ref().err().map(AniError::key),
+        Some("error.download.transfer_timeout"),
+        "a tool cut at the deadline that went away is the transfer's timeout: {got:?}"
+    );
+    let pid = std::fs::read_to_string(&started).expect("the tool's pid");
+    until_gone(pid.trim(), "the tool cut at its deadline").await;
+}
+
+/// The ffmpeg fallback's run, which reaches the dock by a mapping of
+/// its own: past the deadline with a tree that will not go away it
+/// says the tool was lost too. Its sibling is
+/// [`the_ffmpeg_fallback_shares_the_transfer_deadline`], whose
+/// fallback is cut at the deadline, goes away, and is the transfer's
+/// timeout.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_fallback_past_the_deadline_that_will_not_go_away_says_the_tool_was_lost() {
+    let bin = tempfile::tempdir().expect("bin");
+    let _slow = SlowTreeKill::register_for("3", bin.path()).await;
+    // yt-dlp fails at once, so the tool the deadline cuts is ffmpeg.
+    let ytdlp_started = bin.path().join("yt-dlp-started");
+    stage_tool(
+        bin.path(),
+        "yt-dlp",
+        &format!(
+            "echo $$ > {started}\necho boom >&2\nexit 1",
+            started = crate::stub_file::sh_quote(&ytdlp_started)
+        ),
+    );
+    let started = stage_a_tool_that_runs_on(bin.path(), "ffmpeg");
+    let (ytdlp_running, ffmpeg_running) = (
+        tool_started(bin.path(), "yt-dlp", &ytdlp_started),
+        tool_started(bin.path(), "ffmpeg", &started),
+    );
+    let fallback_started = async {
+        ytdlp_running.await;
+        // A run reads its tool's output from its first speed tick on,
+        // a timer, which does not fire while the clock stands still:
+        // yt-dlp's run would never see it fail. The clock is moved on
+        // past the tick — two milliseconds, since tokio rounds a timer
+        // up to the next one and the clock may sit between two.
+        tokio::time::advance(std::time::Duration::from_millis(2)).await;
+        ffmpeg_running.await;
+    };
+    let got = a_download_cut_at_its_deadline(bin.path(), fallback_started).await;
+    let key = got.as_ref().err().map(AniError::key);
+    assert_ne!(
+        key,
+        Some("error.download.transfer_timeout"),
+        "the deadline passed and the fallback would not go away: the dock says the tool was \
+         lost, not that the transfer timed out"
+    );
+    assert_eq!(key, Some("error.download.tool_lost"), "{got:?}");
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_failed_tools_helpers_are_gone_before_the_retry_starts() {
