@@ -61,7 +61,7 @@ Both were taken on 2026-12-06.
 One row per trust, as `backend/src/sources/trusts.tsv` lists them.
 
 <!-- trusts:begin -->
-| Source | Check | Standing | Measurement | What was counted | Measured on |
+| Source | Check | Standing | Measurement | What was found | Measured on |
 |---|---|---|---|---|---|
 | megaplay | dub_same_as_sub | trusted | fake-dub | 0 of 106 dub pages | 2026-12-06 |
 | megaplay | length | checked | flag-compare | 1 wrong file in 42 comparable slots | 2026-12-06 |

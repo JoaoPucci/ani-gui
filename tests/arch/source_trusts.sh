@@ -32,7 +32,8 @@
 #      written YYYY-MM-DD. No two lines share their first two fields:
 #      a source's check is listed once.
 #   2. `docs/sources.md` has each of the two markers once, on a line
-#      of its own, and the lines between them are the table built
+#      of its own, the begin marker above the end marker, and the
+#      lines between them are the table built
 #      from the listing: the header, the rule, and one row per line,
 #      `| a | b | c | d | e | f |`, in the listing's order, with
 #      nothing before, between or among them. Blank lines just above
@@ -57,24 +58,32 @@
 #   - how the page renders. The lines are read, not the page: markers
 #     and a table inside a fenced block, a comment or hidden markup
 #     satisfy rule 2 and show a reader something else;
+#   - the rest of the page. A second table outside the markers, or
+#     prose that contradicts a row, is not read;
 #   - whether a date is a day, and how old it is. Rule 1 holds the
-#     shape, so 0000-00-00 passes here; the listing test refuses a
-#     month or a day out of range;
+#     shape, so 0000-00-00 passes here. The registry's tests
+#     (`backend/src/sources/registry_test.rs`) refuse a declared
+#     trust whose month or day is out of range;
 #   - a trust built without the texts of rule 4: through an alias of
-#     a type, after `use Trust::*`, or as `Self {` in a function added
-#     to the types' own file;
+#     a type, after `use Trust::*`, or as `Self {` or `Self::Trusted {`
+#     inside an `impl` of the types, in whatever file that is written;
+#   - the texts written another way. They are matched as rustfmt
+#     writes them, so `Trusts{` with no space is not found. The
+#     formatting check holds that spacing, not this one;
 #   - the evidence inside a trust. A trust file may name evidence
 #     built in another file, shorthand and all. What it comes to is
 #     on the listing either way, word for word;
 #   - test files, which may build any trust any way: nothing a test
 #     builds is a source's declaration;
-#   - a file reached through a symbolic link, which the search of
-#     rule 4 does not follow;
+#   - a file reached through a symbolic link, which neither rule 3
+#     nor rule 4 reads;
 #   - a `Default` or a `Clone` for the types. A guard in
 #     `trusts_test.rs` stops compiling if either appears;
 #   - a source taking another source's whole declaration by name.
-#     `tests/arch/provider_names.sh` refuses that, as one source
-#     reaching into another's module.
+#     `tests/arch/provider_names.sh` refuses the plain ways of
+#     writing that, as one source reaching into another's module, and
+#     its header says which ways get past it. A borrowed trust is
+#     still a line of the listing under the borrower's name.
 # Rule 3 is a fixed string, so it also refuses two dots in a comment
 # or a range in those files, which is the direction it is meant to
 # err in.
@@ -91,7 +100,7 @@ PAGE=docs/sources.md
 DEFINITION=backend/src/sources/trusts.rs
 BEGIN='<!-- trusts:begin -->'
 END='<!-- trusts:end -->'
-HEAD_ROW='| Source | Check | Standing | Measurement | What was counted | Measured on |'
+HEAD_ROW='| Source | Check | Standing | Measurement | What was found | Measured on |'
 RULE_ROW='|---|---|---|---|---|---|'
 
 failed=0
@@ -178,9 +187,15 @@ else
     if [ "$begins" != 1 ] || [ "$ends" != 1 ]; then
         fail "$PAGE must carry \"$BEGIN\" and \"$END\" once each, each on a line of its own (found $begins and $ends)"
     else
-        # The lines strictly between the two markers. An end marker
-        # above the begin marker leaves this empty, which then fails
-        # the comparison below.
+        # The markers in order. With the end marker first, the lines
+        # read below are everything after the begin marker, which on
+        # a page that ends with its table is the table.
+        begin_at=$(grep -nFx -e "$BEGIN" "$PAGE" | cut -d : -f 1)
+        end_at=$(grep -nFx -e "$END" "$PAGE" | cut -d : -f 1)
+        if [ "$end_at" -lt "$begin_at" ]; then
+            fail "the end marker is above the begin marker in $PAGE (lines $end_at and $begin_at)"
+        fi
+        # The lines after the begin marker, up to the end marker.
         actual=$(
             awk -v begin="$BEGIN" -v end="$END" '
                 $0 == end { inside = 0 }
