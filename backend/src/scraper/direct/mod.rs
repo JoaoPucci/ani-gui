@@ -116,10 +116,7 @@ impl<F: Fetch> DirectClient<F> {
     pub fn at(fetch: F, site: DirectSite, base: &str) -> Self {
         let referer = embed_origin(base).unwrap_or_default();
         Self {
-            hosts: HostWalk::new(fetch, site.name(), referer.clone(), SERVER_ATTEMPT_BUDGET)
-                // The site's own card is the absence it says, since
-                // the client builds every address itself.
-                .reading_absence_as(site.absence_card()),
+            hosts: HostWalk::new(fetch, site.name(), referer.clone(), SERVER_ATTEMPT_BUDGET),
             site,
             base: base.trim_end_matches('/').to_string(),
             referer,

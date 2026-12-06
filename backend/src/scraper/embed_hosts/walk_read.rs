@@ -6,29 +6,13 @@ use crate::error::{AniError, Result};
 use crate::scraper::fetch::{Fetch, FetchRequest, FetchResponse};
 use crate::scraper::provider::{is_cloudflare_interstitial, ResolvedStream, StreamSource};
 
-use super::super::embed::{decode_embed, embed_origin, EmbedPayload};
+use super::super::embed::{decode_embed, embed_origin, is_not_found_page, EmbedPayload};
 use super::super::megaplay::{media_id, sources_url};
 use super::super::megaplay_sources::parse_sources;
 use super::super::servers::{request_of, ServerEmbed};
 use super::{HostWalk, Page};
 
 impl<F: Fetch> HostWalk<F> {
-    /// The walk reading `card`, and no other, as a host's own answer
-    /// that it has nothing at the address: megaplay's error card
-    /// ([`super::super::megaplay::is_error_card`]) for a client that
-    /// asks megaplay alone.
-    #[must_use]
-    pub(crate) fn reading_absence_as(mut self, card: fn(&str) -> bool) -> Self {
-        self.absence_card = card;
-        self
-    }
-
-    /// Whether `page` is a host's own answer that it has nothing at the
-    /// address: the one card this walk reads as that.
-    pub(crate) fn is_absence(&self, page: &str) -> bool {
-        (self.absence_card)(page)
-    }
-
     /// Perform `req` and hand back the page with the URL it came
     /// from, refusing — after `check`, which judges the answer before
     /// anything reads it — challenge pages and non-success statuses
@@ -101,7 +85,7 @@ impl<F: Fetch> HostWalk<F> {
     /// that names its media — megaplay's — has its host asked for the
     /// sources, with the page's own origin as the referer and the
     /// header its player sends; a page that is the host's own
-    /// not-found card ([`Self::is_absence`]) is the host answering,
+    /// not-found card ([`is_not_found_page`]) is the host answering,
     /// under a 200 status, what a 404 would have — and is read as that
     /// status, so the walk steps over it as a server's own dead end
     /// and the episode step reads it as the episode's absence; a page
@@ -133,7 +117,7 @@ impl<F: Fetch> HostWalk<F> {
             decoded => return decoded,
         }
         let Some(id) = media_id(page) else {
-            return Err(if self.is_absence(page) {
+            return Err(if is_not_found_page(page) {
                 AniError::Upstream { status: 404 }
             } else {
                 AniError::NoResults

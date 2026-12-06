@@ -34,15 +34,6 @@ pub struct HostWalk<F> {
     /// The `Referer` every embed page is asked with: the embed hosts
     /// check that a site sent the viewer.
     page_referer: String,
-    /// The card this walk reads as a host answering, under a 200
-    /// status, that it has nothing at the address — the 404 the card
-    /// says. zokoanime's ([`super::embed::is_not_found_page`]) unless
-    /// the client names another ([`Self::reading_absence_as`]): a
-    /// client that builds megaplay's address itself meets megaplay's
-    /// card for every episode megaplay lacks, where a client whose
-    /// servers a site listed meets it only for a listed row gone bad
-    /// and keeps reading it as a page it does not recognise.
-    absence_card: fn(&str) -> bool,
     server_budget: std::time::Duration,
     /// The deadline of the attempt this client runs under, when it
     /// has been told one ([`Self::bound_attempt`]).
@@ -104,7 +95,6 @@ impl<F: Fetch> HostWalk<F> {
             fetch,
             label,
             page_referer,
-            absence_card: super::embed::is_not_found_page,
             server_budget,
             attempt_deadline: std::sync::Mutex::new(None),
             kept_attempt_at: std::sync::Mutex::new(None),

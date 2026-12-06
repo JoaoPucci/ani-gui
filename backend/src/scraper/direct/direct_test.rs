@@ -417,31 +417,15 @@ fn megaplays_error_card_is_its_absence_and_its_player_page_is_not() {
 }
 
 #[test]
-fn a_walk_over_listed_servers_keeps_reading_megaplays_card_as_a_page_it_does_not_know() {
-    // hianime's walk meets the card only for a listed row gone bad,
-    // and reads it as it always has.
-    let listed = HostWalk::new(
-        Hosts::new(),
-        "hianime",
-        "https://hianime.fm/".into(),
-        std::time::Duration::from_secs(6),
-    );
-    assert!(!listed.is_absence(&megaplay_card()));
-    assert!(listed.is_absence(&zokoanime_card()));
-}
-
-#[test]
-fn a_walk_told_megaplays_card_reads_that_card_and_no_other() {
-    let megaplays = HostWalk::new(
-        Hosts::new(),
-        "megaplay",
-        "https://megaplay.buzz/".into(),
-        std::time::Duration::from_secs(6),
-    )
-    .reading_absence_as(crate::scraper::embed_hosts::megaplay::is_error_card);
-    assert!(megaplays.is_absence(&megaplay_card()));
-    assert!(!megaplays.is_absence(&zokoanime_card()));
-    assert!(!megaplays.is_absence(&megaplay_player()));
+fn the_card_a_walk_over_listed_servers_reads_is_zokoanimes_and_not_megaplays() {
+    // hianime's walk meets megaplay's card only for a listed row gone
+    // bad, and reads it as it always has: a page it does not know.
+    assert!(!crate::scraper::embed_hosts::is_not_found_page(
+        &megaplay_card()
+    ));
+    assert!(crate::scraper::embed_hosts::is_not_found_page(
+        &zokoanime_card()
+    ));
 }
 
 #[tokio::test]
