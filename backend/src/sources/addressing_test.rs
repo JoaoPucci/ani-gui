@@ -9,6 +9,8 @@ fn show(mal_id: Option<u32>) -> ShowQuery {
         aliases: Vec::new(),
         mal_id,
         episode_count: Some(12),
+        filing: Filing::Unread,
+        episodes: Vec::new(),
     }
 }
 

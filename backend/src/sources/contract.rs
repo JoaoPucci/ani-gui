@@ -17,6 +17,7 @@
 use crate::error::AniError;
 use crate::scraper::provider::ResolvedStream;
 
+use super::numbering::{EpisodeFacts, Filing};
 use super::Descriptor;
 
 /// The audio a show is asked for in.
@@ -100,6 +101,14 @@ pub struct ShowQuery {
     pub mal_id: Option<u32>,
     /// How many episodes Kitsu gives the show, when it gives a count.
     pub episode_count: Option<u32>,
+    /// Where the show's episodes sit on its MyAnimeList entry
+    /// ([`ShowQuery::numbered`] reads it).
+    pub filing: Filing,
+    /// What Kitsu says of the show's episodes, for those whose
+    /// records are at hand, in the order of their numbers, each once
+    /// ([`ShowQuery::facts`] reads it). An episode missing here is one
+    /// nothing is known of, not one Kitsu does not list.
+    pub episodes: Vec<EpisodeFacts>,
 }
 
 /// How far a survey is asked to look.

@@ -24,6 +24,7 @@
 //! unchanged.
 
 pub mod contract;
+pub mod numbering;
 pub mod registry;
 pub mod trusts;
 
@@ -31,6 +32,7 @@ pub use contract::{
     Audio, Ceiling, Cx, EpisodeAsk, RequestClass, Served, ShowQuery, SiteAccess, Source,
     SourceError, Survey,
 };
+pub use numbering::{EpisodeFacts, Filing, Numbered};
 pub use registry::SourceId;
 pub use trusts::{Evidence, Trust, Trusts};
 

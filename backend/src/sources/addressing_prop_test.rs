@@ -16,7 +16,15 @@ proptest! {
         mal_id in proptest::option::of(any::<u32>()),
         episode_count in proptest::option::of(any::<u32>()),
     ) {
-        let show = ShowQuery { kitsu_id, title, aliases, mal_id, episode_count };
+        let show = ShowQuery {
+            kitsu_id,
+            title,
+            aliases,
+            mal_id,
+            episode_count,
+            filing: Filing::Unread,
+            episodes: Vec::new(),
+        };
         prop_assert_eq!(Addressing::ByTrackerNumber.addresses(&show), mal_id.is_some());
         prop_assert!(Addressing::ByOwnListing.addresses(&show));
     }

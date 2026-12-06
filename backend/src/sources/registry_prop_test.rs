@@ -34,6 +34,8 @@ fn show(mal_id: Option<u32>) -> impl Strategy<Value = ShowQuery> {
             aliases: Vec::new(),
             mal_id,
             episode_count,
+            filing: crate::sources::Filing::Unread,
+            episodes: Vec::new(),
         })
 }
 
