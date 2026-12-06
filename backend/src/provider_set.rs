@@ -80,17 +80,17 @@ impl ProviderSet {
     /// site.
     #[must_use]
     pub fn listing(order: Vec<ProviderId>) -> Self {
-        let known = ProviderId::ALL.iter();
+        let nameable = ProviderId::ALL.iter();
         #[cfg(test)]
-        let known = known.chain(ProviderId::TEST);
-        let gates = known
+        let nameable = nameable.chain(ProviderId::TEST);
+        let gates = nameable
             .map(|id| (*id, Arc::new(ScraperGate::new())))
             .collect();
-        let mut known = Vec::new();
-        learn(&mut known, &order);
+        let mut built_with = Vec::new();
+        learn(&mut built_with, &order);
         Self {
             order,
-            known,
+            known: built_with,
             gates,
             origins: HashMap::new(),
             #[cfg(test)]
