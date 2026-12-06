@@ -10,8 +10,9 @@
 //! video hosts megaplay and zokoanime and walks an episode's
 //! servers on them; [`hianime`] is the provider client — the parsers
 //! for that site's search, episode listing and server listing over
-//! the transport; [`direct`] asks the embed hosts for a show by its
-//! MyAnimeList id, with no catalogue in between. [`gate`] paces
+//! the transport; [`direct`] asks megaplay and zokoanime, each by a
+//! client of its own, for an episode by the show's MyAnimeList id,
+//! with no list of shows to search. [`gate`] paces
 //! the traffic and trips a breaker when the provider starts refusing,
 //! [`outcome`] classifies what a request's result says about the
 //! provider's health, and [`reservation`] keeps concurrent callers
