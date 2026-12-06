@@ -19,16 +19,22 @@
  *
  *   - the document's `lang` is the locale and its `dir` is `ltr`, as
  *     every shipped locale reads;
- *   - both were already set when the app first put anything on the
- *     page (a recorder installed before the page's own scripts notes
- *     them at the first element added under `#app`, the template's
- *     own start-up script aside);
+ *   - both were set by the time the app had put its first element on
+ *     the page (a recorder installed before the page's own scripts
+ *     notes them when it is told of the first element added under
+ *     `#app`, the template's own start-up script aside);
  *   - choosing another language in Settings reloads the page, and the
  *     document, the picker and config.toml all name the new one, the
- *     attributes again in place before the first element.
+ *     attributes again in place by the first element.
  *
- * What it does not see: what a screen reader does with the attribute,
- * and a locale that reads right to left, which the app does not ship.
+ * What it does not see: the order inside the run of script that adds
+ * the first element. The recorder is a MutationObserver, which is told
+ * once that run is over and before anything is drawn, so attributes set
+ * in the same run after the element would pass here; that the hook
+ * sets them ahead of any render is held by its place in
+ * hooks.client.ts and by hooks.client.test.ts. Nor what a screen reader
+ * does with the attribute, nor a locale that reads right to left,
+ * which the app does not ship.
  */
 import { type Page } from "@playwright/test";
 import { expect, test } from "./policy-guard";
@@ -139,8 +145,14 @@ for (const [i, locale] of LOCALES.entries()) {
       const page = await appWindow(app);
       await page.emulateMedia({ reducedMotion: "reduce" });
 
-      // The launch's own first page.
-      await expect.poll(() => said(page)).toEqual({ lang: locale, dir: "ltr" });
+      // The launch's own first page. The window is handed over as soon
+      // as it exists, which can be before its first page has loaded: a
+      // read that lands on that navigation is thrown out with the
+      // page's context, and is no answer either way.
+      await page.waitForURL((u) => u.protocol !== "about:");
+      await expect
+        .poll(() => said(page).catch(() => null))
+        .toEqual({ lang: locale, dir: "ltr" });
 
       // Every page loaded from here on notes what the document says at
       // the moment the app first adds an element of its own under `#app`.
@@ -174,6 +186,11 @@ for (const [i, locale] of LOCALES.entries()) {
 
       // Settings, loaded as a page of its own.
       const settings = new URL("/settings", page.url()).href;
+      // The first page's own requests settle first, as in
+      // remountFirstPage (launch.ts); bounded, for one that never answers.
+      await page
+        .waitForLoadState("networkidle", { timeout: 5_000 })
+        .catch(() => {});
       await page.goto("about:blank");
       await page.goto(settings, { waitUntil: "domcontentloaded" });
       const picker = page.getByRole("combobox", {
@@ -192,19 +209,23 @@ for (const [i, locale] of LOCALES.entries()) {
       expect(await said(page)).toEqual({ lang: locale, dir: "ltr" });
 
       // Another language, chosen in the picker: the page reloads in it.
+      // The reload itself is waited for: two locales can name the
+      // picker alike (Portuguese and Spanish both say "Idioma"), and
+      // the checks below would then find the old page's.
+      const reloaded = page.waitForEvent("load");
       await picker.selectOption(next);
+      await reloaded;
       const pickerAfter = page.getByRole("combobox", {
         name: pickerName(next),
         exact: true,
       });
       await expect(pickerAfter).toBeVisible({ timeout: 30_000 });
       await expect(pickerAfter).toHaveValue(next);
-      expect(await said(page), `${locale} → ${next}: after the change`).toEqual(
-        {
-          lang: next,
-          dir: "ltr",
-        },
-      );
+      await expect
+        .poll(() => said(page).catch(() => null), {
+          message: `${locale} → ${next}: after the change`,
+        })
+        .toEqual({ lang: next, dir: "ltr" });
       expect(
         await saidAtFirstElement(page),
         `${locale} → ${next}: at the reloaded page's first element`,
