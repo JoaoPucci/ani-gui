@@ -23,7 +23,10 @@
 // text: an `outline` or `outline-style` written as anything but
 // `none` or `0` counts as drawing an outline, whatever it would draw
 // (a `transparent` outline, one with no line style, `inherit`), and a
-// `box-shadow` counts unless its text contains `--ring`.
+// `box-shadow` counts unless its text contains `--ring`. Property
+// names, pseudo-classes and the two values that turn an outline off are
+// compared in lower case, however they are written. A custom property's
+// name is compared as written, since `--ring` and `--RING` are two.
 //
 // What it does not see, deliberately:
 //
@@ -33,6 +36,9 @@
 //   and styles set from script or an inline style.
 // - A shadow that sets the app's ring again through another custom
 //   property, or by writing its value out.
+// - A second `box-shadow` that names the app's ring after one that
+//   turned it off, in the rule or in a block nested in it: one shadow
+//   that does not name the ring counts for the rule and what it nests.
 // - The outline longhands other than `outline-style`: a rule that sets
 //   only `outline-width`, `outline-color` or `outline-offset`, on a
 //   control whose resting rule sets the style.
@@ -75,9 +81,10 @@
 // the accent written after the app's in one `box-shadow`; a ring's name
 // put together in script (`'--' + 'ring'`); a ring registered with
 // `@property`; the document shell (`src/app.html`), which is neither a
-// component nor a stylesheet; and any other style set from script. Nor does it ask a control's resting edge to leave the
-// show's colour: the guess note's first answer and the skip button keep
-// theirs inside the app's ring. The e2e reads the colour each walked
+// component nor a stylesheet; and any other style set from script. Nor
+// does it ask a control's resting edge to leave the show's colour: the
+// guess note's first answer and the skip button keep theirs inside the
+// app's ring. The e2e reads the colour each walked
 // control really draws.
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -98,7 +105,7 @@ const files = (readdirSync(SRC, { recursive: true }) as string[])
 const components = files.filter((path) => path.endsWith('.svelte'));
 const stylesheets = files.filter((path) => path.endsWith('.css'));
 
-/** The two values that turn an outline off, as written. Anything else
+/** The two values that turn an outline off, in lower case. Anything else
  *  written for `outline` or `outline-style` counts as drawing one: the
  *  check compares the value's text, it does not read what it means. */
 const OFF = new Set(['none', '0']);
@@ -137,7 +144,8 @@ function stylesFocused(selector: string): boolean {
 function offenders(path: string, text: string, css: string, offset: number): string[] {
 	const found: string[] = [];
 	postcss.parse(css).walkRules((rule) => {
-		if (!rule.selector.includes(':focus-visible') || !stylesFocused(rule.selector)) return;
+		const lowered = rule.selector.toLowerCase();
+		if (!lowered.includes(':focus-visible') || !stylesFocused(lowered)) return;
 		// A conditional block nested in the rule styles the same element:
 		// an outline drawn there needs the shadow set there, or in a block
 		// around it.
@@ -147,12 +155,13 @@ function offenders(path: string, text: string, css: string, offset: number): str
 			let shadow = shadowAround;
 			block.each((node) => {
 				if (node.type !== 'decl') return;
+				const prop = node.prop.toLowerCase();
 				if (
-					(node.prop === 'outline' || node.prop === 'outline-style') &&
-					!OFF.has(node.value.trim())
+					(prop === 'outline' || prop === 'outline-style') &&
+					!OFF.has(node.value.trim().toLowerCase())
 				)
 					outline = true;
-				if (node.prop === 'box-shadow' && !node.value.includes('--ring')) shadow = true;
+				if (prop === 'box-shadow' && !node.value.includes('--ring')) shadow = true;
 			});
 			if (outline && !shadow) stray = true;
 			block.each((node) => {
@@ -224,6 +233,8 @@ describe('focus rings: one per control', () => {
 			'a media query inside the rule',
 			'.x:focus-visible { @media (min-width: 1px) { outline: 2px solid red; } }'
 		],
+		['a property in capitals', '.x:focus-visible { OUTLINE: 2px solid red; }'],
+		['a pseudo-class in capitals', '.x:FOCUS-VISIBLE { outline: 2px solid red; }'],
 		[
 			'a shadow set only inside a media query',
 			'.x:focus-visible { outline: 2px solid red; @media (min-width: 1px) { box-shadow: none; } }'
@@ -240,6 +251,7 @@ describe('focus rings: one per control', () => {
 		],
 		['no outline', '.x:focus-visible { outline: none; }'],
 		['a zero outline', '.x:focus-visible { outline: 0; }'],
+		['no outline, in capitals', '.x:focus-visible { OUTLINE: NONE; }'],
 		['no focus at all', '.x:hover { outline: 2px solid red; }'],
 		['focus on another element', '.x:not(:focus-visible) { outline: 2px solid red; }'],
 		['a focused ancestor', '.x:focus-visible .icon { outline: 2px solid red; }'],
@@ -293,7 +305,8 @@ const lineOf = (text: string, at: number) => text.slice(0, at).split('\n').lengt
 function accentRings(path: string, text: string, css: string, offset: number): string[] {
 	const found: string[] = [];
 	postcss.parse(css).walkRules((rule) => {
-		if (!rule.selector.includes(':focus-visible') || !stylesFocused(rule.selector)) return;
+		const lowered = rule.selector.toLowerCase();
+		if (!lowered.includes(':focus-visible') || !stylesFocused(lowered)) return;
 		const read = (parent: postcss.Container): void => {
 			parent.each((node) => {
 				// A conditional block inside the rule styles the same element.
@@ -302,8 +315,9 @@ function accentRings(path: string, text: string, css: string, offset: number): s
 					return;
 				}
 				if (node.type !== 'decl' || !SHOW_ACCENT.test(node.value)) return;
-				const edge = node.prop.startsWith('outline') || node.prop.startsWith('border');
-				const ring = node.prop === 'box-shadow' && !node.value.includes('--ring');
+				const prop = node.prop.toLowerCase();
+				const edge = prop.startsWith('outline') || prop.startsWith('border');
+				const ring = prop === 'box-shadow' && !node.value.includes('--ring');
 				if (!edge && !ring) return;
 				const line = lineOf(text, offset + (node.source?.start?.offset ?? 0));
 				const selector = rule.selector.replace(/\s+/g, ' ');
@@ -417,6 +431,8 @@ describe("focus rings: the app's colour, never a show's", () => {
 			'a media query inside the rule',
 			'.x:focus-visible { @media (min-width: 1px) { border-color: var(--accent); } }'
 		],
+		['a property in capitals', '.x:focus-visible { OUTLINE-COLOR: var(--accent); }'],
+		['a pseudo-class in capitals', '.x:Focus-Visible { border-color: var(--accent); }'],
 		[
 			'a container query inside a supports block inside the rule',
 			'.x:focus-visible { @supports (color: red) { @container (width > 1px) { outline: 1px solid var(--accent); } } }'

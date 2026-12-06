@@ -17,8 +17,10 @@
 // - no declaration of `font-variant-caps` but `normal`, none of
 //   `font-variant` that names a caps value, and no `font-feature-settings`
 //   (prefixed or not) that names a capitals feature (`smcp`, `c2sc`,
-//   `pcap`, `c2pc`, `unic`, `titl`), in whatever letter case the
-//   property and the value are written;
+//   `pcap`, `c2pc`, `unic`, `titl`). Property and value are compared in
+//   lower case, however they are written. A feature's tag means what it
+//   says in lower case only, so a tag in capitals is refused though it
+//   asks for nothing;
 // - the two labels this was found on, an episode tile's "Not listed
 //   yet" and "Airs Sep 28" on a show's page, declare
 //   `text-transform: uppercase`.
@@ -72,7 +74,7 @@ function fontCaps(path: string, css: string): string[] {
 		const asks =
 			(prop === 'font-variant-caps' && value.trim() !== 'normal') ||
 			(prop === 'font-variant' && CAPS_VALUE.test(value)) ||
-			(prop.endsWith('font-feature-settings') && CAPS_FEATURE.test(value));
+			(/^(-[a-z]+-)?font-feature-settings$/.test(prop) && CAPS_FEATURE.test(value));
 		if (!asks) return;
 		const parent = decl.parent?.type === 'rule' ? (decl.parent as postcss.Rule).selector : '';
 		const selector = parent.replace(/\s+/g, ' ');
@@ -140,6 +142,7 @@ describe("capitals are the text's, not a font's small capitals", () => {
 			".g5 { font-feature-settings: 'titl'; }",
 			'.h { font-variant-caps: normal; }',
 			'.h2 { font-variant-caps: NORMAL; }',
+			".h3 { --tile-font-feature-settings: 'smcp'; }",
 			'.i { font-variant: tabular-nums; }',
 			'.j { font-variant-numeric: tabular-nums; }',
 			".k { font-feature-settings: 'tnum', 'zero'; }",
