@@ -8,9 +8,10 @@
  * takes what is left. The column under the player takes its width from
  * the window's height as well as its width, (height − the player's
  * reserve) × 16/9, so at the smallest window the app opens
- * (electron/lib/app-window.cjs) it is 533px. The controls alone were
- * 444px in English and Portuguese, 484px in Spanish and 544px in
- * Russian, whose auto-play label is the longest: the title was cut to a
+ * (electron/lib/app-window.cjs) it is 533px. The controls alone were,
+ * with the body text in Noto Sans, 444px in English and Portuguese,
+ * 484px in Spanish and 544px in Russian, whose auto-play label is the
+ * longest: the title was cut to a
  * letter or two, in Spanish and Russian it was gone, and in Russian the
  * controls ran past the column's edge.
  *
@@ -148,13 +149,23 @@ async function sizeViewport(page: Page, width: number, height: number) {
 
 /** Sets the words on the row's controls wider, or back. How wide the
  *  controls are depends on the face the system gives the body text, and
- *  the app ships none: this row's Russian labels are 19px wider in
- *  DejaVu Sans than in Noto Sans, and with the steps where they first
- *  were, the title had its ten rem under the one and not under the
- *  other. Six hundredths of an em between letters adds more than that
- *  difference to whichever face the machine gives, so the walk does not
- *  wait for a machine with a wider one. A button does not inherit the
- *  spacing, so it is set on the buttons and links themselves. */
+ *  the app ships none: with every label showing, this row's Russian
+ *  controls are 19px wider in DejaVu Sans than in Noto Sans, and with
+ *  the steps where they first were, the title had its ten rem under the
+ *  one and not under the other.
+ *
+ *  Six hundredths of an em between letters is a stand-in for such a
+ *  face on a machine without one. Measured in Russian under both, it
+ *  adds more to the controls than DejaVu Sans does over Noto Sans in
+ *  each of the row's three states: 26px against 19px with every label,
+ *  12px against 10px without the auto-play label, 4px against 3px with
+ *  the arrows alone. A face wider than that by more is not covered.
+ *  The walk also checks that the spacing reached the words: the
+ *  controls must come out wider than in the plain walk at the same
+ *  window.
+ *
+ *  A button does not inherit the spacing, so it is set on the buttons
+ *  themselves, and their labels take it from them. */
 async function widerLetters(page: Page, wider: boolean) {
 	// A constructed sheet: the window's policy refuses inline style.
 	await page.evaluate((on) => {
@@ -163,7 +174,7 @@ async function widerLetters(page: Page, wider: boolean) {
 		if (on) {
 			doc.rowWiderLetters ??= new CSSStyleSheet();
 			doc.rowWiderLetters.replaceSync(
-				'.now-playing .np-actions :is(button, a, span) { letter-spacing: 0.06em; }'
+				'.now-playing .np-actions button { letter-spacing: 0.06em; }'
 			);
 			sheets.push(doc.rowWiderLetters);
 		}
@@ -297,6 +308,7 @@ for (const locale of LOCALES) {
 				});
 				await expect(page.locator('.np-actions .ep-nav')).toBeVisible({ timeout: 15_000 });
 				const columns: number[] = [];
+				const plain = new Map<string, number>();
 				// Every window twice: in the face the machine gives, then with
 				// the controls' words set wider.
 				const walk = [false, true].flatMap((wider) =>
@@ -306,14 +318,24 @@ for (const locale of LOCALES) {
 					await widerLetters(page, wider);
 					await sizeViewport(page, width, height);
 					const row = await readRow(page);
-					expect(row, `${locale}, ${width}×${height}: the row is there`).not.toBeNull();
-					if (!row) continue;
-					expect(row.window, `${locale}: measured at the window asked for`).toEqual([
-						width,
-						height
-					]);
-					columns.push(row.column.width / row.rem);
 					const face = wider ? ', wider letters' : '';
+					expect(row, `${locale}, ${width}×${height}${face}: the row is there`).not.toBeNull();
+					if (!row) continue;
+					expect(
+						row.window,
+						`${locale}, ${width}×${height}${face}: measured at the window asked for`
+					).toEqual([width, height]);
+					columns.push(row.column.width / row.rem);
+					// The second walk is a wider one: the spacing reached the words.
+					const controlsWidth = row.actions.right - row.actions.left;
+					if (wider) {
+						expect(
+							controlsWidth,
+							`${locale}, ${width}×${height}${face}: the controls are wider than in the plain walk`
+						).toBeGreaterThan((plain.get(`${width}×${height}`) ?? Infinity) + 1);
+					} else {
+						plain.set(`${width}×${height}`, controlsWidth);
+					}
 					const at = `${locale}, ${width}×${height}${face} (column ${Math.round(row.column.width)}px)`;
 					const t = row.title;
 
