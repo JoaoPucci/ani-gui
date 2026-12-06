@@ -26,6 +26,12 @@ describe('ratingLabel', () => {
 		expect(ratingLabel(0, 'ru')).toBe('0,0');
 	});
 
+	test('a rating halfway between two labels takes the higher', () => {
+		// 8.45 is stored a hair under itself, and `toFixed` cut it to 8.4.
+		expect(ratingLabel(84.5, 'en')).toBe('8.5');
+		expect(ratingLabel(82.5, 'pt-BR')).toBe('8,3');
+	});
+
 	test("without a locale it is written in the session's", () => {
 		overwriteGetLocale(() => 'pt-BR');
 		expect(ratingLabel(84.12)).toBe('8,4');

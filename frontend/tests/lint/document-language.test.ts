@@ -29,6 +29,7 @@ describe('the page template', () => {
 	});
 
 	it.each(['lang', 'dir'])('names no %s of its own', (attribute) => {
-		expect(tags[0]).not.toMatch(new RegExp(`\\s${attribute}\\s*=`, 'i'));
+		// With a value or without one.
+		expect(tags[0]).not.toMatch(new RegExp(`\\s${attribute}(\\s*=|\\s|/?>)`, 'i'));
 	});
 });
