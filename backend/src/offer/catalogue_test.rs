@@ -140,7 +140,11 @@ async fn with_the_switch_on_the_show_is_read_and_its_filing_kept() {
         .expect("the video sources' mode reads the show");
     assert_eq!(show.query.mal_id, Some(1));
     assert_eq!(show.query.filing, Filing::Alone);
-    assert!(kitsu.received_requests().await.expect("requests").len() > 0);
+    assert!(!kitsu
+        .received_requests()
+        .await
+        .expect("requests")
+        .is_empty());
     let filings = crate::cache::meta_cache_entries_prefix(
         &state.cache_pool,
         crate::cache::families::FOUNDATION_FILING,
