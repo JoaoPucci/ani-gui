@@ -24,18 +24,7 @@ pub mod detail;
 mod markup;
 mod origin;
 pub mod parse;
-pub use crate::scraper::embed_hosts::{
-    decode_embed, embed_origin, is_not_found_page, lang_of_track, media_id, parse_sources,
-    sources_url,
-};
-pub use crate::scraper::embed_hosts::{
-    embed, megaplay, megaplay_cipher, megaplay_sources, EmbedPayload,
-};
-pub use ajax::{
-    chain_reserve, chain_worth, parse_episode_list, parse_server_listing, parse_servers,
-    remainder_index, request_of, servers_for, ServerCaps, ServerEmbed, ServerListing,
-    CHAIN_REQUESTS,
-};
+pub use ajax::{parse_episode_list, parse_server_listing, parse_servers, ServerListing};
 pub use detail::{
     parse_detail_genres, parse_detail_names, parse_detail_rating, parse_detail_year,
     parse_entry_page,
