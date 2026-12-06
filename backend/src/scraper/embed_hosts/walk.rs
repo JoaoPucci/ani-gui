@@ -63,7 +63,7 @@ pub struct HostWalk<F> {
 #[derive(Clone, Copy)]
 struct KeptAttempt {
     /// The attempt that produced the kept failure, or `None` for a
-    /// verdict no attempt produced: the walk's bound cut a server off
+    /// verdict no attempt produced: the walk's window cut a server off
     /// while the gate still held its request.
     at: Option<tokio::time::Instant>,
     transport_then: Option<tokio::time::Instant>,
