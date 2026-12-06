@@ -501,6 +501,47 @@ TREE_UNREAD='not every file under backend/src can be read'
     [[ "$output" == *"arch/provider_names FAIL: a path under frontend/src carries a tab or a line break"* ]]
 }
 
+
+# A `grep` that fails with status 2 when one of its arguments is
+# exactly `$STUB_FAILS_ON`, and is the real one otherwise. It stands
+# first on the PATH of the run that wants a search to fail.
+failing_grep() {
+    real=$(type -P grep)
+    mkdir -p "$BATS_TEST_TMPDIR/stub"
+    # The stand-in's own `$@` and `$arg`, written out as they are.
+    # shellcheck disable=SC2016
+    printf '#!/bin/sh\nfor arg in "$@"; do\n    [ "$arg" != "$STUB_FAILS_ON" ] || exit 2\ndone\nexec %s "$@"\n' "$real" \
+        >"$BATS_TEST_TMPDIR/stub/grep"
+    chmod +x "$BATS_TEST_TMPDIR/stub/grep"
+    printf '%s\n' "$BATS_TEST_TMPDIR/stub"
+}
+
+@test "a search for a name that fails stops the run, and the list is not judged" {
+    root=$(planted_repo)
+    stub=$(failing_grep)
+    STUB_FAILS_ON=-rilF PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: a search failed"* ]]
+    [[ "$output" == *"  under backend/src (grep status 2)"* ]]
+    [[ "$output" != *"remove its entry"* ]]
+}
+
+@test "a search of a source's directory that fails stops the run" {
+    root=$(planted_repo)
+    stub=$(failing_grep)
+    STUB_FAILS_ON=::beta PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: a search failed"* ]]
+    [[ "$output" == *"  under backend/src/sources/alpha (grep status 2)"* ]]
+}
+
+@test "a search of the offer that fails stops the run" {
+    root=$(planted_repo)
+    plant backend/src/offer.rs 'use crate::sources::Source;'
+    stub=$(failing_grep)
+    STUB_FAILS_ON=crate::scraper PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: a search failed"* ]]
+    [[ "$output" == *"  under backend/src/offer.rs (grep status 2)"* ]]
+}
+
 @test "a needless entry is called that when it is the last line and has no line ending" {
     root=$(planted_repo)
     printf 'alpha\t1\tbackend/src/scraper/alpha/mod.rs' \

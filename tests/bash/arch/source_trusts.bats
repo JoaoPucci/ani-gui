@@ -426,6 +426,37 @@ TREE_UNREAD='not every file under backend/src can be read'
     [[ "$output" == *"the end marker is above the begin marker"* ]]
 }
 
+
+# A `grep` that fails with status 2 when one of its arguments is
+# exactly `$STUB_FAILS_ON`, and is the real one otherwise. It stands
+# first on the PATH of the run that wants a search to fail.
+failing_grep() {
+    real=$(type -P grep)
+    mkdir -p "$BATS_TEST_TMPDIR/stub"
+    # The stand-in's own `$@` and `$arg`, written out as they are.
+    # shellcheck disable=SC2016
+    printf '#!/bin/sh\nfor arg in "$@"; do\n    [ "$arg" != "$STUB_FAILS_ON" ] || exit 2\ndone\nexec %s "$@"\n' "$real" \
+        >"$BATS_TEST_TMPDIR/stub/grep"
+    chmod +x "$BATS_TEST_TMPDIR/stub/grep"
+    printf '%s\n' "$BATS_TEST_TMPDIR/stub"
+}
+
+@test "a search of a trust file that fails stops the run" {
+    root=$(planted_repo)
+    stub=$(failing_grep)
+    STUB_FAILS_ON=.. PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/source_trusts FAIL: a search failed"* ]]
+    [[ "$output" == *"  backend/src/sources/alpha/trusts.rs (grep status 2)"* ]]
+}
+
+@test "a search of the backend that fails stops the run" {
+    root=$(planted_repo)
+    stub=$(failing_grep)
+    STUB_FAILS_ON=-rlF PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/source_trusts FAIL: a search failed"* ]]
+    [[ "$output" == *"  under backend/src (grep status 2)"* ]]
+}
+
 @test "the shorthand in a trust file with a NUL byte is caught" {
     # A grep that takes such a file for binary prints no line of it.
     root=$(planted_repo)
