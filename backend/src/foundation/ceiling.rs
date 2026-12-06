@@ -49,17 +49,42 @@ pub struct Evidence<'a> {
 /// How far a survey of the show is asked to look.
 #[must_use]
 pub fn ceiling(evidence: &Evidence<'_>) -> Ceiling {
-    let _ = evidence;
-    Ceiling::Unknown
+    let count = evidence.count.filter(|n| *n >= 1);
+    if let (true, Some(count)) = (evidence.finished, count) {
+        return Ceiling::Count(count);
+    }
+    dated_hint(evidence)
+        .or(evidence.anilist_aired.filter(|n| *n >= 1))
+        .map_or(Ceiling::Unknown, Ceiling::Hint)
 }
+
+/// The newest episode Kitsu dates today or earlier, when what is at
+/// hand shows the aired run ends with it (see the module docs).
+fn dated_hint(evidence: &Evidence<'_>) -> Option<u32> {
+    let aired = |facts: &&EpisodeFacts| facts.aired_on.is_some_and(|day| day <= evidence.today);
+    let newest = evidence
+        .episodes
+        .iter()
+        .filter(aired)
+        .map(|facts| facts.number)
+        .max()?;
+    let next_is_at_hand = newest
+        .checked_add(1)
+        .is_some_and(|next| evidence.episodes.iter().any(|facts| facts.number == next));
+    let ends_here = evidence.list_end == Some(newest) || evidence.count == Some(newest);
+    (next_is_at_hand || ends_here).then_some(newest)
+}
+
+/// How far Japan's clock runs ahead of UTC, in seconds.
+const JAPAN_AHEAD_SECS: u64 = 9 * 60 * 60;
 
 /// The day it is in Japan at `epoch_secs` seconds past 1970-01-01
 /// 00:00 UTC, as days since 1970-01-01. Japan keeps one offset all
 /// year, nine hours ahead.
 #[must_use]
 pub fn today_in_japan(epoch_secs: u64) -> i64 {
-    let _ = epoch_secs;
-    0
+    let days = epoch_secs.saturating_add(JAPAN_AHEAD_SECS) / 86_400;
+    i64::try_from(days).unwrap_or(i64::MAX)
 }
 
 #[cfg(test)]
