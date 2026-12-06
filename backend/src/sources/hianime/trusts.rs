@@ -7,8 +7,8 @@ use crate::sources::trusts::{Evidence, Trust, Trusts};
 /// and the faulty ones included: with megaplay refused, its list
 /// served the dub page on zokoanime that is identical to its sub.
 /// Where its row and megaplay's number led to different files, its
-/// row was the right one, and the length check costs one small
-/// request, so it runs all the same.
+/// row was the right one. The length check is meant to cost one
+/// small request, so it runs all the same.
 pub const TRUSTS: Trusts = Trusts {
     dub_same_as_sub: Trust::Checked {
         because: Evidence {

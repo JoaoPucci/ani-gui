@@ -9,7 +9,7 @@ pub const TRUSTS: Trusts = Trusts {
     dub_same_as_sub: Trust::Trusted {
         because: Evidence {
             study: "fake-dub",
-            sample: "0 of 106 dub pages",
+            sample: "0 of 106 dub pages fake",
             measured_on: "2026-12-06",
         },
     },
