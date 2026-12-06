@@ -618,7 +618,8 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | Only the backend's test harness names the test-only profile root (`ANI_GUI_TEST_PROFILE_ROOT`) | `tests/arch/test_profile_root.sh` (grep) |
 | Every declared trust of a video source is listed once and has its row in `docs/sources.md`, and a trust is written out in full, in a trust file | `tests/arch/source_trusts.sh` (fixed strings over `backend/src/sources/trusts.tsv`) |
 | A video source is named only in its own directory, the registry, the trust files, its site client and a list that only shrinks (`tests/arch/provider_names.allow`); under `frontend/src` only a test or a file on that list names one | `tests/arch/provider_names.sh` (grep) |
-| No video source reaches into another source's module, and the offer (`backend/src/offer/`, not written yet) names no source and nothing of the scraper | `tests/arch/provider_names.sh` (fixed strings) |
+| No video source reaches into another source's module, and the offer (`backend/src/offer/`) names no source and nothing of the scraper | `tests/arch/provider_names.sh` (fixed strings) |
+| The video sources' rollout switch is named only in the file that reads it (`backend/src/offer/mode.rs` and the `mode_*.rs` files beside it), the list of declared flags and the flag matrix; no other file under `backend/src` but a test spells its name | `tests/arch/rollout_switch.sh` (fixed strings) |
 
 ## Mutation testing (deferred)
 

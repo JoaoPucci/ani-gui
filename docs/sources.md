@@ -12,6 +12,8 @@ One function reads it: `offer::mode::of` (`backend/src/offer/mode.rs`), which an
 
 **No entry point branches on the mode yet.** Play, download, hand-off, episode switch and the playable check all run the released path whatever the switch says. So turning the switch on changes nothing a user can see in this build. Each entry point gains its branch with the work that gives the new mode something to do there.
 
+An entry point never tests the flag itself. Under `backend/src` the switch is named in three places and nowhere else: `offer/mode.rs` with its tests beside it, the list of declared flags (`flags/mod.rs`) and the flag matrix (`flags/matrix.rs`). `tests/arch/rollout_switch.sh` holds that, so a second place cannot start deciding the mode and disagree with the first. The check reads fixed strings, and its header lists what gets past it.
+
 ## The sources
 
 There are three, and the order is fixed in code: megaplay, then zokoanime, then hianime. Nothing a user sets moves a source.
