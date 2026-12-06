@@ -85,8 +85,10 @@ impl Addressing {
     /// list of its own can look any show up.
     #[must_use]
     pub const fn addresses(self, show: &ShowQuery) -> bool {
-        let _ = (self, show);
-        false
+        match self {
+            Self::ByTrackerNumber => show.mal_id.is_some(),
+            Self::ByOwnListing => true,
+        }
     }
 }
 

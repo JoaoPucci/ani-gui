@@ -32,16 +32,21 @@ impl Audio {
     /// The audio as the site clients take it: `sub` or `dub`.
     #[must_use]
     pub const fn mode(self) -> &'static str {
-        let _ = self;
-        ""
+        match self {
+            Self::Sub => "sub",
+            Self::Dub => "dub",
+        }
     }
 
     /// The audio `mode` names: `sub` or `dub`, spelled exactly so, and
     /// nothing else.
     #[must_use]
     pub fn for_mode(mode: &str) -> Option<Self> {
-        let _ = mode;
-        None
+        match mode {
+            "sub" => Some(Self::Sub),
+            "dub" => Some(Self::Dub),
+            _ => None,
+        }
     }
 }
 
@@ -146,8 +151,10 @@ impl EpisodeAsk {
     /// names none.
     #[must_use]
     pub fn number(&self) -> Option<u32> {
-        let _ = self;
-        None
+        if !self.episode.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        self.episode.parse().ok().filter(|n| *n >= 1)
     }
 }
 
@@ -170,8 +177,13 @@ impl Served {
     /// in the order they were listed, each once.
     #[must_use]
     pub fn subtitle_languages(&self) -> Vec<&str> {
-        let _ = self;
-        Vec::new()
+        let mut languages: Vec<&str> = Vec::new();
+        for track in &self.stream.subtitles {
+            if !languages.contains(&track.lang.as_str()) {
+                languages.push(&track.lang);
+            }
+        }
+        languages
     }
 }
 
@@ -201,8 +213,7 @@ impl SourceError {
     /// answered.
     #[must_use]
     pub const fn feeds_health(&self) -> bool {
-        let _ = self;
-        false
+        matches!(self, Self::Unreachable(_))
     }
 }
 

@@ -10,6 +10,28 @@
 //! The client that reads its pages is
 //! [`crate::scraper::direct::DirectClient`]. Nothing here asks it yet.
 
+use crate::sources::{Addressing, Brings, Descriptor, SourceId};
+
+pub mod trusts;
+
+/// What zokoanime says about itself.
+pub static DESCRIPTOR: Descriptor = Descriptor {
+    id: SourceId::Zokoanime,
+    name: "zokoanime",
+    sites: &["zokoanime.video"],
+    addressing: Addressing::ByTrackerNumber,
+    brings: Brings {
+        episodes: true,
+        dub: true,
+        extras: false,
+        versions: false,
+        unmapped_shows: false,
+        subtitles: true,
+        guess_settle: false,
+    },
+    trusts: trusts::TRUSTS,
+};
+
 #[cfg(test)]
 #[path = "descriptor_test.rs"]
 mod tests;

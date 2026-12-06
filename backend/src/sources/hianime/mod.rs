@@ -12,6 +12,28 @@
 //! [`crate::scraper::hianime::HianimeClient`], asked today through the
 //! resolver's provider seam. Nothing here asks it yet.
 
+use crate::sources::{Addressing, Brings, Descriptor, SourceId};
+
+pub mod trusts;
+
+/// What hianime says about itself.
+pub static DESCRIPTOR: Descriptor = Descriptor {
+    id: SourceId::Hianime,
+    name: "hianime",
+    sites: &["hianime.fm"],
+    addressing: Addressing::ByOwnListing,
+    brings: Brings {
+        episodes: true,
+        dub: true,
+        extras: true,
+        versions: true,
+        unmapped_shows: true,
+        subtitles: true,
+        guess_settle: true,
+    },
+    trusts: trusts::TRUSTS,
+};
+
 #[cfg(test)]
 #[path = "descriptor_test.rs"]
 mod tests;
