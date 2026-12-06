@@ -750,17 +750,114 @@ async fn kitsus_lengths_and_air_days_are_read_from_the_pages_already_kept() {
 }
 
 /// Kitsu's page of episodes for show `id` at `offset`: one episode,
-/// `number`, 24 minutes.
-async fn kitsu_page(server: &MockServer, id: &str, offset: u32, number: u32) {
+/// `number`, 24 minutes, with the still `still` gives it.
+async fn kitsu_page_with(
+    server: &MockServer,
+    id: &str,
+    offset: u32,
+    number: u32,
+    still: serde_json::Value,
+) {
     let body = json!({ "data": [{ "id": format!("e{number}"), "type": "episodes", "attributes": {
         "canonicalTitle": null, "seasonNumber": 1, "number": number, "relativeNumber": number,
-        "length": 24, "synopsis": null, "airdate": "1998-10-02", "thumbnail": null } }] });
+        "length": 24, "synopsis": null, "airdate": "1998-10-02", "thumbnail": still } }] });
     Mock::given(method("GET"))
         .and(path(format!("/anime/{id}/episodes")))
         .and(query_param("page[offset]", offset.to_string()))
         .respond_with(ResponseTemplate::new(200).set_body_string(body.to_string()))
         .mount(server)
         .await;
+}
+
+/// [`kitsu_page_with`], the episode having a still of Kitsu's own.
+async fn kitsu_page(server: &MockServer, id: &str, offset: u32, number: u32) {
+    let still = json!({ "original": "https://media.kitsu.app/still.jpg" });
+    kitsu_page_with(server, id, offset, number, still).await;
+}
+
+#[tokio::test]
+async fn a_plays_page_is_asked_of_kitsu_alone_and_no_still_is_looked_up_for_it() {
+    // The show's own page fills an episode's missing still from
+    // AniList. A play reads the page for a length and shows no
+    // still, so it makes no such lookup. The show here has no id a
+    // lookup could ask AniList by, so one would end at Kitsu's answer
+    // and keep a row saying so, which is how it would show.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "5",
+        anime("5", Some(1), "2001-01-01", None, "finished"),
+    )
+    .await;
+    kitsu_page_with(&kitsu, "5", 0, 1, serde_json::Value::Null).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let play = Ask {
+        episode: Some(1),
+        ..ask("5")
+    };
+    let show = read(&s, &play, &[], &anilist).await;
+    assert_eq!(show.query.length_minutes(1), NonZeroU32::new(24));
+    let looked_up = crate::cache::meta_cache_entries_prefix(
+        &s.cache_pool,
+        crate::cache::families::ANILIST_EPS_THUMBS,
+    )
+    .expect("rows");
+    assert_eq!(looked_up, [], "a still was looked up for a play");
+    assert_eq!(requests(&anilist).await, 0);
+}
+
+#[tokio::test]
+async fn a_page_that_stalls_costs_the_length_and_nothing_else() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    // Kitsu accepts the request for a page of episodes and answers
+    // nothing for half a minute.
+    Mock::given(method("GET"))
+        .and(path("/anime/1/episodes"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("{}")
+                .set_delay(Duration::from_secs(30)),
+        )
+        .mount(&kitsu)
+        .await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    // The show is read once with no episode asked for, so its number,
+    // its entry and its filing are kept.
+    let kept = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(kept.query.filing, Filing::Alone);
+    // Then a play. From here the runtime's clock is paused: nothing
+    // but the page is left to wait on, so the budget elapses as soon
+    // as the page is all that is pending.
+    tokio::time::pause();
+    let wall = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
+    let play = Ask {
+        episode: Some(26),
+        ..ask("1")
+    };
+    let show = read(&s, &play, &[], &anilist).await;
+    assert!(
+        wall.elapsed() < Duration::from_secs(20),
+        "the read waited Kitsu out: {:?}",
+        wall.elapsed()
+    );
+    assert!(started.elapsed() >= BUDGET, "the page has the budget");
+    // What was read stands. Only the length is missing.
+    assert_eq!(show.query.mal_id, Some(1));
+    assert_eq!(show.query.filing, Filing::Alone);
+    assert_eq!(
+        show.query.numbered(26),
+        Numbered::At {
+            entry: 1,
+            episode: 26
+        }
+    );
+    assert_eq!(show.ceiling, Ceiling::Count(26));
+    assert_eq!(show.query.length_minutes(26), None);
 }
 
 #[tokio::test]
@@ -778,8 +875,8 @@ async fn a_play_reads_the_page_holding_its_episode_so_its_length_is_at_hand() {
     };
     let show = read(&s, &play, &[], &anilist).await;
     assert_eq!(show.query.length_minutes(26), NonZeroU32::new(24));
-    // Read as the show's own page reads it, so it is kept as that
-    // page and the next play asks Kitsu nothing.
+    // Kept as the page the show's own page reads, so the next play
+    // asks Kitsu nothing.
     let before = requests(&kitsu).await;
     let again = read(&s, &play, &[], &anilist).await;
     assert_eq!(again.query.length_minutes(26), NonZeroU32::new(24));
