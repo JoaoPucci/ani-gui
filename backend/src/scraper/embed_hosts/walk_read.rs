@@ -18,7 +18,7 @@ impl<F: Fetch> HostWalk<F> {
     /// ([`super::super::megaplay::is_error_card`]) for a client that
     /// asks megaplay alone.
     #[must_use]
-    pub fn reading_absence_as(mut self, card: fn(&str) -> bool) -> Self {
+    pub(crate) fn reading_absence_as(mut self, card: fn(&str) -> bool) -> Self {
         self.absence_card = card;
         self
     }
@@ -80,7 +80,7 @@ impl<F: Fetch> HostWalk<F> {
     ///
     /// The outcome's errors are [`Self::read_page`]'s and the embed
     /// fetch's own refusals and transport failures.
-    pub(super) async fn read_server(&self, server: &ServerEmbed) -> (Result<EmbedPayload>, String) {
+    pub(crate) async fn read_server(&self, server: &ServerEmbed) -> (Result<EmbedPayload>, String) {
         // The embed host checks that a site sent the viewer. The
         // page is asked for by the row's request — on megaplay's
         // hosts its origin and path, without the network the listing
@@ -168,7 +168,7 @@ impl<F: Fetch> HostWalk<F> {
     /// The fetches' own refusals and transport failures; a parse
     /// failure for a master that is not a playlist, as the episode
     /// step would report it.
-    pub(super) async fn resolved(
+    pub(crate) async fn resolved(
         &self,
         served_by: &str,
         payload: EmbedPayload,
