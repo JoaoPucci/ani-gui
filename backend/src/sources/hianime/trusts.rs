@@ -20,7 +20,7 @@ pub const TRUSTS: Trusts = Trusts {
     length: Trust::Checked {
         because: Evidence {
             study: "flag-compare",
-            sample: "its row was the right file in the 1 of 42 comparable slots where megaplay's number was not; the check is one small request",
+            sample: "its row was the right file in the 1 of 42 comparable slots where megaplay's number was not",
             measured_on: "2026-12-06",
         },
     },
