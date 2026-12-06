@@ -923,6 +923,20 @@ starting it, and delete it when you find it done.
   the stream's own playlist are a different case: they can be turned
   off.
 
+- **The show-matching code is shaped by hianime's catalogue and sits
+  flat in the commands folder.** Picking which of a provider's
+  listings is the Kitsu show (titles, years, counts, cours, parts)
+  lives in `backend/src/commands/play_native*.rs`, dozens of files
+  beside the commands they serve. None of them is named after
+  hianime, but most were written while hianime was the only provider,
+  and so against its listings alone. A second provider that finds
+  shows by title will need the same kind of matching, and only
+  building one shows which rules are shared and which are hianime's
+  habits. When that provider is built, sort the two and give the
+  shared part its own module. It waited because moving it earlier
+  would be a guess at that split, and because the move is wider than
+  the folder: these files are named outside the code too.
+
 ## Following a provider's legitimate domain move
 
 - **Let a provider's move to another domain reach the app without a
