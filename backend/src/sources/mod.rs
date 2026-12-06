@@ -38,8 +38,7 @@ pub use trusts::{Evidence, Trust, Trusts};
 /// full where the source is declared.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Descriptor {
-    /// The source's stable id, whose label is what a stored row names
-    /// it by.
+    /// The source's stable id. The registry gives each its label.
     pub id: SourceId,
     /// The source's name as a person reads it. A brand, never
     /// translated.

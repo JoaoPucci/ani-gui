@@ -133,10 +133,9 @@ impl ProviderSet {
     /// build has: a set built without a provider does not know it, and
     /// the launch sweep then treats what that provider left as a
     /// retired provider's ([`crate::retired_provider`] says what of it
-    /// goes). So a
-    /// provider that is only switched off is taken out with
-    /// [`Self::set_order`] from a set that was built with it, never by
-    /// building the set without it. A shipped set is built with
+    /// goes). So a provider that is only switched off is taken out
+    /// with [`Self::set_order`] from a set that was built with it,
+    /// never by building the set without it. A shipped set is built with
     /// exactly the providers it walks. This is also a narrower list
     /// than the ids the build can name, which is the sense "known" has
     /// in the module docs above and in `ProviderId::known`.

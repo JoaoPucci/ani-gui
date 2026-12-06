@@ -26,8 +26,9 @@
 //! [`crate::retired_provider_plan`], a "walked" row or provider means
 //! one the set knows in that sense. A third case is spelled out where
 //! it matters: a provider the build can still name, so that its label
-//! still parses ([`crate::scraper::provider::ProviderId::from_label`]),
-//! while the set does not know it. Its rows are a retired provider's.
+//! still parses
+//! ([`crate::scraper::provider::ProviderId::from_label`]), while the
+//! set does not know it. Its rows are a retired provider's.
 //!
 //! Each launch, before the API serves:
 //!

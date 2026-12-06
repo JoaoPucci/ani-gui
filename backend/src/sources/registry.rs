@@ -49,8 +49,10 @@ pub const ORDER: &[SourceId] = &[SourceId::Megaplay, SourceId::Zokoanime, Source
 pub const NAME: &str = "registry";
 
 impl SourceId {
-    /// The label a stored row names the source by. Lower-case and
-    /// stable.
+    /// The source's label, lower-case and stable. The listing of
+    /// trusts names a source by it. hianime's is the label rows are
+    /// already stored under for it as a provider, which a test holds.
+    /// No stored row names the other two yet.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
