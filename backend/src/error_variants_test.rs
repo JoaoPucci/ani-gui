@@ -43,6 +43,9 @@ fn pairs() -> Vec<Pair> {
         AniError::Scraper { failure: DownloadToolFailure::NotStarted } => AniError::Scraper {
             failure: DownloadToolFailure::NotStarted,
         },
+        AniError::Scraper { failure: DownloadToolFailure::Lost } => AniError::Scraper {
+            failure: DownloadToolFailure::Lost,
+        },
         AniError::Timeout => AniError::Timeout,
         AniError::TransferTimeout => AniError::TransferTimeout,
         AniError::NoResults => AniError::NoResults,
