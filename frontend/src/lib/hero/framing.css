@@ -29,9 +29,9 @@
 	object-fit: cover;
 	object-position: center 30%;
 	will-change: transform;
-	animation: hero-image-in var(--dur-slow) var(--ease-out-soft) both;
+	animation: hero-in var(--dur-slow) var(--ease-out-soft) both;
 }
-@keyframes hero-image-in {
+@keyframes hero-in {
 	from {
 		opacity: 0;
 	}
@@ -73,7 +73,7 @@
 	block-size: 100%;
 	object-fit: cover;
 	filter: blur(44px) brightness(0.28) saturate(1.1);
-	animation: hero-image-in var(--dur-slow) var(--ease-out-soft) both;
+	animation: hero-in var(--dur-slow) var(--ease-out-soft) both;
 }
 /* Fill the height: the whole upload at the box's full height, centred.
    Pillarboxed over its backdrop when narrower than the box, cropped at
