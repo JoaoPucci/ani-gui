@@ -79,7 +79,8 @@
 #     one, though it reads the file that defines the types through
 #     one, and for rule 4 GNU grep does not follow one under
 #     `backend/src`. The reading before the searches does not follow
-#     one either, `backend/src` itself included;
+#     one either. `backend/src` itself, where it is a link, is
+#     followed by both;
 #   - what follows a NUL byte on its own line. Rules 2 and 3 read a
 #     file grep would take for binary as text, and a grep may still
 #     stop reading a line at that byte;
@@ -99,13 +100,16 @@
 # Before anything is searched, `backend/src` is read whole. A file or
 # a directory under it that cannot be read fails the run there: what
 # a search of it found would not be all it holds. So does a path
-# under it with a tab or a line break in it, which rule 4 would take
-# for another path. The page is not read that way: it is one file,
-# and one that cannot be read fails the run as that. A grep that
-# fails after all this does not end a run green: the searches for
-# the markers' lines, of a trust file and of the backend stop the run
-# as a search that failed, and the ones that count the markers and
-# compare the rows fail it under rule 2.
+# under it with a line break in it, which rule 4 would read as two
+# paths. A tab does this check no harm and is refused with it, so
+# that this check and `tests/arch/provider_names.sh` refuse the same
+# paths. The page is not read that way: it is one file, and one that
+# cannot be read fails the run as that. The greps that count the
+# page's markers, find their lines, search a trust file and search
+# the backend keep their exit status, and one that fails stops the
+# run as a search that failed. The two that pick out which rows
+# differ run only once rule 2 has failed the run, and are not held:
+# a failure of theirs changes which rows are named, not the result.
 # A green run means the lines between the markers are the listing's
 # table and that no file rule 3 looks at carries the shorthand.
 
@@ -137,17 +141,20 @@ fail() {
 # busybox's does not for a directory. What the two tools said names
 # the path.
 if [ -d backend/src ]; then
-    if ! unread=$(find backend/src -type f -exec cat {} + 2>&1 >/dev/null); then
+    # `-H`: a `backend/src` that is itself a symbolic link is read,
+    # as a grep that is handed it searches it.
+    if ! unread=$(find -H backend/src -type f -exec cat {} + 2>&1 >/dev/null); then
         fail 'not every file under backend/src can be read, so a search of it would not say what it holds:'
         printf '%s\n' "$unread" | sed 's/^/  /' >&2
         exit 1
     fi
     # Rule 4 reads the paths a search lists a line at a time, so a
-    # path with a line break in it would be read as two.
+    # path with a line break in it would be read as two. A tab is
+    # refused with it, as the names check refuses both.
     nl='
 '
-    if [ -n "$(find backend/src -name "*[$(printf '\t')$nl]*")" ]; then
-        fail 'a path under backend/src carries a tab or a line break. The check reads paths a line at a time, so it would take the path for another'
+    if [ -n "$(find -H backend/src -name "*[$(printf '\t')$nl]*")" ]; then
+        fail 'a path under backend/src carries a tab or a line break. The check reads paths a line at a time, so a line break would split the path, and a tab is refused as tests/arch/provider_names.sh refuses it'
         exit 1
     fi
 fi
@@ -229,6 +236,11 @@ elif [ ! -r "$PAGE" ]; then
 else
     begins=$(whole_lines "$BEGIN")
     ends=$(whole_lines "$END")
+    if [ "$begins" = error ] || [ "$ends" = error ]; then
+        fail 'a search failed, so what this run found is not all there is:'
+        printf '  for the markers in %s\n' "$PAGE" >&2
+        exit 1
+    fi
     if [ "$begins" != 1 ] || [ "$ends" != 1 ]; then
         fail "$PAGE must carry \"$BEGIN\" and \"$END\" once each, each on a line of its own (found $begins and $ends)"
     else

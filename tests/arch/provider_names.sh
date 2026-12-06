@@ -77,11 +77,10 @@
 # be all it holds, and nothing is then said about the list, the
 # sources or the offer. So does a path with a tab or a line break in
 # it, which the check would take for another path, and a list that
-# cannot be read. A grep that fails after that does not end a run
-# green: the searches of the trees, the count of a file's lines and
-# the check of the labels stop the run as a search that failed, and
-# the one that drops the registry's name from the sources' fails it
-# as a listing that names no source.
+# cannot be read. Every grep the check runs keeps its exit status,
+# and one that exits above 1 stops the run as a search that failed.
+# The other tools it reads with (`cut`, `sort`, `awk`, `sed`) are not
+# held that way.
 #
 # Rules 2 and 3 are fixed strings and err on the strict side. Their
 # texts are refused in a comment as in code, and inside any longer
@@ -117,7 +116,7 @@
 #   - a file reached through a symbolic link inside a directory that
 #     is searched. The reading before the searches does not follow
 #     one, and GNU grep does not either. A searched tree that is
-#     itself a link is searched and not read first;
+#     itself a link is followed, by the reading and by the searches;
 #   - what follows a NUL byte on its own line. Rules 2 and 3 read a
 #     file grep would take for binary as text, and a grep may still
 #     stop reading a line at that byte;
@@ -163,12 +162,14 @@ for tree in backend/src frontend/src; do
         fail "$tree is missing or cannot be reached: the check would pass about nothing there"
         exit 1
     fi
-    if ! unread=$(find "$tree" -type f -exec cat {} + 2>&1 >/dev/null); then
+    # `-H`: a tree that is itself a symbolic link is read, as a grep
+    # that is handed it searches it.
+    if ! unread=$(find -H "$tree" -type f -exec cat {} + 2>&1 >/dev/null); then
         fail "not every file under $tree can be read, so a search of it would not say what it holds:"
         printf '%s\n' "$unread" | sed 's/^/  /' >&2
         exit 1
     fi
-    if [ -n "$(find "$tree" -name "*[$tab$nl]*")" ]; then
+    if [ -n "$(find -H "$tree" -name "*[$tab$nl]*")" ]; then
         fail "a path under $tree carries a tab or a line break. The check reads paths a line at a time and splits its lines on tabs, so it would take the path for another"
         exit 1
     fi
@@ -180,7 +181,13 @@ if [ ! -s "$LISTING" ]; then
     fail "$LISTING is missing or empty: the sources' names are read from it, and without them the check would pass about nothing"
     exit 1
 fi
-names=$(cut -f 1 "$LISTING" | sort -u | grep -vFx -e "$REGISTRY_NAME" || true)
+status=0
+names=$(cut -f 1 "$LISTING" | sort -u | grep -vFx -e "$REGISTRY_NAME") || status=$?
+if [ "$status" -gt 1 ]; then
+    fail 'a search failed, so what this run found is not all there is:'
+    printf '  of the names in %s (grep status %s)\n' "$LISTING" "$status" >&2
+    exit 1
+fi
 if [ -z "$names" ]; then
     fail "$LISTING names no source"
     exit 1
@@ -256,10 +263,8 @@ permitted() {
 # `!failed<TAB>where`, in what it gives back, and the run stops on
 # that line here. The mark starts with a character no source's label
 # and no searched path starts with, so a line that was found is never
-# taken for it. With the trees read whole above, little is left to
-# fail a grep: a tree that is itself a symbolic link, which the
-# reading does not follow and a grep that is handed it does, or a
-# fault of the grep's own.
+# taken for it. With the trees read whole above, what is left to
+# fail a grep is a fault of the grep's own.
 stop_if_a_search_failed() {
     broken=$(printf '%s\n' "$1" | awk -F '\t' '$1 == "!failed" { print $2 }' | sort -u)
     [ -n "$broken" ] || return 0
@@ -442,6 +447,6 @@ if [ "$failed" -ne 0 ]; then
     exit 1
 fi
 printf 'arch/provider_names: ok (%s names, %s entries on the list)\n' \
-    "$(printf '%s\n' "$names" | grep -c .)" \
-    "$(grep -cvE '^(#|$)' "$ALLOW" || true)"
+    "$(printf '%s\n' "$names" | awk 'END { print NR }')" \
+    "$(awk '$0 != "" && substr($0, 1, 1) != "#" { n++ } END { print n + 0 }' "$ALLOW")"
 exit 0
