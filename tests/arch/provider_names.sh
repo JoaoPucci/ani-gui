@@ -238,11 +238,24 @@ observed=$(found_in "$searched")
 # lines in every awk.
 names_on_a_line=$(printf '%s\n' "$names" | tr '\n' ' ')
 
+# The entries of the list whose path is one where the source may be
+# named with no entry, as `needless<TAB>name<TAB>path`. Such a file is
+# never among what was found, and its entry is reported for what it
+# is.
+needless=$(
+    tab=$(printf '\t')
+    while IFS=$tab read -r name _ path || [ -n "$name" ]; do
+        case "$name" in '' | '#'*) continue ;; *) ;; esac
+        [ -n "$path" ] || continue
+        ! permitted "$name" "$path" || printf 'needless\t%s\t%s\n' "$name" "$path"
+    done <"$ALLOW"
+)
+
 # The list against what was found, one line per difference. The list
 # has a declared format, `name<TAB>lines<TAB>path`, with `#` comments
 # and blank lines, so splitting it on tabs is reading it.
 differences=$(
-    printf '%s\n' "$observed" |
+    printf '%s\n%s\n' "$needless" "$observed" |
         awk -F '\t' -v allow="$ALLOW" -v names="$names_on_a_line" '
             BEGIN {
                 count = split(names, listed, " ")
@@ -271,6 +284,7 @@ differences=$(
                 }
             }
             $0 == "" { next }
+            $1 == "needless" { spare[$2 "\t" $3] = 1; next }
             {
                 key = $1 "\t" $3
                 seen[key] = 1
@@ -285,7 +299,10 @@ differences=$(
                 for (key in allowed) {
                     if (key in seen) continue
                     split(key, part, "\t")
-                    printf "  %s no longer names %s: remove its entry\n", part[2], part[1]
+                    if (key in spare)
+                        printf "  %s is where %s may be named with no entry: remove its entry\n", part[2], part[1]
+                    else
+                        printf "  %s no longer names %s: remove its entry\n", part[2], part[1]
                 }
             }
         ' | sort
