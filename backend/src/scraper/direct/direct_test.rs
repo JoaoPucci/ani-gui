@@ -461,6 +461,36 @@ async fn a_site_answering_not_found_or_gone_is_the_episodes_absence_there() {
 }
 
 #[tokio::test]
+async fn a_not_found_from_a_later_request_of_the_chain_is_the_same_absence() {
+    // The page is a player, and what it leads to is gone: megaplay's
+    // sources endpoint, or the master on the CDN, answering 404 or 410
+    // is the walk's dead end for the server, and the site has one.
+    let gone_sources = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "sub"), megaplay_player())
+            .status(MEGAPLAY_SOURCES, 404),
+    );
+    let answer = gone_sources
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered");
+    assert_eq!(answer, None);
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let gone_master = zokoanime_client(
+        Hosts::new()
+            .page(&zokoanime(1, "sub"), zokoanime_player(master))
+            .status(master, 410),
+    );
+    let answer = gone_master
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered");
+    assert_eq!(answer, None);
+    // The page itself was a player: the question says present.
+    assert!(gone_master.has(MAL, 1, "sub").await.expect("answered"));
+}
+
+#[tokio::test]
 async fn a_stalled_page_costs_the_question_one_requests_worth_of_the_budget() {
     // A site holding its connection open is cut off at the page's
     // window and leaves the episode unknown; it does not hold the
