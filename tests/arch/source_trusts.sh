@@ -75,11 +75,14 @@
 #     on the listing either way, word for word;
 #   - test files, which may build any trust any way: nothing a test
 #     builds is a source's declaration;
-#   - a file reached through a symbolic link, which GNU grep reads
-#     for neither rule 3 nor rule 4;
-#   - what follows a NUL byte on its own line. Rule 3 reads a file
-#     grep would take for binary as text, and a grep may still stop
-#     reading a line at that byte;
+#   - a symbolic link. Rule 3 does not list a trust file that is
+#     one, though it reads the file that defines the types through
+#     one, and for rule 4 GNU grep does not follow one under
+#     `backend/src`. The reading before the searches does not follow
+#     one either;
+#   - what follows a NUL byte on its own line. Rules 2 and 3 read a
+#     file grep would take for binary as text, and a grep may still
+#     stop reading a line at that byte;
 #   - a `Default` or a `Clone` for the types. A guard in
 #     `trusts_test.rs` stops compiling if either appears;
 #   - a source taking another source's whole declaration by name.
@@ -93,9 +96,11 @@
 # function that returns `&Trusts {`, or a `match` arm on
 # `Trust::Checked {`, outside those files. Code elsewhere reads a
 # trust through its accessors.
-# A file the check cannot read fails the run and is named as that:
-# the listing and the page before anything is compared, and a file
-# under the backend under a heading of its own.
+# Before anything is searched, `backend/src` is read whole. A file or
+# a directory under it that cannot be read fails the run there: what
+# a search of it found would not be all it holds. A page that cannot
+# be read fails the run as that, and a search that fails after all
+# this stops the run too.
 # A green run means the lines between the markers are the listing's
 # table and that no file rule 3 looks at carries the shorthand.
 
@@ -118,14 +123,21 @@ fail() {
     failed=1
 }
 
+# --- what is searched can be read ----------------------------------
+
+# A search says what a tree holds only if all of it was read. Reading
+# every file once, here, is how that is known: `find` fails on a
+# directory it cannot open and `cat` on a file it cannot read, where
+# a grep may pass over either and say nothing.
+if [ -d backend/src ] && ! find backend/src -type f -exec cat {} + >/dev/null 2>&1; then
+    fail 'not every file under backend/src can be read, so a search of it would not say what it holds'
+    exit 1
+fi
+
 # --- 1. the listing ------------------------------------------------
 
 if [ ! -f "$LISTING" ]; then
     fail "$LISTING is missing: the trusts every source declares are listed there"
-    exit 1
-fi
-if [ ! -r "$LISTING" ]; then
-    fail "$LISTING cannot be read"
     exit 1
 fi
 if [ ! -s "$LISTING" ]; then
@@ -193,7 +205,7 @@ whole_lines() {
 }
 
 if [ ! -f "$PAGE" ]; then
-    fail "$PAGE is missing: it carries the table of declared trusts"
+    fail "$PAGE is missing or cannot be reached: it carries the table of declared trusts"
 elif [ ! -r "$PAGE" ]; then
     fail "$PAGE cannot be read"
 else
@@ -205,8 +217,10 @@ else
         # The markers in order. With the end marker first, the lines
         # read below are everything after the begin marker, which on
         # a page that ends with its table is the table.
-        begin_at=$(grep -nFx -e "$BEGIN" "$PAGE" | cut -d : -f 1)
-        end_at=$(grep -nFx -e "$END" "$PAGE" | cut -d : -f 1)
+        # `-a`: a page grep takes for binary is read as text all the
+        # same, or neither line would be printed.
+        begin_at=$(grep -anFx -e "$BEGIN" "$PAGE" | cut -d : -f 1)
+        end_at=$(grep -anFx -e "$END" "$PAGE" | cut -d : -f 1)
         if [ "$end_at" -lt "$begin_at" ]; then
             fail "the end marker is above the begin marker in $PAGE (lines $end_at and $begin_at)"
         fi
@@ -249,9 +263,11 @@ trust_files=$(find backend/src/sources -mindepth 2 -type f -name trusts.rs | sor
 if [ -z "$trust_files" ]; then
     fail 'no trust file (backend/src/sources/*/trusts.rs) exists: the check would pass about nothing'
 fi
-# A file a search could not read is a line `!unread<TAB>where` among
-# what the search found. No path starts that way.
-searched=$(
+# The search runs inside a command substitution, which cannot stop
+# the run. A grep that failed is a line `!failed<TAB>where` in what
+# it gives back, and the run stops on that line below. No line that
+# was found starts that way.
+shorthand=$(
     {
         printf '%s\n' "$trust_files"
         [ ! -f "$DEFINITION" ] || printf '%s\n' "$DEFINITION"
@@ -263,7 +279,7 @@ searched=$(
             # the same, or none of its lines would be printed.
             hits=$(grep -anF -e '..' "$file") || status=$?
             if [ "$status" -gt 1 ]; then
-                printf '!unread\t%s (grep status %s)\n' "$file" "$status"
+                printf '!failed\t%s (grep status %s)\n' "$file" "$status"
             elif [ -n "$hits" ]; then
                 printf '%s\n' "$hits" |
                     while IFS= read -r hit; do
@@ -272,8 +288,12 @@ searched=$(
             fi
         done
 )
-unread=$(printf '%s\n' "$searched" | awk -F '\t' '$1 == "!unread" { print $2 }')
-shorthand=$(printf '%s\n' "$searched" | awk -F '\t' '$0 != "" && $1 != "!unread"')
+broken=$(printf '%s\n' "$shorthand" | awk -F '\t' '$1 == "!failed" { print $2 }')
+if [ -n "$broken" ]; then
+    fail 'a search failed, so what this run found is not all there is:'
+    printf '%s\n' "$broken" | sed 's/^/  /' >&2
+    exit 1
+fi
 if [ -n "$shorthand" ]; then
     fail 'a file that may write a trust carries two dots in a row. A trust writes every field: no struct-update shorthand, and no range or ellipsis either, so that a fixed string can hold the rule:'
     printf '%s\n' "$shorthand" >&2
@@ -283,10 +303,10 @@ fi
 
 status=0
 named=$(grep -rlF -e 'Trusts {' -e 'Trust::Checked {' -e 'Trust::Trusted {' backend/src) || status=$?
-# What grep did list is still judged. What it could not read is
-# reported below, on its own account.
 if [ "$status" -gt 1 ]; then
-    unread=$(printf '%s\nunder backend/src (grep status %s)\n' "$unread" "$status")
+    fail 'a search failed, so what this run found is not all there is:'
+    printf '  under backend/src (grep status %s)\n' "$status" >&2
+    exit 1
 fi
 elsewhere=$(
     printf '%s\n' "$named" |
@@ -303,14 +323,6 @@ elsewhere=$(
 if [ -n "$elsewhere" ]; then
     fail 'a trust ("Trusts {", "Trust::Checked {" or "Trust::Trusted {") is written outside a trust file (backend/src/sources/*/trusts.rs), where the no-shorthand rule does not look:'
     printf '%s\n' "$elsewhere" >&2
-fi
-
-# --- a file no search could read -----------------------------------
-
-unread=$(printf '%s\n' "$unread" | grep . || true)
-if [ -n "$unread" ]; then
-    fail 'a search could not read every file, so what this run found is not all there is:'
-    printf '%s\n' "$unread" | sed 's/^/  /' >&2
 fi
 
 if [ "$failed" -ne 0 ]; then

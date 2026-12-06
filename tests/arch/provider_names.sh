@@ -71,15 +71,19 @@
 # code written after the rule has no excuse. An entry for any other
 # path where its source may be named anyway fails as needless.
 #
-# A file a search cannot read fails the run on its own account: what
-# was found is then not all there is. When it was a search for a
-# name, nothing that search found is kept and the list is not
-# compared. Rules 2 and 3 still report the lines they did find.
+# Before anything is searched, both trees are read whole. A tree that
+# is missing, or one with a file or a directory under it that cannot
+# be read, fails the run there: what a search of it found would not
+# be all it holds, and nothing is then said about the list, the
+# sources or the offer. So does a path with a tab or a line break in
+# it, which the check would take for another path, and a list that
+# cannot be read. A search that fails after that stops the run too.
 #
 # Rules 2 and 3 are fixed strings and err on the strict side. Their
-# texts are refused in a comment as in code, and rule 3's are refused
-# at the end of any longer word too: another crate or module whose
-# name ends in `scraper`, or an address with such a path in it.
+# texts are refused in a comment as in code, and inside any longer
+# word: a module whose name starts or ends with a source's label, a
+# crate or module whose name ends in `scraper` or starts with it
+# after `crate::`, an address with such a path in it.
 #
 # Deliberately not covered, and said so:
 #   - whether shared code is shaped for one source's catalogue
@@ -107,7 +111,8 @@
 #     directories, and a `direct.rs` in their place is not
 #     recognised, which fails;
 #   - a file reached through a symbolic link inside a directory that
-#     is searched, which GNU grep does not follow;
+#     is searched. The reading before the searches does not follow
+#     one, and GNU grep does not either;
 #   - what follows a NUL byte on its own line. Rules 2 and 3 read a
 #     file grep would take for binary as text, and a grep may still
 #     stop reading a line at that byte;
@@ -137,6 +142,30 @@ fail() {
     failed=1
 }
 
+# --- what is searched can be read ----------------------------------
+
+# A search says what a tree holds only if all of it was read. Reading
+# every file once, here, is how that is known: `find` fails on a
+# directory it cannot open and `cat` on a file it cannot read, where
+# a grep may pass over either and say nothing.
+tab=$(printf '\t')
+nl='
+'
+for tree in backend/src frontend/src; do
+    if [ ! -d "$tree" ]; then
+        fail "$tree is missing or cannot be reached: the check would pass about nothing there"
+        exit 1
+    fi
+    if ! find "$tree" -type f -exec cat {} + >/dev/null 2>&1; then
+        fail "not every file under $tree can be read, so a search of it would not say what it holds"
+        exit 1
+    fi
+    if [ -n "$(find "$tree" -name "*[$tab$nl]*")" ]; then
+        fail "a path under $tree carries a tab or a line break. The check reads paths a line at a time and splits its lines on tabs, so it would take the path for another"
+        exit 1
+    fi
+done
+
 # --- the names -----------------------------------------------------
 
 if [ ! -s "$LISTING" ]; then
@@ -158,6 +187,10 @@ fi
 
 if [ ! -f "$ALLOW" ]; then
     fail "$ALLOW is missing: it lists the files that named a source before the rule"
+    exit 1
+fi
+if [ ! -r "$ALLOW" ]; then
+    fail "$ALLOW cannot be read"
     exit 1
 fi
 
@@ -204,26 +237,28 @@ permitted() {
     return 1
 }
 
-# A search that met a file it could not read says so on a line of
-# its own, `!unread<TAB>where`, in what it gives back. These two tell
-# the kinds of line apart. The mark starts with a character that no
-# source's label and no path under the repository's sources starts
-# with, so a line that was found is never taken for it.
-unread_in() {
-    printf '%s\n' "$1" | awk -F '\t' '$1 == "!unread" { print $2 }'
-}
-found_in() {
-    printf '%s\n' "$1" | awk -F '\t' '$0 != "" && $1 != "!unread"'
+# The searches run inside command substitutions, which cannot stop
+# the run. One whose grep failed says so on a line of its own,
+# `!failed<TAB>where`, in what it gives back, and the run stops on
+# that line here. The mark starts with a character no source's label
+# and no searched path starts with, so a line that was found is never
+# taken for it. With the trees read whole above, a grep has no file
+# left that it cannot read. This is for whatever else fails it.
+stop_if_a_search_failed() {
+    broken=$(printf '%s\n' "$1" | awk -F '\t' '$1 == "!failed" { print $2 }' | sort -u)
+    [ -n "$broken" ] || return 0
+    fail 'a search failed, so what this run found is not all there is:'
+    printf '%s\n' "$broken" | sed 's/^/  /' >&2
+    exit 1
 }
 
 # Every file under `$2` that names `$1` outside a permitted path, as
 # `name<TAB>lines<TAB>path`.
 occurrences() {
-    [ -d "$2" ] || return 0
     status=0
     files=$(grep -rilF -e "$1" "$2") || status=$?
     if [ "$status" -gt 1 ]; then
-        printf '!unread\tunder %s (grep status %s)\n' "$2" "$status"
+        printf '!failed\tunder %s (grep status %s)\n' "$2" "$status"
         return 0
     fi
     printf '%s\n' "$files" |
@@ -235,15 +270,13 @@ occurrences() {
         done
 }
 
-searched=$(
+observed=$(
     for name in $names; do
         occurrences "$name" backend/src
         occurrences "$name" frontend/src
     done | sort
 )
-unread=$(unread_in "$searched")
-names_unread=$unread
-observed=$(found_in "$searched")
+stop_if_a_search_failed "$observed"
 
 # The names on one line, since a value handed to awk may not span
 # lines in every awk.
@@ -318,10 +351,7 @@ differences=$(
             }
         ' | sort
 )
-# With a file unread, a search for a name keeps nothing it found, and
-# comparing that with the list would report entries to lower or
-# remove that are not.
-if [ -n "$differences" ] && [ -z "$names_unread" ]; then
+if [ -n "$differences" ]; then
     fail "a video source is named outside its own directory, the registry and the trust files, or $ALLOW no longer says what the tree holds:"
     printf '%s\n' "$differences" >&2
     printf '  Move what needs the name into the source'"'"'s directory or the registry, or have the caller pass it in.\n' >&2
@@ -331,8 +361,8 @@ fi
 # --- rule 2: no source reaches into another's module ---------------
 
 # The lines grep finds for the texts in `$@` under the path that ends
-# it, each with its file and line number, and a `!unread` line when a
-# file there could not be read. The empty file is searched too, so
+# it, each with its file and line number, and a `!failed` line when
+# the grep failed. The empty file is searched too, so
 # that a single file is named as a directory's files are. `-a`: a
 # file grep takes for binary is read as text all the same, or none of
 # its lines would be printed.
@@ -342,11 +372,11 @@ lines_with() {
     found=$(grep -arnF "$@" /dev/null) || status=$?
     [ -z "$found" ] || printf '%s\n' "$found"
     if [ "$status" -gt 1 ]; then
-        printf '!unread\tunder %s (grep status %s)\n' "$last" "$status"
+        printf '!failed\tunder %s (grep status %s)\n' "$last" "$status"
     fi
 }
 
-searched=$(
+reaching=$(
     for own in $names; do
         [ -d "backend/src/sources/$own" ] || continue
         for other in $names; do
@@ -355,8 +385,7 @@ searched=$(
         done
     done
 )
-unread=$(printf '%s\n%s\n' "$unread" "$(unread_in "$searched")")
-reaching=$(found_in "$searched")
+stop_if_a_search_failed "$reaching"
 if [ -n "$reaching" ]; then
     fail 'a source reaches into another source'"'"'s module. Two sources meet only in their caller:'
     printf '%s\n' "$reaching" | sed 's/^/  /' >&2
@@ -373,29 +402,19 @@ offer_places=$(
     done
 )
 if [ -n "$offer_places" ]; then
-    searched=$(
+    clients=$(
         printf '%s\n' "$offer_places" |
             while IFS= read -r place; do
                 lines_with -e 'scraper::' -e 'crate::scraper' -e 'scraper/' "$place"
             done
     )
-    unread=$(printf '%s\n%s\n' "$unread" "$(unread_in "$searched")")
-    clients=$(found_in "$searched")
+    stop_if_a_search_failed "$clients"
     if [ -n "$clients" ]; then
         fail "$OFFER reaches a site client or the scraper around it. It asks sources through the contract and the registry:"
         printf '%s\n' "$clients" | sed 's/^/  /' >&2
     fi
 else
     printf 'arch/provider_names: %s does not exist yet, so rule 3 has no subject\n' "$OFFER"
-fi
-
-# --- a file no search could read -----------------------------------
-
-unread=$(printf '%s\n' "$unread" | grep . | sort -u || true)
-if [ -n "$unread" ]; then
-    fail 'a search could not read every file, so what this run found is not all there is:'
-    printf '%s\n' "$unread" | sed 's/^/  /' >&2
-    [ -z "$names_unread" ] || printf '  The list was not compared with the tree.\n' >&2
 fi
 
 if [ "$failed" -ne 0 ]; then
