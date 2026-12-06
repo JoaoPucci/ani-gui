@@ -7,18 +7,29 @@
 //! without a word: the code runs, the line is written, and no log
 //! ever shows it.
 //!
-//! The check here is a constraint on the source, decided by the
-//! subscriber: every string that follows `target:` or `target =` on a
-//! line of a file under `backend/src` is put to the default log as the
-//! target of an `info` line, and the line has to arrive. It reads the
-//! source as text, so it counts such a string in a comment too. What
-//! it does not see:
+//! The check here is a constraint on the source's text, decided by the
+//! subscriber: every string that directly follows `target:` or
+//! `target =` on a line of a file under `backend/src` is put to the
+//! default log as the target of an `info` line, and the line has to
+//! arrive.
 //!
-//! - a target that is not a string on the same line as its `target`
-//!   (a constant, an expression, a string on the next line);
+//! It does not parse Rust, so it does not know what that text is, and
+//! it holds the one rule wherever such a string stands: in a log call
+//! at any level (the level is not read, so the target of a `debug!`
+//! line is held to it too, though the default log drops that line
+//! whatever its target), in a span or an `#[instrument]` attribute, in
+//! a comment, and in code that has nothing to do with logging, such as
+//! a variable or a field named `target` that is given a string on that
+//! line. A failure on one of the last is not a dropped line: the name
+//! is what tripped it, and another name passes.
+//!
+//! What it does not see:
+//!
+//! - a target that is not a plain string on the same line as its
+//!   `target` (a constant, an expression, a raw string, a string on
+//!   the next line);
 //! - the files named `*_test.rs`, which hold no production log call
 //!   and where this file's own examples live;
-//! - lines below `info`, which the default log drops by design;
 //! - what other crates log, and whether a call is ever reached.
 
 use std::path::{Path, PathBuf};
@@ -99,9 +110,12 @@ fn targets_named(line: &str) -> Vec<String> {
         let Some(after) = after.trim_start().strip_prefix('"') else {
             continue;
         };
-        if let Some(end) = after.find('"') {
-            found.push(after[..end].to_owned());
-        }
+        let Some(end) = after.find('"') else {
+            continue;
+        };
+        found.push(after[..end].to_owned());
+        // On from the string's end: what it holds is not read again.
+        rest = &after[end + 1..];
     }
     found
 }
@@ -190,33 +204,90 @@ proptest! {
     }
 }
 
-#[test]
-fn every_target_a_log_call_names_is_one_the_default_log_keeps() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let files = sources(&src);
-    assert!(
-        files.iter().any(|f| f.ends_with("logging.rs")),
-        "the walk reads this crate's sources: {}",
-        src.display()
-    );
+/// Each target named in the sources under `src` that the default log
+/// drops, as `file:line: target "name"`.
+fn dropped_under(src: &Path) -> Vec<String> {
     let mut dropped = Vec::new();
-    for file in &files {
-        let text = std::fs::read_to_string(file).expect("a source file");
+    for file in sources(src) {
+        let text = std::fs::read_to_string(&file).expect("a source file");
         for (n, line) in text.lines().enumerate() {
             for target in targets_named(line) {
                 if !kept(&target) {
                     dropped.push(format!(
                         "{}:{}: target \"{target}\"",
-                        file.strip_prefix(&src).unwrap_or(file).display(),
+                        file.strip_prefix(src).unwrap_or(&file).display(),
                         n + 1
                     ));
                 }
             }
         }
     }
+    dropped
+}
+
+#[test]
+fn a_dropped_target_is_found_in_a_source_tree_and_a_kept_one_is_not() {
+    // The crate's own sources name no target, so the walk below would
+    // pass as well if it read nothing. This is the walk over a tree
+    // that does name some.
+    let td = tempfile::tempdir().expect("tempdir");
+    let nested = td.path().join("nested");
+    std::fs::create_dir(&nested).expect("mkdir");
+    std::fs::write(
+        td.path().join("a.rs"),
+        "fn f() {\n    tracing::info!(target: \"onboarding\", \"dropped\");\n    tracing::info!(target: \"ani_gui::named\", \"kept\");\n}\n",
+    )
+    .expect("written");
+    std::fs::write(
+        nested.join("b.rs"),
+        "#[tracing::instrument(target = \"legacy_script\")]\nfn g() {}\n",
+    )
+    .expect("written");
+    std::fs::write(
+        td.path().join("a_test.rs"),
+        "const EXAMPLE: &str = r#\"x!(target: \"retired_provider\", \"y\")\"#;\n",
+    )
+    .expect("written");
+
+    assert_eq!(
+        dropped_under(td.path()),
+        [
+            "a.rs:2: target \"onboarding\"".to_owned(),
+            format!(
+                "{}:1: target \"legacy_script\"",
+                Path::new("nested").join("b.rs").display()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_string_is_read_once_whatever_it_holds() {
+    assert_eq!(
+        targets_named(r#"a!(target: "target:", "words");"#),
+        ["target:"]
+    );
+    assert_eq!(
+        targets_named(r#"a!(target: "one", target = "two");"#),
+        ["one", "two"]
+    );
+}
+
+#[test]
+fn every_target_a_log_call_names_is_one_the_default_log_keeps() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    assert!(
+        sources(&src).iter().any(|f| f.ends_with("logging.rs")),
+        "the walk reads this crate's sources: {}",
+        src.display()
+    );
+    let dropped = dropped_under(&src);
     assert!(
         dropped.is_empty(),
-        "the default log ({}) drops every line under these targets:\n{}",
+        "the default log ({}) drops every line written under these targets. \
+         A log call that names no target gets its module's path, which the log keeps. \
+         The check reads text, not Rust: if one of these is no log target but a \
+         variable or a field named `target`, another name passes it.\n{}",
         crate::DEFAULT_LOG_FILTER,
         dropped.join("\n")
     );
