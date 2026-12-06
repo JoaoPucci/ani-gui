@@ -22,8 +22,8 @@ pub struct Listed {
     /// The facts of every numbered episode on the pages, in the
     /// order of their numbers, each once.
     pub episodes: Vec<EpisodeFacts>,
-    /// The number of the last episode Kitsu lists, when the page
-    /// that ends its list is among those at hand.
+    /// The number of the last episode Kitsu lists, when the pages at
+    /// hand show where its list ends. No episode at hand is past it.
     pub end: Option<u32>,
 }
 
@@ -38,26 +38,18 @@ fn facts_of(episode: &KitsuEpisode) -> Option<EpisodeFacts> {
     })
 }
 
-/// The highest episode number among `records`.
-fn last_numbered(records: &[KitsuEpisode]) -> Option<u32> {
-    records.iter().filter_map(facts_of).map(|f| f.number).max()
-}
-
-/// Where Kitsu's list ends, when a page among `pages` ends it: the
-/// last episode of a page that is not full, or of a full page whose
-/// next page is at hand and empty. With several such pages, kept at
-/// different times, the furthest one decides.
-fn end_of(pages: &BTreeMap<u32, Vec<KitsuEpisode>>, page_size: usize) -> Option<u32> {
-    pages.iter().rev().find_map(|(place, records)| {
-        if records.is_empty() {
-            let before = pages.get(&place.checked_sub(1)?)?;
-            return (before.len() == page_size)
-                .then(|| last_numbered(before))
-                .flatten();
-        }
-        (records.len() < page_size)
-            .then(|| last_numbered(records))
-            .flatten()
+/// Whether `pages` show where Kitsu's list ends. Only the furthest
+/// page holding records says: it is not full, or it is full and the
+/// page after it is at hand and empty. A page before it that looks
+/// like an end was kept when the list was shorter.
+fn ends(pages: &BTreeMap<u32, Vec<KitsuEpisode>>, page_size: usize) -> bool {
+    let furthest = pages.iter().rev().find(|(_, records)| !records.is_empty());
+    furthest.is_some_and(|(place, records)| {
+        records.len() < page_size
+            || place
+                .checked_add(1)
+                .and_then(|after| pages.get(&after))
+                .is_some_and(Vec::is_empty)
     })
 }
 
@@ -71,9 +63,15 @@ pub fn listed(pages: &BTreeMap<u32, Vec<KitsuEpisode>>, page_size: usize) -> Lis
         // An episode on two pages keeps the earlier page's record.
         by_number.entry(facts.number).or_insert(facts);
     }
+    // Where the list is seen to end, its last episode is the highest
+    // one at hand: Kitsu's pages are not always in the order of the
+    // numbers.
+    let end = ends(pages, page_size)
+        .then(|| by_number.keys().next_back().copied())
+        .flatten();
     Listed {
         episodes: by_number.into_values().collect(),
-        end: end_of(pages, page_size),
+        end,
     }
 }
 
