@@ -1,8 +1,8 @@
 //! What a run ends as, for every pair of whether its tree went and how
-//! it stopped being driven. No tool, no process and no wait on a real
-//! clock: these run wherever the backend's tests do, Windows included,
-//! which the runner's own cases of a tree that outlives its teardown
-//! cannot.
+//! it stopped being driven. No tool and no wait on a real clock — the
+//! one process is the last step's, a child that exits at once — so
+//! these run wherever the backend's tests do, Windows included, which
+//! the runner's own cases of a tree that outlives its teardown cannot.
 
 use super::{run_end, taken_down, Driven, ToolRun};
 use crate::error::{AniError, DownloadToolFailure};
