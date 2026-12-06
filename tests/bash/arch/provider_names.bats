@@ -282,6 +282,60 @@ planted_repo() {
     [[ "$output" == *"backend/src/offer reaches a site client"* ]]
 }
 
+@test "an offer written as one file is held like the directory" {
+    # A module is a directory or a file beside where the directory
+    # would be, and this repository writes both.
+    root=$(planted_repo)
+    plant backend/src/offer.rs 'use crate::sources::{registry, Source};'
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"no subject"* ]]
+
+    plant backend/src/offer.rs 'use crate::scraper::direct::DirectClient;'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"reaches a site client"* ]]
+    [[ "$output" == *"backend/src/offer.rs:1:"* ]]
+}
+
+@test "the file at the root of the offer is held with the directory under it" {
+    root=$(planted_repo)
+    plant backend/src/offer/plan.rs 'use crate::sources::Source;'
+    plant backend/src/offer.rs 'use crate::scraper::embed_hosts::walk;'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"reaches a site client"* ]]
+    [[ "$output" == *"backend/src/offer.rs:1:"* ]]
+}
+
+@test "the list cannot excuse a source named in the offer's root file" {
+    root=$(planted_repo)
+    plant backend/src/offer.rs 'if id.label() == "alpha" {}'
+    printf 'alpha\t2\tbackend/src/commands/play.rs\nalpha\t1\tbackend/src/offer.rs\n' \
+        >"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer.rs is on the list for alpha: no entry may sit under the sources or the offer"* ]]
+}
+
+@test "an offer that reaches a site client through a grouped import is caught" {
+    root=$(planted_repo)
+    plant backend/src/offer/plan.rs 'use crate::scraper::{direct::DirectClient, provider::Provider};'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"reaches a site client"* ]]
+
+    plant backend/src/offer/plan.rs 'use crate::scraper::{embed_hosts, provider::Provider};'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"reaches a site client"* ]]
+}
+
+@test "a client written as one file is a client of the source's own" {
+    # `beta` is excused in the shared modules because it has no client
+    # of its own. One file named for it is such a client.
+    root=$(planted_repo)
+    plant backend/src/scraper/beta.rs '// the beta client'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/scraper/direct/mod.rs names beta on 1 line(s) and is not on the list"* ]]
+    [[ "$output" != *"backend/src/scraper/beta.rs"* ]]
+}
+
 @test "a frontend file that names a source is caught" {
     root=$(planted_repo)
     plant frontend/src/lib/keys.ts "const LABELED = ['alpha'] as const;"
