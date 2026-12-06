@@ -145,6 +145,12 @@ proptest! {
 
     /// A page without the player element — the site's title and a
     /// script, other hosts' pages — names no media.
+    #[test]
+    fn a_page_without_the_player_element_names_no_media(body in "[^<>]{0,80}", n in 0u64..100_000) {
+        let page = format!("<html><head><title>File {n} - MegaPlay</title></head><body><div id=\"player\" data-id=\"{n}\">{body}</div></body></html>");
+        prop_assert_eq!(media_id(&page), None);
+    }
+
     /// The error card is read by its code and the missing player: a
     /// page carrying the code is the card whatever surrounds it, a
     /// page that also carries the player element is a player page, and
@@ -164,12 +170,6 @@ proptest! {
         prop_assert!(!is_error_card(&player));
         prop_assume!(!other.contains(code));
         prop_assert!(!is_error_card(&other));
-    }
-
-    #[test]
-    fn a_page_without_the_player_element_names_no_media(body in "[^<>]{0,80}", n in 0u64..100_000) {
-        let page = format!("<html><head><title>File {n} - MegaPlay</title></head><body><div id=\"player\" data-id=\"{n}\">{body}</div></body></html>");
-        prop_assert_eq!(media_id(&page), None);
     }
 
     /// The endpoint is the embed page's origin, scheme and host,
