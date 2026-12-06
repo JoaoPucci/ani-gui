@@ -85,19 +85,23 @@ impl Show {
 }
 
 /// How long the whole read may take. A play does not wait longer
-/// than this on the catalogue: past it the show is handed over as
-/// [`Show::unread`], which a source asked by tracker number answers
-/// as inconclusive, and the sources after it are asked.
+/// than this on the catalogue. A number and a filing not read by
+/// then are handed over as [`Show::unread`], which a source asked by
+/// tracker number answers as inconclusive, and the sources after it
+/// are asked. A play's page of episodes not read by then costs the
+/// episode's length and nothing else.
 pub const BUDGET: Duration = Duration::from_secs(10);
 
 /// What the catalogue knows of the show `ask` names.
 ///
 /// Reads, each kept by the reader that owns it: Kitsu's mappings for
 /// the show's MyAnimeList number, and AniList's only where Kitsu
-/// gives none; Kitsu's entry; and, where the filing is not kept yet,
-/// the Kitsu entries filed on the same MyAnimeList entry. A shared
-/// entry's total is asked of `witnesses`, in order. A show alone on
-/// its entry asks no site.
+/// gives none; Kitsu's entry; where the filing is not kept yet, the
+/// Kitsu entries filed on the same MyAnimeList entry, found through
+/// Kitsu's mappings and the AniList media recording the number; and,
+/// for a play, Kitsu's page of episodes holding the one asked for,
+/// where it is not kept yet. A shared entry's total is asked of
+/// `witnesses`, in order. A show alone on its entry asks no site.
 ///
 /// Nothing here fails. A read that did not answer leaves its part
 /// unread, and the rest stands: a show with no MyAnimeList number is
@@ -157,28 +161,51 @@ pub(crate) async fn show_at(
     witnesses: &[&dyn Witness],
     seams: &Seams<'_>,
 ) -> Show {
-    let reading = read(state, on, ask, cx, witnesses, seams);
-    if let Ok(show) = tokio::time::timeout(BUDGET, reading).await {
-        return show;
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    let placing = placed(state, on, ask, cx, witnesses, seams);
+    let Ok(placed) = tokio::time::timeout_at(deadline, placing).await else {
+        // Cut short: what a finished read kept stays kept by its own
+        // reader, and no filing was written, since writing it is the
+        // last thing the placing does.
+        tracing::debug!(
+            kitsu_id = ask.kitsu_id,
+            "foundation: the read outlasted its budget"
+        );
+        return Show::unread(ask);
+    };
+    // The page has what is left of the budget, and is bounded apart
+    // from the show's address: a page that does not come costs the
+    // episode's length, and what was read above stands.
+    if tokio::time::timeout_at(deadline, read_page_of(state, ask))
+        .await
+        .is_err()
+    {
+        tracing::debug!(
+            kitsu_id = ask.kitsu_id,
+            "foundation: Kitsu's page of episodes outlasted the budget"
+        );
     }
-    // Cut short: what a finished read kept stays kept by its own
-    // reader, and no filing was written, since that is the last step.
-    tracing::debug!(
-        kitsu_id = ask.kitsu_id,
-        "foundation: the read outlasted its budget"
-    );
-    Show::unread(ask)
+    shown(state, ask, placed, seams.today)
 }
 
-/// [`show_at`] inside its budget.
-async fn read(
+/// What was read of where a show is asked for by number.
+struct Placed {
+    number: Number,
+    /// Kitsu's entry, when it was read.
+    detail: Option<crate::meta::kitsu::KitsuAnimeRef>,
+    filing: Filing,
+}
+
+/// The show's MyAnimeList number, Kitsu's entry, and where the
+/// show's episodes sit on the number's entry.
+async fn placed(
     state: &Arc<AppState>,
     on: SourcesOn,
     ask: &Ask<'_>,
     cx: &Cx,
     witnesses: &[&dyn Witness],
     seams: &Seams<'_>,
-) -> Show {
+) -> Placed {
     let number = identity::number(state, ask.kitsu_id, seams.anilist).await;
     let detail = crate::commands::kitsu::kitsu_anime_detail_with_anilist_base(
         state,
@@ -209,7 +236,22 @@ async fn read(
         // not read.
         (Number::Unread, _) | (Number::Entry(_), None) => Filing::Unread,
     };
-    read_page_of(state, ask).await;
+    Placed {
+        number,
+        detail,
+        filing,
+    }
+}
+
+/// The show a source is handed: what was read of its address, with
+/// Kitsu's facts of its episodes and the ceiling, both from what the
+/// cache holds now.
+fn shown(state: &AppState, ask: &Ask<'_>, placed: Placed, today: i64) -> Show {
+    let Placed {
+        number,
+        detail,
+        filing,
+    } = placed;
     let listed = at_hand::episodes(&state.cache_pool, ask.kitsu_id);
     let ceiling = ceiling::ceiling(&ceiling::Evidence {
         finished: detail
@@ -219,7 +261,7 @@ async fn read(
         episodes: &listed.episodes,
         list_end: listed.end,
         anilist_aired: at_hand::anilist_aired(&state.cache_pool, ask.kitsu_id),
-        today: seams.today,
+        today,
     });
     let mal_id = match number {
         Number::Entry(mal) => Some(mal),
@@ -237,17 +279,20 @@ async fn read(
     }
 }
 
-/// For a play, read Kitsu's page holding the episode asked for, as
-/// the show's own page reads it: the kept page when there is one, one
-/// request to Kitsu when there is not, kept as that page. A page
-/// Kitsu does not answer for is left unread, and the episode's length
-/// is then absent.
+/// For a play, read Kitsu's page holding the episode asked for: the
+/// kept page when there is one, one request to Kitsu when there is
+/// not, kept as the page the show's own page reads. Kitsu's own rows
+/// and nothing more: the stills the show's page fills in from AniList
+/// are not looked up, since a play shows none. A page Kitsu does not
+/// answer for is left unread, and the episode's length is then
+/// absent.
 async fn read_page_of(state: &AppState, ask: &Ask<'_>) {
     let size = u32::from(crate::commands::kitsu::EPISODES_PAGE_LIMIT);
     let Some(page) = ask.episode.and_then(|e| episodes::page_holding(e, size)) else {
         return;
     };
-    if let Err(error) = crate::commands::kitsu::kitsu_episodes(state, ask.kitsu_id, page).await {
+    if let Err(error) = crate::commands::kitsu::kitsu_episode_page(state, ask.kitsu_id, page).await
+    {
         tracing::debug!(
             kitsu_id = ask.kitsu_id,
             page,
