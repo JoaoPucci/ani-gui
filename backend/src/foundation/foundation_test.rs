@@ -1,0 +1,909 @@
+//! What the catalogue reads of a show for the video sources: its
+//! MyAnimeList number, the filing of its episodes on that entry,
+//! Kitsu's facts of its episodes, and how far to look.
+//!
+//! Kitsu is a stub server and so is AniList. The witnesses are
+//! values in the test, standing for sources asked by tracker number;
+//! they are given the registry's first two ids so that no source is
+//! named here.
+
+use std::num::NonZeroU32;
+use std::sync::{Arc, Mutex};
+
+use serde_json::json;
+use wiremock::matchers::{method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use super::*;
+use crate::offer::testing::state_switched;
+use crate::sources::registry::ORDER;
+use crate::sources::{Numbered, RequestClass, SiteAccess, SourceError, SourceId};
+
+/// 2026-12-07, as days since 1970-01-01.
+const TODAY: i64 = 20_794;
+
+const CX: Cx = Cx {
+    class: RequestClass::ShowPage,
+    site: SiteAccess::Open,
+};
+
+/// A source asked by tracker number, as a witness: the episodes of
+/// the entry it holds, and whether it answers at all.
+struct Site {
+    id: SourceId,
+    held: Vec<u32>,
+    answer: fn() -> Option<SourceError>,
+    asked: Mutex<Vec<(u32, u32)>>,
+}
+
+impl Site {
+    /// The witness in place `place` of the order, holding `held`.
+    fn holding(place: usize, held: &[u32]) -> Self {
+        Self {
+            id: ORDER[place],
+            held: held.to_vec(),
+            answer: || None,
+            asked: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The witness in place `place`, failing every ask as `answer`
+    /// says.
+    fn failing(place: usize, answer: fn() -> Option<SourceError>) -> Self {
+        Self {
+            answer,
+            ..Self::holding(place, &[])
+        }
+    }
+
+    fn asked(&self) -> Vec<(u32, u32)> {
+        self.asked.lock().expect("asked").clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl Witness for Site {
+    fn id(&self) -> SourceId {
+        self.id
+    }
+
+    async fn holds(&self, _cx: &Cx, entry: u32, episode: u32) -> Result<bool, SourceError> {
+        self.asked.lock().expect("asked").push((entry, episode));
+        match (self.answer)() {
+            Some(error) => Err(error),
+            None => Ok(self.held.contains(&episode)),
+        }
+    }
+}
+
+/// A witness whose answer about an entry's third episode is lost.
+struct Half(Site);
+
+#[async_trait::async_trait]
+impl Witness for Half {
+    fn id(&self) -> SourceId {
+        self.0.id
+    }
+
+    async fn holds(&self, cx: &Cx, entry: u32, episode: u32) -> Result<bool, SourceError> {
+        if episode == 3 {
+            return Err(SourceError::Inconclusive);
+        }
+        self.0.holds(cx, entry, episode).await
+    }
+}
+
+fn silent() -> Option<SourceError> {
+    Some(SourceError::Unreachable(crate::error::AniError::Network))
+}
+
+/// Kitsu's entry `id`, as its detail and its mappings read it.
+fn anime(id: &str, count: Option<u32>, start: &str, mal: Option<u32>, status: &str) -> String {
+    let included: Vec<_> = mal
+        .map(|m| {
+            json!({ "id": format!("m{id}"), "type": "mappings",
+                    "attributes": { "externalSite": "myanimelist/anime", "externalId": m.to_string() } })
+        })
+        .into_iter()
+        .collect();
+    json!({
+        "data": { "id": id, "type": "anime", "attributes": {
+            "canonicalTitle": format!("Show {id}"), "titles": { "en_jp": format!("Show {id}") },
+            "abbreviatedTitles": [], "slug": format!("show-{id}"), "synopsis": "",
+            "startDate": start, "endDate": start, "episodeCount": count, "subtype": "TV",
+            "status": status,
+            "posterImage": { "large": "https://media.kitsu.app/p.jpg" },
+            "coverImage": { "large": "https://media.kitsu.app/c.jpg" }
+        }},
+        "included": included
+    })
+    .to_string()
+}
+
+async fn kitsu_entry(server: &MockServer, id: &str, body: String) {
+    Mock::given(method("GET"))
+        .and(path(format!("/anime/{id}")))
+        .respond_with(ResponseTemplate::new(200).set_body_string(body))
+        .mount(server)
+        .await;
+}
+
+/// Kitsu's mappings page for external id `external`: `body`.
+async fn kitsu_mapped(server: &MockServer, external: u32, body: String) {
+    Mock::given(method("GET"))
+        .and(path("/mappings"))
+        .and(query_param("filter[externalId]", external.to_string()))
+        .respond_with(ResponseTemplate::new(200).set_body_string(body))
+        .mount(server)
+        .await;
+}
+
+/// The mappings page listing `entries`, each `(kitsu id, count,
+/// start)`, which Kitsu counts as `counted` mappings.
+fn mapped_of(entries: &[(&str, u32, &str)], counted: usize) -> String {
+    let data: Vec<_> = entries
+        .iter()
+        .map(|(id, _, _)| {
+            json!({ "id": format!("m{id}"), "type": "mappings",
+                    "relationships": { "item": { "data": { "type": "anime", "id": id } } } })
+        })
+        .collect();
+    let included: Vec<_> = entries
+        .iter()
+        .map(|(id, count, start)| {
+            json!({ "id": id, "type": "anime", "attributes": {
+                "canonicalTitle": format!("Show {id}"), "titles": {}, "abbreviatedTitles": [],
+                "episodeCount": count, "startDate": start, "endDate": start, "subtype": "special" } })
+        })
+        .collect();
+    json!({ "data": data, "included": included, "meta": { "count": counted } }).to_string()
+}
+
+fn mapped(entries: &[(&str, u32, &str)]) -> String {
+    mapped_of(entries, entries.len())
+}
+
+/// The AniList media recording MyAnimeList entry `mal`, kept so that
+/// the ownership read asks AniList nothing.
+fn anilist_records(state: &AppState, mal: u32, media: &[u32]) {
+    let body: Vec<String> = media.iter().map(u32::to_string).collect();
+    crate::cache::meta_cache_put(
+        &state.cache_pool,
+        &format!(
+            "{}{mal}",
+            crate::cache::families::ANILIST_MEDIA_RECORDING_MAL
+        ),
+        &body.join(","),
+        3600,
+    )
+    .expect("seed AniList's media for the entry");
+}
+
+/// AniList's aired count for `kitsu_id`, as the show's page keeps it.
+fn airing_row(state: &AppState, kitsu_id: &str, aired: u32) {
+    let body = json!({ "aired": aired, "next_episode": aired + 1,
+                       "next_airing_at": 4_102_444_800u64, "upcoming": [] });
+    crate::cache::meta_cache_put(
+        &state.cache_pool,
+        &format!("{}{kitsu_id}", crate::cache::families::AIRING),
+        &body.to_string(),
+        3600,
+    )
+    .expect("seed the airing row");
+}
+
+/// A kept page of Kitsu's episodes for `kitsu_id`: `episodes`, each
+/// `(number, minutes, air date)`.
+fn kept_page(
+    state: &AppState,
+    kitsu_id: &str,
+    place: u32,
+    episodes: &[(u32, Option<u32>, Option<&str>)],
+) {
+    let page: Vec<_> = episodes
+        .iter()
+        .map(|(number, length, airdate)| {
+            super::episodes::tests::kitsu(Some(*number), *length, *airdate)
+        })
+        .collect();
+    crate::cache::meta_cache_put(
+        &state.cache_pool,
+        &format!(
+            "{}{kitsu_id}:p{place}",
+            crate::cache::families::KITSU_EPISODES
+        ),
+        &serde_json::to_string(&page).expect("page"),
+        3600,
+    )
+    .expect("seed the page");
+}
+
+/// Every filing row the cache holds, expired or not.
+fn filing_rows(state: &AppState) -> Vec<(String, String)> {
+    crate::cache::meta_cache_entries_prefix(
+        &state.cache_pool,
+        crate::cache::families::FOUNDATION_FILING,
+    )
+    .expect("rows")
+}
+
+/// The filing row's lifetime for `kitsu_id` on `mal`, in seconds.
+fn kept_for(state: &AppState, kitsu_id: &str, mal: u32) -> Option<u64> {
+    crate::cache::meta_cache_row(&state.cache_pool, &filing::key(kitsu_id, mal))
+        .expect("row")
+        .map(|row| row.ttl_seconds)
+}
+
+async fn requests(server: &MockServer) -> usize {
+    server.received_requests().await.map_or(0, |r| r.len())
+}
+
+fn ask(kitsu_id: &str) -> Ask<'_> {
+    Ask {
+        kitsu_id,
+        title: "A Show",
+        aliases: &[],
+        episode: None,
+    }
+}
+
+/// Read `ask` with `witnesses`, AniList at `anilist`.
+async fn read(
+    state: &Arc<AppState>,
+    ask: &Ask<'_>,
+    witnesses: &[&dyn Witness],
+    anilist: &MockServer,
+) -> Show {
+    let on = crate::offer::mode::on_in(state).await;
+    let uri = anilist.uri();
+    let seams = Seams {
+        anilist: Some(&uri),
+        today: TODAY,
+    };
+    show_at(state, on, ask, &CX, witnesses, &seams).await
+}
+
+/// Cowboy Bebop: Kitsu's entry 1, alone on MyAnimeList's entry 1.
+async fn bebop(kitsu: &MockServer) {
+    kitsu_entry(
+        kitsu,
+        "1",
+        anime("1", Some(26), "1998-04-03", Some(1), "finished"),
+    )
+    .await;
+    kitsu_mapped(kitsu, 1, mapped(&[("1", 26, "1998-04-03")])).await;
+}
+
+/// Attack on Titan's Final Chapters: Kitsu's two one-episode entries,
+/// both mapped to MyAnimeList's two-episode entry 51535.
+async fn final_chapters(kitsu: &MockServer) {
+    kitsu_entry(
+        kitsu,
+        "46038",
+        anime("46038", Some(1), "2023-03-03", Some(51535), "finished"),
+    )
+    .await;
+    kitsu_entry(
+        kitsu,
+        "47132",
+        anime("47132", Some(1), "2023-11-04", Some(51535), "finished"),
+    )
+    .await;
+    kitsu_mapped(
+        kitsu,
+        51535,
+        mapped(&[("46038", 1, "2023-03-03"), ("47132", 1, "2023-11-04")]),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_show_alone_on_its_entry_is_filed_number_for_number_and_no_site_is_asked() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let site = Site::holding(0, &[]);
+    let show = read(&s, &ask("1"), &[&site], &anilist).await;
+    assert_eq!(show.query.mal_id, Some(1));
+    assert_eq!(show.query.filing, Filing::Alone);
+    assert_eq!(show.query.episode_count, Some(26));
+    assert_eq!(
+        show.query.numbered(26),
+        Numbered::At {
+            entry: 1,
+            episode: 26
+        }
+    );
+    // The caller's names for the show are handed on as they came.
+    assert_eq!(show.query.kitsu_id, "1");
+    assert_eq!(show.query.title, "A Show");
+    // Whether a site carries the show's last episode is not asked
+    // here: how far a source goes is the source's to find.
+    assert_eq!(site.asked(), []);
+    assert_eq!(requests(&anilist).await, 0);
+    // Settled, so kept as long as a settled episode map.
+    assert_eq!(
+        kept_for(&s, "1", 1),
+        Some(crate::cache::ttl::TRACKER_MAP_TTL.as_secs())
+    );
+}
+
+#[tokio::test]
+async fn a_kept_filing_is_served_without_reading_the_entrys_owners_again() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let first = read(&s, &ask("1"), &[], &anilist).await;
+    let before = requests(&kitsu).await;
+    let again = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(again, first);
+    assert_eq!(requests(&kitsu).await, before, "every read is kept");
+}
+
+#[tokio::test]
+async fn a_show_with_no_myanimelist_number_is_an_answer_not_an_error() {
+    // Kitsu maps nothing and names no AniList entry.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "5",
+        anime("5", Some(1), "2001-01-01", None, "finished"),
+    )
+    .await;
+    let s = state_switched(&kitsu.uri(), true);
+    let site = Site::holding(0, &[1]);
+    let show = read(&s, &ask("5"), &[&site], &anilist).await;
+    assert_eq!(show.query.mal_id, None);
+    assert_eq!(show.query.filing, Filing::NoEntry);
+    assert_eq!(show.query.numbered(1), Numbered::Nowhere);
+    // The rest of the show is still read.
+    assert_eq!(show.query.episode_count, Some(1));
+    assert_eq!(show.ceiling, Ceiling::Count(1));
+    assert_eq!(site.asked(), []);
+    assert_eq!(filing_rows(&s), [], "there is no entry to keep a filing on");
+}
+
+#[tokio::test]
+async fn a_number_only_anilist_records_is_read_where_kitsu_gives_none() {
+    // Kitsu maps the show to AniList's media 146984 alone, and
+    // AniList records MyAnimeList's 51535 for it.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    let entry = json!({
+        "data": { "id": "46038", "type": "anime", "attributes": {
+            "canonicalTitle": "Part 1", "titles": { "en_jp": "Part 1" }, "abbreviatedTitles": [],
+            "slug": "show-46038", "synopsis": "", "startDate": "2023-03-03", "endDate": "2023-03-03",
+            "episodeCount": 1, "subtype": "TV", "status": "finished" }},
+        "included": [{ "id": "a46038", "type": "mappings",
+            "attributes": { "externalSite": "anilist/anime", "externalId": "146984" } }]
+    })
+    .to_string();
+    kitsu_entry(&kitsu, "46038", entry).await;
+    kitsu_mapped(&kitsu, 51535, mapped(&[])).await;
+    kitsu_mapped(&kitsu, 146_984, mapped(&[("46038", 1, "2023-03-03")])).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[146_984]);
+    crate::cache::meta_cache_put(
+        &s.cache_pool,
+        &format!("{}146984", crate::cache::families::ANILIST_MAL_FOR_MEDIA),
+        "51535",
+        3600,
+    )
+    .expect("seed AniList's idMal");
+    let show = read(&s, &ask("46038"), &[], &anilist).await;
+    assert_eq!(show.query.mal_id, Some(51535));
+    assert_eq!(show.query.filing, Filing::Alone);
+}
+
+#[tokio::test]
+async fn kitsu_not_answering_reads_nothing_and_keeps_nothing() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&kitsu)
+        .await;
+    let s = state_switched(&kitsu.uri(), true);
+    let show = read(&s, &ask("9"), &[], &anilist).await;
+    assert_eq!(show, Show::unread(&ask("9")));
+    // Unread, which is not "no number": a source answers that it
+    // does not know, not that it does not carry the show.
+    assert_eq!(show.query.numbered(1), Numbered::Unread);
+    assert_eq!(filing_rows(&s), []);
+}
+
+#[tokio::test]
+async fn a_later_part_sharing_its_entry_is_filed_after_the_part_before_it() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    // The entry has exactly two episodes: the site holds the second
+    // and not a third.
+    let site = Site::holding(0, &[1, 2]);
+    let part2 = read(&s, &ask("47132"), &[&site], &anilist).await;
+    assert_eq!(part2.query.mal_id, Some(51535));
+    assert_eq!(part2.query.filing, Filing::Shared { lead: 1, count: 1 });
+    assert_eq!(
+        part2.query.numbered(1),
+        Numbered::At {
+            entry: 51535,
+            episode: 2
+        }
+    );
+    assert_eq!(site.asked(), [(51535, 2), (51535, 3)]);
+    // Kept: reading the show again asks no site.
+    let again = read(&s, &ask("47132"), &[&site], &anilist).await;
+    assert_eq!(again.query.filing, Filing::Shared { lead: 1, count: 1 });
+    assert_eq!(site.asked().len(), 2);
+    // Part 1 is the entry's first episode.
+    let part1 = read(&s, &ask("46038"), &[&site], &anilist).await;
+    assert_eq!(part1.query.filing, Filing::Shared { lead: 0, count: 1 });
+    assert_eq!(
+        part1.query.numbered(1),
+        Numbered::At {
+            entry: 51535,
+            episode: 1
+        }
+    );
+    assert_eq!(part1.query.numbered(2), Numbered::Nowhere);
+}
+
+#[tokio::test]
+async fn the_row_records_which_source_gave_the_entrys_total() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    // The first does not hold the entry that far, which says nothing
+    // of its total. The second holds exactly two.
+    let first = Site::holding(0, &[1]);
+    let second = Site::holding(1, &[1, 2]);
+    let show = read(&s, &ask("47132"), &[&first, &second], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Shared { lead: 1, count: 1 });
+    assert_eq!(first.asked(), [(51535, 2)]);
+    assert_eq!(second.asked(), [(51535, 2), (51535, 3)]);
+    let rows = filing_rows(&s);
+    let [(key, body)] = rows.as_slice() else {
+        panic!("one row, got {rows:?}");
+    };
+    assert_eq!(key, &filing::key("47132", 51535));
+    let kept: serde_json::Value = serde_json::from_str(body).expect("row");
+    assert_eq!(
+        kept,
+        json!({ "Shared": { "lead": 1, "count": 1, "total": 2, "witness": ORDER[1].label() } })
+    );
+    assert_eq!(
+        kept_for(&s, "47132", 51535),
+        Some(crate::cache::ttl::TRACKER_MAP_TTL.as_secs())
+    );
+}
+
+#[tokio::test]
+async fn a_first_source_that_did_not_answer_does_not_stop_the_second_settling_it() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    let first = Site::failing(0, silent);
+    let second = Site::holding(1, &[1, 2]);
+    let show = read(&s, &ask("47132"), &[&first, &second], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Shared { lead: 1, count: 1 });
+}
+
+#[tokio::test]
+async fn a_source_that_answers_it_does_not_carry_the_entry_is_read_as_not_holding_it() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    // Every source answered, and none holds the entry as far as the
+    // parts sum to: nothing confirms the total.
+    let first = Site::failing(0, || Some(SourceError::NotCarried));
+    let second = Site::failing(1, || Some(SourceError::NoSuchEpisode));
+    let show = read(&s, &ask("47132"), &[&first, &second], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Unexplained);
+    assert_eq!(show.query.numbered(1), Numbered::Nowhere);
+    // Asked again in a day: a site may carry it by then.
+    assert_eq!(
+        kept_for(&s, "47132", 51535),
+        Some(crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL.as_secs())
+    );
+}
+
+#[tokio::test]
+async fn parts_that_do_not_sum_to_the_entrys_total_are_not_explained() {
+    // The site holds a third episode the two parts do not account for.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    let first = Site::holding(0, &[1, 2, 3]);
+    let second = Site::holding(1, &[1, 2]);
+    let show = read(&s, &ask("47132"), &[&first, &second], &anilist).await;
+    assert_eq!(show.query.mal_id, Some(51535));
+    assert_eq!(show.query.filing, Filing::Unexplained);
+    // The first source that holds the entry that far settles it.
+    assert_eq!(second.asked(), []);
+    assert_eq!(
+        kept_for(&s, "47132", 51535),
+        Some(crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL.as_secs())
+    );
+}
+
+#[tokio::test]
+async fn sources_that_do_not_answer_leave_a_shared_entry_unread_and_keep_nothing() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    let first = Site::failing(0, silent);
+    let second = Site::failing(1, || Some(SourceError::Inconclusive));
+    let show = read(&s, &ask("47132"), &[&first, &second], &anilist).await;
+    assert_eq!(show.query.mal_id, Some(51535));
+    assert_eq!(show.query.filing, Filing::Unread);
+    assert_eq!(show.query.numbered(1), Numbered::Unread);
+    assert_eq!(filing_rows(&s), [], "the next read asks again");
+    // One source answering that it does not hold it does not make
+    // the other's silence an answer.
+    let lacking = Site::holding(0, &[1]);
+    let show = read(&s, &ask("47132"), &[&lacking, &second], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Unread);
+    assert_eq!(filing_rows(&s), []);
+}
+
+#[tokio::test]
+async fn a_source_silent_about_the_episode_after_the_last_settles_nothing() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    // It holds the second episode, and its answer about a third is
+    // lost. The second source then settles it.
+    let half = Half(Site::holding(0, &[1, 2]));
+    let alone = read(&s, &ask("47132"), &[&half], &anilist).await;
+    assert_eq!(alone.query.filing, Filing::Unread);
+    assert_eq!(filing_rows(&s), []);
+    let second = Site::holding(1, &[1, 2]);
+    let both = read(&s, &ask("47132"), &[&half, &second], &anilist).await;
+    assert_eq!(both.query.filing, Filing::Shared { lead: 1, count: 1 });
+}
+
+#[tokio::test]
+async fn with_no_source_to_ask_a_shared_entry_is_unread() {
+    // Every source asked by number is switched off or down: nothing
+    // would be asked by number anyway, and nothing is kept.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    let show = read(&s, &ask("47132"), &[], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Unread);
+    assert_eq!(filing_rows(&s), []);
+}
+
+#[tokio::test]
+async fn a_part_kitsu_files_only_under_anilist_still_shares_the_entry() {
+    // Part 1 carries no MyAnimeList mapping on Kitsu, only AniList's
+    // media 146984, whose idMal is 51535; Part 2 maps to 51535 itself.
+    // Part 2 is the entry's second episode, not its first.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    let part1 = json!({
+        "data": { "id": "46038", "type": "anime", "attributes": {
+            "canonicalTitle": "Part 1", "titles": { "en_jp": "Part 1" }, "abbreviatedTitles": [],
+            "slug": "show-46038", "synopsis": "", "startDate": "2023-03-03", "endDate": "2023-03-03",
+            "episodeCount": 1, "subtype": "TV", "status": "finished" }},
+        "included": [{ "id": "a46038", "type": "mappings",
+            "attributes": { "externalSite": "anilist/anime", "externalId": "146984" } }]
+    })
+    .to_string();
+    kitsu_entry(&kitsu, "46038", part1).await;
+    kitsu_entry(
+        &kitsu,
+        "47132",
+        anime("47132", Some(1), "2023-11-04", Some(51535), "finished"),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 51535, mapped(&[("47132", 1, "2023-11-04")])).await;
+    kitsu_mapped(&kitsu, 146_984, mapped(&[("46038", 1, "2023-03-03")])).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[146_984]);
+    crate::cache::meta_cache_put(
+        &s.cache_pool,
+        &format!("{}146984", crate::cache::families::ANILIST_MAL_FOR_MEDIA),
+        "51535",
+        3600,
+    )
+    .expect("seed AniList's idMal");
+    let site = Site::holding(0, &[1, 2]);
+    let show = read(&s, &ask("47132"), &[&site], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Shared { lead: 1, count: 1 });
+}
+
+#[tokio::test]
+async fn mappings_kitsu_did_not_list_whole_leave_the_filing_unexplained() {
+    // Kitsu counts three entries mapped to the number and the page
+    // holds one: who shares the entry is not known.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "1",
+        anime("1", Some(26), "1998-04-03", Some(1), "finished"),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 1, mapped_of(&[("1", 26, "1998-04-03")], 3)).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let site = Site::holding(0, &[26]);
+    let show = read(&s, &ask("1"), &[&site], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Unexplained);
+    assert_eq!(site.asked(), []);
+    assert_eq!(
+        kept_for(&s, "1", 1),
+        Some(crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL.as_secs())
+    );
+}
+
+#[tokio::test]
+async fn anilist_not_answering_for_the_entrys_owners_leaves_the_filing_unread() {
+    // Who is filed on a MyAnimeList entry includes the Kitsu entries
+    // mapped to an AniList media that records it. With AniList down
+    // and no kept answer that set is not known, and guessing it could
+    // play another part's episode.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&anilist)
+        .await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    // The number is Kitsu's and stands.
+    assert_eq!(show.query.mal_id, Some(1));
+    assert_eq!(show.query.filing, Filing::Unread);
+    assert_eq!(show.ceiling, Ceiling::Count(26));
+    assert_eq!(filing_rows(&s), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_that_outlasts_its_budget_is_unread_and_keeps_nothing() {
+    // Kitsu accepts the request and answers nothing for half a
+    // minute. The runtime's clock is paused, so the budget elapses as
+    // soon as nothing else is left to run; the wall clock says the
+    // read did not wait Kitsu out.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("{}")
+                .set_delay(Duration::from_secs(30)),
+        )
+        .mount(&kitsu)
+        .await;
+    let s = state_switched(&kitsu.uri(), true);
+    let wall = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
+    let show = read(&s, &ask("13"), &[], &anilist).await;
+    assert!(
+        wall.elapsed() < Duration::from_secs(20),
+        "the read waited Kitsu out: {:?}",
+        wall.elapsed()
+    );
+    assert!(started.elapsed() >= BUDGET, "it ends at the budget");
+    assert_eq!(show, Show::unread(&ask("13")));
+    assert_eq!(filing_rows(&s), []);
+}
+
+#[tokio::test]
+async fn kitsus_lengths_and_air_days_are_read_from_the_pages_already_kept() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    kept_page(
+        &s,
+        "1",
+        1,
+        &[
+            (1, Some(25), Some("1998-04-03")),
+            (2, None, Some("1998-04-10")),
+            (3, Some(0), None),
+        ],
+    );
+    // Another show's pages are not this show's.
+    kept_page(&s, "11", 1, &[(4, Some(99), None)]);
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    let numbers: Vec<u32> = show.query.episodes.iter().map(|e| e.number).collect();
+    assert_eq!(numbers, [1, 2, 3]);
+    assert_eq!(show.query.length_minutes(1), NonZeroU32::new(25));
+    // No length from Kitsu is no length, and so is a zero.
+    assert_eq!(show.query.length_minutes(2), None);
+    assert_eq!(show.query.length_minutes(3), None);
+    assert_eq!(show.query.facts(1).and_then(|f| f.aired_on), Some(10_319));
+    // No page was asked for: the ask named no episode.
+    let pages = kitsu
+        .received_requests()
+        .await
+        .expect("requests")
+        .iter()
+        .filter(|r| r.url.path().ends_with("/episodes"))
+        .count();
+    assert_eq!(pages, 0);
+}
+
+/// Kitsu's page of episodes for show `id` at `offset`: one episode,
+/// `number`, 24 minutes.
+async fn kitsu_page(server: &MockServer, id: &str, offset: u32, number: u32) {
+    let body = json!({ "data": [{ "id": format!("e{number}"), "type": "episodes", "attributes": {
+        "canonicalTitle": null, "seasonNumber": 1, "number": number, "relativeNumber": number,
+        "length": 24, "synopsis": null, "airdate": "1998-10-02", "thumbnail": null } }] });
+    Mock::given(method("GET"))
+        .and(path(format!("/anime/{id}/episodes")))
+        .and(query_param("page[offset]", offset.to_string()))
+        .respond_with(ResponseTemplate::new(200).set_body_string(body.to_string()))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn a_play_reads_the_page_holding_its_episode_so_its_length_is_at_hand() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    // Episode 26 is on the second page of twenty.
+    kitsu_page(&kitsu, "1", 20, 26).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let play = Ask {
+        episode: Some(26),
+        ..ask("1")
+    };
+    let show = read(&s, &play, &[], &anilist).await;
+    assert_eq!(show.query.length_minutes(26), NonZeroU32::new(24));
+    // Read as the show's own page reads it, so it is kept as that
+    // page and the next play asks Kitsu nothing.
+    let before = requests(&kitsu).await;
+    let again = read(&s, &play, &[], &anilist).await;
+    assert_eq!(again.query.length_minutes(26), NonZeroU32::new(24));
+    assert_eq!(requests(&kitsu).await, before);
+}
+
+#[tokio::test]
+async fn a_page_kitsu_does_not_answer_for_leaves_the_length_absent_and_the_rest_standing() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let play = Ask {
+        episode: Some(26),
+        ..ask("1")
+    };
+    let show = read(&s, &play, &[], &anilist).await;
+    assert_eq!(show.query.length_minutes(26), None);
+    assert_eq!(show.query.filing, Filing::Alone);
+    assert_eq!(show.ceiling, Ceiling::Count(26));
+}
+
+/// A show on air: Kitsu's entry 77, no count, alone on MyAnimeList's
+/// entry 770.
+async fn on_air(kitsu: &MockServer) {
+    kitsu_entry(
+        kitsu,
+        "77",
+        anime("77", None, "2026-10-05", Some(770), "current"),
+    )
+    .await;
+    kitsu_mapped(kitsu, 770, mapped(&[("77", 0, "2026-10-05")])).await;
+}
+
+#[tokio::test]
+async fn a_show_on_air_is_hinted_by_kitsus_dates_before_anilists_count() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    on_air(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    airing_row(&s, "77", 9);
+    // Dated a week ago, today, and a week from now.
+    kept_page(
+        &s,
+        "77",
+        1,
+        &[
+            (8, Some(24), Some("2026-11-30")),
+            (9, Some(24), Some("2026-12-07")),
+            (10, None, Some("2026-12-14")),
+        ],
+    );
+    let show = read(&s, &ask("77"), &[], &anilist).await;
+    assert_eq!(show.ceiling, Ceiling::Hint(9));
+    // With a different AniList count the dates still decide.
+    airing_row(&s, "77", 4);
+    let show = read(&s, &ask("77"), &[], &anilist).await;
+    assert_eq!(show.ceiling, Ceiling::Hint(9));
+    assert_eq!(requests(&anilist).await, 0);
+}
+
+#[tokio::test]
+async fn with_no_dated_episode_the_hint_is_anilists_kept_count_and_anilist_is_not_asked() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    on_air(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    airing_row(&s, "77", 9);
+    kept_page(&s, "77", 1, &[(1, Some(24), None), (2, Some(24), None)]);
+    let show = read(&s, &ask("77"), &[], &anilist).await;
+    assert_eq!(show.ceiling, Ceiling::Hint(9));
+    assert_eq!(requests(&anilist).await, 0);
+}
+
+#[tokio::test]
+async fn with_no_kept_count_there_is_no_hint_and_anilist_is_still_not_asked() {
+    // AniList would refuse: nothing asks it, so nothing fails.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(429))
+        .mount(&anilist)
+        .await;
+    on_air(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    let show = read(&s, &ask("77"), &[], &anilist).await;
+    assert_eq!(show.ceiling, Ceiling::Unknown);
+    assert_eq!(show.query.filing, Filing::Alone);
+    assert_eq!(requests(&anilist).await, 0);
+}
+
+#[tokio::test]
+async fn an_airing_row_that_does_not_parse_is_no_hint() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    on_air(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    crate::cache::meta_cache_put(
+        &s.cache_pool,
+        &format!("{}77", crate::cache::families::AIRING),
+        "not json",
+        3600,
+    )
+    .expect("seed");
+    let show = read(&s, &ask("77"), &[], &anilist).await;
+    assert_eq!(show.ceiling, Ceiling::Unknown);
+}
+
+#[tokio::test]
+async fn the_day_is_read_off_the_clock_in_japan() {
+    // The public read takes today from the clock. A show whose only
+    // dated episode is far in the past is hinted at it whatever day
+    // the test runs.
+    let kitsu = MockServer::start().await;
+    on_air(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    kept_page(&s, "77", 1, &[(1, Some(24), Some("2001-01-01"))]);
+    let on = crate::offer::mode::on_in(&s).await;
+    let show = show(&s, on, &ask("77"), &CX, &[]).await;
+    assert_eq!(show.ceiling, Ceiling::Hint(1));
+}
