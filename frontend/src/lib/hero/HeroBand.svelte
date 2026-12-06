@@ -30,15 +30,10 @@
 	import { browserStorage, loadHeroPrefs, saveHeroPrefs, type HeroPrefs } from './prefs';
 
 	let {
-		art,
-		showId = ''
+		art
 	}: {
 		/** The show's artwork, or null while it loads. */
 		art: HeroImageInput | null;
-		/** The show the artwork is of: its image's measured shape is kept
-		 *  under it (`./framing`), so one show's is never used for the
-		 *  next, and is there when the show is drawn again. */
-		showId?: string;
 	} = $props();
 
 	let prefs = $state(loadHeroPrefs(browserStorage()));
@@ -50,10 +45,12 @@
 	const band = $derived(art ? heroBandView(art, prefs, failedHeroImages) : null);
 
 	// The image's own shape, once it decodes: the framings that show it
-	// whole size its box from it.
+	// whole size its box from it. Kept under the address the image was
+	// drawn from (`./framing`), so it is there when that image is drawn
+	// again and is never another image's.
 	function onLoad(e: Event) {
 		const img = e.currentTarget as HTMLImageElement;
-		noteHeroImageSize(showId, img.naturalWidth, img.naturalHeight);
+		noteHeroImageSize(img.getAttribute('src') ?? '', img.naturalWidth, img.naturalHeight);
 	}
 
 	let scrollY = $state(0);
@@ -93,7 +90,7 @@
 					src={band.url}
 					alt=""
 					style:transform={transform(scrollY, band.isCover)}
-					style:--ratio={heroImageRatios.get(showId)}
+					style:--ratio={heroImageRatios.get(band.url)}
 					onload={onLoad}
 					onerror={() => band.raw && noteHeroImageFailed(band.raw)}
 				/>

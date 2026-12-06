@@ -196,23 +196,26 @@ describe('naturalRatio', () => {
 describe('noteHeroImageSize', () => {
 	afterEach(() => heroImageRatios.clear());
 
-	it('keeps each show’s measured shape under its own id', () => {
-		noteHeroImageSize('7158', 1920, 1080);
-		noteHeroImageSize('8063', 3360, 800);
-		expect(heroImageRatios.get('7158')).toBeCloseTo(1920 / 1080);
-		expect(heroImageRatios.get('8063')).toBeCloseTo(4.2);
-		expect(heroImageRatios.get('1')).toBeUndefined();
+	const WHOLE = '/api/image?url=https%3A%2F%2Fk%2Fc-original.jpg';
+	const STRIP = '/api/image?url=https%3A%2F%2Fk%2Fc-large.jpg';
+
+	it('keeps each image’s measured shape under its own address', () => {
+		noteHeroImageSize(WHOLE, 1920, 1080);
+		noteHeroImageSize(STRIP, 3360, 800);
+		expect(heroImageRatios.get(WHOLE)).toBeCloseTo(1920 / 1080);
+		expect(heroImageRatios.get(STRIP)).toBeCloseTo(4.2);
+		expect(heroImageRatios.get('/api/image?url=other')).toBeUndefined();
 	});
-	it('takes the latest measurement of a show', () => {
-		noteHeroImageSize('7158', 1920, 1080);
-		noteHeroImageSize('7158', 3360, 800);
-		expect(heroImageRatios.get('7158')).toBeCloseTo(4.2);
+	it('takes the latest measurement of an image', () => {
+		noteHeroImageSize(WHOLE, 1920, 1080);
+		noteHeroImageSize(WHOLE, 1920, 1081);
+		expect(heroImageRatios.get(WHOLE)).toBeCloseTo(1920 / 1081);
 	});
 	it('leaves what was measured when an image has not decoded', () => {
-		noteHeroImageSize('7158', 1920, 1080);
-		noteHeroImageSize('7158', 0, 0);
-		noteHeroImageSize('8063', 0, 400);
-		expect(heroImageRatios.get('7158')).toBeCloseTo(1920 / 1080);
-		expect(heroImageRatios.has('8063')).toBe(false);
+		noteHeroImageSize(WHOLE, 1920, 1080);
+		noteHeroImageSize(WHOLE, 0, 0);
+		noteHeroImageSize(STRIP, 0, 400);
+		expect(heroImageRatios.get(WHOLE)).toBeCloseTo(1920 / 1080);
+		expect(heroImageRatios.has(STRIP)).toBe(false);
 	});
 });

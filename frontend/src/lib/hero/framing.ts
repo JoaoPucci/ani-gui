@@ -104,17 +104,18 @@ export function naturalRatio(width: number, height: number): number | null {
 	return width > 0 && height > 0 ? width / height : null;
 }
 
-/** The measured shape of each show's band image, by show id, for this
- *  session. Kept outside the band (`./HeroBand.svelte`), which is
- *  mounted afresh for each show and on each page: a show opened again,
- *  or its franchise page opened after it, is drawn at its image's own
- *  shape from the first frame instead of at a guess until the image
- *  has loaded again. */
+/** The measured shape of each band image, by the address the band
+ *  draws it from, for this session. Kept outside the band
+ *  (`./HeroBand.svelte`), which is mounted afresh for each show and on
+ *  each page: a show opened again, or its franchise page opened after
+ *  it, draws the same image at its own shape from the first frame
+ *  instead of at a guess until it has loaded again. By image, not by
+ *  show: a show's banner, cover and poster are not one shape. */
 export const heroImageRatios = new SvelteMap<string, number>();
 
-/** Record that `showId`'s band image decoded at `width` by `height`.
+/** Record that the image at `address` decoded at `width` by `height`.
  *  An image that has not decoded leaves what was measured before. */
-export function noteHeroImageSize(showId: string, width: number, height: number): void {
+export function noteHeroImageSize(address: string, width: number, height: number): void {
 	const ratio = naturalRatio(width, height);
-	if (ratio !== null) heroImageRatios.set(showId, ratio);
+	if (ratio !== null) heroImageRatios.set(address, ratio);
 }

@@ -1855,7 +1855,7 @@
 		{@const rating = ratingDisplay(detail.average_rating)}
 		{@const year = yearOf(detail)}
 
-		<HeroBand art={detail} showId={detail.id} />
+		<HeroBand art={detail} />
 
 		<div class="content">
 			<section class="masthead">

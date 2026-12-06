@@ -37,7 +37,7 @@
 </script>
 
 <div class="franchise" style:--accent={accent}>
-	<HeroBand art={model.hero} showId={model.art.id} />
+	<HeroBand art={model.hero} />
 
 	<div class="content">
 		<section class="masthead">
