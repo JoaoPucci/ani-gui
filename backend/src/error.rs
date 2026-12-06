@@ -22,11 +22,15 @@ pub type Result<T, E = AniError> = std::result::Result<T, E>;
 #[derive(Debug, Clone, Error, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AniError {
-    /// A download tool failed: yt-dlp or ffmpeg exited non-zero, or was
-    /// found but could not be started. The only thing that raises this
+    /// A download tool failed: yt-dlp or ffmpeg exited non-zero, was
+    /// found but could not be started, or got out of the app's hold
+    /// once running. The only thing that raises this
     /// is `spawn_download_tool`, in ways that are not a missing tool and
-    /// not a timeout — provider resolution has its own variants and
-    /// constructs none of these. The name is older than that narrowing.
+    /// not a timeout — but for a tool cut at its deadline that then
+    /// will not go away, which is [`DownloadToolFailure::Lost`] and not
+    /// [`Self::TransferTimeout`]. Provider resolution has its own
+    /// variants and constructs none of these. The name is older than
+    /// that narrowing.
     #[error("scraper error")]
     Scraper {
         /// Which way the tool failed; each has its own key. Not
@@ -47,7 +51,9 @@ pub enum AniError {
     /// for the lane or for another download of the same file, when the
     /// deadline it was given passed. Raised only after the stream resolved, so the
     /// renderer can tell a cut-off download from a provider that never
-    /// answered ([`Self::Timeout`]).
+    /// answered ([`Self::Timeout`]). A tool cut at the deadline that
+    /// then will not go away is [`Self::Scraper`] with
+    /// [`DownloadToolFailure::Lost`] instead.
     #[error("transfer deadline exceeded")]
     TransferTimeout,
 
@@ -328,6 +334,11 @@ pub enum DownloadToolFailure {
     /// The tool was found but could not be started: gone since it was
     /// found, not executable, or refused by the OS.
     NotStarted,
+    /// The tool started and the app lost hold of it: its process tree
+    /// would not go away after it was taken down, its output could not
+    /// be attached, or waiting on it failed. Nothing about the download
+    /// folder is at fault, so it is not [`AniError::Io`].
+    Lost,
 }
 
 impl AniError {
@@ -343,6 +354,9 @@ impl AniError {
             Self::Scraper {
                 failure: DownloadToolFailure::NotStarted,
             } => crate::i18n::keys::DOWNLOAD_TOOL_SPAWN_FAILED,
+            Self::Scraper {
+                failure: DownloadToolFailure::Lost,
+            } => crate::i18n::keys::DOWNLOAD_TOOL_LOST,
             Self::Timeout => crate::i18n::keys::SCRAPER_TIMEOUT,
             Self::TransferTimeout => crate::i18n::keys::DOWNLOAD_TRANSFER_TIMEOUT,
             Self::NoResults | Self::RefusedByName => "error.search.no_results",

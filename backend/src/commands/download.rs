@@ -44,6 +44,9 @@ use resume::resumed_partials;
 #[path = "download_scratch.rs"]
 mod scratch;
 use scratch::*;
+#[path = "download_tool_end.rs"]
+mod tool_end;
+use tool_end::ToolRun;
 
 /// Wire payload for the download endpoint. A near-clone of [`PlayArgs`]
 /// (so the renderer can pass through the same metadata it gathered for
@@ -1376,12 +1379,16 @@ where
 /// ([`super::external_player::is_stream_url`]), before any tool runs;
 /// [`AniError::FfmpegMissing`] when neither tool is on `path_env`
 /// (the typed error the install modal renders);
-/// [`AniError::Scraper`] when the chosen tool exits non-zero;
+/// [`AniError::Scraper`] when the chosen tool exits non-zero, and with
+/// [`DownloadToolFailure::Lost`] when the app loses hold of it (see
+/// [`run_tool`] and the tree outliving its teardown);
 /// [`AniError::TransferTimeout`] past the transfer deadline, including while
-/// the fallback waits for the lane. A paced run, and a fallback
-/// started while playback is live, run under a ceiling of their own,
-/// and a wait for the lane during playback under none; the time a
-/// paced run or that wait took extends the transfer's.
+/// the fallback waits for the lane — but a tool cut at a deadline whose
+/// tree then outlives its teardown is the lost tool, not the timeout.
+/// A paced run, and a fallback started while playback is live, run
+/// under a ceiling of their own, and a wait for the lane during
+/// playback under none; the time a paced run or that wait took extends
+/// the transfer's.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn spawn_download_tool_for<F>(
     source: &StreamSource,
@@ -1620,7 +1627,7 @@ where
                 // The old tree may still be writing here and holds a
                 // connection to the host: the download ends rather than
                 // start a retry beside it.
-                Ok(ToolRun::Outlived) => return Err(AniError::Io),
+                Ok(ToolRun::Outlived) => return Err(tool_lost()),
                 // A run that fetched everything and left only the wrong
                 // container behind did not fail because of the relay.
                 Err(e) => break (e, repackage_failed, relayed.is_some() && !repackage_failed),
@@ -1776,7 +1783,7 @@ where
     };
     match run? {
         ToolEnd::Exited => finish(&scratch, &target, on_line).await,
-        ToolEnd::Outlived => Err(AniError::Io),
+        ToolEnd::Outlived => Err(tool_lost()),
     }
 }
 
@@ -2085,19 +2092,6 @@ fn ytdlp_command(
     cmd
 }
 
-/// How a tool run ended when it did not fail: the tool exited
-/// successfully, or the caller's `stop` resolved first and the tool
-/// was taken down mid-run for the caller to start again — or, however
-/// it ended, its tree was still running when the teardown's wait ran
-/// out, and nothing that would meet it may start: not a respawn, not
-/// a retry.
-#[derive(Debug, PartialEq, Eq)]
-enum ToolRun {
-    Exited,
-    Interrupted,
-    Outlived,
-}
-
 /// How a run with nothing to stop it ended when it did not fail: the
 /// tool exited, or its tree was still running when the teardown's wait
 /// ran out — which the caller must not start anything beside, and so
@@ -2108,14 +2102,26 @@ enum ToolEnd {
     Outlived,
 }
 
+/// The error for a tool the app lost hold of once it was running: its
+/// tree outlived the teardown, its output could not be attached, or
+/// waiting on it failed. The tool's failure, not the folder's.
+fn tool_lost() -> AniError {
+    AniError::Scraper {
+        failure: DownloadToolFailure::Lost,
+    }
+}
+
 /// Run one download tool to completion, streaming its stderr lines and
 /// its speed.
 ///
 /// # Errors
-/// [`AniError::TransferTimeout`] past the deadline; [`AniError::Scraper`] on a
-/// non-zero exit, and with [`DownloadToolFailure::NotStarted`] when the
-/// tool cannot be started at all (a tool that will not start is the
-/// tool failing, not the network).
+/// [`AniError::TransferTimeout`] past the deadline, unless the tool's
+/// tree then outlives its teardown, which is [`ToolEnd::Outlived`] and
+/// no error; [`AniError::Scraper`] on a non-zero exit, with
+/// [`DownloadToolFailure::NotStarted`] when the tool cannot be started
+/// at all (a tool that will not start is the tool failing, not the
+/// network), and with [`DownloadToolFailure::Lost`] when its output
+/// cannot be attached or waiting on it fails.
 async fn run_tool<F>(
     cmd: tokio::process::Command,
     deadline: tokio::time::Instant,
@@ -2213,11 +2219,12 @@ where
             }
         }
     };
-    // Dropped unreaped — the dock's Cancel aborting the SSE task, or
-    // the transfer deadline elapsing — the guard takes the tool's
-    // tree down; a tree already gone is left alone.
-    let stderr = child.stderr_mut().take().ok_or(AniError::Io)?;
-    let stdout = child.stdout_mut().take().ok_or(AniError::Io)?;
+    // Dropped unreaped — the SSE task aborted, as by the dock's Cancel,
+    // or the backend stopping — the guard takes the tool's tree down; a
+    // tree already gone is left alone. The deadline does not drop it: a
+    // run cut there takes the tree down below and waits for it.
+    let stderr = child.stderr_mut().take().ok_or_else(tool_lost)?;
+    let stdout = child.stdout_mut().take().ok_or_else(tool_lost)?;
     // Whether the run reported a speed: if it did, it reports zero as
     // it ends, however it ends, so the indicators do not go on showing
     // its last speed while nothing moves.
@@ -2232,7 +2239,7 @@ where
             resumed,
         )
         .await?;
-        child.wait().await.map_err(|_| AniError::Io)
+        child.wait().await.map_err(|_| tool_lost())
     };
     // Whichever resolves first: the tool running to its end (or the
     // deadline), or the caller's stop. The drive is dropped here
@@ -2246,24 +2253,10 @@ where
     super::download_tool_output::report_end(&measured, on_line);
     // However the run ended, the tree is taken down before anything
     // follows it: when the tool is still running, and for helpers still
-    // in it when the tool exited by itself. A tree that outlives the
-    // teardown's ceiling ends the run as outlived — nothing respawns or
-    // retries beside it, though the caller's sweep of its scratch then
-    // runs beside it.
-    if !child.take_down().await {
-        return Ok(ToolRun::Outlived);
-    }
-    let Some(run) = outcome else {
-        return Ok(ToolRun::Interrupted);
-    };
-    let status = run.map_err(|_| AniError::TransferTimeout)??;
-    if status.success() {
-        Ok(ToolRun::Exited)
-    } else {
-        Err(AniError::Scraper {
-            failure: DownloadToolFailure::Exited,
-        })
-    }
+    // in it when the tool exited by itself. What the run ends as is
+    // decided from whether the tree went and how the run stopped, the
+    // tree first ([`tool_end::run_end`]).
+    tool_end::taken_down(&mut child, outcome).await
 }
 
 #[cfg(test)]
