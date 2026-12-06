@@ -95,8 +95,21 @@ impl ShowQuery {
     /// addressed by tracker number.
     #[must_use]
     pub fn numbered(&self, episode: u32) -> Numbered {
-        let _ = episode;
-        Numbered::Unread
+        if self.filing == Filing::Unread {
+            return Numbered::Unread;
+        }
+        let Some(entry) = self.mal_id else {
+            return Numbered::Nowhere;
+        };
+        let at = match self.filing {
+            Filing::Alone => Some(episode),
+            Filing::Shared { lead, count } if episode <= count => lead.checked_add(episode),
+            _ => None,
+        };
+        match at {
+            Some(at) if episode >= 1 => Numbered::At { entry, episode: at },
+            _ => Numbered::Nowhere,
+        }
     }
 
     /// The show's own number for its MyAnimeList entry's episode
@@ -105,16 +118,22 @@ impl ShowQuery {
     /// episode is not the show's, or the show is not asked by number.
     #[must_use]
     pub fn number_of(&self, entry_episode: u32) -> Option<u32> {
-        let _ = entry_episode;
-        None
+        self.mal_id?;
+        let own = match self.filing {
+            Filing::Alone => entry_episode,
+            Filing::Shared { lead, count } => entry_episode
+                .checked_sub(lead)
+                .filter(|own| *own <= count)?,
+            _ => return None,
+        };
+        (own >= 1).then_some(own)
     }
 
     /// What Kitsu says of the show's episode `episode`, when its
     /// record is at hand.
     #[must_use]
     pub fn facts(&self, episode: u32) -> Option<&EpisodeFacts> {
-        let _ = episode;
-        None
+        self.episodes.iter().find(|facts| facts.number == episode)
     }
 
     /// Kitsu's length for the show's episode `episode`, in minutes.
@@ -122,8 +141,7 @@ impl ShowQuery {
     /// either way there is nothing to check a file against.
     #[must_use]
     pub fn length_minutes(&self, episode: u32) -> Option<NonZeroU32> {
-        let _ = episode;
-        None
+        self.facts(episode)?.length_minutes
     }
 }
 

@@ -9,10 +9,11 @@
 //! is never handed another source's answer, and what two sources say
 //! about one episode meets only in its caller.
 //!
-//! The types here are the contract's first shape. [`Survey`],
-//! [`EpisodeAsk`] and [`Served`] carry what the contract needs to be
-//! written against and tested; the sources and the checks that fill
-//! them are not built yet.
+//! [`ShowQuery`] carries what the catalogue reads for a show
+//! ([`crate::sources::numbering`]). [`Survey`], [`EpisodeAsk`] and
+//! [`Served`] are the contract's first shape: they carry what it
+//! needs to be written against and tested, and the sources and the
+//! checks that fill them are not built yet.
 
 use crate::error::AniError;
 use crate::scraper::provider::ResolvedStream;
