@@ -102,20 +102,22 @@ impl ShowQuery {
     /// addressed by tracker number.
     #[must_use]
     pub fn numbered(&self, episode: u32) -> Numbered {
-        if self.filing == Filing::Unread {
-            return Numbered::Unread;
-        }
-        let Some(entry) = self.mal_id else {
-            return Numbered::Nowhere;
-        };
-        let at = match self.filing {
-            Filing::Alone => Some(episode),
-            Filing::Shared { lead, count } if episode <= count => lead.checked_add(episode),
-            _ => None,
+        // The show's answer comes before the episode's: a show that
+        // is not asked by number says so for every episode.
+        let (entry, at) = match (self.filing, self.mal_id) {
+            (Filing::Unread, _) => return Numbered::Unread,
+            (Filing::Alone, Some(entry)) => (entry, Some(episode)),
+            (Filing::Shared { lead, count }, Some(entry)) => (
+                entry,
+                (episode <= count)
+                    .then(|| lead.checked_add(episode))
+                    .flatten(),
+            ),
+            (Filing::NoEntry | Filing::Unexplained, _) | (_, None) => return Numbered::Nowhere,
         };
         match at {
             Some(at) if episode >= 1 => Numbered::At { entry, episode: at },
-            _ => Numbered::Nowhere,
+            _ => Numbered::NoSuchEpisode,
         }
     }
 
