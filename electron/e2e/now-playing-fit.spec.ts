@@ -22,9 +22,11 @@
  * in each locale the app ships (read from the frontend's inlang
  * project, so a locale added there is walked here), over windows from
  * the smallest up: 960 wide at heights that put the column either side
- * of the second step and up to the widest it gets there, a wider window
- * at two heights either side of the first step, then two common desktop
- * sizes. At every window:
+ * of the second step and up to the widest it gets there, wider windows
+ * that put it between the steps and either side of the first, then two
+ * common desktop sizes. Each window is walked twice, the second time
+ * with the controls' words set wider, as a wider face than this
+ * machine's would draw them. At every window:
  *
  *   - the title shows: at least ten rem of it, or all of it where it is
  *     shorter;
@@ -72,27 +74,30 @@ const LOCALES = (
  *  (the play page's two `@container watch-column` steps): at or under
  *  the first the auto-play switch drops its label, at or under the
  *  second the previous and next buttons drop theirs. */
-const STEPS = { autoPlay: 49, neighbours: 39 } as const;
+const STEPS = { autoPlay: 53, neighbours: 42 } as const;
 
 /** The windows walked. The column under the player is
  *  (height − 300) × 16/9 wide while the window is wide enough for that:
  *  533px at 960×600. At 960 wide it stops growing at 697px, short of
- *  the first step (784px), so the windows either side of that step are
- *  1060 wide. The walk itself checks that it measured a column within a
+ *  the first step (848px), so the windows either side of that step are
+ *  1120 wide. The walk itself checks that it measured a column within a
  *  rem of each step on both sides. */
 const WINDOWS = [
 	[960, 600],
 	[960, 620],
 	[960, 640],
-	// 619px and 629px: either side of the second step (624px).
-	[960, 648],
-	[960, 654],
+	[960, 660],
+	// 668px and 676px: either side of the second step (672px).
+	[960, 676],
 	[960, 680],
 	// As wide as the column gets at 960.
 	[960, 760],
-	// 779px and 789px: either side of the first step (784px).
-	[1060, 738],
+	// 789px: between the steps, where a wider face first cost the title
+	// its room.
 	[1060, 744],
+	// 843px and 853px: either side of the first step (848px).
+	[1120, 774],
+	[1120, 780],
 	[1280, 800],
 	[1440, 900]
 ] as const;
@@ -139,6 +144,31 @@ async function sizeViewport(page: Page, width: number, height: number) {
 	await page.evaluate(
 		() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
 	);
+}
+
+/** Sets the words on the row's controls wider, or back. How wide the
+ *  controls are depends on the face the system gives the body text, and
+ *  the app ships none: this row's Russian labels are 19px wider in
+ *  DejaVu Sans than in Noto Sans, and with the steps where they first
+ *  were, the title had its ten rem under the one and not under the
+ *  other. Six hundredths of an em between letters adds more than that
+ *  difference to whichever face the machine gives, so the walk does not
+ *  wait for a machine with a wider one. A button does not inherit the
+ *  spacing, so it is set on the buttons and links themselves. */
+async function widerLetters(page: Page, wider: boolean) {
+	// A constructed sheet: the window's policy refuses inline style.
+	await page.evaluate((on) => {
+		const doc = document as Document & { rowWiderLetters?: CSSStyleSheet };
+		const sheets = document.adoptedStyleSheets.filter((s) => s !== doc.rowWiderLetters);
+		if (on) {
+			doc.rowWiderLetters ??= new CSSStyleSheet();
+			doc.rowWiderLetters.replaceSync(
+				'.now-playing .np-actions :is(button, a, span) { letter-spacing: 0.06em; }'
+			);
+			sheets.push(doc.rowWiderLetters);
+		}
+		document.adoptedStyleSheets = sheets;
+	}, wider);
 }
 
 /** A server for the captions media fixture (see player-start.spec.ts). */
@@ -267,7 +297,13 @@ for (const locale of LOCALES) {
 				});
 				await expect(page.locator('.np-actions .ep-nav')).toBeVisible({ timeout: 15_000 });
 				const columns: number[] = [];
-				for (const [width, height] of WINDOWS) {
+				// Every window twice: in the face the machine gives, then with
+				// the controls' words set wider.
+				const walk = [false, true].flatMap((wider) =>
+					WINDOWS.map(([width, height]) => [width, height, wider] as const)
+				);
+				for (const [width, height, wider] of walk) {
+					await widerLetters(page, wider);
 					await sizeViewport(page, width, height);
 					const row = await readRow(page);
 					expect(row, `${locale}, ${width}×${height}: the row is there`).not.toBeNull();
@@ -277,7 +313,8 @@ for (const locale of LOCALES) {
 						height
 					]);
 					columns.push(row.column.width / row.rem);
-					const at = `${locale}, ${width}×${height} (column ${Math.round(row.column.width)}px)`;
+					const face = wider ? ', wider letters' : '';
+					const at = `${locale}, ${width}×${height}${face} (column ${Math.round(row.column.width)}px)`;
 					const t = row.title;
 
 					// The title shows: ten rem of it, or all of it.
