@@ -39,22 +39,23 @@
 #          `backend/src/sources/trusts_test.rs` and every
 #          `backend/src/sources/*/trusts.rs`, which quote
 #          measurements that name other sources,
-#        - under its site client: `backend/src/scraper/<name>/`, and
-#          for a source whose client is the one in
-#          `backend/src/scraper/direct/`, there and under
-#          `backend/src/scraper/embed_hosts/`, the two modules that
-#          read megaplay's and zokoanime's pages,
+#        - under its site client: `backend/src/scraper/<name>/` or
+#          the one file `backend/src/scraper/<name>.rs`, and for a
+#          source with neither, under `backend/src/scraper/direct/`
+#          and `backend/src/scraper/embed_hosts/`, the two modules
+#          that read megaplay's and zokoanime's pages,
 #        - in a file on the list (`tests/arch/provider_names.allow`),
 #          on exactly as many lines as its entry says.
 #      Test files are held like any other file.
 #   2. Under a source's directory, no file reaches into another
 #      source's module: the texts `::<other>` and `<other>::` do not
 #      appear. The list cannot excuse this.
-#   3. `backend/src/offer/` names no source and reaches no site
-#      client: beside rule 1, with no entry of the list allowed under
-#      it, the texts `scraper::direct` and `scraper::embed_hosts` do
-#      not appear. While the directory does not exist the rule has no
-#      subject, and the run says so.
+#   3. The offer, `backend/src/offer/` and `backend/src/offer.rs`,
+#      names no source and reaches no site client: beside rule 1,
+#      with no entry of the list allowed for it, the texts
+#      `scraper::direct`, `direct::` and `embed_hosts` do not appear.
+#      While neither the directory nor the file exists the rule has
+#      no subject, and the run says so.
 #   4. Under `frontend/src`, no file names a source except a test
 #      (`*.test.ts`, `*.spec.ts`, what vitest runs) or a file on the
 #      list, held to its count like rule 1.
@@ -63,7 +64,7 @@
 # source when the rule was written, and an entry is an exact count of
 # matching lines: one more fails, and one fewer fails until the entry
 # is lowered, so a count cannot drift down and creep back up. No
-# entry may sit under `backend/src/sources/` or `backend/src/offer/`:
+# entry may sit under `backend/src/sources/` or be for the offer:
 # code written after the rule has no excuse.
 #
 # Deliberately not covered, and said so:
@@ -75,9 +76,18 @@
 #     shows in the diff of `provider_names.allow`, and refusing it is
 #     review's job;
 #   - rule 2 for a module reached through a grouped import
-#     (`use super::{a, b}`) or an alias, and rule 3's "only": that
-#     `offer/` imports nothing but the contract, the registry and the
-#     health record is not something a fixed string decides;
+#     (`use super::{a, b}`) or an alias;
+#   - rule 3 for a site client reached under another name
+#     (`use crate::scraper::{direct as d}`), and rule 3's "only":
+#     that the offer imports nothing but the contract, the registry
+#     and the health record is not something a fixed string decides;
+#   - which sources the shared modules read. A source with no
+#     directory or file named for it under `backend/src/scraper/` is
+#     taken to be one of them. One whose client sits under another
+#     name is therefore excused in the shared modules without being
+#     read there;
+#   - a file reached through a symbolic link, which the searches do
+#     not follow;
 #   - a source referred to by another spelling than its label: an
 #     abbreviation, or a name assembled at run time;
 #   - how many times a line names a source. Lines are counted;
@@ -133,7 +143,7 @@ fi
 # Whether the source has a site client directory of its own. One that
 # has none is read by the two shared modules rule 1 names.
 has_own_client() {
-    [ -d "backend/src/scraper/$1" ]
+    [ -d "backend/src/scraper/$1" ] || [ -f "backend/src/scraper/$1.rs" ]
 }
 
 # Whether `$2` is a path `$1` may be named under without an entry.
@@ -144,7 +154,7 @@ permitted() {
         backend/src/sources/registry_test.rs | backend/src/sources/registry_prop_test.rs) return 0 ;;
         backend/src/sources/trusts.tsv | backend/src/sources/trusts_test.rs) return 0 ;;
         backend/src/sources/*/trusts.rs) return 0 ;;
-        "backend/src/scraper/$1/"*) return 0 ;;
+        "backend/src/scraper/$1/"* | "backend/src/scraper/$1.rs") return 0 ;;
         *.test.ts | *.spec.ts)
             case "$2" in
                 frontend/src/*) return 0 ;;
@@ -212,7 +222,7 @@ differences=$(
                         printf "  an entry is for \"%s\", which is no source: %s\n", f[1], f[3]
                         continue
                     }
-                    if (index(f[3], "backend/src/sources/") == 1 || index(f[3], "backend/src/offer/") == 1) {
+                    if (index(f[3], "backend/src/sources/") == 1 || index(f[3], "backend/src/offer/") == 1 || f[3] == "backend/src/offer.rs") {
                         printf "  %s is on the list for %s: no entry may sit under the sources or the offer\n", f[3], f[1]
                         continue
                     }
@@ -254,12 +264,26 @@ fi
 
 # --- rule 2: no source reaches into another's module ---------------
 
+# The lines grep finds for the texts and paths in `$@`, each with its
+# file and line number, or one line saying grep could not run. The
+# empty file is searched too, so that a single file is named as a
+# directory's files are.
+lines_with() {
+    status=0
+    found=$(grep -rnF "$@" /dev/null) || status=$?
+    if [ "$status" -gt 1 ]; then
+        printf 'grep could not run (status %s)\n' "$status"
+    elif [ -n "$found" ]; then
+        printf '%s\n' "$found"
+    fi
+}
+
 reaching=$(
     for own in $names; do
         [ -d "backend/src/sources/$own" ] || continue
         for other in $names; do
             [ "$other" != "$own" ] || continue
-            grep -rnF -e "::$other" -e "$other::" "backend/src/sources/$own" || true
+            lines_with -e "::$other" -e "$other::" "backend/src/sources/$own"
         done
     done
 )
@@ -270,8 +294,13 @@ fi
 
 # --- rule 3: the offer reaches no site client ----------------------
 
-if [ -d "$OFFER" ]; then
-    clients=$(grep -rnF -e 'scraper::direct' -e 'scraper::embed_hosts' "$OFFER" || true)
+if [ -d "$OFFER" ] || [ -f "$OFFER.rs" ]; then
+    clients=$(
+        for place in "$OFFER" "$OFFER.rs"; do
+            [ -e "$place" ] || continue
+            lines_with -e 'scraper::direct' -e 'direct::' -e 'embed_hosts' "$place"
+        done
+    )
     if [ -n "$clients" ]; then
         fail "$OFFER reaches a site client. It asks sources through the contract and the registry:"
         printf '%s\n' "$clients" | sed 's/^/  /' >&2
