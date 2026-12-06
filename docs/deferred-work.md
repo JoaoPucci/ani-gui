@@ -528,13 +528,20 @@ starting it, and delete it when you find it done.
   hover. The text sits partway up that gradient, so over a near-white
   frame the 11–12px key falls well under 4.5:1; over a typical frame
   it clears with room. The text tiers themselves meet AA on every ink
-  surface, which `frontend/tests/lint/text-contrast.test.ts` holds,
-  but nothing measures text against imagery. Closing it means a scrim
-  strong enough at the text's height to hold AA over white, which
-  darkens the lower part of every thumbnail, or a local protection
-  behind the text alone; either changes how the thumbnails look, so
-  it waits on a design choice. The hero's eyebrow over its banner is
-  in the same position.
+  surface, which `frontend/tests/lint/text-contrast.test.ts` holds.
+  The one text measured against imagery is the franchise page's
+  masthead: `electron/e2e/franchise-hero.spec.ts` holds its words to
+  AA over an all-white banner, which they clear because they start
+  below the band. Nothing measures a thumbnail's text, or a hero's
+  eyebrow. Closing it means a scrim strong enough at the text's height
+  to hold AA over white, which darkens the lower part of every
+  thumbnail, or a local protection behind the text alone; either
+  changes how the thumbnails look, so it waits on a design choice. The
+  show page's eyebrow over its banner is in the same position: over an
+  all-white banner in a 1280×800 window it measured about 2.2:1 under
+  the Fill height, Fit and Centre crop framings, and about 13:1 under
+  Top crop, whose scrim is the heavier one. Home's hero sets its
+  eyebrow over its banner too, and that one has not been measured.
 
 - **An episode's listed length can disagree with the video.** The
   detail page's episode list shows the length Kitsu gives each
