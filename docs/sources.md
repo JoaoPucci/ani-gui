@@ -4,6 +4,14 @@ A video source is one site the app can ask for an episode's stream. This page li
 
 **The list is declared and not in use yet.** It lives in `backend/src/sources/`, ahead of the work that will ask the sources through it. Until that work lands, a play is resolved as [the architecture page describes](./architecture.md#providers-and-failover): the app searches hianime, and plays the video hianime's server list points at. Nothing on this page changes what plays, and no setting reads it.
 
+## The rollout switch
+
+Asking the sources through this list ships behind a rollout switch, the flag `video_sources` ([Remote flags](./architecture.md#remote-flags)). It is off in every build, and only a signed flags file turns it on.
+
+One function reads it: `offer::mode::of` (`backend/src/offer/mode.rs`), which answers with the mode a request runs in. Off, and for every failure to read the flags, the mode is the released path: the play is resolved exactly as before the switch existed. On, the mode is the video sources. The mode is read from the flags the launch decided, which are decided once, so one launch never runs some requests one way and some the other. A request that arrives before the flags are decided waits for them, for the three seconds the flags themselves are waited on at most, and then runs the released path.
+
+**No entry point branches on the mode yet.** Play, download, hand-off, episode switch and the playable check all run the released path whatever the switch says. So turning the switch on changes nothing a user can see in this build. Each entry point gains its branch with the work that gives the new mode something to do there.
+
 ## The sources
 
 There are three, and the order is fixed in code: megaplay, then zokoanime, then hianime. Nothing a user sets moves a source.

@@ -3,9 +3,7 @@
 //!
 //! One rollout switch, [`VIDEO_SOURCES`], chooses, and it is read
 //! here and nowhere else: an entry point asks [`of`] once and
-//! branches on the [`Mode`] it is handed. `tests/arch/rollout_switch.sh`
-//! holds that the switch is named only in this file, in the list of
-//! declared flags and in the flag matrix.
+//! branches on the [`Mode`] it is handed.
 //!
 //! [`Mode::Legacy`] is the switch off, which is also its default and
 //! what every failure to read the flags file comes to. An entry point
@@ -55,9 +53,11 @@ pub struct SourcesOn(());
 /// the released path for anything else.
 #[must_use]
 pub fn mode(flags: &Resolved) -> Mode {
-    // Not written yet: every launch reads as the released path.
-    let _ = (flags, SourcesOn(()));
-    Mode::Legacy
+    if flags.enabled(&VIDEO_SOURCES) {
+        Mode::Sources(SourcesOn(()))
+    } else {
+        Mode::Legacy
+    }
 }
 
 /// The mode of this launch: [`mode`] over the flags the launch

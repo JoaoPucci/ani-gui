@@ -491,8 +491,10 @@ declared as a `flags::FlagKind::Rollout`: a feature that ships off. Any
 file may send `false` for it. `true` turns the feature on, and counts
 only in a file whose signature verifies (see "What a signature adds"
 below); from any other file it is dropped, and the flag stays off. A
-release declares one flag, `hero_airing_first`, the home hero's
-airing preference ([The hero banner](#the-hero-banner)); a test-run
+release declares two flags: `hero_airing_first`, the home hero's
+airing preference ([The hero banner](#the-hero-banner)), and
+`video_sources`, the rollout switch for the video sources
+([`sources.md`](./sources.md#the-rollout-switch)); a test-run
 build also declares the probe the end-to-end suite drives.
 
 **Read through the declaration, on only for `true`.** Consumers read a
