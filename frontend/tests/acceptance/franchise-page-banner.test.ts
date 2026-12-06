@@ -385,6 +385,42 @@ describe('the franchise page’s banner', () => {
 		reload.mockRestore();
 	});
 
+	describe('the shape an image was measured to have', () => {
+		/** The band's image decodes at `width` by `height`. */
+		function decodes(width: number, height: number) {
+			const img = image()!;
+			Object.defineProperty(img, 'naturalWidth', { value: width, configurable: true });
+			Object.defineProperty(img, 'naturalHeight', { value: height, configurable: true });
+			img.dispatchEvent(new Event('load'));
+		}
+		const ratio = () => image()?.style.getPropertyValue('--ratio') ?? '';
+
+		it('is the shape the show’s band is drawn at when the show is opened again', async () => {
+			openShow(ART.cover);
+			await drawn('Saga');
+			decodes(1920, 1080);
+			await vi.waitFor(() => expect(Number(ratio())).toBeCloseTo(1920 / 1080));
+			close();
+
+			openShow(ART.cover);
+			await drawn('Saga');
+			// At once, before the image has decoded again.
+			expect(Number(ratio())).toBeCloseTo(1920 / 1080);
+		});
+
+		it('is the shape the franchise page draws the same show’s image at', async () => {
+			openShow(ART.cover);
+			await drawn('Saga');
+			decodes(1920, 1080);
+			await vi.waitFor(() => expect(Number(ratio())).toBeCloseTo(1920 / 1080));
+			close();
+
+			openFranchise(ART.cover);
+			await drawn('Saga');
+			expect(Number(ratio())).toBeCloseTo(1920 / 1080);
+		});
+	});
+
 	it('leaves the masthead’s name, button and order note outside the band, below it', async () => {
 		openFranchise(ART.banner);
 		await drawn('Saga');
