@@ -7,6 +7,7 @@
   "error.download.ffmpeg_missing",
   "error.download.tool_failed",
   "error.download.tool_spawn_failed",
+  "error.download.transfer_timeout",
   "error.io.generic",
   "error.metadata.source",
   "error.network.dns_failed",

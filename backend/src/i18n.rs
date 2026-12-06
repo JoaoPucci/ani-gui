@@ -59,6 +59,11 @@ pub mod keys {
     /// `AniError::Scraper` with `DownloadToolFailure::NotStarted`, so
     /// the dock can tell it from a tool that ran and failed.
     pub const DOWNLOAD_TOOL_SPAWN_FAILED: &str = "error.download.tool_spawn_failed";
+    /// A download's transfer ran past its ceiling, after the stream
+    /// had resolved: `AniError::TransferTimeout`. Its own key so the
+    /// dock does not say a download was cut off when the provider
+    /// never answered, which is [`SCRAPER_TIMEOUT`].
+    pub const DOWNLOAD_TRANSFER_TIMEOUT: &str = "error.download.transfer_timeout";
 
     // --- error.io.* ---
     /// Generic filesystem error.
@@ -95,10 +100,11 @@ pub mod keys {
     /// the provider parsers, the proxy's manifest rewriter and session
     /// URL parsing.
     pub const SCRAPER_PARSE_FAILED: &str = "error.scraper.parse_failed";
-    /// A deadline elapsed. `AniError::Timeout` maps here from a
-    /// bounded resolve, an availability probe, and a download whose
-    /// transfer ran past its hour — the last of which has nothing to
-    /// do with a provider.
+    /// A deadline elapsed while talking to a provider.
+    /// `AniError::Timeout` maps here from a bounded resolve, an
+    /// availability probe and a fetch past its deadline. A download's
+    /// transfer past its ceiling has its own key,
+    /// [`DOWNLOAD_TRANSFER_TIMEOUT`].
     pub const SCRAPER_TIMEOUT: &str = "error.scraper.timeout";
 
     // --- error.play.* ---
@@ -140,6 +146,7 @@ mod tests {
             DOWNLOAD_FFMPEG_MISSING,
             DOWNLOAD_TOOL_FAILED,
             DOWNLOAD_TOOL_SPAWN_FAILED,
+            DOWNLOAD_TRANSFER_TIMEOUT,
             IO_GENERIC,
             METADATA_SOURCE,
             NETWORK_DNS_FAILED,
