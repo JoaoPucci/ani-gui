@@ -1,8 +1,9 @@
 //! megaplay's and zokoanime's clients, through a transport stub that
 //! answers by URL and logs what it was asked. megaplay's player page
 //! and card (`tests/fixtures/direct/`) and zokoanime's card
-//! (`tests/fixtures/hianime/embed/`) are the sites' own, recorded;
-//! zokoanime's player page, megaplay's sources answer and the
+//! (`tests/fixtures/hianime/embed/`) are the sites' own, recorded,
+//! and so is megaplay's dub master (`tests/fixtures/hls/`);
+//! zokoanime's player page, megaplay's sources answer and the other
 //! playlists are written here, in the shapes the readers accept.
 
 use std::collections::HashMap;
@@ -430,9 +431,10 @@ fn megaplays_error_card_is_its_absence_and_its_player_page_is_not() {
 }
 
 #[test]
-fn the_card_a_walk_over_listed_servers_reads_is_zokoanimes_and_not_megaplays() {
-    // hianime's walk meets megaplay's card only for a listed row gone
-    // bad, and reads it as it always has: a page it does not know.
+fn zokoanimes_card_reader_reads_zokoanimes_card_and_not_megaplays() {
+    // The reader the walk of listed servers uses. hianime's walk meets
+    // megaplay's card only for a listed row gone bad, and megaplay's
+    // card is no card to that reader.
     assert!(!crate::scraper::embed_hosts::is_not_found_page(
         &megaplay_card()
     ));
@@ -610,15 +612,29 @@ async fn a_stalled_page_costs_the_question_one_requests_worth_of_the_budget() {
 async fn a_page_neither_card_nor_player_is_no_absence_of_the_episode() {
     // The site changed shape under the client: a page it could not
     // read, never the episode's absence.
-    for c in [
-        megaplay_client(Hosts::new().page(&megaplay(1, "sub"), ODD)),
-        zokoanime_client(Hosts::new().page(&zokoanime(1, "sub"), ODD)),
+    // The failure names the site and the address asked.
+    for (c, name, url) in [
+        (
+            megaplay_client(Hosts::new().page(&megaplay(1, "sub"), ODD)),
+            "megaplay",
+            megaplay(1, "sub"),
+        ),
+        (
+            zokoanime_client(Hosts::new().page(&zokoanime(1, "sub"), ODD)),
+            "zokoanime",
+            zokoanime(1, "sub"),
+        ),
     ] {
         let err = c
             .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
             .await
             .expect_err("unread");
-        assert!(matches!(err, AniError::ParseFailed { .. }), "{err:?}");
+        let named = matches!(
+            &err,
+            AniError::ParseFailed { detail }
+                if detail.starts_with(&format!("{name}: ")) && detail.ends_with(&url)
+        );
+        assert!(named, "{err:?}");
     }
 }
 
@@ -659,10 +675,10 @@ async fn a_rate_limit_is_the_failure_the_site_is_answered_with() {
 }
 
 #[tokio::test]
-async fn a_quality_that_picks_a_rendition_is_four_requests_on_megaplay_and_three_on_zokoanime() {
+async fn a_rendition_is_the_fourth_request_from_megaplays_page_and_the_third_from_a_payload() {
     // The page, megaplay's sources, the master and the rendition the
-    // quality picks, each asked once and in that order; zokoanime's
-    // page carries what megaplay's sources answer.
+    // quality picks, each asked once and in that order; a page that
+    // carries its payload, as zokoanime's does, has no sources to ask.
     let master = "https://cdn.example/bebop/master.m3u8";
     let rendition = "https://cdn.example/bebop/v.m3u8";
     let segments = "#EXTM3U\n#EXTINF:4,\ns0.ts\n";

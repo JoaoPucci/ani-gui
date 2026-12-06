@@ -1,5 +1,6 @@
 //! What a page says, over every page: the reading the question and
-//! the stream share.
+//! the stream share. And which answers the page's fetch refuses before
+//! a status is read.
 
 use super::*;
 use crate::scraper::embed_hosts::is_not_found_page;
@@ -52,10 +53,14 @@ proptest! {
         after in prose(),
         megaplay_card in any::<bool>(),
         zokoanime_card in any::<bool>(),
+        megaplay_element in any::<bool>(),
     ) {
         let src = format!("https://cdn.example/{path}.m3u8");
         let mut page = crate::scraper::direct::tests::zokoanime_player(&src);
         page.push_str(&after);
+        if megaplay_element {
+            page.push_str(r#"<div id="megaplay-player" data-id="7"></div>"#);
+        }
         if megaplay_card {
             page.push_str(MEGAPLAY_CARD);
         }
@@ -81,11 +86,13 @@ proptest! {
         let body = if challenge { format!("{before}{mark}{after}") } else { format!("{before}{after}") };
         prop_assume!(challenge || !body.to_ascii_lowercase().contains("just a moment"));
         let answer = FetchResponse { status, body, url: "https://megaplay.buzz/stream/mal/1/1/sub".into() };
-        let refused = matches!(
-            no_challenge_as_absence(&answer),
-            Err(AniError::Upstream { status: 403 })
-        );
-        prop_assert_eq!(refused, challenge && matches!(status, 404 | 410));
+        let judged = no_challenge_as_absence(&answer);
+        if challenge && matches!(status, 404 | 410) {
+            let refused = matches!(judged, Err(AniError::Upstream { status: 403 }));
+            prop_assert!(refused);
+        } else {
+            prop_assert!(judged.is_ok());
+        }
     }
 
     /// A card is its own site's absence and a page the other site's
