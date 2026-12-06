@@ -346,3 +346,57 @@ $ROW_TWO
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"lists alpha's length twice (lines 1 and 3)"* ]]
 }
+
+@test "a listing that cannot be read is reported as that" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    chmod 000 "$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 644 "$root/backend/src/sources/trusts.tsv"
+    [[ "$output" == *"arch/source_trusts FAIL: backend/src/sources/trusts.tsv cannot be read"* ]]
+}
+
+@test "a page that cannot be read is reported as that, not as missing its markers" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    chmod 000 "$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 644 "$root/docs/sources.md"
+    [[ "$output" == *"arch/source_trusts FAIL: docs/sources.md cannot be read"* ]]
+    [[ "$output" != *"must carry"* ]]
+}
+
+@test "a trust file that cannot be read is reported as that, not as carrying two dots" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    chmod 000 "$root/backend/src/sources/alpha/trusts.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 644 "$root/backend/src/sources/alpha/trusts.rs"
+    [[ "$output" == *"a search could not read every file"* ]]
+    [[ "$output" == *"  backend/src/sources/alpha/trusts.rs (grep status 2)"* ]]
+    [[ "$output" != *"two dots"* ]]
+    [[ "$output" != *"could not run"* ]]
+}
+
+@test "a backend file that cannot be read is reported as that, and not as a trust written elsewhere" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    mkdir -p "$root/backend/src/commands"
+    printf 'fn play() {}\n' >"$root/backend/src/commands/locked.rs"
+    chmod 000 "$root/backend/src/commands/locked.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 644 "$root/backend/src/commands/locked.rs"
+    [[ "$output" == *"a search could not read every file"* ]]
+    [[ "$output" == *"  under backend/src (grep status 2)"* ]]
+    [[ "$output" != *"is written outside a trust file"* ]]
+    [[ "$output" != *"could not run"* ]]
+}
+
+@test "the shorthand in a trust file with a NUL byte is caught" {
+    # A grep that takes such a file for binary prints no line of it.
+    root=$(planted_repo)
+    printf '// a\0b\npub const TRUSTS: Trusts = Trusts {\n    ..OTHER\n};\n' \
+        >"$root/backend/src/sources/alpha/trusts.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/sources/alpha/trusts.rs:3:"* ]]
+}

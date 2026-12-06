@@ -425,6 +425,37 @@ planted_repo() {
     [[ "$output" != *"reaches a site client"* ]]
 }
 
+@test "a source is held whatever its label, the words the check keeps for itself included" {
+    # The check marks two kinds of line among what its searches give
+    # back. A source may be called by either word.
+    root=$(planted_repo)
+    printf 'needless\tlength\tchecked\ta\tb\t2026-12-06\nunread\tlength\tchecked\ta\tb\t2026-12-06\n' \
+        >>"$root/backend/src/sources/trusts.tsv"
+    plant backend/src/commands/kitsu.rs "$(printf '// needless here\n// unread here')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/kitsu.rs names needless on 1 line(s) and is not on the list"* ]]
+    [[ "$output" == *"backend/src/commands/kitsu.rs names unread on 1 line(s) and is not on the list"* ]]
+    [[ "$output" != *"could not read every file"* ]]
+}
+
+@test "an offer that reaches the scraper in a file with a NUL byte is caught" {
+    # A grep that takes such a file for binary prints no line of it.
+    root=$(planted_repo)
+    mkdir -p "$root/backend/src/offer"
+    printf '// a\0b\nuse crate::scraper::direct::DirectClient;\n' \
+        >"$root/backend/src/offer/plan.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer/plan.rs:2:"* ]]
+}
+
+@test "a source that reaches into another in a file with a NUL byte is caught" {
+    root=$(planted_repo)
+    printf '// a\0b\nuse super::super::beta::trusts::TRUSTS;\n' \
+        >"$root/backend/src/sources/alpha/borrow.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/sources/alpha/borrow.rs:2:"* ]]
+}
+
 @test "a one-file client owns the files beside it, not a directory that starts with its name" {
     root=$(planted_repo)
     plant backend/src/scraper/beta.rs '// the beta client'
