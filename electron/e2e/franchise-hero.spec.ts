@@ -17,8 +17,9 @@
  *     fade;
  *   - the franchise page does not scroll sideways while it opens or
  *     once it has (the band arrives scaled up, as on the show page);
- *   - the masthead rises into the band's foot, and its words stay
- *     readable over the brightest image there is: under a white banner
+ *   - the masthead's poster rises onto the band's foot, its words start
+ *     where the band ends, and they stay readable over the brightest
+ *     image there is: under a white banner
  *     every line of the franchise masthead's text keeps the contrast
  *     WCAG asks of its size against the brightest pixel behind it;
  *   - under reduced motion the band does not arrive scaled and does
@@ -675,11 +676,18 @@ test('the franchise page’s masthead stays readable over a white banner', async
 				await visit(app, page, `/anime/${OPENED}/franchise`, masthead, [width, height]);
 				const at = `${framing} at ${width}x${height}`;
 				// The banner is on the page and it is bright, and the
-				// masthead does rise onto it: over a band that was dark, or
-				// from a masthead clear of it, the check would hold nothing.
+				// masthead's poster does rise onto it: over a band that was
+				// dark, or from a masthead clear of it, the check would hold
+				// nothing. The poster, not the masthead's box: the box
+				// reaches the band whatever is drawn inside it.
 				const band = await page.evaluate(() => {
 					const r = document.querySelector('.hero-frame')!.getBoundingClientRect();
-					const m = document.querySelector('.franchise .masthead')!.getBoundingClientRect();
+					const poster = document
+						.querySelector('.franchise .masthead .poster-frame')!
+						.getBoundingClientRect();
+					const text = document
+						.querySelector('.franchise .masthead .masthead-text')!
+						.getBoundingClientRect();
 					return {
 						middle: {
 							x: Math.round(r.left + r.width / 2 - 20),
@@ -688,15 +696,21 @@ test('the franchise page’s masthead stays readable over a white banner', async
 							height: 20
 						},
 						bottom: r.bottom,
-						mastheadTop: m.top
+						posterTop: poster.top,
+						textTop: text.top
 					};
 				});
 				expect
 					.soft(await brightestIn(app, page, band.middle), `${at}: the banner is not bright`)
 					.toBeGreaterThan(0.5);
 				expect
-					.soft(band.mastheadTop, `${at}: the masthead does not rise into the band`)
-					.toBeLessThan(band.bottom);
+					.soft(band.posterTop, `${at}: the poster does not rise onto the band`)
+					.toBeLessThan(band.bottom - 16);
+				// The words' own box, which the tour lights up, starts where
+				// the band ends.
+				expect
+					.soft(band.textTop, `${at}: the masthead's text reaches into the band`)
+					.toBeGreaterThanOrEqual(band.bottom - 0.5);
 				const lines = await mastheadLines(app, page, masthead);
 				expect.soft(lines.length, `${at}: the masthead has no text to read`).toBeGreaterThan(0);
 				for (const line of lines) {
