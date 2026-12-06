@@ -61,6 +61,7 @@ const MESSAGE_BY_KEY: Readonly<Record<string, KeyedMessage>> = {
 	'error.config.parse': m.backend_error_config_parse,
 	'error.download.ffmpeg_missing': m.backend_error_download_ffmpeg_missing,
 	'error.download.tool_failed': m.backend_error_download_tool_failed,
+	'error.download.tool_lost': m.backend_error_download_tool_lost,
 	'error.download.tool_spawn_failed': m.backend_error_download_tool_spawn_failed,
 	'error.download.transfer_timeout': m.backend_error_download_transfer_timeout,
 	'error.io.generic': m.backend_error_io_generic,

@@ -59,6 +59,12 @@ pub mod keys {
     /// `AniError::Scraper` with `DownloadToolFailure::NotStarted`, so
     /// the dock can tell it from a tool that ran and failed.
     pub const DOWNLOAD_TOOL_SPAWN_FAILED: &str = "error.download.tool_spawn_failed";
+    /// A download tool started and the app lost hold of it: its tree
+    /// outlived the teardown, its output could not be attached, or the
+    /// wait on it failed. `AniError::Scraper` with
+    /// `DownloadToolFailure::Lost`, so the dock does not blame the
+    /// download folder for it.
+    pub const DOWNLOAD_TOOL_LOST: &str = "error.download.tool_lost";
     /// A download's transfer ran past its ceiling, after the stream
     /// had resolved: `AniError::TransferTimeout`. Its own key so the
     /// dock does not say a download was cut off when the provider
@@ -146,6 +152,7 @@ mod tests {
             DOWNLOAD_FFMPEG_MISSING,
             DOWNLOAD_TOOL_FAILED,
             DOWNLOAD_TOOL_SPAWN_FAILED,
+            DOWNLOAD_TOOL_LOST,
             DOWNLOAD_TRANSFER_TIMEOUT,
             IO_GENERIC,
             METADATA_SOURCE,
