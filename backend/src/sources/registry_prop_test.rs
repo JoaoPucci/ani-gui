@@ -22,6 +22,8 @@ fn source() -> impl Strategy<Value = SourceId> {
     proptest::sample::select(every_source())
 }
 
+/// A show the catalogue read: alone on its entry when it has a
+/// MyAnimeList number, and known to have none otherwise.
 fn show(mal_id: Option<u32>) -> impl Strategy<Value = ShowQuery> {
     (
         "[0-9]{1,6}",
@@ -34,7 +36,11 @@ fn show(mal_id: Option<u32>) -> impl Strategy<Value = ShowQuery> {
             aliases: Vec::new(),
             mal_id,
             episode_count,
-            filing: crate::sources::Filing::Unread,
+            filing: if mal_id.is_some() {
+                crate::sources::Filing::Alone
+            } else {
+                crate::sources::Filing::NoEntry
+            },
             episodes: Vec::new(),
         })
 }
@@ -101,9 +107,9 @@ proptest! {
 
     /// What a source says it brings agrees with how it is addressed.
     /// A source asked by tracker number has no list, so it brings
-    /// nothing only a list carries, and it can be asked about a show
-    /// exactly when the show has a MyAnimeList number. A source that
-    /// says it brings shows without one can be asked about any show.
+    /// nothing only a list carries, and of the shows that were read
+    /// it is put exactly those with a MyAnimeList number. A source
+    /// that says it brings shows without one is put any show.
     #[test]
     fn what_a_source_brings_agrees_with_how_it_is_addressed(
         id in source(),
