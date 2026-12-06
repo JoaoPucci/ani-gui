@@ -1,0 +1,420 @@
+// Acceptance: the franchise page's banner.
+//
+// The band at the head of /anime/<id>/franchise is the band at the head
+// of a show's page, drawn for the show the franchise is named after:
+// the same image out of AniList's banner, Kitsu's cover and the poster,
+// in the framing the stored preferences name, over the same blurred
+// copy, passing over an image that fails to load, and carrying the
+// framing switch once the diagnostics page turns it on. For the same
+// artwork the two pages draw the same band.
+//
+// The artwork is the backend's (`page.hero` of
+// `POST /api/watch-order/:id/franchise`; which artwork that is, is
+// asserted in backend/src/api/franchise_hero_test.rs). The recorded
+// answer (./watch-order-answers.ts) carries what the franchise's
+// entries hold, which here is none; each scenario puts in its place the
+// artwork it is about, as the route does from what the app holds.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams } from './page-state.svelte';
+import { appConfig, kitsuRef } from './home-handlers';
+import { restoreWindowScroll, scrollWindowTo, setReducedMotion } from './motion';
+import { recordedAnswer, type ScenarioInputs } from './watch-order-answers';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import FranchisePage from '../../src/routes/anime/[id]/franchise/+page.svelte';
+import {
+	__resetApiBaseForTests,
+	type AiringStatus,
+	type Artwork,
+	type AvailabilityResponse,
+	type Config,
+	type Franchise,
+	type FranchiseEntry,
+	type FranchiseView,
+	type HistoryRowByKitsu,
+	type KitsuAnimeRef,
+	type KitsuEpisode
+} from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { failedHeroImages } from '../../src/lib/hero/framing';
+import { HERO_FRAMINGS, HERO_PREFS_STORAGE_KEY, type HeroFraming } from '../../src/lib/hero/prefs';
+import { m } from '../../src/lib/paraglide/messages';
+import { availabilityAnswer } from '../answers';
+
+const SUITE = 'franchise-page-banner';
+
+/** The show the franchise is named after, and the page's banner is of. */
+const LEAD = '10';
+/** The show the page is opened from. */
+const OPENED = '42';
+
+const COVER = `https://media.kitsu.app/anime/${LEAD}/cover_image/large.jpg`;
+const COVER_WHOLE = `https://media.kitsu.app/anime/${LEAD}/cover_image/original.jpg`;
+const POSTER = `https://media.kitsu.app/anime/${LEAD}/poster_image/large.jpg`;
+const BANNER = `https://s4.anilist.co/file/anilistcdn/media/anime/banner/${LEAD}.jpg`;
+
+const cover = { tiny: null, small: null, large: COVER, original: COVER_WHOLE };
+const poster = { tiny: null, small: null, medium: null, large: POSTER, original: null };
+
+/** Each holding of artwork the app can have of a show. */
+const ART = {
+	banner: { anilist_banner: BANNER, cover_image: cover, poster_image: poster },
+	cover: { cover_image: cover, poster_image: poster },
+	poster: { cover_image: null, poster_image: poster },
+	none: { cover_image: null, poster_image: null }
+} satisfies Record<string, Artwork>;
+
+const entry = (id: string, title: string, start: string): FranchiseEntry => ({
+	id,
+	title,
+	subtype: 'TV',
+	start,
+	episodes: 12,
+	status: 'finished',
+	poster: null,
+	cover: null
+});
+
+const franchise = (complete: boolean): Franchise => ({
+	anchor: OPENED,
+	name: 'Saga',
+	name_from: LEAD,
+	entries: [entry(LEAD, 'Saga', '2010-01-01'), entry(OPENED, 'Saga: Second Arc', '2012-01-01')],
+	links: [[LEAD, OPENED]],
+	versions: [],
+	films: [],
+	sides: [],
+	recaps: [],
+	parents: {},
+	complete
+});
+
+type GlobalLike = { EventSource?: unknown };
+const g = globalThis as unknown as GlobalLike;
+class SilentEventSource {
+	addEventListener() {}
+	close() {}
+}
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
+	g.EventSource = SilentEventSource;
+	localStorage.clear();
+	failedHeroImages.clear();
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(async () => {
+	if (app) unmount(app);
+	app = null;
+	delete g.EventSource;
+	target.remove();
+	localStorage.clear();
+	restoreWindowScroll();
+	await setReducedMotion(false);
+});
+
+/** The franchise page, its show's artwork being `art`. */
+function openFranchise(art: Artwork, { complete = true }: { complete?: boolean } = {}) {
+	setParams({ id: OPENED });
+	server.use(
+		http.post(`${API_BASE}/api/watch-order/${OPENED}/franchise`, () => {
+			const inputs: ScenarioInputs = {
+				route: 'franchise',
+				id: OPENED,
+				order: 'linked',
+				franchise: franchise(complete),
+				resumes: {}
+			};
+			const recorded = recordedAnswer<FranchiseView | undefined>(SUITE, inputs);
+			if (!recorded?.page) return new HttpResponse(null, { status: 503 });
+			return HttpResponse.json<FranchiseView>({
+				...recorded,
+				page: { ...recorded.page, hero: art }
+			});
+		})
+	);
+	app = mount(FranchisePage, { target });
+}
+
+/** The page of the show the franchise is named after, with the same artwork. */
+function openShow(art: Artwork) {
+	setParams({ id: LEAD });
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${LEAD}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(LEAD, 'Saga', 12),
+				status: 'finished',
+				...art
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/airing/${LEAD}`, () =>
+			HttpResponse.json<AiringStatus>({
+				aired: 12,
+				next_episode: null,
+				next_airing_at: null,
+				upcoming: []
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () => HttpResponse.json<KitsuEpisode[]>([])),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.post(`${API_BASE}/api/availability`, () =>
+			HttpResponse.json<AvailabilityResponse>(
+				availabilityAnswer({
+					available: true,
+					episode_count: 12,
+					extra_episodes: [],
+					episode_count_approximate: false
+				})
+			)
+		),
+		http.get(`${API_BASE}/api/history/by-kitsu/${LEAD}`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>(null)
+		),
+		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/tmp'))
+	);
+	app = mount(DetailPage, { target });
+}
+
+function close() {
+	if (app) unmount(app);
+	app = null;
+	target.replaceChildren();
+}
+
+function store(framing: string, source: string, controls = false) {
+	localStorage.setItem(HERO_PREFS_STORAGE_KEY, JSON.stringify({ framing, source, controls }));
+}
+const stored = () => JSON.parse(localStorage.getItem(HERO_PREFS_STORAGE_KEY) ?? 'null');
+
+const band = () => target.querySelector('section.hero:not(.hero-skeleton)');
+const image = () => target.querySelector<HTMLImageElement>('section.hero img.hero-img');
+const backdrop = () => target.querySelector<HTMLImageElement>('section.hero img.hero-backdrop');
+const proxied = (url: string) => `url=${encodeURIComponent(url)}`;
+const src = () => image()?.getAttribute('src') ?? '';
+const framingClasses = () =>
+	['framing-contain', 'framing-pillar', 'framing-focus'].filter((f) =>
+		band()?.classList.contains(f)
+	);
+const switchButton = (label: string) =>
+	Array.from(target.querySelectorAll('.hero-framing-switch button')).find(
+		(b) => b.textContent?.trim() === label
+	) as HTMLButtonElement;
+
+/** The page's masthead is drawn: the band with it, whatever it holds. */
+async function drawn(heading: string) {
+	await vi.waitFor(
+		() => {
+			expect(target.querySelector('h1')?.textContent?.trim()).toBe(heading);
+			expect(band()).not.toBeNull();
+		},
+		{ timeout: 5000 }
+	);
+}
+
+/** What a band shows, as a viewer could tell two bands apart. */
+function shown() {
+	return {
+		image: image()?.getAttribute('src') ?? null,
+		backdrop: backdrop()?.getAttribute('src') ?? null,
+		framing: framingClasses(),
+		poster: band()?.classList.contains('hero-fallback') ?? false,
+		grain: target.querySelector('section.hero .hero-grain') !== null,
+		scrim: target.querySelector('section.hero .hero-scrim') !== null
+	};
+}
+
+describe('the franchise page’s banner', () => {
+	it('fills the height with AniList’s banner over a blurred copy when nothing is stored', async () => {
+		openFranchise(ART.banner);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(BANNER));
+		expect(framingClasses()).toEqual(['framing-pillar']);
+		expect(backdrop()?.getAttribute('src')).toBe(src());
+	});
+
+	it('fills the height with the whole Kitsu cover where there is no AniList banner', async () => {
+		openFranchise(ART.cover);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(COVER_WHOLE));
+		expect(framingClasses()).toEqual(['framing-pillar']);
+		expect(backdrop()?.getAttribute('src')).toBe(src());
+	});
+
+	it('draws the blurred poster, uncropped by any framing, for a show with no banner or cover', async () => {
+		store('focus', 'anilist');
+		openFranchise(ART.poster);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(POSTER));
+		expect(band()?.classList.contains('hero-fallback')).toBe(true);
+		expect(framingClasses()).toEqual([]);
+		expect(backdrop()).toBeNull();
+	});
+
+	it('keeps the band, on the show’s accent, for a show with no artwork', async () => {
+		openFranchise(ART.none);
+		await drawn('Saga');
+		expect(image()).toBeNull();
+		expect(backdrop()).toBeNull();
+		expect(band()).not.toBeNull();
+	});
+
+	it('falls back from an image that fails to load, to the cover, the poster, and nothing', async () => {
+		// happy-dom never fetches an <img>'s source; the `error` a 404 from
+		// the image route would raise is fired here.
+		openFranchise(ART.banner);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(BANNER));
+
+		image()!.dispatchEvent(new Event('error'));
+		await vi.waitFor(() => expect(src()).toContain(proxied(COVER_WHOLE)));
+		expect(framingClasses()).toEqual(['framing-pillar']);
+		expect(backdrop()?.getAttribute('src')).toBe(src());
+
+		image()!.dispatchEvent(new Event('error'));
+		await vi.waitFor(() => expect(src()).toContain(proxied(COVER)));
+
+		image()!.dispatchEvent(new Event('error'));
+		await vi.waitFor(() => expect(src()).toContain(proxied(POSTER)));
+		expect(band()?.classList.contains('hero-fallback')).toBe(true);
+		expect(framingClasses()).toEqual([]);
+		expect(backdrop()).toBeNull();
+
+		image()!.dispatchEvent(new Event('error'));
+		await vi.waitFor(() => expect(image()).toBeNull());
+		expect(band()).not.toBeNull();
+	});
+
+	it('does not ask again for an image that failed on the show’s own page', async () => {
+		openShow(ART.banner);
+		await drawn('Saga');
+		await vi.waitFor(() => expect(src()).toContain(proxied(BANNER)));
+		image()!.dispatchEvent(new Event('error'));
+		await vi.waitFor(() => expect(src()).toContain(proxied(COVER_WHOLE)));
+		close();
+
+		openFranchise(ART.banner);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(COVER_WHOLE));
+	});
+
+	it.each([
+		['top', [], COVER, false],
+		['contain', ['framing-contain'], BANNER, true],
+		['pillar', ['framing-pillar'], BANNER, true],
+		['focus', ['framing-focus'], BANNER, false]
+	] as const)('draws the stored framing: %s', async (framing, classes, picked, backed) => {
+		// The top crop is the one framing drawn from Kitsu's sized cover.
+		store(framing, framing === 'top' ? 'kitsu' : 'anilist');
+		openFranchise(ART.banner);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(picked));
+		expect(framingClasses()).toEqual(classes);
+		expect(backdrop() !== null).toBe(backed);
+	});
+
+	describe.each(Object.entries(ART))('with %s artwork', (_name, art) => {
+		it.each(HERO_FRAMINGS.flatMap((f) => [[f, 'anilist'] as const, [f, 'kitsu'] as const]))(
+			'draws the band the show’s own page draws, framed %s from %s',
+			async (framing: HeroFraming, source) => {
+				store(framing, source);
+				openShow(art);
+				await drawn('Saga');
+				// The show's page draws its band once its detail lands.
+				await vi.waitFor(() => expect(image() !== null).toBe(art.poster_image !== null));
+				const show = shown();
+				close();
+
+				openFranchise(art);
+				await drawn('Saga');
+				expect(shown()).toEqual(show);
+			}
+		);
+	});
+
+	it('draws the banner of a franchise read only in part', async () => {
+		openFranchise(ART.banner, { complete: false });
+		await drawn('Saga');
+		expect(src()).toContain(proxied(BANNER));
+		expect(framingClasses()).toEqual(['framing-pillar']);
+		expect(backdrop()).not.toBeNull();
+	});
+
+	it('shows no framing switch until the diagnostics page turns it on', async () => {
+		openFranchise(ART.banner);
+		await drawn('Saga');
+		expect(target.querySelector('.hero-framing-switch')).toBeNull();
+	});
+
+	it('carries the framing switch inside the band once it is turned on, and a choice applies at once and is kept', async () => {
+		store('pillar', 'anilist', true);
+		const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+		openFranchise(ART.banner);
+		await drawn('Saga');
+		expect(target.querySelector('section.hero .hero-framing-switch')).not.toBeNull();
+
+		switchButton(m.hero_framing_focus()).click();
+		await vi.waitFor(() => expect(framingClasses()).toEqual(['framing-focus']));
+		expect(backdrop()).toBeNull();
+		expect(reload).not.toHaveBeenCalled();
+		// The show's page reads the same stored choice.
+		expect(stored()).toEqual({ framing: 'focus', source: 'anilist', controls: true });
+		reload.mockRestore();
+	});
+
+	it('leaves the masthead’s name, button and order note outside the band, below it', async () => {
+		openFranchise(ART.banner);
+		await drawn('Saga');
+		const frame = target.querySelector('.hero-frame')!;
+		const masthead = target.querySelector('.masthead')!;
+		expect(frame.contains(masthead)).toBe(false);
+		expect(frame.compareDocumentPosition(masthead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		// The fade the masthead's text is read over.
+		expect(target.querySelector('section.hero .hero-scrim')).not.toBeNull();
+	});
+
+	describe.each([
+		['under reduced motion', true],
+		['with motion on', false]
+	] as const)('%s', (_mode, reduced) => {
+		beforeEach(() => setReducedMotion(reduced));
+
+		it('scrolls past the banner', async () => {
+			openFranchise(ART.banner);
+			await drawn('Saga');
+			expect(image()!.style.transform).toContain('translate3d(0, 0px, 0)');
+
+			await scrollWindowTo(200);
+			// A quarter of the scroll with motion on; still under reduced motion.
+			expect(image()!.style.transform).toContain(
+				reduced ? 'translate3d(0, 0px, 0)' : 'translate3d(0, 50px, 0)'
+			);
+			expect(backdrop()!.style.transform).toContain(
+				reduced ? 'translate3d(0, 0px, 0)' : 'translate3d(0, 50px, 0)'
+			);
+		});
+	});
+});
