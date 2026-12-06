@@ -63,10 +63,10 @@ One row per trust, as `backend/src/sources/trusts.tsv` lists them.
 <!-- trusts:begin -->
 | Source | Check | Standing | Measurement | What was found | Measured on |
 |---|---|---|---|---|---|
-| megaplay | dub_same_as_sub | trusted | fake-dub | 0 of 106 dub pages | 2026-12-06 |
+| megaplay | dub_same_as_sub | trusted | fake-dub | 0 of 106 dub pages fake | 2026-12-06 |
 | megaplay | length | checked | flag-compare | 1 wrong file in 42 comparable slots | 2026-12-06 |
 | zokoanime | dub_same_as_sub | checked | fake-dub | 6 of 108 dub pages fake | 2026-12-06 |
-| zokoanime | length | checked | flag-compare | no wrong file found in 25 listings; the check is one small request | 2026-12-06 |
+| zokoanime | length | checked | flag-compare | its number named the file hianime's list names in 25 of 25 listings; the check is one small request | 2026-12-06 |
 | hianime | dub_same_as_sub | checked | flag-compare | its own list served zokoanime's fake JoJo dub with megaplay refused | 2026-12-06 |
 | hianime | length | checked | flag-compare | its row was the right file in the 1 of 42 comparable slots where megaplay's number was not; the check is one small request | 2026-12-06 |
 | registry | megaplay_first | trusted | flag-compare, fake-dub | wrong file 1 of 42; fake dub 0 of 106 | 2026-12-06 |
