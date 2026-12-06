@@ -373,14 +373,45 @@ describe('startDownload', () => {
 		expect(shown).not.toBe(describeError({ kind: 'network' }));
 	});
 
+	it('words a resolve that timed out as the play page does, not as a cut-off transfer', async () => {
+		// `timeout` is the provider not answering before the resolve's
+		// deadline: nothing was transferred, so the dock names the
+		// streaming source, as the play page does, and never says a
+		// download ran and was stopped.
+		const failure: AniErrorPayload = { kind: 'timeout', key: 'error.scraper.timeout' };
+		apiMock.downloadStream.mockRejectedValueOnce(failure);
+		startDownload(baseArgs);
+		await Promise.resolve();
+		await Promise.resolve();
+		const shown = storeMock.downloadStore.markError.mock.calls[0]?.[1] as string;
+		expect(shown).toBe(describePlayFailure(failure, { otherAudio: null }));
+		expect(shown).toMatch(/streaming source took too long/i);
+		expect(shown).not.toMatch(/download/i);
+	});
+
+	it('says a download was cut off when its transfer ran past its deadline', async () => {
+		// `transfer_timeout` is the transfer running past its ceiling,
+		// raised only once the stream resolved: a download ran and was
+		// stopped, which is not a service being slow.
+		const failure: AniErrorPayload = {
+			kind: 'transfer_timeout',
+			key: 'error.download.transfer_timeout'
+		};
+		apiMock.downloadStream.mockRejectedValueOnce(failure);
+		startDownload(baseArgs);
+		await Promise.resolve();
+		await Promise.resolve();
+		const shown = storeMock.downloadStore.markError.mock.calls[0]?.[1] as string;
+		expect(shown).toMatch(/download took too long/i);
+		expect(shown).not.toMatch(/service|streaming source/i);
+	});
+
 	it('words the failures a download has of its own for the download, not a service', async () => {
 		// In a download these kinds mean something the general sentence
-		// gets wrong: `timeout` includes the transfer's own one-hour
-		// deadline, which is not a service being slow; `io` is the
-		// destination folder refusing the file; `config` is no folder
-		// being set; `scraper` is the download tool exiting non-zero.
+		// gets wrong: `io` is the destination folder refusing the file;
+		// `config` is no folder being set; `scraper` is the download tool
+		// exiting non-zero.
 		const cases: Array<[AniErrorPayload, RegExp]> = [
-			[{ kind: 'timeout', key: 'error.scraper.timeout' }, /download took too long/i],
 			[{ kind: 'io', key: 'error.io.generic' }, /download folder/i],
 			[{ kind: 'config', key: 'error.config.parse' }, /no download folder/i],
 			[{ kind: 'scraper', key: 'error.download.tool_failed' }, /downloader/i]

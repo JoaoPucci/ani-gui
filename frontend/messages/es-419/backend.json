@@ -8,6 +8,7 @@
 	"error_download_tool_failed": "El programa de descarga se detuvo con un error antes de terminar el archivo. Inténtalo más tarde.",
 	"error_download_tool_lost": "El programa de descarga dejó de responder. Inténtalo de nuevo en un momento.",
 	"error_download_tool_spawn_failed": "No se pudo iniciar el programa de descarga. Si instalaste yt-dlp o ffmpeg por tu cuenta, revisa que se ejecute. Si no los instalaste tú, reinstala ani-gui.",
+	"error_download_transfer_timeout": "La descarga tardó demasiado y se detuvo. Inténtalo más tarde.",
 	"error_io_generic": "No se pudo leer o escribir un archivo en esta computadora. Revisa el espacio libre y los permisos e inténtalo de nuevo.",
 	"error_metadata_source": "El servicio de la cuenta no pudo completar esta solicitud. Inténtalo de nuevo o vuelve a conectar la cuenta en Ajustes.",
 	"error_network_dns_failed": "No se pudo encontrar la dirección de {host}. Puede que tu DNS o tu VPN la estén bloqueando. Revisa esa configuración e inténtalo de nuevo.",

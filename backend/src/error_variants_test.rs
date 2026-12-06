@@ -47,6 +47,7 @@ fn pairs() -> Vec<Pair> {
             failure: DownloadToolFailure::Lost,
         },
         AniError::Timeout => AniError::Timeout,
+        AniError::TransferTimeout => AniError::TransferTimeout,
         AniError::NoResults => AniError::NoResults,
         AniError::RefusedByName => AniError::RefusedByName,
         AniError::EpisodeUnavailable => AniError::EpisodeUnavailable,
