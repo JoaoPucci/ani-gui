@@ -154,7 +154,6 @@ impl AppState {
         let legacy_sweep = crate::legacy_script::sweep_legacy_files(&cache_root, &state_root);
         for path in &legacy_sweep.removed {
             tracing::info!(
-                target: "legacy_script",
                 path = %path.display(),
                 "removed the script copy an earlier version maintained"
             );

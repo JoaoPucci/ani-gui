@@ -98,7 +98,7 @@ async fn synced(state: &AppState, ctx: &Ctx) -> (Record, impl Fn(&str) -> bool, 
     let record = eligibility::sync(ctx.tips, &loaded, ctx.version, &flag_on);
     if record != loaded {
         if let Err(e) = state::save(&path, &record) {
-            tracing::warn!(target: "onboarding", error = %e, "could not write the onboarding record");
+            tracing::warn!(error = %e, "could not write the onboarding record");
         }
     }
     (record, flag_on, path)
