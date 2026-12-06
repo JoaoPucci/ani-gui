@@ -193,10 +193,11 @@
 	.act:focus-visible {
 		color: var(--bone-100);
 	}
-	/* Under the mouse the edge takes the show's colour. Keyboard focus is
-	   marked by the app's ring alone (tokens.css), one colour on every
-	   page: the buttons draw none of their own, and no edge in the
-	   show's colour inside it. */
+	/* Under the mouse the edge takes the show's colour. Keyboard focus
+	   changes no edge: it is marked by the app's ring (tokens.css), one
+	   colour on every page, and the buttons draw none of their own. The
+	   first answer's resting edge, a tint of the show's colour, stays
+	   inside that ring as it is. */
 	.act:hover:not(:disabled) {
 		border-color: var(--accent);
 	}

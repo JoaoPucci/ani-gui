@@ -5188,11 +5188,12 @@
 	   pushes the rest of the page off the fold on tall windows or
 	   stretches absurdly wide on ultrawides. The min() of:
 	     • 100% of the page padding box,
-	     • 85rem (~1360px) — sane absolute ceiling,
+	     • 1360px — sane absolute ceiling,
 	     • height-derived width (100dvh − chrome) × 16/9.
-	   320px chrome reserve covers topbar + breadcrumb + hero +
-	   player margins so the start of the Episodes section is
-	   visible below the player on a typical viewport. */
+	   The chrome reserve is --player-reserved-height (tokens.css,
+	   which says what it leaves room for), so the start of the
+	   Episodes section is visible below the player on a typical
+	   viewport. */
 	.watch-column {
 		display: flex;
 		flex-direction: column;
@@ -5405,12 +5406,16 @@
 	   drawn as the menu's icon button is (.ep-icon-btn) and keeps its
 	   name and its tooltip (aria-label, title).
 
-	   The widths are set by the longest locale's labels (Russian): above
-	   the first, the whole row leaves the title ten rem or more; between
-	   the two, the row without the auto-play label does; under the
-	   second, the row with arrows alone does down to the smallest
-	   window. electron/e2e/now-playing-fit.spec.ts measures it in every
-	   locale, either side of each step. */
+	   The widths are set by the longest locale's labels (Russian), at
+	   a one-digit episode number: above the first, the whole row leaves
+	   the title ten rem or more; between the two, the row without the
+	   auto-play label does; under the second, the row with arrows alone
+	   does down to the smallest window. Each further digit widens every
+	   pill that shows the number, so just above a step a longer number
+	   leaves the title that much less, still ending in an ellipsis.
+	   electron/e2e/now-playing-fit.spec.ts measures the row in every
+	   locale at episode 6, a column just under and just over each step
+	   among them. */
 	@container watch-column (max-inline-size: 49rem) {
 		/* First the auto-play switch: its label is the longest in every
 		   locale, and its icon and fill already say on or off. */
