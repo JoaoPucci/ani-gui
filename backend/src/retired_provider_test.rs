@@ -449,8 +449,9 @@ fn a_walked_row_whose_recorded_entry_is_gone_supersedes_nothing() {
 #[test]
 fn a_kept_row_under_a_known_retired_label_keeps_its_own_title_match() {
     // A provider the build can still name, and the state's set no
-    // longer knows, files its rows' title matches under its label; a kept row's must stay, or every
-    // launch would delete what the next Home load writes back.
+    // longer knows, files its rows' title matches under its label; a
+    // kept row's must stay, or every launch would delete what the
+    // next Home load writes back.
     let dir = tempfile::tempdir().unwrap();
     let state = state_in(dir.path());
     write_atomic(
@@ -809,4 +810,40 @@ fn the_same_rows_go_when_the_set_does_not_know_their_provider() {
             "{changes:?}"
         );
     }
+}
+
+/// What the sweep logs when it removed something. It removes what a
+/// provider the app no longer has left: one the state's set does not
+/// know. A provider the set knows and the walk is not asking is "no
+/// longer walked" too, and the sweep removes nothing of its, so the
+/// line may not put it that way.
+#[test]
+fn the_sweep_logs_that_it_removed_what_a_provider_the_app_no_longer_has_left() {
+    use crate::commands::download_lock_log_test::{interest_from_every_thread, Captured};
+
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_in(dir.path());
+    seed_what_test_b_left(&state, dir.path());
+    let captured = Captured::default();
+    // The line carries a target of its own, which the app's default
+    // filter does not keep, so the capture asks for it by name.
+    let subscriber = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new("retired_provider=info"))
+        .with_ansi(false)
+        .with_writer(captured.clone())
+        .finish();
+    let _every = interest_from_every_thread();
+
+    let report = tracing::subscriber::with_default(subscriber, || {
+        tracing::callsite::rebuild_interest_cache();
+        sweep(&state)
+    });
+
+    assert!(!report.is_empty(), "{report:?}");
+    let text = captured.text();
+    assert!(
+        text.contains("removed what a provider the app no longer has left behind"),
+        "{text}"
+    );
+    assert!(!text.contains("no longer walks"), "{text}");
 }
