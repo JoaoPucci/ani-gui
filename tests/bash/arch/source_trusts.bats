@@ -20,7 +20,7 @@ page_with() {
     printf '# Sources\n\nSome prose.\n\n<!-- trusts:begin -->\n%s\n<!-- trusts:end -->\n\nMore prose.\n' "$1"
 }
 
-HEAD='| Source | Check | Standing | Measurement | What was counted | Measured on |
+HEAD='| Source | Check | Standing | Measurement | What was found | Measured on |
 |---|---|---|---|---|---|'
 ROW_ONE='| alpha | length | checked | a count | 1 of 42 slots | 2026-12-06 |'
 ROW_TWO='| alpha | dub_same_as_sub | trusted | another count | 0 of 106 pages | 2026-12-06 |'
@@ -201,6 +201,30 @@ $ROW_TWO" >"$root/docs/sources.md"
         >"$root/docs/sources.md"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"is not the one"* ]]
+}
+
+@test "an end marker above the begin marker fails even when the table runs to the end of the page" {
+    # Everything after the begin marker would otherwise be read as
+    # the table, and a page ending on its last row would pass with
+    # its markers the wrong way round.
+    root=$(planted_repo)
+    printf '# Sources\n\n<!-- trusts:end -->\n\n<!-- trusts:begin -->\n%s\n%s\n%s\n' "$HEAD" "$ROW_ONE" "$ROW_TWO" \
+        >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"the end marker is above the begin marker"* ]]
+}
+
+@test "the heading of the fifth column says found, not counted" {
+    # Not every cell is a count: one is what a list served, and a
+    # check kept on with no fault found says why. The old heading on
+    # the page is a table the listing does not give.
+    root=$(planted_repo)
+    page_with "| Source | Check | Standing | Measurement | What was counted | Measured on |
+|---|---|---|---|---|---|
+$ROW_ONE
+$ROW_TWO" >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"missing row: | Source | Check | Standing | Measurement | What was found | Measured on |"* ]]
 }
 
 @test "a trust file using the struct-update shorthand is caught, with its line" {
