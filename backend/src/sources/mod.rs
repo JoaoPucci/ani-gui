@@ -63,7 +63,7 @@ pub struct Descriptor {
 }
 
 impl Descriptor {
-    /// Whether the source can be asked about `show` at all
+    /// Whether the source is put `show` at all
     /// ([`Addressing::addresses`]).
     #[must_use]
     pub fn addresses(&self, show: &ShowQuery) -> bool {
@@ -83,15 +83,19 @@ pub enum Addressing {
 }
 
 impl Addressing {
-    /// Whether a source addressed this way can be asked about `show`.
-    /// A source asked by tracker number has nothing to ask with when
-    /// the show has no MyAnimeList number, and answers
-    /// [`SourceError::NotCarried`] without a request. A source with a
-    /// list of its own can look any show up.
+    /// Whether a source addressed this way is put `show`. A source
+    /// asked by tracker number has nothing to ask with when the show
+    /// is known to have no MyAnimeList number, and answers
+    /// [`SourceError::NotCarried`] without a request. A show whose
+    /// number was not read ([`Filing::Unread`]) is not that: it is
+    /// still put to the source, which reads in
+    /// [`ShowQuery::numbered`] that nothing is known and answers
+    /// [`SourceError::Inconclusive`]. A source with a list of its own
+    /// can look any show up.
     #[must_use]
     pub const fn addresses(self, show: &ShowQuery) -> bool {
         match self {
-            Self::ByTrackerNumber => show.mal_id.is_some(),
+            Self::ByTrackerNumber => show.mal_id.is_some() || matches!(show.filing, Filing::Unread),
             Self::ByOwnListing => true,
         }
     }
