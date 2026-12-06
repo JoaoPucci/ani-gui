@@ -1,0 +1,344 @@
+#!/usr/bin/env bats
+#
+# What the provider-names check holds: a video source is named only
+# under its own directory, in the registry, in the trust files, under
+# its site client, and in the files of a list that only shrinks; no
+# source reaches into another's module; the offer reaches no site
+# client; and no frontend file but a test names a source.
+#
+# Each case runs the real check against a repository it builds,
+# through the ARCH_REPO_ROOT seam every check in tests/arch/ takes.
+# The planted sources are `alpha`, which has a site client of its
+# own, and `beta`, which is read by the shared modules.
+
+load '../helpers/loader'
+
+setup() {
+    CHECK="$REPO_ROOT/tests/arch/provider_names.sh"
+}
+
+# Write `$2` (with a trailing newline) to `$1` under the planted root,
+# making its directory.
+plant() {
+    mkdir -p "$(dirname "$root/$1")"
+    printf '%s\n' "$2" >"$root/$1"
+}
+
+# A synthetic repository: two sources and the registry's own trust in
+# the listing, each source named in every place it may be, and one
+# file on the list naming `alpha` on two lines.
+planted_repo() {
+    root=$(mktemp -d "$BATS_TEST_TMPDIR/repo-XXXXXX")
+    mkdir -p "$root/tests/arch"
+    plant backend/src/sources/trusts.tsv "$(printf 'alpha\tlength\tchecked\ta\tb\t2026-12-06\nbeta\tlength\tchecked\ta\tb\t2026-12-06\nregistry\talpha_first\ttrusted\ta\tb\t2026-12-06')"
+    plant backend/src/sources/alpha/mod.rs '// alpha declares itself'
+    plant backend/src/sources/alpha/trusts.rs '// alpha was measured beside beta'
+    plant backend/src/sources/beta/mod.rs '// beta declares itself'
+    plant backend/src/sources/registry.rs '// alpha, then beta'
+    plant backend/src/sources/registry/clients.rs '// the client for alpha'
+    plant backend/src/sources/registry_test.rs '// alpha, then beta'
+    plant backend/src/sources/registry_prop_test.rs '// alpha or beta'
+    plant backend/src/sources/trusts_test.rs '// the listing names alpha and beta'
+    plant backend/src/scraper/alpha/mod.rs '// the alpha client'
+    plant backend/src/scraper/direct/mod.rs '// reads beta by number'
+    plant backend/src/scraper/embed_hosts/mod.rs '// decodes beta'
+    plant backend/src/commands/play.rs "$(printf '// asks alpha\nfn alpha_first() {}\nfn other() {}')"
+    plant frontend/src/lib/keys.test.ts '// a key under alpha'
+    plant frontend/src/lib/api.spec.ts '// beta answers'
+    plant frontend/src/lib/keys.ts '// no source here'
+    printf '# the list\n\nalpha\t2\tbackend/src/commands/play.rs\n' \
+        >"$root/tests/arch/provider_names.allow"
+    printf '%s\n' "$root"
+}
+
+@test "a tree that names its sources only where they live passes" {
+    root=$(planted_repo)
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "this repository passes" {
+    run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "a tree with no listing fails rather than passing about nothing" {
+    # The names are read from the listing. Without it there is no
+    # name to look for, and every tree would pass.
+    root=$(planted_repo)
+    rm "$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL"* ]]
+    [[ "$output" == *"trusts.tsv is missing or empty"* ]]
+}
+
+@test "a listing that names only the registry fails" {
+    root=$(planted_repo)
+    plant backend/src/sources/trusts.tsv "$(printf 'registry\talpha_first\ttrusted\ta\tb\t2026-12-06')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"names no source"* ]]
+}
+
+@test "a listing filed under something that is not a label fails" {
+    root=$(planted_repo)
+    plant backend/src/sources/trusts.tsv "$(printf 'al.*\tlength\tchecked\ta\tb\t2026-12-06')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"not a source's label"* ]]
+}
+
+@test "a tree with no list fails" {
+    root=$(planted_repo)
+    rm "$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"provider_names.allow is missing"* ]]
+}
+
+@test "a file that starts naming a source is caught, with its line count" {
+    root=$(planted_repo)
+    plant backend/src/commands/kitsu.rs "$(printf 'if p == "beta" {\n}\n// beta again')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/kitsu.rs names beta on 2 line(s) and is not on the list"* ]]
+}
+
+@test "a name is found in any case and inside a longer word" {
+    root=$(planted_repo)
+    plant backend/src/api/mod.rs "$(printf 'struct AlphaRow;\nconst BETA_BASE: u8 = 0;')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/api/mod.rs names alpha on 1 line(s)"* ]]
+    [[ "$output" == *"backend/src/api/mod.rs names beta on 1 line(s)"* ]]
+}
+
+@test "a test file under the backend is held like any other file" {
+    root=$(planted_repo)
+    plant backend/src/commands/play_test.rs '// a row under alpha'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/play_test.rs names alpha on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a listed file that names its source on one more line is caught" {
+    root=$(planted_repo)
+    plant backend/src/commands/play.rs "$(printf '// asks alpha\nfn alpha_first() {}\nfn alpha_again() {}')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/play.rs names alpha on 3 line(s) and its entry allows 2: the list only shrinks"* ]]
+}
+
+@test "a listed file that names its source on fewer lines must have its entry lowered" {
+    # Left alone, the spare count would let the name come back.
+    root=$(planted_repo)
+    plant backend/src/commands/play.rs "$(printf '// asks alpha\nfn first() {}')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/play.rs names alpha on 1 line(s) and its entry still says 2: lower the entry to 1"* ]]
+}
+
+@test "a listed file that no longer names its source must leave the list" {
+    root=$(planted_repo)
+    plant backend/src/commands/play.rs 'fn first() {}'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/play.rs no longer names alpha: remove its entry"* ]]
+}
+
+@test "an entry for a file that is gone must leave the list" {
+    root=$(planted_repo)
+    rm "$root/backend/src/commands/play.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/play.rs no longer names alpha: remove its entry"* ]]
+}
+
+@test "an entry excuses only the source it names" {
+    root=$(planted_repo)
+    plant backend/src/commands/play.rs "$(printf '// asks alpha\nfn alpha_first() {}\n// and beta')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/play.rs names beta on 1 line(s) and is not on the list"* ]]
+}
+
+@test "an entry out of the list's format is caught" {
+    root=$(planted_repo)
+    for entry in 'alpha 2 backend/src/commands/play.rs' \
+        "$(printf 'alpha\tbackend/src/commands/play.rs')" \
+        "$(printf 'alpha\tmany\tbackend/src/commands/play.rs')" \
+        "$(printf 'alpha\t0\tbackend/src/commands/play.rs')"; do
+        printf '%s\n' "$entry" >"$root/tests/arch/provider_names.allow"
+        ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+        [[ "$output" == *'an entry is not "name<TAB>lines<TAB>path"'* ]]
+    done
+}
+
+@test "an entry for a name that is no source is caught" {
+    root=$(planted_repo)
+    printf 'alpha\t2\tbackend/src/commands/play.rs\ngamma\t1\tbackend/src/commands/play.rs\n' \
+        >"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *'an entry is for "gamma", which is no source'* ]]
+}
+
+@test "a file listed twice for one source is caught" {
+    # Two entries would let a reader add the counts, or pick one.
+    root=$(planted_repo)
+    printf 'alpha\t2\tbackend/src/commands/play.rs\nalpha\t2\tbackend/src/commands/play.rs\n' \
+        >"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/play.rs is on the list twice for alpha"* ]]
+}
+
+@test "no entry may sit under the sources" {
+    # Code written after the rule has no excuse: a source's directory
+    # naming another source is not something the list can allow.
+    root=$(planted_repo)
+    plant backend/src/sources/beta/mod.rs '// beta, unlike alpha'
+    printf 'alpha\t2\tbackend/src/commands/play.rs\nalpha\t1\tbackend/src/sources/beta/mod.rs\n' \
+        >"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/sources/beta/mod.rs is on the list for alpha: no entry may sit under the sources or the offer"* ]]
+    [[ "$output" == *"backend/src/sources/beta/mod.rs names alpha on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a source named in another source's directory is caught" {
+    root=$(planted_repo)
+    plant backend/src/sources/alpha/mod.rs '// alpha, faster than beta'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/sources/alpha/mod.rs names beta on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a source named in the contract or the shared trust types is caught" {
+    # Only the registry, its tests and the trust files may name every
+    # source. The rest of the module speaks of sources in general.
+    root=$(planted_repo)
+    plant backend/src/sources/mod.rs '// a source such as alpha'
+    plant backend/src/sources/trusts.rs '// beta was found faulty'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/sources/mod.rs names alpha"* ]]
+    [[ "$output" == *"backend/src/sources/trusts.rs names beta"* ]]
+}
+
+@test "a source with a client of its own is not excused in the shared modules" {
+    # The shared modules read the pages of sources that have no client
+    # directory. A source that has one keeps its name there.
+    root=$(planted_repo)
+    plant backend/src/scraper/embed_hosts/mod.rs '// decodes beta, as alpha lists it'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/scraper/embed_hosts/mod.rs names alpha on 1 line(s) and is not on the list"* ]]
+    [[ "$output" != *"names beta"* ]]
+}
+
+@test "one source's client naming another source is caught" {
+    root=$(planted_repo)
+    plant backend/src/scraper/alpha/mod.rs '// the alpha client, which lists beta rows'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/scraper/alpha/mod.rs names beta on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a trust file may quote another source and may not reach into its module" {
+    root=$(planted_repo)
+    plant backend/src/sources/alpha/trusts.rs '// its list served the faulty file beta holds'
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+
+    plant backend/src/sources/alpha/trusts.rs 'pub const TRUSTS: Trusts = super::super::beta::trusts::TRUSTS;'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"reaches into another source's module"* ]]
+    [[ "$output" == *"backend/src/sources/alpha/trusts.rs:1:"* ]]
+
+    plant backend/src/sources/alpha/trusts.rs 'use crate::sources::registry::beta;'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"reaches into another source's module"* ]]
+}
+
+@test "while the offer does not exist the run says its rule has no subject" {
+    root=$(planted_repo)
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"backend/src/offer does not exist yet, so rule 3 has no subject"* ]]
+}
+
+@test "an offer that asks through the contract passes, and the rule has its subject" {
+    root=$(planted_repo)
+    plant backend/src/offer/plan.rs 'use crate::sources::{registry, Source};'
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"no subject"* ]]
+}
+
+@test "an offer that names a source is caught, and the list cannot excuse it" {
+    root=$(planted_repo)
+    plant backend/src/offer/plan.rs 'if id.label() == "alpha" {}'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer/plan.rs names alpha on 1 line(s) and is not on the list"* ]]
+
+    printf 'alpha\t2\tbackend/src/commands/play.rs\nalpha\t1\tbackend/src/offer/plan.rs\n' \
+        >"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer/plan.rs is on the list for alpha: no entry may sit under the sources or the offer"* ]]
+}
+
+@test "an offer that reaches a site client is caught" {
+    root=$(planted_repo)
+    plant backend/src/offer/plan.rs 'use crate::scraper::direct::DirectClient;'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer reaches a site client"* ]]
+    [[ "$output" == *"backend/src/offer/plan.rs:1:"* ]]
+
+    plant backend/src/offer/plan.rs 'use crate::scraper::embed_hosts::walk;'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer reaches a site client"* ]]
+}
+
+@test "a frontend file that names a source is caught" {
+    root=$(planted_repo)
+    plant frontend/src/lib/keys.ts "const LABELED = ['alpha'] as const;"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"frontend/src/lib/keys.ts names alpha on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a frontend component that names a source is caught" {
+    root=$(planted_repo)
+    plant frontend/src/routes/+page.svelte '<p>Beta</p>'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"frontend/src/routes/+page.svelte names beta on 1 line(s)"* ]]
+}
+
+@test "a frontend file on the list passes at its count and fails past it" {
+    root=$(planted_repo)
+    plant frontend/src/lib/keys.ts "const LABELED = ['alpha'] as const;"
+    printf 'alpha\t2\tbackend/src/commands/play.rs\nalpha\t1\tfrontend/src/lib/keys.ts\n' \
+        >"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+
+    plant frontend/src/lib/keys.ts "$(printf "const LABELED = ['alpha'] as const;\n// alpha again")"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"frontend/src/lib/keys.ts names alpha on 2 line(s) and its entry allows 1: the list only shrinks"* ]]
+}
+
+@test "only a frontend test is excused by its name" {
+    # What vitest runs is a test. A helper beside the tests is not,
+    # and neither is a backend file that borrows the suffix.
+    root=$(planted_repo)
+    plant frontend/src/test/fake.ts '// rows under alpha'
+    plant backend/src/commands/odd.test.ts '// beta'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"frontend/src/test/fake.ts names alpha on 1 line(s) and is not on the list"* ]]
+    [[ "$output" == *"backend/src/commands/odd.test.ts names beta on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a source added to the listing is held without a change to the check" {
+    root=$(planted_repo)
+    printf 'gamma\tlength\tchecked\ta\tb\t2026-12-06\n' >>"$root/backend/src/sources/trusts.tsv"
+    plant backend/src/sources/gamma/mod.rs '// gamma declares itself'
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+
+    plant backend/src/commands/kitsu.rs '// only gamma has this'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/kitsu.rs names gamma on 1 line(s) and is not on the list"* ]]
+}
+
+@test "every difference is reported in one run" {
+    root=$(planted_repo)
+    plant backend/src/commands/kitsu.rs '// beta'
+    plant backend/src/commands/play.rs 'fn first() {}'
+    plant frontend/src/lib/keys.ts '// alpha'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/commands/kitsu.rs names beta"* ]]
+    [[ "$output" == *"backend/src/commands/play.rs no longer names alpha"* ]]
+    [[ "$output" == *"frontend/src/lib/keys.ts names alpha"* ]]
+}
