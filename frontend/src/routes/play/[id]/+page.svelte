@@ -5410,13 +5410,18 @@
 	   a one-digit episode number: above the first, the whole row leaves
 	   the title ten rem or more; between the two, the row without the
 	   auto-play label does; under the second, the row with arrows alone
-	   does down to the smallest window. Each further digit widens every
-	   pill that shows the number, so just above a step a longer number
-	   leaves the title that much less, still ending in an ellipsis.
+	   does down to the smallest window. The app ships no font, so the
+	   labels are as wide as the system's face makes them: the widths
+	   were taken under Noto Sans and under the wider DejaVu Sans, and
+	   leave the title about fifty pixels over ten rem just above either
+	   step under the wider one. That is also what a longer episode
+	   number draws on: each further digit widens every pill that shows
+	   the number, and the title gives up that much, still ending in an
+	   ellipsis.
 	   electron/e2e/now-playing-fit.spec.ts measures the row in every
 	   locale at episode 6, a column just under and just over each step
 	   among them. */
-	@container watch-column (max-inline-size: 49rem) {
+	@container watch-column (max-inline-size: 53rem) {
 		/* First the auto-play switch: its label is the longest in every
 		   locale, and its icon and fill already say on or off. */
 		.ep-toggle {
@@ -5428,7 +5433,7 @@
 			display: none;
 		}
 	}
-	@container watch-column (max-inline-size: 39rem) {
+	@container watch-column (max-inline-size: 42rem) {
 		/* Then the buttons either side of the current episode: their
 		   arrows stay, and the current episode keeps its label. */
 		.ep-nav .ep-btn:not(.ep-current-btn) {
