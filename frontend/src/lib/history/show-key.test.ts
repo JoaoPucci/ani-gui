@@ -20,4 +20,11 @@ describe('providerOfShowId', () => {
 	it('treats an unknown prefix as part of a bare id', () => {
 		expect(providerOfShowId('weird:thing-12')).toBeNull();
 	});
+
+	it("reads a video host's name as no provider's label", () => {
+		// megaplay and zokoanime are asked for an episode by number:
+		// they list no shows, and no key is theirs.
+		expect(providerOfShowId('megaplay:1')).toBeNull();
+		expect(providerOfShowId('zokoanime:1')).toBeNull();
+	});
 });

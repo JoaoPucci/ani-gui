@@ -1,6 +1,6 @@
 //! Property coverage for the megaplay reader's pure halves.
 
-use super::megaplay::{media_id, sources_url};
+use super::megaplay::{is_error_card, media_id, sources_url};
 use super::megaplay_sources::{lang_of_track, parse_sources};
 use crate::error::AniError;
 use crate::scraper::provider::SUBTITLE_URL_CAP;
@@ -149,6 +149,27 @@ proptest! {
     fn a_page_without_the_player_element_names_no_media(body in "[^<>]{0,80}", n in 0u64..100_000) {
         let page = format!("<html><head><title>File {n} - MegaPlay</title></head><body><div id=\"player\" data-id=\"{n}\">{body}</div></body></html>");
         prop_assert_eq!(media_id(&page), None);
+    }
+
+    /// The error card is read by its code and the missing player: a
+    /// page carrying the code is the card whatever surrounds it, a
+    /// page that also carries the player element is a player page, and
+    /// a page without the code is no card, whatever else it says.
+    #[test]
+    fn the_error_card_is_its_code_with_no_player_element(
+        before in "[^<>]{0,64}",
+        after in "[^<>]{0,64}",
+        other in ".{0,120}",
+        n in 0u64..100_000,
+    ) {
+        let code = "Error Code: <span>404</span>";
+        let card = format!("{before}{code}{after}");
+        prop_assume!(!card.contains("id=\"megaplay-player\""));
+        prop_assert!(is_error_card(&card));
+        let player = format!(r#"{card}<div id="megaplay-player" data-id="{n}"></div>"#);
+        prop_assert!(!is_error_card(&player));
+        prop_assume!(!other.contains(code));
+        prop_assert!(!is_error_card(&other));
     }
 
     /// The endpoint is the embed page's origin, scheme and host,

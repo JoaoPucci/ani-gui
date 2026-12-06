@@ -42,6 +42,22 @@ const CDN_FAMILY: &str = "s";
 /// `docs/deferred-work.md`.
 const SERVED_FAMILY: &str = "bcdn";
 
+/// What megaplay's error card says where a 404 status would: the
+/// page it was recorded answering, under a 200 status, for an episode
+/// past a show's last — "Error - MegaPlay" over an "Error Code: 404"
+/// line, and no player element.
+const ERROR_CARD_CODE: &str = "Error Code: <span>404</span>";
+
+/// Whether `html` is megaplay's error card: the card's 404 code and
+/// no player element. The code is
+/// the mark looked for, as zokoanime's card is read by its own
+/// ([`super::embed::is_not_found_page`]): the prose around it may be
+/// reworded, but the code is what the card is for.
+#[must_use]
+pub fn is_error_card(html: &str) -> bool {
+    html.contains(ERROR_CARD_CODE) && !html.contains(PLAYER_ELEMENT)
+}
+
 /// The media id off an embed page: the `data-id` of the page's
 /// player element, whatever the attribute order. `None` when the
 /// page carries no such element or the element no id — a page the

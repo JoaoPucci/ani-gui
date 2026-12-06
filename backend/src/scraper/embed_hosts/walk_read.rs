@@ -111,7 +111,7 @@ impl<F: Fetch> HostWalk<F> {
     /// sources fetch's own refusals and transport failures; a parse
     /// failure for a payload or a sources answer the client cannot
     /// use.
-    pub(super) async fn read_page(&self, served_by: &str, page: &str) -> Result<EmbedPayload> {
+    pub(crate) async fn read_page(&self, served_by: &str, page: &str) -> Result<EmbedPayload> {
         match decode_embed(page) {
             Err(AniError::NoResults) => {}
             decoded => return decoded,
@@ -152,7 +152,7 @@ impl<F: Fetch> HostWalk<F> {
     /// The fetches' own refusals and transport failures; a parse
     /// failure for a master that is not a playlist, as the episode
     /// step would report it.
-    pub(super) async fn resolved(
+    pub(crate) async fn resolved(
         &self,
         served_by: &str,
         payload: EmbedPayload,
