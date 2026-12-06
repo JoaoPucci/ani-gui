@@ -31,6 +31,7 @@ pub mod commands;
 pub mod config;
 pub mod error;
 pub mod flags;
+pub mod foundation;
 #[cfg(test)]
 #[path = "held_test.rs"]
 pub(crate) mod held;
