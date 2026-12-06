@@ -84,9 +84,12 @@
 #     writing that, as one source reaching into another's module, and
 #     its header says which ways get past it. A borrowed trust is
 #     still a line of the listing under the borrower's name.
-# Rule 3 is a fixed string, so it also refuses two dots in a comment
-# or a range in those files, which is the direction it is meant to
-# err in.
+# Rules 3 and 4 are fixed strings, and err on the strict side. Rule
+# 3 also refuses two dots in a comment or a range in those files.
+# Rule 4 also refuses its texts where no trust is being written: a
+# function that returns `&Trusts {`, or a `match` arm on
+# `Trust::Checked {`, outside those files. Code elsewhere reads a
+# trust through its accessors.
 # A green run means the lines between the markers are the listing's
 # table and that no file rule 3 looks at carries the shorthand.
 

@@ -13,9 +13,9 @@ use super::evidence::is_cour;
 /// label nor the legacy one, unless a remaining row is read by them: a
 /// kept row whose provider the build can still name, though the set
 /// no longer knows it, still files its matches under that provider's
-/// label. Only the current version
-/// is scanned: a match under a retired segment is a v3 key, which the
-/// cache reclaim deleted before the sweep runs.
+/// label. Only the current version is scanned: a match under a
+/// retired segment is a v3 key, which the cache reclaim deleted
+/// before the sweep runs.
 pub(super) fn title_matches(state: &AppState, remaining: &[HistoryEntry]) -> Result<Vec<String>> {
     let family = crate::cache::families::title_match();
     // Every prefix a remaining row's matches are read under: the

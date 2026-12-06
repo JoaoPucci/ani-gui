@@ -16,7 +16,7 @@ pub struct Line<'a> {
     pub standing: &'a str,
     /// The measurement's name.
     pub study: &'a str,
-    /// What the measurement counted.
+    /// What the measurement found.
     pub sample: &'a str,
     /// The day it was measured.
     pub measured_on: &'a str,

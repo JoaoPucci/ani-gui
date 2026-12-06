@@ -22,13 +22,12 @@
 //! refusing such a provider's rows, and a play that meets one of its
 //! resolution rows evicts it.
 //!
-//! Three words, then. Below, in the modules under this one and in
+//! Below, in the modules under this one and in
 //! [`crate::retired_provider_plan`], a "walked" row or provider means
-//! one the set knows in that sense. Where they say the app still
-//! "knows" a provider it no longer walks, they mean less: the build
-//! can still name it, so its label still parses
-//! ([`crate::scraper::provider::ProviderId::from_label`]), while the
-//! set does not know it and its rows are a retired provider's.
+//! one the set knows in that sense. A third case is spelled out where
+//! it matters: a provider the build can still name, so that its label
+//! still parses ([`crate::scraper::provider::ProviderId::from_label`]),
+//! while the set does not know it. Its rows are a retired provider's.
 //!
 //! Each launch, before the API serves:
 //!

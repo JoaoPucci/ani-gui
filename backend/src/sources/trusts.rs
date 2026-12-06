@@ -33,8 +33,7 @@ pub struct Evidence {
     /// The measurement's name, as `docs/sources.md` describes it.
     pub study: &'static str,
     /// What the measurement found, in its own numbers where it
-    /// counted. A check kept on though nothing was found against the
-    /// source says why after it.
+    /// counted, and nothing else.
     pub sample: &'static str,
     /// The day it was measured, `YYYY-MM-DD`, in Japan Standard Time.
     pub measured_on: &'static str,
@@ -45,8 +44,9 @@ pub struct Evidence {
 pub enum Trust {
     /// The check runs on this source's files.
     Checked {
-        /// Why: what the source was measured doing, or why checking
-        /// it costs too little to leave out.
+        /// What the measurement found. Where that is nothing against
+        /// the source, the comment beside the declaration says why
+        /// the check runs all the same.
         because: Evidence,
     },
     /// The check does not run on this source's files.

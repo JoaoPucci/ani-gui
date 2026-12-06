@@ -76,9 +76,9 @@ impl ProviderSet {
 
     /// A set walking `order`, with a fresh gate for every provider
     /// the build can name and no origin overrides. `order` is also
-    /// what the set knows from the start ([`Self::known`]). A test lists the providers
-    /// it stubs, so a stubbed outage cannot fall through to a real
-    /// site.
+    /// what the set knows from the start ([`Self::known`]). A test
+    /// lists the providers it stubs, so a stubbed outage cannot fall
+    /// through to a real site.
     #[must_use]
     pub fn listing(order: Vec<ProviderId>) -> Self {
         let nameable = ProviderId::ALL.iter();
@@ -132,8 +132,8 @@ impl ProviderSet {
     /// It is what the set was told, not a list of every provider the
     /// build has: a set built without a provider does not know it, and
     /// the launch sweep then treats what that provider left as a
-    /// retired provider's, removing its cache rows and every history
-    /// row another provider's row resumes over. So a
+    /// retired provider's ([`crate::retired_provider`] says what of it
+    /// goes). So a
     /// provider that is only switched off is taken out with
     /// [`Self::set_order`] from a set that was built with it, never by
     /// building the set without it. A shipped set is built with
