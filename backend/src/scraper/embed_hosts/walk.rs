@@ -7,7 +7,8 @@
 
 use crate::error::{AniError, Result};
 use crate::scraper::fetch::Fetch;
-use crate::scraper::provider::{Provider, ResolvedStream};
+use crate::scraper::hls::PlaylistFetch;
+use crate::scraper::provider::ResolvedStream;
 
 use super::servers::{chain_reserve, remainder_index, servers_for, ServerCaps, ServerEmbed};
 
@@ -34,8 +35,8 @@ pub struct HostWalk<F> {
     /// check that a site sent the viewer.
     page_referer: String,
     server_budget: std::time::Duration,
-    /// The deadline of the walk's attempt this client runs under,
-    /// when the walk has told it one ([`Provider::bound_attempt`]).
+    /// The deadline of the attempt this client runs under, when it
+    /// has been told one ([`Self::bound_attempt`]).
     attempt_deadline: std::sync::Mutex<Option<tokio::time::Instant>>,
     /// The instant of the attempt that produced the failure the
     /// server walk last kept, with the transport's stamp as it stood
@@ -128,16 +129,17 @@ impl<F: Fetch> HostWalk<F> {
 
     /// The stream an episode plays in `mode` at `quality`, from the
     /// first of `servers` that serves it, the playlists fetched
-    /// through `provider` ([`Provider::playlist_at`]). `doubt`, when
-    /// set, is the listing's uncertainty about the mode, with the
-    /// listing attempt's instant and where it stood.
+    /// through `playlists` — all the walk asks of its caller, which
+    /// need be no provider ([`PlaylistFetch`]). `doubt`, when set, is
+    /// the listing's uncertainty about the mode, with the listing
+    /// attempt's instant and where it stood.
     ///
     /// # Errors
     /// The loudest failure the servers met ([`weightier`]), named for
     /// where the chain stood ([`stream_server_verdict`]).
     pub(crate) async fn walk(
         &self,
-        provider: &(dyn Provider + '_),
+        playlists: &(dyn PlaylistFetch + '_),
         servers: Vec<ServerEmbed>,
         mode: &str,
         quality: &str,
@@ -199,7 +201,7 @@ impl<F: Fetch> HostWalk<F> {
         // spent before the first server is asked, so a fixed bound per
         // server would let a few stalled servers spend what the
         // remainder's server needed. Told the deadline
-        // ([`Provider::bound_attempt`]), the walk gives each bounded
+        // ([`Self::bound_attempt`]), the walk gives each bounded
         // server its share of what remains once the reserve is held
         // back for the remainder's server, and a stalled server is
         // cut off the sooner for it. A client run outside an attempt
@@ -311,7 +313,7 @@ impl<F: Fetch> HostWalk<F> {
                 let outcome = match outcome {
                     Ok(payload) => {
                         *stage.lock().expect("stage") = "playlist";
-                        self.resolved(provider, &served_by, payload, quality).await
+                        self.resolved(playlists, &served_by, payload, quality).await
                     }
                     Err(e) => Err(e),
                 };
@@ -404,7 +406,8 @@ impl<F: Fetch> HostWalk<F> {
     }
 
     /// The post-admission start of the walk's most recent attempt, as
-    /// [`Provider::last_attempt_at`] reports it.
+    /// a provider's client reports it
+    /// ([`crate::scraper::provider::Provider::last_attempt_at`]).
     pub(crate) fn last_attempt_at(&self) -> Option<tokio::time::Instant> {
         let transport = self.fetch.last_attempt_at();
         match *self.kept_attempt_at.lock().expect("kept attempt lock") {
@@ -416,7 +419,9 @@ impl<F: Fetch> HostWalk<F> {
         }
     }
 
-    /// The attempt's deadline, as [`Provider::bound_attempt`] tells it.
+    /// The attempt's deadline, as the client is told it — a
+    /// provider's by
+    /// [`crate::scraper::provider::Provider::bound_attempt`].
     pub(crate) fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         *self.attempt_deadline.lock().expect("attempt deadline") = deadline;
     }

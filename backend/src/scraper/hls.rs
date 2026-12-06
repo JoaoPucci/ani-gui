@@ -1,9 +1,10 @@
 //! HLS playlists as every provider hands them over: the master's
 //! variant rows, the marker that tells a playlist from a page, and
 //! the quality selection the resolver runs on the master a provider
-//! resolved. Nothing here knows which provider fetched the bytes —
-//! the provider's own [`Provider::playlist`] does the fetching, with
-//! whatever its CDN requires of the request.
+//! resolved. Nothing here knows who fetched the bytes — whoever the
+//! selection is handed does the fetching ([`PlaylistFetch`]), with
+//! whatever its CDN requires of the request: for a provider, its own
+//! [`Provider::playlist`].
 //!
 //! The policy: one validating fetch on every path, variant selection
 //! for a concrete height, soft fallback only on an answered rendition
@@ -80,6 +81,48 @@ pub fn select_variant<'a>(
     }
 }
 
+/// What the quality selection asks of whoever fetches its playlists
+/// ([`stream_url`]): a playlist's body, alone and beside the URL that
+/// served it, and nothing else. Every [`Provider`] is one, by its own
+/// [`Provider::playlist`] and [`Provider::playlist_at`]; the trait
+/// asks for no search, listing or identity, so a caller that is no
+/// provider can be one too.
+#[async_trait::async_trait]
+pub trait PlaylistFetch: Send + Sync {
+    /// A playlist body, fetched with `referer` when the source named
+    /// one, challenge pages and non-success statuses refused as typed
+    /// upstream errors — [`Provider::playlist`]'s contract.
+    ///
+    /// # Errors
+    /// Upstream refusals and transport errors.
+    async fn fetch_playlist(&self, url: &str, referer: Option<&str>) -> Result<String>;
+
+    /// [`Self::fetch_playlist`] together with the URL the body was
+    /// served from — [`Provider::playlist_at`]'s contract: the
+    /// selection joins a rendition to this URL rather than the one
+    /// asked for.
+    ///
+    /// # Errors
+    /// As [`Self::fetch_playlist`].
+    async fn fetch_playlist_at(&self, url: &str, referer: Option<&str>)
+        -> Result<(String, String)>;
+}
+
+#[async_trait::async_trait]
+impl<P: Provider + ?Sized> PlaylistFetch for P {
+    async fn fetch_playlist(&self, url: &str, referer: Option<&str>) -> Result<String> {
+        self.playlist(url, referer).await
+    }
+
+    async fn fetch_playlist_at(
+        &self,
+        url: &str,
+        referer: Option<&str>,
+    ) -> Result<(String, String)> {
+        self.playlist_at(url, referer).await
+    }
+}
+
 /// The stream URL a quality setting selects from a master playlist,
 /// mirroring the script's `select_quality`. `best` keeps the adaptive
 /// master URL (the player chooses among its levels) after one validating
@@ -96,8 +139,8 @@ pub fn select_variant<'a>(
 /// failed would report success upstream — stamping availability,
 /// caching a session the player cannot load — and a swallowed 429
 /// would record breaker health instead of the rate-limit pause.
-pub async fn stream_url<P: Provider + ?Sized>(
-    provider: &P,
+pub async fn stream_url<P: PlaylistFetch + ?Sized>(
+    playlists: &P,
     source: &StreamSource,
     quality: &str,
 ) -> Result<String> {
@@ -113,7 +156,7 @@ pub async fn stream_url<P: Provider + ?Sized>(
     // where it landed, naming its renditions relative to that place.
     // Every URL handed back below is that one, so the session begins
     // where the stream is rather than one redirect behind it.
-    let (body, served_from) = provider.playlist_at(master_url, referer).await?;
+    let (body, served_from) = playlists.fetch_playlist_at(master_url, referer).await?;
     let master_url = served_from.as_str();
     if !is_hls_playlist(&body) {
         // 200 with an HTML page passes the status and interstitial
@@ -149,7 +192,7 @@ pub async fn stream_url<P: Provider + ?Sized>(
     // upstream, and masking it records breaker success and
     // stamps availability, history, and a cached session on a
     // blocked play.
-    match provider.playlist(&rendition, referer).await {
+    match playlists.fetch_playlist(&rendition, referer).await {
         // An HTML answer on the rendition is an answered miss like
         // a 404 — the validated adaptive master carries the play.
         Ok(body) if is_hls_playlist(&body) => Ok(rendition),
