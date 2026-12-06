@@ -5,7 +5,7 @@
  * that has failed to load this session.
  */
 
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 import type { HeroPrefs } from './prefs';
 
@@ -102,4 +102,19 @@ export function pickHeroImage(
 /** Natural aspect ratio of a loaded image, or `null` when unknown. */
 export function naturalRatio(width: number, height: number): number | null {
 	return width > 0 && height > 0 ? width / height : null;
+}
+
+/** The measured shape of each show's band image, by show id, for this
+ *  session. Kept outside the band (`./HeroBand.svelte`), which is
+ *  mounted afresh for each show and on each page: a show opened again,
+ *  or its franchise page opened after it, is drawn at its image's own
+ *  shape from the first frame instead of at a guess until the image
+ *  has loaded again. */
+export const heroImageRatios = new SvelteMap<string, number>();
+
+/** Record that `showId`'s band image decoded at `width` by `height`.
+ *  An image that has not decoded leaves what was measured before. */
+export function noteHeroImageSize(showId: string, width: number, height: number): void {
+	const ratio = naturalRatio(width, height);
+	if (ratio !== null) heroImageRatios.set(showId, ratio);
 }

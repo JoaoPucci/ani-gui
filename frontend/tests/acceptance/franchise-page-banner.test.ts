@@ -53,7 +53,7 @@ import {
 	type KitsuEpisode
 } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
-import { failedHeroImages } from '../../src/lib/hero/framing';
+import { failedHeroImages, heroImageRatios } from '../../src/lib/hero/framing';
 import { HERO_FRAMINGS, HERO_PREFS_STORAGE_KEY, type HeroFraming } from '../../src/lib/hero/prefs';
 import { m } from '../../src/lib/paraglide/messages';
 import { availabilityAnswer } from '../answers';
@@ -122,6 +122,7 @@ beforeEach(() => {
 	g.EventSource = SilentEventSource;
 	localStorage.clear();
 	failedHeroImages.clear();
+	heroImageRatios.clear();
 	target = document.createElement('div');
 	document.body.appendChild(target);
 });
@@ -398,6 +399,7 @@ describe('the franchise page’s banner', () => {
 		it('is the shape the show’s band is drawn at when the show is opened again', async () => {
 			openShow(ART.cover);
 			await drawn('Saga');
+			expect(ratio()).toBe('');
 			decodes(1920, 1080);
 			await vi.waitFor(() => expect(Number(ratio())).toBeCloseTo(1920 / 1080));
 			close();

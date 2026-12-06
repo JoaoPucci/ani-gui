@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
 	failedHeroImages,
+	heroImageRatios,
 	naturalRatio,
 	noteHeroImageFailed,
+	noteHeroImageSize,
 	pickHeroImage,
 	type HeroImageInput
 } from './framing';
@@ -188,5 +190,29 @@ describe('naturalRatio', () => {
 		expect(naturalRatio(0, 0)).toBeNull();
 		expect(naturalRatio(100, 0)).toBeNull();
 		expect(naturalRatio(0, 100)).toBeNull();
+	});
+});
+
+describe('noteHeroImageSize', () => {
+	afterEach(() => heroImageRatios.clear());
+
+	it('keeps each show’s measured shape under its own id', () => {
+		noteHeroImageSize('7158', 1920, 1080);
+		noteHeroImageSize('8063', 3360, 800);
+		expect(heroImageRatios.get('7158')).toBeCloseTo(1920 / 1080);
+		expect(heroImageRatios.get('8063')).toBeCloseTo(4.2);
+		expect(heroImageRatios.get('1')).toBeUndefined();
+	});
+	it('takes the latest measurement of a show', () => {
+		noteHeroImageSize('7158', 1920, 1080);
+		noteHeroImageSize('7158', 3360, 800);
+		expect(heroImageRatios.get('7158')).toBeCloseTo(4.2);
+	});
+	it('leaves what was measured when an image has not decoded', () => {
+		noteHeroImageSize('7158', 1920, 1080);
+		noteHeroImageSize('7158', 0, 0);
+		noteHeroImageSize('8063', 0, 400);
+		expect(heroImageRatios.get('7158')).toBeCloseTo(1920 / 1080);
+		expect(heroImageRatios.has('8063')).toBe(false);
 	});
 });

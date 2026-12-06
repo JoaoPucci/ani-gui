@@ -21,8 +21,9 @@
 	import { heroBandView } from './band';
 	import {
 		failedHeroImages,
-		naturalRatio,
+		heroImageRatios,
 		noteHeroImageFailed,
+		noteHeroImageSize,
 		type HeroImageInput
 	} from './framing';
 	import HeroFramingSwitch from './HeroFramingSwitch.svelte';
@@ -34,8 +35,9 @@
 	}: {
 		/** The show's artwork, or null while it loads. */
 		art: HeroImageInput | null;
-		/** The show the artwork is of: an image's measured shape is kept
-		 *  under it, so one show's is never used for the next. */
+		/** The show the artwork is of: its image's measured shape is kept
+		 *  under it (`./framing`), so one show's is never used for the
+		 *  next, and is there when the show is drawn again. */
 		showId?: string;
 	} = $props();
 
@@ -47,13 +49,11 @@
 
 	const band = $derived(art ? heroBandView(art, prefs, failedHeroImages) : null);
 
-	// Natural aspect ratio per show, once its image decodes — the
-	// never-crop framing sizes the image box from it.
-	let ratios = $state<Record<string, number>>({});
+	// The image's own shape, once it decodes: the framings that show it
+	// whole size its box from it.
 	function onLoad(e: Event) {
 		const img = e.currentTarget as HTMLImageElement;
-		const r = naturalRatio(img.naturalWidth, img.naturalHeight);
-		if (r !== null) ratios[showId] = r;
+		noteHeroImageSize(showId, img.naturalWidth, img.naturalHeight);
 	}
 
 	let scrollY = $state(0);
@@ -93,7 +93,7 @@
 					src={band.url}
 					alt=""
 					style:transform={transform(scrollY, band.isCover)}
-					style:--ratio={ratios[showId]}
+					style:--ratio={heroImageRatios.get(showId)}
 					onload={onLoad}
 					onerror={() => band.raw && noteHeroImageFailed(band.raw)}
 				/>
