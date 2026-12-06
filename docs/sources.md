@@ -66,10 +66,10 @@ One row per trust, as `backend/src/sources/trusts.tsv` lists them.
 | megaplay | dub_same_as_sub | trusted | fake-dub | 0 of 106 dub pages | 2026-12-06 |
 | megaplay | length | checked | flag-compare | 1 wrong file in 42 comparable slots | 2026-12-06 |
 | zokoanime | dub_same_as_sub | checked | fake-dub | 6 of 108 dub pages fake | 2026-12-06 |
-| zokoanime | length | checked | flag-compare | none found in 25 listings; the check is one small request | 2026-12-06 |
+| zokoanime | length | checked | flag-compare | no wrong file found in 25 listings; the check is one small request | 2026-12-06 |
 | hianime | dub_same_as_sub | checked | flag-compare | its own list served zokoanime's fake JoJo dub with megaplay refused | 2026-12-06 |
-| hianime | length | checked | flag-compare | its rows point at megaplay's and zokoanime's files, both checked; the check is one small request | 2026-12-06 |
-| registry | megaplay_first | trusted | fake-dub, flag-compare | wrong file 1 of 42; fake dub 0 of 106 | 2026-12-06 |
+| hianime | length | checked | flag-compare | its row was the right file in the 1 of 42 comparable slots where megaplay's number was not; the check is one small request | 2026-12-06 |
+| registry | megaplay_first | trusted | flag-compare, fake-dub | wrong file 1 of 42; fake dub 0 of 106 | 2026-12-06 |
 <!-- trusts:end -->
 
 A `checked` row says why the check is worth running. A `trusted` row says what the source was measured doing to earn it. The date is the day of the measurement, in Japan Standard Time.
