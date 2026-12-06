@@ -75,6 +75,7 @@ pub mod external_player;
 pub mod franchise;
 pub mod franchise_art;
 pub mod franchise_first_hop;
+pub mod franchise_listing;
 pub mod franchise_walk;
 pub(crate) mod guess_guard;
 pub(crate) mod guessed_from;
