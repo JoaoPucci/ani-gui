@@ -30,7 +30,8 @@
 //!
 //! - a target that is not a plain string on the same line as its
 //!   `target` (a constant, an expression, a raw string, a string on
-//!   the next line);
+//!   the next line), and what an escape in one stands for: a string
+//!   is read as written, up to its first quote;
 //! - the files named `*_test.rs`, which hold no production log call
 //!   and where this file's own examples live;
 //! - what other crates log, and whether a call is ever reached.
@@ -206,6 +207,21 @@ proptest! {
         let lead = format!("{lead}(");
         let line = format!("{lead}target{gap}{mark}{gap}\"{target}\"{tail}");
         prop_assert_eq!(targets_named(&line), vec![target]);
+    }
+
+    #[test]
+    fn a_name_that_only_ends_in_target_names_none(
+        name in "[a-z_0-9]{1,8}",
+        again in 0usize..3,
+        gap in " {0,2}",
+        mark in "[:=]",
+    ) {
+        // A longer name, and `target` run on after itself: neither is
+        // the word standing alone.
+        let line = format!("{name}{}target{gap}{mark}{gap}\"words\"", "target".repeat(again));
+        prop_assert_eq!(targets_named(&line), Vec::<String>::new());
+        let line = format!("target{}{gap}{mark}{gap}\"words\"", "target".repeat(again + 1));
+        prop_assert_eq!(targets_named(&line), Vec::<String>::new());
     }
 
     #[test]
