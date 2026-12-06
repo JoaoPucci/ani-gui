@@ -3,15 +3,20 @@
 //! the quality selection the resolver runs on the master a provider
 //! resolved. Nothing here knows who fetched the bytes — whoever the
 //! selection is handed does the fetching ([`PlaylistFetch`]), with
-//! whatever its CDN requires of the request: for a provider, its own
-//! [`Provider::playlist`].
+//! whatever its CDN requires of the request.
 //!
 //! The policy: one validating fetch on every path, variant selection
 //! for a concrete height, soft fallback only on an answered rendition
 //! miss.
 
 use crate::error::{AniError, Result};
-use crate::scraper::provider::{Provider, StreamSource};
+#[cfg(test)]
+use crate::scraper::provider::Provider;
+use crate::scraper::provider::StreamSource;
+
+#[path = "hls_fetch.rs"]
+mod fetch;
+pub use fetch::PlaylistFetch;
 
 /// One variant row of a master playlist: the stream's vertical
 /// resolution and its URI, as the script's `anidb_m3u8` carves them
@@ -78,48 +83,6 @@ pub fn select_variant<'a>(
         "best" => variants.first(),
         "worst" => variants.last(),
         q => variants.iter().find(|v| v.height.to_string() == q),
-    }
-}
-
-/// What the quality selection asks of whoever fetches its playlists
-/// ([`stream_url`]): a playlist's body, alone and beside the URL that
-/// served it, and nothing else. Every [`Provider`] is one, by its own
-/// [`Provider::playlist`] and [`Provider::playlist_at`]; the trait
-/// asks for no search, listing or identity, so a caller that is no
-/// provider can be one too.
-#[async_trait::async_trait]
-pub trait PlaylistFetch: Send + Sync {
-    /// A playlist body, fetched with `referer` when the source named
-    /// one, challenge pages and non-success statuses refused as typed
-    /// upstream errors — [`Provider::playlist`]'s contract.
-    ///
-    /// # Errors
-    /// Upstream refusals and transport errors.
-    async fn fetch_playlist(&self, url: &str, referer: Option<&str>) -> Result<String>;
-
-    /// [`Self::fetch_playlist`] together with the URL the body was
-    /// served from — [`Provider::playlist_at`]'s contract: the
-    /// selection joins a rendition to this URL rather than the one
-    /// asked for.
-    ///
-    /// # Errors
-    /// As [`Self::fetch_playlist`].
-    async fn fetch_playlist_at(&self, url: &str, referer: Option<&str>)
-        -> Result<(String, String)>;
-}
-
-#[async_trait::async_trait]
-impl<P: Provider + ?Sized> PlaylistFetch for P {
-    async fn fetch_playlist(&self, url: &str, referer: Option<&str>) -> Result<String> {
-        self.playlist(url, referer).await
-    }
-
-    async fn fetch_playlist_at(
-        &self,
-        url: &str,
-        referer: Option<&str>,
-    ) -> Result<(String, String)> {
-        self.playlist_at(url, referer).await
     }
 }
 

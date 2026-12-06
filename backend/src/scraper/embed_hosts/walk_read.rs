@@ -4,7 +4,6 @@
 
 use crate::error::{AniError, Result};
 use crate::scraper::fetch::{Fetch, FetchRequest, FetchResponse};
-use crate::scraper::hls::PlaylistFetch;
 use crate::scraper::provider::{is_cloudflare_interstitial, ResolvedStream, StreamSource};
 
 use super::super::embed::{decode_embed, embed_origin, is_not_found_page, EmbedPayload};
@@ -134,12 +133,13 @@ impl<F: Fetch> HostWalk<F> {
     }
 
     /// A server's stream, validated the way the episode step needs
-    /// it: the master fetched through `playlists` with the embed
-    /// host's origin as the referer and required to be a playlist, the
-    /// quality selected from it, and the chosen rendition, when one is
-    /// chosen, fetched and required to be one too — the shared
-    /// selection every provider's episode step
-    /// runs ([`crate::scraper::hls::stream_url`]), run here so a
+    /// it: the master fetched with the embed host's origin as the
+    /// referer and required to be a playlist, the quality selected
+    /// from it, and the chosen rendition, when one is chosen, fetched
+    /// and required to be one too — the shared selection every
+    /// provider's episode step runs
+    /// ([`crate::scraper::hls::stream_url`]), run here over the walk's
+    /// own fetches ([`crate::scraper::hls::PlaylistFetch`]) so a
     /// server that does not serve the play is one the walk steps
     /// over. A payload names a host that may be down — on 2026-09-12
     /// zokoanime's playlist host was, for every episode, while
@@ -154,7 +154,6 @@ impl<F: Fetch> HostWalk<F> {
     /// step would report it.
     pub(super) async fn resolved(
         &self,
-        playlists: &(dyn PlaylistFetch + '_),
         served_by: &str,
         payload: EmbedPayload,
         quality: &str,
@@ -166,7 +165,7 @@ impl<F: Fetch> HostWalk<F> {
             referer: embed_origin(served_by),
             subtitles: payload.subtitles,
         };
-        let url = crate::scraper::hls::stream_url(playlists, &source, quality).await?;
+        let url = crate::scraper::hls::stream_url(self, &source, quality).await?;
         Ok(ResolvedStream {
             url,
             referer: source.referer,

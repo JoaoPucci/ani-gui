@@ -7,11 +7,12 @@
 
 use crate::error::{AniError, Result};
 use crate::scraper::fetch::Fetch;
-use crate::scraper::hls::PlaylistFetch;
 use crate::scraper::provider::ResolvedStream;
 
 use super::servers::{chain_reserve, remainder_index, servers_for, ServerCaps, ServerEmbed};
 
+#[path = "walk_playlists.rs"]
+mod playlists;
 #[path = "walk_read.rs"]
 mod read;
 #[path = "walk_verdict.rs"]
@@ -128,18 +129,17 @@ impl<F: Fetch> HostWalk<F> {
     }
 
     /// The stream an episode plays in `mode` at `quality`, from the
-    /// first of `servers` that serves it, the playlists fetched
-    /// through `playlists` — all the walk asks of its caller, which
-    /// need be no provider ([`PlaylistFetch`]). `doubt`, when set, is
-    /// the listing's uncertainty about the mode, with the listing
-    /// attempt's instant and where it stood.
+    /// first of `servers` that serves it. The walk makes every
+    /// request of a server's chain itself, the playlists included, so
+    /// its caller hands it the servers and nothing to fetch with.
+    /// `doubt`, when set, is the listing's uncertainty about the mode,
+    /// with the listing attempt's instant and where it stood.
     ///
     /// # Errors
     /// The loudest failure the servers met ([`weightier`]), named for
     /// where the chain stood ([`stream_server_verdict`]).
     pub(crate) async fn walk(
         &self,
-        playlists: &(dyn PlaylistFetch + '_),
         servers: Vec<ServerEmbed>,
         mode: &str,
         quality: &str,
@@ -314,7 +314,7 @@ impl<F: Fetch> HostWalk<F> {
                 let outcome = match outcome {
                     Ok(payload) => {
                         *stage.lock().expect("stage") = "playlist";
-                        self.resolved(playlists, &served_by, payload, quality).await
+                        self.resolved(&served_by, payload, quality).await
                     }
                     Err(e) => Err(e),
                 };

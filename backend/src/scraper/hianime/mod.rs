@@ -50,6 +50,7 @@ use crate::scraper::embed_hosts::walk::{
 use crate::scraper::embed_hosts::walk::{HostWalk, Page, Site};
 use crate::scraper::embed_hosts::SERVER_ATTEMPT_BUDGET;
 use crate::scraper::fetch::{Fetch, FetchRequest};
+use crate::scraper::hls::PlaylistFetch;
 use crate::scraper::provider::{
     encode_query, BrowseHit, EntryPage, EpisodeRef, Provider, ProviderId, ResolvedStream,
     StreamSource,
@@ -216,24 +217,22 @@ impl<F: Fetch> Provider for HianimeClient<F> {
         let doubt = listing
             .uncertain_for(mode)
             .then(|| (listing_at, Site::at("servers", &self.base)));
-        self.hosts
-            .walk(self, listing.servers, mode, quality, doubt)
-            .await
+        self.hosts.walk(listing.servers, mode, quality, doubt).await
     }
 
+    /// A playlist of the embed hosts' CDN, fetched as the walk
+    /// fetches it ([`HostWalk`]'s [`PlaylistFetch`]): no request of
+    /// that chain is held to hianime's origin, so there is nothing of
+    /// the client's own to judge the answer by.
     async fn playlist(&self, url: &str, referer: Option<&str>) -> Result<String> {
-        self.playlist_at(url, referer).await.map(|(body, _)| body)
+        self.hosts.fetch_playlist(url, referer).await
     }
 
     /// The playlist beside the URL that served it: the transport
     /// follows redirects and reports where it ended, so a master the
     /// CDN has moved is read from where it landed.
     async fn playlist_at(&self, url: &str, referer: Option<&str>) -> Result<(String, String)> {
-        let mut req = FetchRequest::get(url);
-        if let Some(r) = referer {
-            req = req.header("Referer", r);
-        }
-        self.page(&req).await.map(|page| (page.body, page.url))
+        self.hosts.fetch_playlist_at(url, referer).await
     }
 
     async fn detail_year(&self, slug: &str) -> Result<Option<u32>> {
