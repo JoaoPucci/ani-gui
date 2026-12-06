@@ -212,9 +212,10 @@ for (const [i, locale] of LOCALES.entries()) {
       // The reload itself is waited for: two locales can name the
       // picker alike (Portuguese and Spanish both say "Idioma"), and
       // the checks below would then find the old page's.
-      const reloaded = page.waitForEvent("load");
-      await picker.selectOption(next);
-      await reloaded;
+      // This page's own load is over first, so the one waited for is
+      // the reload's.
+      await page.waitForLoadState("load");
+      await Promise.all([page.waitForEvent("load"), picker.selectOption(next)]);
       const pickerAfter = page.getByRole("combobox", {
         name: pickerName(next),
         exact: true,
