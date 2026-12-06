@@ -146,9 +146,12 @@ impl<F: Fetch> DirectClient<F> {
     /// said it has nothing at the address: its own card, or a 404 or
     /// 410 status. `None` is exactly what [`Self::has`] answers `false`
     /// for, read from the same page by the same reading, so the two
-    /// never disagree about one page. The card is the same whether the
-    /// site does not carry the show, has no such episode, or has it in
-    /// the other audio mode only: the answer does not say which.
+    /// never disagree about one page. An absence does not say whether
+    /// it is the show, the episode or the audio mode the site lacks:
+    /// megaplay's recorded card is for an episode past a show's last,
+    /// and what either site answers for a show it does not carry is
+    /// not recorded. A page for that case that is not the card is a
+    /// page the client could not read.
     ///
     /// A player page's stream is then resolved and validated by the
     /// steps the hosts' walk takes for one server ([`HostWalk`]): on a
