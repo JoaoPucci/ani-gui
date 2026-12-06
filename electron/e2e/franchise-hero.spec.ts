@@ -17,11 +17,10 @@
  *     fade;
  *   - the franchise page does not scroll sideways while it opens or
  *     once it has (the band arrives scaled up, as on the show page);
- *   - the masthead's words, which rise into the band's foot, stay
+ *   - the masthead rises into the band's foot, and its words stay
  *     readable over the brightest image there is: under a white banner
- *     every line of the franchise page's text that overlaps the band
- *     keeps the contrast WCAG asks of its size against the brightest
- *     pixel behind it;
+ *     every line of the franchise masthead's text keeps the contrast
+ *     WCAG asks of its size against the brightest pixel behind it;
  *   - under reduced motion the band does not arrive scaled and does
  *     not drift as the page scrolls.
  *
@@ -273,6 +272,43 @@ async function follow(page: Page, href: string) {
 		.toBe(href);
 }
 
+/**
+ * Opens `href` from the search page, as a reader would, and waits for
+ * it to settle at `width` by `height`. The app's own maximize can land
+ * well after launch, so the size is checked once the page has settled
+ * and asked for again if it moved.
+ *
+ * The page keeps its scrollbar whatever its length: the show page here
+ * is taller than the window and the two-title franchise page is not,
+ * and a band measured beside a scrollbar is that much narrower than one
+ * measured without. With it on both, the two bands are measured in the
+ * same room.
+ */
+async function visit(
+	app: ElectronApplication,
+	page: Page,
+	href: string,
+	heading: string,
+	[width, height]: [number, number],
+	beforeOpening: () => Promise<void> = async () => {}
+) {
+	await page.evaluate(() => document.documentElement.style.setProperty('overflow-y', 'scroll'));
+	await follow(page, '/search?q=saga');
+	await beforeOpening();
+	await follow(page, href);
+	await settled(page, heading);
+	for (let i = 0; i < 5; i++) {
+		const there = await page.evaluate(
+			(s) => window.innerWidth === s.width && window.innerHeight === s.height,
+			{ width, height }
+		);
+		if (there) return;
+		await resize(app, page, width, height);
+		await settled(page, heading);
+	}
+	throw new Error(`the window would not stay at ${width}x${height}`);
+}
+
 function storeFraming(page: Page, framing: string) {
 	return page.evaluate((f) => {
 		localStorage.setItem(
@@ -414,8 +450,7 @@ test('the franchise page draws the band the show page draws, at every framing an
 				const at = `${framing} at ${width}x${height}`;
 				await storeFraming(page, framing);
 
-				await follow(page, `/anime/${LEAD}`);
-				await settled(page, '.masthead');
+				await visit(app, page, `/anime/${LEAD}`, '.masthead', [width, height]);
 				const onShow = await bandPicture(page);
 				if (process.env.HERO_SHOTS) {
 					await page.screenshot({
@@ -423,10 +458,9 @@ test('the franchise page draws the band the show page draws, at every framing an
 					});
 				}
 
-				await follow(page, '/search?q=saga');
-				await sampleOverflow(page);
-				await follow(page, `/anime/${OPENED}/franchise`);
-				await settled(page, '.franchise');
+				await visit(app, page, `/anime/${OPENED}/franchise`, '.franchise', [width, height], () =>
+					sampleOverflow(page)
+				);
 				const entry = await page.evaluate(() => {
 					const w = window as unknown as Sampled;
 					w.__sampling = false;
@@ -476,7 +510,7 @@ test('the franchise page draws the band the show page draws, at every framing an
 	}
 });
 
-/** One line of masthead text over the band, and what is behind it. */
+/** One line of masthead text, and what is behind it. */
 interface Line {
 	text: string;
 	/** WCAG's bar for its size: 3 for large text, 4.5 otherwise. */
@@ -485,25 +519,60 @@ interface Line {
 	contrast: number;
 }
 
+/** The brightest pixel of the window's paint inside `rect`, as
+ *  relative luminance (0 black, 1 white). */
+async function brightestIn(
+	app: ElectronApplication,
+	page: Page,
+	rect: { x: number; y: number; width: number; height: number }
+): Promise<number> {
+	const win = await app.browserWindow(page);
+	return win.evaluate(async (w, r) => {
+		const bitmap = (await w.capturePage(r)).toBitmap();
+		const linear = (c: number) => {
+			const v = c / 255;
+			return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+		};
+		let max = 0;
+		// BGRA.
+		for (let i = 0; i + 3 < bitmap.length; i += 4) {
+			const l =
+				0.2126 * linear(bitmap[i + 2]) +
+				0.7152 * linear(bitmap[i + 1]) +
+				0.0722 * linear(bitmap[i]);
+			if (l > max) max = l;
+		}
+		return max;
+	}, rect);
+}
+
 /**
- * Every line of text in `masthead` that overlaps the band's frame and
- * sits on no fill of its own, with its contrast against the brightest
- * pixel behind it. The pixels are read from the window's own paint,
- * with the masthead's text made transparent meanwhile.
+ * Every line of text in `masthead` that sits on no fill of its own,
+ * with its contrast against the brightest pixel behind it. The pixels
+ * are read from the window's own paint, with the masthead's text made
+ * transparent meanwhile.
  */
-async function linesOverBand(
+async function mastheadLines(
 	app: ElectronApplication,
 	page: Page,
 	masthead: string
 ): Promise<Line[]> {
 	const lines = await page.evaluate((sel) => {
-		const frame = document.querySelector('.hero-frame')!.getBoundingClientRect();
 		const root = document.querySelector<HTMLElement>(sel)!;
 		const opaque = (el: Element) => {
 			const s = getComputedStyle(el);
 			const bg = s.backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [];
 			const alpha = bg.length === 4 ? bg[3] : bg.length === 3 ? 1 : 0;
 			return alpha > 0 || s.backgroundImage !== 'none' || s.backdropFilter !== 'none';
+		};
+		// A computed colour comes back in the space it was written in
+		// (the tokens are oklab); a canvas paints it as sRGB bytes.
+		const ctx = document.createElement('canvas').getContext('2d', { colorSpace: 'srgb' })!;
+		const rgb = (colour: string) => {
+			ctx.clearRect(0, 0, 1, 1);
+			ctx.fillStyle = colour;
+			ctx.fillRect(0, 0, 1, 1);
+			return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
 		};
 		const out: {
 			text: string;
@@ -512,14 +581,20 @@ async function linesOverBand(
 			rect: { x: number; y: number; width: number; height: number };
 		}[] = [];
 		for (const el of root.querySelectorAll<HTMLElement>('*')) {
-			const own = [...el.childNodes].some(
+			// The element's own words, not its children's: a line of prose
+			// with a link in it is measured without the link, which is
+			// measured as itself.
+			const own = [...el.childNodes].filter(
 				(n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== ''
 			);
-			if (!own) continue;
-			const r = el.getBoundingClientRect();
-			if (r.width === 0 || r.height === 0 || r.top >= frame.bottom) continue;
-			// A button, a chip, the poster: text on a fill of its own is
-			// not read over the band.
+			if (own.length === 0) continue;
+			const range = document.createRange();
+			range.setStartBefore(own[0]);
+			range.setEndAfter(own[own.length - 1]);
+			const r = range.getBoundingClientRect();
+			if (r.width === 0 || r.height === 0) continue;
+			// A button, a chip: text on a fill of its own is not read
+			// over the page or the band.
 			let filled = false;
 			for (let a: Element | null = el; a && a !== root; a = a.parentElement) {
 				if (opaque(a)) filled = true;
@@ -529,15 +604,17 @@ async function linesOverBand(
 			const size = parseFloat(s.fontSize);
 			const bold = Number(s.fontWeight) >= 700;
 			out.push({
-				text: (el.textContent ?? '').trim().slice(0, 40),
+				text: own
+					.map((n) => (n.textContent ?? '').trim())
+					.join(' ')
+					.slice(0, 40),
 				needs: size >= 24 || (bold && size >= 18.66) ? 3 : 4.5,
-				colour: (s.color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number),
+				colour: rgb(s.color),
 				rect: {
 					x: Math.max(0, Math.floor(r.left)),
 					y: Math.max(0, Math.floor(r.top)),
 					width: Math.ceil(r.width),
-					// Only the part over the band.
-					height: Math.ceil(Math.min(r.bottom, frame.bottom) - r.top)
+					height: Math.ceil(r.height)
 				}
 			});
 		}
@@ -554,30 +631,16 @@ async function linesOverBand(
 			el.style.setProperty('color', 'transparent', 'important');
 			el.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
 			el.style.setProperty('text-shadow', 'none', 'important');
+			// A link's underline is the text's own colour, drawn inside
+			// the text's box: it goes with the text.
+			el.style.setProperty('text-decoration-color', 'transparent', 'important');
+			el.style.setProperty('border-color', 'transparent', 'important');
 		}
 	}, masthead);
 	await page.waitForTimeout(100);
-	const win = await app.browserWindow(page);
 	const measured: Line[] = [];
 	for (const line of lines) {
-		// The brightest pixel behind the line, as relative luminance.
-		const brightest = await win.evaluate(async (w, rect) => {
-			const bitmap = (await w.capturePage(rect)).toBitmap();
-			const linear = (c: number) => {
-				const v = c / 255;
-				return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-			};
-			let max = 0;
-			// BGRA.
-			for (let i = 0; i + 3 < bitmap.length; i += 4) {
-				const l =
-					0.2126 * linear(bitmap[i + 2]) +
-					0.7152 * linear(bitmap[i + 1]) +
-					0.0722 * linear(bitmap[i]);
-				if (l > max) max = l;
-			}
-			return max;
-		}, line.rect);
+		const brightest = await brightestIn(app, page, line.rect);
 		const linear = (c: number) => {
 			const v = c / 255;
 			return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
@@ -609,14 +672,33 @@ test('the franchise page’s masthead stays readable over a white banner', async
 			await resize(app, page, width, height);
 			for (const framing of FRAMINGS) {
 				await storeFraming(page, framing);
-				await follow(page, '/search?q=saga');
-				await follow(page, `/anime/${OPENED}/franchise`);
-				await settled(page, masthead);
-				const lines = await linesOverBand(app, page, masthead);
+				await visit(app, page, `/anime/${OPENED}/franchise`, masthead, [width, height]);
 				const at = `${framing} at ${width}x${height}`;
-				// The masthead does rise into the band: with nothing over
-				// it the check would hold nothing.
-				expect.soft(lines.length, `${at}: no masthead text overlaps the band`).toBeGreaterThan(0);
+				// The banner is on the page and it is bright, and the
+				// masthead does rise onto it: over a band that was dark, or
+				// from a masthead clear of it, the check would hold nothing.
+				const band = await page.evaluate(() => {
+					const r = document.querySelector('.hero-frame')!.getBoundingClientRect();
+					const m = document.querySelector('.franchise .masthead')!.getBoundingClientRect();
+					return {
+						middle: {
+							x: Math.round(r.left + r.width / 2 - 20),
+							y: Math.round(r.top + r.height / 2 - 10),
+							width: 40,
+							height: 20
+						},
+						bottom: r.bottom,
+						mastheadTop: m.top
+					};
+				});
+				expect
+					.soft(await brightestIn(app, page, band.middle), `${at}: the banner is not bright`)
+					.toBeGreaterThan(0.5);
+				expect
+					.soft(band.mastheadTop, `${at}: the masthead does not rise into the band`)
+					.toBeLessThan(band.bottom);
+				const lines = await mastheadLines(app, page, masthead);
+				expect.soft(lines.length, `${at}: the masthead has no text to read`).toBeGreaterThan(0);
 				for (const line of lines) {
 					expect
 						.soft(
@@ -680,11 +762,16 @@ test('under reduced motion the franchise page’s band neither arrives scaled no
 				() => document.querySelector<HTMLElement>('section.hero img.hero-img')!.style.transform
 			);
 		const before = await image();
-		await page.evaluate(() => window.scrollTo(0, 200));
+		// Two titles do not fill the window: give the page room to scroll.
+		await page.evaluate(() => {
+			document.body.style.setProperty('min-block-size', '200vh');
+			window.scrollTo(0, 200);
+		});
 		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 		await page.waitForTimeout(300);
 		expect(await image(), 'the image drifted with the scroll').toBe(before);
-		expect(before).toContain('translate3d(0, 0px, 0)');
+		// Chromium writes the offsets back with their units.
+		expect(before).toMatch(/^translate3d\(0(px)?, 0px, 0(px)?\)/);
 	} finally {
 		await app.close();
 	}
