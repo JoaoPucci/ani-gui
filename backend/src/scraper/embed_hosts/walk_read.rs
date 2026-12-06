@@ -21,20 +21,20 @@ impl<F: Fetch> HostWalk<F> {
         self
     }
 
-    /// The walk reading megaplay's error card as the 404 it says
-    /// ([`super::super::megaplay::is_error_card`]).
+    /// The walk reading `card`, and no other, as a host's own answer
+    /// that it has nothing at the address: megaplay's error card
+    /// ([`super::super::megaplay::is_error_card`]) for a client that
+    /// asks megaplay alone.
     #[must_use]
-    pub fn reading_megaplay_card(mut self) -> Self {
-        self.reads_megaplay_card = true;
+    pub fn reading_absence_as(mut self, card: fn(&str) -> bool) -> Self {
+        self.absence_card = card;
         self
     }
 
     /// Whether `page` is a host's own answer that it has nothing at the
-    /// address: zokoanime's not-found card, and megaplay's error card
-    /// when this walk reads it.
+    /// address: the one card this walk reads as that.
     pub(crate) fn is_absence(&self, page: &str) -> bool {
-        super::super::embed::is_not_found_page(page)
-            || (self.reads_megaplay_card && super::super::megaplay::is_error_card(page))
+        (self.absence_card)(page)
     }
 
     /// The `Referer` the embed page at `url` is asked with.
@@ -117,7 +117,7 @@ impl<F: Fetch> HostWalk<F> {
     /// that names its media — megaplay's — has its host asked for the
     /// sources, with the page's own origin as the referer and the
     /// header its player sends; a page that is the host's own
-    /// not-found card ([`is_not_found_page`]) is the host answering,
+    /// not-found card ([`Self::is_absence`]) is the host answering,
     /// under a 200 status, what a 404 would have — and is read as that
     /// status, so the walk steps over it as a server's own dead end
     /// and the episode step reads it as the episode's absence; a page
