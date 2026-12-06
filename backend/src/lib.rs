@@ -29,6 +29,9 @@ pub mod app;
 pub mod cache;
 pub mod commands;
 pub mod config;
+#[cfg(test)]
+#[path = "default_log_test.rs"]
+pub(crate) mod default_log;
 pub mod error;
 pub mod flags;
 #[cfg(test)]

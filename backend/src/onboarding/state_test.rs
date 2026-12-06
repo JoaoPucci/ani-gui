@@ -147,6 +147,25 @@ fn a_record_that_cannot_be_written_leaves_the_launch_going() {
 }
 
 #[test]
+fn a_record_that_cannot_be_written_says_so_in_the_default_log() {
+    let td = tempfile::tempdir().expect("tempdir");
+    // No record, and a folder where the write's temporary file goes:
+    // the launch finds nothing to read and cannot write what it starts
+    // with, on every platform.
+    let path = path_in(td.path());
+    std::fs::create_dir(path.with_extension("json.tmp")).expect("mkdir");
+
+    let lines = crate::default_log::lines(|| boot(td.path(), false, r("0.19.0")));
+
+    assert_eq!(load(&path), Loaded::Absent, "nothing was written");
+
+    assert!(
+        crate::default_log::has(&lines, "could not write the onboarding record"),
+        "{lines:#?}"
+    );
+}
+
+#[test]
 fn a_save_leaves_no_temporary_file_and_the_record_whole_on_disk() {
     let td = tempfile::tempdir().expect("tempdir");
     let path = path_in(td.path());

@@ -33,6 +33,9 @@ pub struct Backend {
     /// The launch's secret it printed last, which its API answers no
     /// request without.
     pub secret: String,
+    /// Everything it wrote to stdout up to the end of its handshake:
+    /// the log of its start-up, the boot sweeps included.
+    pub startup_log: String,
 }
 
 /// Where, under a test's `home`, the backend keeps each part of its
@@ -181,12 +184,14 @@ pub fn start_keeping_output(mut cmd: Command) -> (Backend, BufReader<ChildStdout
             stderr,
         ),
     };
+    let startup_log = said.lock().expect("stdout so far").clone();
     (
         Backend {
             child,
             api_base,
             lanes,
             secret,
+            startup_log,
         },
         output,
     )

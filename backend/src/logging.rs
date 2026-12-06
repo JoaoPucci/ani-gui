@@ -32,3 +32,7 @@ where
         .with_writer(writer)
         .finish()
 }
+
+#[cfg(test)]
+#[path = "logging_test.rs"]
+mod tests;

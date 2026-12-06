@@ -201,3 +201,33 @@ fn a_cache_entry_that_merely_starts_with_the_script_name_survives() {
         assert!(cache.path().join(kept).exists(), "{kept} must survive");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_leftover_that_cannot_be_removed_says_so_in_the_default_log() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = cache_with(&["ani-cli"]);
+    let state = state_with(&[]);
+    // A folder nothing can be removed from.
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).expect("chmod");
+
+    let mut report = None;
+    let lines = crate::default_log::lines(|| {
+        report = Some(sweep_legacy_files(dir.path(), state.path()));
+    });
+
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755))
+        .expect("chmod back");
+    assert_eq!(
+        report.expect("the sweep ran").removed,
+        Vec::<std::path::PathBuf>::new(),
+        "a removal that did not happen is not reported"
+    );
+    assert!(
+        crate::default_log::has(
+            &lines,
+            "could not remove a file left by the retired updater"
+        ),
+        "{lines:#?}"
+    );
+}
