@@ -408,21 +408,37 @@ TREE_UNREAD='not every file under backend/src can be read'
     root=$(planted_repo)
     plant backend/src/commands/locked.rs '// alpha'
     chmod 000 "$root/backend/src/commands/locked.rs"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 644 "$root/backend/src/commands/locked.rs"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
+    [[ "$output" == *"backend/src/commands/locked.rs"* ]]
     [[ "$output" != *"remove its entry"* ]]
     [[ "$output" != *"is named outside its own directory"* ]]
     [[ "$output" != *"An entry is lowered"* ]]
 }
 
+@test "a frontend file that cannot be read stops the check too" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    plant frontend/src/lib/locked.ts '// alpha'
+    chmod 000 "$root/frontend/src/lib/locked.ts"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    chmod 644 "$root/frontend/src/lib/locked.ts"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"arch/provider_names FAIL: not every file under frontend/src can be read"* ]]
+    [[ "$output" == *"frontend/src/lib/locked.ts"* ]]
+}
+
 @test "a directory that cannot be read stops the check the same way" {
-    # A grep may pass over a directory it cannot open and say nothing.
+    # Not every grep's exit status says it passed over a directory it
+    # could not open. busybox's does not.
     [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
     root=$(planted_repo)
     chmod 000 "$root/backend/src/commands"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 755 "$root/backend/src/commands"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"remove its entry"* ]]
 }
@@ -432,8 +448,9 @@ TREE_UNREAD='not every file under backend/src can be read'
     root=$(planted_repo)
     plant backend/src/offer/locked.rs 'use crate::sources::Source;'
     chmod 000 "$root/backend/src/offer/locked.rs"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 644 "$root/backend/src/offer/locked.rs"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"reaches a site client"* ]]
 }
@@ -443,8 +460,9 @@ TREE_UNREAD='not every file under backend/src can be read'
     root=$(planted_repo)
     plant backend/src/sources/alpha/locked.rs '// alpha keeps this'
     chmod 000 "$root/backend/src/sources/alpha/locked.rs"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 644 "$root/backend/src/sources/alpha/locked.rs"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"reaches into another source"* ]]
 }
@@ -453,8 +471,9 @@ TREE_UNREAD='not every file under backend/src can be read'
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     chmod 000 "$root/backend/src/sources/trusts.tsv"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 644 "$root/backend/src/sources/trusts.tsv"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"names no source"* ]]
 }
@@ -463,8 +482,9 @@ TREE_UNREAD='not every file under backend/src can be read'
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     chmod 000 "$root/tests/arch/provider_names.allow"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 644 "$root/tests/arch/provider_names.allow"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/provider_names FAIL: tests/arch/provider_names.allow cannot be read"* ]]
 }
 
@@ -475,13 +495,31 @@ TREE_UNREAD='not every file under backend/src can be read'
     [[ "$output" == *"arch/provider_names FAIL: frontend/src is missing or cannot be reached"* ]]
 }
 
+@test "a backend tree that is not there fails the same way" {
+    root=$(planted_repo)
+    mv "$root/backend/src" "$root/backend/gone"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: backend/src is missing or cannot be reached"* ]]
+}
+
+@test "a list that cannot be reached is not called missing and nothing more" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
+    root=$(planted_repo)
+    chmod 000 "$root/tests"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    chmod 755 "$root/tests"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"arch/provider_names FAIL: tests/arch/provider_names.allow is missing or cannot be reached"* ]]
+}
+
 @test "a tree that cannot be reached fails the same way" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
     root=$(planted_repo)
     plant frontend/src/lib/player.ts '// alpha plays here'
     chmod 000 "$root/frontend"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 755 "$root/frontend"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/provider_names FAIL: frontend/src is missing or cannot be reached"* ]]
 }
 
@@ -500,7 +538,6 @@ TREE_UNREAD='not every file under backend/src can be read'
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"arch/provider_names FAIL: a path under frontend/src carries a tab or a line break"* ]]
 }
-
 
 # A `grep` that fails with status 2 when one of its arguments is
 # exactly `$STUB_FAILS_ON`, and is the real one otherwise. It stands
@@ -531,6 +568,7 @@ failing_grep() {
     STUB_FAILS_ON=::beta PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"arch/provider_names FAIL: a search failed"* ]]
     [[ "$output" == *"  under backend/src/sources/alpha (grep status 2)"* ]]
+    [[ "$output" != *"reaches into another source"* ]]
 }
 
 @test "a search of the offer that fails stops the run" {
@@ -540,6 +578,29 @@ failing_grep() {
     STUB_FAILS_ON=crate::scraper PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"arch/provider_names FAIL: a search failed"* ]]
     [[ "$output" == *"  under backend/src/offer.rs (grep status 2)"* ]]
+    [[ "$output" != *"reaches a site client"* ]]
+}
+
+@test "a count of a file's lines that fails stops the run, and the list is not judged" {
+    # A count that failed would read as no line at all, and the file's
+    # entry would be reported as one to lower.
+    root=$(planted_repo)
+    stub=$(failing_grep)
+    STUB_FAILS_ON=-ciF PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: a search failed"* ]]
+    [[ "$output" == *"  in backend/src/commands/play.rs (grep status 2)"* ]]
+    [[ "$output" != *"lower the entry"* ]]
+}
+
+@test "a check of the labels that fails stops the run" {
+    # Taken for a check that found nothing odd, it would let a label
+    # that is no word through to the searches.
+    root=$(planted_repo)
+    printf 'al.ha\tlength\tchecked\ta\tb\t2026-12-06\n' >>"$root/backend/src/sources/trusts.tsv"
+    stub=$(failing_grep)
+    STUB_FAILS_ON=-vE PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: a search failed"* ]]
+    [[ "$output" == *"  of the labels in backend/src/sources/trusts.tsv (grep status 2)"* ]]
 }
 
 @test "a needless entry is called that when it is the last line and has no line ending" {
@@ -550,18 +611,18 @@ failing_grep() {
     [[ "$output" == *"backend/src/scraper/alpha/mod.rs is where alpha may be named with no entry: remove its entry"* ]]
 }
 
-@test "a source called needless or unread is held like any other" {
-    # The check marks a needless entry among the lines it compares,
-    # and once marked an unread file the same way. A source may be
-    # called by either word.
+@test "a source called needless or failed is held like any other" {
+    # The check marks two kinds of line among those it reads back: a
+    # needless entry, and a search that failed. A source may be called
+    # by either word.
     root=$(planted_repo)
-    printf 'needless\tlength\tchecked\ta\tb\t2026-12-06\nunread\tlength\tchecked\ta\tb\t2026-12-06\n' \
+    printf 'needless\tlength\tchecked\ta\tb\t2026-12-06\nfailed\tlength\tchecked\ta\tb\t2026-12-06\n' \
         >>"$root/backend/src/sources/trusts.tsv"
-    plant backend/src/commands/kitsu.rs "$(printf '// needless here\n// unread here')"
+    plant backend/src/commands/kitsu.rs "$(printf '// needless here\n// failed here')"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"backend/src/commands/kitsu.rs names needless on 1 line(s) and is not on the list"* ]]
-    [[ "$output" == *"backend/src/commands/kitsu.rs names unread on 1 line(s) and is not on the list"* ]]
-    [[ "$output" != *"can be read"* ]]
+    [[ "$output" == *"backend/src/commands/kitsu.rs names failed on 1 line(s) and is not on the list"* ]]
+    [[ "$output" != *"a search failed"* ]]
 }
 
 @test "an offer that reaches the scraper in a file with a NUL byte is caught" {

@@ -355,17 +355,31 @@ TREE_UNREAD='not every file under backend/src can be read'
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     chmod 000 "$root/backend/src/sources/trusts.tsv"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 644 "$root/backend/src/sources/trusts.tsv"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/source_trusts FAIL: $TREE_UNREAD"* ]]
+    [[ "$output" == *"backend/src/sources/trusts.tsv"* ]]
+    [[ "$output" != *"a search failed"* ]]
+}
+
+@test "a listing that cannot be reached is not called missing and nothing more" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
+    root=$(planted_repo)
+    chmod 000 "$root/backend"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    chmod 755 "$root/backend"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"arch/source_trusts FAIL: backend/src/sources/trusts.tsv is missing or cannot be reached"* ]]
 }
 
 @test "a page that cannot be read is reported as that, not as missing its markers" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     chmod 000 "$root/docs/sources.md"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 644 "$root/docs/sources.md"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/source_trusts FAIL: docs/sources.md cannot be read"* ]]
     [[ "$output" != *"must carry"* ]]
 }
@@ -374,8 +388,9 @@ TREE_UNREAD='not every file under backend/src can be read'
     [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
     root=$(planted_repo)
     chmod 000 "$root/docs"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 755 "$root/docs"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/source_trusts FAIL: docs/sources.md is missing or cannot be reached"* ]]
 }
 
@@ -383,8 +398,9 @@ TREE_UNREAD='not every file under backend/src can be read'
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
     chmod 000 "$root/backend/src/sources/alpha/trusts.rs"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 644 "$root/backend/src/sources/alpha/trusts.rs"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/source_trusts FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"two dots"* ]]
     [[ "$output" != *"could not run"* ]]
@@ -396,23 +412,26 @@ TREE_UNREAD='not every file under backend/src can be read'
     mkdir -p "$root/backend/src/commands"
     printf 'fn play() {}\n' >"$root/backend/src/commands/locked.rs"
     chmod 000 "$root/backend/src/commands/locked.rs"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 644 "$root/backend/src/commands/locked.rs"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/source_trusts FAIL: $TREE_UNREAD"* ]]
     [[ "$output" != *"is written outside a trust file"* ]]
     [[ "$output" != *"could not run"* ]]
 }
 
 @test "a backend directory that cannot be read stops the check the same way" {
-    # A grep may pass over a directory it cannot open and say nothing,
-    # and a set of trusts written inside it would then pass.
+    # Not every grep's exit status says it passed over a directory it
+    # could not open. busybox's does not, and a set of trusts written
+    # inside the directory would then pass.
     [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
     root=$(planted_repo)
     mkdir -p "$root/backend/src/commands"
     printf 'const T: Trusts = Trusts {\n};\n' >"$root/backend/src/commands/play.rs"
     chmod 000 "$root/backend/src/commands"
-    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
     chmod 755 "$root/backend/src/commands"
+    [ "$status" -ne 0 ]
     [[ "$output" == *"arch/source_trusts FAIL: $TREE_UNREAD"* ]]
 }
 
@@ -425,7 +444,6 @@ TREE_UNREAD='not every file under backend/src can be read'
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"the end marker is above the begin marker"* ]]
 }
-
 
 # A `grep` that fails with status 2 when one of its arguments is
 # exactly `$STUB_FAILS_ON`, and is the real one otherwise. It stands
@@ -447,6 +465,31 @@ failing_grep() {
     STUB_FAILS_ON=.. PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"arch/source_trusts FAIL: a search failed"* ]]
     [[ "$output" == *"  backend/src/sources/alpha/trusts.rs (grep status 2)"* ]]
+    [[ "$output" != *"two dots"* ]]
+}
+
+@test "a search for the page's markers that fails stops the run" {
+    # With no line number for a marker, their order cannot be told,
+    # and markers out of order would pass.
+    root=$(planted_repo)
+    printf 'Some prose.\n\n<!-- trusts:end -->\n\n<!-- trusts:begin -->\n%s\n%s\n%s\n' \
+        "$HEAD" "$ROW_ONE" "$ROW_TWO" >"$root/docs/sources.md"
+    stub=$(failing_grep)
+    STUB_FAILS_ON=-anFx PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/source_trusts FAIL: a search failed"* ]]
+    [[ "$output" == *"  for the markers in docs/sources.md"* ]]
+}
+
+@test "a path with a line break in it is refused, since the check reads paths a line at a time" {
+    # Read a line at a time, the file below is two paths, and each is
+    # one where a trust may be written.
+    root=$(planted_repo)
+    mkdir -p "$root/backend/src/a_test.rs
+backend/src/sources/x"
+    printf 'const T: Trusts = Trusts {\n    ..OTHER\n};\n' >"$root/backend/src/a_test.rs
+backend/src/sources/x/trusts.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/source_trusts FAIL: a path under backend/src carries a tab or a line break"* ]]
 }
 
 @test "a search of the backend that fails stops the run" {
