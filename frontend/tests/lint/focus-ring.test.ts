@@ -37,6 +37,35 @@
 //
 // Whether a control shows its ring once and whole on screen is the
 // Electron e2e's (`electron/e2e/focus-rings.spec.ts`).
+//
+// The ring is the app's colour, never a show's.
+//
+// A show's page and the player set `--accent` to the show's colour, and
+// everything under them that names `--accent` follows it. The ring does
+// not: `--ring` and `--ring-inset` are declared once, on `:root`, in the
+// palette's ink blue, so every scope inherits the same ring. A control
+// that draws a ring of its own in `var(--accent)` breaks that on every
+// page that sets the accent. Held the same way, by parsers and text:
+//
+// - `--ring` and `--ring-inset` are declared in `tokens.css` under
+//   `:root` and nowhere else, name no `--accent`, and no component or
+//   module sets them from markup (`style:--ring`) or names them in a
+//   quoted string, as a script that set them would.
+// - A rule that styles a focused element (as above) names `--accent` in
+//   no `outline` or `border` declaration, longhands included, and in a
+//   `box-shadow` only beside the app's ring (the text also contains
+//   `--ring`): a glow under the ring, not a ring.
+//
+// `--accent` means that property alone: `--accent-ink` and the other
+// palette colours are fixed, and a ring drawn in one is not a show's.
+//
+// What this half does not see, deliberately: a ring drawn through
+// `:focus`, `:focus-within` or `:has()` (the episode field's glow), or
+// on an element inside or beside the focused one; the show's colour
+// reached through another custom property or `currentColor`; a second
+// ring in the accent written after the app's in one `box-shadow`; and
+// styles set from script. The e2e reads the colour each walked control
+// really draws.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -203,6 +232,170 @@ describe('focus rings: one per control', () => {
 		expect(style).not.toBeNull();
 		expect(offenders(path, text, style!.css, style!.offset)).toEqual([
 			'routes/__fixture.svelte:7: .x:focus-visible'
+		]);
+	});
+});
+
+/** The show's colour as a style names it: `--accent` and nothing
+ *  longer. `--accent-ink` and the rest of the palette are fixed. */
+const SHOW_ACCENT = /--accent(?![\w-])/;
+
+/** The app's ring, as box shadows: around a control, and inside one. */
+const RING_TOKENS = new Set(['--ring', '--ring-inset']);
+
+const lineOf = (text: string, at: number) => text.slice(0, at).split('\n').length;
+
+/** The declarations in `css` that draw a focused element's ring in the
+ *  show's colour, as `where: selector { property }`. */
+function accentRings(path: string, text: string, css: string, offset: number): string[] {
+	const found: string[] = [];
+	postcss.parse(css).walkRules((rule) => {
+		if (!rule.selector.includes(':focus-visible') || !stylesFocused(rule.selector)) return;
+		rule.each((node) => {
+			if (node.type !== 'decl' || !SHOW_ACCENT.test(node.value)) return;
+			const edge = node.prop.startsWith('outline') || node.prop.startsWith('border');
+			const ring = node.prop === 'box-shadow' && !node.value.includes('--ring');
+			if (!edge && !ring) return;
+			const line = lineOf(text, offset + (node.source?.start?.offset ?? 0));
+			const selector = rule.selector.replace(/\s+/g, ' ');
+			found.push(`${relative(SRC, path)}:${line}: ${selector} { ${node.prop} }`);
+		});
+	});
+	return found;
+}
+
+/** Every declaration of the app's ring in `css`, as
+ *  `file: selector { property: value }`. */
+function ringDeclarations(path: string, css: string): string[] {
+	const found: string[] = [];
+	postcss.parse(css).walkDecls((decl) => {
+		if (!RING_TOKENS.has(decl.prop)) return;
+		const parent = decl.parent?.type === 'rule' ? (decl.parent as postcss.Rule).selector : '';
+		const value = decl.value.replace(/\s+/g, ' ');
+		found.push(`${relative(SRC, path)}: ${parent} { ${decl.prop}: ${value} }`);
+	});
+	return found;
+}
+
+/** The lines of `text` that set the app's ring from markup
+ *  (`style:--ring`) or name it in a quoted string, as `where: line`. */
+function ringSetters(path: string, text: string): string[] {
+	return text
+		.split('\n')
+		.map((line, i) => ({ line: line.trim(), at: i + 1 }))
+		.filter(({ line }) => /style:--ring(-inset)?(?![\w-])|(['"])--ring(-inset)?\2/.test(line))
+		.map(({ line, at }) => `${relative(SRC, path)}:${at}: ${line}`);
+}
+
+describe("focus rings: the app's colour, never a show's", () => {
+	const styles = [
+		...stylesheets.map((path) => {
+			const text = readFileSync(path, 'utf8');
+			return { path, text, css: text, offset: 0 };
+		}),
+		...components.flatMap((path) => {
+			const text = readFileSync(path, 'utf8');
+			const style = componentStyle(text, path);
+			return style ? [{ path, text, ...style }] : [];
+		})
+	];
+
+	it("declares the app's ring once, on the root, in a fixed colour", () => {
+		const declared = styles.flatMap(({ path, css }) => ringDeclarations(path, css));
+		// Named by file and selector: one each, in the tokens, on `:root`.
+		expect(declared.map((d) => d.slice(0, d.indexOf(':', d.indexOf('{'))))).toEqual([
+			'lib/design/tokens.css: :root { --ring',
+			'lib/design/tokens.css: :root { --ring-inset'
+		]);
+		const following = declared.filter((d) => SHOW_ACCENT.test(d));
+		expect(following, `a ring that follows --accent:\n${following.join('\n')}`).toEqual([]);
+	});
+
+	it("sets the app's ring from no markup and no script", () => {
+		const scripts = files.filter(
+			(path) => /\.(svelte|ts)$/.test(path) && !/\.(test|spec)\.ts$/.test(path)
+		);
+		expect(scripts.length).toBeGreaterThan(20);
+		const found = scripts.flatMap((path) => ringSetters(path, readFileSync(path, 'utf8')));
+		expect(found, `the app's ring set outside the tokens:\n${found.join('\n')}`).toEqual([]);
+	});
+
+	it("draws no focused control's ring in the show's colour", () => {
+		const found = styles.flatMap(({ path, text, css, offset }) =>
+			accentRings(path, text, css, offset)
+		);
+		expect(found, `a focus ring in the show's colour:\n${found.join('\n')}`).toEqual([]);
+	});
+
+	// As above: the sweep is run over fixtures, so a clean tree is not
+	// mistaken for a check that never fires.
+	const sheetOf = (css: string) => accentRings(join(SRC, '__fixture.css'), css, css, 0);
+
+	it.each([
+		['an outline', '.x:focus-visible { outline: 2px solid var(--accent); box-shadow: none; }'],
+		['an outline colour', '.x:focus-visible { outline-color: var(--accent); }'],
+		[
+			'a mixed outline',
+			'.x:focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 70%, white); }'
+		],
+		['a border', '.x:hover, .x:focus-visible { border-color: var(--accent); }'],
+		['a logical border', '.x:focus-visible { border-inline-start: 2px solid var(--accent); }'],
+		['a ring shadow', '.x:focus-visible { box-shadow: 0 0 0 2px var(--accent); }'],
+		['a fallback', '.x:focus-visible { outline: 2px solid var(--accent, red); }'],
+		['focus inside :is()', '.x:is(:hover, :focus-visible) { outline: 2px solid var(--accent); }'],
+		['a nested rule', '.x { &:focus-visible { outline: 2px solid var(--accent); } }'],
+		[
+			'inside a media query',
+			'@media (min-width: 1px) { .x:focus-visible { border-color: var(--accent); } }'
+		]
+	])("fails on %s in the show's colour", (_name, css) => {
+		expect(sheetOf(css)).toHaveLength(1);
+	});
+
+	it.each([
+		[
+			'a palette colour',
+			'.x:focus-visible { outline: 2px solid var(--accent-ink); box-shadow: none; }'
+		],
+		[
+			"a glow under the app's ring",
+			'.x:focus-visible:hover { box-shadow: var(--ring), 0 8px 20px var(--accent); }'
+		],
+		['the accent on a hover alone', '.x:hover { border-color: var(--accent); }'],
+		['the accent in the text', '.x:focus-visible { color: var(--accent); }'],
+		['the accent in the fill', '.x:focus-visible { background: var(--accent); }'],
+		['a focused ancestor', '.x:focus-visible .thumb { box-shadow: 0 0 12px var(--accent); }'],
+		['a field with focus inside', '.x:focus-within { border-color: var(--accent); }']
+	])('passes on %s', (_name, css) => {
+		expect(sheetOf(css)).toEqual([]);
+	});
+
+	it('finds a ring declared outside the tokens, and one set from markup or script', () => {
+		const path = join(SRC, 'routes', '__fixture.svelte');
+		expect(ringDeclarations(path, '.page { --ring: 0 0 0 2px var(--accent); }')).toEqual([
+			'routes/__fixture.svelte: .page { --ring: 0 0 0 2px var(--accent) }'
+		]);
+		expect(
+			ringDeclarations(path, '.x { --ring-forced: none; --ring-forced-offset: -4px; }')
+		).toEqual([]);
+		expect(
+			ringSetters(
+				path,
+				[
+					'<main style:--ring={ring}>',
+					'<main style:--ring-inset={ring}>',
+					"el.style.setProperty('--ring', ring);",
+					'el.style.setProperty("--ring-inset", ring);',
+					'<main style:--ring-forced-offset="0">',
+					"<!-- the ring (`--ring`) is the app's -->",
+					'box-shadow: var(--ring);'
+				].join('\n')
+			).map((l) => l.slice(0, l.indexOf(': ')))
+		).toEqual([
+			'routes/__fixture.svelte:1',
+			'routes/__fixture.svelte:2',
+			'routes/__fixture.svelte:3',
+			'routes/__fixture.svelte:4'
 		]);
 	});
 });
