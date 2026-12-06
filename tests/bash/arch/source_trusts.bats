@@ -445,15 +445,16 @@ TREE_UNREAD='not every file under backend/src can be read'
     [[ "$output" == *"the end marker is above the begin marker"* ]]
 }
 
-# A `grep` that fails with status 2 when one of its arguments is
-# exactly `$STUB_FAILS_ON`, and is the real one otherwise. It stands
-# first on the PATH of the run that wants a search to fail.
+# A `grep` that fails when one of its arguments is exactly
+# `$STUB_FAILS_ON`, with status 2 or with `$STUB_STATUS`, and is the
+# real one otherwise. It stands first on the PATH of the run that
+# wants a search to fail.
 failing_grep() {
     real=$(type -P grep)
     mkdir -p "$BATS_TEST_TMPDIR/stub"
     # The stand-in's own `$@` and `$arg`, written out as they are.
     # shellcheck disable=SC2016
-    printf '#!/bin/sh\nfor arg in "$@"; do\n    [ "$arg" != "$STUB_FAILS_ON" ] || exit 2\ndone\nexec %s "$@"\n' "$real" \
+    printf '#!/bin/sh\nfor arg in "$@"; do\n    [ "$arg" != "$STUB_FAILS_ON" ] || exit "${STUB_STATUS:-2}"\ndone\nexec %s "$@"\n' "$real" \
         >"$BATS_TEST_TMPDIR/stub/grep"
     chmod +x "$BATS_TEST_TMPDIR/stub/grep"
     printf '%s\n' "$BATS_TEST_TMPDIR/stub"
@@ -478,6 +479,50 @@ failing_grep() {
     STUB_FAILS_ON=-anFx PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"arch/source_trusts FAIL: a search failed"* ]]
     [[ "$output" == *"  for the markers in docs/sources.md"* ]]
+}
+
+@test "a count of the page's markers that fails stops the run" {
+    root=$(planted_repo)
+    stub=$(failing_grep)
+    STUB_FAILS_ON=-cFx PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/source_trusts FAIL: a search failed"* ]]
+    [[ "$output" == *"  for the markers in docs/sources.md"* ]]
+    [[ "$output" != *"must carry"* ]]
+}
+
+@test "a search for the page's markers that finds none after they were counted stops the run" {
+    # Each marker was counted once, so a search that then finds no
+    # line for one has failed, whatever status it gives.
+    root=$(planted_repo)
+    printf 'Some prose.\n\n<!-- trusts:end -->\n\n<!-- trusts:begin -->\n%s\n%s\n%s\n' \
+        "$HEAD" "$ROW_ONE" "$ROW_TWO" >"$root/docs/sources.md"
+    stub=$(failing_grep)
+    STUB_STATUS=1 STUB_FAILS_ON=-anFx PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/source_trusts FAIL: a search failed"* ]]
+    [[ "$output" == *"  for the markers in docs/sources.md (grep status 1)"* ]]
+}
+
+@test "a tree reached through a symbolic link is read whole first like any other" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    mv "$root/backend/src" "$root/backend/real"
+    ln -s real "$root/backend/src"
+    chmod 000 "$root/backend/real/sources/alpha/trusts.rs"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    chmod 644 "$root/backend/real/sources/alpha/trusts.rs"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"arch/source_trusts FAIL: $TREE_UNREAD"* ]]
+    [[ "$output" != *"a search failed"* ]]
+}
+
+@test "a path with a tab in it is refused as the names check refuses it" {
+    # A tab does this check no harm. It is refused so that the two
+    # checks refuse the same paths.
+    root=$(planted_repo)
+    mkdir -p "$root/backend/src/commands"
+    printf 'fn play() {}\n' >"$root/backend/src/commands/$(printf 'play\tx.rs')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/source_trusts FAIL: a path under backend/src carries a tab or a line break"* ]]
 }
 
 @test "a path with a line break in it is refused, since the check reads paths a line at a time" {

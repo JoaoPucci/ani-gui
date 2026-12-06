@@ -539,15 +539,16 @@ TREE_UNREAD='not every file under backend/src can be read'
     [[ "$output" == *"arch/provider_names FAIL: a path under frontend/src carries a tab or a line break"* ]]
 }
 
-# A `grep` that fails with status 2 when one of its arguments is
-# exactly `$STUB_FAILS_ON`, and is the real one otherwise. It stands
-# first on the PATH of the run that wants a search to fail.
+# A `grep` that fails when one of its arguments is exactly
+# `$STUB_FAILS_ON`, with status 2 or with `$STUB_STATUS`, and is the
+# real one otherwise. It stands first on the PATH of the run that
+# wants a search to fail.
 failing_grep() {
     real=$(type -P grep)
     mkdir -p "$BATS_TEST_TMPDIR/stub"
     # The stand-in's own `$@` and `$arg`, written out as they are.
     # shellcheck disable=SC2016
-    printf '#!/bin/sh\nfor arg in "$@"; do\n    [ "$arg" != "$STUB_FAILS_ON" ] || exit 2\ndone\nexec %s "$@"\n' "$real" \
+    printf '#!/bin/sh\nfor arg in "$@"; do\n    [ "$arg" != "$STUB_FAILS_ON" ] || exit "${STUB_STATUS:-2}"\ndone\nexec %s "$@"\n' "$real" \
         >"$BATS_TEST_TMPDIR/stub/grep"
     chmod +x "$BATS_TEST_TMPDIR/stub/grep"
     printf '%s\n' "$BATS_TEST_TMPDIR/stub"
@@ -590,6 +591,65 @@ failing_grep() {
     [[ "$output" == *"arch/provider_names FAIL: a search failed"* ]]
     [[ "$output" == *"  in backend/src/commands/play.rs (grep status 2)"* ]]
     [[ "$output" != *"lower the entry"* ]]
+}
+
+@test "a search that drops the registry's name and fails stops the run" {
+    # Taken for a search that left nothing, it reads as a listing that
+    # names no source. Taken for one that left some names, it would
+    # leave the others unheld.
+    root=$(planted_repo)
+    stub=$(failing_grep)
+    STUB_FAILS_ON=-vFx PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: a search failed"* ]]
+    [[ "$output" == *"  of the names in backend/src/sources/trusts.tsv (grep status 2)"* ]]
+    [[ "$output" != *"names no source"* ]]
+}
+
+@test "the counts on the closing line do not rest on a grep" {
+    # One that failed there left a blank where a count goes, on a run
+    # that ended green.
+    root=$(planted_repo)
+    stub=$(failing_grep)
+    STUB_FAILS_ON=-c PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok (2 names, 1 entries on the list)"* ]]
+    STUB_FAILS_ON=-cvE PATH="$stub:$PATH" ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok (2 names, 1 entries on the list)"* ]]
+}
+
+# The planted repository with `backend/src` turned into a symbolic
+# link to a directory beside it.
+linked_backend() {
+    root=$(planted_repo)
+    mv "$root/backend/src" "$root/backend/real"
+    ln -s real "$root/backend/src"
+    printf '%s\n' "$root"
+}
+
+@test "a tree reached through a symbolic link passes when it names its sources only where they live" {
+    root=$(linked_backend)
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "a tree reached through a symbolic link is read whole first like any other" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(linked_backend)
+    plant backend/real/commands/locked.rs '// alpha'
+    chmod 000 "$root/backend/real/commands/locked.rs"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    chmod 644 "$root/backend/real/commands/locked.rs"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"arch/provider_names FAIL: $TREE_UNREAD"* ]]
+    [[ "$output" != *"a search failed"* ]]
+}
+
+@test "a path with a tab is refused under a tree reached through a symbolic link too" {
+    root=$(linked_backend)
+    plant "$(printf 'backend/real/commands/play.rs\tx.rs')" "$(printf '// asks alpha\nfn alpha_first() {}')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: a path under backend/src carries a tab or a line break"* ]]
 }
 
 @test "a check of the labels that fails stops the run" {
