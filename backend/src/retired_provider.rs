@@ -1,4 +1,4 @@
-//! The boot sweep over what a provider the app no longer walks left in
+//! The boot sweep over what a provider the app no longer has left in
 //! the user's stores.
 //!
 //! A provider's resolves stamp its show keys on every store a play
@@ -9,8 +9,26 @@
 //! disk. The read side already refuses to serve most of it, and
 //! nothing reclaims a cache row past its lifetime, so without this it
 //! would stay for good. A key is a retired provider's when it names no
-//! provider the app walks (a bare id included); nothing here names a
-//! provider, so the next removal needs no change.
+//! provider the state's provider set knows (a bare id included);
+//! nothing here names a provider, so the next removal needs no change.
+//!
+//! Known, not walked: the test is
+//! [`crate::provider_set::ProviderSet::known`], what the state's
+//! provider set was built with and any provider a walk was later
+//! pointed at. A shipped set is built with exactly the providers it
+//! walks, so the two read the same there. A provider the set knows
+//! and the walk is not asking is not retired, and the sweep removes
+//! nothing it left. That is all it promises: the read side goes on
+//! refusing such a provider's rows, and a play that meets one of its
+//! resolution rows evicts it.
+//!
+//! Below, in the modules under this one and in
+//! [`crate::retired_provider_plan`], a "walked" row or provider means
+//! one the set knows in that sense. A third case is spelled out where
+//! it matters: a provider the build can still name, so that its label
+//! still parses
+//! ([`crate::scraper::provider::ProviderId::from_label`]), while the
+//! set does not know it. Its rows are a retired provider's.
 //!
 //! Each launch, before the API serves:
 //!
@@ -84,11 +102,12 @@ impl RetiredSweepReport {
     }
 }
 
-/// Whether `id` names a provider the state walks.
-pub(crate) fn walks(state: &AppState, id: &str) -> bool {
+/// Whether `id` names a provider the state's provider set knows: one
+/// that is not retired, whether or not the walk is asking it.
+pub(crate) fn known(state: &AppState, id: &str) -> bool {
     ShowKey::parse(id)
         .provider
-        .is_some_and(|p| state.providers.order().contains(&p))
+        .is_some_and(|p| state.providers.known().contains(&p))
 }
 
 /// Run the sweep. Never fails the caller. Every store it reads — the
@@ -115,7 +134,7 @@ pub fn sweep(state: &AppState) -> RetiredSweepReport {
             renumbered = report.renumbered.len(),
             numbering_rows = report.numbering_rows,
             cache_rows = report.cache_rows,
-            "removed what a provider the app no longer walks left behind"
+            "removed what a provider the app no longer has left behind"
         );
     }
     report

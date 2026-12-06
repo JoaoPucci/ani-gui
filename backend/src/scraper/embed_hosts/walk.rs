@@ -16,8 +16,6 @@ mod playlists;
 mod read;
 #[path = "walk_verdict.rs"]
 mod verdict;
-#[cfg(test)]
-pub(crate) use verdict::host_of;
 pub(crate) use verdict::{
     final_verdict, outranks_an_untried_server, payload_missing_verdict, stream_server_verdict,
     weightier, Site,

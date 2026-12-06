@@ -180,3 +180,7 @@ pub(crate) fn weather_rank(weather: &AniError) -> u8 {
 pub(crate) fn outranks_an_untried_server(verdict: &AniError) -> bool {
     weather_rank(verdict) > 0
 }
+
+#[cfg(test)]
+#[path = "walk_verdict_prop_test.rs"]
+mod prop_tests;

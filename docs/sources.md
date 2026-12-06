@@ -1,0 +1,93 @@
+# Video sources
+
+A video source is one site the app can ask for an episode's stream. This page lists the sources the code declares, what each one brings, what each is trusted for, and the measurement behind each trust.
+
+**The list is declared and not in use yet.** It lives in `backend/src/sources/`, ahead of the work that will ask the sources through it. Until that work lands, a play is resolved as [the architecture page describes](./architecture.md#providers-and-failover): the app searches hianime, and plays the video hianime's server list points at. Nothing on this page changes what plays, and no setting reads it.
+
+## The sources
+
+There are three, and the order is fixed in code: megaplay, then zokoanime, then hianime. Nothing a user sets moves a source.
+
+| | megaplay | zokoanime | hianime |
+|---|---|---|---|
+| Site | `megaplay.buzz` | `zokoanime.video` | `hianime.fm` |
+| How a show is asked for | By its MyAnimeList number and an episode number | By its MyAnimeList number and an episode number | Through hianime's own list of shows, searched by title |
+| Numbered episodes | Yes | Yes | Yes |
+| Dub | Yes | Yes | Yes |
+| Extras with a label of their own (a recap filed as 12.5) | No | No | Yes |
+| Second copies of a show | No | No | Yes |
+| Shows with no MyAnimeList number | No | No | Yes |
+| Subtitles | Yes, with the file | Yes, with the file | Those of the file its list points at |
+| Settling a guessed Continue Watching card without asking | No | No | Yes |
+
+megaplay and zokoanime have no list of shows. A page there is named by a number, so they bring what a number reaches and nothing a list would carry. A show with no MyAnimeList number cannot be asked for on either. hianime has a list, and its rows for an episode point at files other sites hold, megaplay and zokoanime among them.
+
+Each source declares these facts about itself in a descriptor, in a directory of its own under `backend/src/sources/`. The registry (`backend/src/sources/registry.rs`) holds the order, and is where the sources are named together. [Where a source may be named](#where-a-source-may-be-named) lists the other places.
+
+## What every source answers
+
+Every source will answer the same three questions, each about one show in one audio (subtitled or dubbed):
+
+- whether it carries the show at all,
+- how far it goes: the highest numbered episode, and whatever else it lists,
+- what one episode resolves to: the stream, with the file's length when the source measured it, its audio tracks and its subtitle languages.
+
+A source that cannot answer says which of four things happened: it could not be reached, it does not carry the show, it has the show and not that episode, or its answer settles nothing. Only the first counts against the source's health. A source that answered "not here" answered.
+
+No source implements these questions yet. The contract is `backend/src/sources/contract.rs`.
+
+## What a source is trusted for
+
+Two checks can run on a file before it is played:
+
+- **`dub_same_as_sub`**: a file served as a dub is compared with the same source's sub for that episode, so that a copy of the sub filed under a dub address, with no dubbed audio in it, is not played as a dub. A file that carries both audio tracks is a dub and a sub at once, and is not what this catches.
+- **`length`**: the file's length is compared with the length Kitsu gives the episode, so that a different episode or film filed under the number is caught.
+
+For each check a source is either `checked`, meaning the check runs on its files, or `trusted`, meaning it does not. Nobody is trusted by omission: the code has no default, so a source's declaration does not compile until both are chosen and the measurement behind each choice is written beside it. A source's directory may also not reach into another source's module ([Where a source may be named](#where-a-source-may-be-named)), which is how it would take another's declaration whole. The headers of the two checks say which ways of writing either get past them. What nothing gets past is the listing: whatever a source declares is a line under its own name in `backend/src/sources/trusts.tsv`.
+
+One more trust belongs to the list itself: `megaplay_first`, the choice to ask megaplay before the others.
+
+The checks themselves are not built yet. What exists is the declaration.
+
+### The measurements
+
+Both were taken on 2026-12-06.
+
+- **fake-dub**: the dub pages of 60 shows were read on megaplay and on zokoanime, at episode 1 and, for 53 of them, at one late episode, and each dub was compared with the same episode's sub. megaplay answered 106 dub pages: 93 were a separate file whose audio differs from the sub's, 13 were one file with a track tagged English and a track tagged Japanese, and none was a separate file with the same audio as its sub. zokoanime answered 108: 90 separate files whose audio differs, 12 files tagged with both tracks, and 6 separate files with the same audio as their sub, all at episode 1. Those 6 are what the table calls fake. In the two-track files only the default track was read, so that they carry a dub rests on their tags.
+- **flag-compare**: plays of 22 shows, and of 8 further entries that are a later part or a continuation of a show, were resolved both through hianime's list and by number, and the files compared. megaplay's numbered address named the file hianime's list names for megaplay in 41 of the 42 slots where the two could be compared. In the other one the number led to a different, much longer file, and hianime's row to the right one. In all 25 of hianime's listings that were sampled, the zokoanime rows were zokoanime's own numbered addresses, so there the comparison of a number with the list had nothing to tell apart. With megaplay refused, hianime's list served the JoJo dub on zokoanime that is one of the 6 fakes above. Another hianime listing of the same show had a zokoanime dub row at an address of another form, carrying different audio. The measurement did not listen to it, and does not say whether that listing was one of the 25.
+
+### The declared trusts
+
+One row per trust, as `backend/src/sources/trusts.tsv` lists them.
+
+<!-- trusts:begin -->
+| Source | Check | Standing | Measurement | What was found | Measured on |
+|---|---|---|---|---|---|
+| megaplay | dub_same_as_sub | trusted | fake-dub | 0 of 106 dub pages fake | 2026-12-06 |
+| megaplay | length | checked | flag-compare | 1 wrong file in 42 comparable slots | 2026-12-06 |
+| zokoanime | dub_same_as_sub | checked | fake-dub | 6 of 108 dub pages fake | 2026-12-06 |
+| zokoanime | length | checked | flag-compare | hianime's rows for it were its numbered addresses in all 25 listings sampled | 2026-12-06 |
+| hianime | dub_same_as_sub | checked | flag-compare | its own list served zokoanime's fake JoJo dub with megaplay refused | 2026-12-06 |
+| hianime | length | checked | flag-compare | its row was the right file in the 1 of 42 comparable slots where megaplay's number was not | 2026-12-06 |
+| registry | megaplay_first | trusted | flag-compare, fake-dub | wrong file 1 of 42; fake dub 0 of 106 | 2026-12-06 |
+<!-- trusts:end -->
+
+A row holds what the measurement found for that source and that check, and nothing else. For a `trusted` row that is what the source earned the trust on. For a `checked` row it is usually the fault that makes the check worth running. Two checks are kept on with nothing found against the source, zokoanime's and hianime's length, and the reason is not in their rows because it is not a finding: the length check is meant to cost one small request. It is not built, and nothing measured its cost. The date is the day of the measurement, in Japan Standard Time.
+
+### Changing a trust
+
+A trust is written in three places, and they are held to each other:
+
+1. the declaration, in the source's `trusts.rs` (`backend/src/sources/<source>/trusts.rs`, or `backend/src/sources/registry/trusts.rs` for the list's own),
+2. the line in `backend/src/sources/trusts.tsv`,
+3. the row in the table above.
+
+A test renders the declarations and fails when they differ from `trusts.tsv` by a byte. `tests/arch/source_trusts.sh` builds the table from `trusts.tsv` and fails when the lines between the two markers above differ from it. So a new source, a changed trust or a newer measurement shows as a changed line in a file a reviewer reads.
+
+What none of this proves is that the words in a row are true. The checks hold the three places to each other, and a person holds them to the measurement.
+
+## Where a source may be named
+
+A source's name belongs in its own directory, in the registry, in the trust files, in the client that reads its site and in the docs. Much of the code that predates the rule names a source elsewhere, and `tests/arch/provider_names.allow` lists every such file with the number of its lines that do.
+
+`tests/arch/provider_names.sh` holds this for `backend/src` and `frontend/src`: a name outside those places fails unless the file is on the list with exactly that many lines, and a count on the list that is higher than the file's fails too, so a file's count comes down with the file. The list is meant only to shrink. The check cannot see a count being raised or a file being added to the list in the same change, so that part is held by whoever reviews a change to the list. The check also refuses a source's directory that names another source's module. Frontend tests are outside the rule, and so is everything outside those two directories.

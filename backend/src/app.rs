@@ -207,7 +207,7 @@ impl AppState {
                 crate::commands::availability_refresh::AvailabilityRefreshes::new(),
             flags: launch_flags(),
         };
-        // What a provider the app no longer walks left in the history
+        // What a provider the app no longer has left in the history
         // and the cache goes before anything is served, so no surface
         // ever reads it; reported through the diagnostics page.
         state.legacy_sweep.cache_reclaim = cache_reclaim;

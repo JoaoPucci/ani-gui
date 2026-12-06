@@ -253,3 +253,11 @@ impl ServerCaps {
         bound.min(remaining).min(own).max(share)
     }
 }
+
+#[cfg(test)]
+#[path = "windows_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "windows_prop_test.rs"]
+mod prop_tests;

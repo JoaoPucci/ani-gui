@@ -6,15 +6,16 @@ use crate::commands::kitsu::LEGACY_TITLE_MATCH_SEGMENT;
 use crate::error::Result;
 use crate::history::HistoryEntry;
 
-use super::cache_keys::{rows, walked_label};
+use super::cache_keys::{known_label, rows};
 use super::evidence::is_cour;
 
 /// Title matches under a segment that is neither a walked provider's
 /// label nor the legacy one, unless a remaining row is read by them: a
-/// row the app knows the provider of but no longer walks still files
-/// its matches under that provider's label. Only the current version
-/// is scanned: a match under a retired segment is a v3 key, which the
-/// cache reclaim deleted before the sweep runs.
+/// kept row whose provider the build can still name, though the set
+/// no longer knows it, still files its matches under that provider's
+/// label. Only the current version is scanned: a match under a
+/// retired segment is a v3 key, which the cache reclaim deleted
+/// before the sweep runs.
 pub(super) fn title_matches(state: &AppState, remaining: &[HistoryEntry]) -> Result<Vec<String>> {
     let family = crate::cache::families::title_match();
     // Every prefix a remaining row's matches are read under: the
@@ -29,7 +30,7 @@ pub(super) fn title_matches(state: &AppState, remaining: &[HistoryEntry]) -> Res
         .filter(|key| {
             let segment = key[family.len()..].split(':').next().unwrap_or_default();
             segment != LEGACY_TITLE_MATCH_SEGMENT
-                && !walked_label(state, segment)
+                && !known_label(state, segment)
                 && !searched
                     .iter()
                     .any(|p| key.strip_prefix(p.as_str()).is_some_and(is_cour))

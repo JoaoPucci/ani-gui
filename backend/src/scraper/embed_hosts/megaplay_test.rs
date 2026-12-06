@@ -230,7 +230,7 @@ fn an_encrypted_sources_answer_the_client_cannot_open_is_a_parse_failure() {
     );
     assert!(
         refused("Hdx9FqJlWeU_4IMNLDvBGq-ipwUHfyQJURkKmoza3uLGJ6rgOnVjqi9bgb-1PfXz")
-            .contains("do not open under the site's key"),
+            .contains("do not open under megaplay's key"),
         "whole blocks the constants do not open"
     );
     assert!(

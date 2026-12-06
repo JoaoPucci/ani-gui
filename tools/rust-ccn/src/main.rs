@@ -132,7 +132,7 @@ fn summary(measured: &[(PathBuf, Vec<Unit>)], outside: u32) -> String {
 /// Files that hold no Rust and are listed as not measured: data a crate
 /// embeds or ships beside its sources. Any other non-`.rs` kind fails
 /// the run, so a new kind gets a decision rather than a silent pass.
-const NO_RUST: &[&str] = &["sql", "json", "toml", "txt", "md"];
+const NO_RUST: &[&str] = &["sql", "json", "toml", "txt", "md", "tsv"];
 
 #[derive(Default)]
 struct Found {

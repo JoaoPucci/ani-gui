@@ -448,9 +448,10 @@ fn a_walked_row_whose_recorded_entry_is_gone_supersedes_nothing() {
 
 #[test]
 fn a_kept_row_under_a_known_retired_label_keeps_its_own_title_match() {
-    // A provider known to the app but no longer walked files its rows'
-    // title matches under its label; a kept row's must stay, or every
-    // launch would delete what the next Home load writes back.
+    // A provider the build can still name, and the state's set no
+    // longer knows, files its rows' title matches under its label; a
+    // kept row's must stay, or every launch would delete what the
+    // next Home load writes back.
     let dir = tempfile::tempdir().unwrap();
     let state = state_in(dir.path());
     write_atomic(
@@ -662,4 +663,187 @@ fn a_sidecar_unreadable_after_the_writes_still_counts_the_rows_the_sweep_removed
     assert!(!store.contains("the-separation-677"), "{store}");
     assert!(!store.contains("frieren-1663"), "{store}");
     assert!(report.numbering_rows >= 2, "{report:?}");
+}
+
+/// A state whose provider set knows `test-a` and `test-b` and walks
+/// `test-a` alone: a provider left out of the walk, not out of the set.
+fn state_walking_one_of_the_two_it_knows(dir: &Path) -> AppState {
+    let mut state = state_in(dir);
+    state.providers =
+        crate::provider_set::ProviderSet::listing(vec![ProviderId::TestA, ProviderId::TestB]);
+    state.providers.set_order(vec![ProviderId::TestA]);
+    state
+}
+
+/// Everything `test-b` could have left, in the shapes the sweep
+/// removes for a provider the set does not know: a row a walked row
+/// of the same show resumes over, numbering for a key with no row, a
+/// stamp, a mapping and a played mark for a key with no row, a
+/// resolution row, a verdict, and a title match no row searches.
+/// Returns the cache keys.
+fn seed_what_test_b_left(state: &AppState, dir: &Path) -> Vec<String> {
+    write_atomic(
+        &state.history_path,
+        &[
+            entry(
+                "388",
+                "test-b:naruto-shippuden-3687",
+                "Naruto Shippuden",
+                Some(1_792_499_281_000),
+                Some("1555"),
+            ),
+            entry(
+                "425",
+                "test-a:naruto-shippuden-600",
+                "Naruto: Shippuden",
+                Some(1_792_499_281_363),
+                Some("1555"),
+            ),
+        ],
+    )
+    .expect("history");
+    std::fs::write(
+        dir.join("ani-gui-offsets"),
+        "test-b:naruto-shippuden-3687\t0\ntest-b:one-piece-1\t0\n",
+    )
+    .expect("offsets");
+    let play = "play:v25:Frieren:sub:best:5:2023:28:TV".to_string();
+    put(
+        state,
+        &play,
+        r#"{"upstream_url":"https://cdn.example/m.m3u8","show_id":"test-b:frieren-1"}"#,
+    );
+    let verdict = "availability:v24:1:sub".to_string();
+    put(state, &verdict, r#"{"available":true,"provider":"testb"}"#);
+    let title = title_match_key(Some(ProviderId::TestB), "Gone Show");
+    put(state, &title, "7");
+    let rowless = [
+        "watched-at:v1:test-b:gone-1",
+        "allmanga2kitsu:v8:test-b:gone-1",
+        "allmanga2kitsu:played:v1:test-b:gone-1",
+    ];
+    for key in rowless {
+        put(state, key, "7");
+    }
+    let mut keys = vec![play, verdict, title];
+    keys.extend(rowless.map(str::to_string));
+    keys
+}
+
+/// What the sweep changed of what `test-b` left, one line per change.
+fn changes_to_what_test_b_left(state: &AppState, dir: &Path, keys: &[String]) -> Vec<String> {
+    let mut changes = Vec::new();
+    let rows: Vec<(String, String)> = read_all(&state.history_path)
+        .expect("history")
+        .into_iter()
+        .map(|e| (e.id, e.ep_no))
+        .collect();
+    let seeded = [
+        ("test-b:naruto-shippuden-3687", "388"),
+        ("test-a:naruto-shippuden-600", "425"),
+    ]
+    .map(|(id, ep)| (id.to_string(), ep.to_string()));
+    if rows != seeded {
+        changes.push(format!("history rows: {rows:?}"));
+    }
+    let store = offsets(dir);
+    for line in ["test-b:naruto-shippuden-3687\t0", "test-b:one-piece-1\t0"] {
+        if !store.lines().any(|l| l == line) {
+            changes.push(format!("numbering row gone: {line:?}"));
+        }
+    }
+    for key in keys {
+        if !present(state, key) {
+            changes.push(format!("cache row gone: {key}"));
+        }
+    }
+    changes
+}
+
+/// A provider is retired when the state's provider set does not know
+/// it, not when the walk is not asking it. For one the set knows and
+/// the walk leaves out, the sweep removes nothing: its history rows,
+/// their numbering, and every cache row its keys and verdicts read
+/// are as they were.
+#[test]
+fn a_provider_the_set_knows_keeps_what_it_left_while_the_walk_leaves_it_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_walking_one_of_the_two_it_knows(dir.path());
+    let keys = seed_what_test_b_left(&state, dir.path());
+
+    let report = sweep(&state);
+
+    assert_eq!(
+        changes_to_what_test_b_left(&state, dir.path(), &keys),
+        Vec::<String>::new()
+    );
+    assert!(report.is_empty(), "{report:?}");
+}
+
+/// The same stores under a set that does not know `test-b`: every
+/// piece is one the sweep takes. This is what makes the test
+/// above a statement about knowing the provider, and not about rows
+/// the sweep would have kept anyway.
+#[test]
+fn the_same_rows_go_when_the_set_does_not_know_their_provider() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_in(dir.path());
+    let keys = seed_what_test_b_left(&state, dir.path());
+
+    let report = sweep(&state);
+
+    let changes = changes_to_what_test_b_left(&state, dir.path(), &keys);
+    assert_eq!(report.superseded, ["Naruto Shippuden"], "{changes:?}");
+    assert!(
+        changes.iter().any(|c| c.starts_with("history rows")),
+        "{changes:?}"
+    );
+    for line in ["test-b:naruto-shippuden-3687\t0", "test-b:one-piece-1\t0"] {
+        assert!(
+            changes.contains(&format!("numbering row gone: {line:?}")),
+            "{changes:?}"
+        );
+    }
+    for key in &keys {
+        assert!(
+            changes.contains(&format!("cache row gone: {key}")),
+            "{changes:?}"
+        );
+    }
+}
+
+/// What the sweep logs when it removed something. It removes what a
+/// provider the app no longer has left: one the state's set does not
+/// know. A provider the set knows and the walk is not asking is "no
+/// longer walked" too, and the sweep removes nothing of its, so the
+/// line may not put it that way.
+#[test]
+fn the_sweep_logs_that_it_removed_what_a_provider_the_app_no_longer_has_left() {
+    use crate::commands::download_lock_log_test::{interest_from_every_thread, Captured};
+
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_in(dir.path());
+    seed_what_test_b_left(&state, dir.path());
+    let captured = Captured::default();
+    // The line carries a target of its own, which the app's default
+    // filter does not keep, so the capture asks for it by name.
+    let subscriber = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new("retired_provider=info"))
+        .with_ansi(false)
+        .with_writer(captured.clone())
+        .finish();
+    let _every = interest_from_every_thread();
+
+    let report = tracing::subscriber::with_default(subscriber, || {
+        tracing::callsite::rebuild_interest_cache();
+        sweep(&state)
+    });
+
+    assert!(!report.is_empty(), "{report:?}");
+    let text = captured.text();
+    assert!(
+        text.contains("removed what a provider the app no longer has left behind"),
+        "{text}"
+    );
+    assert!(!text.contains("no longer walks"), "{text}");
 }

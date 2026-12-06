@@ -9,10 +9,7 @@ use crate::error::{AniError, Result};
 use crate::scraper::provider::EpisodeRef;
 
 use super::markup::{attr, decode_entities};
-pub use crate::scraper::embed_hosts::servers::{
-    chain_reserve, chain_worth, megaplay_embed, megaplay_host, readable, readable_host,
-    remainder_index, request_of, servers_for, ServerCaps, ServerEmbed, CHAIN_REQUESTS,
-};
+use crate::scraper::embed_hosts::servers::ServerEmbed;
 
 #[derive(Deserialize)]
 struct Envelope {

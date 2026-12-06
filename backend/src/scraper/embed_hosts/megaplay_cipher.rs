@@ -53,5 +53,5 @@ pub fn opened(enc: &str) -> std::result::Result<Vec<u8>, &'static str> {
     key[..SOURCES_KEY.len()].copy_from_slice(SOURCES_KEY);
     SourcesCipher::new(&key.into(), SOURCES_IV.into())
         .decrypt_padded_vec_mut::<Pkcs7>(&bytes)
-        .map_err(|_| "the encrypted sources do not open under the site's key")
+        .map_err(|_| "the encrypted sources do not open under megaplay's key")
 }

@@ -215,3 +215,64 @@ async fn a_replay_over_a_positive_row_nobody_walked_writes_the_walked_providers_
         );
     }
 }
+
+/// A provider the state's set still knows and the walk leaves out.
+/// Two rules meet on its rows: the launch sweep removes none of them,
+/// because the provider is not retired ([`crate::retired_provider`]),
+/// and nothing serves them, because nobody the walk asks stands
+/// behind them. Left by the sweep and not served: every lookup
+/// behaves as if the rows were not there.
+#[test]
+fn a_row_of_a_known_provider_left_out_of_the_walk_is_kept_and_not_served() {
+    let td = tempfile::tempdir().expect("td");
+    let mut state = cache_only_state(&td);
+    state.providers =
+        crate::provider_set::ProviderSet::listing(vec![ProviderId::TestA, ProviderId::TestB]);
+    state.providers.set_order(vec![ProviderId::TestA]);
+    seed(
+        &state,
+        "911",
+        r#"{"available":true,"episode_count":1160,"extra_episodes":[],"provider":"testb"}"#,
+    );
+    seed(
+        &state,
+        "912",
+        r#"{"available":false,"extra_episodes":[],"provider":"testb"}"#,
+    );
+    let play_key = "play:v25:The Show:sub:best:5:2023:12:TV";
+    let play_row = r#"{"upstream_url":"https://cdn.example/m.m3u8","referer":"","media_kind":"hls","show_id":"test-b:the-show-7"}"#;
+    meta_cache_put(&state.cache_pool, play_key, play_row, 3600).expect("seed play row");
+
+    let report = crate::retired_provider::sweep(&state);
+
+    assert!(report.is_empty(), "the sweep kept every row: {report:?}");
+    for key in [
+        cache_key("911", "sub"),
+        cache_key("912", "sub"),
+        play_key.to_string(),
+    ] {
+        assert!(
+            crate::cache::meta_cache_get(&state.cache_pool, &key)
+                .expect("cache read")
+                .is_some(),
+            "{key} was swept"
+        );
+    }
+    let listed = batch_cached(
+        &state,
+        &AvailabilityBatchArgs {
+            kitsu_ids: ["911", "912"].map(String::from).to_vec(),
+            mode: "sub".into(),
+        },
+    );
+    assert!(
+        listed.cached.is_empty() && listed.playable_episode_counts.is_empty(),
+        "a kept row is still nobody's word while its provider is out of the walk: {listed:?}"
+    );
+    let cached: crate::commands::play_resolution_cache::CachedResolution =
+        serde_json::from_str(play_row).expect("the play row parses");
+    assert!(
+        !crate::commands::play_cache::cached_row_is_walked(&state, &cached),
+        "a kept play row is not replayed while its provider is out of the walk"
+    );
+}

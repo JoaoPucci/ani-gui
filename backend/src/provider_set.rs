@@ -12,10 +12,14 @@
 //!   `provider_set_test.rs` matches every variant without a wildcard,
 //!   which stops a new variant compiling until whoever adds it says
 //!   there which list it belongs in;
-//! - its place in [`ProviderSet::shipped`]'s order;
+//! - the source it is asked as in
+//!   [`listing_provider`](crate::sources::registry::listing_provider),
+//!   which gives it its place in [`ProviderSet::shipped`]'s order: the
+//!   order is read off the registry of video sources
+//!   ([`legacy_walk`](crate::sources::registry::legacy_walk));
 //! - a client behind the [`Provider`](crate::scraper::provider::Provider)
 //!   trait, and its arm in
-//!   [`client_for`](crate::commands::providers::client_for). The
+//!   [`client_for`](crate::sources::registry::clients::client_for). The
 //!   requests it builds from its own site are held to that origin
 //!   ([`FetchRequest::held_to_origin`](crate::scraper::fetch::FetchRequest::held_to_origin)),
 //!   and an answer from elsewhere is refused, as hianime's client does;
@@ -52,6 +56,9 @@ use crate::scraper::provider::ProviderId;
 #[derive(Clone)]
 pub struct ProviderSet {
     order: Vec<ProviderId>,
+    /// Every provider the set was built with or has walked since,
+    /// each once, in the order they first appeared.
+    known: Vec<ProviderId>,
     gates: HashMap<ProviderId, Arc<ScraperGate>>,
     origins: HashMap<ProviderId, String>,
     /// Providers a test answers from tables in place of the site's
@@ -64,23 +71,27 @@ impl ProviderSet {
     /// The providers the app ships, in the order a walk asks them.
     #[must_use]
     pub fn shipped() -> Self {
-        Self::listing(vec![ProviderId::Hianime])
+        Self::listing(crate::sources::registry::legacy_walk())
     }
 
-    /// A set walking `order`, with a fresh gate for every known
-    /// provider and no origin overrides. A test lists the providers
-    /// it stubs, so a stubbed outage cannot fall through to a real
-    /// site.
+    /// A set walking `order`, with a fresh gate for every provider
+    /// the build can name and no origin overrides. `order` is also
+    /// what the set knows from the start ([`Self::known`]). A test
+    /// lists the providers it stubs, so a stubbed outage cannot fall
+    /// through to a real site.
     #[must_use]
     pub fn listing(order: Vec<ProviderId>) -> Self {
-        let known = ProviderId::ALL.iter();
+        let nameable = ProviderId::ALL.iter();
         #[cfg(test)]
-        let known = known.chain(ProviderId::TEST);
-        let gates = known
+        let nameable = nameable.chain(ProviderId::TEST);
+        let gates = nameable
             .map(|id| (*id, Arc::new(ScraperGate::new())))
             .collect();
+        let mut built_with = Vec::new();
+        learn(&mut built_with, &order);
         Self {
             order,
+            known: built_with,
             gates,
             origins: HashMap::new(),
             #[cfg(test)]
@@ -111,8 +122,32 @@ impl ProviderSet {
         &self.order
     }
 
-    /// Replace the walk order. Gates and origins are untouched.
+    /// The providers this set knows: the ones it was built with, and
+    /// any a later order put into the walk. Never fewer than are
+    /// walked, and a provider taken out of the walk stays known. What
+    /// a provider left in the user's stores is read against this
+    /// ([`crate::retired_provider`]), so taking one out of the walk
+    /// does not make its rows a retired provider's.
+    ///
+    /// It is what the set was told, not a list of every provider the
+    /// build has: a set built without a provider does not know it, and
+    /// the launch sweep then treats what that provider left as a
+    /// retired provider's ([`crate::retired_provider`] says what of it
+    /// goes). So a provider that is only switched off is taken out
+    /// with [`Self::set_order`] from a set that was built with it,
+    /// never by building the set without it. A shipped set is built with
+    /// exactly the providers it walks. This is also a narrower list
+    /// than the ids the build can name, which is the sense "known" has
+    /// in the module docs above and in `ProviderId::known`.
+    #[must_use]
+    pub fn known(&self) -> &[ProviderId] {
+        &self.known
+    }
+
+    /// Replace the walk order. Gates and origins are untouched, and
+    /// no provider stops being known ([`Self::known`]).
     pub fn set_order(&mut self, order: Vec<ProviderId>) {
+        learn(&mut self.known, &order);
         self.order = order;
     }
 
@@ -182,6 +217,20 @@ impl ProviderSet {
     }
 }
 
+/// Add to `known` each of `providers` it does not hold yet, keeping
+/// what it holds where it is.
+fn learn(known: &mut Vec<ProviderId>, providers: &[ProviderId]) {
+    for provider in providers {
+        if !known.contains(provider) {
+            known.push(*provider);
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "provider_set_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "provider_set_prop_test.rs"]
+mod prop_tests;

@@ -979,38 +979,38 @@ starting it, and delete it when you find it done.
   today), and nothing on disk — show keys, availability rows,
   history — names the host, so a new address invalidates no cache.
 
-## Decoding hianime's other embed hosts
+## Video hosts and delivery networks the app does not read yet
 
-- **Read the embed pages of hianime's remaining servers**, so an
-  episode plays from whichever server the site lists. An episode's
-  server list names several servers by slot and the site moves the
-  slots between hosts; the client reads a page by its shape, not the
-  host's name. Two shapes are read today: zokoanime's page, which
-  carries the stream in a payload, and megaplay's, which names a
-  media id the site's sources endpoint answers for. vidtube.site is
-  the host seen in listings whose page the client does not read; a
+- **Read the pages of the video hosts the app does not read yet**, so
+  an episode plays from whichever server hianime lists for it. An
+  episode's server list names several servers by slot and hianime
+  moves the slots between hosts; the client reads a page by its shape,
+  not the host's name. Two shapes are read: zokoanime's page,
+  which carries the stream in a payload, and megaplay's, which names a
+  media id megaplay's own sources endpoint answers for. vidtube.site
+  is the host seen in listings whose page the client does not read; a
   server on it is stepped over, and a mode listed only there has no
   stream.
 
   What its page looks like: a player page with no payload in its
   markup and a script that fetches the sources. Reverse-engineering
   that is the work, and each host read is a maintenance cost of its
-  own, since the site changes what its players fetch. Not urgent
+  own, since a host changes what its player fetches. Not urgent
   while every listing seen so far carries a zokoanime or a megaplay
   server.
 
-- **Read hianime's other delivery networks too**, so an episode is
-  not lost when the one the client asks for goes bad. The site can
+- **Read megaplay's other delivery networks too**, so an episode is
+  not lost when the one the client asks for goes bad. megaplay can
   stream an episode from several content delivery networks and the
   sources request names which one it is answered for; the client asks
   every megaplay page for `bcdn`, and only for `bcdn`. The other two
   are not readable as they stand. The default network — the one a
   request names by carrying no selector at all — answers a master on a
-  host that refuses a playlist fetch which did not come from the
-  site's own player. `tcdn` answers renditions whose segments are real
-  PNG files with the transport stream behind a fixed 252-byte prefix
-  that the site's player strips before decoding and the proxy does
-  not.
+  host that refuses a playlist fetch which did not come from
+  megaplay's own player. `tcdn` answers renditions whose segments are
+  real PNG files with the transport stream behind a fixed 252-byte
+  prefix that megaplay's player strips before decoding and the proxy
+  does not.
 
   What makes `tcdn` worth a note rather than obvious: everything ahead
   of the segment works. The page reads, the sources answer opens, the
@@ -1020,12 +1020,12 @@ starting it, and delete it when you find it done.
   under an image content type, while the bytes are a transport stream
   from the first byte.
 
-  Beside it, and the reason this is worth having at all: the site
+  Beside it, and the reason this is worth having at all: megaplay
   publishes a health list at `lib/check_domain.json`, naming the
   delivery hosts it currently considers failed and a host to fall back
   to, and its own player consults it before it streams. Nothing in
   this client does. `bcdn` has been healthy, so neither the list nor a
-  second network has been missed; when that host goes bad, the site's
+  second network has been missed; when that host goes bad, megaplay's
   player will move and this client will have no way to know it should.
 
 ## Reading hianime.ms and vidnest.fun as providers
