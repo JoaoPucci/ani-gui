@@ -137,6 +137,17 @@ planted_repo() {
     [[ "$output" == *"backend/src/commands/play.rs no longer names alpha: remove its entry"* ]]
 }
 
+@test "an entry for a file where the source may be named anyway is called needless, not stale" {
+    # The file does name its source. It needs no entry because of
+    # where it is, and the report may not say it stopped naming it.
+    root=$(planted_repo)
+    printf 'alpha\t1\tbackend/src/scraper/alpha/mod.rs\n' \
+        >>"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/scraper/alpha/mod.rs is where alpha may be named with no entry: remove its entry"* ]]
+    [[ "$output" != *"backend/src/scraper/alpha/mod.rs no longer names alpha"* ]]
+}
+
 @test "an entry for a file that is gone must leave the list" {
     root=$(planted_repo)
     rm "$root/backend/src/commands/play.rs"
