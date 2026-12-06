@@ -124,10 +124,10 @@ fn a_set_knows_the_providers_it_was_built_with_whatever_is_walked_later() {
 #[test]
 fn a_provider_put_into_the_walk_later_is_known_from_then_on() {
     let mut set = ProviderSet::for_tests();
-    set.set_order(vec![ProviderId::Hianime, ProviderId::TestA]);
-    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::Hianime]);
+    set.set_order(vec![ProviderId::TestB, ProviderId::TestA]);
+    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::TestB]);
     set.set_order(vec![ProviderId::TestA]);
-    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::Hianime]);
+    assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::TestB]);
 }
 
 #[test]
