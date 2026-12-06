@@ -271,13 +271,17 @@
 		gap: var(--space-7);
 		align-items: end;
 		/* Into the band's foot, as far as the show page's masthead rises
-		   into its own. The poster rides up onto the picture; the words
-		   do not (.masthead-text). */
+		   into its own. The poster rides up onto the foot (.poster-frame);
+		   the words do not (.masthead-text). */
 		margin-block-start: calc(-1 * var(--hero-masthead-rise));
 		padding-inline: var(--space-8);
 	}
 	.poster-frame {
 		position: relative;
+		/* At the masthead's head, on the band's foot, however tall the
+		   text beside it runs: bottom-aligned with a text column taller
+		   than itself, it sat wholly below the band. */
+		align-self: start;
 		aspect-ratio: var(--poster-aspect);
 		overflow: hidden;
 		border-radius: var(--radius-card);
@@ -298,11 +302,11 @@
 		/* The words start where the band ends. The masthead's rise takes
 		   it across the gap the band's frame leaves beneath it
 		   ($lib/hero/HeroBand.svelte: --space-7 and the topbar's height)
-		   and on over the band's foot, where the poster rides up onto the
-		   picture; this is that last part, given back to the text, so it
-		   is read over the page and never over the image, whatever the
-		   image is. */
-		padding-block-start: calc(var(--hero-masthead-rise) - var(--space-7) - var(--topbar-h));
+		   and on over the band's foot; this is that last part, given
+		   back to the text, so it is read over the page and never over
+		   the image, whatever the image is. A margin, not padding: the
+		   box the tour lights up (data-onboard) is the words' own. */
+		margin-block-start: calc(var(--hero-masthead-rise) - var(--space-7) - var(--topbar-h));
 	}
 	.title {
 		margin: var(--space-3) 0 var(--space-5);
