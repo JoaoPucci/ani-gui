@@ -125,11 +125,14 @@ fn a_source_asked_as_a_provider_keeps_the_providers_label() {
 /// walk asks each once.
 #[test]
 fn the_walk_asks_every_shipped_provider_once() {
-    let mut walk = legacy_walk();
-    assert_eq!(walk.len(), ProviderId::ALL.len());
+    let walk = legacy_walk();
     for provider in ProviderId::ALL {
-        assert!(walk.contains(provider), "{provider:?}");
+        let asked = walk.iter().filter(|asked| *asked == provider).count();
+        assert_eq!(asked, 1, "{provider:?}");
     }
-    walk.dedup();
-    assert_eq!(walk.len(), ProviderId::ALL.len());
+    assert_eq!(
+        walk.len(),
+        ProviderId::ALL.len(),
+        "the walk asks a provider no shipped build has: {walk:?}"
+    );
 }

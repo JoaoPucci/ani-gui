@@ -126,6 +126,42 @@ proptest! {
         }
     }
 
+    /// A date damaged at one place is no date: a digit's place or a
+    /// hyphen's holding anything else, one character fewer, or one
+    /// more. Random text almost never comes near a date, so this
+    /// starts from one.
+    #[test]
+    fn a_date_damaged_at_one_place_is_no_date(
+        year in 0u32..=9999,
+        month in 1u32..=12,
+        day in 1u32..=31,
+        at in 0usize..=10,
+        stray in prop_oneof![any::<char>(), proptest::char::range('0', '9'), Just('-')],
+        damage in 0u8..3,
+    ) {
+        let written = format!("{year:04}-{month:02}-{day:02}");
+        prop_assert!(is_date(&written), "{}", written);
+        let mut chars: Vec<char> = written.chars().collect();
+        match damage {
+            0 => {
+                let place = at.min(9);
+                let fits = if place == 4 || place == 7 {
+                    stray == '-'
+                } else {
+                    stray.is_ascii_digit()
+                };
+                prop_assume!(!fits);
+                chars[place] = stray;
+            }
+            1 => {
+                chars.remove(at.min(9));
+            }
+            _ => chars.insert(at, stray),
+        }
+        let damaged: String = chars.into_iter().collect();
+        prop_assert!(!is_date(&damaged), "{damaged:?}");
+    }
+
     /// A trust is trusted exactly when it was declared so, and says
     /// so in the listing's word for it.
     #[test]
