@@ -1,25 +1,12 @@
-//! The direct route's addresses, over every entry and episode.
+//! The address megaplay and zokoanime serve an episode at, over every
+//! entry and episode.
 
 use super::*;
 use proptest::prelude::*;
 
 proptest! {
     #[test]
-    fn every_entry_and_episode_reads_back_from_its_id(mal in any::<u32>(), episode in any::<u32>()) {
-        prop_assert_eq!(unpack(pack(mal, episode)), (mal, episode));
-    }
-
-    #[test]
-    fn two_pairs_never_share_an_id(
-        a in (any::<u32>(), any::<u32>()),
-        b in (any::<u32>(), any::<u32>()),
-    ) {
-        prop_assume!(a != b);
-        prop_assert_ne!(pack(a.0, a.1), pack(b.0, b.1));
-    }
-
-    #[test]
-    fn a_page_is_the_hosts_mal_address_for_sub_and_dub(
+    fn a_page_is_the_sites_mal_address_for_sub_and_dub(
         mal in any::<u32>(),
         episode in any::<u32>(),
         dub in any::<bool>(),
@@ -28,6 +15,10 @@ proptest! {
         prop_assert_eq!(
             page_url(MEGAPLAY_BASE, mal, episode, mode).expect("a known mode"),
             format!("https://megaplay.buzz/stream/mal/{mal}/{episode}/{mode}")
+        );
+        prop_assert_eq!(
+            page_url(ZOKOANIME_BASE, mal, episode, mode).expect("a known mode"),
+            format!("https://zokoanime.video/stream/mal/{mal}/{episode}/{mode}")
         );
     }
 

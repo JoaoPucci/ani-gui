@@ -1,7 +1,7 @@
-//! The direct route's client against the hosts as they answer: the
-//! recorded pages under `tests/fixtures/direct/` and zokoanime's card
-//! under `tests/fixtures/hianime/embed/`, through a transport stub that
-//! answers by URL and logs what it was asked.
+//! megaplay's and zokoanime's clients against the sites as they
+//! answer: the recorded pages under `tests/fixtures/direct/` and
+//! zokoanime's card under `tests/fixtures/hianime/embed/`, through a
+//! transport stub that answers by URL and logs what it was asked.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -53,8 +53,9 @@ fn zokoanime_player(src: &str) -> String {
 
 const MASTER: &str = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x1080\nv.m3u8\n";
 
-/// The hosts, answering by URL; a URL nobody listed is a dropped
-/// connection.
+/// Both sites and their CDNs behind one transport, answering by URL;
+/// a URL nobody listed is a dropped connection. Each test lists both
+/// sites' pages where it matters that a client asks only its own.
 struct Hosts {
     pages: HashMap<String, (u16, String)>,
     stalled: Vec<String>,
@@ -153,22 +154,56 @@ fn zokoanime(episode: u32, mode: &str) -> String {
 /// plays.
 const MEGAPLAY_SOURCES: &str = "https://megaplay.buzz/stream/getSourcesNew?id=41019&s=bcdn";
 
-fn client(hosts: Hosts) -> DirectClient<Hosts> {
-    DirectClient::new(hosts)
+/// megaplay's sources answer naming `master`.
+fn megaplay_sources(master: &str) -> String {
+    format!(r#"{{"sources":{{"file":"{master}"}},"tracks":[]}}"#)
+}
+
+/// A page that is neither a player nor either site's card.
+const ODD: &str = "<html><title>Something else</title></html>";
+
+fn megaplay_client(hosts: Hosts) -> DirectClient<Hosts> {
+    DirectClient::new(hosts, DirectSite::Megaplay)
+}
+
+fn zokoanime_client(hosts: Hosts) -> DirectClient<Hosts> {
+    DirectClient::new(hosts, DirectSite::Zokoanime)
+}
+
+/// Whether any request went to a host whose name carries `site`.
+fn asked_of(c: &DirectClient<Hosts>, site: &str) -> bool {
+    c.transport().asked().iter().any(|url| url.contains(site))
+}
+
+#[test]
+fn each_site_has_a_name_and_an_origin_of_its_own() {
+    assert_eq!(DirectSite::Megaplay.name(), "megaplay");
+    assert_eq!(DirectSite::Megaplay.base(), "https://megaplay.buzz");
+    assert_eq!(DirectSite::Zokoanime.name(), "zokoanime");
+    assert_eq!(DirectSite::Zokoanime.base(), "https://zokoanime.video");
+    assert_eq!(megaplay_client(Hosts::new()).site(), DirectSite::Megaplay);
+    assert_eq!(zokoanime_client(Hosts::new()).site(), DirectSite::Zokoanime);
 }
 
 #[tokio::test]
-async fn megaplays_player_page_is_the_mode_present_in_one_request() {
-    // F1M1-1
-    let c = client(Hosts::new().page(&megaplay(1, "sub"), megaplay_player()));
-    assert!(c.has_mode(pack(MAL, 1), "sub").await.expect("answered"));
+async fn megaplays_player_page_is_the_episode_present_in_one_request() {
+    let c = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "sub"), megaplay_player())
+            .page(&zokoanime(1, "sub"), zokoanime_card()),
+    );
+    assert!(c.has(MAL, 1, "sub").await.expect("answered"));
     assert_eq!(c.transport().asked(), vec![megaplay(1, "sub")]);
+    // The page is asked as megaplay's own, as no site sent the viewer.
+    assert_eq!(
+        c.transport().referer_of(&megaplay(1, "sub")).as_deref(),
+        Some("https://megaplay.buzz/")
+    );
 }
 
 #[tokio::test]
-async fn megaplays_card_sends_the_mode_question_on_to_zokoanime() {
-    // F1M1-2
-    let c = client(
+async fn zokoanimes_player_page_is_the_episode_present_in_one_request() {
+    let c = zokoanime_client(
         Hosts::new()
             .page(&megaplay(1, "sub"), megaplay_card())
             .page(
@@ -176,67 +211,105 @@ async fn megaplays_card_sends_the_mode_question_on_to_zokoanime() {
                 zokoanime_player("https://cdn.example/m.m3u8"),
             ),
     );
-    assert!(c.has_mode(pack(MAL, 1), "sub").await.expect("answered"));
+    assert!(c.has(MAL, 1, "sub").await.expect("answered"));
+    assert_eq!(c.transport().asked(), vec![zokoanime(1, "sub")]);
     assert_eq!(
-        c.transport().asked(),
-        vec![megaplay(1, "sub"), zokoanime(1, "sub")]
+        c.transport().referer_of(&zokoanime(1, "sub")).as_deref(),
+        Some("https://zokoanime.video/")
     );
 }
 
 #[tokio::test]
-async fn both_hosts_cards_are_the_modes_absence() {
-    // F1M1-5: a sub-only show asked for dub.
-    let c = client(
+async fn megaplays_card_is_megaplays_absence_and_zokoanime_is_not_asked() {
+    // zokoanime has the episode; that is zokoanime's client's to say.
+    let c = megaplay_client(
         Hosts::new()
             .page(&megaplay(1, "dub"), megaplay_card())
-            .page(&zokoanime(1, "dub"), zokoanime_card()),
+            .page(
+                &zokoanime(1, "dub"),
+                zokoanime_player("https://cdn.example/m.m3u8"),
+            ),
     );
-    assert!(!c.has_mode(pack(MAL, 1), "dub").await.expect("answered"));
+    assert!(!c.has(MAL, 1, "dub").await.expect("answered"));
+    assert_eq!(c.transport().asked(), vec![megaplay(1, "dub")]);
 }
 
 #[tokio::test]
-async fn a_page_neither_card_nor_player_leaves_the_mode_unknown() {
-    // F1M1-9: never an absence the probe would persist.
-    let c = client(
+async fn zokoanimes_card_is_zokoanimes_absence_and_megaplay_is_not_asked() {
+    let c = zokoanime_client(
         Hosts::new()
-            .page(
-                &megaplay(1, "sub"),
-                "<html><title>Something else</title></html>",
-            )
-            .page(&zokoanime(1, "sub"), zokoanime_card()),
+            .page(&megaplay(1, "dub"), megaplay_player())
+            .page(&zokoanime(1, "dub"), zokoanime_card()),
     );
-    let err = c.has_mode(pack(MAL, 1), "sub").await.expect_err("unknown");
+    assert!(!c.has(MAL, 1, "dub").await.expect("answered"));
+    assert_eq!(c.transport().asked(), vec![zokoanime(1, "dub")]);
+}
+
+#[tokio::test]
+async fn a_page_neither_card_nor_player_leaves_the_episode_unknown() {
+    // Never an absence a caller would keep.
+    let m = megaplay_client(Hosts::new().page(&megaplay(1, "sub"), ODD));
+    let err = m.has(MAL, 1, "sub").await.expect_err("unknown");
+    assert!(matches!(err, AniError::ParseFailed { .. }), "{err:?}");
+    let z = zokoanime_client(Hosts::new().page(&zokoanime(1, "sub"), ODD));
+    let err = z.has(MAL, 1, "sub").await.expect_err("unknown");
     assert!(matches!(err, AniError::ParseFailed { .. }), "{err:?}");
 }
 
 #[tokio::test]
-async fn hosts_that_do_not_answer_leave_the_mode_unknown() {
-    // F1M1-7
-    let c = client(Hosts::new());
-    let err = c
-        .has_mode(pack(MAL, 1), "sub")
+async fn the_other_sites_card_is_not_a_sites_own_absence() {
+    // Each client reads the card its own site answers with. The other
+    // site's card on its pages is a page it does not recognise: the
+    // episode is unknown, to the question and to the stream alike.
+    let m = megaplay_client(Hosts::new().page(&megaplay(1, "sub"), zokoanime_card()));
+    let err = m.has(MAL, 1, "sub").await.expect_err("unknown");
+    assert!(matches!(err, AniError::ParseFailed { .. }), "{err:?}");
+    let err = m
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
         .await
-        .expect_err("unreachable");
-    assert!(matches!(err, AniError::Network), "{err:?}");
+        .expect_err("unread");
+    assert!(
+        matches!(err, AniError::StreamServerFailed { .. }),
+        "{err:?}"
+    );
+    let z = zokoanime_client(Hosts::new().page(&zokoanime(1, "sub"), megaplay_card()));
+    let err = z.has(MAL, 1, "sub").await.expect_err("unknown");
+    assert!(matches!(err, AniError::ParseFailed { .. }), "{err:?}");
+    let err = z
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect_err("unread");
+    assert!(
+        matches!(err, AniError::StreamServerFailed { .. }),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_site_that_does_not_answer_leaves_the_episode_unknown() {
+    for c in [
+        megaplay_client(Hosts::new()),
+        zokoanime_client(Hosts::new()),
+    ] {
+        let err = c.has(MAL, 1, "sub").await.expect_err("unreachable");
+        assert!(matches!(err, AniError::Network), "{err:?}");
+    }
 }
 
 #[tokio::test]
 async fn an_episode_streams_from_megaplays_sources_with_megaplays_origin_as_referer() {
-    // F1M1-1, F1M1-4
     let master = "https://cdn.example/bebop/master.m3u8";
-    let sources = format!(r#"{{"sources":{{"file":"{master}"}},"tracks":[]}}"#);
-    let c = client(
+    let c = megaplay_client(
         Hosts::new()
             .page(&megaplay(1, "dub"), megaplay_player())
-            .page(
-                "https://megaplay.buzz/stream/getSourcesNew?id=41019&s=bcdn",
-                sources,
-            )
-            .page(master, MASTER),
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER)
+            .page(&zokoanime(1, "dub"), zokoanime_card()),
     );
     let stream = c
-        .stream_for(pack(MAL, 1), "dub", crate::scraper::hls::MASTER)
+        .resolve(MAL, 1, "dub", crate::scraper::hls::MASTER)
         .await
+        .expect("answered")
         .expect("served");
     assert_eq!(stream.url, master);
     assert_eq!(stream.referer.as_deref(), Some("https://megaplay.buzz/"));
@@ -249,47 +322,74 @@ async fn an_episode_streams_from_megaplays_sources_with_megaplays_origin_as_refe
         .transport()
         .asked()
         .contains(&MEGAPLAY_SOURCES.to_string()));
+    assert!(!asked_of(&c, "zokoanime"));
 }
 
 #[tokio::test]
-async fn megaplays_card_steps_the_walk_on_to_zokoanimes_payload() {
-    // F1M1-2
+async fn an_episode_streams_from_zokoanimes_payload_with_zokoanimes_origin_as_referer() {
     let master = "https://zcdn.example/bebop/master.m3u8";
-    let c = client(
+    let c = zokoanime_client(
         Hosts::new()
             .page(&megaplay(2, "sub"), megaplay_card())
             .page(&zokoanime(2, "sub"), zokoanime_player(master))
             .page(master, MASTER),
     );
     let stream = c
-        .stream_for(pack(MAL, 2), "sub", crate::scraper::hls::MASTER)
+        .resolve(MAL, 2, "sub", crate::scraper::hls::MASTER)
         .await
+        .expect("answered")
         .expect("served");
     assert_eq!(stream.url, master);
     assert_eq!(stream.referer.as_deref(), Some("https://zokoanime.video/"));
+    assert_eq!(
+        c.transport().referer_of(&zokoanime(2, "sub")).as_deref(),
+        Some("https://zokoanime.video/")
+    );
+    assert!(!asked_of(&c, "megaplay"));
 }
 
 #[tokio::test]
-async fn both_hosts_cards_are_the_episodes_absence_not_a_server_failure() {
-    // F1M1-3: the 404 the episode step reads as the episode's absence.
-    let c = client(
+async fn a_sites_card_is_the_episodes_absence_there_not_a_failure() {
+    // An episode past the show's last: the site answered, and has
+    // nothing at the address.
+    let m = megaplay_client(
         Hosts::new()
             .page(&megaplay(27, "sub"), megaplay_card())
-            .page(&zokoanime(27, "sub"), zokoanime_card()),
+            .page(
+                &zokoanime(27, "sub"),
+                zokoanime_player("https://cdn.example/m.m3u8"),
+            ),
     );
-    let err = c
-        .stream_for(pack(MAL, 27), "sub", crate::scraper::hls::MASTER)
+    let answer = m
+        .resolve(MAL, 27, "sub", crate::scraper::hls::MASTER)
         .await
-        .expect_err("absent");
-    assert!(matches!(err, AniError::Upstream { status: 404 }), "{err:?}");
+        .expect("answered");
+    assert_eq!(answer, None);
+    assert!(!asked_of(&m, "zokoanime"));
+    let z = zokoanime_client(Hosts::new().page(&zokoanime(27, "sub"), zokoanime_card()));
+    let answer = z
+        .resolve(MAL, 27, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered");
+    assert_eq!(answer, None);
 }
 
 #[tokio::test]
-async fn hosts_that_do_not_answer_are_the_stream_server_failing() {
-    // F1M1-7: what sends the walk on to the next provider.
-    let c = client(Hosts::new());
-    let err = c
-        .stream_for(pack(MAL, 1), "sub", crate::scraper::hls::MASTER)
+async fn a_site_that_does_not_answer_is_the_stream_server_failing() {
+    // megaplay's card says nothing of zokoanime: a zokoanime that was
+    // never heard from may have the episode, and its client says so.
+    let z = zokoanime_client(Hosts::new().page(&megaplay(1, "sub"), megaplay_card()));
+    let err = z
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect_err("unreachable");
+    assert!(
+        matches!(err, AniError::StreamServerFailed { .. }),
+        "{err:?}"
+    );
+    let m = megaplay_client(Hosts::new());
+    let err = m
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
         .await
         .expect_err("unreachable");
     assert!(
@@ -313,8 +413,8 @@ fn megaplays_error_card_is_its_absence_and_its_player_page_is_not() {
 
 #[test]
 fn a_walk_over_listed_servers_keeps_reading_megaplays_card_as_a_page_it_does_not_know() {
-    // F0-3: hianime's walk meets the card only for a listed row gone
-    // bad, and reads it as it always has.
+    // hianime's walk meets the card only for a listed row gone bad,
+    // and reads it as it always has.
     let listed = HostWalk::new(
         Hosts::new(),
         "hianime",
@@ -325,84 +425,114 @@ fn a_walk_over_listed_servers_keeps_reading_megaplays_card_as_a_page_it_does_not
     assert!(listed.is_absence(&zokoanime_card()));
 }
 
-#[tokio::test]
-async fn both_hosts_answering_gone_is_the_modes_absence() {
-    // A 410 is the not-found shape the episode step reads as absence;
-    // the mode question reads it the same way.
-    let c = client(
-        Hosts::new()
-            .status(&megaplay(1, "dub"), 410)
-            .status(&zokoanime(1, "dub"), 404),
-    );
-    assert!(!c.has_mode(pack(MAL, 1), "dub").await.expect("answered"));
-}
-
-#[tokio::test]
-async fn a_stalled_megaplay_page_leaves_the_mode_question_to_zokoanime() {
-    // F1M1-7: one host holding its connection open costs that page's
-    // bound, not the probe's whole attempt.
-    let c = DirectClient::new(Hosts::new().stalling(&megaplay(1, "sub")).page(
-        &zokoanime(1, "sub"),
-        zokoanime_player("https://cdn.example/m.m3u8"),
-    ))
-    .with_server_budget(std::time::Duration::from_millis(60));
-    let answered = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        c.has_mode(pack(MAL, 1), "sub"),
+#[test]
+fn a_walk_told_megaplays_card_reads_that_card_and_no_other() {
+    let megaplays = HostWalk::new(
+        Hosts::new(),
+        "megaplay",
+        "https://megaplay.buzz/".into(),
+        std::time::Duration::from_secs(6),
     )
-    .await
-    .expect("bounded");
-    assert!(answered.expect("zokoanime answered"));
+    .reading_absence_as(crate::scraper::embed_hosts::megaplay::is_error_card);
+    assert!(megaplays.is_absence(&megaplay_card()));
+    assert!(!megaplays.is_absence(&zokoanime_card()));
+    assert!(!megaplays.is_absence(&megaplay_player()));
 }
 
 #[tokio::test]
-async fn pages_neither_card_nor_player_are_no_absence_of_the_episode() {
-    // F1M1-9: the hosts changed shape under the client — the stream
-    // server failing, which fails over, never the episode's absence.
-    let odd = "<html><title>Something else</title></html>";
-    let c = client(
-        Hosts::new()
-            .page(&megaplay(1, "sub"), odd)
-            .page(&zokoanime(1, "sub"), odd),
+async fn a_site_answering_not_found_or_gone_is_the_episodes_absence_there() {
+    // A 404 or a 410 status says what the card says.
+    for status in [404, 410] {
+        let m = megaplay_client(Hosts::new().status(&megaplay(1, "dub"), status));
+        assert!(!m.has(MAL, 1, "dub").await.expect("answered"), "{status}");
+        let answer = m
+            .resolve(MAL, 1, "dub", crate::scraper::hls::MASTER)
+            .await
+            .expect("answered");
+        assert_eq!(answer, None, "{status}");
+        let z = zokoanime_client(Hosts::new().status(&zokoanime(1, "dub"), status));
+        assert!(!z.has(MAL, 1, "dub").await.expect("answered"), "{status}");
+        let answer = z
+            .resolve(MAL, 1, "dub", crate::scraper::hls::MASTER)
+            .await
+            .expect("answered");
+        assert_eq!(answer, None, "{status}");
+    }
+}
+
+#[tokio::test]
+async fn a_stalled_page_costs_the_question_one_requests_worth_of_the_budget() {
+    // A site holding its connection open is cut off at the page's
+    // window and leaves the episode unknown; it does not hold the
+    // question for as long as the transport would wait.
+    let c = DirectClient::new(
+        Hosts::new().stalling(&megaplay(1, "sub")),
+        DirectSite::Megaplay,
+    )
+    .with_server_budget(std::time::Duration::from_millis(60));
+    let answered = tokio::time::timeout(std::time::Duration::from_secs(5), c.has(MAL, 1, "sub"))
+        .await
+        .expect("bounded");
+    let err = answered.expect_err("cut off");
+    assert!(matches!(err, AniError::Timeout), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_page_neither_card_nor_player_is_no_absence_of_the_episode() {
+    // The site changed shape under the client: the stream server
+    // failing, never the episode's absence.
+    for c in [
+        megaplay_client(Hosts::new().page(&megaplay(1, "sub"), ODD)),
+        zokoanime_client(Hosts::new().page(&zokoanime(1, "sub"), ODD)),
+    ] {
+        let err = c
+            .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+            .await
+            .expect_err("unread");
+        assert!(
+            matches!(err, AniError::StreamServerFailed { .. }),
+            "{err:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_page_of_no_shape_from_a_host_the_walk_does_not_name_is_no_absence_either() {
+    // A stand-in origin is no host the walk names as one it reads, so
+    // the walk steps over its page and ends with nothing found. The
+    // client built the address: nothing found there is a page it
+    // could not read, not the site's answer.
+    let page = "http://127.0.0.1:9/megaplay/stream/mal/1/1/sub";
+    let c = DirectClient::at(
+        Hosts::new().page(page, ODD),
+        DirectSite::Megaplay,
+        "http://127.0.0.1:9/megaplay",
     );
     let err = c
-        .stream_for(pack(MAL, 1), "sub", crate::scraper::hls::MASTER)
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
         .await
         .expect_err("unread");
-    assert!(
-        matches!(err, AniError::StreamServerFailed { .. }),
-        "{err:?}"
-    );
+    assert!(matches!(err, AniError::ParseFailed { .. }), "{err:?}");
+    assert_eq!(c.transport().asked(), vec![page.to_string()]);
 }
 
 #[tokio::test]
-async fn megaplays_card_beside_an_unreachable_zokoanime_is_no_absence() {
-    // zokoanime was never heard from, so the episode may be there.
-    let c = client(Hosts::new().page(&megaplay(1, "sub"), megaplay_card()));
-    let err = c
-        .stream_for(pack(MAL, 1), "sub", crate::scraper::hls::MASTER)
+async fn a_rate_limit_is_the_failure_the_site_is_answered_with() {
+    // The limit is the site's answer about the client, not about the
+    // episode: never an absence.
+    let m = megaplay_client(Hosts::new().status(&megaplay(1, "sub"), 429));
+    let err = m.has(MAL, 1, "sub").await.expect_err("limited");
+    assert!(
+        matches!(
+            err,
+            AniError::Upstream { status: 429 } | AniError::RateLimited { .. }
+        ),
+        "{err:?}"
+    );
+    let err = m
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
         .await
-        .expect_err("not served");
-    assert!(
-        matches!(err, AniError::StreamServerFailed { .. }),
-        "{err:?}"
-    );
-}
-
-#[tokio::test]
-async fn a_rate_limit_from_the_second_host_outranks_the_first_hosts_failure() {
-    // The rate limit opens the breaker's advertised pause at once, so
-    // it is the failure the mode question answers, as the stream walk
-    // keeps the loudest of its hosts' failures.
-    let c = client(
-        Hosts::new()
-            .page(
-                &megaplay(1, "sub"),
-                "<html><title>Something else</title></html>",
-            )
-            .status(&zokoanime(1, "sub"), 429),
-    );
-    let err = c.has_mode(pack(MAL, 1), "sub").await.expect_err("limited");
+        .expect_err("limited");
     assert!(
         matches!(
             err,
@@ -413,20 +543,33 @@ async fn a_rate_limit_from_the_second_host_outranks_the_first_hosts_failure() {
 }
 
 #[tokio::test]
+async fn only_sub_and_dub_are_asked_for() {
+    let c = megaplay_client(Hosts::new());
+    let err = c.has(MAL, 1, "raw").await.expect_err("no address");
+    assert!(matches!(err, AniError::ParseFailed { .. }), "{err:?}");
+    let err = c
+        .resolve(MAL, 1, "raw", crate::scraper::hls::MASTER)
+        .await
+        .expect_err("no address");
+    assert!(matches!(err, AniError::ParseFailed { .. }), "{err:?}");
+    assert!(c.transport().asked().is_empty());
+}
+
+#[tokio::test]
 async fn a_base_given_with_a_trailing_slash_is_asked_at_the_same_address() {
     let master = "https://cdn.example/bebop/m.m3u8";
-    let sources = format!(r#"{{"sources":{{"file":"{master}"}},"tracks":[]}}"#);
-    let c = DirectClient::with_bases(
+    let c = DirectClient::at(
         Hosts::new()
             .page(&megaplay(3, "sub"), megaplay_player())
-            .page(MEGAPLAY_SOURCES, sources)
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
             .page(master, MASTER),
+        DirectSite::Megaplay,
         "https://megaplay.buzz/",
-        "https://zokoanime.video",
     );
     let stream = c
-        .stream_for(pack(MAL, 3), "sub", crate::scraper::hls::MASTER)
+        .resolve(MAL, 3, "sub", crate::scraper::hls::MASTER)
         .await
+        .expect("answered")
         .expect("served");
     assert_eq!(stream.url, master);
     assert_eq!(stream.referer.as_deref(), Some("https://megaplay.buzz/"));
@@ -439,39 +582,22 @@ async fn a_base_given_with_a_trailing_slash_is_asked_at_the_same_address() {
 }
 
 #[tokio::test]
-async fn the_mode_questions_failure_carries_the_attempt_that_met_it() {
-    // megaplay's rate limit is the verdict; zokoanime's later answer is
-    // not the moment the gate must be told it was observed, or a
-    // recovery recorded between the two would not discard it.
-    let c = client(
-        Hosts::new()
-            .status(&megaplay(1, "sub"), 429)
-            .page(&zokoanime(1, "sub"), zokoanime_card()),
-    );
-    let err = c.has_mode(pack(MAL, 1), "sub").await.expect_err("limited");
-    assert!(matches!(err, AniError::Upstream { status: 429 }), "{err:?}");
-    let at = c.transport().at.lock().expect("at").clone();
-    assert_eq!(at.len(), 2);
-    assert_eq!(c.last_attempt_at(), Some(at[0]));
-}
-
-#[tokio::test]
 async fn a_master_with_audio_of_its_own_is_kept_whatever_the_quality() {
     // megaplay's dub masters carry their audio in renditions of their
     // own: a variant alone is silent, so a quality setting keeps the
     // master and the tool selects from it, as on hianime's walk.
     let master = "https://cdn.example/bebop/master.m3u8";
-    let sources = format!(r#"{{"sources":{{"file":"{master}"}},"tracks":[]}}"#);
     let dual = fixture("hls/dual_audio_japanese_default.m3u8");
-    let c = client(
+    let c = megaplay_client(
         Hosts::new()
             .page(&megaplay(1, "dub"), megaplay_player())
-            .page(MEGAPLAY_SOURCES, sources)
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
             .page(master, dual),
     );
     let stream = c
-        .stream_for(pack(MAL, 1), "dub", "720")
+        .resolve(MAL, 1, "dub", "720")
         .await
+        .expect("answered")
         .expect("served");
     assert_eq!(stream.url, master);
 }
