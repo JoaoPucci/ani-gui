@@ -81,6 +81,13 @@ impl Hosts {
         self
     }
 
+    /// `url` answered with `body` under `status`.
+    fn answering(mut self, url: &str, status: u16, body: &str) -> Self {
+        self.pages
+            .insert(url.to_string(), (status, body.to_string()));
+        self
+    }
+
     /// A host that holds the connection open and never answers `url`.
     fn stalling(mut self, url: &str) -> Self {
         self.stalled.push(url.to_string());
@@ -459,19 +466,54 @@ async fn a_site_answering_not_found_or_gone_is_the_episodes_absence_there() {
 }
 
 #[tokio::test]
-async fn megaplays_sources_endpoint_answering_not_found_is_megaplays_absence() {
-    // The endpoint sits on megaplay's own origin: megaplay answering
-    // that it has no sources for the media its page names.
-    let c = megaplay_client(
-        Hosts::new()
-            .page(&megaplay(1, "sub"), megaplay_player())
-            .status(MEGAPLAY_SOURCES, 404),
-    );
-    let answer = c
-        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
-        .await
-        .expect("answered");
-    assert_eq!(answer, None);
+async fn megaplays_sources_endpoint_answering_not_found_is_a_failure_not_megaplays_absence() {
+    // megaplay's page named the media: the site said it has the
+    // episode. Its sources endpoint answering 404 or 410 after that is
+    // the endpoint not serving — moved, or gone — and nothing the
+    // site said about the address. The question and the stream do not
+    // disagree about one page.
+    for status in [404, 410] {
+        let c = megaplay_client(
+            Hosts::new()
+                .page(&megaplay(1, "sub"), megaplay_player())
+                .status(MEGAPLAY_SOURCES, status),
+        );
+        assert!(c.has(MAL, 1, "sub").await.expect("answered"));
+        let err = c
+            .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+            .await
+            .expect_err("no sources");
+        assert!(
+            matches!(err, AniError::Upstream { status: s } if s == status),
+            "{err:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_challenge_page_under_a_not_found_status_is_a_refusal_not_the_sites_absence() {
+    // A challenge in front of the site is not the site answering. Under
+    // a 404 or a 410 status it would read as the site having nothing
+    // at the address, and an absence is an answer a caller keeps.
+    let challenge = "<html><title>Just a moment...</title></html>";
+    for status in [404, 410] {
+        let m = megaplay_client(Hosts::new().answering(&megaplay(1, "sub"), status, challenge));
+        let err = m.has(MAL, 1, "sub").await.expect_err("refused");
+        assert!(matches!(err, AniError::Upstream { status: 403 }), "{err:?}");
+        let err = m
+            .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+            .await
+            .expect_err("refused");
+        assert!(matches!(err, AniError::Upstream { status: 403 }), "{err:?}");
+        let z = zokoanime_client(Hosts::new().answering(&zokoanime(1, "sub"), status, challenge));
+        let err = z.has(MAL, 1, "sub").await.expect_err("refused");
+        assert!(matches!(err, AniError::Upstream { status: 403 }), "{err:?}");
+        let err = z
+            .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+            .await
+            .expect_err("refused");
+        assert!(matches!(err, AniError::Upstream { status: 403 }), "{err:?}");
+    }
 }
 
 #[tokio::test]
