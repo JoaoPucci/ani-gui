@@ -6,7 +6,7 @@ use crate::commands::kitsu::LEGACY_TITLE_MATCH_SEGMENT;
 use crate::error::Result;
 use crate::history::HistoryEntry;
 
-use super::cache_keys::{rows, walked_label};
+use super::cache_keys::{known_label, rows};
 use super::evidence::is_cour;
 
 /// Title matches under a segment that is neither a walked provider's
@@ -29,7 +29,7 @@ pub(super) fn title_matches(state: &AppState, remaining: &[HistoryEntry]) -> Res
         .filter(|key| {
             let segment = key[family.len()..].split(':').next().unwrap_or_default();
             segment != LEGACY_TITLE_MATCH_SEGMENT
-                && !walked_label(state, segment)
+                && !known_label(state, segment)
                 && !searched
                     .iter()
                     .any(|p| key.strip_prefix(p.as_str()).is_some_and(is_cour))

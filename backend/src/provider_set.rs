@@ -56,6 +56,9 @@ use crate::scraper::provider::ProviderId;
 #[derive(Clone)]
 pub struct ProviderSet {
     order: Vec<ProviderId>,
+    /// Every provider the set was built with or has walked since,
+    /// each once, in the order they first appeared.
+    known: Vec<ProviderId>,
     gates: HashMap<ProviderId, Arc<ScraperGate>>,
     origins: HashMap<ProviderId, String>,
     /// Providers a test answers from tables in place of the site's
@@ -83,8 +86,11 @@ impl ProviderSet {
         let gates = known
             .map(|id| (*id, Arc::new(ScraperGate::new())))
             .collect();
+        let mut known = Vec::new();
+        learn(&mut known, &order);
         Self {
             order,
+            known,
             gates,
             origins: HashMap::new(),
             #[cfg(test)]
@@ -119,15 +125,20 @@ impl ProviderSet {
     /// with, and any a later order put into the walk. Never fewer
     /// than are walked, and a provider taken out of the walk stays
     /// known. What a provider left in the user's stores is read
-    /// against this, so leaving one out of the walk does not make its
-    /// rows a retired provider's.
+    /// against this ([`crate::retired_provider`]), so leaving one out
+    /// of the walk does not make its rows a retired provider's. A
+    /// shipped set knows exactly the providers it walks. A test's set
+    /// knows the ones the test built it with, which is narrower than
+    /// the ids a test build can parse.
     #[must_use]
     pub fn known(&self) -> &[ProviderId] {
-        &self.order
+        &self.known
     }
 
-    /// Replace the walk order. Gates and origins are untouched.
+    /// Replace the walk order. Gates and origins are untouched, and
+    /// no provider stops being known ([`Self::known`]).
     pub fn set_order(&mut self, order: Vec<ProviderId>) {
+        learn(&mut self.known, &order);
         self.order = order;
     }
 
@@ -194,6 +205,16 @@ impl ProviderSet {
     pub fn with_origin(mut self, provider: ProviderId, base: impl Into<String>) -> Self {
         self.set_origin(provider, base);
         self
+    }
+}
+
+/// Add to `known` each of `providers` it does not hold yet, keeping
+/// what it holds where it is.
+fn learn(known: &mut Vec<ProviderId>, providers: &[ProviderId]) {
+    for provider in providers {
+        if !known.contains(provider) {
+            known.push(*provider);
+        }
     }
 }
 

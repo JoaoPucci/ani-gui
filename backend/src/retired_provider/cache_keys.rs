@@ -59,16 +59,17 @@ pub(super) fn mapping_key_id(key: &str) -> Option<&str> {
     (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some(id)
 }
 
-/// Whether a verdict's `provider` field names a provider the state
-/// walks, read the way the verdict itself is deserialized.
-pub(super) fn walked_provider(state: &AppState, provider: &str) -> bool {
+/// Whether a verdict's `provider` field names a provider this build
+/// knows, read the way the verdict itself is deserialized.
+pub(super) fn known_provider(state: &AppState, provider: &str) -> bool {
     serde_json::from_value::<ProviderId>(serde_json::Value::String(provider.to_string()))
-        .is_ok_and(|p| state.providers.order().contains(&p))
+        .is_ok_and(|p| state.providers.known().contains(&p))
 }
 
-/// Whether a title match's segment is a walked provider's label.
-pub(super) fn walked_label(state: &AppState, segment: &str) -> bool {
-    state.providers.order().iter().any(|p| p.label() == segment)
+/// Whether a title match's segment is the label of a provider this
+/// build knows.
+pub(super) fn known_label(state: &AppState, segment: &str) -> bool {
+    state.providers.known().iter().any(|p| p.label() == segment)
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use crate::app::AppState;
 use crate::commands::numbering_offset::Numbering;
 use crate::history::HistoryEntry;
 
-use super::walks;
+use super::known;
 
 /// The retired keys' numbering rows no row in `rows` reads through, as
 /// the history stands once the sweep's renumbering is written. A row
@@ -22,14 +22,14 @@ pub(super) fn doomed(state: &AppState, store: &Numbering, rows: &[HistoryEntry])
         .collect();
     store
         .slugs()
-        .filter(|s| !walks(state, s) && !needed.contains(s))
+        .filter(|s| !known(state, s) && !needed.contains(s))
         .map(str::to_string)
         .collect()
 }
 
 /// How many of `store`'s rows are a retired key's.
 pub(super) fn retired(state: &AppState, store: &Numbering) -> usize {
-    store.slugs().filter(|s| !walks(state, s)).count()
+    store.slugs().filter(|s| !known(state, s)).count()
 }
 
 /// Drop the numbering rows of `slugs`.

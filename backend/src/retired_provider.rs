@@ -1,4 +1,4 @@
-//! The boot sweep over what a provider the app no longer walks left in
+//! The boot sweep over what a provider this build no longer has left in
 //! the user's stores.
 //!
 //! A provider's resolves stamp its show keys on every store a play
@@ -9,8 +9,16 @@
 //! disk. The read side already refuses to serve most of it, and
 //! nothing reclaims a cache row past its lifetime, so without this it
 //! would stay for good. A key is a retired provider's when it names no
-//! provider the app walks (a bare id included); nothing here names a
-//! provider, so the next removal needs no change.
+//! provider this build knows (a bare id included); nothing here names
+//! a provider, so the next removal needs no change.
+//!
+//! Known, not walked: the test is
+//! [`crate::provider_set::ProviderSet::known`]. A shipped build knows
+//! exactly the providers it walks, so the two read the same today. A
+//! provider the build still has and the walk is not asking is not
+//! retired, and what it left stays for when it is asked again. Below,
+//! and in the modules under this one, a "walked" row or provider means
+//! one the build knows in that sense.
 //!
 //! Each launch, before the API serves:
 //!
@@ -84,11 +92,12 @@ impl RetiredSweepReport {
     }
 }
 
-/// Whether `id` names a provider the state walks.
-pub(crate) fn walks(state: &AppState, id: &str) -> bool {
+/// Whether `id` names a provider this build knows: one that is not
+/// retired, whether or not the walk is asking it.
+pub(crate) fn known(state: &AppState, id: &str) -> bool {
     ShowKey::parse(id)
         .provider
-        .is_some_and(|p| state.providers.order().contains(&p))
+        .is_some_and(|p| state.providers.known().contains(&p))
 }
 
 /// Run the sweep. Never fails the caller. Every store it reads — the

@@ -9,7 +9,7 @@ use crate::error::{AniError, Result};
 use crate::history::HistoryEntry;
 use crate::retired_provider_plan::{plan, PlanRow};
 
-use super::{evidence, walks};
+use super::{evidence, known};
 
 /// The rows to remove and the rows to renumber, each with what the
 /// write needs: a removed row's title, a renumbered row's episode as
@@ -25,7 +25,7 @@ pub(super) struct HistoryPlan {
 pub(super) fn plan_history(state: &AppState, numbering: &Numbering) -> Result<HistoryPlan> {
     crate::history::guard::hold(&state.history_path, |held| {
         let rows = held.rows()?;
-        if rows.iter().all(|r| walks(state, &r.id)) {
+        if rows.iter().all(|r| known(state, &r.id)) {
             return Ok(HistoryPlan {
                 superseded: Vec::new(),
                 renumber: Vec::new(),
@@ -61,7 +61,7 @@ pub(super) fn plan_history(state: &AppState, numbering: &Numbering) -> Result<Hi
 
 /// What the plan needs of `entry`, shown at episode `ep`.
 fn plan_row(state: &AppState, entry: &HistoryEntry, ep: &str) -> Result<PlanRow> {
-    let walked = walks(state, &entry.id);
+    let walked = known(state, &entry.id);
     let shown_as = if walked {
         evidence::walked(state, entry)?
     } else {
