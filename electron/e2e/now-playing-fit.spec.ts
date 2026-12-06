@@ -22,7 +22,9 @@
  * in each locale the app ships (read from the frontend's inlang
  * project, so a locale added there is walked here), over windows from
  * the smallest up: 960 wide at heights that put the column either side
- * of each step, then two common desktop sizes. At every window:
+ * of the second step and up to the widest it gets there, a wider window
+ * at two heights either side of the first step, then two common desktop
+ * sizes. At every window:
  *
  *   - the title shows: at least ten rem of it, or all of it where it is
  *     shorter;
@@ -36,7 +38,9 @@
  *   - every control has an accessible name, and draws its label or an
  *     icon.
  *
- * At the widest window walked, every label is back.
+ * Which controls show their words follows the column's width at every
+ * window, and the walk has to have measured a column just under and
+ * just over each step.
  *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
@@ -64,21 +68,31 @@ const LOCALES = (
 	) as { locales: string[] }
 ).locales;
 
-/** The windows walked, smallest first. The column under the player is
+/** The column's widths at which the controls give room back, in rem
+ *  (the play page's two `@container watch-column` steps): at or under
+ *  the first the auto-play switch drops its label, at or under the
+ *  second the previous and next buttons drop theirs. */
+const STEPS = { autoPlay: 49, neighbours: 39 } as const;
+
+/** The windows walked. The column under the player is
  *  (height − 300) × 16/9 wide while the window is wide enough for that:
- *  533px at 960×600. The heights between put it a little under and a
- *  little over each width the controls change at. */
+ *  533px at 960×600. At 960 wide it stops growing at 697px, short of
+ *  the first step (784px), so the windows either side of that step are
+ *  1060 wide. The walk itself checks that it measured a column within a
+ *  rem of each step on both sides. */
 const WINDOWS = [
 	[960, 600],
 	[960, 620],
 	[960, 640],
+	// 619px and 629px: either side of the second step (624px).
 	[960, 648],
 	[960, 654],
 	[960, 680],
-	[960, 720],
-	[960, 738],
-	[960, 744],
+	// As wide as the column gets at 960.
 	[960, 760],
+	// 779px and 789px: either side of the first step (784px).
+	[1060, 738],
+	[1060, 744],
 	[1280, 800],
 	[1440, 900]
 ] as const;
@@ -252,7 +266,7 @@ for (const locale of LOCALES) {
 					timeout: 30_000
 				});
 				await expect(page.locator('.np-actions .ep-nav')).toBeVisible({ timeout: 15_000 });
-				let widest: NonNullable<Awaited<ReturnType<typeof readRow>>> | null = null;
+				const columns: number[] = [];
 				for (const [width, height] of WINDOWS) {
 					await sizeViewport(page, width, height);
 					const row = await readRow(page);
@@ -262,7 +276,7 @@ for (const locale of LOCALES) {
 						width,
 						height
 					]);
-					widest = row;
+					columns.push(row.column.width / row.rem);
 					const at = `${locale}, ${width}×${height} (column ${Math.round(row.column.width)}px)`;
 					const t = row.title;
 
@@ -302,6 +316,21 @@ for (const locale of LOCALES) {
 
 					// The controls: all there, on one line, none squeezed or cut.
 					expect.soft(row.controls.length, `${at}: five controls`).toBe(5);
+					// Which of them show their words follows the column's width:
+					// previous, current, next, auto-play; the menu is an icon.
+					const wide = row.column.width / row.rem;
+					expect
+						.soft(
+							row.controls.map((c) => c.says.length > 0),
+							`${at}: the labels shown`
+						)
+						.toEqual([
+							wide > STEPS.neighbours,
+							true,
+							wide > STEPS.neighbours,
+							wide > STEPS.autoPlay,
+							false
+						]);
 					const middles = row.controls.map((c) => c.middle);
 					expect
 						.soft(
@@ -321,17 +350,17 @@ for (const locale of LOCALES) {
 						expect.soft(c.spill, `${which} holds what is in it`).toBeLessThanOrEqual(0);
 					}
 				}
-				// At the widest window every label is back.
-				expect(widest).not.toBeNull();
-				const said = widest!.controls.map((c) => c.says.length > 0);
-				// Previous, current, next, auto-play; the menu is an icon.
-				expect(said, `${locale}: the labels at the widest window`).toEqual([
-					true,
-					true,
-					true,
-					true,
-					false
-				]);
+				// The walk saw each step from both sides, a rem away at most.
+				for (const [which, step] of Object.entries(STEPS)) {
+					expect(
+						columns.some((c) => c > step && c <= step + 1),
+						`${locale}: a column just over the ${which} step (${step}rem) was measured`
+					).toBe(true);
+					expect(
+						columns.some((c) => c <= step && c > step - 1),
+						`${locale}: a column just under the ${which} step (${step}rem) was measured`
+					).toBe(true);
+				}
 			} finally {
 				await stopApp(app);
 			}

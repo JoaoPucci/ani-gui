@@ -20,7 +20,8 @@
  * sit on one line, inside the tile, and the line does not overflow its
  * box. The not-listed and airing labels on a show's page read as
  * capitals, which they get from `text-transform` and not from a font's
- * small capitals (tests/lint/font-caps.test.ts says why). A card in the player's strip is narrower (five to a row): its
+ * small capitals (frontend/tests/lint/font-caps.test.ts says why). A
+ * card in the player's strip is narrower (five to a row): its
  * episode number keeps one line, and its words may take two, inside the
  * card and without overflowing, with the dot before them on their line,
  * not left at the end of the number's. Episodes 6 and 7, aired and

@@ -16,14 +16,22 @@
 //
 // - no declaration of `font-variant-caps` but `normal`, none of
 //   `font-variant` that names a caps value, and no `font-feature-settings`
-//   that names a small-capitals feature (`smcp`, `c2sc`, `pcap`, `c2pc`,
-//   `unic`);
+//   (prefixed or not) that names a capitals feature (`smcp`, `c2sc`,
+//   `pcap`, `c2pc`, `unic`, `titl`), in whatever letter case the
+//   property and the value are written;
 // - the two labels this was found on, an episode tile's "Not listed
 //   yet" and "Airs Sep 28" on a show's page, declare
 //   `text-transform: uppercase`.
 //
 // What it does not see, deliberately: a caps value reached through a
-// custom property, the `font` shorthand, and styles set from script.
+// custom property, the `font` shorthand, and styles set from markup (a
+// `style` attribute or directive) or from script.
+//
+// `text-transform` follows the document's language where a language has
+// casing rules of its own (Turkish and Greek are two). The document
+// says `en` for every locale (`src/app.html`), which is right for the
+// four the app ships. A locale with such rules needs the document's
+// language set before its labels are upper-cased correctly.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -48,19 +56,23 @@ function componentStyle(text: string, path: string): string | null {
 	return ast.css ? ast.css.content.styles : null;
 }
 
+// Compared with the declaration lower-cased: CSS keywords, property
+// names and feature tags here are all lower-case as registered.
 const CAPS_VALUE =
 	/(?<![\w-])(all-)?(small|petite)-caps(?![\w-])|(?<![\w-])(unicase|titling-caps)(?![\w-])/;
-const CAPS_FEATURE = /(['"])(smcp|c2sc|pcap|c2pc|unic)\1/;
+const CAPS_FEATURE = /(['"])(smcp|c2sc|pcap|c2pc|unic|titl)\1/;
 
 /** The declarations in `css` that ask a face for its small capitals, as
  *  `file: selector { property: value }`. */
 function fontCaps(path: string, css: string): string[] {
 	const found: string[] = [];
 	postcss.parse(css).walkDecls((decl) => {
+		const prop = decl.prop.toLowerCase();
+		const value = decl.value.toLowerCase();
 		const asks =
-			(decl.prop === 'font-variant-caps' && decl.value.trim() !== 'normal') ||
-			(decl.prop === 'font-variant' && CAPS_VALUE.test(decl.value)) ||
-			(decl.prop === 'font-feature-settings' && CAPS_FEATURE.test(decl.value));
+			(prop === 'font-variant-caps' && value.trim() !== 'normal') ||
+			(prop === 'font-variant' && CAPS_VALUE.test(value)) ||
+			(prop.endsWith('font-feature-settings') && CAPS_FEATURE.test(value));
 		if (!asks) return;
 		const parent = decl.parent?.type === 'rule' ? (decl.parent as postcss.Rule).selector : '';
 		const selector = parent.replace(/\s+/g, ' ');
@@ -122,7 +134,12 @@ describe("capitals are the text's, not a font's small capitals", () => {
 			".e { font-feature-settings: 'tnum', 'smcp'; }",
 			'.f { font-feature-settings: "c2sc" 1; }',
 			'@media (min-width: 1px) { .g { font-variant-caps: unicase; } }',
+			'.g2 { font-variant: SMALL-CAPS; }',
+			'.g3 { FONT-VARIANT-CAPS: All-Small-Caps; }',
+			".g4 { -webkit-font-feature-settings: 'smcp'; }",
+			".g5 { font-feature-settings: 'titl'; }",
 			'.h { font-variant-caps: normal; }',
+			'.h2 { font-variant-caps: NORMAL; }',
 			'.i { font-variant: tabular-nums; }',
 			'.j { font-variant-numeric: tabular-nums; }',
 			".k { font-feature-settings: 'tnum', 'zero'; }",
@@ -135,7 +152,11 @@ describe("capitals are the text's, not a font's small capitals", () => {
 			'.d',
 			'.e',
 			'.f',
-			'.g'
+			'.g',
+			'.g2',
+			'.g3',
+			'.g4',
+			'.g5'
 		]);
 	});
 });

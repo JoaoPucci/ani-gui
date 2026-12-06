@@ -67,11 +67,12 @@
  *     or beside the control are held to the looser test above;
  *   - a ring drawn around its own box is not in the show's colour. A
  *     show's page and the player set `--accent` to the show's colour
- *     for what sits on them, and the app's ring keeps the root's: the
+ *     for what sits on them, and the app's ring keeps its own: the
  *     ring's outer band is compared with `--accent` as the control sees
  *     it, wherever that differs from the root's. The player's skip
  *     button and the buttons of its guess note drew theirs in the
- *     show's colour, and are held to the app's exactly. An inset ring,
+ *     show's colour, and are held to the ring's own colour exactly
+ *     (`--accent-ink`, which the tokens draw it in). An inset ring,
  *     a chip's and a ring on an element inside or beside the control
  *     are not compared.
  *
@@ -427,9 +428,10 @@ interface Stop {
 	edge: { colour: number[]; grounds: number[][] } | null;
 	/** `--accent` as RGB bytes, as the control sees it (a show's page
 	 *  and the player set it to the show's colour) and as the root does
-	 *  (the app's own, which its ring is drawn in). Null where the
-	 *  property is not set. */
-	accents: { here: number[]; root: number[] } | null;
+	 *  (the app's own), and the colour the tokens draw the app's ring in
+	 *  (`--accent-ink` on the root, which no page sets). Null where one
+	 *  of them is not set. */
+	accents: { here: number[]; root: number[]; ring: number[] } | null;
 	/** Whether the mouse is over it (`:hover`). */
 	hovering: boolean;
 	/** The selectors asked about that the control matches. */
@@ -772,14 +774,19 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 			};
 		}
 
-		// `--accent` where the control sits and on the root, as colours.
-		const accentOf = (node: Element): number[] | null => {
-			const value = getComputedStyle(node).getPropertyValue('--accent').trim();
+		// `--accent` where the control sits and on the root, and the
+		// ring's own colour on the root, as colours.
+		const colourOf = (node: Element, property: string): number[] | null => {
+			const value = getComputedStyle(node).getPropertyValue(property).trim();
 			return value ? rgba(value).slice(0, 3) : null;
 		};
-		const accentHere = accentOf(el);
-		const accentRoot = accentOf(document.documentElement);
-		const accents = accentHere && accentRoot ? { here: accentHere, root: accentRoot } : null;
+		const accentHere = colourOf(el, '--accent');
+		const accentRoot = colourOf(document.documentElement, '--accent');
+		const ringColour = colourOf(document.documentElement, '--accent-ink');
+		const accents =
+			accentHere && accentRoot && ringColour
+				? { here: accentHere, root: accentRoot, ring: ringColour }
+				: null;
 
 		const label =
 			el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40) ?? el.tagName;
@@ -2442,7 +2449,7 @@ async function walkPlayer(origin: string) {
 						if (!s.hits.some((h) => appRinged.includes(h))) continue;
 						expect
 							.soft(s.edge?.colour.slice(0, 3), `${at}: ${s.name} draws the app's ring`)
-							.toEqual(s.accents?.root);
+							.toEqual(s.accents?.ring);
 					}
 				}
 				if (underMouse) assertHovered(hovered, `${at}, under the mouse`);
