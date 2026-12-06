@@ -929,14 +929,13 @@ starting it, and delete it when you find it done.
   lives in `backend/src/commands/play_native*.rs`, dozens of files
   beside the commands they serve. None of them is named after
   hianime, but the recorded pools the picker is tested on are all
-  hianime's, and every rule added since hianime became the only
-  provider was written against its listings alone. A second provider
-  that finds shows by title will need the same kind of matching, and
-  only building one shows which rules are shared and which are
-  hianime's habits. When that provider is built, sort the two and
-  give the shared part its own module. It waited because moving it
-  earlier would be a guess at that split, and because the move is
-  wider than the folder: these files are named outside the code too.
+  hianime's. A second provider that finds shows by title will need
+  the same kind of matching, and only building one shows which rules
+  are shared and which are hianime's habits. When that provider is
+  built, sort the two and give the shared part its own module. It
+  waited because moving it earlier would be a guess at that split,
+  and because the move is wider than the folder: these files are
+  named outside the code too.
 
 ## Following a provider's legitimate domain move
 
