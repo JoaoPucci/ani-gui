@@ -2,7 +2,9 @@
   Continue Watching's hand-off card: a finished entry's card moved on
   to the next entry (the backend decides it, `$lib/api` `Handoff`). It keeps the Continue card's 16:9
   shape and anatomy so the rail stays even; its art is the next
-  entry's banner, else its poster, and its tag reads "NEXT". The small
+  entry's banner, else its poster, else the bare frame, passing over an
+  image that failed to load this session (`$lib/images/failed-images`,
+  the record the hero bands keep), and its tag reads "NEXT". The small
   line says why the card changed ("After …"); the large line carries
   the next entry's whole title, two lines deep, because the words that
   tell a franchise's entries apart come last and a one-line clamp cuts
@@ -12,11 +14,13 @@
 	import { resolve } from '$app/paths';
 	import { imageProxyUrl, type Handoff } from '$lib/api';
 	import { accentFor } from '$lib/design/accent';
+	import { failedImages, firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import { m } from '$lib/paraglide/messages';
 
 	let { handoff }: { handoff: Handoff } = $props();
 
-	const image = $derived(imageProxyUrl(handoff.next.cover ?? handoff.next.poster));
+	const art = $derived(firstUnfailed([handoff.next.cover, handoff.next.poster], failedImages));
+	const image = $derived(imageProxyUrl(art));
 </script>
 
 <a
@@ -29,7 +33,13 @@
 	})}
 >
 	<span class="frame">
-		{#if image}<img src={image} alt="" loading="lazy" decoding="async" />{/if}
+		{#if image}<img
+				src={image}
+				alt=""
+				loading="lazy"
+				decoding="async"
+				onerror={() => art && noteImageFailed(art)}
+			/>{/if}
 		<span class="tag" aria-hidden="true">
 			<span class="tag-word">{m.watchorder_handoff_next()}</span>
 		</span>

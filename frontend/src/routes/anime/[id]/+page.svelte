@@ -15,6 +15,7 @@
 -->
 <script lang="ts">
 	import { refillEpisodes, refilledImages } from '$lib/refill/apply';
+	import { failedImages, firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import { fadeOnLoad } from '$lib/images/fade-on-load';
 	import HeroBand from '$lib/hero/HeroBand.svelte';
 	import WatchOrderArrival from '$lib/watch-order/WatchOrderArrival.svelte';
@@ -2312,7 +2313,8 @@
 								<!-- Real Kitsu data path; per-tile staggered enter for a
 						     premium feel — tiles flow in left-to-right, top-to-bottom. -->
 								{#each episodes as ep, i (ep.id)}
-									{@const thumb = imageProxyUrl(ep.thumbnail?.original ?? null)}
+									{@const still = firstUnfailed([ep.thumbnail?.original], failedImages)}
+									{@const thumb = imageProxyUrl(still)}
 									{@const num = ep.number ?? ep.relative_number ?? null}
 									{@const air =
 										num !== null ? epAirState(num, airing) : { unaired: false as const }}
@@ -2368,6 +2370,7 @@
 														alt=""
 														loading="lazy"
 														decoding="async"
+														onerror={() => still && noteImageFailed(still)}
 													/>
 												{:else if air.unaired}
 													<span class="ep-thumb-placeholder ep-thumb-airs" aria-hidden="true">

@@ -162,6 +162,7 @@
 	import { stallMachine } from '$lib/play/stall-machine';
 	import { createEpisodePageCache, resetEpisodePageCache } from '$lib/detail/episode-page-cache';
 	import { refillEpisodes } from '$lib/refill/apply';
+	import { failedImages, firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import { fadeOnLoad } from '$lib/images/fade-on-load';
 	import { formatTime, progressLabel, skipLabel } from '$lib/play/format';
 	import { clientXToFraction, displayedScrubFraction } from '$lib/play/scrubber';
@@ -4940,7 +4941,8 @@
 						{#each episodes as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
 							{@const isCurrent = n === episodeNum}
-							{@const epThumb = imageProxyUrl(ep.thumbnail?.original ?? null)}
+							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
+							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}
 							{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
 							{@const meta = tileMeta({
@@ -4986,7 +4988,14 @@
 								>
 									<span class="ep-card-thumb">
 										{#if epThumb}
-											<img class="img-fade" use:fadeOnLoad src={epThumb} alt="" loading="lazy" />
+											<img
+												class="img-fade"
+												use:fadeOnLoad
+												src={epThumb}
+												alt=""
+												loading="lazy"
+												onerror={() => epStill && noteImageFailed(epStill)}
+											/>
 										{:else if air.unaired}
 											<span class="ep-card-thumb-placeholder ep-card-airs" aria-hidden="true">
 												{unairedLabel(air.airsAt)}

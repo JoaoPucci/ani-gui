@@ -5,7 +5,7 @@
  * that has failed to load this session.
  */
 
-import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { SvelteMap } from 'svelte/reactivity';
 
 import type { HeroPrefs } from './prefs';
 
@@ -59,13 +59,13 @@ const POSTER_ORDER: Record<'home' | 'detail', readonly Slot[]> = {
 };
 
 /** Image URLs that failed to load this session. A hero skips them;
- *  nothing retries one until the app is next started. */
-export const failedHeroImages = new SvelteSet<string>();
-
-/** Record that `url` failed to load, so no hero picks it again. */
-export function noteHeroImageFailed(url: string): void {
-	failedHeroImages.add(url);
-}
+ *  nothing retries one until the app is next started. The record is
+ *  the app's one (`$lib/images/failed-images`), which the tiles that
+ *  have an image to fall to read and write as well. */
+export {
+	failedImages as failedHeroImages,
+	noteImageFailed as noteHeroImageFailed
+} from '$lib/images/failed-images';
 
 /**
  * The image a hero renders. `surface` keeps each page's existing slot

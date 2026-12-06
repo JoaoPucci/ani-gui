@@ -1,0 +1,35 @@
+/**
+ * The images that failed to load this session, by the address the
+ * app holds for them (the upstream address, not the image proxy's).
+ *
+ * One record for every surface that has something to fall to: a hero
+ * band's banner, cover and poster (`$lib/hero/framing`), the hand-off
+ * card's cover and poster, an episode tile's still. A surface draws
+ * the first image it holds that is not here, records a failure here
+ * when one fails, and so falls to its next image, then to its plain
+ * state. Nothing asks for a recorded address again until the app is
+ * next started, on that surface or on another: a cover a band saw
+ * fail is not drawn on a card.
+ *
+ * The set is reactive, so a surface that picked through it picks again
+ * when a failure is recorded.
+ */
+import { SvelteSet } from 'svelte/reactivity';
+
+/** Addresses that failed to load this session. */
+export const failedImages = new SvelteSet<string>();
+
+/** Record that `url` failed to load, so nothing draws it again. */
+export function noteImageFailed(url: string): void {
+	failedImages.add(url);
+}
+
+/** The first of `urls`, in order, that is set and has not failed; null
+ *  when there is none, which is the surface's plain state. */
+export function firstUnfailed(
+	urls: readonly (string | null | undefined)[],
+	failed: ReadonlySet<string> = failedImages
+): string | null {
+	for (const url of urls) if (url && !failed.has(url)) return url;
+	return null;
+}
