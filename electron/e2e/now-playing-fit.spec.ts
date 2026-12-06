@@ -43,7 +43,7 @@
  * The show's poster is answered with no image, so its frame is there
  * and empty.
  */
-import { type Page } from '@playwright/test';
+import { type CDPSession, type Page } from '@playwright/test';
 import { expect, test } from './policy-guard';
 import fs, { existsSync } from 'node:fs';
 import http from 'node:http';
@@ -102,8 +102,18 @@ test.beforeAll(() => {
 	expect(LOCALES.length).toBeGreaterThanOrEqual(4);
 });
 
+/** One DevTools session per page, kept open: an override lasts only as
+ *  long as the session that set it. */
+const sessions = new WeakMap<Page, CDPSession>();
+
+/** Lays the page out at `width` by `height`, and waits for two frames
+ *  drawn at that size. */
 async function sizeViewport(page: Page, width: number, height: number) {
-	const cdp = await page.context().newCDPSession(page);
+	let cdp = sessions.get(page);
+	if (!cdp) {
+		cdp = await page.context().newCDPSession(page);
+		sessions.set(page, cdp);
+	}
 	await cdp.send('Emulation.setDeviceMetricsOverride', {
 		width,
 		height,
@@ -111,10 +121,10 @@ async function sizeViewport(page: Page, width: number, height: number) {
 		mobile: false
 	});
 	await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+	await expect.poll(() => page.evaluate(() => window.innerHeight)).toBe(height);
 	await page.evaluate(
 		() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
 	);
-	await cdp.detach();
 }
 
 /** A server for the captions media fixture (see player-start.spec.ts). */
@@ -188,6 +198,7 @@ function readRow(page: Page) {
 				};
 			});
 		return {
+			window: [window.innerWidth, window.innerHeight],
 			rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
 			column: box(column),
 			row: { ...box(row), spill: row.scrollWidth - row.clientWidth },
@@ -247,6 +258,10 @@ for (const locale of LOCALES) {
 					const row = await readRow(page);
 					expect(row, `${locale}, ${width}×${height}: the row is there`).not.toBeNull();
 					if (!row) continue;
+					expect(row.window, `${locale}: measured at the window asked for`).toEqual([
+						width,
+						height
+					]);
 					widest = row;
 					const at = `${locale}, ${width}×${height} (column ${Math.round(row.column.width)}px)`;
 					const t = row.title;
