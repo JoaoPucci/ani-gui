@@ -336,6 +336,69 @@ planted_repo() {
     [[ "$output" != *"backend/src/scraper/beta.rs"* ]]
 }
 
+@test "an offer names nothing of the scraper, a site client or not" {
+    # The offer imports the contract, the registry and the health
+    # record. Which module under the scraper is a site client is not
+    # something a fixed text decides, so none of it may be named.
+    root=$(planted_repo)
+    plant backend/src/offer/plan.rs 'use crate::scraper::provider::ProviderId;'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer reaches"* ]]
+    [[ "$output" == *"backend/src/offer/plan.rs:1:"* ]]
+
+    plant backend/src/offer/plan.rs 'use crate::scraper as site;'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer/plan.rs:1:"* ]]
+}
+
+@test "a module of another crate that ends in the same letters is not the scraper" {
+    # `redirect::` ends in `direct::`. A text that matched it would
+    # fail an offer for following a redirect.
+    root=$(planted_repo)
+    plant backend/src/offer/plan.rs 'use reqwest::redirect::Policy;'
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "the offer's test files beside its one file are the offer's" {
+    # Tests sit beside the file they test here (`offer_test.rs` beside
+    # `offer.rs`), outside the directory and under another name.
+    root=$(planted_repo)
+    plant backend/src/offer_test.rs 'use crate::scraper::direct::DirectClient;'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer_test.rs:1:"* ]]
+    [[ "$output" != *"no subject"* ]]
+
+    plant backend/src/offer_test.rs 'assert_eq!(first.label(), "alpha");'
+    printf 'alpha\t2\tbackend/src/commands/play.rs\nalpha\t1\tbackend/src/offer_test.rs\n' \
+        >"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer_test.rs is on the list for alpha: no entry may sit under the sources or the offer"* ]]
+}
+
+@test "a one-file client's test files beside it are the client's" {
+    root=$(planted_repo)
+    plant backend/src/scraper/beta.rs '// the beta client'
+    plant backend/src/scraper/beta_test.rs '// beta answers a page'
+    plant backend/src/scraper/direct/mod.rs '// reads a page by number'
+    plant backend/src/scraper/embed_hosts/mod.rs '// decodes a payload'
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "a search that could not run is the only thing reported about the list" {
+    # With nothing found because nothing could be read, every entry
+    # would otherwise be reported as one to remove.
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    plant backend/src/commands/locked.rs '// alpha'
+    chmod 000 "$root/backend/src/commands/locked.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    chmod 644 "$root/backend/src/commands/locked.rs"
+    [[ "$output" == *"grep could not run over backend/src"* ]]
+    [[ "$output" != *"remove its entry"* ]]
+}
+
 @test "a frontend file that names a source is caught" {
     root=$(planted_repo)
     plant frontend/src/lib/keys.ts "const LABELED = ['alpha'] as const;"
