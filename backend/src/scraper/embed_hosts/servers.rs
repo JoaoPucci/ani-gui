@@ -132,7 +132,7 @@ pub fn request_of(embed_url: &str) -> &str {
 /// the listing's last server, since a page is read by its shape from
 /// any host and which one reads cannot be known before the fetch.
 /// None only for an empty listing. A server on an unnamed host ahead
-/// of that position keeps the per-server bound even when its page
+/// of that position keeps the per-server window even when its page
 /// would read: the accepted limit, so that a trailing host the
 /// client never read takes no time from a named one.
 #[must_use]

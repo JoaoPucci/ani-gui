@@ -13,8 +13,8 @@ use super::super::servers::readable;
 /// block — a refusal-shaped status or a server error — outranks a
 /// page the client could not read, since the block speaks for the
 /// provider, the breaker must hear it, and the resolver's walk of
-/// the providers stops on it, while a parse failure is transient to
-/// that walk; a parse
+/// a show's aliases stops on it, while a parse failure is transient
+/// to that walk; a parse
 /// failure outranks a dropped connection or a timeout, since it says
 /// the client no longer reads the host; and those outrank an
 /// answered status, since a server never heard from may carry the
@@ -94,8 +94,9 @@ pub(crate) fn host_of(url: &str) -> String {
 /// far, or that the app could not read a provider it read all the
 /// way to this
 /// host. A block, a rate limit, an answered status and the answered
-/// absence stand as they are: each is a host answering, and the walk
-/// above and the breaker read them for what they say. So does a host
+/// absence stand as they are: each is a host answering, and the
+/// resolver's walks above and the breaker read them for what they
+/// say. So does a host
 /// whose name did not resolve, which names the host already: what
 /// answers it is the user's DNS or VPN settings, and the stream
 /// server's sentence would send them to another episode on a host
@@ -154,8 +155,9 @@ pub(crate) fn final_verdict<T: Default>(
 
 /// How loudly a host's failure speaks: a rate limit above all, any
 /// other provider block above a parse failure — the block is what
-/// the resolver's walk of the providers stops on, the parse failure
-/// is transient to it — a parse failure above a transport failure —
+/// the resolver's walk of a show's aliases stops on, the parse
+/// failure is transient to it — a parse failure above a transport
+/// failure —
 /// a host whose name did
 /// not resolve among them — a transport failure above the rest.
 pub(crate) fn weather_rank(weather: &AniError) -> u8 {

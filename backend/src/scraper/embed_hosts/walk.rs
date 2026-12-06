@@ -151,13 +151,13 @@ impl<F: Fetch> HostWalk<F> {
         // ([`weightier`]): a rate limit above everything, since it
         // alone opens the breaker's advertised pause at once; then a
         // host that refused or failed, which speaks for the provider
-        // and is what the resolver's walk of the providers stops on;
+        // and is what the resolver's walk of a show's aliases stops on;
         // then a page, a sources answer or a master the client cannot
         // use — the key
         // does not open it, the source is nothing the transport
         // fetches, the sources came back encrypted, the master is not
         // a playlist — which is the host having changed and the
-        // client no longer reading it, transient to the resolver's walk;
+        // client no longer reading it, transient to that alias walk;
         // then a dropped connection; then an answered status. A page
         // of neither shape says what its host does
         // ([`payload_missing_verdict`]): from a host the client reads
@@ -168,31 +168,31 @@ impl<F: Fetch> HostWalk<F> {
         // not the host's weather at all but the gate speaking — a
         // breaker opened, or a pause began, between two fetches of a
         // background walk — and ends the walk as it is: no later
-        // server is asked, and the resolver's walk stops on it rather
+        // server is asked, and the alias walk stops on it rather
         // than recording a dead end.
         //
-        // Each server's chain but one has its own bound: a host that
+        // Each server's chain but one has its own window: a host that
         // holds a connection open without answering would otherwise
         // spend, on one server, the time the walk's attempt had left
         // for the rest, and the attempt would time out with a healthy
-        // server unasked. A server cut off at its bound is stepped
+        // server unasked. A server cut off at its window is stepped
         // over like one whose connection dropped; the transport's
         // child is killed with the future it ran under. One server has
         // no rest to hold time back for and runs on the attempt's
         // remainder, bounded by what surrounds this walk — the
         // attempt's deadline above, the transport's per-request wait
-        // below — so a chain slower than the bound is still served
+        // below — so a chain slower than a window is still served
         // when it is that one ([`remainder_index`]): the last on a
         // host the client names as one it reads, since the hosts the
         // listing trails behind it are stepped over unread; or, when
         // no listed host is named, the listing's last server, since a
         // page is read by its shape from any host and which one reads
         // is not known before the fetch. The limit that accepts: a
-        // server on an unnamed host ahead of that position keeps the
-        // bound even when its page would read, so that a trailing host
+        // server on an unnamed host ahead of that position keeps its
+        // window even when its page would read, so that a trailing host
         // the client never read takes no time from a named one.
         //
-        // The bound is at most the longest chain's worth of the
+        // The window is at most the longest chain's worth of the
         // walk's per-server budget ([`chain_reserve`]) — the budget
         // its client built it with ([`Self::new`]), for which the
         // hosts keep `SERVER_ATTEMPT_BUDGET` — and less when the
@@ -201,22 +201,22 @@ impl<F: Fetch> HostWalk<F> {
         // play — for a client that reads a catalogue, the search, the
         // candidate, the listings and the servers together — and part
         // of it is spent before the first server is asked, so a fixed
-        // bound per server would let a few stalled servers spend what
+        // window per server would let a few stalled servers spend what
         // the remainder's server needed. Told the deadline
         // ([`Self::bound_attempt`]), the walk gives each bounded
         // server its share of what remains once the reserve is held
         // back for the remainder's server, and a stalled server is
         // cut off the sooner for it. A client run outside an attempt
-        // knows no deadline and keeps the fixed bound.
+        // knows no deadline and keeps the fixed window.
         //
         // The reserve is a whole chain's worth ([`chain_reserve`]),
-        // not one bound. A chain is four requests deep — the embed
+        // not one budget. A chain is four requests deep — the embed
         // page, the sources answer, the master and the rendition —
-        // and each waits on the one before it, so a bound held back
-        // is a bound spread over four. A CDN under load answers each
+        // and each waits on the one before it, so a budget held back
+        // is a budget spread over four. A CDN under load answers each
         // of them in a second or two, well inside the transport's
-        // own wait and past a quarter of the bound, and a reserve of
-        // one bound would leave that chain cancelled with the
+        // own wait and past a quarter of the budget, and a reserve of
+        // one budget would leave that chain cancelled with the
         // attempt on the last server the walk had, every request it
         // made having been answered.
         //
@@ -272,7 +272,7 @@ impl<F: Fetch> HostWalk<F> {
         // the remainder's server, is the longest chain's worth
         // ([`chain_reserve`]): the walk tries megaplay's four-request
         // chain first, and a loaded host answering each request inside
-        // the allowance would outlast one bound spread over four. The
+        // the allowance would outlast one budget spread over four. The
         // longest for every server, whatever host the listing names —
         // the window is decided before the page is fetched, and a
         // listed URL can redirect onto a host whose chain is longer.

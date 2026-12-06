@@ -67,7 +67,7 @@ where
 /// marker carries no playlist — the answered "nothing here". A page
 /// whose marker is present but whose blob the key does not open, or
 /// whose plaintext is not the payload, or whose source is not an
-/// absolute http(s) URL the transport can fetch, is the site having
+/// absolute http(s) URL the transport can fetch, is the host having
 /// changed — the versioned key rotated, the shape moved, the source
 /// written some other way — and that is a parse failure, never an
 /// episode without a stream.
