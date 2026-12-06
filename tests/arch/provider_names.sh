@@ -41,9 +41,8 @@
 #          measurements that name other sources,
 #        - under its site client: `backend/src/scraper/<name>/`, or
 #          the one file `backend/src/scraper/<name>.rs` with the
-#          files named `<name>_*.rs` in the same directory, and for a
-#          source with
-#          neither directory nor file, under
+#          files named `<name>_*.rs` in the same directory, and for
+#          a source with neither directory nor file, under
 #          `backend/src/scraper/direct/` and
 #          `backend/src/scraper/embed_hosts/`, the two modules that
 #          read megaplay's and zokoanime's pages,
@@ -69,11 +68,18 @@
 # matching lines: one more fails, and one fewer fails until the entry
 # is lowered, so a count cannot drift down and creep back up. No
 # entry may sit under `backend/src/sources/` or be for the offer:
-# code written after the rule has no excuse.
+# code written after the rule has no excuse. An entry for any other
+# path where its source may be named anyway fails as needless.
 #
 # A file a search cannot read fails the run on its own account: what
 # was found is then not all there is. When it was a search for a
-# name, the list is not compared.
+# name, nothing that search found is kept and the list is not
+# compared. Rules 2 and 3 still report the lines they did find.
+#
+# Rules 2 and 3 are fixed strings and err on the strict side. Their
+# texts are refused in a comment as in code, and rule 3's are refused
+# at the end of any longer word too: another crate or module whose
+# name ends in `scraper`, or an address with such a path in it.
 #
 # Deliberately not covered, and said so:
 #   - whether shared code is shaped for one source's catalogue
@@ -102,6 +108,9 @@
 #     recognised, which fails;
 #   - a file reached through a symbolic link inside a directory that
 #     is searched, which GNU grep does not follow;
+#   - what follows a NUL byte on its own line. Rules 2 and 3 read a
+#     file grep would take for binary as text, and a grep may still
+#     stop reading a line at that byte;
 #   - a source referred to by another spelling than its label: an
 #     abbreviation, or a name assembled at run time;
 #   - how many times a line names a source. Lines are counted;
@@ -196,13 +205,15 @@ permitted() {
 }
 
 # A search that met a file it could not read says so on a line of
-# its own, `unread<TAB>where`, among what it found. These two tell
-# the kinds of line apart.
+# its own, `!unread<TAB>where`, in what it gives back. These two tell
+# the kinds of line apart. The mark starts with a character that no
+# source's label and no path under the repository's sources starts
+# with, so a line that was found is never taken for it.
 unread_in() {
-    printf '%s\n' "$1" | awk -F '\t' '$1 == "unread" { print $2 }'
+    printf '%s\n' "$1" | awk -F '\t' '$1 == "!unread" { print $2 }'
 }
 found_in() {
-    printf '%s\n' "$1" | awk -F '\t' '$0 != "" && $1 != "unread"'
+    printf '%s\n' "$1" | awk -F '\t' '$0 != "" && $1 != "!unread"'
 }
 
 # Every file under `$2` that names `$1` outside a permitted path, as
@@ -212,7 +223,7 @@ occurrences() {
     status=0
     files=$(grep -rilF -e "$1" "$2") || status=$?
     if [ "$status" -gt 1 ]; then
-        printf 'unread\tunder %s (grep status %s)\n' "$2" "$status"
+        printf '!unread\tunder %s (grep status %s)\n' "$2" "$status"
         return 0
     fi
     printf '%s\n' "$files" |
@@ -239,7 +250,7 @@ observed=$(found_in "$searched")
 names_on_a_line=$(printf '%s\n' "$names" | tr '\n' ' ')
 
 # The entries of the list whose path is one where the source may be
-# named with no entry, as `needless<TAB>name<TAB>path`. Such a file is
+# named with no entry, as `!needless<TAB>name<TAB>path`. Such a file is
 # never among what was found, and its entry is reported for what it
 # is.
 needless=$(
@@ -247,7 +258,7 @@ needless=$(
     while IFS=$tab read -r name _ path || [ -n "$name" ]; do
         case "$name" in '' | '#'*) continue ;; *) ;; esac
         [ -n "$path" ] || continue
-        ! permitted "$name" "$path" || printf 'needless\t%s\t%s\n' "$name" "$path"
+        ! permitted "$name" "$path" || printf '!needless\t%s\t%s\n' "$name" "$path"
     done <"$ALLOW"
 )
 
@@ -284,7 +295,7 @@ differences=$(
                 }
             }
             $0 == "" { next }
-            $1 == "needless" { spare[$2 "\t" $3] = 1; next }
+            $1 == "!needless" { spare[$2 "\t" $3] = 1; next }
             {
                 key = $1 "\t" $3
                 seen[key] = 1
@@ -307,8 +318,9 @@ differences=$(
             }
         ' | sort
 )
-# With a file unread the counts are short, and comparing them with
-# the list would report entries to lower or remove that are not.
+# With a file unread, a search for a name keeps nothing it found, and
+# comparing that with the list would report entries to lower or
+# remove that are not.
 if [ -n "$differences" ] && [ -z "$names_unread" ]; then
     fail "a video source is named outside its own directory, the registry and the trust files, or $ALLOW no longer says what the tree holds:"
     printf '%s\n' "$differences" >&2
@@ -319,16 +331,18 @@ fi
 # --- rule 2: no source reaches into another's module ---------------
 
 # The lines grep finds for the texts in `$@` under the path that ends
-# it, each with its file and line number, and an `unread` line when a
+# it, each with its file and line number, and a `!unread` line when a
 # file there could not be read. The empty file is searched too, so
-# that a single file is named as a directory's files are.
+# that a single file is named as a directory's files are. `-a`: a
+# file grep takes for binary is read as text all the same, or none of
+# its lines would be printed.
 lines_with() {
     for last in "$@"; do :; done
     status=0
-    found=$(grep -rnF "$@" /dev/null) || status=$?
+    found=$(grep -arnF "$@" /dev/null) || status=$?
     [ -z "$found" ] || printf '%s\n' "$found"
     if [ "$status" -gt 1 ]; then
-        printf 'unread\tunder %s (grep status %s)\n' "$last" "$status"
+        printf '!unread\tunder %s (grep status %s)\n' "$last" "$status"
     fi
 }
 
