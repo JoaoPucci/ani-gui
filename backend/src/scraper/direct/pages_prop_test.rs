@@ -44,6 +44,50 @@ proptest! {
         prop_assert_eq!(says(&page, is_not_found_page).expect("read"), PageSays::Player);
     }
 
+    /// A page whose payload opens is a player, whatever card it also
+    /// carries and whichever site is asking.
+    #[test]
+    fn a_page_whose_payload_opens_is_a_player_whatever_else_it_says(
+        path in "[a-z0-9/]{1,24}",
+        after in prose(),
+        megaplay_card in any::<bool>(),
+        zokoanime_card in any::<bool>(),
+    ) {
+        let src = format!("https://cdn.example/{path}.m3u8");
+        let mut page = crate::scraper::direct::tests::zokoanime_player(&src);
+        page.push_str(&after);
+        if megaplay_card {
+            page.push_str(MEGAPLAY_CARD);
+        }
+        if zokoanime_card {
+            page.push_str(ZOKOANIME_CARD);
+        }
+        prop_assert_eq!(says(&page, is_error_card).expect("read"), PageSays::Player);
+        prop_assert_eq!(says(&page, is_not_found_page).expect("read"), PageSays::Player);
+    }
+
+    /// A challenge page is refused as an absence under a 404 or a 410
+    /// status alone; every other answer passes to the fetch's own
+    /// reading.
+    #[test]
+    fn only_a_challenge_under_a_not_found_status_is_refused(
+        status in prop_oneof![Just(404u16), Just(410u16), 100u16..600],
+        before in prose(),
+        after in prose(),
+        challenge in any::<bool>(),
+        shout in any::<bool>(),
+    ) {
+        let mark = if shout { "JUST A MOMENT" } else { "Just a moment" };
+        let body = if challenge { format!("{before}{mark}{after}") } else { format!("{before}{after}") };
+        prop_assume!(challenge || !body.to_ascii_lowercase().contains("just a moment"));
+        let answer = FetchResponse { status, body, url: "https://megaplay.buzz/stream/mal/1/1/sub".into() };
+        let refused = matches!(
+            no_challenge_as_absence(&answer),
+            Err(AniError::Upstream { status: 403 })
+        );
+        prop_assert_eq!(refused, challenge && matches!(status, 404 | 410));
+    }
+
     /// A card is its own site's absence and a page the other site's
     /// client does not recognise.
     #[test]

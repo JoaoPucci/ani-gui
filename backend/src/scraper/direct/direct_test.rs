@@ -1,7 +1,9 @@
-//! megaplay's and zokoanime's clients against the sites as they
-//! answer: the recorded pages under `tests/fixtures/direct/` and
-//! zokoanime's card under `tests/fixtures/hianime/embed/`, through a
-//! transport stub that answers by URL and logs what it was asked.
+//! megaplay's and zokoanime's clients, through a transport stub that
+//! answers by URL and logs what it was asked. megaplay's player page
+//! and card (`tests/fixtures/direct/`) and zokoanime's card
+//! (`tests/fixtures/hianime/embed/`) are the sites' own, recorded;
+//! zokoanime's player page, megaplay's sources answer and the
+//! playlists are written here, in the shapes the readers accept.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -39,7 +41,7 @@ fn zokoanime_card() -> String {
 /// A zokoanime player page carrying `src` as its payload, written the
 /// way the host writes it: the player's JSON XOR'd under the versioned
 /// key and base64'd into `window.__P`.
-fn zokoanime_player(src: &str) -> String {
+pub(super) fn zokoanime_player(src: &str) -> String {
     let json = serde_json::json!({ "src": src, "subtitles": [] }).to_string();
     let key = b"otaku-embed-v1";
     let blob: Vec<u8> = json
@@ -58,6 +60,8 @@ const MASTER: &str = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x108
 /// sites' pages where it matters that a client asks only its own.
 struct Hosts {
     pages: HashMap<String, (u16, String)>,
+    /// Addresses a redirect leads away from, and where each ends.
+    moved: HashMap<String, String>,
     stalled: Vec<String>,
     log: Mutex<Vec<FetchRequest>>,
 }
@@ -66,6 +70,7 @@ impl Hosts {
     fn new() -> Self {
         Self {
             pages: HashMap::new(),
+            moved: HashMap::new(),
             stalled: Vec::new(),
             log: Mutex::new(Vec::new()),
         }
@@ -85,6 +90,13 @@ impl Hosts {
     fn answering(mut self, url: &str, status: u16, body: &str) -> Self {
         self.pages
             .insert(url.to_string(), (status, body.to_string()));
+        self
+    }
+
+    /// `url` answered from `served`, as after a redirect the transport
+    /// followed: what `url` answers, reported as coming from there.
+    fn served_from(mut self, url: &str, served: &str) -> Self {
+        self.moved.insert(url.to_string(), served.to_string());
         self
     }
 
@@ -129,7 +141,7 @@ impl Fetch for Hosts {
             Some((status, body)) => Ok(FetchResponse {
                 status: *status,
                 body: body.clone(),
-                url: req.url.clone(),
+                url: self.moved.get(&req.url).unwrap_or(&req.url).clone(),
             }),
             None => Err(AniError::Network),
         }
@@ -149,7 +161,8 @@ fn zokoanime(episode: u32, mode: &str) -> String {
 /// plays.
 const MEGAPLAY_SOURCES: &str = "https://megaplay.buzz/stream/getSourcesNew?id=41019&s=bcdn";
 
-/// megaplay's sources answer naming `master`.
+/// A sources answer naming `master`, in the clear shape megaplay's
+/// reader also accepts.
 fn megaplay_sources(master: &str) -> String {
     format!(r#"{{"sources":{{"file":"{master}"}},"tracks":[]}}"#)
 }
@@ -575,22 +588,22 @@ async fn a_payload_that_does_not_open_is_neither_a_player_nor_an_absence() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_stalled_page_costs_the_question_one_requests_worth_of_the_budget() {
     // A site holding its connection open is cut off after one
     // request's allowance of the budget and leaves the episode
     // unknown; it does not hold the question for as long as the
-    // transport would wait.
+    // transport would wait. Of a 60 ms budget the allowance is 25 ms,
+    // and that is what the question took.
     let c = DirectClient::new(
         Hosts::new().stalling(&megaplay(1, "sub")),
         DirectSite::Megaplay,
     )
     .with_server_budget(std::time::Duration::from_millis(60));
-    let answered = tokio::time::timeout(std::time::Duration::from_secs(5), c.has(MAL, 1, "sub"))
-        .await
-        .expect("bounded");
-    let err = answered.expect_err("cut off");
+    let asked = tokio::time::Instant::now();
+    let err = c.has(MAL, 1, "sub").await.expect_err("cut off");
     assert!(matches!(err, AniError::Timeout), "{err:?}");
+    assert_eq!(asked.elapsed(), std::time::Duration::from_millis(25));
 }
 
 #[tokio::test]
@@ -613,11 +626,11 @@ async fn a_page_neither_card_nor_player_is_no_absence_of_the_episode() {
 async fn a_stand_in_origin_is_read_as_the_site_is() {
     // Whatever origin the client is built at, a page of no shape there
     // is a page it could not read: the client built the address.
-    let page = "http://127.0.0.1:9/megaplay/stream/mal/1/1/sub";
+    let page = "http://127.0.0.1:9/stream/mal/1/1/sub";
     let c = DirectClient::at(
         Hosts::new().page(page, ODD),
         DirectSite::Megaplay,
-        "http://127.0.0.1:9/megaplay",
+        "http://127.0.0.1:9",
     );
     let err = c
         .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
@@ -634,27 +647,133 @@ async fn a_stand_in_origin_is_read_as_the_site_is() {
 #[tokio::test]
 async fn a_rate_limit_is_the_failure_the_site_is_answered_with() {
     // The limit is the site's answer about the client, not about the
-    // episode: never an absence.
+    // episode: never an absence, and handed on with its status.
     let m = megaplay_client(Hosts::new().status(&megaplay(1, "sub"), 429));
     let err = m.has(MAL, 1, "sub").await.expect_err("limited");
-    assert!(
-        matches!(
-            err,
-            AniError::Upstream { status: 429 } | AniError::RateLimited { .. }
-        ),
-        "{err:?}"
-    );
+    assert!(matches!(err, AniError::Upstream { status: 429 }), "{err:?}");
     let err = m
         .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
         .await
         .expect_err("limited");
-    assert!(
-        matches!(
-            err,
-            AniError::Upstream { status: 429 } | AniError::RateLimited { .. }
-        ),
-        "{err:?}"
+    assert!(matches!(err, AniError::Upstream { status: 429 }), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_quality_that_picks_a_rendition_is_four_requests_on_megaplay_and_three_on_zokoanime() {
+    // The page, megaplay's sources, the master and the rendition the
+    // quality picks, each asked once and in that order; zokoanime's
+    // page carries what megaplay's sources answer.
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let rendition = "https://cdn.example/bebop/v.m3u8";
+    let segments = "#EXTM3U\n#EXTINF:4,\ns0.ts\n";
+    let m = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "sub"), megaplay_player())
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER)
+            .page(rendition, segments),
     );
+    let stream = m
+        .resolve(MAL, 1, "sub", "1080")
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.url, rendition);
+    assert_eq!(
+        m.transport().asked(),
+        vec![
+            megaplay(1, "sub"),
+            MEGAPLAY_SOURCES.to_string(),
+            master.to_string(),
+            rendition.to_string(),
+        ]
+    );
+    let z = zokoanime_client(
+        Hosts::new()
+            .page(&zokoanime(1, "sub"), zokoanime_player(master))
+            .page(master, MASTER)
+            .page(rendition, segments),
+    );
+    let stream = z
+        .resolve(MAL, 1, "sub", "1080")
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.url, rendition);
+    assert_eq!(
+        z.transport().asked(),
+        vec![
+            zokoanime(1, "sub"),
+            master.to_string(),
+            rendition.to_string(),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_page_megaplay_serves_from_a_mirror_is_read_at_the_mirror() {
+    // The transport follows redirects. A page that came from one of
+    // megaplay's mirrors has its sources asked under the mirror's
+    // origin, and the mirror's origin is the referer of the master and
+    // of the stream handed on.
+    let mirror = "https://megaplay-1.buzz/stream/mal/1/1/sub";
+    let mirror_sources = "https://megaplay-1.buzz/stream/getSourcesNew?id=41019&s=bcdn";
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let c = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "sub"), megaplay_player())
+            .served_from(&megaplay(1, "sub"), mirror)
+            .page(mirror_sources, megaplay_sources(master))
+            .page(master, MASTER),
+    );
+    assert!(c.has(MAL, 1, "sub").await.expect("answered"));
+    let stream = c
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.url, master);
+    assert_eq!(stream.referer.as_deref(), Some("https://megaplay-1.buzz/"));
+    let asked = c.transport();
+    // The page is asked as megaplay's own; what follows, as the
+    // mirror's.
+    assert_eq!(
+        asked.referer_of(&megaplay(1, "sub")).as_deref(),
+        Some("https://megaplay.buzz/")
+    );
+    assert_eq!(
+        asked.referer_of(mirror_sources).as_deref(),
+        Some("https://megaplay-1.buzz/")
+    );
+    assert_eq!(
+        asked.referer_of(master).as_deref(),
+        Some("https://megaplay-1.buzz/")
+    );
+    assert!(!asked.asked().contains(&MEGAPLAY_SOURCES.to_string()));
+}
+
+#[tokio::test]
+async fn a_zokoanime_address_landing_on_a_megaplay_page_is_read_by_the_pages_shape() {
+    // A redirect can land zokoanime's address on a page of megaplay's
+    // shape. The page names its media, so it is a player, and its
+    // sources are asked where the page came from.
+    let landed = "https://megaplay.buzz/stream/s-2/41019/sub";
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let z = zokoanime_client(
+        Hosts::new()
+            .page(&zokoanime(1, "sub"), megaplay_player())
+            .served_from(&zokoanime(1, "sub"), landed)
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER),
+    );
+    assert!(z.has(MAL, 1, "sub").await.expect("answered"));
+    let stream = z
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.url, master);
+    assert_eq!(stream.referer.as_deref(), Some("https://megaplay.buzz/"));
 }
 
 #[tokio::test]
