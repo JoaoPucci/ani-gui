@@ -7,7 +7,7 @@
 //! decorator, and [`dns_failure`] tells a host whose name did not
 //! resolve from the transport's other failures; [`hls`] is what every
 //! provider's playlists have in common; [`embed_hosts`] reads the
-//! embed hosts the catalogues stream from and walks an episode's
+//! video hosts megaplay and zokoanime and walks an episode's
 //! servers on them; [`hianime`] is the provider client — the parsers
 //! for that site's search, episode listing and server listing over
 //! the transport; [`direct`] asks the embed hosts for a show by its

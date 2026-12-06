@@ -21,7 +21,8 @@ mod pages;
 use crate::error::{AniError, Result};
 use crate::scraper::embed_hosts::servers::ServerEmbed;
 use crate::scraper::embed_hosts::HostWalk;
-use crate::scraper::fetch::{Fetch, FetchRequest};
+use crate::scraper::fetch::Fetch;
+use crate::scraper::hls::PlaylistFetch;
 use crate::scraper::provider::{
     BrowseHit, EntryPage, EpisodeRef, Provider, ProviderId, ResolvedStream, StreamSource,
 };
@@ -71,14 +72,14 @@ impl<F: Fetch> DirectClient<F> {
                 fetch,
                 LABEL,
                 String::new(),
-                crate::scraper::hianime::SERVER_ATTEMPT_BUDGET,
+                crate::scraper::embed_hosts::SERVER_ATTEMPT_BUDGET,
             )
             // No site sent the viewer here: each page is asked as its
             // own host's, and megaplay's error card is the absence it
             // says, since the client builds every address itself.
             .referring_from_each_page()
             .reading_megaplay_card(),
-            server_budget: crate::scraper::hianime::SERVER_ATTEMPT_BUDGET,
+            server_budget: crate::scraper::embed_hosts::SERVER_ATTEMPT_BUDGET,
             show,
             megaplay_base: megaplay.trim_end_matches('/').to_string(),
             zokoanime_base: zokoanime.trim_end_matches('/').to_string(),
@@ -167,7 +168,7 @@ impl<F: Fetch> Provider for DirectClient<F> {
                 embed_url,
             })
             .collect();
-        self.hosts.walk(self, servers, mode, quality, None).await
+        self.hosts.walk(servers, mode, quality, None).await
     }
 
     async fn playlist(&self, url: &str, referer: Option<&str>) -> Result<String> {
@@ -175,14 +176,7 @@ impl<F: Fetch> Provider for DirectClient<F> {
     }
 
     async fn playlist_at(&self, url: &str, referer: Option<&str>) -> Result<(String, String)> {
-        let mut req = FetchRequest::get(url);
-        if let Some(r) = referer {
-            req = req.header("Referer", r);
-        }
-        self.hosts
-            .page(&req)
-            .await
-            .map(|page| (page.body, page.url))
+        self.hosts.fetch_playlist_at(url, referer).await
     }
 
     /// No entry page: the show was not found by title, and nothing

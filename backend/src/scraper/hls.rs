@@ -1,8 +1,8 @@
 //! HLS playlists as every provider hands them over: the master's
 //! variant rows, the marker that tells a playlist from a page, and
 //! the quality selection the resolver runs on the master a provider
-//! resolved. Nothing here knows which provider fetched the bytes —
-//! the provider's own [`Provider::playlist`] does the fetching, with
+//! resolved. Nothing here knows who fetched the bytes — whoever the
+//! selection is handed does the fetching ([`PlaylistFetch`]), with
 //! whatever its CDN requires of the request.
 //!
 //! The policy: one validating fetch on every path, variant selection
@@ -10,7 +10,13 @@
 //! miss.
 
 use crate::error::{AniError, Result};
-use crate::scraper::provider::{Provider, StreamSource};
+#[cfg(test)]
+use crate::scraper::provider::Provider;
+use crate::scraper::provider::StreamSource;
+
+#[path = "hls_fetch.rs"]
+mod fetch;
+pub use fetch::PlaylistFetch;
 
 /// One variant row of a master playlist: the stream's vertical
 /// resolution and its URI, as the script's `anidb_m3u8` carves them
@@ -96,8 +102,8 @@ pub fn select_variant<'a>(
 /// failed would report success upstream — stamping availability,
 /// caching a session the player cannot load — and a swallowed 429
 /// would record breaker health instead of the rate-limit pause.
-pub async fn stream_url<P: Provider + ?Sized>(
-    provider: &P,
+pub async fn stream_url<P: PlaylistFetch + ?Sized>(
+    playlists: &P,
     source: &StreamSource,
     quality: &str,
 ) -> Result<String> {
@@ -113,7 +119,7 @@ pub async fn stream_url<P: Provider + ?Sized>(
     // where it landed, naming its renditions relative to that place.
     // Every URL handed back below is that one, so the session begins
     // where the stream is rather than one redirect behind it.
-    let (body, served_from) = provider.playlist_at(master_url, referer).await?;
+    let (body, served_from) = playlists.fetch_playlist_at(master_url, referer).await?;
     let master_url = served_from.as_str();
     if !is_hls_playlist(&body) {
         // 200 with an HTML page passes the status and interstitial
@@ -149,7 +155,7 @@ pub async fn stream_url<P: Provider + ?Sized>(
     // upstream, and masking it records breaker success and
     // stamps availability, history, and a cached session on a
     // blocked play.
-    match provider.playlist(&rendition, referer).await {
+    match playlists.fetch_playlist(&rendition, referer).await {
         // An HTML answer on the rendition is an answered miss like
         // a 404 — the validated adaptive master carries the play.
         Ok(body) if is_hls_playlist(&body) => Ok(rendition),

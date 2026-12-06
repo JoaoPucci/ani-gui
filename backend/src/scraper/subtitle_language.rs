@@ -20,9 +20,9 @@
 //! `srclang` and a download's file name take. A track whose file name
 //! and label both name no language the table knows is `und`, never a
 //! guess: it plays with its label and no language, and the reader logs
-//! it ([`super::hianime::parse_sources`]). A third file naming is read
-//! from the labels, which name the language whatever the files are
-//! called.
+//! it ([`super::embed_hosts::parse_sources`]). A third file naming is
+//! read from the labels, which name the language whatever the files
+//! are called.
 
 /// One language the reader recognises: its BCP 47 subtag, the
 /// three-letter codes a file name can carry for it (bibliographic and

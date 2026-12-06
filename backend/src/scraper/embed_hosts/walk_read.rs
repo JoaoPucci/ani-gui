@@ -4,9 +4,7 @@
 
 use crate::error::{AniError, Result};
 use crate::scraper::fetch::{Fetch, FetchRequest, FetchResponse};
-use crate::scraper::provider::{
-    is_cloudflare_interstitial, Provider, ResolvedStream, StreamSource,
-};
+use crate::scraper::provider::{is_cloudflare_interstitial, ResolvedStream, StreamSource};
 
 use super::super::embed::{decode_embed, embed_origin, EmbedPayload};
 use super::super::megaplay::{media_id, sources_url};
@@ -76,8 +74,8 @@ impl<F: Fetch> HostWalk<F> {
     }
 
     /// [`Self::page_checked`] with nothing judged first: the embed
-    /// hosts, their sources endpoints and the CDN are other origins,
-    /// reached by design.
+    /// hosts, their sources endpoints and the CDN are origins of
+    /// their own, and no request the walk makes is held to one.
     pub(crate) async fn page(&self, req: &FetchRequest) -> Result<Page> {
         self.page_checked(req, |_| Ok(())).await
     }
@@ -99,7 +97,7 @@ impl<F: Fetch> HostWalk<F> {
     /// The outcome's errors are [`Self::read_page`]'s and the embed
     /// fetch's own refusals and transport failures.
     pub(super) async fn read_server(&self, server: &ServerEmbed) -> (Result<EmbedPayload>, String) {
-        // The embed host checks that the site sent the viewer. The
+        // The embed host checks that a site sent the viewer. The
         // page is asked for by the row's request — on megaplay's
         // hosts its origin and path, without the network the listing
         // named ([`request_of`]) — which is also what tells two rows
@@ -116,7 +114,7 @@ impl<F: Fetch> HostWalk<F> {
 
     /// The stream a fetched embed page yields, by the page's shape: a
     /// page carrying the payload decodes in place; a page without it
-    /// that names its media — megaplay's — has the site asked for the
+    /// that names its media — megaplay's — has its host asked for the
     /// sources, with the page's own origin as the referer and the
     /// header its player sends; a page that is the host's own
     /// not-found card ([`is_not_found_page`]) is the host answering,
@@ -128,8 +126,8 @@ impl<F: Fetch> HostWalk<F> {
     ///
     /// `served_by` is the URL the page came from, which is where the
     /// sources are asked for: megaplay's endpoint sits under the
-    /// origin of the page whose player asks it, the site serves that
-    /// player from its own host and from numbered mirrors, and a
+    /// origin of the page whose player asks it, that player is served
+    /// from megaplay's own host and from its numbered mirrors, and a
     /// redirect between them leaves the listing's URL naming a host
     /// that served no page and answers for no media of it. It is the
     /// URL the walk judges the page by ([`Self::read_server`]) and
@@ -170,8 +168,10 @@ impl<F: Fetch> HostWalk<F> {
     /// it: the master fetched with the embed host's origin as the
     /// referer and required to be a playlist, the quality selected
     /// from it, and the chosen rendition, when one is chosen, fetched
-    /// and required to be one too — the shared selection every provider's episode step
-    /// runs ([`crate::scraper::hls::stream_url`]), run here so a
+    /// and required to be one too — the shared selection every
+    /// provider's episode step runs
+    /// ([`crate::scraper::hls::stream_url`]), run here over the walk's
+    /// own fetches ([`crate::scraper::hls::PlaylistFetch`]) so a
     /// server that does not serve the play is one the walk steps
     /// over. A payload names a host that may be down — on 2026-09-12
     /// zokoanime's playlist host was, for every episode, while
@@ -186,7 +186,6 @@ impl<F: Fetch> HostWalk<F> {
     /// step would report it.
     pub(super) async fn resolved(
         &self,
-        provider: &(dyn Provider + '_),
         served_by: &str,
         payload: EmbedPayload,
         quality: &str,
@@ -198,7 +197,7 @@ impl<F: Fetch> HostWalk<F> {
             referer: embed_origin(served_by),
             subtitles: payload.subtitles,
         };
-        let url = crate::scraper::hls::stream_url(provider, &source, quality).await?;
+        let url = crate::scraper::hls::stream_url(self, &source, quality).await?;
         Ok(ResolvedStream {
             url,
             referer: source.referer,

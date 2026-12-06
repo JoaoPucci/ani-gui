@@ -15,7 +15,7 @@
 //! moves the slots between embed hosts, and the hosts differ in how
 //! their pages expose the stream: zokoanime's carry the blob;
 //! megaplay's carry no payload, only the media id its player asks
-//! the site's sources endpoint for. The client reads a page by its
+//! megaplay's own sources endpoint for. The client reads a page by its
 //! shape, not the host's name, tries the servers on hosts it can
 //! read first, and takes the first that yields a stream.
 
@@ -48,7 +48,9 @@ use crate::scraper::embed_hosts::walk::{
     final_verdict, host_of, payload_missing_verdict, weightier,
 };
 use crate::scraper::embed_hosts::walk::{HostWalk, Page, Site};
+use crate::scraper::embed_hosts::SERVER_ATTEMPT_BUDGET;
 use crate::scraper::fetch::{Fetch, FetchRequest};
+use crate::scraper::hls::PlaylistFetch;
 use crate::scraper::provider::{
     encode_query, BrowseHit, EntryPage, EpisodeRef, Provider, ProviderId, ResolvedStream,
     StreamSource,
@@ -62,52 +64,6 @@ const LABEL: &str = "hianime";
 /// worth keeping overridable for real: the site's domain churns and
 /// is filtered per ISP.
 pub const HIANIME_BASE: &str = "https://hianime.fm";
-
-/// The base a server's window is carved from: one request's worth
-/// of patience is five twelfths of this, and every bounded server is
-/// given the longest chain's worth — its page, its sources answer,
-/// its master and the chosen rendition, four requests
-/// ([`ajax::chain_reserve`]) — before the walk steps to the next
-/// server. Sized against the walk's own budget: a
-/// provider's whole attempt has twenty seconds, of which the search,
-/// the entry and the listings take about a second and a half when
-/// the site is healthy, and a host that holds a connection open
-/// costs the transport its full ten-second wait. Six seconds a
-/// server lets three servers be tried inside the attempt, where an
-/// unbounded server's single stalled master would spend the whole
-/// attempt with the site's other servers unasked — which is the
-/// outage of 2026-09-12 as the walk would have met it.
-///
-/// The bound holds time back for the servers still to come, so it
-/// applies to every server but the last. The last server — a lone
-/// server included — runs on whatever the attempt has left: the
-/// walk above the client cancels the attempt at its own deadline,
-/// and the transport below it gives up on any one request at its
-/// own wait, so an unanswered last server ends the attempt on one
-/// of those two bounds rather than on this one. Holding the last
-/// server to this bound would cut off a chain that is merely slower
-/// than six seconds, with nobody left to give the time to. And the
-/// bound is the most a bounded server gets, not the least: told the
-/// attempt's deadline, the walk gives each bounded server its share
-/// of what the attempt has left once a whole chain's worth is held
-/// back for the last ([`ajax::ServerCaps`],
-/// [`ajax::chain_reserve`]), so stalled servers cannot spend the
-/// remainder that last server runs on. A chain's worth and not this
-/// bound: the chain is four requests deep, and a bound spread over
-/// four of them is less than a loaded host takes to answer. What is
-/// held back is a share of the attempt and never the whole of what
-/// is left of it: a bounded server keeps at least the share it would
-/// have if what remained were the chain's worth exactly, that worth
-/// split among the servers ahead and the last together. When the
-/// attempt cannot fund both that share and the chain's worth behind
-/// it, the chain's worth is what gives way, so no bounded server is
-/// skipped — or cut off a moment into its chain — for want of a
-/// window while the attempt still runs. That floor under the shares
-/// is settled at the walk's first server and holds for the walk: a
-/// floor worked out again for each server climbs as the servers
-/// ahead run out, and the last of them would then be handed a wider
-/// window than the first had out of less.
-pub const SERVER_ATTEMPT_BUDGET: std::time::Duration = std::time::Duration::from_secs(6);
 
 /// The hianime client: search, episode listing, and stream-URL
 /// resolution over any [`Fetch`]. The walks reach it through
@@ -261,24 +217,22 @@ impl<F: Fetch> Provider for HianimeClient<F> {
         let doubt = listing
             .uncertain_for(mode)
             .then(|| (listing_at, Site::at("servers", &self.base)));
-        self.hosts
-            .walk(self, listing.servers, mode, quality, doubt)
-            .await
+        self.hosts.walk(listing.servers, mode, quality, doubt).await
     }
 
+    /// A playlist of the embed hosts' CDN, fetched as the walk
+    /// fetches it ([`HostWalk`]'s [`PlaylistFetch`]): no request of
+    /// that chain is held to hianime's origin, so there is nothing of
+    /// the client's own to judge the answer by.
     async fn playlist(&self, url: &str, referer: Option<&str>) -> Result<String> {
-        self.playlist_at(url, referer).await.map(|(body, _)| body)
+        self.hosts.fetch_playlist(url, referer).await
     }
 
     /// The playlist beside the URL that served it: the transport
     /// follows redirects and reports where it ended, so a master the
     /// CDN has moved is read from where it landed.
     async fn playlist_at(&self, url: &str, referer: Option<&str>) -> Result<(String, String)> {
-        let mut req = FetchRequest::get(url);
-        if let Some(r) = referer {
-            req = req.header("Referer", r);
-        }
-        self.page(&req).await.map(|page| (page.body, page.url))
+        self.hosts.fetch_playlist_at(url, referer).await
     }
 
     async fn detail_year(&self, slug: &str) -> Result<Option<u32>> {

@@ -1,7 +1,7 @@
 //! The megaplay embed host: its page carries no payload, and its
-//! player asks the site for the sources by the media id the page's
-//! player element carries, for the content delivery network the
-//! request names. What that endpoint answers is read in
+//! player asks the page's own host for the sources by the media id
+//! the page's player element carries, for the content delivery
+//! network the request names. What that endpoint answers is read in
 //! [`super::megaplay_sources`]; the CDN checks the embed host's
 //! origin as `Referer` on every fetch of the stream, like
 //! zokoanime's.
@@ -22,16 +22,16 @@ const CDN_FAMILY: &str = "s";
 /// every request asks for, whatever network the listing's embed URL
 /// named.
 ///
-/// The site streams an episode from three and hands the listing a
-/// server per network, its own player asking for the network of the
+/// An episode streams from three, and a listing can carry a server
+/// per network, megaplay's own player asking for the network of the
 /// page it runs in. This client is not that player:
 ///
 /// - the default, which a URL names by carrying no `s` at all,
 ///   answers a master on a host that refuses a playlist fetch which
-///   did not come from the site's player;
+///   did not come from megaplay's player;
 /// - `tcdn` answers a master whose renditions list their segments as
-///   real image files, the transport stream behind a fixed prefix the
-///   site's player strips before it feeds them to the decoder, which
+///   real image files, the transport stream behind a fixed prefix
+///   megaplay's player strips before it feeds them to the decoder, which
 ///   the proxy does not do — everything ahead of the segment works,
 ///   so nothing earlier in the chain says so;
 /// - `bcdn` answers playlists that fetch and segments that are a
@@ -72,10 +72,10 @@ pub fn media_id(html: &str) -> Option<u64> {
     rest.split('"').next()?.trim().parse().ok()
 }
 
-/// The sources endpoint for `embed_url`'s origin — the site serves
-/// its player from mirrors, and each answers for its own pages —
+/// The sources endpoint for `embed_url`'s origin — the player is
+/// served from mirrors too, and each answers for its own pages —
 /// asked for the media `id` and for the one network the client plays
-/// ([`SERVED_FAMILY`]). The embed URL's own query is the site
+/// ([`SERVED_FAMILY`]). The embed URL's own query is megaplay's
 /// player's business and is left behind, the network it names
 /// included. `None` for an embed URL that is not an absolute http(s)
 /// URL.

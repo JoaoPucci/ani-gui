@@ -1,18 +1,18 @@
 //! The cipher megaplay's sources answer is written under:
-//! the constants the site's own player script opens it with, and the
+//! the constants megaplay's own player script opens it with, and the
 //! plaintext they open a blob to. What the plaintext says is
 //! [`super::megaplay_sources`]'s to read.
 
 use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut as _, KeyIvInit as _};
 use base64::Engine as _;
 
-/// The key the site's player opens its sources answer with, as its
+/// The key megaplay's player opens its sources answer with, as its
 /// script carries it: sixteen ASCII bytes, zero-padded to the
-/// cipher's width. The site's own constant, used there for its
+/// cipher's width. The host's own constant, used there for its
 /// segment tokens as well, so a rotation shows up in both at once.
 const SOURCES_KEY: &[u8; 16] = b"i?LMTAx0Q6,:}50U";
 
-/// The initialisation vector beside it, likewise the site's own
+/// The initialisation vector beside it, likewise the host's own
 /// constant: fixed for every answer, which is why one captured
 /// ciphertext is enough to hold the pair to account.
 const SOURCES_IV: &[u8; 16] = b"W0;27ToaUpl_P%\'c";
@@ -20,7 +20,7 @@ const SOURCES_IV: &[u8; 16] = b"W0;27ToaUpl_P%\'c";
 /// The cipher the answer is under.
 type SourcesCipher = cbc::Decryptor<aes::Aes256>;
 
-/// How the site writes the ciphertext out: base64 over the URL
+/// How megaplay writes the ciphertext out: base64 over the URL
 /// alphabet, padding optional — the answers seen carry none, and one
 /// that carried it would be the same bytes.
 const SOURCES_B64: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(
@@ -31,7 +31,7 @@ const SOURCES_B64: base64::engine::GeneralPurpose = base64::engine::GeneralPurpo
 
 /// The plaintext a blob opens to. `Err` carries what failed, for the
 /// caller to report as it reports the rest of a sources answer it
-/// cannot read: each is the site having changed something different —
+/// cannot read: each is megaplay having changed something different —
 /// how it writes the blob out, how long a blob it writes, or the
 /// constants it writes it under.
 ///

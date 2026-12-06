@@ -1,16 +1,17 @@
 //! The walk of an episode's servers on the embed hosts: read each
 //! server's page by its shape, resolve and validate the stream it
-//! names, and step to the next when a host does not serve. Every
-//! client whose episodes stream from these hosts runs it — hianime's,
-//! over the servers its site lists, and any client that builds the
-//! servers itself.
+//! names, and step to the next when a host does not serve. A client
+//! whose episodes stream from these hosts runs it over the servers it
+//! hands it — hianime's does, over the servers its site lists.
 
 use crate::error::{AniError, Result};
 use crate::scraper::fetch::Fetch;
-use crate::scraper::provider::{Provider, ResolvedStream};
+use crate::scraper::provider::ResolvedStream;
 
 use super::servers::{chain_reserve, remainder_index, servers_for, ServerCaps, ServerEmbed};
 
+#[path = "walk_playlists.rs"]
+mod playlists;
 #[path = "walk_read.rs"]
 mod read;
 #[path = "walk_verdict.rs"]
@@ -42,8 +43,8 @@ pub struct HostWalk<F> {
     /// reading it as a page it does not recognise.
     reads_megaplay_card: bool,
     server_budget: std::time::Duration,
-    /// The deadline of the walk's attempt this client runs under,
-    /// when the walk has told it one ([`Provider::bound_attempt`]).
+    /// The deadline of the attempt this client runs under, when it
+    /// has been told one ([`Self::bound_attempt`]).
     attempt_deadline: std::sync::Mutex<Option<tokio::time::Instant>>,
     /// The instant of the attempt that produced the failure the
     /// server walk last kept, with the transport's stamp as it stood
@@ -70,7 +71,7 @@ pub struct HostWalk<F> {
 #[derive(Clone, Copy)]
 struct KeptAttempt {
     /// The attempt that produced the kept failure, or `None` for a
-    /// verdict no attempt produced: the walk's bound cut a server off
+    /// verdict no attempt produced: the walk's window cut a server off
     /// while the gate still held its request.
     at: Option<tokio::time::Instant>,
     transport_then: Option<tokio::time::Instant>,
@@ -90,8 +91,8 @@ pub(crate) struct Page {
 
 impl<F: Fetch> HostWalk<F> {
     /// A walk over `fetch`, its embed pages asked with `page_referer`,
-    /// its log lines and details naming `label`, each bounded server
-    /// given `server_budget` at most.
+    /// its log lines and details naming `label`, each bounded server's
+    /// window carved from `server_budget` ([`chain_reserve`]).
     pub fn new(
         fetch: F,
         label: &'static str,
@@ -136,17 +137,17 @@ impl<F: Fetch> HostWalk<F> {
     }
 
     /// The stream an episode plays in `mode` at `quality`, from the
-    /// first of `servers` that serves it, the playlists fetched
-    /// through `provider` ([`Provider::playlist_at`]). `doubt`, when
-    /// set, is the listing's uncertainty about the mode, with the
-    /// listing attempt's instant and where it stood.
+    /// first of `servers` that serves it. The walk makes every
+    /// request of a server's chain itself, the playlists included, so
+    /// its caller hands it the servers and nothing to fetch with.
+    /// `doubt`, when set, is the listing's uncertainty about the mode,
+    /// with the listing attempt's instant and where it stood.
     ///
     /// # Errors
     /// The loudest failure the servers met ([`weightier`]), named for
     /// where the chain stood ([`stream_server_verdict`]).
     pub(crate) async fn walk(
         &self,
-        provider: &(dyn Provider + '_),
         servers: Vec<ServerEmbed>,
         mode: &str,
         quality: &str,
@@ -159,75 +160,79 @@ impl<F: Fetch> HostWalk<F> {
         // ([`weightier`]): a rate limit above everything, since it
         // alone opens the breaker's advertised pause at once; then a
         // host that refused or failed, which speaks for the provider
-        // and is what the shared walk stops on; then a page, a
-        // sources answer or a master the client cannot use — the key
+        // and is what the resolver's walk of a show's aliases stops on;
+        // then a page, a sources answer or a master the client cannot
+        // use — the key
         // does not open it, the source is nothing the transport
         // fetches, the sources came back encrypted, the master is not
-        // a playlist — which is the site having changed and the
-        // client no longer reading it, transient to the shared walk;
+        // a playlist — which is the host having changed and the
+        // client no longer reading it, transient to that alias walk;
         // then a dropped connection; then an answered status. A page
         // of neither shape says what its host does
         // ([`payload_missing_verdict`]): from a host the client reads
-        // it is the site having changed shape, a parse failure like a
+        // it is the host having changed shape, a parse failure like a
         // blob the key no longer opens; from a host the client never
         // read it says nothing and is stepped over, and an episode
         // with only those has no stream. A fetch the gate refuses is
         // not the host's weather at all but the gate speaking — a
         // breaker opened, or a pause began, between two fetches of a
         // background walk — and ends the walk as it is: no later
-        // server is asked, and the shared walk stops on it rather
+        // server is asked, and the alias walk stops on it rather
         // than recording a dead end.
         //
-        // Each server's chain but one has its own bound: a host that
+        // Each server's chain but one has its own window: a host that
         // holds a connection open without answering would otherwise
         // spend, on one server, the time the walk's attempt had left
         // for the rest, and the attempt would time out with a healthy
-        // server unasked. A server cut off at its bound is stepped
+        // server unasked. A server cut off at its window is stepped
         // over like one whose connection dropped; the transport's
         // child is killed with the future it ran under. One server has
         // no rest to hold time back for and runs on the attempt's
-        // remainder, bounded by the walk around this client — the
+        // remainder, bounded by what surrounds this walk — the
         // attempt's deadline above, the transport's per-request wait
-        // below — so a chain slower than the bound is still served
+        // below — so a chain slower than a window is still served
         // when it is that one ([`remainder_index`]): the last on a
         // host the client names as one it reads, since the hosts the
         // listing trails behind it are stepped over unread; or, when
         // no listed host is named, the listing's last server, since a
         // page is read by its shape from any host and which one reads
         // is not known before the fetch. The limit that accepts: a
-        // server on an unnamed host ahead of that position keeps the
-        // bound even when its page would read, so that a trailing host
+        // server on an unnamed host ahead of that position keeps its
+        // window even when its page would read, so that a trailing host
         // the client never read takes no time from a named one.
         //
-        // The bound is the walk's per-server budget at most —
-        // hianime's is its `SERVER_ATTEMPT_BUDGET` — and less
-        // when the attempt's deadline says so ([`ServerCaps`]): the
-        // attempt above this client bounds the search, the candidate,
-        // the listings and the servers together, and part of it is
-        // spent before the first server is asked, so a fixed bound per
-        // server would let a few stalled servers spend what the
-        // remainder's server needed. Told the deadline
-        // ([`Provider::bound_attempt`]), the walk gives each bounded
+        // The window is at most the longest chain's worth of the
+        // walk's per-server budget ([`chain_reserve`]) — the budget
+        // its client built it with ([`Self::new`]), for which the
+        // hosts keep `SERVER_ATTEMPT_BUDGET` — and less when the
+        // attempt's deadline says so ([`ServerCaps`]): the
+        // attempt above this client bounds everything it does for the
+        // play — for a client that reads a catalogue, the search, the
+        // candidate, the listings and the servers together — and part
+        // of it is spent before the first server is asked, so a fixed
+        // window per server would let a few stalled servers spend what
+        // the remainder's server needed. Told the deadline
+        // ([`Self::bound_attempt`]), the walk gives each bounded
         // server its share of what remains once the reserve is held
         // back for the remainder's server, and a stalled server is
         // cut off the sooner for it. A client run outside an attempt
-        // knows no deadline and keeps the fixed bound.
+        // knows no deadline and keeps the fixed window.
         //
         // The reserve is a whole chain's worth ([`chain_reserve`]),
-        // not one bound. A chain is four requests deep — the embed
+        // not one budget. A chain is four requests deep — the embed
         // page, the sources answer, the master and the rendition —
-        // and each waits on the one before it, so a bound held back
-        // is a bound spread over four. A CDN under load answers each
+        // and each waits on the one before it, so a budget held back
+        // is a budget spread over four. A CDN under load answers each
         // of them in a second or two, well inside the transport's
-        // own wait and past a quarter of the bound, and a reserve of
-        // one bound would leave that chain cancelled with the
+        // own wait and past a quarter of the budget, and a reserve of
+        // one budget would leave that chain cancelled with the
         // attempt on the last server the walk had, every request it
         // made having been answered.
         //
         // The reserve gives way before a share does, and by as much
         // as it has to. What the walk has left is the attempt less
         // the search, the candidate and the listings, and a slow
-        // site can leave it the reserve and nothing over — or the
+        // catalogue can leave it the reserve and nothing over — or the
         // reserve and a millisecond. Held back whole in either case,
         // the reserve is the whole remainder, or all but that
         // millisecond of it, and a server ahead of the remainder's
@@ -276,7 +281,7 @@ impl<F: Fetch> HostWalk<F> {
         // the remainder's server, is the longest chain's worth
         // ([`chain_reserve`]): the walk tries megaplay's four-request
         // chain first, and a loaded host answering each request inside
-        // the allowance would outlast one bound spread over four. The
+        // the allowance would outlast one budget spread over four. The
         // longest for every server, whatever host the listing names —
         // the window is decided before the page is fetched, and a
         // listed URL can redirect onto a host whose chain is longer.
@@ -319,7 +324,7 @@ impl<F: Fetch> HostWalk<F> {
                 let outcome = match outcome {
                     Ok(payload) => {
                         *stage.lock().expect("stage") = "playlist";
-                        self.resolved(provider, &served_by, payload, quality).await
+                        self.resolved(&served_by, payload, quality).await
                     }
                     Err(e) => Err(e),
                 };
@@ -412,7 +417,8 @@ impl<F: Fetch> HostWalk<F> {
     }
 
     /// The post-admission start of the walk's most recent attempt, as
-    /// [`Provider::last_attempt_at`] reports it.
+    /// a provider's client reports it
+    /// ([`crate::scraper::provider::Provider::last_attempt_at`]).
     pub(crate) fn last_attempt_at(&self) -> Option<tokio::time::Instant> {
         let transport = self.fetch.last_attempt_at();
         match *self.kept_attempt_at.lock().expect("kept attempt lock") {
@@ -434,7 +440,9 @@ impl<F: Fetch> HostWalk<F> {
         });
     }
 
-    /// The attempt's deadline, as [`Provider::bound_attempt`] tells it.
+    /// The attempt's deadline, as the client is told it — a
+    /// provider's by
+    /// [`crate::scraper::provider::Provider::bound_attempt`].
     pub(crate) fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         *self.attempt_deadline.lock().expect("attempt deadline") = deadline;
     }
