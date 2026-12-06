@@ -176,6 +176,11 @@
 	/* Bumped from 21/5 (4.2:1) to 24/5 (4.8:1) — ~14% shorter; lines
 	   the detail banner up against the home hero's reduced height. */
 	--hero-aspect: 24 / 5;
+	/* How far a page's masthead rises into the foot of its hero band
+	   ($lib/hero/HeroBand.svelte), where the band has faded out: the
+	   banner reads as continuing behind the masthead, and the
+	   masthead's text stays off the picture. */
+	--hero-masthead-rise: 10rem;
 	--poster-aspect: 5 / 7;
 	--rail-width: 5.5rem; /* 88px — narrow enough to feel like a margin, not a panel. */
 	--strip-card: 11.25rem; /* horizontal-strip card inline-size. */
