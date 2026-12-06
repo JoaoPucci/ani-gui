@@ -13,7 +13,7 @@ use crate::scraper::provider::is_cloudflare_interstitial;
 pub(super) enum PageSays {
     /// A player: zokoanime's payload, or megaplay's player element.
     Player,
-    /// The site's own card for an address it has nothing at.
+    /// The site's own not-found card.
     Absent,
     /// Neither: a page the client does not recognise.
     Unknown,
@@ -52,7 +52,8 @@ pub(super) fn says(page: &str, absent: fn(&str) -> bool) -> Result<PageSays> {
 /// under either status it would read as the site having nothing
 /// there, and an absence is an answer a caller keeps. Any other
 /// answer passes: a challenge under another status is refused by the
-/// fetch itself, with that status.
+/// fetch itself, with that status when it is an error one and with
+/// 403 otherwise.
 ///
 /// # Errors
 /// [`AniError::Upstream`] with 403 for such a page.
@@ -124,7 +125,8 @@ impl<F: Fetch> DirectClient<F> {
     ///   [`AniError::GateRefused`] when such a gate refused it, and
     ///   [`AniError::Upstream`] with the status of the site's refusal,
     ///   rate limit or server error — and with 403 for a challenge
-    ///   page under a not-found status, which is no absence;
+    ///   page under a status that is no error, or under a not-found
+    ///   status, which is no absence;
     /// - [`AniError::ParseFailed`] for a page that is neither a player
     ///   nor the site's card, for a payload the client could not use,
     ///   and for a mode the site has no address for, for which nothing

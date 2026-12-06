@@ -43,13 +43,13 @@ const CDN_FAMILY: &str = "s";
 const SERVED_FAMILY: &str = "bcdn";
 
 /// What megaplay's error card says where a 404 status would: the
-/// page it answers, under a 200 status, for an address it has nothing
-/// at — "Error - MegaPlay" over an "Error Code: 404" line, and no
-/// player element.
+/// page it was recorded answering, under a 200 status, for an episode
+/// past a show's last — "Error - MegaPlay" over an "Error Code: 404"
+/// line, and no player element.
 const ERROR_CARD_CODE: &str = "Error Code: <span>404</span>";
 
-/// Whether `html` is megaplay's error card for an address it has
-/// nothing at: the card's 404 code and no player element. The code is
+/// Whether `html` is megaplay's error card: the card's 404 code and
+/// no player element. The code is
 /// the mark looked for, as zokoanime's card is read by its own
 /// ([`super::embed::is_not_found_page`]): the prose around it may be
 /// reworded, but the code is what the card is for.

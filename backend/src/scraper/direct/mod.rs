@@ -3,8 +3,13 @@
 //! list of shows in between.
 //!
 //! Both sites answer `/stream/mal/<MAL id>/<episode>/<sub|dub>`
-//! ([`page_url`]) with a player page, and each answers an address it
-//! has nothing at with a not-found card of its own under a 200 status.
+//! ([`page_url`]) with a player page, and each has a not-found card of
+//! its own, served under a 200 status. megaplay's is recorded for an
+//! episode past a show's last, zokoanime's for the only episode of an
+//! entry it had nothing for. What megaplay answers for a show it does
+//! not carry at all is not recorded: if that is not its card, it is a
+//! page the client could not read, and no absence.
+//!
 //! Neither has a search or a listing, so neither is a provider
 //! ([`crate::scraper::provider::Provider`]): a caller that already
 //! knows the show's MyAnimeList id asks a site two things — whether
@@ -72,9 +77,9 @@ impl DirectSite {
         }
     }
 
-    /// The card the site answers, under a 200 status, for an address
-    /// it has nothing at. Each site has its own, and a client reads
-    /// its own site's alone.
+    /// The reader of the site's not-found card (see the module docs
+    /// for the addresses each card is recorded at). Each site has its
+    /// own, and a client reads its own site's alone.
     fn absence_card(self) -> fn(&str) -> bool {
         match self {
             Self::Megaplay => crate::scraper::embed_hosts::megaplay::is_error_card,
@@ -108,11 +113,7 @@ impl<F: Fetch> DirectClient<F> {
     /// A client for `site` at `base` in place of the site's origin: a
     /// stand-in for the site, such as a local origin a test serves.
     /// `base` is an http(s) origin, with or without a trailing slash.
-    /// Anything else is a caller's mistake the client does not catch:
-    /// a base that is no http(s) URL is asked with an empty `Referer`,
-    /// and megaplay's sources are asked under the origin alone, so a
-    /// base with a path of its own serves megaplay's page and not its
-    /// sources.
+    /// The client does not check that it is one.
     pub fn at(fetch: F, site: DirectSite, base: &str) -> Self {
         let referer = embed_origin(base).unwrap_or_default();
         Self {
@@ -144,14 +145,13 @@ impl<F: Fetch> DirectClient<F> {
     /// The stream MyAnimeList entry `mal`'s episode `episode` plays in
     /// `mode` at `quality` on this site, or `None` when the site's page
     /// said it has nothing at the address: its own card, or a 404 or
-    /// 410 status. `None` is exactly what [`Self::has`] answers `false`
-    /// for, read from the same page by the same reading, so the two
-    /// never disagree about one page. An absence does not say whether
-    /// it is the show, the episode or the audio mode the site lacks:
-    /// megaplay's recorded card is for an episode past a show's last,
-    /// and what either site answers for a show it does not carry is
-    /// not recorded. A page for that case that is not the card is a
-    /// page the client could not read.
+    /// 410 status. A page read as `None` here is one [`Self::has`]
+    /// reads as `false`, by the same request and the same reading, so
+    /// the two never disagree about a page both read; `has` alone
+    /// gives up on a page that is slow to arrive. An absence does not
+    /// say whether it is the show, the episode or the audio mode the
+    /// site lacks (the module docs say what each card is recorded
+    /// for).
     ///
     /// A player page's stream is then resolved and validated by the
     /// steps the hosts' walk takes for one server ([`HostWalk`]): on a
@@ -160,7 +160,9 @@ impl<F: Fetch> DirectClient<F> {
     /// that origin as its referer, and must be a playlist; and the
     /// quality is chosen from it. That is up to four requests — the
     /// page, the sources when the page is of megaplay's shape, the
-    /// master, and the rendition when the quality picks one. Nothing
+    /// master, and the rendition when the quality picks one. A
+    /// rendition that is not served, a 404 or 410 among the answers
+    /// that count as that, keeps the master as the stream. Nothing
     /// here limits how long they take together: each is held to the
     /// transport's own wait, and the call to whatever its caller wraps
     /// it in.
@@ -176,10 +178,12 @@ impl<F: Fetch> DirectClient<F> {
     ///   transport refused one;
     /// - [`AniError::Upstream`] with the status of a refusal, a rate
     ///   limit or a server error; with 403 for a challenge page under
-    ///   a not-found status, which is no absence; and with 404 or 410
-    ///   when megaplay's sources endpoint or the master's CDN answered
-    ///   that after a player page — the stream not being served, which
-    ///   is not the site saying it has nothing at the address;
+    ///   a status that is no error, and for one answered for the
+    ///   site's page under a not-found status, which is no absence;
+    ///   and with 404 or 410 when megaplay's sources endpoint or the
+    ///   master answered that after a player page — the stream not
+    ///   being served, which is not the site saying it has nothing at
+    ///   the address;
     /// - [`AniError::ParseFailed`] for a page that is neither a player
     ///   nor the site's card, a payload or sources answer the client
     ///   could not use, a master that is not a playlist, and a mode
@@ -202,8 +206,7 @@ impl<F: Fetch> DirectClient<F> {
         }
         // A player page, so the reading below finds the payload or the
         // media it has already been seen to carry: a not-found from
-        // here on is the sources endpoint's or the CDN's, and a
-        // failure.
+        // the sources endpoint or for the master is a failure.
         let payload = self.hosts.read_page(&page.url, &page.body).await?;
         self.hosts
             .resolved(&page.url, payload, quality)
