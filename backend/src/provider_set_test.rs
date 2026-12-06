@@ -140,7 +140,7 @@ fn a_provider_listed_twice_is_known_once() {
     assert_eq!(set.known(), &[ProviderId::TestA, ProviderId::TestB]);
 }
 
-/// A shipped build knows exactly the providers it walks, so reading
+/// A shipped set knows exactly the providers it walks, so reading
 /// "known" where the launch sweep read "walked" changes nothing for
 /// it.
 #[test]

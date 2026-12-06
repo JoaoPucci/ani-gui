@@ -216,12 +216,12 @@ async fn a_replay_over_a_positive_row_nobody_walked_writes_the_walked_providers_
     }
 }
 
-/// A provider the build still knows and the walk leaves out. Two
-/// rules meet on its rows: the launch sweep keeps them, because the
-/// provider is not retired ([`crate::retired_provider`]), and nothing
-/// serves them, because nobody the walk asks stands behind them. Kept
-/// and not served: the rows are there for when the provider is asked
-/// again, and until then every lookup behaves as if they were not.
+/// A provider the state's set still knows and the walk leaves out.
+/// Two rules meet on its rows: the launch sweep removes none of them,
+/// because the provider is not retired ([`crate::retired_provider`]),
+/// and nothing serves them, because nobody the walk asks stands
+/// behind them. Left by the sweep and not served: every lookup
+/// behaves as if the rows were not there.
 #[test]
 fn a_row_of_a_known_provider_left_out_of_the_walk_is_kept_and_not_served() {
     let td = tempfile::tempdir().expect("td");

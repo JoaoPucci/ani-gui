@@ -448,8 +448,8 @@ fn a_walked_row_whose_recorded_entry_is_gone_supersedes_nothing() {
 
 #[test]
 fn a_kept_row_under_a_known_retired_label_keeps_its_own_title_match() {
-    // A provider known to the app but no longer walked files its rows'
-    // title matches under its label; a kept row's must stay, or every
+    // A provider the build can still name, and the state's set no
+    // longer knows, files its rows' title matches under its label; a kept row's must stay, or every
     // launch would delete what the next Home load writes back.
     let dir = tempfile::tempdir().unwrap();
     let state = state_in(dir.path());
@@ -664,8 +664,8 @@ fn a_sidecar_unreadable_after_the_writes_still_counts_the_rows_the_sweep_removed
     assert!(report.numbering_rows >= 2, "{report:?}");
 }
 
-/// A state that knows `test-a` and `test-b` and walks `test-a` alone:
-/// a provider left out of the walk, not out of the build.
+/// A state whose provider set knows `test-a` and `test-b` and walks
+/// `test-a` alone: a provider left out of the walk, not out of the set.
 fn state_walking_one_of_the_two_it_knows(dir: &Path) -> AppState {
     let mut state = state_in(dir);
     state.providers =
@@ -675,7 +675,7 @@ fn state_walking_one_of_the_two_it_knows(dir: &Path) -> AppState {
 }
 
 /// Everything `test-b` could have left, in the shapes the sweep
-/// removes for a provider the build no longer has: a row a walked row
+/// removes for a provider the set does not know: a row a walked row
 /// of the same show resumes over, numbering for a key with no row, a
 /// stamp, a mapping and a played mark for a key with no row, a
 /// resolution row, a verdict, and a title match no row searches.
@@ -759,13 +759,13 @@ fn changes_to_what_test_b_left(state: &AppState, dir: &Path, keys: &[String]) ->
     changes
 }
 
-/// A provider is retired when the build no longer has it, not when
-/// the walk is not asking it. One the build knows and the walk leaves
-/// out is coming back, and everything it left has to be there when it
-/// does: its history rows, their numbering, and every cache row its
-/// keys and verdicts read.
+/// A provider is retired when the state's provider set does not know
+/// it, not when the walk is not asking it. For one the set knows and
+/// the walk leaves out, the sweep removes nothing: its history rows,
+/// their numbering, and every cache row its keys and verdicts read
+/// are as they were.
 #[test]
-fn a_provider_the_build_knows_keeps_what_it_left_while_the_walk_leaves_it_out() {
+fn a_provider_the_set_knows_keeps_what_it_left_while_the_walk_leaves_it_out() {
     let dir = tempfile::tempdir().unwrap();
     let state = state_walking_one_of_the_two_it_knows(dir.path());
     let keys = seed_what_test_b_left(&state, dir.path());
@@ -779,12 +779,12 @@ fn a_provider_the_build_knows_keeps_what_it_left_while_the_walk_leaves_it_out() 
     assert!(report.is_empty(), "{report:?}");
 }
 
-/// The same stores under a build that does not know `test-b` at all:
-/// every piece is one the sweep takes. This is what makes the test
+/// The same stores under a set that does not know `test-b`: every
+/// piece is one the sweep takes. This is what makes the test
 /// above a statement about knowing the provider, and not about rows
 /// the sweep would have kept anyway.
 #[test]
-fn the_same_rows_go_when_the_build_does_not_know_their_provider() {
+fn the_same_rows_go_when_the_set_does_not_know_their_provider() {
     let dir = tempfile::tempdir().unwrap();
     let state = state_in(dir.path());
     let keys = seed_what_test_b_left(&state, dir.path());

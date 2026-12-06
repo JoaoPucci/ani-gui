@@ -1332,9 +1332,9 @@ const SERVERS_RENAMED: &str = r#"{"status":true,"html":"<div class=\"item server
 /// markup, the player element naming the media.
 const MEGAPLAY_PAGE: &str = r#"<!DOCTYPE html><html><head><title>File 179411 - MegaPlay</title></head><body><div class="mg3-player"><div class="fix-area" id="megaplay-player" data-id="179411" data-realid="734292" data-mediaid="8879" data-fileversion="0"><div class="content-center"></div></div></div></body></html>"#;
 
-/// megaplay's sources response in the shape the site answers now:
+/// megaplay's sources response in the shape it is answered in now:
 /// the tracks in the clear, the stream as ciphertext under the
-/// constants the site's player script carries. Encrypted here for a
+/// constants its player script carries. Encrypted here for a
 /// stub host, so the walk reads a real answer's shape.
 const MEGAPLAY_ENCRYPTED_SOURCES: &str = r#"{"tracks":[{"file":"https://mp.example/v/subs/track_0_eng.vtt","label":"English","kind":"captions","default":true}],"t":1,"intro":{"start":0,"end":0},"outro":{"start":0,"end":0},"server":4,"enc":"wdeBruh3qqn_i5wUNnyaPWrcRay_7M0FpHUIQh86p3DvI3iXrN-0pvCfjftR5L8q"}"#;
 
@@ -3815,9 +3815,9 @@ async fn a_lone_mirror_server_slower_than_the_per_server_budget_is_still_served(
     assert_eq!(stream.referer.as_deref(), Some("https://megaplay-1.buzz/"));
 }
 
-/// megaplay's player asks the site for the sources under the origin
-/// of the page it runs in, and the site moves its player between its
-/// host and its numbered mirrors with a redirect. So the endpoint
+/// megaplay's player asks its own host for the sources under the origin
+/// of the page it runs in, and that page is moved between the host and
+/// its numbered mirrors with a redirect. So the endpoint
 /// asked, and the referer sent with the ask, are the served page's
 /// own — the URL the walk judges the page by — and a moved embed URL
 /// is read where it landed. Keyed on the listing's URL instead, the
@@ -3973,7 +3973,7 @@ async fn a_preferred_servers_chain_is_given_a_chains_worth_ahead_of_the_last() {
 
 /// The window is decided before the page is fetched, from the
 /// listing's URL, and the listing's URL does not say which chain
-/// will run: the site moves its pages between hosts with a
+/// will run: a host can move a page to another host with a
 /// redirect, and a zokoanime URL can land on a megaplay page whose
 /// chain is four requests, not three. A window sized by the listed
 /// host's chain would cut that redirected chain off a request short

@@ -136,7 +136,7 @@ proptest! {
 
 proptest! {
     /// The client reads zokoanime's host, megaplay's, and the numbered
-    /// mirrors the site serves megaplay's player from — `megaplay-`
+    /// mirrors megaplay serves its own player from — `megaplay-`
     /// then digits then `.buzz`, nothing more on either side — and no
     /// other host: not one that only starts with a read host's name,
     /// not a mirror with no number, not a read host under another
