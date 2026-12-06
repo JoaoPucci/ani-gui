@@ -180,13 +180,17 @@
 	--rail-width: 5.5rem; /* 88px — narrow enough to feel like a margin, not a panel. */
 	--strip-card: 11.25rem; /* horizontal-strip card inline-size. */
 
-	/* — Focus ring: 2px outer in current accent, 2px inner offset in ink. */
-	--ring: 0 0 0 2px var(--ink-000), 0 0 0 4px var(--accent);
+	/* — Focus ring: 2px outer in the app's ink blue, 2px inner offset in
+	   ink. One colour on every page: it names the palette's fixed blue,
+	   never `--accent`, which a show's page and the player set to the
+	   show's colour. Declared here and nowhere else
+	   (tests/lint/focus-ring.test.ts). */
+	--ring: 0 0 0 2px var(--ink-000), 0 0 0 4px var(--accent-ink);
 	/* — The same ring drawn inside the box, for a control whose outside is
 	   cut: one flush with the window's edge (the rail's links), or inside
 	   a box that clips what overflows it (a segmented control's track).
-	   Accent at the edge, ink inside it. */
-	--ring-inset: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--ink-000);
+	   The blue at the edge, ink inside it. */
+	--ring-inset: inset 0 0 0 2px var(--accent-ink), inset 0 0 0 4px var(--ink-000);
 }
 
 /* The surface a home row sits on (Strip.svelte). Registered as a colour

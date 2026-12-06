@@ -5644,12 +5644,13 @@
 			0 12px 28px rgba(0, 0, 0, 0.5),
 			0 0 0 4px color-mix(in oklab, var(--accent) 25%, transparent);
 	}
+	/* The button's own shadow outranks the ring the app sets on focus
+	   (tokens.css), so the ring is put back in front of it: the app's,
+	   one colour on every page, never the show's. The resting shadows
+	   go under it, without the spread the hover adds, which under the
+	   mouse drew a second ring. */
 	.player-skip-btn:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 3px;
-		/* The outline is the ring: the resting shadows, without the
-		   spread the hover adds, which under the mouse drew a second. */
-		box-shadow: var(--skip-shadow-rest);
+		box-shadow: var(--ring), var(--skip-shadow-rest);
 	}
 	.player-skip-btn:active {
 		transform: translateY(0);
