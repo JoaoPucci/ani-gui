@@ -5,7 +5,7 @@
  * The renderer never parses the slug — only the label, and only to say
  * which provider's title a cache key is for.
  */
-const LABELED = ['hianime', 'megaplay'] as const;
+const LABELED = ['hianime'] as const;
 
 /**
  * A provider the backend walks, by the label its show keys carry —

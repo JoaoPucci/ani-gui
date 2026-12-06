@@ -6,46 +6,27 @@
 //! `/stream/mal/<MAL id>/<episode>/<sub|dub>` — the same pages
 //! hianime's server lists point at — and each answers an address it
 //! has nothing at with a not-found card of its own under a 200 status.
-//! There is no search and no listing: the client is built for one show,
-//! whose listing the caller has already worked out from Kitsu's episodes
-//! and the MyAnimeList entry and episode each lands on
-//! ([`DirectShow`]), and it answers the walk's pick with that show
-//! ([`Provider::identified`]). An episode's two pages are walked as its
-//! servers, megaplay's first, by the shared walk of the embed hosts
+//! There is no search and no listing, and the client is no provider:
+//! it is asked for an episode by the MyAnimeList entry and episode it
+//! streams as. An episode's two pages are walked as its servers,
+//! megaplay's first, by the walk of the embed hosts
 //! ([`crate::scraper::embed_hosts::HostWalk`]).
 
 pub mod address;
 #[path = "pages.rs"]
 mod pages;
 
-use crate::error::{AniError, Result};
+use crate::error::Result;
 use crate::scraper::embed_hosts::servers::ServerEmbed;
 use crate::scraper::embed_hosts::HostWalk;
 use crate::scraper::fetch::Fetch;
-use crate::scraper::hls::PlaylistFetch;
-use crate::scraper::provider::{
-    BrowseHit, EntryPage, EpisodeRef, Provider, ProviderId, ResolvedStream, StreamSource,
-};
+use crate::scraper::provider::ResolvedStream;
 
 pub use address::{pack, page_url, unpack, MEGAPLAY_BASE, ZOKOANIME_BASE};
 
 /// The label the direct route's walk names it by in its log lines and
-/// failure details: the provider's own.
+/// failure details.
 const LABEL: &str = "megaplay";
-
-/// The show a direct client is built for: the Kitsu entry it plays as
-/// — the id its show key carries — the title it is shown under, and
-/// its episodes, each row numbered as Kitsu numbers it and carrying, as
-/// its id, the MyAnimeList entry and episode it streams as ([`pack`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DirectShow {
-    /// The Kitsu entry's id.
-    pub kitsu_id: String,
-    /// The title the show is shown under.
-    pub title: String,
-    /// The episodes, in Kitsu's numbering.
-    pub listing: Vec<EpisodeRef>,
-}
 
 /// The direct route's client. See the module docs.
 pub struct DirectClient<F> {
@@ -53,20 +34,19 @@ pub struct DirectClient<F> {
     /// The walk's per-server budget, which bounds a mode question's
     /// page reads too ([`Self::mode_present`]).
     server_budget: std::time::Duration,
-    show: DirectShow,
     megaplay_base: String,
     zokoanime_base: String,
 }
 
 impl<F: Fetch> DirectClient<F> {
-    /// A client for `show` against the hosts themselves.
-    pub fn new(fetch: F, show: DirectShow) -> Self {
-        Self::with_bases(fetch, show, MEGAPLAY_BASE, ZOKOANIME_BASE)
+    /// A client against the hosts themselves.
+    pub fn new(fetch: F) -> Self {
+        Self::with_bases(fetch, MEGAPLAY_BASE, ZOKOANIME_BASE)
     }
 
-    /// A client for `show` against `megaplay` and `zokoanime` in place
-    /// of the hosts — stub origins in tests.
-    pub fn with_bases(fetch: F, show: DirectShow, megaplay: &str, zokoanime: &str) -> Self {
+    /// A client against `megaplay` and `zokoanime` in place of the
+    /// hosts — stub origins in tests.
+    pub fn with_bases(fetch: F, megaplay: &str, zokoanime: &str) -> Self {
         Self {
             hosts: HostWalk::new(
                 fetch,
@@ -80,7 +60,6 @@ impl<F: Fetch> DirectClient<F> {
             .referring_from_each_page()
             .reading_megaplay_card(),
             server_budget: crate::scraper::embed_hosts::SERVER_ATTEMPT_BUDGET,
-            show,
             megaplay_base: megaplay.trim_end_matches('/').to_string(),
             zokoanime_base: zokoanime.trim_end_matches('/').to_string(),
         }
@@ -98,61 +77,24 @@ impl<F: Fetch> DirectClient<F> {
     pub fn transport(&self) -> &F {
         self.hosts.transport()
     }
-}
-
-#[async_trait::async_trait]
-impl<F: Fetch> Provider for DirectClient<F> {
-    fn id(&self) -> ProviderId {
-        ProviderId::Megaplay
-    }
-
-    fn identified(&self) -> Option<(BrowseHit, Vec<EpisodeRef>)> {
-        Some((
-            BrowseHit {
-                slug: self.show.kitsu_id.clone(),
-                title: self.show.title.clone(),
-                kind: None,
-                jname: None,
-            },
-            self.show.listing.clone(),
-        ))
-    }
-
-    /// No catalogue to search: the show is the one the client was
-    /// built for ([`Self::identified`]), and a title finds nothing.
-    async fn search(&self, _query: &str) -> Result<Vec<BrowseHit>> {
-        Ok(Vec::new())
-    }
-
-    /// The listing of the show the client was built for; any other
-    /// slug is no show of this client's.
-    async fn episodes(&self, slug: &str) -> Result<Vec<EpisodeRef>> {
-        if slug == self.show.kitsu_id {
-            Ok(self.show.listing.clone())
-        } else {
-            Err(AniError::Upstream { status: 404 })
-        }
-    }
 
     /// Whether either host has a player for the episode in `mode`
     /// ([`Self::mode_present`]).
-    async fn has_mode(&self, episode_id: u64, mode: &str) -> Result<bool> {
+    ///
+    /// # Errors
+    /// The loudest failure the hosts gave when neither showed a player
+    /// and they did not both answer their absence.
+    pub async fn has_mode(&self, episode_id: u64, mode: &str) -> Result<bool> {
         self.mode_present(episode_id, mode).await
     }
 
-    async fn master_playlist_url(&self, episode_id: u64, mode: &str) -> Result<StreamSource> {
-        let stream = self.stream_for(episode_id, mode, "best").await?;
-        Ok(StreamSource {
-            master_url: stream.url,
-            referer: stream.referer,
-            subtitles: stream.subtitles,
-        })
-    }
-
     /// The episode's two pages walked as its servers, megaplay's first
-    /// ([`HostWalk::walk`]). Both answering their absence is the 404 the
-    /// episode step reads as the episode's absence.
-    async fn stream_for(
+    /// ([`HostWalk::walk`]).
+    ///
+    /// # Errors
+    /// The walk's verdict: both hosts answering their absence is a 404,
+    /// the episode's absence.
+    pub async fn stream_for(
         &self,
         episode_id: u64,
         mode: &str,
@@ -171,30 +113,10 @@ impl<F: Fetch> Provider for DirectClient<F> {
         self.hosts.walk(servers, mode, quality, None).await
     }
 
-    async fn playlist(&self, url: &str, referer: Option<&str>) -> Result<String> {
-        self.playlist_at(url, referer).await.map(|(body, _)| body)
-    }
-
-    async fn playlist_at(&self, url: &str, referer: Option<&str>) -> Result<(String, String)> {
-        self.hosts.fetch_playlist_at(url, referer).await
-    }
-
-    /// No entry page: the show was not found by title, and nothing
-    /// reads its year.
-    async fn detail_year(&self, _slug: &str) -> Result<Option<u32>> {
-        Ok(None)
-    }
-
-    async fn detail_page(&self, _slug: &str) -> Result<EntryPage> {
-        Ok(EntryPage::default())
-    }
-
-    fn last_attempt_at(&self) -> Option<tokio::time::Instant> {
+    /// The attempt that met the client's last failure, as the walk
+    /// keeps it ([`HostWalk::last_attempt_at`]).
+    pub fn last_attempt_at(&self) -> Option<tokio::time::Instant> {
         self.hosts.last_attempt_at()
-    }
-
-    fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
-        self.hosts.bound_attempt(deadline);
     }
 }
 

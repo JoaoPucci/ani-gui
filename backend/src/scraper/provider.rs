@@ -40,11 +40,6 @@ pub enum ProviderId {
     /// hianime — the provider ani-cli moved to when anidb.app went
     /// dark in September 2026.
     Hianime,
-    /// The direct route: the video hosts behind hianime, megaplay.buzz
-    /// then zokoanime.video, addressed by the show's MyAnimeList id
-    /// and episode number, with no catalogue of their own to search.
-    /// Labelled for megaplay, whose address is asked first.
-    Megaplay,
     /// A provider that exists only in tests: the orchestrator's walks
     /// are written for any number of providers, and their tests need
     /// two that are nobody's site.
@@ -59,7 +54,7 @@ impl ProviderId {
     /// Every provider the app knows, whether or not a state orders
     /// it: the set a gate exists for, and the set a stored label can
     /// name.
-    pub const ALL: &'static [ProviderId] = &[Self::Hianime, Self::Megaplay];
+    pub const ALL: &'static [ProviderId] = &[Self::Hianime];
 
     /// The providers that exist only in tests. They have gates like
     /// every known provider and answer only from a table a test
@@ -91,7 +86,6 @@ impl ProviderId {
             // The brand, not a domain: the site's domain churns and is
             // filtered per ISP, and the label names who answered.
             Self::Hianime => "hianime",
-            Self::Megaplay => "megaplay",
             #[cfg(test)]
             Self::TestA => "test-a",
             #[cfg(test)]
