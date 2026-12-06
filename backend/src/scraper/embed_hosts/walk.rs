@@ -1,9 +1,8 @@
 //! The walk of an episode's servers on the embed hosts: read each
 //! server's page by its shape, resolve and validate the stream it
-//! names, and step to the next when a host does not serve. Every
-//! client whose episodes stream from these hosts runs it — hianime's,
-//! over the servers its site lists, and any client that builds the
-//! servers itself.
+//! names, and step to the next when a host does not serve. A client
+//! whose episodes stream from these hosts runs it over the servers it
+//! hands it — hianime's does, over the servers its site lists.
 
 use crate::error::{AniError, Result};
 use crate::scraper::fetch::Fetch;
@@ -84,8 +83,8 @@ pub(crate) struct Page {
 
 impl<F: Fetch> HostWalk<F> {
     /// A walk over `fetch`, its embed pages asked with `page_referer`,
-    /// its log lines and details naming `label`, each bounded server
-    /// given `server_budget` at most.
+    /// its log lines and details naming `label`, each bounded server's
+    /// window carved from `server_budget` ([`chain_reserve`]).
     pub fn new(
         fetch: F,
         label: &'static str,
@@ -152,23 +151,24 @@ impl<F: Fetch> HostWalk<F> {
         // ([`weightier`]): a rate limit above everything, since it
         // alone opens the breaker's advertised pause at once; then a
         // host that refused or failed, which speaks for the provider
-        // and is what the shared walk stops on; then a page, a
-        // sources answer or a master the client cannot use — the key
+        // and is what the resolver's walk of the providers stops on;
+        // then a page, a sources answer or a master the client cannot
+        // use — the key
         // does not open it, the source is nothing the transport
         // fetches, the sources came back encrypted, the master is not
-        // a playlist — which is the site having changed and the
-        // client no longer reading it, transient to the shared walk;
+        // a playlist — which is the host having changed and the
+        // client no longer reading it, transient to the resolver's walk;
         // then a dropped connection; then an answered status. A page
         // of neither shape says what its host does
         // ([`payload_missing_verdict`]): from a host the client reads
-        // it is the site having changed shape, a parse failure like a
+        // it is the host having changed shape, a parse failure like a
         // blob the key no longer opens; from a host the client never
         // read it says nothing and is stepped over, and an episode
         // with only those has no stream. A fetch the gate refuses is
         // not the host's weather at all but the gate speaking — a
         // breaker opened, or a pause began, between two fetches of a
         // background walk — and ends the walk as it is: no later
-        // server is asked, and the shared walk stops on it rather
+        // server is asked, and the resolver's walk stops on it rather
         // than recording a dead end.
         //
         // Each server's chain but one has its own bound: a host that
@@ -179,7 +179,7 @@ impl<F: Fetch> HostWalk<F> {
         // over like one whose connection dropped; the transport's
         // child is killed with the future it ran under. One server has
         // no rest to hold time back for and runs on the attempt's
-        // remainder, bounded by the walk around this client — the
+        // remainder, bounded by what surrounds this walk — the
         // attempt's deadline above, the transport's per-request wait
         // below — so a chain slower than the bound is still served
         // when it is that one ([`remainder_index`]): the last on a
@@ -192,8 +192,9 @@ impl<F: Fetch> HostWalk<F> {
         // bound even when its page would read, so that a trailing host
         // the client never read takes no time from a named one.
         //
-        // The bound is the walk's per-server budget at most — the
-        // one its client built it with ([`Self::new`]), for which the
+        // The bound is at most the longest chain's worth of the
+        // walk's per-server budget ([`chain_reserve`]) — the budget
+        // its client built it with ([`Self::new`]), for which the
         // hosts keep `SERVER_ATTEMPT_BUDGET` — and less when the
         // attempt's deadline says so ([`ServerCaps`]): the
         // attempt above this client bounds everything it does for the

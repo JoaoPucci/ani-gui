@@ -7,9 +7,9 @@
 //! the walk itself ([`walk`]).
 //!
 //! Each host is read by what its own pages and endpoints answer, and
-//! nothing here knows who named a server's page: hianime's client
-//! hands the walk the servers its site lists for an episode, and a
-//! client that addresses the hosts directly builds them itself.
+//! nothing here knows who named a server's page: the walk tries the
+//! servers its client hands it, as hianime's client hands it the ones
+//! its site lists for an episode.
 
 pub mod embed;
 pub mod megaplay;

@@ -15,7 +15,7 @@
 //! moves the slots between embed hosts, and the hosts differ in how
 //! their pages expose the stream: zokoanime's carry the blob;
 //! megaplay's carry no payload, only the media id its player asks
-//! the site's sources endpoint for. The client reads a page by its
+//! megaplay's own sources endpoint for. The client reads a page by its
 //! shape, not the host's name, tries the servers on hosts it can
 //! read first, and takes the first that yields a stream.
 

@@ -12,10 +12,11 @@ use super::super::servers::readable;
 /// everything, since it alone opens the advertised pause at once; a
 /// block — a refusal-shaped status or a server error — outranks a
 /// page the client could not read, since the block speaks for the
-/// provider, the breaker must hear it, and the shared walk stops on
-/// it, while a parse failure is transient to that walk; a parse
+/// provider, the breaker must hear it, and the resolver's walk of
+/// the providers stops on it, while a parse failure is transient to
+/// that walk; a parse
 /// failure outranks a dropped connection or a timeout, since it says
-/// the client no longer reads the site; and those outrank an
+/// the client no longer reads the host; and those outrank an
 /// answered status, since a server never heard from may carry the
 /// stream and the transport failure is what moves the walk on,
 /// while an answered status is that host's own dead end; between
@@ -89,8 +90,9 @@ pub(crate) fn host_of(url: &str) -> String {
 /// — the host last asked or answering, and the step it was asked at
 /// — and logged with its cause: the user is told the source's video server
 /// did not serve the episode, where the failure under its own name
-/// would tell them to check a connection the site answered on, or
-/// that the app could not read a provider it read all the way to this
+/// would tell them to check a connection that carried the play this
+/// far, or that the app could not read a provider it read all the
+/// way to this
 /// host. A block, a rate limit, an answered status and the answered
 /// absence stand as they are: each is a host answering, and the walk
 /// above and the breaker read them for what they say. So does a host
@@ -152,8 +154,9 @@ pub(crate) fn final_verdict<T: Default>(
 
 /// How loudly a host's failure speaks: a rate limit above all, any
 /// other provider block above a parse failure — the block is what
-/// the shared walk stops on, the parse failure is transient to it —
-/// a parse failure above a transport failure — a host whose name did
+/// the resolver's walk of the providers stops on, the parse failure
+/// is transient to it — a parse failure above a transport failure —
+/// a host whose name did
 /// not resolve among them — a transport failure above the rest.
 pub(crate) fn weather_rank(weather: &AniError) -> u8 {
     match weather {

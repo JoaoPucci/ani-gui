@@ -27,8 +27,8 @@ pub struct ServerEmbed {
 const READABLE_HOSTS: &[&str] = &["zokoanime.video", "megaplay.buzz"];
 
 /// Whether `host` is one whose page the client reads: a host in
-/// [`READABLE_HOSTS`], or one of the numbered mirrors megaplay
-/// serves its player from ([`megaplay_host`]).
+/// [`READABLE_HOSTS`], or one of megaplay's numbered mirrors
+/// ([`megaplay_host`]).
 #[must_use]
 pub fn readable_host(host: &str) -> bool {
     READABLE_HOSTS.contains(&host) || megaplay_host(host)

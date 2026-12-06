@@ -15,28 +15,28 @@
 /// of which the search, the entry and the listings take about a
 /// second and a half when the catalogue's site is healthy, and a host
 /// that holds a connection open costs the transport its full
-/// ten-second wait. Six seconds a server lets three servers be tried
-/// inside the attempt, where an unbounded server's single stalled
-/// master would spend the whole attempt with the episode's other
-/// servers unasked — which is the outage of 2026-09-12 as the walk
-/// would have met it.
+/// ten-second wait. Six seconds makes that window ten, half of the
+/// attempt, where an unbounded server's single stalled master would
+/// spend the whole attempt with the episode's other servers unasked
+/// — which is the outage of 2026-09-12 as the walk would have met
+/// it.
 ///
-/// The bound holds time back for the servers still to come, so it
+/// The window holds time back for the servers still to come, so it
 /// applies to every server but the last. The last server — a lone
 /// server included — runs on whatever the attempt has left: the
-/// walk above the client cancels the attempt at its own deadline,
-/// and the transport below it gives up on any one request at its
-/// own wait, so an unanswered last server ends the attempt on one
-/// of those two bounds rather than on this one. Holding the last
-/// server to this bound would cut off a chain that is merely slower
-/// than six seconds, with nobody left to give the time to. And the
-/// bound is the most a bounded server gets, not the least: told the
-/// attempt's deadline, the walk gives each bounded server its share
+/// resolver's walk above the client cancels the attempt at its own
+/// deadline, and the transport below it gives up on any one request
+/// at its own wait, so an unanswered last server ends the attempt on
+/// one of those two bounds rather than on a window of its own.
+/// Holding the last server to a window would cut off a chain that is
+/// merely slower than it, with nobody left to give the time to. And
+/// the window is the most a bounded server gets, not the least: told
+/// the attempt's deadline, the walk gives each bounded server its share
 /// of what the attempt has left once a whole chain's worth is held
 /// back for the last ([`ServerCaps`], [`chain_reserve`]), so stalled
 /// servers cannot spend the remainder that last server runs on. A
-/// chain's worth and not this bound: the chain is four requests deep,
-/// and a bound spread over four of them is less than a loaded host
+/// chain's worth and not this base: the chain is four requests deep,
+/// and the base spread over four of them is less than a loaded host
 /// takes to answer. What is held back is a share of the attempt and
 /// never the whole of what is left of it: a bounded server keeps at
 /// least the share it would have if what remained were the chain's

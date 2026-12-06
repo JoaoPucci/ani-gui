@@ -94,8 +94,8 @@ impl<F: Fetch> HostWalk<F> {
     ///
     /// `served_by` is the URL the page came from, which is where the
     /// sources are asked for: megaplay's endpoint sits under the
-    /// origin of the page whose player asks it, megaplay serves that
-    /// player from its own host and from numbered mirrors, and a
+    /// origin of the page whose player asks it, that player is served
+    /// from megaplay's own host and from its numbered mirrors, and a
     /// redirect between them leaves the listing's URL naming a host
     /// that served no page and answers for no media of it. It is the
     /// URL the walk judges the page by ([`Self::read_server`]) and
