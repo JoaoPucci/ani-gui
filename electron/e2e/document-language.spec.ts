@@ -21,7 +21,8 @@
  *     every shipped locale reads;
  *   - both were already set when the app first put anything on the
  *     page (a recorder installed before the page's own scripts notes
- *     them at the first element added under `#app`);
+ *     them at the first element added under `#app`, the template's
+ *     own start-up script aside);
  *   - choosing another language in Settings reloads the page, and the
  *     document, the picker and config.toml all name the new one, the
  *     attributes again in place before the first element.
@@ -103,7 +104,8 @@ function said(page: Page): Promise<Said> {
 }
 
 /** What the document said when the app first added an element under
- *  `#app` in the page now loaded; null while it has added none. */
+ *  `#app` in the page now loaded; null while it has added none. The
+ *  start-up script the template puts there is not the app's. */
 function saidAtFirstElement(page: Page): Promise<Said | null> {
   return page.evaluate(
     () =>
@@ -141,7 +143,7 @@ for (const [i, locale] of LOCALES.entries()) {
       await expect.poll(() => said(page)).toEqual({ lang: locale, dir: "ltr" });
 
       // Every page loaded from here on notes what the document says at
-      // the moment the app first adds an element under `#app`.
+      // the moment the app first adds an element of its own under `#app`.
       await page.addInitScript(() => {
         const w = window as unknown as { documentSaidAtFirstElement?: Said };
         type Said = { lang: string; dir: string };
@@ -149,8 +151,12 @@ for (const [i, locale] of LOCALES.entries()) {
           const host = document.getElementById("app");
           if (!host) return false;
           const note = () => {
-            if (w.documentSaidAtFirstElement || host.childElementCount === 0)
-              return;
+            // The template's own child is the script that starts the app;
+            // anything else under the host is the app's.
+            const drawn = Array.from(host.children).some(
+              (child) => child.tagName !== "SCRIPT",
+            );
+            if (w.documentSaidAtFirstElement || !drawn) return;
             w.documentSaidAtFirstElement = {
               lang: document.documentElement.lang,
               dir: document.documentElement.dir,
