@@ -16,7 +16,7 @@ fn the_shipped_set_walks_hianime_alone() {
 /// [`ProviderId::ALL`] compiles and then has no gate.
 fn ships(id: ProviderId) -> bool {
     match id {
-        ProviderId::Hianime | ProviderId::Megaplay => true,
+        ProviderId::Hianime => true,
         ProviderId::TestA | ProviderId::TestB => false,
     }
 }

@@ -11,10 +11,6 @@ describe('providerOfShowId', () => {
 		expect(providerOfShowId('hianime:cowboy-bebop-1281')).toBe('hianime');
 	});
 
-	it("reads the direct route's prefix as megaplay, its slug a Kitsu id", () => {
-		expect(providerOfShowId('megaplay:1')).toBe('megaplay');
-	});
-
 	it('reads a bare id as naming no provider, the allanime-era ids included', () => {
 		expect(providerOfShowId('cowboy-bebop-1281')).toBeNull();
 		expect(providerOfShowId('vDTSJHSpYnrkZnAvG')).toBeNull();
@@ -23,5 +19,12 @@ describe('providerOfShowId', () => {
 
 	it('treats an unknown prefix as part of a bare id', () => {
 		expect(providerOfShowId('weird:thing-12')).toBeNull();
+	});
+
+	it("reads a video host's name as no provider's label", () => {
+		// megaplay and zokoanime are asked for an episode by number:
+		// they list no shows, and no key is theirs.
+		expect(providerOfShowId('megaplay:1')).toBeNull();
+		expect(providerOfShowId('zokoanime:1')).toBeNull();
 	});
 });

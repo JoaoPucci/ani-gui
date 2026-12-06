@@ -897,7 +897,7 @@ fn unsettled_reasons() -> Vec<UnsettledReason> {
 
 /// The providers a release walks: the test builds' stand-ins are not.
 fn provider_ids() -> Vec<ProviderId> {
-    units!(ProviderId: Hianime, Megaplay; except ProviderId::TestA | ProviderId::TestB)
+    units!(ProviderId: Hianime; except ProviderId::TestA | ProviderId::TestB)
 }
 
 fn player_kinds() -> Vec<ExternalPlayerKind> {

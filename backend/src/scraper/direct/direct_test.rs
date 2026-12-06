@@ -2,12 +2,6 @@
 //! recorded pages under `tests/fixtures/direct/` and zokoanime's card
 //! under `tests/fixtures/hianime/embed/`, through a transport stub that
 //! answers by URL and logs what it was asked.
-//!
-//! Cases named here are the ones `.handoff/dr/cases.md` lists for the
-//! direct route's client: F1M1-1 (megaplay serves), F1M1-2 (megaplay's
-//! card, zokoanime serves), F1M1-3 (both cards: the episode's absence),
-//! F1M1-4/5 (dub present, dub absent), F1M1-7 (hosts unreachable),
-//! F1M1-9 (a page neither card nor player).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -15,6 +9,7 @@ use std::sync::Mutex;
 use base64::Engine as _;
 
 use super::*;
+use crate::error::AniError;
 use crate::scraper::fetch::{Fetch, FetchRequest, FetchResponse};
 
 /// Cowboy Bebop's MyAnimeList entry, which the recorded pages are for.
@@ -158,41 +153,8 @@ fn zokoanime(episode: u32, mode: &str) -> String {
 /// plays.
 const MEGAPLAY_SOURCES: &str = "https://megaplay.buzz/stream/getSourcesNew?id=41019&s=bcdn";
 
-fn show() -> DirectShow {
-    DirectShow {
-        kitsu_id: "1".into(),
-        title: "Cowboy Bebop".into(),
-        listing: (1..=26)
-            .map(|n| EpisodeRef {
-                id: pack(MAL, n),
-                number: n,
-                number2: None,
-                former_tag: None,
-                title: None,
-            })
-            .collect(),
-    }
-}
-
 fn client(hosts: Hosts) -> DirectClient<Hosts> {
-    DirectClient::new(hosts, show())
-}
-
-#[test]
-fn the_client_names_the_show_it_was_built_for_as_its_pick() {
-    let c = client(Hosts::new());
-    let (hit, listing) = c.identified().expect("a client known by id");
-    assert_eq!(hit.slug, "1", "the show key carries the Kitsu id");
-    assert_eq!(hit.title, "Cowboy Bebop");
-    assert_eq!(listing, show().listing);
-    assert_eq!(c.id(), ProviderId::Megaplay);
-}
-
-#[tokio::test]
-async fn a_title_finds_nothing_and_no_host_is_asked() {
-    let c = client(Hosts::new());
-    assert_eq!(c.search("Cowboy Bebop").await.expect("answered"), vec![]);
-    assert!(c.transport().asked().is_empty());
+    DirectClient::new(hosts)
 }
 
 #[tokio::test]
@@ -379,13 +341,10 @@ async fn both_hosts_answering_gone_is_the_modes_absence() {
 async fn a_stalled_megaplay_page_leaves_the_mode_question_to_zokoanime() {
     // F1M1-7: one host holding its connection open costs that page's
     // bound, not the probe's whole attempt.
-    let c = DirectClient::new(
-        Hosts::new().stalling(&megaplay(1, "sub")).page(
-            &zokoanime(1, "sub"),
-            zokoanime_player("https://cdn.example/m.m3u8"),
-        ),
-        show(),
-    )
+    let c = DirectClient::new(Hosts::new().stalling(&megaplay(1, "sub")).page(
+        &zokoanime(1, "sub"),
+        zokoanime_player("https://cdn.example/m.m3u8"),
+    ))
     .with_server_budget(std::time::Duration::from_millis(60));
     let answered = tokio::time::timeout(
         std::time::Duration::from_secs(5),
@@ -454,23 +413,7 @@ async fn a_rate_limit_from_the_second_host_outranks_the_first_hosts_failure() {
 }
 
 #[tokio::test]
-async fn the_listing_is_the_shows_alone_and_no_entry_page_is_read() {
-    let c = client(Hosts::new());
-    assert_eq!(c.episodes("1").await.expect("its own"), show().listing);
-    assert!(matches!(
-        c.episodes("2").await,
-        Err(AniError::Upstream { status: 404 })
-    ));
-    assert_eq!(c.detail_year("1").await.expect("none"), None);
-    assert_eq!(
-        c.detail_page("1").await.expect("empty"),
-        crate::scraper::provider::EntryPage::default()
-    );
-    assert!(c.transport().asked().is_empty());
-}
-
-#[tokio::test]
-async fn the_master_is_megaplays_and_its_playlist_reads_with_the_referer_given() {
+async fn a_base_given_with_a_trailing_slash_is_asked_at_the_same_address() {
     let master = "https://cdn.example/bebop/m.m3u8";
     let sources = format!(r#"{{"sources":{{"file":"{master}"}},"tracks":[]}}"#);
     let c = DirectClient::with_bases(
@@ -478,29 +421,21 @@ async fn the_master_is_megaplays_and_its_playlist_reads_with_the_referer_given()
             .page(&megaplay(3, "sub"), megaplay_player())
             .page(MEGAPLAY_SOURCES, sources)
             .page(master, MASTER),
-        show(),
         "https://megaplay.buzz/",
         "https://zokoanime.video",
     );
-    let source = c
-        .master_playlist_url(pack(MAL, 3), "sub")
+    let stream = c
+        .stream_for(pack(MAL, 3), "sub", crate::scraper::hls::MASTER)
         .await
         .expect("served");
-    assert_eq!(source.master_url, master);
-    assert_eq!(source.referer.as_deref(), Some("https://megaplay.buzz/"));
-    let body = c
-        .playlist(master, Some("https://megaplay.buzz/"))
-        .await
-        .expect("a playlist");
-    assert_eq!(body, MASTER);
+    assert_eq!(stream.url, master);
+    assert_eq!(stream.referer.as_deref(), Some("https://megaplay.buzz/"));
+    // The master is read with megaplay's origin as its referer, as the
+    // stream is handed on with it.
     assert_eq!(
         c.transport().referer_of(master).as_deref(),
         Some("https://megaplay.buzz/")
     );
-    // The attempt's bound is told to the walk and taken back.
-    c.bound_attempt(Some(tokio::time::Instant::now()));
-    c.bound_attempt(None);
-    assert!(c.last_attempt_at().is_some(), "the transport's stamp");
 }
 
 #[tokio::test]
