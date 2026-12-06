@@ -12,10 +12,12 @@
 //! for the show by the catalogue's own code and handed to every
 //! source alike. No source works it out for itself.
 //!
-//! Three things a source must tell apart, and [`ShowQuery::numbered`]
+//! Four things a source must tell apart, and [`ShowQuery::numbered`]
 //! is where it reads them: the episode has an address on the entry;
-//! the show has none (no MyAnimeList number, or a filing nothing
-//! explains), which is an answer; or nothing was read, which is not.
+//! the show is asked by number and this episode is not one of its;
+//! the show has no address at all (no MyAnimeList number, or a
+//! filing nothing explains), which is an answer; or nothing was
+//! read, which is not.
 
 use std::num::NonZeroU32;
 
@@ -63,10 +65,15 @@ pub enum Numbered {
         /// The episode as the entry numbers it.
         episode: u32,
     },
-    /// The episode has no address by number: the show has no
-    /// MyAnimeList number, its filing is not explained, or the
-    /// episode is outside the part of a shared entry that is the
-    /// show's. A source answers
+    /// The show is asked by number and this episode is not one of
+    /// its: it is outside the part of a shared entry that is the
+    /// show's, it is episode zero, or its number on the entry is
+    /// past what a number can hold. The show may well be carried, so
+    /// a source answers [`super::SourceError::NoSuchEpisode`] without
+    /// a request.
+    NoSuchEpisode,
+    /// The show has no address by number: it has no MyAnimeList
+    /// number, or its filing is not explained. A source answers
     /// [`super::SourceError::NotCarried`] without a request.
     Nowhere,
     /// Not known: the catalogue's read did not answer. A source

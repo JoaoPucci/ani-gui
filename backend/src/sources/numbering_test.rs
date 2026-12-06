@@ -73,8 +73,10 @@ fn a_later_part_of_a_shared_entry_is_asked_for_after_the_parts_before_it() {
 #[test]
 fn an_episode_past_a_shared_part_is_not_the_next_parts_episode() {
     // Asking the entry for it would play the part after this one.
+    // The show is on the entry all the same, so the answer is "no
+    // such episode" and not "no address".
     let part1 = show(Some(51535), Filing::Shared { lead: 0, count: 1 });
-    assert_eq!(part1.numbered(2), Numbered::Nowhere);
+    assert_eq!(part1.numbered(2), Numbered::NoSuchEpisode);
     // And the entry's second episode is not this part's.
     assert_eq!(part1.number_of(2), None);
     let part2 = show(Some(51535), Filing::Shared { lead: 1, count: 1 });
@@ -126,16 +128,27 @@ fn a_filing_with_no_number_to_file_under_has_no_address() {
 
 #[test]
 fn there_is_no_episode_zero() {
-    assert_eq!(show(Some(1), Filing::Alone).numbered(0), Numbered::Nowhere);
+    assert_eq!(
+        show(Some(1), Filing::Alone).numbered(0),
+        Numbered::NoSuchEpisode
+    );
     assert_eq!(show(Some(1), Filing::Alone).number_of(0), None);
     assert_eq!(
         show(Some(1), Filing::Shared { lead: 4, count: 2 }).numbered(0),
+        Numbered::NoSuchEpisode
+    );
+    // A show with no address has none for episode zero either: the
+    // show's answer comes before the episode's.
+    assert_eq!(show(None, Filing::NoEntry).numbered(0), Numbered::Nowhere);
+    assert_eq!(
+        show(Some(1), Filing::Unexplained).numbered(0),
         Numbered::Nowhere
     );
+    assert_eq!(show(Some(1), Filing::Unread).numbered(0), Numbered::Unread);
 }
 
 #[test]
-fn a_lead_that_runs_off_the_end_of_the_numbers_has_no_address() {
+fn a_lead_that_runs_off_the_end_of_the_numbers_is_no_episode_of_the_entry() {
     let show = show(
         Some(1),
         Filing::Shared {
@@ -143,7 +156,7 @@ fn a_lead_that_runs_off_the_end_of_the_numbers_has_no_address() {
             count: 3,
         },
     );
-    assert_eq!(show.numbered(1), Numbered::Nowhere);
+    assert_eq!(show.numbered(1), Numbered::NoSuchEpisode);
 }
 
 #[test]

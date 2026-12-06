@@ -452,7 +452,7 @@ async fn a_later_part_sharing_its_entry_is_filed_after_the_part_before_it() {
             episode: 1
         }
     );
-    assert_eq!(part1.query.numbered(2), Numbered::Nowhere);
+    assert_eq!(part1.query.numbered(2), Numbered::NoSuchEpisode);
 }
 
 #[tokio::test]

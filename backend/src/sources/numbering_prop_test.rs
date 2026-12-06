@@ -48,7 +48,29 @@ proptest! {
                 prop_assert!(explained);
             }
             Numbered::Unread => prop_assert_eq!(filing, Filing::Unread),
-            Numbered::Nowhere => prop_assert_ne!(filing, Filing::Unread),
+            Numbered::NoSuchEpisode | Numbered::Nowhere => {
+                prop_assert_ne!(filing, Filing::Unread);
+            }
+        }
+    }
+
+    /// "No such episode" is said only of a show that is asked by
+    /// number, and "no address" only of one that is not: a show with
+    /// a number and a filing that explains it never answers "no
+    /// address" for any episode, since a source would read that as
+    /// not carrying the show.
+    #[test]
+    fn no_such_episode_is_said_only_of_a_show_asked_by_number(
+        mal_id in proptest::option::of(any::<u32>()),
+        filing in filing(),
+        episode in prop_oneof![0u32..60, any::<u32>()],
+    ) {
+        let by_number =
+            mal_id.is_some() && matches!(filing, Filing::Alone | Filing::Shared { .. });
+        match show(mal_id, filing).numbered(episode) {
+            Numbered::NoSuchEpisode => prop_assert!(by_number),
+            Numbered::Nowhere => prop_assert!(!by_number),
+            Numbered::At { .. } | Numbered::Unread => {}
         }
     }
 
