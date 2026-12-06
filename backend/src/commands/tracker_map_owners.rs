@@ -119,3 +119,30 @@ pub(super) async fn sharing_on_kitsu(
     }
     Ok(owners.iter().map(kitsu_show_of).collect())
 }
+
+/// Every Kitsu entry that owns MyAnimeList entry `entry`: those whose
+/// own id resolution lands there, found by the entry's id on Kitsu
+/// and by every AniList media recording it. With them, whether
+/// Kitsu's pages held every mapping it counts. The map's own
+/// ownership test, for a reader with no tracker account behind it:
+/// the catalogue's reading of where a show's episodes sit on an entry
+/// other Kitsu entries share ([`crate::foundation`]).
+///
+/// # Errors
+/// A Kitsu or AniList read that failed.
+pub(crate) async fn owners_of_mal_entry(
+    state: &Arc<AppState>,
+    entry: u32,
+    anilist_base: Option<&str>,
+) -> Result<(Vec<KitsuAnimeRef>, bool)> {
+    let ask = Owners {
+        state,
+        kind: ProviderKind::MyAnimeList,
+        anilist_base,
+    };
+    let show = TrackerShow {
+        id: entry,
+        ..TrackerShow::default()
+    };
+    owners(&ask, &show).await
+}

@@ -14,6 +14,40 @@ One function reads it: `offer::mode::of` (`backend/src/offer/mode.rs`), which an
 
 An entry point never tests the flag itself. Under `backend/src` the switch is named in three places and nowhere else: `offer/mode.rs` with its tests beside it, the list of declared flags (`flags/mod.rs`) and the flag matrix (`flags/matrix.rs`). `tests/arch/rollout_switch.sh` holds that, so a second place cannot start deciding the mode and disagree with the first. The check reads fixed strings, and its header lists what gets past it.
 
+## What the catalogue reads for every source
+
+megaplay and zokoanime are asked for "episode 3 of MyAnimeList entry N". Which entry, and which episode of it, is not for either of them to work out. It is read once for the show, by code that belongs to no source (`backend/src/foundation/`), and handed to every source alike, so two sources cannot disagree about it. That read exists only in the video sources' mode: it takes a value only that mode can hand over, so nothing on the released path can call it.
+
+**The show's MyAnimeList number.** Kitsu's own mapping first. Where Kitsu gives none, the number AniList records for the AniList entry Kitsu maps the show to. This is the same resolution a write to a MyAnimeList account makes. A show with no number is an answer, kept apart from a read that failed: a source asked by number says "not carried" for the first and "I do not know" for the second.
+
+**Where the show's episodes sit on that entry.** Most shows are alone on their entry and their episodes are the entry's, number for number. Some share one. MyAnimeList files Attack on Titan's Final Chapters as one entry of two episodes, and Kitsu lists two entries of one episode each, both mapped to it, so the second Kitsu entry's episode 1 is the MyAnimeList entry's episode 2. The rule is the one the tracker write-back uses ([Kitsu's episodes on a tracker's entries](./title-resolution.md#kitsus-episodes-on-a-trackers-entries)): the Kitsu entries filed on the MyAnimeList entry, in the order they aired, have to sum exactly to its total. Each is then placed after the ones before it, and an episode past a show's own part has no address there, since asking for it would play the next part.
+
+Who is filed on an entry is public: Kitsu's mappings, and the AniList entries that record the same MyAnimeList number. The entry's total is not public without an account, so it is asked of a site that serves the entry. The entry has exactly so many episodes when a site holds the last of them and not the one after. The sources asked by number are tried in their order. One that does not hold the entry that far says nothing and the next is asked, and the kept row records which source's answer settled it. A show alone on its entry asks no site at all: how far a source goes for it is that source's to find.
+
+| What was read | Kept |
+|---|---|
+| Alone on its entry, or a shared entry the parts account for | 30 days |
+| Kitsu did not list every mapping, the parts do not sum to the total, a site holds an episode past the sum, or every site answered and none holds the entry that far | 24 hours |
+| A read that did not answer (Kitsu, AniList's list of the entries recording the number, or every site asked for the total) | not kept; the next read asks again |
+
+The row is `foundation:filing:v1:<Kitsu id>:m<MyAnimeList number>` in the cache, which "Clear cache" empties. It is written only in the video sources' mode.
+
+**Kitsu's length and air date for each episode.** Read from the pages of episodes the app already keeps, twenty to a page. For a play, the page holding the episode asked for is read the way the show's own page reads it, so the length is at hand. An episode Kitsu gives no length for has no length, and neither has one Kitsu gives zero for. Nothing is checked against a length nobody measured.
+
+**How far to look.** A finished show is asked up to Kitsu's count. A show on air has no count to trust, so a source is given a hint, from the first of these that is at hand:
+
+1. Kitsu's own air dates: the newest episode dated today or earlier. The day is Japan's, and an episode dated today has aired, since the date carries no time.
+2. AniList's count of episodes aired, as the show's page last kept it. AniList is not asked for it here, so its being down or limiting requests costs the hint and nothing else.
+3. Nothing. The source is asked upward from what it is already known to hold.
+
+A hint is where to start looking, not a limit. It is not held down to Kitsu's count. Kitsu's dates are used only when the pages at hand show where the aired run ends: the episode after the newest aired one is at hand too, or the newest aired one is the last Kitsu lists, or it is Kitsu's count. With only the first page of a long show at hand, the twentieth episode is not the newest.
+
+The whole read is given ten seconds. Past that the show is handed over as not read.
+
+Two of these reads can reach AniList. Who is filed on an entry asks AniList once per MyAnimeList number for the entries recording it, and keeps the answer. With no kept answer and AniList down, the filing is not read, and megaplay and zokoanime answer "I do not know" for that show until it is. And Kitsu's entry is read the way the show's page reads it, which for a show Kitsu has no cover image for also looks up AniList's banner.
+
+**Nothing calls this read from a play yet.** It is written and tested ahead of the sources that will use it.
+
 ## The sources
 
 There are three, and the order is fixed in code: megaplay, then zokoanime, then hianime. Nothing a user sets moves a source.
@@ -44,7 +78,7 @@ Every source will answer the same three questions, each about one show in one au
 
 A source that cannot answer says which of four things happened: it could not be reached, it does not carry the show, it has the show and not that episode, or its answer settles nothing. Only the first counts against the source's health. A source that answered "not here" answered.
 
-No source implements these questions yet. The contract is `backend/src/sources/contract.rs`.
+No source implements these questions yet. The contract is `backend/src/sources/contract.rs`. The show a source is asked about carries what the catalogue read for it ([What the catalogue reads for every source](#what-the-catalogue-reads-for-every-source)): `backend/src/sources/numbering.rs` holds those words and the one function that turns a show's episode into an entry's.
 
 ## What a source is trusted for
 

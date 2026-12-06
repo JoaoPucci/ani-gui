@@ -34,3 +34,78 @@ pub trait Witness: Send + Sync {
     /// did not answer.
     async fn holds(&self, cx: &Cx, entry: u32, episode: u32) -> Result<bool, SourceError>;
 }
+
+/// What one witness said of one episode of an entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Heard {
+    /// It holds the episode.
+    Holds,
+    /// It answered, and does not hold it.
+    Lacks,
+    /// It did not answer.
+    Silent,
+}
+
+impl Heard {
+    /// What a witness's answer comes to.
+    pub(super) fn of(answer: &Result<bool, SourceError>) -> Self {
+        match answer {
+            Ok(true) => Self::Holds,
+            Ok(false) | Err(SourceError::NotCarried | SourceError::NoSuchEpisode) => Self::Lacks,
+            Err(SourceError::Unreachable(_) | SourceError::Inconclusive) => Self::Silent,
+        }
+    }
+}
+
+/// What the witnesses said of whether an entry holds exactly `sum`
+/// episodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Total {
+    /// This witness holds the entry's episode `sum` and not the one
+    /// after: the entry has exactly `sum`.
+    Exactly(SourceId),
+    /// A witness holds the episode after `sum`: the entry has more.
+    More,
+    /// Every witness answered, and none holds the entry that far.
+    /// Nothing confirms the total.
+    Unconfirmed,
+    /// Some witness did not answer and none settled it, or there was
+    /// no witness to ask. Not an answer.
+    Unanswered,
+}
+
+/// Ask `witnesses`, in order, whether MyAnimeList entry `entry` holds
+/// exactly `sum` episodes.
+///
+/// A witness that does not hold episode `sum` says nothing about the
+/// entry's total: it may not carry the entry at all, or not that far
+/// yet. So the next is asked. The first that holds it settles the
+/// question by whether it holds the one after too.
+pub(super) async fn total(cx: &Cx, witnesses: &[&dyn Witness], entry: u32, sum: u32) -> Total {
+    // No entry has more episodes than can be numbered, so nothing
+    // can be asked after the last number, and nothing is confirmed.
+    let Some(after) = sum.checked_add(1) else {
+        return Total::Unconfirmed;
+    };
+    let mut silent = witnesses.is_empty();
+    for witness in witnesses {
+        match Heard::of(&witness.holds(cx, entry, sum).await) {
+            Heard::Lacks => continue,
+            Heard::Silent => {
+                silent = true;
+                continue;
+            }
+            Heard::Holds => {}
+        }
+        match Heard::of(&witness.holds(cx, entry, after).await) {
+            Heard::Holds => return Total::More,
+            Heard::Lacks => return Total::Exactly(witness.id()),
+            Heard::Silent => silent = true,
+        }
+    }
+    if silent {
+        Total::Unanswered
+    } else {
+        Total::Unconfirmed
+    }
+}
