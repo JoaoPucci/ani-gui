@@ -825,55 +825,7 @@ pub fn gate_of(state: &AppState, provider: ProviderId) -> &ScraperGate {
     state.providers.gate(provider)
 }
 
-/// The production client for `provider`: the curl-impersonate
-/// transport resolved through the bundled directory then PATH,
-/// pointed at the site (or the origin the state's provider set points
-/// it at, in tests), with every request admitted through the
-/// provider's own gate at `priority` — the walk fans out into
-/// candidate probes and the episode chain, and each of those is a
-/// provider request the pacing contract covers, not just the search.
-///
-/// # Errors
-/// [`AniError::Network`] when no curl binary resolves at all — the
-/// host cannot reach any provider by any transport.
-pub fn client_for<'a>(
-    state: &'a AppState,
-    provider: ProviderId,
-    priority: ScrapePriority,
-) -> crate::error::Result<Box<dyn Provider + 'a>> {
-    #[cfg(test)]
-    if let Some(table) = state.providers.stub(provider) {
-        return Ok(Box::new(crate::scraper::table_provider::Gated::new(
-            table,
-            Some(gate_of(state, provider)),
-            priority,
-        )));
-    }
-    let path_env = std::env::var("PATH").unwrap_or_default();
-    let fetch = crate::scraper::fetch::CurlImpersonateFetch::resolve(
-        state.bundled_bin.as_deref(),
-        &path_env,
-    )
-    .ok_or_else(|| {
-        tracing::error!("no curl binary found for the provider transport");
-        AniError::Network
-    })?;
-    let fetch =
-        crate::scraper::gated::GatedFetch::new(fetch, Some(gate_of(state, provider)), priority);
-    let origin = state.providers.origin(provider);
-    Ok(match provider {
-        ProviderId::Hianime => match origin {
-            Some(base) => Box::new(crate::scraper::hianime::HianimeClient::with_base(
-                fetch, base,
-            )),
-            None => Box::new(crate::scraper::hianime::HianimeClient::new(fetch)),
-        },
-        // A test-only provider is nobody's site: it answers from the
-        // table a test registered, or not at all.
-        #[cfg(test)]
-        ProviderId::TestA | ProviderId::TestB => return Err(AniError::Network),
-    })
-}
+pub use crate::sources::registry::clients::client_for;
 
 /// Run `attempt` against the state's providers in order, under the
 /// resolve deadline, each on its own gate. See [`with_failover`].

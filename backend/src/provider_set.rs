@@ -12,10 +12,14 @@
 //!   `provider_set_test.rs` matches every variant without a wildcard,
 //!   which stops a new variant compiling until whoever adds it says
 //!   there which list it belongs in;
-//! - its place in [`ProviderSet::shipped`]'s order;
+//! - the source it is asked as in
+//!   [`listing_provider`](crate::sources::registry::listing_provider),
+//!   which gives it its place in [`ProviderSet::shipped`]'s order: the
+//!   order is read off the registry of video sources
+//!   ([`legacy_walk`](crate::sources::registry::legacy_walk));
 //! - a client behind the [`Provider`](crate::scraper::provider::Provider)
 //!   trait, and its arm in
-//!   [`client_for`](crate::commands::providers::client_for). The
+//!   [`client_for`](crate::sources::registry::clients::client_for). The
 //!   requests it builds from its own site are held to that origin
 //!   ([`FetchRequest::held_to_origin`](crate::scraper::fetch::FetchRequest::held_to_origin)),
 //!   and an answer from elsewhere is refused, as hianime's client does;
@@ -64,7 +68,7 @@ impl ProviderSet {
     /// The providers the app ships, in the order a walk asks them.
     #[must_use]
     pub fn shipped() -> Self {
-        Self::listing(vec![ProviderId::Hianime])
+        Self::listing(crate::sources::registry::legacy_walk())
     }
 
     /// A set walking `order`, with a fresh gate for every known

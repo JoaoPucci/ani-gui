@@ -11,8 +11,9 @@
 //! names a source, so it is where the pieces that have to name one
 //! live: the stable labels ([`SourceId::label`]), which source is
 //! asked through the resolver's provider seam
-//! ([`listing_provider`]), and the order that seam walks today
-//! ([`legacy_walk`]).
+//! ([`listing_provider`]), the order that seam walks today
+//! ([`legacy_walk`]), and the client each provider is asked through
+//! ([`clients::client_for`]).
 
 use crate::scraper::provider::ProviderId;
 
@@ -26,6 +27,7 @@ pub mod megaplay;
 #[path = "zokoanime/mod.rs"]
 pub mod zokoanime;
 
+pub mod clients;
 pub mod trusts;
 
 /// A video source's stable id.
