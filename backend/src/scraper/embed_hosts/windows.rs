@@ -58,9 +58,9 @@ pub const SERVER_ATTEMPT_BUDGET: std::time::Duration = std::time::Duration::from
 /// asks the sources endpoint for. Every server's window is sized for
 /// the longest, and so is the reserve: a window is decided from the
 /// listing's URL before the page is fetched, and the listing's URL
-/// does not say which chain will run — the site moves its pages
-/// between hosts with a redirect, and a zokoanime URL can land on a
-/// megaplay page. Sized by the listed host, that chain would be a
+/// does not say which chain will run — a listed URL can be answered
+/// with a redirect onto another host, and a zokoanime URL can land on
+/// a megaplay page. Sized by the listed host, that chain would be a
 /// request short.
 pub const CHAIN_REQUESTS: u32 = 4;
 
@@ -127,8 +127,8 @@ pub fn chain_reserve(bound: std::time::Duration) -> std::time::Duration {
 ///
 /// The reserve gives way before a share does, and by as much as it
 /// has to. What the walk has left is the attempt less the search,
-/// the candidate and the listings, and a slow site can leave it the
-/// reserve and nothing over — or the reserve and a millisecond.
+/// the candidate and the listings, and a slow catalogue can leave
+/// it the reserve and nothing over — or the reserve and a millisecond.
 /// Held back whole wherever there is anything at all over it, the
 /// reserve is the whole remainder in the first case and all but a
 /// millisecond of it in the second, and a server ahead is capped at

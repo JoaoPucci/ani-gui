@@ -54,8 +54,9 @@ pub(crate) fn payload_missing_verdict(label: &str, served_by: &str) -> Option<An
 /// so the log can say which host failed where.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Site {
-    /// `servers` (the site's own listing of the episode's servers),
-    /// `embed` (a server's player page and what that page has the
+    /// `servers` (a catalogue's own listing of the episode's servers,
+    /// for a client that reads one), `embed` (a server's player page
+    /// and what that page has the
     /// client ask for) or `playlist` (the master, and the rendition
     /// chosen from it) — the stages of [`AniError::StreamServerFailed`]
     /// this client names.
@@ -118,7 +119,7 @@ pub(crate) fn stream_server_verdict(label: &str, weather: AniError, site: Site) 
 /// The verdict when no server served a stream: the loudest failure
 /// kept across the hosts, lifted to a parse failure when the mode had
 /// a row the client could not read — that row may have been the
-/// playable server, so the walk's end is the site having changed
+/// playable server, so the walk's end is the listing having changed
 /// shape, not the episode having no stream — and the answered
 /// absence only when every page merely lacked the payload and every
 /// row was read. The lift ranks like any parse failure, so a

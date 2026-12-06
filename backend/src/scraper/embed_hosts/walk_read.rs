@@ -43,8 +43,8 @@ impl<F: Fetch> HostWalk<F> {
     }
 
     /// [`Self::page_checked`] with nothing judged first: the embed
-    /// hosts, their sources endpoints and the CDN are other origins,
-    /// reached by design.
+    /// hosts, their sources endpoints and the CDN are origins of
+    /// their own, and no request the walk makes is held to one.
     pub(crate) async fn page(&self, req: &FetchRequest) -> Result<Page> {
         self.page_checked(req, |_| Ok(())).await
     }
@@ -66,7 +66,7 @@ impl<F: Fetch> HostWalk<F> {
     /// The outcome's errors are [`Self::read_page`]'s and the embed
     /// fetch's own refusals and transport failures.
     pub(super) async fn read_server(&self, server: &ServerEmbed) -> (Result<EmbedPayload>, String) {
-        // The embed host checks that the site sent the viewer. The
+        // The embed host checks that a site sent the viewer. The
         // page is asked for by the row's request — on megaplay's
         // hosts its origin and path, without the network the listing
         // named ([`request_of`]) — which is also what tells two rows
@@ -83,7 +83,7 @@ impl<F: Fetch> HostWalk<F> {
 
     /// The stream a fetched embed page yields, by the page's shape: a
     /// page carrying the payload decodes in place; a page without it
-    /// that names its media — megaplay's — has the site asked for the
+    /// that names its media — megaplay's — has its host asked for the
     /// sources, with the page's own origin as the referer and the
     /// header its player sends; a page that is the host's own
     /// not-found card ([`is_not_found_page`]) is the host answering,
@@ -95,7 +95,7 @@ impl<F: Fetch> HostWalk<F> {
     ///
     /// `served_by` is the URL the page came from, which is where the
     /// sources are asked for: megaplay's endpoint sits under the
-    /// origin of the page whose player asks it, the site serves that
+    /// origin of the page whose player asks it, megaplay serves that
     /// player from its own host and from numbered mirrors, and a
     /// redirect between them leaves the listing's URL naming a host
     /// that served no page and answers for no media of it. It is the

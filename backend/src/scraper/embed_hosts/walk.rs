@@ -196,11 +196,12 @@ impl<F: Fetch> HostWalk<F> {
         // one its client built it with ([`Self::new`]), for which the
         // hosts keep `SERVER_ATTEMPT_BUDGET` — and less when the
         // attempt's deadline says so ([`ServerCaps`]): the
-        // attempt above this client bounds the search, the candidate,
-        // the listings and the servers together, and part of it is
-        // spent before the first server is asked, so a fixed bound per
-        // server would let a few stalled servers spend what the
-        // remainder's server needed. Told the deadline
+        // attempt above this client bounds everything it does for the
+        // play — for a client that reads a catalogue, the search, the
+        // candidate, the listings and the servers together — and part
+        // of it is spent before the first server is asked, so a fixed
+        // bound per server would let a few stalled servers spend what
+        // the remainder's server needed. Told the deadline
         // ([`Self::bound_attempt`]), the walk gives each bounded
         // server its share of what remains once the reserve is held
         // back for the remainder's server, and a stalled server is
@@ -221,7 +222,7 @@ impl<F: Fetch> HostWalk<F> {
         // The reserve gives way before a share does, and by as much
         // as it has to. What the walk has left is the attempt less
         // the search, the candidate and the listings, and a slow
-        // site can leave it the reserve and nothing over — or the
+        // catalogue can leave it the reserve and nothing over — or the
         // reserve and a millisecond. Held back whole in either case,
         // the reserve is the whole remainder, or all but that
         // millisecond of it, and a server ahead of the remainder's

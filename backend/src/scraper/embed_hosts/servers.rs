@@ -4,30 +4,31 @@
 //! episodes stream from these hosts; hianime's listing reader names
 //! the servers its site lists with [`ServerEmbed`].
 
-/// One playable server for an episode: its audio mode, the site's
-/// name for it, and the embed URL its hash decodes to.
+/// One playable server for an episode, as whoever listed it names
+/// it: its audio mode, its name, and the URL of its player page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerEmbed {
-    /// `sub` or `dub`, as the site types the server.
+    /// `sub` or `dub`, as the listing types the server.
     pub mode: String,
-    /// The site's server name (`HD-1`, `HD-2`).
+    /// The listing's name for the server (`HD-1`, `HD-2` in
+    /// hianime's).
     pub name: String,
     /// The player page, on the embed host.
     pub embed_url: String,
 }
 
 /// The embed hosts whose pages the client reads — zokoanime's carry
-/// the `window.__P` blob, megaplay's the media id the site's sources
-/// endpoint is keyed on. The site names its servers by slot and
-/// moves the slots between hosts; a name is not a shape, and the
+/// the `window.__P` blob, megaplay's the media id its own sources
+/// endpoint is keyed on. hianime's listing names its servers by slot
+/// and moves the slots between hosts; a name is not a shape, and the
 /// page is read by its shape whatever the host — this list only
 /// orders the servers the client expects to read ahead of the rest.
 /// Megaplay's numbered mirrors are read too ([`readable_host`]).
 const READABLE_HOSTS: &[&str] = &["zokoanime.video", "megaplay.buzz"];
 
 /// Whether `host` is one whose page the client reads: a host in
-/// [`READABLE_HOSTS`], or one of the numbered mirrors the site
-/// serves megaplay's player from ([`megaplay_host`]).
+/// [`READABLE_HOSTS`], or one of the numbered mirrors megaplay
+/// serves its player from ([`megaplay_host`]).
 #[must_use]
 pub fn readable_host(host: &str) -> bool {
     READABLE_HOSTS.contains(&host) || megaplay_host(host)
@@ -59,7 +60,7 @@ pub fn megaplay_embed(embed_url: &str) -> bool {
 
 /// Whether `embed_url` is on a host whose page the client can read.
 /// The rest of the URL says nothing about that: megaplay's names the
-/// content delivery network the site's own player would ask for, and
+/// content delivery network megaplay's own player would ask for, and
 /// the client asks for the one it plays whatever the listing named
 /// ([`super::megaplay::sources_url`]).
 #[must_use]
@@ -74,11 +75,11 @@ pub fn readable(embed_url: &str) -> bool {
 /// attempt per request, the ones on a host the client can read
 /// first — megaplay's ahead of zokoanime's, since megaplay's
 /// delivery network has carried the top rendition at real time where
-/// zokoanime's has crawled or been down — the site's own order kept
-/// within each group, then the rest in the site's order. Empty when
-/// the mode has none.
+/// zokoanime's has crawled or been down — the listing's own order
+/// kept within each group, then the rest in the listing's order.
+/// Empty when the mode has none.
 ///
-/// One attempt per request: the site lists a megaplay row per
+/// One attempt per request: a listing can carry a megaplay row per
 /// delivery network, the rows differing only in their query, and the
 /// client asks every megaplay page for the one network it plays
 /// ([`super::megaplay::sources_url`]), so a later megaplay row naming
@@ -88,7 +89,7 @@ pub fn readable(embed_url: &str) -> bool {
 /// every other host the embed request carries the query as listed
 /// and a query can name a different server, so there only a row
 /// with the whole URL of an earlier one is the same request. The
-/// first row in the site's order is kept ([`request_of`]).
+/// first row in the listing's order is kept ([`request_of`]).
 #[must_use]
 pub fn servers_for<'a>(servers: &'a [ServerEmbed], mode: &str) -> Vec<&'a ServerEmbed> {
     let mut asked: Vec<&str> = Vec::new();
@@ -103,7 +104,7 @@ pub fn servers_for<'a>(servers: &'a [ServerEmbed], mode: &str) -> Vec<&'a Server
     });
     let (mut readable_hosts, rest): (Vec<_>, Vec<_>) =
         of_mode.partition(|s| readable(&s.embed_url));
-    // Stable, so the site's order stands within each group.
+    // Stable, so the listing's order stands within each group.
     readable_hosts.sort_by_key(|s| !megaplay_embed(&s.embed_url));
     readable_hosts.into_iter().chain(rest).collect()
 }
