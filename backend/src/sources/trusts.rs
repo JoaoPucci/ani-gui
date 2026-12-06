@@ -1,23 +1,31 @@
 //! What a video source is trusted for, and on what evidence.
 //!
-//! Two checks can be run on a file a source serves: that a dub is not
-//! the sub's audio filed under a dub address
-//! ([`Trusts::dub_same_as_sub`]), and that the file is about as long
-//! as the episode it was asked for ([`Trusts::length`]). For each, a
-//! source is either checked or trusted, and either way the choice
-//! carries the measurement it rests on ([`Evidence`]). This module is
-//! the declaration; the checks that will read it are not built yet.
+//! Two checks can be run on a file a source serves: that a file
+//! served as a dub is not a copy of the source's sub of that episode
+//! with no dubbed audio in it ([`Trusts::dub_same_as_sub`]), and that
+//! the file is about as long as the episode it was asked for
+//! ([`Trusts::length`]). For each, a source is either checked or
+//! trusted, and either way the choice carries the measurement it rests
+//! on ([`Evidence`]). This module is the declaration; the checks that
+//! will read it are not built yet.
 //!
 //! Nobody is trusted by omission. [`Trusts`] has no `Default` and is
-//! not `Clone`, a declaration writes every field, and
+//! not `Clone`, so a declaration writes every field, and
 //! `tests/arch/source_trusts.sh` refuses the struct-update shorthand
-//! in the files that declare a trust. A source added later does not
-//! compile until someone has chosen, for each check, and written down
-//! why.
+//! wherever shipped code may write a trust. A source cannot borrow
+//! another's declaration either: `tests/arch/provider_names.sh`
+//! refuses a source's directory that reaches into another source's
+//! module. So a source added later has each of its trusts chosen by
+//! whoever adds it, with the reason written down.
 //!
-//! The declarations are listed one per line ([`Line`], [`render`]),
-//! and a test holds the listing to the committed `trusts.tsv`, so a
-//! new source or a changed trust is a diff in a file a reviewer reads.
+//! The declarations are listed one per line ([`listing`]), and a test
+//! holds the listing to the committed `trusts.tsv`, so a new source or
+//! a changed trust is a diff in a file a reviewer reads.
+//!
+//! This file holds the types and nothing that needs two dots in a
+//! row: the same check refuses them here as in a trust file, so no
+//! set of trusts is completed from another one anywhere shipped code
+//! may write it.
 
 /// The measurement a trust rests on.
 #[derive(Debug, PartialEq, Eq)]
@@ -82,8 +90,9 @@ pub const TRUSTED: &str = "trusted";
 /// out where the source is declared.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Trusts {
-    /// Whether a dub file from this source is compared with the
-    /// source's own sub before it is taken for a dub.
+    /// Whether a file this source serves as a dub is compared with
+    /// the source's own sub of that episode before it is taken for a
+    /// dub.
     pub dub_same_as_sub: Trust,
     /// Whether a file's length is compared with the length Kitsu
     /// gives the episode.

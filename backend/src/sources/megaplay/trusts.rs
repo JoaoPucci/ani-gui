@@ -3,7 +3,7 @@
 use crate::sources::trusts::{Evidence, Trust, Trusts};
 
 /// megaplay's dub is taken as a dub: none of its dub pages measured
-/// carried the sub's audio. Its files' lengths are checked: one of
+/// was identical to its sub. Its files' lengths are checked: one of
 /// its numbered addresses served another, longer file.
 pub const TRUSTS: Trusts = Trusts {
     dub_same_as_sub: Trust::Trusted {

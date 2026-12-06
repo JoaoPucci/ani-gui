@@ -13,12 +13,14 @@
 //! a provider, so the next removal needs no change.
 //!
 //! Known, not walked: the test is
-//! [`crate::provider_set::ProviderSet::known`]. A shipped build knows
-//! exactly the providers it walks, so the two read the same today. A
-//! provider the build still has and the walk is not asking is not
-//! retired, and what it left stays for when it is asked again. Below,
-//! and in the modules under this one, a "walked" row or provider means
-//! one the build knows in that sense.
+//! [`crate::provider_set::ProviderSet::known`], what the state's
+//! provider set was built with and any provider a walk was later
+//! pointed at. A shipped set is built with exactly the providers it
+//! walks, so the two read the same there. A provider the set knows
+//! and the walk is not asking is not retired, and what it left stays
+//! for when it is asked again. Below, in the modules under this one
+//! and in [`crate::retired_provider_plan`], a "walked" row or provider
+//! means one the set knows in that sense.
 //!
 //! Each launch, before the API serves:
 //!

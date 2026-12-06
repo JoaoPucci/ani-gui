@@ -1,9 +1,12 @@
-//! What becomes of the history rows a provider the app no longer walks
+//! What becomes of the history rows a provider the app no longer has
 //! left behind — decided from the rows alone, with no I/O, so the
 //! rule can be checked over every shape of history.
 //!
 //! A row is a retired provider's when its show key names no provider
-//! the app walks: a bare id (anidb.app's slugs, the allanime-era ids
+//! the app's provider set knows
+//! ([`crate::provider_set::ProviderSet::known`]; in a shipped build,
+//! the providers it walks, and "walked" below means known in that
+//! sense): a bare id (anidb.app's slugs, the allanime-era ids
 //! before them), or the label of a provider since removed from
 //! [`crate::provider_set::ProviderSet::shipped`]. Nothing names
 //! providers one by one here, so removing the next provider needs no
@@ -36,7 +39,8 @@ use crate::history::same_kitsu_id;
 pub struct PlanRow {
     /// The row's show key.
     pub id: String,
-    /// Whether the key names a provider the app walks.
+    /// Whether the key names a provider the app's provider set knows:
+    /// in a shipped build, one the app walks.
     pub walked: bool,
     /// The Kitsu entries the row stands for. For a walked row, the one
     /// it recorded and Kitsu has not answered gone — the entry both

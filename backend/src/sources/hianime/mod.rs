@@ -9,8 +9,8 @@
 //! from a history row without asking the viewer.
 //!
 //! The client that reads its pages is
-//! [`crate::scraper::hianime::HianimeClient`], asked today through the
-//! resolver's provider seam. Nothing here asks it yet.
+//! [`crate::scraper::hianime::HianimeClient`], which the resolver's
+//! walks ask through the provider seam. Nothing here asks it yet.
 
 use crate::sources::{Addressing, Brings, Descriptor, SourceId};
 

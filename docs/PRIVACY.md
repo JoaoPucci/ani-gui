@@ -301,7 +301,7 @@ kind of request:
   pages, and behind the megaplay pages the hosts the sources endpoint
   names for the network the app asks for — ncdn.imgnex.top for
   playlists, bb.akirax.buzz for segments, xdw5v.qeltrix.top for
-  subtitle files. The site's other networks stream from hosts of their
+  subtitle files. megaplay's other networks stream from hosts of their
   own, megap.norami.top and fetch.nexabloom.top among them, and none of
   those is contacted, because the app never asks for a network other
   than the one it plays. The app does not restrict these fetches to a

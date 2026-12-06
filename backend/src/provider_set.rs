@@ -74,8 +74,9 @@ impl ProviderSet {
         Self::listing(crate::sources::registry::legacy_walk())
     }
 
-    /// A set walking `order`, with a fresh gate for every known
-    /// provider and no origin overrides. A test lists the providers
+    /// A set walking `order`, with a fresh gate for every provider
+    /// the build can name and no origin overrides. `order` is also
+    /// what the set knows from the start ([`Self::known`]). A test lists the providers
     /// it stubs, so a stubbed outage cannot fall through to a real
     /// site.
     #[must_use]
@@ -121,15 +122,22 @@ impl ProviderSet {
         &self.order
     }
 
-    /// The providers this build knows: the ones the set was built
-    /// with, and any a later order put into the walk. Never fewer
-    /// than are walked, and a provider taken out of the walk stays
-    /// known. What a provider left in the user's stores is read
-    /// against this ([`crate::retired_provider`]), so leaving one out
-    /// of the walk does not make its rows a retired provider's. A
-    /// shipped set knows exactly the providers it walks. A test's set
-    /// knows the ones the test built it with, which is narrower than
-    /// the ids a test build can parse.
+    /// The providers this set knows: the ones it was built with, and
+    /// any a later order put into the walk. Never fewer than are
+    /// walked, and a provider taken out of the walk stays known. What
+    /// a provider left in the user's stores is read against this
+    /// ([`crate::retired_provider`]), so taking one out of the walk
+    /// does not make its rows a retired provider's.
+    ///
+    /// It is what the set was told, not a list of every provider the
+    /// build has: a set built without a provider does not know it, and
+    /// the launch sweep then removes what that provider left. So a
+    /// provider that is only switched off is taken out with
+    /// [`Self::set_order`] from a set that was built with it, never by
+    /// building the set without it. A shipped set is built with
+    /// exactly the providers it walks. This is also a narrower list
+    /// than the ids the build can name, which is the sense "known" has
+    /// in the module docs above and in `ProviderId::known`.
     #[must_use]
     pub fn known(&self) -> &[ProviderId] {
         &self.known

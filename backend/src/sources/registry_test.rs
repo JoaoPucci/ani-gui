@@ -97,7 +97,7 @@ fn every_trust_is_listed_each_sources_checks_in_order_then_the_registrys_own() {
 
 /// hianime is the one source with a list of shows of its own, so the
 /// one asked through the provider seam, and the one source the
-/// resolver's walks ask today.
+/// resolver's walks ask.
 #[test]
 fn only_hianime_is_asked_through_the_provider_seam() {
     assert_eq!(

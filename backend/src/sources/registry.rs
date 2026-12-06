@@ -7,13 +7,12 @@
 //! here, and its descriptor, which does not compile until every trust
 //! is chosen.
 //!
-//! This is also the one place outside a source's own directory that
-//! names a source, so it is where the pieces that have to name one
-//! live: the stable labels ([`SourceId::label`]), which source is
-//! asked through the resolver's provider seam
-//! ([`listing_provider`]), the order that seam walks today
-//! ([`legacy_walk`]), and the client each provider is asked through
-//! ([`clients::client_for`]).
+//! This is also where the sources are named together, so it is where
+//! the pieces that have to tell one from another live: the stable
+//! labels ([`SourceId::label`]), which source is asked through the
+//! resolver's provider seam ([`listing_provider`]), the order that
+//! seam walks ([`legacy_walk`]), and the client each provider is
+//! asked through ([`clients::client_for`]).
 
 use crate::scraper::provider::ProviderId;
 
@@ -106,7 +105,7 @@ pub const fn listing_provider(id: SourceId) -> Option<ProviderId> {
     }
 }
 
-/// The providers the resolver's walks ask today, in order: the
+/// The providers the resolver's walks ask, in order: the
 /// sources that have a provider behind them, as [`ORDER`] stands
 /// them. This is the order a shipped build starts with
 /// ([`crate::provider_set::ProviderSet::shipped`]).
