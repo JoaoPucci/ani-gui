@@ -1,0 +1,260 @@
+#!/usr/bin/env bats
+#
+# What the source-trusts check holds: the table of declared trusts in
+# `docs/sources.md` is the listing `backend/src/sources/trusts.tsv`
+# gives, row for row, and a set of trusts is written out in full, in
+# a trust file and nowhere else.
+#
+# Each case runs the real check against a repository it builds,
+# through the ARCH_REPO_ROOT seam every check in tests/arch/ takes.
+
+load '../helpers/loader'
+
+setup() {
+    CHECK="$REPO_ROOT/tests/arch/source_trusts.sh"
+}
+
+# The page around a table: prose, the two markers, and `$1` between
+# them.
+page_with() {
+    printf '# Sources\n\nSome prose.\n\n<!-- trusts:begin -->\n%s\n<!-- trusts:end -->\n\nMore prose.\n' "$1"
+}
+
+HEAD='| Source | Check | Standing | Measurement | What was counted | Measured on |
+|---|---|---|---|---|---|'
+ROW_ONE='| alpha | length | checked | a count | 1 of 42 slots | 2026-12-06 |'
+ROW_TWO='| alpha | dub_same_as_sub | trusted | another count | 0 of 106 pages | 2026-12-06 |'
+
+# A synthetic repository with one source, two trusts, consistent.
+planted_repo() {
+    root=$(mktemp -d "$BATS_TEST_TMPDIR/repo-XXXXXX")
+    mkdir -p "$root/backend/src/sources/alpha" "$root/docs"
+    printf 'alpha\tlength\tchecked\ta count\t1 of 42 slots\t2026-12-06\n' \
+        >"$root/backend/src/sources/trusts.tsv"
+    printf 'alpha\tdub_same_as_sub\ttrusted\tanother count\t0 of 106 pages\t2026-12-06\n' \
+        >>"$root/backend/src/sources/trusts.tsv"
+    page_with "$HEAD
+$ROW_ONE
+$ROW_TWO" >"$root/docs/sources.md"
+    printf 'pub struct Trusts {\n    pub length: Trust,\n}\n' \
+        >"$root/backend/src/sources/trusts.rs"
+    printf 'pub const TRUSTS: Trusts = Trusts {\n    length: CHECKED,\n};\n' \
+        >"$root/backend/src/sources/alpha/trusts.rs"
+    printf '%s\n' "$root"
+}
+
+@test "a consistent tree passes" {
+    root=$(planted_repo)
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "this repository passes" {
+    run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "a tree with no listing fails rather than passing about nothing" {
+    root=$(planted_repo)
+    rm "$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/source_trusts FAIL"* ]]
+    [[ "$output" == *"trusts.tsv is missing"* ]]
+}
+
+@test "an empty listing fails" {
+    root=$(planted_repo)
+    : >"$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"trusts.tsv is empty"* ]]
+}
+
+@test "a line short of a field is caught, and the line is named" {
+    root=$(planted_repo)
+    printf 'alpha\tlength\tchecked\ta count\t2026-12-06\n' \
+        >>"$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"line 3 has 5 fields, not six"* ]]
+}
+
+@test "an empty field is caught" {
+    root=$(planted_repo)
+    printf 'alpha\tlength\tchecked\t\t1 of 42 slots\t2026-12-06\n' \
+        >"$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"line 1: field 4 is empty"* ]]
+}
+
+@test "a table bar inside a field is caught, since it would split the row" {
+    root=$(planted_repo)
+    printf 'alpha\tlength\tchecked\ta count\t1 | 42\t2026-12-06\n' \
+        >"$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"line 1: field 5 carries a table bar"* ]]
+}
+
+@test "a standing that is neither checked nor trusted is caught" {
+    root=$(planted_repo)
+    printf 'alpha\tlength\tbelieved\ta count\t1 of 42 slots\t2026-12-06\n' \
+        >"$root/backend/src/sources/trusts.tsv"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *'the standing is "believed"'* ]]
+}
+
+@test "a trusted line with no date is caught" {
+    root=$(planted_repo)
+    for day in 'last week' '2026-12-6' '06-12-2026' '2026-12-06 '; do
+        printf 'alpha\tlength\ttrusted\ta count\t1 of 42 slots\t%s\n' "$day" \
+            >"$root/backend/src/sources/trusts.tsv"
+        ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+        [[ "$output" == *"a trusted line has no YYYY-MM-DD date"* ]]
+    done
+}
+
+@test "a tree with no page fails" {
+    root=$(planted_repo)
+    rm "$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"docs/sources.md is missing"* ]]
+}
+
+@test "a page missing a marker fails" {
+    root=$(planted_repo)
+    printf '# Sources\n\n<!-- trusts:begin -->\n%s\n%s\n%s\n' "$HEAD" "$ROW_ONE" "$ROW_TWO" \
+        >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"once each"* ]]
+    [[ "$output" == *"found 1 and 0"* ]]
+}
+
+@test "a marker that is not on a line of its own is not a marker" {
+    # Indented, a marker sits in a code block; after other text, it is
+    # part of a sentence. Neither starts the table.
+    root=$(planted_repo)
+    printf '# Sources\n\n    <!-- trusts:begin -->\n%s\n%s\n%s\n<!-- trusts:end -->\n' \
+        "$HEAD" "$ROW_ONE" "$ROW_TWO" >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"found 0 and 1"* ]]
+}
+
+@test "a second table between a second pair of markers fails" {
+    # Two tables could each carry half the rows, or one could be stale.
+    root=$(planted_repo)
+    page_with "$HEAD
+$ROW_ONE
+$ROW_TWO" >>"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"found 2 and 2"* ]]
+}
+
+@test "a trust with no row on the page is caught, and the row is named" {
+    root=$(planted_repo)
+    page_with "$HEAD
+$ROW_ONE" >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"missing row: $ROW_TWO"* ]]
+}
+
+@test "a row whose words differ from the listing by one is caught" {
+    root=$(planted_repo)
+    page_with "$HEAD
+$ROW_ONE
+| alpha | dub_same_as_sub | trusted | another count | 0 of 107 pages | 2026-12-06 |" \
+        >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"missing row: $ROW_TWO"* ]]
+    [[ "$output" == *"row the listing does not give: | alpha | dub_same_as_sub | trusted | another count | 0 of 107 pages"* ]]
+}
+
+@test "a row the listing no longer gives is caught" {
+    # A source removed from the build leaves its row behind unless
+    # something compares in this direction too.
+    root=$(planted_repo)
+    page_with "$HEAD
+$ROW_ONE
+$ROW_TWO
+| beta | length | trusted | a count | 0 of 9 | 2026-01-01 |" >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"row the listing does not give: | beta | length | trusted"* ]]
+}
+
+@test "rows in another order than the listing's are caught" {
+    root=$(planted_repo)
+    page_with "$HEAD
+$ROW_TWO
+$ROW_ONE" >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"their order is not"* ]]
+}
+
+@test "a table without its header is caught" {
+    root=$(planted_repo)
+    page_with "$ROW_ONE
+$ROW_TWO" >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"missing row: | Source | Check | Standing"* ]]
+}
+
+@test "an end marker above the begin marker leaves no table" {
+    root=$(planted_repo)
+    printf '<!-- trusts:end -->\n%s\n%s\n%s\n<!-- trusts:begin -->\n' "$HEAD" "$ROW_ONE" "$ROW_TWO" \
+        >"$root/docs/sources.md"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"is not the one"* ]]
+}
+
+@test "a trust file using the struct-update shorthand is caught, with its line" {
+    root=$(planted_repo)
+    printf 'pub const TRUSTS: Trusts = Trusts {\n    length: CHECKED,\n    ..other::TRUSTS\n};\n' \
+        >"$root/backend/src/sources/alpha/trusts.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"two dots in a row"* ]]
+    [[ "$output" == *"backend/src/sources/alpha/trusts.rs:3:"* ]]
+}
+
+@test "two dots anywhere in a trust file are refused, a comment included" {
+    # The rule is a fixed string, so it cannot tell a comment from
+    # code and does not try.
+    root=$(planted_repo)
+    printf '// see the other trusts..\npub const TRUSTS: Trusts = Trusts {\n    length: CHECKED,\n};\n' \
+        >"$root/backend/src/sources/alpha/trusts.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/sources/alpha/trusts.rs:1:"* ]]
+}
+
+@test "a tree with no trust file fails rather than passing about nothing" {
+    root=$(planted_repo)
+    rm "$root/backend/src/sources/alpha/trusts.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"no trust file"* ]]
+}
+
+@test "a set of trusts written outside a trust file is caught" {
+    # Where the no-shorthand rule does not look, a set of trusts may
+    # not be written at all.
+    root=$(planted_repo)
+    printf 'pub static DESCRIPTOR: Descriptor = Descriptor {\n    trusts: Trusts {\n        length: CHECKED,\n    },\n};\n' \
+        >"$root/backend/src/sources/alpha/mod.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"outside a trust file"* ]]
+    [[ "$output" == *"backend/src/sources/alpha/mod.rs"* ]]
+}
+
+@test "a set of trusts written elsewhere in the backend is caught too" {
+    root=$(planted_repo)
+    mkdir -p "$root/backend/src/offer"
+    printf 'fn lenient() -> Trusts {\n    Trusts { length: TRUSTED }\n}\n' \
+        >"$root/backend/src/offer/plan.rs"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/src/offer/plan.rs"* ]]
+}
+
+@test "a test file may build a set of trusts" {
+    root=$(planted_repo)
+    printf 'fn fake() -> Trusts {\n    Trusts { length: CHECKED }\n}\n' \
+        >"$root/backend/src/sources/trusts_test.rs"
+    printf 'const A: Trusts = Trusts { ..B };\n' \
+        >"$root/backend/src/sources/alpha/descriptor_test.rs"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
