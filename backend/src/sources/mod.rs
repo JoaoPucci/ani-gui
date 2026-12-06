@@ -7,7 +7,10 @@
 //! it brings beyond numbered episodes, and what it is trusted for
 //! ([`trusts`]). And every source answers the same three questions
 //! behind the [`Source`] trait: whether it carries a show, how far it
-//! goes, and what one episode resolves to ([`contract`]).
+//! goes, and what one episode resolves to ([`contract`]). The show
+//! it is asked about carries where its episodes sit on its tracker
+//! entry and Kitsu's facts of each ([`numbering`]), read for every
+//! source alike by [`crate::foundation`].
 //!
 //! [`registry`] holds the sources in the one order they are asked in,
 //! and is where a source's module is declared. A source's descriptor
