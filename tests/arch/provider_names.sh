@@ -102,8 +102,9 @@
 #     (`use crate::{scraper as s}`), or for something of the
 #     scraper's that another module re-exports and the offer takes
 #     from there. The three texts refuse the scraper named by its
-#     path. That the offer imports nothing else but the contract, the
-#     registry and the health record is not something a fixed string
+#     path. That the offer imports nothing else of the resolver's (it
+#     reads the flags, the catalogue's own reads, the contract, the
+#     registry and the health record) is not something a fixed string
 #     decides;
 #   - which sources the shared modules read. A source with no
 #     directory or file named for it under `backend/src/scraper/` is

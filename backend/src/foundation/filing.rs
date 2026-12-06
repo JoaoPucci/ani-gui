@@ -68,9 +68,11 @@ impl Kept {
         }
     }
 
-    /// How long the row is kept: as long as a tracker's episode map
-    /// that rests on settled evidence, and as briefly as one that
-    /// does not, for the same reasons.
+    /// How long the row is kept: the lifetimes of a tracker's
+    /// episode map, which rests on the same kind of evidence. A
+    /// filing that explains the entry is kept as long as a settled
+    /// map, and one nothing explained as briefly as an unsettled one,
+    /// so that it is read again soon.
     const fn lifetime(&self) -> std::time::Duration {
         match self {
             Self::Alone | Self::Shared { .. } => crate::cache::ttl::TRACKER_MAP_TTL,
