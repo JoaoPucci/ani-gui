@@ -49,13 +49,15 @@
 # Before anything is searched, `backend/src` is read whole. A tree
 # that is missing, or one with a file or a directory under it that
 # cannot be read, fails the run there: what a search of it found
-# would not be all it holds. So does a path under it with a tab or a
-# line break in it. The check reads the lines a search prints, each
-# starting with its path, so a line break in a path would be read as
-# another line, and a tab is refused with it so that this check and
-# `tests/arch/provider_names.sh` refuse the same paths. Every grep
-# the check runs keeps its exit status, and one that exits above 1
-# stops the run as a search that failed.
+# would not be all it holds. So does a path under it with a line
+# break, a tab or a colon in it. The check reads the lines a search
+# prints, each starting with its path and a colon. A line break in a
+# path would be read as another line, and a path with a colon would
+# be cut at it: `offer/mode.rs:x/play.rs` would be taken for the mode
+# file, and `a_test.rs:b.rs` for a test. A tab is refused with them
+# so that this check refuses every path `tests/arch/provider_names.sh`
+# does. Every grep the check runs keeps its exit status, and one
+# that exits above 1 stops the run as a search that failed.
 #
 # Rules 2 and 3 err on the strict side. Their texts are refused in a
 # comment as in code, and inside any longer word: a function or a
@@ -70,6 +72,10 @@
 #     matrix are excused whole, so a function in either that read the
 #     switch would pass. They are two short files, and that is
 #     review's;
+#   - a file named `mode_*.rs` beside the mode file that is not one of
+#     its tests. The name excuses it whatever it holds, so shipped
+#     code that read the switch from a file named that way would
+#     pass;
 #   - the switch reached under another name: an alias
 #     (`use crate::offer::mode::VIDEO_SOURCES as S`) written in an
 #     excused file and used from elsewhere, a re-export of the mode
@@ -132,8 +138,8 @@ fi
 tab=$(printf '\t')
 nl='
 '
-if [ -n "$(find -H "$TREE" -name "*[$tab$nl]*")" ]; then
-    fail "a path under $TREE carries a line break or a tab. The check reads the lines a search prints, each starting with its path, so a path that carries a line break would be read as another line, and a tab is refused as tests/arch/provider_names.sh refuses it"
+if [ -n "$(find -H "$TREE" -name "*[$tab$nl:]*")" ]; then
+    fail "a path under $TREE carries a line break, a tab or a colon. The check reads the lines a search prints, each starting with its path and a colon, so a path that carries a line break would be read as another line and one that carries a colon would be cut at it, and a tab is refused as tests/arch/provider_names.sh refuses it"
     exit 1
 fi
 
