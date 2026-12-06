@@ -1,5 +1,5 @@
 //! Reading the sources endpoint's reply into an embed payload,
-//! decrypting its file where the site encrypts it; split from [`super`]
+//! decrypting its file where megaplay encrypts it; split from [`super`]
 //! so each file stays inside the CRAP gate's per-file bar.
 
 use super::*;
@@ -7,10 +7,10 @@ use super::*;
 /// The payload out of a sources response. The stream is the first
 /// listed source naming an absolute http(s) URL, the rows before it
 /// naming nothing fetchable being stepped over ([`readable_sources`]);
-/// and, where the clear rows name no such URL, the first the site's
-/// ciphertext names ([`decrypted_file`]), which is where the site
+/// and, where the clear rows name no such URL, the first the
+/// ciphertext names ([`decrypted_file`]), which is where megaplay
 /// puts the stream now. A body that is not the response, or one whose
-/// sources name no such URL in either place, is the site having
+/// sources name no such URL in either place, is megaplay having
 /// changed what it hands the client, never an episode without a
 /// stream. Tracks that are not
 /// captions, or whose file the transport cannot fetch, are left out,
@@ -66,13 +66,13 @@ pub fn parse_sources(json: &str) -> Result<EmbedPayload> {
     Ok(EmbedPayload { src, subtitles })
 }
 
-/// The stream out of the ciphertext the site answers with: the
+/// The stream out of the ciphertext megaplay answers with: the
 /// plaintext its own constants open the blob to
 /// ([`super::megaplay_cipher`]), which is what the clear `sources`
 /// field used to carry — one object naming the file, or a list of
 /// them read by its first fetchable row ([`file_rows`]).
 ///
-/// Every way this fails is the site having changed something, and
+/// Every way this fails is megaplay having changed something, and
 /// each says which: the encoding, the cipher, the constants, the
 /// shape behind them, or where the file points. None of them is an
 /// episode without a stream, so all of them are parse failures.

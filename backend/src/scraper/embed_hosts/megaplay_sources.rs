@@ -1,6 +1,6 @@
-//! The sources answer hianime's megaplay pages lead to: the captions
+//! The sources answer megaplay's pages lead to: the captions
 //! tracks in the clear, and the master playlist as ciphertext under
-//! the site's own constants ([`super::megaplay_cipher`]). Which
+//! megaplay's own constants ([`super::megaplay_cipher`]). Which
 //! endpoint answers, and for which CDN family, is
 //! [`super::megaplay`]'s.
 
@@ -45,8 +45,8 @@ struct WireTrack {
 struct WireResponse {
     #[serde(default, deserialize_with = "readable_sources")]
     sources: Vec<WireFile>,
-    /// The stream, as the site writes it now: the `sources` object
-    /// encrypted under the site's own constants (`decrypted_file` in [`parse`]).
+    /// The stream, as megaplay writes it now: the `sources` object
+    /// encrypted under its own constants (`decrypted_file` in [`parse`]).
     /// Read only when nothing in the clear names a stream, so an
     /// answer of either shape reads; and read by the row rule like
     /// the fields beside it ([`readable_enc`]), so a field of a shape
@@ -59,7 +59,7 @@ struct WireResponse {
 }
 
 /// The source rows the client reads, out of whatever the response
-/// put in the field: the site hands either one object with a `file`
+/// put in the field: megaplay hands either one object with a `file`
 /// or a list of them, the list being where it offers a choice — a
 /// rendition first, fallbacks behind it. A row that is not a source
 /// in the known shape is dropped, and the rows that read keep the
@@ -69,8 +69,8 @@ struct WireResponse {
 /// A row has to be an object, which is narrower than the derive
 /// alone: serde reads a struct from a list too, taking its fields in
 /// declaration order, so `["https://…"]` would otherwise name a
-/// stream the site never listed. This field decides what the player
-/// is pointed at, so it reads only the shape the site sends.
+/// stream megaplay never listed. This field decides what the player
+/// is pointed at, so it reads only the shape megaplay sends.
 fn readable_sources<'de, D>(deserializer: D) -> std::result::Result<Vec<WireFile>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -94,7 +94,7 @@ fn file_rows(listed: serde_json::Value) -> Vec<WireFile> {
 }
 
 /// The ciphertext the client opens, out of whatever the response put
-/// in the field: the string the site writes there, and nothing of any
+/// in the field: the string megaplay writes there, and nothing of any
 /// other shape. A number, a list or an object where the ciphertext
 /// belongs is read as no ciphertext at all, so the answer is judged
 /// by its clear rows — and refused for the stream it lacks when they
