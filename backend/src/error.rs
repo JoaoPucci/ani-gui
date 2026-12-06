@@ -26,8 +26,11 @@ pub enum AniError {
     /// found but could not be started, or got out of the app's hold
     /// once running. The only thing that raises this
     /// is `spawn_download_tool`, in ways that are not a missing tool and
-    /// not a timeout — provider resolution has its own variants and
-    /// constructs none of these. The name is older than that narrowing.
+    /// not a timeout — but for a tool cut at its deadline that then
+    /// will not go away, which is [`DownloadToolFailure::Lost`] and not
+    /// [`Self::TransferTimeout`]. Provider resolution has its own
+    /// variants and constructs none of these. The name is older than
+    /// that narrowing.
     #[error("scraper error")]
     Scraper {
         /// Which way the tool failed; each has its own key. Not
@@ -48,7 +51,9 @@ pub enum AniError {
     /// for the lane or for another download of the same file, when the
     /// deadline it was given passed. Raised only after the stream resolved, so the
     /// renderer can tell a cut-off download from a provider that never
-    /// answered ([`Self::Timeout`]).
+    /// answered ([`Self::Timeout`]). A tool cut at the deadline that
+    /// then will not go away is [`Self::Scraper`] with
+    /// [`DownloadToolFailure::Lost`] instead.
     #[error("transfer deadline exceeded")]
     TransferTimeout,
 

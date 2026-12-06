@@ -1380,10 +1380,12 @@ where
 /// [`DownloadToolFailure::Lost`] when the app loses hold of it (see
 /// [`run_tool`] and the tree outliving its teardown);
 /// [`AniError::TransferTimeout`] past the transfer deadline, including while
-/// the fallback waits for the lane. A paced run, and a fallback
-/// started while playback is live, run under a ceiling of their own,
-/// and a wait for the lane during playback under none; the time a
-/// paced run or that wait took extends the transfer's.
+/// the fallback waits for the lane — but a tool cut at a deadline whose
+/// tree then outlives its teardown is the lost tool, not the timeout.
+/// A paced run, and a fallback started while playback is live, run
+/// under a ceiling of their own, and a wait for the lane during
+/// playback under none; the time a paced run or that wait took extends
+/// the transfer's.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn spawn_download_tool_for<F>(
     source: &StreamSource,
@@ -2123,12 +2125,13 @@ fn tool_lost() -> AniError {
 /// its speed.
 ///
 /// # Errors
-/// [`AniError::TransferTimeout`] past the deadline; [`AniError::Scraper`] on a
-/// non-zero exit, with [`DownloadToolFailure::NotStarted`] when the
-/// tool cannot be started at all (a tool that will not start is the
-/// tool failing, not the network), and with
-/// [`DownloadToolFailure::Lost`] when its output cannot be attached or
-/// waiting on it fails.
+/// [`AniError::TransferTimeout`] past the deadline, unless the tool's
+/// tree then outlives its teardown, which is [`ToolEnd::Outlived`] and
+/// no error; [`AniError::Scraper`] on a non-zero exit, with
+/// [`DownloadToolFailure::NotStarted`] when the tool cannot be started
+/// at all (a tool that will not start is the tool failing, not the
+/// network), and with [`DownloadToolFailure::Lost`] when its output
+/// cannot be attached or waiting on it fails.
 async fn run_tool<F>(
     cmd: tokio::process::Command,
     deadline: tokio::time::Instant,
@@ -2226,9 +2229,10 @@ where
             }
         }
     };
-    // Dropped unreaped — the dock's Cancel aborting the SSE task, or
-    // the transfer deadline elapsing — the guard takes the tool's
-    // tree down; a tree already gone is left alone.
+    // Dropped unreaped — the SSE task aborted, as by the dock's Cancel,
+    // or the backend stopping — the guard takes the tool's tree down; a
+    // tree already gone is left alone. The deadline does not drop it: a
+    // run cut there takes the tree down below and waits for it.
     let stderr = child.stderr_mut().take().ok_or_else(tool_lost)?;
     let stdout = child.stdout_mut().take().ok_or_else(tool_lost)?;
     // Whether the run reported a speed: if it did, it reports zero as
@@ -2262,7 +2266,13 @@ where
     // in it when the tool exited by itself. A tree that outlives the
     // teardown's ceiling ends the run as outlived — nothing respawns or
     // retries beside it, though the caller's sweep of its scratch then
-    // runs beside it.
+    // runs beside it. This comes before the deadline on purpose: a run
+    // cut at its deadline whose tree will not go away ends as outlived,
+    // not as timed out, because a downloader that is still running is
+    // the more useful of the two to tell the viewer, and because a
+    // timeout is a failure yt-dlp's loop goes on to the ffmpeg fallback
+    // from, which a paced run cut at its own ceiling still has the
+    // time to start.
     if !child.take_down().await {
         return Ok(ToolRun::Outlived);
     }
