@@ -8,7 +8,9 @@
 // compound of its selector, directly or inside `:is()`, `:where()` or
 // Svelte's `:global()`) and draws an outline must also set `box-shadow`
 // in the same rule, to a value that does not name the app's ring (its
-// text does not contain `--ring`).
+// text does not contain `--ring`). An outline drawn in an at-rule's
+// block nested in the rule needs the shadow set in that block or in
+// one around it.
 //
 // The rule is conservative: a control whose own resting rule sets a
 // shadow already outranks the app's ring, and is held to it anyway, so
@@ -48,24 +50,35 @@
 // page that sets the accent. Held the same way, by parsers and text:
 //
 // - `--ring` and `--ring-inset` are declared in `tokens.css` under
-//   `:root` and nowhere else, name no `--accent`, and no component or
-//   module sets them from markup (`style:--ring`) or names them in a
-//   quoted string, as a script that set them would.
+//   `:root` and nowhere else, and name no `--accent`.
+// - Outside a style block, no component or module writes either name
+//   but to read it (`var(--ring)`): not in a `style:` directive, a
+//   `style` attribute, a string handed to `setProperty`, or a comment.
+//   A comment is refused with the rest because telling one from code is
+//   reading the source, which this does not do.
 // - A rule that styles a focused element (as above) names `--accent` in
 //   no `outline` or `border` declaration, longhands included, and in a
 //   `box-shadow` only beside the app's ring (the text also contains
-//   `--ring`): a glow under the ring, not a ring.
+//   `--ring`): a glow under the ring, not a ring. Declarations inside
+//   an at-rule's block nested in the rule (`@media`, `@supports`,
+//   `@container`) count as the rule's.
 //
 // `--accent` means that property alone: `--accent-ink` and the other
 // palette colours are fixed, and a ring drawn in one is not a show's.
 //
-// What this half does not see, deliberately: a ring drawn through
-// `:focus`, `:focus-within` or `:has()` (the episode field's glow), or
-// on an element inside or beside the focused one; the show's colour
-// reached through another custom property or `currentColor`; a second
-// ring in the accent written after the app's in one `box-shadow`; and
-// styles set from script. The e2e reads the colour each walked control
-// really draws.
+// What this half does not see, deliberately: an edge drawn through
+// `:focus`, `:focus-within` or `:has()` (the episode field's border and
+// glow, around a field the app's ring also marks), or on an element
+// inside or beside the focused one; a style rule nested inside a
+// focused one (no file nests one today); the show's colour reached
+// through another custom property or `currentColor`; a second ring in
+// the accent written after the app's in one `box-shadow`; a ring's name
+// put together in script (`'--' + 'ring'`); a ring registered with
+// `@property`; the document shell (`src/app.html`), which is neither a
+// component nor a stylesheet; and any other style set from script. Nor does it ask a control's resting edge to leave the
+// show's colour: the guess note's first answer and the skip button keep
+// theirs inside the app's ring. The e2e reads the colour each walked
+// control really draws.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -125,15 +138,29 @@ function offenders(path: string, text: string, css: string, offset: number): str
 	const found: string[] = [];
 	postcss.parse(css).walkRules((rule) => {
 		if (!rule.selector.includes(':focus-visible') || !stylesFocused(rule.selector)) return;
-		let outline = false;
-		let shadow = false;
-		rule.each((node) => {
-			if (node.type !== 'decl') return;
-			if ((node.prop === 'outline' || node.prop === 'outline-style') && !OFF.has(node.value.trim()))
-				outline = true;
-			if (node.prop === 'box-shadow' && !node.value.includes('--ring')) shadow = true;
-		});
-		if (outline && !shadow) {
+		// A conditional block nested in the rule styles the same element:
+		// an outline drawn there needs the shadow set there, or in a block
+		// around it.
+		let stray = false;
+		const read = (block: postcss.Container, shadowAround: boolean): void => {
+			let outline = false;
+			let shadow = shadowAround;
+			block.each((node) => {
+				if (node.type !== 'decl') return;
+				if (
+					(node.prop === 'outline' || node.prop === 'outline-style') &&
+					!OFF.has(node.value.trim())
+				)
+					outline = true;
+				if (node.prop === 'box-shadow' && !node.value.includes('--ring')) shadow = true;
+			});
+			if (outline && !shadow) stray = true;
+			block.each((node) => {
+				if (node.type === 'atrule') read(node, shadow);
+			});
+		};
+		read(rule, false);
+		if (stray) {
 			const at = offset + (rule.source?.start?.offset ?? 0);
 			const line = text.slice(0, at).split('\n').length;
 			found.push(`${relative(SRC, path)}:${line}: ${rule.selector.replace(/\s+/g, ' ')}`);
@@ -192,7 +219,15 @@ describe('focus rings: one per control', () => {
 		['an escaped line style', '.x:focus-visible { outline: 2px so\\6cid red; }'],
 		['an outline with no line style', '.x:focus-visible { outline: 2px red; }'],
 		['a transparent outline', '.x:focus-visible { outline: 2px solid transparent; }'],
-		['an inherited outline', '.x:focus-visible { outline: inherit; }']
+		['an inherited outline', '.x:focus-visible { outline: inherit; }'],
+		[
+			'a media query inside the rule',
+			'.x:focus-visible { @media (min-width: 1px) { outline: 2px solid red; } }'
+		],
+		[
+			'a shadow set only inside a media query',
+			'.x:focus-visible { outline: 2px solid red; @media (min-width: 1px) { box-shadow: none; } }'
+		]
 	])('fails on %s with the ring left in place', (_name, css) => {
 		expect(sheetOf(css)).toHaveLength(1);
 	});
@@ -208,7 +243,15 @@ describe('focus rings: one per control', () => {
 		['no focus at all', '.x:hover { outline: 2px solid red; }'],
 		['focus on another element', '.x:not(:focus-visible) { outline: 2px solid red; }'],
 		['a focused ancestor', '.x:focus-visible .icon { outline: 2px solid red; }'],
-		['a focused child', '.x:has(:focus-visible) { outline: 2px solid red; }']
+		['a focused child', '.x:has(:focus-visible) { outline: 2px solid red; }'],
+		[
+			'a media query inside the rule, the ring turned off there',
+			'.x:focus-visible { @media (min-width: 1px) { outline: 2px solid red; box-shadow: none; } }'
+		],
+		[
+			'a media query inside the rule, the ring turned off around it',
+			'.x:focus-visible { box-shadow: none; @media (min-width: 1px) { outline: 2px solid red; } }'
+		]
 	])('passes on %s', (_name, css) => {
 		expect(sheetOf(css)).toEqual([]);
 	});
@@ -251,15 +294,23 @@ function accentRings(path: string, text: string, css: string, offset: number): s
 	const found: string[] = [];
 	postcss.parse(css).walkRules((rule) => {
 		if (!rule.selector.includes(':focus-visible') || !stylesFocused(rule.selector)) return;
-		rule.each((node) => {
-			if (node.type !== 'decl' || !SHOW_ACCENT.test(node.value)) return;
-			const edge = node.prop.startsWith('outline') || node.prop.startsWith('border');
-			const ring = node.prop === 'box-shadow' && !node.value.includes('--ring');
-			if (!edge && !ring) return;
-			const line = lineOf(text, offset + (node.source?.start?.offset ?? 0));
-			const selector = rule.selector.replace(/\s+/g, ' ');
-			found.push(`${relative(SRC, path)}:${line}: ${selector} { ${node.prop} }`);
-		});
+		const read = (parent: postcss.Container): void => {
+			parent.each((node) => {
+				// A conditional block inside the rule styles the same element.
+				if (node.type === 'atrule') {
+					read(node);
+					return;
+				}
+				if (node.type !== 'decl' || !SHOW_ACCENT.test(node.value)) return;
+				const edge = node.prop.startsWith('outline') || node.prop.startsWith('border');
+				const ring = node.prop === 'box-shadow' && !node.value.includes('--ring');
+				if (!edge && !ring) return;
+				const line = lineOf(text, offset + (node.source?.start?.offset ?? 0));
+				const selector = rule.selector.replace(/\s+/g, ' ');
+				found.push(`${relative(SRC, path)}:${line}: ${selector} { ${node.prop} }`);
+			});
+		};
+		read(rule);
 	});
 	return found;
 }
@@ -277,13 +328,27 @@ function ringDeclarations(path: string, css: string): string[] {
 	return found;
 }
 
-/** The lines of `text` that set the app's ring from markup
- *  (`style:--ring`) or name it in a quoted string, as `where: line`. */
+/** A ring's name that is not being read: not straight after `var(`. */
+const RING_NAMED = /(?<!var\(\s*)--ring(-inset)?(?![\w-])/;
+
+/** The lines of `text` outside its style block that write a ring's name
+ *  other than to read it, as `where: line`. `text` is a module, or a
+ *  component, whose style block is blanked first (its declarations are
+ *  `ringDeclarations`' to judge). */
 function ringSetters(path: string, text: string): string[] {
-	return text
+	let outside = text;
+	if (path.endsWith('.svelte')) {
+		const ast = parse(text, { modern: true, filename: path });
+		if (ast.css) {
+			const { start, end } = ast.css.content;
+			outside =
+				text.slice(0, start) + text.slice(start, end).replace(/[^\n]/g, ' ') + text.slice(end);
+		}
+	}
+	return outside
 		.split('\n')
 		.map((line, i) => ({ line: line.trim(), at: i + 1 }))
-		.filter(({ line }) => /style:--ring(-inset)?(?![\w-])|(['"])--ring(-inset)?\2/.test(line))
+		.filter(({ line }) => RING_NAMED.test(line))
 		.map(({ line, at }) => `${relative(SRC, path)}:${at}: ${line}`);
 }
 
@@ -311,13 +376,13 @@ describe("focus rings: the app's colour, never a show's", () => {
 		expect(following, `a ring that follows --accent:\n${following.join('\n')}`).toEqual([]);
 	});
 
-	it("sets the app's ring from no markup and no script", () => {
+	it("writes the app's ring's name outside a style block only to read it", () => {
 		const scripts = files.filter(
 			(path) => /\.(svelte|ts)$/.test(path) && !/\.(test|spec)\.ts$/.test(path)
 		);
 		expect(scripts.length).toBeGreaterThan(20);
 		const found = scripts.flatMap((path) => ringSetters(path, readFileSync(path, 'utf8')));
-		expect(found, `the app's ring set outside the tokens:\n${found.join('\n')}`).toEqual([]);
+		expect(found, `the app's ring named outside a style block:\n${found.join('\n')}`).toEqual([]);
 	});
 
 	it("draws no focused control's ring in the show's colour", () => {
@@ -347,6 +412,14 @@ describe("focus rings: the app's colour, never a show's", () => {
 		[
 			'inside a media query',
 			'@media (min-width: 1px) { .x:focus-visible { border-color: var(--accent); } }'
+		],
+		[
+			'a media query inside the rule',
+			'.x:focus-visible { @media (min-width: 1px) { border-color: var(--accent); } }'
+		],
+		[
+			'a container query inside a supports block inside the rule',
+			'.x:focus-visible { @supports (color: red) { @container (width > 1px) { outline: 1px solid var(--accent); } } }'
 		]
 	])("fails on %s in the show's colour", (_name, css) => {
 		expect(sheetOf(css)).toHaveLength(1);
@@ -378,24 +451,50 @@ describe("focus rings: the app's colour, never a show's", () => {
 		expect(
 			ringDeclarations(path, '.x { --ring-forced: none; --ring-forced-offset: -4px; }')
 		).toEqual([]);
+		// A component: its script, its markup and a comment are read, its
+		// style block is not.
 		expect(
 			ringSetters(
 				path,
 				[
-					'<main style:--ring={ring}>',
-					'<main style:--ring-inset={ring}>',
-					"el.style.setProperty('--ring', ring);",
-					'el.style.setProperty("--ring-inset", ring);',
-					'<main style:--ring-forced-offset="0">',
+					'<script>',
+					"	el.style.setProperty('--ring', ring);",
+					'	el.style.setProperty("--ring-inset", ring);',
+					'	el.style.setProperty(`--ring`, ring);',
+					'	el.style.cssText = `--ring-inset: ${ring}`;',
+					"	el.style.boxShadow = 'var( --ring-inset )';",
+					'</script>',
+					'',
 					"<!-- the ring (`--ring`) is the app's -->",
-					'box-shadow: var(--ring);'
+					'<main style:--ring={ring}></main>',
+					'<main style:--ring-inset={ring}></main>',
+					'<main style="--ring: 0 0 0 2px {accent};"></main>',
+					'<main style:--ring-forced-offset="0"></main>',
+					'<main style="box-shadow: var(--ring);"></main>',
+					'',
+					'<style>',
+					'	.page {',
+					'		--ring: 0 0 0 2px red;',
+					'	}',
+					'</style>'
 				].join('\n')
 			).map((l) => l.slice(0, l.indexOf(': ')))
 		).toEqual([
-			'routes/__fixture.svelte:1',
 			'routes/__fixture.svelte:2',
 			'routes/__fixture.svelte:3',
-			'routes/__fixture.svelte:4'
+			'routes/__fixture.svelte:4',
+			'routes/__fixture.svelte:5',
+			'routes/__fixture.svelte:9',
+			'routes/__fixture.svelte:10',
+			'routes/__fixture.svelte:11',
+			'routes/__fixture.svelte:12'
 		]);
+		// A module is read whole.
+		expect(
+			ringSetters(
+				join(SRC, 'lib', '__fixture.ts'),
+				["el.style.setProperty('--ring', ring);", "const shadow = 'var(--ring)';"].join('\n')
+			).map((l) => l.slice(0, l.indexOf(': ')))
+		).toEqual(['lib/__fixture.ts:1']);
 	});
 });
