@@ -26,7 +26,7 @@ mod pages;
 
 use crate::error::{AniError, Result};
 use crate::scraper::embed_hosts::servers::ServerEmbed;
-use crate::scraper::embed_hosts::{HostWalk, SERVER_ATTEMPT_BUDGET};
+use crate::scraper::embed_hosts::{embed_origin, HostWalk, SERVER_ATTEMPT_BUDGET};
 use crate::scraper::fetch::Fetch;
 use crate::scraper::provider::ResolvedStream;
 
@@ -80,6 +80,10 @@ pub struct DirectClient<F> {
     /// The origin the site's pages are built under, with no trailing
     /// slash: the site's own, or a stand-in's.
     base: String,
+    /// The `Referer` the site's pages are asked with: the origin they
+    /// are built under, as a browser sends it. No site sent the viewer
+    /// here, so each page is asked as its own site's.
+    referer: String,
     /// The walk's per-server budget, a request's worth of which bounds
     /// the page read of [`Self::has`].
     server_budget: std::time::Duration,
@@ -94,16 +98,15 @@ impl<F: Fetch> DirectClient<F> {
     /// A client for `site` at `base` in place of the site's origin — a
     /// stand-in origin, as tests use.
     pub fn at(fetch: F, site: DirectSite, base: &str) -> Self {
+        let referer = embed_origin(base).unwrap_or_default();
         Self {
-            hosts: HostWalk::new(fetch, site.name(), String::new(), SERVER_ATTEMPT_BUDGET)
-                // No site sent the viewer here: the page is asked as
-                // its own site's. And the site's own card is the
-                // absence it says, since the client builds every
-                // address itself.
-                .referring_from_each_page()
+            hosts: HostWalk::new(fetch, site.name(), referer.clone(), SERVER_ATTEMPT_BUDGET)
+                // The site's own card is the absence it says, since
+                // the client builds every address itself.
                 .reading_absence_as(site.absence_card()),
             site,
             base: base.trim_end_matches('/').to_string(),
+            referer,
             server_budget: SERVER_ATTEMPT_BUDGET,
         }
     }

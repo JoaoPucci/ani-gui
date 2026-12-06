@@ -13,14 +13,6 @@ use super::super::servers::{request_of, ServerEmbed};
 use super::{HostWalk, Page};
 
 impl<F: Fetch> HostWalk<F> {
-    /// The walk asking each embed page with the page's own origin as
-    /// its `Referer`, rather than one fixed referer.
-    #[must_use]
-    pub fn referring_from_each_page(mut self) -> Self {
-        self.page_referer = None;
-        self
-    }
-
     /// The walk reading `card`, and no other, as a host's own answer
     /// that it has nothing at the address: megaplay's error card
     /// ([`super::super::megaplay::is_error_card`]) for a client that
@@ -35,14 +27,6 @@ impl<F: Fetch> HostWalk<F> {
     /// address: the one card this walk reads as that.
     pub(crate) fn is_absence(&self, page: &str) -> bool {
         (self.absence_card)(page)
-    }
-
-    /// The `Referer` the embed page at `url` is asked with.
-    pub(crate) fn referer_for(&self, url: &str) -> String {
-        match &self.page_referer {
-            Some(fixed) => fixed.clone(),
-            None => super::super::embed::embed_origin(url).unwrap_or_default(),
-        }
     }
 
     /// Perform `req` and hand back the page with the URL it came
@@ -104,7 +88,7 @@ impl<F: Fetch> HostWalk<F> {
         // apart, so a page is fetched at one URL whichever listed row
         // it was kept for.
         let embed = FetchRequest::get(request_of(&server.embed_url).to_owned())
-            .header("Referer", self.referer_for(&server.embed_url));
+            .header("Referer", self.page_referer.clone());
         let page = match self.page(&embed).await {
             Ok(page) => page,
             Err(e) => return (Err(e), server.embed_url.clone()),

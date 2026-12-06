@@ -32,9 +32,8 @@ pub struct HostWalk<F> {
     /// client by.
     label: &'static str,
     /// The `Referer` every embed page is asked with: the embed hosts
-    /// check that a site sent the viewer. `None` asks each page with
-    /// its own origin.
-    page_referer: Option<String>,
+    /// check that a site sent the viewer.
+    page_referer: String,
     /// The card this walk reads as a host answering, under a 200
     /// status, that it has nothing at the address — the 404 the card
     /// says. zokoanime's ([`super::embed::is_not_found_page`]) unless
@@ -104,7 +103,7 @@ impl<F: Fetch> HostWalk<F> {
         Self {
             fetch,
             label,
-            page_referer: Some(page_referer),
+            page_referer,
             absence_card: super::embed::is_not_found_page,
             server_budget,
             attempt_deadline: std::sync::Mutex::new(None),

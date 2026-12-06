@@ -28,7 +28,7 @@ impl<F: Fetch> DirectClient<F> {
     /// worth of the walk's per-server budget, so a site that holds its
     /// connection open costs that and no more.
     async fn read(&self, url: &str) -> Result<PageSays> {
-        let req = FetchRequest::get(url).header("Referer", self.hosts.referer_for(url));
+        let req = FetchRequest::get(url).header("Referer", self.referer.clone());
         let window = crate::scraper::embed_hosts::windows::chain_worth(self.server_budget, 1);
         let fetched = tokio::time::timeout(window, self.hosts.page(&req))
             .await
