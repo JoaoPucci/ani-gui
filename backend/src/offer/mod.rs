@@ -12,6 +12,7 @@
 //! whatever the switch says. Each entry point gains its branch with
 //! the work that gives the new mode something to do there.
 
+pub mod catalogue;
 pub mod mode;
 
 pub use mode::{Mode, SourcesOn};
