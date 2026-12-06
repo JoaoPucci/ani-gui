@@ -68,8 +68,8 @@ fn announce(lines: &[String]) -> std::io::Result<()> {
 fn main() -> std::process::ExitCode {
     // Logging — RUST_LOG honoured, default keeps the noise down.
     let filter = std::env::var("RUST_LOG").unwrap_or_else(|_| ani_gui::DEFAULT_LOG_FILTER.into());
-    // Built in `ani_gui::logging`, where the tests that ask what the
-    // default log keeps build the same one.
+    // Built in `ani_gui::logging`, so a test can put a line to the
+    // same subscriber (`default_log_test.rs`).
     ani_gui::logging::subscriber(&filter, std::io::stdout).init();
 
     tracing::info!(version = ani_gui::VERSION, "starting ani-gui-backend");

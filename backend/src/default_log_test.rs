@@ -5,7 +5,8 @@
 
 use std::sync::{Arc, Mutex};
 
-/// Everything a subscriber wrote.
+/// Everything a subscriber wrote: the one writer the tests that read
+/// a log capture it with, whatever subscriber they build over it.
 #[derive(Clone, Default)]
 pub(crate) struct Captured(Arc<Mutex<Vec<u8>>>);
 

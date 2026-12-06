@@ -2,8 +2,11 @@
 //!
 //! The binary installs what [`subscriber`] builds, over
 //! [`crate::DEFAULT_LOG_FILTER`] unless `RUST_LOG` names another
-//! filter, and the tests that ask what the default log keeps build the
-//! same one over a capture. A line the backend writes on purpose has
+//! filter, and `default_log_test.rs` builds the same one over a
+//! capture for the tests that ask whether a line reaches the default
+//! log. (The AniList lanes' tests read their lines for ids and build
+//! one of their own over the same filter, without the clock whose
+//! digits would match one.) A line the backend writes on purpose has
 //! to pass that filter, which keeps the crate's own targets
 //! (`ani_gui…`, what a log call gets when it names none) at `info` and
 //! above, and nothing else.
