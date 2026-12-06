@@ -1,6 +1,6 @@
-//! The registry: the order the sources are asked in, the labels they
-//! are stored under, the trust the order rests on, and the provider
-//! seam's view of the same list.
+//! The registry: the order the sources are asked in, their labels,
+//! the trust the order rests on, and the provider seam's view of the
+//! same list.
 
 use super::*;
 use crate::sources::trusts::{render, CHECKED, TRUSTED};
@@ -17,7 +17,7 @@ fn the_sources_are_asked_megaplay_then_zokoanime_then_hianime() {
 }
 
 #[test]
-fn each_source_is_stored_under_its_label() {
+fn each_source_has_its_label_and_is_found_by_it() {
     for (id, label) in [
         (SourceId::Megaplay, "megaplay"),
         (SourceId::Zokoanime, "zokoanime"),
