@@ -18,7 +18,9 @@
  * month has the same letters) and
  * 11 and 12 are unaired. For each of those tiles, the meta line's words
  * sit on one line, inside the tile, and the line does not overflow its
- * box. A card in the player's strip is narrower (five to a row): its
+ * box. The not-listed and airing labels on a show's page read as
+ * capitals, which they get from `text-transform` and not from a font's
+ * small capitals (tests/lint/font-caps.test.ts says why). A card in the player's strip is narrower (five to a row): its
  * episode number keeps one line, and its words may take two, inside the
  * card and without overflowing, with the dot before them on their line,
  * not left at the end of the number's. Episodes 6 and 7, aired and
@@ -233,6 +235,25 @@ for (const locale of LOCALES) {
 			for (const n of [6, 7, 8, 9, 10, 11, 12]) {
 				await tile(n).scrollIntoViewIfNeeded();
 				await assertFits(tile(n), '.ep-meta', `${locale}, a show's episode ${n}`);
+			}
+			// These two read as capitals, in every locale and in whatever
+			// face the system resolves: the text's own, by `text-transform`.
+			// A font's small capitals are no way to get them. The app ships
+			// no font, and many faces carry small capitals for Latin letters
+			// alone, so the Russian label stayed lower-case on them.
+			for (const [n, label] of [
+				[8, '.ep-not-listed-label'],
+				[10, '.ep-unaired-label']
+			] as const) {
+				const caps = await tile(n)
+					.locator(label)
+					.evaluate((el) => {
+						const style = getComputedStyle(el);
+						return { transform: style.textTransform, fontCaps: style.fontVariantCaps };
+					});
+				expect
+					.soft(caps, `${locale}, a show's episode ${n}: capitals of the text's own`)
+					.toEqual({ transform: 'uppercase', fontCaps: 'normal' });
 			}
 		} finally {
 			await stopApp(app);
