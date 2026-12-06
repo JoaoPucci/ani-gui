@@ -72,8 +72,11 @@ fn stored_detail(state: &AppState, id: &str) -> Option<Artwork> {
 
 /// The artwork the franchise page's banner is picked from: `lead`'s,
 /// out of what the walk's reads carried (`read`) and what the app has
-/// stored. A link among it that expires is fetched now, as a detail
-/// read fetches its own: the page is about to draw it.
+/// stored. A presigned link among it is warmed here as a read of the
+/// row it came from warms it: the stored detail is read straight from
+/// the cache, past the detail read that would. The bytes were fetched
+/// when that row was written, while the signature held, so this finds
+/// them kept; it is not where a link is first fetched.
 #[must_use]
 pub fn lead_art(state: &AppState, read: &ReadArt, lead: &WatchEntry) -> Artwork {
     let pool = &state.cache_pool;

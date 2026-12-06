@@ -3,10 +3,12 @@
 //! ([`crate::meta::kitsu::KitsuClient::franchise_read`]), cached with
 //! the artwork its pages carried under `kitsu:franchise-rel:v2:<id>`
 //! for a week, or a day when it relates an anime that has not finished
-//! ([`listing_ttl`]). Its presigned artwork is warmed as it is written
-//! and read, as in the other Kitsu caches that hold artwork
-//! ([`crate::commands::kitsu_warm`]). Two reads of one listing at the
-//! same time share one request.
+//! ([`listing_ttl`]). Every presigned link it keeps, in any size of any
+//! show it relates, is warmed as it is written and read, as in the
+//! other Kitsu caches that hold artwork
+//! ([`crate::commands::kitsu_warm`]): a signature lasts minutes and the
+//! row days, so a link left for a later reader to fetch is refused by
+//! then. Two reads of one listing at the same time share one request.
 //!
 //! Split from `franchise.rs` for the per-file complexity bar; its tests
 //! are that file's (`franchise_test.rs`).
@@ -56,7 +58,7 @@ pub(crate) async fn listing_read(state: &AppState, id: &str) -> Result<Franchise
     let key = listing_key(id);
     if let Some(body) = meta_cache_get(&state.cache_pool, &key)? {
         if let Ok(read) = serde_json::from_str::<FranchiseRead>(&body) {
-            warm_listing_art(state, &read.listing);
+            warm_signed_image_urls(state, &body);
             return Ok(read);
         }
     }
@@ -68,23 +70,11 @@ pub(crate) async fn listing_read(state: &AppState, id: &str) -> Result<Franchise
             let read = state.kitsu.franchise_read(id).await?;
             if let Ok(body) = serde_json::to_string(&read) {
                 let _ = meta_cache_put(&state.cache_pool, &key, &body, listing_ttl(&read.listing));
+                warm_signed_image_urls(state, &body);
             }
-            warm_listing_art(state, &read.listing);
             Ok(read)
         })
         .await
-}
-
-/// Fetches the bytes of the artwork a listing's entries are drawn
-/// with: a related entry's art can be a presigned link that expires
-/// long before the listing does. The entries' one poster and one cover
-/// only. The sizes kept beside them are for the one show a franchise
-/// page is named for, and are fetched when that page asks
-/// (`commands::franchise_art`), not for every show a listing relates.
-fn warm_listing_art(state: &AppState, listing: &FranchiseListing) {
-    if let Ok(body) = serde_json::to_string(listing) {
-        warm_signed_image_urls(state, &body);
-    }
 }
 
 /// The listing reads in flight: two at once for one entry share one.
