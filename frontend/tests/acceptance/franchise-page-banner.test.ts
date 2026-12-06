@@ -410,6 +410,21 @@ describe('the franchise page’s banner', () => {
 			expect(Number(ratio())).toBeCloseTo(1920 / 1080);
 		});
 
+		it('is not the shape another image of the same show is drawn at', async () => {
+			// The franchise page, knowing only the show's poster, measures
+			// the poster. The show's own page then has its banner.
+			openFranchise(ART.poster);
+			await drawn('Saga');
+			decodes(550, 780);
+			await vi.waitFor(() => expect(Number(ratio())).toBeCloseTo(550 / 780));
+			close();
+
+			openShow(ART.banner);
+			await drawn('Saga');
+			expect(src()).toContain(proxied(BANNER));
+			expect(ratio()).toBe('');
+		});
+
 		it('is the shape the franchise page draws the same show’s image at', async () => {
 			openShow(ART.cover);
 			await drawn('Saga');
