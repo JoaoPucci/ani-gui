@@ -64,6 +64,9 @@ afterEach(() => {
 });
 
 const text = () => target.textContent ?? '';
+/** How many times the page read the overrides: no panel shows while
+ *  the read is out as well, so absence counts only once it has landed. */
+let flagReads = 0;
 const flagSection = () => target.querySelector('[data-testid="flag-overrides"]');
 
 /** Mount the page with each panel's route answering `bodies`' body,
@@ -75,9 +78,13 @@ async function visit(
 ): Promise<string[]> {
 	server.use(
 		http.get(`${API_BASE}/api/onboarding/debug`, () => malformedAnswer(bodies.tips)),
-		http.get(`${API_BASE}/api/flags/overrides`, () => malformedAnswer(bodies.flags)),
+		http.get(`${API_BASE}/api/flags/overrides`, () => {
+			flagReads += 1;
+			return malformedAnswer(bodies.flags);
+		}),
 		http.get(`${API_BASE}/api/home/hero/walk`, () => malformedAnswer(bodies.walk))
 	);
+	flagReads = 0;
 	const uncaught: string[] = [];
 	const onError = (e: unknown) => uncaught.push(String(e));
 	process.on('unhandledRejection', onError);
@@ -88,10 +95,12 @@ async function visit(
 			() => {
 				expect(text()).toContain(m.diagnostics_tips_failed());
 				expect(text()).toContain(m.diagnostics_hero_walk_failed());
+				expect(flagReads).toBe(1);
 			},
 			{ timeout: 3000 }
 		);
-		// Long enough for the overrides read to have landed as well.
+		// The overrides answer has been sent; give the page a moment to
+		// take it.
 		for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
 		shown();
 		unmount(app);

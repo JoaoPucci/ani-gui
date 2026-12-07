@@ -48,7 +48,9 @@ describe('readTipKeys', () => {
 			// places.
 			{ tips: [null] },
 			{ tips: [{ id: 'x' }] },
-			{ tips: [tip(), { ...tip(), places: null }] }
+			{ tips: [tip(), { ...tip(), places: null }] },
+			// The list is keyed by each tip's id.
+			{ tips: [{ ...tip(), id: undefined }] }
 		]) {
 			const read = async () => body as unknown as OnboardingDebugView;
 			expect(await readTipKeys(read), JSON.stringify(body)).toEqual({ kind: 'failed' });
@@ -67,7 +69,10 @@ describe('readTipKeys', () => {
 			)
 		);
 		const isTip = (t: unknown) =>
-			typeof t === 'object' && t !== null && Array.isArray((t as { places?: unknown }).places);
+			typeof t === 'object' &&
+			t !== null &&
+			typeof (t as { id?: unknown }).id === 'string' &&
+			Array.isArray((t as { places?: unknown }).places);
 		let read = 0;
 		await fc.assert(
 			fc.asyncProperty(body, async (body) => {
@@ -78,7 +83,8 @@ describe('readTipKeys', () => {
 					read += 1;
 					expect(state).toEqual({ kind: 'read', view: body });
 				} else expect(state).toEqual({ kind: 'failed' });
-			})
+			}),
+			{ numRuns: 300 }
 		);
 		expect(read, 'the property reached answers it reads').toBeGreaterThan(0);
 	});

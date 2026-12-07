@@ -59,7 +59,10 @@ describe('readFlagOverrides', () => {
 			{ flags: {} },
 			// A row the panel reads fields of has to be one.
 			{ flags: [null] },
-			{ flags: [row(), 'hero_airing_first'] }
+			{ flags: [row(), 'hero_airing_first'] },
+			// The rows are keyed by each flag's name.
+			{ flags: [{}] },
+			{ flags: [{ ...row(), name: 7 }] }
 		]) {
 			const read = async () => body as unknown as FlagOverridesView;
 			expect(await readFlagOverrides(read), JSON.stringify(body)).toEqual({ kind: 'absent' });
@@ -73,7 +76,11 @@ describe('readFlagOverrides', () => {
 				{ requiredKeys: [] }
 			)
 		);
-		const isRow = (r: unknown) => typeof r === 'object' && r !== null && !Array.isArray(r);
+		const isRow = (r: unknown) =>
+			typeof r === 'object' &&
+			r !== null &&
+			!Array.isArray(r) &&
+			typeof (r as { name?: unknown }).name === 'string';
 		let read = 0;
 		await fc.assert(
 			fc.asyncProperty(body, async (body) => {
@@ -86,7 +93,8 @@ describe('readFlagOverrides', () => {
 					read += 1;
 					expect(state).toEqual({ kind: 'read', view: body });
 				} else expect(state).toEqual({ kind: 'absent' });
-			})
+			}),
+			{ numRuns: 300 }
 		);
 		expect(read, 'the property reached answers it reads').toBeGreaterThan(0);
 	});
