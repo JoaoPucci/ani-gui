@@ -26,7 +26,7 @@ const row = (over: Partial<FlagOverrideRow> = {}): FlagOverrideRow => ({
 	saved: null,
 	...over
 });
-const view: FlagOverridesView = { flags: [row(), row({ name: 'direct_route_first' })] };
+const view: FlagOverridesView = { flags: [row(), row({ name: 'video_sources' })] };
 
 describe('readFlagOverrides', () => {
 	it('is the view the backend answers', async () => {

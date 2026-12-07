@@ -4,6 +4,66 @@ A video source is one site the app can ask for an episode's stream. This page li
 
 **The list is declared and not in use yet.** It lives in `backend/src/sources/`, ahead of the work that will ask the sources through it. Until that work lands, a play is resolved as [the architecture page describes](./architecture.md#providers-and-failover): the app searches hianime, and plays the video hianime's server list points at. Nothing on this page changes what plays, and no setting reads it.
 
+## The rollout switch
+
+Asking the sources through this list ships behind a rollout switch, the flag `video_sources` ([Remote flags](./architecture.md#remote-flags)). It is off by default in every build, and a release turns it on only from a signed flags file.
+
+One function reads it: `offer::mode::of` (`backend/src/offer/mode.rs`), which answers with the mode a request runs in. Off, and for every failure to read the flags, the mode is the released path: the play is resolved exactly as before the switch existed. On, the mode is the video sources. The mode is read from the flags the launch decided, which are decided once, so one launch never runs some requests one way and some the other. A request that arrives before the flags are decided waits for them, for the three seconds the flags themselves are waited on at most, and then runs the released path.
+
+**No entry point branches on the mode yet.** Play, download, hand-off, episode switch and the playable check all run the released path whatever the switch says. So turning the switch on changes nothing a user can see in this build. Each entry point gains its branch with the work that gives the new mode something to do there.
+
+One function does read the mode already: `offer::catalogue::show` (`backend/src/offer/catalogue.rs`), the way to [what the catalogue reads for every source](#what-the-catalogue-reads-for-every-source) from code that does not hold a mode yet. On the released path it answers nothing, having asked Kitsu nothing, asked no site and kept no row. Nothing calls it from a play either.
+
+An entry point never tests the flag itself. Under `backend/src` shipped code names the switch in three places and nowhere else: `offer/mode.rs` with its tests beside it, the list of declared flags (`flags/mod.rs`) and the flag matrix (`flags/matrix.rs`). A test elsewhere may spell the name the flags file gives it, as the tests of the flags route have to, and nothing else of it. `tests/arch/rollout_switch.sh` holds that, so a second place cannot start deciding the mode and disagree with the first. The check reads fixed strings, and its header lists what gets past it.
+
+## What the catalogue reads for every source
+
+megaplay and zokoanime are asked for "episode 3 of MyAnimeList entry N". Which entry, and which episode of it, is not for either of them to work out. It is read once for the show, by code that belongs to no source (`backend/src/foundation/`), and handed to every source alike, so two sources cannot disagree about it. That read exists only in the video sources' mode: it takes a value only that mode can hand over, so nothing on the released path can call it.
+
+**The show's MyAnimeList number.** Kitsu's own mapping first. Where Kitsu gives none, the number AniList records for the AniList entry Kitsu maps the show to. This is the same resolution a write to a MyAnimeList account makes. A show with no number is an answer, kept apart from a read that failed: a source asked by number says "not carried" for the first and "I do not know" for the second. So a show that was read and has no number is not put to those sources at all, and one that was not read still is.
+
+**Where the show's episodes sit on that entry.** Most shows are alone on their entry and their episodes are the entry's, number for number. Some share one. MyAnimeList files Attack on Titan's Final Chapters as one entry of two episodes, and Kitsu lists two entries of one episode each, both mapped to it, so the second Kitsu entry's episode 1 is the MyAnimeList entry's episode 2. The rule is the one the tracker write-back uses ([Kitsu's episodes on a tracker's entries](./title-resolution.md#kitsus-episodes-on-a-trackers-entries)): the Kitsu entries filed on the MyAnimeList entry, in the order they aired, have to sum exactly to its total. Each is then placed after the ones before it. An episode past a show's own part is not asked for, since asking would play the next part: a source answers "no such episode" for it, and not "not carried", because the show is on the entry.
+
+Who is filed on an entry is public: Kitsu's mappings, and the AniList entries that record the same MyAnimeList number. The entry's total is not public without an account, so it is asked of a site that serves the entry. The entry has exactly so many episodes when a site holds the last of them and not the one after. The sources asked by number are tried in their order. One that does not hold the entry that far says nothing and the next is asked, and the kept row records which source's answer settled it. A show alone on its entry asks no site at all: how far a source goes for it is that source's to find.
+
+| What was read | Kept |
+|---|---|
+| Alone on its entry, or a shared entry the parts account for | 30 days |
+| Kitsu did not list every mapping, the parts do not sum to the total, a site holds an episode past the sum, or every site answered and none holds the entry that far | 24 hours |
+| A read that did not answer (Kitsu, AniList's list of the entries recording the number, or a site asked for the total that did not answer while no other site settled it) | not kept; the next read asks again |
+
+The row is `foundation:filing:v1:<Kitsu id>:m<MyAnimeList number>` in the cache, which "Clear cache" empties. It is written only in the video sources' mode.
+
+**Kitsu's length and air date for each episode.** Read from the pages of episodes the app already keeps, twenty to a page. For a play, the page holding the episode asked for is asked of Kitsu when it is not kept yet, and kept as the page the show's own page reads, so the length is at hand. The stills the show's page fills in from AniList are not looked up for it. An episode Kitsu gives no length for has no length, and neither has one Kitsu gives zero for. Nothing is checked against a length nobody measured.
+
+**How far to look.** A finished show is asked up to Kitsu's count. A show on air has no count to trust, so a source is given a hint, from the first of these that is at hand:
+
+1. Kitsu's own air dates: the newest episode dated today or earlier. The day is Japan's, and an episode dated today has aired, since the date carries no time.
+2. AniList's count of episodes aired, as the show's page last kept it. AniList is not asked for it here, so its being down or limiting requests costs the hint and nothing else.
+3. Nothing. The source is asked upward from what it is already known to hold.
+
+A hint is where to start looking, not a limit. It is not held down to Kitsu's count. Kitsu's dates are used only when the pages at hand show where the aired run ends: the episode after the newest aired one is at hand and dated later than today, or the newest aired one is where Kitsu's list was seen to end (below), or it is Kitsu's count. An episode after it with no date is not known to be unaired, and is no such sign. With only the first page of a long show at hand, the twentieth episode is not the newest.
+
+**Where Kitsu's list ends.** The pages the app keeps are not Kitsu's pages. A row Kitsu gives neither a title nor an air date is dropped before a page is kept, and that is what an episode about to air looks like. A kept page of nineteen rows is then either a page Kitsu served nineteen rows on, which ends its list, or a full page with one row dropped, which does not. So the end of the list is read off how many rows Kitsu served, and that is known only for a page this read fetched itself: it records the count beside the page, in a row `foundation:episode-page:v1:<Kitsu id>:p<page>`, written only in the video sources' mode and kept as long as the page. The count is of one writing of the page: it names the second the page was written and a digest of its rows, and it is read only while the kept page is still that one. Once the show's own page has asked Kitsu again and kept what it got, with other rows or at another second, the count is no longer read.
+
+The list is seen to end only when all of this holds:
+
+- the furthest page at hand that may hold rows has a count, and Kitsu served it short;
+- that page was served whole, with no row dropped;
+- the highest episode at hand is on that page.
+
+It then ends at that episode. The end rests on the last page alone because one page is one moment of Kitsu's list. Each page is read when somebody needs it and kept for a day or more, so two pages at hand may be the list at two times, with episodes added or rows moved in between. The last page, served short, was where the list ended when it was read, and Kitsu serves rows in the order of their numbers, so the highest episode on it was the list's last. The other pages are asked one thing, whether they hold a higher episode, and where one does no end is said. Rows dropped on them, counts missing for them and pages not at hand take nothing away. An end said is the end as of that read: the list may have grown since, for as long as the page is kept. Only the end rests on that one read. An episode held on two pages keeps the record of the page nearer the front of the list, so the air date the hint reads for the last episode may come from a page read at another time.
+
+Anything else is no end, and the hint falls through to the next sign. That includes a page the show's own page kept, which has no count, and every page kept before this was written. It includes a last page with a row dropped, since a kept page does not say where the row stood and it may be an episode past the last one kept. It includes a list that closes on a page of rows with no number, which holds no episode to end at. And it includes a page Kitsu served empty after a full one: the two were read at different times, and a list that grew in between is not told apart from one that did not. A show on air, whose upcoming episodes Kitsu lists with no title and no date, mostly has no end by this rule, and is hinted by the next episode's date, by AniList's kept count, or not at all.
+
+The whole read is given ten seconds. A number and a filing not read by then are handed over as not read. A play's page of episodes not read by then costs what the page would have said: the episode's length, and for a show on air the dates the hint reads. The number and the filing stand.
+
+Some of these reads can reach AniList. The number does, for a show Kitsu maps to an AniList entry and to no MyAnimeList number. Who is filed on an entry does: AniList is asked once per MyAnimeList number for its entries recording it, and each Kitsu entry found through them has its own number read as the show's is. Each answer is kept. With no kept answer and AniList down, the filing is not read, and megaplay and zokoanime answer "I do not know" for that show until it is. Kitsu's entry, the page of episodes a play reads, and the hint ask AniList nothing. The show's page fills a cover Kitsu lacks from AniList's banner, and this read does not ask for one. Where AniList's answer for such a show is already at hand (a banner the home page's trending row brought, or what the Continue row was told when it asked, a banner or that AniList has none), the read takes it and keeps the entry, as the page would. Where no answer is at hand, the entry is handed over and not kept, since the kept entry carries what AniList said and one kept without asking would show the page no banner until it expired. Until the entry is kept, by this read once an answer is at hand or by a reader that asks AniList and is answered, as the show's page does, each read of such a show asks Kitsu for its entry again. And while the entry is not kept the show is not known to have settled, which is to be finished and a week past its last day, so a page of its episodes read for a play is kept for a day, as an airing show's is, rather than the week a settled show's is.
+
+A read that takes one of Kitsu's answers also fetches the images that answer names by an address that expires, as it does when the show's page makes it, and whether or not the answer is then kept. That happens apart from the read and does not hold it up. A kept row is the page's too, and its pictures would not load later otherwise.
+
+**Nothing calls this read from a play yet.** It is written and tested ahead of the sources that will use it.
+
 ## The sources
 
 There are three, and the order is fixed in code: megaplay, then zokoanime, then hianime. Nothing a user sets moves a source.
@@ -34,7 +94,7 @@ Every source will answer the same three questions, each about one show in one au
 
 A source that cannot answer says which of four things happened: it could not be reached, it does not carry the show, it has the show and not that episode, or its answer settles nothing. Only the first counts against the source's health. A source that answered "not here" answered.
 
-No source implements these questions yet. The contract is `backend/src/sources/contract.rs`.
+No source implements these questions yet. The contract is `backend/src/sources/contract.rs`. The show a source is asked about carries what the catalogue read for it ([What the catalogue reads for every source](#what-the-catalogue-reads-for-every-source)): `backend/src/sources/numbering.rs` holds those words and the one function that turns a show's episode into an entry's.
 
 ## What a source is trusted for
 

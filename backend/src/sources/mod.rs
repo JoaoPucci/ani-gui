@@ -7,7 +7,10 @@
 //! it brings beyond numbered episodes, and what it is trusted for
 //! ([`trusts`]). And every source answers the same three questions
 //! behind the [`Source`] trait: whether it carries a show, how far it
-//! goes, and what one episode resolves to ([`contract`]).
+//! goes, and what one episode resolves to ([`contract`]). The show
+//! it is asked about carries where its episodes sit on its tracker
+//! entry and Kitsu's facts of each ([`numbering`]), read for every
+//! source alike by [`crate::foundation`].
 //!
 //! [`registry`] holds the sources in the one order they are asked in,
 //! and is where a source's module is declared. A source's descriptor
@@ -24,6 +27,7 @@
 //! unchanged.
 
 pub mod contract;
+pub mod numbering;
 pub mod registry;
 pub mod trusts;
 
@@ -31,6 +35,7 @@ pub use contract::{
     Audio, Ceiling, Cx, EpisodeAsk, RequestClass, Served, ShowQuery, SiteAccess, Source,
     SourceError, Survey,
 };
+pub use numbering::{EpisodeFacts, Filing, Numbered};
 pub use registry::SourceId;
 pub use trusts::{Evidence, Trust, Trusts};
 
@@ -58,7 +63,7 @@ pub struct Descriptor {
 }
 
 impl Descriptor {
-    /// Whether the source can be asked about `show` at all
+    /// Whether the source is put `show` at all
     /// ([`Addressing::addresses`]).
     #[must_use]
     pub fn addresses(&self, show: &ShowQuery) -> bool {
@@ -78,15 +83,19 @@ pub enum Addressing {
 }
 
 impl Addressing {
-    /// Whether a source addressed this way can be asked about `show`.
-    /// A source asked by tracker number has nothing to ask with when
-    /// the show has no MyAnimeList number, and answers
-    /// [`SourceError::NotCarried`] without a request. A source with a
-    /// list of its own can look any show up.
+    /// Whether a source addressed this way is put `show`. A source
+    /// asked by tracker number has nothing to ask with when the show
+    /// is known to have no MyAnimeList number, and answers
+    /// [`SourceError::NotCarried`] without a request. A show whose
+    /// number was not read ([`Filing::Unread`]) is not that: it is
+    /// still put to the source, which reads in
+    /// [`ShowQuery::numbered`] that nothing is known and answers
+    /// [`SourceError::Inconclusive`]. A source with a list of its own
+    /// can look any show up.
     #[must_use]
     pub const fn addresses(self, show: &ShowQuery) -> bool {
         match self {
-            Self::ByTrackerNumber => show.mal_id.is_some(),
+            Self::ByTrackerNumber => show.mal_id.is_some() || matches!(show.filing, Filing::Unread),
             Self::ByOwnListing => true,
         }
     }

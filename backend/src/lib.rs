@@ -34,6 +34,7 @@ pub mod config;
 pub(crate) mod default_log;
 pub mod error;
 pub mod flags;
+pub mod foundation;
 #[cfg(test)]
 #[path = "held_test.rs"]
 pub(crate) mod held;
@@ -45,6 +46,7 @@ pub mod lanes;
 pub mod legacy_script;
 pub mod logging;
 pub mod meta;
+pub mod offer;
 pub mod onboarding;
 pub mod parent_watch;
 pub mod provider_set;

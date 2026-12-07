@@ -159,6 +159,14 @@ pub(crate) const LISTING_TAGS: &str = "listing-tags:v3:";
 pub(crate) const IMAGE_DEAD: &str = "image:dead:v1:";
 /// A tracker's mapping of a Kitsu entry.
 pub(crate) const TRACKER_MAP: &str = "tracker-map:v3:";
+/// Where a Kitsu entry's episodes sit on its MyAnimeList entry, for
+/// the video sources asked by tracker number. Written only in the
+/// video sources' mode ([`crate::offer::mode`]).
+pub(crate) const FOUNDATION_FILING: &str = "foundation:filing:v1:";
+/// How many rows Kitsu served on a page of a show's episodes the
+/// catalogue's read fetched, beside the page it counts. Written only
+/// in the video sources' mode ([`crate::offer::mode`]).
+pub(crate) const FOUNDATION_EPISODE_PAGE: &str = "foundation:episode-page:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -226,6 +234,8 @@ pub fn live() -> Vec<Family> {
         ANILIST_MEDIA_RECORDING_MAL,
         IMAGE_DEAD,
         TRACKER_MAP,
+        FOUNDATION_FILING,
+        FOUNDATION_EPISODE_PAGE,
         LISTING_TAGS,
     ]
     .into_iter()

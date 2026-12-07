@@ -375,9 +375,11 @@ Create the branch before the first release that carries this.
 OFF: a flag the file does not mention, or one it gives any other value,
 is off. `true` turns a flag's feature on, and counts only in a signed
 file (see [Signing the flags file](#signing-the-flags-file)); `false`
-counts in any file. A release declares one flag, `hero_airing_first`
+counts in any file. A release declares two flags: `hero_airing_first`
 (the home hero's airing preference, in
-[`architecture.md`](./architecture.md#the-hero-banner)); a test-run
+[`architecture.md`](./architecture.md#the-hero-banner)) and
+`video_sources` (the rollout switch for the video sources, in
+[`sources.md`](./sources.md#the-rollout-switch)); a test-run
 build also declares the probe the end-to-end suite drives. The shipped
 build trusts the maintainer's key
 ([Signing the flags file](#signing-the-flags-file), step 2), so a file

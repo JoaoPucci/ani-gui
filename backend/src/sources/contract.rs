@@ -9,14 +9,16 @@
 //! is never handed another source's answer, and what two sources say
 //! about one episode meets only in its caller.
 //!
-//! The types here are the contract's first shape. [`Survey`],
-//! [`EpisodeAsk`] and [`Served`] carry what the contract needs to be
-//! written against and tested; the sources and the checks that fill
-//! them are not built yet.
+//! [`ShowQuery`] carries what the catalogue reads for a show
+//! ([`crate::sources::numbering`]). [`Survey`], [`EpisodeAsk`] and
+//! [`Served`] are the contract's first shape: they carry what it
+//! needs to be written against and tested, and the sources and the
+//! checks that fill them are not built yet.
 
 use crate::error::AniError;
 use crate::scraper::provider::ResolvedStream;
 
+use super::numbering::{EpisodeFacts, Filing};
 use super::Descriptor;
 
 /// The audio a show is asked for in.
@@ -100,6 +102,14 @@ pub struct ShowQuery {
     pub mal_id: Option<u32>,
     /// How many episodes Kitsu gives the show, when it gives a count.
     pub episode_count: Option<u32>,
+    /// Where the show's episodes sit on its MyAnimeList entry
+    /// ([`ShowQuery::numbered`] reads it).
+    pub filing: Filing,
+    /// What Kitsu says of the show's episodes, for those whose
+    /// records are at hand, in the order of their numbers, each once
+    /// ([`ShowQuery::facts`] reads it). An episode missing here is one
+    /// nothing is known of, not one Kitsu does not list.
+    pub episodes: Vec<EpisodeFacts>,
 }
 
 /// How far a survey is asked to look.
@@ -199,7 +209,11 @@ pub enum SourceError {
     /// asked about it.
     #[error("the source does not carry the show")]
     NotCarried,
-    /// The source has the show and not the episode asked for.
+    /// The source does not have the episode asked for. Said by a
+    /// source that has the show, and also, without a request, by one
+    /// asked by tracker number for an episode that is not the show's
+    /// on its entry ([`super::Numbered::NoSuchEpisode`]): that one
+    /// has not said it carries the show.
     #[error("the source does not have the episode")]
     NoSuchEpisode,
     /// The source answered and the answer settles nothing either way.

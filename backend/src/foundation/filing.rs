@@ -1,0 +1,133 @@
+//! Where a show's episodes sit on its MyAnimeList entry: the kept
+//! answer, and the read behind it.
+//!
+//! Most shows are alone on their entry, and their episodes are the
+//! entry's, number for number. Some share one: MyAnimeList files
+//! Attack on Titan's Final Chapters as one entry of two episodes, and
+//! Kitsu lists two entries of one episode each, both mapped to it.
+//! The second's episode 1 is the entry's episode 2.
+//!
+//! The rule that explains a shared entry is the tracker episode
+//! map's ([`crate::account::episode_map_rules::map_show`]): the Kitsu
+//! entries filed on the tracker's entry, in the order they aired, sum
+//! exactly to its total. Which Kitsu entries are filed there is
+//! public ([`crate::commands::tracker_map::owners_of_mal_entry`]).
+//! The entry's total is not, without an account, so a witness is
+//! asked for it ([`super::witness`]).
+//!
+//! The answer is kept per show and entry: thirty days when it is
+//! settled, a day when nothing explained the entry, and not at all
+//! when a read did not answer, so the next ask reads again.
+
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::app::AppState;
+use crate::cache::{meta_cache_get, meta_cache_put};
+use crate::meta::kitsu::KitsuAnimeRef;
+use crate::offer::SourcesOn;
+use crate::sources::{Cx, Filing};
+
+use super::witness::Witness;
+
+#[path = "filing_read.rs"]
+mod read;
+
+/// What a show's filing row keeps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Kept {
+    /// The show is alone on its entry.
+    Alone,
+    /// The show shares its entry, and the parts account for it.
+    Shared {
+        /// How many of the entry's episodes come before the show's
+        /// first.
+        lead: u32,
+        /// How many of the entry's episodes are the show's.
+        count: u32,
+        /// How many episodes the entry holds in all.
+        total: u32,
+        /// The label of the source whose answer gave the total.
+        witness: String,
+    },
+    /// The show shares its entry and nothing explains how.
+    Unexplained,
+}
+
+impl Kept {
+    /// The filing the row stands for.
+    pub(super) const fn filing(&self) -> Filing {
+        match self {
+            Self::Alone => Filing::Alone,
+            Self::Shared { lead, count, .. } => Filing::Shared {
+                lead: *lead,
+                count: *count,
+            },
+            Self::Unexplained => Filing::Unexplained,
+        }
+    }
+
+    /// How long the row is kept: the lifetimes of a tracker's
+    /// episode map, which rests on the same kind of evidence. A
+    /// filing that explains the entry is kept as long as a settled
+    /// map, and one nothing explained as briefly as an unsettled one,
+    /// so that it is read again soon.
+    const fn lifetime(&self) -> std::time::Duration {
+        match self {
+            Self::Alone | Self::Shared { .. } => crate::cache::ttl::TRACKER_MAP_TTL,
+            Self::Unexplained => crate::cache::ttl::TRACKER_MAP_UNSETTLED_TTL,
+        }
+    }
+}
+
+/// The key of the filing row for Kitsu's `kitsu_id` on MyAnimeList
+/// entry `mal`. The entry is part of the key: a show Kitsu maps to
+/// another entry later is read afresh.
+pub(super) fn key(kitsu_id: &str, mal: u32) -> String {
+    format!(
+        "{}{kitsu_id}:m{mal}",
+        crate::cache::families::FOUNDATION_FILING
+    )
+}
+
+/// What a filing is read with.
+pub(super) struct Reading<'a> {
+    /// The app's state.
+    pub state: &'a Arc<AppState>,
+    /// What the source questions are asked with.
+    pub cx: &'a Cx,
+    /// The witnesses to ask for a shared entry's total, in order.
+    pub witnesses: &'a [&'a dyn Witness],
+    /// AniList's endpoint for the public id translations. `None`
+    /// outside tests.
+    pub anilist: Option<&'a str>,
+}
+
+/// Where the episodes of `ours` sit on MyAnimeList entry `mal`: the
+/// kept answer when there is one, and otherwise read and kept. A read
+/// that did not answer is [`Filing::Unread`] and keeps nothing.
+///
+/// The row is written only here, and only for a caller holding a
+/// [`SourcesOn`]: nothing on the released path can write one.
+pub(super) async fn filing(
+    reading: &Reading<'_>,
+    _on: SourcesOn,
+    ours: &KitsuAnimeRef,
+    mal: u32,
+) -> Filing {
+    let pool = &reading.state.cache_pool;
+    let key = key(&ours.id, mal);
+    if let Ok(Some(body)) = meta_cache_get(pool, &key) {
+        if let Ok(kept) = serde_json::from_str::<Kept>(&body) {
+            return kept.filing();
+        }
+    }
+    let Some(kept) = read::read(reading, ours, mal).await else {
+        return Filing::Unread;
+    };
+    if let Ok(body) = serde_json::to_string(&kept) {
+        let _ = meta_cache_put(pool, &key, &body, kept.lifetime().as_secs());
+    }
+    kept.filing()
+}
