@@ -402,8 +402,17 @@ async fn a_listing_s_signed_artwork_is_kept_while_its_signatures_hold() {
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
     }
     assert_eq!(kept().await, uploads);
-    // A fetch is seen by the host before its bytes are on disk.
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    // A fetch is seen by the host before its bytes are on disk: wait
+    // for the bytes themselves.
+    let on_disk = || {
+        ["tv-cover", "tv-poster", "sc-cover"].iter().all(|name| {
+            crate::meta::images::read_cached(&state.image_cache_dir, &signed(name)).is_some()
+        })
+    };
+    while !on_disk() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(on_disk(), "every upload's bytes are kept");
 
     // The signatures lapse: the host refuses every link from here on.
     images.reset().await;
@@ -449,4 +458,51 @@ async fn a_listing_s_signed_artwork_is_kept_while_its_signatures_hold() {
         );
     }
     assert_eq!(fetched(&images).await, Vec::<String>::new());
+}
+
+/// A show whose page was opened has its detail stored, and the
+/// franchise page reads that row straight from the cache, past the
+/// detail read that warms a row's signed links. A signed size of that
+/// artwork whose bytes are not kept (the fetch failed when the row was
+/// written, or the bytes were pruned since) is asked for as the page
+/// is read, as a read of the detail itself would ask.
+#[tokio::test]
+async fn a_stored_detail_s_signed_artwork_is_asked_for_as_the_page_is_read() {
+    let images = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0u8; 8]))
+        .mount(&images)
+        .await;
+    let signed = format!(
+        "{}/tv-detail-cover.png?X-Amz-Signature=deadbeef",
+        images.uri()
+    );
+    let mut tv_cover = cover(TV);
+    tv_cover["original"] = json!(signed);
+    // The listings carry no signed link: what is asked for below comes
+    // from the stored detail alone.
+    let kitsu = kitsu(&poster(TV), &cover(TV)).await;
+    let td = tempfile::tempdir().expect("td");
+    let state = state(&td, &kitsu);
+    seed_sc(&state);
+    seed_detail(
+        &state,
+        TV,
+        "2012-10-06",
+        &json!({ "cover_image": tv_cover, "poster_image": poster(TV) }),
+    );
+    assert!(crate::meta::images::read_cached(&state.image_cache_dir, &signed).is_none());
+
+    let page = page(state, SC).await;
+    assert_eq!(page["hero"]["cover_image"]["original"], json!(signed));
+    // The fetch is spawned: poll for it; the deadline only bounds a
+    // failure.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    while fetched(&images).await.is_empty() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!(
+        fetched(&images).await,
+        vec!["/tv-detail-cover.png".to_string()]
+    );
 }
