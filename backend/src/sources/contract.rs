@@ -84,10 +84,14 @@ impl RequestClass {
 pub enum SiteAccess {
     /// The source is taken to be reachable and may be asked.
     Open,
-    /// The source is switched on but taken to be down. It is still
-    /// called for what only it can address, and may answer from what
-    /// it has stored without contacting its site. A source with
-    /// nothing stored answers [`SourceError::Unreachable`] at once.
+    /// The source may not contact its site. It is switched on and
+    /// taken to be down, and is still called for what only it can
+    /// address; or the request is one that reads what is kept and
+    /// asks nobody, as a batch of cards does. It answers from what
+    /// it has stored. With nothing stored it answers
+    /// [`SourceError::Inconclusive`] at once: no request was made,
+    /// so nothing is said of the show and nothing of the source's
+    /// health.
     Closed,
 }
 
