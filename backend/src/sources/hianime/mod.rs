@@ -10,8 +10,18 @@
 //!
 //! The client that reads its pages is
 //! [`crate::scraper::hianime::HianimeClient`], which the resolver's
-//! walks ask through the provider seam. Nothing here asks it yet.
+//! walks ask through the provider seam. As a video source it is
+//! asked the same way: [`source`] is the released resolver for
+//! hianime's provider behind the sources' contract
+//! ([`ListingSource`]), so the picker, the gate on adult content and
+//! the order its servers are tried in are the released ones, and the
+//! row the released check keeps for a show is hianime's kept fact.
 
+use std::sync::Arc;
+
+use crate::app::AppState;
+use crate::scraper::provider::ProviderId;
+use crate::sources::listing::ListingSource;
 use crate::sources::{Addressing, Brings, Descriptor, SourceId};
 
 pub mod trusts;
@@ -33,6 +43,12 @@ pub static DESCRIPTOR: Descriptor = Descriptor {
     },
     trusts: trusts::TRUSTS,
 };
+
+/// hianime, as a source to ask.
+#[must_use]
+pub fn source(state: &Arc<AppState>) -> ListingSource {
+    ListingSource::new(Arc::clone(state), &DESCRIPTOR, ProviderId::Hianime)
+}
 
 #[cfg(test)]
 #[path = "descriptor_test.rs"]
