@@ -62,3 +62,39 @@ pub fn client_for<'a>(
         ProviderId::TestA | ProviderId::TestB => return Err(AniError::Network),
     })
 }
+
+/// The pages the source `id`, asked by number, reads: its own site's,
+/// through the curl-impersonate transport resolved through the
+/// bundled directory then PATH. `None` for a source with a list of
+/// its own, and when no curl binary resolves.
+///
+/// No gate stands in front of the transport yet: pacing a site asked
+/// by number is for the pacers ([`crate::sources::by_number::site`]
+/// is where one goes). A test build asks the site a test stood in
+/// for the source, and builds none where it stood none in.
+#[must_use]
+pub fn pages_for(
+    state: &AppState,
+    id: crate::sources::SourceId,
+) -> Option<std::sync::Arc<dyn crate::sources::by_number::site::Pages>> {
+    #[cfg(test)]
+    {
+        state.providers.site(id)
+    }
+    #[cfg(not(test))]
+    {
+        use crate::scraper::direct::{DirectClient, DirectSite};
+        use crate::sources::SourceId;
+        let site = match id {
+            SourceId::Megaplay => DirectSite::Megaplay,
+            SourceId::Zokoanime => DirectSite::Zokoanime,
+            SourceId::Hianime => return None,
+        };
+        let path_env = std::env::var("PATH").unwrap_or_default();
+        let fetch = crate::scraper::fetch::CurlImpersonateFetch::resolve(
+            state.bundled_bin.as_deref(),
+            &path_env,
+        )?;
+        Some(std::sync::Arc::new(DirectClient::new(fetch, site)))
+    }
+}

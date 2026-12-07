@@ -65,6 +65,11 @@ pub struct ProviderSet {
     /// client — keyed by the id each answers as.
     #[cfg(test)]
     stubs: HashMap<ProviderId, Arc<crate::scraper::table_provider::TableProvider>>,
+    /// Sites a test stands in for the video sources asked by number,
+    /// keyed by the source each stands in for. A test build asks no
+    /// such source's real site.
+    #[cfg(test)]
+    sites: HashMap<crate::sources::SourceId, Arc<dyn crate::sources::by_number::site::Pages>>,
 }
 
 impl ProviderSet {
@@ -96,6 +101,8 @@ impl ProviderSet {
             origins: HashMap::new(),
             #[cfg(test)]
             stubs: HashMap::new(),
+            #[cfg(test)]
+            sites: HashMap::new(),
         }
     }
 
@@ -207,6 +214,30 @@ impl ProviderSet {
         provider: ProviderId,
     ) -> Option<Arc<crate::scraper::table_provider::TableProvider>> {
         self.stubs.get(&provider).cloned()
+    }
+
+    /// Ask `pages` wherever the source `id`, asked by number, would
+    /// ask its site.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_site(
+        mut self,
+        id: crate::sources::SourceId,
+        pages: Arc<dyn crate::sources::by_number::site::Pages>,
+    ) -> Self {
+        self.sites.insert(id, pages);
+        self
+    }
+
+    /// The site a test stood in for the source `id`, when it stood
+    /// one in.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn site(
+        &self,
+        id: crate::sources::SourceId,
+    ) -> Option<Arc<dyn crate::sources::by_number::site::Pages>> {
+        self.sites.get(&id).cloned()
     }
 
     /// [`Self::set_origin`], chained.
