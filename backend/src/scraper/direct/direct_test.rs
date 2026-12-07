@@ -1,7 +1,8 @@
 //! megaplay's and zokoanime's clients, through a transport stub that
 //! answers by URL and logs what it was asked. megaplay's player page
-//! and card (`tests/fixtures/direct/`) and zokoanime's card
-//! (`tests/fixtures/hianime/embed/`) are the sites' own, recorded,
+//! and card (`tests/fixtures/direct/`) and zokoanime's card (there,
+//! and as reached through hianime in `tests/fixtures/hianime/embed/`)
+//! are the sites' own, recorded,
 //! and so is megaplay's dub master (`tests/fixtures/hls/`);
 //! zokoanime's player page, megaplay's sources answer and the other
 //! playlists are written here, in the shapes the readers accept.
@@ -1041,4 +1042,26 @@ async fn the_staged_resolve_answers_as_resolve_does() {
             .expect("answered"),
         None
     );
+}
+
+#[tokio::test]
+async fn zokoanimes_card_at_its_own_numbered_address_is_its_absence() {
+    // Recorded at zokoanime's own address by number, for an id that
+    // names no entry and for an episode a show lacks alike.
+    let card = fixture("direct/zokoanime-not-found.html");
+    let z = zokoanime_client(Hosts::new().page(&zokoanime(1, "sub"), card.clone()));
+    assert!(!z.has(MAL, 1, "sub").await.expect("answered"));
+    assert_eq!(
+        z.resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+            .await
+            .expect("answered"),
+        None
+    );
+    // Not megaplay's card: to megaplay's client it is a page that is
+    // neither its player nor its absence.
+    let m = megaplay_client(Hosts::new().page(&megaplay(1, "sub"), card));
+    assert!(matches!(
+        m.has(MAL, 1, "sub").await,
+        Err(AniError::ParseFailed { .. })
+    ));
 }
