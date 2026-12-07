@@ -13,7 +13,9 @@
 // asserted in backend/src/api/franchise_hero_test.rs). The recorded
 // answer (./watch-order-answers.ts) carries what the franchise's
 // entries hold, which here is none; each scenario puts in its place the
-// artwork it is about, as the route does from what the app holds.
+// artwork it is about, as the route does from what the app holds, or,
+// for a show it holds no wide image of, from the one read of that show's
+// detail it makes (backend/src/api/franchise_hero_read_test.rs).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -73,9 +75,15 @@ const BANNER = `https://s4.anilist.co/file/anilistcdn/media/anime/banner/${LEAD}
 const cover = { tiny: null, small: null, large: COVER, original: COVER_WHOLE };
 const poster = { tiny: null, small: null, medium: null, large: POSTER, original: null };
 
+/** AniList's banner in the cover's place, as a show's detail stores it. */
+const bannerAsCover = { tiny: null, small: null, large: BANNER, original: BANNER };
+
 /** Each holding of artwork the app can have of a show. */
 const ART = {
 	banner: { anilist_banner: BANNER, cover_image: cover, poster_image: poster },
+	// A show Kitsu has no cover for, whose detail was read: by its own
+	// page, or by the franchise page for want of a wide image.
+	read: { anilist_banner: BANNER, cover_image: bannerAsCover, poster_image: poster },
 	cover: { cover_image: cover, poster_image: poster },
 	poster: { cover_image: null, poster_image: poster },
 	none: { cover_image: null, poster_image: null }
@@ -115,8 +123,11 @@ class SilentEventSource {
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
+/** How many times the franchise page's answer was asked for. */
+let franchiseReads = 0;
 
 beforeEach(() => {
+	franchiseReads = 0;
 	__resetApiBaseForTests(API_BASE);
 	__resetPlayCacheForTests();
 	g.EventSource = SilentEventSource;
@@ -142,6 +153,7 @@ function openFranchise(art: Artwork, { complete = true }: { complete?: boolean }
 	setParams({ id: OPENED });
 	server.use(
 		http.post(`${API_BASE}/api/watch-order/${OPENED}/franchise`, () => {
+			franchiseReads += 1;
 			const inputs: ScenarioInputs = {
 				route: 'franchise',
 				id: OPENED,
@@ -273,6 +285,30 @@ describe('the franchise page’s banner', () => {
 		expect(band()?.classList.contains('hero-fallback')).toBe(true);
 		expect(framingClasses()).toEqual([]);
 		expect(backdrop()).toBeNull();
+	});
+
+	it('draws the banner its read of the show found, for a show Kitsu has no cover for', async () => {
+		openFranchise(ART.read);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(BANNER));
+		expect(band()?.classList.contains('hero-fallback')).toBe(false);
+		expect(framingClasses()).toEqual(['framing-pillar']);
+		expect(backdrop()?.getAttribute('src')).toBe(src());
+		// The banner came with the page's one answer.
+		expect(franchiseReads).toBe(1);
+	});
+
+	it('draws the blurred poster and no failure where that read found no banner, and asks once', async () => {
+		openFranchise(ART.poster);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(POSTER));
+		expect(band()?.classList.contains('hero-fallback')).toBe(true);
+		expect(target.textContent).not.toContain(m.watchorder_franchise_failed());
+		expect(target.textContent).not.toContain(m.watchorder_franchise_retry());
+		// The page does not ask again to see whether a banner has come.
+		await new Promise((r) => setTimeout(r, 300));
+		expect(franchiseReads).toBe(1);
+		expect(src()).toContain(proxied(POSTER));
 	});
 
 	it('keeps the band, on the show’s accent, for a show with no artwork', async () => {
