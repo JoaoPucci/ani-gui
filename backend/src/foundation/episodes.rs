@@ -4,7 +4,7 @@
 //! The app reads a show's episodes from Kitsu a page of twenty at a
 //! time and keeps each page. What is read here is those kept pages
 //! and nothing else: each episode's length and air day, and where
-//! Kitsu's list ends, when the page that ends it is among them.
+//! Kitsu's list ends, when the kept pages show it.
 //!
 //! A length Kitsu does not give is absent, and so is a length of
 //! zero, which Kitsu writes for an episode it knows nothing of. A
@@ -66,16 +66,18 @@ fn first_holding(pages: &BTreeMap<u32, Vec<KitsuEpisode>>, episode: u32) -> Opti
 
 /// Whether `pages` show that Kitsu's list ends at `highest`, the
 /// highest episode at hand. The furthest page holding records has to
-/// be seen to be the last, and every page from the one holding
-/// `highest` to that one has to be at hand: a page missing between
-/// them is where episodes past `highest` would be. The furthest page
-/// need hold no numbered episode itself.
+/// be seen to be the last, and every page from the first holding
+/// `highest` up to that one has to be at hand and full. One that is
+/// missing is where episodes past `highest` would be. One that is
+/// not full was kept when the list was shorter, and what it holds
+/// now was never read. The furthest page need hold no numbered
+/// episode itself.
 fn ends_at(pages: &BTreeMap<u32, Vec<KitsuEpisode>>, page_size: usize, highest: u32) -> bool {
     let Some(last) = last_page(pages, page_size) else {
         return false;
     };
-    first_holding(pages, highest)
-        .is_some_and(|holder| (holder..=last).all(|between| pages.contains_key(&between)))
+    let full = |place: u32| pages.get(&place).is_some_and(|r| r.len() >= page_size);
+    first_holding(pages, highest).is_some_and(|holder| (holder..last).all(full))
 }
 
 /// What `pages` say of a show's episodes. Each is one of Kitsu's
