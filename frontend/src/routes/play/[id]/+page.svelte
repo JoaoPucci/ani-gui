@@ -5896,7 +5896,9 @@
 		padding: 0.05rem 0.35rem;
 		border: 1px solid rgba(255, 255, 255, 0.3);
 		border-radius: 4px;
-		font: 600 0.65rem/1.3 var(--font-mono);
+		/* The scale's smallest step, on a line no taller than the name's
+		   beside it (14px at 1.2): the tag adds nothing to its row. */
+		font: 600 0.75rem/1.1 var(--font-mono);
 		letter-spacing: 0.06em;
 		color: rgba(255, 255, 255, 0.72);
 		text-decoration: none;
@@ -5909,7 +5911,7 @@
 	.pc-cc-menu-heading {
 		margin: 0.15rem 0.6rem 0.4rem;
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
+		font-size: var(--type-micro);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: rgba(255, 255, 255, 0.55);
@@ -6810,7 +6812,7 @@
 		row-gap: 0;
 		min-inline-size: 0;
 		font-family: var(--font-body);
-		font-size: 0.6875rem; /* 11px */
+		font-size: var(--type-micro);
 		font-weight: 600;
 		letter-spacing: 0.14em;
 		text-transform: uppercase;

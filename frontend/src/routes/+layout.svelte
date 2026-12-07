@@ -1186,9 +1186,9 @@
 		color: var(--bone-300);
 		/* The 0.12em eyebrow tracking is for the single-char `v` key; on
 		   a 9–10 char version like "0.9.0-dev" it adds ~13px and shoves
-		   the string past the 88px rail. Drop it (and trim a hair off
-		   the size) so the longest dev string clears the rail edges. */
-		font-size: 0.6875rem;
+		   the string past the 88px rail. Dropped, the string keeps the
+		   link's own size, the scale's smallest, and clears the rail's
+		   edges: ten characters are 72px of its 88. */
 		letter-spacing: 0;
 	}
 
