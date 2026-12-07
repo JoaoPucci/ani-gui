@@ -192,14 +192,14 @@
 	.act:hover:not(:disabled),
 	.act:focus-visible {
 		color: var(--bone-100);
-		border-color: var(--accent);
 	}
-	.act:focus-visible,
-	.hide:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-		/* The outline is the ring: the app's (tokens.css) drew a second. */
-		box-shadow: none;
+	/* Under the mouse the edge takes the show's colour. Keyboard focus
+	   changes no edge: it is marked by the app's ring (tokens.css), one
+	   colour on every page, and the buttons draw none of their own. The
+	   first answer's resting edge, a tint of the show's colour, stays
+	   inside that ring as it is. */
+	.act:hover:not(:disabled) {
+		border-color: var(--accent);
 	}
 	.hide {
 		position: absolute;
