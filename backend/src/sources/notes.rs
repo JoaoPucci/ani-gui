@@ -64,29 +64,23 @@ pub fn kept(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Notes {
 }
 
 /// Note that `scope`'s source has nothing for `episode`, as of `now`.
+/// "Not there" is the only kind of note a row holds today, so the
+/// note is the row.
 pub fn note_not_there(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32, now: u64) {
     let notes = Notes {
         not_there_at: Some(now),
-        ..kept(pool, scope, episode)
     };
     keep(pool, scope, episode, &notes);
 }
 
-/// Note that `scope`'s source has `episode`: a "not there" goes.
-/// Nothing is written when nothing was noted.
+/// Note that `scope`'s source has `episode`: a "not there" goes, and
+/// with it the row, which holds nothing else. Nothing is written when
+/// nothing was noted.
 pub fn note_there(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) {
-    let was = kept(pool, scope, episode);
-    if was.not_there_at.is_none() {
-        return;
-    }
-    let notes = Notes {
-        not_there_at: None,
-        ..was
-    };
-    if notes == Notes::default() {
-        let _ = meta_cache_delete(pool, &key(scope, episode));
-    } else {
-        keep(pool, scope, episode, &notes);
+    if kept(pool, scope, episode).not_there_at.is_some()
+        && meta_cache_delete(pool, &key(scope, episode)).is_err()
+    {
+        tracing::debug!(source = scope.source.label(), "sources: a note not dropped");
     }
 }
 
