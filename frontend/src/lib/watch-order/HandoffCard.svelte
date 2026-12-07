@@ -3,7 +3,7 @@
   to the next entry (the backend decides it, `$lib/api` `Handoff`). It keeps the Continue card's 16:9
   shape and anatomy so the rail stays even; its art is the next
   entry's banner, else its poster, else the bare frame, passing over an
-  image that failed to load this session (`$lib/images/failed-images`,
+  image that failed to load on this visit (`$lib/images/failed-images`,
   the record the hero bands keep), and its tag reads "NEXT". The small
   line says why the card changed ("After …"); the large line carries
   the next entry's whole title, two lines deep, because the words that

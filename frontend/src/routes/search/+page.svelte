@@ -381,7 +381,7 @@
 
 	// A card's poster and the larger one it shows on hover, by the
 	// address the app holds: for each, the first size that is set and
-	// has not failed to load this session. With no size left the card
+	// has not failed to load on this visit. With no size left the card
 	// draws its titled placeholder, as it does for a show with none.
 	function posterFor(hit: KitsuAnimeRef): string | null {
 		// `original` last — see PosterCard for the chain rationale.

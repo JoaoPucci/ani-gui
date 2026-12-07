@@ -31,7 +31,7 @@ describe('firstUnfailed', () => {
 		noteImageFailed(POSTER);
 		expect(firstUnfailed([COVER, POSTER])).toBeNull();
 	});
-	it('reads the record it is handed in place of the session’s', () => {
+	it('reads the record it is handed in place of the visit’s', () => {
 		noteImageFailed(COVER);
 		expect(firstUnfailed([COVER, POSTER], new Set())).toBe(COVER);
 		expect(firstUnfailed([COVER, POSTER], new Set([COVER, POSTER]))).toBeNull();

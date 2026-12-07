@@ -2,7 +2,7 @@
  * Which image a hero renders, from the show's artwork and the stored
  * preferences (`./prefs`): AniList's banner first under the AniList
  * source, then Kitsu's cover, then the poster — passing over any URL
- * that has failed to load this session.
+ * that has failed to load on this visit to the page.
  */
 
 import { SvelteMap } from 'svelte/reactivity';
@@ -58,10 +58,11 @@ const POSTER_ORDER: Record<'home' | 'detail', readonly Slot[]> = {
 	detail: ['large', 'medium', 'original']
 };
 
-/** Image URLs that failed to load this session. A hero skips them;
- *  nothing retries one until the app is next started. The record is
- *  the app's one (`$lib/images/failed-images`), which the tiles that
- *  have an image to fall to read and write as well. */
+/** Image URLs that failed to load on this visit to the page. A hero
+ *  skips them; nothing retries one until the app navigates to another
+ *  page. The record is the app's one (`$lib/images/failed-images`),
+ *  which the tiles that have an image to fall to read and write as
+ *  well. */
 export {
 	failedImages as failedHeroImages,
 	noteImageFailed as noteHeroImageFailed

@@ -17,7 +17,7 @@
 
 	const accent = $derived(accentFor(anime.id));
 	// The first size of the poster that is set and has not failed to
-	// load this session. With none left the card draws its titled
+	// load on this visit. With none left the card draws its titled
 	// placeholder, as it does with no poster.
 	const art = $derived(
 		firstUnfailed([

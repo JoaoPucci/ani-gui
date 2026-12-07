@@ -37,8 +37,9 @@
 	// Route avatar fetches through `/api/image` so the
 	// topbar uses the same cache + privacy boundary the rest of the app does.
 	// Falls back to the account icon when imageProxyUrl returns null (no
-	// avatar set, blob: URL, etc.), and when the avatar failed to load
-	// this session.
+	// avatar set, blob: URL, etc.), and when the avatar failed to load:
+	// until the app next navigates to another page, when the chip asks
+	// for it again.
 	const avatar = $derived(
 		descriptor.kind === 'connected' ? firstUnfailed([descriptor.avatarUrl]) : null
 	);

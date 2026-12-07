@@ -65,6 +65,7 @@
 	import { downloadStore } from '$lib/download/store.svelte';
 	import { afterNavigation, shouldShowBackButton, type NavType } from '$lib/history/nav-depth';
 	import { probeScope } from '$lib/availability/probe-scope';
+	import { noteImageNavigation } from '$lib/images/failed-images';
 	import {
 		cycleSelectedIdx,
 		decideEnterAction,
@@ -118,6 +119,10 @@
 	// Availability probes the page just left asked are aborted now
 	// that the next page is up ($lib/availability/probe-scope).
 	afterNavigate(() => probeScope.settle());
+
+	// An image that failed on the page just left is asked for again on
+	// this one ($lib/images/failed-images).
+	afterNavigate(({ from, to }) => noteImageNavigation(from?.url, to?.url));
 
 	afterNavigate(({ type, from, to }) => {
 		if (typeof window === 'undefined') return;

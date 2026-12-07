@@ -227,7 +227,7 @@
 			</header>
 
 			{#if state.kind === 'connected' || state.kind === 'expired' || (state.kind === 'error' && state.account)}
-				<!-- An avatar that failed to load this session is passed over:
+				<!-- An avatar that failed to load on this visit is passed over:
 				     the row then shows none, as for an account without one. -->
 				{@const avatar = firstUnfailed([state.account?.avatar_url])}
 				{@const avatarSrc = imageProxyUrl(avatar)}

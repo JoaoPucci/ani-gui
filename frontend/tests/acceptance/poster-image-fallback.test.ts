@@ -1,7 +1,8 @@
 // Acceptance: a poster or an avatar that fails to load gives its frame
 // to the state the surface shows when it has none, and is not asked
-// for again this session. The record is the one the hero bands and
-// the 16:9 tiles keep ($lib/images/failed-images).
+// for again on that visit to the page; a return to the page asks
+// again. The record is the one the hero bands and the 16:9 tiles keep
+// ($lib/images/failed-images).
 //
 //   - A poster card (the strips on Home and under a search) draws its
 //     titled placeholder.

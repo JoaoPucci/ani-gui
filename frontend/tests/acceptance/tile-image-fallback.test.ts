@@ -1,8 +1,9 @@
 // Acceptance: a 16:9 tile whose image fails to load falls to the next
 // image it has, then to its plain state, and the image that failed is
-// not asked for again this session: the record the hero bands keep
-// ($lib/hero/framing) is the tiles' record too, so a cover a band saw
-// fail is not drawn on a card, and the other way round.
+// not asked for again on that visit to the page: the record the hero
+// bands keep ($lib/hero/framing) is the tiles' record too, so a cover a
+// band saw fail is not drawn on a card on the same page, and the other
+// way round. A return to the page asks again.
 //
 //   - Continue Watching's hand-off card draws the next show's cover,
 //     else its poster, else its bare frame.

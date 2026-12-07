@@ -1508,7 +1508,7 @@
 	);
 
 	// The masthead's poster, by the address the app holds: the first
-	// size that is set and has not failed to load this session. With
+	// size that is set and has not failed to load on this visit. With
 	// none left the frame draws its titled placeholder, as it does for
 	// a show with no poster.
 	function posterFor(d: KitsuAnimeRef): string | null {

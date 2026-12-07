@@ -1369,7 +1369,7 @@
 	// Poster shown next to the now-playing title block. Same fallback
 	// chain as the detail-page masthead — small first (cheapest cache),
 	// fall through if Kitsu's posterImage doesn't have that size.
-	// A size that failed to load this session is passed over, and with
+	// A size that failed to load on this visit is passed over, and with
 	// none left the block shows no poster, as for a show without one.
 	const npPosterArt = $derived(
 		firstUnfailed(
