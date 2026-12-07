@@ -35,6 +35,15 @@ export function noteImageFailed(url: string): void {
  *  kept until the app is next started. */
 export function beginImageVisit(): void {}
 
+/** The app navigated from `from` to `to`. Not yet: nothing follows. */
+export function noteImageNavigation(
+	from: URL | null | undefined,
+	to: URL | null | undefined
+): void {
+	void from;
+	void to;
+}
+
 /** The first of `urls`, in order, that is set and has not failed; null
  *  when there is none, which is the surface's plain state. */
 export function firstUnfailed(

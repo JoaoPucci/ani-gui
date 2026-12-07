@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { failedHeroImages, noteHeroImageFailed } from '$lib/hero/framing';
-import { beginImageVisit, failedImages, firstUnfailed, noteImageFailed } from './failed-images';
+import {
+	beginImageVisit,
+	failedImages,
+	firstUnfailed,
+	noteImageFailed,
+	noteImageNavigation
+} from './failed-images';
 
 const COVER = 'https://media.kitsu.app/anime/20/cover_image/large.jpg';
 const POSTER = 'https://media.kitsu.app/anime/20/poster_image/medium.jpg';
@@ -74,6 +80,50 @@ describe('a visit’s record', () => {
 					expect(firstUnfailed(urls)).toBe(urls.find((u) => u !== null) ?? null);
 				}
 			)
+		);
+	});
+});
+
+describe('a navigation', () => {
+	const at = (path: string) => new URL(`http://127.0.0.1:1420${path}`);
+
+	it('to another page begins a visit', () => {
+		noteImageFailed(COVER);
+		noteImageNavigation(at('/anime/20'), at('/search?q=bebop'));
+		expect(firstUnfailed([COVER, POSTER])).toBe(COVER);
+	});
+	it('from a show to its franchise, or to another show, begins a visit', () => {
+		noteImageFailed(COVER);
+		noteImageNavigation(at('/anime/20'), at('/anime/20/franchise'));
+		expect(firstUnfailed([COVER, POSTER])).toBe(COVER);
+		noteImageFailed(COVER);
+		noteImageNavigation(at('/anime/20'), at('/anime/21'));
+		expect(firstUnfailed([COVER, POSTER])).toBe(COVER);
+	});
+	it('that opens the app’s first page begins a visit', () => {
+		noteImageFailed(COVER);
+		noteImageNavigation(null, at('/'));
+		expect(firstUnfailed([COVER, POSTER])).toBe(COVER);
+	});
+	// The page stays on screen with its frames drawn: asking again
+	// would swap a drawn fallback for an image known to have failed.
+	it('that keeps the page, changing its query or its fragment alone, keeps the record', () => {
+		noteImageFailed(COVER);
+		noteImageNavigation(at('/anime/20'), at('/anime/20?page=2'));
+		noteImageNavigation(at('/anime/20?page=2'), at('/anime/20?page=2&ep=14'));
+		noteImageNavigation(at('/play/20?ep=1'), at('/play/20?ep=2#x'));
+		expect(firstUnfailed([COVER, POSTER])).toBe(POSTER);
+	});
+	it('for any two addresses, keeps the record exactly when the page is the same', () => {
+		const path = fc.constantFrom('/', '/search', '/anime/20', '/anime/20/franchise', '/play/20');
+		const query = fc.constantFrom('', '?page=2', '?q=a', '?ep=3#t');
+		fc.assert(
+			fc.property(path, query, path, query, (fromPath, fromQuery, toPath, toQuery) => {
+				failedImages.clear();
+				noteImageFailed(COVER);
+				noteImageNavigation(at(fromPath + fromQuery), at(toPath + toQuery));
+				expect(failedImages.has(COVER)).toBe(fromPath === toPath);
+			})
 		);
 	});
 });
