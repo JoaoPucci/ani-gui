@@ -48,10 +48,11 @@ pub struct Ask<'a> {
     /// The other names the caller was handed for the show.
     pub aliases: &'a [String],
     /// The episode a viewer asked to play, when the ask is for a
-    /// play. Kitsu's page holding that episode is then read as the
-    /// show's own page reads it, kept page first, so that the
-    /// episode's length is at hand. `None` reads only the pages
-    /// already kept and asks Kitsu for no page.
+    /// play. Kitsu's page holding that episode is then read, so that
+    /// the episode's length is at hand: the kept page when there is
+    /// one, one request to Kitsu when there is not, kept as the page
+    /// the show's own page reads. `None` reads only the pages already
+    /// kept and asks Kitsu for no page.
     pub episode: Option<u32>,
 }
 
@@ -89,12 +90,20 @@ impl Show {
 ///
 /// Reads, each kept by the reader that owns it: Kitsu's mappings for
 /// the show's MyAnimeList number, and AniList's only where Kitsu
-/// gives none; Kitsu's entry; where the filing is not kept yet, the
+/// gives none; Kitsu's entry, without the banner the show's page
+/// asks AniList for when Kitsu has no cover; where the filing is not
+/// kept yet, the
 /// Kitsu entries filed on the same MyAnimeList entry, found through
 /// Kitsu's mappings and the AniList media recording the number; and,
 /// for a play, Kitsu's page of episodes holding the one asked for,
 /// where it is not kept yet. A shared entry's total is asked of
 /// `witnesses`, in order. A show alone on its entry asks no site.
+///
+/// The readers that keep one of Kitsu's answers also fetch, apart
+/// from the read and without holding it up, the images that answer
+/// names by an address that expires, as they do for any caller: the
+/// kept row is the show's page's too, and its pictures would not
+/// load later otherwise.
 ///
 /// Nothing here fails. A read that did not answer leaves its part
 /// unread, and the rest stands: a show with no MyAnimeList number is
@@ -197,20 +206,16 @@ async fn placed(
     seams: &Seams<'_>,
 ) -> Placed {
     let number = identity::number(state, ask.kitsu_id, seams.anilist).await;
-    let detail = crate::commands::kitsu::kitsu_anime_detail_with_anilist_base(
-        state,
-        ask.kitsu_id,
-        seams.anilist,
-    )
-    .await
-    .inspect_err(|error| {
-        tracing::debug!(
-            kitsu_id = ask.kitsu_id,
-            ?error,
-            "foundation: Kitsu's entry was not read"
-        );
-    })
-    .ok();
+    let detail = crate::commands::kitsu::kitsu_anime_entry(state, ask.kitsu_id)
+        .await
+        .inspect_err(|error| {
+            tracing::debug!(
+                kitsu_id = ask.kitsu_id,
+                ?error,
+                "foundation: Kitsu's entry was not read"
+            );
+        })
+        .ok();
     let filing = match (number, &detail) {
         (Number::None, _) => Filing::NoEntry,
         (Number::Entry(mal), Some(ours)) => {
@@ -271,11 +276,12 @@ fn shown(state: &AppState, ask: &Ask<'_>, placed: Placed, today: i64) -> Show {
 
 /// For a play, read Kitsu's page holding the episode asked for: the
 /// kept page when there is one, one request to Kitsu when there is
-/// not, kept as the page the show's own page reads. Kitsu's own rows
-/// and nothing more: the stills the show's page fills in from AniList
-/// are not looked up, since a play shows none. A page Kitsu does not
-/// answer for is left unread, and the episode's length is then
-/// absent.
+/// not, kept as the page the show's own page reads. Kitsu's own rows:
+/// the stills the show's page fills in from AniList are not looked
+/// up, since a play shows none. A page Kitsu does not answer for is
+/// left unread, and what it would have said is then missing: the
+/// episode's length, and for a show on air the dates the ceiling's
+/// hint reads.
 async fn read_page_of(state: &AppState, ask: &Ask<'_>) {
     let size = u32::from(crate::commands::kitsu::EPISODES_PAGE_LIMIT);
     let Some(page) = ask.episode.and_then(|e| episodes::page_holding(e, size)) else {

@@ -1114,7 +1114,36 @@ pub(crate) async fn kitsu_anime_detail_with_anilist_base(
     id: &str,
     anilist_base: Option<&str>,
 ) -> Result<KitsuAnimeRef> {
-    anime_detail_read(state, id, anilist_base, |_| {}).await
+    anime_detail_read(state, id, anilist_base, |_| {}, Banner::Asked).await
+}
+
+/// Kitsu's entry for an anime, for a reader that draws no banner:
+/// [`kitsu_anime_detail`] without its question to AniList.
+///
+/// The kept detail row when there is one. Otherwise Kitsu's answer,
+/// with a banner where one is already at hand and AniList asked
+/// nothing. Where that leaves nothing a page would still ask AniList
+/// for (Kitsu has a cover, or the banner was at hand), the answer is
+/// kept as the detail row, as the page would keep it. Where a banner
+/// would have to be asked for, the answer is served and not kept: the
+/// row is the page's, kept with what AniList says, and one kept here
+/// would show the page a show with no banner until it expired.
+///
+/// # Errors
+/// As [`kitsu_anime_detail`].
+pub(crate) async fn kitsu_anime_entry(state: &AppState, id: &str) -> Result<KitsuAnimeRef> {
+    anime_detail_read(state, id, None, |_| {}, Banner::AtHand).await
+}
+
+/// What a detail read does about a cover Kitsu lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Banner {
+    /// AniList is asked for its banner where none is at hand.
+    Asked,
+    /// Only a banner already at hand is taken. AniList is asked
+    /// nothing, and a detail left without a cover that way is not
+    /// kept.
+    AtHand,
 }
 
 /// [`kitsu_anime_detail`], running `past_cache` once the cache has
@@ -1126,7 +1155,7 @@ pub(crate) async fn anime_detail_past_cache(
     id: &str,
     past_cache: impl FnOnce(&AppState),
 ) -> Result<KitsuAnimeRef> {
-    anime_detail_read(state, id, None, past_cache).await
+    anime_detail_read(state, id, None, past_cache, Banner::Asked).await
 }
 
 /// The detail read behind [`kitsu_anime_detail`] and its two test
@@ -1137,6 +1166,7 @@ async fn anime_detail_read(
     id: &str,
     anilist_base: Option<&str>,
     past_cache: impl FnOnce(&AppState),
+    fill: Banner,
 ) -> Result<KitsuAnimeRef> {
     // The routes refuse a non-id before it gets here; the stored
     // mappings the reverse resolver and the cour guard read can
@@ -1162,14 +1192,17 @@ async fn anime_detail_read(
     // the walk share a read, while two states (two tests, or a held-fill
     // retry's clone of the state) never do. The AniList endpoint is a
     // test seam; reads aimed at different ones are not the same read.
+    // Nor are a read that asks AniList for a banner and one that does
+    // not: the page must not be handed the answer of a read that left
+    // the banner unasked.
     let running = format!(
-        "{:p}:{id}:{}",
+        "{:p}:{id}:{}:{fill:?}",
         std::ptr::from_ref(state),
         anilist_base.unwrap_or_default()
     );
     let (detail, held) = DETAILS_IN_FLIGHT
         .run(running, || {
-            anime_detail_fetch(state, id, &key, begun, anilist_base)
+            anime_detail_fetch(state, id, &key, begun, anilist_base, fill)
         })
         .await?;
     if let Some(e) = &held {
@@ -1195,7 +1228,9 @@ type Fetched = Result<(KitsuAnimeRef, Option<AniError>)>;
 /// The part of [`anime_detail_read`] past a cache miss: Kitsu's answer,
 /// its banner backfill, and the row cached from them, with the failure
 /// that left the banner unanswered, if one did (the row is then not
-/// cached). A read sharing another's
+/// cached). Under [`Banner::AtHand`] AniList is not asked, and a
+/// detail whose banner would have had to be asked for is not cached
+/// either. A read sharing another's
 /// takes this one's answer, gone verdict included: the one request is
 /// judged from the moment the read that ran it began, so a read begun
 /// later, after a history removal, takes the verdict of a request that
@@ -1206,6 +1241,7 @@ async fn anime_detail_fetch(
     key: &str,
     begun: crate::history::guard::Epoch,
     anilist_base: Option<&str>,
+    fill: Banner,
 ) -> Fetched {
     let mut detail = state
         .kitsu
@@ -1230,6 +1266,9 @@ async fn anime_detail_fetch(
     // rate limit, a failed request) is not "no banner": the detail is
     // served without one but not kept, so the next read asks again.
     let mut held = None;
+    // A banner nobody asked for: not "no banner" either, so the row
+    // is not kept.
+    let mut unasked = false;
     if detail.cover_image.is_none() {
         // A show the trending row listed already brought its banner
         // with that one request; only an unlisted show asks AniList.
@@ -1242,6 +1281,10 @@ async fn anime_detail_fetch(
             .or_else(|| super::anilist_banner_memo::take_warmed(&state.cache_pool, id));
         let banner = match remembered {
             Some(found) => found,
+            None if fill == Banner::AtHand => {
+                unasked = true;
+                None
+            }
             None => anilist_banner_for(state, id, anilist_base)
                 .await
                 .unwrap_or_else(|e| {
@@ -1270,7 +1313,7 @@ async fn anime_detail_fetch(
 
     let body = serde_json::to_string(&detail).ok();
     super::kitsu_gone::publish_served(state, id, fetched, || {
-        if let Some(body) = body.as_ref().filter(|_| held.is_none()) {
+        if let Some(body) = body.as_ref().filter(|_| held.is_none() && !unasked) {
             let ttl = anime_detail_ttl(detail.status.as_deref());
             let _ = meta_cache_put(&state.cache_pool, key, body, ttl);
         }
