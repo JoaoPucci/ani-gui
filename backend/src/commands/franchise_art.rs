@@ -75,9 +75,9 @@ fn stored_detail(state: &AppState, id: &str) -> Option<Artwork> {
 /// stored. A presigned link among it is warmed here as a read of the
 /// row it came from warms it: the stored detail is read straight from
 /// the cache, past the detail read that would. A link whose bytes are
-/// kept costs nothing here. One whose bytes are not (the fetch failed
-/// when its row was written, or the bytes were pruned since) is asked
-/// for now, which the host answers only while the signature holds.
+/// kept asks the host for nothing. One whose bytes are not (the fetch
+/// failed when its row was written, or the bytes were pruned since) is
+/// asked for now, which the host answers only while the signature holds.
 #[must_use]
 pub fn lead_art(state: &AppState, read: &ReadArt, lead: &WatchEntry) -> Artwork {
     let pool = &state.cache_pool;

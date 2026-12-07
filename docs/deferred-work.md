@@ -536,11 +536,11 @@ starting it, and delete it when you find it done.
   eyebrow. Closing it means a scrim strong enough at the text's height
   to hold AA over white, which darkens the lower part of every
   thumbnail, or a local protection behind the text alone; either
-  changes how the thumbnails look, so it waits on a design choice. A
-  hero's eyebrow over its banner is in the same position: the show
-  page's, over an all-white banner in a 1280×800 window, measured
-  about 2.2:1 under the Fill height, Fit and Centre crop framings, and
-  about 13:1 under Top crop, whose scrim is the heavier one.
+  changes how the thumbnails look, so it waits on a design choice. The
+  show page's eyebrow over its banner is in the same position: over an
+  all-white banner in a 1280×800 window it measured about 2.2:1 under
+  the Fill height, Fit and Centre crop framings, and about 13:1 under
+  Top crop, whose scrim is the heavier one.
 
 - **An episode's listed length can disagree with the video.** The
   detail page's episode list shows the length Kitsu gives each
