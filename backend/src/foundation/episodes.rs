@@ -16,7 +16,7 @@
 //! count of kept rows says nothing of whether the list goes on.
 //! Where the list ends is read off the count of rows Kitsu served,
 //! which is known only for a page the catalogue's own read fetched
-//! ([`super::page_fact`]). The rule, in full:
+//! (the `page_fact` module beside this one). The rule, in full:
 //!
 //! - The list is seen to end on the furthest page at hand that is
 //!   not known to have been served empty, and only when Kitsu served
@@ -24,13 +24,25 @@
 //!   served empty is passed over: it says the list ended before it
 //!   when it was read, and not that a full page before it, read at
 //!   some other time, is still the last.
-//! - It ends at the highest episode at hand, and only when every
-//!   page from the first holding that episode to the last was served
-//!   whole: every row served is kept, and each before the last is
-//!   full. A dropped row may be an episode past the highest one
-//!   kept, since a kept page does not say where it stood. A page
-//!   that is missing, or was read when the list was shorter, is
-//!   where such episodes would be.
+//! - It ends at the highest episode at hand, and only when that last
+//!   page holds it and was served whole: every row served on it is
+//!   kept. A dropped row may be an episode past the highest one
+//!   kept, since a kept page does not say where it stood.
+//!
+//! An end rests on the last page alone because one page is one
+//! moment of Kitsu's list. Each page is read when somebody needs it
+//! and kept for a day or more, so two pages at hand may be the list
+//! at two times, with episodes added or rows moved in between. The
+//! last page, served short, was where the list ended when it was
+//! read, and Kitsu serves rows in the order of their numbers, so
+//! the highest episode on it was the list's last. The other pages
+//! are asked one thing: whether they hold a higher episode. If one
+//! does, the pages were not read from the same list and no end is
+//! said. Rows dropped on them, counts missing for them and pages
+//! not at hand take nothing away.
+//!
+//! An end said is the end as of that read. The list may have grown
+//! since, for as long as the page is kept.
 //!
 //! Anything else is no end. That is the common answer for a show on
 //! air, whose upcoming episodes Kitsu lists with no title and no
@@ -72,9 +84,9 @@ pub struct Listed {
     /// The facts of every numbered episode on the pages, in the
     /// order of their numbers, each once.
     pub episodes: Vec<EpisodeFacts>,
-    /// The number of the last episode Kitsu lists, when the pages at
-    /// hand show where its list ends (see the module docs). No
-    /// episode at hand is past it.
+    /// The number of the last episode Kitsu listed when the last of
+    /// its pages was read, when the pages at hand show which page
+    /// that is (see the module docs). No episode at hand is past it.
     pub end: Option<u32>,
 }
 
@@ -92,35 +104,21 @@ fn facts_of(episode: &KitsuEpisode) -> Option<EpisodeFacts> {
 /// The last page of Kitsu's list, when `pages` show which it is: the
 /// furthest not known to have been served empty, where Kitsu served
 /// it short.
-fn last_page(pages: &BTreeMap<u32, Page>, page_size: usize) -> Option<u32> {
-    let (place, page) = pages
-        .iter()
+fn last_page(pages: &BTreeMap<u32, Page>, page_size: usize) -> Option<&Page> {
+    let page = pages
+        .values()
         .rev()
-        .find(|(_, page)| page.served(page_size) != Some(0))?;
+        .find(|page| page.served(page_size) != Some(0))?;
     let short = page.served(page_size)? < page_size;
-    short.then_some(*place)
-}
-
-/// The first of `pages` holding a row numbered `episode`.
-fn first_holding(pages: &BTreeMap<u32, Page>, episode: u32) -> Option<u32> {
-    let holds = |page: &Page| page.kept.iter().any(|r| r.number == Some(episode));
-    pages
-        .iter()
-        .find(|(_, page)| holds(page))
-        .map(|(place, _)| *place)
+    short.then_some(page)
 }
 
 /// Whether `pages` show that Kitsu's list ends at `highest`, the
-/// highest episode at hand (see the module docs).
+/// highest episode at hand: its last page was served whole and holds
+/// that episode (see the module docs).
 fn ends_at(pages: &BTreeMap<u32, Page>, page_size: usize, highest: u32) -> bool {
-    let Some(last) = last_page(pages, page_size) else {
-        return false;
-    };
-    let whole = |place: u32| pages.get(&place).is_some_and(|p| p.whole(page_size));
-    let full = |place: u32| pages.get(&place).is_some_and(|p| p.kept.len() >= page_size);
-    first_holding(pages, highest).is_some_and(|holder| {
-        (holder..last).all(|place| whole(place) && full(place)) && whole(last)
-    })
+    let holds = |page: &Page| page.kept.iter().any(|row| row.number == Some(highest));
+    last_page(pages, page_size).is_some_and(|page| page.whole(page_size) && holds(page))
 }
 
 /// What `pages` say of a show's episodes. Each is one of Kitsu's
@@ -134,9 +132,9 @@ pub fn listed(pages: &BTreeMap<u32, Page>, page_size: usize) -> Listed {
         // An episode on two pages keeps the earlier page's record.
         by_number.entry(facts.number).or_insert(facts);
     }
-    // Where the list is seen to end, its last episode is the highest
-    // one at hand. Pages kept at different times need not line up, so
-    // that is not always the furthest page's highest.
+    // Pages kept at different times need not line up, so the highest
+    // episode at hand is not always on the page the list is seen to
+    // end on. Where it is not, no end is said.
     let end = by_number
         .keys()
         .next_back()
