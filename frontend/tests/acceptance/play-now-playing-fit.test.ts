@@ -235,11 +235,42 @@ describe('play route — the row under the player, its controls', () => {
 		}
 	});
 
-	it('carries the whole title where a cut one can be read', async () => {
-		await mountOnEpisode6();
-		const show = target.querySelector('.np-show');
-		expect(show?.textContent?.trim()).toBe(TITLE);
-		expect(show?.getAttribute('title')).toBe(TITLE);
+	// happy-dom lays nothing out, so the widths the title is read by are
+	// given here: its content `TITLE_PX` wide, its box `room` wide.
+	const TITLE_PX = 260;
+	async function titleWith(room: number) {
+		const widths = { scrollWidth: TITLE_PX, clientWidth: Math.min(TITLE_PX, room) };
+		const real = new Map<string, PropertyDescriptor | undefined>();
+		for (const [name, px] of Object.entries(widths)) {
+			real.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
+			Object.defineProperty(HTMLElement.prototype, name, {
+				configurable: true,
+				get(this: Element) {
+					return this.classList.contains('np-show') ? px : 0;
+				}
+			});
+		}
+		try {
+			await mountOnEpisode6();
+			// The label is read once it holds the title.
+			await new Promise((r) => setTimeout(r, 0));
+			const show = target.querySelector('.np-show');
+			expect(show?.textContent?.trim()).toBe(TITLE);
+			return show?.getAttribute('title') ?? null;
+		} finally {
+			for (const [name, was] of real) {
+				if (was) Object.defineProperty(HTMLElement.prototype, name, was);
+				else Reflect.deleteProperty(HTMLElement.prototype, name);
+			}
+		}
+	}
+
+	it('carries the whole title as a tooltip while the title is cut', async () => {
+		expect(await titleWith(120)).toBe(TITLE);
+	});
+
+	it('carries none while the title shows whole, where it would only repeat it', async () => {
+		expect(await titleWith(TITLE_PX)).toBeNull();
 	});
 });
 

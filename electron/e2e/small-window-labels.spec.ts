@@ -63,7 +63,7 @@
  * The search pill in use, at the smallest window, at one where the
  * pill's floor is the widest thing about it, and at one with room:
  *   - focused, it is never narrower than 22rem, the least it was
- *     before, or than a narrow window can spare (100vw less 43rem), so
+ *     before, or than a narrow window can spare (100vw less 44rem), so
  *     the results under it have their room, the trail's labels theirs
  *     and the title its own;
  *   - left holding a query, short or longer than any field, the title
@@ -82,8 +82,9 @@
  * And the wrapped pill draws nothing. With motion on, at points along
  * the ring's beat, the playing card's thumbnail is the same picture
  * with the words' pill there as with it taken out of the drawing,
- * where the dot shows alone; where the words show, taking it out
- * changes the picture, so the comparison can tell.
+ * where the dot shows alone (at the window whose thumbnail is tallest
+ * among those); where the words show, taking it out changes the
+ * picture, so the comparison can tell.
  *
  * What it does not see: a row that holds more than the trail, the
  * search pill and the window's buttons. An update badge, a download's
@@ -185,11 +186,11 @@ const TITLE_ROOM_REM = 6;
 
 /** The search pill's width while focused, in rem, and what a window
  *  keeps back from it where it is too narrow for that (`.topbar-search`
- *  in the layout: `min(22rem, 100vw - 43rem)`). */
+ *  in the layout: `min(22rem, 100vw - 44rem)`). */
 const SEARCH_IN_USE_REM = 22;
-const SEARCH_WINDOW_REST_REM = 43;
+const SEARCH_WINDOW_REST_REM = 44;
 
-/** A walked window with 43rem and 22rem to spare, where an idle pill
+/** A walked window with 44rem and 22rem to spare, where an idle pill
  *  is narrower than 22rem: the focused pill is its floor there. */
 const IN_USE_FLOOR = [1060, 744] as const;
 
@@ -410,6 +411,16 @@ async function onThePlayer(
         if (p === "/api/kitsu/search") return json([show]);
         if (p === "/api/kitsu/search/page")
           return json({ hits: [show], next_offset: null });
+        // Settings asks where each player's program is installed:
+        // nowhere, here.
+        if (p === "/api/external-player/standard") {
+          const kind = new URL(r.request().url()).searchParams.get("kind");
+          return json({
+            name: kind === "custom" ? null : kind,
+            path: null,
+            supported: kind !== "iina",
+          });
+        }
         return r.fallback();
       });
       const url = page.url();
@@ -693,8 +704,8 @@ for (const locale of LOCALES) {
       const words = message(locale, "play", "episode_now_playing");
       const plain = new Map<string, number>();
       const seen = { words: 0, dot: 0 };
-      // The window with the tallest thumbnail that showed the dot alone
-      // in the machine's own face.
+      // The window with the tallest thumbnail among those that showed
+      // the dot alone in the machine's own face.
       let tallestDot: readonly [number, number] | null = null;
       let tallest = 0;
       for (const [width, height, wider] of WALK) {
@@ -861,9 +872,13 @@ for (const locale of LOCALES) {
       // The wrapped pill draws nothing: not itself, not its ring, not
       // its share of the glow. With motion on and every animation on
       // the card held at a point of its beat, the thumbnail is the
-      // same picture with the words' pill as without it. At the widest
-      // window that showed the dot alone, where the thumbnail is tall
-      // enough to hold a second line if the strip did not clip it.
+      // same picture with the words' pill as without it. At the window
+      // whose thumbnail was tallest among those that showed the dot
+      // alone: the wrapped pill starts 72px under the thumbnail's top,
+      // so the taller the thumbnail the more of the pill it would show
+      // if the strip did not clip it (most of it in Spanish and
+      // Portuguese, whose dot shows up to 1280×800, a sliver in
+      // English and Russian).
       await widerLetters(page, false);
       await page.emulateMedia({ reducedMotion: "no-preference" });
       const thumb = page.locator(".ep-row .ep-card-current .ep-card-thumb");
@@ -1029,7 +1044,8 @@ for (const locale of LOCALES) {
         expectApart(bar, at, width);
       }
 
-      // The pill in use, at the smallest window and at one with room.
+      // The pill in use: at the smallest window, at one where its floor
+      // is what holds it, and at one with room.
       const field = page.locator(".topbar-search input");
       for (const [width, height] of [
         SMALLEST,

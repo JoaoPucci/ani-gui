@@ -17,7 +17,7 @@
 //
 // The mounted cases read what the components render: the pill marks
 // itself as holding a query, which is what that rule hangs on,
-// and the label that gives way carries its whole text as a tooltip.
+// and a label carries its whole text as a tooltip while it is cut.
 // happy-dom has no layout, so how the row shares its width is held as
 // syntactic constraints on the two style blocks, read with postcss and
 // Svelte's parser as tests/lint does. Whether the title really keeps
@@ -66,6 +66,7 @@ vi.mock('$app/navigation', () => ({
 
 import Layout from '../../src/routes/+layout.svelte';
 import Breadcrumb from '../../src/lib/components/Breadcrumb.svelte';
+import { trailState } from './trail-state.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import type { BreadcrumbSegment } from '../../src/lib/breadcrumb';
 import type { Config, KitsuAnimeRef } from '../../src/lib/api';
@@ -101,7 +102,7 @@ afterEach(async () => {
 });
 
 describe('the topbar — the label that gives way', () => {
-	// jsdom lays nothing out, so the widths a label is read by are
+	// happy-dom lays nothing out, so the widths a label is read by are
 	// given here: nine px a letter of content, and a box as wide as
 	// the content, or as `room` where the label is the long title.
 	let room = Infinity;
@@ -176,6 +177,38 @@ describe('the topbar — the label that gives way', () => {
 		]);
 		expect(labels.map((l) => l.yields)).toEqual([false, true, false]);
 		expect(labels.map((l) => l.label.getAttribute('title'))).toEqual([null, null, null]);
+	});
+
+	it('follows a label whose text changes in place, as a show’s does once it loads', async () => {
+		// Home · Anime while the show loads, then its title in the same
+		// label. Nothing resizes here, so the tooltip comes from reading
+		// the label once it holds the new text.
+		room = 100;
+		trailState.segments = [{ label: 'Home', href: '/' }, { label: 'Anime' }];
+		mounted = mount(Breadcrumb, {
+			target,
+			props: {
+				get segments() {
+					return trailState.segments;
+				}
+			}
+		});
+		flushSync();
+		const page = () => target.querySelector<HTMLElement>('ol > li.current span')!;
+		expect(page().textContent?.trim()).toBe('Anime');
+		expect(page().getAttribute('title')).toBeNull();
+
+		trailState.segments = [{ label: 'Home', href: '/' }, { label: TITLE }];
+		flushSync();
+		await Promise.resolve();
+		expect(page().textContent?.trim()).toBe(TITLE);
+		expect(page().getAttribute('title')).toBe(TITLE);
+
+		// And back to a text that fits.
+		trailState.segments = [{ label: 'Home', href: '/' }, { label: 'Anime' }];
+		flushSync();
+		await Promise.resolve();
+		expect(page().getAttribute('title')).toBeNull();
 	});
 
 	it('gives the widest label of a short trail none either', () => {
@@ -279,9 +312,10 @@ describe('the topbar — how the row shares its width', () => {
 
 	it('gives the focused pill the room it had, or what a narrow window can spare', () => {
 		const focused = rule(LAYOUT, '.topbar-search:focus-within');
-		// 22rem is the 350px the pill never went under before. Under 65rem
-		// of window the floor comes down, so the trail's labels keep theirs.
-		expect(focused['min-inline-size']).toBe('min(22rem, calc(100vw - 43rem))');
+		// 22rem is the 350px the pill never went under before. Under 66rem
+		// of window the floor comes down, so the trail's labels keep theirs
+		// and the title its six rem, beside a three-digit episode too.
+		expect(focused['min-inline-size']).toBe('min(22rem, calc(100vw - 44rem))');
 		expect(22).toBeLessThanOrEqual(rem(rule(LAYOUT, '.topbar-search')['max-inline-size']));
 	});
 
