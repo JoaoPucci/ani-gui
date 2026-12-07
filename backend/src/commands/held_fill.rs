@@ -57,6 +57,8 @@ mod job;
 mod registry;
 #[path = "held_fill_ticket.rs"]
 mod ticket;
+#[path = "held_fill_work.rs"]
+pub(crate) mod work;
 use registry::{Registry, Standing};
 pub(crate) use ticket::release;
 use ticket::{turn, Ending, Watching};
