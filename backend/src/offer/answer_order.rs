@@ -28,25 +28,15 @@ impl Reading<'_> {
     async fn by_number(&self, seat: &Seated, before: &[SourceView]) -> SourceView {
         let again = !self.class.kept_answers();
         let live = self.may_ask(seat) && (again || !far_enough(before, self.show.ceiling));
-        let facts = match (live, again) {
-            (true, true) => self.checked_again(seat).await,
-            (true, false) => self.said(seat, SiteAccess::Open).await,
-            (false, _) => self.said(seat, SiteAccess::Closed).await,
+        let site = if live {
+            SiteAccess::Open
+        } else {
+            SiteAccess::Closed
         };
         SourceView {
             standing: seat.standing,
-            facts,
+            facts: self.said(seat, site).await,
             pending: false,
-        }
-    }
-
-    /// What `seat` says to a viewer's ask to check again: its site,
-    /// with what is kept passed by. A site that did not answer has
-    /// taken nothing back, so what was kept of it then stands.
-    async fn checked_again(&self, seat: &Seated) -> Facts {
-        match self.said(seat, SiteAccess::Open).await {
-            Facts::Unknown => self.said(seat, SiteAccess::Closed).await,
-            said => said,
         }
     }
 
@@ -61,7 +51,7 @@ impl Reading<'_> {
             // A viewer asked to check again and waits on exactly
             // this: what is kept is passed by and the site is asked
             // before the answer goes out.
-            return view(self.checked_again(seat).await, false);
+            return view(self.said(seat, SiteAccess::Open).await, false);
         }
         let kept = self.said(seat, SiteAccess::Closed).await;
         if settles(&kept) || !may_ask {
