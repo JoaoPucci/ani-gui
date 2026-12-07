@@ -90,6 +90,55 @@ describe('the standard-program lookup', () => {
 		expect(shown).toEqual([{ kind: 'mpv', path: '/usr/bin/mpv', supported: true }]);
 	});
 
+	it('shows an answer it cannot read as no answer, as it shows a failure', async () => {
+		// The backend always answers with its fields; anything else
+		// (a body of null, a stub that answers every route alike) says
+		// nothing about where the program is.
+		for (const garbled of [
+			null,
+			undefined,
+			'mpv',
+			42,
+			[],
+			{},
+			{ name: 'mpv' },
+			{ name: 'mpv', path: 42, supported: true },
+			{ name: 'mpv', path: { at: '/usr/bin/mpv' }, supported: true }
+		]) {
+			const { ask, pending } = backend();
+			const shown: Array<Found | null> = [];
+			const lookup = createStandardLookup(ask, (f) => shown.push(f));
+			lookup('mpv');
+			pending[0].answer(garbled as unknown as StandardProgram);
+			await flush();
+			expect(shown, JSON.stringify(garbled)).toEqual([null]);
+		}
+	});
+
+	it('shows any answer as a type answer or as none, and never throws on one', async () => {
+		await fc.assert(
+			fc.asyncProperty(fc.anything(), async (body) => {
+				const { ask, pending } = backend();
+				const shown: Array<Found | null> = [];
+				const lookup = createStandardLookup(ask, (f) => shown.push(f));
+				lookup('vlc');
+				pending[0].answer(body as StandardProgram);
+				await flush();
+				expect(shown).toHaveLength(1);
+				const [f] = shown;
+				if (f === null) return;
+				// Shown only when its path is text or none, as the
+				// backend sends it, and then for the type asked about.
+				expect(f.kind).toBe('vlc');
+				expect(f.path === null || typeof f.path === 'string').toBe(true);
+				expect(typeof f.supported).toBe('boolean');
+				const { path } = body as { path: unknown };
+				expect(f.path).toBe(path);
+			}),
+			{ numRuns: 300 }
+		);
+	});
+
 	it('shows each outcome exactly when it is for the type current when it arrived', async () => {
 		const kind = fc.constantFrom<ExternalPlayerKind>('mpv', 'vlc', 'iina', 'custom');
 		await fc.assert(
