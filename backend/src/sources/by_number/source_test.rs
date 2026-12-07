@@ -387,6 +387,30 @@ async fn a_check_again_asks_the_site_whatever_is_kept() {
 }
 
 #[tokio::test]
+async fn a_check_again_asks_the_site_even_where_the_kept_reach_covers_the_count() {
+    let pool = pool();
+    let finished = show(Filing::Alone);
+    let before = Site::carrying(Audio::Sub, 1..=12);
+    source(&before, &pool)
+        .survey(&page(), &finished, Audio::Sub, Ceiling::Count(12))
+        .await
+        .expect("surveyed");
+    // The site has since lost its last two episodes. A check again is
+    // what the site says now, not what was kept of it.
+    let now = Site::carrying(Audio::Sub, 1..=10);
+    let again = source(&now, &pool)
+        .survey(
+            &open(RequestClass::Recheck),
+            &finished,
+            Audio::Sub,
+            Ceiling::Count(12),
+        )
+        .await;
+    assert_eq!(now.asked().first(), Some(&12));
+    assert_eq!(reach_of(again), Some(10));
+}
+
+#[tokio::test]
 async fn a_site_that_fails_counts_against_the_source_and_overwrites_nothing_kept() {
     let pool = pool();
     let up = Site::carrying(Audio::Sub, 1..=6);
