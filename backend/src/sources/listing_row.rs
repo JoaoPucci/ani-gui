@@ -120,6 +120,11 @@ pub(super) fn failure(failed: NativeError) -> SourceError {
         AniError::EpisodeUnavailable => SourceError::NoSuchEpisode,
         AniError::NoResults if failed.clean_miss => SourceError::NotCarried,
         AniError::NoResults => SourceError::Inconclusive,
-        error => SourceError::Unreachable(error),
+        error => unanswered(error),
     }
+}
+
+/// What a question that got no answer comes to.
+pub(super) const fn unanswered(error: AniError) -> SourceError {
+    SourceError::Unreachable(error)
 }

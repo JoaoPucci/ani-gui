@@ -518,6 +518,42 @@ fn a_failed_resolve_is_read_by_what_it_settles() {
     assert!(down.feeds_health(), "{down:?}");
 }
 
+#[test]
+fn a_failure_of_the_apps_own_says_nothing_of_the_source() {
+    // The app's gate refusing to send, its cache, its disk and its
+    // configuration failing: the site was never heard, so nothing is
+    // said of it and nothing counts against its health. That holds
+    // for the check and for a resolve alike.
+    for own in [
+        AniError::GateRefused,
+        AniError::Cache,
+        AniError::Io,
+        AniError::Config,
+    ] {
+        let checked = unanswered(own.clone());
+        assert_eq!(kind(&checked), Kind::Inconclusive, "{own:?}");
+        assert!(!checked.feeds_health(), "{own:?}");
+        let resolved = failure(NativeError {
+            error: own.clone(),
+            clean_miss: false,
+            failed_at: None,
+            refused_by_name: false,
+        });
+        assert_eq!(kind(&resolved), Kind::Inconclusive, "{own:?}");
+    }
+    // A site that did not answer, or answered as one refusing does,
+    // is the source's own failure.
+    for theirs in [
+        AniError::Network,
+        AniError::Timeout,
+        AniError::Upstream { status: 503 },
+    ] {
+        let checked = unanswered(theirs.clone());
+        assert_eq!(kind(&checked), Kind::Unreachable, "{theirs:?}");
+        assert!(checked.feeds_health(), "{theirs:?}");
+    }
+}
+
 /// Every row the released check has kept.
 fn kept_rows(state: &AppState) -> Vec<String> {
     crate::cache::meta_cache_entries_prefix(&state.cache_pool, "availability:")

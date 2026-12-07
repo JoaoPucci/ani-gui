@@ -53,7 +53,7 @@ use crate::scraper::provider::{ProviderId, ResolvedStream};
 #[path = "listing_row.rs"]
 mod row;
 
-use row::{entry, failure, kind_named, priority, question, read};
+use row::{entry, failure, kind_named, priority, question, read, unanswered};
 
 /// A source with a list of shows of its own, asked through the
 /// released resolver's provider `provider`.
@@ -116,7 +116,7 @@ impl Source for ListingSource {
         let asked = question(cx, show, audio, ceiling);
         match crate::commands::availability_flight::check_shared(&self.state, asked).await {
             Ok(answer) => read(&answer, self.provider),
-            Err(error) => Err(SourceError::Unreachable(error)),
+            Err(error) => Err(unanswered(error)),
         }
     }
 
