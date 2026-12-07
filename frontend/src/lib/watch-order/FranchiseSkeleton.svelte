@@ -3,9 +3,13 @@
   frame in placeholder fills, as a show's page draws while it loads
   (routes/anime/[id]). The band, the poster, each line of the masthead
   and the first rows of the main story sit where `FranchiseView.svelte`
-  puts them for a name that fits one line, so the page lands in the
-  frame that was waiting. It says nothing the answer has not said yet:
-  no name, no count, no rows' titles.
+  puts them for a name and a note that each fit one line, so the page
+  lands in the frame that was waiting. Where either wraps, the page's
+  masthead is a line taller than this one, and what was drawn moves by
+  part of that line when the page lands (11px for a note of two lines
+  at 960 wide). The name is not known yet, and how wide the note runs
+  is its language's and the machine's font's. It says nothing the
+  answer has not said yet: no name, no count, no rows' titles.
 
   Each line of text is a slot: an empty box in the page's own font for
   that line, so it is as tall as the line and sits where it will, with
