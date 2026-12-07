@@ -1073,9 +1073,11 @@ pub(crate) fn warm_anime_detail_cache(state: &AppState, detail: &KitsuAnimeRef) 
 
 /// The detail page's read: [`kitsu_anime_detail`] plus the AniList
 /// banner the trending row remembered for the show, if it listed it.
-/// Internal callers skip reading that remembered banner; the detail
-/// read itself still asks AniList for one when Kitsu has no cover and
-/// the row is not cached.
+/// Internal callers skip reading that remembered banner. Those that
+/// read through [`kitsu_anime_detail`] still ask AniList for one when
+/// Kitsu has no cover and the row is not cached; a caller that draws
+/// no banner reads through `kitsu_anime_entry`, which asks AniList
+/// nothing.
 ///
 /// # Errors
 /// Those of [`kitsu_anime_detail`].
@@ -1141,8 +1143,8 @@ enum Banner {
     /// AniList is asked for its banner where none is at hand.
     Asked,
     /// Only a banner already at hand is taken. AniList is asked
-    /// nothing, and a detail left without a cover that way is not
-    /// kept.
+    /// nothing, and a detail whose banner would have had to be asked
+    /// for is not kept.
     AtHand,
 }
 
@@ -1158,9 +1160,10 @@ pub(crate) async fn anime_detail_past_cache(
     anime_detail_read(state, id, None, past_cache, Banner::Asked).await
 }
 
-/// The detail read behind [`kitsu_anime_detail`] and its two test
-/// seams: the AniList endpoint, and work run between the cache miss
-/// and the Kitsu request.
+/// The detail read behind [`kitsu_anime_detail`],
+/// [`kitsu_anime_entry`] and the two test seams: the AniList
+/// endpoint, and work run between the cache miss and the Kitsu
+/// request. `fill` is what the read does about a cover Kitsu lacks.
 async fn anime_detail_read(
     state: &AppState,
     id: &str,

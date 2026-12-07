@@ -99,11 +99,11 @@ impl Show {
 /// where it is not kept yet. A shared entry's total is asked of
 /// `witnesses`, in order. A show alone on its entry asks no site.
 ///
-/// The readers that keep one of Kitsu's answers also fetch, apart
+/// The readers that take one of Kitsu's answers also fetch, apart
 /// from the read and without holding it up, the images that answer
-/// names by an address that expires, as they do for any caller: the
-/// kept row is the show's page's too, and its pictures would not
-/// load later otherwise.
+/// names by an address that expires, as they do for any caller and
+/// whether or not the answer is then kept: a kept row is the show's
+/// page's too, and its pictures would not load later otherwise.
 ///
 /// Nothing here fails. A read that did not answer leaves its part
 /// unread, and the rest stands: a show with no MyAnimeList number is

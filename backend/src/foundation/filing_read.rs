@@ -78,7 +78,8 @@ pub(super) fn place_on(map: &EpisodeMap, mal: u32) -> Option<(u32, u32)> {
 
 /// The filing of `ours` on MyAnimeList entry `mal`, past its kept
 /// row. `None` when a read did not answer: the Kitsu entries filed on
-/// the entry, or every witness asked for its total.
+/// the entry, or the entry's total, which some witness did not answer
+/// for and none settled (or there was no witness to ask).
 ///
 /// A show alone on its entry is filed without asking any site. How
 /// far the entry goes is each source's to find.
