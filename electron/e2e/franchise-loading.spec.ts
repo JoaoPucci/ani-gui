@@ -339,6 +339,26 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 				else expect(pulse).not.toBe('none');
 				const waiting = await boxes(page, '.franchise[aria-busy="true"]');
 
+				// Its bars read as lines of one block: each starts where the
+				// text will, and none is the colour of the band some of
+				// them stand over in a narrow window.
+				const drawn = await skeleton(page).evaluate((el) => {
+					const left = (s: string) =>
+						[...el.querySelectorAll(s)].map((b) => Math.round(b.getBoundingClientRect().x * 2) / 2);
+					const fill = (s: string) => getComputedStyle(el.querySelector(s)!).backgroundColor;
+					return {
+						text: left('.masthead-text')[0],
+						lines: left('.masthead-text .bar, .masthead-text .btn'),
+						list: left('.story-list')[0],
+						heading: left('.main-story .section-eyebrow .bar')[0],
+						band: fill('.hero-fill'),
+						bar: fill('.masthead-text .bar')
+					};
+				});
+				expect(drawn.lines).toEqual([drawn.text, drawn.text, drawn.text, drawn.text]);
+				expect(drawn.heading).toBe(drawn.list);
+				expect(drawn.bar).not.toBe(drawn.band);
+
 				// The answer lands: the page, where the placeholder stood.
 				held.release();
 				await expect(drawnPage(page).locator('h1')).toHaveText('Saga');
