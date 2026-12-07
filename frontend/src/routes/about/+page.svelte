@@ -446,12 +446,6 @@
 		background: color-mix(in oklab, var(--brand) 12%, var(--ink-100));
 		border-color: color-mix(in oklab, var(--brand) 45%, var(--ink-300));
 	}
-	.donate-address:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 2px var(--ink-000),
-			0 0 0 4px var(--brand);
-	}
 	.donate-address-key {
 		display: inline-flex;
 		align-items: center;
@@ -679,11 +673,5 @@
 	.license-link:hover {
 		background: color-mix(in oklab, var(--brand) 14%, var(--ink-100));
 		border-color: color-mix(in oklab, var(--brand) 50%, var(--ink-300));
-	}
-	.license-link:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 2px var(--ink-000),
-			0 0 0 4px var(--brand);
 	}
 </style>

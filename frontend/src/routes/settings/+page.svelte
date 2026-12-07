@@ -1020,17 +1020,12 @@
 	}
 	/* Inside the button's box: a segmented control's track clips what
 	   overflows it. The browse buttons share the class and ring the same
-	   way. On the chosen button, whose fill is the accent, the ring's
-	   colours swap so it still shows. */
+	   way. The chosen button, whose fill is the accent, rings the same:
+	   the ring's dark band parts its blue from the fill. */
 	.seg-btn:focus-visible {
 		box-shadow: var(--ring-inset);
 		/* A forced-colours theme's outline (tokens.css), inside too. */
 		--ring-forced-offset: -4px;
-	}
-	.seg-btn.active:focus-visible {
-		box-shadow:
-			inset 0 0 0 2px var(--ink-000),
-			inset 0 0 0 4px var(--bone-100);
 	}
 	.seg-btn:hover:not(.active) {
 		color: var(--bone-100);
@@ -1297,13 +1292,15 @@
 	.switch input:checked + .switch-track .switch-thumb {
 		inset-inline-start: calc(2.5rem - (1.375rem - 4px) - 2px);
 	}
+	/* The field that takes focus is transparent: the track carries the
+	   app's ring for it. */
 	.switch input:focus-visible + .switch-track {
-		box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 60%, transparent);
+		box-shadow: var(--ring);
 	}
 	/* A forced-colours theme drops the track's shadow, and the field
 	   that takes focus is transparent: the track draws an outline. A
 	   checked track opts out of the theme (below), which would bring
-	   the shadow back in the accent, so none is drawn. */
+	   the shadow back in the app's colours, so none is drawn. */
 	@media (forced-colors: active) {
 		.switch input:focus-visible + .switch-track {
 			outline: var(--ring-forced, 2px solid CanvasText);
