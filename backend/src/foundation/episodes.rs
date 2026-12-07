@@ -43,9 +43,9 @@
 //!
 //! An end said is the end as of that read. The list may have grown
 //! since, for as long as the page is kept. Only the end rests on
-//! that one read: the facts of an episode held on two pages are the
-//! earlier page's, so the air day of the last episode may come from
-//! a page read at another time.
+//! that one read: the facts of an episode held on two pages are
+//! those of the page nearer the front of the list, so the air day
+//! of the last episode may come from a page read at another time.
 //!
 //! Anything else is no end. That is the common answer for a show on
 //! air, whose upcoming episodes Kitsu lists with no title and no
@@ -87,8 +87,8 @@ pub struct Listed {
     /// order of their numbers, each once.
     pub episodes: Vec<EpisodeFacts>,
     /// The number of the last episode Kitsu listed when the last of
-    /// its pages was read, when the pages at hand show which page
-    /// that is (see the module docs). No episode at hand is past it.
+    /// its pages was read, when the pages at hand show it (see the
+    /// module docs). No episode at hand is past it.
     pub end: Option<u32>,
 }
 
@@ -128,8 +128,8 @@ pub fn listed(pages: &BTreeMap<u32, Page>, page_size: usize) -> Listed {
     let mut by_number: BTreeMap<u32, EpisodeFacts> = BTreeMap::new();
     let rows = pages.values().flat_map(|page| &page.kept);
     for facts in rows.filter_map(facts_of) {
-        // An episode on two pages keeps the earlier page's record,
-        // whichever of the two was read later.
+        // An episode on two pages keeps the record of the page nearer
+        // the front of the list, whichever of the two was read later.
         by_number.entry(facts.number).or_insert(facts);
     }
     // Pages kept at different times need not line up, so the highest

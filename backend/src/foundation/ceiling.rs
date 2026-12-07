@@ -22,9 +22,9 @@
 //! So the newest aired episode counts only when the episode after it
 //! is at hand and dated later than today, or it was the last episode
 //! Kitsu listed when the last page of its list was read, or it is
-//! Kitsu's count. An episode after it with no
-//! date is not such a sign: a date nobody entered is not Kitsu
-//! saying the episode has not aired.
+//! Kitsu's count. An episode after it with no date is not such a
+//! sign: a date nobody entered is not Kitsu saying the episode has
+//! not aired.
 
 use crate::sources::{Ceiling, EpisodeFacts};
 
@@ -39,8 +39,8 @@ pub struct Evidence<'a> {
     /// Kitsu's facts of the episodes whose records are at hand.
     pub episodes: &'a [EpisodeFacts],
     /// The number of the last episode Kitsu listed when the last
-    /// page of its list was read, when the pages at hand show which
-    /// page that is ([`super::episodes::Listed::end`]).
+    /// page of its list was read, when the pages at hand show it
+    /// ([`super::episodes::Listed::end`]).
     pub list_end: Option<u32>,
     /// How many episodes AniList says have aired, when its answer is
     /// at hand.
