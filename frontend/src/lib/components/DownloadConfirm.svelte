@@ -680,20 +680,12 @@
 		font-family: var(--font-mono);
 		font-size: var(--type-meta);
 	}
-	.dl-input:focus-visible {
-		outline: none;
-		border-color: var(--brand);
-		box-shadow: 0 0 0 2px color-mix(in oklab, var(--brand) 35%, transparent);
-	}
-	/* Invalid Range input — oxblood border, faint background tint;
-	   keeps the focus halo readable on top via box-shadow stack. */
+	/* Invalid Range input — oxblood border, faint background tint.
+	   Focused, a field keeps the edge it rests with, this one included,
+	   inside the app's ring (tokens.css). */
 	.dl-input-error {
 		border-color: var(--accent-oxblood);
 		background: color-mix(in oklab, var(--accent-oxblood) 10%, var(--ink-000));
-	}
-	.dl-input-error:focus-visible {
-		border-color: var(--accent-oxblood);
-		box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent-oxblood) 35%, transparent);
 	}
 	.dl-error {
 		margin: var(--space-2) 0 0;
