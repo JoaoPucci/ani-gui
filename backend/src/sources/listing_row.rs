@@ -124,16 +124,30 @@ pub(super) fn failure(failed: NativeError) -> SourceError {
     }
 }
 
-/// What a question that got no answer comes to: the source's own
-/// failure when its site did not answer or answered as one refusing
-/// does, and nothing said of the source when the failure was the
-/// app's (its gate refusing to send, its cache, its disk, its
-/// configuration), since the site was never heard.
+/// What a question that got no answer comes to. The source's own
+/// failure is one of the kinds named here: its site did not answer
+/// (the network, its name not resolving, a request or a transfer out
+/// of time), answered as one refusing does (a status, a limit) or
+/// answered with a page that is not the one asked for. Every other
+/// failure is the app's (its gate refusing to send, its cache, its
+/// disk, its configuration, a request it would not make), the site
+/// was never heard, and nothing is said of the source. A kind of
+/// failure added later is the app's until it is named here, so a new
+/// one cannot count against a source's health by default.
+///
+/// The network's kind is the one that cannot be told apart: the app
+/// failing to start its own transport reads as the site not
+/// answering, and is counted as that.
 pub(super) fn unanswered(error: AniError) -> SourceError {
     match error {
-        AniError::GateRefused | AniError::Cache | AniError::Io | AniError::Config => {
-            SourceError::Inconclusive
-        }
-        error => SourceError::Unreachable(error),
+        AniError::Network
+        | AniError::DnsFailed { .. }
+        | AniError::Timeout
+        | AniError::TransferTimeout
+        | AniError::Upstream { .. }
+        | AniError::RateLimited { .. }
+        | AniError::ParseFailed { .. }
+        | AniError::StreamServerFailed { .. } => SourceError::Unreachable(error),
+        _ => SourceError::Inconclusive,
     }
 }
