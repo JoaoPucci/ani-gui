@@ -29,3 +29,11 @@ pub(super) async fn within<A>(
     let finished = tokio::time::timeout_at(deadline, then).await.is_ok();
     Some((first, finished))
 }
+
+#[cfg(test)]
+#[path = "budget_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "budget_prop_test.rs"]
+mod prop_tests;
