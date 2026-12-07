@@ -525,13 +525,6 @@
 		border-color: var(--bone-400);
 	}
 
-	.btn:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 2px var(--ink-000),
-			0 0 0 4px var(--brand);
-	}
-
 	.btn:disabled {
 		cursor: not-allowed;
 		opacity: 0.55;

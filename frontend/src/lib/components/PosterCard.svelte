@@ -150,9 +150,7 @@
 		box-shadow: none;
 	}
 	.poster-card:focus-visible .poster {
-		box-shadow:
-			var(--shadow-card-rest),
-			0 0 0 2px var(--bone-100);
+		box-shadow: var(--ring), var(--shadow-card-rest);
 	}
 
 	.card-body {
