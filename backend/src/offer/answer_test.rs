@@ -632,6 +632,31 @@ async fn a_show_the_catalogue_did_not_read_is_found_by_what_the_page_was_handed(
     assert_eq!(shown.year, Some(1998));
 }
 
+#[tokio::test]
+async fn a_check_nobody_waits_on_reads_no_catalogue() {
+    // Kitsu is there to be asked, and a card's check leaves it alone:
+    // the show is found by what the card was handed.
+    let kitsu = wiremock::MockServer::start().await;
+    let state = state_switched(&kitsu.uri(), true);
+    let on = crate::offer::mode::on_in(&state).await;
+    let show = show_asked(&state, on, &card()).await;
+    assert_eq!(
+        kitsu.received_requests().await.expect("requests").len(),
+        0,
+        "a card's check asked Kitsu"
+    );
+    assert_eq!(show.query.kitsu_id, "7");
+    assert_eq!(show.query.year, Some(1998));
+    assert_eq!(show.query.subtype.as_deref(), Some("TV"));
+    assert_eq!(show.query.episode_count, Some(12));
+    assert_eq!(show.query.filing, Filing::Unread);
+    assert_eq!(show.ceiling, Ceiling::Unknown);
+
+    // A check a viewer waits on does read it.
+    show_asked(&state, on, &page()).await;
+    assert_ne!(kitsu.received_requests().await.expect("requests").len(), 0);
+}
+
 fn batch(ids: &[&str]) -> AvailabilityBatchArgs {
     AvailabilityBatchArgs {
         kitsu_ids: ids.iter().map(ToString::to_string).collect(),
