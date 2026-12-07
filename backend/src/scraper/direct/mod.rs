@@ -91,7 +91,6 @@ impl DirectSite {
     }
 }
 
-/// One site's client. See the module docs.
 /// Where a resolve failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
@@ -112,6 +111,7 @@ pub struct Staged {
     pub error: AniError,
 }
 
+/// One site's client. See the module docs.
 pub struct DirectClient<F> {
     hosts: HostWalk<F>,
     site: DirectSite,
