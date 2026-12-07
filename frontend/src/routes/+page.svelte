@@ -2497,15 +2497,11 @@
 	.resume-link:disabled {
 		cursor: progress;
 	}
+	/* Focused, it takes the edge it has under the mouse, inside the
+	   app's ring (tokens.css). */
 	.resume-link:hover:not(:disabled),
 	.resume-link:focus-visible {
 		border-color: var(--accent-persimmon);
-	}
-	.resume-link:focus-visible {
-		outline: 2px solid var(--accent-persimmon);
-		outline-offset: 2px;
-		/* The outline is the ring: the app's (tokens.css) drew a second. */
-		box-shadow: none;
 	}
 	.resume-link :global(.guess-mark) {
 		flex: none;
@@ -2571,13 +2567,10 @@
 		background: var(--accent-oxblood);
 	}
 	.resume-delete:focus-visible {
-		/* Hugging the chip: it sits up against the row's top edge, which
-		   cut a ring drawn further out. The outline is the ring: the
-		   app's (tokens.css) drew a second. */
-		outline: 2px solid var(--accent-oxblood);
-		outline-offset: 0;
-		box-shadow: none;
-		/* The same in a forced-colours theme (tokens.css). */
+		/* The app's ring, inside the chip: it sits up against the row's
+		   top edge, which cut a ring drawn around it. */
+		box-shadow: var(--ring-inset);
+		/* Hugging the chip in a forced-colours theme (tokens.css). */
 		--ring-forced-offset: 0;
 	}
 

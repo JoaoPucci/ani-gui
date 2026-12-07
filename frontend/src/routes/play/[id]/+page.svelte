@@ -6250,12 +6250,6 @@
 	.player-error-action:active {
 		transform: scale(0.97);
 	}
-	.player-error-action:focus-visible {
-		outline: 2px solid var(--bone-100);
-		outline-offset: 2px;
-		/* The outline is the ring: the app's (tokens.css) drew a second. */
-		box-shadow: none;
-	}
 	.player-error-action:disabled {
 		opacity: 0.4;
 		cursor: not-allowed;
@@ -6346,7 +6340,7 @@
 	}
 	/* Single horizontal toolbar — heading + range on the left, jump
 	   pill + prev/next chevrons on the right. Same vocabulary as the
-	   detail page (jump pill, accent halo on focus, weighted SVG
+	   detail page (jump pill, the app's ring on focus, weighted SVG
 	   chevrons), minus the editorial scrubber — the /play page should
 	   stay compact under the player. */
 	.ep-toolbar {
@@ -6388,7 +6382,7 @@
 	}
 
 	/* Jump pill — same shape as the detail page version. JUMP eyebrow
-	   outside, marquee numerals inside, accent halo on focus, embedded
+	   outside, marquee numerals inside, the app's ring on focus, embedded
 	   chevron submit. */
 	.ep-jump {
 		display: inline-flex;
@@ -6422,20 +6416,16 @@
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-med) var(--ease-out-soft);
 	}
+	/* Holding focus, the pill keeps its resting edge and takes no
+	   glow: the app's ring (below) is what marks it, in the app's
+	   colour on every show's page. */
 	.ep-jump-pill:focus-within {
-		border-color: var(--accent);
 		background: color-mix(in oklab, var(--bone-100) 10%, transparent);
-		box-shadow:
-			0 0 8px color-mix(in oklab, var(--accent) 50%, transparent),
-			0 0 16px color-mix(in oklab, var(--accent) 25%, transparent);
 	}
 	/* The app's ring on the pill while its field has focus: the field
 	   turns its own off. The Go button inside it rings itself. */
 	.ep-jump-pill:has(.jump-input:focus-visible) {
-		box-shadow:
-			var(--ring),
-			0 0 8px color-mix(in oklab, var(--accent) 50%, transparent),
-			0 0 16px color-mix(in oklab, var(--accent) 25%, transparent);
+		box-shadow: var(--ring);
 	}
 	.jump-input {
 		flex: 1;

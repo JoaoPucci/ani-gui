@@ -853,9 +853,7 @@
 		box-shadow: none;
 	}
 	.card-link:focus-visible .poster {
-		box-shadow:
-			var(--shadow-card-rest),
-			0 0 0 2px var(--bone-100);
+		box-shadow: var(--ring), var(--shadow-card-rest);
 	}
 
 	.poster {
@@ -873,9 +871,7 @@
 	}
 	/* Under the mouse, a focused card's poster keeps its ring. */
 	.card-link:focus-visible:hover .poster {
-		box-shadow:
-			var(--shadow-card-hover),
-			0 0 0 2px var(--bone-100);
+		box-shadow: var(--ring), var(--shadow-card-hover);
 	}
 	.poster img {
 		position: absolute;
@@ -1139,10 +1135,6 @@
 	}
 	.folio-action:hover {
 		border-color: var(--bone-300);
-	}
-	.folio-action:focus-visible {
-		outline: none;
-		box-shadow: 0 0 0 2px var(--bone-100);
 	}
 	.grid-ghost {
 		margin-block-start: var(--space-6);

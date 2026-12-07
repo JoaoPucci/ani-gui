@@ -1094,13 +1094,10 @@
 		color: var(--bone-100);
 		background: color-mix(in oklab, var(--bone-100) 4%, transparent);
 	}
-	/* Inside the link's box, in the brand's colour: the rail starts at
-	   the window's edge. */
+	/* The app's ring, inside the link's box: the rail starts at the
+	   window's edge. */
 	.rail-foot:focus-visible {
-		outline: none;
-		box-shadow:
-			inset 0 0 0 2px var(--brand),
-			inset 0 0 0 4px var(--ink-000);
+		box-shadow: var(--ring-inset);
 		/* A forced-colours theme's outline (tokens.css), inside too. */
 		--ring-forced-offset: -4px;
 	}
@@ -1283,7 +1280,11 @@
 	.topbar-search:focus-within {
 		border-color: var(--bone-200);
 		background: color-mix(in oklab, var(--ink-050) 90%, transparent);
-		box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+	}
+	/* The app's ring on the pill while its field has focus: the field
+	   turns its own off (below). */
+	.topbar-search:has(input:focus-visible) {
+		box-shadow: var(--ring);
 	}
 	.topbar-search-filled {
 		border-color: color-mix(in oklab, var(--bone-200) 70%, var(--ink-300));
