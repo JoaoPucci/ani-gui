@@ -13,9 +13,9 @@
 //! [`Mode::Sources`] carries a [`SourcesOn`], which nothing outside
 //! this module can make. Whatever belongs to the new mode alone takes
 //! one as an argument: the catalogue's read for the video sources
-//! ([`crate::foundation::show`]), which keeps a row of its own. So
-//! code on the legacy path has nothing to call it with, and that row
-//! cannot be written with the switch off.
+//! ([`crate::foundation::show`]), which keeps rows of its own. So
+//! code on the legacy path has nothing to call it with, and those
+//! rows cannot be written with the switch off.
 //!
 //! The mode is one per launch. [`of`] reads the flags the launch
 //! decided ([`crate::flags::FlagStore::settled`]), which are decided

@@ -12,12 +12,15 @@
 //! [`show`] is the one read. It answers from `identity` (the
 //! number), `filing` (where the episodes sit, with [`witness`] for a
 //! shared entry's total), `at_hand` and [`episodes`] (Kitsu's facts,
-//! from the pages the app keeps) and [`ceiling`] (how far to look).
+//! from the pages the app keeps, with `page_fact` for how many rows
+//! Kitsu served on a page) and [`ceiling`] (how far to look).
 //!
 //! It is written for the video sources' mode alone and takes the
 //! value only that mode can hand over ([`crate::offer::SourcesOn`]),
-//! so nothing on the released path can call it, and the one row it
-//! keeps is never written there.
+//! so nothing on the released path can call it, and the rows it
+//! keeps of its own are never written there: a show's filing
+//! (`foundation:filing:v1:`) and the count of rows Kitsu served on
+//! a page it fetched (`foundation:episode-page:v1:`).
 
 use std::sync::Arc;
 
@@ -97,7 +100,7 @@ impl Show {
 /// found through Kitsu's mappings and the AniList media recording
 /// the number; and, for a play, Kitsu's page of episodes holding the
 /// one asked for, where it is not kept yet, with the count of rows
-/// Kitsu served on it kept beside it ([`page_fact`]). A shared
+/// Kitsu served on it kept beside it (`page_fact`). A shared
 /// entry's total is asked of `witnesses`, in order. A show alone on
 /// its entry asks no site.
 ///
@@ -288,7 +291,7 @@ fn shown(state: &AppState, ask: &Ask<'_>, placed: Placed, today: i64) -> Show {
 /// hint reads.
 ///
 /// A page this read is the one to fetch has the count of rows Kitsu
-/// served recorded beside it ([`page_fact`]): where Kitsu's list
+/// served recorded beside it (`page_fact`): where Kitsu's list
 /// ends is read off that count, and a kept page does not hold it.
 async fn read_page_of(state: &AppState, on: SourcesOn, ask: &Ask<'_>) {
     let size = u32::from(crate::commands::kitsu::EPISODES_PAGE_LIMIT);
