@@ -143,7 +143,13 @@ fn failed() -> impl Strategy<Value = crate::commands::play_native_resolve::Nativ
             Just(AniError::EpisodeUnavailable),
             Just(AniError::Network),
             Just(AniError::Timeout),
-            Just(AniError::Upstream { status: 503 }),
+            prop_oneof![Just(403u16), Just(429), 500u16..600, 400u16..500]
+                .prop_map(|status| AniError::Upstream { status }),
+            Just(AniError::TransferTimeout),
+            Just(AniError::StreamServerFailed {
+                stage: "sources",
+                host: None
+            }),
             Just(AniError::DnsFailed {
                 host: "a.host".to_string()
             }),
@@ -227,15 +233,20 @@ proptest! {
         }
         let denies = refused || (matches!(error, AniError::NoResults) && clean_miss);
         prop_assert_eq!(read.denies_the_show(), denies);
-        let site_failed = matches!(
-            error,
-            AniError::Network
-                | AniError::Timeout
-                | AniError::Upstream { .. }
-                | AniError::DnsFailed { .. }
-                | AniError::RateLimited { .. }
-                | AniError::ParseFailed { .. }
-        );
+        // An error status is the site's failure when it refuses the
+        // client (403, 429, any 5xx), and its answer otherwise.
+        let refusing =
+            matches!(error, AniError::Upstream { status } if status == 403 || status == 429 || status >= 500);
+        let site_failed = refusing
+            || matches!(
+                error,
+                AniError::Network
+                    | AniError::Timeout
+                    | AniError::DnsFailed { .. }
+                    | AniError::RateLimited { .. }
+                    | AniError::ParseFailed { .. }
+                    | AniError::StreamServerFailed { .. }
+            );
         prop_assert_eq!(read.feeds_health(), site_failed && !refused);
     }
 }

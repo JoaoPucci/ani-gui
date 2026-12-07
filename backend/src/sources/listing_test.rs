@@ -533,6 +533,14 @@ fn a_failure_of_the_apps_own_says_nothing_of_the_source() {
         AniError::InvalidKitsuId,
         AniError::InvalidToken,
         AniError::FfmpegMissing,
+        // A download waiting on the app's own lane past its ceiling.
+        AniError::TransferTimeout,
+        // A status that answers about the one thing asked for, or
+        // rejects the one request: the site was heard, and the
+        // released breaker reads the same statuses as its health.
+        AniError::Upstream { status: 404 },
+        AniError::Upstream { status: 410 },
+        AniError::Upstream { status: 400 },
     ] {
         let checked = unanswered(own.clone());
         assert_eq!(kind(&checked), Kind::Inconclusive, "{own:?}");
@@ -553,8 +561,9 @@ fn a_failure_of_the_apps_own_says_nothing_of_the_source() {
             host: "a.host".to_string(),
         },
         AniError::Timeout,
-        AniError::TransferTimeout,
         AniError::Upstream { status: 503 },
+        AniError::Upstream { status: 403 },
+        AniError::Upstream { status: 429 },
         AniError::RateLimited {
             retry_after_secs: None,
             refused_by: None,
