@@ -40,6 +40,10 @@
 //! While AniList is refusing this client its gate sends it nothing
 //! (`meta::anilist_gate`).
 
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
 use crate::app::AppState;
 use crate::cache::meta_cache_get;
 use crate::commands::anilist_banner_memo;
@@ -106,6 +110,21 @@ fn stored_detail(state: &AppState, id: &str) -> Option<Artwork> {
     Some(Artwork::of_detail(&detail))
 }
 
+/// How long the franchise page's answer waits for the read of its
+/// lead's artwork.
+pub const LEAD_ART_WAIT_CAP: Duration = Duration::from_millis(1500);
+
+/// `read`'s answer, waited for no longer than `cap`. Not yet: the read
+/// is waited for to its end.
+pub(crate) async fn within<T, F>(cap: Duration, read: F) -> Option<T>
+where
+    F: Future<Output = T> + Send + 'static,
+    T: Send + 'static,
+{
+    let _ = cap;
+    Some(read.await)
+}
+
 /// The artwork the franchise page's banner is picked from: `lead`'s,
 /// out of what the walk's reads carried (`read`) and what the app has
 /// stored, or, where none of it is wide ([`wants_detail`]), out of the
@@ -119,10 +138,11 @@ fn stored_detail(state: &AppState, id: &str) -> Option<Artwork> {
 /// failed when its row was written, or the bytes were pruned since) is
 /// asked for now, which the host answers only while the signature holds.
 pub async fn lead_art(
-    state: &AppState,
+    state: &Arc<AppState>,
     read: &ReadArt,
     lead: &WatchEntry,
     anilist_base: Option<&str>,
+    cap: Duration,
 ) -> Artwork {
     let pool = &state.cache_pool;
     let mut known = Known {
@@ -137,7 +157,10 @@ pub async fn lead_art(
         warmed: anilist_banner_memo::warmed(pool, &lead.id).flatten(),
     };
     if wants_detail(&known) {
-        known.detail = read_detail(state, &lead.id, anilist_base).await;
+        let (state, id) = (Arc::clone(state), lead.id.clone());
+        let base = anilist_base.map(str::to_owned);
+        let read = async move { read_detail(&state, &id, base.as_deref()).await };
+        known.detail = within(cap, read).await.flatten();
     }
     let art = hero_art(known);
     if let Ok(body) = serde_json::to_string(&art) {
@@ -145,6 +168,10 @@ pub async fn lead_art(
     }
     art
 }
+
+#[cfg(test)]
+#[path = "franchise_art_wait_test.rs"]
+mod wait_tests;
 
 #[cfg(test)]
 #[path = "franchise_art_test.rs"]

@@ -11,10 +11,13 @@
 //! it drew.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::time::Duration;
 
 use crate::history::HistoryEntry;
 
 use crate::app::AppState;
+use crate::commands::franchise_art::LEAD_ART_WAIT_CAP;
 use crate::error::Result;
 use crate::watch_order::chain_end::Finale;
 use crate::watch_order::handoff::{handoff_from, unclaimed_handoff, Handoff};
@@ -98,21 +101,23 @@ pub async fn show(state: &AppState, id: &str, today: &str) -> Result<ShowView> {
 ///
 /// # Errors
 /// As the walk's.
-pub async fn franchise_page(state: &AppState, id: &str, today: &str) -> Result<FranchiseView> {
-    franchise_page_with_anilist_base(state, id, today, None).await
+pub async fn franchise_page(state: &Arc<AppState>, id: &str, today: &str) -> Result<FranchiseView> {
+    franchise_page_within(state, id, today, None, LEAD_ART_WAIT_CAP).await
 }
 
 /// [`franchise_page`] with the AniList endpoint overridable, so tests
 /// can point at wiremock the banner lookup of the one detail the page
-/// may read (`franchise_art`). Production passes `None`.
+/// may read (`franchise_art`), and with the wait for that read given.
+/// Production passes `None` and [`LEAD_ART_WAIT_CAP`].
 ///
 /// # Errors
 /// As the walk's.
-pub(crate) async fn franchise_page_with_anilist_base(
-    state: &AppState,
+pub(crate) async fn franchise_page_within(
+    state: &Arc<AppState>,
     id: &str,
     today: &str,
     anilist_base: Option<&str>,
+    cap: Duration,
 ) -> Result<FranchiseView> {
     let (franchise, art) = crate::commands::franchise::franchise_with_art(state, id).await?;
     let rows = rows_for(state, &ids_of(&franchise));
@@ -126,7 +131,8 @@ pub(crate) async fn franchise_page_with_anilist_base(
     view.history = rows.is_some();
     if let Some(page) = &mut view.page {
         page.hero =
-            crate::commands::franchise_art::lead_art(state, &art, &page.art, anilist_base).await;
+            crate::commands::franchise_art::lead_art(state, &art, &page.art, anilist_base, cap)
+                .await;
     }
     Ok(view)
 }

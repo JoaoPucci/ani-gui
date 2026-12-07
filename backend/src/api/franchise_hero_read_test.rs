@@ -7,6 +7,17 @@
 //! row for the same time, so the cases also hold that the show's page
 //! costs nothing afterwards, and that an answer of "no banner" is not
 //! asked for again while that row lasts.
+//!
+//! The page's answer waits for the read no longer than a cap
+//! (`franchise_art::LEAD_ART_WAIT_CAP`). The cases about what the read
+//! finds give it a wait no case outlasts ([`NO_CAP`]), so the answer
+//! they read is the read's, however slow the machine. The cases about
+//! the cap hold AniList's answer at a gate and run the page's answer
+//! on a clock that stands still until the request is held, so the
+//! cap, and nothing the machine did, is what ends the wait.
+
+use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use wiremock::matchers::{method, path, query_param};
@@ -18,7 +29,17 @@ use super::hero_tests::{
 };
 use crate::app::AppState;
 use crate::cache::{meta_cache_get, meta_cache_put};
-use crate::commands::kitsu::anime_detail_key;
+use crate::commands::franchise_art::LEAD_ART_WAIT_CAP;
+use crate::commands::kitsu::{anime_detail_key, detail_read_out};
+use crate::held::{frozen_until, gate, until, Held};
+
+/// A wait for the read that no case outlasts: the read's own end is
+/// what the answer waits for.
+const NO_CAP: Duration = Duration::from_secs(600);
+
+/// The metadata client's timeout on one request
+/// (`proxy::upstream::build_meta_client`).
+const CLIENT_TIMEOUT: Duration = Duration::from_secs(30);
 
 const DETAIL_FIXTURE: &[u8] =
     include_bytes!("../../../tests/fixtures/kitsu/anime_one_piece_detail.json");
@@ -166,18 +187,74 @@ fn listings_and_one_read() -> Vec<String> {
 }
 
 /// The franchise page's answer for `id`, its banner lookups aimed at
-/// `anilist`. An error here fails the case: the page answers whatever
-/// the read met.
-async fn page(state: &AppState, id: &str, anilist: &MockServer) -> Value {
-    let view = crate::commands::watch_order::franchise_page_with_anilist_base(
+/// `anilist`, waiting for its read to the read's end. An error here
+/// fails the case: the page answers whatever the read met.
+async fn page(state: &Arc<AppState>, id: &str, anilist: &MockServer) -> Value {
+    page_within(state, id, anilist, NO_CAP).await
+}
+
+/// [`page`], waiting for its read no longer than `cap`.
+async fn page_within(
+    state: &Arc<AppState>,
+    id: &str,
+    anilist: &MockServer,
+    cap: Duration,
+) -> Value {
+    let view = crate::commands::watch_order::franchise_page_within(
         state,
         id,
         TODAY,
         Some(&anilist.uri()),
+        cap,
     )
     .await
     .expect("the page answers");
     serde_json::to_value(&view).expect("json")["page"].clone()
+}
+
+/// AniList holding every lookup at a gate, then answering `reply`.
+///
+/// The server comes back before the gate, for the caller to declare
+/// in that order: the gate is then dropped first however the case
+/// ends, and a case that fails while the answer is held lets it go
+/// before the server's own drop waits on it (`crate::held::Held`).
+async fn anilist_held(reply: ResponseTemplate) -> (MockServer, crate::held::Gate) {
+    let server = MockServer::start().await;
+    let (hold, gate) = gate();
+    Mock::given(method("POST"))
+        .respond_with(Held::new(hold, reply))
+        .mount(&server)
+        .await;
+    (server, gate)
+}
+
+/// The page's answer under the cap the route gives it, with AniList's
+/// answer held: the clock stands still until the lookup is at the
+/// hold, so the cap is what ends the wait, at the cap exactly.
+async fn page_at_the_cap(
+    state: &Arc<AppState>,
+    anilist: &MockServer,
+    gate: &crate::held::Gate,
+) -> Value {
+    // Bounded twice over, so an answer that waits for the read fails
+    // here, by name, instead of waiting on the held lookup for ever.
+    let answer = tokio::time::timeout(
+        2 * LEAD_ART_WAIT_CAP,
+        page_within(state, SC, anilist, LEAD_ART_WAIT_CAP),
+    );
+    frozen_until(answer, gate.asked())
+        .await
+        .ended_by(LEAD_ART_WAIT_CAP, "the franchise page's answer")
+        .expect("the cap ends the wait, not the read")
+}
+
+fn draws_the_poster(page: &Value) {
+    assert_eq!(page["hero"]["cover_image"], Value::Null);
+    assert_eq!(page["hero"]["anilist_banner"], Value::Null);
+    assert!(
+        page["hero"]["poster_image"].is_object(),
+        "the poster is drawn"
+    );
 }
 
 fn stored_detail(state: &AppState) -> Option<Value> {
@@ -199,7 +276,7 @@ async fn a_lead_with_a_kitsu_cover_costs_no_read() {
     let kitsu = kitsu(&poster(TV), &cover(TV)).await;
     serve_detail(&kitsu, "finished").await;
     let anilist = anilist(with_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
     let page = page(&state, SC, &anilist).await;
@@ -217,7 +294,7 @@ async fn a_lead_whose_stored_detail_holds_a_banner_costs_no_read() {
     let kitsu = kitsu(&poster(TV), &Value::Null).await;
     serve_detail(&kitsu, "finished").await;
     let anilist = anilist(with_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
     let filled = json!({
         "anilist_banner": BANNER, "cover_image": banner_as_cover(), "poster_image": poster(TV),
@@ -237,7 +314,7 @@ async fn a_lead_the_app_remembers_a_banner_for_costs_no_read() {
     let kitsu = kitsu(&poster(TV), &Value::Null).await;
     serve_detail(&kitsu, "finished").await;
     let anilist = anilist(with_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
     remember_banner(&state, TV, BANNER);
 
@@ -258,7 +335,7 @@ async fn a_lead_with_no_wide_image_and_no_stored_detail_is_read_once() {
     let kitsu = kitsu(&poster(TV), &Value::Null).await;
     serve_detail(&kitsu, "finished").await;
     let anilist = anilist(with_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
     let first = page(&state, SC, &anilist).await;
@@ -292,7 +369,7 @@ async fn a_lead_whose_stored_detail_lapsed_is_read_once_more() {
     let kitsu = kitsu(&poster(TV), &Value::Null).await;
     serve_detail(&kitsu, "finished").await;
     let anilist = anilist(with_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
     page(&state, SC, &anilist).await;
     // The row as it stands, past its lifetime.
@@ -323,7 +400,7 @@ async fn the_read_is_kept_for_the_time_the_show_s_page_keeps_it() {
         let kitsu = kitsu(&poster(TV), &Value::Null).await;
         serve_detail(&kitsu, status).await;
         let anilist = anilist(with_banner()).await;
-        let state = state(&td, &kitsu);
+        let state = Arc::new(state(&td, &kitsu));
         seed_sc(&state);
         page(&state, SC, &anilist).await;
         let row = crate::cache::meta_cache_row(&state.cache_pool, &anime_detail_key(TV))
@@ -344,7 +421,7 @@ async fn a_lead_anilist_has_no_banner_for_is_not_read_again() {
     let kitsu = kitsu(&poster(TV), &Value::Null).await;
     serve_detail(&kitsu, "finished").await;
     let anilist = anilist(with_no_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
     for _ in 0..3 {
@@ -379,7 +456,7 @@ async fn anilist_refusing_leaves_the_poster_and_is_not_asked_while_it_refuses() 
         &anilist.uri(),
         crate::meta::anilist_gate::ANILIST,
     );
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
     for _ in 0..3 {
@@ -410,7 +487,7 @@ async fn anilist_down_leaves_the_poster_and_is_asked_once_per_open() {
     let kitsu = kitsu(&poster(TV), &Value::Null).await;
     serve_detail(&kitsu, "finished").await;
     let anilist = anilist(ResponseTemplate::new(503)).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
     for opened in 1..=2 {
@@ -428,37 +505,161 @@ async fn anilist_down_leaves_the_poster_and_is_asked_once_per_open() {
     assert_eq!(retries_waiting(&state, &anilist).await, Vec::<u64>::new());
 }
 
-/// AniList does not answer at all: the page waits no longer than the
-/// client's own timeout, the one a show's page waits under, and answers
-/// with the poster.
+/// The read answers inside the cap: the banner is in the first answer.
+/// The cap is the route's own, and the clock stands still for the whole
+/// answer, so no time passes on it and the cap cannot have run out
+/// before the read ended, however slow the machine.
 #[tokio::test]
-async fn anilist_hanging_holds_the_page_no_longer_than_the_client_s_timeout() {
+async fn a_read_inside_the_cap_puts_the_banner_in_the_first_answer() {
     let td = tempfile::tempdir().expect("td");
     let kitsu = kitsu(&poster(TV), &Value::Null).await;
     serve_detail(&kitsu, "finished").await;
-    let anilist = anilist(with_banner().set_delay(std::time::Duration::from_secs(30))).await;
-    let mut state = state(&td, &kitsu);
-    state.meta_http = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_millis(300))
-        .build()
-        .expect("client");
+    let anilist = anilist(with_banner()).await;
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
-    let began = std::time::Instant::now();
-    let page = page(&state, SC, &anilist).await;
+    // A blocking task keeps a paused clock from moving on while the
+    // runtime waits on the network (`crate::held::frozen_until`).
+    tokio::time::pause();
+    let began = tokio::time::Instant::now();
+    let (hold_still, still) = std::sync::mpsc::channel::<()>();
+    let standing = tokio::task::spawn_blocking(move || still.recv_timeout(CLIENT_TIMEOUT).is_err());
+    let page = page_within(&state, SC, &anilist, LEAD_ART_WAIT_CAP).await;
+    let took = began.elapsed();
+    drop(hold_still);
+    standing.await.expect("the clock's hold ends");
+    tokio::time::resume();
+
+    assert_eq!(took, Duration::ZERO, "the clock stood still");
+    assert_eq!(page["hero"]["anilist_banner"], json!(BANNER));
+    assert_eq!(page["hero"]["cover_image"], banner_as_cover());
+    assert_eq!(asked_of_anilist(&anilist).await, 1);
+    assert_eq!(asked_of_kitsu(&kitsu).await, listings_and_one_read());
+}
+
+/// The read is slower than the cap: the answer goes out at the cap
+/// with the poster, the read carries on and stores the detail, and the
+/// page opened again draws the banner from it, asking for nothing.
+#[tokio::test]
+async fn a_read_past_the_cap_leaves_the_poster_now_and_the_banner_for_the_next_opening() {
+    let td = tempfile::tempdir().expect("td");
+    let kitsu = kitsu(&poster(TV), &Value::Null).await;
+    serve_detail(&kitsu, "finished").await;
+    let (anilist, gate) = anilist_held(with_banner()).await;
+    let state = Arc::new(state(&td, &kitsu));
+    seed_sc(&state);
+
+    let first = page_at_the_cap(&state, &anilist, &gate).await;
+    draws_the_poster(&first);
+    assert_eq!(stored_detail(&state), None, "the read is still out");
+    assert_eq!(detail_read_out(&state, TV, Some(&anilist.uri())), Some(0));
+
+    // AniList answers at last. Nobody waits for it: the read stores
+    // what it found all the same.
+    gate.release();
+    until("the read stored the detail", || {
+        stored_detail(&state).is_some()
+    })
+    .await;
+    let stored = stored_detail(&state).expect("stored");
+    assert_eq!(stored["anilist_banner"], json!(BANNER));
+    assert_eq!(asked_of_anilist(&anilist).await, 1);
+    assert_eq!(asked_of_kitsu(&kitsu).await, listings_and_one_read());
+
+    // The next opening: the banner, and not one request for it.
+    let again = page_within(&state, SC, &anilist, LEAD_ART_WAIT_CAP).await;
+    assert_eq!(again["hero"]["anilist_banner"], json!(BANNER));
+    assert_eq!(again["hero"]["cover_image"], banner_as_cover());
+    assert_eq!(asked_of_anilist(&anilist).await, 1);
+    assert_eq!(asked_of_kitsu(&kitsu).await, listings_and_one_read());
+    assert_eq!(detail_read_out(&state, TV, Some(&anilist.uri())), None);
+}
+
+/// The page is opened a second time while the first opening's read is
+/// still out: the second joins that read. Kitsu is asked for the
+/// detail and the mappings once and AniList once, for both.
+#[tokio::test]
+async fn a_second_opening_while_the_read_is_out_joins_it() {
+    let td = tempfile::tempdir().expect("td");
+    let kitsu = kitsu(&poster(TV), &Value::Null).await;
+    serve_detail(&kitsu, "finished").await;
+    let (anilist, gate) = anilist_held(with_banner()).await;
+    let state = Arc::new(state(&td, &kitsu));
+    seed_sc(&state);
+    let uri = anilist.uri();
+
+    let first = page_at_the_cap(&state, &anilist, &gate).await;
+    draws_the_poster(&first);
+
+    // The second opening does not wait at all, so its answer is the
+    // poster too; its read is left behind it, waiting on the first's.
+    let second = page_within(&state, SC, &anilist, Duration::ZERO).await;
+    draws_the_poster(&second);
+    until("the second opening's read joined the first's", || {
+        detail_read_out(&state, TV, Some(&uri)) == Some(1)
+    })
+    .await;
+
+    gate.release();
+    until("the one read ended", || {
+        detail_read_out(&state, TV, Some(&uri)).is_none()
+    })
+    .await;
+    assert_eq!(asked_of_anilist(&anilist).await, 1);
+    assert_eq!(asked_of_kitsu(&kitsu).await, listings_and_one_read());
+    assert_eq!(times_asked(&kitsu, "detail").await, 1);
+    assert_eq!(times_asked(&kitsu, "mappings").await, 1);
+
+    let third = page_within(&state, SC, &anilist, LEAD_ART_WAIT_CAP).await;
+    assert_eq!(third["hero"]["cover_image"], banner_as_cover());
+    assert_eq!(asked_of_anilist(&anilist).await, 1);
+}
+
+/// AniList never answers: the page answers at the cap with the poster,
+/// and the one read ends when the metadata client's own timeout ends
+/// its request, having stored nothing and queued nothing. The client is
+/// the one the app builds, and the clock a paused one, so the timeout
+/// that ends the read is production's, at its own length.
+#[tokio::test]
+async fn a_read_that_never_answers_leaves_the_poster_and_ends_at_the_client_s_timeout() {
+    let td = tempfile::tempdir().expect("td");
+    let kitsu = kitsu(&poster(TV), &Value::Null).await;
+    serve_detail(&kitsu, "finished").await;
+    let (anilist, gate) = anilist_held(with_banner()).await;
+    let mut state = state(&td, &kitsu);
+    state.meta_http = crate::proxy::upstream::build_meta_client();
+    let state = Arc::new(state);
+    seed_sc(&state);
+    let uri = anilist.uri();
+
+    let began = tokio::time::Instant::now();
+    let page = page_at_the_cap(&state, &anilist, &gate).await;
+    draws_the_poster(&page);
+    assert_eq!(detail_read_out(&state, TV, Some(&uri)), Some(0));
+
+    // Only timers move the clock from here, and the lookup is held:
+    // the read can end by the client's timeout alone.
+    tokio::time::pause();
+    while detail_read_out(&state, TV, Some(&uri)).is_some() {
+        assert!(
+            began.elapsed() <= CLIENT_TIMEOUT + Duration::from_secs(1),
+            "the read outlived the client's timeout: {:?}",
+            began.elapsed()
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let ended_after = began.elapsed();
+    tokio::time::resume();
     assert!(
-        began.elapsed() < std::time::Duration::from_secs(10),
-        "the page waited {:?}",
-        began.elapsed()
+        ended_after > LEAD_ART_WAIT_CAP,
+        "the read ran on past the cap: {ended_after:?}"
     );
-    assert_eq!(page["hero"]["cover_image"], Value::Null);
-    assert!(
-        page["hero"]["poster_image"].is_object(),
-        "the poster is drawn"
-    );
+
+    gate.release();
     assert_eq!(asked_of_anilist(&anilist).await, 1);
     assert_eq!(asked_of_kitsu(&kitsu).await, listings_and_one_read());
     assert_eq!(stored_detail(&state), None);
+    assert_eq!(retries_waiting(&state, &anilist).await, Vec::<u64>::new());
 }
 
 /// A Continue strip's warm already asked AniList for the show and was
@@ -471,7 +672,7 @@ async fn a_lead_a_warm_found_no_banner_for_asks_anilist_nothing() {
     let kitsu = kitsu(&poster(TV), &Value::Null).await;
     serve_detail(&kitsu, "finished").await;
     let anilist = anilist(with_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
     crate::commands::anilist_banner_memo::remember_warmed(&state.cache_pool, TV, None);
 
@@ -510,9 +711,15 @@ async fn the_route_reads_a_lead_kitsu_maps_to_nothing_from_kitsu_alone() {
         page["hero"]["poster_image"].is_object(),
         "the poster is drawn"
     );
+    // The route waits for the read no longer than its cap, so the read
+    // is awaited here rather than taken to have ended with the answer.
+    until("the read stored the detail", || {
+        meta_cache_get(&pool, &anime_detail_key(TV))
+            .expect("cache")
+            .is_some()
+    })
+    .await;
     assert_eq!(asked_of_kitsu(&kitsu).await, listings_and_one_read());
-    let stored = meta_cache_get(&pool, &anime_detail_key(TV)).expect("cache");
-    assert!(stored.is_some(), "the detail is stored");
 }
 
 /// Through the route: Kitsu cannot serve the show's detail, and the
@@ -534,8 +741,17 @@ async fn the_route_answers_with_the_poster_when_the_read_fails() {
         page["hero"],
         json!({ "cover_image": null, "poster_image": poster(TV) })
     );
-    let asked = asked_of_kitsu(&kitsu).await;
-    assert_eq!(asked.iter().filter(|a| *a == "detail").count(), 1);
+    // The route waits for the read no longer than its cap: the request
+    // is awaited here rather than taken to have left with the answer.
+    let deadline = std::time::Instant::now() + CLIENT_TIMEOUT;
+    while times_asked(&kitsu, "detail").await == 0 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the detail is asked for"
+        );
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(times_asked(&kitsu, "detail").await, 1);
 }
 
 /// Kitsu answers that the show's entry is gone: the page answers with
@@ -553,7 +769,7 @@ async fn kitsu_answering_the_show_is_gone_leaves_the_poster_and_marks_it() {
         .mount(&kitsu)
         .await;
     let anilist = anilist(with_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
     for opened in 1..=2 {
@@ -582,7 +798,7 @@ async fn kitsu_failing_the_detail_leaves_the_poster() {
         .mount(&kitsu)
         .await;
     let anilist = anilist(with_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
     let page = page(&state, SC, &anilist).await;
@@ -619,7 +835,7 @@ async fn a_franchise_read_in_part_reads_its_lead_the_same_way() {
         .await;
     serve_detail(&kitsu, "finished").await;
     let anilist = anilist(with_banner()).await;
-    let state = state(&td, &kitsu);
+    let state = Arc::new(state(&td, &kitsu));
     seed_sc(&state);
 
     let page = page(&state, SC, &anilist).await;
