@@ -465,6 +465,24 @@ impl<'v> United<'v> {
     }
 }
 
+/// The furthest whole episode a source that can be asked reaches.
+/// `None` when none holds the show with a reach it read.
+#[must_use]
+pub fn reach_together(views: &[SourceView]) -> Option<u32> {
+    views
+        .iter()
+        .filter_map(|view| view.held(Standing::Usable)?.reach)
+        .max()
+}
+
+/// Whether a source that can be asked holds anything of the show.
+#[must_use]
+pub fn anything_playable(views: &[SourceView]) -> bool {
+    views
+        .iter()
+        .any(|view| view.held(Standing::Usable).is_some())
+}
+
 /// How far the catalogue says the show goes, when it says.
 const fn counted(ceiling: Ceiling) -> Option<u32> {
     match ceiling {
