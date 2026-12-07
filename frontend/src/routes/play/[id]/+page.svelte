@@ -112,6 +112,7 @@
 	import { shouldShowSkipButton } from '$lib/play/skip-button-window';
 	import { decidePlayerKeyAction } from '$lib/play/keyboard';
 	import { isModalOpen } from '$lib/components/modal-layer';
+	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { createVolumeReveal } from '$lib/play/volume-reveal';
 	import { syncWatchedToTrackers } from '$lib/account/push-watched';
 	import {
@@ -4384,9 +4385,11 @@
 					</span>
 				{/if}
 				<span class="np-stack">
-					<!-- title attrs surface the full string when the text is
-					     truncated by the row's no-wrap shrink. -->
-					<span class="np-show" title={detail?.canonical_title ?? ''}
+					<!-- A cut title or episode title carries its whole text as
+					     a tooltip, while it is cut ($lib/cut-tooltip). -->
+					<span
+						class="np-show"
+						use:tooltipWhenCut={detail?.canonical_title ?? m.play_now_playing_show_loading()}
 						>{detail?.canonical_title ?? m.play_now_playing_show_loading()}</span
 					>
 					<span class="np-meta">
@@ -4397,7 +4400,7 @@
 							     episode number to surface. The em-dash + ep
 							     title still appear when Kitsu has them. -->
 							{#if currentEpisodeMeta?.canonical_title}
-								<span class="np-ep-title" title={currentEpisodeMeta.canonical_title}
+								<span class="np-ep-title" use:tooltipWhenCut={currentEpisodeMeta.canonical_title}
 									>{currentEpisodeMeta.canonical_title}</span
 								>
 							{:else}
@@ -4409,7 +4412,7 @@
 							>
 							{#if currentEpisodeMeta?.canonical_title}
 								<span class="np-em-dash" aria-hidden="true">—</span>
-								<span class="np-ep-title" title={currentEpisodeMeta.canonical_title}
+								<span class="np-ep-title" use:tooltipWhenCut={currentEpisodeMeta.canonical_title}
 									>{currentEpisodeMeta.canonical_title}</span
 								>
 							{/if}

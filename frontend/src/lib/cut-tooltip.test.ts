@@ -91,15 +91,57 @@ describe('tooltipWhenCut', () => {
 		expect(node.hasAttribute('title')).toBe(false);
 	});
 
-	it('follows the label’s text', () => {
+	// Svelte tells an action of its new parameter before the element
+	// holds the new text, so the label is read once the page has caught
+	// up: `later` here is that moment, run by hand.
+	function page() {
+		const pending: (() => void)[] = [];
+		return {
+			later: (read: () => void) => void pending.push(read),
+			caughtUp() {
+				for (const read of pending.splice(0)) read();
+			}
+		};
+	}
+
+	it('follows the label’s text, read once the label holds it', () => {
 		const { node, size } = label(260, 100);
-		const action = tooltipWhenCut(node, 'One long title', observers());
+		const p = page();
+		const action = tooltipWhenCut(node, 'One long title', p);
 		action.update('Another long title');
+		// Not yet: the label still holds the old text.
+		expect(node.getAttribute('title')).toBe('One long title');
+		p.caughtUp();
 		expect(node.getAttribute('title')).toBe('Another long title');
 
 		// A new text that fits takes the tooltip away.
-		size.scrollWidth = 80;
 		action.update('Short');
+		size.scrollWidth = 80;
+		p.caughtUp();
+		expect(node.hasAttribute('title')).toBe(false);
+	});
+
+	it('gives a text that grew past its box a tooltip with no resize to say so', () => {
+		// "Anime" while the show loads, then the show's title, in a label
+		// whose box was already at its cap.
+		const { node, size } = label(100, 100);
+		const p = page();
+		const action = tooltipWhenCut(node, 'Anime', p);
+		expect(node.hasAttribute('title')).toBe(false);
+		action.update('Frieren: Beyond Journey’s End');
+		size.scrollWidth = 260;
+		p.caughtUp();
+		expect(node.getAttribute('title')).toBe('Frieren: Beyond Journey’s End');
+	});
+
+	it('reads nothing for a label that went before the page caught up', () => {
+		const { node, size } = label(100, 100);
+		const p = page();
+		const action = tooltipWhenCut(node, 'Anime', p);
+		action.update('Frieren: Beyond Journey’s End');
+		size.scrollWidth = 260;
+		action.destroy();
+		p.caughtUp();
 		expect(node.hasAttribute('title')).toBe(false);
 	});
 

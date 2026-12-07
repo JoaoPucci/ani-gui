@@ -1293,11 +1293,11 @@
 	   (a show opened from a search names the search too), the floor is
 	   what the window can spare. The row outside the pill and the
 	   trail's labels takes some 30rem, the trail's labels but the
-	   title up to 7rem in the longest of the shipped locales, and the
-	   title is owed 6: 43rem. So under 65rem of window the floor comes
-	   down with the window, to 17rem at the narrowest the app allows. */
+	   title up to 8rem (Russian, with a three-digit episode), and the
+	   title is owed 6: 44rem. So under 66rem of window the floor comes
+	   down with the window, to 16rem at the narrowest the app allows. */
 	.topbar-search:focus-within {
-		min-inline-size: min(22rem, calc(100vw - 43rem));
+		min-inline-size: min(22rem, calc(100vw - 44rem));
 	}
 	/* Left holding a query, as it is on every page reached from a
 	   search, the field asks the row for twelve characters of it and
