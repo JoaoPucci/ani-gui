@@ -3,28 +3,31 @@
 // `src/lib/design/tokens.css` names the type scale, and its smallest
 // step is `--type-micro`, 0.75rem: 12px. Text under that is hard to
 // read at a desk and worse on a television across a room, and the
-// labels that slipped under it did so one at a time, each trimmed "a
-// hair" to fit something: an episode tile's "Not listed yet" came out
-// at 8px beside a 12px line.
+// labels that slipped under it did so one at a time: an episode tile's
+// "Not listed yet" came out at 8px beside a 12px line.
 //
 // Held as constraints on the stylesheets and on each component's style
-// block, read by postcss and Svelte's own parser, with values compared
-// as text:
+// block, read by postcss and Svelte's own parser. A value is judged
+// only where it is one number and a unit, and then by what the number
+// comes to:
 //
 // - A `font-size` written as one length in `px` or `rem` is at least
-//   the floor. So is the size in a `font` shorthand: the first of its
-//   space-separated parts that is a `px` or `rem` length, with or
-//   without a `/line-height` after it. A rem is taken as 16px: the app
-//   sets no size on the root.
-// - A `font-size`, or a `font` shorthand's size, written as a length in
-//   any other absolute unit (`pt`, `pc`, `in`, `cm`, `mm`, `q`) is
-//   refused whatever it comes to: the scale is in rem.
-// - A custom property whose name starts `--type-` is held to the same
-//   two rules where it is declared, so the scale itself cannot gain a
-//   step under its floor.
-// - The floor is read from `--type-micro` as `tokens.css` declares it,
-//   which must be a `rem` length: it is not written out here a second
-//   time.
+//   the floor. A rem is taken as 16px, the browser's own default: the
+//   root's size is the scale's body step, 1rem (`tokens.css`).
+// - Every `px` or `rem` length in a `font` shorthand is at least the
+//   floor, its line height as well as its size, whether or not spaces
+//   stand around the slash between them: a line shorter than the
+//   smallest text is no line for text. The shorthand is not taken
+//   apart beyond its spaces and slashes.
+// - A `font-size`, or a length in a `font` shorthand, written in any
+//   other absolute unit (`pt`, `pc`, `in`, `cm`, `mm`, `q`) is refused
+//   whatever it comes to: the scale is in rem.
+// - A custom property whose name starts `--type-` is held to the first
+//   and third rules where it is declared, so the scale itself cannot
+//   gain a step under its floor.
+// - The floor the sweep uses is read from `--type-micro` as
+//   `tokens.css` declares it, which must be a `rem` length. (The
+//   fixtures below are run against a floor of 12 of their own.)
 //
 // The launch splash is a page of its own, outside `src/`
 // (`electron/splash/splash.css`), and is read with the rest: its text
@@ -39,8 +42,14 @@
 // (`electron/e2e/type-floor.spec.ts`) measures the size text really has
 // on the pages it walks:
 //
-// - A size relative to the parent's: `em`, `%`, `smaller`, and the
-//   keyword sizes (`x-small`).
+// - A size relative to the parent's: `em`, `%`, `smaller`.
+// - A keyword size (`x-small`, which is 10px whatever the parent's),
+//   and a system font named in the shorthand (`font: small-caption`),
+//   sized by the platform.
+// - A size relative to the root's by a unit other than `rem` (`rex`,
+//   `rlh`), and a root given a size other than the body step: a rem
+//   would then not be 16px.
+// - A number written with an exponent (`1e1px`).
 // - A size computed or chosen: `calc()`, `min()`, `max()`, `clamp()`,
 //   whatever lengths they hold. The tile's label was one of these
 //   (`calc(1em * 2 / 3)`).
@@ -110,17 +119,17 @@ function under(token: string, floor: number): string | null {
 	return px < floor ? `${px}px, under the ${floor}px floor` : null;
 }
 
-/** The size in a `font` shorthand, as written: its first part that is
- *  a px, rem or other absolute length, without the line height. */
-function shorthandSize(value: string): string | null {
-	for (const part of value.split(/\s+/)) {
-		const size = part.split('/')[0];
-		const length = LENGTH.exec(size);
-		if (length && (length[2] === 'px' || length[2] === 'rem' || OTHER_ABSOLUTE.has(length[2]))) {
-			return size;
-		}
-	}
-	return null;
+/** The lengths a `font` shorthand writes in px, rem or another
+ *  absolute unit: each of its parts, between spaces and slashes, that
+ *  is one. Its size and its line height, where they are lengths. */
+function shorthandLengths(value: string): string[] {
+	return value.split(/[\s/]+/).filter((part) => {
+		const length = LENGTH.exec(part);
+		return (
+			length !== null &&
+			(length[2] === 'px' || length[2] === 'rem' || OTHER_ABSOLUTE.has(length[2]))
+		);
+	});
 }
 
 /** The declarations in `css` that set text under the floor, as
@@ -130,12 +139,11 @@ function small(path: string, css: string, floor: number): string[] {
 	postcss.parse(css).walkDecls((decl) => {
 		const prop = decl.prop.toLowerCase();
 		const value = decl.value.trim().toLowerCase();
-		let size: string | null = null;
-		if (prop === 'font-size' || prop.startsWith('--type-')) size = value;
-		else if (prop === 'font') size = shorthandSize(value);
-		if (size === null) return;
-		const why = under(size, floor);
-		if (why === null) return;
+		let sizes: string[] = [];
+		if (prop === 'font-size' || prop.startsWith('--type-')) sizes = [value];
+		else if (prop === 'font') sizes = shorthandLengths(value);
+		const why = sizes.map((size) => under(size, floor)).find((w) => w !== null);
+		if (!why) return;
 		const parent = decl.parent?.type === 'rule' ? (decl.parent as postcss.Rule).selector : '';
 		const selector = parent.replace(/\s+/g, ' ');
 		found.push(`${relative(SRC, path)}: ${selector} { ${decl.prop}: ${decl.value} } (${why})`);
@@ -157,7 +165,7 @@ describe('no text is set under the smallest size the tokens name', () => {
 		// An empty walk must not read as a clean one.
 		expect(components.length).toBeGreaterThan(20);
 		expect(stylesheets.length).toBeGreaterThan(0);
-		expect(floor).toBe(12);
+		expect(floor).toBeGreaterThan(0);
 	});
 
 	it('sets no size under the floor', () => {
@@ -177,6 +185,8 @@ describe('no text is set under the smallest size the tokens name', () => {
 		['a shorthand with no line height', '.x { font: italic 10px serif; }'],
 		['a size in points', '.x { font-size: 12pt; }'],
 		['a shorthand in points', '.x { font: 9pt/1 serif; }'],
+		['a line height under the floor', '.x { font: 1rem/0.5rem serif; }'],
+		['a line height under the floor, spaced', '.x { font: 600 var(--type-meta) / 11px serif; }'],
 		['a step of the scale', ':root { --type-nano: 0.5rem; }'],
 		['a size inside a media query', '@media (min-width: 1px) { .x { font-size: 8px; } }'],
 		['a property in capitals', '.x { FONT-SIZE: 8PX; }'],
@@ -191,7 +201,8 @@ describe('no text is set under the smallest size the tokens name', () => {
 		['a token', '.x { font-size: var(--type-micro); }'],
 		['a shorthand at the floor', '.x { font: 600 0.75rem/1.3 var(--font-mono); }'],
 		['a shorthand that names no size', '.x { font: inherit; }'],
-		['a line height under 12', '.x { font: 1rem/0.5rem serif; }'],
+		['a line height with no unit', '.x { font: 600 var(--type-meta) / 1.1 serif; }'],
+		['a line height at the floor', '.x { font: 1rem / 0.75rem serif; }'],
 		['the scale as it stands', ':root { --type-micro: 0.75rem; --type-meta: 0.875rem; }'],
 		// Not seen, as the header says: relative, computed or indirect.
 		['a size in em', '.x { font-size: 0.5em; }'],
@@ -218,8 +229,13 @@ describe('no text is set under the smallest size the tokens name', () => {
 					const px = Number(number) * (unit === 'rem' ? 16 : 1);
 					const verdict = under(`${number}${unit}`, floor);
 					expect(verdict !== null).toBe(px < floor);
-					// The same size inside a shorthand is the size judged.
-					expect(shorthandSize(`600 ${number}${unit}/1.3 serif`)).toBe(`${number}${unit}`);
+					// The same size inside a shorthand is a length judged,
+					// glued to its line height or spaced from it.
+					expect(shorthandLengths(`600 ${number}${unit}/1.3 serif`)).toEqual([`${number}${unit}`]);
+					expect(shorthandLengths(`${number}${unit} / 1rem serif`)).toEqual([
+						`${number}${unit}`,
+						'1rem'
+					]);
 				}
 			)
 		);

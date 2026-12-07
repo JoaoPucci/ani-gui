@@ -141,21 +141,23 @@ async function stuckView(splash: Page) {
  *  its own and cannot read the scale, so the size is written here),
  *  and all of it inside the splash's window. Text nodes that are
  *  rendered and not transparent are read; the mark's drawing is not
- *  text. */
-async function assertReadable(splash: Page, at: string) {
+ *  text. `line` and `buttons` are what the stuck state says: they have
+ *  to be among what was read. */
+async function assertReadable(splash: Page, at: string, line: string, buttons: string[]) {
 	// The line and the buttons fade in.
-	await splash.waitForTimeout(800);
+	await expect(splash.locator('.status')).toHaveCSS('opacity', '1');
+	await expect(splash.locator('.actions')).toHaveCSS('opacity', '1');
 	const read = await splash.evaluate(() => {
 		const small: string[] = [];
 		const outside: string[] = [];
-		let pieces = 0;
+		const texts: string[] = [];
 		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			const text = node.textContent?.trim();
 			const el = node.parentElement;
 			if (!text || !el) continue;
 			if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-			pieces++;
+			texts.push(text);
 			const size = parseFloat(getComputedStyle(el).fontSize);
 			if (size < 12) small.push(`"${text}" at ${size}px`);
 			const range = document.createRange();
@@ -170,10 +172,11 @@ async function assertReadable(splash: Page, at: string) {
 				outside.push(text);
 			}
 		}
-		return { pieces, small, outside };
+		return { texts, small, outside };
 	});
-	// The line and the two buttons at the least.
-	expect(read.pieces, `${at}: the splash's text was read`).toBeGreaterThanOrEqual(3);
+	expect(read.texts, `${at}: the line and the buttons were read`).toEqual(
+		expect.arrayContaining([line, ...buttons])
+	);
 	expect.soft(read.small, `${at}: no text is drawn under 12px`).toEqual([]);
 	expect.soft(read.outside, `${at}: no text leaves the splash's window`).toEqual([]);
 }
@@ -245,7 +248,7 @@ test('a first page that never says it rendered: the splash offers Restart and Qu
 			lang: 'en',
 			late: 1
 		});
-		await assertReadable(splash, 'en');
+		await assertReadable(splash, 'en', 'Taking longer than usual to start.', ['Restart', 'Quit']);
 		await expect(splash.getByRole('button', { name: 'Restart' })).toBeVisible();
 		await expect(splash.getByRole('button', { name: 'Quit' })).toBeVisible();
 		// The splash no longer sits above everything; the app's window is
@@ -304,6 +307,53 @@ test('a first page that never says it rendered: the splash offers Restart and Qu
 	}
 });
 
+test('the stuck splash is whole in Russian, whose buttons are the widest', async () => {
+	// The two buttons share a column 180px wide. In Russian they are the
+	// widest of the four languages, and where the face makes them wider
+	// than the column they sit one over the other: the splash is then at
+	// its tallest. Its text has to stay readable and inside the window.
+	test.setTimeout(90_000);
+	const binary = packagedWithPage('never-ru', 'never');
+	const { tmp, config, env } = profileEnv('ru');
+	const app = await launchOn(env, binary, tmp);
+	const exited = new Promise<number | null>((resolve) =>
+		app.process().once('exit', (code) => resolve(code))
+	);
+	try {
+		const splash = await splashWindow(app);
+		await expect(splash.locator('.actions')).toBeVisible({ timeout: 30_000 });
+		await assertReadable(splash, 'ru', 'Запуск идёт дольше обычного.', ['Перезапустить', 'Выйти']);
+		// Neither button lies over the other, on one row or on two.
+		const boxes = await splash.evaluate(() =>
+			[...document.querySelectorAll('.actions button')].map((b) => {
+				const r = b.getBoundingClientRect();
+				return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+			})
+		);
+		expect(boxes).toHaveLength(2);
+		const [restart, quit] = boxes;
+		expect(
+			quit.left >= restart.right || quit.top >= restart.bottom,
+			'Quit is beside Restart or under it'
+		).toBe(true);
+		// Quit, by the keyboard, ends the launch as in the first test.
+		await splash.keyboard.press('Tab');
+		await splash.keyboard.press('Tab');
+		expect(await focusedAct(splash)).toBe('quit');
+		await splash.keyboard.press('Enter').catch((err) => {
+			if (!String(err).includes('has been closed')) throw err;
+		});
+		expect(await exited).toBe(0);
+	} finally {
+		try {
+			await stopApp(app);
+		} finally {
+			await stopOurs(lockHolder(config), binary);
+			fs.rmSync(tmp, { recursive: true, force: true });
+		}
+	}
+});
+
 test('Restart, in the app’s language, starts the app again: this process exits and a new one takes over', async () => {
 	test.setTimeout(90_000);
 	const binary = packagedWithPage('never-pt', 'never');
@@ -324,7 +374,10 @@ test('Restart, in the app’s language, starts the app again: this process exits
 			lang: 'pt-BR',
 			late: 1
 		});
-		await assertReadable(splash, 'pt-BR');
+		await assertReadable(splash, 'pt-BR', 'Está demorando mais que o normal.', [
+			'Reiniciar',
+			'Sair'
+		]);
 		expect(lockHolder(config)).toBe(pid);
 		await splash.getByRole('button', { name: 'Reiniciar' }).click();
 		expect(await exited).toBe(0);

@@ -11,7 +11,8 @@
  * 8px on the page. So the size is read where it ends up, in the
  * packaged app's Chromium.
  *
- * One launch walks Home (with a Continue Watching card), a show's page
+ * A launch per window size walks Home (with a Continue Watching
+ * card), a show's page
  * (with an episode the catalogue does not list yet and one that has
  * not aired, the two tiles whose labels were small), a search's
  * results, Settings, About, Account and the player's page with its
@@ -24,7 +25,8 @@
  *     element that is rendered, not transparent and not clipped away
  *     to a pixel (a name kept for a screen reader);
  *   - what a `::before` or `::after` writes as a string;
- *   - a text field's value or placeholder, by the field's own size.
+ *   - a text field's value or placeholder, and a select's shown
+ *     option, by the field's own size.
  *
  * None may be under 12px, and each page has to have had text to read:
  * a page that came up empty would otherwise pass. On the show's page
@@ -39,6 +41,10 @@
  *     states are walked: Settings with the mark a saved change shows,
  *     and the player's captions menu, open, with a track for the deaf
  *     and hard of hearing in it (its tag is the menu's smallest text);
+ *   - a placeholder given a size of its own by `::placeholder` (it is
+ *     read at its field's), what `content` writes other than a string
+ *     (a counter), and text that rests transparent until the mouse is
+ *     over it;
  *   - text drawn smaller than its font size by a transform or `zoom`;
  *   - text in a picture, on a canvas or in an SVG's own `<text>`;
  *   - what the system draws: a tooltip, a native control's parts;
@@ -176,9 +182,16 @@ function drawnText(page: Page, need: readonly string[] = []): Promise<Drawn> {
 			}
 			for (const el of Array.from(document.body.querySelectorAll('*'))) {
 				if (el.closest('script, style, noscript, template, svg')) continue;
-				const field =
-					el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
-						? el.value || el.placeholder
+				// A field that shows text: not a checkbox or a slider, whose
+				// value is not drawn.
+				const typed =
+					el instanceof HTMLTextAreaElement ||
+					(el instanceof HTMLInputElement &&
+						['text', 'search', 'number', 'email', 'url', 'tel', 'password'].includes(el.type));
+				const field = typed
+					? (el as HTMLInputElement).value || (el as HTMLInputElement).placeholder
+					: el instanceof HTMLSelectElement
+						? (el.selectedOptions[0]?.text ?? '')
 						: '';
 				const written = (['::before', '::after'] as const).flatMap((pseudo) => {
 					const style = getComputedStyle(el, pseudo);
