@@ -255,11 +255,18 @@ async fn a_show_with_no_kitsu_cover_takes_the_banner_the_app_already_holds() {
 }
 
 /// A show with no artwork anywhere has none to carry: the banner is
-/// then the page's accent alone.
+/// then the page's accent alone. The page reads such a show's detail
+/// for want of a wide image (`franchise_hero_read_test.rs`); here that
+/// read fails, and the page carries what it held.
 #[tokio::test]
 async fn a_show_with_no_artwork_carries_none() {
     let td = tempfile::tempdir().expect("td");
     let kitsu = kitsu(&Value::Null, &Value::Null).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/anime/{TV}")))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&kitsu)
+        .await;
     let state = state(&td, &kitsu);
     seed_sc(&state);
     assert_eq!(

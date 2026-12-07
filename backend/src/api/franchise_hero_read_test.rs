@@ -26,13 +26,19 @@ const DETAIL_FIXTURE: &[u8] =
 /// The id AniList knows the 2012 series by, as Kitsu's mappings give it.
 const ANILIST_ID: u32 = 14_719;
 
-/// Kitsu also answering the 2012 series' own detail, with no cover, and
-/// its mappings, on top of the listings `server` already answers.
-async fn serve_detail(server: &MockServer, status: &str) {
+/// Kitsu also answering the 2012 series' mappings, naming `anilist` as
+/// the id AniList knows it by, or no id at all.
+async fn serve_mappings(server: &MockServer, anilist: Option<u32>) {
+    let included: Vec<Value> = anilist
+        .iter()
+        .map(|id| {
+            json!({ "id": "1", "type": "mappings", "attributes": {
+                "externalSite": "anilist/anime", "externalId": id.to_string() } })
+        })
+        .collect();
     let mappings = json!({
         "data": { "id": TV, "type": "anime", "attributes": { "canonicalTitle": "x" } },
-        "included": [{ "id": "1", "type": "mappings", "attributes": {
-            "externalSite": "anilist/anime", "externalId": ANILIST_ID.to_string() } }],
+        "included": included,
     });
     Mock::given(method("GET"))
         .and(path(format!("/anime/{TV}")))
@@ -41,6 +47,12 @@ async fn serve_detail(server: &MockServer, status: &str) {
         .with_priority(1)
         .mount(server)
         .await;
+}
+
+/// Kitsu also answering the 2012 series' own detail, with no cover, on
+/// top of the listings `server` already answers. The mappings are
+/// mounted apart ([`serve_mappings`]), ahead of this by priority.
+async fn serve_detail_alone(server: &MockServer, status: &str) {
     let mut detail: Value = serde_json::from_slice(DETAIL_FIXTURE).expect("fixture");
     detail["data"]["id"] = json!(TV);
     detail["data"]["attributes"]["coverImage"] = Value::Null;
@@ -54,6 +66,12 @@ async fn serve_detail(server: &MockServer, status: &str) {
         )
         .mount(server)
         .await;
+}
+
+/// The detail, and the mappings naming the id AniList knows it by.
+async fn serve_detail(server: &MockServer, status: &str) {
+    serve_mappings(server, Some(ANILIST_ID)).await;
+    serve_detail_alone(server, status).await;
 }
 
 /// AniList answering every lookup with `reply`.
@@ -99,6 +117,33 @@ async fn asked_of_kitsu(kitsu: &MockServer) -> Vec<String> {
         .collect();
     asked.sort();
     asked
+}
+
+/// How many times Kitsu was asked for `what`: `detail` or `mappings`.
+async fn times_asked(kitsu: &MockServer, what: &str) -> usize {
+    let asked = asked_of_kitsu(kitsu).await;
+    asked.iter().filter(|a| *a == what).count()
+}
+
+/// The retries waiting to ask for the 2012 series' detail again, as a
+/// page served that show now would be handed them. Every read here is
+/// made as the franchise route makes it, outside the scope a show's
+/// detail and episodes routes open to collect such tickets
+/// (`api/refill.rs`), and a read made outside it queues none: that is
+/// what an empty answer holds. Were the franchise route to open that
+/// scope, these cases would not see it.
+async fn retries_waiting(state: &AppState, anilist: &MockServer) -> Vec<u64> {
+    let uri = anilist.uri();
+    let ((), waiting) = crate::commands::held_fill::collect(async {
+        crate::commands::held_fill::note_pending(
+            state,
+            crate::commands::held_fill::Fill::Detail,
+            TV,
+            Some(&uri),
+        );
+    })
+    .await;
+    waiting
 }
 
 async fn asked_of_anilist(anilist: &MockServer) -> usize {
@@ -285,6 +330,8 @@ async fn the_read_is_kept_for_the_time_the_show_s_page_keeps_it() {
             .expect("cache")
             .expect("stored");
         assert_eq!(row.ttl_seconds, ttl, "{status}");
+        assert_eq!(asked_of_kitsu(&kitsu).await, listings_and_one_read());
+        assert_eq!(asked_of_anilist(&anilist).await, 1);
     }
 }
 
@@ -348,27 +395,15 @@ async fn anilist_refusing_leaves_the_poster_and_is_not_asked_while_it_refuses() 
     assert_eq!(stored_detail(&state), None);
     // Each opening read Kitsu's detail, which is not kept without its
     // banner's answer; the mappings were read once.
-    let asked = asked_of_kitsu(&kitsu).await;
-    assert_eq!(asked.iter().filter(|a| *a == "detail").count(), 3);
-    assert_eq!(asked.iter().filter(|a| *a == "mappings").count(), 1);
-    // No retry waits for the refusal to end: a page served the show now
-    // would be handed its ticket.
-    let uri = anilist.uri();
-    let ((), waiting) = crate::commands::held_fill::collect(async {
-        crate::commands::held_fill::note_pending(
-            &state,
-            crate::commands::held_fill::Fill::Detail,
-            TV,
-            Some(&uri),
-        );
-    })
-    .await;
-    assert_eq!(waiting, Vec::<u64>::new(), "a retry was queued");
+    assert_eq!(times_asked(&kitsu, "detail").await, 3);
+    assert_eq!(times_asked(&kitsu, "mappings").await, 1);
+    // No retry waits for the refusal to end.
+    assert_eq!(retries_waiting(&state, &anilist).await, Vec::<u64>::new());
 }
 
 /// AniList is down: the page answers with the poster and no error, and
 /// nothing is kept as an absence. Each time the page is opened it asks
-/// once more, and nothing asks in between.
+/// once more, and no retry is queued to ask in between.
 #[tokio::test]
 async fn anilist_down_leaves_the_poster_and_is_asked_once_per_open() {
     let td = tempfile::tempdir().expect("td");
@@ -386,11 +421,11 @@ async fn anilist_down_leaves_the_poster_and_is_asked_once_per_open() {
             "the poster is drawn"
         );
         assert_eq!(asked_of_anilist(&anilist).await, opened);
+        assert_eq!(times_asked(&kitsu, "detail").await, opened);
     }
+    assert_eq!(times_asked(&kitsu, "mappings").await, 1);
     assert_eq!(stored_detail(&state), None);
-    // Nothing is queued to ask again on its own.
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    assert_eq!(asked_of_anilist(&anilist).await, 2);
+    assert_eq!(retries_waiting(&state, &anilist).await, Vec::<u64>::new());
 }
 
 /// AniList does not answer at all: the page waits no longer than the
@@ -422,6 +457,7 @@ async fn anilist_hanging_holds_the_page_no_longer_than_the_client_s_timeout() {
         "the poster is drawn"
     );
     assert_eq!(asked_of_anilist(&anilist).await, 1);
+    assert_eq!(asked_of_kitsu(&kitsu).await, listings_and_one_read());
     assert_eq!(stored_detail(&state), None);
 }
 
@@ -462,18 +498,8 @@ async fn a_lead_a_warm_found_no_banner_for_asks_anilist_nothing() {
 async fn the_route_reads_a_lead_kitsu_maps_to_nothing_from_kitsu_alone() {
     let td = tempfile::tempdir().expect("td");
     let kitsu = kitsu(&poster(TV), &Value::Null).await;
-    let unmapped = json!({
-        "data": { "id": TV, "type": "anime", "attributes": { "canonicalTitle": "x" } },
-        "included": [],
-    });
-    Mock::given(method("GET"))
-        .and(path(format!("/anime/{TV}")))
-        .and(query_param("include", "mappings"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(unmapped))
-        .with_priority(1)
-        .mount(&kitsu)
-        .await;
-    serve_detail(&kitsu, "finished").await;
+    serve_mappings(&kitsu, None).await;
+    serve_detail_alone(&kitsu, "finished").await;
     let state = state(&td, &kitsu);
     seed_sc(&state);
     let pool = state.cache_pool.clone();
@@ -510,6 +536,38 @@ async fn the_route_answers_with_the_poster_when_the_read_fails() {
     );
     let asked = asked_of_kitsu(&kitsu).await;
     assert_eq!(asked.iter().filter(|a| *a == "detail").count(), 1);
+}
+
+/// Kitsu answers that the show's entry is gone: the page answers with
+/// what the listing held, and no error. The answer is recorded as any
+/// detail read a viewer's action makes records it (`kitsu_gone`), and
+/// no detail is kept, so each opening asks Kitsu once and AniList
+/// nothing.
+#[tokio::test]
+async fn kitsu_answering_the_show_is_gone_leaves_the_poster_and_marks_it() {
+    let td = tempfile::tempdir().expect("td");
+    let kitsu = kitsu(&poster(TV), &Value::Null).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/anime/{TV}")))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&kitsu)
+        .await;
+    let anilist = anilist(with_banner()).await;
+    let state = state(&td, &kitsu);
+    seed_sc(&state);
+
+    for opened in 1..=2 {
+        let page = page(&state, SC, &anilist).await;
+        assert_eq!(
+            page["hero"],
+            json!({ "cover_image": null, "poster_image": poster(TV) })
+        );
+        assert_eq!(times_asked(&kitsu, "detail").await, opened);
+    }
+    assert_eq!(times_asked(&kitsu, "mappings").await, 0);
+    assert_eq!(asked_of_anilist(&anilist).await, 0);
+    assert_eq!(stored_detail(&state), None);
+    assert!(crate::commands::kitsu_gone::is_gone(&state, TV).expect("cache"));
 }
 
 /// Kitsu cannot serve the show's detail: the page answers with what
