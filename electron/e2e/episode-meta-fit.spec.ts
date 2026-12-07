@@ -254,11 +254,14 @@ function row(tile: Locator) {
 				width: Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left)),
 				height: box.height,
 				rests: Math.max(...rects.map((r) => r.bottom)) - box.top,
-				// The box as drawn is the box as laid out, to the pixel the
-				// laid-out size is rounded to: a lifted tile is about 12px
-				// wider and 10px taller.
+				// The box as drawn is the box as laid out. The laid-out size
+				// is a whole number of pixels, which is within one of the box
+				// on a display that is not scaled. A display scaled by a
+				// fraction rounds in its own pixels as well, and the walk
+				// has not been run on one, so two are allowed. A lifted tile
+				// is about 12px wider and 10px taller.
 				atRest:
-					Math.abs(box.width - el.offsetWidth) < 1 && Math.abs(box.height - el.offsetHeight) < 1
+					Math.abs(box.width - el.offsetWidth) < 2 && Math.abs(box.height - el.offsetHeight) < 2
 			};
 		} finally {
 			// The transition comes back last, after the style has been
