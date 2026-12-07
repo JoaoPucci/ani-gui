@@ -26,6 +26,11 @@
 //   which must be a `rem` length: it is not written out here a second
 //   time.
 //
+// The launch splash is a page of its own, outside `src/`
+// (`electron/splash/splash.css`), and is read with the rest: its text
+// is the first a viewer sees. No other stylesheet outside `src/` is
+// read.
+//
 // Property names and units are compared in lower case, however they
 // are written.
 //
@@ -59,6 +64,8 @@ const FRONTEND = fileURLToPath(new URL('../..', import.meta.url));
 const SRC = join(FRONTEND, 'src');
 const GENERATED = join(SRC, 'lib', 'paraglide');
 const TOKENS = join(SRC, 'lib', 'design', 'tokens.css');
+/** The launch splash's stylesheet: a page of its own, outside `src/`. */
+const SPLASH = join(FRONTEND, '..', 'electron', 'splash', 'splash.css');
 
 const files = (readdirSync(SRC, { recursive: true }) as string[])
 	.map((rel) => join(SRC, rel))
@@ -139,7 +146,7 @@ function small(path: string, css: string, floor: number): string[] {
 describe('no text is set under the smallest size the tokens name', () => {
 	const floor = floorOf(readFileSync(TOKENS, 'utf8'));
 	const styles = [
-		...stylesheets.map((path) => ({ path, css: readFileSync(path, 'utf8') })),
+		...[...stylesheets, SPLASH].map((path) => ({ path, css: readFileSync(path, 'utf8') })),
 		...components.flatMap((path) => {
 			const css = componentStyle(readFileSync(path, 'utf8'), path);
 			return css === null ? [] : [{ path, css }];

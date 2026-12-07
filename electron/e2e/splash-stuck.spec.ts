@@ -75,7 +75,12 @@ function packagedWithPage(name: string, page: 'never' | 'late'): string {
  *  in their own teardown, once the app and anything it restarted have
  *  gone; a launch that never starts has no teardown to reach, so its
  *  profile is removed here. */
-async function launchOn(env: Parameters<typeof launchPackagedApp>[0], binary: string, tmp: string, cwd?: string) {
+async function launchOn(
+	env: Parameters<typeof launchPackagedApp>[0],
+	binary: string,
+	tmp: string,
+	cwd?: string
+) {
 	try {
 		return await launchPackagedApp(env, { binary, cwd });
 	} catch (err) {
@@ -131,8 +136,54 @@ async function stuckView(splash: Page) {
 	}));
 }
 
+/** The stuck splash's text as it is drawn: none of it under 12px, the
+ *  smallest size the app's type scale names (the splash is a page of
+ *  its own and cannot read the scale, so the size is written here),
+ *  and all of it inside the splash's window. Text nodes that are
+ *  rendered and not transparent are read; the mark's drawing is not
+ *  text. */
+async function assertReadable(splash: Page, at: string) {
+	// The line and the buttons fade in.
+	await splash.waitForTimeout(800);
+	const read = await splash.evaluate(() => {
+		const small: string[] = [];
+		const outside: string[] = [];
+		let pieces = 0;
+		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const text = node.textContent?.trim();
+			const el = node.parentElement;
+			if (!text || !el) continue;
+			if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+			pieces++;
+			const size = parseFloat(getComputedStyle(el).fontSize);
+			if (size < 12) small.push(`"${text}" at ${size}px`);
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			const box = range.getBoundingClientRect();
+			if (
+				box.left < 0 ||
+				box.top < 0 ||
+				box.right > window.innerWidth ||
+				box.bottom > window.innerHeight
+			) {
+				outside.push(text);
+			}
+		}
+		return { pieces, small, outside };
+	});
+	// The line and the two buttons at the least.
+	expect(read.pieces, `${at}: the splash's text was read`).toBeGreaterThanOrEqual(3);
+	expect.soft(read.small, `${at}: no text is drawn under 12px`).toEqual([]);
+	expect.soft(read.outside, `${at}: no text leaves the splash's window`).toEqual([]);
+}
+
 const focusedAct = (splash: Page) =>
-	splash.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset?.act ?? document.activeElement?.tagName);
+	splash.evaluate(
+		() =>
+			(document.activeElement as HTMLElement | null)?.dataset?.act ??
+			document.activeElement?.tagName
+	);
 
 /** The pid holding the app's single-instance lock in the profile under
  *  `config`, or null: Chromium's lock is a symlink to `<host>-<pid>`. */
@@ -176,7 +227,9 @@ test('a first page that never says it rendered: the splash offers Restart and Qu
 	const { tmp, config, env } = profileEnv();
 	const app = await launchOn(env, binary, tmp);
 	const pid = app.process().pid!;
-	const exited = new Promise<number | null>((resolve) => app.process().once('exit', (code) => resolve(code)));
+	const exited = new Promise<number | null>((resolve) =>
+		app.process().once('exit', (code) => resolve(code))
+	);
 	try {
 		const splash = await splashWindow(app);
 		const seenAt = Date.now();
@@ -192,6 +245,7 @@ test('a first page that never says it rendered: the splash offers Restart and Qu
 			lang: 'en',
 			late: 1
 		});
+		await assertReadable(splash, 'en');
 		await expect(splash.getByRole('button', { name: 'Restart' })).toBeVisible();
 		await expect(splash.getByRole('button', { name: 'Quit' })).toBeVisible();
 		// The splash no longer sits above everything; the app's window is
@@ -256,7 +310,9 @@ test('Restart, in the app’s language, starts the app again: this process exits
 	const { tmp, config, env } = profileEnv('pt-BR');
 	const app = await launchOn(env, binary, tmp);
 	const pid = app.process().pid!;
-	const exited = new Promise<number | null>((resolve) => app.process().once('exit', (code) => resolve(code)));
+	const exited = new Promise<number | null>((resolve) =>
+		app.process().once('exit', (code) => resolve(code))
+	);
 	let relaunched: number | null = null;
 	try {
 		const splash = await splashWindow(app);
@@ -268,6 +324,7 @@ test('Restart, in the app’s language, starts the app again: this process exits
 			lang: 'pt-BR',
 			late: 1
 		});
+		await assertReadable(splash, 'pt-BR');
 		expect(lockHolder(config)).toBe(pid);
 		await splash.getByRole('button', { name: 'Reiniciar' }).click();
 		expect(await exited).toBe(0);
@@ -351,14 +408,21 @@ test('Restart starts the new instance with the user’s desktop environment, in 
 	const binary = packagedWithPage('never-desktop', 'never');
 	const { tmp, config, env } = profileEnv();
 	const userEnv: NodeJS.ProcessEnv = { ...env, XDG_CURRENT_DESKTOP: 'ubuntu:GNOME' };
-	const injected = ['ORIGINAL_XDG_CURRENT_DESKTOP', 'CHROME_DESKTOP', 'GDK_BACKEND', 'NO_AT_BRIDGE'];
+	const injected = [
+		'ORIGINAL_XDG_CURRENT_DESKTOP',
+		'CHROME_DESKTOP',
+		'GDK_BACKEND',
+		'NO_AT_BRIDGE'
+	];
 	for (const name of injected) delete userEnv[name];
 	// Started in a directory of its own, not the runner's, so the new
 	// instance being in it says the restart kept it.
 	const cwd = fs.realpathSync(tmp);
 	const app = await launchOn(userEnv, binary, tmp, cwd);
 	const pid = app.process().pid!;
-	const exited = new Promise<number | null>((resolve) => app.process().once('exit', (code) => resolve(code)));
+	const exited = new Promise<number | null>((resolve) =>
+		app.process().once('exit', (code) => resolve(code))
+	);
 	let relaunched: number | null = null;
 	try {
 		const splash = await splashWindow(app);
@@ -409,7 +473,12 @@ test('a first page that renders after the stuck state hands over as usual: the w
 		await expect
 			.poll(async () => JSON.stringify(await windows(app)), { timeout: 30_000 })
 			.toBe(JSON.stringify([{ splash: false, visible: true, onTop: false }]));
-		expect(await splashState(app)).toMatchObject({ stuck: true, choice: null, closed: true, steps: 3 });
+		expect(await splashState(app)).toMatchObject({
+			stuck: true,
+			choice: null,
+			closed: true,
+			steps: 3
+		});
 		const ready = await app.evaluate(() => {
 			const main = (process as unknown as { mainModule: NodeJS.Module }).mainModule;
 			return main.require('./lib/app-window.cjs').lastAppReady();
