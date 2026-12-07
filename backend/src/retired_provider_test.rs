@@ -663,3 +663,41 @@ fn a_sidecar_unreadable_after_the_writes_still_counts_the_rows_the_sweep_removed
     assert!(!store.contains("frieren-1663"), "{store}");
     assert!(report.numbering_rows >= 2, "{report:?}");
 }
+
+#[test]
+fn what_a_sweep_changed_reaches_the_default_log() {
+    // The line is how a launch that rewrote the history shows up in a
+    // log at all: the report itself goes no further than the Debug page.
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_in(dir.path());
+    seed_history(&state, dir.path());
+
+    let lines = crate::default_log::lines(|| {
+        let report = sweep(&state);
+        assert!(!report.is_empty(), "the sweep had work: {report:?}");
+    });
+
+    assert!(
+        crate::default_log::has(
+            &lines,
+            "removed what a provider the app no longer walks left behind"
+        ),
+        "{lines:#?}"
+    );
+}
+
+#[test]
+fn a_sweep_with_nothing_to_do_logs_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_in(dir.path());
+
+    let lines = crate::default_log::lines(|| {
+        let report = sweep(&state);
+        assert!(report.is_empty(), "{report:?}");
+    });
+
+    assert!(
+        !lines.iter().any(|l| l.contains("left behind")),
+        "{lines:#?}"
+    );
+}
