@@ -209,7 +209,11 @@ pub enum SourceError {
     /// asked about it.
     #[error("the source does not carry the show")]
     NotCarried,
-    /// The source has the show and not the episode asked for.
+    /// The source does not have the episode asked for. Said by a
+    /// source that has the show, and also, without a request, by one
+    /// asked by tracker number for an episode that is not the show's
+    /// on its entry ([`super::Numbered::NoSuchEpisode`]): that one
+    /// has not said it carries the show.
     #[error("the source does not have the episode")]
     NoSuchEpisode,
     /// The source answered and the answer settles nothing either way.

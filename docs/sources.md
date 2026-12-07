@@ -30,11 +30,11 @@ Who is filed on an entry is public: Kitsu's mappings, and the AniList entries th
 |---|---|
 | Alone on its entry, or a shared entry the parts account for | 30 days |
 | Kitsu did not list every mapping, the parts do not sum to the total, a site holds an episode past the sum, or every site answered and none holds the entry that far | 24 hours |
-| A read that did not answer (Kitsu, AniList's list of the entries recording the number, or every site asked for the total) | not kept; the next read asks again |
+| A read that did not answer (Kitsu, AniList's list of the entries recording the number, or a site asked for the total that did not answer while no other site settled it) | not kept; the next read asks again |
 
 The row is `foundation:filing:v1:<Kitsu id>:m<MyAnimeList number>` in the cache, which "Clear cache" empties. It is written only in the video sources' mode.
 
-**Kitsu's length and air date for each episode.** Read from the pages of episodes the app already keeps, twenty to a page. For a play, the page holding the episode asked for is asked of Kitsu when it is not kept yet, and kept as the page the show's own page reads, so the length is at hand. Nothing else is looked up for it: the stills the show's page fills in from AniList are not. An episode Kitsu gives no length for has no length, and neither has one Kitsu gives zero for. Nothing is checked against a length nobody measured.
+**Kitsu's length and air date for each episode.** Read from the pages of episodes the app already keeps, twenty to a page. For a play, the page holding the episode asked for is asked of Kitsu when it is not kept yet, and kept as the page the show's own page reads, so the length is at hand. The stills the show's page fills in from AniList are not looked up for it. An episode Kitsu gives no length for has no length, and neither has one Kitsu gives zero for. Nothing is checked against a length nobody measured.
 
 **How far to look.** A finished show is asked up to Kitsu's count. A show on air has no count to trust, so a source is given a hint, from the first of these that is at hand:
 
@@ -44,9 +44,11 @@ The row is `foundation:filing:v1:<Kitsu id>:m<MyAnimeList number>` in the cache,
 
 A hint is where to start looking, not a limit. It is not held down to Kitsu's count. Kitsu's dates are used only when the pages at hand show where the aired run ends: the episode after the newest aired one is at hand too, or the newest aired one is the last Kitsu lists, or it is Kitsu's count. With only the first page of a long show at hand, the twentieth episode is not the newest.
 
-The whole read is given ten seconds. A number and a filing not read by then are handed over as not read. A play's page of episodes not read by then costs that episode's length and nothing else: the number and the filing stand.
+The whole read is given ten seconds. A number and a filing not read by then are handed over as not read. A play's page of episodes not read by then costs what the page would have said: the episode's length, and for a show on air the dates the hint reads. The number and the filing stand.
 
-Some of these reads can reach AniList. The number does, for a show Kitsu maps to an AniList entry and to no MyAnimeList number. Who is filed on an entry does: AniList is asked once per MyAnimeList number for its entries recording it, and each Kitsu entry found through them has its own number read as the show's is. Each answer is kept. With no kept answer and AniList down, the filing is not read, and megaplay and zokoanime answer "I do not know" for that show until it is. Kitsu's entry is read the way the show's page reads it, which for a show Kitsu has no cover image for also looks up AniList's banner. The page of episodes a play reads, and the hint, ask AniList nothing.
+Some of these reads can reach AniList. The number does, for a show Kitsu maps to an AniList entry and to no MyAnimeList number. Who is filed on an entry does: AniList is asked once per MyAnimeList number for its entries recording it, and each Kitsu entry found through them has its own number read as the show's is. Each answer is kept. With no kept answer and AniList down, the filing is not read, and megaplay and zokoanime answer "I do not know" for that show until it is. Kitsu's entry, the page of episodes a play reads, and the hint ask AniList nothing. The show's page fills a cover Kitsu lacks from AniList's banner, and this read does not: an entry it reads for such a show is handed over and not kept, since the kept entry is the page's and carries the banner. Until the page has been opened, each read of such a show asks Kitsu for its entry again.
+
+A read that keeps one of Kitsu's answers also fetches the images that answer names by an address that expires, as it does when the show's page makes it. That happens apart from the read and does not hold it up. The kept row is the page's too, and its pictures would not load later otherwise.
 
 **Nothing calls this read from a play yet.** It is written and tested ahead of the sources that will use it.
 
