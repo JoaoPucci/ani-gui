@@ -35,9 +35,17 @@
  *
  * An uncaught error is matched by the words Chromium writes, so one
  * the renderer catches and logs itself, with `console.error`, is not
- * reported: the page heard of that one. One thrown where the console
- * is not relayed (a window the main process does not forward, a page
- * Playwright is not attached to) is not seen either.
+ * reported: the page heard of that one. The main process relays the
+ * console of the app's window alone (main.js, `console-message`), so
+ * an error in another window (the splash) is heard only through
+ * `pageerror`, which a launch through Playwright's driver has and
+ * spawnPackagedApp's has not: there it is not seen.
+ *
+ * In the app's window, under the driver, one error is reported twice:
+ * the relayed line ("Uncaught (in promise) TypeError: …") and the
+ * `pageerror` ("Uncaught TypeError: …"). A pattern given to
+ * `expectViolation` should match the message both carry, not a prefix
+ * only one has.
  */
 import { test as base, expect, type ElectronApplication } from '@playwright/test';
 import type { ChildProcess } from 'node:child_process';
@@ -102,16 +110,17 @@ function readLines(streams: (NodeJS.ReadableStream | null | undefined)[], note: 
 	}
 }
 
-/** Listen for violations in what `streams` carry — the stdout and
- *  stderr of an app Playwright's driver did not start — for the rest of
- *  the current test. */
+/** Listen for violations and uncaught errors in what `streams` carry —
+ *  the stdout and stderr of an app Playwright's driver did not start —
+ *  for the rest of the current test. */
 export function guardOutput(streams: (NodeJS.ReadableStream | null | undefined)[]): PolicyGuard {
 	const { guard, note } = newGuard();
 	readLines(streams, note);
 	return guard;
 }
 
-/** Listen for violations on `app` for the rest of the current test; the
+/** Listen for violations and uncaught errors on `app` for the rest of
+ *  the current test; the
  *  same guard again for an app already guarded. */
 export function guardPolicy(app: ElectronApplication): PolicyGuard {
 	const known = byApp.get(app);
@@ -149,7 +158,8 @@ export function guardPolicy(app: ElectronApplication): PolicyGuard {
 	return guard;
 }
 
-/** Undeclared violations reported so far, across every guarded app. */
+/** Undeclared lines (violations and uncaught errors) reported so far,
+ *  across every guarded app. */
 function undeclared(): string[] {
 	return guards.flatMap(({ guard, declared }) =>
 		guard.seen.filter((line) => !declared.some((p) => p.test(line)))

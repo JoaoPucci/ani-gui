@@ -10,7 +10,7 @@
  * does, and that what the app does — plays through the stream proxy
  * with each kind of subtitle, an MP4 session, the loader — still works under
  * them. The suite-wide guard (./policy-guard.ts) fails each test on any
- * violation it did not declare.
+ * violation it did not declare, and on any uncaught renderer error.
  *
  * The media under fixtures/media is tiny and generated: a 4-second
  * 96x54 H.264 test pattern (ffmpeg `testsrc2`, baseline profile, no

@@ -172,8 +172,9 @@ not from `@playwright/test`, and `tests/arch/e2e_policy_guard.sh`
 checks that each spec imports from it. The launch helper guards every
 app it starts: it reads the app's output for content security policy
 violations and for errors the renderer did not catch (a line the shell
-relays as `[renderer:error] Uncaught …`, or a Playwright `pageerror`),
-the first page's included. The guard's `test` then fails a test on any
+relays as `[renderer:error] Uncaught …`), the first page's included,
+and, for a launch through Playwright's driver, the page's own
+`pageerror` events too. The guard's `test` then fails a test on any
 such line it did not declare with `expectViolation`. An error the
 renderer catches and logs itself is not one of them.
 
