@@ -70,13 +70,17 @@
 		aspect-ratio: var(--hero-aspect);
 		overflow: hidden;
 	}
-	.hero-fill {
+	/* The band is the page's band with no image: the card colour, a
+	   step under the bars' and the poster's. Under 1100px the
+	   masthead's lines stand over it, and in their own colour they
+	   would be fills on a fill. */
+	.fill.hero-fill {
 		inline-size: 100%;
 		block-size: 100%;
+		background: var(--ink-050);
 	}
 	/* The page's scrim over its band, which fades it into the page at
-	   its foot. Under 1100px the masthead's lines stand over the band,
-	   and without the fade they would be fills on a fill. */
+	   its foot. */
 	.hero-scrim {
 		position: absolute;
 		inset: 0;
@@ -111,8 +115,7 @@
 	.poster-frame {
 		aspect-ratio: var(--poster-aspect);
 		border-radius: var(--radius-card);
-		/* Over the band's fill, which is the same colour: an edge keeps
-		   the poster's frame apart from it. */
+		/* An edge, as the page's poster has one over its band. */
 		box-shadow: 0 0 0 1px var(--ink-200);
 	}
 	.masthead-text {
@@ -124,6 +127,11 @@
 	   one line of its font, and the baseline the page's text has. */
 	.slot::before {
 		content: '\200b';
+	}
+	/* That empty item is still an item: the eyebrow's own gap would
+	   set its bar in from the others. */
+	.slot {
+		gap: 0;
 	}
 	.title {
 		display: flex;
