@@ -190,7 +190,7 @@ async fn a_kept_row_answers_an_open_survey_until_a_viewer_asks_to_check_again() 
     let source = source(&state);
     let ask = |class| {
         let source = &source;
-        async move { survey(&source, &cx(class, SiteAccess::Open), Audio::Sub).await }
+        async move { survey(source, &cx(class, SiteAccess::Open), Audio::Sub).await }
     };
     assert_eq!(ask(RequestClass::ShowPage).await, Ok(two_episodes()));
     let asked = table.asked().len();

@@ -560,8 +560,7 @@ async fn the_question_says_where_the_viewer_stands() {
     answer(&state, &dub, &show(FINISHED), &[seat(&listed)]).await;
     assert!(listed
         .put()
-        .iter()
-        .any(|put| *put == (RequestClass::ShowPage, Open, Audio::Dub)));
+        .contains(&(RequestClass::ShowPage, Open, Audio::Dub)));
     let mut odd = page();
     odd.released.mode = "raw".to_string();
     let before = listed.put().len();
