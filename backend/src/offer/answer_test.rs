@@ -521,6 +521,29 @@ async fn a_viewers_ask_to_check_again_asks_every_source_that_can_be_asked() {
 }
 
 #[tokio::test]
+async fn a_source_whose_site_fails_on_a_check_again_still_says_what_it_kept() {
+    let state = state_switched(NOWHERE, true);
+    // Both sites are down when the viewer asks again. What each kept
+    // was passed by to ask them, and it still stands: a site that
+    // did not answer has not taken anything back.
+    let numbered = Fake::numbered(0, Says::Down).keeping(Audio::Sub, Says::Reach(8));
+    let listed = Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(12));
+    let offer = answer(
+        &state,
+        &again(),
+        &show(FINISHED),
+        &[seat(&numbered), seat(&listed)],
+    )
+    .await;
+    for source in [&numbered, &listed] {
+        assert_eq!(source.sites(), [Open, Closed]);
+    }
+    assert_eq!(offer.episode_count, Some(12));
+    assert_eq!(offer.withheld, []);
+    assert!(!offer.pending);
+}
+
+#[tokio::test]
 async fn a_listing_that_cannot_be_asked_is_read_for_what_it_kept_on_a_check_again() {
     let state = state_switched(NOWHERE, true);
     let numbered = Fake::numbered(0, Says::Reach(8));
