@@ -225,14 +225,30 @@ pub(crate) async fn kitsu_episode_page(
     anime_id: &str,
     page: u32,
 ) -> Result<Vec<KitsuEpisode>> {
+    Ok(kitsu_episode_page_served(state, anime_id, page).await?.0)
+}
+
+/// [`kitsu_episode_page`], with how many rows Kitsu served on the
+/// page when this read is the one that asked Kitsu for it. `None`
+/// when the kept page answered: it holds the rows the parser kept,
+/// and nothing of how many there were.
+///
+/// # Errors
+/// As [`kitsu_episodes`].
+pub(crate) async fn kitsu_episode_page_served(
+    state: &AppState,
+    anime_id: &str,
+    page: u32,
+) -> Result<(Vec<KitsuEpisode>, Option<usize>)> {
     let p = page.max(1);
     let key = format!("{}{anime_id}:p{p}", crate::cache::families::KITSU_EPISODES);
     if let Some(body) = meta_cache_get(&state.cache_pool, &key)? {
         if let Ok(eps) = serde_json::from_str::<Vec<KitsuEpisode>>(&body) {
-            return Ok(eps);
+            return Ok((eps, None));
         }
     }
-    kitsu_episodes_fresh(state, anime_id, p, &key).await
+    let fetched = episodes_page_fresh(state, anime_id, p, &key).await?;
+    Ok((fetched.episodes, Some(fetched.served)))
 }
 
 /// The entries Kitsu relates an anime to
@@ -275,17 +291,30 @@ async fn kitsu_episodes_fresh(
     page: u32,
     key: &str,
 ) -> Result<Vec<KitsuEpisode>> {
-    let eps = state
+    Ok(episodes_page_fresh(state, anime_id, page, key)
+        .await?
+        .episodes)
+}
+
+/// Ask Kitsu for a page of episodes and keep its episodes under
+/// `key`. What is kept is the episodes alone, as it always was.
+async fn episodes_page_fresh(
+    state: &AppState,
+    anime_id: &str,
+    page: u32,
+    key: &str,
+) -> Result<crate::meta::kitsu::EpisodesPage> {
+    let fetched = state
         .kitsu
-        .episodes(anime_id, page, EPISODES_PAGE_LIMIT)
+        .episodes_page(anime_id, page, EPISODES_PAGE_LIMIT)
         .await?;
-    if let Ok(body) = serde_json::to_string(&eps) {
+    if let Ok(body) = serde_json::to_string(&fetched.episodes) {
         let settled = super::show_settled::held_settled(&state.cache_pool, anime_id);
         let ttl = crate::cache::ttl::show_row_ttl(settled).as_secs();
         let _ = meta_cache_put(&state.cache_pool, key, &body, ttl);
         warm_signed_image_urls(state, &body);
     }
-    Ok(eps)
+    Ok(fetched)
 }
 
 /// Look up an anime by its slug — Kitsu's URL-stable identifier.

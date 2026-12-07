@@ -516,16 +516,39 @@ pub use mappings::{parse_mappings, KitsuMappings};
 /// Returns [`AniError::ParseFailed`] when the body isn't valid JSON:API
 /// for an episode collection.
 pub fn parse_episodes_response(body: &[u8]) -> Result<Vec<KitsuEpisode>> {
+    Ok(parse_episodes_page(body)?.episodes)
+}
+
+/// One of Kitsu's pages of an anime's episodes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpisodesPage {
+    /// The page's episodes: Kitsu's rows less the placeholders
+    /// [`parse_episodes_response`] drops.
+    pub episodes: Vec<KitsuEpisode>,
+    /// How many rows Kitsu served on the page, the dropped ones
+    /// counted. Fewer than were asked for is how Kitsu's list is seen
+    /// to end, and the count of `episodes` cannot stand in for it: a
+    /// dropped row makes a full page look short.
+    pub served: usize,
+}
+
+/// [`parse_episodes_response`], with how many rows Kitsu served.
+///
+/// # Errors
+/// As [`parse_episodes_response`].
+pub fn parse_episodes_page(body: &[u8]) -> Result<EpisodesPage> {
     let parsed: ApiList<EpisodeResource> =
         serde_json::from_slice(body).map_err(|e| AniError::ParseFailed {
             detail: format!("kitsu episodes parse: {e}"),
         })?;
-    Ok(parsed
+    let served = parsed.data.len();
+    let episodes = parsed
         .data
         .into_iter()
         .map(into_episode)
         .filter(is_real_episode)
-        .collect())
+        .collect();
+    Ok(EpisodesPage { episodes, served })
 }
 
 /// Drop placeholder rows: an episode is "real" if it has at least
@@ -809,6 +832,20 @@ impl KitsuClient {
         page: u32,
         limit: u8,
     ) -> Result<Vec<KitsuEpisode>> {
+        Ok(self.episodes_page(anime_id, page, limit).await?.episodes)
+    }
+
+    /// [`Self::episodes`], with how many rows Kitsu served on the
+    /// page.
+    ///
+    /// # Errors
+    /// As [`Self::episodes`].
+    pub async fn episodes_page(
+        &self,
+        anime_id: &str,
+        page: u32,
+        limit: u8,
+    ) -> Result<EpisodesPage> {
         let offset = page.saturating_sub(1).saturating_mul(u32::from(limit));
         let resp = self
             .http
@@ -829,7 +866,7 @@ impl KitsuClient {
             });
         }
         let body = resp.bytes().await.map_err(|_| AniError::Network)?;
-        parse_episodes_response(&body)
+        parse_episodes_page(&body)
     }
 
     /// Fetch a single anime by Kitsu id.
