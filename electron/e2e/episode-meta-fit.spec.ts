@@ -71,7 +71,9 @@ const episodes = Array.from({ length: 12 }, (_, i) => ({
 	relative_number: i + 1,
 	canonical_title: `Episode ${i + 1}`,
 	length: 24,
-	// A picture on every tile, so the meta line carries the words.
+	// A picture on every tile, so the meta line carries the words: a
+	// tile with no picture, or whose picture failed, says when it airs
+	// in the picture's place instead.
 	thumbnail: {
 		...continueKitsuEpisode6.thumbnail,
 		original: `https://example.invalid/${i + 1}.jpg`
@@ -85,8 +87,15 @@ const airing = {
 	upcoming: [{ episode: 10, airing_at: AIRS_AT }]
 };
 
-/** Answers the show, its episodes, the catalogue's count and the
- *  schedule; every other request falls back to the routes before. */
+/** A 1×1 PNG: the picture every tile's still is answered with. */
+const PIXEL = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+	'base64'
+);
+
+/** Answers the show, its episodes, their pictures, the catalogue's
+ *  count and the schedule; every other request falls back to the
+ *  routes before. */
 async function routeShow(page: Page) {
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
@@ -97,6 +106,9 @@ async function routeShow(page: Page) {
 		if (p.startsWith('/api/kitsu/airing/')) return j(airing);
 		if (p === '/api/availability') {
 			return j({ available: true, episode_count: 7, extra_episodes: [] });
+		}
+		if (p.startsWith('/api/image')) {
+			return answer(r, { status: 200, contentType: 'image/png', body: PIXEL });
 		}
 		return r.fallback();
 	});
@@ -201,7 +213,6 @@ async function launchShow(locale: string) {
 				}
 				if (p === '/api/kitsu/trending-anilist') return j(trending);
 				if (p === '/api/kitsu/top-rated') return j(topRated);
-				if (p.startsWith('/api/image')) return answer(r, { status: 503 });
 				if (p === '/api/history') return j([]);
 				if (p === '/api/update-check') return answer(r, { status: 204 });
 				return j(null);

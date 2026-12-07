@@ -2,10 +2,10 @@
  * Which image a hero renders, from the show's artwork and the stored
  * preferences (`./prefs`): AniList's banner first under the AniList
  * source, then Kitsu's cover, then the poster — passing over any URL
- * that has failed to load this session.
+ * that has failed to load on this visit to the page.
  */
 
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap } from 'svelte/reactivity';
 
 import type { HeroPrefs } from './prefs';
 
@@ -58,14 +58,15 @@ const POSTER_ORDER: Record<'home' | 'detail', readonly Slot[]> = {
 	detail: ['large', 'medium', 'original']
 };
 
-/** Image URLs that failed to load this session. A hero skips them;
- *  nothing retries one until the app is next started. */
-export const failedHeroImages = new SvelteSet<string>();
-
-/** Record that `url` failed to load, so no hero picks it again. */
-export function noteHeroImageFailed(url: string): void {
-	failedHeroImages.add(url);
-}
+/** Image URLs that failed to load on this visit to the page. A hero
+ *  skips them; nothing retries one until the app navigates to another
+ *  page. The record is the app's one (`$lib/images/failed-images`),
+ *  which the tiles that have an image to fall to read and write as
+ *  well. */
+export {
+	failedImages as failedHeroImages,
+	noteImageFailed as noteHeroImageFailed
+} from '$lib/images/failed-images';
 
 /**
  * The image a hero renders. `surface` keeps each page's existing slot
@@ -102,4 +103,20 @@ export function pickHeroImage(
 /** Natural aspect ratio of a loaded image, or `null` when unknown. */
 export function naturalRatio(width: number, height: number): number | null {
 	return width > 0 && height > 0 ? width / height : null;
+}
+
+/** The measured shape of each band image, by the address the band
+ *  draws it from, for this session. Kept outside the band
+ *  (`./HeroBand.svelte`), which is mounted afresh for each show and on
+ *  each page: a show opened again, or its franchise page opened after
+ *  it, draws the same image at its own shape from the first frame
+ *  instead of at a guess until it has loaded again. By image, not by
+ *  show: a show's banner, cover and poster are not one shape. */
+export const heroImageRatios = new SvelteMap<string, number>();
+
+/** Record that the image at `address` decoded at `width` by `height`.
+ *  An image that has not decoded leaves what was measured before. */
+export function noteHeroImageSize(address: string, width: number, height: number): void {
+	const ratio = naturalRatio(width, height);
+	if (ratio !== null) heroImageRatios.set(address, ratio);
 }
