@@ -33,6 +33,9 @@ pub struct Backend {
     /// The launch's secret it printed last, which its API answers no
     /// request without.
     pub secret: String,
+    /// Everything it wrote to stdout up to the end of its handshake:
+    /// the log of its start-up, the boot sweeps included.
+    pub startup_log: String,
 }
 
 /// Where, under a test's `home`, the backend keeps each part of its
@@ -73,7 +76,7 @@ pub fn command(exe: &Path, home: &Path) -> Command {
         // Pinned, not inherited: tests that close the backend's output
         // rely on it logging at its default level — quieter and they
         // prove nothing, louder and an unread pipe can fill.
-        .env("RUST_LOG", "ani_gui=info")
+        .env("RUST_LOG", ani_gui::DEFAULT_LOG_FILTER)
         // A test run: the backend takes its flags from the test (none
         // here, so the defaults) and never asks GitHub for the live
         // file, which a flipped flag or a slow CDN would otherwise let
@@ -181,12 +184,14 @@ pub fn start_keeping_output(mut cmd: Command) -> (Backend, BufReader<ChildStdout
             stderr,
         ),
     };
+    let startup_log = said.lock().expect("stdout so far").clone();
     (
         Backend {
             child,
             api_base,
             lanes,
             secret,
+            startup_log,
         },
         output,
     )

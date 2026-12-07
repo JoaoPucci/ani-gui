@@ -3,33 +3,10 @@
 //! ids it carried, how it ended and how long it took — and no ids.
 
 use super::*;
+use crate::default_log::Captured;
 use crate::meta::anilist_batch::Want;
 use crate::meta::anilist_gate::in_background;
 use crate::meta::anilist_streaming_eps_fake_test::{FakeAniList, FakeMedia};
-
-/// Everything the capturing subscriber wrote.
-#[derive(Clone, Default)]
-struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-
-impl std::io::Write for Captured {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Captured {
-    type Writer = Self;
-    fn make_writer(&'a self) -> Self {
-        self.clone()
-    }
-}
 
 /// Run `f` on a fresh runtime with the app's default filter writing to
 /// a capture; the lines the lanes logged.
@@ -56,8 +33,7 @@ fn lines_of<F: Future>(f: impl FnOnce() -> F) -> Vec<String> {
         tracing::callsite::rebuild_interest_cache();
         runtime.block_on(f());
     });
-    let out =
-        String::from_utf8_lossy(&captured.0.lock().unwrap_or_else(|e| e.into_inner())).into_owned();
+    let out = captured.text();
     out.lines()
         .filter(|l| l.contains("anilist lane request answered"))
         .map(str::to_owned)

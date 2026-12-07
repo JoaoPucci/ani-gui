@@ -10,6 +10,7 @@ use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 use super::{in_background, share_for_tests, Ask, Pace, Purpose, ANILIST};
 use crate::account::provider::{EntryUpdate, ProviderMediaId, Tokens, UserListProvider};
+use crate::default_log::Captured;
 use crate::error::AniError;
 use crate::meta::anilist::{mal_id_for_media_id, post_graphql_public, trending};
 use crate::meta::anilist_media::{banner_for_media, MediaRef};
@@ -431,27 +432,6 @@ async fn a_shared_gate_tells_a_test_what_it_let_go_and_who_waits() {
     assert_eq!(gate.let_go(), vec![super::Class::Background]);
 }
 
-/// Everything a scoped subscriber wrote, at debug and above.
-#[derive(Clone, Default)]
-struct Captured(Arc<Mutex<Vec<u8>>>);
-
-impl std::io::Write for Captured {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Captured {
-    type Writer = Self;
-    fn make_writer(&'a self) -> Self {
-        self.clone()
-    }
-}
-
 #[test]
 fn every_request_sent_logs_its_class_and_how_full_the_window_is() {
     // The allowance split is measured from these lines: one per request
@@ -491,7 +471,7 @@ fn every_request_sent_logs_its_class_and_how_full_the_window_is() {
             public(&server.uri()).await.expect("interactive");
         });
     });
-    let out = String::from_utf8(captured.0.lock().unwrap().clone()).expect("utf8");
+    let out = captured.text();
     let lines: Vec<&str> = out
         .lines()
         .filter(|l| l.contains("anilist request sent"))
