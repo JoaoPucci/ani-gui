@@ -3,6 +3,7 @@ import { guessPlayed, notePlayed, __resetGuessPlaysForTests } from '$lib/history
 import { readPosition, savePosition } from './play/watch-position';
 import { getLocale } from '$lib/paraglide/runtime';
 import type { RefillEnded } from './refill/refill-waiter';
+import type { ShowOffer } from './availability/offer';
 import {
 	externalPlayerCommandAfterKindChange,
 	externalPlayerStandard,
@@ -1899,6 +1900,48 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 		globalThis.fetch = legacy as unknown as typeof fetch;
 		const before = await checkAvailability({ title: 'X', mode: 'sub', kitsu_id: 'kid-1' });
 		expect(before.provider).toBeNull();
+	});
+
+	it('checkAvailability reads once more when the reading behind its answer lands', async () => {
+		const offer = (count: number, pending: boolean): ShowOffer => ({
+			available: true,
+			episode_count: count,
+			extra_episodes: [],
+			known_upto: 12,
+			also_playable: [],
+			withheld: [],
+			resume: { episode: 1 },
+			download: { from: 1, to: count },
+			other_audio: { show: null, episode: null },
+			pending,
+			revision: `r${count}`
+		});
+		const fetchMock = refillingFetch<ShowOffer>(offer(8, true), offer(12, false), true);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const onRefill = vi.fn();
+		const first = await checkAvailability(
+			{ title: 'X', mode: 'sub', kitsu_id: '7', bypass_cache: true },
+			{ onRefill }
+		);
+		// The pages read the answer they have always read.
+		const read = (count: number): AvailabilityResponse => ({
+			available: true,
+			episode_count: count,
+			extra_episodes: [],
+			episode_count_approximate: false,
+			provider: null
+		});
+		expect(first).toEqual(read(8));
+		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(read(12)));
+		expect(fetchMock.mock.calls.map((c) => c[0] as string)).toEqual([
+			`${BASE}/api/availability`,
+			`${BASE}/api/refills/wait`,
+			`${BASE}/api/availability`
+		]);
+		const bodies = fetchMock.mock.calls.map((c) => JSON.parse(c[1]?.body as string));
+		expect(bodies[0].bypass_cache).toBe(true);
+		expect(bodies[1]).toEqual({ tickets: [7] });
+		expect(bodies[2]).toEqual({ title: 'X', mode: 'sub', kitsu_id: '7' });
 	});
 
 	it('checkAvailability POSTs the args to /api/availability', async () => {

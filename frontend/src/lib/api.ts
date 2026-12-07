@@ -1472,7 +1472,7 @@ export type UnsettledReason =
  *  click instead of letting the user discover the gap by clicking. */
 export function checkAvailability(
 	args: AvailabilityArgs,
-	opts: { signal?: AbortSignal } = {}
+	opts: { signal?: AbortSignal; onRefill?: (answer: AvailabilityResponse) => void } = {}
 ): Promise<AvailabilityResponse> {
 	const signal = opts.signal ?? probeScope.signal();
 	return probeLimiter.run(

@@ -1,0 +1,147 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { VERSION_KINDS, type AvailabilityArgs, type AvailabilityResponse } from '$lib/api';
+import { RefillWaiter, type RefillEnded, type Served } from '$lib/refill/refill';
+import { checkOffered, type OfferedCheckDeps } from './offered-check';
+import type { ShowOffer } from './offer';
+
+const ARGS: AvailabilityArgs = { title: 'A Show', mode: 'sub', kitsu_id: '7' };
+
+const offer = (count: number, pending: boolean): ShowOffer => ({
+	available: true,
+	episode_count: count,
+	extra_episodes: [],
+	known_upto: 12,
+	also_playable: [],
+	withheld: [],
+	resume: { episode: 1 },
+	download: { from: 1, to: count },
+	other_audio: { show: null, episode: null },
+	pending,
+	revision: `r${count}`
+});
+
+const read = (count: number): AvailabilityResponse => ({
+	available: true,
+	episode_count: count,
+	extra_episodes: [],
+	episode_count_approximate: false,
+	provider: null
+});
+
+type Answer = Served<AvailabilityResponse | ShowOffer>;
+
+/** A backend answering the reads in `answers`, in order, whose wait
+ *  says ticket 7 ended `landed` once `land` is called. */
+function harness(answers: Answer[], landed = true) {
+	const sent: AvailabilityArgs[] = [];
+	const released: number[][] = [];
+	let land!: () => void;
+	const lands = new Promise<void>((r) => (land = r));
+	const wait = vi.fn(async (tickets: number[]): Promise<RefillEnded[]> => {
+		await lands;
+		return tickets.map((ticket) => ({ ticket, landed }));
+	});
+	const deps: OfferedCheckDeps = {
+		post: async (args) => {
+			sent.push(args);
+			const next = answers.shift();
+			if (!next) throw new Error('an unexpected read');
+			return next;
+		},
+		waiter: new RefillWaiter(wait, undefined, (tickets) => released.push(tickets)),
+		kinds: VERSION_KINDS
+	};
+	return { deps, sent, released, wait, land };
+}
+
+const settled = () => new Promise((r) => setTimeout(r, 0));
+
+describe('checkOffered', () => {
+	it('hands back a released answer, and waits on nothing', async () => {
+		const answer: AvailabilityResponse = { ...read(4), provider: 'hianime' };
+		const h = harness([{ data: answer, refills: [] }]);
+		const onRefill = vi.fn();
+		const signal = new AbortController().signal;
+		expect(await checkOffered(ARGS, { signal, onRefill }, h.deps)).toBe(answer);
+		await settled();
+		expect(h.sent).toEqual([ARGS]);
+		expect(h.wait).not.toHaveBeenCalled();
+		expect(h.released).toEqual([]);
+		expect(onRefill).not.toHaveBeenCalled();
+	});
+
+	it('reads once more when the reading behind an offer lands', async () => {
+		const h = harness([
+			{ data: offer(8, true), refills: [7] },
+			{ data: offer(12, false), refills: [] }
+		]);
+		const onRefill = vi.fn();
+		const signal = new AbortController().signal;
+		const asked = { ...ARGS, bypass_cache: true };
+		expect(await checkOffered(asked, { signal, onRefill }, h.deps)).toEqual(read(8));
+		await settled();
+		expect(h.sent).toEqual([asked]);
+		expect(onRefill).not.toHaveBeenCalled();
+
+		h.land();
+		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(read(12)));
+		// What the reading kept answers the second read: asking past it
+		// would start the reading over.
+		expect(h.sent).toEqual([asked, ARGS]);
+		expect(onRefill).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not read again when the reading ended without landing', async () => {
+		const h = harness([{ data: offer(8, true), refills: [7] }], false);
+		const onRefill = vi.fn();
+		await checkOffered(ARGS, { signal: new AbortController().signal, onRefill }, h.deps);
+		h.land();
+		await vi.waitFor(() => expect(h.wait).toHaveBeenCalled());
+		await settled();
+		expect(h.sent).toHaveLength(1);
+		expect(onRefill).not.toHaveBeenCalled();
+	});
+
+	it('lets the ticket go when nobody asked to hear of the landing', async () => {
+		const h = harness([{ data: offer(8, true), refills: [7] }]);
+		expect(await checkOffered(ARGS, { signal: new AbortController().signal }, h.deps)).toEqual(
+			read(8)
+		);
+		await settled();
+		expect(h.released).toEqual([[7]]);
+		expect(h.wait).not.toHaveBeenCalled();
+		expect(h.sent).toHaveLength(1);
+	});
+
+	it('says nothing to a page that left before the reading landed', async () => {
+		const h = harness([
+			{ data: offer(8, true), refills: [7] },
+			{ data: offer(12, false), refills: [] }
+		]);
+		const onRefill = vi.fn();
+		const page = new AbortController();
+		await checkOffered(ARGS, { signal: page.signal, onRefill }, h.deps);
+		await vi.waitFor(() => expect(h.wait).toHaveBeenCalled());
+		page.abort();
+		h.land();
+		await settled();
+		expect(h.released).toEqual([[7]]);
+		expect(h.sent).toHaveLength(1);
+		expect(onRefill).not.toHaveBeenCalled();
+	});
+
+	it('lets go of a ticket the second read carries, and reads no third time', async () => {
+		const h = harness([
+			{ data: offer(8, true), refills: [7] },
+			{ data: offer(9, true), refills: [8] }
+		]);
+		const onRefill = vi.fn();
+		await checkOffered(ARGS, { signal: new AbortController().signal, onRefill }, h.deps);
+		h.land();
+		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(read(9)));
+		await settled();
+		expect(h.released).toEqual([[8]]);
+		expect(h.sent).toHaveLength(2);
+	});
+});

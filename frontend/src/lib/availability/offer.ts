@@ -14,6 +14,8 @@
  * The types here are held to the backend's by `$lib/wire-contract.test.ts`.
  */
 
+import type { AvailabilityResponse, VersionKind } from '$lib/api';
+
 /** Why episodes that exist cannot be played now. */
 export const OFFER_WITHHELD_REASONS = ['not_hosted_yet', 'source_unreachable'] as const;
 export type OfferWithheldReason = (typeof OFFER_WITHHELD_REASONS)[number];
@@ -98,4 +100,19 @@ export interface OfferViewerArgs {
 	left_part_way?: boolean;
 	/** The episode playing, as the page's address names it. */
 	playing?: string;
+}
+
+/** Whether `answer` is the video sources' answer. */
+export function isOffer(answer: AvailabilityResponse | ShowOffer): answer is ShowOffer {
+	void answer;
+	return false;
+}
+
+/** `answer` as the pages read an availability answer. */
+export function asAvailability(
+	answer: AvailabilityResponse | ShowOffer,
+	kinds: readonly VersionKind[]
+): AvailabilityResponse {
+	void kinds;
+	return answer as AvailabilityResponse;
 }
