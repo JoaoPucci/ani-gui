@@ -173,6 +173,10 @@ pub(crate) const FOUNDATION_EPISODE_PAGE: &str = "foundation:episode-page:v1:";
 /// cover, kept by the page only with AniList's answer. Written only
 /// in the video sources' mode ([`crate::offer::mode`]).
 pub(crate) const FOUNDATION_ENTRY: &str = "foundation:entry:v1:";
+/// A video source's health: whether it answers, and when it is next
+/// tried if it does not, one row per source. Written only in the
+/// video sources' mode ([`crate::offer::mode`]).
+pub(crate) const SOURCE_HEALTH: &str = "source-health:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -243,6 +247,7 @@ pub fn live() -> Vec<Family> {
         FOUNDATION_FILING,
         FOUNDATION_EPISODE_PAGE,
         FOUNDATION_ENTRY,
+        SOURCE_HEALTH,
         LISTING_TAGS,
     ]
     .into_iter()
