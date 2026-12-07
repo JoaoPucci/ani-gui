@@ -58,12 +58,15 @@ proptest! {
         }
     }
 
-    /// What an end, when one is given, rests on. It is the highest
+    /// What an end, when one is given, has to rest on. This says
+    /// only that much: when an end has to be given is the business of
+    /// the properties below and of the cases. It is the highest
     /// episode at hand, so no episode at hand is past it. The
     /// furthest page holding records is seen to be the list's last:
     /// it is not full, or the page after it is at hand and empty. And
-    /// no page is missing between a page holding that highest episode
-    /// and the furthest, where episodes past it could be.
+    /// every page from the first holding that highest episode up to
+    /// the furthest is at hand and full, so that none of them is
+    /// where episodes past it could be.
     #[test]
     fn an_end_rests_on_the_last_page_and_on_no_page_missing_before_it(pages in pages()) {
         let listed = listed(&pages, PAGE);
@@ -80,9 +83,38 @@ proptest! {
             .find(|(_, records)| records.iter().any(|r| r.number == Some(end)))
             .map(|(place, _)| *place)
             .expect("the end is an episode at hand");
-        for between in holder..=*place {
-            prop_assert!(pages.contains_key(&between), "page {} is missing", between);
+        for between in holder..*place {
+            let full = pages.get(&between).is_some_and(|records| records.len() == PAGE);
+            prop_assert!(full, "page {} is missing or not full", between);
         }
+    }
+
+    /// A record that is no episode past the last one changes nothing
+    /// of where the list ends: one with no number, one numbered zero,
+    /// or one more record of an episode already at hand, put on the
+    /// furthest page where that leaves the page not full.
+    #[test]
+    fn a_record_that_is_no_new_episode_leaves_the_end_where_it_was(
+        pages in pages(),
+        which in 0usize..3,
+        pick in any::<proptest::sample::Index>(),
+    ) {
+        let before = listed(&pages, PAGE);
+        let Some((place, records)) = pages.iter().rev().find(|(_, records)| !records.is_empty())
+        else {
+            return Ok(());
+        };
+        if records.len() + 1 >= PAGE {
+            return Ok(());
+        }
+        let extra = match (which, before.episodes.as_slice()) {
+            (0, _) | (_, []) => kitsu(None, Some(24), None),
+            (1, _) => kitsu(Some(0), Some(24), None),
+            (_, at_hand) => kitsu(Some(pick.get(at_hand).number), None, None),
+        };
+        let mut more = pages.clone();
+        more.get_mut(place).expect("the furthest page").push(extra);
+        prop_assert_eq!(listed(&more, PAGE).end, before.end);
     }
 
     /// Taking away a page that lies between the highest episode at
@@ -114,7 +146,7 @@ proptest! {
 
     /// A list read whole ends at its last episode: every page from
     /// the first to one that is not full, the episodes numbered from
-    /// 1 in order. Records with no number among them change nothing.
+    /// 1 in order. Records with no number after them change nothing.
     #[test]
     fn a_list_read_whole_ends_at_its_last_episode(
         count in 1u32..30,

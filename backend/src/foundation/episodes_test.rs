@@ -203,11 +203,12 @@ fn an_empty_page_alone_says_nothing_of_where_the_list_ends() {
 }
 
 #[test]
-fn a_last_page_of_unnumbered_records_gives_no_end() {
+fn records_with_no_number_are_no_last_episode_and_bridge_no_gap() {
+    // With no numbered episode at hand there is no last episode.
     let at_hand = pages(vec![(1, vec![kitsu(None, Some(24), None)])]);
     assert_eq!(listed(&at_hand, 20).end, None);
-    // Nor does it lend its place to the episodes of a page before
-    // it: the second page is not at hand, so episodes 21 on are
+    // And a page of them past a page that is not at hand ends
+    // nothing: the second page is missing, so episodes 21 on are
     // unknown, and episode 20 is not where the list is seen to end.
     let past_a_gap = pages(vec![
         (1, page(1, 20)),
@@ -241,6 +242,34 @@ fn a_last_page_holding_only_an_unnumbered_record_still_ends_the_list_after_the_p
         (2, vec![kitsu(None, Some(24), None)]),
     ]);
     assert_eq!(listed(&at_hand, 20).end, Some(20));
+}
+
+#[test]
+fn a_page_before_the_furthest_that_is_not_full_is_a_gap_too() {
+    // The first page was kept when the show had seven episodes. The
+    // second page holds a record now, so the first has twenty today,
+    // and episodes 8 to 20 were never read. The seventh is not where
+    // the list ends.
+    let short_then = pages(vec![
+        (1, page(1, 7)),
+        (2, vec![kitsu(None, Some(24), None)]),
+    ]);
+    assert_eq!(listed(&short_then, 20).end, None);
+    // The same of a page kept empty when the list ended before it: a
+    // page past it holds a record now, so what it holds today was
+    // never read.
+    let empty_then = pages(vec![
+        (1, page(1, 20)),
+        (2, Vec::new()),
+        (3, vec![kitsu(None, Some(24), None)]),
+    ]);
+    assert_eq!(listed(&empty_then, 20).end, None);
+    let empty_then_numbered = pages(vec![
+        (1, page(1, 20)),
+        (2, Vec::new()),
+        (3, vec![kitsu(Some(5), Some(24), None)]),
+    ]);
+    assert_eq!(listed(&empty_then_numbered, 20).end, None);
 }
 
 #[test]
