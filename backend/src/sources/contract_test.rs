@@ -110,3 +110,39 @@ const _: fn() = || {
     sent_and_shared::<dyn Source>();
     sent_and_shared::<Box<dyn Source>>();
 };
+
+fn survey(reach: Option<u32>, extras: &[&str]) -> Survey {
+    Survey {
+        reach,
+        extras: extras.iter().map(ToString::to_string).collect(),
+        versions: Vec::new(),
+    }
+}
+
+#[test]
+fn a_survey_holds_something_when_it_reaches_an_episode_or_lists_an_extra() {
+    assert!(survey(Some(12), &[]).holds_anything());
+    assert!(survey(Some(0), &["0.5"]).holds_anything());
+    assert!(!survey(Some(0), &[]).holds_anything());
+}
+
+#[test]
+fn a_survey_whose_reach_was_not_read_still_holds_the_show() {
+    // The source found the show and could not say how far it goes:
+    // the show is there, and its count is nobody's to state.
+    assert!(survey(None, &[]).holds_anything());
+}
+
+#[test]
+fn a_copy_of_a_show_says_its_label_its_address_and_whether_it_has_the_audio() {
+    let copy = Version {
+        label: "uncensored".to_string(),
+        key: "a-show-uncensored-18543".to_string(),
+        in_audio: Some(false),
+    };
+    let listed = Survey {
+        versions: vec![copy.clone()],
+        ..survey(Some(12), &[])
+    };
+    assert_eq!(listed.versions, [copy]);
+}
