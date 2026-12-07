@@ -118,3 +118,60 @@ async fn a_row_that_is_no_count_is_no_count_and_no_failure() {
         assert_eq!(served(&state.cache_pool, "7", 1), None, "{body}");
     }
 }
+
+/// Say that page 1 of show 7 was written `seconds` before it was.
+fn age_page(state: &AppState, seconds: i64) {
+    let conn = state.cache_pool.get().expect("the cache");
+    conn.execute(
+        "UPDATE meta_cache SET fetched_at = fetched_at - ?1 WHERE key = ?2",
+        rusqlite::params![seconds, page_key("7", 1)],
+    )
+    .expect("age the page");
+}
+
+#[tokio::test]
+async fn a_page_written_again_in_the_same_second_with_the_same_rows_is_not_told_apart() {
+    // What a count names its page by is the second it was written
+    // and its rows. A page written again with the same rows inside
+    // that second is, to the count, the page it counted. This is the
+    // one writing-again a count outlives.
+    let state = state_switched(NOWHERE, true);
+    let on = crate::offer::mode::on_in(&state).await;
+    let rows = [Row::titled(1), Row::titled(2)];
+    let episodes = keep(&state, &rows);
+    let written = meta_cache_fetched_at(&state.cache_pool, &page_key("7", 1)).expect("the cache");
+    record(&state.cache_pool, on, "7", 1, &episodes, 2);
+    keep(&state, &rows);
+    let again = meta_cache_fetched_at(&state.cache_pool, &page_key("7", 1)).expect("the cache");
+    // The clock may have ticked between the two writings. Put the
+    // second writing in the first one's second.
+    let ticked = again
+        .zip(written)
+        .map_or(0, |(again, written)| again - written);
+    age_page(&state, ticked);
+    assert_eq!(served(&state.cache_pool, "7", 1), Some(2));
+    // One second later it is another writing.
+    age_page(&state, -1);
+    assert_eq!(served(&state.cache_pool, "7", 1), None);
+}
+
+#[tokio::test]
+async fn a_count_past_its_lifetime_is_no_count() {
+    // The count is kept as long as its page was when it was
+    // recorded. A page written again since may be kept for longer:
+    // the count does not outlive its own lifetime for that.
+    let state = state_switched(NOWHERE, true);
+    let on = crate::offer::mode::on_in(&state).await;
+    let episodes = keep(&state, &[Row::titled(1), Row::titled(2)]);
+    record(&state.cache_pool, on, "7", 1, &episodes, 2);
+    assert_eq!(served(&state.cache_pool, "7", 1), Some(2));
+    let count = facts(&state).remove(0).0;
+    let conn = state.cache_pool.get().expect("the cache");
+    conn.execute(
+        "UPDATE meta_cache SET ttl_seconds = 0 WHERE key = ?1",
+        rusqlite::params![count],
+    )
+    .expect("end the count's lifetime");
+    drop(conn);
+    assert_eq!(served(&state.cache_pool, "7", 1), None);
+}
