@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import type { OnboardingDebugTip, OnboardingDebugView } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 import { asRunnable, installLabel, readTipKeys, windowLabel } from './tip-keys';
@@ -29,6 +30,22 @@ describe('readTipKeys', () => {
 		const view: OnboardingDebugView = { version: '0.19.0', installed_in: null, tips: [tip()] };
 		expect(await readTipKeys(async () => view)).toEqual({ kind: 'read', view });
 		expect(await readTipKeys(() => Promise.reject(new Error('down')))).toEqual({ kind: 'failed' });
+	});
+
+	it('says the read failed when the answer is not a list of tips', async () => {
+		// The backend always answers with its fields; a body of null (the
+		// e2e suite's catch-all stub) or any other shape lists nothing.
+		for (const body of [null, undefined, 'tips', 7, [], {}, { tips: null }, { tips: {} }]) {
+			const read = async () => body as unknown as OnboardingDebugView;
+			expect(await readTipKeys(read), JSON.stringify(body)).toEqual({ kind: 'failed' });
+		}
+		await fc.assert(
+			fc.asyncProperty(fc.anything(), async (body) => {
+				const state = await readTipKeys(async () => body as OnboardingDebugView);
+				if (state.kind === 'read') expect(Array.isArray(state.view.tips)).toBe(true);
+				else expect(state).toEqual({ kind: 'failed' });
+			})
+		);
 	});
 });
 

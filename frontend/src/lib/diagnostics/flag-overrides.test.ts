@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import type { FlagOverrideRow, FlagOverridesView } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 import {
@@ -42,6 +43,22 @@ describe('readFlagOverrides', () => {
 		expect(await readFlagOverrides(() => Promise.reject(new Error('down')))).toEqual({
 			kind: 'absent'
 		});
+	});
+
+	it('is absent when the answer is not a list of flags', async () => {
+		// A body of null (the e2e suite's catch-all stub) or any other
+		// shape the backend never sends lists nothing to choose.
+		for (const body of [null, undefined, 'flags', 7, [], {}, { flags: null }, { flags: {} }]) {
+			const read = async () => body as unknown as FlagOverridesView;
+			expect(await readFlagOverrides(read), JSON.stringify(body)).toEqual({ kind: 'absent' });
+		}
+		await fc.assert(
+			fc.asyncProperty(fc.anything(), async (body) => {
+				const state = await readFlagOverrides(async () => body as FlagOverridesView);
+				if (state.kind === 'read') expect(Array.isArray(state.view.flags)).toBe(true);
+				else expect(state).toEqual({ kind: 'absent' });
+			})
+		);
 	});
 });
 

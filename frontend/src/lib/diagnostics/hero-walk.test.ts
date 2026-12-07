@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 
 import { artLabel, originLabel, outcomeLabel, readHeroWalk, statusLabel } from './hero-walk';
 import {
@@ -25,6 +26,24 @@ describe('readHeroWalk', () => {
 			throw new Error('down');
 		});
 		expect(await readHeroWalk(read)).toEqual({ kind: 'failed' });
+	});
+
+	it('is failed when the answer names no flag', async () => {
+		// A body of null (the e2e suite's catch-all stub) or any other
+		// shape the backend never sends has no walk to show.
+		for (const body of [null, undefined, 'walk', 7, [], {}, { flag: null, walk: null }]) {
+			const read = async () => body as unknown as HeroWalkView;
+			expect(await readHeroWalk(read), JSON.stringify(body)).toEqual({ kind: 'failed' });
+		}
+		await fc.assert(
+			fc.asyncProperty(fc.anything(), async (body) => {
+				const state = await readHeroWalk(async () => body as HeroWalkView);
+				if (state.kind === 'read') {
+					expect(typeof state.view.flag).toBe('object');
+					expect(state.view.flag).not.toBeNull();
+				} else expect(state).toEqual({ kind: 'failed' });
+			})
+		);
 	});
 });
 
