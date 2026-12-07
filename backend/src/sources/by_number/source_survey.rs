@@ -75,7 +75,11 @@ impl ByNumber {
                 return Ok(reaching(Some(reach.through)));
             }
         }
-        let held = reach.map_or(0, |reach| reach.through);
+        // A check again is what the site says now: its walk starts as
+        // a first visit's, from nothing held.
+        let held = reach
+            .filter(|_| kept_answers(cx))
+            .map_or(0, |reach| reach.through);
         let heard = self.walked(show, audio, Walk::from(held, cap)).await?;
         self.kept_walk(&scope, show, entry, cap, &heard)
     }
