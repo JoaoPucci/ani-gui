@@ -58,32 +58,83 @@ proptest! {
         }
     }
 
-    /// The list's end is given only when the furthest page holding
-    /// records holds a numbered episode and is seen to end the list:
-    /// it is not full, or it is full and the page after it is at hand
-    /// and empty. It is then the highest episode at hand, so no
-    /// episode at hand is past the end.
+    /// What an end, when one is given, rests on. It is the highest
+    /// episode at hand, so no episode at hand is past it. The
+    /// furthest page holding records is seen to be the list's last:
+    /// it is not full, or the page after it is at hand and empty. And
+    /// no page is missing between a page holding that highest episode
+    /// and the furthest, where episodes past it could be.
     #[test]
-    fn the_end_is_only_ever_read_off_the_furthest_page_and_no_episode_is_past_it(
-        pages in pages(),
-    ) {
+    fn an_end_rests_on_the_last_page_and_on_no_page_missing_before_it(pages in pages()) {
         let listed = listed(&pages, PAGE);
+        let Some(end) = listed.end else {
+            return Ok(());
+        };
+        prop_assert_eq!(Some(end), listed.episodes.iter().map(|e| e.number).max());
         let furthest = pages.iter().rev().find(|(_, records)| !records.is_empty());
-        let ends_it = furthest.is_some_and(|(place, records)| {
-            let numbered = records.iter().any(|r| r.number.is_some_and(|n| n >= 1));
-            let last = records.len() < PAGE
-                || place
-                    .checked_add(1)
-                    .and_then(|after| pages.get(&after))
-                    .is_some_and(Vec::is_empty);
-            numbered && last
-        });
-        let highest = listed.episodes.iter().map(|e| e.number).max();
-        if ends_it {
-            prop_assert_eq!(listed.end, highest);
-        } else {
-            prop_assert_eq!(listed.end, None);
+        let (place, records) = furthest.expect("an end needs a page with records");
+        let after = place.checked_add(1).and_then(|after| pages.get(&after));
+        prop_assert!(records.len() < PAGE || after.is_some_and(Vec::is_empty));
+        let holder = pages
+            .iter()
+            .find(|(_, records)| records.iter().any(|r| r.number == Some(end)))
+            .map(|(place, _)| *place)
+            .expect("the end is an episode at hand");
+        for between in holder..=*place {
+            prop_assert!(pages.contains_key(&between), "page {} is missing", between);
         }
+    }
+
+    /// Taking away a page that lies between the highest episode at
+    /// hand and the furthest page never leaves an end standing: what
+    /// that page held is no longer known.
+    #[test]
+    fn a_page_taken_from_the_middle_takes_the_end_with_it(pages in pages()) {
+        let before = listed(&pages, PAGE);
+        let Some(end) = before.end else {
+            return Ok(());
+        };
+        let furthest = *pages
+            .iter()
+            .rev()
+            .find(|(_, records)| !records.is_empty())
+            .expect("an end needs a page with records")
+            .0;
+        let holder = *pages
+            .iter()
+            .find(|(_, records)| records.iter().any(|r| r.number == Some(end)))
+            .expect("the end is an episode at hand")
+            .0;
+        for gone in holder.saturating_add(1)..furthest {
+            let mut fewer = pages.clone();
+            fewer.remove(&gone);
+            prop_assert_eq!(listed(&fewer, PAGE).end, None, "without page {}", gone);
+        }
+    }
+
+    /// A list read whole ends at its last episode: every page from
+    /// the first to one that is not full, the episodes numbered from
+    /// 1 in order. Records with no number among them change nothing.
+    #[test]
+    fn a_list_read_whole_ends_at_its_last_episode(
+        count in 1u32..30,
+        unnumbered in 0usize..3,
+    ) {
+        let mut records: Vec<KitsuEpisode> =
+            (1..=count).map(|n| kitsu(Some(n), Some(24), None)).collect();
+        records.extend(std::iter::repeat_with(|| kitsu(None, None, None)).take(unnumbered));
+        let mut pages: BTreeMap<u32, Vec<KitsuEpisode>> = records
+            .chunks(PAGE)
+            .zip(1u32..)
+            .map(|(chunk, place)| (place, chunk.to_vec()))
+            .collect();
+        if records.len() % PAGE == 0 {
+            // A last page that is full is seen to be last by the
+            // empty page after it.
+            let after = u32::try_from(pages.len()).expect("a few pages") + 1;
+            pages.insert(after, Vec::new());
+        }
+        prop_assert_eq!(listed(&pages, PAGE).end, Some(count));
     }
 
     /// With only full pages at hand, however many, the end is not

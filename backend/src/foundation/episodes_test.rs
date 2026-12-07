@@ -217,6 +217,33 @@ fn a_last_page_of_unnumbered_records_gives_no_end() {
 }
 
 #[test]
+fn a_page_missing_between_the_highest_episode_and_the_furthest_page_gives_no_end() {
+    // The third page was kept long ago and holds an episode Kitsu
+    // has since renumbered. It is not full, so it looks like the
+    // list's last page. But the second page is not at hand, and the
+    // highest episode at hand, 20, sits before that gap: episodes 21
+    // on were never read, and 20 is not where the list ends.
+    let numbered_past_a_gap = pages(vec![
+        (1, page(1, 20)),
+        (3, vec![kitsu(Some(5), Some(24), None)]),
+    ]);
+    assert_eq!(listed(&numbered_past_a_gap, 20).end, None);
+}
+
+#[test]
+fn a_last_page_holding_only_an_unnumbered_record_still_ends_the_list_after_the_page_before_it() {
+    // Every page from the highest episode's to the furthest is at
+    // hand, and the furthest is not full: the list ends, and its last
+    // episode is the twentieth. The record Kitsu gives no number is
+    // no episode past it.
+    let at_hand = pages(vec![
+        (1, page(1, 20)),
+        (2, vec![kitsu(None, Some(24), None)]),
+    ]);
+    assert_eq!(listed(&at_hand, 20).end, Some(20));
+}
+
+#[test]
 fn the_page_holding_an_episode_counts_twenty_to_a_page() {
     assert_eq!(page_holding(1, 20), Some(1));
     assert_eq!(page_holding(20, 20), Some(1));
