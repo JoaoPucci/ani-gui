@@ -18,6 +18,10 @@
 // of one level names its level there with nothing to open. With the
 // custom controls on, the in-player menu is the one picker and the ⋯
 // menu offers none.
+//
+// The same menu's Speed list names its rates the way the reader's
+// language writes a decimal: `0.75×` in English and Latin American
+// Spanish, `0,75×` in Portuguese and Russian.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -28,6 +32,7 @@ import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
 import { m } from '../../src/lib/paraglide/messages';
 import { qualityPin } from '../../src/lib/play/arm-quality';
+import { setLocale } from '../../src/lib/paraglide/runtime';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -153,6 +158,7 @@ afterEach(() => {
 	app = null;
 	target.remove();
 	qualityPin.clear();
+	setLocale('en', { reload: false });
 });
 
 async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
@@ -1009,5 +1015,58 @@ describe("play route — the ⋯ menu's quality picker, with the custom controls
 		expect(pressWith('Tab', {})).toBe(false);
 		await until(() => target.querySelector('#np-more-menu') === null, 'the menu to close');
 		expect(document.activeElement).toBe(moreButton());
+	});
+});
+
+describe('play route — the player’s Speed list is written in the reader’s language', () => {
+	const speedRow = () =>
+		menuItems().find(
+			(el) =>
+				el.getAttribute('aria-haspopup') === 'menu' &&
+				el.textContent?.includes(m.play_controls_menu_speed_label())
+		);
+	const rates = () =>
+		menuItems()
+			.filter((el) => el.getAttribute('role') === 'menuitemradio')
+			// Its name, beside the tick that marks the one playing.
+			.map((el) => el.querySelector('span:not(.pc-menu-check)')?.textContent?.trim());
+
+	it.each([
+		['en', '.'],
+		['es-419', '.'],
+		['pt-BR', ','],
+		['ru', ',']
+	] as const)('in %s a rate’s decimal mark is "%s"', async (locale, mark) => {
+		setLocale(locale, { reload: false });
+		const hls = await mountHls();
+		hls.emit(EVENTS.MANIFEST_PARSED, { levels: MASTER });
+		await until(() => hls.starts === 1, 'the engine to start');
+
+		menuButton().click();
+		await until(() => speedRow() !== undefined, 'the speed row');
+		speedRow()?.click();
+		await until(() => rates().length > 0, 'the speeds');
+		const written = (rate: string) => `${rate.replace('.', mark)}×`;
+		expect(rates()).toEqual([
+			written('0.5'),
+			written('0.75'),
+			m.play_controls_speed_normal(),
+			written('1.25'),
+			written('1.5'),
+			written('1.75'),
+			written('2')
+		]);
+
+		// Picked, it is what the Speed row names.
+		menuItems()
+			.find((el) => el.textContent?.includes(written('1.25')))
+			?.click();
+		await until(() => target.querySelector('#pc-overflow-menu') === null, 'the menu to close');
+		expect(playerVideo().playbackRate).toBe(1.25);
+		menuButton().click();
+		await until(() => speedRow() !== undefined, 'the speed row');
+		expect(speedRow()?.querySelector('.pc-menu-current')?.textContent?.trim()).toBe(
+			written('1.25')
+		);
 	});
 });
