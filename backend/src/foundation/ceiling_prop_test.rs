@@ -122,8 +122,9 @@ proptest! {
     }
 
     /// Kitsu's dates give a hint exactly when what is at hand shows
-    /// where the aired run ends: the next episode is at hand, or the
-    /// newest aired is the last Kitsu lists, or it is Kitsu's count.
+    /// where the aired run ends: the next episode is at hand and
+    /// dated later than today, or the newest aired is the last Kitsu
+    /// lists, or it is Kitsu's count.
     #[test]
     fn kitsus_dates_hint_only_where_the_aired_run_is_seen_to_end(
         count in count(),
@@ -135,7 +136,9 @@ proptest! {
             today: TODAY,
         };
         let seen_to_end = newest_aired(&episodes).filter(|newest| {
-            episodes.iter().any(|e| e.number == newest + 1)
+            episodes
+                .iter()
+                .any(|e| e.number == newest + 1 && e.aired_on.is_some_and(|d| d > TODAY))
                 || list_end == Some(*newest)
                 || count == Some(*newest)
         });

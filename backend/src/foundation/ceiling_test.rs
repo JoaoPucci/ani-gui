@@ -170,9 +170,24 @@ fn the_newest_aired_episode_counts_when_it_is_kitsus_count() {
 }
 
 #[test]
-fn the_newest_aired_episode_counts_when_the_next_is_listed_undated() {
-    let episodes = [episode(1, Some(-7)), episode(2, None)];
+fn the_newest_aired_episode_counts_when_the_next_is_dated_later_than_today() {
+    let episodes = [episode(1, Some(-7)), episode(2, Some(1))];
     assert_eq!(ceiling(&on_air(&episodes)), Ceiling::Hint(1));
+}
+
+#[test]
+fn a_next_episode_with_no_date_is_not_known_to_be_unaired() {
+    // Kitsu lists the second episode and gives it no date. That is
+    // not Kitsu saying it has not aired: a date nobody entered looks
+    // the same. So the first is not known to be the newest, and the
+    // hint is AniList's kept count, or none.
+    let episodes = [episode(1, Some(-7)), episode(2, None)];
+    assert_eq!(ceiling(&on_air(&episodes)), Ceiling::Unknown);
+    let evidence = Evidence {
+        anilist_aired: Some(2),
+        ..on_air(&episodes)
+    };
+    assert_eq!(ceiling(&evidence), Ceiling::Hint(2));
 }
 
 #[test]
