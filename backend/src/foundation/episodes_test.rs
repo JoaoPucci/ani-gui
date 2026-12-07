@@ -334,15 +334,24 @@ fn a_page_held_with_no_count_of_what_kitsu_served_ends_nothing() {
 }
 
 #[test]
-fn the_count_is_needed_only_from_the_highest_episodes_page_on() {
+fn the_count_is_needed_only_on_the_last_page() {
     // The first page has no count. The highest episode at hand and
     // the end of the list are both on the second, which has one.
     let at_hand = vec![(1, kept(&run(1, 20))), (2, fetched(&run(21, 27)))];
     assert_eq!(end(at_hand, 20), Some(27));
-    // Here the highest episode at hand is on the first page, and
-    // whether the first page is whole is what is not known.
-    let highest_before = vec![(1, kept(&run(1, 20))), (2, fetched(&[Row::unnumbered()]))];
-    assert_eq!(end(highest_before, 20), None);
+    // Nor does a row dropped before the last page hide an episode
+    // past its highest: Kitsu serves the rows in the order of their
+    // numbers, so a row of an earlier page is no later episode.
+    let dropped_before = vec![
+        (1, fetched(&run_without(1, 20, 9))),
+        (2, fetched(&run(21, 27))),
+    ];
+    assert_eq!(end(dropped_before, 20), Some(27));
+    // Nor a first page read when the show had seven episodes: the
+    // second page was read at one moment, and at that moment the
+    // list ended on it at episode 27.
+    let short_then = vec![(1, fetched(&run(1, 7))), (2, fetched(&run(21, 27)))];
+    assert_eq!(end(short_then, 20), Some(27));
 }
 
 #[test]
@@ -371,61 +380,65 @@ fn only_the_furthest_page_with_rows_says_where_the_list_ends() {
 }
 
 #[test]
-fn the_end_is_the_highest_episode_at_hand_wherever_it_is_listed() {
-    // Pages read at different times need not line up: an episode
-    // Kitsu has since moved can sit on the page before the furthest.
-    // Where the list is seen to end, its last episode is the highest
-    // one at hand, not the furthest page's highest.
+fn an_episode_on_another_page_than_the_last_is_not_said_to_be_the_end() {
+    // Pages read at different times need not line up. Each of these
+    // was read whole, and the furthest is short, but the highest
+    // episode at hand is not on it. The page it is on was read at
+    // some other time and is only what the list was then.
     let at_hand = vec![
         (1, fetched(&[Row::titled(1), Row::titled(3)])),
         (2, fetched(&[Row::titled(2)])),
     ];
-    assert_eq!(end(at_hand, 2), Some(3));
+    assert_eq!(end(at_hand, 2), None);
+    // Nineteen episodes and two rows with no number, the first page
+    // read then: full, every row kept. Episode 20 was added since,
+    // which moved both unnumbered rows to the second page, read
+    // now. Nothing at hand is episode 20, and 19 is not the end.
+    let mut then = run(1, 19);
+    then.push(Row::unnumbered());
+    let grown = vec![
+        (1, fetched(&then)),
+        (2, fetched(&[Row::unnumbered(), Row::unnumbered()])),
+    ];
+    assert_eq!(end(grown, 20), None);
 }
 
 #[test]
-fn rows_with_no_number_are_no_last_episode_and_bridge_no_gap() {
+fn rows_with_no_number_are_no_last_episode() {
     // With no numbered episode at hand there is no last episode.
     assert_eq!(end(vec![(1, fetched(&[Row::unnumbered()]))], 20), None);
-    // A last page holding only a row with no number still ends the
-    // list after the page before it: that row is no episode past
-    // the twentieth.
+    // A last page holding only a row with no number has no episode
+    // on it to end the list at, whatever the page before it holds.
     let after_a_full_page = vec![
         (1, fetched(&run(1, 20))),
         (2, fetched(&[Row::unnumbered()])),
     ];
-    assert_eq!(end(after_a_full_page, 20), Some(20));
-    // Past a page that is not at hand it ends nothing: episodes 21
-    // on were never read.
+    assert_eq!(end(after_a_full_page, 20), None);
     let past_a_gap = vec![
         (1, fetched(&run(1, 20))),
         (3, fetched(&[Row::unnumbered()])),
     ];
     assert_eq!(end(past_a_gap, 20), None);
-    let numbered_past_a_gap = vec![(1, fetched(&run(1, 20))), (3, fetched(&[Row::titled(5)]))];
-    assert_eq!(end(numbered_past_a_gap, 20), None);
+    // Beside the last episode on the last page, such a row changes
+    // nothing.
+    let beside = vec![(2, fetched(&[Row::titled(21), Row::unnumbered()]))];
+    assert_eq!(end(beside, 20), Some(21));
 }
 
 #[test]
-fn every_page_from_the_highest_episodes_to_the_last_has_to_be_whole_and_full() {
-    // The first page was read when the show had seven episodes. The
-    // second holds a row now, so the first has twenty today, and
-    // episodes 8 to 20 were never read.
-    let short_then = vec![(1, fetched(&run(1, 7))), (2, fetched(&[Row::unnumbered()]))];
-    assert_eq!(end(short_then, 20), None);
-    // A row of the highest episode's own page was dropped: it may be
-    // an episode past the twentieth kept.
-    let dropped_before = vec![
-        (1, fetched(&run_without(1, 20, 9))),
-        (2, fetched(&[Row::unnumbered()])),
-    ];
-    assert_eq!(end(dropped_before, 20), None);
-    // A row of the last page was dropped.
+fn the_last_page_has_to_be_whole_and_hold_the_highest_episode_at_hand() {
+    // A row of the last page was dropped: it may be an episode past
+    // the highest kept.
     let dropped_last = vec![
         (1, fetched(&run(1, 20))),
-        (2, fetched(&[Row::unnumbered(), Row::bare(21)])),
+        (2, fetched(&[Row::titled(21), Row::bare(22)])),
     ];
     assert_eq!(end(dropped_last, 20), None);
+    // The last page is whole and ends at episode 5, and a page
+    // before it holds a higher one: the two were not read from the
+    // same list.
+    let higher_before = vec![(1, fetched(&run(1, 20))), (3, fetched(&[Row::titled(5)]))];
+    assert_eq!(end(higher_before, 20), None);
 }
 
 #[test]

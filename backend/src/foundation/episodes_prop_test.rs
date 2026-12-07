@@ -138,18 +138,64 @@ fn list() -> impl Strategy<Value = List> {
         })
 }
 
-/// A list with every row kept, whose last numbered episode sits at
-/// least one whole page before the list's last page, which is short.
-fn list_with_pages_between() -> impl Strategy<Value = List> {
-    (1u32..13, PAGE..3 * PAGE)
+/// A list with every row kept, whose last numbered episode sits
+/// before the list's last page, which is short and holds only rows
+/// with no number.
+fn list_ending_past_its_last_episode() -> impl Strategy<Value = List> {
+    (1u32..13, 1usize..3 * PAGE)
         .prop_filter("the last page is short", |(numbered, trailing)| {
             !(at(*numbered) + trailing).is_multiple_of(PAGE)
+        })
+        .prop_filter("the last episode is before it", |(numbered, trailing)| {
+            (at(*numbered) + trailing).div_ceil(PAGE) > at(page_of(*numbered))
         })
         .prop_map(|(numbered, trailing)| List {
             numbered,
             trailing,
             bare: Vec::new(),
         })
+}
+
+/// A list whose last page is short, holds the last numbered episode
+/// and has every row kept. Rows before that page may be dropped.
+fn list_ending_on_its_last_episode() -> impl Strategy<Value = List> {
+    (
+        1u32..18,
+        0usize..PAGE,
+        proptest::collection::vec(prop_oneof![3 => Just(false), 1 => Just(true)], 30),
+    )
+        .prop_filter("the last page is short", |(numbered, trailing, _)| {
+            !(at(*numbered) + trailing).is_multiple_of(PAGE)
+        })
+        .prop_filter("the last episode is on it", |(numbered, trailing, _)| {
+            (at(*numbered) + trailing).div_ceil(PAGE) == at(page_of(*numbered))
+        })
+        .prop_map(|(numbered, trailing, mut bare)| {
+            bare.truncate((at(page_of(numbered)) - 1) * PAGE);
+            List {
+                numbered,
+                trailing,
+                bare,
+            }
+        })
+}
+
+/// A list with every row kept, and the same list later: episodes
+/// added after its last, rows with no number added at its end.
+fn list_then_and_now() -> impl Strategy<Value = (List, List)> {
+    (0u32..12, 0usize..7, 0u32..7, 0usize..4).prop_map(|(numbered, trailing, more, tail)| {
+        let then = List {
+            numbered,
+            trailing,
+            bare: Vec::new(),
+        };
+        let now = List {
+            numbered: numbered + more,
+            trailing: trailing + tail,
+            bare: Vec::new(),
+        };
+        (then, now)
+    })
 }
 
 proptest! {
@@ -204,12 +250,12 @@ proptest! {
     }
 
     /// Pages cut from one list, each held one way or another. The
-    /// end is said exactly when the list shows it: the list's last
-    /// page was fetched and is short, every page from the one
-    /// holding the last numbered episode to it was fetched with no
-    /// row dropped, and the page after the last is not held without
-    /// a count. It is then the last numbered episode, whatever rows
-    /// were dropped before its page. Otherwise nothing is said.
+    /// end is said exactly when the list's last page shows it: that
+    /// page was fetched, is short, has no row dropped and holds the
+    /// last numbered episode, and the page after it is not held
+    /// without a count. It is then the last numbered episode,
+    /// however the pages before it are held and whatever rows were
+    /// dropped on them. Otherwise nothing is said.
     #[test]
     fn the_end_said_is_the_end_of_the_list_the_pages_were_cut_from(
         list in list(),
@@ -217,64 +263,104 @@ proptest! {
     ) {
         let pages = list.at_hand(&held);
         let last = list.last_page();
-        let rows = list.rows();
-        let whole = |place: u32| {
-            held[at(place) - 1] == Held::Fetched && list.page(place).iter().all(|r| r.title)
-        };
-        let short = !rows.len().is_multiple_of(PAGE);
+        let whole = held[at(last) - 1] == Held::Fetched && list.page(last).iter().all(|r| r.title);
+        let short = !list.rows().len().is_multiple_of(PAGE);
+        let holds_the_last = list.numbered >= 1 && page_of(list.numbered) == last;
         let after = held[at(last)];
-        let tail_at_hand = list.numbered >= 1 && {
-            (page_of(list.numbered)..=last).all(whole)
-        };
-        let shown = short && tail_at_hand && after != Held::Kept;
+        let shown = short && whole && holds_the_last && after != Held::Kept;
         let said = listed(&pages, PAGE).end;
         prop_assert_eq!(said, shown.then_some(list.numbered), "{:?}", pages);
     }
 
-    /// A list whose last numbered episode sits pages before its last
-    /// page, all of it fetched: the end is said. Then one of the
-    /// pages from that episode's to the last is spoiled, each way a
-    /// page can be: not at hand, held with no count, read when it
-    /// was a row shorter, or served with a row the parser dropped.
-    /// No end is said then. Every case has such a page to spoil.
+    /// A list whose last page is short and holds its last numbered
+    /// episode, that page fetched with every row kept: the end is
+    /// said, however the pages before it are held and whatever rows
+    /// were dropped on them. Then the last page is spoiled, each way
+    /// it can be: not at hand, held with no count, or served with a
+    /// row the parser dropped. No end is said then.
     #[test]
-    fn spoiling_a_page_between_the_last_episode_and_the_last_page_takes_the_end_away(
-        list in list_with_pages_between(),
+    fn the_last_page_alone_says_the_end_and_spoiling_it_takes_the_end_away(
+        list in list_ending_on_its_last_episode(),
+        before in proptest::collection::vec(held(), 8),
+        after in prop_oneof![Just(Held::No), Just(Held::Fetched)],
         pick in any::<proptest::sample::Index>(),
-        way in 0usize..4,
+        way in 0usize..3,
     ) {
         let last = list.last_page();
-        let all = vec![Held::Fetched; at(last) + 1];
-        let pages = list.at_hand(&all);
-        prop_assert_eq!(listed(&pages, PAGE).end, Some(list.numbered));
-        let holder = page_of(list.numbered);
-        prop_assert!(holder < last, "a page lies between");
-        let between: Vec<u32> = (holder..last).collect();
-        let place = *pick.get(&between);
+        prop_assert_eq!(page_of(list.numbered), last, "the last episode is on the last page");
+        let mut held = before;
+        held[at(last) - 1] = Held::Fetched;
+        held[at(last)] = after;
+        let pages = list.at_hand(&held);
+        prop_assert_eq!(listed(&pages, PAGE).end, Some(list.numbered), "{:?}", pages);
+        let rows = list.page(last);
+        prop_assert!(!rows.is_empty() && rows.len() < PAGE, "the last page is short");
         let mut spoiled = pages.clone();
-        let rows = list.page(place);
         match way {
             0 => {
-                spoiled.remove(&place);
+                spoiled.remove(&last);
             }
             1 => {
-                spoiled.insert(place, kept(&rows));
-            }
-            2 => {
-                spoiled.insert(place, fetched(&rows[..rows.len() - 1]));
+                spoiled.insert(last, kept(&rows));
             }
             _ => {
                 let mut dropped = rows.clone();
-                let at = dropped.len() - 1;
+                let at = pick.index(dropped.len());
                 dropped[at] = Row { title: false, airdate: None, ..dropped[at] };
-                spoiled.insert(place, fetched(&dropped));
+                spoiled.insert(last, fetched(&dropped));
             }
         }
-        // Where the spoiling took the last numbered episode off its
-        // page, the one before it is on the same page, which is the
-        // page spoiled.
+        // With the last page gone, an earlier page is the furthest.
+        // It is full, or held as it was before, so it ends nothing
+        // at the last numbered episode either.
         let said = listed(&spoiled, PAGE).end;
-        prop_assert_eq!(said, None, "page {} spoiled way {}", place, way);
+        prop_assert_eq!(said, None, "way {}: {:?}", way, spoiled);
+    }
+
+    /// A list whose last numbered episode sits before its last page,
+    /// all of it fetched with every row kept: no end is said. The
+    /// last page holds no numbered episode, and the page that holds
+    /// the last one is not the page the list is seen to end on.
+    #[test]
+    fn an_episode_before_the_last_page_is_not_said_to_be_the_end(
+        list in list_ending_past_its_last_episode(),
+    ) {
+        let last = list.last_page();
+        prop_assert!(page_of(list.numbered) < last, "the last episode is before the last page");
+        let all = vec![Held::Fetched; at(last) + 1];
+        let pages = list.at_hand(&all);
+        prop_assert_eq!(listed(&pages, PAGE).end, None, "{:?}", pages);
+    }
+
+    /// Pages read at two times: a list, and the same list after it
+    /// grew, each page at hand cut from one or the other. An end
+    /// said is the last numbered episode of the list the furthest
+    /// page holding rows was cut from, and that page was fetched. So
+    /// it was the end of Kitsu's list when that page was read, and
+    /// not an episode some older page happened to stop at.
+    #[test]
+    fn an_end_said_was_the_end_of_the_list_when_its_last_page_was_read(
+        (then, now) in list_then_and_now(),
+        held in proptest::collection::vec((held(), any::<bool>()), 8),
+    ) {
+        let mut pages = BTreeMap::new();
+        let mut furthest = None;
+        for (place, (held, late)) in (1..=now.last_page() + 1).zip(&held) {
+            let list = if *late { &now } else { &then };
+            let rows = list.page(place);
+            let page = match held {
+                Held::No => continue,
+                Held::Kept => kept(&rows),
+                Held::Fetched => fetched(&rows),
+            };
+            pages.insert(place, page);
+            if *held == Held::Kept || !rows.is_empty() {
+                furthest = Some((*held, list.numbered));
+            }
+        }
+        if let Some(end) = listed(&pages, PAGE).end {
+            prop_assert_eq!(furthest, Some((Held::Fetched, end)), "{:?}", pages);
+        }
     }
 
     /// With only full pages at hand, however many and however held,
