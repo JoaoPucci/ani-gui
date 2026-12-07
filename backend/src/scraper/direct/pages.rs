@@ -1,8 +1,9 @@
 //! What a site's page for an episode says — split from the client so
 //! each file stays inside the complexity ratchet's per-file bar.
 
-use super::{page_url, DirectClient};
+use super::{page_url, DirectClient, DirectSite};
 use crate::error::{AniError, Result};
+use crate::scraper::embed_hosts::servers::megaplay_host;
 use crate::scraper::embed_hosts::walk::Page;
 use crate::scraper::embed_hosts::{decode_embed, media_id};
 use crate::scraper::fetch::{Fetch, FetchRequest, FetchResponse};
@@ -80,7 +81,14 @@ impl<F: Fetch> DirectClient<F> {
     /// ([`no_challenge_as_absence`]).
     pub(super) async fn fetched(&self, url: &str) -> Result<Option<Page>> {
         let req = FetchRequest::get(url).header("Referer", self.referer.clone());
-        match self.hosts.page_checked(&req, no_challenge_as_absence).await {
+        let checked = |answer: &FetchResponse| {
+            no_challenge_as_absence(answer)?;
+            if matches!(answer.status, 404 | 410) && !self.own(&answer.url) {
+                return Err(self.foreign(&answer.url));
+            }
+            Ok(())
+        };
+        match self.hosts.page_checked(&req, checked).await {
             Ok(page) => Ok(Some(page)),
             Err(e) if e.is_not_found_shaped() => Ok(None),
             Err(e) => Err(e),
@@ -98,8 +106,50 @@ impl<F: Fetch> DirectClient<F> {
             .await
             .unwrap_or(Err(AniError::Timeout))?;
         match fetched {
-            Some(page) => says(&page.body, self.site.absence_card()),
+            Some(page) => self.said(&page),
             None => Ok(PageSays::Absent),
+        }
+    }
+
+    /// What `page` says as this site's word ([`says`]): its card,
+    /// answered by a host other than the site's own, is no absence of
+    /// the site's but a page that is not the one asked for.
+    ///
+    /// # Errors
+    /// As [`says`], and [`AniError::ParseFailed`] for such a card.
+    pub(super) fn said(&self, page: &Page) -> Result<PageSays> {
+        let says = says(&page.body, self.site.absence_card())?;
+        if says == PageSays::Absent && !self.own(&page.url) {
+            return Err(self.foreign(&page.url));
+        }
+        Ok(says)
+    }
+
+    /// Whether `served`, the address an answer came from, is on this
+    /// site's own host: the host of the origin the client is built at,
+    /// or for megaplay one of its numbered mirrors, which serve its
+    /// pages ([`megaplay_host`]). Only there is a "no" the site's.
+    fn own(&self, served: &str) -> bool {
+        let host = |url: &str| {
+            url::Url::parse(url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+        };
+        let Some(served) = host(served) else {
+            return false;
+        };
+        host(&self.base).is_some_and(|own| own == served)
+            || (self.site == DirectSite::Megaplay && megaplay_host(&served))
+    }
+
+    /// The failure for a "no" answered from `served`, a host other
+    /// than the site's own.
+    fn foreign(&self, served: &str) -> AniError {
+        AniError::ParseFailed {
+            detail: format!(
+                "{}: an absence answered from {served}, which is not the site's own host",
+                self.site.name()
+            ),
         }
     }
 

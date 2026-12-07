@@ -30,11 +30,14 @@
 //! folds their failures into one verdict, and a client with one page
 //! has none of that to do. Its failures are handed to the caller as they are.
 //!
-//! The transport follows redirects, and an answer is read as the
-//! site's whichever host ended up serving it: a page megaplay serves
-//! from one of its mirrors is megaplay's, and so is a not-found from a
-//! host a redirect led to. Nothing here holds a request to the site's
-//! own host.
+//! The transport follows redirects, and a player page is read
+//! whichever host ended up serving it: a page megaplay serves from one
+//! of its numbered mirrors is megaplay's, and its stream is asked under
+//! the mirror's origin. A "no" is the site's only from its own host,
+//! a megaplay mirror counting as megaplay's: a card or a not-found
+//! from any other host a redirect led to is a page that is not the
+//! one asked for, and never an absence a caller would keep. Nothing
+//! here holds a request to the site's own host.
 
 pub mod address;
 mod pages;
@@ -198,7 +201,7 @@ impl<F: Fetch> DirectClient<F> {
         let Some(page) = self.fetched(&url).await? else {
             return Ok(None);
         };
-        match pages::says(&page.body, self.site.absence_card())? {
+        match self.said(&page)? {
             PageSays::Player => {}
             PageSays::Absent => return Ok(None),
             PageSays::Unknown => return Err(self.unread(&url)),
