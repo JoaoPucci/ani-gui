@@ -42,8 +42,10 @@
  *   - one ring is drawn: on the control, on its `::before` chip, or on
  *     one element inside it (a card's poster), never on two of them, and
  *     never as an outline and a ring shadow together;
- *   - a ring drawn inside a box shows against the box's fill, and the
- *     active rail link's rule does not cover it;
+ *   - a ring drawn inside a box shows against the box's fill, by its
+ *     outermost band or, where the fill is that band's colour, by the
+ *     gap band that holds it off the fill; and the active rail link's
+ *     rule does not cover it;
  *   - the controls this change is about each draw a ring, and each page
  *     reaches the ones it has;
  *   - the rail's mark rings the way the rail's links do, with as much
@@ -74,7 +76,23 @@
  *     show's colour, and are held to the ring's own colour exactly
  *     (`--accent-ink`, which the tokens draw it in). An inset ring,
  *     a chip's and a ring on an element inside or beside the control
- *     are not compared.
+ *     are not compared;
+ *   - every ring is the app's, wherever it is drawn: on the control,
+ *     inside its box, on its chip, or on an element inside, beside or
+ *     around it. The band that marks it (an outline's colour, else the
+ *     outermost hard-edged shadow's, else the inset shadow's at the
+ *     box's edge) is `--accent-ink` as the root gives it, solid. Rings
+ *     in the brand's orange, a toast's own colour, the show's, bone or
+ *     a see-through blue fail here. A blurred glow is not a ring and is
+ *     not compared, but for the episode field's pill, below. A ring's
+ *     inner band is not compared, nor an edge drawn as a border.
+ *
+ * The episode field's pill, on a show's page and under the player, is
+ * read at rest, with the field focused and with its Go button focused:
+ * its border is as it rests or the ring's colour, every shadow it
+ * draws (a glow too) is one of the ring's two bands, and with the field
+ * focused it carries the ring. Both pages set a show's colour that is
+ * neither the app's nor the ring's, or the reads could not tell.
  *
  * Where a walk says so, nothing painted after the control covers its
  * own ring: the ring is drawn once more in magenta, the window is
@@ -115,9 +133,22 @@
  * player at the end of a show's last episode, with the Up next card
  * naming what follows it in each of its forms (one entry, a fork of
  * two, one not aired, the franchise page at a chain's end, with blank
- * frames and with posters); and Home with a Continue Watching card that
- * moved on from a finale to the entry after it. Each requires the walk
- * to reach those controls.
+ * frames and with posters); Home with a Continue Watching card that
+ * moved on from a finale to the entry after it; the update dialog,
+ * opened from the badge, and the download dialog's fields, one of
+ * them marked wrong; the About
+ * and Account pages; the overlay of a resume that failed on a guessed
+ * card (its pick and its dismiss) and of a play that failed on a
+ * show's page; the player's page with a stream that failed, which
+ * shows its one action; and a search narrowed to a type, which shows
+ * the button that loads the next page. Each requires the walk to reach
+ * those controls.
+ *
+ * Not reached: the link out an overlay shows beside its dismiss (to a
+ * download page, when ffmpeg or Syncplay is missing), which needs a
+ * machine without them. The lint over the styles
+ * (frontend/tests/lint/focus-ring.test.ts) is what holds a control no
+ * walk reaches.
  *
  * A forced-colours theme (a Windows contrast theme) drops every box
  * shadow, so there a ring must be an outline. With the theme emulated,
@@ -373,9 +404,16 @@ interface Stop {
 	twice: boolean;
 	/** Its own box: an inset ring is drawn inside it. */
 	box: Box;
-	/** For a ring drawn inside the box: how wide it is, and how far its
-	 *  outermost band's colour is from what it is drawn on (0 to 765,
-	 *  summed over RGB). */
+	/** For a ring drawn inside the box: how wide it is, and how far it
+	 *  stands from the box's fill (0 to 765, summed over RGB). Its
+	 *  outermost band is measured against the fill; where a second band
+	 *  lies between the two, the lesser of that band's distance from the
+	 *  outermost and from the fill is measured too, and the greater of
+	 *  the two measures stands: a fill in the ring's own colour (the
+	 *  chosen button of a segmented control, where the page's accent is
+	 *  the app's) still shows the ring, held off it by the gap. What
+	 *  lies outside the box, which the outermost band also borders, is
+	 *  not read. */
 	inset: { width: number; contrast: number } | null;
 	/** The box of an absolutely placed `::before` rule (the active rail
 	 *  link's), when there is one and no chip is centred on the control. */
@@ -432,6 +470,15 @@ interface Stop {
 	 *  (`--accent-ink` on the root, which no page sets). Null where one
 	 *  of them is not set. */
 	accents: { here: number[]; root: number[]; ring: number[] } | null;
+	/** Every ring its focus shows, wherever it is drawn (on the control,
+	 *  inside its box, on its chip, on an element inside, beside or
+	 *  around it), each with the colour of the band that marks it, as
+	 *  RGBA bytes: an outline's colour, else the outermost hard-edged
+	 *  shadow's, else the inset shadow's that lies at the box's edge. */
+	rings: { on: string; colour: number[] }[];
+	/** The colour the tokens draw the app's ring in (`--accent-ink` on
+	 *  the root, which no page sets), as RGB bytes; null if unset. */
+	appRing: number[] | null;
 	/** Whether the mouse is over it (`:hover`). */
 	hovering: boolean;
 	/** The selectors asked about that the control matches. */
@@ -583,11 +630,17 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 		const insets = shadows(cs).filter((s) => s.inset && s.spread > 0);
 		let inset: Stop['inset'] = null;
 		if (insets.length > 0) {
-			const edge = rgba(insets[0].colour);
+			// From the box's edge inwards: the narrowest is painted there.
+			const bands = [...insets].sort((a, b) => a.spread - b.spread).map((s) => rgba(s.colour));
 			const on = ground(el);
+			const apart = (a: number[], b: number[]) =>
+				[0, 1, 2].reduce((sum, i) => sum + Math.abs(a[i] - b[i]), 0);
+			const direct = apart(bands[0], on);
+			const gapped =
+				bands.length > 1 ? Math.min(apart(bands[0], bands[1]), apart(bands[1], on)) : 0;
 			inset = {
 				width: Math.max(...insets.map((s) => s.spread)),
-				contrast: on.reduce((sum, v, i) => sum + Math.abs(edge[i] - v), 0)
+				contrast: Math.max(direct, gapped)
 			};
 		}
 
@@ -621,6 +674,25 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 			}
 		}
 		const lined = (s: CSSStyleDeclaration) => s.outlineStyle !== 'none' && px(s.outlineWidth) > 0;
+		/** The colour of the band that marks a ring a computed style
+		 *  draws: its outline's, else its outermost hard-edged shadow's,
+		 *  else that of the inset shadow at the box's edge (the
+		 *  narrowest). Null when it draws none of them. */
+		const bandOf = (s: CSSStyleDeclaration): number[] | null => {
+			if (lined(s)) return rgba(s.outlineColor);
+			const all = shadows(s);
+			const hard = all
+				.filter((x) => !x.inset && x.blur === 0 && x.spread > 0)
+				.sort((a, b) => a.spread - b.spread);
+			if (hard.length > 0) return rgba(hard[hard.length - 1].colour);
+			const insets = all.filter((x) => x.inset && x.spread > 0).sort((a, b) => a.spread - b.spread);
+			return insets.length > 0 ? rgba(insets[0].colour) : null;
+		};
+		const rings: Stop['rings'] = [];
+		const ringOn = (on: string, s: CSSStyleDeclaration) => {
+			const colour = bandOf(s);
+			if (colour) rings.push({ on, colour });
+		};
 		/** Whether an element shows at all: rendered, not transparent,
 		 *  and with more than a pixel's box. A focused input a switch
 		 *  hides is not, nor a visually hidden button. */
@@ -660,9 +732,13 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 			if (!lined(ds) && spread.length === 0) continue;
 			const label = `${d.tagName.toLowerCase()}.${[...d.classList].join('.')}`;
 			if (!hugs(dr)) {
-				if (d.contains(el)) outerRings.push(label);
+				if (d.contains(el)) {
+					outerRings.push(label);
+					ringOn(`${label}, around it`, ds);
+				}
 				continue;
 			}
+			ringOn(`${label}, beside it`, ds);
 			if (lined(ds)) relatedOutlined = true;
 			const by = reach(ds);
 			const on = ground(d.parentElement ?? d);
@@ -695,6 +771,10 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 			if (!focusRules.some((r) => d.matches(r.selectorText))) continue;
 			const by = reach(getComputedStyle(d));
 			if (by === null) continue;
+			ringOn(
+				`${d.tagName.toLowerCase()}.${[...d.classList].join('.')}, inside it`,
+				getComputedStyle(d)
+			);
 			childRings.push({
 				name: `${d.tagName.toLowerCase()}.${[...d.classList].join('.')}`,
 				ring: grow(d.getBoundingClientRect(), by),
@@ -788,6 +868,11 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 				? { here: accentHere, root: accentRoot, ring: ringColour }
 				: null;
 
+		if (shows(el)) {
+			ringOn('the control', cs);
+			if (chipReach !== null) ringOn('its chip', before);
+		}
+
 		const label =
 			el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40) ?? el.tagName;
 		const kind: Kind = el.classList.contains('winctl-btn')
@@ -851,6 +936,8 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 			descendantRings,
 			edge,
 			accents,
+			rings,
+			appRing: ringColour,
 			hovering: el.matches(':hover'),
 			hits: selectors.filter((s) => el.matches(s))
 		};
@@ -1497,6 +1584,22 @@ function assertNotShowColour(s: Stop, where: string) {
 		.not.toEqual(s.accents.here);
 }
 
+/** Every ring its focus shows is the app's: drawn in the colour the
+ *  tokens give the ring, solid, wherever it is drawn. No control keeps
+ *  a ring in a colour of its own (the brand's, a toast's, a show's,
+ *  bone), nor a see-through one. */
+function assertAppRing(s: Stop, where: string) {
+	expect.soft(s.appRing, `${where}: the tokens give the ring a colour`).not.toBeNull();
+	for (const ring of s.rings) {
+		expect
+			.soft(
+				ring.colour,
+				`${where}: the ring on ${ring.on} is rgba(${ring.colour.join(', ')}), not the app's`
+			)
+			.toEqual([...(s.appRing ?? []), 255]);
+	}
+}
+
 function assertStops(
 	stops: Stop[],
 	at: string,
@@ -1562,6 +1665,7 @@ function assertStops(
 		assertOneRing(s, where);
 		assertEdge(s, where);
 		assertNotShowColour(s, where);
+		assertAppRing(s, where);
 		// Every control the keyboard reaches shows a ring the eye can see.
 		expect.soft(ringed(s), `${where}: shows a ring`).toBe(true);
 		// A ring drawn inside the box shows against what it is drawn on,
@@ -1592,6 +1696,104 @@ function assertStops(
 		expect.soft(brand.look, `${at}: the mark's ring looks like a rail link's`).toEqual(nav.look);
 }
 
+/** The episode field's pill, read in one frame: its edge's colour and
+ *  each of its shadows', soft ones included, as RGBA bytes, with the
+ *  show's colour where it sits, the app's own, and the two colours the
+ *  tokens draw the ring in. */
+function readPill(page: Page) {
+	return page.evaluate(() => {
+		const pill = document.querySelector<HTMLElement>('.ep-jump-pill');
+		if (!pill) return null;
+		const ctx = document.createElement('canvas').getContext('2d', {
+			willReadFrequently: true
+		}) as CanvasRenderingContext2D;
+		const rgba = (c: string) => {
+			ctx.clearRect(0, 0, 1, 1);
+			ctx.fillStyle = '#000';
+			ctx.fillStyle = c;
+			ctx.fillRect(0, 0, 1, 1);
+			return [...ctx.getImageData(0, 0, 1, 1).data];
+		};
+		const token = (node: Element, name: string) =>
+			rgba(getComputedStyle(node).getPropertyValue(name).trim());
+		const cs = getComputedStyle(pill);
+		const shadows =
+			!cs.boxShadow || cs.boxShadow === 'none'
+				? []
+				: cs.boxShadow
+						.split(/,(?![^(]*\))/)
+						.map((s) =>
+							rgba(s.match(/\b(rgba?|color|oklab|oklch|lab|lch|hwb|hsla?)\([^)]*\)/)?.[0] ?? '')
+						);
+		const active = document.activeElement;
+		return {
+			border: rgba(cs.borderTopColor),
+			shadows,
+			show: token(pill, '--accent'),
+			app: token(document.documentElement, '--accent'),
+			ring: token(document.documentElement, '--accent-ink'),
+			gap: token(document.documentElement, '--ink-000'),
+			focus: active ? `${active.tagName.toLowerCase()}.${[...active.classList].join('.')}` : ''
+		};
+	});
+}
+
+/** The episode field's pill marks focus with the app's ring and nothing
+ *  of the show's: with the field focused, and with a number typed and
+ *  its Go button focused, its edge is as it rests or in the ring's
+ *  colour, and every shadow it draws, a glow included, is one of the
+ *  ring's two bands. The page sets a colour of the show's that is not
+ *  the app's, or the reads could not tell. Ends with the field empty
+ *  and nothing focused. */
+async function assertFieldEdge(page: Page, at: string) {
+	const field = page.locator('input.jump-input').first();
+	await field.scrollIntoViewIfNeeded();
+	await page.mouse.move(1, 1);
+	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+	await field.fill('');
+	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+	await still(page);
+	const rest = await readPill(page);
+	expect(rest, `${at}: the episode field is there`).not.toBeNull();
+	if (!rest) return;
+	expect(rest.show, `${at}: the page sets a colour of the show's`).not.toEqual(rest.app);
+	expect(rest.show, `${at}: the show's colour is not the ring's`).not.toEqual(rest.ring);
+	const held = async (what: string, focus: string) => {
+		await still(page);
+		const now = await readPill(page);
+		expect(now?.focus, `${at}, ${what}: has focus`).toContain(focus);
+		if (!now) return;
+		expect
+			.soft(
+				[rest.border, now.ring],
+				`${at}, ${what}: the pill's edge is rgba(${now.border.join(', ')}), neither as it rests nor the ring's`
+			)
+			.toContainEqual(now.border);
+		for (const shadow of now.shadows) {
+			expect
+				.soft(
+					[now.ring, now.gap],
+					`${at}, ${what}: the pill draws a shadow in rgba(${shadow.join(', ')}), not one of the ring's bands`
+				)
+				.toContainEqual(shadow);
+		}
+		return now;
+	};
+	await field.focus();
+	const focused = await held('the field focused', 'jump-input');
+	// The pill carries the field's ring: the field turns its own off.
+	expect
+		.soft(focused?.shadows ?? [], `${at}, the field focused: the pill carries the ring`)
+		.toContainEqual(rest.ring);
+	await field.fill('3');
+	const go = page.locator('.ep-jump-go').first();
+	await expect(go).toBeEnabled();
+	await go.focus();
+	await held('its Go button focused', 'ep-jump-go');
+	await field.fill('');
+	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
 const views = [
 	{ label: 'smallest', width: 960, height: 600 },
 	{ label: 'desktop', width: 1440, height: 900 }
@@ -1608,6 +1810,8 @@ function assertHovered(stops: Stop[], at: string) {
 		// A hover style that rings an element inside it adds a second.
 		assertOneRing(s, where);
 		assertEdge(s, where);
+		// Nor may it draw the ring in another colour.
+		assertAppRing(s, where);
 	}
 }
 
@@ -1957,7 +2161,7 @@ test('the rings on Continue Watching, its link dialog, a toast, the update badge
 					name: 'v99.0.0',
 					url: 'https://github.com/JoaoPucci/ani-gui/releases/tag/v99.0.0',
 					publishedAt: '2026-01-01T00:00:00Z',
-					body: ''
+					body: 'Notes on the release.'
 				});
 			}
 			// Every download request is stubbed: nothing is written there.
@@ -2008,6 +2212,26 @@ test('the rings on Continue Watching, its link dialog, a toast, the update badge
 		}
 		await forcedColours(page, false);
 
+		// The update dialog, opened from the badge: its notes, which
+		// scroll and so take a tab stop, and its two buttons.
+		await page.locator('.update-badge').focus();
+		await page.keyboard.press('Enter');
+		const updates = page.getByRole('dialog');
+		await expect(updates.locator('.dlg-btn').first()).toBeVisible({ timeout: 15_000 });
+		const updateNeeds = ['.update-dialog-body', '.dlg-btn', '.dlg-btn-primary'];
+		for (const forced of [false, true]) {
+			await forcedColours(page, forced);
+			for (const key of ['Tab', 'Shift+Tab'] as const) {
+				const at = `the update dialog${forced ? ', forced colours' : ''}, ${key}`;
+				const stops = await walk(page, key, { selectors: updateNeeds, fresh: false });
+				if (forced) assertForced(stops, at, [], updateNeeds, 3);
+				else assertStops(stops, at, [], updateNeeds, 3);
+			}
+		}
+		await forcedColours(page, false);
+		await page.keyboard.press('Escape');
+		await expect(updates).toBeHidden();
+
 		// The link dialog, opened from the card's pill.
 		await resume.focus();
 		await page.keyboard.press('Enter');
@@ -2045,6 +2269,39 @@ test('the rings on Continue Watching, its link dialog, a toast, the update badge
 		await download.click();
 		const dlDialog = page.getByRole('dialog');
 		await expect(dlDialog).toBeVisible();
+		// The download dialog's fields, before it is confirmed.
+		await expect(dlDialog.locator('.dl-input').first()).toBeVisible({ timeout: 15_000 });
+		// The mouse opened it: a key press makes the focus the keyboard's.
+		await page.keyboard.press('Tab');
+		await page.keyboard.press('Shift+Tab');
+		for (const forced of [false, true]) {
+			await forcedColours(page, forced);
+			for (const key of ['Tab', 'Shift+Tab'] as const) {
+				const at = `the download dialog${forced ? ', forced colours' : ''}, ${key}`;
+				const stops = await walk(page, key, { selectors: ['.dl-input'], fresh: false });
+				if (forced) assertForced(stops, at, [], ['.dl-input'], 2);
+				else assertStops(stops, at, [], ['.dl-input'], 2);
+			}
+		}
+		await forcedColours(page, false);
+		// A range whose first episode is none: the field is marked wrong.
+		const modes = dlDialog.locator('.dl-mode-btn');
+		await modes.nth(1).click();
+		await dlDialog.locator('.dl-input-num').first().fill('0');
+		await expect(dlDialog.locator('.dl-input-error').first()).toBeVisible();
+		await page.keyboard.press('Tab');
+		await page.keyboard.press('Shift+Tab');
+		for (const forced of [false, true]) {
+			await forcedColours(page, forced);
+			for (const key of ['Tab', 'Shift+Tab'] as const) {
+				const at = `the download dialog, a field marked wrong${forced ? ', forced colours' : ''}, ${key}`;
+				const stops = await walk(page, key, { selectors: ['.dl-input-error'], fresh: false });
+				if (forced) assertForced(stops, at, [], ['.dl-input-error'], 2);
+				else assertStops(stops, at, [], ['.dl-input-error'], 2);
+			}
+		}
+		await forcedColours(page, false);
+		await modes.first().click();
 		await dlDialog.getByRole('button', { name: message('download', 'button_confirm') }).click();
 		await expect(page.locator('.dl-bar-cancel')).toBeVisible({
 			timeout: 15_000
@@ -2467,6 +2724,9 @@ async function walkPlayer(origin: string) {
 		const stop = await readStop(page, ['li.ep-highlight .ep-card']);
 		expect(stop, 'the jumped-to card has focus').not.toBeNull();
 		assertStops([stop!], 'the player, the jumped-to card', [], ['li.ep-highlight .ep-card'], 1);
+		// The episode field's pill: the app's ring, and nothing of the
+		// show's.
+		await assertFieldEdge(page, 'the player');
 	} finally {
 		await stopApp(app);
 	}
@@ -2727,6 +2987,196 @@ test("the rings on Continue Watching's hand-off card are drawn once and whole", 
 				expect.soft(covered, `${at}: nothing covers a ring`).toEqual([]);
 			}
 		}
+	} finally {
+		await stopApp(app);
+	}
+});
+
+test("the episode field on a show's page marks focus with the app's ring alone", async () => {
+	test.setTimeout(120_000);
+	const { app, page } = await launch();
+	try {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await sizeViewport(page, 1440, 900);
+		await page.locator(`a[href$="/anime/${topRated[0].id}"]`).first().click();
+		await expect.poll(() => page.url()).toContain(`/anime/${topRated[0].id}`);
+		await expect(page.locator('input.jump-input').first()).toBeVisible({ timeout: 15_000 });
+		await assertFieldEdge(page, "a show's page");
+	} finally {
+		await stopApp(app);
+	}
+});
+
+test('the rings on the About and Account pages are drawn once and whole', async () => {
+	test.setTimeout(240_000);
+	const { app, page } = await launch();
+	try {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await sizeViewport(page, 1440, 900);
+		const pages = [
+			{
+				label: 'about',
+				need: ['.donate-address', '.license-link'],
+				go: async () => {
+					await page.locator('a.rail-foot').click();
+					await expect.poll(() => page.url()).toContain('/about');
+					await expect(page.locator('.license-link').first()).toBeVisible({ timeout: 15_000 });
+				}
+			},
+			{
+				label: 'account',
+				need: ['.btn'],
+				go: async () => {
+					await page.locator('a.nav-link[href$="/account"]').click();
+					await expect.poll(() => page.url()).toContain('/account');
+					await expect(page.locator('button.btn').first()).toBeVisible({ timeout: 15_000 });
+				}
+			}
+		] as const;
+		for (const p of pages) {
+			await page.locator('a.brand').click();
+			await p.go();
+			await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
+			await page.evaluate(
+				() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+			);
+			for (const forced of [false, true]) {
+				await forcedColours(page, forced);
+				for (const key of ['Tab', 'Shift+Tab'] as const) {
+					const at = `${p.label}${forced ? ', forced colours' : ''}, ${key}`;
+					const stops = await walk(page, key, { selectors: p.need });
+					if (forced) assertForced(stops, at, ['brand', 'rail-foot'], p.need);
+					else assertStops(stops, at, ['brand', 'rail-foot'], p.need);
+				}
+			}
+			await forcedColours(page, false);
+		}
+	} finally {
+		await stopApp(app);
+	}
+});
+
+test("the rings on a failed resume's and a failed play's overlay, the player's error and the search page's paging button are drawn once and whole", async () => {
+	test.setTimeout(240_000);
+	const { app, page } = await launch();
+	try {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await sizeViewport(page, 1440, 900);
+		const both = async (label: string, needs: readonly string[], least: number, fresh: boolean) => {
+			for (const forced of [false, true]) {
+				await forcedColours(page, forced);
+				for (const key of ['Tab', 'Shift+Tab'] as const) {
+					const at = `${label}${forced ? ', forced colours' : ''}, ${key}`;
+					const stops = await walk(page, key, { selectors: needs, fresh });
+					if (forced) assertForced(stops, at, [], needs, least);
+					else assertStops(stops, at, [], needs, least);
+				}
+			}
+			await forcedColours(page, false);
+		};
+		const toShow = async () => {
+			await page.locator('a.brand').click();
+			await page.locator(`a[href$="/anime/${topRated[0].id}"]`).first().click();
+			await expect.poll(() => page.url()).toContain(`/anime/${topRated[0].id}`);
+			await expect(page.locator('button.ep-tile').first()).toBeVisible({ timeout: 15_000 });
+		};
+
+		// A resume the launch's stubs refuse: Home says so in an overlay
+		// which, the card being a guess, offers the pick beside its
+		// dismiss. Opened from the keyboard, so its focus is the
+		// keyboard's.
+		await page.route('**/api/**', async (r) => {
+			const p = new URL(r.request().url()).pathname;
+			const j = (body: unknown) =>
+				answer(r, {
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify(body)
+				});
+			if (p === '/api/history') return j(guessedHistory);
+			if (p === '/api/history/card-lines') {
+				return j(cardLinesAnswer(r.request().postDataJSON()));
+			}
+			if (p === '/api/watched-at') return j({ [guessedHistory[0].id]: 1_700_000_000 });
+			// A mapping no play stored: the card's show is a guess.
+			if (p.endsWith('/played')) return j(null);
+			if (p.startsWith('/api/allmanga-kitsu-map/')) return j(continueKitsuMatch.id);
+			if (p === `/api/kitsu/anime/${continueKitsuMatch.id}`) return j(continueKitsuMatch);
+			if (p === `/api/kitsu/episodes/${continueKitsuMatch.id}`) return j(continueEpisodes);
+			if (p.startsWith('/api/title-match')) return j(null);
+			if (p === '/api/history/link-verdict') return j({ offer: 'guess', kept: false });
+			if (p === '/api/history/link-group') return j([guessedHistory[0].id]);
+			return r.fallback();
+		});
+		await remount(page);
+		const card = page.locator('button.resume-card').first();
+		await expect(card).toBeVisible({ timeout: 15_000 });
+		await expect(page.locator('.resume-link').first()).toBeVisible({ timeout: 15_000 });
+		await card.focus();
+		await page.keyboard.press('Enter');
+		const failedNeeds = ['[role="alertdialog"] .pick', '[role="alertdialog"] .dismiss'];
+		await expect(page.getByRole('alertdialog').locator('.pick')).toBeVisible({
+			timeout: 30_000
+		});
+		await both("a failed resume's overlay", failedNeeds, 2, false);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('alertdialog')).toBeHidden();
+
+		// A play the launch's stubs refuse: the show's page says so in an
+		// overlay, whose one button dismisses it.
+		await toShow();
+		await page.locator('button.ep-tile').first().focus();
+		await page.keyboard.press('Enter');
+		const overlay = page.getByRole('alertdialog');
+		await expect(overlay.locator('.dismiss')).toBeVisible({ timeout: 30_000 });
+		await page.keyboard.press('Tab');
+		await both("a failed play's overlay", ['[role="alertdialog"] .dismiss'], 1, false);
+		await page.keyboard.press('Escape');
+		await expect(overlay).toBeHidden();
+
+		// A play that resolves to a stream nothing serves: the player's
+		// page comes up and says the stream failed, with its one action.
+		await page.route('**/api/play/stream*', (r) =>
+			answer(r, {
+				status: 200,
+				contentType: 'text/event-stream',
+				body: `event: done\ndata: ${JSON.stringify({
+					session_id: 'no-such-session',
+					upstream_url: 'about:blank',
+					referer: '',
+					subtitle_url: null,
+					episode: 1,
+					media_kind: 'Hls'
+				})}\n\n`
+			})
+		);
+		await page.locator('button.ep-tile').first().click();
+		await expect.poll(() => page.url(), { timeout: 30_000 }).toContain('/play/');
+		await expect(page.locator('.player-error-action')).toBeVisible({ timeout: 60_000 });
+		await both("the player's error", ['.player-error-action'], 4, true);
+
+		// A search narrowed to one type loads its next page only when
+		// asked: the button under the results.
+		await page.route('**/api/kitsu/search/page*', (r) =>
+			answer(r, {
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ hits: manyTopRated, next_offset: manyTopRated.length })
+			})
+		);
+		// Home first, and arrived: a search typed while the player's page
+		// is still leaving is overtaken by that navigation.
+		await page.locator('a.brand').click();
+		await expect.poll(() => page.url()).not.toContain('/play/');
+		await expect(page.locator('button.resume-card').first()).toBeVisible({ timeout: 15_000 });
+		const input = page.locator('input[type="search"]').first();
+		await input.fill('fullmetal');
+		await input.press('Enter');
+		await expect.poll(() => page.url()).toContain('/search');
+		await expect(page.locator('a.card-link').first()).toBeVisible({ timeout: 15_000 });
+		await page.locator('.chips[role="group"] .chip:not(.chip-clear)').first().click();
+		await expect(page.locator('.folio-action')).toBeVisible({ timeout: 15_000 });
+		await both('a search narrowed to a type', ['.folio-action'], 4, true);
 	} finally {
 		await stopApp(app);
 	}
