@@ -42,7 +42,16 @@ The row is `foundation:filing:v1:<Kitsu id>:m<MyAnimeList number>` in the cache,
 2. AniList's count of episodes aired, as the show's page last kept it. AniList is not asked for it here, so its being down or limiting requests costs the hint and nothing else.
 3. Nothing. The source is asked upward from what it is already known to hold.
 
-A hint is where to start looking, not a limit. It is not held down to Kitsu's count. Kitsu's dates are used only when the pages at hand show where the aired run ends: the episode after the newest aired one is at hand too, or the newest aired one is the last Kitsu lists, or it is Kitsu's count. With only the first page of a long show at hand, the twentieth episode is not the newest.
+A hint is where to start looking, not a limit. It is not held down to Kitsu's count. Kitsu's dates are used only when the pages at hand show where the aired run ends: the episode after the newest aired one is at hand and dated later than today, or the newest aired one is the last Kitsu lists, or it is Kitsu's count. An episode after it with no date is not known to be unaired, and is no such sign. With only the first page of a long show at hand, the twentieth episode is not the newest.
+
+**Where Kitsu's list ends.** The pages the app keeps are not Kitsu's pages. A row Kitsu gives neither a title nor an air date is dropped before a page is kept, and that is what an episode about to air looks like. A kept page of nineteen rows is then either a page Kitsu served nineteen rows on, which ends its list, or a full page with one row dropped, which does not. So the end of the list is read off how many rows Kitsu served, and that is known only for a page this read fetched itself: it records the count beside the page, in a row `foundation:episode-page:v1:<Kitsu id>:p<page>`, written only in the video sources' mode and kept as long as the page. The count is of one writing of the page. Once the show's own page has asked Kitsu again and kept what it got, the count is no longer read.
+
+The list is seen to end only when all of this holds:
+
+- the furthest page at hand that may hold rows has a count, and Kitsu served it short;
+- every page from the one holding the highest episode at hand up to that page has a count and was served whole, with no row dropped, and each before the last is full.
+
+It then ends at the highest episode at hand. Anything else is no end, and the hint falls through to the next sign. That includes a page the show's own page kept, which has no count, and every page kept before this was written. It includes a last page with a row dropped, since a kept page does not say where the row stood and it may be an episode past the last one kept. And it includes a page Kitsu served empty after a full one: the two were read at different times, and a list that grew in between is not told apart from one that did not. A show on air, whose upcoming episodes Kitsu lists with no title and no date, mostly has no end by this rule, and is hinted by the next episode's date, by AniList's kept count, or not at all.
 
 The whole read is given ten seconds. A number and a filing not read by then are handed over as not read. A play's page of episodes not read by then costs what the page would have said: the episode's length, and for a show on air the dates the hint reads. The number and the filing stand.
 
