@@ -53,8 +53,8 @@
  *   - the show's title keeps at least TITLE_ROOM_REM of the row, or
  *     all its own cap allows where that is less;
  *   - a label that is cut is cut with an ellipsis, on one line, and
- *     the title's full text is on its `title`; no label but the title
- *     is cut;
+ *     carries its whole text as its `title` exactly while it is cut;
+ *     no label but the title is cut;
  *   - the search field's placeholder is whole;
  *   - the trail, the search pill and what follows them sit in that
  *     order without overlapping, inside the window, and the page does
@@ -76,7 +76,8 @@
  * and the show, and the field still holds the query. On the show's
  * page, at the smallest window, the title keeps its room, the other
  * labels are whole, and focusing the field cuts no label but the
- * title, which keeps its room.
+ * title, which keeps its room. Then a page whose trail is short
+ * (Settings): its widest label shows whole, and carries no tooltip.
  *
  * And the wrapped pill draws nothing. With motion on, at points along
  * the ring's beat, the playing card's thumbnail is the same picture
@@ -635,6 +636,10 @@ function expectLabels(bar: Topbar, at: string) {
     if (!label.yields) {
       expect(label.cut, `${at}: "${label.text}" is whole`).toBe(false);
     }
+    expect(
+      label.tooltip,
+      `${at}: "${label.text}" carries its text as a tooltip exactly while it is cut`,
+    ).toBe(label.cut ? label.text : null);
   }
 }
 
@@ -1198,6 +1203,24 @@ for (const locale of LOCALES) {
         expectTitleRoom(focused, `${at}, focused`);
         await field.blur();
       }
+
+      // A short trail: its widest label is the one that would give
+      // way, and it shows whole, so it has no tooltip to repeat it.
+      await widerLetters(page, false);
+      await page.locator('.rail a[href$="/settings"]').click();
+      await page.waitForURL(/\/settings/);
+      await page.mouse.move(2, SMALLEST[1] - 2);
+      await settle(page);
+      const short = (await readTopbar(page))!;
+      const here = `${locale}, ${SMALLEST[0]}×${SMALLEST[1]}, Settings`;
+      expect(
+        short.labels.map((l) => l.yields),
+        `${here}: Home and the page, which would give way`,
+      ).toEqual([false, true]);
+      expect(short.labels[1].cut, `${here}: the page's label is whole`).toBe(
+        false,
+      );
+      expectLabels(short, here);
     });
   });
 }

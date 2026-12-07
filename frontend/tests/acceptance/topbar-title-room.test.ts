@@ -101,15 +101,51 @@ afterEach(async () => {
 });
 
 describe('the topbar — the label that gives way', () => {
+	// jsdom lays nothing out, so the widths a label is read by are
+	// given here: nine px a letter of content, and a box as wide as
+	// the content, or as `room` where the label is the long title.
+	let room = Infinity;
+	const WIDTHS = ['scrollWidth', 'clientWidth'] as const;
+	const real = new Map<string, PropertyDescriptor | undefined>();
+	beforeEach(() => {
+		room = Infinity;
+		const content = (el: Element) => (el.textContent ?? '').trim().length * 9;
+		for (const name of WIDTHS) {
+			real.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
+		}
+		Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+			configurable: true,
+			get(this: Element) {
+				return content(this);
+			}
+		});
+		Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+			configurable: true,
+			get(this: Element) {
+				return Math.min(content(this), room);
+			}
+		});
+	});
+	afterEach(() => {
+		for (const name of WIDTHS) {
+			const was = real.get(name);
+			if (was) Object.defineProperty(HTMLElement.prototype, name, was);
+			else Reflect.deleteProperty(HTMLElement.prototype, name);
+		}
+	});
+
 	function trail(segments: BreadcrumbSegment[]) {
 		mounted = mount(Breadcrumb, { target, props: { segments } });
+		// The labels are read once mounted, in an effect.
+		flushSync();
 		return Array.from(target.querySelectorAll<HTMLElement>('ol > li:not(.sep)')).map((li) => ({
 			yields: li.classList.contains('yields'),
 			label: li.querySelector<HTMLElement>('a, span')!
 		}));
 	}
 
-	it('carries the show’s whole title as a tooltip on the player’s trail', () => {
+	it('carries the show’s whole title as a tooltip while the title is cut', () => {
+		room = 100;
 		const labels = trail([
 			{ label: 'Home', href: '/' },
 			{ label: TITLE, href: '/anime/1' },
@@ -118,17 +154,34 @@ describe('the topbar — the label that gives way', () => {
 		expect(labels.map((l) => l.yields)).toEqual([false, true, false]);
 		expect(labels[1].label.textContent?.trim()).toBe(TITLE);
 		expect(labels[1].label.getAttribute('title')).toBe(TITLE);
-		// The short labels never ellipsise, and say nothing twice.
+		// The short labels show whole, and say nothing twice.
 		expect(labels[0].label.getAttribute('title')).toBeNull();
 		expect(labels[2].label.getAttribute('title')).toBeNull();
 	});
 
 	it('carries it on a show’s own page too, where the title is the page', () => {
+		room = 100;
 		const labels = trail([{ label: 'Home', href: '/' }, { label: TITLE }]);
 		expect(labels.map((l) => l.yields)).toEqual([false, true]);
 		expect(labels[1].label.getAttribute('aria-current')).toBe('page');
 		expect(labels[1].label.getAttribute('title')).toBe(TITLE);
 		expect(labels[0].label.getAttribute('title')).toBeNull();
+	});
+
+	it('gives a title that shows whole no tooltip', () => {
+		const labels = trail([
+			{ label: 'Home', href: '/' },
+			{ label: TITLE, href: '/anime/1' },
+			{ label: 'Ep 6' }
+		]);
+		expect(labels.map((l) => l.yields)).toEqual([false, true, false]);
+		expect(labels.map((l) => l.label.getAttribute('title'))).toEqual([null, null, null]);
+	});
+
+	it('gives the widest label of a short trail none either', () => {
+		const labels = trail([{ label: 'Home', href: '/' }, { label: 'Settings' }]);
+		expect(labels.map((l) => l.yields)).toEqual([false, true]);
+		expect(labels.map((l) => l.label.getAttribute('title'))).toEqual([null, null]);
 	});
 });
 
