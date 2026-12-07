@@ -9,6 +9,7 @@
 
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::json;
 use wiremock::matchers::{method, path, query_param};

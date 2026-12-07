@@ -20,19 +20,20 @@
 //! keeps is never written there.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::app::AppState;
 use crate::offer::SourcesOn;
 use crate::sources::{Ceiling, Cx, Filing, ShowQuery};
 
 mod at_hand;
+mod budget;
 pub mod ceiling;
 pub mod episodes;
 mod filing;
 mod identity;
 pub mod witness;
 
+pub use budget::BUDGET;
 use identity::Number;
 pub use witness::Witness;
 
@@ -83,14 +84,6 @@ impl Show {
         }
     }
 }
-
-/// How long the whole read may take. A play does not wait longer
-/// than this on the catalogue. A number and a filing not read by
-/// then are handed over as [`Show::unread`], which a source asked by
-/// tracker number answers as inconclusive, and the sources after it
-/// are asked. A play's page of episodes not read by then costs the
-/// episode's length and nothing else.
-pub const BUDGET: Duration = Duration::from_secs(10);
 
 /// What the catalogue knows of the show `ask` names.
 ///
@@ -161,9 +154,12 @@ pub(crate) async fn show_at(
     witnesses: &[&dyn Witness],
     seams: &Seams<'_>,
 ) -> Show {
-    let deadline = tokio::time::Instant::now() + BUDGET;
     let placing = placed(state, on, ask, cx, witnesses, seams);
-    let Ok(placed) = tokio::time::timeout_at(deadline, placing).await else {
+    // The page has what the placing leaves of the budget, and is cut
+    // apart from it: a page that does not come costs what it would
+    // have said, and what the placing read stands.
+    let page = read_page_of(state, ask);
+    let Some((placed, page_read)) = budget::within(BUDGET, placing, page).await else {
         // Cut short: what a finished read kept stays kept by its own
         // reader, and no filing was written, since writing it is the
         // last thing the placing does.
@@ -173,13 +169,7 @@ pub(crate) async fn show_at(
         );
         return Show::unread(ask);
     };
-    // The page has what is left of the budget, and is bounded apart
-    // from the show's address: a page that does not come costs the
-    // episode's length, and what was read above stands.
-    if tokio::time::timeout_at(deadline, read_page_of(state, ask))
-        .await
-        .is_err()
-    {
+    if !page_read {
         tracing::debug!(
             kitsu_id = ask.kitsu_id,
             "foundation: Kitsu's page of episodes outlasted the budget"
