@@ -32,9 +32,12 @@
  * em between letters, which on the longest label here adds 15px; a
  * face wider than that by more is not covered. A
  * card in the player's strip is narrower (five to a row): its
- * episode number keeps one line, and its words may take two, inside the
- * card and without overflowing, with the dot before them on their line,
- * not left at the end of the number's. Episodes 6 and 7, aired and
+ * episode number keeps one line, and its words may take up to three,
+ * inside the card and without overflowing, with the dot before them on
+ * their line, not left at the end of the number's. The card's line is
+ * at the scale's smallest size too, 12px, which is why three: at the
+ * smallest window a card's line holds eleven letters of that size, and
+ * the longest label ("Estreia em 28 de set.") breaks twice. Episodes 6 and 7, aired and
  * listed, give their length (6 is the one playing).
  *
  * Every API request is stubbed, but for the player's play and stream,
@@ -421,14 +424,23 @@ for (const locale of LOCALES) {
 				for (const n of [6, 7, 8, 9, 10]) {
 					await card(n).scrollIntoViewIfNeeded();
 					// A card is narrow at this window (five to a row): its
-					// number keeps one line, and its words may take a second,
-					// inside the card, never past it.
+					// number keeps one line, and its words may take a second
+					// and a third, inside the card, never past it. They are
+					// no smaller than the scale's smallest step for it.
+					expect
+						.soft(
+							await card(n)
+								.locator('.ep-card-foot-len')
+								.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+							`${locale}, the player's episode ${n}'s words: at least 12px`
+						)
+						.toBeGreaterThanOrEqual(12);
 					await assertFits(card(n), '.ep-card-foot-num', `${locale}, the player's episode ${n}`);
 					await assertFits(
 						card(n),
 						'.ep-card-foot-len',
 						`${locale}, the player's episode ${n}'s words`,
-						2
+						3
 					);
 					// The separator goes with the words: no line ends on it. It
 					// is either an element of its own, which must sit on the

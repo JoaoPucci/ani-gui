@@ -33,10 +33,12 @@
  * What it does not see:
  *
  *   - anything not on those pages in the state walked: a menu or a
- *     dialog not opened (the player's captions and quality menus, the
- *     download and update dialogs), a toast, an error, the download
- *     button's badge, the mark a saved setting shows for a moment. The
- *     lint holds the sizes written for those as lengths;
+ *     dialog not opened (the player's quality menu, the download and
+ *     update dialogs), a toast, an error, the download button's badge.
+ *     The lint holds the sizes written for those as lengths. Two such
+ *     states are walked: Settings with the mark a saved change shows,
+ *     and the player's captions menu, open, with a track for the deaf
+ *     and hard of hearing in it (its tag is the menu's smallest text);
  *   - text drawn smaller than its font size by a transform or `zoom`;
  *   - text in a picture, on a canvas or in an SVG's own `<text>`;
  *   - what the system draws: a tooltip, a native control's parts;
@@ -216,15 +218,25 @@ async function assertFloor(page: Page, at: string, need: readonly string[] = [])
 	expect.soft([...drawn.met].sort(), `${at}: read the text it came for`).toEqual([...need].sort());
 }
 
-/** A server for the captions media fixture (see player-start.spec.ts). */
+/** The tracks the play lists: one language in its two forms, so the
+ *  captions menu shows its tag for the second. */
+const TRACKS = [
+	{ lang: 'en', label: 'English', default: true },
+	{ lang: 'en', label: 'English [SDH]', default: false }
+];
+
+/** A server for the captions media fixture (see player-start.spec.ts),
+ *  with the fixture's cues at any `.vtt` path. */
 async function mediaServer(): Promise<{ origin: string; close: () => void }> {
 	const dir = path.join(__dirname, 'fixtures', 'captions');
 	const types: Record<string, string> = {
 		'.m3u8': 'application/vnd.apple.mpegurl',
-		'.ts': 'video/mp2t'
+		'.ts': 'video/mp2t',
+		'.vtt': 'text/vtt'
 	};
 	const server = http.createServer((req, res) => {
-		const name = path.basename(new URL(req.url ?? '/', 'http://x').pathname);
+		const asked = path.basename(new URL(req.url ?? '/', 'http://x').pathname);
+		const name = asked.endsWith('.vtt') ? 'sidecar.vtt' : asked;
 		const file = path.join(dir, name);
 		if (!existsSync(file)) {
 			res.writeHead(404).end();
@@ -270,7 +282,11 @@ for (const size of SIZES) {
 				const play = await routeRealPlay(page, {
 					profile,
 					settings: { locale: 'en', use_custom_player_controls: true },
-					stream: { upstreamUrl: `${media.origin}/master.m3u8`, mediaKind: 'hls' },
+					stream: {
+						upstreamUrl: `${media.origin}/master.m3u8`,
+						mediaKind: 'hls',
+						subtitles: TRACKS.map((t, i) => ({ ...t, url: `${media.origin}/sub/${i}.vtt` }))
+					},
 					show: { match: show, episode: episodes[5] }
 				});
 				await routePages(page);
@@ -283,11 +299,18 @@ for (const size of SIZES) {
 
 				// Home, its Continue Watching card up.
 				await expect(page.locator('.resume-card').first()).toBeVisible({ timeout: 30_000 });
-				// Its words are in: until then the card holds a skeleton.
+				// Its words are in: until then the card holds a skeleton. And
+				// the tag over its picture has arrived: it stays transparent
+				// until the picture, or the initials in its place, are up.
 				await expect(page.locator('.resume-card .resume-ep-key').first()).toBeVisible({
 					timeout: 30_000
 				});
-				await assertFloor(page, 'home', ['.resume-card']);
+				await expect(page.locator('.resume-card .resume-ep-tag').first()).toHaveCSS(
+					'opacity',
+					'1',
+					{ timeout: 30_000 }
+				);
+				await assertFloor(page, 'home', ['.resume-card', '.resume-ep-key']);
 
 				// A show's page: episodes 8 and 9 are not listed yet, 10 gives
 				// its airing date.
@@ -304,6 +327,10 @@ for (const size of SIZES) {
 				await go('/settings');
 				await expect(page.locator('.seg-btn').first()).toBeVisible({ timeout: 15_000 });
 				await assertFloor(page, 'settings', ['.seg-btn']);
+				// A change, saved: the mark beside the page's title.
+				await page.locator('.seg-btn:not(.active)').first().click();
+				await expect(page.locator('.saved.visible')).toBeVisible({ timeout: 5_000 });
+				await assertFloor(page, 'settings, a change saved', ['.saved-mark']);
 
 				await go('/about');
 				await expect(page.locator('.license-link').first()).toBeVisible({ timeout: 15_000 });
@@ -322,6 +349,15 @@ for (const size of SIZES) {
 				await expect(card(10)).toHaveClass(/ep-card-unaired/, { timeout: 15_000 });
 				await page.locator('.player-shell, video').first().hover();
 				await assertFloor(page, 'the player', ['.ep-card-foot-row']);
+				// Its captions menu, open.
+				const captions = page.locator('button.pc-cc').first();
+				await expect(captions).toBeVisible({ timeout: 30_000 });
+				await captions.click();
+				await expect(page.locator('#pc-cc-menu')).toBeVisible({ timeout: 5_000 });
+				await assertFloor(page, "the player's captions menu", [
+					'.pc-cc-menu-heading',
+					'.pc-cc-sdh'
+				]);
 			} finally {
 				await stopApp(app);
 			}
