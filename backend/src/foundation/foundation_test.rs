@@ -1442,3 +1442,103 @@ fn a_denial_inferred_from_names_settles_nothing_about_an_entrys_total() {
         witness::Heard::Lacks
     );
 }
+
+/// What Kitsu was asked for, by path.
+async fn paths(server: &MockServer) -> Vec<String> {
+    server
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .map(|request| request.url.path().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_shared_entry_with_no_witness_to_ask_is_not_read_of_kitsu_on_every_ask() {
+    // Every source asked by number switched off or down: the filing
+    // cannot be settled, and is not kept. Who is filed on the entry is
+    // Kitsu's to say, and is kept for a day, so asking again does not
+    // read Kitsu's mappings again.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    let first = read(&s, &ask("47132"), &[], &anilist).await;
+    assert_eq!(first.query.filing, Filing::Unread);
+    let asked = paths(&kitsu).await;
+    let second = read(&s, &ask("47132"), &[], &anilist).await;
+    assert_eq!(second.query.filing, Filing::Unread);
+    assert_eq!(paths(&kitsu).await, asked);
+    // Nor for the other part filed on the same entry.
+    let other = read(&s, &ask("46038"), &[], &anilist).await;
+    assert_eq!(other.query.filing, Filing::Unread);
+    let mappings = |paths: &[String]| paths.iter().filter(|p| *p == "/mappings").count();
+    assert_eq!(mappings(&paths(&kitsu).await), mappings(&asked));
+    assert_eq!(filing_rows(&s), []);
+}
+
+#[tokio::test]
+async fn a_shared_entry_is_filed_once_a_source_asked_by_number_answers_and_kept() {
+    use crate::sources::by_number::testing::StoodIn;
+    use crate::sources::by_number::ByNumber;
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 51535, &[]);
+    // Unwitnessed first: nothing kept.
+    let unread = read(&s, &ask("47132"), &[], &anilist).await;
+    assert_eq!(unread.query.filing, Filing::Unread);
+    let site = Arc::new(StoodIn::holding(51535, [1, 2]));
+    let witness = ByNumber::new(ORDER[0].descriptor(), site.clone(), s.cache_pool.clone());
+    let show = read(&s, &ask("47132"), &[&witness], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Shared { lead: 1, count: 1 });
+    assert_eq!(site.asked(), vec![(51535, 2), (51535, 3)]);
+    let rows = filing_rows(&s);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].1.contains(ORDER[0].label()), "{rows:?}");
+    // Kept: the next read asks no witness.
+    let again = read(&s, &ask("47132"), &[&witness], &anilist).await;
+    assert_eq!(again.query.filing, Filing::Shared { lead: 1, count: 1 });
+    assert_eq!(site.asked().len(), 2);
+}
+
+#[tokio::test]
+async fn with_anilist_down_a_source_asked_by_number_settles_nothing_and_keeps_nothing() {
+    use crate::sources::by_number::testing::StoodIn;
+    use crate::sources::by_number::ByNumber;
+    use crate::sources::{Audio, Source};
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&anilist)
+        .await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(show.query.filing, Filing::Unread);
+    let site = Arc::new(StoodIn::holding(1, 1..=26));
+    let source = ByNumber::new(ORDER[0].descriptor(), site.clone(), s.cache_pool.clone());
+    for audio in [Audio::Sub, Audio::Dub] {
+        let answer = source.survey(&CX, &show.query, audio, show.ceiling).await;
+        assert!(
+            matches!(answer, Err(SourceError::Inconclusive)),
+            "{answer:?}"
+        );
+        let answer = source.carries(&CX, &show.query, audio).await;
+        assert!(
+            matches!(answer, Err(SourceError::Inconclusive)),
+            "{answer:?}"
+        );
+    }
+    assert!(site.asked().is_empty());
+    let kept = crate::cache::meta_cache_entries_prefix(&s.cache_pool, "source-").expect("rows");
+    assert!(kept.is_empty(), "{kept:?}");
+    assert_eq!(
+        crate::sources::health::kept(&s.cache_pool, ORDER[0]),
+        crate::sources::health::Health::default()
+    );
+}
