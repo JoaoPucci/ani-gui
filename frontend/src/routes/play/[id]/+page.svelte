@@ -6820,6 +6820,14 @@
 		opacity: 1;
 		transform: scale(1);
 	}
+	/* The playing card has its flag where the glyph would come up, and
+	   at a small window the two would sit one on the other. It is
+	   playing already: it offers no glyph, not even as a card that
+	   re-asks the provider (`.ep-card-recheck`), which keeps one
+	   anywhere else in the row. */
+	.ep-card-current .ep-card-thumb-play {
+		display: none;
+	}
 
 	/* "Now playing" on the playing episode's thumbnail, at its top and
 	   inline end: a pill with a "live" dot and the words where the
@@ -6827,7 +6835,7 @@
 	   they do not. The thumbnail is a fifth of the column under the
 	   player, 97px at the smallest window, and the words are as long
 	   as the locale and the system's face make them ("EN REPRODUCCIÓN"
-	   is half as long again as "NOW PLAYING"), so which of the two
+	   is a third longer than "NOW PLAYING"), so which of the two
 	   shows is decided by the words' own width, not by a width written
 	   here.
 
@@ -6840,10 +6848,12 @@
 	   the words are on the first line, and all there is to see once
 	   they are not.
 
-	   The dot pulses and each pill breathes a ring of the accent, so
-	   the card reads as playing and not as labelled. The glow under
-	   them is the strip's, drawn once from whatever shows. All of it
-	   stops under reduced motion. */
+	   The dot pulses, and the words' pill breathes a ring of the
+	   accent, so the card reads as playing and not as labelled. The
+	   round pill has no ring of its own: under the words' pill it
+	   would double theirs where the two end. The glow under them is
+	   the strip's, drawn once from whatever shows. All of it stops
+	   under reduced motion. */
 	.ep-card-thumb-flag {
 		--flag-size: 1.625rem;
 		position: absolute;
@@ -6858,9 +6868,6 @@
 		block-size: var(--flag-size);
 		overflow: clip;
 		overflow-clip-margin: var(--space-2);
-		/* The strip is not the pill: a click or the mouse over the
-		   thumbnail beside the pill goes to the card. */
-		pointer-events: none;
 		font-family: var(--font-body);
 		font-size: var(--type-micro);
 		font-weight: 600;
@@ -6888,13 +6895,12 @@
 			var(--accent),
 			color-mix(in oklab, var(--accent) 70%, var(--ink-000))
 		);
-		pointer-events: auto;
-		animation: now-playing-breathe 2.4s var(--ease-in-out) infinite;
 	}
 	.ep-card-thumb-flag-words {
 		/* Above the round pill, which it covers. */
 		position: relative;
 		flex: none;
+		animation: now-playing-breathe 2.4s var(--ease-in-out) infinite;
 		gap: 6px;
 		padding-inline: 8px 10px;
 		white-space: nowrap;
@@ -6950,6 +6956,8 @@
 			border: 1px solid CanvasText;
 			background: Canvas;
 			color: CanvasText;
+		}
+		.ep-card-thumb-flag-words {
 			animation: none;
 		}
 		.ep-card-thumb-flag-words::before,

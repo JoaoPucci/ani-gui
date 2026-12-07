@@ -1262,7 +1262,7 @@
 		   breadcrumb only after it: the pill starts at its min-content
 		   width (basis 0, held there by its automatic minimum), grows
 		   into whatever room the row has, up to 32rem, and never shrinks.
-		   The breadcrumb is the row's only shrinking item, so it takes
+		   Of the two the breadcrumb is the one that shrinks, so it takes
 		   any shortfall left once the pill is at its narrowest. Where
 		   the row has room, the result is what `0 1 32rem` gave.
 		   Its narrowest is what its words need: the field is sized by
@@ -1286,12 +1286,27 @@
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-fast) var(--ease-out-soft);
 	}
-	/* In use, the pill keeps the room it always had: a query being
-	   typed does not resize it letter by letter, and the results
-	   under it, which are as wide as it is, have room for a title. */
-	.topbar-search:focus-within,
-	.topbar-search-filled {
-		min-inline-size: 22rem;
+	/* Focused, the pill is never narrower than the room it always had,
+	   22rem: a query being typed does not resize it letter by letter,
+	   and the results under it, which are as wide as it is, have room
+	   for a title. In a window too narrow for that and the breadcrumb
+	   (a show opened from a search names the search too), the floor is
+	   what the window can spare. The row outside the pill and the
+	   trail's labels takes some 30rem, the trail's labels but the
+	   title up to 7rem in the longest of the shipped locales, and the
+	   title is owed 6: 43rem. So under 65rem of window the floor comes
+	   down with the window, to 17rem at the narrowest the app allows. */
+	.topbar-search:focus-within {
+		min-inline-size: min(22rem, calc(100vw - 43rem));
+	}
+	/* Left holding a query, as it is on every page reached from a
+	   search, the field asks the row for twelve characters of it and
+	   no more, and takes whatever room the row has past that. Sized by
+	   its content it would hold the pill as wide as the query, and the
+	   show's title would be back to a letter or two. */
+	.topbar-search-filled:not(:focus-within) input {
+		inline-size: 0;
+		min-inline-size: 12ch;
 	}
 	.topbar-search:focus-within {
 		border-color: var(--bone-200);
@@ -1315,9 +1330,8 @@
 		flex: 1;
 		min-inline-size: 0;
 		/* As wide as what it holds, where the pill is at its narrowest:
-		   see `.topbar-search`. Words wider than the field all the
-		   same (a long query once the field is left, the placeholder
-		   in a row with no room for it) end in an ellipsis. */
+		   see `.topbar-search`. A query wider than the field, once the
+		   field is left, ends in an ellipsis. */
 		field-sizing: content;
 		text-overflow: ellipsis;
 		padding: 0;
