@@ -1,15 +1,20 @@
 <!--
   The franchise page while its answer is being read: the page's own
   frame in placeholder fills, as a show's page draws while it loads
-  (routes/anime/[id]). The band, the poster, each line of the masthead
-  and the first rows of the main story sit where `FranchiseView.svelte`
+  (routes/anime/[id]). The frame is the page's, not a copy of it
+  (`./FranchiseFrame.svelte`): the hero band, which draws its own
+  placeholder when it has no artwork, and where the masthead, its
+  poster and its text stand. Inside it each line of the masthead and
+  the first rows of the main story sit where `FranchiseView.svelte`
   puts them for a name and a note that each fit one line, so the page
   lands in the frame that was waiting. Where either wraps, the page's
-  masthead is a line taller than this one, and what was drawn moves by
-  part of that line when the page lands (11px for a note of two lines
-  at 960 wide). The name is not known yet, and how wide the note runs
-  is its language's and the machine's font's. It says nothing the
-  answer has not said yet: no name, no count, no rows' titles.
+  masthead is a line taller than this one. The band, the poster and
+  the lines above the wrapped one stay where they were drawn, and what
+  stands under it lands a line lower (the rows' heading and the list,
+  22px, for a note of two lines at 960 wide). The name is not known
+  yet, and how wide the note runs is its language's and the machine's
+  font's. It says nothing the answer has not said yet: no name, no
+  count, no rows' titles.
 
   Each line of text is a slot: an empty box in the page's own font for
   that line, so it is as tall as the line and sits where it will, with
@@ -25,22 +30,18 @@
   of this component's own: this stylesheet can land after the
   component is drawn, and the beat has to hold from the first frame.
 -->
-<div class="franchise after-beat" aria-busy="true">
-	<section class="hero">
-		<div class="fill hero-fill"></div>
-		<div class="hero-scrim"></div>
-	</section>
+<script lang="ts">
+	import FranchiseFrame from './FranchiseFrame.svelte';
+</script>
 
-	<div class="content">
-		<section class="masthead">
-			<div class="poster-frame fill"></div>
-			<div class="masthead-text">
-				<div class="eyebrow slot"><span class="fill bar eyebrow-bar"></span></div>
-				<div class="title slot"><span class="fill bar title-bar"></span></div>
-				<div class="actions"><span class="btn slot fill"></span></div>
-				<div class="order-note slot"><span class="fill bar note-bar"></span></div>
-			</div>
-		</section>
+<div class="franchise after-beat" aria-busy="true">
+	<FranchiseFrame art={null}>
+		{#snippet heading()}
+			<div class="eyebrow slot"><span class="fill bar eyebrow-bar"></span></div>
+			<div class="title slot"><span class="fill bar title-bar"></span></div>
+			<div class="actions"><span class="btn slot fill"></span></div>
+			<div class="order-note slot"><span class="fill bar note-bar"></span></div>
+		{/snippet}
 
 		<section class="main-story">
 			<div class="eyebrow section-eyebrow slot"><span class="fill bar eyebrow-bar"></span></div>
@@ -59,72 +60,17 @@
 				{/each}
 			</div>
 		</section>
-	</div>
+	</FranchiseFrame>
 </div>
 
 <style>
-	/* The frame: `FranchiseView.svelte`'s, restated, since its styles
-	   are scoped to it. `electron/e2e/franchise-loading.spec.ts`
-	   measures the two against each other. */
-	.franchise {
-		padding-block-end: var(--space-8);
-	}
-	.hero {
-		position: relative;
-		aspect-ratio: var(--hero-aspect);
-		overflow: hidden;
-	}
-	/* The band is the page's band with no image: the card colour, a
-	   step under the bars' and the poster's. Under 1100px the
-	   masthead's lines stand over it, and in their own colour they
-	   would be fills on a fill. */
-	.fill.hero-fill {
-		inline-size: 100%;
-		block-size: 100%;
-		background: var(--ink-050);
-	}
-	/* The page's scrim over its band, which fades it into the page at
-	   its foot. */
-	.hero-scrim {
-		position: absolute;
-		inset: 0;
-		background: linear-gradient(
-			180deg,
-			color-mix(in oklab, var(--ink-000) 20%, transparent) 0%,
-			transparent 30%,
-			color-mix(in oklab, var(--ink-000) 70%, transparent) 75%,
-			var(--ink-000) 100%
-		);
-	}
-	.content {
-		max-inline-size: 90rem;
-		margin-inline: auto;
-	}
-	.masthead {
-		position: relative;
-		display: grid;
-		grid-template-columns: minmax(10rem, 13rem) 1fr;
-		gap: var(--space-7);
-		align-items: end;
-		margin-block-start: -8rem;
-		padding-inline: var(--space-8);
-	}
-	/* The page's own narrowing of the masthead, restated with it. */
-	@media (max-width: 1100px) {
-		.masthead {
-			grid-template-columns: 9rem 1fr;
-			gap: var(--space-5);
-		}
-	}
-	.poster-frame {
-		aspect-ratio: var(--poster-aspect);
-		border-radius: var(--radius-card);
-		/* An edge, as the page's poster has one over its band. */
-		box-shadow: 0 0 0 1px var(--ink-200);
-	}
-	.masthead-text {
-		min-inline-size: 0;
-	}
+	/* The band and where the masthead, its poster and its text stand
+	   are the frame's (`./FranchiseFrame.svelte`), and nothing of them
+	   is stated here. What follows is what stands inside the frame:
+	   the lines of the masthead and the rows, restated from
+	   `FranchiseView.svelte`, whose styles are scoped to it.
+	   `electron/e2e/franchise-loading.spec.ts` measures the two
+	   against each other. */
 	/* — The masthead's lines and the rows' heading, as slots. The two
 	   eyebrows wear the app's own `.eyebrow` (tokens.css). An empty
 	   box has no line in it: the zero-width space gives each slot the
@@ -213,8 +159,8 @@
 		min-inline-size: 0;
 	}
 
-	/* — The fills, and their pulse: the show page's, but for the band,
-	   which is a step darker (above). */
+	/* — The fills, and their pulse: the show page's. The band's fill
+	   and the poster's are the frame's own. */
 	.fill {
 		background: var(--ink-100);
 		animation: pulse 1.6s var(--ease-in-out) infinite;
