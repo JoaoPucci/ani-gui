@@ -110,7 +110,6 @@ fn remove_if_present(target: &Path) -> bool {
         // that did not happen would be worse than reporting nothing.
         Err(e) => {
             tracing::warn!(
-                target: "legacy_script",
                 path = %target.display(),
                 error = %e,
                 "could not remove a file left by the retired updater"

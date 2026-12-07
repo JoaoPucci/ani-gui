@@ -10,7 +10,7 @@
     Escape is the modal layer's, which hands it to the host.
   - It stays hidden until it is measured and placed, so it never takes
     focus while it cannot be seen.
-  - Focus rings are the app's own (`--ring`), never the show's colour;
+  - Focus rings are the app's own (tokens.css), never the show's colour;
     the accent marks only the eyebrow's rule and the current step.
   - A sequence shows where it is twice: the localized readout ("Step 2
     of 3") and a still film strip, the steps passed filled, the current

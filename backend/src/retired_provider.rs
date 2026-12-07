@@ -129,7 +129,6 @@ pub fn sweep(state: &AppState) -> RetiredSweepReport {
     let report = apply::apply(state, work);
     if !report.is_empty() {
         tracing::info!(
-            target: "retired_provider",
             superseded = report.superseded.len(),
             renumbered = report.renumbered.len(),
             numbering_rows = report.numbering_rows,

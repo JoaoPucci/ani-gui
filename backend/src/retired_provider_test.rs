@@ -819,31 +819,64 @@ fn the_same_rows_go_when_the_set_does_not_know_their_provider() {
 /// line may not put it that way.
 #[test]
 fn the_sweep_logs_that_it_removed_what_a_provider_the_app_no_longer_has_left() {
-    use crate::commands::download_lock_log_test::{interest_from_every_thread, Captured};
-
     let dir = tempfile::tempdir().unwrap();
     let state = state_in(dir.path());
     seed_what_test_b_left(&state, dir.path());
-    let captured = Captured::default();
-    // The line carries a target of its own, which the app's default
-    // filter does not keep, so the capture asks for it by name.
-    let subscriber = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::new("retired_provider=info"))
-        .with_ansi(false)
-        .with_writer(captured.clone())
-        .finish();
-    let _every = interest_from_every_thread();
 
-    let report = tracing::subscriber::with_default(subscriber, || {
-        tracing::callsite::rebuild_interest_cache();
-        sweep(&state)
+    // The line is one the default log keeps, so it is read from the
+    // subscriber the binary installs.
+    let lines = crate::default_log::lines(|| {
+        let report = sweep(&state);
+        assert!(!report.is_empty(), "{report:?}");
     });
 
-    assert!(!report.is_empty(), "{report:?}");
-    let text = captured.text();
     assert!(
-        text.contains("removed what a provider the app no longer has left behind"),
-        "{text}"
+        crate::default_log::has(
+            &lines,
+            "removed what a provider the app no longer has left behind"
+        ),
+        "{lines:#?}"
     );
-    assert!(!text.contains("no longer walks"), "{text}");
+    assert!(
+        !lines.iter().any(|l| l.contains("no longer walks")),
+        "{lines:#?}"
+    );
+}
+
+#[test]
+fn what_a_sweep_changed_reaches_the_default_log() {
+    // The line is how a launch that rewrote the history shows up in a
+    // log at all: the report itself goes no further than the Debug page.
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_in(dir.path());
+    seed_history(&state, dir.path());
+
+    let lines = crate::default_log::lines(|| {
+        let report = sweep(&state);
+        assert!(!report.is_empty(), "the sweep had work: {report:?}");
+    });
+
+    assert!(
+        crate::default_log::has(
+            &lines,
+            "removed what a provider the app no longer has left behind"
+        ),
+        "{lines:#?}"
+    );
+}
+
+#[test]
+fn a_sweep_with_nothing_to_do_logs_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_in(dir.path());
+
+    let lines = crate::default_log::lines(|| {
+        let report = sweep(&state);
+        assert!(report.is_empty(), "{report:?}");
+    });
+
+    assert!(
+        !lines.iter().any(|l| l.contains("left behind")),
+        "{lines:#?}"
+    );
 }

@@ -619,6 +619,7 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | Every declared trust of a video source is listed once and has its row in `docs/sources.md`, and a trust is written out in full, in a trust file | `tests/arch/source_trusts.sh` (fixed strings over `backend/src/sources/trusts.tsv`) |
 | A video source is named only in its own directory, the registry, the trust files, its site client and a list that only shrinks (`tests/arch/provider_names.allow`); under `frontend/src` only a test or a file on that list names one | `tests/arch/provider_names.sh` (grep) |
 | No video source reaches into another source's module, and the offer (`backend/src/offer/`, not written yet) names no source and nothing of the scraper | `tests/arch/provider_names.sh` (fixed strings) |
+| Every target a backend log call names with a string is one the default log keeps | `backend/src/logging_test.rs` (a `cargo test` that reads `target: "…"` as text and puts each to the subscriber the binary installs) |
 
 ## Mutation testing (deferred)
 
