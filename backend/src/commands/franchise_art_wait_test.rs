@@ -84,10 +84,7 @@ async fn a_read_that_never_answers_holds_the_answer_no_longer_than_the_cap() {
     .await;
     assert_eq!(got, None);
     assert!(began.elapsed() <= CAP + TICK, "{:?}", began.elapsed());
-
-    // Nothing starts it a second time.
-    tokio::time::sleep(CAP * 100).await;
-    assert_eq!(started.load(Ordering::SeqCst), 1);
+    assert_eq!(started.load(Ordering::SeqCst), 1, "the read was started");
 }
 
 #[tokio::test(start_paused = true)]

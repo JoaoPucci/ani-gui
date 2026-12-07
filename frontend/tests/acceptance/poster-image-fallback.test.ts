@@ -243,6 +243,23 @@ describe('the account chip', () => {
 	});
 });
 
+describe('a frame that outlives the navigation', () => {
+	// The topbar's account chip is in the layout: no navigation takes it
+	// down. When the app navigates and the record is emptied, it asks
+	// for its avatar again where it stands.
+	it('asks for its image again when the app navigates, without being drawn again', async () => {
+		accountStore.setConnected('anilist', ACCOUNT);
+		app = mount(AccountChip, { target });
+		const avatar = '.account-chip-avatar';
+		await vi.waitFor(() => expect(asked(image(avatar))).toBe(AVATAR));
+		fail(image(avatar));
+		await vi.waitFor(() => expect(image(avatar)).toBeNull());
+
+		beginImageVisit();
+		await vi.waitFor(() => expect(asked(image(avatar))).toBe(AVATAR));
+	});
+});
+
 describe('the account page', () => {
 	it('draws no avatar beside the username when the avatar fails', async () => {
 		bridge.aniGui = {

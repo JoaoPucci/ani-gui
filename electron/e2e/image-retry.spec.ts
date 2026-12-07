@@ -14,9 +14,12 @@
  * open: its banner falls to the band's accent and its poster to the
  * titled placeholder. The reader follows a link to Search, the image
  * route answers again, and the reader goes back. The banner and the
- * poster are drawn, each address having been asked for once on the
- * first visit and once more on the second, and at no other time: not
- * while the page was being left, and not twice on the return.
+ * poster are drawn. The banner is counted: asked for once on the first
+ * visit, not at all while the page was being left, and once more on
+ * the return. The poster's address is asked for by its own frame and
+ * by the band, which falls to it, so its count is not one a visit: it
+ * is held not to grow while the page is being left and to grow on the
+ * return.
  *
  * Every API request is stubbed; nothing leaves the machine.
  */
@@ -190,6 +193,7 @@ test('a banner and a poster that failed are asked for again when the page is ret
 		}));
 		expect(drawn).toEqual({ banner: 1, poster: 1 });
 		expect(asked(BANNER)).toBe(2);
+		expect(asked(POSTER)).toBeGreaterThan(posterAsks);
 	} finally {
 		await app.close();
 	}
