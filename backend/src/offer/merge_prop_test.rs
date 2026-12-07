@@ -184,13 +184,18 @@ proptest! {
                 Reason::SourceUnreachable => prop_assert!(unreachable || silent),
                 Reason::NotHostedYet => prop_assert!(!unreachable && !silent),
             }
+            // Nothing is said to be hosted nowhere while a reading
+            // is out.
+            if reason == Reason::NotHostedYet {
+                prop_assert!(views.iter().all(|v| !v.pending));
+            }
         }
         // An episode in reach that is neither offered nor withheld is
         // one a source may yet turn out to hold.
         let said: Vec<u32> = withheld(&offer).into_iter().map(|(e, _)| e).collect();
         let open = views.is_empty()
             || views.iter().any(|v| {
-                (v.pending && v.facts == Facts::Unknown)
+                v.pending
                     || (v.standing == Standing::Usable
                         && held(v).is_some_and(|h| h.reach.is_none()))
             });

@@ -306,6 +306,29 @@ fn while_a_reading_is_still_out_the_answer_says_so_and_withholds_nothing_it_may_
 }
 
 #[test]
+fn a_reading_still_out_withholds_nothing_whatever_the_source_said_before() {
+    // The source's last word was that it stops at 5 and its site is
+    // being read now: it may yet say it holds the rest, so none of
+    // the rest is said to be hosted nowhere.
+    for said_before in [reaching(5), Facts::NotCarried, Facts::NothingNamed] {
+        let rereading = SourceView {
+            facts: said_before.clone(),
+            ..still_out()
+        };
+        let offer = merge(&asked(FINISHED), &[usable(reaching(3)), rereading]);
+        assert!(offer.pending);
+        assert!(
+            offer
+                .withheld
+                .iter()
+                .all(|run| run.reason != Reason::NotHostedYet),
+            "{said_before:?}: {:?}",
+            offer.withheld
+        );
+    }
+}
+
+#[test]
 fn extras_are_those_of_the_sources_that_can_be_asked_in_the_order_of_their_numbers() {
     let offer = merge(
         &asked(FINISHED),
