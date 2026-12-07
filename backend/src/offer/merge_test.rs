@@ -329,6 +329,14 @@ fn a_reading_still_out_withholds_nothing_whatever_the_source_said_before() {
 }
 
 #[test]
+fn a_reach_as_large_as_a_number_gets_is_read_without_overflow() {
+    let offer = merge(&asked(Ceiling::Unknown), &[usable(reaching(u32::MAX))]);
+    assert_eq!(offer.episode_count, Some(u32::MAX));
+    assert_eq!(offer.known_upto, Some(u32::MAX));
+    assert_eq!(offer.withheld, []);
+}
+
+#[test]
 fn extras_are_those_of_the_sources_that_can_be_asked_in_the_order_of_their_numbers() {
     let offer = merge(
         &asked(FINISHED),
