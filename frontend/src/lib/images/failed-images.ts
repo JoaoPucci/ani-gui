@@ -2,14 +2,17 @@
  * The images that failed to load this session, by the address the
  * app holds for them (the upstream address, not the image proxy's).
  *
- * The record the heroes and two kinds of tile share: a hero's banner,
- * cover and poster (`$lib/hero/framing`), the hand-off card's cover
- * and poster, an episode tile's still. Each draws the first image it
- * holds that is not here, records a failure here when one fails, and
- * so falls to its next image, then to its plain state. None of them
- * asks for a recorded address again until the app is next started: a
- * cover a band saw fail is not drawn on a card, and a still that
- * failed once shows its numeral for the rest of the run.
+ * The record the heroes share with every frame that has a state of
+ * its own for having no image: a hero's banner, cover and poster
+ * (`$lib/hero/framing`), the hand-off card's cover and poster, an
+ * episode tile's still, the sizes of a poster on a poster card, a
+ * search result, a show page's masthead and the player's now-playing
+ * block, an account's avatar. Each draws the first image it holds
+ * that is not here, records a failure here when one fails, and so
+ * falls to its next image, then to its plain state. None of them asks
+ * for a recorded address again until the app is next started: a cover
+ * a band saw fail is not drawn on a card, and a still or a poster
+ * that failed once shows its plain state for the rest of the run.
  *
  * It is not the only record in the renderer. Home's Continue cards,
  * the player's start veil and the poster fan each keep their own,
