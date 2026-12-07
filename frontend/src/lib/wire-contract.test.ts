@@ -56,6 +56,7 @@ import {
 	type AiringStatus,
 	type AniErrorPayload,
 	type AppInfo,
+	type Artwork,
 	type AvailabilityArgs,
 	type AvailabilityBatchBody,
 	type AvailabilityBatchResponse,
@@ -580,6 +581,7 @@ const RESPONSES: Record<string, Record<string, string>> = {
 	FranchiseWire: {
 		name: 'string',
 		art: 'object',
+		hero: 'object',
 		total: 'number|null',
 		alone: 'boolean',
 		resume: 'object|null',
@@ -593,6 +595,11 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		partial: 'boolean',
 		opened_from: 'object|null'
 	} satisfies Spec<FranchiseWire>,
+	Artwork: {
+		anilist_banner: '?string',
+		cover_image: 'object|null',
+		poster_image: 'object|null'
+	} satisfies Spec<Artwork>,
 	RowWire: {
 		entry: 'object',
 		position: 'number|null',

@@ -1162,11 +1162,7 @@ async fn anime_detail_read(
     // the walk share a read, while two states (two tests, or a held-fill
     // retry's clone of the state) never do. The AniList endpoint is a
     // test seam; reads aimed at different ones are not the same read.
-    let running = format!(
-        "{:p}:{id}:{}",
-        std::ptr::from_ref(state),
-        anilist_base.unwrap_or_default()
-    );
+    let running = detail_flight_key(state, id, anilist_base);
     let (detail, held) = DETAILS_IN_FLIGHT
         .run(running, || {
             anime_detail_fetch(state, id, &key, begun, anilist_base)
@@ -1180,6 +1176,29 @@ async fn anime_detail_read(
         super::held_fill::on_unanswered(state, super::held_fill::Fill::Detail, id, anilist_base, e);
     }
     Ok(detail)
+}
+
+/// What a detail read in flight is shared under.
+fn detail_flight_key(state: &AppState, id: &str, anilist_base: Option<&str>) -> String {
+    format!(
+        "{:p}:{id}:{}",
+        std::ptr::from_ref(state),
+        anilist_base.unwrap_or_default()
+    )
+}
+
+/// Whether a read of `id`'s detail is out now, and how many reads wait
+/// on it beside the one running it.
+#[cfg(test)]
+pub(crate) fn detail_read_out(
+    state: &AppState,
+    id: &str,
+    anilist_base: Option<&str>,
+) -> Option<usize> {
+    let key = detail_flight_key(state, id, anilist_base);
+    DETAILS_IN_FLIGHT
+        .is_running(&key)
+        .then(|| DETAILS_IN_FLIGHT.sharing(&key))
 }
 
 /// The detail reads in flight: the show page and the franchise walk
@@ -1259,12 +1278,7 @@ async fn anime_detail_fetch(
         .filter(|url| !crate::meta::images::is_dead(&state.cache_pool, url));
         if let Some(banner) = banner {
             detail.anilist_banner = Some(banner.clone());
-            detail.cover_image = Some(KitsuCoverImage {
-                tiny: None,
-                small: None,
-                large: Some(banner.clone()),
-                original: Some(banner),
-            });
+            detail.cover_image = Some(KitsuCoverImage::of_banner(banner));
         }
     }
 

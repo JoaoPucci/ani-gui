@@ -63,6 +63,15 @@ impl<V> Drop for Running<'_, V> {
 
 #[cfg(test)]
 impl<V> Inflight<V> {
+    /// Whether a lookup runs under `key` now. For a test to know a
+    /// lookup it cannot await has ended.
+    pub(crate) fn is_running(&self, key: &str) -> bool {
+        self.running
+            .lock()
+            .expect("inflight map poisoned")
+            .contains_key(key)
+    }
+
     /// How many callers wait on the lookup running under `key`: zero
     /// when none runs. For a test to know a caller has joined a lookup
     /// before it lets the lookup answer.

@@ -76,8 +76,9 @@
 	   with the banner on scroll, and is immune to the page roots' enter
 	   animations — a transform left on the detail page's root makes a
 	   `fixed` child anchor to the page, not the window. Top-right is
-	   the corner both heroes leave free: home puts its copy and pager
-	   at the bottom, detail's masthead overlaps the bottom fade. */
+	   the corner every hero leaves free: home puts its copy and pager
+	   at the bottom, and the show and franchise pages' mastheads rise
+	   into the bottom fade. */
 	.hero-framing-switch {
 		position: absolute;
 		/* Above the scrim and grain; level with the home pager. */
