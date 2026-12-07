@@ -603,6 +603,36 @@ async fn the_question_says_where_the_viewer_stands() {
 }
 
 #[tokio::test]
+async fn the_episode_playing_is_read_whole_as_the_page_reads_its_own_address() {
+    let state = state_switched(NOWHERE, true);
+    let listed = Fake::listing(Says::Reach(12));
+    // The page reads the episode off its address only when all of it
+    // is a number past zero, and plays none otherwise. The answer
+    // reads it the same way, so it never offers steps around an
+    // episode the page is not playing.
+    for (written, plays) in [
+        ("6", true),
+        (" 6 ", true),
+        ("7.5", true),
+        ("12abc", false),
+        ("1-12", false),
+        ("", false),
+        ("0", false),
+    ] {
+        let mut asked = page();
+        asked.viewer.playing = Some(written.to_string());
+        let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
+        assert_eq!(offer.around.is_some(), plays, "{written:?}");
+    }
+    // A history row is still read by the number it starts with.
+    let mut asked = page();
+    asked.viewer.last_watched = Some("3-12".to_string());
+    asked.viewer.left_part_way = true;
+    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
+    assert_eq!(offer.resume.episode, 3.0);
+}
+
+#[tokio::test]
 async fn a_show_the_catalogue_did_not_read_is_found_by_what_the_page_was_handed() {
     // Kitsu does not answer, so nothing is read of the show.
     let state = state_switched(NOWHERE, true);
