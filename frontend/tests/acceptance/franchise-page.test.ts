@@ -775,6 +775,25 @@ describe('franchise page while its answer is being read', () => {
 		expect(placeholder()).toBeNull();
 	});
 
+	it("draws the band a show's page draws while the show loads, in the page's own frame", async () => {
+		const answer = held();
+		const calls = useFranchise({ franchise: () => answer.walk });
+		app = mount(FranchisePage, { target });
+		await until(() => calls.franchise === 1, 'the read');
+		// The hero band's own placeholder, which marks itself busy.
+		const waiting = placeholder()!.querySelector('section[aria-busy="true"]');
+		expect(waiting).not.toBeNull();
+		const frameOf = (band: Element | null) => band?.parentElement?.className ?? null;
+
+		answer.release(FRANCHISE);
+		await until(() => rows().length === 4, 'the main story');
+		// The page's band stands in the same frame the placeholder's did.
+		const landed = target.querySelector('.franchise section');
+		expect(landed?.getAttribute('aria-busy')).toBeNull();
+		expect(frameOf(landed)).not.toBeNull();
+		expect(frameOf(landed)).toBe(frameOf(waiting));
+	});
+
 	it('gives the placeholder to the failure when the read fails', async () => {
 		const answer = held();
 		const calls = useFranchise({ franchise: () => answer.walk });

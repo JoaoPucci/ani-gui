@@ -21,6 +21,10 @@
  *     bundles no fonts, so how wide a line of text is depends on the
  *     machine: the answer here carries the shorter of the two notes,
  *     which fits one line at 960 wide in a wide system font too.
+ *   - Its band is the band a show's page draws while the show loads
+ *     ($lib/hero/HeroBand), behind the rail and the topbar as the
+ *     page's is, and none of its heading's lines stands over it, as
+ *     none of the page's words does.
  *   - Its fills pulse, and under reduced motion they hold still while
  *     the placeholder still arrives after the same beat.
  *   - The beat holds when the page's own stylesheet lands after the
@@ -339,32 +343,52 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 					`${BEAT_MS / 1000}s`
 				);
 				await expect(page.locator('main h1')).toHaveCount(0);
-				const pulse = await skeleton(page)
-					.locator('.hero .fill')
-					.evaluate((el) => getComputedStyle(el).animationName);
-				if (motion === 'reduce') expect(pulse).toBe('none');
-				else expect(pulse).not.toBe('none');
+				// Its band is the hero band's own placeholder, the one a
+				// show's page draws while the show loads.
+				expect
+					.soft(
+						await skeleton(page).locator('.hero-frame .hero[aria-busy="true"]').count(),
+						"the placeholder's band is the hero band's own placeholder"
+					)
+					.toBe(1);
+				const pulse = await skeleton(page).evaluate((el) =>
+					['.hero > *', '.poster-frame'].map((s) => {
+						const fill = el.querySelector(s);
+						return fill ? getComputedStyle(fill).animationName : null;
+					})
+				);
+				for (const name of pulse) {
+					if (motion === 'reduce') expect(name).toBe('none');
+					else expect(name).not.toBe('none');
+				}
 				const waiting = await boxes(page, '.franchise[aria-busy="true"]');
 
 				// Its bars read as lines of one block: each starts where the
-				// text will, and none is the colour of the band some of
-				// them stand over in a narrow window.
+				// text will. And none stands over the band, as none of the
+				// page's words does: the band's fill is the bars' own
+				// colour, and a bar over it would not show.
 				const drawn = await skeleton(page).evaluate((el) => {
-					const left = (s: string) =>
-						[...el.querySelectorAll(s)].map((b) => Math.round(b.getBoundingClientRect().x * 2) / 2);
-					const fill = (s: string) => getComputedStyle(el.querySelector(s)!).backgroundColor;
+					const half = (n: number) => Math.round(n * 2) / 2;
+					const boxes = (s: string) =>
+						[...el.querySelectorAll(s)].map((b) => b.getBoundingClientRect());
+					const left = (s: string) => boxes(s).map((b) => half(b.x));
 					return {
 						text: left('.masthead-text')[0],
 						lines: left('.masthead-text .bar, .masthead-text .btn'),
+						tops: boxes('.masthead-text .bar, .masthead-text .btn').map((b) => half(b.y)),
+						foot: half(boxes('.hero')[0].bottom),
 						list: left('.story-list')[0],
-						heading: left('.main-story .section-eyebrow .bar')[0],
-						band: fill('.hero-fill'),
-						bar: fill('.masthead-text .bar')
+						heading: left('.main-story .section-eyebrow .bar')[0]
 					};
 				});
 				expect(drawn.lines).toEqual([drawn.text, drawn.text, drawn.text, drawn.text]);
 				expect(drawn.heading).toBe(drawn.list);
-				expect(drawn.bar).not.toBe(drawn.band);
+				expect
+					.soft(
+						drawn.tops.filter((top) => top < drawn.foot),
+						`no line of the heading stands over the band, whose foot is at ${drawn.foot}`
+					)
+					.toEqual([]);
 
 				// The answer lands: the page, where the placeholder stood.
 				held.release();
