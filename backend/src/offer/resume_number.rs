@@ -35,12 +35,21 @@ pub fn history_episode(raw: &str) -> Option<f64> {
         .filter(|episode| names_an_episode(*episode))
 }
 
+/// The episode `raw` names when the whole of it is one number past
+/// zero: a play address's label, a listed extra's tag. The renderer
+/// reads both this way (`parseEpisodeNumber`), for the plain decimal
+/// numbers the app writes.
+#[must_use]
+pub fn named_episode(raw: &str) -> Option<f64> {
+    raw.trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|episode| names_an_episode(*episode))
+}
+
 /// The listed extra tags as numbers, dropping any that names no
 /// episode.
 #[must_use]
 pub fn extra_numbers(tags: &[String]) -> Vec<f64> {
-    tags.iter()
-        .filter_map(|tag| tag.trim().parse::<f64>().ok())
-        .filter(|episode| names_an_episode(*episode))
-        .collect()
+    tags.iter().filter_map(|tag| named_episode(tag)).collect()
 }

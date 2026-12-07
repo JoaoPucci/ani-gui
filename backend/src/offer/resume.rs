@@ -25,7 +25,7 @@ mod number;
 #[path = "resume_steps.rs"]
 mod steps;
 
-pub use number::{extra_numbers, history_episode};
+pub use number::{extra_numbers, history_episode, named_episode};
 use number::{names_an_episode, whole};
 pub use steps::{next_episode, previous_episode, step_allowed};
 

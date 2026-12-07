@@ -62,14 +62,18 @@ impl Question {
         }
     }
 
-    /// Where the viewer stands in the show.
+    /// Where the viewer stands in the show. The last episode watched
+    /// is read as a history row is, by the number it starts with; the
+    /// episode playing as the page reads its own address, whole.
     pub(super) fn place(&self) -> Place {
-        let episode =
-            |written: &Option<String>| written.as_deref().and_then(resume::history_episode);
+        let viewer = &self.viewer;
         Place {
-            last_watched: episode(&self.viewer.last_watched),
-            left_part_way: self.viewer.left_part_way,
-            playing: episode(&self.viewer.playing),
+            last_watched: viewer
+                .last_watched
+                .as_deref()
+                .and_then(resume::history_episode),
+            left_part_way: viewer.left_part_way,
+            playing: viewer.playing.as_deref().and_then(resume::named_episode),
         }
     }
 }
