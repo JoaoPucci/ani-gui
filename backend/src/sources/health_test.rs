@@ -103,12 +103,13 @@ fn each_failed_trial_doubles_the_wait_from_a_minute_to_half_an_hour() {
     assert_eq!(backoff(u32::MAX), 30 * MIN);
 
     let mut health = after(Health::default(), Outcome::Failed(Failure::AtOnce), 0);
-    let mut now = 0;
     for strikes in 2..=7 {
-        let Health::Down { next_trial_at, .. } = health else {
+        let Health::Down {
+            next_trial_at: now, ..
+        } = health
+        else {
             panic!("up again: {health:?}");
         };
-        now = next_trial_at;
         // Either kind of failure on a trial is a strike.
         let kind = if strikes % 2 == 0 {
             Failure::InARow
