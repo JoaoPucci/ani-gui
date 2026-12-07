@@ -18,6 +18,9 @@
  *     lands.
  *   - Its fills pulse, and under reduced motion they hold still while
  *     the placeholder still arrives after the same beat.
+ *   - The beat holds when the page's own stylesheet lands after the
+ *     placeholder is drawn, which a first opening can do (see
+ *     `holdNewStylesheets`).
  *
  * Every API request is stubbed; nothing leaves the machine.
  */
@@ -229,6 +232,38 @@ async function frames(page: Page) {
 	return seen;
 }
 
+/**
+ * Keeps the rules of every stylesheet the document is given from here
+ * on from applying for `ms`, and counts them on the window.
+ *
+ * A route can be drawn before its stylesheet applies. The build's
+ * loader waits for a stylesheet it adds itself, and returns at once
+ * for one whose link is already in the document from another load of
+ * the same route, loaded or not. Seen in this app without any help: on
+ * about one first opening of the franchise page in ten, the last of
+ * the document's stylesheet links had no sheet yet when the
+ * placeholder was inserted. A sheet held back here is that case made
+ * to happen every time: the link loads, so the route is drawn, and its
+ * rules apply only later.
+ */
+async function holdNewStylesheets(page: Page, ms: number) {
+	await page.evaluate((wait) => {
+		const w = window as unknown as { __heldSheets: number };
+		w.__heldSheets = 0;
+		new MutationObserver((records) => {
+			for (const record of records) {
+				for (const node of record.addedNodes) {
+					if (!(node instanceof HTMLLinkElement) || node.rel !== 'stylesheet') continue;
+					const media = node.media;
+					node.media = 'not all';
+					w.__heldSheets += 1;
+					setTimeout(() => (node.media = media), wait);
+				}
+			}
+		}).observe(document.head, { childList: true });
+	}, ms);
+}
+
 const skeleton = (page: Page) => page.locator('.franchise[aria-busy="true"]');
 const drawnPage = (page: Page) => page.locator('.franchise:not([aria-busy])');
 
@@ -338,3 +373,37 @@ test('an answer that lands inside the beat never shows the placeholder', async (
 		await stopApp(app);
 	}
 });
+
+for (const motion of ['no-preference', 'reduce'] as const) {
+	test(`the beat holds when the page's stylesheet lands after the placeholder is drawn (motion: ${motion})`, async () => {
+		test.setTimeout(120_000);
+		const held = new Held();
+		const { app, page } = await launch(held);
+		try {
+			await page.emulateMedia({ reducedMotion: motion });
+			await resize(app, page, 1280, 800);
+			// The app's first opening of the page: its stylesheet is not in
+			// the document yet, and lands 150 ms after it is asked for.
+			await holdNewStylesheets(page, 150);
+			held.hold();
+			await followSampling(page, `/anime/${show.id}/franchise`);
+			await expect.poll(() => held.asked).toBe(1);
+			await expect
+				.poll(() => skeleton(page).evaluate((el) => Number(getComputedStyle(el).opacity)))
+				.toBe(1);
+			held.release();
+			await expect(drawnPage(page).locator('h1')).toHaveText('Saga');
+
+			const seen = await frames(page);
+			const sheets = await page.evaluate(
+				() => (window as unknown as { __heldSheets: number }).__heldSheets
+			);
+			expect(sheets, 'a stylesheet was held back').toBeGreaterThan(0);
+			const early = seen.filter((f) => f.at < BEAT_MS);
+			expect(early.some((f) => f.shown === 0)).toBe(true);
+			expect(early.filter((f) => (f.shown ?? 0) > 0)).toEqual([]);
+		} finally {
+			await stopApp(app);
+		}
+	});
+}
