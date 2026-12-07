@@ -145,6 +145,18 @@ describe('tooltipWhenCut', () => {
 		expect(node.hasAttribute('title')).toBe(false);
 	});
 
+	it('waits one turn of the page’s own queue when no other moment is given', async () => {
+		// With nothing given for `later`, the read rides a microtask: after
+		// the code that changed the label, before anything is painted.
+		const { node, size } = label(100, 100);
+		const action = tooltipWhenCut(node, 'Anime', {});
+		action.update('Frieren: Beyond Journey’s End');
+		size.scrollWidth = 260;
+		expect(node.hasAttribute('title')).toBe(false);
+		await Promise.resolve();
+		expect(node.getAttribute('title')).toBe('Frieren: Beyond Journey’s End');
+	});
+
 	it('stops watching when the label goes', () => {
 		const { node, size } = label(260, 260);
 		const page = observers();
