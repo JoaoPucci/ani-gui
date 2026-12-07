@@ -52,8 +52,10 @@ import {
 	type FranchiseView,
 	type HistoryRowByKitsu,
 	type KitsuAnimeRef,
-	type KitsuEpisode
+	type KitsuEpisode,
+	type LinkOutcome
 } from '../../src/lib/api';
+import { appLinkDeps } from '../../src/lib/history/link-deps';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { failedHeroImages, heroImageRatios } from '../../src/lib/hero/framing';
 import { beginImageVisit } from '../../src/lib/images/failed-images';
@@ -317,6 +319,58 @@ describe('the franchise page’s banner', () => {
 		expect(src()).toContain(proxied(BANNER));
 		expect(band()?.classList.contains('hero-fallback')).toBe(false);
 		expect(franchiseReads).toBe(2);
+	});
+
+	// A history link answered while the page is on screen reads the page
+	// again and draws that answer over the one shown. By then a read the
+	// backend left running may have stored the banner: the rows follow
+	// the new answer, and the band stays the one the page drew.
+	it('keeps the band it drew when a link reads the page again, while the rest follows', async () => {
+		setParams({ id: OPENED });
+		server.use(
+			http.post(`${API_BASE}/api/history/link`, () =>
+				HttpResponse.json<LinkOutcome>({ kitsu_id: OPENED, linked: [] })
+			),
+			http.post(`${API_BASE}/api/watch-order/${OPENED}/franchise`, () => {
+				franchiseReads += 1;
+				const inputs: ScenarioInputs = {
+					route: 'franchise',
+					id: OPENED,
+					order: 'linked',
+					franchise: franchise(true),
+					resumes: {}
+				};
+				const recorded = recordedAnswer<FranchiseView | undefined>(SUITE, inputs);
+				if (!recorded?.page) return new HttpResponse(null, { status: 503 });
+				const again = franchiseReads > 1;
+				return HttpResponse.json<FranchiseView>({
+					...recorded,
+					page: {
+						...recorded.page,
+						hero: again ? ART.read : ART.poster,
+						// What a link changes: the title being watched.
+						resume:
+							again && recorded.page.start
+								? { entry: recorded.page.start, episode: 3, position: 1 }
+								: null
+					}
+				});
+			})
+		);
+		app = mount(FranchisePage, { target });
+		await drawn('Saga');
+		expect(src()).toContain(proxied(POSTER));
+		const resume = () =>
+			[...target.querySelectorAll('a')].some(
+				(a) => a.textContent?.trim() === m.watchorder_franchise_resume()
+			);
+		expect(resume()).toBe(false);
+
+		await appLinkDeps().link('hianime:saga', ['hianime:saga'], OPENED);
+		await vi.waitFor(() => expect(resume()).toBe(true));
+		expect(franchiseReads).toBe(2);
+		expect(src()).toContain(proxied(POSTER));
+		expect(band()?.classList.contains('hero-fallback')).toBe(true);
 	});
 
 	it('keeps the band, on the show’s accent, for a show with no artwork', async () => {
