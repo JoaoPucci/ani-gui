@@ -1239,11 +1239,14 @@ async fn a_short_page_with_a_row_dropped_is_not_known_to_end_at_its_last_kept_ep
 }
 
 #[tokio::test]
-async fn a_page_the_shows_own_page_kept_has_no_count_and_ends_nothing() {
-    // The same seven rows, kept by the show's own page before the
-    // play. The catalogue's read finds the page kept and asks Kitsu
-    // nothing, so nothing says how many rows Kitsu served: seven
-    // kept may be twenty served.
+async fn a_page_another_reader_kept_has_no_count_and_ends_nothing() {
+    // The same seven rows, kept before the play by a reader of the
+    // released path: the page read that keeps Kitsu's rows under the
+    // key the show's own page keeps them under. It stands for the
+    // show's page, which fills in stills besides, and for every
+    // other reader that keeps a page. The catalogue's read finds the
+    // page kept and asks Kitsu nothing, so nothing says how many
+    // rows Kitsu served: seven kept may be twenty served.
     let kitsu = MockServer::start().await;
     let anilist = MockServer::start().await;
     on_air(&kitsu).await;
@@ -1252,7 +1255,7 @@ async fn a_page_the_shows_own_page_kept_has_no_count_and_ends_nothing() {
     anilist_records(&s, 770, &[]);
     crate::commands::kitsu::kitsu_episode_page(&s, "77", 1)
         .await
-        .expect("the show's page reads its episodes");
+        .expect("a reader of the released path keeps the page");
     let play = Ask {
         episode: Some(5),
         ..ask("77")

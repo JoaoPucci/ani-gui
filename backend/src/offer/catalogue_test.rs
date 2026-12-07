@@ -109,6 +109,18 @@ fn rows(state: &AppState) -> Vec<String> {
         .collect()
 }
 
+/// How many rows the cache holds in each of the video sources' own
+/// families: filings, and counts of rows Kitsu served on a page.
+fn own_rows(state: &AppState) -> (usize, usize) {
+    use crate::cache::families::{FOUNDATION_EPISODE_PAGE, FOUNDATION_FILING};
+    let held = |family| {
+        crate::cache::meta_cache_entries_prefix(&state.cache_pool, family)
+            .expect("rows")
+            .len()
+    };
+    (held(FOUNDATION_FILING), held(FOUNDATION_EPISODE_PAGE))
+}
+
 /// How many requests reached `anilist`.
 async fn asked(anilist: &MockServer) -> usize {
     anilist.received_requests().await.expect("requests").len()
@@ -137,19 +149,14 @@ async fn with_the_switch_off_nothing_is_asked_read_or_kept() {
     // Kitsu would have answered every read. None was made.
     assert_eq!(kitsu.received_requests().await.expect("requests").len(), 0);
     assert_eq!(*site.0.lock().expect("asked"), 0);
-    // No row of the video sources' own family, and no other row
-    // either: the cache is as it was.
+    // No row of either of the video sources' own families, and no
+    // other row either: the cache is as it was.
     assert_eq!(rows(&state), before);
-    let filings = crate::cache::meta_cache_entries_prefix(
-        &state.cache_pool,
-        crate::cache::families::FOUNDATION_FILING,
-    )
-    .expect("rows");
-    assert_eq!(filings, []);
+    assert_eq!(own_rows(&state), (0, 0));
 }
 
 #[tokio::test]
-async fn with_the_switch_on_the_show_is_read_and_its_filing_kept() {
+async fn with_the_switch_on_the_show_is_read_and_its_rows_kept() {
     // The same show, the same Kitsu, the same cache: only the switch
     // differs, so the case above is not passing about nothing.
     let kitsu = kitsu().await;
@@ -173,10 +180,7 @@ async fn with_the_switch_on_the_show_is_read_and_its_filing_kept() {
         .await
         .expect("requests")
         .is_empty());
-    let filings = crate::cache::meta_cache_entries_prefix(
-        &state.cache_pool,
-        crate::cache::families::FOUNDATION_FILING,
-    )
-    .expect("rows");
-    assert_eq!(filings.len(), 1);
+    // The filing, and the count of rows Kitsu served on the page
+    // of episodes the read fetched.
+    assert_eq!(own_rows(&state), (1, 1));
 }
