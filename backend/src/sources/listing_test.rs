@@ -489,3 +489,59 @@ fn a_failed_resolve_is_read_by_what_it_settles() {
     assert_eq!(kind(&down), Kind::Unreachable);
     assert!(down.feeds_health(), "{down:?}");
 }
+
+/// Every row the released check has kept.
+fn kept_rows(state: &AppState) -> Vec<String> {
+    crate::cache::meta_cache_entries_prefix(&state.cache_pool, "availability:")
+        .expect("rows")
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_show_with_no_kitsu_entry_is_asked_about_and_nothing_is_kept_under_no_id() {
+    // A question that names no Kitsu entry is still answered, as the
+    // released check answers it: found by its titles, and not kept,
+    // since a row is kept by the entry's id.
+    let table = site();
+    let state = state(&table);
+    let source = source(&state);
+    let unnamed = ShowQuery {
+        kitsu_id: String::new(),
+        ..show()
+    };
+    assert_eq!(
+        question(&OPEN, &unnamed, Audio::Sub, Ceiling::Unknown).kitsu_id,
+        None
+    );
+    assert_eq!(
+        told(
+            source
+                .survey(&OPEN, &unnamed, Audio::Sub, Ceiling::Count(2))
+                .await
+        ),
+        Ok(two_episodes())
+    );
+    assert_eq!(
+        told(
+            source
+                .survey(&CLOSED, &unnamed, Audio::Sub, Ceiling::Count(2))
+                .await
+        ),
+        Err(Kind::Inconclusive)
+    );
+    source
+        .resolve(
+            &cx(RequestClass::ViewerPlay, SiteAccess::Open),
+            &unnamed,
+            &episode("1"),
+        )
+        .await
+        .expect("episode 1 plays");
+    assert_eq!(kept_rows(&state), Vec::<String>::new());
+
+    // With an id, both keep their row.
+    survey(&source, &OPEN, Audio::Sub).await.expect("listed");
+    assert_eq!(kept_rows(&state), [cache_key("7", "sub")]);
+}
