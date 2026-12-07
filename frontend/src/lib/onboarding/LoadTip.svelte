@@ -22,7 +22,7 @@
   there; it fills the frame and takes pointer events only on the note.
   Playing, the plate fades out when the pointer leaves the frame, and
   comes back while it is over the frame or focus is in the plate.
-  Focus rings are the app's own (`--ring`), never the show's colour.
+  Focus rings are the app's own (tokens.css), never the show's colour.
 -->
 <script lang="ts">
 	let {

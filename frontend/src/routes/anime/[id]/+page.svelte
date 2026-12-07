@@ -3490,10 +3490,19 @@
 		:is(.ep-frame-num-key, .ep-frame-num-val) {
 		color: var(--bone-400);
 	}
+	/* Small capitals, made of the text's own capitals set at two thirds
+	   of the line's size, not asked of the face. The app ships no font,
+	   and many faces carry small capitals for Latin letters alone: on
+	   those the Russian label stayed lower-case beside an English one
+	   in small capitals. On a face with none (DejaVu Sans Mono is one)
+	   Chromium drew scaled capitals in their place, 8px in this 12px
+	   line, and the label keeps that look. The space between letters is
+	   the line's, inherited as a length, so the smaller size does not
+	   shrink it. */
 	.ep-unaired-label,
 	.ep-not-listed-label {
-		font-variant-caps: all-small-caps;
-		letter-spacing: 0.04em;
+		font-size: calc(1em * 2 / 3);
+		text-transform: uppercase;
 	}
 	/* Center-of-tile variant: the airs info takes the number's place
 	   (the episode number stays visible in the corner tag). Sized to
