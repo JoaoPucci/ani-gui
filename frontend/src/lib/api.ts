@@ -2239,9 +2239,9 @@ export interface FranchiseWire {
 	/**
 	 * That title's artwork, for the hero band: what the app already
 	 * holds of it, the show's stored detail before the franchise's own
-	 * reads. Where none of that is wide (no Kitsu cover, no banner),
-	 * the backend reads the title's detail before answering, the read
-	 * the title's own page makes.
+	 * reads. Where no detail is held and none of the rest is wide (no
+	 * Kitsu cover, no banner), the backend reads the title's detail
+	 * before answering, the read the title's own page makes.
 	 */
 	hero: Artwork;
 	/** Every title the page lists; null for a franchise read in part. */

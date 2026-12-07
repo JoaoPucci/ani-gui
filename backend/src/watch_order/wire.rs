@@ -273,8 +273,9 @@ pub struct FranchiseWire {
     /// That title's artwork as a hero banner is picked from it, the
     /// fields a show's detail carries. From the entry alone here: its
     /// one cover and one poster. The read that serves the page fills in
-    /// what the app holds beyond them, or, where none of it is wide,
-    /// what the title's detail brings (`commands::franchise_art`).
+    /// what the app holds beyond them, or, where it holds no detail
+    /// and nothing wide, what the title's detail, read then, brings
+    /// (`commands::franchise_art`).
     pub hero: Artwork,
     /// Every title the page lists; none for a franchise read in part.
     pub total: Option<usize>,

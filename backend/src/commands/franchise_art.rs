@@ -32,10 +32,12 @@
 //! timeout on each request.
 //!
 //! A read that fails leaves the page what it held: the poster, and no
-//! error. A read AniList did not answer stores nothing, so the page
-//! opened again asks again, once per opening; no retry is queued, since
-//! none is asked for outside a show page's own read (`held_fill`), and
-//! while AniList is refusing this client its gate sends it nothing
+//! error. A read AniList did not answer stores no detail (the show's
+//! mappings are kept on their own), so the page opened again asks
+//! again, once per opening. No retry is queued: one is queued only for
+//! a read whose route collects tickets for its page, a show's detail
+//! and its episodes (`held_fill`), and the franchise route does not.
+//! While AniList is refusing this client its gate sends it nothing
 //! (`meta::anilist_gate`).
 
 use crate::app::AppState;
