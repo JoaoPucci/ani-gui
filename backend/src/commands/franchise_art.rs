@@ -3,8 +3,7 @@
 //! cover and poster in every size, and AniList's banner where the app
 //! has one.
 //!
-//! Nothing here asks the network. The artwork is what the app already
-//! holds, best first:
+//! The artwork is what the app already holds, best first:
 //!
 //! 1. the show's detail, where the walk read it (the page's own show)
 //!    or a visit to the show's page stored it. It is the artwork that
@@ -18,10 +17,26 @@
 //! warm found, in the cover's place, as the detail read would store it.
 //! The warm's answer is read and left: the detail read takes it once.
 //!
-//! So a show Kitsu has no cover for, that no listing and no warm
-//! brought a banner for and whose page was never opened, has no banner
-//! here until that page is: the page's banner is then picked from the
-//! poster, which the picker draws blurred rather than cropped.
+//! One case asks the network ([`wants_detail`]): a show with no detail
+//! among those and no wide image in any of them, neither a Kitsu cover
+//! nor a banner. The page would draw its poster, blurred, only because
+//! the show's own page has not been opened while its detail is kept.
+//! So the show's detail is read, once, by the read its own page makes
+//! (`kitsu_anime_detail_page`): Kitsu's detail, and AniList's banner
+//! through the ids Kitsu maps the show to. The row it stores is the one
+//! the show's page reads, kept as long (a week for a finished show, a
+//! day for any other), so the page opened again, and the show's page,
+//! find it there, an answer of "no banner" included. The page's answer
+//! waits for that read, under the bounds the show's page has: a turn at
+//! AniList's gate within a second or none, and the metadata client's
+//! timeout on each request.
+//!
+//! A read that fails leaves the page what it held: the poster, and no
+//! error. A read AniList did not answer stores nothing, so the page
+//! opened again asks again, once per opening; no retry is queued, since
+//! none is asked for outside a show page's own read (`held_fill`), and
+//! while AniList is refusing this client its gate sends it nothing
+//! (`meta::anilist_gate`).
 
 use crate::app::AppState;
 use crate::cache::meta_cache_get;
@@ -61,11 +76,23 @@ pub fn hero_art(known: Known) -> Artwork {
     art
 }
 
-/// Whether the franchise page reads the show's detail for its banner.
-/// Not yet: the page draws from what is held.
+/// Whether the franchise page reads the show's detail for its banner:
+/// when no detail is among what is known, and nothing known is wide, so
+/// that the banner would be picked from the poster. A detail in hand is
+/// that read's answer already, one with no cover included.
 #[must_use]
-pub fn wants_detail(_known: &Known) -> bool {
-    false
+pub fn wants_detail(known: &Known) -> bool {
+    known.detail.is_none() && hero_art(known.clone()).cover_image.is_none()
+}
+
+/// The artwork of `id`'s detail, read as the show's page reads it and
+/// stored as that read stores it. None when the read fails: the page
+/// draws from what it held.
+async fn read_detail(state: &AppState, id: &str, anilist_base: Option<&str>) -> Option<Artwork> {
+    crate::commands::kitsu::kitsu_anime_detail_page_with_anilist_base(state, id, anilist_base)
+        .await
+        .map(|detail| Artwork::of_detail(&detail))
+        .ok()
 }
 
 /// The artwork of a show's stored detail, where one is stored and
@@ -79,16 +106,24 @@ fn stored_detail(state: &AppState, id: &str) -> Option<Artwork> {
 
 /// The artwork the franchise page's banner is picked from: `lead`'s,
 /// out of what the walk's reads carried (`read`) and what the app has
-/// stored. A presigned link among it is warmed here as a read of the
+/// stored, or, where none of it is wide ([`wants_detail`]), out of the
+/// show's detail, read now. `anilist_base` aims that read's banner
+/// lookup at a test's server; production passes `None`.
+///
+/// A presigned link among it is warmed here as a read of the
 /// row it came from warms it: the stored detail is read straight from
 /// the cache, past the detail read that would. A link whose bytes are
 /// kept asks the host for nothing. One whose bytes are not (the fetch
 /// failed when its row was written, or the bytes were pruned since) is
 /// asked for now, which the host answers only while the signature holds.
-#[must_use]
-pub fn lead_art(state: &AppState, read: &ReadArt, lead: &WatchEntry) -> Artwork {
+pub async fn lead_art(
+    state: &AppState,
+    read: &ReadArt,
+    lead: &WatchEntry,
+    anilist_base: Option<&str>,
+) -> Artwork {
     let pool = &state.cache_pool;
-    let art = hero_art(Known {
+    let mut known = Known {
         detail: read
             .details
             .get(&lead.id)
@@ -98,7 +133,11 @@ pub fn lead_art(state: &AppState, read: &ReadArt, lead: &WatchEntry) -> Artwork 
         entry: Artwork::of_entry(lead),
         remembered: anilist_banner_memo::remembered(pool, &lead.id),
         warmed: anilist_banner_memo::warmed(pool, &lead.id).flatten(),
-    });
+    };
+    if wants_detail(&known) {
+        known.detail = read_detail(state, &lead.id, anilist_base).await;
+    }
+    let art = hero_art(known);
     if let Ok(body) = serde_json::to_string(&art) {
         warm_signed_image_urls(state, &body);
     }

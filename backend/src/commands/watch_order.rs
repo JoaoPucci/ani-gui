@@ -103,7 +103,8 @@ pub async fn franchise_page(state: &AppState, id: &str, today: &str) -> Result<F
 }
 
 /// [`franchise_page`] with the AniList endpoint overridable, so tests
-/// can point a banner lookup at wiremock. Production passes `None`.
+/// can point at wiremock the banner lookup of the one detail the page
+/// may read (`franchise_art`). Production passes `None`.
 ///
 /// # Errors
 /// As the walk's.
@@ -111,7 +112,7 @@ pub(crate) async fn franchise_page_with_anilist_base(
     state: &AppState,
     id: &str,
     today: &str,
-    _anilist_base: Option<&str>,
+    anilist_base: Option<&str>,
 ) -> Result<FranchiseView> {
     let (franchise, art) = crate::commands::franchise::franchise_with_art(state, id).await?;
     let rows = rows_for(state, &ids_of(&franchise));
@@ -124,7 +125,8 @@ pub(crate) async fn franchise_page_with_anilist_base(
     );
     view.history = rows.is_some();
     if let Some(page) = &mut view.page {
-        page.hero = crate::commands::franchise_art::lead_art(state, &art, &page.art);
+        page.hero =
+            crate::commands::franchise_art::lead_art(state, &art, &page.art, anilist_base).await;
     }
     Ok(view)
 }
