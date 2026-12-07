@@ -12,10 +12,11 @@
  *     sampled, and no frame inside the beat shows it.
  *   - An answer that lands inside the beat never shows it at all: the
  *     page is drawn with no placeholder painted on any frame.
- *   - Its band and its poster stand where the page's band and poster
- *     then stand, to the pixel, at the smallest window the app opens
- *     and at a common desktop size, so nothing moves when the answer
- *     lands.
+ *   - Its band, its poster, each line of its heading and its first
+ *     row stand where the page's then stand, to the pixel, at the
+ *     smallest window the app opens and at a common desktop size, for
+ *     a page whose name fits one line: the frame the page lands in is
+ *     the one that was waiting.
  *   - Its fills pulse, and under reduced motion they hold still while
  *     the placeholder still arrives after the same beat.
  *   - The beat holds when the page's own stylesheet lands after the
@@ -153,11 +154,11 @@ async function launch(held: Held) {
 
 /**
  * Resizes the page's own window, and waits until the page has seen the
- * size and kept it for a second. The app maximizes its window as it
- * shows it, and that can land after a first resize has taken: a size
- * seen once is then lost again, and what follows would be measured in
- * a maximized window under the smaller one's name. So the request is
- * repeated until five looks in a row, 200 ms apart, find the size.
+ * size and kept it. The app maximizes its window as it shows it, and
+ * that can land after a first resize has taken: a size seen once is
+ * then lost again, and what follows would be measured in a maximized
+ * window under the smaller one's name. So the request is repeated
+ * until five looks in a row, 200 ms apart, find the size.
  */
 async function resize(app: ElectronApplication, page: Page, width: number, height: number) {
 	const win = await app.browserWindow(page);
@@ -267,8 +268,10 @@ async function holdNewStylesheets(page: Page, ms: number) {
 const skeleton = (page: Page) => page.locator('.franchise[aria-busy="true"]');
 const drawnPage = (page: Page) => page.locator('.franchise:not([aria-busy])');
 
-/** The boxes of the band and the poster inside `root`, where the
- *  masthead's text and the rows begin, and the window they are in. */
+/** The frame inside `root`: the boxes of the band and the poster,
+ *  where the masthead's text begins and each of its lines stands, the
+ *  rows' heading, the list and its first row, and the window they are
+ *  in. */
 function boxes(page: Page, root: string) {
 	return page.evaluate((sel) => {
 		const box = (el: Element | null) => {
@@ -283,11 +286,23 @@ function boxes(page: Page, root: string) {
 			};
 		};
 		const frame = document.querySelector(sel);
+		const at = (s: string) => box(frame?.querySelector(s) ?? null);
+		/** Where a line stands and how tall it is: its width is its text's. */
+		const line = (s: string) => {
+			const b = at(s);
+			return b && { y: b.y, h: b.h };
+		};
 		return {
-			band: box(frame?.querySelector('.hero') ?? null),
-			poster: box(frame?.querySelector('.poster-frame') ?? null),
-			text: box(frame?.querySelector('.masthead-text') ?? null)?.x ?? null,
-			story: box(frame?.querySelector('.story-list') ?? null)?.x ?? null,
+			band: at('.hero'),
+			poster: at('.poster-frame'),
+			text: at('.masthead-text')?.x ?? null,
+			eyebrow: line('.masthead .eyebrow'),
+			title: line('.masthead .title'),
+			button: line('.masthead .btn'),
+			note: line('.masthead .order-note'),
+			heading: line('.main-story .section-eyebrow'),
+			story: at('.story-list') && { x: at('.story-list')!.x, y: at('.story-list')!.y },
+			row: line('.story-row'),
 			view: [window.innerWidth, window.innerHeight]
 		};
 	}, root);
@@ -308,10 +323,14 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 				await followSampling(page, `/anime/${show.id}/franchise`);
 				await expect.poll(() => held.asked).toBe(before + 1);
 
-				// It arrives, with the answer still out.
+				// It arrives, with the answer still out, and the beat it
+				// waited is the beat's length: not sooner, and not later.
 				await expect
 					.poll(() => skeleton(page).evaluate((el) => Number(getComputedStyle(el).opacity)))
 					.toBe(1);
+				expect(await skeleton(page).evaluate((el) => getComputedStyle(el).transitionDelay)).toBe(
+					`${BEAT_MS / 1000}s`
+				);
 				await expect(page.locator('main h1')).toHaveCount(0);
 				const pulse = await skeleton(page)
 					.locator('.hero .fill')
@@ -327,13 +346,14 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 				await expect
 					.poll(() =>
 						drawnPage(page).evaluate((el) =>
-							el.getAnimations().every((a) => a.playState === 'finished')
+							el.getAnimations({ subtree: true }).every((a) => a.playState === 'finished')
 						)
 					)
 					.toBe(true);
 				const landed = await boxes(page, '.franchise:not([aria-busy])');
-				expect(waiting.band).not.toBeNull();
-				expect(waiting.poster).not.toBeNull();
+				for (const [part, measured] of Object.entries(landed)) {
+					expect(measured, `the page has its ${part}`).not.toBeNull();
+				}
 				expect(waiting.view, 'the window is the size the case names').toEqual([width, height]);
 				expect(waiting, `at ${width}x${height}`).toEqual(landed);
 
@@ -344,7 +364,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 				expect(early.filter((f) => (f.shown ?? 0) > 0)).toEqual([]);
 				expect(seen.some((f) => f.shown === 1)).toBe(true);
 
-				// Back to the show's page for the next size.
+				// Back to Home, where the press was made, for the next size.
 				await page.goBack();
 				await expect(drawnPage(page)).toHaveCount(0);
 			}
@@ -361,14 +381,26 @@ test('an answer that lands inside the beat never shows the placeholder', async (
 	try {
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		await resize(app, page, 1280, 800);
+		// The answer is let through as soon as the placeholder is in the
+		// page, so the wait measured is the answer's alone: the route's
+		// own first load is behind it.
+		held.hold();
 		await followSampling(page, `/anime/${show.id}/franchise`);
+		await skeleton(page).waitFor({ state: 'attached' });
+		held.release();
 		await expect(drawnPage(page).locator('h1')).toHaveText('Saga');
+
 		const seen = await frames(page);
-		const landedAt = seen.find((f) => f.drawn)?.at ?? Infinity;
-		// The case is about an answer inside the beat: a machine that took
-		// longer to answer a stub has not run it.
-		expect(landedAt, 'the stubbed answer landed inside the beat').toBeLessThan(BEAT_MS);
-		expect(seen.filter((f) => (f.shown ?? 0) > 0)).toEqual([]);
+		const waited = seen.filter((f) => f.shown !== null);
+		const landed = seen.find((f) => f.drawn);
+		// The placeholder was in the page, on frames that were painted,
+		// and the page replaced it inside the beat. A machine that took
+		// longer than the beat to draw a stubbed answer has not run the
+		// case, and says so here.
+		expect(waited.length, 'frames painted with the placeholder in the page').toBeGreaterThan(0);
+		expect(landed, 'the page was drawn').toBeDefined();
+		expect(landed!.at - waited[0].at, 'the answer landed inside the beat').toBeLessThan(BEAT_MS);
+		expect(waited.filter((f) => f.shown !== 0)).toEqual([]);
 	} finally {
 		await stopApp(app);
 	}
