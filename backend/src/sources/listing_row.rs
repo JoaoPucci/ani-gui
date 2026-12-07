@@ -31,20 +31,25 @@ pub(super) fn entry(show: &ShowQuery) -> Option<&str> {
 /// The released check's question for `show` in `audio`.
 ///
 /// The check sets how long it keeps its answer by the show's status,
-/// which the ceiling stands in for: a counted show is finished, a
-/// hinted one is on air, and one with neither is kept the shorter
-/// time, as a show of unknown status is.
+/// which is Kitsu's own word when the show comes with it. For a show
+/// handed over with none the ceiling stands in: a counted show is
+/// finished, a hinted one is on air, and one with neither is kept the
+/// shorter time, as a show of unknown status is.
 pub(super) fn question(
     cx: &Cx,
     show: &ShowQuery,
     audio: Audio,
     ceiling: Ceiling,
 ) -> AvailabilityArgs {
-    let status = match ceiling {
+    let by_ceiling = match ceiling {
         Ceiling::Count(_) => Some("finished"),
         Ceiling::Hint(_) => Some("current"),
         Ceiling::Unknown => None,
     };
+    let status = show
+        .status
+        .clone()
+        .or_else(|| by_ceiling.map(str::to_string));
     AvailabilityArgs {
         title: show.title.clone(),
         mode: audio.mode().to_string(),
@@ -53,7 +58,7 @@ pub(super) fn question(
         year: show.year,
         subtype: show.subtype.clone(),
         kitsu_id: entry(show).map(str::to_string),
-        status: status.map(str::to_string),
+        status,
         background: matches!(priority(cx.class), ScrapePriority::Background),
         bypass_cache: !cx.class.kept_answers(),
     }

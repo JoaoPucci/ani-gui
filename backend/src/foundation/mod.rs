@@ -273,6 +273,7 @@ fn shown(state: &AppState, ask: &Ask<'_>, placed: Placed, today: i64) -> Show {
                 .as_ref()
                 .and_then(|d| d.start_date.as_deref())
                 .and_then(began::year),
+            status: detail.as_ref().and_then(|d| d.status.clone()),
             subtype: detail.and_then(|d| d.subtype),
             filing,
             episodes: listed.episodes,

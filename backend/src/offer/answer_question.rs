@@ -85,7 +85,7 @@ pub(super) const fn other(audio: Audio) -> Audio {
 /// What the catalogue knows of the show asked about, with what the
 /// page was handed where the catalogue read nothing: a read that did
 /// not answer leaves the show found by the page's own title, year,
-/// kind and count, as the released check finds it. A check nobody
+/// kind, count and status, as the released check finds it. A check nobody
 /// waits on reads no catalogue at all, and is found that way.
 pub(super) async fn show_asked(state: &Arc<AppState>, on: SourcesOn, asked: &Question) -> Show {
     let args = &asked.released;
@@ -122,6 +122,7 @@ pub(super) async fn show_asked(state: &Arc<AppState>, on: SourcesOn, asked: &Que
     let query = &mut show.query;
     query.year = query.year.or(args.year);
     query.subtype = query.subtype.take().or_else(|| args.subtype.clone());
+    query.status = query.status.take().or_else(|| args.status.clone());
     query.episode_count = query.episode_count.or(args.episode_count);
     show
 }
