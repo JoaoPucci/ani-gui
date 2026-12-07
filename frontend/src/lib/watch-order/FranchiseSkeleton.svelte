@@ -8,13 +8,19 @@
   the first rows of the main story sit where `FranchiseView.svelte`
   puts them for a name and a note that each fit one line, so the page
   lands in the frame that was waiting. Where either wraps, the page's
-  masthead is a line taller than this one. The band, the poster and
-  the lines above the wrapped one stay where they were drawn, and what
-  stands under it lands a line lower (the rows' heading and the list,
-  22px, for a note of two lines at 960 wide). The name is not known
-  yet, and how wide the note runs is its language's and the machine's
-  font's. It says nothing the answer has not said yet: no name, no
-  count, no rows' titles.
+  text is a line taller than this one's, and the band and the poster
+  stay while lines move. Which lines depends on the window, because
+  the text is set against the poster's foot wherever the poster is the
+  taller of the two. Under 1100px the text is the taller: the lines
+  above the wrapped one stay, and what stands under it lands a line
+  lower (at 960 wide, 22px for the note and 44.5px for the name). From
+  1100px the poster is: the lines rise instead (at 1280 wide a note of
+  two lines lifts the heading's lines 22px and leaves the rows, and a
+  name of two lines lifts the eyebrow and the name 46px and lowers the
+  button, the note and the rows 13px). The name is not known yet, and
+  how wide the note runs is its language's and the machine's font's.
+  It says nothing the answer has not said yet: no name, no count, no
+  rows' titles.
 
   Each line of text is a slot: an empty box in the page's own font for
   that line, so it is as tall as the line and sits where it will, with
