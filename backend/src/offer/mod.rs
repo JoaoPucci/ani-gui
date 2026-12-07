@@ -17,6 +17,7 @@
 
 pub mod catalogue;
 pub mod mode;
+pub mod resume;
 
 pub use mode::{Mode, SourcesOn};
 
