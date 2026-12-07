@@ -1,0 +1,657 @@
+//! Who is asked what, from sources built here: each records every
+//! question it was put, says what the test tells it to, and keeps
+//! what it said as a real source would.
+
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+
+use super::*;
+use crate::commands::held_fill::{collect, wait_any};
+use crate::error::AniError;
+use crate::offer::merge::{Reason, Unsettled, Withheld};
+use crate::offer::testing::{state_switched, NOWHERE};
+use crate::sources::{
+    registry, Descriptor, EpisodeAsk, Filing, Served, Source, SourceError, Survey,
+};
+
+/// What a source built here says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Says {
+    /// It reaches this episode.
+    Reach(u32),
+    /// It has the show and did not read how far.
+    Unread,
+    NotCarried,
+    NothingNamed,
+    /// Its site did not answer.
+    Down,
+    /// Nothing that settles anything.
+    Nothing,
+}
+
+impl Says {
+    fn answer(self) -> Result<Survey, SourceError> {
+        let survey = |reach| Survey {
+            reach,
+            extras: Vec::new(),
+            versions: Vec::new(),
+        };
+        match self {
+            Self::Reach(reach) => Ok(survey(Some(reach))),
+            Self::Unread => Ok(survey(None)),
+            Self::NotCarried => Err(SourceError::NotCarried),
+            Self::NothingNamed => Err(SourceError::NothingNamed),
+            Self::Down => Err(SourceError::Unreachable(AniError::Network)),
+            Self::Nothing => Err(SourceError::Inconclusive),
+        }
+    }
+
+    /// Whether a source keeps this once its site has said it.
+    const fn is_kept(self) -> bool {
+        matches!(self, Self::Reach(_) | Self::Unread | Self::NotCarried)
+    }
+}
+
+/// How many answers a site gives at once, which a test takes all of
+/// to hold its answers back.
+const OPEN_WIDE: u32 = 64;
+
+/// One question a source was put.
+type Put = (RequestClass, SiteAccess, Audio);
+
+struct Fake {
+    descriptor: &'static Descriptor,
+    /// What its site says, in each audio.
+    site: [Says; 2],
+    /// What it has kept, in each audio.
+    kept: Mutex<[Option<Says>; 2]>,
+    put: Mutex<Vec<Put>>,
+    shown: Mutex<Option<ShowQuery>>,
+    /// Held shut while a test wants the site's answer to stay out.
+    gate: tokio::sync::Semaphore,
+}
+
+const fn slot(audio: Audio) -> usize {
+    match audio {
+        Audio::Sub => 0,
+        Audio::Dub => 1,
+    }
+}
+
+impl Fake {
+    fn new(descriptor: &'static Descriptor, sub: Says) -> Arc<Self> {
+        Arc::new(Self {
+            descriptor,
+            site: [sub, Says::NotCarried],
+            kept: Mutex::new([None, None]),
+            put: Mutex::new(Vec::new()),
+            shown: Mutex::new(None),
+            gate: tokio::sync::Semaphore::new(OPEN_WIDE as usize),
+        })
+    }
+
+    /// Asked by tracker number: the first such source, or the second.
+    fn numbered(nth: usize, sub: Says) -> Arc<Self> {
+        let descriptor = registry::descriptors()
+            .filter(|d| d.addressing == Addressing::ByTrackerNumber)
+            .nth(nth)
+            .expect("two sources are asked by number");
+        Self::new(descriptor, sub)
+    }
+
+    /// With a list of its own.
+    fn listing(sub: Says) -> Arc<Self> {
+        let descriptor = registry::descriptors()
+            .find(|d| d.addressing == Addressing::ByOwnListing)
+            .expect("a source has a list of its own");
+        Self::new(descriptor, sub)
+    }
+
+    fn keeping(self: Arc<Self>, audio: Audio, says: Says) -> Arc<Self> {
+        self.kept.lock().expect("kept")[slot(audio)] = Some(says);
+        self
+    }
+
+    fn put(&self) -> Vec<Put> {
+        self.put.lock().expect("put").clone()
+    }
+
+    /// The sites asked, in the audio the test's questions are in.
+    fn sites(&self) -> Vec<SiteAccess> {
+        self.put()
+            .into_iter()
+            .filter(|(_, _, audio)| *audio == Audio::Sub)
+            .map(|(_, site, _)| site)
+            .collect()
+    }
+}
+
+#[async_trait]
+impl Source for Fake {
+    fn descriptor(&self) -> &'static Descriptor {
+        self.descriptor
+    }
+
+    async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError> {
+        self.survey(cx, show, audio, Ceiling::Unknown)
+            .await
+            .map(|survey| survey.holds_anything())
+    }
+
+    async fn survey(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        _ceiling: Ceiling,
+    ) -> Result<Survey, SourceError> {
+        self.put
+            .lock()
+            .expect("put")
+            .push((cx.class, cx.site, audio));
+        *self.shown.lock().expect("shown") = Some(show.clone());
+        if cx.site == SiteAccess::Closed {
+            let kept = self.kept.lock().expect("kept")[slot(audio)];
+            return kept.unwrap_or(Says::Nothing).answer();
+        }
+        let _through = self.gate.acquire().await.expect("the gate");
+        let says = self.site[slot(audio)];
+        if says.is_kept() {
+            self.kept.lock().expect("kept")[slot(audio)] = Some(says);
+        }
+        says.answer()
+    }
+
+    async fn resolve(
+        &self,
+        _cx: &Cx,
+        _show: &ShowQuery,
+        _ask: &EpisodeAsk,
+    ) -> Result<Served, SourceError> {
+        Err(SourceError::Inconclusive)
+    }
+}
+
+fn seat(source: &Arc<Fake>) -> Seated {
+    Seated {
+        source: Arc::clone(source) as Arc<dyn Source>,
+        standing: Standing::Usable,
+    }
+}
+
+fn down(source: &Arc<Fake>) -> Seated {
+    Seated {
+        standing: Standing::Unusable,
+        ..seat(source)
+    }
+}
+
+/// A show alone on MyAnimeList entry 1, as far as `ceiling`.
+fn show(ceiling: Ceiling) -> Show {
+    let ask = Ask {
+        kitsu_id: "7",
+        title: "A Show",
+        aliases: &[],
+        episode: None,
+    };
+    Show {
+        query: ShowQuery {
+            mal_id: Some(1),
+            filing: Filing::Alone,
+            episode_count: Some(12),
+            ..Show::unread(&ask).query
+        },
+        ceiling,
+    }
+}
+
+const FINISHED: Ceiling = Ceiling::Count(12);
+
+/// The show page's question.
+fn page() -> Question {
+    Question {
+        released: AvailabilityArgs {
+            title: "A Show".to_string(),
+            mode: "sub".to_string(),
+            alt_titles: Vec::new(),
+            episode_count: Some(12),
+            year: Some(1998),
+            subtype: Some("TV".to_string()),
+            kitsu_id: Some("7".to_string()),
+            status: None,
+            background: false,
+            bypass_cache: false,
+        },
+        last_watched: None,
+        left_part_way: false,
+        playing: None,
+    }
+}
+
+fn card() -> Question {
+    let mut asked = page();
+    asked.released.background = true;
+    asked
+}
+
+fn again() -> Question {
+    let mut asked = page();
+    asked.released.bypass_cache = true;
+    asked
+}
+
+use SiteAccess::{Closed, Open};
+
+#[tokio::test]
+async fn the_first_source_reaching_the_ceiling_leaves_the_second_unasked() {
+    let state = state_switched(NOWHERE, true);
+    let (first, second) = (
+        Fake::numbered(0, Says::Reach(12)),
+        Fake::numbered(1, Says::Reach(12)),
+    );
+    let offer = answer(
+        &state,
+        &page(),
+        &show(FINISHED),
+        &[seat(&first), seat(&second)],
+    )
+    .await;
+    assert_eq!(offer.episode_count, Some(12));
+    assert_eq!(first.sites(), [Open]);
+    // Read for what it has kept, and its site left alone.
+    assert_eq!(second.sites(), [Closed]);
+}
+
+#[tokio::test]
+async fn a_first_source_that_falls_short_of_the_ceiling_has_the_second_asked() {
+    let state = state_switched(NOWHERE, true);
+    let (first, second) = (
+        Fake::numbered(0, Says::Reach(8)),
+        Fake::numbered(1, Says::Reach(12)),
+    );
+    let offer = answer(
+        &state,
+        &page(),
+        &show(FINISHED),
+        &[seat(&first), seat(&second)],
+    )
+    .await;
+    assert_eq!(second.sites(), [Open]);
+    // The count is the largest among them.
+    assert_eq!(offer.episode_count, Some(12));
+    assert_eq!(offer.withheld, []);
+}
+
+#[tokio::test]
+async fn with_no_ceiling_the_second_is_asked_only_when_the_first_has_nothing() {
+    let state = state_switched(NOWHERE, true);
+    let on_air = show(Ceiling::Unknown);
+    let (first, second) = (
+        Fake::numbered(0, Says::Reach(3)),
+        Fake::numbered(1, Says::Reach(4)),
+    );
+    answer(&state, &page(), &on_air, &[seat(&first), seat(&second)]).await;
+    assert_eq!(second.sites(), [Closed]);
+
+    for nothing in [Says::NotCarried, Says::Down, Says::Reach(0)] {
+        let (first, second) = (
+            Fake::numbered(0, nothing),
+            Fake::numbered(1, Says::Reach(4)),
+        );
+        let offer = answer(&state, &page(), &on_air, &[seat(&first), seat(&second)]).await;
+        assert_eq!(second.sites(), [Open], "{nothing:?}");
+        assert_eq!(offer.episode_count, Some(4));
+    }
+}
+
+#[tokio::test]
+async fn a_source_that_cannot_be_asked_is_read_for_what_it_kept_and_the_next_is_asked() {
+    let state = state_switched(NOWHERE, true);
+    let first = Fake::numbered(0, Says::Reach(12)).keeping(Audio::Sub, Says::Reach(12));
+    let second = Fake::numbered(1, Says::Reach(5));
+    let offer = answer(
+        &state,
+        &page(),
+        &show(FINISHED),
+        &[down(&first), seat(&second)],
+    )
+    .await;
+    assert_eq!(first.sites(), [Closed]);
+    assert_eq!(second.sites(), [Open]);
+    assert_eq!(offer.episode_count, Some(5));
+    // What the first holds exists, and cannot be played now.
+    assert_eq!(
+        offer.withheld,
+        [Withheld {
+            from: 6,
+            to: 12,
+            reason: Reason::SourceUnreachable
+        }]
+    );
+}
+
+#[tokio::test]
+async fn a_check_nobody_waits_on_asks_no_site() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::Reach(12));
+    let listed = Fake::listing(Says::Reach(12));
+    let seated = [seat(&numbered), seat(&listed)];
+    let offer = answer(&state, &card(), &show(FINISHED), &seated).await;
+    assert!(!offer.available);
+    assert_eq!(offer.unsettled, Some(Unsettled::Unanswered));
+    assert!(!offer.pending);
+    for source in [&numbered, &listed] {
+        assert!(
+            source.put().iter().all(|(_, site, _)| *site == Closed),
+            "{:?}",
+            source.put()
+        );
+        assert!(source
+            .put()
+            .iter()
+            .all(|(class, ..)| *class == RequestClass::CardCheck));
+    }
+
+    // What is kept answers it.
+    let kept = Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(9));
+    let offer = answer(&state, &card(), &show(FINISHED), &[seat(&kept)]).await;
+    assert_eq!(offer.episode_count, Some(9));
+}
+
+#[tokio::test]
+async fn a_listing_whose_kept_facts_settle_it_is_not_asked_again() {
+    let state = state_switched(NOWHERE, true);
+    for kept in [Says::Reach(12), Says::NotCarried] {
+        let listed = Fake::listing(Says::Reach(13)).keeping(Audio::Sub, kept);
+        answer(&state, &page(), &show(FINISHED), &[seat(&listed)]).await;
+        assert_eq!(listed.sites(), [Closed], "{kept:?}");
+    }
+    // A show held with its extent unread is asked how far it goes.
+    let listed = Fake::listing(Says::Reach(13)).keeping(Audio::Sub, Says::Unread);
+    let offer = answer(&state, &page(), &show(FINISHED), &[seat(&listed)]).await;
+    assert_eq!(listed.sites(), [Closed, Open]);
+    assert_eq!(offer.episode_count, Some(13));
+}
+
+#[tokio::test]
+async fn with_nothing_to_play_yet_a_listing_is_waited_for() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::NotCarried);
+    let listed = Fake::listing(Says::Reach(12));
+    let (offer, tickets) = collect(answer(
+        &state,
+        &page(),
+        &show(FINISHED),
+        &[seat(&numbered), seat(&listed)],
+    ))
+    .await;
+    assert_eq!(offer.episode_count, Some(12));
+    assert!(!offer.pending);
+    assert_eq!(tickets, Vec::<u64>::new());
+    assert_eq!(listed.sites(), [Closed, Open]);
+}
+
+#[tokio::test]
+async fn with_something_to_play_a_listing_is_read_behind_the_answer_under_a_ticket() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::Reach(8));
+    let listed = Fake::listing(Says::Reach(12));
+    let seated = [seat(&numbered), seat(&listed)];
+    let on_air = show(Ceiling::Unknown);
+
+    // The listing's site is slow: its answer is held back.
+    let shut = listed.gate.acquire_many(OPEN_WIDE).await.expect("the gate");
+    let (first, tickets) = collect(answer(&state, &page(), &on_air, &seated)).await;
+    assert_eq!(first.episode_count, Some(8));
+    assert!(first.pending);
+    assert_eq!(tickets.len(), 1, "the answer carries one ticket");
+    assert_eq!(
+        wait_any(&tickets, std::time::Duration::from_millis(40)).await,
+        []
+    );
+
+    // A second page asking meanwhile joins the reading and its ticket.
+    let (_, joined) = collect(answer(&state, &page(), &on_air, &seated)).await;
+    assert_eq!(joined, tickets);
+
+    drop(shut);
+    let ended = wait_any(&tickets, std::time::Duration::from_secs(20)).await;
+    assert_eq!(ended, [(tickets[0], true)]);
+    assert_eq!(
+        listed
+            .put()
+            .iter()
+            .filter(|(_, site, _)| *site == Open)
+            .count(),
+        1,
+        "one reading served both pages"
+    );
+
+    // The page reads once more, and is served what the reading kept.
+    let (second, none) = collect(answer(&state, &page(), &on_air, &seated)).await;
+    assert_eq!(second.episode_count, Some(12));
+    assert!(!second.pending);
+    assert_eq!(none, Vec::<u64>::new());
+    assert_ne!(second.revision, first.revision);
+}
+
+#[tokio::test]
+async fn a_reading_behind_the_answer_that_settles_nothing_ends_its_ticket_unlanded() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::Reach(8));
+    for unsettling in [Says::Down, Says::NothingNamed, Says::Nothing] {
+        let listed = Fake::listing(unsettling);
+        let seated = [seat(&numbered), seat(&listed)];
+        let (offer, tickets) =
+            collect(answer(&state, &page(), &show(Ceiling::Unknown), &seated)).await;
+        assert!(offer.pending);
+        let ended = wait_any(&tickets, std::time::Duration::from_secs(20)).await;
+        assert_eq!(ended, [(tickets[0], false)], "{unsettling:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_viewers_ask_to_check_again_asks_every_source_that_can_be_asked() {
+    let state = state_switched(NOWHERE, true);
+    let first = Fake::numbered(0, Says::Reach(12)).keeping(Audio::Sub, Says::Reach(12));
+    let second = Fake::numbered(1, Says::Reach(12));
+    let listed = Fake::listing(Says::NotCarried).keeping(Audio::Sub, Says::Reach(12));
+    let unusable = Fake::numbered(1, Says::Reach(12));
+    let (offer, tickets) = collect(answer(
+        &state,
+        &again(),
+        &show(FINISHED),
+        &[seat(&first), seat(&second), down(&unusable), seat(&listed)],
+    ))
+    .await;
+    assert_eq!(offer.episode_count, Some(12));
+    for source in [&first, &second] {
+        assert_eq!(source.sites(), [Open]);
+        assert!(source
+            .put()
+            .iter()
+            .filter(|(_, _, audio)| *audio == Audio::Sub)
+            .all(|(class, ..)| *class == RequestClass::Recheck));
+    }
+    assert_eq!(unusable.sites(), [Closed]);
+    // The listing's kept row is the claim questioned: it is passed
+    // by, and its site asked behind the answer.
+    assert!(offer.pending);
+    let ended = wait_any(&tickets, std::time::Duration::from_secs(20)).await;
+    assert_eq!(ended, [(tickets[0], true)]);
+    assert_eq!(listed.sites(), [Open]);
+}
+
+#[tokio::test]
+async fn a_source_that_cannot_address_the_show_is_not_among_those_read() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::Reach(12));
+    let listed = Fake::listing(Says::NotCarried);
+    let mut unnumbered = show(FINISHED);
+    unnumbered.query.mal_id = None;
+    unnumbered.query.filing = Filing::NoEntry;
+    let offer = answer(
+        &state,
+        &page(),
+        &unnumbered,
+        &[seat(&numbered), seat(&listed)],
+    )
+    .await;
+    assert_eq!(numbered.put(), []);
+    // Every source that could be asked denied it: a verdict.
+    assert!(!offer.available);
+    assert_eq!(offer.unsettled, None);
+
+    // A show whose number was not read is another matter: the source
+    // is put the show, says nothing, and the answer is no verdict.
+    let mut unread = show(FINISHED);
+    unread.query.mal_id = None;
+    unread.query.filing = Filing::Unread;
+    let numbered = Fake::numbered(0, Says::Nothing);
+    let offer = answer(&state, &page(), &unread, &[seat(&numbered), seat(&listed)]).await;
+    assert_eq!(numbered.sites(), [Open]);
+    assert_eq!(offer.unsettled, Some(Unsettled::Unanswered));
+}
+
+#[tokio::test]
+async fn the_other_audio_is_read_from_what_is_kept_and_no_site_is_asked_for_it() {
+    let state = state_switched(NOWHERE, true);
+    let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Dub, Says::Reach(3));
+    let mut asked = page();
+    asked.playing = Some("5".to_string());
+    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
+    assert_eq!(offer.other_audio.show, Some(true));
+    assert_eq!(offer.other_audio.episode, Some(false));
+    let dub: Vec<Put> = listed
+        .put()
+        .into_iter()
+        .filter(|(_, _, audio)| *audio == Audio::Dub)
+        .collect();
+    assert_eq!(dub, [(RequestClass::CardCheck, Closed, Audio::Dub)]);
+
+    // Nothing kept of it: nothing is claimed.
+    let listed = Fake::listing(Says::Reach(12));
+    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
+    assert_eq!(offer.other_audio.show, None);
+    assert_eq!(offer.other_audio.episode, None);
+}
+
+#[tokio::test]
+async fn the_question_says_where_the_viewer_stands() {
+    let state = state_switched(NOWHERE, true);
+    let listed = Fake::listing(Says::Reach(12));
+    let mut asked = page();
+    asked.last_watched = Some("5".to_string());
+    asked.playing = Some("6".to_string());
+    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
+    assert_eq!(offer.resume.episode, 6.0);
+    let around = offer.around.expect("an episode is playing");
+    assert_eq!((around.previous, around.next), (Some(5.0), Some(7.0)));
+    assert_eq!(offer.download.to, 12);
+
+    asked.left_part_way = true;
+    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
+    assert_eq!(offer.resume.episode, 5.0);
+
+    // A dub question is read in dub, and anything else in sub.
+    let mut dub = page();
+    dub.released.mode = "dub".to_string();
+    answer(&state, &dub, &show(FINISHED), &[seat(&listed)]).await;
+    assert!(listed
+        .put()
+        .iter()
+        .any(|put| *put == (RequestClass::ShowPage, Open, Audio::Dub)));
+    let mut odd = page();
+    odd.released.mode = "raw".to_string();
+    let before = listed.put().len();
+    answer(&state, &odd, &show(FINISHED), &[seat(&listed)]).await;
+    assert!(listed.put()[before..]
+        .iter()
+        .all(|(_, site, audio)| *audio == Audio::Sub || *site == Closed));
+}
+
+#[tokio::test]
+async fn a_show_the_catalogue_did_not_read_is_found_by_what_the_page_was_handed() {
+    // Kitsu does not answer, so nothing is read of the show.
+    let state = state_switched(NOWHERE, true);
+    let on = crate::offer::mode::on_in(&state).await;
+    let show = show_asked(&state, on, &page()).await;
+    assert_eq!(show.query.kitsu_id, "7");
+    assert_eq!(show.query.title, "A Show");
+    assert_eq!(show.query.year, Some(1998));
+    assert_eq!(show.query.subtype.as_deref(), Some("TV"));
+    assert_eq!(show.query.episode_count, Some(12));
+    assert_eq!(show.query.filing, Filing::Unread);
+    assert_eq!(show.ceiling, Ceiling::Unknown);
+
+    // A question naming no Kitsu entry reads no catalogue, and only
+    // a source with a list of its own can be asked about it.
+    let mut unnamed = page();
+    unnamed.released.kitsu_id = None;
+    let show = show_asked(&state, on, &unnamed).await;
+    assert_eq!(show.query.kitsu_id, "");
+    assert_eq!(show.query.filing, Filing::NoEntry);
+    let numbered = Fake::numbered(0, Says::Reach(12));
+    let listed = Fake::listing(Says::Reach(12));
+    let offer = answer(&state, &unnamed, &show, &[seat(&numbered), seat(&listed)]).await;
+    assert_eq!(numbered.put(), []);
+    assert_eq!(offer.episode_count, Some(12));
+    let shown = listed.shown.lock().expect("shown").clone().expect("asked");
+    assert_eq!(shown.year, Some(1998));
+}
+
+fn batch(ids: &[&str]) -> AvailabilityBatchArgs {
+    AvailabilityBatchArgs {
+        kitsu_ids: ids.iter().map(ToString::to_string).collect(),
+        mode: "sub".to_string(),
+    }
+}
+
+#[tokio::test]
+async fn the_batch_lists_what_is_kept_and_asks_no_site() {
+    let state = state_switched(NOWHERE, true);
+    let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::Reach(9));
+    let got = kept_verdicts_of(&state, &batch(&["7", "", "8"]), &[seat(&listed)]).await;
+    // Every show reads the same kept answer here: the source built
+    // for the test keeps one per audio, whatever the show.
+    assert_eq!(got.cached.get("7"), Some(&true));
+    assert_eq!(got.playable_episode_counts.get("7"), Some(&9));
+    assert_eq!(got.cached.len(), 2, "an empty id was read");
+    assert!(listed
+        .put()
+        .iter()
+        .all(|(class, site, _)| { *site == Closed && *class == RequestClass::CardCheck }));
+
+    let unread = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::Unread);
+    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&unread)]).await;
+    assert_eq!(got.cached.get("7"), Some(&true));
+    assert_eq!(got.playable_episode_counts.get("7"), None);
+
+    let denied = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::NotCarried);
+    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&denied)]).await;
+    assert_eq!(got.cached.get("7"), Some(&false));
+
+    let nothing = Fake::listing(Says::Reach(12));
+    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&nothing)]).await;
+    assert!(got.cached.is_empty());
+    assert_eq!(nothing.sites(), [Closed]);
+}
+
+#[tokio::test]
+async fn the_batch_never_says_no_while_a_source_asked_by_number_is_unread() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::Reach(12)).keeping(Audio::Sub, Says::Reach(12));
+    let denied = Fake::listing(Says::NotCarried).keeping(Audio::Sub, Says::NotCarried);
+    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&numbered), seat(&denied)]).await;
+    // The source built here answers from what it kept whatever it is
+    // shown. A real one asked by number is shown no number by the
+    // batch and answers nothing, which is the case below.
+    assert_eq!(got.cached.get("7"), Some(&true));
+
+    let numbered = Fake::numbered(0, Says::Reach(12));
+    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&numbered), seat(&denied)]).await;
+    assert_eq!(got.cached.get("7"), None);
+    let shown = numbered.shown.lock().expect("shown").clone().expect("put");
+    assert_eq!((shown.mal_id, shown.filing), (None, Filing::Unread));
+}

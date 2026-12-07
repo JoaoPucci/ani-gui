@@ -724,3 +724,32 @@ fn what_a_source_answered_is_read_into_what_it_says_of_the_show() {
         assert_eq!(Facts::of(&Err(silent)), Facts::Unknown);
     }
 }
+
+#[test]
+fn the_sources_that_can_be_asked_reach_together_as_far_as_the_furthest() {
+    assert_eq!(reach_together(&[]), None);
+    assert_eq!(
+        reach_together(&[usable(reaching(5)), usable(reaching(8)), down(reaching(12))]),
+        Some(8)
+    );
+    assert_eq!(
+        reach_together(&[usable(unread()), down(reaching(12))]),
+        None
+    );
+    assert_eq!(reach_together(&[usable(Facts::NotCarried)]), None);
+    // A source that holds nothing reaches nowhere.
+    assert_eq!(reach_together(&[usable(reaching(0))]), None);
+}
+
+#[test]
+fn something_is_playable_when_a_source_that_can_be_asked_holds_anything() {
+    assert!(!anything_playable(&[]));
+    assert!(!anything_playable(&[
+        down(reaching(12)),
+        usable(Facts::NotCarried)
+    ]));
+    assert!(!anything_playable(&[usable(reaching(0))]));
+    assert!(anything_playable(&[usable(reaching(1))]));
+    assert!(anything_playable(&[usable(unread())]));
+    assert!(anything_playable(&[usable(listing(0, &["0.5"]))]));
+}

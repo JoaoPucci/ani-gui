@@ -15,10 +15,12 @@
 //! says, and gains its branch with the work that gives the new mode
 //! something to do there.
 
+pub mod answer;
 pub mod catalogue;
 pub mod merge;
 pub mod mode;
 pub mod resume;
+pub mod standing;
 
 pub use mode::{Mode, SourcesOn};
 
