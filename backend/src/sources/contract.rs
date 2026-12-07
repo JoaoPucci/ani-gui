@@ -64,6 +64,19 @@ pub enum RequestClass {
     /// A card on a list of shows is being checked for whether the
     /// show can be played.
     CardCheck,
+    /// A viewer asked for a show to be checked again: they pressed an
+    /// episode the app says cannot be played. What a source has kept
+    /// is the claim being questioned, and is no answer to it.
+    Recheck,
+}
+
+impl RequestClass {
+    /// Whether what a source has kept may answer the request. Only a
+    /// viewer's ask to check again is refused it.
+    #[must_use]
+    pub const fn kept_answers(self) -> bool {
+        !matches!(self, Self::Recheck)
+    }
 }
 
 /// Whether a source may contact its site for this request.
