@@ -9,8 +9,11 @@
  * its narrowest at the smallest window the app opens.
  *
  * Layout is the subject, so this runs in the packaged app's Chromium,
- * at the smallest window (electron/lib/app-window.cjs), in each of the
- * app's four locales. A show of twelve episodes is answered so that
+ * in each of the app's four locales. A show's page is walked at three
+ * windows: a common desktop size, a narrow one, and the smallest the
+ * app opens (electron/lib/app-window.cjs), each a second time with the
+ * line's letters set wider, standing in for a system face wider than
+ * this machine's. The player's strip is walked at the smallest. A show of twelve episodes is answered so that
  * the catalogue lists seven, nine have aired and the tenth airs on the
  * 28th of September: episodes 8 and 9 are not listed yet, 10 gives its
  * airing date (September's short name is the longest in Spanish and
@@ -20,7 +23,14 @@
  * sit on one line, inside the tile, and the line does not overflow its
  * box. The not-listed and airing labels on a show's page read as
  * capitals, which they get from `text-transform` and not from a font's
- * small capitals (frontend/tests/lint/font-caps.test.ts says why). A
+ * small capitals (frontend/tests/lint/font-caps.test.ts says why). They
+ * are set at the size of the line they stand on, the same as a tile's
+ * length ("24m"), never smaller: a label two thirds of that size was
+ * 8px on the page. And a tile that carries one is as tall as a tile
+ * that gives a length, with its words resting where the length does.
+ * How much wider a face the walk stands in for: six hundredths of an
+ * em between letters, which on the longest label here adds 15px; a
+ * face wider than that by more is not covered. A
  * card in the player's strip is narrower (five to a row): its
  * episode number keeps one line, and its words may take two, inside the
  * card and without overflowing, with the dot before them on their line,
@@ -168,6 +178,47 @@ async function assertFits(tile: Locator, meta: string, at: string, maxLines = 1)
 	expect.soft(f.overflow, `${where}: does not overflow its line`).toBeLessThanOrEqual(0);
 }
 
+/** Sets the meta line's letters wider, or back: a stand-in for a
+ *  system face wider than this machine's (the app ships none). A
+ *  constructed sheet: the window's policy refuses inline style. */
+async function widerLetters(page: Page, wider: boolean) {
+	await page.evaluate((on) => {
+		const doc = document as Document & { metaWiderLetters?: CSSStyleSheet };
+		const sheets = document.adoptedStyleSheets.filter((s) => s !== doc.metaWiderLetters);
+		if (on) {
+			doc.metaWiderLetters ??= new CSSStyleSheet();
+			doc.metaWiderLetters.replaceSync(
+				'.ep-meta, .ep-meta * { letter-spacing: calc(var(--tracking-meta) + 0.06em) !important; }'
+			);
+			sheets.push(doc.metaWiderLetters);
+		}
+		document.adoptedStyleSheets = sheets;
+	}, wider);
+}
+
+/** A tile's meta line as it is drawn: the size of its words and of the
+ *  line they stand on, how wide the words are, how tall the tile is,
+ *  and how far under the tile's top its words end. */
+function row(tile: Locator) {
+	return tile.evaluate((el) => {
+		const line = el.querySelector('.ep-meta') as HTMLElement | null;
+		const words = (line?.querySelector('span') ?? line) as HTMLElement | null;
+		if (!line || !words) return null;
+		const range = document.createRange();
+		range.selectNodeContents(words);
+		const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+		if (rects.length === 0) return null;
+		const box = el.getBoundingClientRect();
+		return {
+			size: parseFloat(getComputedStyle(words).fontSize),
+			lineSize: parseFloat(getComputedStyle(line).fontSize),
+			width: Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left)),
+			height: box.height,
+			rests: Math.max(...rects.map((r) => r.bottom)) - box.top
+		};
+	});
+}
+
 async function launchShow(locale: string) {
 	let pending: ElectronApplication | null = null;
 	return withColdLaunchRetry(
@@ -220,28 +271,73 @@ async function launchShow(locale: string) {
 	);
 }
 
+/** The windows a show's page is walked at. */
+const WINDOWS = [
+	[1280, 800],
+	[960, 720],
+	[960, 600]
+] as const;
+
 for (const locale of LOCALES) {
-	test(`a show's episode tiles fit their meta line at the smallest window (${locale})`, async () => {
-		test.setTimeout(120_000);
+	test(`a show's episode tiles fit their meta line at every window (${locale})`, async () => {
+		test.setTimeout(240_000);
 		const { app, page } = await launchShow(locale);
 		try {
-			await sizeViewport(page, 960, 600);
-			await page.goto(new URL(`/anime/${show.id}`, page.url()).href, {
-				waitUntil: 'domcontentloaded'
-			});
-			const tile = (n: number) => page.locator(`li[data-ep-num="${n}"] .ep-tile`);
-			// The catalogue's count and the schedule are in.
-			await expect(tile(8)).toHaveClass(/ep-tile-recheck/, { timeout: 15_000 });
-			await expect(tile(10)).toHaveClass(/ep-tile-unaired/, { timeout: 15_000 });
-			for (const n of [6, 7, 8, 9, 10, 11, 12]) {
-				await tile(n).scrollIntoViewIfNeeded();
-				await assertFits(tile(n), '.ep-meta', `${locale}, a show's episode ${n}`);
+			for (const [width, height] of WINDOWS) {
+				await sizeViewport(page, width, height);
+				await page.goto(new URL(`/anime/${show.id}`, page.url()).href, {
+					waitUntil: 'domcontentloaded'
+				});
+				const tile = (n: number) => page.locator(`li[data-ep-num="${n}"] .ep-tile`);
+				// The catalogue's count and the schedule are in.
+				await expect(tile(8)).toHaveClass(/ep-tile-recheck/, { timeout: 15_000 });
+				await expect(tile(10)).toHaveClass(/ep-tile-unaired/, { timeout: 15_000 });
+				const plain: Record<number, number> = {};
+				for (const wider of [false, true]) {
+					await widerLetters(page, wider);
+					const at = `${locale}, ${width}x${height}${wider ? ', wider letters' : ''}`;
+					for (const n of [6, 7, 8, 9, 10, 11, 12]) {
+						await tile(n).scrollIntoViewIfNeeded();
+						await assertFits(tile(n), '.ep-meta', `${at}, a show's episode ${n}`);
+					}
+					// Episode 7 gives its length: the line the labels are held to.
+					const length = await row(tile(7));
+					expect(length, `${at}: episode 7 gives its length`).not.toBeNull();
+					if (!length) continue;
+					for (const n of [8, 10, 11]) {
+						const label = await row(tile(n));
+						const where = `${at}, a show's episode ${n}`;
+						expect(label, `${where}: has its label`).not.toBeNull();
+						if (!label) continue;
+						expect
+							.soft(label.size, `${where}: its label is the size of the line it stands on`)
+							.toBe(label.lineSize);
+						expect
+							.soft(label.size, `${where}: its label is the size of a tile's length`)
+							.toBe(length.size);
+						expect
+							.soft(label.height, `${where}: the tile is as tall as one that gives a length`)
+							.toBeCloseTo(length.height, 1);
+						expect
+							.soft(label.rests, `${where}: its label rests where a length does`)
+							.toBeCloseTo(length.rests, 1);
+						// The wider letters reached the words.
+						if (!wider) plain[n] = label.width;
+						else {
+							expect
+								.soft(label.width, `${where}: the letters are set wider`)
+								.toBeGreaterThan(plain[n] + 2);
+						}
+					}
+				}
+				await widerLetters(page, false);
 			}
 			// These two read as capitals, in every locale and in whatever
 			// face the system resolves: the text's own, by `text-transform`.
 			// A font's small capitals are no way to get them. The app ships
 			// no font, and many faces carry small capitals for Latin letters
 			// alone, so the Russian label stayed lower-case on them.
+			const tile = (n: number) => page.locator(`li[data-ep-num="${n}"] .ep-tile`);
 			for (const [n, label] of [
 				[8, '.ep-not-listed-label'],
 				[10, '.ep-unaired-label']
