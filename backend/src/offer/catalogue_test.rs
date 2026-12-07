@@ -37,8 +37,8 @@ impl Witness for Site {
 /// catalogue would make of it succeeds. The entry has a cover and a
 /// MyAnimeList number of Kitsu's own, and each case keeps AniList's
 /// answer of who records that number ([`seed_anilist`]), so nothing
-/// about it is asked of AniList: the function under test has no seam
-/// for AniList's address and would ask the real one.
+/// about it is asked of AniList. Each case hands the read a stub for
+/// AniList's address all the same and counts what reaches it.
 async fn kitsu() -> MockServer {
     let server = MockServer::start().await;
     let entry = json!({
@@ -109,6 +109,11 @@ fn rows(state: &AppState) -> Vec<String> {
         .collect()
 }
 
+/// How many requests reached `anilist`.
+async fn asked(anilist: &MockServer) -> usize {
+    anilist.received_requests().await.expect("requests").len()
+}
+
 fn ask() -> Ask<'static> {
     Ask {
         kitsu_id: "1",
@@ -125,8 +130,10 @@ async fn with_the_switch_off_nothing_is_asked_read_or_kept() {
     seed_anilist(&state);
     let before = rows(&state);
     let site = Site(Mutex::new(0));
-    let show = show(&state, &ask(), &CX, &[&site]).await;
+    let anilist = MockServer::start().await;
+    let show = show_asking(&state, &ask(), &CX, &[&site], Some(&anilist.uri())).await;
     assert_eq!(show, None);
+    assert_eq!(asked(&anilist).await, 0);
     // Kitsu would have answered every read. None was made.
     assert_eq!(kitsu.received_requests().await.expect("requests").len(), 0);
     assert_eq!(*site.0.lock().expect("asked"), 0);
@@ -149,9 +156,11 @@ async fn with_the_switch_on_the_show_is_read_and_its_filing_kept() {
     let state = state_switched(&kitsu.uri(), true);
     seed_anilist(&state);
     let site = Site(Mutex::new(0));
-    let show = show(&state, &ask(), &CX, &[&site])
+    let anilist = MockServer::start().await;
+    let show = show_asking(&state, &ask(), &CX, &[&site], Some(&anilist.uri()))
         .await
         .expect("the video sources' mode reads the show");
+    assert_eq!(asked(&anilist).await, 0);
     assert_eq!(show.query.mal_id, Some(1));
     assert_eq!(show.query.filing, Filing::Alone);
     assert_eq!(

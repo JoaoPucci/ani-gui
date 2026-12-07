@@ -2,13 +2,11 @@
 //! MyAnimeList number, the filing of its episodes on that entry,
 //! Kitsu's facts of its episodes, and how far to look.
 //!
-//! Kitsu is a stub server, and so is AniList wherever a case reads
-//! through the seam that takes its address. The one case that reads
-//! through the public function has no such seam, and says how its
-//! show leaves AniList nothing to be asked. The witnesses are values
-//! in the test, standing for sources asked by tracker number; they
-//! are given the registry's first two ids so that no source is named
-//! here.
+//! Kitsu is a stub server, and so is AniList: every case hands the
+//! read a stub's address for it, the case for the clock included.
+//! The witnesses are values in the test, standing for sources asked
+//! by tracker number; they are given the registry's first two ids so
+//! that no source is named here.
 
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
@@ -1093,15 +1091,15 @@ async fn an_airing_row_that_does_not_parse_is_no_hint() {
 
 #[tokio::test]
 async fn the_day_is_read_off_the_clock_in_japan() {
-    // The public read takes today from the clock. A show whose only
-    // dated episode is far in the past is hinted at it whatever day
-    // the test runs.
+    // The public read takes today from the clock. A show whose
+    // first episode aired long ago and whose second is dated far
+    // ahead is hinted at the first whatever day the test runs.
     //
-    // It also has no seam for AniList's address and would ask the
-    // real one, so the show is one that leaves nothing to ask: Kitsu
-    // gives its MyAnimeList number and its cover, and who records
-    // the number is kept.
+    // This is the public read but for AniList's address, which is a
+    // stub here as everywhere, so that a read which came to ask
+    // AniList would be counted and would not leave the machine.
     let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
     on_air(&kitsu).await;
     let s = state_switched(&kitsu.uri(), true);
     anilist_records(&s, 770, &[]);
@@ -1115,8 +1113,9 @@ async fn the_day_is_read_off_the_clock_in_japan() {
         ],
     );
     let on = crate::offer::mode::on_in(&s).await;
-    let show = show(&s, on, &ask("77"), &CX, &[]).await;
+    let show = show_asking(&s, on, &ask("77"), &CX, &[], Some(&anilist.uri())).await;
     assert_eq!(show.ceiling, Ceiling::Hint(1));
+    assert_eq!(requests(&anilist).await, 0);
 }
 
 /// Twenty rows dated a day apart up to today, the last today, less
