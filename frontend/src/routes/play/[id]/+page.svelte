@@ -1368,14 +1368,15 @@
 	// Poster shown next to the now-playing title block. Same fallback
 	// chain as the detail-page masthead — small first (cheapest cache),
 	// fall through if Kitsu's posterImage doesn't have that size.
-	const npPoster = $derived(
-		imageProxyUrl(
-			detail?.poster_image?.small ??
-				detail?.poster_image?.medium ??
-				detail?.poster_image?.large ??
-				null
+	// One that failed to load this session is passed over, and the block
+	// shows none, as for a show with no poster.
+	const npPosterArt = $derived(
+		firstUnfailed(
+			[detail?.poster_image?.small ?? detail?.poster_image?.medium ?? detail?.poster_image?.large],
+			failedImages
 		)
 	);
+	const npPoster = $derived(imageProxyUrl(npPosterArt));
 
 	// The provider's `availableEpisodes.<mode>` for this show; populated
 	// alongside detail. Same role as on /anime/[id] — authoritative
@@ -4379,7 +4380,13 @@
 					     stack, anchoring the now-playing block as a card
 					     instead of a stretched horizontal line. -->
 					<span class="np-poster" aria-hidden="true">
-						<img src={npPoster} alt="" loading="lazy" decoding="async" />
+						<img
+							src={npPoster}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							onerror={() => npPosterArt && noteImageFailed(npPosterArt)}
+						/>
 					</span>
 				{/if}
 				<span class="np-stack">

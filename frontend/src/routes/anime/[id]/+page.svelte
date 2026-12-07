@@ -1506,9 +1506,13 @@
 			: []
 	);
 
+	// The masthead's poster, by the address the app holds, passed over
+	// once it has failed to load this session: the frame then draws its
+	// titled placeholder, as it does for a show with no poster.
 	function posterFor(d: KitsuAnimeRef): string | null {
-		return imageProxyUrl(
-			d.poster_image?.large ?? d.poster_image?.medium ?? d.poster_image?.original ?? null
+		return firstUnfailed(
+			[d.poster_image?.large ?? d.poster_image?.medium ?? d.poster_image?.original],
+			failedImages
 		);
 	}
 	function ratingDisplay(r: number | null): string | null {
@@ -1852,7 +1856,8 @@
 			</section>
 		</div>
 	{:else}
-		{@const poster = posterFor(detail)}
+		{@const posterArt = posterFor(detail)}
+		{@const poster = imageProxyUrl(posterArt)}
 		{@const rating = ratingDisplay(detail.average_rating)}
 		{@const year = yearOf(detail)}
 
@@ -1862,7 +1867,12 @@
 			<section class="masthead">
 				<div class="poster-frame">
 					{#if poster}
-						<img class="poster-img" src={poster} alt="" />
+						<img
+							class="poster-img"
+							src={poster}
+							alt=""
+							onerror={() => posterArt && noteImageFailed(posterArt)}
+						/>
 					{:else}
 						<span class="poster-placeholder" aria-hidden="true">
 							<span class="poster-placeholder-title">{detail.canonical_title}</span>

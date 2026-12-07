@@ -11,6 +11,7 @@
 	import { page } from '$app/state';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import {
 		imageProxyUrl,
 		kitsuSearchPage,
@@ -377,20 +378,23 @@
 		if (submitted) void runSearch(submitted);
 	}
 
+	// A card's poster and the larger one it shows on hover, by the
+	// address the app holds. Either is passed over once it has failed
+	// to load this session: without its poster the card draws its
+	// titled placeholder, as it does for a show with none.
 	function posterFor(hit: KitsuAnimeRef): string | null {
 		// `original` last — see PosterCard for the chain rationale.
-		const url =
+		return firstUnfailed([
 			hit.poster_image?.medium ??
-			hit.poster_image?.large ??
-			hit.poster_image?.small ??
-			hit.poster_image?.original ??
-			null;
-		return imageProxyUrl(url);
+				hit.poster_image?.large ??
+				hit.poster_image?.small ??
+				hit.poster_image?.original
+		]);
 	}
 	function posterHoverFor(hit: KitsuAnimeRef): string | null {
-		const url =
-			hit.poster_image?.large ?? hit.poster_image?.medium ?? hit.poster_image?.original ?? null;
-		return imageProxyUrl(url);
+		return firstUnfailed([
+			hit.poster_image?.large ?? hit.poster_image?.medium ?? hit.poster_image?.original
+		]);
 	}
 	function yearOf(hit: KitsuAnimeRef): string | null {
 		return hit.start_date ? hit.start_date.slice(0, 4) : null;
@@ -600,8 +604,10 @@
 	{:else if displayed !== null && displayed.length > 0}
 		<ul class="grid">
 			{#each displayed as hit, i (hit.id)}
-				{@const poster = posterFor(hit)}
-				{@const posterHover = posterHoverFor(hit)}
+				{@const art = posterFor(hit)}
+				{@const poster = imageProxyUrl(art)}
+				{@const artHover = posterHoverFor(hit)}
+				{@const posterHover = imageProxyUrl(artHover)}
 				{@const accent = accentFor(hit.id)}
 				{@const year = yearOf(hit)}
 				{@const rating = ratingOf(hit)}
@@ -614,7 +620,13 @@
 					<a href={resolve('/anime/[id]', { id: hit.id })} class="card-link">
 						<span class="poster">
 							{#if poster}
-								<img src={poster} alt="" loading="lazy" decoding="async" />
+								<img
+									src={poster}
+									alt=""
+									loading="lazy"
+									decoding="async"
+									onerror={() => art && noteImageFailed(art)}
+								/>
 								{#if posterHover && posterHover !== poster}
 									<img
 										class="poster-hover"
@@ -622,6 +634,7 @@
 										alt=""
 										loading="lazy"
 										decoding="async"
+										onerror={() => artHover && noteImageFailed(artHover)}
 									/>
 								{/if}
 							{:else}
