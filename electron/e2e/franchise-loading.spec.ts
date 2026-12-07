@@ -123,6 +123,8 @@ async function launchOnce(held: Held, onLaunch: (app: ElectronApplication) => vo
 	await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
 	await page.goto('about:blank');
 	await page.goto(home, { waitUntil: 'domcontentloaded' });
+	// The app is up, so a press on a link is followed inside it.
+	await page.locator('main.content').waitFor();
 	return { app, page };
 }
 
@@ -146,25 +148,36 @@ async function launch(held: Held) {
 	);
 }
 
-/** Resizes the page's own window, and waits for the page to see it. */
+/**
+ * Resizes the page's own window, and waits until the page has seen the
+ * size and kept it for a second. The app maximizes its window as it
+ * shows it, and that can land after a first resize has taken: a size
+ * seen once is then lost again, and what follows would be measured in
+ * a maximized window under the smaller one's name. So the request is
+ * repeated until five looks in a row, 200 ms apart, find the size.
+ */
 async function resize(app: ElectronApplication, page: Page, width: number, height: number) {
 	const win = await app.browserWindow(page);
-	for (let i = 0; i < 50; i++) {
-		await win.evaluate(
-			(w, size) => {
-				if (w.isMaximized()) w.unmaximize();
-				w.setContentSize(size.width, size.height);
-			},
-			{ width, height }
-		);
+	let held = 0;
+	for (let i = 0; i < 100; i++) {
 		const ok = await page.evaluate(
 			(s) => window.innerWidth === s.width && window.innerHeight === s.height,
 			{ width, height }
 		);
-		if (ok) return;
+		held = ok ? held + 1 : 0;
+		if (held === 5) return;
+		if (!ok) {
+			await win.evaluate(
+				(w, size) => {
+					if (w.isMaximized()) w.unmaximize();
+					w.setContentSize(size.width, size.height);
+				},
+				{ width, height }
+			);
+		}
 		await page.waitForTimeout(200);
 	}
-	throw new Error(`the window never reached ${width}x${height}`);
+	throw new Error(`the window never held ${width}x${height}`);
 }
 
 /** What the sampler below leaves on the window. */
@@ -205,17 +218,22 @@ async function followSampling(page: Page, href: string) {
 }
 
 async function frames(page: Page) {
-	return page.evaluate(() => {
+	const seen = await page.evaluate(() => {
 		const w = window as unknown as Sampled;
 		w.__sampling = false;
-		return w.__frames;
+		return w.__frames ?? null;
 	});
+	// A press the app's router did not handle loads the page afresh,
+	// and the samples go with the document they were kept on.
+	if (!seen) throw new Error('the page was loaded afresh: the press was not followed in the app');
+	return seen;
 }
 
 const skeleton = (page: Page) => page.locator('.franchise[aria-busy="true"]');
 const drawnPage = (page: Page) => page.locator('.franchise:not([aria-busy])');
 
-/** The boxes of the band and the poster inside `root`. */
+/** The boxes of the band and the poster inside `root`, where the
+ *  masthead's text and the rows begin, and the window they are in. */
 function boxes(page: Page, root: string) {
 	return page.evaluate((sel) => {
 		const box = (el: Element | null) => {
@@ -233,7 +251,9 @@ function boxes(page: Page, root: string) {
 		return {
 			band: box(frame?.querySelector('.hero') ?? null),
 			poster: box(frame?.querySelector('.poster-frame') ?? null),
-			story: box(frame?.querySelector('.story-list') ?? null)?.x ?? null
+			text: box(frame?.querySelector('.masthead-text') ?? null)?.x ?? null,
+			story: box(frame?.querySelector('.story-list') ?? null)?.x ?? null,
+			view: [window.innerWidth, window.innerHeight]
 		};
 	}, root);
 }
@@ -279,6 +299,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 				const landed = await boxes(page, '.franchise:not([aria-busy])');
 				expect(waiting.band).not.toBeNull();
 				expect(waiting.poster).not.toBeNull();
+				expect(waiting.view, 'the window is the size the case names').toEqual([width, height]);
 				expect(waiting, `at ${width}x${height}`).toEqual(landed);
 
 				// No frame inside the beat showed it.
