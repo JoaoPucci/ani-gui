@@ -1267,7 +1267,7 @@ async fn a_page_another_reader_kept_has_no_count_and_ends_nothing() {
 }
 
 #[tokio::test]
-async fn a_count_stops_counting_once_the_page_is_written_again() {
+async fn a_count_stops_counting_once_the_page_is_written_again_with_other_rows() {
     // The catalogue's read fetched the short page and recorded its
     // count. Then the show's own page asked Kitsu again and kept
     // what it got: seven rows again, and not the same seven, since

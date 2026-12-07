@@ -352,17 +352,53 @@ fn the_count_is_needed_only_on_the_last_page() {
     // list ended on it at episode 27.
     let short_then = vec![(1, fetched(&run(1, 7))), (2, fetched(&run(21, 27)))];
     assert_eq!(end(short_then, 20), Some(27));
+    // The same holds where an earlier page holds the highest
+    // episode too. Episode 20 stood on the first page when that was
+    // read and stands on the second now, which is short and whole.
+    // The first page is not asked for a count, nor for its rows.
+    let on_both = vec![(1, kept(&run(1, 20))), (2, fetched(&[Row::titled(20)]))];
+    assert_eq!(end(on_both, 20), Some(20));
+    let on_both_and_dropped = vec![
+        (1, fetched(&run_without(1, 20, 9))),
+        (2, fetched(&[Row::titled(20)])),
+    ];
+    assert_eq!(end(on_both_and_dropped, 20), Some(20));
 }
 
 #[test]
-fn a_count_that_cannot_be_the_pages_is_no_count() {
-    // Fewer rows served than are kept, or more than a page holds: a
-    // count recorded for some other writing of the page.
+fn a_page_with_every_row_dropped_is_not_a_page_served_empty() {
+    // The second page was served one row, which the parser dropped.
+    // Nothing of it is kept, and it is still the furthest page that
+    // held rows: the list goes on to it, and the first page, short
+    // when it was read, is not where the list ends.
+    let at_hand = vec![(1, fetched(&run(1, 7))), (2, fetched(&[Row::bare(21)]))];
+    assert_eq!(end(at_hand, 20), None);
+}
+
+#[test]
+fn a_count_of_fewer_rows_than_are_kept_is_no_count() {
+    // A count below the rows kept was recorded for some other
+    // writing of the page. Here it says none were served, of a page
+    // with a row kept. Taken at its word the page would be passed
+    // over as served empty, and the first page, short when it was
+    // read, would end the list at 7. It is a page with no count
+    // instead, the furthest that may hold rows, and it ends nothing.
+    let none_of_one = Page {
+        served: Some(0),
+        ..fetched(&[Row::unnumbered()])
+    };
+    let at_hand = vec![(1, fetched(&run(1, 7))), (2, none_of_one)];
+    assert_eq!(end(at_hand, 20), None);
     let fewer = Page {
         served: Some(5),
         ..fetched(&run(1, 7))
     };
     assert_eq!(end(vec![(1, fewer)], 20), None);
+}
+
+#[test]
+fn a_count_of_more_rows_than_a_page_holds_ends_nothing() {
+    // Whatever such a count is, it is not a page served short.
     let more = Page {
         served: Some(21),
         ..fetched(&run(1, 7))

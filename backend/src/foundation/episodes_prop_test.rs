@@ -1,9 +1,12 @@
 //! Property coverage for Kitsu's facts of a show's episodes.
 //!
-//! Where the list ends is held against lists made here, not against
-//! the rule's own conditions: a list of rows is written first, the
-//! pages at hand are cut from it the way the app would hold them, and
-//! what the rule says is compared with what the list is.
+//! Where the list ends is held against lists made here: a list of
+//! rows is written first and the pages at hand are cut from it the
+//! way the app would hold them. The property over one list says
+//! when an end is shown in the rule's own terms, read off the list
+//! instead of off the pages. The property over a list read at two
+//! times holds an end said against what the list was, and restates
+//! none of the rule.
 
 use std::collections::BTreeMap;
 
@@ -180,22 +183,26 @@ fn list_ending_on_its_last_episode() -> impl Strategy<Value = List> {
         })
 }
 
-/// A list with every row kept, and the same list later: episodes
-/// added after its last, rows with no number added at its end.
+/// A list, and the same list later: episodes added after its last,
+/// rows with no number added at its end. Each has rows of its own
+/// that the parser drops.
 fn list_then_and_now() -> impl Strategy<Value = (List, List)> {
-    (0u32..12, 0usize..7, 0u32..7, 0usize..4).prop_map(|(numbered, trailing, more, tail)| {
-        let then = List {
-            numbered,
-            trailing,
-            bare: Vec::new(),
-        };
-        let now = List {
-            numbered: numbered + more,
-            trailing: trailing + tail,
-            bare: Vec::new(),
-        };
-        (then, now)
-    })
+    let bare = || proptest::collection::vec(prop_oneof![5 => Just(false), 1 => Just(true)], 30);
+    (0u32..12, 0usize..7, 0u32..7, 0usize..4, bare(), bare()).prop_map(
+        |(numbered, trailing, more, tail, bare_then, bare_now)| {
+            let then = List {
+                numbered,
+                trailing,
+                bare: bare_then,
+            };
+            let now = List {
+                numbered: numbered + more,
+                trailing: trailing + tail,
+                bare: bare_now,
+            };
+            (then, now)
+        },
+    )
 }
 
 proptest! {
@@ -333,11 +340,12 @@ proptest! {
     }
 
     /// Pages read at two times: a list, and the same list after it
-    /// grew, each page at hand cut from one or the other. An end
-    /// said is the last numbered episode of the list the furthest
-    /// page holding rows was cut from, and that page was fetched. So
-    /// it was the end of Kitsu's list when that page was read, and
-    /// not an episode some older page happened to stop at.
+    /// grew, each page at hand cut from one or the other, with rows
+    /// the parser dropped on any of them. An end said is the last
+    /// numbered episode of the list the furthest page served rows
+    /// was cut from, kept of them or not, and that page was fetched.
+    /// So it was the end of Kitsu's list when that page was read,
+    /// and not an episode some older page happened to stop at.
     #[test]
     fn an_end_said_was_the_end_of_the_list_when_its_last_page_was_read(
         (then, now) in list_then_and_now(),
