@@ -529,6 +529,10 @@ fn a_failure_of_the_apps_own_says_nothing_of_the_source() {
         AniError::Cache,
         AniError::Io,
         AniError::Config,
+        AniError::Metadata,
+        AniError::InvalidKitsuId,
+        AniError::InvalidToken,
+        AniError::FfmpegMissing,
     ] {
         let checked = unanswered(own.clone());
         assert_eq!(kind(&checked), Kind::Inconclusive, "{own:?}");
@@ -545,8 +549,23 @@ fn a_failure_of_the_apps_own_says_nothing_of_the_source() {
     // is the source's own failure.
     for theirs in [
         AniError::Network,
+        AniError::DnsFailed {
+            host: "a.host".to_string(),
+        },
         AniError::Timeout,
+        AniError::TransferTimeout,
         AniError::Upstream { status: 503 },
+        AniError::RateLimited {
+            retry_after_secs: None,
+            refused_by: None,
+        },
+        AniError::ParseFailed {
+            detail: "a page that is not the list".to_string(),
+        },
+        AniError::StreamServerFailed {
+            stage: "sources",
+            host: None,
+        },
     ] {
         let checked = unanswered(theirs.clone());
         assert_eq!(kind(&checked), Kind::Unreachable, "{theirs:?}");

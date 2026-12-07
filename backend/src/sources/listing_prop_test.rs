@@ -144,10 +144,22 @@ fn failed() -> impl Strategy<Value = crate::commands::play_native_resolve::Nativ
             Just(AniError::Network),
             Just(AniError::Timeout),
             Just(AniError::Upstream { status: 503 }),
+            Just(AniError::DnsFailed {
+                host: "a.host".to_string()
+            }),
+            Just(AniError::RateLimited {
+                retry_after_secs: None,
+                refused_by: None
+            }),
+            Just(AniError::ParseFailed {
+                detail: "not the list".to_string()
+            }),
             Just(AniError::GateRefused),
             Just(AniError::Cache),
             Just(AniError::Io),
             Just(AniError::Config),
+            Just(AniError::Metadata),
+            Just(AniError::InvalidKitsuId),
         ],
         any::<bool>(),
         any::<bool>(),
@@ -217,7 +229,12 @@ proptest! {
         prop_assert_eq!(read.denies_the_show(), denies);
         let site_failed = matches!(
             error,
-            AniError::Network | AniError::Timeout | AniError::Upstream { .. }
+            AniError::Network
+                | AniError::Timeout
+                | AniError::Upstream { .. }
+                | AniError::DnsFailed { .. }
+                | AniError::RateLimited { .. }
+                | AniError::ParseFailed { .. }
         );
         prop_assert_eq!(read.feeds_health(), site_failed && !refused);
     }
