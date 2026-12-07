@@ -209,7 +209,8 @@
 		min-inline-size: 0;
 	}
 
-	/* — The fills, and their pulse: the show page's. */
+	/* — The fills, and their pulse: the show page's, but for the band,
+	   which is a step darker (above). */
 	.fill {
 		background: var(--ink-100);
 		animation: pulse 1.6s var(--ease-in-out) infinite;
