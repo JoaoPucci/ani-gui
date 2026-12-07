@@ -33,7 +33,8 @@ impl United<'_> {
                 Some((span, last)) if *last == class => span.to = to,
                 _ => runs.push((Span { from, to }, class)),
             }
-            from = to + 1;
+            // The last run may end at the largest number there is.
+            from = to.saturating_add(1);
         }
         runs
     }
