@@ -275,6 +275,7 @@ pub struct FranchiseWire {
     /// one cover and one poster. The read that serves the page fills in
     /// what the app holds beyond them, or, where it holds no detail
     /// and nothing wide, what the title's detail, read then, brings
+    /// when it answers inside the wait the page gives it
     /// (`commands::franchise_art`).
     pub hero: Artwork,
     /// Every title the page lists; none for a franchise read in part.

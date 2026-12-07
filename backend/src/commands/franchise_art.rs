@@ -26,10 +26,25 @@
 //! through the ids Kitsu maps the show to. The row it stores is the one
 //! the show's page reads, kept as long (a week for a finished show, a
 //! day for any other), so the page opened again, and the show's page,
-//! find it there, an answer of "no banner" included. The page's answer
-//! waits for that read, under the bounds the show's page has: a turn at
-//! AniList's gate within a second or none, and the metadata client's
-//! timeout on each request.
+//! find it there, an answer of "no banner" included.
+//!
+//! The page's answer waits for that read no longer than
+//! [`LEAD_ART_WAIT_CAP`]. The banner is decoration and the listing is
+//! the page: a Kitsu or an AniList that is slow or silent must not
+//! hold the listing. A read that ends inside the cap puts its banner
+//! in the answer. Past the cap the answer goes out with the poster and
+//! the read runs on to its end as a task of its own ([`within`]),
+//! storing its row as it would have, so the next opening has the
+//! banner and asks for nothing. The page on screen is not told: its
+//! band does not swap a poster for a banner once drawn.
+//!
+//! The read left running is the one read a viewer's opening started,
+//! finishing, and it always ends: a turn at AniList's gate within a
+//! second or none, the metadata client's timeout on each request, and
+//! the runtime it is a task on, which goes when the app closes.
+//! Nothing starts it again, and an opening made while it is out joins
+//! it (the detail read's in-flight sharing, `commands::kitsu`) rather
+//! than sending a second.
 //!
 //! A read that fails leaves the page what it held: the poster, and no
 //! error. A read AniList did not answer stores no detail (the show's
@@ -111,25 +126,51 @@ fn stored_detail(state: &AppState, id: &str) -> Option<Artwork> {
 }
 
 /// How long the franchise page's answer waits for the read of its
-/// lead's artwork.
+/// lead's artwork before it goes out with the poster.
+///
+/// The figure starts from the second a Continue card waits for its
+/// episode details before it settles on the poster
+/// (`EPISODE_WAIT_CAP_MS` in the frontend's `history/card-look.ts`),
+/// and the reasoning is the same: wait long enough that an ordinary
+/// read lands, and no longer, because what is waited for is a nicer
+/// picture and what waits is the page. That second was measured for a
+/// lookup of two requests. This read is three in series: Kitsu's
+/// detail, the show's mappings, AniList's banner. Timed from a home
+/// connection with a new connection for each request, eight runs of
+/// the three took 0.67 to 0.72 s, and one of them 1.02 s. A cap of one
+/// second would have cut that one a few milliseconds from its end; a
+/// second and a half leaves the slowest of them half its length to
+/// spare. It stays under the two seconds the episodes route gives its
+/// own AniList chain (`ANILIST_ENRICHMENT_BUDGET`), where a miss loses
+/// the page its stills: here a miss only moves the banner to the next
+/// opening, so the page is held less for it.
 pub const LEAD_ART_WAIT_CAP: Duration = Duration::from_millis(1500);
 
-/// `read`'s answer, waited for no longer than `cap`. Not yet: the read
-/// is waited for to its end.
+/// `read`'s answer, waited for no longer than `cap`: `None` past it,
+/// or when the read panicked.
+///
+/// The read is started as a task of its own and is not stopped at the
+/// cap: it runs to its end, and whatever it stores it stores. It is
+/// not started again, and it goes with the runtime.
 pub(crate) async fn within<T, F>(cap: Duration, read: F) -> Option<T>
 where
     F: Future<Output = T> + Send + 'static,
     T: Send + 'static,
 {
-    let _ = cap;
-    Some(read.await)
+    // Dropping the handle at the cap leaves the task running.
+    tokio::time::timeout(cap, tokio::spawn(read))
+        .await
+        .ok()?
+        .ok()
 }
 
 /// The artwork the franchise page's banner is picked from: `lead`'s,
 /// out of what the walk's reads carried (`read`) and what the app has
 /// stored, or, where none of it is wide ([`wants_detail`]), out of the
-/// show's detail, read now. `anilist_base` aims that read's banner
-/// lookup at a test's server; production passes `None`.
+/// show's detail, read now and waited for no longer than `cap`
+/// ([`within`]); past it the artwork is what was held, and the read
+/// finishes on its own. `anilist_base` aims that read's banner lookup
+/// at a test's server; production passes `None`.
 ///
 /// A presigned link among it is warmed here as a read of the
 /// row it came from warms it: the stored detail is read straight from

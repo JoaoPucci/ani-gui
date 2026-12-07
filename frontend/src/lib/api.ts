@@ -2240,8 +2240,11 @@ export interface FranchiseWire {
 	 * That title's artwork, for the hero band: what the app already
 	 * holds of it, the show's stored detail before the franchise's own
 	 * reads. Where no detail is held and none of the rest is wide (no
-	 * Kitsu cover, no banner), the backend reads the title's detail
-	 * before answering, the read the title's own page makes.
+	 * Kitsu cover, no banner), the backend reads the title's detail,
+	 * the read the title's own page makes, and waits for it a second
+	 * and a half at most before answering. A read slower than that
+	 * leaves this the poster and stores what it finds for the page's
+	 * next opening; the answer already drawn is not replaced.
 	 */
 	hero: Artwork;
 	/** Every title the page lists; null for a franchise read in part. */
