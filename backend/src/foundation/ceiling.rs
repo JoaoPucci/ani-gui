@@ -20,8 +20,10 @@
 //! page of a show of a thousand episodes at hand, the newest dated
 //! episode is the twentieth, and that says nothing about the show.
 //! So the newest aired episode counts only when the episode after it
-//! is at hand too (and has not aired), or it is the last episode
-//! Kitsu lists, or it is Kitsu's count.
+//! is at hand and dated later than today, or it is the last episode
+//! Kitsu lists, or it is Kitsu's count. An episode after it with no
+//! date is not such a sign: a date nobody entered is not Kitsu
+//! saying the episode has not aired.
 
 use crate::sources::{Ceiling, EpisodeFacts};
 
@@ -68,11 +70,13 @@ fn dated_hint(evidence: &Evidence<'_>) -> Option<u32> {
         .filter(aired)
         .map(|facts| facts.number)
         .max()?;
-    let next_is_at_hand = newest
-        .checked_add(1)
-        .is_some_and(|next| evidence.episodes.iter().any(|facts| facts.number == next));
+    let airs_later = |facts: &EpisodeFacts| facts.aired_on.is_some_and(|day| day > evidence.today);
+    let next_airs_later = newest.checked_add(1).is_some_and(|next| {
+        let mut at_hand = evidence.episodes.iter();
+        at_hand.any(|facts| facts.number == next && airs_later(facts))
+    });
     let ends_here = evidence.list_end == Some(newest) || evidence.count == Some(newest);
-    (next_is_at_hand || ends_here).then_some(newest)
+    (next_airs_later || ends_here).then_some(newest)
 }
 
 /// How far Japan's clock runs ahead of UTC, in seconds.
