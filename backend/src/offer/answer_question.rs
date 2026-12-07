@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::commands::availability::AvailabilityArgs;
+use crate::foundation::witness::Witness;
 use crate::foundation::{self, Ask, Show};
 use crate::offer::merge::Place;
 use crate::offer::{resume, SourcesOn};
@@ -121,7 +122,9 @@ pub(super) async fn show_asked(state: &Arc<AppState>, on: SourcesOn, asked: &Que
             class: asked.class(),
             site: SiteAccess::Open,
         };
-        foundation::show(state, on, &ask, &cx, &[]).await
+        let witnesses = super::standing::witnesses(state, on);
+        let witnesses: Vec<&dyn Witness> = witnesses.iter().map(AsRef::as_ref).collect();
+        foundation::show(state, on, &ask, &cx, &witnesses).await
     };
     let query = &mut show.query;
     query.year = query.year.or(args.year);
