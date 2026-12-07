@@ -5898,7 +5898,7 @@
 		border-radius: 4px;
 		/* The scale's smallest step, on a line no taller than the name's
 		   beside it (14px at 1.2): the tag adds nothing to its row. */
-		font: 600 0.75rem/1.1 var(--font-mono);
+		font: 600 var(--type-micro) / 1.1 var(--font-mono);
 		letter-spacing: 0.06em;
 		color: rgba(255, 255, 255, 0.72);
 		text-decoration: none;

@@ -119,7 +119,7 @@
 	--leading-tight: 1.15;
 	--leading-prose: 1.55;
 	--tracking-display: -0.015em;
-	--tracking-meta: 0.04em; /* small caps voice. */
+	--tracking-meta: 0.04em; /* the meta line's voice. */
 	--tracking-micro: 0.12em; /* uppercase eyebrows. */
 
 	/* — Spacing on a 4px base. Strict scale: 4 / 8 / 12 / 16 / 24 / 32
