@@ -225,6 +225,35 @@ function useShow() {
 	);
 }
 
+/** On top of `useShow`: the show is airing, and its third episode
+ *  airs on the 28th of September next year. */
+function thirdIsUnaired() {
+	const airsAt = Math.floor(Date.UTC(new Date().getUTCFullYear() + 1, 8, 28, 12) / 1000);
+	server.use(
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, 'Ongoing Show', 3),
+				status: 'current'
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
+			const p = new URL(request.url).searchParams.get('page') ?? '1';
+			// The third has no air date: a past one counts as aired,
+			// whatever the schedule says.
+			const three = episodes(3).map((e) => (e.number === 3 ? { ...e, airdate: null } : e));
+			return HttpResponse.json<KitsuEpisode[]>(p === '1' ? three : []);
+		}),
+		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+			HttpResponse.json<AiringStatus>({
+				aired: 2,
+				next_episode: 3,
+				next_airing_at: airsAt,
+				upcoming: [{ episode: 3, airing_at: airsAt }]
+			})
+		)
+	);
+}
+
 describe('an episode’s tile on a show’s page', () => {
 	const tile = (n: number) => target.querySelector(`li[data-ep-num="${n}"] .ep-thumb`);
 	const image = (n: number) => tile(n)?.querySelector<HTMLImageElement>('img') ?? null;
@@ -261,6 +290,25 @@ describe('an episode’s tile on a show’s page', () => {
 		expect(image(2)).toBeNull();
 		expect(numeral(2)).toBe('02');
 	});
+
+	// An unaired episode says when it airs: under its still, or in the
+	// still's place when it has none. A still that failed is none.
+	it('says when an unaired episode airs in its failed still’s place, and once', async () => {
+		useShow();
+		thirdIsUnaired();
+		const li = () => target.querySelector('li[data-ep-num="3"]');
+		const under = () => li()?.querySelector('.ep-meta .ep-unaired-label')?.textContent?.trim();
+		const inPlace = () => li()?.querySelector('.ep-thumb-airs')?.textContent?.trim();
+		await openShow();
+		await vi.waitFor(() => expect(under()).toBeTruthy(), { timeout: 3000 });
+		const airs = under();
+		expect(inPlace()).toBeUndefined();
+
+		fail(image(3));
+		await vi.waitFor(() => expect(image(3)).toBeNull());
+		expect(inPlace()).toBe(airs);
+		expect(under()).toBeUndefined();
+	});
 });
 
 describe('an episode’s card in the player’s strip', () => {
@@ -282,5 +330,30 @@ describe('an episode’s card in the player’s strip', () => {
 		expect(numeral(2)).toBe('02');
 		expect(asked(image(1))).toBe(still(1));
 		expect(asked(image(3))).toBe(still(3));
+	});
+
+	it('says when an unaired episode airs in its failed still’s place, and once', async () => {
+		useShow();
+		thirdIsUnaired();
+		const li = () => target.querySelector('li[data-ep-num="3"]');
+		const under = () => li()?.querySelector('.ep-card-foot-len')?.textContent?.trim();
+		const inPlace = () => li()?.querySelector('.ep-card-airs')?.textContent?.trim();
+		setParams({ id: KITSU_ID });
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		app = mount(PlayPage, { target });
+		await vi.waitFor(() => expect(asked(image(3))).toBe(still(3)), { timeout: 8000 });
+		// Wait for the schedule: it is what makes the third card unaired.
+		await vi.waitFor(
+			() => expect(li()?.querySelector('.ep-card')?.className).toContain('ep-card-unaired'),
+			{ timeout: 3000 }
+		);
+		expect(inPlace()).toBeUndefined();
+		const airs = under();
+		expect(airs).toBeTruthy();
+
+		fail(image(3));
+		await vi.waitFor(() => expect(image(3)).toBeNull());
+		expect(inPlace()).toBe(airs);
+		expect(under()).toBeUndefined();
 	});
 });
