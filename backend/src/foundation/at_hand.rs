@@ -9,19 +9,25 @@ use crate::commands::kitsu::EPISODES_PAGE_LIMIT;
 use crate::meta::anilist_airing::AiringStatus;
 use crate::meta::kitsu::KitsuEpisode;
 
-use super::episodes::{listed, Listed};
+use super::episodes::{listed, Listed, Page};
+use super::page_fact;
 
 /// What the kept pages of Kitsu's episodes for `kitsu_id` say. A
 /// page past its lifetime is not read, and neither is one that does
-/// not parse. A cache that cannot be read holds nothing.
+/// not parse. A cache that cannot be read holds nothing. Each page
+/// comes with the count of rows Kitsu served on it where the
+/// catalogue's read recorded one for the page as it is kept
+/// ([`page_fact`]).
 pub(super) fn episodes(pool: &SqlitePool, kitsu_id: &str) -> Listed {
     let prefix = format!("{}{kitsu_id}:p", crate::cache::families::KITSU_EPISODES);
     let rows = meta_cache_list_prefix(pool, &prefix).unwrap_or_default();
-    let pages: BTreeMap<u32, Vec<KitsuEpisode>> = rows
+    let pages: BTreeMap<u32, Page> = rows
         .iter()
         .filter_map(|(key, body)| {
-            let place = key.strip_prefix(&prefix)?.parse().ok()?;
-            Some((place, serde_json::from_str(body).ok()?))
+            let place: u32 = key.strip_prefix(&prefix)?.parse().ok()?;
+            let kept: Vec<KitsuEpisode> = serde_json::from_str(body).ok()?;
+            let served = page_fact::served(pool, kitsu_id, place);
+            Some((place, Page { kept, served }))
         })
         .collect();
     listed(&pages, usize::from(EPISODES_PAGE_LIMIT))

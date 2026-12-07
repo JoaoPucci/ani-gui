@@ -4,17 +4,67 @@
 //! The app reads a show's episodes from Kitsu a page of twenty at a
 //! time and keeps each page. What is read here is those kept pages
 //! and nothing else: each episode's length and air day, and where
-//! Kitsu's list ends, when the kept pages show it.
+//! Kitsu's list ends, when the pages show it.
 //!
 //! A length Kitsu does not give is absent, and so is a length of
 //! zero, which Kitsu writes for an episode it knows nothing of. A
 //! file can only be checked against a length somebody measured.
+//!
+//! A kept page is not Kitsu's page. The app drops a row Kitsu gives
+//! neither a title nor an air date before it keeps a page, so a page
+//! of nineteen kept rows may be one Kitsu served twenty on, and the
+//! count of kept rows says nothing of whether the list goes on.
+//! Where the list ends is read off the count of rows Kitsu served,
+//! which is known only for a page the catalogue's own read fetched
+//! ([`super::page_fact`]). The rule, in full:
+//!
+//! - The list is seen to end on the furthest page at hand that is
+//!   not known to have been served empty, and only when Kitsu served
+//!   that page short. A page with no count ends nothing. A page
+//!   served empty is passed over: it says the list ended before it
+//!   when it was read, and not that a full page before it, read at
+//!   some other time, is still the last.
+//! - It ends at the highest episode at hand, and only when every
+//!   page from the first holding that episode to the last was served
+//!   whole: every row served is kept, and each before the last is
+//!   full. A dropped row may be an episode past the highest one
+//!   kept, since a kept page does not say where it stood. A page
+//!   that is missing, or was read when the list was shorter, is
+//!   where such episodes would be.
+//!
+//! Anything else is no end. That is the common answer for a show on
+//! air, whose upcoming episodes Kitsu lists with no title and no
+//! date.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use crate::meta::kitsu::KitsuEpisode;
 use crate::sources::EpisodeFacts;
+
+/// One of Kitsu's pages of a show's episodes, as the app holds it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Page {
+    /// The rows of the page the app kept.
+    pub kept: Vec<KitsuEpisode>,
+    /// How many rows Kitsu served on the page, when that was recorded
+    /// for the page as it is kept.
+    pub served: Option<usize>,
+}
+
+impl Page {
+    /// How many rows Kitsu served, when the count can be this page's:
+    /// no fewer than are kept, and no more than a page holds.
+    fn served(&self, page_size: usize) -> Option<usize> {
+        self.served
+            .filter(|served| (self.kept.len()..=page_size).contains(served))
+    }
+
+    /// Whether every row Kitsu served on the page is kept.
+    fn whole(&self, page_size: usize) -> bool {
+        self.served(page_size) == Some(self.kept.len())
+    }
+}
 
 /// What the pages at hand say of a show's episodes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -23,7 +73,8 @@ pub struct Listed {
     /// order of their numbers, each once.
     pub episodes: Vec<EpisodeFacts>,
     /// The number of the last episode Kitsu lists, when the pages at
-    /// hand show where its list ends. No episode at hand is past it.
+    /// hand show where its list ends (see the module docs). No
+    /// episode at hand is past it.
     pub end: Option<u32>,
 }
 
@@ -38,55 +89,48 @@ fn facts_of(episode: &KitsuEpisode) -> Option<EpisodeFacts> {
     })
 }
 
-/// Whether the furthest of `pages` holding records is seen to be the
-/// last of Kitsu's list, and which page it is: it is not full, or it
-/// is full and the page after it is at hand and empty. A page before
-/// it that looks like an end was kept when the list was shorter.
-fn last_page(pages: &BTreeMap<u32, Vec<KitsuEpisode>>, page_size: usize) -> Option<u32> {
-    let (place, records) = pages
+/// The last page of Kitsu's list, when `pages` show which it is: the
+/// furthest not known to have been served empty, where Kitsu served
+/// it short.
+fn last_page(pages: &BTreeMap<u32, Page>, page_size: usize) -> Option<u32> {
+    let (place, page) = pages
         .iter()
         .rev()
-        .find(|(_, records)| !records.is_empty())?;
-    let last = records.len() < page_size
-        || place
-            .checked_add(1)
-            .and_then(|after| pages.get(&after))
-            .is_some_and(Vec::is_empty);
-    last.then_some(*place)
+        .find(|(_, page)| page.served(page_size) != Some(0))?;
+    let short = page.served(page_size)? < page_size;
+    short.then_some(*place)
 }
 
-/// The first of `pages` holding a record numbered `episode`.
-fn first_holding(pages: &BTreeMap<u32, Vec<KitsuEpisode>>, episode: u32) -> Option<u32> {
-    let holds = |records: &Vec<KitsuEpisode>| records.iter().any(|r| r.number == Some(episode));
+/// The first of `pages` holding a row numbered `episode`.
+fn first_holding(pages: &BTreeMap<u32, Page>, episode: u32) -> Option<u32> {
+    let holds = |page: &Page| page.kept.iter().any(|r| r.number == Some(episode));
     pages
         .iter()
-        .find(|(_, records)| holds(records))
+        .find(|(_, page)| holds(page))
         .map(|(place, _)| *place)
 }
 
 /// Whether `pages` show that Kitsu's list ends at `highest`, the
-/// highest episode at hand. The furthest page holding records has to
-/// be seen to be the last, and every page from the first holding
-/// `highest` up to that one has to be at hand and full. One that is
-/// missing is where episodes past `highest` would be. One that is
-/// not full was kept when the list was shorter, and what it holds
-/// now was never read. The furthest page need hold no numbered
-/// episode itself.
-fn ends_at(pages: &BTreeMap<u32, Vec<KitsuEpisode>>, page_size: usize, highest: u32) -> bool {
+/// highest episode at hand (see the module docs).
+fn ends_at(pages: &BTreeMap<u32, Page>, page_size: usize, highest: u32) -> bool {
     let Some(last) = last_page(pages, page_size) else {
         return false;
     };
-    let full = |place: u32| pages.get(&place).is_some_and(|r| r.len() >= page_size);
-    first_holding(pages, highest).is_some_and(|holder| (holder..last).all(full))
+    let whole = |place: u32| pages.get(&place).is_some_and(|p| p.whole(page_size));
+    let full = |place: u32| pages.get(&place).is_some_and(|p| p.kept.len() >= page_size);
+    first_holding(pages, highest).is_some_and(|holder| {
+        (holder..last).all(|place| whole(place) && full(place)) && whole(last)
+    })
 }
 
 /// What `pages` say of a show's episodes. Each is one of Kitsu's
 /// pages for the show, keyed by its place among them, from 1, and
-/// holding at most `page_size` episodes.
+/// served with at most `page_size` rows.
 #[must_use]
-pub fn listed(pages: &BTreeMap<u32, Vec<KitsuEpisode>>, page_size: usize) -> Listed {
+pub fn listed(pages: &BTreeMap<u32, Page>, page_size: usize) -> Listed {
     let mut by_number: BTreeMap<u32, EpisodeFacts> = BTreeMap::new();
-    for facts in pages.values().flatten().filter_map(facts_of) {
+    let rows = pages.values().flat_map(|page| &page.kept);
+    for facts in rows.filter_map(facts_of) {
         // An episode on two pages keeps the earlier page's record.
         by_number.entry(facts.number).or_insert(facts);
     }

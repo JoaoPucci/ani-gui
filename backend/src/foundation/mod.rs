@@ -31,6 +31,7 @@ pub mod ceiling;
 pub mod episodes;
 mod filing;
 mod identity;
+mod page_fact;
 pub mod witness;
 
 pub use budget::BUDGET;
@@ -167,7 +168,7 @@ pub(crate) async fn show_at(
     // The page has what the placing leaves of the budget, and is cut
     // apart from it: a page that does not come costs what it would
     // have said, and what the placing read stands.
-    let page = read_page_of(state, ask);
+    let page = read_page_of(state, on, ask);
     let Some((placed, page_read)) = budget::within(BUDGET, placing, page).await else {
         // Cut short: what a finished read kept stays kept by its own
         // reader, and no filing was written, since writing it is the
@@ -282,19 +283,28 @@ fn shown(state: &AppState, ask: &Ask<'_>, placed: Placed, today: i64) -> Show {
 /// left unread, and what it would have said is then missing: the
 /// episode's length, and for a show on air the dates the ceiling's
 /// hint reads.
-async fn read_page_of(state: &AppState, ask: &Ask<'_>) {
+///
+/// A page this read is the one to fetch has the count of rows Kitsu
+/// served recorded beside it ([`page_fact`]): where Kitsu's list
+/// ends is read off that count, and a kept page does not hold it.
+async fn read_page_of(state: &AppState, on: SourcesOn, ask: &Ask<'_>) {
     let size = u32::from(crate::commands::kitsu::EPISODES_PAGE_LIMIT);
     let Some(page) = ask.episode.and_then(|e| episodes::page_holding(e, size)) else {
         return;
     };
-    if let Err(error) = crate::commands::kitsu::kitsu_episode_page(state, ask.kitsu_id, page).await
-    {
-        tracing::debug!(
+    match crate::commands::kitsu::kitsu_episode_page_served(state, ask.kitsu_id, page).await {
+        Ok((episodes, Some(served))) => {
+            page_fact::record(&state.cache_pool, on, ask.kitsu_id, page, &episodes, served);
+        }
+        // A kept page answered, and nothing says how many rows Kitsu
+        // served on it.
+        Ok((_, None)) => {}
+        Err(error) => tracing::debug!(
             kitsu_id = ask.kitsu_id,
             page,
             ?error,
             "foundation: Kitsu's page of episodes was not read"
-        );
+        ),
     }
 }
 
