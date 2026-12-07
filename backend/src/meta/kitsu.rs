@@ -898,6 +898,9 @@ pub use adult::{drop_nsfw, is_nsfw};
 #[cfg(test)]
 #[path = "kitsu_adult_test.rs"]
 mod adult_tests;
+#[cfg(test)]
+#[path = "kitsu_episodes_page_test.rs"]
+mod episodes_page_tests;
 #[path = "kitsu_relations.rs"]
 mod relations;
 pub use relations::{

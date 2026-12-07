@@ -1384,6 +1384,10 @@ mod detail_shared_tests;
 mod entry_tests;
 
 #[cfg(test)]
+#[path = "kitsu_episode_page_test.rs"]
+mod episode_page_tests;
+
+#[cfg(test)]
 #[path = "kitsu_banner_batch_test.rs"]
 mod banner_batch_tests;
 
