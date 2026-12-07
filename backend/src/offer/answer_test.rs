@@ -545,12 +545,54 @@ async fn a_check_again_no_site_answers_says_so_and_not_what_was_kept() {
         assert!(!offer.available, "{says:?}");
         assert_eq!(offer.unsettled, Some(Unsettled::Unanswered), "{says:?}");
         assert_eq!(offer.episode_count, None, "{says:?}");
-        // The one source seated today, alone.
+        // The site was waited for, and nothing is left running.
+        assert!(!offer.pending, "{says:?}");
+        // The source with a list of its own, alone.
         let alone = Fake::listing(says).keeping(Audio::Sub, Says::Reach(12));
         let offer = answer(&state, &again(), &show(FINISHED), &[seat(&alone)]).await;
         assert_eq!(alone.sites(), [Open], "{says:?}");
         assert_eq!(offer.unsettled, Some(Unsettled::Unanswered), "{says:?}");
+        assert!(!offer.pending, "{says:?}");
     }
+}
+
+#[tokio::test]
+async fn a_site_that_fails_a_check_again_another_answers_reads_as_one_that_cannot_be_asked() {
+    let state = state_switched(NOWHERE, true);
+    // One site answers the click and the other does not. The answer
+    // is the answering site's, and what the silent one kept is not
+    // read into it: the episodes only that source was known to hold
+    // are withheld as a source's not answering, and none is said to
+    // be hosted nowhere.
+    let numbered = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+    let listed = Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(12));
+    let seated = [seat(&numbered), seat(&listed)];
+    let offer = answer(&state, &again(), &show(FINISHED), &seated).await;
+    for source in [&numbered, &listed] {
+        assert_eq!(source.sites(), [Open]);
+    }
+    assert!(offer.available);
+    assert_eq!(offer.unsettled, None);
+    assert!(!offer.pending);
+    assert_eq!(offer.episode_count, Some(8));
+    assert_eq!(offer.known_upto, Some(12));
+    let unreachable = [Withheld {
+        from: 9,
+        to: 12,
+        reason: Reason::SourceUnreachable,
+    }];
+    assert_eq!(offer.withheld, unreachable);
+    // It is the answer a source that cannot be asked gets, where what
+    // it kept is read and held back for the same reason.
+    let (numbered, listed) = (
+        Fake::numbered(0, Says::Reach(8)),
+        Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(12)),
+    );
+    let seated = [seat(&numbered), down(&listed)];
+    let barred = answer(&state, &again(), &show(FINISHED), &seated).await;
+    assert_eq!(barred.episode_count, offer.episode_count);
+    assert_eq!(barred.known_upto, offer.known_upto);
+    assert_eq!(barred.withheld, unreachable);
 }
 
 #[tokio::test]

@@ -519,11 +519,12 @@ fn a_failed_resolve_is_read_by_what_it_settles() {
 }
 
 #[test]
-fn a_failure_of_the_apps_own_says_nothing_of_the_source() {
+fn a_failure_that_is_not_the_sites_says_nothing_of_the_source() {
     // The app's gate refusing to send, its cache, its disk and its
-    // configuration failing: the site was never heard, so nothing is
-    // said of it and nothing counts against its health. That holds
-    // for the check and for a resolve alike.
+    // configuration failing: the site was never heard. A status that
+    // answers: the site was heard, and did not fail. Either way
+    // nothing is said of the source and nothing counts against its
+    // health. That holds for the check and for a resolve alike.
     for own in [
         AniError::GateRefused,
         AniError::Cache,
@@ -533,7 +534,8 @@ fn a_failure_of_the_apps_own_says_nothing_of_the_source() {
         AniError::InvalidKitsuId,
         AniError::InvalidToken,
         AniError::FfmpegMissing,
-        // A download waiting on the app's own lane past its ceiling.
+        // A download's transfer past its ceiling, which no check and
+        // no resolve raises.
         AniError::TransferTimeout,
         // A status that answers about the one thing asked for, or
         // rejects the one request: the site was heard, and the
@@ -572,7 +574,7 @@ fn a_failure_of_the_apps_own_says_nothing_of_the_source() {
             detail: "a page that is not the list".to_string(),
         },
         AniError::StreamServerFailed {
-            stage: "sources",
+            stage: "servers",
             host: None,
         },
     ] {

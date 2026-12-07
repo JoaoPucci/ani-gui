@@ -332,6 +332,54 @@ async fn with_the_switch_on_the_check_answers_what_the_sources_offer() {
 }
 
 #[tokio::test]
+async fn a_check_again_the_site_does_not_answer_says_nobody_did_and_the_kept_row_stands() {
+    let kitsu = kitsu().await;
+    // What a site that answered left in the cache...
+    let (seeded, _) = state(&kitsu, true);
+    let first = answered(
+        &test_router(Arc::clone(&seeded)),
+        "/api/availability",
+        ASKED,
+    )
+    .await;
+    assert_eq!(first["episode_count"], 2);
+    // ...is what a launch whose site is down starts with.
+    let walk = registry::legacy_walk();
+    let site = Arc::new(TableProvider::unreachable().answering_as(walk[0]));
+    let providers = ProviderSet::listing(walk).with_stub(Arc::clone(&site));
+    let state = state_providing(&kitsu.uri(), decided(true), providers);
+    let kept = crate::cache::meta_cache_entries_prefix(&seeded.cache_pool, "").expect("rows");
+    for (key, body) in kept {
+        crate::cache::meta_cache_put(&state.cache_pool, &key, &body, 3600).expect("a row");
+    }
+    let app = test_router(Arc::clone(&state));
+
+    // The kept row settles a page's check, and the site is not asked.
+    let page = answered(&app, "/api/availability", ASKED).await;
+    assert_eq!(page["available"], true);
+    assert_eq!(page["episode_count"], 2);
+    assert_eq!(site.asked(), []);
+
+    // A viewer's ask to check again asks the site, which does not
+    // answer. The answer is that nobody did: the kept count is the
+    // claim the click questions, and is not handed back as the
+    // site's word.
+    let rechecked = with(&json!({ "bypass_cache": true }));
+    let rechecked = answered(&app, "/api/availability", &rechecked).await;
+    assert!(!site.asked().is_empty(), "the site was never asked");
+    assert_eq!(rechecked["available"], false);
+    assert_eq!(rechecked["unsettled"], "unanswered");
+    assert_eq!(rechecked["episode_count"], Value::Null);
+    assert_eq!(rechecked["pending"], false);
+
+    // The failed ask took nothing back: the row answers the next
+    // check as it did.
+    let after = answered(&app, "/api/availability", ASKED).await;
+    assert_eq!(after["available"], true);
+    assert_eq!(after["episode_count"], 2);
+}
+
+#[tokio::test]
 async fn an_answer_ahead_of_a_reading_carries_its_ticket_and_the_wait_route_says_when_it_lands() {
     let kitsu = MockServer::start().await;
     let (state, _) = state(&kitsu, true);

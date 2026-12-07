@@ -147,7 +147,7 @@ fn failed() -> impl Strategy<Value = crate::commands::play_native_resolve::Nativ
                 .prop_map(|status| AniError::Upstream { status }),
             Just(AniError::TransferTimeout),
             Just(AniError::StreamServerFailed {
-                stage: "sources",
+                stage: "servers",
                 host: None
             }),
             Just(AniError::DnsFailed {
