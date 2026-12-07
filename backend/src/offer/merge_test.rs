@@ -657,14 +657,16 @@ fn the_revision_marks_the_answer_and_not_whether_a_reading_is_out() {
         waiting.revision, landed.revision,
         "what is withheld changed"
     );
+    // Where a reading out changes nothing else, the mark is the
+    // same: the whole show plays with it out and with it landed.
     let pending_only = SourceView {
         pending: true,
-        ..usable(reaching(5))
+        ..usable(reaching(12))
     };
-    assert_eq!(
-        merge(&asked(FINISHED), &[pending_only]).revision,
-        one.revision
-    );
+    let whole = merge(&asked(FINISHED), &[usable(reaching(12))]);
+    let rereading = merge(&asked(FINISHED), &[pending_only]);
+    assert!(rereading.pending && !whole.pending);
+    assert_eq!(rereading.revision, whole.revision);
 }
 
 #[test]
