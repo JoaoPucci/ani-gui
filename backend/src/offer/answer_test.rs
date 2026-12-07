@@ -460,9 +460,10 @@ async fn a_reading_behind_the_answer_that_settles_nothing_ends_its_ticket_unland
 #[tokio::test]
 async fn a_viewers_ask_to_check_again_asks_every_source_that_can_be_asked() {
     let state = state_switched(NOWHERE, true);
-    let first = Fake::numbered(0, Says::Reach(12)).keeping(Audio::Sub, Says::Reach(12));
-    let second = Fake::numbered(1, Says::Reach(12));
-    let listed = Fake::listing(Says::NotCarried).keeping(Audio::Sub, Says::Reach(12));
+    let first = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+    let second = Fake::numbered(1, Says::Reach(8));
+    // What the listing kept is stale: its site holds more now.
+    let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::Reach(8));
     let unusable = Fake::numbered(1, Says::Reach(12));
     let (offer, tickets) = collect(answer(
         &state,
@@ -471,8 +472,7 @@ async fn a_viewers_ask_to_check_again_asks_every_source_that_can_be_asked() {
         &[seat(&first), seat(&second), down(&unusable), seat(&listed)],
     ))
     .await;
-    assert_eq!(offer.episode_count, Some(12));
-    for source in [&first, &second] {
+    for source in [&first, &second, &listed] {
         assert_eq!(source.sites(), [Open]);
         assert!(source
             .put()
@@ -481,12 +481,38 @@ async fn a_viewers_ask_to_check_again_asks_every_source_that_can_be_asked() {
             .all(|(class, ..)| *class == RequestClass::Recheck));
     }
     assert_eq!(unusable.sites(), [Closed]);
-    // The listing's kept row is the claim questioned: it is passed
-    // by, and its site asked behind the answer.
-    assert!(offer.pending);
-    let ended = wait_any(&tickets, std::time::Duration::from_secs(20)).await;
-    assert_eq!(ended, [(tickets[0], true)]);
-    assert_eq!(listed.sites(), [Open]);
+    // The viewer clicked and waits on exactly this: the listing's
+    // site is asked before the answer goes out, though something
+    // can already be played, and the answer is what it says now.
+    assert_eq!(offer.episode_count, Some(12));
+    assert!(!offer.pending);
+    assert_eq!(tickets, Vec::<u64>::new());
+}
+
+#[tokio::test]
+async fn a_listing_that_cannot_be_asked_is_read_for_what_it_kept_on_a_check_again() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::Reach(8));
+    let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::Reach(12));
+    let offer = answer(
+        &state,
+        &again(),
+        &show(FINISHED),
+        &[seat(&numbered), down(&listed)],
+    )
+    .await;
+    // Its site is left alone, and what it kept still exists.
+    assert_eq!(listed.sites(), [Closed]);
+    assert_eq!(offer.episode_count, Some(8));
+    assert_eq!(offer.known_upto, Some(12));
+    assert_eq!(
+        offer.withheld,
+        [Withheld {
+            from: 9,
+            to: 12,
+            reason: Reason::SourceUnreachable,
+        }]
+    );
 }
 
 #[tokio::test]
