@@ -92,6 +92,26 @@ impl DirectSite {
 }
 
 /// One site's client. See the module docs.
+/// Where a resolve failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// At the site's own pages: the player page, and megaplay's
+    /// sources endpoint on the host that served it.
+    Page,
+    /// At the stream a player page named: its master or rendition, on
+    /// whatever host serves the stream. The site answered.
+    Stream,
+}
+
+/// A resolve's failure, with the stage it came from.
+#[derive(Debug)]
+pub struct Staged {
+    /// Where it failed.
+    pub stage: Stage,
+    /// The failure, as [`DirectClient::resolve`] gives it.
+    pub error: AniError,
+}
+
 pub struct DirectClient<F> {
     hosts: HostWalk<F>,
     site: DirectSite,
@@ -197,23 +217,53 @@ impl<F: Fetch> DirectClient<F> {
         mode: &str,
         quality: &str,
     ) -> Result<Option<ResolvedStream>> {
-        let url = self.page(mal, episode, mode)?;
-        let Some(page) = self.fetched(&url).await? else {
+        self.resolve_staged(mal, episode, mode, quality)
+            .await
+            .map_err(|failed| failed.error)
+    }
+
+    /// [`Self::resolve`], with the stage a failure came from: the
+    /// site's own pages, or the stream a player page named. Only the
+    /// first says anything of whether the site answers.
+    ///
+    /// # Errors
+    /// As [`Self::resolve`], each with its [`Stage`].
+    pub async fn resolve_staged(
+        &self,
+        mal: u32,
+        episode: u32,
+        mode: &str,
+        quality: &str,
+    ) -> std::result::Result<Option<ResolvedStream>, Staged> {
+        let at_page = |error| Staged {
+            stage: Stage::Page,
+            error,
+        };
+        let url = self.page(mal, episode, mode).map_err(at_page)?;
+        let Some(page) = self.fetched(&url).await.map_err(at_page)? else {
             return Ok(None);
         };
-        match self.said(&page)? {
+        match self.said(&page).map_err(at_page)? {
             PageSays::Player => {}
             PageSays::Absent => return Ok(None),
-            PageSays::Unknown => return Err(self.unread(&url)),
+            PageSays::Unknown => return Err(at_page(self.unread(&url))),
         }
         // A player page, so the reading below finds the payload or the
         // media it has already been seen to carry: a not-found from
         // the sources endpoint or for the master is a failure.
-        let payload = self.hosts.read_page(&page.url, &page.body).await?;
+        let payload = self
+            .hosts
+            .read_page(&page.url, &page.body)
+            .await
+            .map_err(at_page)?;
         self.hosts
             .resolved(&page.url, payload, quality)
             .await
             .map(Some)
+            .map_err(|error| Staged {
+                stage: Stage::Stream,
+                error,
+            })
     }
 
     /// The failure for a page at `url` that is neither a player nor
