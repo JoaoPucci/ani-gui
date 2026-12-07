@@ -160,7 +160,7 @@ proptest! {
             .zip(1u32..)
             .map(|(chunk, place)| (place, chunk.to_vec()))
             .collect();
-        if records.len() % PAGE == 0 {
+        if records.len().is_multiple_of(PAGE) {
             // A last page that is full is seen to be last by the
             // empty page after it.
             let after = u32::try_from(pages.len()).expect("a few pages") + 1;
