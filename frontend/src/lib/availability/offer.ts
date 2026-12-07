@@ -4,8 +4,9 @@
  * source that is switched on.
  *
  * The backend sends this in place of the released answer
- * (`AvailabilityResponse`) when the rollout switch is on. It names no
- * source. Beside the fields the released answer has, it says how far
+ * (`AvailabilityResponse`) when the rollout switch is on. No field
+ * and no reason in it names a source; a copy's `show_key` is the
+ * address the source that lists it gave, passed on unread. Beside the fields the released answer has, it says how far
  * the show is known to go, which episodes exist and cannot be played
  * now and why, and what the backend worked out from where the viewer
  * stands: Continue's episode, the steps around the one playing, the

@@ -12,8 +12,10 @@
 //! [`ShowQuery`] carries what the catalogue reads for a show
 //! ([`crate::sources::numbering`]). [`Survey`], [`EpisodeAsk`] and
 //! [`Served`] are the contract's first shape: they carry what it
-//! needs to be written against and tested, and the sources and the
-//! checks that fill them are not built yet.
+//! needs to be written against and tested. One source implements it
+//! so far, the one with a list of its own
+//! ([`crate::sources::listing`]); the sources asked by tracker number
+//! do not yet.
 
 use crate::error::AniError;
 use crate::scraper::provider::ResolvedStream;

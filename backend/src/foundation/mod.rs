@@ -19,8 +19,10 @@
 //! value only that mode can hand over ([`crate::offer::SourcesOn`]),
 //! so nothing on the released path can call it, and the rows it
 //! keeps of its own are never written there: a show's filing
-//! (`foundation:filing:v1:`) and the count of rows Kitsu served on
-//! a page it fetched (`foundation:episode-page:v1:`).
+//! (`foundation:filing:v1:`), the count of rows Kitsu served on a
+//! page it fetched (`foundation:episode-page:v1:`), and its own copy
+//! of a show's Kitsu entry where the page's is not kept
+//! (`foundation:entry:v1:`).
 
 use std::sync::Arc;
 
@@ -99,8 +101,9 @@ impl Show {
 ///
 /// Reads, each kept by the reader that owns it: Kitsu's mappings for
 /// the show's MyAnimeList number, and AniList's only where Kitsu
-/// gives none; Kitsu's entry, asking AniList for no banner, and
-/// kept only where none is left to ask for; where the filing is not
+/// gives none; Kitsu's entry, asking AniList for no banner, kept
+/// as the page's own where none is left to ask for and as this
+/// read's own copy otherwise (`entry`); where the filing is not
 /// kept yet, the Kitsu entries filed on the same MyAnimeList entry,
 /// found through Kitsu's mappings and the AniList media recording
 /// the number; and, for a play, Kitsu's page of episodes holding the

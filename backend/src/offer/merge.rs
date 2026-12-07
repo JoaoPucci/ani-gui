@@ -13,7 +13,9 @@
 //! cannot tell a source that is down from any other that cannot be
 //! asked, and a source that is switched off is not among the views
 //! at all. So no field of the answer, and no reason in it, names a
-//! source.
+//! source. A copy's key is the one thing a source wrote that is
+//! passed on: the address the source that lists the copy gave it,
+//! unread here, for a play to hand back.
 //!
 //! [`merge`] is a pure reading of what it is handed. It reads no
 //! clock: how long a source's fact stays good is that source's own
