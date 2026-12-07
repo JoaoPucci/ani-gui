@@ -707,7 +707,7 @@ fn the_revision_marks_the_answer_and_not_whether_a_reading_is_out() {
 }
 
 #[test]
-fn the_answer_names_no_source_and_writes_its_reasons_as_stable_keys() {
+fn no_field_of_the_answer_names_a_source_and_its_reasons_are_stable_keys() {
     let offer = merge(
         &playing(5.0, FINISHED),
         &[usable(lacking(8, &[6])), down(reaching(10))],

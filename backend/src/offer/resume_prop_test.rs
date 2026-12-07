@@ -117,6 +117,42 @@ proptest! {
         let _ = history_episode(&junk);
     }
 
+    /// A label that is one plain number past zero names it, with or
+    /// without space around it. The same number with anything after
+    /// it names nothing, a range included, which is where this reader
+    /// parts from a history row's. Whatever it names is a number past
+    /// zero, on any text.
+    #[test]
+    fn a_label_names_an_episode_only_when_all_of_it_is_one_number(
+        whole in 1u32..5000,
+        fraction in proptest::option::of(1u32..10),
+        tail in "(-[0-9]{1,4}|[a-z]{1,3}|\\.[a-z])",
+        (before, after) in ("[ \\t]{0,2}", "[ \\t]{0,2}"),
+        junk in "\\PC{0,8}",
+        odd in "(-?[0-9]{1,3}(\\.[0-9])?|inf|-inf|nan|NaN|infinity|0|0\\.0|-0)",
+    ) {
+        let written = fraction.map_or_else(|| whole.to_string(), |f| format!("{whole}.{f}"));
+        let named: f64 = written.parse().expect("a number");
+        prop_assert_eq!(named_episode(&written), Some(named));
+        prop_assert_eq!(named_episode(&format!("{before}{written}{after}")), Some(named));
+        prop_assert_eq!(named_episode(&format!("{written}{tail}")), None);
+        // The lenient reader takes the same text by its first number.
+        prop_assert_eq!(history_episode(&format!("{written}{tail}")), Some(named));
+        for text in [&junk, &odd] {
+            if let Some(episode) = named_episode(text) {
+                prop_assert!(episode.is_finite() && episode > 0.0, "{text:?}");
+            }
+        }
+        // A number that is not past zero, or is no number an episode
+        // has, names nothing, and one that is names itself.
+        let read = odd.parse::<f64>().ok().filter(|n| n.is_finite() && *n > 0.0);
+        prop_assert_eq!(named_episode(&odd), read);
+        // Every tag `extra_numbers` keeps is one this reader names.
+        let tags = vec![written.clone(), format!("{written}{tail}"), junk.clone(), odd.clone()];
+        let kept: Vec<f64> = tags.iter().filter_map(|tag| named_episode(tag)).collect();
+        prop_assert_eq!(extra_numbers(&tags), kept);
+    }
+
     /// The default range starts at 1 and never ends before it.
     #[test]
     fn the_default_range_is_never_empty(max in proptest::option::of(any::<u32>())) {
