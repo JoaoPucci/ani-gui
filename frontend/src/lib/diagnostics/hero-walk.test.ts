@@ -31,19 +31,69 @@ describe('readHeroWalk', () => {
 	it('is failed when the answer names no flag', async () => {
 		// A body of null (the e2e suite's catch-all stub) or any other
 		// shape the backend never sends has no walk to show.
-		for (const body of [null, undefined, 'walk', 7, [], {}, { flag: null, walk: null }]) {
+		const flag = view.flag;
+		for (const body of [
+			null,
+			undefined,
+			'walk',
+			7,
+			[],
+			{},
+			{ flag: null, walk: null },
+			// The walk the page reads: none yet, or its steps, each with
+			// its verdict.
+			{ flag },
+			{ flag, walk: 'none' },
+			{ flag, walk: {} },
+			{ flag, walk: { steps: [null] } },
+			{ flag, walk: { steps: [{ rank: 1 }] } }
+		]) {
 			const read = async () => body as unknown as HeroWalkView;
 			expect(await readHeroWalk(read), JSON.stringify(body)).toEqual({ kind: 'failed' });
 		}
+		expect(await readHeroWalk(async () => ({ flag, walk: null }))).toEqual({
+			kind: 'read',
+			view: { flag, walk: null }
+		});
+		// Near-answers as well as anything at all.
+		const step = fc.oneof(
+			fc.anything(),
+			fc.record(
+				{ rank: fc.nat(), verdict: fc.oneof(fc.object(), fc.anything()) },
+				{ requiredKeys: [] }
+			)
+		);
+		const walk = fc.oneof(
+			fc.anything(),
+			fc.constant(null),
+			fc.record(
+				{ steps: fc.oneof(fc.array(step, { maxLength: 3 }), fc.anything()) },
+				{ requiredKeys: [] }
+			)
+		);
+		const body = fc.oneof(
+			fc.anything(),
+			fc.record({ flag: fc.oneof(fc.constant(flag), fc.anything()), walk }, { requiredKeys: [] })
+		);
+		const isObject = (v: unknown): v is Record<string, unknown> =>
+			typeof v === 'object' && v !== null && !Array.isArray(v);
+		const readable = (b: unknown) => {
+			if (!isObject(b) || !isObject(b.flag)) return false;
+			if (b.walk === null) return true;
+			if (!isObject(b.walk) || !Array.isArray(b.walk.steps)) return false;
+			return b.walk.steps.every((s) => isObject(s) && isObject(s.verdict));
+		};
+		let read = 0;
 		await fc.assert(
-			fc.asyncProperty(fc.anything(), async (body) => {
+			fc.asyncProperty(body, async (body) => {
 				const state = await readHeroWalk(async () => body as HeroWalkView);
-				if (state.kind === 'read') {
-					expect(typeof state.view.flag).toBe('object');
-					expect(state.view.flag).not.toBeNull();
+				if (readable(body)) {
+					read += 1;
+					expect(state).toEqual({ kind: 'read', view: body });
 				} else expect(state).toEqual({ kind: 'failed' });
 			})
 		);
+		expect(read, 'the property reached answers it reads').toBeGreaterThan(0);
 	});
 });
 

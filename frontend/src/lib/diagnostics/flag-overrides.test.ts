@@ -48,17 +48,47 @@ describe('readFlagOverrides', () => {
 	it('is absent when the answer is not a list of flags', async () => {
 		// A body of null (the e2e suite's catch-all stub) or any other
 		// shape the backend never sends lists nothing to choose.
-		for (const body of [null, undefined, 'flags', 7, [], {}, { flags: null }, { flags: {} }]) {
+		for (const body of [
+			null,
+			undefined,
+			'flags',
+			7,
+			[],
+			{},
+			{ flags: null },
+			{ flags: {} },
+			// A row the panel reads fields of has to be one.
+			{ flags: [null] },
+			{ flags: [row(), 'hero_airing_first'] }
+		]) {
 			const read = async () => body as unknown as FlagOverridesView;
 			expect(await readFlagOverrides(read), JSON.stringify(body)).toEqual({ kind: 'absent' });
 		}
+		// Near-answers as well as anything at all.
+		const item = fc.oneof(fc.anything(), fc.constant(row()), fc.object());
+		const body = fc.oneof(
+			fc.anything(),
+			fc.record(
+				{ flags: fc.oneof(fc.array(item, { maxLength: 3 }), fc.anything()) },
+				{ requiredKeys: [] }
+			)
+		);
+		const isRow = (r: unknown) => typeof r === 'object' && r !== null && !Array.isArray(r);
+		let read = 0;
 		await fc.assert(
-			fc.asyncProperty(fc.anything(), async (body) => {
+			fc.asyncProperty(body, async (body) => {
 				const state = await readFlagOverrides(async () => body as FlagOverridesView);
-				if (state.kind === 'read') expect(Array.isArray(state.view.flags)).toBe(true);
-				else expect(state).toEqual({ kind: 'absent' });
+				const flags =
+					typeof body === 'object' && body !== null
+						? (body as { flags?: unknown }).flags
+						: undefined;
+				if (Array.isArray(flags) && flags.every(isRow)) {
+					read += 1;
+					expect(state).toEqual({ kind: 'read', view: body });
+				} else expect(state).toEqual({ kind: 'absent' });
 			})
 		);
+		expect(read, 'the property reached answers it reads').toBeGreaterThan(0);
 	});
 });
 

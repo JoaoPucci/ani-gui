@@ -1,0 +1,132 @@
+// Acceptance: the Debug page shows each of its panels as it shows a
+// failed read when the backend answers with something it never sends,
+// and throws nothing.
+//
+// The e2e suite's catch-all stub answers every route it does not name
+// with a body of null. The page kept that as the tips list, the flag
+// overrides and the hero walk, and read their fields out of it: the
+// errors went uncaught. A half-formed answer (a list with a hole in
+// it, a walk without its steps) is no more readable.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page } from './page-state.svelte';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import DiagnosticsPage from '../../src/routes/diagnostics/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { m } from '../../src/lib/paraglide/messages';
+import { __resetOnboardingForTests } from '../../src/lib/onboarding/tips.svelte';
+import type { AppInfo, HistoryEntry } from '../../src/lib/api';
+import { appInfoAnswer, malformedAnswer } from '../answers';
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	__resetOnboardingForTests();
+	server.use(
+		http.get(`${API_BASE}/api/app-info`, () =>
+			HttpResponse.json<AppInfo>(
+				appInfoAnswer({
+					version: '0.18.1',
+					history_path: '/home/u/.local/state/ani-gui/history',
+					proxy_base_url: API_BASE,
+					removed_legacy_paths: []
+				})
+			)
+		),
+		http.get(`${API_BASE}/api/history`, () => HttpResponse.json<HistoryEntry[]>([]))
+	);
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	target.remove();
+});
+
+const text = () => target.textContent ?? '';
+const flagSection = () => target.querySelector('[data-testid="flag-overrides"]');
+
+/** Mount the page with each panel's route answering `bodies`' body,
+ *  check `shown` once it has settled, leave it, and answer what went
+ *  uncaught on the way. */
+async function visit(
+	bodies: { tips: unknown; flags: unknown; walk: unknown },
+	shown: () => void = () => {}
+): Promise<string[]> {
+	server.use(
+		http.get(`${API_BASE}/api/onboarding/debug`, () => malformedAnswer(bodies.tips)),
+		http.get(`${API_BASE}/api/flags/overrides`, () => malformedAnswer(bodies.flags)),
+		http.get(`${API_BASE}/api/home/hero/walk`, () => malformedAnswer(bodies.walk))
+	);
+	const uncaught: string[] = [];
+	const onError = (e: unknown) => uncaught.push(String(e));
+	process.on('unhandledRejection', onError);
+	process.on('uncaughtException', onError);
+	try {
+		app = mount(DiagnosticsPage, { target });
+		await vi.waitFor(
+			() => {
+				expect(text()).toContain(m.diagnostics_tips_failed());
+				expect(text()).toContain(m.diagnostics_hero_walk_failed());
+			},
+			{ timeout: 3000 }
+		);
+		// Long enough for the overrides read to have landed as well.
+		for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
+		shown();
+		unmount(app);
+		app = null;
+		for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5));
+	} finally {
+		process.off('unhandledRejection', onError);
+		process.off('uncaughtException', onError);
+	}
+	return uncaught;
+}
+
+describe('the Debug page — answers the backend never sends', () => {
+	it('shows a body of null as each panel shows a failed read', async () => {
+		const uncaught = await visit({ tips: null, flags: null, walk: null });
+		expect(uncaught).toEqual([]);
+	});
+
+	it('shows a half-formed answer as a failed read too', async () => {
+		const flag = { name: 'hero_airing_first', on: false, origin: 'defaults' };
+		const uncaught = await visit({
+			tips: { version: '0.19.0', installed_in: null, tips: [null] },
+			flags: { flags: [null] },
+			walk: { flag, walk: { airing_first: false, count: 1, entries: 1, steps: [{ rank: 1 }] } }
+		});
+		expect(uncaught).toEqual([]);
+	});
+
+	it('shows no overrides panel for either', async () => {
+		for (const flags of [null, { flags: 'none' }, { flags: [null] }]) {
+			const uncaught = await visit({ tips: null, flags, walk: null }, () => {
+				expect(flagSection(), JSON.stringify(flags)).toBeNull();
+				expect(text()).not.toContain(m.diagnostics_section_flag_overrides());
+			});
+			expect(uncaught).toEqual([]);
+		}
+	});
+});

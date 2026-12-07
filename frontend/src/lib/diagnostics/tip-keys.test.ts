@@ -35,17 +35,52 @@ describe('readTipKeys', () => {
 	it('says the read failed when the answer is not a list of tips', async () => {
 		// The backend always answers with its fields; a body of null (the
 		// e2e suite's catch-all stub) or any other shape lists nothing.
-		for (const body of [null, undefined, 'tips', 7, [], {}, { tips: null }, { tips: {} }]) {
+		for (const body of [
+			null,
+			undefined,
+			'tips',
+			7,
+			[],
+			{},
+			{ tips: null },
+			{ tips: {} },
+			// A tip the page reads fields of: each has to be one, with its
+			// places.
+			{ tips: [null] },
+			{ tips: [{ id: 'x' }] },
+			{ tips: [tip(), { ...tip(), places: null }] }
+		]) {
 			const read = async () => body as unknown as OnboardingDebugView;
 			expect(await readTipKeys(read), JSON.stringify(body)).toEqual({ kind: 'failed' });
 		}
+		// Near-answers as well as anything at all.
+		const item = fc.oneof(
+			fc.anything(),
+			fc.constant(tip()),
+			fc.record({ places: fc.oneof(fc.array(fc.string()), fc.anything()) }, { requiredKeys: [] })
+		);
+		const body = fc.oneof(
+			fc.anything(),
+			fc.record(
+				{ version: fc.anything(), tips: fc.oneof(fc.array(item, { maxLength: 3 }), fc.anything()) },
+				{ requiredKeys: [] }
+			)
+		);
+		const isTip = (t: unknown) =>
+			typeof t === 'object' && t !== null && Array.isArray((t as { places?: unknown }).places);
+		let read = 0;
 		await fc.assert(
-			fc.asyncProperty(fc.anything(), async (body) => {
+			fc.asyncProperty(body, async (body) => {
 				const state = await readTipKeys(async () => body as OnboardingDebugView);
-				if (state.kind === 'read') expect(Array.isArray(state.view.tips)).toBe(true);
-				else expect(state).toEqual({ kind: 'failed' });
+				const tips =
+					typeof body === 'object' && body !== null ? (body as { tips?: unknown }).tips : undefined;
+				if (Array.isArray(tips) && tips.every(isTip)) {
+					read += 1;
+					expect(state).toEqual({ kind: 'read', view: body });
+				} else expect(state).toEqual({ kind: 'failed' });
 			})
 		);
+		expect(read, 'the property reached answers it reads').toBeGreaterThan(0);
 	});
 });
 

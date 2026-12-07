@@ -115,9 +115,23 @@ describe('the standard-program lookup', () => {
 		}
 	});
 
-	it('shows any answer as a type answer or as none, and never throws on one', async () => {
+	it('shows an answer as a type answer exactly when its path is text or none', async () => {
+		// Near-answers as well as anything at all: `fc.anything()` alone
+		// almost never makes an object with a path.
+		const body = fc.oneof(
+			fc.anything(),
+			fc.record(
+				{
+					name: fc.anything(),
+					path: fc.oneof(fc.string(), fc.constant(null), fc.anything()),
+					supported: fc.oneof(fc.boolean(), fc.anything())
+				},
+				{ requiredKeys: [] }
+			)
+		);
+		let read = 0;
 		await fc.assert(
-			fc.asyncProperty(fc.anything(), async (body) => {
+			fc.asyncProperty(body, async (body) => {
 				const { ask, pending } = backend();
 				const shown: Array<Found | null> = [];
 				const lookup = createStandardLookup(ask, (f) => shown.push(f));
@@ -126,17 +140,21 @@ describe('the standard-program lookup', () => {
 				await flush();
 				expect(shown).toHaveLength(1);
 				const [f] = shown;
-				if (f === null) return;
-				// Shown only when its path is text or none, as the
-				// backend sends it, and then for the type asked about.
-				expect(f.kind).toBe('vlc');
-				expect(f.path === null || typeof f.path === 'string').toBe(true);
-				expect(typeof f.supported).toBe('boolean');
-				const { path } = body as { path: unknown };
-				expect(f.path).toBe(path);
+				const sent =
+					typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
+				const readable = sent !== null && (sent.path === null || typeof sent.path === 'string');
+				if (!readable) {
+					expect(f).toBeNull();
+					return;
+				}
+				read += 1;
+				// Shown for the type asked about, with the path it sent and
+				// supported unless it said false.
+				expect(f).toEqual({ kind: 'vlc', path: sent.path, supported: sent.supported !== false });
 			}),
 			{ numRuns: 300 }
 		);
+		expect(read, 'the property reached answers it shows').toBeGreaterThan(0);
 	});
 
 	it('shows each outcome exactly when it is for the type current when it arrived', async () => {
