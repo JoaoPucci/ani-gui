@@ -2,14 +2,18 @@
  * The images that failed to load this session, by the address the
  * app holds for them (the upstream address, not the image proxy's).
  *
- * One record for every surface that has something to fall to: a hero
- * band's banner, cover and poster (`$lib/hero/framing`), the hand-off
- * card's cover and poster, an episode tile's still. A surface draws
- * the first image it holds that is not here, records a failure here
- * when one fails, and so falls to its next image, then to its plain
- * state. Nothing asks for a recorded address again until the app is
- * next started, on that surface or on another: a cover a band saw
- * fail is not drawn on a card.
+ * The record the heroes and two kinds of tile share: a hero's banner,
+ * cover and poster (`$lib/hero/framing`), the hand-off card's cover
+ * and poster, an episode tile's still. Each draws the first image it
+ * holds that is not here, records a failure here when one fails, and
+ * so falls to its next image, then to its plain state. None of them
+ * asks for a recorded address again until the app is next started: a
+ * cover a band saw fail is not drawn on a card, and a still that
+ * failed once shows its numeral for the rest of the run.
+ *
+ * It is not the only record in the renderer. Home's Continue cards,
+ * the player's start veil and the poster fan each keep their own,
+ * which lasts as long as they are on screen.
  *
  * The set is reactive, so a surface that picked through it picks again
  * when a failure is recorded.
