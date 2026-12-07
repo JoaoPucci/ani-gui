@@ -37,3 +37,7 @@ pub static DESCRIPTOR: Descriptor = Descriptor {
 #[cfg(test)]
 #[path = "descriptor_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "released_rows_test.rs"]
+mod released_rows_tests;
