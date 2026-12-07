@@ -93,12 +93,13 @@ impl Show {
 /// the show's MyAnimeList number, and AniList's only where Kitsu
 /// gives none; Kitsu's entry, asking AniList for no banner, and
 /// kept only where none is left to ask for; where the filing is not
-/// kept yet, the
-/// Kitsu entries filed on the same MyAnimeList entry, found through
-/// Kitsu's mappings and the AniList media recording the number; and,
-/// for a play, Kitsu's page of episodes holding the one asked for,
-/// where it is not kept yet. A shared entry's total is asked of
-/// `witnesses`, in order. A show alone on its entry asks no site.
+/// kept yet, the Kitsu entries filed on the same MyAnimeList entry,
+/// found through Kitsu's mappings and the AniList media recording
+/// the number; and, for a play, Kitsu's page of episodes holding the
+/// one asked for, where it is not kept yet, with the count of rows
+/// Kitsu served on it kept beside it ([`page_fact`]). A shared
+/// entry's total is asked of `witnesses`, in order. A show alone on
+/// its entry asks no site.
 ///
 /// The readers that take one of Kitsu's answers also fetch, apart
 /// from the read and without holding it up, the images that answer

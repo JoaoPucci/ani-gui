@@ -37,8 +37,9 @@ pub struct Evidence<'a> {
     pub count: Option<u32>,
     /// Kitsu's facts of the episodes whose records are at hand.
     pub episodes: &'a [EpisodeFacts],
-    /// The number of the last episode Kitsu lists, when the end of
-    /// its list is at hand.
+    /// The number of the last episode Kitsu lists, when the pages
+    /// at hand show where its list ends
+    /// ([`super::episodes::Listed::end`]).
     pub list_end: Option<u32>,
     /// How many episodes AniList says have aired, when its answer is
     /// at hand.
