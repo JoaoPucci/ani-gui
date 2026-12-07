@@ -1,0 +1,112 @@
+//! The offer's share of the wire contract (`crate::offer`): what the
+//! check answers in the video sources' mode, what its question says
+//! of the viewer beside the released question, and the names its
+//! answer carries. Split from `wire_contract_test.rs` like the
+//! routes are from `api/mod.rs`.
+//!
+//! The released question (`AvailabilityArgs`) is read here too, and
+//! is held by its own entry in the main file: the check reads the
+//! one body as both.
+
+use serde_json::{json, Map, Value};
+
+use super::{request, response, some};
+use crate::offer::answer::Viewer;
+use crate::offer::merge::{OfferedVersion, Reason, Resume, ShowOffer, Unsettled, Withheld};
+use crate::offer::resume::{Around, OtherAudio, Span};
+
+fn version(full: bool) -> OfferedVersion {
+    OfferedVersion {
+        kind: "uncut".into(),
+        show_key: "a-show-uncut-18".into(),
+        has_mode: some(full, true),
+    }
+}
+
+const SPAN: Span = Span { from: 14, to: 15 };
+
+const WITHHELD: Withheld = Withheld {
+    from: 16,
+    to: 24,
+    reason: Reason::NotHostedYet,
+};
+
+fn resume(full: bool) -> Resume {
+    Resume {
+        episode: 13.0,
+        withheld: some(full, Reason::SourceUnreachable),
+    }
+}
+
+fn around(full: bool) -> Around {
+    Around {
+        previous: some(full, 11.5),
+        next: some(full, 13.0),
+    }
+}
+
+fn other_audio(full: bool) -> OtherAudio {
+    OtherAudio {
+        show: some(full, true),
+        episode: some(full, false),
+    }
+}
+
+fn offer(full: bool) -> ShowOffer {
+    let list = |v| if full { vec![v] } else { Vec::new() };
+    ShowOffer {
+        available: full,
+        episode_count: some(full, 12),
+        extra_episodes: if full {
+            vec!["11.5".to_string()]
+        } else {
+            Vec::new()
+        },
+        unsettled: some(full, Unsettled::Unanswered),
+        versions: if full {
+            vec![version(true)]
+        } else {
+            Vec::new()
+        },
+        known_upto: some(full, 24),
+        also_playable: list(SPAN),
+        withheld: if full { vec![WITHHELD] } else { Vec::new() },
+        resume: resume(full),
+        around: some(full, around(true)),
+        download: Span { from: 1, to: 12 },
+        other_audio: other_audio(full),
+        pending: full,
+        revision: "9f3c1a0d5b7e2468".into(),
+    }
+}
+
+pub(super) fn responses(out: &mut Map<String, Value>) {
+    let mut put = |name: &str, v: Value| {
+        out.insert(name.to_owned(), v);
+    };
+    put("ShowOffer", response(&offer(true), &offer(false)));
+    put("OfferVersion", response(&version(true), &version(false)));
+    put("OfferSpan", response(&SPAN, &SPAN));
+    put("OfferWithheld", response(&WITHHELD, &WITHHELD));
+    put("OfferResume", response(&resume(true), &resume(false)));
+    put("OfferAround", response(&around(true), &around(false)));
+    put(
+        "OfferOtherAudio",
+        response(&other_audio(true), &other_audio(false)),
+    );
+}
+
+pub(super) fn requests(out: &mut Map<String, Value>) {
+    out.insert("OfferViewerArgs".into(), request::<Viewer>(&json!({})));
+}
+
+pub(super) fn enums(out: &mut Map<String, Value>) {
+    out.insert(
+        "OfferWithheldReason".into(),
+        super::names(&units!(Reason: NotHostedYet, SourceUnreachable)),
+    );
+    out.insert(
+        "OfferUnsettled".into(),
+        super::names(&units!(Unsettled: Refused, Unanswered)),
+    );
+}
