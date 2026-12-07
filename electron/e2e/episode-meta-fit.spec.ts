@@ -211,26 +211,71 @@ async function widerLetters(page: Page, wider: boolean) {
 	}, wider);
 }
 
-/** A tile's meta line as it is drawn: the size of its words and of the
- *  line they stand on, how wide the words are, how tall the tile is,
- *  and how far under the tile's top its words end. */
+/** A tile's meta line as it is laid out: the size of its words and of
+ *  the line they stand on, how wide the words are, how tall the tile
+ *  is, and how far under the tile's top its words end.
+ *
+ *  The tile is read at rest. Under the mouse a tile lifts and grows by
+ *  a twenty-fifth, and its box as drawn is that much taller, its words
+ *  that much wider and lower. Which tile is under the mouse is not the
+ *  walk's to say: on the runner a tile stayed hovered after the test's
+ *  mouse had been moved to the window's corner. So the tile's own
+ *  transforms, and the transition that carries the lift, are held off
+ *  for the read and given back after it, through the tile's style
+ *  declaration (the window's policy refuses a style attribute written
+ *  from script). A transform on something the tile stands in is not
+ *  held off: `atRest` says whether the box that was read is the size
+ *  the tile is laid out at, and the walk requires it. */
 function row(tile: Locator) {
-	return tile.evaluate((el) => {
+	return tile.evaluate((node) => {
+		const el = node as HTMLElement;
 		const line = el.querySelector('.ep-meta') as HTMLElement | null;
 		const words = (line?.querySelector('span') ?? line) as HTMLElement | null;
 		if (!line || !words) return null;
-		const range = document.createRange();
-		range.selectNodeContents(words);
-		const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
-		if (rects.length === 0) return null;
-		const box = el.getBoundingClientRect();
-		return {
-			size: parseFloat(getComputedStyle(words).fontSize),
-			lineSize: parseFloat(getComputedStyle(line).fontSize),
-			width: Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left)),
-			height: box.height,
-			rests: Math.max(...rects.map((r) => r.bottom)) - box.top
-		};
+		const style = el.style;
+		const styled = el.hasAttribute('style');
+		const held = (['transform', 'translate', 'scale', 'rotate', 'transition'] as const).map(
+			(name) => ({
+				name,
+				value: style.getPropertyValue(name),
+				priority: style.getPropertyPriority(name)
+			})
+		);
+		for (const { name } of held) style.setProperty(name, 'none', 'important');
+		try {
+			const range = document.createRange();
+			range.selectNodeContents(words);
+			const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+			if (rects.length === 0) return null;
+			const box = el.getBoundingClientRect();
+			return {
+				size: parseFloat(getComputedStyle(words).fontSize),
+				lineSize: parseFloat(getComputedStyle(line).fontSize),
+				width: Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left)),
+				height: box.height,
+				rests: Math.max(...rects.map((r) => r.bottom)) - box.top,
+				// The box as drawn is the box as laid out, to the pixel the
+				// laid-out size is rounded to: a lifted tile is about 12px
+				// wider and 10px taller.
+				atRest:
+					Math.abs(box.width - el.offsetWidth) < 1 && Math.abs(box.height - el.offsetHeight) < 1
+			};
+		} finally {
+			// The transition comes back last, after the style has been
+			// read with the transforms back: a tile under the mouse is
+			// lifted again at once, not carried up a second time.
+			for (const { name, value, priority } of held) {
+				if (name === 'transition') continue;
+				if (value) style.setProperty(name, value, priority);
+				else style.removeProperty(name);
+			}
+			void getComputedStyle(el).transform;
+			const transition = held.find((h) => h.name === 'transition');
+			if (transition?.value) {
+				style.setProperty('transition', transition.value, transition.priority);
+			} else style.removeProperty('transition');
+			if (!styled && style.length === 0) el.removeAttribute('style');
+		}
 	});
 }
 
@@ -303,11 +348,6 @@ for (const locale of LOCALES) {
 					waitUntil: 'domcontentloaded'
 				});
 				const tile = (n: number) => page.locator(`li[data-ep-num="${n}"] .ep-tile`);
-				// The mouse rests in the window's corner, over the rail: a
-				// tile under it lifts and grows by a twenty-fifth, and the
-				// tiles scroll under wherever it was left, so a height or
-				// a resting line read off that tile would be the lifted one.
-				await page.mouse.move(1, 1);
 				// The catalogue's count and the schedule are in.
 				await expect(tile(8)).toHaveClass(/ep-tile-recheck/, { timeout: 15_000 });
 				await expect(tile(10)).toHaveClass(/ep-tile-unaired/, { timeout: 15_000 });
@@ -319,17 +359,23 @@ for (const locale of LOCALES) {
 						await tile(n).scrollIntoViewIfNeeded();
 						await assertFits(tile(n), '.ep-meta', `${at}, a show's episode ${n}`);
 					}
+					// The mouse is put on a tile whose label is read, so a
+					// machine where nothing else hovers a tile reads one that
+					// is under the mouse too. That the tile stays hovered is
+					// not required: on the runner the test's mouse has not
+					// always been what decides it.
+					await tile(8).hover();
 					// Episode 7 gives its length: the line the labels are held to.
-					// No tile is lifted while they are read.
-					await expect(page.locator('.ep-tile:hover')).toHaveCount(0);
 					const length = await row(tile(7));
 					expect(length, `${at}: episode 7 gives its length`).not.toBeNull();
 					if (!length) continue;
+					expect(length.atRest, `${at}: episode 7 is read at rest`).toBe(true);
 					for (const n of [8, 10, 11]) {
 						const label = await row(tile(n));
 						const where = `${at}, a show's episode ${n}`;
 						expect(label, `${where}: has its label`).not.toBeNull();
 						if (!label) continue;
+						expect(label.atRest, `${where}: is read at rest`).toBe(true);
 						expect
 							.soft(label.size, `${where}: its label is the size of the line it stands on`)
 							.toBe(label.lineSize);
