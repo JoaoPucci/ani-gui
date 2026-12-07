@@ -4362,7 +4362,9 @@
 		<!-- Now-playing row: compact breadcrumb under the player so the
 		     page hierarchy reads "video → context → more episodes →
 		     similar". Show title links back to the detail page; episode
-		     prev/next + external player live on the right. -->
+		     prev/next + external player live on the right. In a narrow
+		     column the auto-play switch, then prev/next, show their icon
+		     alone (.ep-btn-label hides), so the title keeps its room. -->
 		<header class="now-playing">
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolve() plus the guessed card's query -->
 			<a
@@ -4439,6 +4441,7 @@
 							onclick={onPrev}
 							disabled={!hasPrev || switchBusy}
 							aria-label={m.play_episode_nav_previous_aria_label()}
+							title={m.play_episode_nav_previous_aria_label()}
 						>
 							<svg
 								class="ep-btn-icon"
@@ -4456,7 +4459,9 @@
 									stroke-linejoin="round"
 								/>
 							</svg>
-							<span>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum) })}</span>
+							<span class="ep-btn-label"
+								>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum) })}</span
+							>
 						</button>
 						<button type="button" class="ep-btn ep-current-btn" disabled aria-current="true">
 							<span>{m.play_episode_nav_current_label({ episode: String(episodeNum) })}</span>
@@ -4470,8 +4475,11 @@
 							onclick={onNext}
 							disabled={!nextOpen || switchBusy || airingIsPending}
 							aria-label={m.play_episode_nav_next_aria_label()}
+							title={m.play_episode_nav_next_aria_label()}
 						>
-							<span>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum) })}</span>
+							<span class="ep-btn-label"
+								>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum) })}</span
+							>
 							<svg
 								class="ep-btn-icon"
 								viewBox="0 0 24 24"
@@ -4518,7 +4526,7 @@
 							/>
 						{/if}
 					</svg>
-					<span>{m.play_auto_play_label()}</span>
+					<span class="ep-btn-label">{m.play_auto_play_label()}</span>
 				</button>
 
 				<div class="more-wrap">
@@ -5196,11 +5204,12 @@
 	   pushes the rest of the page off the fold on tall windows or
 	   stretches absurdly wide on ultrawides. The min() of:
 	     • 100% of the page padding box,
-	     • 85rem (~1360px) — sane absolute ceiling,
+	     • 1360px — sane absolute ceiling,
 	     • height-derived width (100dvh − chrome) × 16/9.
-	   320px chrome reserve covers topbar + breadcrumb + hero +
-	   player margins so the start of the Episodes section is
-	   visible below the player on a typical viewport. */
+	   The chrome reserve is --player-reserved-height (tokens.css,
+	   which says what it leaves room for), so the start of the
+	   Episodes section is visible below the player on a typical
+	   viewport. */
 	.watch-column {
 		display: flex;
 		flex-direction: column;
@@ -5212,24 +5221,27 @@
 		   with the player above them. */
 		inline-size: min(100%, 1360px, calc((100dvh - var(--player-reserved-height)) * 16 / 9));
 		margin-inline: auto;
+		/* Named, so the row under the player can ask how wide the column
+		   is: the width follows the window's height as well as its width,
+		   which no media query on either can say. */
+		container: watch-column / inline-size;
 	}
 
-	/* Header is a 2-column grid: show identity (poster + title +
-	   meta) on the left, controls cluster on the right at the
-	   same y. flex-wrap was letting the actions drop to a new
-	   line when the title got long, which broke the screenshot's
-	   layout. Below 900px it collapses to a single column. */
 	/* Now-playing row — compact breadcrumb under the player. Replaces the
 	   old multi-row hero (poster + meta + ep-nav + action-row) so the
-	   page hierarchy reads "video → context → carousel → similar". */
+	   page hierarchy reads "video → context → carousel → similar". One
+	   line at every width: show identity (poster + title + meta) at the
+	   start, the controls cluster at the end at the same y. */
 	.now-playing {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-5);
 		/* No-wrap: controls must never drop to a second line. The
-		   np-link inside shrinks via flex + ellipsis so the row
-		   stays on a single line at narrower widths. */
+		   np-link inside shrinks via flex + ellipsis, and in a narrow
+		   column the controls drop labels (the container rules below
+		   .ep-toggle), so the row stays on a single line and the title
+		   keeps its room. */
 		flex-wrap: nowrap;
 		margin-block-start: var(--space-2);
 	}
@@ -5398,6 +5410,56 @@
 	}
 	.ep-toggle[aria-pressed='true']:hover:not(:disabled) {
 		background: color-mix(in oklab, var(--accent) 42%, var(--ink-050));
+	}
+
+	/* A narrow column. A short window narrows it as much as a narrow
+	   one does: it is 533px at the smallest window the app opens. The
+	   controls take the width they need and the show takes what is left,
+	   which at that width was nothing: the title was cut to a letter or
+	   gone, and in the longest locale the controls ran past the column.
+	   So the controls give room back in two steps, every one of them
+	   still there and on one line. A button that drops its label is
+	   drawn as the menu's icon button is (.ep-icon-btn) and keeps its
+	   name and its tooltip (aria-label, title).
+
+	   The widths are set by the longest locale's labels (Russian), at
+	   a one-digit episode number: above the first, the whole row leaves
+	   the title ten rem or more; between the two, the row without the
+	   auto-play label does; under the second, the row with arrows alone
+	   does down to the smallest window. The app ships no font, so the
+	   labels are as wide as the system's face makes them: the widths
+	   were taken under Noto Sans and under the wider DejaVu Sans, and
+	   leave the title about fifty pixels over ten rem just above either
+	   step under the wider one. That is also what a longer episode
+	   number draws on: each further digit widens every pill that shows
+	   the number, and the title gives up that much, still ending in an
+	   ellipsis.
+	   electron/e2e/now-playing-fit.spec.ts measures the row in every
+	   locale at episode 6, a column just under and just over each step
+	   among them. */
+	@container watch-column (max-inline-size: 53rem) {
+		/* First the auto-play switch: its label is the longest in every
+		   locale, and its icon and fill already say on or off. */
+		.ep-toggle {
+			padding-inline: var(--space-2);
+			min-inline-size: 2.25rem;
+			justify-content: center;
+		}
+		.ep-toggle .ep-btn-label {
+			display: none;
+		}
+	}
+	@container watch-column (max-inline-size: 42rem) {
+		/* Then the buttons either side of the current episode: their
+		   arrows stay, and the current episode keeps its label. */
+		.ep-nav .ep-btn:not(.ep-current-btn) {
+			padding-inline: var(--space-2);
+			min-inline-size: 2.25rem;
+			justify-content: center;
+		}
+		.ep-nav .ep-btn-label {
+			display: none;
+		}
 	}
 
 	/* "..." overflow menu — anchored absolute relative to the wrapper
@@ -5660,12 +5722,13 @@
 			0 12px 28px rgba(0, 0, 0, 0.5),
 			0 0 0 4px color-mix(in oklab, var(--accent) 25%, transparent);
 	}
+	/* The button's own shadow outranks the ring the app sets on focus
+	   (tokens.css), so the ring is put back in front of it: the app's,
+	   one colour on every page, never the show's. The resting shadows
+	   go under it, without the spread the hover adds, which under the
+	   mouse drew a second ring. */
 	.player-skip-btn:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 3px;
-		/* The outline is the ring: the resting shadows, without the
-		   spread the hover adds, which under the mouse drew a second. */
-		box-shadow: var(--skip-shadow-rest);
+		box-shadow: var(--ring), var(--skip-shadow-rest);
 	}
 	.player-skip-btn:active {
 		transform: translateY(0);
