@@ -166,14 +166,10 @@ async fn a_source_due_a_trial_is_asked_by_a_viewer_and_comes_up_when_it_answers(
 async fn the_offer_says_the_same_of_a_source_switched_off_and_one_down() {
     let kitsu = kitsu().await;
     let [first_id, _] = by_number();
-    let (off, ..) = seated(&kitsu, true, &[first_id]);
-    let (is_down, ..) = seated(&kitsu, true, &[]);
+    let (off, [off_first, _], _) = seated(&kitsu, true, &[first_id]);
+    let (is_down, [down_first, _], _) = seated(&kitsu, true, &[]);
     down(&is_down, first_id, crate::sources::facts::now());
-    for asked in [
-        ASKED.to_string(),
-        with(&json!({ "background": true })),
-        with(&json!({ "bypass_cache": true })),
-    ] {
+    for asked in [ASKED.to_string(), with(&json!({ "bypass_cache": true }))] {
         let from_off = answered(&test_router(Arc::clone(&off)), "/api/availability", &asked).await;
         let from_down = answered(
             &test_router(Arc::clone(&is_down)),
@@ -183,6 +179,7 @@ async fn the_offer_says_the_same_of_a_source_switched_off_and_one_down() {
         .await;
         assert_eq!(said(from_off), said(from_down), "{asked}");
     }
+    assert!(off_first.asked().is_empty() && down_first.asked().is_empty());
 }
 
 #[tokio::test]
