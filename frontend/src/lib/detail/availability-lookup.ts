@@ -73,6 +73,32 @@ export function startAvailabilityLookup(
 	deps.setResolved(false);
 	deps.setListed(null);
 	const settle = deps.begin();
+	/** Write what `r` establishes, for the page this lookup is for. */
+	const write = (r: AvailabilityResponse) => {
+		if (cancelled) return;
+		// An unsettled answer reached the provider and established
+		// nothing: its `available: false` is not a verdict, so the
+		// page keeps what it had for this audio
+		// ($lib/availability/row), as it does when the lookup fails
+		// — unless it is a refusal by name, which is the verdict
+		// that the catalogue does not carry the show.
+		const available = availabilityVerdict(r);
+		if (available === null) return;
+		// Whatever a re-ask has since established is the re-ask's —
+		// it is newer and it bypassed the cache. Anything it left
+		// unanswered is still this lookup's to fill.
+		// The show's versions travel in the patch, owned with the
+		// count: a refused pool has no pick, so a refusal names none.
+		const patch = settle({
+			available,
+			count: r.episode_count,
+			extraEpisodes: r.extra_episodes,
+			versions: r.versions ?? [],
+			...(refusedByName(r) ? { refused: true } : {})
+		});
+		if (patch.available !== undefined) deps.setListed(patch.available);
+		deps.apply(patch);
+	};
 	void deps
 		.check(
 			{
@@ -85,33 +111,12 @@ export function startAvailabilityLookup(
 				status: subject.status,
 				subtype: subject.subtype
 			},
-			{ signal: run.signal }
+			// An answer that went out ahead of a source still being read
+			// is read once more when the reading lands, and written the
+			// same way: the question was answered by the first.
+			{ signal: run.signal, onRefill: write }
 		)
-		.then((r) => {
-			if (cancelled) return;
-			// An unsettled answer reached the provider and established
-			// nothing: its `available: false` is not a verdict, so the
-			// page keeps what it had for this audio
-			// ($lib/availability/row), as it does when the lookup fails
-			// — unless it is a refusal by name, which is the verdict
-			// that the catalogue does not carry the show.
-			const available = availabilityVerdict(r);
-			if (available === null) return;
-			// Whatever a re-ask has since established is the re-ask's —
-			// it is newer and it bypassed the cache. Anything it left
-			// unanswered is still this lookup's to fill.
-			// The show's versions travel in the patch, owned with the
-			// count: a refused pool has no pick, so a refusal names none.
-			const patch = settle({
-				available,
-				count: r.episode_count,
-				extraEpisodes: r.extra_episodes,
-				versions: r.versions ?? [],
-				...(refusedByName(r) ? { refused: true } : {})
-			});
-			if (patch.available !== undefined) deps.setListed(patch.available);
-			deps.apply(patch);
-		})
+		.then(write)
 		.catch(() => {
 			// Nothing established. The page keeps what it had for this
 			// audio, and the lazy failure path in the click handler still
