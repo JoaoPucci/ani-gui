@@ -2,8 +2,8 @@
  * The images that failed to load this session, by the address the
  * app holds for them (the upstream address, not the image proxy's).
  *
- * The record the heroes share with every frame that has a state of
- * its own for having no image: a hero's banner, cover and poster
+ * The record the heroes share with most frames that have a state of
+ * their own for having no image: a hero's banner, cover and poster
  * (`$lib/hero/framing`), the hand-off card's cover and poster, an
  * episode tile's still, the sizes of a poster on a poster card, a
  * search result, a show page's masthead and the player's now-playing

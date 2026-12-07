@@ -194,6 +194,22 @@ describe('a search result', () => {
 		await vi.waitFor(() => expect(asked(main())).toBe(POSTER_LARGE));
 		expect(target.querySelector(`${card} .poster-placeholder-title`)).toBeNull();
 	});
+
+	it('drops a hover poster that fails and keeps the poster under it', async () => {
+		useSearch(SHOW_TWO_SIZES);
+		setQuery('cowboy');
+		app = mount(SearchPage, { target });
+		const card = `li[data-card-id="${SHOW.id}"] .poster`;
+		const main = () => target.querySelector<HTMLImageElement>(`${card} img:not(.poster-hover)`);
+		const hover = () => target.querySelector<HTMLImageElement>(`${card} img.poster-hover`);
+		await vi.waitFor(() => expect(asked(hover())).toBe(POSTER_LARGE), { timeout: 6000 });
+
+		// Its next size is the one the card already draws, so no hover
+		// poster is left.
+		fail(hover());
+		await vi.waitFor(() => expect(hover()).toBeNull());
+		expect(asked(main())).toBe(POSTER);
+	});
 });
 
 describe('the account chip', () => {
