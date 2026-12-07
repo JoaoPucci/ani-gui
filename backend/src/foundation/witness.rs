@@ -31,7 +31,8 @@ pub trait Witness: Send + Sync {
     /// ([`crate::sources::SourceError`]). "Not carried" and "no such
     /// episode" are answers, and are read as not holding it. A source
     /// that could not be reached, or whose answer settles nothing,
-    /// did not answer.
+    /// did not answer, and neither did one that inferred the show's
+    /// absence from the names its list holds.
     async fn holds(&self, cx: &Cx, entry: u32, episode: u32) -> Result<bool, SourceError>;
 }
 
@@ -52,7 +53,11 @@ impl Heard {
         match answer {
             Ok(true) => Self::Holds,
             Ok(false) | Err(SourceError::NotCarried | SourceError::NoSuchEpisode) => Self::Lacks,
-            Err(SourceError::Unreachable(_) | SourceError::Inconclusive) => Self::Silent,
+            // An inference from names is no answer to settle a
+            // kept filing on.
+            Err(
+                SourceError::Unreachable(_) | SourceError::Inconclusive | SourceError::NothingNamed,
+            ) => Self::Silent,
         }
     }
 }

@@ -244,6 +244,14 @@ pub enum SourceError {
     /// asked about it.
     #[error("the source does not carry the show")]
     NotCarried,
+    /// The source's list answered and holds nothing under any of the
+    /// show's names. Read as the show not being on the source, as
+    /// [`Self::NotCarried`] is, and told apart from it because it is
+    /// inferred from names where that one is read off an answer: the
+    /// source keeps no fact of it and is asked again on the next
+    /// look. Only a source with a list of its own says it.
+    #[error("the source's list names nothing for the show")]
+    NothingNamed,
     /// The source does not have the episode asked for. Said by a
     /// source that has the show, and also, without a request, by one
     /// asked by tracker number for an episode that is not the show's
@@ -263,6 +271,14 @@ impl SourceError {
     #[must_use]
     pub const fn feeds_health(&self) -> bool {
         matches!(self, Self::Unreachable(_))
+    }
+
+    /// Whether the failure says the show is not on the source:
+    /// [`Self::NotCarried`], or [`Self::NothingNamed`]. Every other
+    /// failure leaves that unknown.
+    #[must_use]
+    pub const fn denies_the_show(&self) -> bool {
+        matches!(self, Self::NotCarried | Self::NothingNamed)
     }
 }
 
