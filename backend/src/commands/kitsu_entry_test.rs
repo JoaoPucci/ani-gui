@@ -6,10 +6,9 @@
 //! These hold the two places the one could spoil the other: a page
 //! reading beside it, and a banner that is already at hand.
 //!
-//! [`kitsu_anime_entry`] is this read with AniList at its real
-//! address. The cases make the read it stands for with AniList a
-//! stub instead, so that a read which did ask would be counted here
-//! and would not leave the machine.
+//! Every case hands the read a stub for AniList's address, so that
+//! a read which did ask would be counted here and would not leave
+//! the machine.
 
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -67,10 +66,9 @@ async fn anilist_unasked() -> MockServer {
     anilist
 }
 
-/// The entry read of anime 12, as [`kitsu_anime_entry`] makes it,
-/// with AniList at `anilist`.
+/// The entry read of anime 12, with AniList at `anilist`.
 async fn entry(state: &AppState, anilist: &MockServer) -> KitsuAnimeRef {
-    anime_detail_read(state, "12", Some(&anilist.uri()), |_| {}, Banner::AtHand)
+    kitsu_anime_entry(state, "12", Some(&anilist.uri()))
         .await
         .expect("the entry")
 }
@@ -101,7 +99,7 @@ async fn a_page_reading_beside_the_entry_read_asks_for_its_banner_itself() {
     let (entry, page) = tokio::join!(
         // Aimed at the same AniList as the page's, so that only what
         // each does about a banner tells them apart in flight.
-        anime_detail_read(&state, "12", Some(&stub), |_| {}, Banner::AtHand),
+        kitsu_anime_entry(&state, "12", Some(&stub)),
         kitsu_anime_detail_with_anilist_base(&state, "12", Some(&stub))
     );
     let (entry, page) = (
