@@ -137,19 +137,22 @@ fn stored_detail(state: &AppState, id: &str) -> Option<Artwork> {
 /// (`EPISODE_WAIT_CAP_MS` in the frontend's `history/card-look.ts`),
 /// and the reasoning is the same: wait long enough that an ordinary
 /// read lands, and no longer, because what is waited for is a nicer
-/// picture and what waits is the page. The card's lookup is the same
-/// kind of chain as this read (a request to Kitsu, then the show's
-/// mappings and AniList), and its comment puts four cold lookups in
-/// five inside a second. This read was timed the same way once: Kitsu's
-/// detail, the mappings and AniList's banner in series, a new
-/// connection for each request, eight runs from a home connection.
-/// Seven took 0.67 to 0.72 s and the eighth 1.02 s, which is the
-/// card's picture again: most land well inside a second and one in
-/// several lands just past it. The timing leaves out the wait for a
-/// turn at AniList's gate, which can add up to a second when other
-/// lookups are queued.
+/// picture and what waits is the page. The card's figure is the
+/// nearest measurement taken in the app: on a launch where every card
+/// was a cold lookup (Kitsu's episode page, then AniList's stills
+/// where Kitsu has none), four in five landed inside a second.
 ///
-/// The card takes that miss at one second: Home has a dozen cards, and
+/// This read was timed by hand once, with curl and outside the app:
+/// Kitsu's detail, the show's mappings and AniList's banner in series,
+/// a new connection for each request, eight runs from a home
+/// connection. Seven took 0.67 to 0.72 s and the eighth 1.02 s. That
+/// is not the card's measurement: it has one read at a time, and it
+/// leaves out the wait for a turn at AniList's gate, which can add up
+/// to a second when other lookups are queued. What the two agree on
+/// is that an ordinary read lands inside a second and some land just
+/// past it.
+///
+/// The card takes that miss at one second: Home has many cards, and
 /// the still a card missed is remembered for the next visit. Here the
 /// miss is the page's one banner, and the wait is one page's, so the
 /// cap is half a second longer, which catches a read that lands just
