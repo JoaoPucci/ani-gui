@@ -292,6 +292,11 @@ for (const locale of LOCALES) {
 					waitUntil: 'domcontentloaded'
 				});
 				const tile = (n: number) => page.locator(`li[data-ep-num="${n}"] .ep-tile`);
+				// The mouse rests in the window's corner, over the rail: a
+				// tile under it lifts and grows by a twenty-fifth, and the
+				// tiles scroll under wherever it was left, so a height or
+				// a resting line read off that tile would be the lifted one.
+				await page.mouse.move(1, 1);
 				// The catalogue's count and the schedule are in.
 				await expect(tile(8)).toHaveClass(/ep-tile-recheck/, { timeout: 15_000 });
 				await expect(tile(10)).toHaveClass(/ep-tile-unaired/, { timeout: 15_000 });
@@ -304,6 +309,8 @@ for (const locale of LOCALES) {
 						await assertFits(tile(n), '.ep-meta', `${at}, a show's episode ${n}`);
 					}
 					// Episode 7 gives its length: the line the labels are held to.
+					// No tile is lifted while they are read.
+					await expect(page.locator('.ep-tile:hover')).toHaveCount(0);
 					const length = await row(tile(7));
 					expect(length, `${at}: episode 7 gives its length`).not.toBeNull();
 					if (!length) continue;
