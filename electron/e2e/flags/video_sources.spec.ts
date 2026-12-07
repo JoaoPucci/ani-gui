@@ -15,9 +15,11 @@
  * and a test launch reaches no host beyond this machine (launch.ts),
  * so it answers its own "could not reach" error. On, it answers the
  * sources' offer, and a check nobody waits on is answered from what
- * is kept: on a fresh profile that is nothing, said as such, with no
- * site asked. The batch reads what is kept in both states. Nothing
- * here reaches a real site in either.
+ * is kept: on a fresh profile that is nothing, said as such. That it
+ * asks no site is held where a site can be watched, in the backend's
+ * route tests (`api/availability_test.rs`): this file sees the answer
+ * and not the requests behind it. The batch reads what is kept in both
+ * states. Nothing here reaches a real site in either.
  *
  * An entry point that gains a branch adds its behaviour in each state
  * to this file with the change that gives it one.
