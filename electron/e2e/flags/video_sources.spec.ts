@@ -11,12 +11,13 @@
  * renderer's `flagOn` reads, with the app opening its window in both.
  * And what the entry points that branch on it answer: the check
  * (`POST /api/availability`) and its batch. Off, the check is the
- * released one, whose answer is not an offer. On, it answers the
+ * released one: it goes to its site for a show nothing is kept of,
+ * and a test launch reaches no host beyond this machine (launch.ts),
+ * so it answers its own "could not reach" error. On, it answers the
  * sources' offer, and a check nobody waits on is answered from what
  * is kept: on a fresh profile that is nothing, said as such, with no
- * site asked. The batch reads what is kept in both states. A test
- * launch reaches no host beyond this machine (launch.ts), so nothing
- * here asks a real site.
+ * site asked. The batch reads what is kept in both states. Nothing
+ * here reaches a real site in either.
  *
  * An entry point that gains a branch adds its behaviour in each state
  * to this file with the change that gives it one.
@@ -130,11 +131,13 @@ function asObject(text: string): Record<string, unknown> | null {
 /** Nothing is kept on a fresh profile: the batch lists no show. */
 const NOTHING_KEPT = { cached: {}, playable_episode_counts: {} };
 
-/** The released check answered: whatever it said of a show it could
- *  not reach a site for, it is not an offer. */
+/** The released check answered. It asks its site for a show nothing
+ *  is kept of, a test launch reaches no host beyond this machine, and
+ *  the released check says so with its own error: no offer, and not
+ *  some other route's failure either. */
 function expectReleased(checked: Checked) {
-	expect(checked.answer === null || !('revision' in checked.answer)).toBe(true);
-	expect(checked.answer === null || !('pending' in checked.answer)).toBe(true);
+	expect(checked.status).toBe(503);
+	expect(checked.answer).toEqual({ key: 'error.network.unreachable', kind: 'network' });
 	expect(checked.batch).toEqual(NOTHING_KEPT);
 }
 
