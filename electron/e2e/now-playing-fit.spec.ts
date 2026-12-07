@@ -32,7 +32,7 @@
  *   - the title shows: at least ten rem of it, or all of it where it is
  *     shorter;
  *   - a title that does not fit is cut with an ellipsis on one line,
- *     and its full text is on its `title`;
+ *     and its full text is on its `title` exactly while it is cut;
  *   - the episode line's label ("EPISODE 6") is whole;
  *   - the row keeps to the column: nothing in it reaches past the
  *     column's edge, and the show and the controls do not overlap;
@@ -322,6 +322,8 @@ for (const locale of LOCALES) {
 				await expect(page.locator('.np-actions .ep-nav')).toBeVisible({ timeout: 15_000 });
 				const columns: number[] = [];
 				const plain = new Map<string, number>();
+				// How many windows showed the title cut, and how many whole.
+				const tooltips = { cut: 0, whole: 0 };
 				// Every window twice: in the face the machine gives, then with
 				// the controls' words set wider.
 				const walk = [false, true].flatMap((wider) =>
@@ -365,7 +367,22 @@ for (const locale of LOCALES) {
 						expect.soft(t.overflow, `${at}: a cut title hides what does not fit`).toBe('hidden');
 						expect.soft(t.whiteSpace, `${at}: a cut title stays on one line`).toBe('nowrap');
 					}
-					expect.soft(t.attr, `${at}: the whole title is on its title`).toBe(TITLE);
+					// Its tooltip is there exactly while it is cut: whole, it
+					// would only repeat the words on screen. A title whose box
+					// is as wide as its words is whole. One whose words are up
+					// to a pixel and a half wider than its box may round either
+					// way where the page reads it, and neither answer is held.
+					const over = t.full - t.width;
+					if (over <= 0.01 || over > 1.5) {
+						const cut = over > 1.5;
+						tooltips[cut ? 'cut' : 'whole'] += 1;
+						expect
+							.soft(
+								t.attr,
+								`${at}: the title carries its text as a tooltip exactly while it is cut`
+							)
+							.toBe(cut ? TITLE : null);
+					}
 					// The episode line's label is whole, inside the link.
 					expect
 						.soft(row.label.width, `${at}: the label "${row.label.text}" is whole`)
@@ -422,6 +439,10 @@ for (const locale of LOCALES) {
 						expect.soft(c.spill, `${which} holds what is in it`).toBeLessThanOrEqual(0);
 					}
 				}
+				// The tooltip was held both ways: some window cut the title
+				// and some window showed all of it.
+				expect(tooltips.cut, `${locale}: a window cut the title`).toBeGreaterThan(0);
+				expect(tooltips.whole, `${locale}: a window showed the title whole`).toBeGreaterThan(0);
 				// The walk saw each step from both sides, a rem away at most.
 				for (const [which, step] of Object.entries(STEPS)) {
 					expect(
