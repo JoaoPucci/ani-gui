@@ -14,6 +14,7 @@
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { goesBack, yieldingSegment, type BreadcrumbSegment } from '$lib/breadcrumb';
+	import { tooltipWhenCut } from '$lib/cut-tooltip';
 	import { m } from '$lib/paraglide/messages';
 
 	let { segments, back = null }: { segments: BreadcrumbSegment[]; back?: string | null } = $props();
@@ -25,8 +26,9 @@
 		segments.length >= 2 ? (segments[segments.length - 2].href ?? '/') : '/'
 	);
 
-	// The label that ellipsises first when the topbar runs short. It
-	// carries its whole text as a tooltip, so a cut one can be read.
+	// The label that ellipsises first when the topbar runs short. A
+	// label carries its whole text as a tooltip while it is cut, so a
+	// cut one can be read ($lib/cut-tooltip).
 	const yielding = $derived(yieldingSegment(segments));
 
 	// A hop to the page behind steps back to its history entry, so it
@@ -85,14 +87,12 @@
 						<!-- eslint-disable svelte/no-navigation-without-resolve -->
 						<a
 							href={seg.href === '/' ? resolve('/') : seg.href}
-							title={i === yielding ? seg.label : undefined}
+							use:tooltipWhenCut={seg.label}
 							onclick={(e) => stepBack(e, seg.href ?? '')}>{seg.label}</a
 						>
 						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					{:else}
-						<span aria-current="page" title={i === yielding ? seg.label : undefined}
-							>{seg.label}</span
-						>
+						<span aria-current="page" use:tooltipWhenCut={seg.label}>{seg.label}</span>
 					{/if}
 				</li>
 			{/each}
