@@ -13,6 +13,11 @@
 // failure: the hand-off card never reached the poster it held, and an
 // episode's tile kept an empty frame where a tile with no still shows
 // its numeral.
+//
+// The same two pages each draw the show's poster in a frame of its own,
+// and those fall the same way: the show page's masthead to its titled
+// placeholder, the player's now-playing block to no poster. The other
+// poster frames and the avatars are in poster-image-fallback.test.ts.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -60,6 +65,7 @@ const KITSU_ID = '42';
 const COVER = 'https://media.kitsu.app/anime/20/cover_image/large.jpg';
 const POSTER = 'https://media.kitsu.app/anime/20/poster_image/medium.jpg';
 const still = (n: number) => `https://img1.ak.crunchyroll.com/still-${n}.jpg`;
+const SHOW_POSTER = 'https://media.kitsu.app/anime/21/poster_image/large.jpg';
 
 type GlobalLike = { EventSource?: unknown };
 const g = globalThis as unknown as GlobalLike;
@@ -225,6 +231,19 @@ function useShow() {
 	);
 }
 
+/** On top of `useShow`: the show has a poster. */
+function showHasPoster() {
+	server.use(
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, 'Ongoing Show', 3),
+				status: 'finished',
+				poster_image: { tiny: null, small: null, medium: null, large: SHOW_POSTER, original: null }
+			})
+		)
+	);
+}
+
 /** On top of `useShow`: the show is airing, and its third episode
  *  airs on the 28th of September next year. */
 function thirdIsUnaired() {
@@ -309,6 +328,22 @@ describe('an episode’s tile on a show’s page', () => {
 		expect(inPlace()).toBe(airs);
 		expect(under()).toBeUndefined();
 	});
+
+	it('draws the masthead’s titled placeholder when the show’s poster fails', async () => {
+		useShow();
+		showHasPoster();
+		const frame = () => target.querySelector('.masthead .poster-frame');
+		const poster = () => frame()?.querySelector<HTMLImageElement>('img') ?? null;
+		await openShow();
+		await vi.waitFor(() => expect(asked(poster())).toBe(SHOW_POSTER));
+		expect(frame()?.querySelector('.poster-placeholder-title')).toBeNull();
+
+		fail(poster());
+		await vi.waitFor(() => expect(poster()).toBeNull());
+		expect(frame()?.querySelector('.poster-placeholder-title')?.textContent?.trim()).toBe(
+			'Ongoing Show'
+		);
+	});
 });
 
 describe('an episode’s card in the player’s strip', () => {
@@ -355,5 +390,18 @@ describe('an episode’s card in the player’s strip', () => {
 		await vi.waitFor(() => expect(image(3)).toBeNull());
 		expect(inPlace()).toBe(airs);
 		expect(under()).toBeUndefined();
+	});
+
+	it('draws no poster beside the now-playing title when the show’s poster fails', async () => {
+		useShow();
+		showHasPoster();
+		const poster = () => target.querySelector<HTMLImageElement>('.np-poster img');
+		setParams({ id: KITSU_ID });
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		app = mount(PlayPage, { target });
+		await vi.waitFor(() => expect(asked(poster())).toBe(SHOW_POSTER), { timeout: 8000 });
+
+		fail(poster());
+		await vi.waitFor(() => expect(target.querySelector('.np-poster')).toBeNull());
 	});
 });
