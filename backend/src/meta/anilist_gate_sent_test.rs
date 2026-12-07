@@ -5,12 +5,12 @@
 //! fetcher that sent unlabelled, or under another's label, shows here.
 
 use std::future::Future;
-use std::sync::{Arc, Mutex};
 
 use wiremock::matchers::{body_string_contains, method};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::account::provider::{EntryUpdate, ProviderMediaId, Tokens, UserListProvider};
+use crate::default_log::Captured;
 use crate::meta::anilist_batch::Want;
 use crate::meta::anilist_gate::in_background;
 use crate::meta::anilist_media::{banner_for_media, MediaRef};
@@ -22,29 +22,6 @@ const EMPTY: &str =
 
 /// An id no other number in a line could be mistaken for.
 const ID: u32 = 987_654;
-
-#[derive(Clone, Default)]
-struct Captured(Arc<Mutex<Vec<u8>>>);
-
-impl std::io::Write for Captured {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Captured {
-    type Writer = Self;
-    fn make_writer(&'a self) -> Self {
-        self.clone()
-    }
-}
 
 /// The gate's sent lines, under the app's default filter, while `f`
 /// runs on a fresh runtime.
@@ -71,8 +48,7 @@ pub(crate) fn sent_lines_of<F: Future>(f: impl FnOnce() -> F) -> Vec<String> {
         tracing::callsite::rebuild_interest_cache();
         runtime.block_on(f());
     });
-    let out =
-        String::from_utf8_lossy(&captured.0.lock().unwrap_or_else(|e| e.into_inner())).into_owned();
+    let out = captured.text();
     out.lines()
         .filter(|l| l.contains("anilist request sent"))
         .map(str::to_owned)

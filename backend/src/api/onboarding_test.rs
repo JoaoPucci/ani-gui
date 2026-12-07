@@ -120,6 +120,26 @@ async fn a_first_ever_install_is_offered_the_strip_tip_already_seen() {
     assert_eq!(rec.installed_in, Some(r("0.19.0")));
 }
 
+#[test]
+fn a_record_the_launch_cannot_write_back_says_so_in_the_default_log() {
+    let td = TempDir::new().expect("tempdir");
+    crate::onboarding::state::boot(&test_app_state(&td).state_dir, false, r("0.19.0"));
+    // A folder where the write's temporary file goes, so the record
+    // this launch's baseline changes cannot be written back.
+    std::fs::create_dir(record_path(&td).with_extension("json.tmp")).expect("mkdir");
+
+    let lines = crate::default_log::lines_of(|| async {
+        let (status, body) = call(&td, "0.19.0", "GET", "/api/onboarding", None).await;
+        assert_eq!(status, StatusCode::OK, "the answer goes out all the same");
+        assert_eq!(body["tips"][0]["pending"], json!(false));
+    });
+
+    assert!(
+        crate::default_log::has(&lines, "could not write the onboarding record"),
+        "{lines:#?}"
+    );
+}
+
 #[tokio::test]
 async fn a_body_that_names_no_declared_tip_is_refused_with_the_keyed_envelope() {
     for body in [
