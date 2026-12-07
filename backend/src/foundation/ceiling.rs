@@ -20,8 +20,9 @@
 //! page of a show of a thousand episodes at hand, the newest dated
 //! episode is the twentieth, and that says nothing about the show.
 //! So the newest aired episode counts only when the episode after it
-//! is at hand and dated later than today, or it is the last episode
-//! Kitsu lists, or it is Kitsu's count. An episode after it with no
+//! is at hand and dated later than today, or it was the last episode
+//! Kitsu listed when the last page of its list was read, or it is
+//! Kitsu's count. An episode after it with no
 //! date is not such a sign: a date nobody entered is not Kitsu
 //! saying the episode has not aired.
 
@@ -37,9 +38,9 @@ pub struct Evidence<'a> {
     pub count: Option<u32>,
     /// Kitsu's facts of the episodes whose records are at hand.
     pub episodes: &'a [EpisodeFacts],
-    /// The number of the last episode Kitsu lists, when the pages
-    /// at hand show where its list ends
-    /// ([`super::episodes::Listed::end`]).
+    /// The number of the last episode Kitsu listed when the last
+    /// page of its list was read, when the pages at hand show which
+    /// page that is ([`super::episodes::Listed::end`]).
     pub list_end: Option<u32>,
     /// How many episodes AniList says have aired, when its answer is
     /// at hand.
