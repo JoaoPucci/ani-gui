@@ -122,19 +122,21 @@ pub async fn show(
     cx: &Cx,
     witnesses: &[&dyn Witness],
 ) -> Show {
+    show_asking(state, on, ask, cx, witnesses, None).await
+}
+
+/// [`show`], asking AniList at `anilist`: a test's stub, or `None`
+/// for AniList's own address. The day is the clock's either way.
+pub(crate) async fn show_asking(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    ask: &Ask<'_>,
+    cx: &Cx,
+    witnesses: &[&dyn Witness],
+    anilist: Option<&str>,
+) -> Show {
     let today = ceiling::today_in_japan(epoch_secs());
-    show_at(
-        state,
-        on,
-        ask,
-        cx,
-        witnesses,
-        &Seams {
-            anilist: None,
-            today,
-        },
-    )
-    .await
+    show_at(state, on, ask, cx, witnesses, &Seams { anilist, today }).await
 }
 
 /// Seconds since 1970-01-01 00:00 UTC, by the system's clock. Zero

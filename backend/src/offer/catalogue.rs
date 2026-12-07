@@ -26,9 +26,23 @@ pub async fn show(
     cx: &Cx,
     witnesses: &[&dyn Witness],
 ) -> Option<Show> {
+    show_asking(state, ask, cx, witnesses, None).await
+}
+
+/// [`show`], asking AniList at `anilist`: a test's stub, or `None`
+/// for AniList's own address.
+pub(crate) async fn show_asking(
+    state: &Arc<AppState>,
+    ask: &Ask<'_>,
+    cx: &Cx,
+    witnesses: &[&dyn Witness],
+    anilist: Option<&str>,
+) -> Option<Show> {
     match of(state).await {
         Mode::Legacy => None,
-        Mode::Sources(on) => Some(crate::foundation::show(state, on, ask, cx, witnesses).await),
+        Mode::Sources(on) => {
+            Some(crate::foundation::show_asking(state, on, ask, cx, witnesses, anilist).await)
+        }
     }
 }
 
