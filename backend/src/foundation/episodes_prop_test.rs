@@ -143,7 +143,7 @@ fn list() -> impl Strategy<Value = List> {
 fn list_with_pages_between() -> impl Strategy<Value = List> {
     (1u32..13, PAGE..3 * PAGE)
         .prop_filter("the last page is short", |(numbered, trailing)| {
-            (at(*numbered) + trailing) % PAGE != 0
+            !(at(*numbered) + trailing).is_multiple_of(PAGE)
         })
         .prop_map(|(numbered, trailing)| List {
             numbered,
@@ -221,7 +221,7 @@ proptest! {
         let whole = |place: u32| {
             held[at(place) - 1] == Held::Fetched && list.page(place).iter().all(|r| r.title)
         };
-        let short = rows.len() % PAGE != 0;
+        let short = !rows.len().is_multiple_of(PAGE);
         let after = held[at(last)];
         let tail_at_hand = list.numbered >= 1 && {
             (page_of(list.numbered)..=last).all(whole)
