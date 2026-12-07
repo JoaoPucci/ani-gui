@@ -2261,11 +2261,35 @@ export interface TitleRef {
 	title: string;
 }
 
+/**
+ * A show's artwork as a hero banner is picked from it ($lib/hero): the
+ * fields a show's detail carries, under the same names.
+ */
+export interface Artwork {
+	/** AniList's banner for the show, when the app holds one. */
+	anilist_banner?: string;
+	cover_image: KitsuCoverImage | null;
+	poster_image: KitsuPosterImage | null;
+}
+
 /** The franchise page. */
 export interface FranchiseWire {
 	name: string;
 	/** The title the name comes from: the masthead's artwork and accent. */
 	art: FranchiseEntry;
+	/**
+	 * That title's artwork, for the hero band: what the app already
+	 * holds of it, the show's stored detail before the franchise's own
+	 * reads. Where no detail is held and none of the rest is wide (no
+	 * Kitsu cover, no banner), the backend reads the title's detail,
+	 * the read the title's own page makes, and waits for it a second
+	 * and a half at most before answering. A read slower than that
+	 * leaves this the poster and stores what it finds for the page's
+	 * next opening. The page is not told when that read ends, and a
+	 * read it makes again while on screen keeps the artwork it drew
+	 * (`$lib/watch-order/franchise-page`).
+	 */
+	hero: Artwork;
 	/** Every title the page lists; null for a franchise read in part. */
 	total: number | null;
 	/** The franchise is the show alone, from a read whole. */

@@ -80,12 +80,6 @@
 	.update-badge:active {
 		transform: scale(0.94);
 	}
-	.update-badge:focus-visible {
-		outline: 2px solid var(--brand);
-		outline-offset: 2px;
-		/* The outline is the ring: the app's (tokens.css) drew a second. */
-		box-shadow: none;
-	}
 
 	/* Neon-style glow. Applied as filter: drop-shadow on the icon
 	   wrapper rather than box-shadow on the button, so the halo

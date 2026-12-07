@@ -214,9 +214,6 @@
 		   so nothing they paint covers it. */
 		position: relative;
 		z-index: 1;
-		outline: 2px solid var(--bone-100);
-		outline-offset: 2px;
-		box-shadow: none;
 	}
 	.art {
 		position: relative;

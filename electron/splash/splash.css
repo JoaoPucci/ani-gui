@@ -10,6 +10,13 @@
   --ink-000: #0c0a09; --ink-050: #14110f; --ink-100: #1c1815; --ink-200: #2a2521;
   --bone-100: #f4ece1; --bone-300: #b6ad9f;
   --brand: #d77a3b;
+  /* The app's focus ring. This page is loaded on its own and cannot
+     read the app's tokens (frontend/src/lib/design/tokens.css), so the
+     ring and the two colours it reads are copied here under the same
+     names; frontend/tests/lint/focus-ring.test.ts holds each copy to
+     the original's text. */
+  --accent-ink: #5d83a5;
+  --ring: 0 0 0 2px var(--ink-000), 0 0 0 4px var(--accent-ink);
   --font-display: 'Fraunces', 'Libre Baskerville', 'Cormorant Garamond', 'Iowan Old Style', 'Hoefler Text',
     Charter, Cambria, 'Noto Serif', Georgia, ui-serif, serif;
   --font-mono: 'IBM Plex Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Menlo, Monaco, Consolas,
@@ -238,10 +245,15 @@ body.shown.stuck .actions { animation: actions 260ms var(--ease-out-soft) 280ms 
 .act-restart:hover { background: color-mix(in oklab, var(--brand) 18%, transparent); border-block-color: var(--brand); }
 .act:active { background: color-mix(in oklab, var(--bone-300) 8%, transparent); transform: translateY(1px); }
 .act-restart:active { background: color-mix(in oklab, var(--brand) 26%, transparent); }
-/* Keyboard focus in bone, not sienna, so it stays distinct from
-   Restart's own hairlines. */
+/* Keyboard focus is the app's ring, the one every control in the app
+   shows, with the corner the app gives a focused control. A
+   forced-colours theme draws no shadow: there the ring is an outline
+   in the theme's own text colour, as in the app. */
 .act:focus { outline: none; }
-.act:focus-visible { outline: 2px solid var(--bone-100); outline-offset: 2px; }
+.act:focus-visible { box-shadow: var(--ring); border-radius: 2px; }
+@media (forced-colors: active) {
+  .act:focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
+}
 
 /* The late stretch: lit, but dimmed, and breathing over three beats
    of the transport — the step that has not landed. No halo: a glow on

@@ -70,6 +70,13 @@ async fn post_show(
     ))
 }
 
+/// The franchise page's answer. The detail it may read for its banner
+/// (`commands::franchise_art`) is waited for no longer than
+/// `LEAD_ART_WAIT_CAP`: past it this answers with the poster, and the
+/// read finishes as a task of its own and stores its row for the next
+/// opening. It is read outside `held_fill::collect` on purpose: the
+/// page is handed no ticket, so a lookup AniList's gate held back
+/// queues no retry, and the page's next opening asks again.
 async fn post_franchise(
     State(state): State<Arc<AppState>>,
     Path(kitsu_id): Path<String>,
@@ -107,6 +114,12 @@ async fn post_rail(Json(req): Json<RailRequest>) -> Json<RailView> {
     Json(rail_view(&req))
 }
 
+#[cfg(test)]
+#[path = "franchise_hero_read_test.rs"]
+mod hero_read_tests;
+#[cfg(test)]
+#[path = "franchise_hero_test.rs"]
+mod hero_tests;
 #[cfg(test)]
 #[path = "watch_order_test.rs"]
 mod tests;

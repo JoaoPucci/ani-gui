@@ -7,6 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { imageProxyUrl, type KitsuAnimeRef } from '$lib/api';
 	import { accentFor } from '$lib/design/accent';
+	import { firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import { m } from '$lib/paraglide/messages';
 
 	interface Props {
@@ -15,8 +16,11 @@
 	let { anime }: Props = $props();
 
 	const accent = $derived(accentFor(anime.id));
-	const poster = $derived(
-		imageProxyUrl(
+	// The first size of the poster that is set and has not failed to
+	// load on this visit. With none left the card draws its titled
+	// placeholder, as it does with no poster.
+	const art = $derived(
+		firstUnfailed([
 			// `original` last as defense — for recently-aired sequels
 			// Kitsu only returns posterImage.original (a Backblaze S3
 			// signed URL). The backend's eager-warm fetches those bytes
@@ -24,19 +28,25 @@
 			// (signature-stripped) hash, so the image proxy serves the
 			// cached bytes regardless of whether the embedded URL has
 			// gone stale.
-			anime.poster_image?.medium ??
-				anime.poster_image?.large ??
-				anime.poster_image?.small ??
-				anime.poster_image?.original ??
-				null
-		)
+			anime.poster_image?.medium,
+			anime.poster_image?.large,
+			anime.poster_image?.small,
+			anime.poster_image?.original
+		])
 	);
+	const poster = $derived(imageProxyUrl(art));
 </script>
 
 <a class="poster-card" style="--accent: {accent};" href={resolve('/anime/[id]', { id: anime.id })}>
 	<span class="poster">
 		{#if poster}
-			<img src={poster} alt="" loading="lazy" decoding="async" />
+			<img
+				src={poster}
+				alt=""
+				loading="lazy"
+				decoding="async"
+				onerror={() => art && noteImageFailed(art)}
+			/>
 		{:else}
 			<span class="poster-placeholder" aria-hidden="true">
 				<span class="poster-placeholder-title">{anime.canonical_title}</span>
@@ -140,9 +150,7 @@
 		box-shadow: none;
 	}
 	.poster-card:focus-visible .poster {
-		box-shadow:
-			var(--shadow-card-rest),
-			0 0 0 2px var(--bone-100);
+		box-shadow: var(--ring), var(--shadow-card-rest);
 	}
 
 	.card-body {

@@ -163,6 +163,7 @@
 	import { stallMachine } from '$lib/play/stall-machine';
 	import { createEpisodePageCache, resetEpisodePageCache } from '$lib/detail/episode-page-cache';
 	import { refillEpisodes } from '$lib/refill/apply';
+	import { failedImages, firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import { fadeOnLoad } from '$lib/images/fade-on-load';
 	import { formatTime, progressLabel, skipLabel } from '$lib/play/format';
 	import { clientXToFraction, displayedScrubFraction } from '$lib/play/scrubber';
@@ -1368,14 +1369,15 @@
 	// Poster shown next to the now-playing title block. Same fallback
 	// chain as the detail-page masthead — small first (cheapest cache),
 	// fall through if Kitsu's posterImage doesn't have that size.
-	const npPoster = $derived(
-		imageProxyUrl(
-			detail?.poster_image?.small ??
-				detail?.poster_image?.medium ??
-				detail?.poster_image?.large ??
-				null
+	// A size that failed to load on this visit is passed over, and with
+	// none left the block shows no poster, as for a show without one.
+	const npPosterArt = $derived(
+		firstUnfailed(
+			[detail?.poster_image?.small, detail?.poster_image?.medium, detail?.poster_image?.large],
+			failedImages
 		)
 	);
+	const npPoster = $derived(imageProxyUrl(npPosterArt));
 
 	// The provider's `availableEpisodes.<mode>` for this show; populated
 	// alongside detail. Same role as on /anime/[id] — authoritative
@@ -4381,7 +4383,13 @@
 					     stack, anchoring the now-playing block as a card
 					     instead of a stretched horizontal line. -->
 					<span class="np-poster" aria-hidden="true">
-						<img src={npPoster} alt="" loading="lazy" decoding="async" />
+						<img
+							src={npPoster}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							onerror={() => npPosterArt && noteImageFailed(npPosterArt)}
+						/>
 					</span>
 				{/if}
 				<span class="np-stack">
@@ -4949,7 +4957,8 @@
 						{#each episodes as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
 							{@const isCurrent = n === episodeNum}
-							{@const epThumb = imageProxyUrl(ep.thumbnail?.original ?? null)}
+							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
+							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}
 							{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
 							{@const meta = tileMeta({
@@ -4995,7 +5004,14 @@
 								>
 									<span class="ep-card-thumb">
 										{#if epThumb}
-											<img class="img-fade" use:fadeOnLoad src={epThumb} alt="" loading="lazy" />
+											<img
+												class="img-fade"
+												use:fadeOnLoad
+												src={epThumb}
+												alt=""
+												loading="lazy"
+												onerror={() => epStill && noteImageFailed(epStill)}
+											/>
 										{:else if air.unaired}
 											<span class="ep-card-thumb-placeholder ep-card-airs" aria-hidden="true">
 												{unairedLabel(air.airsAt)}
@@ -6250,12 +6266,6 @@
 	.player-error-action:active {
 		transform: scale(0.97);
 	}
-	.player-error-action:focus-visible {
-		outline: 2px solid var(--bone-100);
-		outline-offset: 2px;
-		/* The outline is the ring: the app's (tokens.css) drew a second. */
-		box-shadow: none;
-	}
 	.player-error-action:disabled {
 		opacity: 0.4;
 		cursor: not-allowed;
@@ -6346,7 +6356,7 @@
 	}
 	/* Single horizontal toolbar — heading + range on the left, jump
 	   pill + prev/next chevrons on the right. Same vocabulary as the
-	   detail page (jump pill, accent halo on focus, weighted SVG
+	   detail page (jump pill, the app's ring on focus, weighted SVG
 	   chevrons), minus the editorial scrubber — the /play page should
 	   stay compact under the player. */
 	.ep-toolbar {
@@ -6388,7 +6398,7 @@
 	}
 
 	/* Jump pill — same shape as the detail page version. JUMP eyebrow
-	   outside, marquee numerals inside, accent halo on focus, embedded
+	   outside, marquee numerals inside, the app's ring on focus, embedded
 	   chevron submit. */
 	.ep-jump {
 		display: inline-flex;
@@ -6422,20 +6432,16 @@
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-med) var(--ease-out-soft);
 	}
+	/* Holding focus, the pill keeps its resting edge and takes no
+	   glow: the app's ring (below) is what marks it, in the app's
+	   colour on every show's page. */
 	.ep-jump-pill:focus-within {
-		border-color: var(--accent);
 		background: color-mix(in oklab, var(--bone-100) 10%, transparent);
-		box-shadow:
-			0 0 8px color-mix(in oklab, var(--accent) 50%, transparent),
-			0 0 16px color-mix(in oklab, var(--accent) 25%, transparent);
 	}
 	/* The app's ring on the pill while its field has focus: the field
 	   turns its own off. The Go button inside it rings itself. */
 	.ep-jump-pill:has(.jump-input:focus-visible) {
-		box-shadow:
-			var(--ring),
-			0 0 8px color-mix(in oklab, var(--accent) 50%, transparent),
-			0 0 16px color-mix(in oklab, var(--accent) 25%, transparent);
+		box-shadow: var(--ring);
 	}
 	.jump-input {
 		flex: 1;
@@ -6690,11 +6696,13 @@
 	}
 	/* A card the keyboard focused carries the app's ring: the current or
 	   jumped-to card's thumb keeps its glow and drops its own accent
-	   ring, a second one around the same tile. (With motion on, the
-	   jump's two pulses still ring the thumb while they run.) */
+	   ring, a second one around the same tile. The jump's two pulses
+	   are that ring again, and an animation outranks this rule, so a
+	   card focused while it is highlighted does not run them. */
 	.ep-card-current:focus-visible .ep-card-thumb,
 	.ep-row > li.ep-highlight .ep-card:focus-visible .ep-card-thumb {
 		box-shadow: 0 14px 36px -6px color-mix(in oklab, var(--accent) 55%, transparent);
+		animation: none;
 	}
 	.ep-card-thumb img {
 		position: absolute;

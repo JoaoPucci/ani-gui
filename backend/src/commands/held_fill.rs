@@ -35,7 +35,8 @@
 //!   only when no fill on screen waits for a retry.
 //! - **Bounded.** At most [`registry::MAX_PENDING`] fills wait at once;
 //!   one held back past that gets no retry, as before this existed. Only
-//!   a read served to a page is retried: one no page asked for is asked
+//!   a read whose route collects tickets for its page ([`collect`]: a
+//!   show's detail and its episodes) is retried: any other is asked
 //!   again by its next caller, as before.
 //!
 //! The page that was served without the fill learns of the retry
@@ -167,9 +168,10 @@ pub(crate) fn on_unanswered(
     if !refused || retrying.is_ok() {
         return;
     }
-    // Only a read served to a page is retried: the page is told, and
-    // waits. A read no page asked for — an import, a guard reading a
-    // show's detail — is asked again by its next caller, as before.
+    // Only a read whose route collects tickets is retried: the page is
+    // told, and waits. Any other (an import, a guard reading a show's
+    // detail, the franchise page reading the detail of the show it is
+    // named for) is asked again by its next caller, as before.
     if NOTED.try_with(|_| ()).is_err() {
         return;
     }

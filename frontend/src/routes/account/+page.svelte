@@ -17,6 +17,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { imageProxyUrl, settingsGet, settingsPut, type Config } from '$lib/api';
 	import { accountStore } from '$lib/account/store.svelte';
+	import { firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import { parsePrimaryProvider } from '$lib/account/chip-descriptor';
 	import { primaryAccountStore } from '$lib/account/primary-store.svelte';
 	import { applyPrimarySelection } from '$lib/account/set-primary';
@@ -226,14 +227,19 @@
 			</header>
 
 			{#if state.kind === 'connected' || state.kind === 'expired' || (state.kind === 'error' && state.account)}
+				<!-- An avatar that failed to load on this visit is passed over:
+				     the row then shows none, as for an account without one. -->
+				{@const avatar = firstUnfailed([state.account?.avatar_url])}
+				{@const avatarSrc = imageProxyUrl(avatar)}
 				<div class="connected-row">
-					{#if state.account && imageProxyUrl(state.account.avatar_url)}
+					{#if avatarSrc}
 						<img
 							class="avatar"
-							src={imageProxyUrl(state.account.avatar_url)}
+							src={avatarSrc}
 							alt=""
 							width="48"
 							height="48"
+							onerror={() => avatar && noteImageFailed(avatar)}
 						/>
 					{/if}
 					<div class="user-meta">
@@ -517,13 +523,6 @@
 	.btn:hover:not(:disabled) {
 		color: var(--bone-100);
 		border-color: var(--bone-400);
-	}
-
-	.btn:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 2px var(--ink-000),
-			0 0 0 4px var(--brand);
 	}
 
 	.btn:disabled {

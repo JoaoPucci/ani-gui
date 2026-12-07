@@ -151,6 +151,7 @@
 		pickHeroImage,
 		type HeroOrigin
 	} from '$lib/hero/framing';
+	import '$lib/hero/framing.css';
 	import { browserStorage, loadHeroPrefs, saveHeroPrefs, type HeroPrefs } from '$lib/hero/prefs';
 	import { NO_SPLIT, pickTrending, type TrendingSplit } from '$lib/hero/rotation';
 	import { HISTORY_WAIT_MS, homeRows, keepShown, type HomeRows } from '$lib/home/rows';
@@ -2091,27 +2092,11 @@
 		align-items: flex-end;
 	}
 
-	.hero-img {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		object-fit: cover;
-		object-position: center 30%;
-		will-change: transform;
-		animation: hero-in var(--dur-slow) var(--ease-out-soft) both;
-	}
-	@keyframes hero-in {
-		from {
-			opacity: 0;
-		}
-		to {
-			opacity: 1;
-		}
-	}
-	.hero-img.fallback {
-		filter: blur(28px) brightness(0.55) saturate(0.85);
-	}
+	/* How the image, its backdrop and the grain are drawn under each
+	   framing is $lib/hero/framing.css, the one copy a show's band
+	   draws by too. What stays here is Home's own: the hero's shape
+	   above, and the scrims below, which darken where Home sets its
+	   copy (the lower left) rather than where a show's page does. */
 	.hero-scrim {
 		position: absolute;
 		inset: 0;
@@ -2131,16 +2116,6 @@
 			);
 		pointer-events: none;
 	}
-	.hero-grain {
-		position: absolute;
-		inset: 0;
-		opacity: 0.18;
-		pointer-events: none;
-		background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-		background-size: 160px 160px;
-		mix-blend-mode: overlay;
-	}
-
 	/* The framings beyond the top crop ($lib/hero/framing) keep the
 	   darkening to where text sits: a field under the copy at the
 	   lower left, a thin band under the topbar, and a short hand-off
@@ -2168,56 +2143,6 @@
 				transparent 100%
 			);
 	}
-	/* Smarter crop: still fills the band, anchored at the centre —
-	   Kitsu's sized covers are centre crops of the upload already. */
-	.framing-focus .hero-img:not(.fallback) {
-		object-position: 50% 50%;
-	}
-	/* Never crop: the whole image, centred, over a blurred, dimmed
-	   copy of itself that carries its colour to the band's edges. */
-	.hero-layer.framing-contain,
-	.hero-layer.framing-pillar {
-		container-type: size;
-	}
-	.hero-backdrop {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		object-fit: cover;
-		filter: blur(44px) brightness(0.28) saturate(1.1);
-		animation: hero-in var(--dur-slow) var(--ease-out-soft) both;
-	}
-	/* Fill the height: the whole upload at the band's full height,
-	   centred — pillarboxed over its backdrop when narrower than the
-	   band, cropped at the sides only when wider. */
-	.framing-pillar .hero-img:not(.fallback) {
-		--ratio: 4.2;
-		inset-block: 0;
-		inset-inline-start: calc(50% - 100cqb * var(--ratio) / 2);
-		block-size: 100cqb;
-		inline-size: calc(100cqb * var(--ratio));
-		max-inline-size: none;
-		object-fit: cover;
-		mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
-	}
-	.framing-contain .hero-img:not(.fallback) {
-		inset: 0;
-		margin: auto;
-		/* Until the image decodes and its own ratio arrives inline. */
-		--ratio: 4.2;
-		inline-size: min(100cqi, 100cqb * var(--ratio));
-		block-size: auto;
-		aspect-ratio: auto var(--ratio);
-		object-fit: cover;
-		/* Feathered edges so the image settles into its backdrop
-		   instead of sitting on it as a hard-edged card. */
-		mask-image:
-			linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent),
-			linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent);
-		mask-composite: intersect;
-	}
-
 	.hero-body,
 	.hero-empty {
 		position: relative;
@@ -2497,15 +2422,11 @@
 	.resume-link:disabled {
 		cursor: progress;
 	}
+	/* Focused, it takes the edge it has under the mouse, inside the
+	   app's ring (tokens.css). */
 	.resume-link:hover:not(:disabled),
 	.resume-link:focus-visible {
 		border-color: var(--accent-persimmon);
-	}
-	.resume-link:focus-visible {
-		outline: 2px solid var(--accent-persimmon);
-		outline-offset: 2px;
-		/* The outline is the ring: the app's (tokens.css) drew a second. */
-		box-shadow: none;
 	}
 	.resume-link :global(.guess-mark) {
 		flex: none;
@@ -2571,13 +2492,10 @@
 		background: var(--accent-oxblood);
 	}
 	.resume-delete:focus-visible {
-		/* Hugging the chip: it sits up against the row's top edge, which
-		   cut a ring drawn further out. The outline is the ring: the
-		   app's (tokens.css) drew a second. */
-		outline: 2px solid var(--accent-oxblood);
-		outline-offset: 0;
-		box-shadow: none;
-		/* The same in a forced-colours theme (tokens.css). */
+		/* The app's ring, inside the chip: it sits up against the row's
+		   top edge, which cut a ring drawn around it. */
+		box-shadow: var(--ring-inset);
+		/* Hugging the chip in a forced-colours theme (tokens.css). */
 		--ring-forced-offset: 0;
 	}
 

@@ -1,0 +1,281 @@
+{
+  "today": "2026-11-24",
+  "franchises": {
+    "11244231500c": {
+      "anchor": "42",
+      "name": "Saga",
+      "name_from": "10",
+      "entries": [
+        {
+          "id": "10",
+          "title": "Saga",
+          "subtype": "TV",
+          "start": "2010-01-01",
+          "episodes": 12,
+          "status": "finished",
+          "poster": null,
+          "cover": null
+        },
+        {
+          "id": "42",
+          "title": "Saga: Second Arc",
+          "subtype": "TV",
+          "start": "2012-01-01",
+          "episodes": 12,
+          "status": "finished",
+          "poster": null,
+          "cover": null
+        }
+      ],
+      "links": [
+        [
+          "10",
+          "42"
+        ]
+      ],
+      "versions": [],
+      "films": [],
+      "sides": [],
+      "recaps": [],
+      "parents": {},
+      "complete": false
+    },
+    "42fc1721bba8": {
+      "anchor": "42",
+      "name": "Saga",
+      "name_from": "10",
+      "entries": [
+        {
+          "id": "10",
+          "title": "Saga",
+          "subtype": "TV",
+          "start": "2010-01-01",
+          "episodes": 12,
+          "status": "finished",
+          "poster": null,
+          "cover": null
+        },
+        {
+          "id": "42",
+          "title": "Saga: Second Arc",
+          "subtype": "TV",
+          "start": "2012-01-01",
+          "episodes": 12,
+          "status": "finished",
+          "poster": null,
+          "cover": null
+        }
+      ],
+      "links": [
+        [
+          "10",
+          "42"
+        ]
+      ],
+      "versions": [],
+      "films": [],
+      "sides": [],
+      "recaps": [],
+      "parents": {},
+      "complete": true
+    }
+  },
+  "cases": [
+    {
+      "name": "the franchise page’s banner > fills the height with AniList’s banner over a blurred copy when nothing is stored · franchise 42",
+      "route": "franchise",
+      "id": "42",
+      "order": "linked",
+      "franchise": "42fc1721bba8",
+      "resumes": {},
+      "answer": {
+        "history": true,
+        "order": "linked",
+        "page": {
+          "alone": false,
+          "art": {
+            "cover": null,
+            "episodes": 12,
+            "id": "10",
+            "poster": null,
+            "start": "2010-01-01",
+            "status": "finished",
+            "subtype": "TV",
+            "title": "Saga"
+          },
+          "films": [],
+          "hero": {
+            "cover_image": null,
+            "poster_image": null
+          },
+          "name": "Saga",
+          "opened_from": {
+            "id": "42",
+            "title": "Saga: Second Arc"
+          },
+          "partial": false,
+          "recap_count": 0,
+          "recaps": [],
+          "resume": null,
+          "sections": [
+            {
+              "kind": "line",
+              "rows": [
+                {
+                  "entry": {
+                    "cover": null,
+                    "episodes": 12,
+                    "id": "10",
+                    "poster": null,
+                    "progress": {
+                      "kind": "none"
+                    },
+                    "start": "2010-01-01",
+                    "status": "finished",
+                    "subtype": "TV",
+                    "title": "Saga",
+                    "unaired": false
+                  },
+                  "here": false,
+                  "leads_into": null,
+                  "position": 1,
+                  "share": 0.0
+                },
+                {
+                  "entry": {
+                    "cover": null,
+                    "episodes": 12,
+                    "id": "42",
+                    "poster": null,
+                    "progress": {
+                      "kind": "none"
+                    },
+                    "start": "2012-01-01",
+                    "status": "finished",
+                    "subtype": "TV",
+                    "title": "Saga: Second Arc",
+                    "unaired": false
+                  },
+                  "here": true,
+                  "leads_into": null,
+                  "position": 2,
+                  "share": 0.0
+                }
+              ],
+              "unplaced": false
+            }
+          ],
+          "sides": [],
+          "start": {
+            "cover": null,
+            "episodes": 12,
+            "id": "10",
+            "poster": null,
+            "progress": {
+              "kind": "none"
+            },
+            "start": "2010-01-01",
+            "status": "finished",
+            "subtype": "TV",
+            "title": "Saga",
+            "unaired": false
+          },
+          "total": 2,
+          "versions": []
+        }
+      }
+    },
+    {
+      "name": "the franchise page’s banner > draws the banner of a franchise read only in part · franchise 42",
+      "route": "franchise",
+      "id": "42",
+      "order": "linked",
+      "franchise": "11244231500c",
+      "resumes": {},
+      "answer": {
+        "history": true,
+        "order": "linked",
+        "page": {
+          "alone": false,
+          "art": {
+            "cover": null,
+            "episodes": 12,
+            "id": "10",
+            "poster": null,
+            "start": "2010-01-01",
+            "status": "finished",
+            "subtype": "TV",
+            "title": "Saga"
+          },
+          "films": [],
+          "hero": {
+            "cover_image": null,
+            "poster_image": null
+          },
+          "name": "Saga",
+          "opened_from": {
+            "id": "42",
+            "title": "Saga: Second Arc"
+          },
+          "partial": true,
+          "recap_count": null,
+          "recaps": [],
+          "resume": null,
+          "sections": [
+            {
+              "kind": "line",
+              "rows": [
+                {
+                  "entry": {
+                    "cover": null,
+                    "episodes": 12,
+                    "id": "10",
+                    "poster": null,
+                    "progress": {
+                      "kind": "none"
+                    },
+                    "start": "2010-01-01",
+                    "status": "finished",
+                    "subtype": "TV",
+                    "title": "Saga",
+                    "unaired": false
+                  },
+                  "here": false,
+                  "leads_into": null,
+                  "position": null,
+                  "share": 0.0
+                },
+                {
+                  "entry": {
+                    "cover": null,
+                    "episodes": 12,
+                    "id": "42",
+                    "poster": null,
+                    "progress": {
+                      "kind": "none"
+                    },
+                    "start": "2012-01-01",
+                    "status": "finished",
+                    "subtype": "TV",
+                    "title": "Saga: Second Arc",
+                    "unaired": false
+                  },
+                  "here": true,
+                  "leads_into": null,
+                  "position": null,
+                  "share": 0.0
+                }
+              ],
+              "unplaced": false
+            }
+          ],
+          "sides": [],
+          "start": null,
+          "total": null,
+          "versions": []
+        }
+      }
+    }
+  ],
+  "rails": []
+}
