@@ -42,7 +42,10 @@
 //! not at hand take nothing away.
 //!
 //! An end said is the end as of that read. The list may have grown
-//! since, for as long as the page is kept.
+//! since, for as long as the page is kept. Only the end rests on
+//! that one read: the facts of an episode held on two pages are the
+//! earlier page's, so the air day of the last episode may come from
+//! a page read at another time.
 //!
 //! Anything else is no end. That is the common answer for a show on
 //! air, whose upcoming episodes Kitsu lists with no title and no
@@ -66,15 +69,14 @@ pub struct Page {
 
 impl Page {
     /// How many rows Kitsu served, when the count can be this page's:
-    /// no fewer than are kept, and no more than a page holds.
-    fn served(&self, page_size: usize) -> Option<usize> {
-        self.served
-            .filter(|served| (self.kept.len()..=page_size).contains(served))
+    /// no fewer than are kept.
+    fn served(&self) -> Option<usize> {
+        self.served.filter(|served| *served >= self.kept.len())
     }
 
     /// Whether every row Kitsu served on the page is kept.
-    fn whole(&self, page_size: usize) -> bool {
-        self.served(page_size) == Some(self.kept.len())
+    fn whole(&self) -> bool {
+        self.served() == Some(self.kept.len())
     }
 }
 
@@ -105,11 +107,8 @@ fn facts_of(episode: &KitsuEpisode) -> Option<EpisodeFacts> {
 /// furthest not known to have been served empty, where Kitsu served
 /// it short.
 fn last_page(pages: &BTreeMap<u32, Page>, page_size: usize) -> Option<&Page> {
-    let page = pages
-        .values()
-        .rev()
-        .find(|page| page.served(page_size) != Some(0))?;
-    let short = page.served(page_size)? < page_size;
+    let page = pages.values().rev().find(|page| page.served() != Some(0))?;
+    let short = page.served()? < page_size;
     short.then_some(page)
 }
 
@@ -118,7 +117,7 @@ fn last_page(pages: &BTreeMap<u32, Page>, page_size: usize) -> Option<&Page> {
 /// that episode (see the module docs).
 fn ends_at(pages: &BTreeMap<u32, Page>, page_size: usize, highest: u32) -> bool {
     let holds = |page: &Page| page.kept.iter().any(|row| row.number == Some(highest));
-    last_page(pages, page_size).is_some_and(|page| page.whole(page_size) && holds(page))
+    last_page(pages, page_size).is_some_and(|page| page.whole() && holds(page))
 }
 
 /// What `pages` say of a show's episodes. Each is one of Kitsu's
@@ -129,7 +128,8 @@ pub fn listed(pages: &BTreeMap<u32, Page>, page_size: usize) -> Listed {
     let mut by_number: BTreeMap<u32, EpisodeFacts> = BTreeMap::new();
     let rows = pages.values().flat_map(|page| &page.kept);
     for facts in rows.filter_map(facts_of) {
-        // An episode on two pages keeps the earlier page's record.
+        // An episode on two pages keeps the earlier page's record,
+        // whichever of the two was read later.
         by_number.entry(facts.number).or_insert(facts);
     }
     // Pages kept at different times need not line up, so the highest
