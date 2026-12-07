@@ -1075,7 +1075,8 @@ pub(crate) fn warm_anime_detail_cache(state: &AppState, detail: &KitsuAnimeRef) 
 /// banner the trending row remembered for the show, if it listed it.
 /// Internal callers skip reading that remembered banner. Those that
 /// read through [`kitsu_anime_detail`] still ask AniList for one when
-/// Kitsu has no cover and the row is not cached; a caller that draws
+/// Kitsu has no cover, the row is not cached and no answer for the
+/// show is at hand; a caller that draws
 /// no banner reads through `kitsu_anime_entry`, which asks AniList
 /// nothing.
 ///
@@ -1125,8 +1126,9 @@ pub(crate) async fn kitsu_anime_detail_with_anilist_base(
 /// The kept detail row when there is one. Otherwise Kitsu's answer,
 /// with a banner where one is already at hand and AniList asked
 /// nothing. Where that leaves nothing a page would still ask AniList
-/// for (Kitsu has a cover, or the banner was at hand), the answer is
-/// kept as the detail row, as the page would keep it. Where a banner
+/// for (Kitsu has a cover, or AniList's answer was at hand, a banner
+/// or that it has none), the answer is kept as the detail row, as the
+/// page would keep it. Where a banner
 /// would have to be asked for, the answer is served and not kept: the
 /// row is the page's, kept with what AniList says, and one kept here
 /// would show the page a show with no banner until it expired.

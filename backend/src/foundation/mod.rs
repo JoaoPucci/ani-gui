@@ -90,8 +90,8 @@ impl Show {
 ///
 /// Reads, each kept by the reader that owns it: Kitsu's mappings for
 /// the show's MyAnimeList number, and AniList's only where Kitsu
-/// gives none; Kitsu's entry, without the banner the show's page
-/// asks AniList for when Kitsu has no cover; where the filing is not
+/// gives none; Kitsu's entry, asking AniList for no banner, and
+/// kept only where none is left to ask for; where the filing is not
 /// kept yet, the
 /// Kitsu entries filed on the same MyAnimeList entry, found through
 /// Kitsu's mappings and the AniList media recording the number; and,
