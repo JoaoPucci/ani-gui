@@ -15,8 +15,12 @@
  *   - Its band, its poster, each line of its heading and its first
  *     row stand where the page's then stand, to the pixel, at the
  *     smallest window the app opens and at a common desktop size, for
- *     a page whose name fits one line: the frame the page lands in is
- *     the one that was waiting.
+ *     a page whose name and note each fit one line: the frame the page
+ *     lands in is the one that was waiting. The placeholder holds one
+ *     line for each, and cannot know how either will wrap. The app
+ *     bundles no fonts, so how wide a line of text is depends on the
+ *     machine: the answer here carries the shorter of the two notes,
+ *     which fits one line at 960 wide in a wide system font too.
  *   - Its fills pulse, and under reduced motion they hold still while
  *     the placeholder still arrives after the same beat.
  *   - The beat holds when the page's own stylesheet lands after the
@@ -97,7 +101,10 @@ async function launchOnce(held: Held, onLaunch: (app: ElectronApplication) => vo
 	);
 	onLaunch(app);
 	const page = await appWindow(app);
-	const body = franchiseAnswer();
+	// The note for the order "as released", the shorter of the two.
+	// The other takes two lines at 960 wide in DejaVu Sans, which is
+	// what a machine with few fonts draws the page in.
+	const body = { ...(franchiseAnswer() as object), order: 'released' };
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
 		const j = (b: unknown) =>
@@ -375,6 +382,15 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 					expect(measured, `the page has its ${part}`).not.toBeNull();
 				}
 				expect(waiting.view, 'the window is the size the case names').toEqual([width, height]);
+				// The placeholder holds one line for each line of the
+				// heading. Text that wrapped here would fail the comparison
+				// under it for a reason that is the fixture's, not the
+				// frame's, so that is said first and by name.
+				for (const part of ['eyebrow', 'title', 'note'] as const) {
+					expect(landed[part]!.h, `the page's ${part} takes one line at ${width}x${height}`).toBe(
+						waiting[part]!.h
+					);
+				}
 				expect(waiting, `at ${width}x${height}`).toEqual(landed);
 
 				// No frame inside the beat showed it.
