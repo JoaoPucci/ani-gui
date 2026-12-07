@@ -70,6 +70,10 @@ async fn post_show(
     ))
 }
 
+/// The franchise page's answer. The detail it may read for its banner
+/// (`commands::franchise_art`) is read outside `held_fill::collect` on
+/// purpose: the page is handed no ticket, so a lookup AniList's gate
+/// held back queues no retry, and the page's next opening asks again.
 async fn post_franchise(
     State(state): State<Arc<AppState>>,
     Path(kitsu_id): Path<String>,
