@@ -81,6 +81,15 @@ const show = { ...continueKitsuMatch, status: 'current', episode_count: 12 };
 
 const AIRS_AT = Math.floor(Date.UTC(new Date().getUTCFullYear() + 1, 8, 28, 12) / 1000);
 
+/** Where the episodes' pictures are said to be. */
+const STILLS = 'https://example.invalid/';
+
+/** A 1×1 PNG: the picture every tile's still is answered with. */
+const PIXEL = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+	'base64'
+);
+
 const episodes = Array.from({ length: 12 }, (_, i) => ({
 	...continueKitsuEpisode6,
 	id: `ep-${i + 1}`,
@@ -88,10 +97,12 @@ const episodes = Array.from({ length: 12 }, (_, i) => ({
 	relative_number: i + 1,
 	canonical_title: `Episode ${i + 1}`,
 	length: 24,
-	// A picture on every tile, so the meta line carries the words.
+	// A picture on every tile, so the meta line carries the words: a
+	// tile with no picture, or whose picture failed, says when it airs
+	// in the picture's place instead.
 	thumbnail: {
 		...continueKitsuEpisode6.thumbnail,
-		original: `https://example.invalid/${i + 1}.jpg`
+		original: `${STILLS}${i + 1}.jpg`
 	}
 }));
 
@@ -102,12 +113,14 @@ const airing = {
 	upcoming: [{ episode: 10, airing_at: AIRS_AT }]
 };
 
-/** Answers the show, its episodes, the catalogue's count (seven of
- *  twelve), the schedule and a search; every other request falls back
- *  to the routes before. */
+/** Answers the show, its episodes, their pictures, the catalogue's
+ *  count (seven of twelve), the schedule and a search; every other
+ *  request, another picture's among them, falls back to the routes
+ *  before. */
 async function routePages(page: Page) {
 	await page.route('**/api/**', async (r) => {
-		const p = new URL(r.request().url()).pathname;
+		const url = new URL(r.request().url());
+		const p = url.pathname;
 		const j = (body: unknown) =>
 			answer(r, { status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 		if (p === `/api/kitsu/anime/${show.id}`) return j(show);
@@ -117,6 +130,9 @@ async function routePages(page: Page) {
 			return j({ available: true, episode_count: 7, extra_episodes: [] });
 		}
 		if (p === '/api/kitsu/search/page') return j({ hits: topRated, next_offset: null });
+		if (p.startsWith('/api/image') && url.searchParams.get('url')?.startsWith(STILLS)) {
+			return answer(r, { status: 200, contentType: 'image/png', body: PIXEL });
+		}
 		return r.fallback();
 	});
 }
@@ -360,7 +376,7 @@ for (const size of SIZES) {
 				const card = (n: number) => page.locator(`li[data-ep-num="${n}"] .ep-card`);
 				await expect(card(8)).toHaveClass(/ep-card-recheck/, { timeout: 30_000 });
 				await expect(card(10)).toHaveClass(/ep-card-unaired/, { timeout: 15_000 });
-				await page.locator('.player-shell, video').first().hover();
+				await page.locator('video').first().hover();
 				await assertFloor(page, 'the player', ['.ep-card-foot-row']);
 				// Its captions menu, open.
 				const captions = page.locator('button.pc-cc').first();
