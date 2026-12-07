@@ -28,9 +28,13 @@ export async function readTipKeys(read: () => Promise<OnboardingDebugView>): Pro
 }
 
 /** The tips view as the page reads it: its list of tips, each one with
- *  its places ($lib/diagnostics/answer-shape). */
+ *  its id (the list's key) and its places
+ *  ($lib/diagnostics/answer-shape). */
 function isTipsView(view: unknown): view is OnboardingDebugView {
-	return isRecord(view) && isListOf(view.tips, (t) => isRecord(t) && Array.isArray(t.places));
+	return (
+		isRecord(view) &&
+		isListOf(view.tips, (t) => isRecord(t) && typeof t.id === 'string' && Array.isArray(t.places))
+	);
 }
 
 /** The tip's window for this install, in words, as the backend

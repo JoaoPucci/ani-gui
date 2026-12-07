@@ -43,9 +43,10 @@ export async function readFlagOverrides(
 }
 
 /** Whether `view` is the overrides view as the panel reads it: its
- *  list of flags, each a row ($lib/diagnostics/answer-shape). */
+ *  list of flags, each a row with its name (the list's key)
+ *  ($lib/diagnostics/answer-shape). */
 export function isFlagsView(view: unknown): view is FlagOverridesView {
-	return isRecord(view) && isListOf(view.flags, isRecord);
+	return isRecord(view) && isListOf(view.flags, (f) => isRecord(f) && typeof f.name === 'string');
 }
 
 /** The choice a row's saved override makes. */

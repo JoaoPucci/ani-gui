@@ -1,12 +1,14 @@
 /**
  * Whether an answer the Debug page reads has the shape the backend
  * sends, as far as the page reads fields out of it: every object it
- * dereferences is one. The values inside (a tip's kind, a verdict's
+ * dereferences is one, and every list item carries the key the page's
+ * list is keyed by. The values inside (a tip's kind, a verdict's
  * reason) are the backend's contract (backend/wire-contract.json) and
- * are not checked here.
+ * are not checked here, nor is a key's being unique; the labels name a
+ * value they do not know as it was sent.
  */
 
-/** A plain object: not null, not a list. */
+/** An object that is not null and not a list. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
