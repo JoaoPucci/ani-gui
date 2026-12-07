@@ -16,6 +16,7 @@
 //! something to do there.
 
 pub mod catalogue;
+pub mod merge;
 pub mod mode;
 pub mod resume;
 
