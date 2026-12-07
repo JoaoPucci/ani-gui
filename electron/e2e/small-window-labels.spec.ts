@@ -90,7 +90,10 @@
  * search pill and the window's buttons. An update badge, a download's
  * button and a signed-in account's chip each sit between the pill and
  * the buttons when there is one, and each takes room from the title
- * that is not measured here. Nor a face wider than the stand-in.
+ * that is not measured here. Nor a face wider than the stand-in. At
+ * the smallest window that row leaves the title no room:
+ * docs/deferred-work.md, "A crowded top bar leaves the show's title no
+ * room at the smallest window".
  *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
