@@ -18,7 +18,8 @@
 // text, and says it under the mouse through its `title`.
 //
 // The mounted cases read what the page renders: each control's name,
-// which labels can hide, and the full title on the title's `title`.
+// which labels can hide, and the tooltip the show's title and the
+// episode's title each carry while cut and not while whole.
 // happy-dom has no layout and no container queries, so how the row
 // lays out is held as syntactic constraints on the page's style block,
 // in the shape of the strip header's layout cases, read with postcss
@@ -235,11 +236,63 @@ describe('play route — the row under the player, its controls', () => {
 		}
 	});
 
-	it('carries the whole title where a cut one can be read', async () => {
-		await mountOnEpisode6();
-		const show = target.querySelector('.np-show');
-		expect(show?.textContent?.trim()).toBe(TITLE);
-		expect(show?.getAttribute('title')).toBe(TITLE);
+	// happy-dom lays nothing out, so the widths a label is read by are
+	// given here: its content `LABEL_PX` wide, its box `room` wide. The
+	// label is the one element carrying `cls`: the show's title, or the
+	// episode's. Answers the label's text and its tooltip.
+	const LABEL_PX = 260;
+	async function labelWith(cls: string, room: number) {
+		const widths = { scrollWidth: LABEL_PX, clientWidth: Math.min(LABEL_PX, room) };
+		const real = new Map<string, PropertyDescriptor | undefined>();
+		for (const [name, px] of Object.entries(widths)) {
+			real.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
+			Object.defineProperty(HTMLElement.prototype, name, {
+				configurable: true,
+				get(this: Element) {
+					return this.classList.contains(cls) ? px : 0;
+				}
+			});
+		}
+		try {
+			await mountOnEpisode6();
+			// The label is read once it holds the title.
+			await new Promise((r) => setTimeout(r, 0));
+			const labels = target.querySelectorAll(`.now-playing .${cls}`);
+			expect(labels, `one .${cls} in the row`).toHaveLength(1);
+			return {
+				text: labels[0].textContent?.trim() ?? '',
+				tooltip: labels[0].getAttribute('title')
+			};
+		} finally {
+			for (const [name, was] of real) {
+				if (was) Object.defineProperty(HTMLElement.prototype, name, was);
+				else Reflect.deleteProperty(HTMLElement.prototype, name);
+			}
+		}
+	}
+
+	it('carries the whole title as a tooltip while the title is cut', async () => {
+		expect(await labelWith('np-show', 120)).toEqual({ text: TITLE, tooltip: TITLE });
+	});
+
+	it('carries none while the title shows whole, where it would only repeat it', async () => {
+		expect(await labelWith('np-show', LABEL_PX)).toEqual({ text: TITLE, tooltip: null });
+	});
+
+	// The episode's title sits on the line under it and is cut the same
+	// way, at its own box.
+	it("carries the episode's whole title as a tooltip while that is cut", async () => {
+		expect(await labelWith('np-ep-title', 120)).toEqual({
+			text: 'Episode 6',
+			tooltip: 'Episode 6'
+		});
+	});
+
+	it("carries none while the episode's title shows whole", async () => {
+		expect(await labelWith('np-ep-title', LABEL_PX)).toEqual({
+			text: 'Episode 6',
+			tooltip: null
+		});
 	});
 });
 

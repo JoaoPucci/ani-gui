@@ -65,6 +65,7 @@
 	import { downloadStore } from '$lib/download/store.svelte';
 	import { afterNavigation, shouldShowBackButton, type NavType } from '$lib/history/nav-depth';
 	import { probeScope } from '$lib/availability/probe-scope';
+	import { noteImageNavigation } from '$lib/images/failed-images';
 	import {
 		cycleSelectedIdx,
 		decideEnterAction,
@@ -118,6 +119,10 @@
 	// Availability probes the page just left asked are aborted now
 	// that the next page is up ($lib/availability/probe-scope).
 	afterNavigate(() => probeScope.settle());
+
+	// An image that failed on the page just left is asked for again on
+	// this one ($lib/images/failed-images).
+	afterNavigate(({ from, to }) => noteImageNavigation(from?.url, to?.url));
 
 	afterNavigate(({ type, from, to }) => {
 		if (typeof window === 'undefined') return;
@@ -780,9 +785,10 @@
 		/* Extra inline gutter on both sides so the main column
 		   doesn't feel glued to the rail on the left or the
 		   window edge on the right. Stacks on top of each route's
-		   own padding-inline. Banners (Home's .hero, the show page's
-		   .hero-frame, .masthead) escape this gutter via negative
-		   margins so they stay full-bleed. */
+		   own padding-inline. Banners (Home's .hero, the hero band's
+		   .hero-frame on the show and franchise pages, .masthead)
+		   escape this gutter via negative margins so they stay
+		   full-bleed. */
 		padding-inline: var(--space-7);
 	}
 	@media (max-inline-size: 720px) {
@@ -1094,13 +1100,10 @@
 		color: var(--bone-100);
 		background: color-mix(in oklab, var(--bone-100) 4%, transparent);
 	}
-	/* Inside the link's box, in the brand's colour: the rail starts at
-	   the window's edge. */
+	/* The app's ring, inside the link's box: the rail starts at the
+	   window's edge. */
 	.rail-foot:focus-visible {
-		outline: none;
-		box-shadow:
-			inset 0 0 0 2px var(--brand),
-			inset 0 0 0 4px var(--ink-000);
+		box-shadow: var(--ring-inset);
 		/* A forced-colours theme's outline (tokens.css), inside too. */
 		--ring-forced-offset: -4px;
 	}
@@ -1262,9 +1265,15 @@
 		   breadcrumb only after it: the pill starts at its min-content
 		   width (basis 0, held there by its automatic minimum), grows
 		   into whatever room the row has, up to 32rem, and never shrinks.
-		   The breadcrumb is the row's only shrinking item, so it takes
+		   Of the two the breadcrumb is the one that shrinks, so it takes
 		   any shortfall left once the pill is at its narrowest. Where
-		   the row has room, the result is what `0 1 32rem` gave. */
+		   the row has room, the result is what `0 1 32rem` gave.
+		   Its narrowest is what its words need: the field is sized by
+		   its content (`field-sizing`, below), so an empty one is as
+		   wide as its placeholder. A text field's own default width,
+		   twenty characters whatever it says, held the pill at 350px
+		   and more at the smallest window, and the show's title in the
+		   breadcrumb was left a letter or two. */
 		flex: 1 0 0;
 		max-inline-size: 32rem;
 		margin-inline-start: auto;
@@ -1280,10 +1289,42 @@
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-fast) var(--ease-out-soft);
 	}
+	/* Focused, the pill is never narrower than the room it always had,
+	   22rem: a query being typed does not resize it letter by letter,
+	   and the results under it, which are as wide as it is, have room
+	   for a title. In a window too narrow for that and the breadcrumb
+	   (a show opened from a search names the search too), the floor is
+	   what the window can spare. Measured in Russian, the longest
+	   language here, at the narrowest window: the row outside the pill
+	   and the trail's labels takes 29.4rem, the trail's labels but the
+	   title 7.9rem beside a three-digit episode and 8.4 beside a
+	   four-digit one, and the title is owed 6. 44rem covers both, the
+	   second by a couple of pixels. With every letter set wider, as a
+	   wider face than this machine's would draw it, the title comes
+	   in under its six beside those (5.9rem and 5.3rem): it is cut
+	   shorter, and nothing else moves. So under 66rem of window the
+	   floor comes down with the window, to 16rem at the narrowest the
+	   app allows. */
+	.topbar-search:focus-within {
+		min-inline-size: min(22rem, calc(100vw - 44rem));
+	}
+	/* Left holding a query, as it is on every page reached from a
+	   search, the field asks the row for twelve characters of it and
+	   no more, and takes whatever room the row has past that. Sized by
+	   its content it would hold the pill as wide as the query, and the
+	   show's title would be back to a letter or two. */
+	.topbar-search-filled:not(:focus-within) input {
+		inline-size: 0;
+		min-inline-size: 12ch;
+	}
 	.topbar-search:focus-within {
 		border-color: var(--bone-200);
 		background: color-mix(in oklab, var(--ink-050) 90%, transparent);
-		box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+	}
+	/* The app's ring on the pill while its field has focus: the field
+	   turns its own off (below). */
+	.topbar-search:has(input:focus-visible) {
+		box-shadow: var(--ring);
 	}
 	.topbar-search-filled {
 		border-color: color-mix(in oklab, var(--bone-200) 70%, var(--ink-300));
@@ -1301,6 +1342,11 @@
 	.topbar-search input {
 		flex: 1;
 		min-inline-size: 0;
+		/* As wide as what it holds, where the pill is at its narrowest:
+		   see `.topbar-search`. A query wider than the field, once the
+		   field is left, ends in an ellipsis. */
+		field-sizing: content;
+		text-overflow: ellipsis;
 		padding: 0;
 		background: transparent;
 		border: 0;

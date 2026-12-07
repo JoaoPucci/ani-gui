@@ -1,7 +1,8 @@
 <!--
   Anime detail v2 — editorial spread, but no longer synopsis-dominant.
   Composition:
-    - Hero band (cover_image with blurred-poster fallback) + parallax.
+    - Hero band ($lib/hero/HeroBand.svelte): the banner, or the blurred
+      poster where there is none, + parallax.
     - Masthead: poster hangs into the hero. Right column carries title +
       action row (Play / Download / External) + Sub-Dub + meta-row.
     - 2-column body: left = synopsis (≤60ch, drop cap kept), right =
@@ -13,17 +14,10 @@
     Play / Download / External are wired to TODOs with inline notice.
 -->
 <script lang="ts">
-	import {
-		failedHeroImages,
-		naturalRatio,
-		noteHeroImageFailed,
-		pickHeroImage,
-		type HeroOrigin
-	} from '$lib/hero/framing';
-	import { browserStorage, loadHeroPrefs, saveHeroPrefs, type HeroPrefs } from '$lib/hero/prefs';
 	import { refillEpisodes, refilledImages } from '$lib/refill/apply';
+	import { failedImages, firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import { fadeOnLoad } from '$lib/images/fade-on-load';
-	import HeroFramingSwitch from '$lib/hero/HeroFramingSwitch.svelte';
+	import HeroBand from '$lib/hero/HeroBand.svelte';
 	import WatchOrderArrival from '$lib/watch-order/WatchOrderArrival.svelte';
 	import { withFirstHop, type FirstHop } from '$lib/watch-order/arrival';
 	import {
@@ -103,8 +97,6 @@
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
 	import { spotlightEpisode } from '$lib/detail/episode-spotlight';
-	import { heroParallaxTransform } from '$lib/motion/parallax';
-	import { reducedMotion } from '$lib/motion/reduced-motion.svelte';
 	import { settle, settleOut } from '$lib/motion/settle';
 	import ErrorOverlay from '$lib/components/ErrorOverlay.svelte';
 	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
@@ -181,7 +173,6 @@
 	const pickedAudio = $derived(chosenAudio ?? (config ? playMode(config) : null));
 	const accent = $derived(id ? accentFor(id) : 'var(--accent-ink)');
 	let error = $state<{ headline: string; detail: string | null } | null>(null);
-	let scrollY = $state(0);
 
 	// True when Kitsu marks this show as a one-video work — used by
 	// the CTA derivation (`playLabel`), the play-failure error
@@ -1482,15 +1473,6 @@
 		}
 	});
 
-	$effect(() => {
-		const onScroll = () => {
-			scrollY = window.scrollY;
-		};
-		window.addEventListener('scroll', onScroll, { passive: true });
-		onScroll();
-		return () => window.removeEventListener('scroll', onScroll);
-	});
-
 	/** Play-call failure copy: the shared mapper with this surface's
 	 *  one deliberate difference — the definitive catalogue-miss
 	 *  phrasing (this page also gates the Play CTA proactively) — and
@@ -1506,14 +1488,6 @@
 			{ kitsuId, mode, episode },
 			{ noResults: m.detail_error_play_no_results }
 		);
-	}
-
-	// Hero framing preferences — see $lib/hero/prefs. A choice made in
-	// the switch applies to the hero at once and is kept for the next load.
-	let heroPrefs = $state(loadHeroPrefs(browserStorage()));
-	function chooseHeroPrefs(next: HeroPrefs) {
-		heroPrefs = next;
-		saveHeroPrefs(browserStorage(), next);
 	}
 
 	// The watch-order strip, its place in the masthead eyebrow, and what
@@ -1533,33 +1507,14 @@
 			: []
 	);
 
-	// `raw` is the upstream URL `url` proxies; a load failure is noted
-	// against it, and the next pick passes it over.
-	function heroFor(d: KitsuAnimeRef): {
-		url: string | null;
-		raw: string | null;
-		isCover: boolean;
-		origin: HeroOrigin | null;
-	} {
-		// `original` last as defense — backend's eager-warm caches
-		// signed-URL bytes under a canonical hash so the proxy serves
-		// them regardless of staleness. See PosterCard for full
-		// rationale. (The slot order lives in $lib/hero/framing.)
-		const p = pickHeroImage(d, heroPrefs, 'detail', failedHeroImages);
-		return { url: imageProxyUrl(p.url), raw: p.url, isCover: p.isCover, origin: p.origin };
-	}
-
-	// Natural aspect ratio per show, once its hero image decodes — the
-	// never-crop framing sizes the image box from it.
-	let heroRatios = $state<Record<string, number>>({});
-	function onHeroLoad(id: string, e: Event) {
-		const img = e.currentTarget as HTMLImageElement;
-		const r = naturalRatio(img.naturalWidth, img.naturalHeight);
-		if (r !== null) heroRatios[id] = r;
-	}
+	// The masthead's poster, by the address the app holds: the first
+	// size that is set and has not failed to load on this visit. With
+	// none left the frame draws its titled placeholder, as it does for
+	// a show with no poster.
 	function posterFor(d: KitsuAnimeRef): string | null {
-		return imageProxyUrl(
-			d.poster_image?.large ?? d.poster_image?.medium ?? d.poster_image?.original ?? null
+		return firstUnfailed(
+			[d.poster_image?.large, d.poster_image?.medium, d.poster_image?.original],
+			failedImages
 		);
 	}
 	function yearOf(d: KitsuAnimeRef): string | null {
@@ -1572,12 +1527,6 @@
 		if (s === 'upcoming') return m.detail_status_upcoming();
 		return s;
 	}
-	// The parallax holds still under reduced motion; reading the
-	// preference here makes the transform follow a change to it.
-	function heroTransform(y: number, isCover: boolean): string {
-		return heroParallaxTransform(y, isCover, reducedMotion.current);
-	}
-
 	// Sub or Dub is the show's own once picked here, remembered per show
 	// ($lib/play/audio-choice); the settings are not written.
 	function setMode(mode: 'sub' | 'dub') {
@@ -1891,11 +1840,7 @@
 		</div>
 	{:else if detail === null}
 		<!-- Skeleton -->
-		<div class="hero-frame">
-			<section class="hero hero-skeleton" aria-busy="true">
-				<div class="hero-img hero-skeleton-img"></div>
-			</section>
-		</div>
+		<HeroBand art={null} />
 		<div class="content">
 			<section class="masthead">
 				<div class="poster-frame poster-skeleton"></div>
@@ -1909,54 +1854,23 @@
 			</section>
 		</div>
 	{:else}
-		{@const hero = heroFor(detail)}
-		{@const heroId = detail.id}
-		{@const poster = posterFor(detail)}
+		{@const posterArt = posterFor(detail)}
+		{@const poster = imageProxyUrl(posterArt)}
 		{@const rating = ratingLabel(detail.average_rating)}
 		{@const year = yearOf(detail)}
 
-		<div class="hero-frame">
-			<section
-				class="hero"
-				class:hero-fallback={!hero.isCover}
-				class:framing-contain={hero.isCover && heroPrefs.framing === 'contain'}
-				class:framing-pillar={hero.isCover && heroPrefs.framing === 'pillar'}
-				class:framing-focus={hero.isCover && heroPrefs.framing === 'focus'}
-			>
-				{#if hero.url && hero.isCover && (heroPrefs.framing === 'contain' || heroPrefs.framing === 'pillar')}
-					<img
-						class="hero-backdrop"
-						src={hero.url}
-						alt=""
-						style:transform={`${heroTransform(scrollY, true)} scale(1.22)`}
-					/>
-				{/if}
-				{#if hero.url}
-					<img
-						class="hero-img"
-						src={hero.url}
-						alt=""
-						style:transform={heroTransform(scrollY, hero.isCover)}
-						style:--ratio={heroRatios[heroId]}
-						onload={(e) => onHeroLoad(heroId, e)}
-						onerror={() => hero.raw && noteHeroImageFailed(hero.raw)}
-					/>
-				{/if}
-				<div class="hero-scrim" aria-hidden="true"></div>
-				{#if !hero.isCover}
-					<div class="hero-grain" aria-hidden="true"></div>
-				{/if}
-				{#if heroPrefs.controls}
-					<HeroFramingSwitch prefs={heroPrefs} origin={hero.origin} onchoose={chooseHeroPrefs} />
-				{/if}
-			</section>
-		</div>
+		<HeroBand art={detail} />
 
 		<div class="content">
 			<section class="masthead">
 				<div class="poster-frame">
 					{#if poster}
-						<img class="poster-img" src={poster} alt="" />
+						<img
+							class="poster-img"
+							src={poster}
+							alt=""
+							onerror={() => posterArt && noteImageFailed(posterArt)}
+						/>
 					{:else}
 						<span class="poster-placeholder" aria-hidden="true">
 							<span class="poster-placeholder-title">{detail.canonical_title}</span>
@@ -2407,7 +2321,8 @@
 								<!-- Real Kitsu data path; per-tile staggered enter for a
 						     premium feel — tiles flow in left-to-right, top-to-bottom. -->
 								{#each episodes as ep, i (ep.id)}
-									{@const thumb = imageProxyUrl(ep.thumbnail?.original ?? null)}
+									{@const still = firstUnfailed([ep.thumbnail?.original], failedImages)}
+									{@const thumb = imageProxyUrl(still)}
 									{@const num = ep.number ?? ep.relative_number ?? null}
 									{@const air =
 										num !== null ? epAirState(num, airing) : { unaired: false as const }}
@@ -2463,6 +2378,7 @@
 														alt=""
 														loading="lazy"
 														decoding="async"
+														onerror={() => still && noteImageFailed(still)}
 													/>
 												{:else if air.unaired}
 													<span class="ep-thumb-placeholder ep-thumb-airs" aria-hidden="true">
@@ -2668,188 +2584,6 @@
 		}
 	}
 
-	/* — Hero band.
-	   The frame holds the band's place: it escapes the layout's
-	   inline gutters AND the rail column on the left so the banner
-	   spreads behind the glassy rail too (the rail's backdrop-blur
-	   frosts whatever shows through). Right side just escapes the
-	   gutter — there's no chrome there to bleed behind.
-	   It also clips. The band below arrives scaled up and settles to
-	   its own size; a transformed box adds to the page's scrollable
-	   overflow unless an ancestor clips it, and the frame is the
-	   nearest box exactly the band's size. Without it the page grew a
-	   horizontal scrollbar for as long as the entry lasted. Once the
-	   page has settled the frame reaches the window's edges on three
-	   sides, and the band's foot fades out under its mask, so the clip
-	   takes nothing a reader could see. `clip`, not `hidden`, so the frame does not become a
-	   scroll container. */
-	.hero-frame {
-		overflow: clip;
-		margin-inline-start: calc(-1 * (var(--space-7) + var(--rail-width)));
-		margin-inline-end: calc(-1 * var(--space-7));
-		inline-size: calc(100% + 2 * var(--space-7) + var(--rail-width));
-		/* Bleed under the glassy topbar: pull the banner up by the
-		   topbar's block size so it spreads behind the chrome and
-		   the topbar's backdrop-blur frosts the visible portion.
-		   margin-block-end below compensates so the masthead under
-		   the hero stays at its original y. */
-		margin-block-start: calc(-1 * var(--topbar-h));
-		/* Compensate for the negative margin-block-start above so the
-		   masthead beneath the hero stays at its original y. */
-		margin-block-end: calc(var(--space-7) + var(--topbar-h));
-	}
-	.hero {
-		position: relative;
-		aspect-ratio: var(--hero-aspect);
-		overflow: hidden;
-		/* Per-anime accent gradient shows through when Kitsu has no
-		   cover, no poster, and no episode thumbnail — the show
-		   still gets a branded backdrop instead of dead grey. The
-		   <img> below paints over this when available. */
-		background:
-			radial-gradient(
-				ellipse 80% 60% at 30% 30%,
-				color-mix(in oklab, var(--accent) 35%, var(--ink-050)) 0%,
-				color-mix(in oklab, var(--accent) 12%, var(--ink-050)) 45%,
-				var(--ink-050) 100%
-			),
-			var(--ink-050);
-		/* Bleed the banner image down into the masthead area: mask
-		   the bottom 30% of the hero to transparent so the image
-		   fades over the page background. The masthead then pulls
-		   up further (margin-block-start below) so its content
-		   overlaps the faded zone — banner appears to continue
-		   behind the metadata, blurring out as it goes. */
-		mask-image: linear-gradient(180deg, #000 0%, #000 70%, transparent 100%);
-		-webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, transparent 100%);
-		/* Hero scales up subtly on entry — feels like the cover comes
-		   forward to the screen, per user's M3.7-era request. */
-		animation: detail-hero-enter var(--dur-slow) var(--ease-out-soft) both;
-	}
-	@keyframes detail-hero-enter {
-		from {
-			transform: scale(1.04);
-			filter: brightness(0.7);
-		}
-		to {
-			transform: scale(1);
-			filter: brightness(1);
-		}
-	}
-	.hero-img {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		object-fit: cover;
-		object-position: center 30%;
-		will-change: transform;
-		animation: hero-in var(--dur-slow) var(--ease-out-soft) both;
-	}
-	@keyframes hero-in {
-		from {
-			opacity: 0;
-		}
-		to {
-			opacity: 1;
-		}
-	}
-	.hero-fallback .hero-img {
-		filter: blur(28px) brightness(0.55) saturate(0.85);
-	}
-	.hero-scrim {
-		position: absolute;
-		inset: 0;
-		background:
-			linear-gradient(
-				180deg,
-				color-mix(in oklab, var(--ink-000) 25%, transparent) 0%,
-				color-mix(in oklab, var(--ink-000) 0%, transparent) 35%,
-				color-mix(in oklab, var(--ink-000) 60%, transparent) 75%,
-				var(--ink-000) 100%
-			),
-			linear-gradient(
-				90deg,
-				color-mix(in oklab, var(--ink-000) 60%, transparent) 0%,
-				color-mix(in oklab, var(--ink-000) 0%, transparent) 35%
-			);
-		pointer-events: none;
-	}
-	/* Under the framings beyond the top crop ($lib/hero/framing) the
-	   band's fade shortens to the strip the masthead's text sits on,
-	   and the darkening keeps to that strip plus a thin band under the
-	   topbar. */
-	.hero.framing-contain,
-	.hero.framing-pillar,
-	.hero.framing-focus {
-		mask-image: linear-gradient(180deg, #000 0%, #000 84%, transparent 100%);
-		-webkit-mask-image: linear-gradient(180deg, #000 0%, #000 84%, transparent 100%);
-		container-type: size;
-	}
-	.framing-contain .hero-scrim,
-	.framing-pillar .hero-scrim,
-	.framing-focus .hero-scrim {
-		background:
-			linear-gradient(
-				180deg,
-				color-mix(in oklab, var(--ink-000) 45%, transparent) 0%,
-				transparent calc(var(--topbar-h) * 2)
-			),
-			linear-gradient(
-				180deg,
-				transparent 70%,
-				color-mix(in oklab, var(--ink-000) 55%, transparent) 100%
-			);
-	}
-	.hero.framing-focus:not(.hero-fallback) .hero-img {
-		object-position: 50% 50%;
-	}
-	.hero-backdrop {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		object-fit: cover;
-		filter: blur(44px) brightness(0.28) saturate(1.1);
-		animation: hero-in var(--dur-slow) var(--ease-out-soft) both;
-	}
-	/* Fill the height: the whole upload at the band's full height,
-	   centred — pillarboxed over its backdrop when narrower than the
-	   band, cropped at the sides only when wider. */
-	.hero.framing-pillar:not(.hero-fallback) .hero-img {
-		--ratio: 4.2;
-		inset-block: 0;
-		inset-inline-start: calc(50% - 100cqb * var(--ratio) / 2);
-		block-size: 100cqb;
-		inline-size: calc(100cqb * var(--ratio));
-		max-inline-size: none;
-		object-fit: cover;
-		mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
-	}
-	.hero.framing-contain:not(.hero-fallback) .hero-img {
-		inset: 0;
-		margin: auto;
-		/* Until the image decodes and its own ratio arrives inline. */
-		--ratio: 4.2;
-		inline-size: min(100cqi, 100cqb * var(--ratio));
-		block-size: auto;
-		aspect-ratio: auto var(--ratio);
-		object-fit: cover;
-		mask-image:
-			linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent),
-			linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent);
-		mask-composite: intersect;
-	}
-	.hero-grain {
-		position: absolute;
-		inset: 0;
-		opacity: 0.18;
-		pointer-events: none;
-		background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-		background-size: 160px 160px;
-		mix-blend-mode: overlay;
-	}
-
 	/* — Masthead: poster hangs into hero. */
 	.masthead {
 		display: grid;
@@ -2860,8 +2594,8 @@
 		   the banner fades via mask-image, and the masthead text
 		   should sit inside that fade so the banner reads as
 		   continuing behind the metadata, not just stopping above
-		   it. ~10rem matches the fade region at typical viewports. */
-		margin-block-start: -10rem;
+		   it. The rise matches the fade region at typical viewports. */
+		margin-block-start: calc(-1 * var(--hero-masthead-rise));
 		align-items: end;
 		position: relative;
 	}
@@ -3136,18 +2870,13 @@
 	.seg-btn:last-child {
 		border-inline-end: 0;
 	}
-	/* Inside the button's box: the track clips what overflows it. On the
-	   chosen button, whose fill is the accent, the ring's colours swap
-	   so it still shows. */
+	/* Inside the button's box: the track clips what overflows it. The
+	   chosen button, whose fill is the accent, rings the same: the
+	   ring's dark band parts its blue from the fill. */
 	.seg-btn:focus-visible {
 		box-shadow: var(--ring-inset);
 		/* A forced-colours theme's outline (tokens.css), inside too. */
 		--ring-forced-offset: -4px;
-	}
-	.seg-btn.active:focus-visible {
-		box-shadow:
-			inset 0 0 0 2px var(--ink-000),
-			inset 0 0 0 4px var(--bone-100);
 	}
 	.seg-btn:hover:not(:disabled):not(.active) {
 		color: var(--bone-100);
@@ -3534,6 +3263,17 @@
 			0 16px 32px -8px color-mix(in oklab, var(--accent) 38%, transparent);
 		animation: ep-highlight-pulse 1.6s ease-out 2;
 	}
+	/* The jumped-to tile, focused while it is highlighted: the app's
+	   ring and no pulse. The highlight's shadow and its pulses are a
+	   ring in the show's colour where the app's goes, and an animation
+	   outranks a focus rule. Its edge goes back to a tile's own too:
+	   in the show's colour it is a second line inside the ring. The
+	   tiles around it stay dimmed, which still says which one it is. */
+	.ep-grid li.ep-highlight .ep-tile:focus-visible {
+		border-color: var(--ink-200);
+		box-shadow: var(--ring);
+		animation: none;
+	}
 	@keyframes ep-highlight-pulse {
 		0% {
 			box-shadow:
@@ -3746,7 +3486,7 @@
 
 	/* Jump control — same vocabulary as the page-state display:
 	   uppercase eyebrow label outside, marquee-style numerals inside
-	   the pill, accent halo on focus, embedded chevron submit. */
+	   the pill, the app's ring on focus, embedded chevron submit. */
 	.ep-jump {
 		display: inline-flex;
 		align-items: center;
@@ -3779,20 +3519,16 @@
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-med) var(--ease-out-soft);
 	}
+	/* Holding focus, the pill keeps its resting edge and takes no
+	   glow: the app's ring (below) is what marks it, in the app's
+	   colour on every show's page. */
 	.ep-jump-pill:focus-within {
-		border-color: var(--accent);
 		background: color-mix(in oklab, var(--bone-100) 10%, transparent);
-		box-shadow:
-			0 0 8px color-mix(in oklab, var(--accent) 50%, transparent),
-			0 0 16px color-mix(in oklab, var(--accent) 25%, transparent);
 	}
 	/* The app's ring on the pill while its field has focus: the field
 	   turns its own off. The Go button inside it rings itself. */
 	.ep-jump-pill:has(.jump-input:focus-visible) {
-		box-shadow:
-			var(--ring),
-			0 0 8px color-mix(in oklab, var(--accent) 50%, transparent),
-			0 0 16px color-mix(in oklab, var(--accent) 25%, transparent);
+		box-shadow: var(--ring);
 	}
 	.jump-input {
 		flex: 1;
@@ -3820,9 +3556,9 @@
 	.jump-input::-webkit-outer-spin-button {
 		appearance: none;
 	}
-	/* The pill's `:focus-within` rule already paints the accent halo,
-	   so suppress the global `:focus-visible` ring on the bare input
-	   — otherwise it shows through as a duplicate inner highlight. */
+	/* The pill carries the app's ring for the field (above), so the
+	   bare input's own is turned off — otherwise it shows through as
+	   a second ring inside the pill. */
 	.jump-input:focus,
 	.jump-input:focus-visible {
 		outline: 0;
@@ -3951,12 +3687,6 @@
 	}
 
 	/* — Skeletons. */
-	.hero-skeleton-img {
-		inline-size: 100%;
-		block-size: 100%;
-		background: var(--ink-100);
-		animation: pulse 1.6s var(--ease-in-out) infinite;
-	}
 	.poster-skeleton {
 		aspect-ratio: var(--poster-aspect);
 		background: var(--ink-100);
@@ -4055,7 +3785,6 @@
 	   would leave the page looking empty while it loads. There each
 	   part draws its outline in the theme's grey text colour instead. */
 	@media (forced-colors: active) {
-		.hero-skeleton-img,
 		.poster-skeleton,
 		.line-skeleton,
 		.action-skel,

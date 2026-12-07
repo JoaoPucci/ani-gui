@@ -3,8 +3,11 @@
 
 use serde::Deserialize;
 
-use super::{FranchiseEntry, FranchisePage, FranchiseRelation};
+use std::collections::BTreeMap;
+
+use super::{Artwork, FranchiseEntry, FranchisePage, FranchiseRelation};
 use crate::error::{AniError, Result};
+use crate::meta::kitsu::{KitsuCoverImage, KitsuPosterImage};
 use crate::meta::present::{present, Present};
 
 #[derive(Deserialize)]
@@ -58,18 +61,6 @@ struct Node {
     attributes: NodeAttributes,
 }
 
-#[derive(Deserialize, Default, Clone)]
-struct Images {
-    #[serde(default)]
-    small: Option<String>,
-    #[serde(default)]
-    medium: Option<String>,
-    #[serde(default)]
-    large: Option<String>,
-    #[serde(default)]
-    original: Option<String>,
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NodeAttributes {
@@ -87,11 +78,11 @@ struct NodeAttributes {
     #[serde(default, deserialize_with = "carried")]
     start_date: Option<Option<String>>,
     // Artwork is shown when there is some: an entry without is drawn
-    // without, not refused.
+    // without, not refused. Every size Kitsu serves is kept.
     #[serde(default)]
-    poster_image: Option<Images>,
+    poster_image: Option<KitsuPosterImage>,
     #[serde(default)]
-    cover_image: Option<Images>,
+    cover_image: Option<KitsuCoverImage>,
 }
 
 /// A field read as carried or not: `Some` with its value (null being
@@ -117,8 +108,8 @@ fn asked<T>(field: Option<Option<T>>, id: &str, name: &str) -> Result<Option<T>>
 }
 
 fn entry(id: &str, attrs: &NodeAttributes) -> Result<FranchiseEntry> {
-    let poster = attrs.poster_image.clone().unwrap_or_default();
-    let cover = attrs.cover_image.clone().unwrap_or_default();
+    let poster = attrs.poster_image.as_ref();
+    let cover = attrs.cover_image.as_ref();
     Ok(FranchiseEntry {
         id: id.to_string(),
         title: asked(attrs.canonical_title.clone(), id, "title")?.unwrap_or_default(),
@@ -126,9 +117,23 @@ fn entry(id: &str, attrs: &NodeAttributes) -> Result<FranchiseEntry> {
         start: asked(attrs.start_date.clone(), id, "start")?,
         episodes: asked(attrs.episode_count, id, "count")?,
         status: asked(attrs.status.clone(), id, "status")?,
-        poster: poster.medium.or(poster.small).or(poster.original),
-        cover: cover.large.or(cover.original),
+        poster: poster.and_then(|p| {
+            p.medium
+                .clone()
+                .or_else(|| p.small.clone())
+                .or_else(|| p.original.clone())
+        }),
+        cover: cover.and_then(|c| c.large.clone().or_else(|| c.original.clone())),
     })
+}
+
+/// The artwork an anime's node carries, in every size.
+fn artwork(attrs: &NodeAttributes) -> Artwork {
+    Artwork {
+        anilist_banner: None,
+        cover_image: attrs.cover_image.clone(),
+        poster_image: attrs.poster_image.clone(),
+    }
 }
 
 /// Parse one `media-relationships?include=destination` page of the
@@ -142,6 +147,7 @@ pub fn parse_franchise_page(body: &[u8]) -> Result<FranchisePage> {
     let doc: Doc = serde_json::from_slice(body).map_err(|e| parse_error(e.to_string()))?;
     let read = doc.data.len();
     let mut relations = Vec::new();
+    let mut art = BTreeMap::new();
     for edge in doc.data {
         let Some(dst) = edge.relationships.destination.data.into_inner() else {
             continue;
@@ -152,7 +158,10 @@ pub fn parse_franchise_page(body: &[u8]) -> Result<FranchisePage> {
             .find(|n| n.kind == dst.kind && n.id == dst.id)
             .ok_or_else(|| parse_error(format!("{} {} not included", dst.kind, dst.id)))?;
         let entry = match dst.kind.as_str() {
-            "anime" => Some(entry(&dst.id, &node.attributes)?),
+            "anime" => {
+                art.insert(dst.id.clone(), artwork(&node.attributes));
+                Some(entry(&dst.id, &node.attributes)?)
+            }
             _ => None,
         };
         relations.push(FranchiseRelation {
@@ -165,6 +174,7 @@ pub fn parse_franchise_page(body: &[u8]) -> Result<FranchisePage> {
     }
     Ok(FranchisePage {
         relations,
+        art,
         read,
         count: doc.meta.and_then(|m| m.count),
     })

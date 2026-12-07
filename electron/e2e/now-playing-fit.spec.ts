@@ -32,7 +32,7 @@
  *   - the title shows: at least ten rem of it, or all of it where it is
  *     shorter;
  *   - a title that does not fit is cut with an ellipsis on one line,
- *     and its full text is on its `title`;
+ *     and its full text is on its `title` exactly while it is cut;
  *   - the episode line's label ("EPISODE 6") is whole;
  *   - the row keeps to the column: nothing in it reaches past the
  *     column's edge, and the show and the controls do not overlap;
@@ -47,8 +47,9 @@
  *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
- * The show's poster is answered with no image, so its frame is there
- * and empty.
+ * The show's poster is answered with a 1×1 picture, so its frame is
+ * there: a poster that fails to load leaves the row, as for a show
+ * with none, and the row with its poster is the narrower one.
  */
 import { type CDPSession, type Page } from '@playwright/test';
 import { expect, test } from './policy-guard';
@@ -60,6 +61,13 @@ import path from 'node:path';
 import { continueKitsuEpisode6, continueKitsuMatch } from './fixtures/kitsu';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp } from './launch';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
+import { answer } from './stubs';
+
+/** A 1×1 PNG: the picture the show's poster is answered with. */
+const PIXEL = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+	'base64'
+);
 
 /** The locales the app ships: the frontend's inlang project lists them. */
 const LOCALES = (
@@ -301,14 +309,21 @@ for (const locale of LOCALES) {
 					stream: { upstreamUrl: `${media.origin}/master.m3u8`, mediaKind: 'hls' },
 					show: { match: show, episode: continueKitsuEpisode6 }
 				});
+				// Registered after the play's routes, so it answers first.
+				await page.route('**/api/image**', (r) =>
+					answer(r, { status: 200, contentType: 'image/png', body: PIXEL })
+				);
 				await sizeViewport(page, 1280, 800);
 				await playFromContinue(page, play);
 				await expect(page.locator('.now-playing .np-show')).toHaveText(TITLE, {
 					timeout: 30_000
 				});
+				await expect(page.locator('.now-playing .np-poster')).toBeVisible();
 				await expect(page.locator('.np-actions .ep-nav')).toBeVisible({ timeout: 15_000 });
 				const columns: number[] = [];
 				const plain = new Map<string, number>();
+				// How many windows showed the title cut, and how many whole.
+				const tooltips = { cut: 0, whole: 0 };
 				// Every window twice: in the face the machine gives, then with
 				// the controls' words set wider.
 				const walk = [false, true].flatMap((wider) =>
@@ -352,7 +367,22 @@ for (const locale of LOCALES) {
 						expect.soft(t.overflow, `${at}: a cut title hides what does not fit`).toBe('hidden');
 						expect.soft(t.whiteSpace, `${at}: a cut title stays on one line`).toBe('nowrap');
 					}
-					expect.soft(t.attr, `${at}: the whole title is on its title`).toBe(TITLE);
+					// Its tooltip is there exactly while it is cut: whole, it
+					// would only repeat the words on screen. A title whose box
+					// is as wide as its words is whole. One whose words are up
+					// to a pixel and a half wider than its box may round either
+					// way where the page reads it, and neither answer is held.
+					const over = t.full - t.width;
+					if (over <= 0.01 || over > 1.5) {
+						const cut = over > 1.5;
+						tooltips[cut ? 'cut' : 'whole'] += 1;
+						expect
+							.soft(
+								t.attr,
+								`${at}: the title carries its text as a tooltip exactly while it is cut`
+							)
+							.toBe(cut ? TITLE : null);
+					}
 					// The episode line's label is whole, inside the link.
 					expect
 						.soft(row.label.width, `${at}: the label "${row.label.text}" is whole`)
@@ -409,6 +439,10 @@ for (const locale of LOCALES) {
 						expect.soft(c.spill, `${which} holds what is in it`).toBeLessThanOrEqual(0);
 					}
 				}
+				// The tooltip was held both ways: some window cut the title
+				// and some window showed all of it.
+				expect(tooltips.cut, `${locale}: a window cut the title`).toBeGreaterThan(0);
+				expect(tooltips.whole, `${locale}: a window showed the title whole`).toBeGreaterThan(0);
 				// The walk saw each step from both sides, a rem away at most.
 				for (const [which, step] of Object.entries(STEPS)) {
 					expect(

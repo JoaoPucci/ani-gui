@@ -181,6 +181,42 @@ async function stuckView(splash: Page) {
 	}));
 }
 
+/** The app's focus ring as a computed `box-shadow` reads it, from the
+ *  tokens (frontend/src/lib/design/tokens.css): 2px of the page's
+ *  ground, then 2px of the ring's colour. */
+function appRing(): string {
+	const tokens = fs.readFileSync(
+		path.join(__dirname, '..', '..', 'frontend', 'src', 'lib', 'design', 'tokens.css'),
+		'utf8'
+	);
+	const rgb = (name: string) => {
+		const hex = new RegExp(`${name}:\\s*#([0-9a-f]{6})\\b`, 'i').exec(tokens)?.[1];
+		if (!hex) throw new Error(`${name} is not a six-digit colour in the tokens`);
+		return `rgb(${[0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+	};
+	return `${rgb('--ink-000')} 0px 0px 0px 2px, ${rgb('--accent-ink')} 0px 0px 0px 4px`;
+}
+
+/** The ring the focused button draws: its outline, its shadow, and
+ *  whether the ring's 4px reach stays inside the splash's window. */
+const focusRing = (splash: Page) =>
+	splash.evaluate(() => {
+		const el = document.activeElement as HTMLElement;
+		const style = getComputedStyle(el);
+		const box = el.getBoundingClientRect();
+		return {
+			keyboard: el.matches(':focus-visible'),
+			outline: style.outlineStyle,
+			shadow: style.boxShadow,
+			corner: style.borderTopLeftRadius,
+			whole:
+				box.left >= 4 &&
+				box.top >= 4 &&
+				box.right + 4 <= window.innerWidth &&
+				box.bottom + 4 <= window.innerHeight
+		};
+	});
+
 const focusedAct = (splash: Page) =>
 	splash.evaluate(
 		() =>
@@ -266,8 +302,26 @@ test('a first page that never says it rendered: the splash offers Restart and Qu
 		expect(await focusedAct(splash)).toBe('BODY');
 		await splash.keyboard.press('Tab');
 		expect(await focusedAct(splash)).toBe('restart');
+		// Each shows the app's focus ring, the one every control of the
+		// app shows, whole inside the splash's window; not one of its own.
+		// The corner is the one the app gives a focused control.
+		const ring = {
+			keyboard: true,
+			outline: 'none',
+			shadow: appRing(),
+			corner: '2px',
+			whole: true
+		};
+		expect.soft(await focusRing(splash), 'Restart, focused').toEqual(ring);
 		await splash.keyboard.press('Tab');
 		expect(await focusedAct(splash)).toBe('quit');
+		expect.soft(await focusRing(splash), 'Quit, focused').toEqual(ring);
+		// In a forced-colours theme a shadow is not drawn: the ring is an
+		// outline in the theme's own text colour.
+		await splash.emulateMedia({ forcedColors: 'active' });
+		const forced = await focusRing(splash);
+		expect.soft(forced.outline, 'Quit, focused, forced colours: an outline').toBe('solid');
+		await splash.emulateMedia({ forcedColors: 'none' });
 		await splash.keyboard.press('Escape');
 		// Past 15 s from the app window's creation too whenever the
 		// backend and the flags took under about four seconds after the

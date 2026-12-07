@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f20724028a149c2490c2d02814a9e5efd89e041bb15a60e0fb5bf7bd8ca25c13 # shrinks to k = Known { detail: None, listed: None, entry: Artwork { anilist_banner: None, cover_image: None, poster_image: None }, remembered: None, warmed: None }
+cc 54e1a7f436dc60f72217760b0af212c829c5669c0cea7ee55964727e0dce1a9f # shrinks to k = Known { detail: None, listed: None, entry: Artwork { anilist_banner: None, cover_image: None, poster_image: None }, remembered: None, warmed: None }
