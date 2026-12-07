@@ -31,8 +31,10 @@
 
 pub mod by_number;
 pub mod contract;
+pub mod facts;
 pub mod health;
 pub mod listing;
+pub mod notes;
 pub mod numbering;
 pub mod registry;
 pub mod switches;

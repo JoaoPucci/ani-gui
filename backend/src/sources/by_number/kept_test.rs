@@ -1,0 +1,157 @@
+//! The reach and the "carried or not" fact a source asked by number
+//! keeps per show and audio.
+
+use super::*;
+use crate::sources::by_number::reach::Reach;
+use crate::sources::facts::ShowScope;
+use crate::sources::registry::ORDER;
+use crate::sources::Audio;
+
+const AT: u64 = 1_000_000;
+const DAY: u64 = 24 * 60 * 60;
+const ENTRY: u32 = 5;
+
+fn pool() -> crate::cache::SqlitePool {
+    crate::cache::open_in_memory().expect("in-memory cache")
+}
+
+fn scope() -> ShowScope<'static> {
+    ShowScope::new(ORDER[0], "7", Audio::Sub)
+}
+
+fn counting_puts() -> (
+    std::rc::Rc<std::cell::Cell<u32>>,
+    crate::cache::put_observer::Observing,
+) {
+    let written = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = written.clone();
+    let observing = crate::cache::put_observer::observe_puts(move |_| count.set(count.get() + 1));
+    (written, observing)
+}
+
+#[test]
+fn a_show_nothing_was_kept_of_has_no_reach_and_no_fact() {
+    let pool = pool();
+    assert_eq!(reach(&pool, &scope(), ENTRY), None);
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT), None);
+}
+
+#[test]
+fn a_reach_is_kept_as_it_widens_and_a_widening_that_changes_nothing_writes_nothing() {
+    let pool = pool();
+    let (written, _observing) = counting_puts();
+    widen(&pool, &scope(), ENTRY, 0, None);
+    assert_eq!(written.get(), 0, "nothing seen, nothing walked");
+    widen(&pool, &scope(), ENTRY, 9, Some((12, AT)));
+    assert_eq!(
+        reach(&pool, &scope(), ENTRY),
+        Some(Reach {
+            through: 9,
+            asked_to: 12,
+            asked_at: AT
+        })
+    );
+    assert_eq!(written.get(), 1);
+    widen(&pool, &scope(), ENTRY, 4, None);
+    assert_eq!(written.get(), 1, "seen less and not walked: nothing new");
+    widen(&pool, &scope(), ENTRY, 10, None);
+    assert_eq!(reach(&pool, &scope(), ENTRY).map(|r| r.through), Some(10));
+}
+
+#[test]
+fn each_source_show_audio_and_entry_keeps_its_own() {
+    let pool = pool();
+    widen(&pool, &scope(), ENTRY, 9, None);
+    keep_carried(&pool, &scope(), ENTRY, false, true, AT);
+    for (scope, entry) in [
+        (ShowScope::new(ORDER[1], "7", Audio::Sub), ENTRY),
+        (ShowScope::new(ORDER[0], "8", Audio::Sub), ENTRY),
+        (ShowScope::new(ORDER[0], "7", Audio::Dub), ENTRY),
+        (scope(), ENTRY + 1),
+    ] {
+        assert_eq!(reach(&pool, &scope, entry), None, "{scope:?} {entry}");
+        assert_eq!(carried(&pool, &scope, entry, AT), None, "{scope:?} {entry}");
+    }
+}
+
+#[test]
+fn carried_is_kept_thirty_days_for_a_finished_show_and_a_day_for_one_on_air() {
+    let pool = pool();
+    keep_carried(&pool, &scope(), ENTRY, true, true, AT);
+    assert_eq!(
+        carried(&pool, &scope(), ENTRY, AT + 30 * DAY - 1),
+        Some(true)
+    );
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT + 30 * DAY), None);
+    keep_carried(&pool, &scope(), ENTRY, true, false, AT);
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT + DAY - 1), Some(true));
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT + DAY), None);
+}
+
+#[test]
+fn not_carried_is_kept_a_week_finished_or_not() {
+    let pool = pool();
+    for finished in [true, false] {
+        keep_carried(&pool, &scope(), ENTRY, false, finished, AT);
+        assert_eq!(
+            carried(&pool, &scope(), ENTRY, AT + 7 * DAY - 1),
+            Some(false)
+        );
+        assert_eq!(carried(&pool, &scope(), ENTRY, AT + 7 * DAY), None);
+    }
+}
+
+#[test]
+fn a_fact_from_a_clock_since_set_back_is_no_fact() {
+    let pool = pool();
+    keep_carried(&pool, &scope(), ENTRY, false, true, AT);
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT - 1), None);
+}
+
+#[test]
+fn a_fact_row_lasts_as_long_as_the_fact() {
+    let pool = pool();
+    for (carried, finished, lasts) in [
+        (true, true, 30 * DAY),
+        (true, false, DAY),
+        (false, true, 7 * DAY),
+    ] {
+        keep_carried(&pool, &scope(), ENTRY, carried, finished, AT);
+        let rows = crate::cache::meta_cache_entries_prefix(&pool, "").expect("rows");
+        let (key, _) = rows
+            .iter()
+            .find(|(_, body)| body.contains("carried"))
+            .expect("the fact's row");
+        let row = crate::cache::meta_cache_row(&pool, key)
+            .expect("read")
+            .expect("kept");
+        assert_eq!(row.ttl_seconds, lasts, "{carried} {finished}");
+    }
+}
+
+#[test]
+fn the_reach_and_the_fact_survive_a_restart() {
+    let dir = tempfile::TempDir::new().expect("scratch");
+    let path = dir.path().join("cache.db");
+    let now = crate::sources::facts::now();
+    {
+        let pool = crate::cache::open_pool(&path).expect("cache");
+        widen(&pool, &scope(), ENTRY, 9, Some((12, now)));
+        keep_carried(&pool, &scope(), ENTRY, true, true, now);
+    }
+    let (pool, _) = crate::cache::open_pool_reclaiming(&path).expect("cache again");
+    assert_eq!(reach(&pool, &scope(), ENTRY).map(|r| r.through), Some(9));
+    assert_eq!(carried(&pool, &scope(), ENTRY, now), Some(true));
+}
+
+#[test]
+fn rows_that_cannot_be_read_are_nothing_kept() {
+    let pool = pool();
+    widen(&pool, &scope(), ENTRY, 9, None);
+    keep_carried(&pool, &scope(), ENTRY, true, true, AT);
+    for (key, _) in crate::cache::meta_cache_entries_prefix(&pool, "").expect("rows") {
+        crate::cache::meta_cache_put(&pool, &key, "spoilt", 3_600).expect("spoil");
+    }
+    assert_eq!(reach(&pool, &scope(), ENTRY), None);
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT), None);
+}
