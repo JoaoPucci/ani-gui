@@ -521,26 +521,36 @@ async fn a_viewers_ask_to_check_again_asks_every_source_that_can_be_asked() {
 }
 
 #[tokio::test]
-async fn a_source_whose_site_fails_on_a_check_again_still_says_what_it_kept() {
+async fn a_check_again_no_site_answers_says_so_and_not_what_was_kept() {
     let state = state_switched(NOWHERE, true);
-    // Both sites are down when the viewer asks again. What each kept
-    // was passed by to ask them, and it still stands: a site that
-    // did not answer has not taken anything back.
-    let numbered = Fake::numbered(0, Says::Down).keeping(Audio::Sub, Says::Reach(8));
-    let listed = Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(12));
-    let offer = answer(
-        &state,
-        &again(),
-        &show(FINISHED),
-        &[seat(&numbered), seat(&listed)],
-    )
-    .await;
-    for source in [&numbered, &listed] {
-        assert_eq!(source.sites(), [Open, Closed]);
+    // The viewer asked whether the catalogue has grown, and what is
+    // kept is the claim being questioned. When no site answers, or
+    // one answers and settles nothing, the answer is that nobody
+    // did: the kept count handed back would read as the catalogue
+    // having been heard, and the page would say the episode is still
+    // not there where it could not check.
+    for says in [Says::Down, Says::Nothing] {
+        let numbered = Fake::numbered(0, says).keeping(Audio::Sub, Says::Reach(8));
+        let listed = Fake::listing(says).keeping(Audio::Sub, Says::Reach(12));
+        let offer = answer(
+            &state,
+            &again(),
+            &show(FINISHED),
+            &[seat(&numbered), seat(&listed)],
+        )
+        .await;
+        for source in [&numbered, &listed] {
+            assert_eq!(source.sites(), [Open], "{says:?}");
+        }
+        assert!(!offer.available, "{says:?}");
+        assert_eq!(offer.unsettled, Some(Unsettled::Unanswered), "{says:?}");
+        assert_eq!(offer.episode_count, None, "{says:?}");
+        // The one source seated today, alone.
+        let alone = Fake::listing(says).keeping(Audio::Sub, Says::Reach(12));
+        let offer = answer(&state, &again(), &show(FINISHED), &[seat(&alone)]).await;
+        assert_eq!(alone.sites(), [Open], "{says:?}");
+        assert_eq!(offer.unsettled, Some(Unsettled::Unanswered), "{says:?}");
     }
-    assert_eq!(offer.episode_count, Some(12));
-    assert_eq!(offer.withheld, []);
-    assert!(!offer.pending);
 }
 
 #[tokio::test]
