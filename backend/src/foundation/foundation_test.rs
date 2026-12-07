@@ -2,10 +2,13 @@
 //! MyAnimeList number, the filing of its episodes on that entry,
 //! Kitsu's facts of its episodes, and how far to look.
 //!
-//! Kitsu is a stub server and so is AniList. The witnesses are
-//! values in the test, standing for sources asked by tracker number;
-//! they are given the registry's first two ids so that no source is
-//! named here.
+//! Kitsu is a stub server, and so is AniList wherever a case reads
+//! through the seam that takes its address. The one case that reads
+//! through the public function has no such seam, and says how its
+//! show leaves AniList nothing to be asked. The witnesses are values
+//! in the test, standing for sources asked by tracker number; they
+//! are given the registry's first two ids so that no source is named
+//! here.
 
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
@@ -873,7 +876,7 @@ async fn a_plays_page_is_asked_of_kitsu_alone_and_no_still_is_looked_up_for_it()
 }
 
 #[tokio::test]
-async fn a_page_that_stalls_costs_the_length_and_nothing_else() {
+async fn a_page_that_stalls_leaves_what_was_read_of_the_show_standing() {
     let kitsu = MockServer::start().await;
     let anilist = MockServer::start().await;
     bebop(&kitsu).await;
@@ -911,7 +914,13 @@ async fn a_page_that_stalls_costs_the_length_and_nothing_else() {
         wall.elapsed()
     );
     assert!(started.elapsed() >= BUDGET, "the page has the budget");
-    // What was read stands. Only the length is missing.
+    assert!(
+        started.elapsed() < BUDGET + Duration::from_secs(1),
+        "the read outlasted its budget: {:?}",
+        started.elapsed()
+    );
+    // What was read stands. What the page would have said is
+    // missing: here, the episode's length.
     assert_eq!(show.query.mal_id, Some(1));
     assert_eq!(show.query.filing, Filing::Alone);
     assert_eq!(
@@ -1060,6 +1069,10 @@ async fn the_day_is_read_off_the_clock_in_japan() {
     // The public read takes today from the clock. A show whose only
     // dated episode is far in the past is hinted at it whatever day
     // the test runs.
+    //
+    // It also asks AniList at its real address, so the show is one
+    // that leaves nothing to ask: Kitsu gives its MyAnimeList number
+    // and its cover, and who records the number is kept.
     let kitsu = MockServer::start().await;
     on_air(&kitsu).await;
     let s = state_switched(&kitsu.uri(), true);

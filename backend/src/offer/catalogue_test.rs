@@ -33,7 +33,10 @@ impl Witness for Site {
 }
 
 /// Kitsu answering for one show, entry 1, alone on MyAnimeList's
-/// entry 1: every read the catalogue would make of it succeeds.
+/// entry 1, with its first page of episodes: every read the
+/// catalogue would make of it succeeds. The entry has a cover and a
+/// MyAnimeList number of Kitsu's own, so nothing about it is asked
+/// of AniList, whose real address the function under test reads.
 async fn kitsu() -> MockServer {
     let server = MockServer::start().await;
     let entry = json!({
@@ -60,6 +63,15 @@ async fn kitsu() -> MockServer {
             "subtype": "TV" } }],
         "meta": { "count": 1 }
     });
+    let page = json!({ "data": [{ "id": "e1", "type": "episodes", "attributes": {
+        "canonicalTitle": null, "seasonNumber": 1, "number": 1, "relativeNumber": 1,
+        "length": 24, "synopsis": null, "airdate": "1998-04-03",
+        "thumbnail": { "original": "https://media.kitsu.app/still.jpg" } } }] });
+    Mock::given(method("GET"))
+        .and(path("/anime/1/episodes"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(page.to_string()))
+        .mount(&server)
+        .await;
     Mock::given(method("GET"))
         .and(path("/mappings"))
         .respond_with(ResponseTemplate::new(200).set_body_string(mapped.to_string()))
@@ -140,6 +152,11 @@ async fn with_the_switch_on_the_show_is_read_and_its_filing_kept() {
         .expect("the video sources' mode reads the show");
     assert_eq!(show.query.mal_id, Some(1));
     assert_eq!(show.query.filing, Filing::Alone);
+    assert_eq!(
+        show.query.length_minutes(1),
+        std::num::NonZeroU32::new(24),
+        "the page of the episode asked for was read"
+    );
     assert!(!kitsu
         .received_requests()
         .await
