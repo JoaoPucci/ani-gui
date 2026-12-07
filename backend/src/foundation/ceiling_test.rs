@@ -140,8 +140,9 @@ fn a_first_page_of_a_long_show_is_no_hint() {
 
 #[test]
 fn the_newest_aired_episode_counts_when_the_list_ends_with_it() {
-    // Kitsu adds each episode as it airs, so the newest is the last
-    // it lists and nothing comes after it.
+    // Kitsu adds each episode as it airs, so the newest was the
+    // last it listed when the list's last page was read, and nothing
+    // came after it.
     let episodes = [episode(1, Some(-14)), episode(2, Some(-7))];
     let evidence = Evidence {
         list_end: Some(2),

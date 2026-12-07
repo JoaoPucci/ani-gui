@@ -123,8 +123,8 @@ proptest! {
 
     /// Kitsu's dates give a hint exactly when what is at hand shows
     /// where the aired run ends: the next episode is at hand and
-    /// dated later than today, or the newest aired is the last Kitsu
-    /// lists, or it is Kitsu's count.
+    /// dated later than today, or the newest aired is where Kitsu's
+    /// list was seen to end, or it is Kitsu's count.
     #[test]
     fn kitsus_dates_hint_only_where_the_aired_run_is_seen_to_end(
         count in count(),

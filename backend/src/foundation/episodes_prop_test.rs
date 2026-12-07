@@ -1,12 +1,14 @@
 //! Property coverage for Kitsu's facts of a show's episodes.
 //!
-//! Where the list ends is held against lists made here: a list of
-//! rows is written first and the pages at hand are cut from it the
-//! way the app would hold them. The property over one list says
-//! when an end is shown in the rule's own terms, read off the list
-//! instead of off the pages. The property over a list read at two
-//! times holds an end said against what the list was, and restates
-//! none of the rule.
+//! Some hold of any pages at all. The rest are held against lists
+//! made here: a list of rows is written first and the pages at hand
+//! are cut from it the way the app would hold them.
+//! `the_end_said_is_the_end_of_the_list_the_pages_were_cut_from`
+//! says when an end is shown in the rule's own terms, read off the
+//! list instead of off the pages.
+//! `an_end_said_was_the_end_of_the_list_when_its_last_page_was_read`
+//! holds an end said against what the list was when its furthest
+//! page was served, and restates none of the rule.
 
 use std::collections::BTreeMap;
 
@@ -339,38 +341,6 @@ proptest! {
         prop_assert_eq!(listed(&pages, PAGE).end, None, "{:?}", pages);
     }
 
-    /// Pages read at two times: a list, and the same list after it
-    /// grew, each page at hand cut from one or the other, with rows
-    /// the parser dropped on any of them. An end said is the last
-    /// numbered episode of the list the furthest page served rows
-    /// was cut from, kept of them or not, and that page was fetched.
-    /// So it was the end of Kitsu's list when that page was read,
-    /// and not an episode some older page happened to stop at.
-    #[test]
-    fn an_end_said_was_the_end_of_the_list_when_its_last_page_was_read(
-        (then, now) in list_then_and_now(),
-        held in proptest::collection::vec((held(), any::<bool>()), 8),
-    ) {
-        let mut pages = BTreeMap::new();
-        let mut furthest = None;
-        for (place, (held, late)) in (1..=now.last_page() + 1).zip(&held) {
-            let list = if *late { &now } else { &then };
-            let rows = list.page(place);
-            let page = match held {
-                Held::No => continue,
-                Held::Kept => kept(&rows),
-                Held::Fetched => fetched(&rows),
-            };
-            pages.insert(place, page);
-            if *held == Held::Kept || !rows.is_empty() {
-                furthest = Some((*held, list.numbered));
-            }
-        }
-        if let Some(end) = listed(&pages, PAGE).end {
-            prop_assert_eq!(furthest, Some((Held::Fetched, end)), "{:?}", pages);
-        }
-    }
-
     /// With only full pages at hand, however many and however held,
     /// the end is not known.
     #[test]
@@ -392,5 +362,44 @@ proptest! {
         let last_on_page = u64::from(place) * u64::from(size);
         let first_on_page = last_on_page - u64::from(size) + 1;
         prop_assert!(first_on_page <= u64::from(episode) && u64::from(episode) <= last_on_page);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4096))]
+
+    /// Pages read at two times: a list, and the same list after it
+    /// grew, each page at hand cut from one or the other, with rows
+    /// the parser dropped on any of them. An end said is the last
+    /// numbered episode of the list the furthest page served rows
+    /// was cut from, kept of them or not, and that page was fetched.
+    /// So it was the end of Kitsu's list when that page was read,
+    /// and not an episode some older page happened to stop at.
+    ///
+    /// An end is said for few of the inputs, so this one runs many
+    /// more than the rest.
+    #[test]
+    fn an_end_said_was_the_end_of_the_list_when_its_last_page_was_read(
+        (then, now) in list_then_and_now(),
+        held in proptest::collection::vec((held(), any::<bool>()), 8),
+    ) {
+        let mut pages = BTreeMap::new();
+        let mut furthest = None;
+        for (place, (held, late)) in (1..=now.last_page() + 1).zip(&held) {
+            let list = if *late { &now } else { &then };
+            let rows = list.page(place);
+            let page = match held {
+                Held::No => continue,
+                Held::Kept => kept(&rows),
+                Held::Fetched => fetched(&rows),
+            };
+            pages.insert(place, page);
+            if !rows.is_empty() {
+                furthest = Some((*held, list.numbered));
+            }
+        }
+        if let Some(end) = listed(&pages, PAGE).end {
+            prop_assert_eq!(furthest, Some((Held::Fetched, end)), "{:?}", pages);
+        }
     }
 }

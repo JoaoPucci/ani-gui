@@ -221,8 +221,8 @@ fn a_row_the_parser_drops_is_no_episode_at_hand() {
 #[test]
 fn episodes_come_in_the_order_of_their_numbers_each_once() {
     // Two pages kept at different times can overlap once Kitsu has
-    // added an episode ahead of them. The earlier page's record is
-    // kept.
+    // added an episode ahead of them. The record kept is that of
+    // the page nearer the front of the list.
     let at_hand = pages(vec![
         (2, kept(&[Row::titled(3).minutes(Some(30)), Row::titled(4)])),
         (1, kept(&[Row::titled(2), Row::titled(1), Row::titled(3)])),
@@ -355,7 +355,8 @@ fn the_count_is_needed_only_on_the_last_page() {
     // The same holds where an earlier page holds the highest
     // episode too. Episode 20 stood on the first page when that was
     // read and stands on the second now, which is short and whole.
-    // The first page is not asked for a count, nor for its rows.
+    // The first page is not asked for a count, nor whether every
+    // row of it was kept.
     let on_both = vec![(1, kept(&run(1, 20))), (2, fetched(&[Row::titled(20)]))];
     assert_eq!(end(on_both, 20), Some(20));
     let on_both_and_dropped = vec![
