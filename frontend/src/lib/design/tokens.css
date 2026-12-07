@@ -428,18 +428,21 @@ img {
 }
 
 /* — Arriving after a beat: a waiting state that is on screen only once
-   the wait has lasted 400 ms (the beat the player's start veil gives
-   its loader), so a wait that ends sooner never flashes it. The
-   element is in the page from its first frame and invisible until
-   then. The beat is a transition delay out of `@starting-style`, so
-   there is no timer to cancel, and reduced motion keeps it (above)
-   while landing the arrival at once.
+   the wait has lasted 400 ms, so a wait that ends sooner never flashes
+   it. The player's loader wears it (`$lib/play/StartVeil.svelte`), and
+   the franchise page's placeholder
+   (`$lib/watch-order/FranchiseSkeleton.svelte`). The element is in the
+   page from its first frame and invisible until then. The beat is a
+   transition delay out of `@starting-style`, so there is no timer to
+   cancel, and reduced motion keeps it (above) while landing the
+   arrival at once.
 
    The rule is here, not in the component that wears it, because it
    has to be in force at the element's first style: `@starting-style`
    counts only then, and a route's own stylesheet can land after the
-   route is drawn (`electron/e2e/franchise-loading.spec.ts`), which
-   leaves the element fully shown from the start. This file is in the
+   route is drawn (`electron/e2e/franchise-loading.spec.ts` and
+   `player-start.spec.ts`), which leaves the element fully shown from
+   the start. This file is in the
    document before any route is. */
 .after-beat {
 	transition: opacity var(--dur-slow) var(--ease-out-soft) 400ms;
