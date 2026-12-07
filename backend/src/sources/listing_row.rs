@@ -124,7 +124,16 @@ pub(super) fn failure(failed: NativeError) -> SourceError {
     }
 }
 
-/// What a question that got no answer comes to.
-pub(super) const fn unanswered(error: AniError) -> SourceError {
-    SourceError::Unreachable(error)
+/// What a question that got no answer comes to: the source's own
+/// failure when its site did not answer or answered as one refusing
+/// does, and nothing said of the source when the failure was the
+/// app's (its gate refusing to send, its cache, its disk, its
+/// configuration), since the site was never heard.
+pub(super) fn unanswered(error: AniError) -> SourceError {
+    match error {
+        AniError::GateRefused | AniError::Cache | AniError::Io | AniError::Config => {
+            SourceError::Inconclusive
+        }
+        error => SourceError::Unreachable(error),
+    }
 }
