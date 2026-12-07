@@ -6680,11 +6680,13 @@
 	}
 	/* A card the keyboard focused carries the app's ring: the current or
 	   jumped-to card's thumb keeps its glow and drops its own accent
-	   ring, a second one around the same tile. (With motion on, the
-	   jump's two pulses still ring the thumb while they run.) */
+	   ring, a second one around the same tile. The jump's two pulses
+	   are that ring again, and an animation outranks this rule, so a
+	   card focused while it is highlighted does not run them. */
 	.ep-card-current:focus-visible .ep-card-thumb,
 	.ep-row > li.ep-highlight .ep-card:focus-visible .ep-card-thumb {
 		box-shadow: 0 14px 36px -6px color-mix(in oklab, var(--accent) 55%, transparent);
+		animation: none;
 	}
 	.ep-card-thumb img {
 		position: absolute;

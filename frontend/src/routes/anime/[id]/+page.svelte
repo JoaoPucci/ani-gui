@@ -3532,6 +3532,17 @@
 			0 16px 32px -8px color-mix(in oklab, var(--accent) 38%, transparent);
 		animation: ep-highlight-pulse 1.6s ease-out 2;
 	}
+	/* The jumped-to tile, focused while it is highlighted: the app's
+	   ring and no pulse. The highlight's shadow and its pulses are a
+	   ring in the show's colour where the app's goes, and an animation
+	   outranks a focus rule. Its edge goes back to a tile's own too:
+	   in the show's colour it is a second line inside the ring. The
+	   tiles around it stay dimmed, which still says which one it is. */
+	.ep-grid li.ep-highlight .ep-tile:focus-visible {
+		border-color: var(--ink-200);
+		box-shadow: var(--ring);
+		animation: none;
+	}
 	@keyframes ep-highlight-pulse {
 		0% {
 			box-shadow:
