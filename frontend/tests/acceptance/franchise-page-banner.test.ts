@@ -299,6 +299,26 @@ describe('the franchise page’s banner', () => {
 		expect(franchiseReads).toBe(1);
 	});
 
+	// The backend waits for that read a second and a half at most. A
+	// slower one leaves the answer the poster and stores what it finds:
+	// the page keeps the poster it drew, and it is the next opening,
+	// the next answer, that brings the banner.
+	it('keeps the poster it was answered with, and draws the banner on its next opening', async () => {
+		openFranchise(ART.poster);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(POSTER));
+		expect(band()?.classList.contains('hero-fallback')).toBe(true);
+		// One answer, drawn: the page has not asked for another.
+		expect(franchiseReads).toBe(1);
+		close();
+
+		openFranchise(ART.read);
+		await drawn('Saga');
+		expect(src()).toContain(proxied(BANNER));
+		expect(band()?.classList.contains('hero-fallback')).toBe(false);
+		expect(franchiseReads).toBe(2);
+	});
+
 	it('keeps the band, on the show’s accent, for a show with no artwork', async () => {
 		openFranchise(ART.none);
 		await drawn('Saga');
