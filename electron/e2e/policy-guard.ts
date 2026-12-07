@@ -120,8 +120,7 @@ export function guardOutput(streams: (NodeJS.ReadableStream | null | undefined)[
 }
 
 /** Listen for violations and uncaught errors on `app` for the rest of
- *  the current test; the
- *  same guard again for an app already guarded. */
+ *  the current test; the same guard again for an app already guarded. */
 export function guardPolicy(app: ElectronApplication): PolicyGuard {
 	const known = byApp.get(app);
 	if (known) return known;
