@@ -1262,7 +1262,9 @@ async fn a_page_the_shows_own_page_kept_has_no_count_and_ends_nothing() {
 async fn a_count_stops_counting_once_the_page_is_written_again() {
     // The catalogue's read fetched the short page and recorded its
     // count. Then the show's own page asked Kitsu again and kept
-    // what it got: other rows. The count was of the page as it was.
+    // what it got: seven rows again, and not the same seven, since
+    // Kitsu has given them titles. The count was of the page as it
+    // was, and nothing says how many rows Kitsu served this time.
     let kitsu = MockServer::start().await;
     let anilist = MockServer::start().await;
     on_air(&kitsu).await;
@@ -1277,17 +1279,12 @@ async fn a_count_stops_counting_once_the_page_is_written_again() {
         read(&s, &play, &[], &anilist).await.ceiling,
         Ceiling::Hint(7)
     );
-    kept_page(
-        &s,
-        "77",
-        1,
-        &[
-            (1, Some(24), Some("2026-11-18")),
-            (2, Some(24), Some("2026-11-19")),
-            (3, Some(24), Some("2026-11-20")),
-        ],
-    );
+    let again: Vec<_> = aired_page(None)[..7]
+        .iter()
+        .map(|row| (row.number.expect("numbered"), row.minutes, row.airdate))
+        .collect();
+    kept_page(&s, "77", 1, &again);
     let show = read(&s, &play, &[], &anilist).await;
-    assert_eq!(show.query.episodes.len(), 3);
+    assert_eq!(show.query.episodes.len(), 7);
     assert_eq!(show.ceiling, Ceiling::Unknown);
 }
