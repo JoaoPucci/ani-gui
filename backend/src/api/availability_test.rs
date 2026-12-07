@@ -28,7 +28,7 @@ const MASTER: &str = "https://cdn.invalid/show-1/master.m3u8";
 
 /// Kitsu answering for show 1: two episodes, finished, alone on
 /// MyAnimeList's entry 1.
-async fn kitsu() -> MockServer {
+pub(super) async fn kitsu() -> MockServer {
     let server = MockServer::start().await;
     let entry = json!({
         "data": { "id": "1", "type": "anime", "attributes": {
@@ -87,9 +87,9 @@ fn state(kitsu: &MockServer, on: bool) -> (Scratch<Arc<AppState>>, Arc<TableProv
     (state, table)
 }
 
-const ASKED: &str = r#"{"title":"Show 1","mode":"sub","kitsu_id":"1","episode_count":2,"subtype":"TV","year":1998,"status":"finished"}"#;
+pub(super) const ASKED: &str = r#"{"title":"Show 1","mode":"sub","kitsu_id":"1","episode_count":2,"subtype":"TV","year":1998,"status":"finished"}"#;
 
-fn with(extra: &Value) -> String {
+pub(super) fn with(extra: &Value) -> String {
     let mut asked: Value = serde_json::from_str(ASKED).expect("the question");
     for (key, value) in extra.as_object().expect("an object") {
         asked[key] = value.clone();
@@ -97,7 +97,7 @@ fn with(extra: &Value) -> String {
     asked.to_string()
 }
 
-async fn send(router: &Router, uri: &str, body: &str) -> Response {
+pub(super) async fn send(router: &Router, uri: &str, body: &str) -> Response {
     router
         .clone()
         .oneshot(
@@ -114,14 +114,14 @@ async fn send(router: &Router, uri: &str, body: &str) -> Response {
 
 /// Everything of a response a page can tell apart.
 #[derive(Debug, PartialEq, Eq)]
-struct Told {
-    status: StatusCode,
+pub(super) struct Told {
+    pub(super) status: StatusCode,
     kind: Option<String>,
     refills: Option<String>,
     body: Vec<u8>,
 }
 
-async fn told(response: Response) -> Told {
+pub(super) async fn told(response: Response) -> Told {
     let header = |name: &str| {
         response
             .headers()
@@ -143,14 +143,14 @@ async fn told(response: Response) -> Told {
     }
 }
 
-async fn answered(router: &Router, uri: &str, body: &str) -> Value {
+pub(super) async fn answered(router: &Router, uri: &str, body: &str) -> Value {
     let told = told(send(router, uri, body).await).await;
     assert_eq!(told.status, StatusCode::OK, "{uri} {body}");
     serde_json::from_slice(&told.body).expect("a JSON answer")
 }
 
 /// Every key the cache holds.
-fn rows(state: &AppState) -> Vec<String> {
+pub(super) fn rows(state: &AppState) -> Vec<String> {
     crate::cache::meta_cache_entries_prefix(&state.cache_pool, "")
         .expect("rows")
         .into_iter()
@@ -176,7 +176,7 @@ async fn asked_of(kitsu: &MockServer) -> Vec<String> {
 
 /// The released handlers alone, as the routes were before they
 /// branched.
-fn released(state: Arc<AppState>) -> Router {
+pub(super) fn released(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/availability", post(crate::api::post_availability))
         .route(

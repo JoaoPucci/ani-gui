@@ -67,3 +67,7 @@ pub(super) async fn batch(
 #[cfg(test)]
 #[path = "availability_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "availability_by_number_test.rs"]
+mod by_number_tests;
