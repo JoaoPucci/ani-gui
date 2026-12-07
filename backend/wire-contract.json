@@ -387,6 +387,7 @@
         "locale",
         "mode",
         "primary_account",
+        "sources_off",
         "syncplay_binary",
         "update_include_prereleases",
         "use_custom_player_controls",
@@ -917,6 +918,9 @@
         "locale": "pt-BR",
         "mode": "dub",
         "primary_account": "anilist",
+        "sources_off": [
+          "a-source"
+        ],
         "syncplay_binary": "syncplay",
         "update_include_prereleases": true,
         "use_custom_player_controls": true,

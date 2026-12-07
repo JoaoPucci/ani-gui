@@ -119,6 +119,16 @@ pub struct Config {
     /// value degrades instead of failing the whole file.
     #[serde(deserialize_with = "watch_order::read")]
     pub watch_order: String,
+    /// The video sources switched off, by the labels the sources'
+    /// registry gives them. Absent, or empty, switches none off, and
+    /// an empty list is not written. Names are kept as written, those
+    /// this build does not know included, so a file a later build
+    /// wrote passes through this one unchanged: which names count,
+    /// and the rule that some source stays on, are the switches'
+    /// ([`crate::sources::switches`]). Read only with the video
+    /// sources' rollout switch on.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources_off: Vec<String>,
 }
 
 impl Default for Config {
@@ -141,6 +151,7 @@ impl Default for Config {
             update_include_prereleases: true,
             primary_account: String::new(),
             watch_order: watch_order::LINKED.into(),
+            sources_off: Vec::new(),
         }
     }
 }

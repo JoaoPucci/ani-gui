@@ -620,6 +620,11 @@ export interface Config {
 	 *  prequel and sequel links give (the default) or start dates. The
 	 *  backend reads an unknown stored value as `'linked'`. */
 	watch_order: 'linked' | 'released';
+	/** The video sources switched off, by label. Sent only when one
+	 *  is; a write that leaves it out switches none off, so a copy of
+	 *  the settings read and written back carries it through. Read by
+	 *  the backend only with the video sources' rollout switch on. */
+	sources_off?: string[];
 }
 
 /** Single-size thumbnail Kitsu exposes for episodes (no tiny/small variants). */
