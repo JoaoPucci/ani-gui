@@ -154,7 +154,7 @@
 	}
 	/* Errors pin to oxblood so failures read as alarms across the app,
 	   not as the current show's brand colour. The rest of the dialog's
-	   accent-mix logic (border, dot, button outline) reads off this
+	   accent-mix logic (border, dot, button edges) reads off this
 	   local override, leaving --accent untouched outside the overlay. */
 	.card {
 		--alarm: var(--accent-oxblood, #c45947);
@@ -240,12 +240,6 @@
 	.action:hover {
 		background: color-mix(in oklab, var(--alarm, #c45947) 55%, transparent);
 	}
-	.action:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 2px var(--ink-000, #000),
-			0 0 0 4px var(--alarm, var(--accent-oxblood, #c45947));
-	}
 	.action:active {
 		transform: translateY(1px);
 	}
@@ -269,12 +263,6 @@
 	}
 	.pick:hover {
 		background: color-mix(in oklab, var(--accent-persimmon, #e88a47) 40%, transparent);
-	}
-	.pick:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 2px var(--ink-000, #000),
-			0 0 0 4px var(--accent-persimmon, #e88a47);
 	}
 	.pick :global(.guess-mark) {
 		color: var(--accent-persimmon, #e88a47);
@@ -300,12 +288,6 @@
 	.dismiss:hover {
 		background: color-mix(in oklab, var(--alarm, #c45947) 22%, transparent);
 		border-color: var(--alarm, var(--accent-oxblood, #c45947));
-	}
-	.dismiss:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 2px var(--ink-000, #000),
-			0 0 0 4px var(--alarm, var(--accent-oxblood, #c45947));
 	}
 	.dismiss:active {
 		transform: translateY(1px);

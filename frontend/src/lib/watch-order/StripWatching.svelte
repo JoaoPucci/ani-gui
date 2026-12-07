@@ -56,12 +56,6 @@
 	.chip:focus-visible {
 		background: var(--ink-100);
 	}
-	.chip:focus-visible {
-		outline: 2px solid var(--bone-100);
-		outline-offset: 2px;
-		/* The outline is the ring: the app's (tokens.css) drew a second. */
-		box-shadow: none;
-	}
 	.chip-poster {
 		position: relative;
 		inline-size: 1.75rem;

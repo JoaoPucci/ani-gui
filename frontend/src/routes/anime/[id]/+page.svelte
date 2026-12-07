@@ -2870,18 +2870,13 @@
 	.seg-btn:last-child {
 		border-inline-end: 0;
 	}
-	/* Inside the button's box: the track clips what overflows it. On the
-	   chosen button, whose fill is the accent, the ring's colours swap
-	   so it still shows. */
+	/* Inside the button's box: the track clips what overflows it. The
+	   chosen button, whose fill is the accent, rings the same: the
+	   ring's dark band parts its blue from the fill. */
 	.seg-btn:focus-visible {
 		box-shadow: var(--ring-inset);
 		/* A forced-colours theme's outline (tokens.css), inside too. */
 		--ring-forced-offset: -4px;
-	}
-	.seg-btn.active:focus-visible {
-		box-shadow:
-			inset 0 0 0 2px var(--ink-000),
-			inset 0 0 0 4px var(--bone-100);
 	}
 	.seg-btn:hover:not(:disabled):not(.active) {
 		color: var(--bone-100);
@@ -3271,6 +3266,17 @@
 			0 16px 32px -8px color-mix(in oklab, var(--accent) 38%, transparent);
 		animation: ep-highlight-pulse 1.6s ease-out 2;
 	}
+	/* The jumped-to tile, focused while it is highlighted: the app's
+	   ring and no pulse. The highlight's shadow and its pulses are a
+	   ring in the show's colour where the app's goes, and an animation
+	   outranks a focus rule. Its edge goes back to a tile's own too:
+	   in the show's colour it is a second line inside the ring. The
+	   tiles around it stay dimmed, which still says which one it is. */
+	.ep-grid li.ep-highlight .ep-tile:focus-visible {
+		border-color: var(--ink-200);
+		box-shadow: var(--ring);
+		animation: none;
+	}
 	@keyframes ep-highlight-pulse {
 		0% {
 			box-shadow:
@@ -3483,7 +3489,7 @@
 
 	/* Jump control — same vocabulary as the page-state display:
 	   uppercase eyebrow label outside, marquee-style numerals inside
-	   the pill, accent halo on focus, embedded chevron submit. */
+	   the pill, the app's ring on focus, embedded chevron submit. */
 	.ep-jump {
 		display: inline-flex;
 		align-items: center;
@@ -3516,20 +3522,16 @@
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-med) var(--ease-out-soft);
 	}
+	/* Holding focus, the pill keeps its resting edge and takes no
+	   glow: the app's ring (below) is what marks it, in the app's
+	   colour on every show's page. */
 	.ep-jump-pill:focus-within {
-		border-color: var(--accent);
 		background: color-mix(in oklab, var(--bone-100) 10%, transparent);
-		box-shadow:
-			0 0 8px color-mix(in oklab, var(--accent) 50%, transparent),
-			0 0 16px color-mix(in oklab, var(--accent) 25%, transparent);
 	}
 	/* The app's ring on the pill while its field has focus: the field
 	   turns its own off. The Go button inside it rings itself. */
 	.ep-jump-pill:has(.jump-input:focus-visible) {
-		box-shadow:
-			var(--ring),
-			0 0 8px color-mix(in oklab, var(--accent) 50%, transparent),
-			0 0 16px color-mix(in oklab, var(--accent) 25%, transparent);
+		box-shadow: var(--ring);
 	}
 	.jump-input {
 		flex: 1;
@@ -3557,9 +3559,9 @@
 	.jump-input::-webkit-outer-spin-button {
 		appearance: none;
 	}
-	/* The pill's `:focus-within` rule already paints the accent halo,
-	   so suppress the global `:focus-visible` ring on the bare input
-	   — otherwise it shows through as a duplicate inner highlight. */
+	/* The pill carries the app's ring for the field (above), so the
+	   bare input's own is turned off — otherwise it shows through as
+	   a second ring inside the pill. */
 	.jump-input:focus,
 	.jump-input:focus-visible {
 		outline: 0;
