@@ -51,7 +51,7 @@
  *
  *   the topbar
  *   - the show's title keeps at least TITLE_ROOM_REM of the row, or
- *     shows whole where it is shorter than that;
+ *     all its own cap allows where that is less;
  *   - a label that is cut is cut with an ellipsis, on one line, and
  *     the title's full text is on its `title`; no label but the title
  *     is cut;
@@ -60,10 +60,12 @@
  *     order without overlapping, inside the window, and the page does
  *     not scroll sideways.
  *
- * The search pill in use, at the smallest window and at one with room:
- *   - focused, it is 22rem wide as it was before, or as wide as a
- *     narrow window can spare (100vw less 43rem), so the results under
- *     it have their room and the trail's labels theirs;
+ * The search pill in use, at the smallest window, at one where the
+ * pill's floor is the widest thing about it, and at one with room:
+ *   - focused, it is never narrower than 22rem, the least it was
+ *     before, or than a narrow window can spare (100vw less 43rem), so
+ *     the results under it have their room, the trail's labels theirs
+ *     and the title its own;
  *   - left holding a query, short or longer than any field, the title
  *     keeps the same room as beside an empty one, and the pill is as
  *     wide for the long query as for the short;
@@ -74,7 +76,13 @@
  * and the show, and the field still holds the query. On the show's
  * page, at the smallest window, the title keeps its room, the other
  * labels are whole, and focusing the field cuts no label but the
- * title.
+ * title, which keeps its room.
+ *
+ * And the wrapped pill draws nothing. With motion on, at points along
+ * the ring's beat, the playing card's thumbnail is the same picture
+ * with the words' pill there as with it taken out of the drawing,
+ * where the dot shows alone; where the words show, taking it out
+ * changes the picture, so the comparison can tell.
  *
  * What it does not see: a row that holds more than the trail, the
  * search pill and the window's buttons. An update badge, a download's
@@ -180,6 +188,10 @@ const TITLE_ROOM_REM = 6;
 const SEARCH_IN_USE_REM = 22;
 const SEARCH_WINDOW_REST_REM = 43;
 
+/** A walked window with 43rem and 22rem to spare, where an idle pill
+ *  is narrower than 22rem: the focused pill is its floor there. */
+const IN_USE_FLOOR = [1060, 744] as const;
+
 /** A query longer than any field the walk meets. */
 const LONG_QUERY = "frieren beyond journey's end season two";
 
@@ -244,6 +256,40 @@ function settle(page: Page) {
         requestAnimationFrame(() => requestAnimationFrame(() => r())),
       ),
   );
+}
+
+/** Holds every animation on the playing card (its own and its parts',
+ *  the dot's pulse and the pill's ring among them) at `beat` of its
+ *  cycle. Answers how many it held. */
+function holdBeat(page: Page, beat: number) {
+  return page.evaluate((at) => {
+    const card = document.querySelector(".ep-row .ep-card-current");
+    const running = card?.getAnimations({ subtree: true }) ?? [];
+    for (const animation of running) {
+      const cycle = Number(animation.effect?.getComputedTiming().duration);
+      animation.pause();
+      animation.currentTime = Number.isFinite(cycle) ? cycle * at : 0;
+    }
+    return running.length;
+  }, beat);
+}
+
+/** Takes the words' pill out of the drawing, or puts it back: a
+ *  constructed sheet, as the window's policy refuses inline style. */
+async function wordsDrawn(page: Page, drawn: boolean) {
+  await page.evaluate((show) => {
+    const w = window as unknown as { __noWords?: CSSStyleSheet };
+    if (!w.__noWords) {
+      w.__noWords = new CSSStyleSheet();
+      w.__noWords.replaceSync(
+        ".ep-card-thumb-flag-words { visibility: hidden !important; }",
+      );
+    }
+    const others = document.adoptedStyleSheets.filter(
+      (sheet) => sheet !== w.__noWords,
+    );
+    document.adoptedStyleSheets = show ? others : [...others, w.__noWords];
+  }, drawn);
 }
 
 /** Sets the walked labels wider, or back. How wide they are depends on
@@ -592,6 +638,18 @@ function expectLabels(bar: Topbar, at: string) {
   }
 }
 
+/** The label that gives way keeps its room: TITLE_ROOM_REM of the row,
+ *  or all its own cap allows where that is less. */
+function expectTitleRoom(bar: Topbar, at: string) {
+  const title = bar.labels.find((l) => l.yields);
+  expect(title, `${at}: a label gives way`).toBeDefined();
+  if (!title) return;
+  expect(
+    title.shown,
+    `${at}: the title shows ${title.shown.toFixed(1)}px (the search pill takes ${bar.search.width.toFixed(1)}px)`,
+  ).toBeGreaterThanOrEqual(Math.min(TITLE_ROOM_REM * bar.rem, title.cap) - 0.5);
+}
+
 /** The trail, the search pill and what follows it in that order,
  *  apart, inside the window, and the page not scrolling sideways. */
 function expectApart(bar: Topbar, at: string, width: number) {
@@ -630,6 +688,10 @@ for (const locale of LOCALES) {
       const words = message(locale, "play", "episode_now_playing");
       const plain = new Map<string, number>();
       const seen = { words: 0, dot: 0 };
+      // The window with the tallest thumbnail that showed the dot alone
+      // in the machine's own face.
+      let tallestDot: readonly [number, number] | null = null;
+      let tallest = 0;
       for (const [width, height, wider] of WALK) {
         await widerLetters(page, wider);
         await sizeViewport(page, width, height);
@@ -733,6 +795,11 @@ for (const locale of LOCALES) {
           );
         } else {
           seen.dot += 1;
+          const tall = flag.thumb.bottom - flag.thumb.top;
+          if (!wider && tall > tallest) {
+            tallest = tall;
+            tallestDot = [width, height];
+          }
           // Wrapped under the strip, past what the clip leaves drawn.
           expect(
             flag.words.top,
@@ -785,6 +852,49 @@ for (const locale of LOCALES) {
       expect(seen.dot, `${locale}: the walk saw the dot alone`).toBeGreaterThan(
         0,
       );
+
+      // The wrapped pill draws nothing: not itself, not its ring, not
+      // its share of the glow. With motion on and every animation on
+      // the card held at a point of its beat, the thumbnail is the
+      // same picture with the words' pill as without it. At the widest
+      // window that showed the dot alone, where the thumbnail is tall
+      // enough to hold a second line if the strip did not clip it.
+      await widerLetters(page, false);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      const thumb = page.locator(".ep-row .ep-card-current .ep-card-thumb");
+      for (const [where, [width, height]] of [
+        ["dot", tallestDot!],
+        ["words", LARGEST],
+      ] as const) {
+        await sizeViewport(page, width, height);
+        await page.mouse.move(2, height - 2);
+        for (const beat of [0.125, 0.25, 0.375, 0.5]) {
+          const at = `${locale}, ${width}×${height}, ${beat} of the beat`;
+          const held = await holdBeat(page, beat);
+          expect(held, `${at}: the card's animations, held`).toBeGreaterThan(0);
+          await settle(page);
+          const withPill = await thumb.screenshot();
+          expect(
+            Buffer.compare(withPill, await thumb.screenshot()),
+            `${at}: the picture holds still`,
+          ).toBe(0);
+          await wordsDrawn(page, false);
+          await settle(page);
+          const without = await thumb.screenshot();
+          await wordsDrawn(page, true);
+          if (where === "dot") {
+            expect(
+              Buffer.compare(withPill, without),
+              `${at}: the wrapped pill draws nothing on the thumbnail`,
+            ).toBe(0);
+          } else {
+            expect(
+              Buffer.compare(withPill, without),
+              `${at}: taking the shown pill out changes the picture`,
+            ).not.toBe(0);
+          }
+        }
+      }
 
       // A forced-colours theme (a Windows contrast theme) drops a fill,
       // which would leave the round pill a bare dot on the picture:
@@ -916,7 +1026,11 @@ for (const locale of LOCALES) {
 
       // The pill in use, at the smallest window and at one with room.
       const field = page.locator(".topbar-search input");
-      for (const [width, height] of [SMALLEST, [1280, 800]] as const) {
+      for (const [width, height] of [
+        SMALLEST,
+        IN_USE_FLOOR,
+        [1280, 800],
+      ] as const) {
         const at = `${locale}, ${width}×${height}`;
         await widerLetters(page, false);
         await sizeViewport(page, width, height);
@@ -928,7 +1042,8 @@ for (const locale of LOCALES) {
           width - SEARCH_WINDOW_REST_REM * idle.rem,
         );
 
-        // Focused: its room, and the trail still in order beside it.
+        // Focused: its floor, and the trail still in order beside it,
+        // the title with its room, in each face.
         await field.focus();
         await settle(page);
         const focused = (await readTopbar(page))!;
@@ -936,8 +1051,27 @@ for (const locale of LOCALES) {
           Math.abs(focused.search.width - Math.max(room, idle.search.width)),
           `${at}: focused, the pill is ${focused.search.width.toFixed(1)}px wide`,
         ).toBeLessThan(1);
+        if (width === IN_USE_FLOOR[0]) {
+          // Here the floor is what holds the pill: idle it is narrower.
+          expect(
+            idle.search.width,
+            `${at}: idle, the pill is narrower than its focused floor`,
+          ).toBeLessThan(SEARCH_IN_USE_REM * idle.rem - 1);
+          expect(
+            Math.abs(focused.search.width - SEARCH_IN_USE_REM * idle.rem),
+            `${at}: focused, the pill is ${SEARCH_IN_USE_REM}rem wide`,
+          ).toBeLessThan(1);
+        }
         expectLabels(focused, `${at}, focused`);
         expectApart(focused, `${at}, focused`, width);
+        expectTitleRoom(focused, `${at}, focused`);
+        await widerLetters(page, true);
+        await settle(page);
+        const focusedWider = (await readTopbar(page))!;
+        expectLabels(focusedWider, `${at}, wider letters, focused`);
+        expectApart(focusedWider, `${at}, wider letters, focused`, width);
+        expectTitleRoom(focusedWider, `${at}, wider letters, focused`);
+        await widerLetters(page, false);
 
         // Left holding a query, in each face: the title keeps the room
         // it has beside an empty field, whatever the query's length.
@@ -1061,6 +1195,7 @@ for (const locale of LOCALES) {
         const focused = (await readTopbar(page))!;
         expectLabels(focused, `${at}, focused`);
         expectApart(focused, `${at}, focused`, SMALLEST[0]);
+        expectTitleRoom(focused, `${at}, focused`);
         await field.blur();
       }
     });

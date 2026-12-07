@@ -19,8 +19,9 @@
 // happy-dom has no layout, so how the flag picks between the two is
 // held as syntactic constraints on the page's style block, read with
 // postcss and Svelte's parser as tests/lint does. Whether the words
-// really are whole or gone, in every locale and at every window, is
-// measured in the packaged app (electron/e2e/small-window-labels.spec.ts).
+// really are whole or gone, in every locale and at every window, and
+// whether a pill that wrapped out of sight draws anything, is measured
+// in the packaged app (electron/e2e/small-window-labels.spec.ts).
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -269,37 +270,6 @@ describe('play route — the playing card’s flag, its layout', () => {
 		expect(strip.overflow).toBe('clip');
 		// The pills sit at the thumbnail's end.
 		expect(strip['justify-content']).toBe('flex-end');
-	});
-
-	it('puts the wrapped line clear of everything the clip leaves drawn', () => {
-		// The row's first line is as tall as its empty first item, nothing,
-		// so the wrapped pill starts one row-gap down. The clip leaves the
-		// strip and its margin drawn, and the pill's ring reaches 6px past
-		// the pill.
-		const strip = declared('.ep-card-thumb-flag');
-		const tokens = postcss.parse(
-			readFileSync(resolve(process.cwd(), 'src/lib/design/tokens.css'), 'utf8')
-		);
-		const px = (value: string) => {
-			const token = /^var\((--space-\d+)\)$/.exec(value);
-			const length = token ? tokenValue(token[1]) : value;
-			const rem = /^([\d.]+)rem$/.exec(length);
-			expect(rem, `${value} is a length in rem`).not.toBeNull();
-			return Number(rem![1]) * 16;
-		};
-		const tokenValue = (name: string) => {
-			let found = '';
-			tokens.walkDecls(name, (d) => {
-				if (d.parent?.type === 'rule' && (d.parent as Rule).selector === ':root') found = d.value;
-			});
-			expect(found, name).not.toBe('');
-			return found;
-		};
-		const ring = 6;
-		expect(declared('.ep-card-thumb-flag-words').animation).toMatch(/^now-playing-breathe /);
-		expect(px(strip['row-gap'])).toBeGreaterThan(
-			px(strip['--flag-size']) + px(strip['overflow-clip-margin']) + ring
-		);
 	});
 
 	it('starts the row with an empty item, so a pill that does not fit wraps', () => {
