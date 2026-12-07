@@ -206,7 +206,7 @@ async fn placed(
     seams: &Seams<'_>,
 ) -> Placed {
     let number = identity::number(state, ask.kitsu_id, seams.anilist).await;
-    let detail = crate::commands::kitsu::kitsu_anime_entry(state, ask.kitsu_id)
+    let detail = crate::commands::kitsu::kitsu_anime_entry(state, ask.kitsu_id, seams.anilist)
         .await
         .inspect_err(|error| {
             tracing::debug!(

@@ -1128,15 +1128,24 @@ pub(crate) async fn kitsu_anime_detail_with_anilist_base(
 /// nothing. Where that leaves nothing a page would still ask AniList
 /// for (Kitsu has a cover, or AniList's answer was at hand, a banner
 /// or that it has none), the answer is kept as the detail row, as the
-/// page would keep it. Where a banner
-/// would have to be asked for, the answer is served and not kept: the
-/// row is the page's, kept with what AniList says, and one kept here
-/// would show the page a show with no banner until it expired.
+/// page would keep it. Where a banner would have to be asked for, the
+/// answer is served and not kept: the row is the page's, kept with
+/// what AniList says, and one kept here would show the page a show
+/// with no banner until it expired.
+///
+/// `anilist_base` is the address the caller's other reads of AniList
+/// take, a test's stub or `None` for the real one. This read asks
+/// nothing there. It takes the address so that a read which came to
+/// ask would ask where the caller's tests count it.
 ///
 /// # Errors
 /// As [`kitsu_anime_detail`].
-pub(crate) async fn kitsu_anime_entry(state: &AppState, id: &str) -> Result<KitsuAnimeRef> {
-    anime_detail_read(state, id, None, |_| {}, Banner::AtHand).await
+pub(crate) async fn kitsu_anime_entry(
+    state: &AppState,
+    id: &str,
+    anilist_base: Option<&str>,
+) -> Result<KitsuAnimeRef> {
+    anime_detail_read(state, id, anilist_base, |_| {}, Banner::AtHand).await
 }
 
 /// What a detail read does about a cover Kitsu lacks.
