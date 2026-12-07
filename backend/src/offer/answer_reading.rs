@@ -85,3 +85,7 @@ impl Reading<'_> {
         self.waited_on() && seat.standing == Standing::Usable
     }
 }
+
+#[cfg(test)]
+#[path = "answer_reading_prop_test.rs"]
+mod prop_tests;

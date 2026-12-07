@@ -290,6 +290,20 @@ async fn a_first_source_that_falls_short_of_the_ceiling_has_the_second_asked() {
 }
 
 #[tokio::test]
+async fn a_hint_of_how_far_the_show_has_got_is_as_far_as_the_first_must_reach() {
+    let state = state_switched(NOWHERE, true);
+    for (hint, second_asked) in [(8, Closed), (9, Open)] {
+        let (first, second) = (
+            Fake::numbered(0, Says::Reach(8)),
+            Fake::numbered(1, Says::Reach(12)),
+        );
+        let on_air = show(Ceiling::Hint(hint));
+        answer(&state, &page(), &on_air, &[seat(&first), seat(&second)]).await;
+        assert_eq!(second.sites(), [second_asked], "hint {hint}");
+    }
+}
+
+#[tokio::test]
 async fn with_no_ceiling_the_second_is_asked_only_when_the_first_has_nothing() {
     let state = state_switched(NOWHERE, true);
     let on_air = show(Ceiling::Unknown);
@@ -440,6 +454,23 @@ async fn with_something_to_play_a_listing_is_read_behind_the_answer_under_a_tick
     assert!(!second.pending);
     assert_eq!(none, Vec::<u64>::new());
     assert_ne!(second.revision, first.revision);
+}
+
+#[tokio::test]
+async fn with_no_ticket_to_be_had_a_listing_is_waited_for() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::Reach(8));
+    let listed = Fake::listing(Says::Reach(12));
+    let seated = [seat(&numbered), seat(&listed)];
+    // As many tickets are out as there can be: no page could be told
+    // of a reading behind the answer, so the answer waits for it.
+    let full = crate::commands::held_fill::work::none_to_be_had();
+    let (offer, tickets) = collect(answer(&state, &page(), &show(Ceiling::Unknown), &seated)).await;
+    drop(full);
+    assert_eq!(offer.episode_count, Some(12));
+    assert!(!offer.pending);
+    assert_eq!(tickets, Vec::<u64>::new());
+    assert_eq!(listed.sites(), [Closed, Open]);
 }
 
 #[tokio::test]

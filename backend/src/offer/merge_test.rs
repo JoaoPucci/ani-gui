@@ -329,6 +329,35 @@ fn a_reading_still_out_withholds_nothing_whatever_the_source_said_before() {
 }
 
 #[test]
+fn continues_episode_past_every_reach_is_marked_and_nothing_is_listed_for_it() {
+    // History leads past what any source holds, on a show the
+    // catalogue gives no count and no hint for. Continue's episode
+    // is not moved, and it cannot be played: every source answered
+    // and none holds it. The list of what is withheld still stops at
+    // the furthest reach, since nothing says the episodes between
+    // exist.
+    let place = Place {
+        last_watched: Some(20.0),
+        left_part_way: true,
+        playing: None,
+    };
+    let asked = Asked {
+        place,
+        ..asked(Ceiling::Unknown)
+    };
+    let offer = merge(&asked, &[usable(reaching(8))]);
+    assert_eq!(
+        offer.resume,
+        Resume {
+            episode: 20.0,
+            withheld: Some(Reason::NotHostedYet),
+        }
+    );
+    assert_eq!(offer.known_upto, Some(8));
+    assert_eq!(offer.withheld, []);
+}
+
+#[test]
 fn a_reach_as_large_as_a_number_gets_is_read_without_overflow() {
     let offer = merge(&asked(Ceiling::Unknown), &[usable(reaching(u32::MAX))]);
     assert_eq!(offer.episode_count, Some(u32::MAX));

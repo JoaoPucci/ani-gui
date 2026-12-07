@@ -298,3 +298,84 @@ proptest! {
         prop_assert_eq!(revision(&settled), offer.revision);
     }
 }
+
+fn survey() -> impl Strategy<Value = crate::sources::Survey> {
+    (
+        proptest::option::of(0..=TOP),
+        proptest::collection::vec("[0-9]{1,2}\\.5", 0..3),
+    )
+        .prop_map(|(reach, extras)| crate::sources::Survey {
+            reach,
+            extras,
+            versions: Vec::new(),
+        })
+}
+
+fn refusal() -> impl Strategy<Value = crate::sources::SourceError> {
+    use crate::sources::SourceError;
+    prop_oneof![
+        Just(SourceError::NotCarried),
+        Just(SourceError::NothingNamed),
+        Just(SourceError::NoSuchEpisode),
+        Just(SourceError::Inconclusive),
+        Just(SourceError::Unreachable(crate::error::AniError::Network)),
+    ]
+}
+
+proptest! {
+    /// A survey is read as the show carried with exactly what the
+    /// survey says, and a failure as a denial only when the failure
+    /// itself denies the show. Nothing else is read as anything.
+    #[test]
+    fn what_a_source_answered_is_read_for_what_it_says(survey in survey(), refusal in refusal()) {
+        let carried = Facts::of(&Ok(survey.clone()));
+        prop_assert_eq!(
+            carried,
+            Facts::Carried(Holdings {
+                reach: survey.reach,
+                absent: Vec::new(),
+                extras: survey.extras,
+                versions: Vec::new(),
+            })
+        );
+        let denies = refusal.denies_the_show();
+        let read = Facts::of(&Err(refusal));
+        prop_assert_eq!(read.denies(), denies);
+        prop_assert_eq!(read == Facts::Unknown, !denies);
+    }
+
+    /// How far the sources reach together, and whether anything
+    /// plays, are each the best of the sources that can be asked
+    /// taken one at a time: the order they come in decides nothing,
+    /// and a source that cannot be asked adds nothing.
+    #[test]
+    fn the_sources_reach_together_as_far_as_the_best_that_can_be_asked(views in views()) {
+        let each = |view: &SourceView| std::slice::from_ref(view).to_vec();
+        let best = views.iter().filter_map(|v| reach_together(&each(v))).max();
+        prop_assert_eq!(reach_together(&views), best);
+        let any = views.iter().any(|v| anything_playable(&each(v)));
+        prop_assert_eq!(anything_playable(&views), any);
+
+        let mut turned = views.clone();
+        turned.reverse();
+        prop_assert_eq!(reach_together(&turned), reach_together(&views));
+        prop_assert_eq!(anything_playable(&turned), anything_playable(&views));
+
+        for view in &views {
+            let alone = each(view);
+            if view.standing == Standing::Unusable {
+                prop_assert_eq!(reach_together(&alone), None);
+                prop_assert!(!anything_playable(&alone));
+            }
+            // One source reaches as far as it says it holds, when it
+            // can be asked and holds anything.
+            if let (Standing::Usable, Facts::Carried(held)) = (view.standing, &view.facts) {
+                let holds = held.reach != Some(0) || !held.extras.is_empty();
+                prop_assert_eq!(anything_playable(&alone), holds);
+                prop_assert_eq!(reach_together(&alone), held.reach.filter(|_| holds));
+            }
+        }
+        // A reach read at all means something plays.
+        prop_assert!(reach_together(&views).is_none() || anything_playable(&views));
+    }
+}
