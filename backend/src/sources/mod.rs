@@ -27,6 +27,7 @@
 //! unchanged.
 
 pub mod contract;
+pub mod listing;
 pub mod numbering;
 pub mod registry;
 pub mod trusts;

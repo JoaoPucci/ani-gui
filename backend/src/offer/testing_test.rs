@@ -16,6 +16,16 @@ pub(crate) const NOWHERE: &str = "http://127.0.0.1:1";
 /// providers are the test builds' stand-ins, so nothing in it names or
 /// reaches a real site.
 pub(crate) fn state(kitsu: &str, flags: FlagStore) -> Scratch<Arc<AppState>> {
+    state_providing(kitsu, flags, crate::provider_set::ProviderSet::for_tests())
+}
+
+/// [`state`] whose resolver walks `providers`: a test that stands a
+/// table in for a site hands it in here.
+pub(crate) fn state_providing(
+    kitsu: &str,
+    flags: FlagStore,
+    providers: crate::provider_set::ProviderSet,
+) -> Scratch<Arc<AppState>> {
     let dirs = crate::scratch::dir();
     let state = Arc::new(AppState {
         secret: crate::proxy::AppSecret::random(),
@@ -27,7 +37,7 @@ pub(crate) fn state(kitsu: &str, flags: FlagStore) -> Scratch<Arc<AppState>> {
         bundled_bin: None,
         legacy_sweep: crate::legacy_script::SweepReport::default(),
         history_path: dirs.history(),
-        providers: crate::provider_set::ProviderSet::for_tests(),
+        providers,
         image_cache_dir: dirs.images(),
         cache_pool: crate::cache::open_in_memory().expect("in-mem pool"),
         kitsu: crate::meta::kitsu::KitsuClient::with_base(reqwest::Client::new(), kitsu),
