@@ -163,9 +163,10 @@ fn only_the_furthest_page_with_episodes_says_where_the_list_ends() {
 
 #[test]
 fn the_end_is_the_highest_episode_at_hand_wherever_it_is_listed() {
-    // Kitsu's pages are not always in the order of the numbers. Where
-    // the list is seen to end, its last episode is the highest one,
-    // not the last page's highest.
+    // Pages kept at different times need not line up: an episode
+    // Kitsu has since moved can sit on the page before the furthest.
+    // Where the list is seen to end, its last episode is the highest
+    // one at hand, not the furthest page's highest.
     let at_hand = pages(vec![
         (
             1,
@@ -205,6 +206,14 @@ fn an_empty_page_alone_says_nothing_of_where_the_list_ends() {
 fn a_last_page_of_unnumbered_records_gives_no_end() {
     let at_hand = pages(vec![(1, vec![kitsu(None, Some(24), None)])]);
     assert_eq!(listed(&at_hand, 20).end, None);
+    // Nor does it lend its place to the episodes of a page before
+    // it: the second page is not at hand, so episodes 21 on are
+    // unknown, and episode 20 is not where the list is seen to end.
+    let past_a_gap = pages(vec![
+        (1, page(1, 20)),
+        (3, vec![kitsu(None, Some(24), None)]),
+    ]);
+    assert_eq!(listed(&past_a_gap, 20).end, None);
 }
 
 #[test]

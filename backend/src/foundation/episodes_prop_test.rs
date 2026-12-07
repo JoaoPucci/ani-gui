@@ -59,9 +59,10 @@ proptest! {
     }
 
     /// The list's end is given only when the furthest page holding
-    /// records is seen to end it: it is not full, or it is full and
-    /// the page after it is at hand and empty. It is then the highest
-    /// episode at hand, so no episode at hand is past the end.
+    /// records holds a numbered episode and is seen to end the list:
+    /// it is not full, or it is full and the page after it is at hand
+    /// and empty. It is then the highest episode at hand, so no
+    /// episode at hand is past the end.
     #[test]
     fn the_end_is_only_ever_read_off_the_furthest_page_and_no_episode_is_past_it(
         pages in pages(),
@@ -69,11 +70,13 @@ proptest! {
         let listed = listed(&pages, PAGE);
         let furthest = pages.iter().rev().find(|(_, records)| !records.is_empty());
         let ends_it = furthest.is_some_and(|(place, records)| {
-            records.len() < PAGE
+            let numbered = records.iter().any(|r| r.number.is_some_and(|n| n >= 1));
+            let last = records.len() < PAGE
                 || place
                     .checked_add(1)
                     .and_then(|after| pages.get(&after))
-                    .is_some_and(Vec::is_empty)
+                    .is_some_and(Vec::is_empty);
+            numbered && last
         });
         let highest = listed.episodes.iter().map(|e| e.number).max();
         if ends_it {
