@@ -163,7 +163,7 @@ body:not(.shown) *, body:not(.shown) *::before, body:not(.shown) *::after {
   /* Wraps inside the title column, which a long line in any language
      needs; the window has room below for three lines and more. */
   max-inline-size: 100%; line-height: 1.45;
-  font-size: 11px; letter-spacing: 0.06em; text-transform: none; color: var(--bone-300);
+  font-size: 12px; letter-spacing: 0.06em; text-transform: none; color: var(--bone-300);
   opacity: 0;
 }
 .status.on { opacity: 1; }
@@ -222,7 +222,7 @@ body.shown.stuck .actions { animation: actions 260ms var(--ease-out-soft) 280ms 
    Quit is the same shape unlit. No pill, no fill to shout with. */
 .act {
   -webkit-app-region: no-drag; cursor: pointer; appearance: none; margin: 0;
-  font: 500 11px/1 var(--font-mono); letter-spacing: 0.04em; text-transform: none;
+  font: 500 12px/1 var(--font-mono); letter-spacing: 0.04em; text-transform: none;
   padding: 8px 9px; border: 0; border-radius: 0;
   border-block: 1px solid color-mix(in oklab, var(--bone-300) 22%, transparent);
   background: transparent; color: var(--bone-300);
