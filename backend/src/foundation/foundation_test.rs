@@ -415,12 +415,18 @@ async fn an_entry_with_a_cover_is_kept_as_the_row_the_shows_page_reads() {
     let s = state_switched(&kitsu.uri(), true);
     anilist_records(&s, 1, &[]);
     read(&s, &ask("1"), &[], &anilist).await;
-    let before = requests(&kitsu).await;
-    let detail = crate::commands::kitsu::kitsu_anime_detail(&s, "1")
+    let before = (requests(&kitsu).await, requests(&anilist).await);
+    let uri = anilist.uri();
+    let detail = crate::commands::kitsu::kitsu_anime_detail_with_anilist_base(&s, "1", Some(&uri))
         .await
         .expect("the page's read");
     assert_eq!(detail.episode_count, Some(26));
-    assert_eq!(requests(&kitsu).await, before, "the page asked Kitsu again");
+    assert_eq!(
+        requests(&kitsu).await,
+        before.0,
+        "the page asked Kitsu again"
+    );
+    assert_eq!(requests(&anilist).await, before.1, "the page asked AniList");
 }
 
 #[tokio::test]
