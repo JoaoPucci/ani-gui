@@ -558,10 +558,16 @@ describe('reduced motion: the film-strip loader', () => {
 			rule.walkDecls('transition', (decl) => void transitions.push(decl.value));
 			rule.walkDecls(/^animation/, (decl) => void animations.push(decl.value));
 		});
-		// A property, a duration, an easing and, last, the delay.
+		// A property, a duration, an easing and the delay: with the
+		// duration named, the second time is the delay and not a
+		// duration that happens to be the beat's length.
 		expect(transitions).toHaveLength(1);
-		expect(postcss.list.space(transitions[0]).at(-1)).toBe('400ms');
-		expect(postcss.list.space(transitions[0])[0]).toBe('opacity');
+		expect(postcss.list.space(transitions[0])).toEqual([
+			'opacity',
+			'var(--dur-slow)',
+			'var(--ease-out-soft)',
+			'400ms'
+		]);
 		expect(animations).toEqual([]);
 		expect(starting).toEqual(['opacity: 0']);
 	});
@@ -592,10 +598,16 @@ describe('reduced motion: the film-strip loader', () => {
 		for (const classes of wearers) expect(classes).toContain('after-beat');
 
 		// Nothing in the component's own stylesheet starts from a
-		// starting style: that is the rule a late stylesheet loses.
+		// starting style: that is the rule a late stylesheet loses. And
+		// no rule of its own that names the wearer sets a transition,
+		// which would outrank the bare class and take the beat with it.
 		const own: string[] = [];
-		postcss.parse(componentStyle(ast)!.css).walkAtRules('starting-style', (at) => {
-			own.push(at.toString());
+		const names = new RegExp(`\\.${name}(?![\\w-])`);
+		const css = postcss.parse(componentStyle(ast)!.css);
+		css.walkAtRules('starting-style', (at) => void own.push(at.toString()));
+		css.walkRules((rule) => {
+			if (!rule.selectors.some((sel) => names.test(sel))) return;
+			rule.walkDecls(/^transition/, (decl) => void own.push(`${rule.selector} { ${decl} }`));
 		});
 		expect(own).toEqual([]);
 	});

@@ -379,7 +379,9 @@ async function holdNewStylesheets(page: Page, ms: number) {
  * in the player's own stylesheet, a first opening of the player whose
  * stylesheet lands after the veil is drawn shows the loader from its
  * first frame. Every frame painted with the loader in the page is
- * sampled, from the first of them. */
+ * sampled, from the first of them, with how far its transition has
+ * run: the beat is read off the transition's own clock, so a frame
+ * that was late to be sampled is not taken for an early one. */
 test("the loader waits its beat when the player's stylesheet lands after the veil is drawn", async () => {
   test.setTimeout(120_000);
   // Fragments held past the test: the start stays on screen.
@@ -393,17 +395,17 @@ test("the loader waits its beat when the player's stylesheet lands after the vei
     });
     await page.evaluate(() => {
       const w = window as unknown as {
-        __loader: { since: number; shown: number }[];
+        __loader: { ran: number | null; shown: number }[];
       };
       w.__loader = [];
-      let first: number | null = null;
       const tick = () => {
         const strip = document.querySelector(".start-veil .strip");
         if (strip) {
-          first ??= performance.now();
+          const shown = Number(getComputedStyle(strip).opacity);
+          const ran = strip.getAnimations()[0]?.currentTime;
           w.__loader.push({
-            since: performance.now() - first,
-            shown: Number(getComputedStyle(strip).opacity),
+            ran: typeof ran === "number" ? ran : null,
+            shown,
           });
         }
         if (w.__loader.length < 600) requestAnimationFrame(tick);
@@ -425,14 +427,18 @@ test("the loader waits its beat when the player's stylesheet lands after the vei
 
     const { frames, sheets } = await page.evaluate(() => {
       const w = window as unknown as {
-        __loader: { since: number; shown: number }[];
+        __loader: { ran: number | null; shown: number }[];
         __heldSheets: number;
       };
       return { frames: w.__loader, sheets: w.__heldSheets };
     });
     expect(sheets, "a stylesheet was held back").toBeGreaterThan(0);
-    const early = frames.filter((f) => f.since < 400);
-    expect(early.length).toBeGreaterThan(0);
+    // The loader's first frame is hidden, with its transition waiting,
+    // and it stays hidden for as long as the transition is inside the
+    // beat.
+    expect(frames[0]).toEqual({ ran: expect.any(Number), shown: 0 });
+    const early = frames.filter((f) => f.ran !== null && f.ran < 400);
+    expect(early.length).toBeGreaterThan(1);
     expect(early.filter((f) => f.shown > 0)).toEqual([]);
   } finally {
     await app.close();
