@@ -620,6 +620,7 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | A video source is named only in its own directory, the registry, the trust files, its site client and a list that only shrinks (`tests/arch/provider_names.allow`); under `frontend/src` only a test or a file on that list names one | `tests/arch/provider_names.sh` (grep) |
 | No video source reaches into another source's module, and the offer (`backend/src/offer/`) names no source and nothing of the scraper | `tests/arch/provider_names.sh` (fixed strings) |
 | The video sources' rollout switch is named only in the file that reads it (`backend/src/offer/mode.rs` and the `mode_*.rs` files beside it), the list of declared flags and the flag matrix; no other file under `backend/src` but a test spells its name | `tests/arch/rollout_switch.sh` (fixed strings) |
+| Every target a backend log call names with a string is one the default log keeps | `backend/src/logging_test.rs` (a `cargo test` that reads `target: "…"` as text and puts each to the subscriber the binary installs) |
 
 ## Mutation testing (deferred)
 

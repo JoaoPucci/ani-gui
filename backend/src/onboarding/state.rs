@@ -153,7 +153,6 @@ pub fn boot(state_dir: &Path, profile_existed: bool, current: Release) {
     let record = Record::new_install(!profile_existed, current);
     if let Err(e) = save(&path, &record) {
         tracing::warn!(
-            target: "onboarding",
             error = %e,
             "could not write the onboarding record"
         );

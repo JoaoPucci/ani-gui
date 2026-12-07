@@ -29,6 +29,9 @@ pub mod app;
 pub mod cache;
 pub mod commands;
 pub mod config;
+#[cfg(test)]
+#[path = "default_log_test.rs"]
+pub(crate) mod default_log;
 pub mod error;
 pub mod flags;
 pub mod foundation;
@@ -41,6 +44,7 @@ pub mod i18n;
 pub mod kitsu_id;
 pub mod lanes;
 pub mod legacy_script;
+pub mod logging;
 pub mod meta;
 pub mod offer;
 pub mod onboarding;

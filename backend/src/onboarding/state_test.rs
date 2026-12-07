@@ -134,15 +134,38 @@ fn a_corrupt_record_is_left_for_the_next_write_not_replaced_as_a_new_install() {
 }
 
 #[test]
-fn a_record_that_cannot_be_written_leaves_the_launch_going() {
+fn a_state_folder_that_is_a_file_leaves_the_launch_going() {
     let td = tempfile::tempdir().expect("tempdir");
-    // The state directory is a file, so nothing can be written under it.
+    // The state directory is a file, so there is no record under it to
+    // read or to write. Where reading under a file says "not a
+    // directory" (Linux, macOS) the launch takes the record as
+    // unreadable and stops before it writes; elsewhere it finds none
+    // and the write is what fails. Either way it returns.
     let blocked = td.path().join("state");
     std::fs::write(&blocked, b"").expect("written");
     boot(&blocked, false, r("0.19.0"));
     assert!(
         !matches!(load(&path_in(&blocked)), Loaded::Record(_)),
         "nothing was written, and the launch went on"
+    );
+}
+
+#[test]
+fn a_record_that_cannot_be_written_says_so_in_the_default_log() {
+    let td = tempfile::tempdir().expect("tempdir");
+    // No record, and a folder where the write's temporary file goes:
+    // the launch finds nothing to read and cannot write what it starts
+    // with, on every platform. It returns all the same.
+    let path = path_in(td.path());
+    std::fs::create_dir(path.with_extension("json.tmp")).expect("mkdir");
+
+    let lines = crate::default_log::lines(|| boot(td.path(), false, r("0.19.0")));
+
+    assert_eq!(load(&path), Loaded::Absent, "nothing was written");
+
+    assert!(
+        crate::default_log::has(&lines, "could not write the onboarding record"),
+        "{lines:#?}"
     );
 }
 

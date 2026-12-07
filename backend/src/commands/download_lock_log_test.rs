@@ -2,17 +2,9 @@
 //! from the runtime's worker and blocking-pool threads, where every try
 //! at the lock runs.
 
-/// Everything the capturing subscriber wrote.
-#[derive(Clone, Default)]
-pub(crate) struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+pub(crate) use crate::default_log::Captured;
 
 impl Captured {
-    /// The log so far, as text.
-    pub(crate) fn text(&self) -> String {
-        let bytes = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        String::from_utf8_lossy(&bytes).into_owned()
-    }
-
     /// A dispatcher that writes the lock's events, at every level, here.
     pub(crate) fn dispatch(&self) -> tracing::Dispatch {
         tracing::Dispatch::new(
@@ -37,26 +29,6 @@ impl Captured {
             })
             .build()
             .expect("runtime")
-    }
-}
-
-impl std::io::Write for Captured {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Captured {
-    type Writer = Self;
-    fn make_writer(&'a self) -> Self {
-        self.clone()
     }
 }
 
