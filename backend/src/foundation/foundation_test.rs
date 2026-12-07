@@ -18,6 +18,7 @@ use serde_json::json;
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+use super::episodes::tests::Row;
 use super::*;
 use crate::offer::testing::state_switched;
 use crate::sources::registry::ORDER;
@@ -204,20 +205,24 @@ fn airing_row(state: &AppState, kitsu_id: &str, aired: u32) {
     .expect("seed the airing row");
 }
 
-/// A kept page of Kitsu's episodes for `kitsu_id`: `episodes`, each
-/// `(number, minutes, air date)`.
+/// A page of Kitsu's episodes for `kitsu_id` as the show's own page
+/// keeps one: `episodes`, each `(number, minutes, air date)` and
+/// each with a title, put through the parser, and no count of the
+/// rows Kitsu served.
 fn kept_page(
     state: &AppState,
     kitsu_id: &str,
     place: u32,
-    episodes: &[(u32, Option<u32>, Option<&str>)],
+    episodes: &[(u32, Option<u32>, Option<&'static str>)],
 ) {
-    let page: Vec<_> = episodes
+    let rows: Vec<Row> = episodes
         .iter()
-        .map(|(number, length, airdate)| {
-            super::episodes::tests::kitsu(Some(*number), *length, *airdate)
+        .map(|(number, minutes, airdate)| Row {
+            airdate: *airdate,
+            ..Row::titled(*number).minutes(*minutes)
         })
         .collect();
+    let page = super::episodes::tests::kept(&rows).kept;
     crate::cache::meta_cache_put(
         &state.cache_pool,
         &format!(
@@ -228,6 +233,28 @@ fn kept_page(
         3600,
     )
     .expect("seed the page");
+}
+
+/// Kitsu serving `rows` as page `place` of show `id`'s episodes.
+async fn kitsu_rows(server: &MockServer, id: &str, place: u32, rows: &[Row]) {
+    Mock::given(method("GET"))
+        .and(path(format!("/anime/{id}/episodes")))
+        .and(query_param("page[offset]", ((place - 1) * 20).to_string()))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(super::episodes::tests::body(rows)))
+        .mount(server)
+        .await;
+}
+
+/// The counts of rows served the catalogue has recorded, by key.
+fn counts(state: &AppState) -> Vec<String> {
+    crate::cache::meta_cache_entries_prefix(
+        &state.cache_pool,
+        crate::cache::families::FOUNDATION_EPISODE_PAGE,
+    )
+    .expect("rows")
+    .into_iter()
+    .map(|(key, _)| key)
+    .collect()
 }
 
 /// Every filing row the cache holds, expired or not.
@@ -1078,8 +1105,189 @@ async fn the_day_is_read_off_the_clock_in_japan() {
     on_air(&kitsu).await;
     let s = state_switched(&kitsu.uri(), true);
     anilist_records(&s, 770, &[]);
-    kept_page(&s, "77", 1, &[(1, Some(24), Some("2001-01-01"))]);
+    kept_page(
+        &s,
+        "77",
+        1,
+        &[
+            (1, Some(24), Some("2001-01-01")),
+            (2, Some(24), Some("2999-01-01")),
+        ],
+    );
     let on = crate::offer::mode::on_in(&s).await;
     let show = show(&s, on, &ask("77"), &CX, &[]).await;
     assert_eq!(show.ceiling, Ceiling::Hint(1));
+}
+
+/// Twenty rows dated a day apart up to today, the last today, less
+/// row `bare`, which has neither a title nor a date.
+fn aired_page(bare: Option<u32>) -> Vec<Row> {
+    const DAYS: [&str; 20] = [
+        "2026-11-18",
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-11-28",
+        "2026-11-29",
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-04",
+        "2026-12-05",
+        "2026-12-06",
+        "2026-12-07",
+    ];
+    (1..=20u32)
+        .zip(DAYS)
+        .map(|(n, day)| {
+            if bare == Some(n) {
+                Row::bare(n)
+            } else {
+                Row::dated(n, day)
+            }
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_full_page_with_a_row_dropped_is_not_where_a_show_on_air_ends() {
+    // A show of thirty episodes on air. Kitsu gives the twelfth
+    // neither a title nor a date, and the app keeps the first page
+    // without it: nineteen rows. A play of the fifth episode reads
+    // that page and no other. Nineteen kept is not Kitsu's list
+    // ending on the page, so the twentieth episode is not known to
+    // be the newest, and there is no hint to give.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    on_air(&kitsu).await;
+    kitsu_rows(&kitsu, "77", 1, &aired_page(Some(12))).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    let play = Ask {
+        episode: Some(5),
+        ..ask("77")
+    };
+    let show = read(&s, &play, &[], &anilist).await;
+    assert_eq!(show.query.episodes.len(), 19);
+    assert_eq!(show.ceiling, Ceiling::Unknown);
+    // With AniList's count kept, that is the hint.
+    airing_row(&s, "77", 23);
+    let show = read(&s, &play, &[], &anilist).await;
+    assert_eq!(show.ceiling, Ceiling::Hint(23));
+    assert_eq!(requests(&anilist).await, 0);
+}
+
+#[tokio::test]
+async fn a_page_kitsu_served_short_and_whole_is_where_a_show_on_air_ends() {
+    // Seven episodes, all aired, and Kitsu lists no more: it served
+    // seven rows where twenty were asked for, and every one is at
+    // hand. The seventh is the newest.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    on_air(&kitsu).await;
+    kitsu_rows(&kitsu, "77", 1, &aired_page(None)[..7]).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    let play = Ask {
+        episode: Some(5),
+        ..ask("77")
+    };
+    let show = read(&s, &play, &[], &anilist).await;
+    assert_eq!(show.ceiling, Ceiling::Hint(7));
+    assert_eq!(
+        counts(&s),
+        [format!(
+            "{}77:p1",
+            crate::cache::families::FOUNDATION_EPISODE_PAGE
+        )]
+    );
+}
+
+#[tokio::test]
+async fn a_short_page_with_a_row_dropped_is_not_known_to_end_at_its_last_kept_episode() {
+    // Kitsu served eight rows and the eighth has neither a title nor
+    // a date, as an episode about to air does. Seven are kept. The
+    // list does end on this page, but not at an episode that is
+    // known to be the last.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    on_air(&kitsu).await;
+    let mut rows = aired_page(None)[..7].to_vec();
+    rows.push(Row::bare(8));
+    kitsu_rows(&kitsu, "77", 1, &rows).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    let play = Ask {
+        episode: Some(5),
+        ..ask("77")
+    };
+    let show = read(&s, &play, &[], &anilist).await;
+    assert_eq!(show.query.episodes.len(), 7);
+    assert_eq!(show.ceiling, Ceiling::Unknown);
+}
+
+#[tokio::test]
+async fn a_page_the_shows_own_page_kept_has_no_count_and_ends_nothing() {
+    // The same seven rows, kept by the show's own page before the
+    // play. The catalogue's read finds the page kept and asks Kitsu
+    // nothing, so nothing says how many rows Kitsu served: seven
+    // kept may be twenty served.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    on_air(&kitsu).await;
+    kitsu_rows(&kitsu, "77", 1, &aired_page(None)[..7]).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    crate::commands::kitsu::kitsu_episode_page(&s, "77", 1)
+        .await
+        .expect("the show's page reads its episodes");
+    let play = Ask {
+        episode: Some(5),
+        ..ask("77")
+    };
+    let show = read(&s, &play, &[], &anilist).await;
+    assert_eq!(show.query.episodes.len(), 7);
+    assert_eq!(show.ceiling, Ceiling::Unknown);
+    assert_eq!(counts(&s), [] as [String; 0]);
+}
+
+#[tokio::test]
+async fn a_count_stops_counting_once_the_page_is_written_again() {
+    // The catalogue's read fetched the short page and recorded its
+    // count. Then the show's own page asked Kitsu again and kept
+    // what it got: other rows. The count was of the page as it was.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    on_air(&kitsu).await;
+    kitsu_rows(&kitsu, "77", 1, &aired_page(None)[..7]).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 770, &[]);
+    let play = Ask {
+        episode: Some(5),
+        ..ask("77")
+    };
+    assert_eq!(
+        read(&s, &play, &[], &anilist).await.ceiling,
+        Ceiling::Hint(7)
+    );
+    kept_page(
+        &s,
+        "77",
+        1,
+        &[
+            (1, Some(24), Some("2026-11-18")),
+            (2, Some(24), Some("2026-11-19")),
+            (3, Some(24), Some("2026-11-20")),
+        ],
+    );
+    let show = read(&s, &play, &[], &anilist).await;
+    assert_eq!(show.query.episodes.len(), 3);
+    assert_eq!(show.ceiling, Ceiling::Unknown);
 }
