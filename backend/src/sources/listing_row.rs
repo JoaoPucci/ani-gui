@@ -130,17 +130,18 @@ pub(super) fn failure(failed: NativeError) -> SourceError {
 /// refused the client (a 403, a 429, any 5xx status, a limit, by the
 /// error's own [`AniError::is_provider_block`]), answered with a page
 /// that is not the one asked for, or a host the episode's chain
-/// asked did not serve the episode. The released breaker counts the
-/// same ones as distress.
+/// asked did not serve the episode. The released breaker reads the
+/// statuses the same way.
 ///
 /// Every other failure says nothing of the source. Some are the
 /// app's, with the site never heard: its gate refusing to send, its
-/// cache, its disk, its configuration, a request it would not make,
-/// a download waiting on its own lane. Others are the site
-/// answering: a status about the one thing asked for (a 404, a 410)
-/// or rejecting the one request (a 400). A kind of failure added
-/// later says nothing until it is named here, so a new one cannot
-/// count against a source's health by default.
+/// cache, its disk, its configuration, a request it would not make.
+/// Others are the site answering: a status about the one thing asked
+/// for (a 404, a 410) or rejecting the one request (a 400). A
+/// download's transfer running past its ceiling is among them
+/// because no check and no resolve raises it. A kind of failure
+/// added later says nothing until it is named here, so a new one
+/// cannot count against a source's health by default.
 ///
 /// The network's kind is the one that cannot be told apart: the app
 /// failing to start its own transport reads as the site not
