@@ -32,6 +32,7 @@ mod at_hand;
 mod began;
 mod budget;
 pub mod ceiling;
+mod entry;
 pub mod episodes;
 mod filing;
 mod identity;
@@ -216,16 +217,7 @@ async fn placed(
     seams: &Seams<'_>,
 ) -> Placed {
     let number = identity::number(state, ask.kitsu_id, seams.anilist).await;
-    let detail = crate::commands::kitsu::kitsu_anime_entry(state, ask.kitsu_id, seams.anilist)
-        .await
-        .inspect_err(|error| {
-            tracing::debug!(
-                kitsu_id = ask.kitsu_id,
-                ?error,
-                "foundation: Kitsu's entry was not read"
-            );
-        })
-        .ok();
+    let detail = entry::entry(state, on, ask.kitsu_id, seams.anilist).await;
     let filing = match (number, &detail) {
         (Number::None, _) => Filing::NoEntry,
         (Number::Entry(mal), Some(ours)) => {
