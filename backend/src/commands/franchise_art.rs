@@ -35,8 +35,12 @@
 //! in the answer. Past the cap the answer goes out with the poster and
 //! the read runs on to its end as a task of its own ([`within`]),
 //! storing its row as it would have, so the next opening has the
-//! banner and asks for nothing. The page on screen is not told: its
-//! band does not swap a poster for a banner once drawn.
+//! banner and asks for nothing. The page on screen is not told when
+//! the read ends and does not ask again because of it, and a read it
+//! makes again for another reason (a history link answered while it is
+//! on screen) keeps the band it drew (the frontend's
+//! `watch-order/franchise-page.ts`), so a band does not swap a poster
+//! for a banner once drawn.
 //!
 //! The read left running is the one read a viewer's opening started,
 //! finishing, and it always ends: a turn at AniList's gate within a
@@ -133,17 +137,26 @@ fn stored_detail(state: &AppState, id: &str) -> Option<Artwork> {
 /// (`EPISODE_WAIT_CAP_MS` in the frontend's `history/card-look.ts`),
 /// and the reasoning is the same: wait long enough that an ordinary
 /// read lands, and no longer, because what is waited for is a nicer
-/// picture and what waits is the page. That second was measured for a
-/// lookup of two requests. This read is three in series: Kitsu's
-/// detail, the show's mappings, AniList's banner. Timed from a home
-/// connection with a new connection for each request, eight runs of
-/// the three took 0.67 to 0.72 s, and one of them 1.02 s. A cap of one
-/// second would have cut that one a few milliseconds from its end; a
-/// second and a half leaves the slowest of them half its length to
-/// spare. It stays under the two seconds the episodes route gives its
-/// own AniList chain (`ANILIST_ENRICHMENT_BUDGET`), where a miss loses
-/// the page its stills: here a miss only moves the banner to the next
-/// opening, so the page is held less for it.
+/// picture and what waits is the page. The card's lookup is the same
+/// kind of chain as this read (a request to Kitsu, then the show's
+/// mappings and AniList), and its comment puts four cold lookups in
+/// five inside a second. This read was timed the same way once: Kitsu's
+/// detail, the mappings and AniList's banner in series, a new
+/// connection for each request, eight runs from a home connection.
+/// Seven took 0.67 to 0.72 s and the eighth 1.02 s, which is the
+/// card's picture again: most land well inside a second and one in
+/// several lands just past it. The timing leaves out the wait for a
+/// turn at AniList's gate, which can add up to a second when other
+/// lookups are queued.
+///
+/// The card takes that miss at one second: Home has a dozen cards, and
+/// the still a card missed is remembered for the next visit. Here the
+/// miss is the page's one banner, and the wait is one page's, so the
+/// cap is half a second longer, which catches a read that lands just
+/// past the second. It stays under the two seconds the episodes route
+/// gives its own AniList chain (`ANILIST_ENRICHMENT_BUDGET`), where a
+/// miss loses the page its stills: here a miss only moves the banner
+/// to the next opening, so the page is held less for it.
 pub const LEAD_ART_WAIT_CAP: Duration = Duration::from_millis(1500);
 
 /// `read`'s answer, waited for no longer than `cap`: `None` past it,

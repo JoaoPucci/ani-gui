@@ -25,9 +25,14 @@
  * request is the one a navigation makes.
  *
  * A navigation that keeps the page, changing its query or its fragment
- * alone (a show's next page of episodes, the player's next episode),
- * is the same visit: the frames are still drawn, and asking again
- * would swap a drawn fallback for an image known to have failed.
+ * alone (a show's next page of episodes, the player's next episode, a
+ * new search on Search), is the same visit: most of the page's frames
+ * are still drawn, and asking again would swap a drawn fallback for an
+ * image known to have failed. What that costs: a page the viewer does
+ * not leave keeps its failures. The player keeps one path for a whole
+ * sitting, so a still that failed there stays a numeral until the
+ * viewer leaves the player, and a show that failed under one search
+ * stays on its placeholder under the next.
  *
  * It is not the only record in the renderer. Home's Continue cards,
  * the player's start veil and the poster fan each keep their own,
