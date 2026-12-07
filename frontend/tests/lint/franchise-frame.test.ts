@@ -28,8 +28,10 @@
 //   placeholder restates those from the page, a slot for each line in
 //   the line's own font, and `electron/e2e/franchise-loading.spec.ts`
 //   measures them against the page in the packaged app.
-// - A rule that reaches the frame's elements from somewhere else: a
-//   global stylesheet, or a `:global(...)` selector in another
+// - A rule that reaches the frame's elements without naming their
+//   classes: from the page or the placeholder itself by element or
+//   position (`.franchise :global(section)`), from a global
+//   stylesheet, or from a `:global(...)` selector in another
 //   component.
 // - Whether the frame is right. That is the same spec's, and
 //   `electron/e2e/franchise-hero.spec.ts`'s.
@@ -107,6 +109,19 @@ describe('the franchise page and its placeholder stand in one frame', () => {
 	it('the frame draws the hero band, and places the masthead, its poster and its text', () => {
 		expect(frame, 'FranchiseFrame.svelte is there').not.toBeNull();
 		expect(drawn(frame!)).toContain('HeroBand');
+		// The band is handed the frame's own `art`, as written: with
+		// none it draws its placeholder, which is the placeholder's band.
+		const bands: string[] = [];
+		walk(frame!.fragment, (node) => {
+			if (node.type !== 'Component' || node.name !== 'HeroBand') return;
+			for (const attr of node.attributes as AstNode[]) {
+				if (attr.type !== 'Attribute' || attr.name !== 'art') continue;
+				const value = (Array.isArray(attr.value) ? attr.value[0] : attr.value) as AstNode;
+				const expression = value?.expression as AstNode | undefined;
+				bands.push(`${expression?.type}:${String(expression?.name)}`);
+			}
+		});
+		expect(bands).toEqual(['Identifier:art']);
 		for (const part of PARTS) expect([...frameClasses]).toContain(part);
 	});
 
