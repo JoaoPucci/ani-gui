@@ -2244,7 +2244,9 @@ export interface FranchiseWire {
 	 * the read the title's own page makes, and waits for it a second
 	 * and a half at most before answering. A read slower than that
 	 * leaves this the poster and stores what it finds for the page's
-	 * next opening; the answer already drawn is not replaced.
+	 * next opening. The page is not told when that read ends, and a
+	 * read it makes again while on screen keeps the artwork it drew
+	 * (`$lib/watch-order/franchise-page`).
 	 */
 	hero: Artwork;
 	/** Every title the page lists; null for a franchise read in part. */
