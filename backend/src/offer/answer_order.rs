@@ -46,12 +46,15 @@ impl Reading<'_> {
             facts,
             pending,
         };
-        let kept = if self.class.kept_answers() {
-            self.said(seat, SiteAccess::Closed).await
-        } else {
-            Facts::Unknown
-        };
-        if settles(&kept) || !self.may_ask(seat) {
+        let may_ask = self.may_ask(seat);
+        if may_ask && !self.class.kept_answers() {
+            // A viewer asked to check again and waits on exactly
+            // this: what is kept is passed by and the site is asked
+            // before the answer goes out.
+            return view(self.said(seat, SiteAccess::Open).await, false);
+        }
+        let kept = self.said(seat, SiteAccess::Closed).await;
+        if settles(&kept) || !may_ask {
             return view(kept, false);
         }
         if !merge::anything_playable(before) {

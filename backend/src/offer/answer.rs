@@ -11,7 +11,8 @@
 //!   waits on asks a site only where what is kept does not settle the
 //!   question. A viewer's ask to check again is the exception: what
 //!   is kept is the claim being questioned, and every source that can
-//!   be asked is.
+//!   be asked is, before the answer goes out. A source that cannot be
+//!   asked is read for what it kept all the same.
 //! - **Lazily across the sources asked by number.** They are asked in
 //!   their order, and one is asked only while those before it do not
 //!   reach as far as the catalogue says the show goes, or cannot be
@@ -21,7 +22,8 @@
 //!   for when something can already be played: the answer goes out
 //!   marked `pending`, carrying a ticket, and the page reads once
 //!   more when the reading lands. When nothing can be played yet the
-//!   reading is waited for, as the released check waits for it.
+//!   reading is waited for, as the released check waits for it, and
+//!   so it is on a viewer's ask to check again.
 //!
 //! A source that cannot be asked is still read for what it has kept:
 //! what it holds exists, and is withheld.
