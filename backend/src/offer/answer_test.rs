@@ -17,7 +17,7 @@ use crate::sources::{
 
 /// What a source built here says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Says {
+pub(crate) enum Says {
     /// It reaches this episode.
     Reach(u32),
     /// It has the show and did not read how far.
@@ -60,7 +60,7 @@ const OPEN_WIDE: u32 = 64;
 /// One question a source was put.
 type Put = (RequestClass, SiteAccess, Audio);
 
-struct Fake {
+pub(crate) struct Fake {
     descriptor: &'static Descriptor,
     /// What its site says, in each audio.
     site: [Says; 2],
@@ -92,7 +92,7 @@ impl Fake {
     }
 
     /// Asked by tracker number: the first such source, or the second.
-    fn numbered(nth: usize, sub: Says) -> Arc<Self> {
+    pub(crate) fn numbered(nth: usize, sub: Says) -> Arc<Self> {
         let descriptor = registry::descriptors()
             .filter(|d| d.addressing == Addressing::ByTrackerNumber)
             .nth(nth)
@@ -101,11 +101,17 @@ impl Fake {
     }
 
     /// With a list of its own.
-    fn listing(sub: Says) -> Arc<Self> {
+    pub(crate) fn listing(sub: Says) -> Arc<Self> {
         let descriptor = registry::descriptors()
             .find(|d| d.addressing == Addressing::ByOwnListing)
             .expect("a source has a list of its own");
         Self::new(descriptor, sub)
+    }
+
+    /// Hold the site's answers back until what this returns is
+    /// dropped.
+    pub(crate) async fn hold_back(&self) -> tokio::sync::SemaphorePermit<'_> {
+        self.gate.acquire_many(OPEN_WIDE).await.expect("the gate")
     }
 
     fn keeping(self: Arc<Self>, audio: Audio, says: Says) -> Arc<Self> {
@@ -173,7 +179,7 @@ impl Source for Fake {
     }
 }
 
-fn seat(source: &Arc<Fake>) -> Seated {
+pub(crate) fn seat(source: &Arc<Fake>) -> Seated {
     Seated {
         source: Arc::clone(source) as Arc<dyn Source>,
         standing: Standing::Usable,
@@ -188,7 +194,7 @@ fn down(source: &Arc<Fake>) -> Seated {
 }
 
 /// A show alone on MyAnimeList entry 1, as far as `ceiling`.
-fn show(ceiling: Ceiling) -> Show {
+pub(crate) fn show(ceiling: Ceiling) -> Show {
     let ask = Ask {
         kitsu_id: "7",
         title: "A Show",
@@ -209,7 +215,7 @@ fn show(ceiling: Ceiling) -> Show {
 const FINISHED: Ceiling = Ceiling::Count(12);
 
 /// The show page's question.
-fn page() -> Question {
+pub(crate) fn page() -> Question {
     Question {
         released: AvailabilityArgs {
             title: "A Show".to_string(),
@@ -401,7 +407,7 @@ async fn with_something_to_play_a_listing_is_read_behind_the_answer_under_a_tick
     let on_air = show(Ceiling::Unknown);
 
     // The listing's site is slow: its answer is held back.
-    let shut = listed.gate.acquire_many(OPEN_WIDE).await.expect("the gate");
+    let shut = listed.hold_back().await;
     let (first, tickets) = collect(answer(&state, &page(), &on_air, &seated)).await;
     assert_eq!(first.episode_count, Some(8));
     assert!(first.pending);

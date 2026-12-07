@@ -424,4 +424,4 @@ pub(crate) async fn kept_verdicts_of(
 
 #[cfg(test)]
 #[path = "answer_test.rs"]
-mod tests;
+pub(crate) mod tests;

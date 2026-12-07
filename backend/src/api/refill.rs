@@ -49,7 +49,7 @@ pub fn router() -> Router<Arc<AppState>> {
 
 /// `body` as the response, with `tickets` in [`REFILL_HEADER`] when
 /// there are any.
-fn with_refills(body: impl IntoResponse, tickets: &[u64]) -> Response {
+pub(super) fn with_refills(body: impl IntoResponse, tickets: &[u64]) -> Response {
     let mut resp = body.into_response();
     if tickets.is_empty() {
         return resp;

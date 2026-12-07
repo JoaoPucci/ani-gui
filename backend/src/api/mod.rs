@@ -27,6 +27,7 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 
 mod account;
 mod airing;
+mod availability;
 #[cfg(feature = "flag-overrides")]
 mod flag_overrides;
 mod flags;
@@ -168,8 +169,8 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/cache", delete(delete_cache))
         .route("/api/cache/images", delete(delete_image_cache))
         .route("/api/image", get(get_image))
-        .route("/api/availability", post(post_availability))
-        .route("/api/availability/batch", post(post_availability_batch))
+        .route("/api/availability", post(availability::check))
+        .route("/api/availability/batch", post(availability::batch))
         .route("/api/availability/warm", post(post_availability_warm))
         .route("/api/play", post(post_play))
         .route("/api/play/stream", get(get_play_stream))
