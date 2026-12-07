@@ -1,0 +1,105 @@
+//! Who is asked, and how: the sources in their order, a site asked
+//! only where the rules of [`super`] allow it, and a slower reading
+//! left running behind the answer.
+
+use std::sync::Arc;
+
+use super::reading::{far_enough, settles, Reading};
+use crate::commands::held_fill;
+use crate::offer::merge::{self, Facts, SourceView};
+use crate::offer::standing::Seated;
+use crate::sources::{Addressing, Cx, SiteAccess};
+
+impl Reading<'_> {
+    /// What every source says, asking a site where the module's rules
+    /// allow it.
+    pub(super) async fn asked(&self, seated: &[Seated]) -> Vec<SourceView> {
+        let mut views: Vec<SourceView> = Vec::new();
+        for seat in seated.iter().filter(|seat| self.addresses(seat)) {
+            let view = match seat.source.descriptor().addressing {
+                Addressing::ByTrackerNumber => self.by_number(seat, &views).await,
+                Addressing::ByOwnListing => self.by_listing(seat, &views).await,
+            };
+            views.push(view);
+        }
+        views
+    }
+
+    async fn by_number(&self, seat: &Seated, before: &[SourceView]) -> SourceView {
+        let again = !self.class.kept_answers();
+        let live = self.may_ask(seat) && (again || !far_enough(before, self.show.ceiling));
+        let site = if live {
+            SiteAccess::Open
+        } else {
+            SiteAccess::Closed
+        };
+        SourceView {
+            standing: seat.standing,
+            facts: self.said(seat, site).await,
+            pending: false,
+        }
+    }
+
+    async fn by_listing(&self, seat: &Seated, before: &[SourceView]) -> SourceView {
+        let view = |facts, pending| SourceView {
+            standing: seat.standing,
+            facts,
+            pending,
+        };
+        let kept = if self.class.kept_answers() {
+            self.said(seat, SiteAccess::Closed).await
+        } else {
+            Facts::Unknown
+        };
+        if settles(&kept) || !self.may_ask(seat) {
+            return view(kept, false);
+        }
+        if !merge::anything_playable(before) {
+            // Nothing to show yet: the reading is waited for.
+            return view(self.said(seat, SiteAccess::Open).await, false);
+        }
+        if self.read_behind(seat) {
+            view(kept, true)
+        } else {
+            view(self.said(seat, SiteAccess::Open).await, false)
+        }
+    }
+
+    /// Start `seat`'s reading behind the answer, under a ticket the
+    /// read being served carries, or join the one already running.
+    /// `false` when no ticket could be had: the reading is then the
+    /// caller's to wait for.
+    fn read_behind(&self, seat: &Seated) -> bool {
+        let name = format!(
+            "survey\u{0}{}\u{0}{}\u{0}{}",
+            seat.source.descriptor().id.label(),
+            self.show.query.kitsu_id,
+            self.audio.mode()
+        );
+        let Some(held) = held_fill::work::hold(self.state, &name) else {
+            return false;
+        };
+        tracing::debug!(
+            ticket = held.ticket,
+            kitsu_id = %self.show.query.kitsu_id,
+            "offer: a reading is behind the answer"
+        );
+        if let Some(running) = held.started {
+            let source = Arc::clone(&seat.source);
+            let (query, ceiling, audio) = (self.show.query.clone(), self.show.ceiling, self.audio);
+            let cx = Cx {
+                class: self.class,
+                site: SiteAccess::Open,
+            };
+            tokio::spawn(async move {
+                let said = Facts::of(&source.survey(&cx, &query, audio, ceiling).await);
+                // Landed when the source kept what it said, so the
+                // page's next read is served it.
+                if settles(&said) || matches!(said, Facts::Carried(_)) {
+                    running.landed();
+                }
+            });
+        }
+        true
+    }
+}

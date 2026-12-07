@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::*;
 use crate::error::AniError;
+use crate::offer::resume::{OtherAudio, Span};
 use crate::sources::{SourceError, Survey, Version};
 
 fn reaching(reach: u32) -> Facts {

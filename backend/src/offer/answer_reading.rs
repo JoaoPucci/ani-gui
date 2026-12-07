@@ -1,0 +1,87 @@
+//! One reading of the sources for one show in one audio: what each
+//! says, with its site open to the request or closed to it.
+
+use std::sync::Arc;
+
+use crate::app::AppState;
+use crate::foundation::Show;
+use crate::offer::merge::{self, Facts, SourceView, Standing};
+use crate::offer::standing::Seated;
+use crate::sources::{Audio, Ceiling, Cx, RequestClass, SiteAccess};
+
+/// Whether the sources read so far reach as far as the show is said
+/// to go, so that the next source asked by number need not be: up to
+/// the catalogue's count or hint, or, with neither, at all.
+pub(super) fn far_enough(views: &[SourceView], ceiling: Ceiling) -> bool {
+    let reach = merge::reach_together(views);
+    match ceiling {
+        Ceiling::Count(n) | Ceiling::Hint(n) => reach.is_some_and(|reach| reach >= n),
+        Ceiling::Unknown => reach.is_some_and(|reach| reach > 0),
+    }
+}
+
+/// Whether what a source has kept settles what it holds: a count, or
+/// that it does not have the show. A show held with its extent
+/// unread, a refusal by name and silence are each asked again.
+pub(super) const fn settles(facts: &Facts) -> bool {
+    match facts {
+        Facts::Carried(held) => held.reach.is_some(),
+        Facts::NotCarried => true,
+        Facts::NothingNamed | Facts::Unknown => false,
+    }
+}
+
+/// One reading of the sources for one show in one audio.
+pub(super) struct Reading<'a> {
+    pub(super) state: &'a Arc<AppState>,
+    pub(super) show: &'a Show,
+    pub(super) audio: Audio,
+    pub(super) class: RequestClass,
+}
+
+impl Reading<'_> {
+    /// What `seat` says with its site `site`.
+    pub(super) async fn said(&self, seat: &Seated, site: SiteAccess) -> Facts {
+        let cx = Cx {
+            class: self.class,
+            site,
+        };
+        let answer = seat
+            .source
+            .survey(&cx, &self.show.query, self.audio, self.show.ceiling)
+            .await;
+        Facts::of(&answer)
+    }
+
+    /// Whether a viewer waits on this reading: a card's check does
+    /// not, and asks no site.
+    pub(super) fn waited_on(&self) -> bool {
+        self.class != RequestClass::CardCheck
+    }
+
+    /// What every source has kept, with no site asked.
+    pub(super) async fn kept(&self, seated: &[Seated]) -> Vec<SourceView> {
+        let mut views = Vec::new();
+        for seat in seated.iter().filter(|seat| self.addresses(seat)) {
+            views.push(SourceView {
+                standing: seat.standing,
+                facts: self.said(seat, SiteAccess::Closed).await,
+                pending: false,
+            });
+        }
+        views
+    }
+
+    pub(super) fn addresses(&self, seat: &Seated) -> bool {
+        seat.source
+            .descriptor()
+            .addressing
+            .addresses(&self.show.query)
+    }
+
+    /// Whether `seat`'s site may be asked at all: a viewer waits, and
+    /// the source can be asked.
+    pub(super) fn may_ask(&self, seat: &Seated) -> bool {
+        self.waited_on() && seat.standing == Standing::Usable
+    }
+}

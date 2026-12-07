@@ -4,6 +4,7 @@
 use proptest::prelude::*;
 
 use super::*;
+use crate::commands::availability::{AvailabilityResponse, UnsettledReason};
 
 fn provider() -> impl Strategy<Value = Option<ProviderId>> {
     prop_oneof![

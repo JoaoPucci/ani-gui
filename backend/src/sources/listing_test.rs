@@ -5,13 +5,16 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::commands::availability::cache_key;
+use crate::commands::availability::{cache_key, AvailabilityResponse, UnsettledReason};
+use crate::commands::play_native_resolve::NativeError;
+use crate::commands::play_native_versions::VersionKind;
+use crate::error::AniError;
 use crate::offer::mode::decided;
 use crate::offer::testing::{state_providing, NOWHERE};
 use crate::provider_set::ProviderSet;
 use crate::scraper::table_provider::{Asked, TableProvider};
 use crate::scratch::Scratch;
-use crate::sources::{registry, Addressing, Filing};
+use crate::sources::{registry, Addressing, Filing, RequestClass, Version};
 
 const MASTER: &str = "https://cdn.invalid/a-show/master.m3u8";
 const ASKED_AS: ProviderId = ProviderSet::TEST_DEFAULT;

@@ -1,0 +1,120 @@
+//! The released check and resolve, read as one source's word: the
+//! question put to the check, what its answer comes to, and what a
+//! failed resolve comes to.
+
+use crate::commands::availability::{AvailabilityArgs, AvailabilityResponse, UnsettledReason};
+use crate::commands::play_native_resolve::NativeError;
+use crate::commands::play_native_versions::VersionKind;
+use crate::error::AniError;
+use crate::scraper::gate::ScrapePriority;
+use crate::scraper::provider::ProviderId;
+use crate::sources::{Audio, Ceiling, Cx, RequestClass, ShowQuery, SourceError, Survey, Version};
+
+/// The priority the resolver's gate gives a request of `class`: a
+/// card's check is paced behind everything a viewer waits on.
+pub(super) const fn priority(class: RequestClass) -> ScrapePriority {
+    match class {
+        RequestClass::CardCheck => ScrapePriority::Background,
+        RequestClass::ViewerPlay | RequestClass::ShowPage | RequestClass::Recheck => {
+            ScrapePriority::Interactive
+        }
+    }
+}
+
+/// The Kitsu entry `show` is, when it names one. The released check
+/// and resolve keep what they learn by it, and keep nothing for a
+/// show that names none.
+pub(super) fn entry(show: &ShowQuery) -> Option<&str> {
+    Some(show.kitsu_id.as_str()).filter(|id| !id.is_empty())
+}
+
+/// The released check's question for `show` in `audio`.
+///
+/// The check sets how long it keeps its answer by the show's status,
+/// which the ceiling stands in for: a counted show is finished, a
+/// hinted one is on air, and one with neither is kept the shorter
+/// time, as a show of unknown status is.
+pub(super) fn question(
+    cx: &Cx,
+    show: &ShowQuery,
+    audio: Audio,
+    ceiling: Ceiling,
+) -> AvailabilityArgs {
+    let status = match ceiling {
+        Ceiling::Count(_) => Some("finished"),
+        Ceiling::Hint(_) => Some("current"),
+        Ceiling::Unknown => None,
+    };
+    AvailabilityArgs {
+        title: show.title.clone(),
+        mode: audio.mode().to_string(),
+        alt_titles: show.aliases.clone(),
+        episode_count: show.episode_count,
+        year: show.year,
+        subtype: show.subtype.clone(),
+        kitsu_id: entry(show).map(str::to_string),
+        status: status.map(str::to_string),
+        background: matches!(priority(cx.class), ScrapePriority::Background),
+        bypass_cache: !cx.class.kept_answers(),
+    }
+}
+
+/// What an answer of the released check comes to as the word of the
+/// source asked through `provider`.
+///
+/// # Errors
+/// [`SourceError::NothingNamed`] for a refusal by name,
+/// [`SourceError::Inconclusive`] for any other answer that is no
+/// verdict and for a verdict that is another provider's or nobody's,
+/// [`SourceError::NotCarried`] for a "no".
+pub(super) fn read(
+    answer: &AvailabilityResponse,
+    provider: ProviderId,
+) -> Result<Survey, SourceError> {
+    match answer.unsettled {
+        Some(UnsettledReason::Refused) => return Err(SourceError::NothingNamed),
+        Some(_) => return Err(SourceError::Inconclusive),
+        None => {}
+    }
+    if answer.provider != Some(provider) {
+        return Err(SourceError::Inconclusive);
+    }
+    if !answer.available {
+        return Err(SourceError::NotCarried);
+    }
+    Ok(Survey {
+        // A count taken off the search hit runs high for a show with
+        // half episodes: it is no reading of the listing.
+        reach: answer
+            .episode_count
+            .filter(|_| !answer.episode_count_approximate),
+        extras: answer.extra_episodes.clone(),
+        versions: answer
+            .versions
+            .iter()
+            .map(|version| Version {
+                label: version.kind.as_str().to_string(),
+                key: version.show_key.clone(),
+                in_audio: version.has_mode,
+            })
+            .collect(),
+    })
+}
+
+/// The copy a label names, as the resolver knows copies.
+pub(super) fn kind_named(label: &str) -> Option<VersionKind> {
+    [VersionKind::Standard, VersionKind::Uncensored]
+        .into_iter()
+        .find(|kind| kind.as_str() == label)
+}
+
+/// What a failed resolve comes to.
+pub(super) fn failure(failed: NativeError) -> SourceError {
+    match failed.error {
+        _ if failed.refused_by_name => SourceError::NothingNamed,
+        AniError::EpisodeUnavailable => SourceError::NoSuchEpisode,
+        AniError::NoResults if failed.clean_miss => SourceError::NotCarried,
+        AniError::NoResults => SourceError::Inconclusive,
+        error => SourceError::Unreachable(error),
+    }
+}
