@@ -53,6 +53,7 @@
 	import { arrive, emptyView, type SearchView } from '$lib/search/arrival';
 	import { discoveryView, loadDiscoveryRows, LOADING, type RowLoad } from '$lib/rows/discovery';
 	import { subtypeLabel } from '$lib/search/subtype-label';
+	import { ratingLabel } from '$lib/rating';
 	import { SEARCH_TYPE_FILTERS } from '$lib/search/type-filters';
 	import { resultCount } from '$lib/search/result-count';
 	import { m } from '$lib/paraglide/messages';
@@ -401,10 +402,6 @@
 	function yearOf(hit: KitsuAnimeRef): string | null {
 		return hit.start_date ? hit.start_date.slice(0, 4) : null;
 	}
-	function ratingOf(hit: KitsuAnimeRef): string | null {
-		if (hit.average_rating === null) return null;
-		return (hit.average_rating / 10).toFixed(1);
-	}
 </script>
 
 <svelte:head>
@@ -612,7 +609,7 @@
 				{@const posterHover = imageProxyUrl(artHover)}
 				{@const accent = accentFor(hit.id)}
 				{@const year = yearOf(hit)}
-				{@const rating = ratingOf(hit)}
+				{@const rating = ratingLabel(hit.average_rating)}
 				<li
 					class="card"
 					class:card-restored={restoredIds.has(hit.id)}

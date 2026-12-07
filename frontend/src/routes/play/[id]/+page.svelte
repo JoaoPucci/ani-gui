@@ -95,6 +95,7 @@
 	import { buildDownloadArgs } from '$lib/download/build-args';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { buildMediaUrl } from '$lib/play/media-url';
+	import { speedRate } from '$lib/play/speed-label';
 	import type { CaptionTarget } from '$lib/play/caption-pick';
 	import { createCaptionSync } from '$lib/play/caption-sync';
 	import { pickCaptions } from '$lib/play/caption-plain';
@@ -4056,7 +4057,7 @@
 												<span
 													>{rate === 1
 														? m.play_controls_speed_normal()
-														: m.play_controls_speed_custom({ rate: String(rate) })}</span
+														: m.play_controls_speed_custom({ rate: speedRate(rate) })}</span
 												>
 											</button>
 										{/each}
@@ -4145,7 +4146,7 @@
 											<span class="pc-menu-current">
 												{playbackRate === 1
 													? m.play_controls_speed_normal()
-													: m.play_controls_speed_custom({ rate: String(playbackRate) })}
+													: m.play_controls_speed_custom({ rate: speedRate(playbackRate) })}
 											</span>
 											<svg
 												class="pc-menu-arrow"

@@ -65,6 +65,7 @@
 	} from '$lib/detail/unavailable-copy';
 	import type { OtherAudio } from '$lib/play/error-copy';
 	import { subtypeLabel } from '$lib/search/subtype-label';
+	import { ratingLabel } from '$lib/rating';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
 	import { describeError } from '$lib/play/error-copy';
 	import { describePlayFailureFromCache } from '$lib/play/other-audio';
@@ -1516,10 +1517,6 @@
 			failedImages
 		);
 	}
-	function ratingDisplay(r: number | null): string | null {
-		if (r === null) return null;
-		return (r / 10).toFixed(1);
-	}
 	function yearOf(d: KitsuAnimeRef): string | null {
 		return d.start_date ? d.start_date.slice(0, 4) : null;
 	}
@@ -1859,7 +1856,7 @@
 	{:else}
 		{@const posterArt = posterFor(detail)}
 		{@const poster = imageProxyUrl(posterArt)}
-		{@const rating = ratingDisplay(detail.average_rating)}
+		{@const rating = ratingLabel(detail.average_rating)}
 		{@const year = yearOf(detail)}
 
 		<HeroBand art={detail} />
