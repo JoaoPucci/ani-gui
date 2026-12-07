@@ -4394,6 +4394,9 @@
 						>{detail?.canonical_title ?? m.play_now_playing_show_loading()}</span
 					>
 					<span class="np-meta">
+						{#snippet episodeTitle(text: string)}
+							<span class="np-ep-title" use:tooltipWhenCut={text}>{text}</span>
+						{/snippet}
 						{#if singleVideo}
 							<!-- Single-video shows (movies, finished one-ep
 							     OVAs/specials) skip the "Episode N" label —
@@ -4401,9 +4404,7 @@
 							     episode number to surface. The em-dash + ep
 							     title still appear when Kitsu has them. -->
 							{#if currentEpisodeMeta?.canonical_title}
-								<span class="np-ep-title" use:tooltipWhenCut={currentEpisodeMeta.canonical_title}
-									>{currentEpisodeMeta.canonical_title}</span
-								>
+								{@render episodeTitle(currentEpisodeMeta.canonical_title)}
 							{:else}
 								<span class="np-ep">{m.play_now_playing_single_label()}</span>
 							{/if}
@@ -4413,9 +4414,7 @@
 							>
 							{#if currentEpisodeMeta?.canonical_title}
 								<span class="np-em-dash" aria-hidden="true">—</span>
-								<span class="np-ep-title" use:tooltipWhenCut={currentEpisodeMeta.canonical_title}
-									>{currentEpisodeMeta.canonical_title}</span
-								>
+								{@render episodeTitle(currentEpisodeMeta.canonical_title)}
 							{/if}
 						{/if}
 					</span>

@@ -1291,11 +1291,17 @@
 	   and the results under it, which are as wide as it is, have room
 	   for a title. In a window too narrow for that and the breadcrumb
 	   (a show opened from a search names the search too), the floor is
-	   what the window can spare. The row outside the pill and the
-	   trail's labels takes some 30rem, the trail's labels but the
-	   title up to 8rem (Russian, with a three-digit episode), and the
-	   title is owed 6: 44rem. So under 66rem of window the floor comes
-	   down with the window, to 16rem at the narrowest the app allows. */
+	   what the window can spare. Measured in Russian, the longest
+	   language here, at the narrowest window: the row outside the pill
+	   and the trail's labels takes 29.4rem, the trail's labels but the
+	   title 7.9rem beside a three-digit episode and 8.4 beside a
+	   four-digit one, and the title is owed 6. 44rem covers both, the
+	   second by a couple of pixels. With every letter set wider, as a
+	   wider face than this machine's would draw it, the title comes
+	   in just under its six beside those (5.9rem and 5.3): it is cut
+	   shorter, and nothing else moves. So under 66rem of window the
+	   floor comes down with the window, to 16rem at the narrowest the
+	   app allows. */
 	.topbar-search:focus-within {
 		min-inline-size: min(22rem, calc(100vw - 44rem));
 	}
