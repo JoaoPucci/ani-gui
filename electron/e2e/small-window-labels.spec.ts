@@ -1,0 +1,933 @@
+/**
+ * At a small window the player's page cuts no label mid-word, in any
+ * locale: the "Now playing" flag on the playing episode's card, and
+ * the show's title in the topbar's breadcrumb.
+ *
+ * The flag. The strip under the player shows five episode cards to a
+ * row, and the playing one carries a flag on its thumbnail: a dot and
+ * the words. A thumbnail is a fifth of the column under the player,
+ * and that column takes its width from the window's height as well as
+ * its width, (height − 300) × 16/9: 533px at the smallest window the
+ * app opens (electron/lib/app-window.cjs), which makes a thumbnail
+ * 97px. The flag was a pill pinned to the thumbnail's end, so words
+ * wider than the thumbnail ran out past its start and were cut there:
+ * "ODUCCIÓN" in Spanish, "ISTINDO AGORA" in Portuguese. Now the words
+ * show where they fit on one line beside the dot, and the dot shows
+ * alone, in a round pill, where they do not.
+ *
+ * The breadcrumb. The topbar holds the trail (Home · the show · the
+ * episode), the search pill and the window's buttons. The trail is the
+ * one that gives way, by its longest label, the show's title; the
+ * search pill was meant to give way first, down to its narrowest, but
+ * a text field is twenty characters wide whatever it says, so its
+ * narrowest was 350px and more, and at 960 wide the title was left
+ * "Fr…" in Russian, whose other labels are the longest. Now an idle,
+ * empty field is as wide as its placeholder, and the title has the
+ * rest.
+ *
+ * Layout is the subject, so this runs in the packaged app's Chromium,
+ * in each locale the app ships (read from the frontend's inlang
+ * project, so a locale added there is walked here), over windows from
+ * the smallest up: 960 wide at growing heights, which widen the column
+ * under the player, then wider ones, a common laptop size and a
+ * full-HD one. Each window is walked twice, the second time
+ * with the labels set wider, as a wider face than this machine's would
+ * draw them. At every window:
+ *
+ *   the flag
+ *   - shows its words exactly when their pill fits the thumbnail's
+ *     room, whole, on one line, inside the thumbnail, over the dot's
+ *     pill;
+ *   - otherwise shows the dot's pill alone, round, inside the
+ *     thumbnail, with the words' pill nowhere it could be drawn;
+ *   - and either way the card is named with the words, and the dot
+ *     carries them as its tooltip.
+ *   At the smallest window that is the dot in every locale, and at the
+ *   full-HD one the words in every locale, so both are seen.
+ *
+ *   the rest of the card row
+ *   - every card's number and length line and its title keep to the
+ *     card: nothing in them is wider than its box.
+ *
+ *   the topbar
+ *   - the show's title keeps at least TITLE_ROOM_REM of the row, or
+ *     shows whole where it is shorter than that;
+ *   - a label that is cut is cut with an ellipsis, on one line, and
+ *     the title's full text is on its `title`; no label but the title
+ *     is cut;
+ *   - the search field's placeholder is whole;
+ *   - the trail, the search pill and what follows them sit in that
+ *     order without overlapping, inside the window, and the page does
+ *     not scroll sideways.
+ *
+ * And at the smallest window, the search pill in use (focused, or
+ * holding a query) is as wide as it was before, 22rem, so the results
+ * under it have their room.
+ *
+ * What it does not see: a trail with a fourth label (a show opened
+ * from a search adds "Search" between Home and the show), an update
+ * badge or a signed-in account's chip beside the search pill, both of
+ * which take room from the title, and a face wider than the stand-in.
+ *
+ * Every API request is stubbed, but for the player's play and stream,
+ * which run on the backend's replay of a seeded row (see real-play.ts).
+ */
+import { type CDPSession, type Page } from "@playwright/test";
+import { expect, test } from "./policy-guard";
+import fs, { existsSync } from "node:fs";
+import http from "node:http";
+import type net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { continueKitsuEpisode6, continueKitsuMatch } from "./fixtures/kitsu";
+import {
+  appWindow,
+  cardLinesAnswer,
+  launchPackagedApp,
+  packagedBinary,
+  stopApp,
+} from "./launch";
+import {
+  playFromContinue,
+  routeRealPlay,
+  writeReplayConfig,
+} from "./real-play";
+import { answer } from "./stubs";
+
+/** The locales the app ships: the frontend's inlang project lists them. */
+const LOCALES = (
+  JSON.parse(
+    fs.readFileSync(
+      path.join(
+        __dirname,
+        "..",
+        "..",
+        "frontend",
+        "project.inlang",
+        "settings.json",
+      ),
+      "utf8",
+    ),
+  ) as { locales: string[] }
+).locales;
+
+/** A message of the frontend's, in `locale`. */
+function message(locale: string, namespace: string, key: string): string {
+  const file = path.join(
+    __dirname,
+    "..",
+    "..",
+    "frontend",
+    "messages",
+    locale,
+    `${namespace}.json`,
+  );
+  const text = (
+    JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>
+  )[key];
+  if (typeof text !== "string")
+    throw new Error(`${locale}/${namespace}.json has no ${key}`);
+  return text;
+}
+
+/** The smallest window the app opens, and the largest walked: the dot
+ *  alone at the one and the words at the other, in every locale. */
+const SMALLEST = [960, 600] as const;
+const LARGEST = [1920, 1080] as const;
+
+/** The windows walked. The column under the player is
+ *  (height − 300) × 16/9 wide while the window is wide enough for that:
+ *  533px at the smallest, 697px at most at 960 wide, 889px at 1280×800
+ *  and 1387px at full HD. A thumbnail is a fifth of it, less the gaps. */
+const WINDOWS = [
+  SMALLEST,
+  [960, 620],
+  [960, 640],
+  [960, 660],
+  [960, 676],
+  [960, 680],
+  [960, 760],
+  [1060, 744],
+  [1120, 774],
+  [1120, 780],
+  [1280, 800],
+  [1366, 768],
+  [1440, 900],
+  LARGEST,
+] as const;
+
+/** How much of the row the show's title keeps, in rem, where it is
+ *  longer than that. */
+const TITLE_ROOM_REM = 7;
+
+/** The search pill's width in use, in rem (`.topbar-search` in the
+ *  layout). */
+const SEARCH_IN_USE_REM = 22;
+
+/** A title longer than the breadcrumb shows whole at any window. */
+const TITLE = "Frieren: Beyond Journey's End";
+
+const show = {
+  ...continueKitsuMatch,
+  canonical_title: TITLE,
+  english_title: TITLE,
+  titles: { en_jp: TITLE },
+  status: "finished",
+  episode_count: 12,
+};
+const episodes = Array.from({ length: 12 }, (_, i) => ({
+  ...continueKitsuEpisode6,
+  id: `ep-${i + 1}`,
+  number: i + 1,
+  relative_number: i + 1,
+  canonical_title: `Episode ${i + 1}`,
+  length: 24,
+}));
+
+test.beforeAll(() => {
+  if (!existsSync(packagedBinary)) {
+    throw new Error(
+      `prereq missing: ${packagedBinary}\nrun: cd electron && pnpm run package:e2e`,
+    );
+  }
+  // The four the app ships today; a list read wrong must not pass as
+  // a short walk.
+  expect(LOCALES.length).toBeGreaterThanOrEqual(4);
+});
+
+/** One DevTools session per page, kept open: an override lasts only as
+ *  long as the session that set it. */
+const sessions = new WeakMap<Page, CDPSession>();
+
+/** Lays the page out at `width` by `height`, and waits for two frames
+ *  drawn at that size. */
+async function sizeViewport(page: Page, width: number, height: number) {
+  let cdp = sessions.get(page);
+  if (!cdp) {
+    cdp = await page.context().newCDPSession(page);
+    sessions.set(page, cdp);
+  }
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 0,
+    mobile: false,
+  });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+  await settle(page);
+}
+
+/** Two frames, so what was just changed is laid out. */
+function settle(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => r())),
+      ),
+  );
+}
+
+/** Sets the walked labels wider, or back. How wide they are depends on
+ *  the face the system gives the text, and the app ships none: with
+ *  DejaVu as the only face on the machine, the flag's words come out a
+ *  tenth wider than in Noto Sans (the Spanish pill 186px against
+ *  169px) and the search field's placeholder as much (126px against
+ *  115px). Space between letters is the stand-in for such a face on a
+ *  machine without one: twelve hundredths of an em on the flag's
+ *  words, whose capitals DejaVu widens most, and six on the rest,
+ *  which adds more to each than DejaVu does. A face wider than that by
+ *  more is not covered. It is added to each label's own spacing, as a
+ *  constructed sheet (the window's policy refuses inline style). The
+ *  walk checks that it reached the words: they come out wider than in
+ *  the plain walk. */
+async function widerLetters(page: Page, wider: boolean) {
+  await page.evaluate((wider) => {
+    const doc = document as Document & { labelsWiderLetters?: CSSStyleSheet };
+    const sheets = document.adoptedStyleSheets.filter(
+      (s) => s !== doc.labelsWiderLetters,
+    );
+    if (wider) {
+      doc.labelsWiderLetters ??= new CSSStyleSheet();
+      doc.labelsWiderLetters.replaceSync(
+        [
+          // `!important`: the page's own rules for these carry their
+          // component's class as well, and would win over a plain rule.
+          ".ep-card-thumb-flag-words { letter-spacing: calc(var(--tracking-micro) + 0.12em) !important; }",
+          ".ep-card-foot-row { letter-spacing: 0.2em !important; }",
+          ".ep-card-foot-len, .ep-card-foot-title { letter-spacing: 0.06em !important; }",
+          ".crumbs ol { letter-spacing: calc(var(--tracking-meta) + 0.06em) !important; }",
+          ".topbar-search input { letter-spacing: 0.06em !important; }",
+        ].join("\n"),
+      );
+      sheets.push(doc.labelsWiderLetters);
+    }
+    document.adoptedStyleSheets = sheets;
+  }, wider);
+  await settle(page);
+}
+
+/** Serves the caption fixtures: the stream the player plays. */
+async function mediaServer(): Promise<{ origin: string; close: () => void }> {
+  const dir = path.join(__dirname, "fixtures", "captions");
+  const types: Record<string, string> = {
+    ".m3u8": "application/vnd.apple.mpegurl",
+    ".ts": "video/mp2t",
+  };
+  const server = http.createServer((req, res) => {
+    const name = path.basename(new URL(req.url ?? "/", "http://x").pathname);
+    const file = path.join(dir, name);
+    if (!existsSync(file)) {
+      res.writeHead(404).end();
+      return;
+    }
+    const body = fs.readFileSync(file);
+    res.writeHead(200, {
+      "content-type": types[path.extname(name)] ?? "application/octet-stream",
+      "content-length": body.length,
+    });
+    res.end(body);
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address() as net.AddressInfo;
+  return { origin: `http://127.0.0.1:${port}`, close: () => server.close() };
+}
+
+/** The player's page on episode 6 of the show, in `locale`, handed to
+ *  `walk`. */
+async function onThePlayer(
+  locale: string,
+  walk: (page: Page) => Promise<void>,
+) {
+  const media = await mediaServer();
+  try {
+    const profile = fs.mkdtempSync(
+      path.join(os.tmpdir(), "ani-gui-small-window-"),
+    );
+    writeReplayConfig(profile, `locale = "${locale}"\n`);
+    const app = await launchPackagedApp(
+      {
+        ...process.env,
+        XDG_STATE_HOME: path.join(profile, "state"),
+        XDG_CONFIG_HOME: path.join(profile, "config"),
+        XDG_CACHE_HOME: path.join(profile, "cache"),
+        XDG_DATA_HOME: path.join(profile, "data"),
+        ANI_GUI_UNATTENDED: "1",
+      },
+      { profile },
+    );
+    try {
+      const page = await appWindow(app);
+      // Still: the dot's pulse scales it, and a measure taken mid-beat
+      // would read a size it does not rest at.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const play = await routeRealPlay(page, {
+        profile,
+        settings: { locale, use_custom_player_controls: true },
+        stream: {
+          upstreamUrl: `${media.origin}/master.m3u8`,
+          mediaKind: "hls",
+        },
+        show: { match: show, episode: episodes[5] },
+      });
+      await page.route("**/api/**", async (r) => {
+        const p = new URL(r.request().url()).pathname;
+        const json = (body: unknown) =>
+          answer(r, {
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify(body),
+          });
+        if (p === "/api/history/card-lines")
+          return json(cardLinesAnswer(r.request().postDataJSON()));
+        if (p.startsWith("/api/kitsu/episodes/")) return json(episodes);
+        return r.fallback();
+      });
+      const url = page.url();
+      await page
+        .waitForLoadState("networkidle", { timeout: 5_000 })
+        .catch(() => {});
+      await page.goto("about:blank");
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      await sizeViewport(page, 1280, 800);
+      await playFromContinue(page, play);
+      await expect(page.locator(".now-playing .np-show")).toHaveText(TITLE, {
+        timeout: 30_000,
+      });
+      await expect(page.locator(".ep-row .ep-card-current")).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(page.locator(".ep-row > li")).toHaveCount(5);
+      await walk(page);
+    } finally {
+      await stopApp(app);
+    }
+  } finally {
+    media.close();
+  }
+}
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+/** The playing card's flag and the row's cards, measured in one frame
+ *  with the row scrolled to the middle of the window. */
+function readCards(page: Page) {
+  return page.evaluate(() => {
+    const box = (el: Element): Box => {
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: r.bottom,
+        width: r.width,
+        height: r.height,
+      };
+    };
+    type Box = {
+      left: number;
+      right: number;
+      top: number;
+      bottom: number;
+      width: number;
+      height: number;
+    };
+    document.querySelector(".ep-row")?.scrollIntoView({ block: "center" });
+    const card = document.querySelector(".ep-row .ep-card-current");
+    const thumb = card?.querySelector(".ep-card-thumb");
+    const strip = card?.querySelector(".ep-card-thumb-flag");
+    const words = strip?.querySelector(".ep-card-thumb-flag-words");
+    const dot = strip?.querySelector(".ep-card-thumb-flag-dot");
+    const flag =
+      thumb && strip && words && dot
+        ? (() => {
+            const text = document.createRange();
+            text.selectNodeContents(words);
+            const d = box(dot);
+            const under = document.elementFromPoint(
+              (d.left + d.right) / 2,
+              (d.top + d.bottom) / 2,
+            );
+            const style = getComputedStyle(strip);
+            // How a pill is drawn: its edge, and what fills it.
+            const drawn = (el: Element) => {
+              const s = getComputedStyle(el);
+              return {
+                edge: Number.parseFloat(s.borderTopWidth) || 0,
+                edgeColour: s.borderTopColor,
+                fill: s.backgroundColor,
+                picture: s.backgroundImage,
+              };
+            };
+            return {
+              wordsDrawn: drawn(words),
+              dotDrawn: drawn(dot),
+              thumb: box(thumb),
+              strip: box(strip),
+              words: box(words),
+              text: box(text as unknown as Element),
+              dot: d,
+              // What a click on the middle of the dot's pill lands on.
+              overDot:
+                under === dot ? "dot" : under === words ? "words" : "neither",
+              said: (words.textContent ?? "").trim(),
+              tooltip: dot.getAttribute("title"),
+              clipMargin: Number.parseFloat(style.overflowClipMargin) || 0,
+              hidden: words.closest('[aria-hidden="true"]') !== null,
+            };
+          })()
+        : null;
+    const cards = [...document.querySelectorAll(".ep-row > li")].map((li) => {
+      const fits = (selector: string) => {
+        const el = li.querySelector<HTMLElement>(selector);
+        if (!el) return null;
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        const t = text.getBoundingClientRect();
+        const c = li.getBoundingClientRect();
+        return {
+          // Not wider than its box, and inside the card.
+          overflows: el.scrollWidth > el.clientWidth + 1,
+          inside: t.left >= c.left - 0.5 && t.right <= c.right + 0.5,
+          width: t.width,
+        };
+      };
+      return {
+        number: fits(".ep-card-foot-num"),
+        row: fits(".ep-card-foot-row"),
+        title: fits(".ep-card-foot-title"),
+      };
+    });
+    return {
+      window: [window.innerWidth, window.innerHeight],
+      rem: Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      ),
+      flag,
+      cards,
+    };
+  });
+}
+
+/** The topbar's row, measured in one frame. */
+function readTopbar(page: Page) {
+  return page.evaluate(() => {
+    const box = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, width: r.width };
+    };
+    const bar = document.querySelector(".topbar");
+    const crumbs = bar?.querySelector(".crumbs");
+    const search = bar?.querySelector(".topbar-search");
+    const input = search?.querySelector("input");
+    if (!bar || !crumbs || !search || !input) return null;
+    const labels = [...crumbs.querySelectorAll("ol > li:not(.sep)")].map(
+      (li) => {
+        const label =
+          li.querySelector<HTMLElement>("a, span") ?? (li as HTMLElement);
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const style = getComputedStyle(label);
+        return {
+          text: (label.textContent ?? "").trim(),
+          yields: li.classList.contains("yields"),
+          shown: label.getBoundingClientRect().width,
+          // As wide as the label's box could get: its own cap, in px.
+          cap: Number.parseFloat(style.maxInlineSize),
+          cut: label.scrollWidth > label.clientWidth,
+          ellipsis:
+            style.textOverflow === "ellipsis" &&
+            style.whiteSpace === "nowrap" &&
+            style.overflowX === "hidden",
+          lines: Math.round(
+            label.getBoundingClientRect().height /
+              Number.parseFloat(style.lineHeight) || 1,
+          ),
+          tooltip: label.getAttribute("title"),
+        };
+      },
+    );
+    // The placeholder's width as the field draws it: its own face,
+    // weight and spacing.
+    const field = getComputedStyle(input);
+    const hint = getComputedStyle(input, "::placeholder");
+    const pen = document.createElement("canvas").getContext("2d")!;
+    pen.font = `${hint.fontStyle} ${hint.fontWeight} ${field.fontSize} ${field.fontFamily}`;
+    const spacing = Number.parseFloat(field.letterSpacing) || 0;
+    const placeholder =
+      pen.measureText(input.placeholder).width +
+      spacing * input.placeholder.length;
+    // What follows the search pill in the row, as far as the window's
+    // own buttons: whatever has a box.
+    const after = [...bar.children]
+      .slice([...bar.children].indexOf(search) + 1)
+      .map((el) => box(el))
+      .filter((b) => b.width > 0);
+    return {
+      window: window.innerWidth,
+      rem: Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      ),
+      bar: box(bar),
+      crumbs: box(crumbs),
+      labels,
+      search: box(search),
+      field: {
+        width: input.clientWidth,
+        placeholder,
+        words: input.placeholder,
+        value: input.value,
+      },
+      after,
+      scrolls:
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+    };
+  });
+}
+
+/** Every window, in the face the machine gives, then with the labels
+ *  set wider. */
+const WALK = [false, true].flatMap((wider) =>
+  WINDOWS.map(([width, height]) => [width, height, wider] as const),
+);
+
+for (const locale of LOCALES) {
+  test(`the playing card's flag shows its words whole or its dot alone, at every window (${locale})`, async () => {
+    test.setTimeout(240_000);
+    await onThePlayer(locale, async (page) => {
+      const words = message(locale, "play", "episode_now_playing");
+      const plain = new Map<string, number>();
+      const seen = { words: 0, dot: 0 };
+      for (const [width, height, wider] of WALK) {
+        await widerLetters(page, wider);
+        await sizeViewport(page, width, height);
+        // Off the cards: a hovered card lifts.
+        await page.mouse.move(2, height - 2);
+        await settle(page);
+        const read = await readCards(page);
+        const face = wider ? ", wider letters" : "";
+        const at = `${locale}, ${width}×${height}${face}`;
+        expect(read.window, `${at}: measured at the window asked for`).toEqual([
+          width,
+          height,
+        ]);
+        const flag = read.flag;
+        expect(
+          flag,
+          `${at}: the playing card carries the flag, its dot and its words`,
+        ).not.toBeNull();
+        if (!flag) continue;
+
+        // The second walk is a wider one: the spacing reached the words.
+        const key = `${width}×${height}`;
+        if (wider) {
+          expect(
+            flag.words.width,
+            `${at}: the words are wider than in the plain walk`,
+          ).toBeGreaterThan(plain.get(key)! + 2);
+        } else {
+          plain.set(key, flag.words.width);
+        }
+
+        // Said, whichever shows: in the card's name, and under the
+        // mouse on the dot.
+        expect(flag.said, `${at}: the words`).toBe(words);
+        expect(flag.tooltip, `${at}: the dot's tooltip`).toBe(words);
+        expect(
+          flag.hidden,
+          `${at}: the words are not hidden from a screen reader`,
+        ).toBe(false);
+
+        // The strip is the thumbnail's width less a margin each side.
+        const room = flag.strip.width;
+        expect(
+          flag.strip.left,
+          `${at}: the strip starts inside the thumbnail`,
+        ).toBeGreaterThan(flag.thumb.left);
+        expect(
+          flag.strip.right,
+          `${at}: the strip ends inside the thumbnail`,
+        ).toBeLessThan(flag.thumb.right);
+
+        const shown = Math.abs(flag.words.top - flag.strip.top) < 1;
+        // Within a pixel of the room the two answers can differ by
+        // rounding; anywhere else the words show exactly when they fit.
+        if (Math.abs(flag.words.width - room) >= 1) {
+          expect(
+            shown,
+            `${at}: the words show exactly when their pill (${flag.words.width.toFixed(1)}px) fits the room (${room.toFixed(1)}px)`,
+          ).toBe(flag.words.width < room);
+        }
+
+        // The dot's pill, always in its place: round, at the strip's end.
+        expect(
+          Math.abs(flag.dot.width - flag.dot.height),
+          `${at}: the dot's pill is round`,
+        ).toBeLessThan(0.5);
+        expect(
+          Math.abs(flag.dot.right - flag.strip.right),
+          `${at}: the dot's pill ends the strip`,
+        ).toBeLessThan(0.5);
+        expect(
+          Math.abs(flag.dot.top - flag.strip.top),
+          `${at}: the dot's pill is on the strip`,
+        ).toBeLessThan(0.5);
+
+        if (shown) {
+          seen.words += 1;
+          expect(
+            flag.words.left,
+            `${at}: the words' pill starts inside the strip`,
+          ).toBeGreaterThanOrEqual(flag.strip.left - 0.5);
+          expect(
+            Math.abs(flag.words.right - flag.strip.right),
+            `${at}: and ends it`,
+          ).toBeLessThan(0.5);
+          expect(
+            Math.abs(flag.words.height - flag.strip.height),
+            `${at}: the words' pill is one line tall`,
+          ).toBeLessThan(0.5);
+          // The words themselves, whole inside their pill.
+          expect(
+            flag.text.left,
+            `${at}: the words start inside their pill`,
+          ).toBeGreaterThan(flag.words.left);
+          expect(
+            flag.text.right,
+            `${at}: the words end inside their pill`,
+          ).toBeLessThan(flag.words.right);
+          expect(flag.overDot, `${at}: the words' pill covers the dot's`).toBe(
+            "words",
+          );
+        } else {
+          seen.dot += 1;
+          // Wrapped under the strip, past what the clip leaves drawn.
+          expect(
+            flag.words.top,
+            `${at}: the words' pill is clear of the strip and its margin`,
+          ).toBeGreaterThan(flag.strip.bottom + flag.clipMargin);
+          expect(flag.overDot, `${at}: the dot's pill is what shows`).toBe(
+            "dot",
+          );
+        }
+
+        // The two ends of the walk, whatever the face: too narrow for
+        // any locale's words, and wide enough for every locale's.
+        if (width === SMALLEST[0] && height === SMALLEST[1]) {
+          expect(shown, `${at}: the dot alone at the smallest window`).toBe(
+            false,
+          );
+        }
+        if (width === LARGEST[0] && height === LARGEST[1]) {
+          expect(shown, `${at}: the words at the largest window`).toBe(true);
+        }
+
+        // The card is named with the words whether they show or not.
+        await expect(
+          page.locator(".ep-row .ep-card-current"),
+          `${at}: the playing card's name`,
+        ).toHaveAccessibleName(
+          new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"),
+        );
+
+        // The rest of the row: no card's lines are wider than their box.
+        expect(read.cards, `${at}: five cards`).toHaveLength(5);
+        for (const [i, lines] of read.cards.entries()) {
+          for (const [what, line] of Object.entries(lines)) {
+            expect(line, `${at}: card ${i + 1} has its ${what}`).not.toBeNull();
+            if (!line) continue;
+            expect(
+              line.overflows,
+              `${at}: card ${i + 1}, its ${what} fits its box`,
+            ).toBe(false);
+            expect(
+              line.inside,
+              `${at}: card ${i + 1}, its ${what} is inside the card`,
+            ).toBe(true);
+          }
+        }
+      }
+      expect(seen.words, `${locale}: the walk saw the words`).toBeGreaterThan(
+        0,
+      );
+      expect(seen.dot, `${locale}: the walk saw the dot alone`).toBeGreaterThan(
+        0,
+      );
+
+      // A forced-colours theme (a Windows contrast theme) drops a fill,
+      // which would leave the round pill a bare dot on the picture:
+      // there whichever pill shows has an edge, in a colour that is not
+      // its fill's. At the walk's two ends, the dot alone and the words.
+      await widerLetters(page, false);
+      await page.emulateMedia({
+        reducedMotion: "reduce",
+        forcedColors: "active",
+      });
+      for (const [width, height] of [SMALLEST, LARGEST]) {
+        await sizeViewport(page, width, height);
+        await page.mouse.move(2, height - 2);
+        await settle(page);
+        const flag = (await readCards(page)).flag;
+        const at = `${locale}, ${width}×${height}, forced colours`;
+        expect(flag, `${at}: the flag`).not.toBeNull();
+        if (!flag) continue;
+        const shown = Math.abs(flag.words.top - flag.strip.top) < 1;
+        expect(shown, `${at}: the words show at the largest window only`).toBe(
+          width === LARGEST[0],
+        );
+        expect(flag.overDot, `${at}: what shows`).toBe(shown ? "words" : "dot");
+        const pill = shown ? flag.wordsDrawn : flag.dotDrawn;
+        expect(pill.edge, `${at}: the pill has an edge`).toBeGreaterThanOrEqual(
+          1,
+        );
+        expect(
+          pill.edgeColour,
+          `${at}: the edge is not the fill's colour`,
+        ).not.toBe(pill.fill);
+        expect(pill.picture, `${at}: no gradient under it`).toBe("none");
+        if (shown) {
+          expect(
+            flag.text.left,
+            `${at}: the words start inside their pill`,
+          ).toBeGreaterThan(flag.words.left);
+          expect(
+            flag.text.right,
+            `${at}: the words end inside their pill`,
+          ).toBeLessThan(flag.words.right);
+          expect(
+            flag.words.left,
+            `${at}: the words' pill starts inside the strip`,
+          ).toBeGreaterThanOrEqual(flag.strip.left - 0.5);
+        }
+      }
+    });
+  });
+
+  test(`the topbar keeps the show's title readable beside the search pill, at every window (${locale})`, async () => {
+    test.setTimeout(240_000);
+    await onThePlayer(locale, async (page) => {
+      const plain = new Map<string, [number, number]>();
+      for (const [width, height, wider] of WALK) {
+        await widerLetters(page, wider);
+        await sizeViewport(page, width, height);
+        await page.mouse.move(2, height - 2);
+        await settle(page);
+        const bar = await readTopbar(page);
+        const face = wider ? ", wider letters" : "";
+        const at = `${locale}, ${width}×${height}${face}`;
+        expect(
+          bar,
+          `${at}: the topbar, its trail and its search pill`,
+        ).not.toBeNull();
+        if (!bar) continue;
+        expect(bar.window, `${at}: measured at the window asked for`).toBe(
+          width,
+        );
+
+        // Home, the show, the episode: the show's title gives way.
+        expect(
+          bar.labels.map((l) => l.text)[1],
+          `${at}: the trail names the show`,
+        ).toBe(TITLE);
+        expect(bar.labels, `${at}: three labels`).toHaveLength(3);
+        const title = bar.labels[1];
+        expect(
+          title.yields,
+          `${at}: the title is the label that gives way`,
+        ).toBe(true);
+
+        // The second walk is a wider one: the spacing reached the field
+        // and the trail's labels (the two short ones, which never cut).
+        const key = `${width}×${height}`;
+        const short = bar.labels[0].shown + bar.labels[2].shown;
+        if (wider) {
+          expect(
+            bar.field.placeholder,
+            `${at}: the placeholder is wider than in the plain walk`,
+          ).toBeGreaterThan(plain.get(key)![0] + 2);
+          expect(
+            short,
+            `${at}: the trail's short labels are wider than in the plain walk`,
+          ).toBeGreaterThan(plain.get(key)![1] + 2);
+        } else {
+          plain.set(key, [bar.field.placeholder, short]);
+        }
+
+        // The title keeps its room: TITLE_ROOM_REM of it, or all its
+        // own cap allows where that is less.
+        const floor = Math.min(TITLE_ROOM_REM * bar.rem, title.cap) - 0.5;
+        expect(
+          title.shown,
+          `${at}: the title shows ${title.shown.toFixed(1)}px (the search pill takes ${bar.search.width.toFixed(1)}px)`,
+        ).toBeGreaterThanOrEqual(floor);
+        expect(
+          title.tooltip,
+          `${at}: the title's full text is on its tooltip`,
+        ).toBe(TITLE);
+
+        for (const label of bar.labels) {
+          expect(label.lines, `${at}: "${label.text}" is on one line`).toBe(1);
+          // However a label is cut, it is with an ellipsis.
+          expect(
+            label.ellipsis,
+            `${at}: "${label.text}" would be cut with an ellipsis`,
+          ).toBe(true);
+          if (label !== title) {
+            expect(label.cut, `${at}: "${label.text}" is whole`).toBe(false);
+          }
+        }
+
+        // The idle, empty field shows its placeholder whole.
+        expect(bar.field.value, `${at}: the field is empty`).toBe("");
+        expect(
+          bar.field.words.trim().length,
+          `${at}: the field has a placeholder`,
+        ).toBeGreaterThan(0);
+        expect(
+          bar.field.width,
+          `${at}: the field (${bar.field.width}px) holds its placeholder "${bar.field.words}" (${bar.field.placeholder.toFixed(1)}px)`,
+        ).toBeGreaterThanOrEqual(bar.field.placeholder - 1.5);
+
+        // In order, apart, inside the window.
+        expect(
+          bar.crumbs.right,
+          `${at}: the trail ends before the search pill`,
+        ).toBeLessThanOrEqual(bar.search.left + 0.5);
+        let edge = bar.search.right;
+        expect(
+          bar.after.length,
+          `${at}: the window's buttons follow the search pill`,
+        ).toBeGreaterThan(0);
+        for (const [i, next] of bar.after.entries()) {
+          expect(
+            next.left,
+            `${at}: item ${i + 1} after the search pill starts after it`,
+          ).toBeGreaterThanOrEqual(edge - 0.5);
+          edge = next.right;
+        }
+        expect(
+          edge,
+          `${at}: the row ends inside the window`,
+        ).toBeLessThanOrEqual(width + 0.5);
+        expect(bar.scrolls, `${at}: the page does not scroll sideways`).toBe(
+          false,
+        );
+      }
+
+      // In use at the smallest window, the pill is as wide as it was:
+      // focused, and after the focus leaves a field that holds a query.
+      await widerLetters(page, false);
+      await sizeViewport(page, SMALLEST[0], SMALLEST[1]);
+      const idle = await readTopbar(page);
+      const inUse = SEARCH_IN_USE_REM * idle!.rem;
+      expect(
+        idle!.search.width,
+        `${locale}: idle, the pill is narrower than in use`,
+      ).toBeLessThan(inUse - 1);
+      const field = page.locator(".topbar-search input");
+      await field.focus();
+      await settle(page);
+      const focused = await readTopbar(page);
+      expect(
+        focused!.search.width,
+        `${locale}: focused, the pill has its room`,
+      ).toBeGreaterThanOrEqual(inUse - 0.5);
+      await field.fill("fr");
+      await field.blur();
+      await settle(page);
+      const filled = await readTopbar(page);
+      expect(filled!.field.value, `${locale}: the field holds the query`).toBe(
+        "fr",
+      );
+      expect(
+        filled!.search.width,
+        `${locale}: holding a query, the pill keeps its room`,
+      ).toBeGreaterThanOrEqual(inUse - 0.5);
+      for (const read of [focused!, filled!]) {
+        expect(
+          read.scrolls,
+          `${locale}: in use, the page does not scroll sideways`,
+        ).toBe(false);
+        expect(
+          read.after[read.after.length - 1].right,
+          `${locale}: in use, the row ends inside the window`,
+        ).toBeLessThanOrEqual(SMALLEST[0] + 0.5);
+      }
+      await field.fill("");
+      await field.blur();
+      await settle(page);
+      const back = await readTopbar(page);
+      expect(
+        Math.abs(back!.search.width - idle!.search.width),
+        `${locale}: emptied and left, the pill is back to its idle width`,
+      ).toBeLessThan(1);
+    });
+  });
+}

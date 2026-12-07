@@ -1,0 +1,244 @@
+// Acceptance: the topbar leaves the show's title its room.
+//
+// The topbar's row holds the breadcrumb (Home · the show · the
+// episode), the search pill and the window's buttons. When the row
+// runs short the search pill gives way first, down to its narrowest,
+// and the breadcrumb takes whatever shortfall is left, by its longest
+// label: the show's title, which ellipsises.
+//
+// The pill's narrowest was its content's, and a text field is twenty
+// characters wide whatever it says: 350px and more of a 960px window,
+// which left the title "Fr…" in Russian. Now the field is sized by its
+// content, so an idle, empty pill is as wide as its placeholder needs.
+// In use (focused, or holding a query) the pill keeps the room it had,
+// for the query and for the results under it.
+//
+// The mounted cases read what the components render: the pill marks
+// itself as holding a query, which is what its in-use width hangs on,
+// and the label that gives way carries its whole text as a tooltip.
+// happy-dom has no layout, so how the row shares its width is held as
+// syntactic constraints on the two style blocks, read with postcss and
+// Svelte's parser as tests/lint does. Whether the title really keeps
+// its room, in every locale and at every window, is measured in the
+// packaged app (electron/e2e/small-window-labels.spec.ts).
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import postcss, { type Rule } from 'postcss';
+import { mount, unmount, createRawSnippet, flushSync } from 'svelte';
+import { parse } from 'svelte/compiler';
+
+import { API_BASE, server } from './setup';
+import { page } from './page-state.svelte';
+import { sessionHistory } from './session-history';
+import { appConfig } from './home-handlers';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return {
+			get url() {
+				return page.url;
+			},
+			get params() {
+				return page.params;
+			},
+			get state() {
+				return page.state;
+			},
+			get route() {
+				return { id: page.url.pathname };
+			}
+		};
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn(),
+	replaceState: vi.fn()
+}));
+
+import Layout from '../../src/routes/+layout.svelte';
+import Breadcrumb from '../../src/lib/components/Breadcrumb.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import type { BreadcrumbSegment } from '../../src/lib/breadcrumb';
+import type { Config, KitsuAnimeRef } from '../../src/lib/api';
+import { errorAnswer } from '../answers';
+
+const TITLE = "Frieren: Beyond Journey's End";
+
+let target: HTMLElement;
+let mounted: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	(window as unknown as { aniGui: unknown }).aniGui = {
+		apiBase: API_BASE,
+		account: { getToken: async () => ({ ok: false, kind: 'not_found' }) }
+	};
+	server.use(
+		http.get(`${API_BASE}/api/update-check`, () => errorAnswer(503)),
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([]))
+	);
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(async () => {
+	if (mounted) unmount(mounted);
+	mounted = null;
+	// Let the layout's last reads settle before the next case.
+	for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
+	target.remove();
+	(window as unknown as { aniGui?: unknown }).aniGui = undefined;
+});
+
+describe('the topbar — the label that gives way', () => {
+	function trail(segments: BreadcrumbSegment[]) {
+		mounted = mount(Breadcrumb, { target, props: { segments } });
+		return Array.from(target.querySelectorAll<HTMLElement>('ol > li:not(.sep)')).map((li) => ({
+			yields: li.classList.contains('yields'),
+			label: li.querySelector<HTMLElement>('a, span')!
+		}));
+	}
+
+	it('carries the show’s whole title as a tooltip on the player’s trail', () => {
+		const labels = trail([
+			{ label: 'Home', href: '/' },
+			{ label: TITLE, href: '/anime/1' },
+			{ label: 'Ep 6' }
+		]);
+		expect(labels.map((l) => l.yields)).toEqual([false, true, false]);
+		expect(labels[1].label.textContent?.trim()).toBe(TITLE);
+		expect(labels[1].label.getAttribute('title')).toBe(TITLE);
+		// The short labels never ellipsise, and say nothing twice.
+		expect(labels[0].label.getAttribute('title')).toBeNull();
+		expect(labels[2].label.getAttribute('title')).toBeNull();
+	});
+
+	it('carries it on a show’s own page too, where the title is the page', () => {
+		const labels = trail([{ label: 'Home', href: '/' }, { label: TITLE }]);
+		expect(labels.map((l) => l.yields)).toEqual([false, true]);
+		expect(labels[1].label.getAttribute('aria-current')).toBe('page');
+		expect(labels[1].label.getAttribute('title')).toBe(TITLE);
+		expect(labels[0].label.getAttribute('title')).toBeNull();
+	});
+});
+
+describe('the topbar — the search pill in use', () => {
+	it('marks itself as holding a query while it holds one, and not after', async () => {
+		sessionHistory.install('/');
+		try {
+			const children = createRawSnippet(() => ({ render: () => '<div></div>' }));
+			mounted = mount(Layout, { target, props: { children } });
+			for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5));
+			const pill = target.querySelector<HTMLElement>('.topbar-search');
+			const field = pill?.querySelector<HTMLInputElement>('input');
+			expect(pill, 'the search pill').not.toBeNull();
+			expect(field, 'its field').not.toBeNull();
+			expect(pill!.classList.contains('topbar-search-filled'), 'empty at first').toBe(false);
+
+			const type = (text: string) => {
+				field!.value = text;
+				field!.dispatchEvent(new Event('input', { bubbles: true }));
+				flushSync();
+			};
+			type('fr');
+			expect(pill!.classList.contains('topbar-search-filled'), 'holding "fr"').toBe(true);
+			// Blank is not a query.
+			type('   ');
+			expect(pill!.classList.contains('topbar-search-filled'), 'holding spaces').toBe(false);
+			type('');
+			expect(pill!.classList.contains('topbar-search-filled'), 'emptied').toBe(false);
+		} finally {
+			sessionHistory.uninstall();
+		}
+	});
+});
+
+// — The style blocks.
+
+/** The top-level rules of a component's style block. */
+function sheetOf(file: string) {
+	const source = readFileSync(resolve(process.cwd(), file), 'utf8');
+	const ast = parse(source, { modern: true, filename: file });
+	return postcss.parse(ast.css!.content.styles);
+}
+
+/** The declarations of `sheet`'s top-level rule for exactly these
+ *  selectors. */
+function rule(sheet: postcss.Root, ...selectors: string[]): Record<string, string> {
+	const wanted = [...selectors].sort().join(', ');
+	const found = sheet.nodes.filter(
+		(n): n is Rule =>
+			n.type === 'rule' &&
+			n.selectors
+				.map((s) => s.replace(/\s+/g, ' '))
+				.sort()
+				.join(', ') === wanted
+	);
+	expect(found.length, `one rule for ${wanted}`).toBe(1);
+	const out: Record<string, string> = {};
+	found[0].each((d) => {
+		if (d.type === 'decl') out[d.prop] = d.value.replace(/\s+/g, ' ');
+	});
+	return out;
+}
+
+const rem = (value: string | undefined) => {
+	const read = /^([\d.]+)rem$/.exec(value ?? '');
+	expect(read, `${value} is a length in rem`).not.toBeNull();
+	return Number(read![1]);
+};
+
+describe('the topbar — how the row shares its width', () => {
+	const LAYOUT = sheetOf('src/routes/+layout.svelte');
+	const CRUMBS = sheetOf('src/lib/components/Breadcrumb.svelte');
+
+	it('grows the search pill from its narrowest and never shrinks it', () => {
+		const pill = rule(LAYOUT, '.topbar-search');
+		expect(pill.flex).toBe('1 0 0');
+		// Its narrowest is its content's: no width of its own written here.
+		expect(pill['min-inline-size']).toBeUndefined();
+		expect(pill['inline-size']).toBeUndefined();
+		expect(rem(pill['max-inline-size'])).toBeGreaterThan(0);
+	});
+
+	it('sizes the idle field by what it holds, so the pill’s narrowest is its placeholder’s', () => {
+		const field = rule(LAYOUT, '.topbar-search input');
+		expect(field['field-sizing']).toBe('content');
+		// It takes the pill's spare room, and may be narrower than its
+		// words when the pill is.
+		expect(field.flex).toBe('1');
+		expect(field['min-inline-size']).toBe('0');
+		// Words wider than the field end in an ellipsis.
+		expect(field['text-overflow']).toBe('ellipsis');
+	});
+
+	it('gives the pill in use the room it had: focused, or holding a query', () => {
+		const inUse = rule(LAYOUT, '.topbar-search:focus-within', '.topbar-search-filled');
+		const most = rem(rule(LAYOUT, '.topbar-search')['max-inline-size']);
+		// 22rem is the 350px the pill never went under before.
+		expect(rem(inUse['min-inline-size'])).toBe(22);
+		expect(rem(inUse['min-inline-size'])).toBeLessThanOrEqual(most);
+		expect(Object.keys(inUse), 'and nothing else').toEqual(['min-inline-size']);
+	});
+
+	it('lets the trail give way, by one label, which ellipsises on one line', () => {
+		expect(rule(CRUMBS, '.crumbs')['min-inline-size']).toBe('0');
+		expect(rule(CRUMBS, 'ol')['min-inline-size']).toBe('0');
+		const label = rule(CRUMBS, 'li');
+		expect(label['flex-shrink']).toBe('0');
+		expect(label['min-inline-size']).toBe('0');
+		expect(rule(CRUMBS, 'li.yields')['flex-shrink']).toBe('1');
+		const text = rule(CRUMBS, 'li a', 'li.current span');
+		expect(text.overflow).toBe('hidden');
+		expect(text['text-overflow']).toBe('ellipsis');
+		expect(text['white-space']).toBe('nowrap');
+	});
+});
