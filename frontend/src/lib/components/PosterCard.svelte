@@ -16,8 +16,9 @@
 	let { anime }: Props = $props();
 
 	const accent = $derived(accentFor(anime.id));
-	// The poster's address, unless it failed to load this session: the
-	// card then draws its titled placeholder, as it does with no poster.
+	// The first size of the poster that is set and has not failed to
+	// load this session. With none left the card draws its titled
+	// placeholder, as it does with no poster.
 	const art = $derived(
 		firstUnfailed([
 			// `original` last as defense — for recently-aired sequels
@@ -27,10 +28,10 @@
 			// (signature-stripped) hash, so the image proxy serves the
 			// cached bytes regardless of whether the embedded URL has
 			// gone stale.
-			anime.poster_image?.medium ??
-				anime.poster_image?.large ??
-				anime.poster_image?.small ??
-				anime.poster_image?.original
+			anime.poster_image?.medium,
+			anime.poster_image?.large,
+			anime.poster_image?.small,
+			anime.poster_image?.original
 		])
 	);
 	const poster = $derived(imageProxyUrl(art));

@@ -1506,12 +1506,13 @@
 			: []
 	);
 
-	// The masthead's poster, by the address the app holds, passed over
-	// once it has failed to load this session: the frame then draws its
-	// titled placeholder, as it does for a show with no poster.
+	// The masthead's poster, by the address the app holds: the first
+	// size that is set and has not failed to load this session. With
+	// none left the frame draws its titled placeholder, as it does for
+	// a show with no poster.
 	function posterFor(d: KitsuAnimeRef): string | null {
 		return firstUnfailed(
-			[d.poster_image?.large ?? d.poster_image?.medium ?? d.poster_image?.original],
+			[d.poster_image?.large, d.poster_image?.medium, d.poster_image?.original],
 			failedImages
 		);
 	}
