@@ -125,17 +125,6 @@ function windows(app: ElectronApplication) {
 	);
 }
 
-/** The stuck state as the page shows it. */
-async function stuckView(splash: Page) {
-	return splash.evaluate(() => ({
-		line: document.querySelector('.status')?.textContent,
-		buttons: [...document.querySelectorAll('.actions button')].map((b) => b.textContent),
-		label: document.querySelector('main')?.getAttribute('aria-label'),
-		lang: document.documentElement.lang,
-		late: document.querySelectorAll('.rail i.late').length
-	}));
-}
-
 /** The stuck splash's text as it is drawn: none of it under 12px, the
  *  smallest size the app's type scale names (the splash is a page of
  *  its own and cannot read the scale, so the size is written here),
@@ -179,6 +168,17 @@ async function assertReadable(splash: Page, at: string, line: string, buttons: s
 	);
 	expect.soft(read.small, `${at}: no text is drawn under 12px`).toEqual([]);
 	expect.soft(read.outside, `${at}: no text leaves the splash's window`).toEqual([]);
+}
+
+/** The stuck state as the page shows it. */
+async function stuckView(splash: Page) {
+	return splash.evaluate(() => ({
+		line: document.querySelector('.status')?.textContent,
+		buttons: [...document.querySelectorAll('.actions button')].map((b) => b.textContent),
+		label: document.querySelector('main')?.getAttribute('aria-label'),
+		lang: document.documentElement.lang,
+		late: document.querySelectorAll('.rail i.late').length
+	}));
 }
 
 const focusedAct = (splash: Page) =>
