@@ -368,6 +368,24 @@ async fn a_show_alone_on_its_entry_is_filed_number_for_number_and_no_site_is_ask
 }
 
 #[tokio::test]
+async fn the_show_is_handed_on_with_the_year_it_began_and_kitsus_kind_of_show() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    // What a source with a list of its own tells shows of one name
+    // apart by: read from Kitsu's entry, for every source alike.
+    assert_eq!(show.query.year, Some(1998));
+    assert_eq!(show.query.subtype.as_deref(), Some("TV"));
+    // A show nothing was read of says neither.
+    let unread = Show::unread(&ask("1"));
+    assert_eq!(unread.query.year, None);
+    assert_eq!(unread.query.subtype, None);
+}
+
+#[tokio::test]
 async fn a_show_kitsu_has_no_cover_for_is_read_without_asking_anilist_for_a_banner() {
     // The show's own page fills a cover Kitsu lacks from AniList's
     // banner, and keeps the entry with the answer. The catalogue
