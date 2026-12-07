@@ -110,19 +110,50 @@
 //   (`var(--ring)` or `var(--ring-inset)` in its text), alone or with
 //   more shadows beside it.
 //
-// What this part does not see, deliberately: a ring on an element
-// inside or beside the focused one, which no selector's last compound
-// names as focused (a card's poster, a switch's track, a window
-// button's chip is seen, being a pseudo-element of the focused
-// button); a border that changes colour on focus, in any colour but
-// the show's (the part above holds that one); a second ring written
-// after the app's in one `box-shadow`, or a glow that is not the
-// app's beside it; the app's ring written out value by value, or read
-// through another custom property; whether a media query's text really
-// means a forced-colours theme (it is matched as text:
-// `forced-colors` then `active` inside one pair of brackets); and
-// anything set from script. The e2e reads the colour of every ring a
-// walked control shows, wherever it is drawn.
+// The launch splash is a page of its own (`electron/splash/splash.css`)
+// and cannot read the tokens. It is held to this part too, and to
+// carrying the app's ring as a copy: it declares `--ring` and the two
+// colours the ring reads under the tokens' names, each once, with the
+// tokens' text. No other stylesheet outside `src/` is read.
+//
+// What this part does not see, deliberately:
+//
+// - A ring on an element inside or beside the focused one, which no
+//   selector's last compound names as focused (a card's poster, a
+//   switch's track; a window button's chip is seen, being a
+//   pseudo-element of the focused button).
+// - A rule nested inside a focused one (`.x:focus-visible { &.on { … } }`):
+//   only the declarations a focus rule holds itself, or holds inside a
+//   conditional block, are read.
+// - A ring that reaches a focus rule through a custom property of its
+//   own: a property set on focus and read at rest
+//   (`.x { box-shadow: var(--halo, none) } .x:focus-visible { --halo: … }`).
+//   A `box-shadow` on a focus rule that reads another property and
+//   not the ring's is refused; this is the other way round. One that
+//   reads both (`var(--ring), var(--halo)`) passes. So does
+//   `--ring-forced` set on a focus rule to an outline of a control's
+//   own: the tokens' forced-colours rule reads it.
+// - `-webkit-box-shadow`, the old name Chromium still honours.
+// - An outline built from `outline-width`, `outline-color` or
+//   `outline-offset` on a focus rule, over an `outline-style` set at
+//   rest.
+// - A border that changes colour on focus, in any colour but the
+//   show's (the part above holds that one), and a `filter`'s
+//   drop-shadow.
+// - A second ring written after the app's in one `box-shadow`, or a
+//   glow that is not the app's beside it.
+// - Inside a forced-colours block, an `outline: none` that takes the
+//   theme's ring away.
+// - Focus named inside `:not()`, `:nth-child(… of …)` or `:host()`
+//   (`:has()`, `:is()`, `:where()` and `:global()` are read), and a
+//   pseudo-class's name written with an escape (`:focus\-visible`).
+// - Whether a media query's text really means a forced-colours theme
+//   (it is matched as text: `forced-colors` then `active` inside one
+//   pair of brackets).
+// - A ring an animation's keyframes draw, and anything set from script.
+//
+// The e2e reads the colour of every ring a walked control shows,
+// wherever it is drawn.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -617,6 +648,8 @@ describe("focus rings: the app's colour, never a show's", () => {
 
 /** The app's ring being read into a `box-shadow`. */
 const RING_READ = /var\(\s*--ring(-inset)?\s*[,)]/;
+/** The launch splash's stylesheet: a page of its own, outside `src/`. */
+const SPLASH = join(FRONTEND, '..', 'electron', 'splash', 'splash.css');
 
 /** A media query for a forced-colours theme, matched as text. */
 const FORCED = /\(\s*forced-colors\s*:\s*active\s*\)/;
@@ -701,6 +734,36 @@ describe("focus rings: the app's ring and no other", () => {
 			ownRings(path, text, css, offset)
 		);
 		expect(found, `a focus ring that is not the app's:\n${found.join('\n')}`).toEqual([]);
+	});
+
+	it("holds the splash's page to the app's ring, copied from the tokens", () => {
+		const splash = readFileSync(SPLASH, 'utf8');
+		const tokens = readFileSync(join(SRC, 'lib', 'design', 'tokens.css'), 'utf8');
+		expect(ownRings(SPLASH, splash, splash, 0)).toEqual([]);
+		// It styles focus, and with the ring: a page with no focus rule
+		// would pass the line above.
+		const rings: string[] = [];
+		postcss.parse(splash).walkRules((rule) => {
+			if (!stylesFocusedWide(rule.selector.toLowerCase())) return;
+			rule.walkDecls('box-shadow', (decl) => {
+				if (RING_READ.test(decl.value)) rings.push(rule.selector);
+			});
+		});
+		expect(rings.length).toBeGreaterThan(0);
+		// The copy says what the original says.
+		const declared = (css: string, prop: string) => {
+			const values: string[] = [];
+			postcss.parse(css).walkDecls(prop, (decl) => {
+				values.push(decl.value.replace(/\s+/g, ' ').trim().toLowerCase());
+			});
+			return values;
+		};
+		for (const prop of ['--ring', '--ink-000', '--accent-ink']) {
+			expect(declared(tokens, prop), `${prop} in the tokens`).toHaveLength(1);
+			expect(declared(splash, prop), `${prop} in the splash's page`).toEqual(
+				declared(tokens, prop)
+			);
+		}
 	});
 
 	// As above: the sweep is run over fixtures, so a clean tree is not

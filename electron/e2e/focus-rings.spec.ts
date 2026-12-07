@@ -165,9 +165,11 @@
  * forced colours; the skip button's player test types a number so the
  * episode field's Go button is reached.
  *
- * What it does not reach: the Account, About and Debug pages, and the
- * menus, dialogs and popovers other than the link dialog and the
- * download list. A ring on an element
+ * What it does not reach: the Diagnostics page, and the menus, dialogs and
+ * popovers other than the link dialog, the download list and the
+ * dialogs named above. The launch splash's two buttons are a page of
+ * their own: e2e/splash-stuck.spec.ts reads their ring. A ring on an
+ * element
  * beside the control that is much larger than it is not seen.
  * Of what clips, it models an ancestor's overflow and the window, not an
  * ancestor's rounded corners, clip-path or mask. Where the window cannot
@@ -202,7 +204,10 @@
  * replace its ring nor add a second, on the control or inside it; the
  * read must find the control under the mouse. Whether a lifted, hovered
  * control's ring stays whole is not checked, and the other state tests
- * (the link dialog, the download bar and list) do not rest the mouse.
+ * (the link dialog, the download bar and list, the update and download
+ * dialogs, About, Account, the overlays, the player's error and the
+ * search page's buttons) do not rest the mouse, nor look for anything
+ * covering a ring.
  * Nothing may cover a ring on the forward walks of those pages (the
  * show's page with an episode typed among them) at the desktop size,
  * and on both walks of the strip, the franchise page,
@@ -217,6 +222,15 @@
  * button (the Download button). The player's test also jumps to an
  * episode in its list and reads the jumped-to card, focused, while it
  * is highlighted.
+ *
+ * Every walk runs with motion reduced, so a ring an animation draws is
+ * not seen by them. One is read with motion on: the highlight of the
+ * episode jumped to, which pulses in the show's colour, on a show's
+ * page and under the player. Focused while it is highlighted, the tile
+ * or card runs no animation, draws no hard-edged band but the app's
+ * and has the edge of an episode beside it; before it is focused, it
+ * pulses. No other animation is read: the playing card's flag breathes
+ * in the show's colour whether or not the card has focus.
  */
 import { type CDPSession, type ElectronApplication, type Page } from '@playwright/test';
 import { expect, test } from './policy-guard';
@@ -630,8 +644,14 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 		const insets = shadows(cs).filter((s) => s.inset && s.spread > 0);
 		let inset: Stop['inset'] = null;
 		if (insets.length > 0) {
-			// From the box's edge inwards: the narrowest is painted there.
-			const bands = [...insets].sort((a, b) => a.spread - b.spread).map((s) => rgba(s.colour));
+			// From the box's edge inwards, as painted: the first listed
+			// lies on top, so a later one shows only where it reaches
+			// further in than every one before it.
+			const seen: typeof insets = [];
+			for (const s of insets) {
+				if (seen.every((t) => s.spread > t.spread)) seen.push(s);
+			}
+			const bands = seen.map((s) => rgba(s.colour));
 			const on = ground(el);
 			const apart = (a: number[], b: number[]) =>
 				[0, 1, 2].reduce((sum, i) => sum + Math.abs(a[i] - b[i]), 0);
@@ -676,8 +696,9 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 		const lined = (s: CSSStyleDeclaration) => s.outlineStyle !== 'none' && px(s.outlineWidth) > 0;
 		/** The colour of the band that marks a ring a computed style
 		 *  draws: its outline's, else its outermost hard-edged shadow's,
-		 *  else that of the inset shadow at the box's edge (the
-		 *  narrowest). Null when it draws none of them. */
+		 *  else that of the inset shadow at the box's edge (the first
+		 *  listed, which is painted over the rest). Null when it draws
+		 *  none of them. */
 		const bandOf = (s: CSSStyleDeclaration): number[] | null => {
 			if (lined(s)) return rgba(s.outlineColor);
 			const all = shadows(s);
@@ -685,7 +706,7 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 				.filter((x) => !x.inset && x.blur === 0 && x.spread > 0)
 				.sort((a, b) => a.spread - b.spread);
 			if (hard.length > 0) return rgba(hard[hard.length - 1].colour);
-			const insets = all.filter((x) => x.inset && x.spread > 0).sort((a, b) => a.spread - b.spread);
+			const insets = all.filter((x) => x.inset && x.spread > 0);
 			return insets.length > 0 ? rgba(insets[0].colour) : null;
 		};
 		const rings: Stop['rings'] = [];
@@ -1794,6 +1815,83 @@ async function assertFieldEdge(page: Page, at: string) {
 	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
+/** The episode jumped to, focused while its highlight is up, with
+ *  motion on: the highlight pulses in the show's colour, and an
+ *  animation outranks a focus rule. `target` is what takes focus in
+ *  the highlighted row, `drawn` what the highlight is drawn on inside
+ *  it (null: the target itself). The element the highlight is drawn on
+ *  runs no animation and has no hard-edged band of its own; where that
+ *  is the focused element, its shadow is the app's ring and no more. */
+async function assertJumpedRing(page: Page, at: string, target: string, drawn: string | null) {
+	// A highlight left by an earlier jump runs out first: jumping to the
+	// episode already highlighted does not start its seconds again.
+	await expect(page.locator('li.ep-highlight')).toHaveCount(0, { timeout: 10_000 });
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	try {
+		await page.locator('input.jump-input').first().fill('3');
+		await page.locator('.ep-jump-go').first().focus();
+		await page.keyboard.press('Enter');
+		const jumped = page.locator(`li.ep-highlight ${target}`);
+		await expect(jumped).toHaveCount(1);
+		// Focus is not on it yet: the highlight pulses, as it always has
+		// for an episode that is not focused.
+		const pulsing = await jumped.evaluate(
+			(el, drawn) => getComputedStyle(drawn ? el.querySelector(drawn)! : el).animationName,
+			drawn
+		);
+		expect
+			.soft(pulsing, `${at}: the jumped-to episode pulses while it is not focused`)
+			.not.toBe('none');
+		await jumped.focus();
+		const read = await jumped.evaluate(
+			(el, { drawn, target }) => {
+				const on = drawn ? el.querySelector(drawn) : el;
+				if (!(el instanceof HTMLElement) || !on) return null;
+				// An episode's own edge, off one that is not highlighted.
+				const other = document.querySelector(`li:not(.ep-highlight) ${target}`);
+				// The app's ring as this page resolves it, off a probe.
+				const probe = document.createElement('div');
+				probe.style.setProperty('box-shadow', 'var(--ring)');
+				document.body.append(probe);
+				const ring = getComputedStyle(probe).boxShadow;
+				probe.remove();
+				const style = getComputedStyle(on);
+				return {
+					held: el.matches(':focus-visible') && el.closest('li.ep-highlight') !== null,
+					animation: style.animationName,
+					shadow: style.boxShadow,
+					own: getComputedStyle(el).boxShadow,
+					edge: getComputedStyle(el).borderTopColor,
+					resting: other ? getComputedStyle(other).borderTopColor : null,
+					ring
+				};
+			},
+			{ drawn, target }
+		);
+		expect(read, `${at}: the jumped-to episode is there`).not.toBeNull();
+		if (!read) return;
+		expect(read.held, `${at}: the jumped-to episode is focused while highlighted`).toBe(true);
+		expect(read.ring, `${at}: the page resolves the app's ring`).toMatch(/0px 0px 0px 4px/);
+		expect.soft(read.animation, `${at}: the focused jumped-to episode runs no pulse`).toBe('none');
+		expect
+			.soft(read.own, `${at}: the focused jumped-to episode draws the app's ring`)
+			.toBe(read.ring);
+		// Its edge is the one an episode beside it has, not the show's.
+		expect.soft(read.resting, `${at}: an episode beside it gives its edge`).not.toBeNull();
+		expect
+			.soft(read.edge, `${at}: the focused jumped-to episode has a resting edge`)
+			.toBe(read.resting);
+		if (drawn) {
+			// A band with no blur and some reach is a ring.
+			expect
+				.soft(read.shadow, `${at}: ${drawn} draws no band of its own under the ring`)
+				.not.toMatch(/\) 0px 0px 0px [1-9]/);
+		}
+	} finally {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+	}
+}
+
 const views = [
 	{ label: 'smallest', width: 960, height: 600 },
 	{ label: 'desktop', width: 1440, height: 900 }
@@ -2724,6 +2822,7 @@ async function walkPlayer(origin: string) {
 		const stop = await readStop(page, ['li.ep-highlight .ep-card']);
 		expect(stop, 'the jumped-to card has focus').not.toBeNull();
 		assertStops([stop!], 'the player, the jumped-to card', [], ['li.ep-highlight .ep-card'], 1);
+		await assertJumpedRing(page, 'the player', '.ep-card', '.ep-card-thumb');
 		// The episode field's pill: the app's ring, and nothing of the
 		// show's.
 		await assertFieldEdge(page, 'the player');
@@ -3002,6 +3101,7 @@ test("the episode field on a show's page marks focus with the app's ring alone",
 		await expect.poll(() => page.url()).toContain(`/anime/${topRated[0].id}`);
 		await expect(page.locator('input.jump-input').first()).toBeVisible({ timeout: 15_000 });
 		await assertFieldEdge(page, "a show's page");
+		await assertJumpedRing(page, "a show's page", '.ep-tile', null);
 	} finally {
 		await stopApp(app);
 	}
