@@ -5002,9 +5002,18 @@
 											</svg>
 										</span>
 										{#if isCurrent}
-											<span class="ep-card-thumb-flag" aria-hidden="true"
-												>{m.play_episode_now_playing()}</span
-											>
+											<!-- The words where they fit on one line, the dot alone
+											     where they do not (see `.ep-card-thumb-flag`). The
+											     words are part of the card's name either way; the
+											     dot says them under the mouse. -->
+											<span class="ep-card-thumb-flag">
+												<span
+													class="ep-card-thumb-flag-dot"
+													aria-hidden="true"
+													title={m.play_episode_now_playing()}
+												></span>
+												<span class="ep-card-thumb-flag-words">{m.play_episode_now_playing()}</span>
+											</span>
 										{/if}
 									</span>
 									<span class="ep-card-foot">
@@ -6812,37 +6821,92 @@
 		transform: scale(1);
 	}
 
-	/* "Now playing" pill on the active episode (top-right corner).
-	   The ::before dot is a "live" indicator that pulses opacity +
-	   scale; the pill itself breathes via a subtle accent halo so
-	   the row reads as actively playing rather than statically
-	   labelled. Both animations stop under reduced-motion. */
+	/* "Now playing" on the playing episode's thumbnail, at its top and
+	   inline end: a pill with a "live" dot and the words where the
+	   words fit on one line, and the dot alone, in a round pill, where
+	   they do not. The thumbnail is a fifth of the column under the
+	   player, 97px at the smallest window, and the words are as long
+	   as the locale and the system's face make them ("EN REPRODUCCIÓN"
+	   is half as long again as "NOW PLAYING"), so which of the two
+	   shows is decided by the words' own width, not by a width written
+	   here.
+
+	   The flag is a strip across the thumbnail, one pill tall, that
+	   lays its items out in a wrapping row and shows its first line
+	   only. Its first item is an empty one, so the words' pill, which
+	   never shrinks, moves to a second line the moment it is wider
+	   than the strip, and there it is clipped away whole. The round
+	   pill sits where the words' pill ends, under it: covered while
+	   the words are on the first line, and all there is to see once
+	   they are not.
+
+	   The dot pulses and each pill breathes a ring of the accent, so
+	   the card reads as playing and not as labelled. The glow under
+	   them is the strip's, drawn once from whatever shows. All of it
+	   stops under reduced motion. */
 	.ep-card-thumb-flag {
+		--flag-size: 1.625rem;
 		position: absolute;
 		inset-block-start: var(--space-2);
-		inset-inline-end: var(--space-2);
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		padding: 4px 10px 4px 8px;
+		inset-inline: var(--space-2);
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		/* The second line starts well clear of the margin the clip
+		   leaves for the ring. */
+		row-gap: var(--space-8);
+		block-size: var(--flag-size);
+		overflow: clip;
+		overflow-clip-margin: var(--space-2);
+		/* The strip is not the pill: a click or the mouse over the
+		   thumbnail beside the pill goes to the card. */
+		pointer-events: none;
 		font-family: var(--font-body);
 		font-size: var(--type-micro);
 		font-weight: 600;
+		line-height: 1;
 		letter-spacing: var(--tracking-micro);
 		text-transform: uppercase;
 		color: var(--bone-100);
+		filter: drop-shadow(0 4px 7px color-mix(in oklab, var(--accent) 50%, transparent))
+			drop-shadow(0 1px 1px rgb(0 0 0 / 0.4));
+	}
+	/* The empty first item: with it on the line, a pill that does not
+	   fit is not the line's first item, and wraps. */
+	.ep-card-thumb-flag::before {
+		content: '';
+	}
+	.ep-card-thumb-flag-words,
+	.ep-card-thumb-flag-dot {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		block-size: var(--flag-size);
+		border-radius: var(--radius-pill);
 		background: linear-gradient(
 			135deg,
 			var(--accent),
 			color-mix(in oklab, var(--accent) 70%, var(--ink-000))
 		);
-		border-radius: var(--radius-pill);
-		box-shadow:
-			0 4px 14px color-mix(in oklab, var(--accent) 50%, transparent),
-			0 1px 2px rgb(0 0 0 / 0.4);
+		pointer-events: auto;
 		animation: now-playing-breathe 2.4s var(--ease-in-out) infinite;
 	}
-	.ep-card-thumb-flag::before {
+	.ep-card-thumb-flag-words {
+		/* Above the round pill, which it covers. */
+		position: relative;
+		flex: none;
+		gap: 6px;
+		padding-inline: 8px 10px;
+		white-space: nowrap;
+	}
+	.ep-card-thumb-flag-dot {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-end: 0;
+		inline-size: var(--flag-size);
+	}
+	.ep-card-thumb-flag-words::before,
+	.ep-card-thumb-flag-dot::before {
 		content: '';
 		display: inline-block;
 		inline-size: 7px;
@@ -6866,16 +6930,31 @@
 	@keyframes now-playing-breathe {
 		0%,
 		100% {
-			box-shadow:
-				0 4px 14px color-mix(in oklab, var(--accent) 50%, transparent),
-				0 1px 2px rgb(0 0 0 / 0.4),
-				0 0 0 0 color-mix(in oklab, var(--accent) 60%, transparent);
+			box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 60%, transparent);
 		}
 		50% {
-			box-shadow:
-				0 4px 14px color-mix(in oklab, var(--accent) 50%, transparent),
-				0 1px 2px rgb(0 0 0 / 0.4),
-				0 0 0 6px color-mix(in oklab, var(--accent) 0%, transparent);
+			box-shadow: 0 0 0 6px color-mix(in oklab, var(--accent) 0%, transparent);
+		}
+	}
+	/* A forced-colours theme (a Windows contrast theme) drops each
+	   pill's fill, which would leave the round one a bare dot on the
+	   picture. There a pill is drawn in the theme's own colours, with
+	   an edge, and without the accent's glow and ring. */
+	@media (forced-colors: active) {
+		.ep-card-thumb-flag {
+			filter: none;
+		}
+		.ep-card-thumb-flag-words,
+		.ep-card-thumb-flag-dot {
+			forced-color-adjust: none;
+			border: 1px solid CanvasText;
+			background: Canvas;
+			color: CanvasText;
+			animation: none;
+		}
+		.ep-card-thumb-flag-words::before,
+		.ep-card-thumb-flag-dot::before {
+			background: Highlight;
 		}
 	}
 	/* Heard, not seen: the load tip's announcement. */

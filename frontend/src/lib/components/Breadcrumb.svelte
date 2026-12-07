@@ -25,7 +25,8 @@
 		segments.length >= 2 ? (segments[segments.length - 2].href ?? '/') : '/'
 	);
 
-	// The label that ellipsises first when the topbar runs short.
+	// The label that ellipsises first when the topbar runs short. It
+	// carries its whole text as a tooltip, so a cut one can be read.
 	const yielding = $derived(yieldingSegment(segments));
 
 	// A hop to the page behind steps back to its history entry, so it
@@ -84,11 +85,14 @@
 						<!-- eslint-disable svelte/no-navigation-without-resolve -->
 						<a
 							href={seg.href === '/' ? resolve('/') : seg.href}
+							title={i === yielding ? seg.label : undefined}
 							onclick={(e) => stepBack(e, seg.href ?? '')}>{seg.label}</a
 						>
 						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					{:else}
-						<span aria-current="page">{seg.label}</span>
+						<span aria-current="page" title={i === yielding ? seg.label : undefined}
+							>{seg.label}</span
+						>
 					{/if}
 				</li>
 			{/each}
@@ -105,7 +109,8 @@
 	   long title at the smallest window pushed the window controls,
 	   and the page with them, past the window's edge.
 	   The search pill still gives way first, as it did before the trail
-	   could shrink at all; see `.topbar-search` in +layout.svelte. */
+	   could shrink at all, down to what its placeholder needs; see
+	   `.topbar-search` in +layout.svelte. */
 	.crumbs {
 		display: inline-flex;
 		align-items: center;

@@ -1264,7 +1264,13 @@
 		   into whatever room the row has, up to 32rem, and never shrinks.
 		   The breadcrumb is the row's only shrinking item, so it takes
 		   any shortfall left once the pill is at its narrowest. Where
-		   the row has room, the result is what `0 1 32rem` gave. */
+		   the row has room, the result is what `0 1 32rem` gave.
+		   Its narrowest is what its words need: the field is sized by
+		   its content (`field-sizing`, below), so an empty one is as
+		   wide as its placeholder. A text field's own default width,
+		   twenty characters whatever it says, held the pill at 350px
+		   and more at the smallest window, and the show's title in the
+		   breadcrumb was left a letter or two. */
 		flex: 1 0 0;
 		max-inline-size: 32rem;
 		margin-inline-start: auto;
@@ -1279,6 +1285,13 @@
 			border-color var(--dur-fast) var(--ease-out-soft),
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-fast) var(--ease-out-soft);
+	}
+	/* In use, the pill keeps the room it always had: a query being
+	   typed does not resize it letter by letter, and the results
+	   under it, which are as wide as it is, have room for a title. */
+	.topbar-search:focus-within,
+	.topbar-search-filled {
+		min-inline-size: 22rem;
 	}
 	.topbar-search:focus-within {
 		border-color: var(--bone-200);
@@ -1301,6 +1314,12 @@
 	.topbar-search input {
 		flex: 1;
 		min-inline-size: 0;
+		/* As wide as what it holds, where the pill is at its narrowest:
+		   see `.topbar-search`. Words wider than the field all the
+		   same (a long query once the field is left, the placeholder
+		   in a row with no room for it) end in an ellipsis. */
+		field-sizing: content;
+		text-overflow: ellipsis;
 		padding: 0;
 		background: transparent;
 		border: 0;
