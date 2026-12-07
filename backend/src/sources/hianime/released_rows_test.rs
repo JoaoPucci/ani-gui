@@ -19,7 +19,7 @@ use crate::provider_set::ProviderSet;
 use crate::scraper::provider::ProviderId;
 use crate::scratch::Scratch;
 use crate::sources::{
-    registry, Audio, Ceiling, Cx, Filing, RequestClass, ShowQuery, SiteAccess, Source, SourceError,
+    registry, Audio, Ceiling, Cx, Filing, RequestClass, ShowQuery, SiteAccess, SourceError,
     SourceId, Survey, Version,
 };
 
