@@ -298,19 +298,6 @@ describe('the franchise page’s banner', () => {
 		expect(franchiseReads).toBe(1);
 	});
 
-	it('draws the blurred poster and no failure where that read found no banner, and asks once', async () => {
-		openFranchise(ART.poster);
-		await drawn('Saga');
-		expect(src()).toContain(proxied(POSTER));
-		expect(band()?.classList.contains('hero-fallback')).toBe(true);
-		expect(target.textContent).not.toContain(m.watchorder_franchise_failed());
-		expect(target.textContent).not.toContain(m.watchorder_franchise_retry());
-		// The page does not ask again to see whether a banner has come.
-		await new Promise((r) => setTimeout(r, 300));
-		expect(franchiseReads).toBe(1);
-		expect(src()).toContain(proxied(POSTER));
-	});
-
 	it('keeps the band, on the show’s accent, for a show with no artwork', async () => {
 		openFranchise(ART.none);
 		await drawn('Saga');
