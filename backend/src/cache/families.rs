@@ -173,13 +173,14 @@ pub(crate) const FOUNDATION_EPISODE_PAGE: &str = "foundation:episode-page:v1:";
 /// cover, kept by the page only with AniList's answer. Written only
 /// in the video sources' mode ([`crate::offer::mode`]).
 pub(crate) const FOUNDATION_ENTRY: &str = "foundation:entry:v1:";
+/// Who is filed on a MyAnimeList entry, as the catalogue's read of a
+/// show's filing read it of Kitsu (and AniList), per entry, kept a
+/// day. Written only in the video sources' mode
+/// ([`crate::offer::mode`]).
+pub(crate) const FOUNDATION_SHARING: &str = "foundation:sharing:v1:";
 /// A video source's health: whether it answers, and when it is next
 /// tried if it does not, one row per source. Written only in the
 /// video sources' mode ([`crate::offer::mode`]).
-/// Who is filed on a MyAnimeList entry, as the video sources' read of
-/// a show's filing read it of Kitsu (and AniList), per entry. Kept a
-/// day. Written only with the `video_sources` flag on.
-pub(crate) const FOUNDATION_SHARING: &str = "foundation:sharing:v1:";
 pub(crate) const SOURCE_HEALTH: &str = "source-health:v1:";
 /// How far a video source asked by number was seen carrying a show in
 /// one audio, per source, show, audio and MyAnimeList entry. Written

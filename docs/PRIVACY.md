@@ -394,7 +394,17 @@ kind of request:
   features, and a file the maintainer signed can switch either on.
   One puts airing shows first in the home banner. The other is the
   switch for a new way of finding video that later versions build
-  on, and switching it on changes nothing in this version.
+  on. Switched on, the check a show's page makes of what can be
+  played also asks megaplay.buzz and zokoanime.video directly, one
+  page per episode asked about: the address names the show's
+  MyAnimeList id, the episode number and sub or dub, and nothing
+  else. Finding how far a site goes for one show in one audio asks
+  it for at most 32 such pages, and what the sites answered is kept
+  in the metadata cache. Where several Kitsu entries share a
+  MyAnimeList id, the same two sites are asked whether they hold
+  episodes past those entries, to tell which are the show's. Like
+  every request, each tells the site your IP address. With the
+  switch off, as every build ships, neither site is asked this way.
   Like the update check, each request tells GitHub your IP address,
   when it was made, and that it comes from ani-gui.
   Nothing else is sent: no account

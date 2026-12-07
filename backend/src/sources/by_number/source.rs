@@ -1,6 +1,6 @@
-//! A source asked by number, as a source: megaplay and zokoanime are
-//! each one instance of [`ByNumber`], over the pages of their own
-//! site.
+//! A source asked by number, as a source: each source the registry
+//! asks by number is one instance of [`ByNumber`], over the pages of
+//! its own site.
 //!
 //! Every question is turned into a MyAnimeList entry and an episode
 //! of it by the show's filing ([`ShowQuery::numbered`]), or answered

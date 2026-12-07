@@ -57,7 +57,8 @@ impl SourceId {
     /// The source's label, lower-case and stable. The listing of
     /// trusts names a source by it. hianime's is the label rows are
     /// already stored under for it as a provider, which a test holds.
-    /// No stored row names the other two yet.
+    /// The other two's facts are stored under theirs, so a label is
+    /// never changed.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
