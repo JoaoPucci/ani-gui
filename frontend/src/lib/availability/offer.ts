@@ -102,17 +102,38 @@ export interface OfferViewerArgs {
 	playing?: string;
 }
 
-/** Whether `answer` is the video sources' answer. */
+/** Whether `answer` is the video sources' answer: only an offer
+ *  carries a revision. */
 export function isOffer(answer: AvailabilityResponse | ShowOffer): answer is ShowOffer {
-	void answer;
-	return false;
+	return 'revision' in answer;
 }
 
-/** `answer` as the pages read an availability answer. */
+/**
+ * `answer` as the pages read an availability answer. A released
+ * answer is handed back as it came.
+ *
+ * An offer names no provider, and its count is never an approximate
+ * one. Its copies are listed only when at least two are of a kind in
+ * `kinds`, the ones the pages have a name for: a picker with one
+ * entry picks nothing. What an offer says beyond that (how far the
+ * show is known to go, what is withheld, Continue's episode) is not
+ * read here.
+ */
 export function asAvailability(
 	answer: AvailabilityResponse | ShowOffer,
 	kinds: readonly VersionKind[]
 ): AvailabilityResponse {
-	void kinds;
-	return answer as AvailabilityResponse;
+	if (!isOffer(answer)) return answer;
+	const known = (v: OfferVersion): v is OfferVersion & { kind: VersionKind } =>
+		(kinds as readonly string[]).includes(v.kind);
+	const versions = (answer.versions ?? []).filter(known);
+	return {
+		available: answer.available,
+		episode_count: answer.episode_count,
+		extra_episodes: answer.extra_episodes,
+		episode_count_approximate: false,
+		provider: null,
+		...(answer.unsettled ? { unsettled: answer.unsettled } : {}),
+		...(versions.length > 1 ? { versions } : {})
+	};
 }
