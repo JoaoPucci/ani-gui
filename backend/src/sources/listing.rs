@@ -81,7 +81,8 @@ impl ListingSource {
     /// The source's kept row for `show` in `audio`, read as what the
     /// source says. No request is made.
     fn kept(&self, show: &ShowQuery, audio: Audio) -> Result<Survey, SourceError> {
-        availability::kept_row(&self.state, &show.kitsu_id, audio.mode())
+        entry(show)
+            .and_then(|id| availability::kept_row(&self.state, id, audio.mode()))
             .map_or(Err(SourceError::Inconclusive), |row| {
                 read(&row, self.provider)
             })
@@ -97,6 +98,13 @@ const fn priority(class: RequestClass) -> ScrapePriority {
             ScrapePriority::Interactive
         }
     }
+}
+
+/// The Kitsu entry `show` is, when it names one. The released check
+/// and resolve keep what they learn by it, and keep nothing for a
+/// show that names none.
+fn entry(show: &ShowQuery) -> Option<&str> {
+    Some(show.kitsu_id.as_str()).filter(|id| !id.is_empty())
 }
 
 /// The released check's question for `show` in `audio`.
@@ -118,7 +126,7 @@ fn question(cx: &Cx, show: &ShowQuery, audio: Audio, ceiling: Ceiling) -> Availa
         episode_count: show.episode_count,
         year: show.year,
         subtype: show.subtype.clone(),
-        kitsu_id: Some(show.kitsu_id.clone()),
+        kitsu_id: entry(show).map(str::to_string),
         status: status.map(str::to_string),
         background: matches!(priority(cx.class), ScrapePriority::Background),
         bypass_cache: !cx.class.kept_answers(),
@@ -231,7 +239,8 @@ impl Source for ListingSource {
         let locale = crate::config::read_config(&state.config_path)
             .unwrap_or_default()
             .locale;
-        let tail = crate::commands::kitsu_tail::KitsuTail::for_entry(state, Some(&show.kitsu_id));
+        let kitsu_id = entry(show);
+        let tail = crate::commands::kitsu_tail::KitsuTail::for_entry(state, kitsu_id);
         let recorder = crate::commands::listing_tags::Recorder::new(state);
         let request = NativeResolveRequest {
             title: &show.title,
@@ -253,7 +262,7 @@ impl Source for ListingSource {
                 .map(|t| t as &dyn crate::commands::play_native_appended::TailSource),
             heard: Some(&recorder),
         };
-        let at_start = RowAtStart::read(state, Some(&show.kitsu_id), mode).await;
+        let at_start = RowAtStart::read(state, kitsu_id, mode).await;
         let mut attempt = ResolveAttempt {
             request,
             on_progress: &mut |_| {},
@@ -275,7 +284,6 @@ impl Source for ListingSource {
         .await;
         // What the resolve learned of the show is kept as the check
         // keeps it, so the row stays this source's freshest word.
-        let kitsu_id = Some(show.kitsu_id.as_str());
         match walked {
             Ok(attempted) => {
                 let served = attempted.value;
