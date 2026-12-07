@@ -361,3 +361,24 @@ fn an_unknown_watch_order_from_the_settings_page_reads_as_linked() {
     let cfg: Config = serde_json::from_value(v).unwrap();
     assert_eq!(cfg.watch_order, "linked");
 }
+
+#[test]
+fn a_config_with_no_list_of_switched_off_sources_switches_none_off_and_writes_none() {
+    let read: Config = toml::from_str("locale = \"en\"\n").expect("read");
+    assert!(read.sources_off.is_empty());
+    assert!(Config::default().sources_off.is_empty());
+    let body = written(&Config::default());
+    assert!(!body.contains("sources_off"), "{body}");
+}
+
+#[test]
+fn the_list_of_switched_off_sources_is_read_and_written_as_it_stands() {
+    // The file keeps names as written: which of them a build knows is
+    // for the switches to read (`crate::sources::switches`), so a name
+    // a later build added survives a round trip through this one.
+    let read: Config =
+        toml::from_str("sources_off = [\"first\", \"a-later-one\"]\n").expect("read");
+    assert_eq!(read.sources_off, ["first", "a-later-one"]);
+    let again: Config = toml::from_str(&written(&read)).expect("read back");
+    assert_eq!(again, read);
+}

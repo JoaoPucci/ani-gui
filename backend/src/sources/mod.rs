@@ -34,6 +34,7 @@ pub mod health;
 pub mod listing;
 pub mod numbering;
 pub mod registry;
+pub mod switches;
 pub mod trusts;
 
 pub use contract::{
