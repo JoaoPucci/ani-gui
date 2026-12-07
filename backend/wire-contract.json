@@ -62,6 +62,14 @@
       "guess",
       "again"
     ],
+    "OfferUnsettled": [
+      "refused",
+      "unanswered"
+    ],
+    "OfferWithheldReason": [
+      "not_hosted_yet",
+      "source_unreachable"
+    ],
     "OnboardingKind": [
       "single",
       "sequence",
@@ -496,6 +504,14 @@
         "rows",
         "show"
       ]
+    },
+    "OfferViewerArgs": {
+      "accepts": [
+        "last_watched",
+        "left_part_way",
+        "playing"
+      ],
+      "requires": []
     },
     "OnboardingDebugSeenBody": {
       "accepts": [
@@ -2224,6 +2240,68 @@
         "kind": "unaired"
       }
     },
+    "OfferAround": {
+      "full": {
+        "next": 13.0,
+        "previous": 11.5
+      },
+      "min": {
+        "next": null,
+        "previous": null
+      }
+    },
+    "OfferOtherAudio": {
+      "full": {
+        "episode": false,
+        "show": true
+      },
+      "min": {
+        "episode": null,
+        "show": null
+      }
+    },
+    "OfferResume": {
+      "full": {
+        "episode": 13.0,
+        "withheld": "source_unreachable"
+      },
+      "min": {
+        "episode": 13.0
+      }
+    },
+    "OfferSpan": {
+      "full": {
+        "from": 14,
+        "to": 15
+      },
+      "min": {
+        "from": 14,
+        "to": 15
+      }
+    },
+    "OfferVersion": {
+      "full": {
+        "has_mode": true,
+        "kind": "uncut",
+        "show_key": "a-show-uncut-18"
+      },
+      "min": {
+        "kind": "uncut",
+        "show_key": "a-show-uncut-18"
+      }
+    },
+    "OfferWithheld": {
+      "full": {
+        "from": 16,
+        "reason": "not_hosted_yet",
+        "to": 24
+      },
+      "min": {
+        "from": 16,
+        "reason": "not_hosted_yet",
+        "to": 24
+      }
+    },
     "OnboardingDebugTip": {
       "full": {
         "ends": "0.21.0",
@@ -2784,6 +2862,76 @@
         "label": "English",
         "lang": "en",
         "url": "http://127.0.0.1:4100/s/3f1c/sub/0.vtt"
+      }
+    },
+    "ShowOffer": {
+      "full": {
+        "also_playable": [
+          {
+            "from": 14,
+            "to": 15
+          }
+        ],
+        "around": {
+          "next": 13.0,
+          "previous": 11.5
+        },
+        "available": true,
+        "download": {
+          "from": 1,
+          "to": 12
+        },
+        "episode_count": 12,
+        "extra_episodes": [
+          "11.5"
+        ],
+        "known_upto": 24,
+        "other_audio": {
+          "episode": false,
+          "show": true
+        },
+        "pending": true,
+        "resume": {
+          "episode": 13.0,
+          "withheld": "source_unreachable"
+        },
+        "revision": "9f3c1a0d5b7e2468",
+        "unsettled": "unanswered",
+        "versions": [
+          {
+            "has_mode": true,
+            "kind": "uncut",
+            "show_key": "a-show-uncut-18"
+          }
+        ],
+        "withheld": [
+          {
+            "from": 16,
+            "reason": "not_hosted_yet",
+            "to": 24
+          }
+        ]
+      },
+      "min": {
+        "also_playable": [],
+        "available": false,
+        "download": {
+          "from": 1,
+          "to": 12
+        },
+        "episode_count": null,
+        "extra_episodes": [],
+        "known_upto": null,
+        "other_audio": {
+          "episode": null,
+          "show": null
+        },
+        "pending": false,
+        "resume": {
+          "episode": 13.0
+        },
+        "revision": "9f3c1a0d5b7e2468",
+        "withheld": []
       }
     },
     "ShowView": {
