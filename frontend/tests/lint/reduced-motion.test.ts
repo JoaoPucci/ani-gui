@@ -527,26 +527,76 @@ describe('reduced motion: the film-strip loader', () => {
 		expect(lit[0]).not.toBe('transparent');
 	});
 
-	// The strip, its caption and the stall's pill wait a beat before
-	// they show, so a quick start never flashes them. Reduced motion
-	// takes every animation off and keeps a transition's delay (see
+	// A waiting state waits a beat before it shows, so a quick start
+	// never flashes it: the player's strip, its caption and the stall's
+	// pill, and the franchise page's placeholder. Reduced motion takes
+	// every animation off and keeps a transition's delay (see
 	// tokens.css), so the beat is a transition delay: an animation's
 	// delay would go with the animation, and the loader would flash on
 	// every micro-stall.
-	it.each(['.strip', '.centre-caption', '.pill'])(
-		'lib/play/StartVeil.svelte waits its beat on %s with a transition delay',
-		(selector) => {
-			const path = join(SRC, 'lib/play/StartVeil.svelte');
-			const style = componentStyle(asts.get(path)!);
-			const transitions: string[] = [];
-			const animations: string[] = [];
-			postcss.parse(style!.css).walkRules((rule) => {
-				if (!rule.selectors.map((sel) => sel.trim()).includes(selector)) return;
-				rule.walkDecls('transition', (decl) => void transitions.push(decl.value));
-				rule.walkDecls('animation', (decl) => void animations.push(decl.value));
-			});
-			expect(transitions.some((v) => v.includes('var(--loader-beat)'))).toBe(true);
-			expect(animations.some((v) => v.includes('var(--loader-beat)'))).toBe(false);
-		}
-	);
+	//
+	// The delay runs out of `@starting-style`, which counts only at an
+	// element's first style, and a route can be drawn before its own
+	// stylesheet applies (electron/e2e/franchise-loading.spec.ts and
+	// player-start.spec.ts hold a stylesheet back to show it). A beat
+	// kept in the component's stylesheet is then lost, and the loader is
+	// fully shown from its first frame. So the rule is one app-wide
+	// class in tokens.css, in the document before any route, and each
+	// waiting state wears it.
+	it('tokens.css waits the beat with a transition delay out of a starting style', () => {
+		const root = postcss.parse(texts.get(TOKENS)!);
+		const transitions: string[] = [];
+		const animations: string[] = [];
+		const starting: string[] = [];
+		root.walkRules((rule) => {
+			if (!rule.selectors.map((sel) => sel.trim()).includes('.after-beat')) return;
+			const at = rule.parent?.type === 'atrule' ? (rule.parent as AtRule).name : null;
+			if (at === 'starting-style') {
+				rule.walkDecls((decl) => void starting.push(`${decl.prop}: ${decl.value}`));
+				return;
+			}
+			rule.walkDecls('transition', (decl) => void transitions.push(decl.value));
+			rule.walkDecls(/^animation/, (decl) => void animations.push(decl.value));
+		});
+		// A property, a duration, an easing and, last, the delay.
+		expect(transitions).toHaveLength(1);
+		expect(postcss.list.space(transitions[0]).at(-1)).toBe('400ms');
+		expect(postcss.list.space(transitions[0])[0]).toBe('opacity');
+		expect(animations).toEqual([]);
+		expect(starting).toEqual(['opacity: 0']);
+	});
+
+	it.each([
+		['lib/play/StartVeil.svelte', 'strip'],
+		['lib/play/StartVeil.svelte', 'centre-caption'],
+		['lib/play/StartVeil.svelte', 'pill'],
+		['lib/watch-order/FranchiseSkeleton.svelte', 'franchise']
+	])('%s wears the app-wide beat on .%s, and keeps none of its own', (file, name) => {
+		const path = join(SRC, file);
+		const ast = asts.get(path)!;
+		const wearers: string[][] = [];
+		walk(ast.fragment, (node) => {
+			if (node.type !== 'RegularElement') return;
+			for (const attr of node.attributes as AstNode[]) {
+				if (attr.type !== 'Attribute' || attr.name !== 'class' || !Array.isArray(attr.value)) {
+					continue;
+				}
+				const classes = (attr.value as { type: string; data?: string }[])
+					.filter((part) => part.type === 'Text')
+					.flatMap((part) => (part.data ?? '').split(/\s+/))
+					.filter(Boolean);
+				if (classes.includes(name)) wearers.push(classes);
+			}
+		});
+		expect(wearers.length).toBeGreaterThan(0);
+		for (const classes of wearers) expect(classes).toContain('after-beat');
+
+		// Nothing in the component's own stylesheet starts from a
+		// starting style: that is the rule a late stylesheet loses.
+		const own: string[] = [];
+		postcss.parse(componentStyle(ast)!.css).walkAtRules('starting-style', (at) => {
+			own.push(at.toString());
+		});
+		expect(own).toEqual([]);
+	});
 });
