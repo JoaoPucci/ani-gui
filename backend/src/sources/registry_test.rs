@@ -137,43 +137,7 @@ fn the_walk_asks_every_shipped_provider_once() {
     );
 }
 
-/// A site standing in for a source asked by number: it has every
-/// episode, and counts what it was asked.
-#[derive(Default)]
-pub(crate) struct StoodIn {
-    asked: std::sync::Mutex<Vec<(u32, u32)>>,
-}
-
-impl StoodIn {
-    pub(crate) fn asked(&self) -> Vec<(u32, u32)> {
-        self.asked.lock().expect("log").clone()
-    }
-}
-
-#[async_trait::async_trait]
-impl crate::sources::by_number::site::Pages for StoodIn {
-    async fn has(
-        &self,
-        entry: u32,
-        episode: u32,
-        _audio: crate::sources::Audio,
-    ) -> Result<bool, crate::error::AniError> {
-        self.asked.lock().expect("log").push((entry, episode));
-        Ok(true)
-    }
-
-    async fn resolve(
-        &self,
-        entry: u32,
-        episode: u32,
-        _audio: crate::sources::Audio,
-        _quality: &str,
-    ) -> Result<Option<crate::scraper::provider::ResolvedStream>, crate::scraper::direct::Staged>
-    {
-        self.asked.lock().expect("log").push((entry, episode));
-        Ok(None)
-    }
-}
+use crate::sources::by_number::testing::StoodIn;
 
 /// The ids of the sources asked by tracker number.
 fn by_number() -> Vec<SourceId> {
