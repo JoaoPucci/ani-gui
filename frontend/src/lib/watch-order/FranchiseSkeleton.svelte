@@ -83,6 +83,13 @@
 		margin-block-start: -8rem;
 		padding-inline: var(--space-8);
 	}
+	/* The page's own narrowing of the masthead, restated with it. */
+	@media (max-width: 1100px) {
+		.masthead {
+			grid-template-columns: 9rem 1fr;
+			gap: var(--space-5);
+		}
+	}
 	.poster-frame {
 		aspect-ratio: var(--poster-aspect);
 		border-radius: var(--radius-card);
