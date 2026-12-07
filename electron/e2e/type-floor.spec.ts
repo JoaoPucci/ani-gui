@@ -376,11 +376,18 @@ for (const size of SIZES) {
 				const card = (n: number) => page.locator(`li[data-ep-num="${n}"] .ep-card`);
 				await expect(card(8)).toHaveClass(/ep-card-recheck/, { timeout: 30_000 });
 				await expect(card(10)).toHaveClass(/ep-card-unaired/, { timeout: 15_000 });
-				await page.locator('video').first().hover();
-				await assertFloor(page, 'the player', ['.ep-card-foot-row']);
-				// Its captions menu, open.
+				// The controls come up while one of them has focus: that
+				// holds wherever a pointer is, which a hover of the test's
+				// mouse has not always done on the runner. The time they
+				// show has to be among what is read.
 				const captions = page.locator('button.pc-cc').first();
-				await expect(captions).toBeVisible({ timeout: 30_000 });
+				await expect(captions).toBeEnabled({ timeout: 30_000 });
+				await captions.focus();
+				await expect(page.locator('.player-controls')).toHaveCSS('opacity', '1', {
+					timeout: 15_000
+				});
+				await assertFloor(page, 'the player', ['.ep-card-foot-row', '.pc-time']);
+				// Its captions menu, open.
 				await captions.click();
 				await expect(page.locator('#pc-cc-menu')).toBeVisible({ timeout: 5_000 });
 				await assertFloor(page, "the player's captions menu", [
