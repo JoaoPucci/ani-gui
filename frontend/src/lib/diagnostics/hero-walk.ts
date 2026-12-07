@@ -15,13 +15,21 @@ export type HeroWalkState =
 	| { kind: 'read'; view: HeroWalkView }
 	| { kind: 'failed' };
 
-/** Read the walk; failed when the backend cannot answer. */
+/** Read the walk; failed when the backend cannot answer, or answers
+ *  with no flag, which it never sends. */
 export async function readHeroWalk(read: () => Promise<HeroWalkView>): Promise<HeroWalkState> {
 	try {
-		return { kind: 'read', view: await read() };
+		const view: unknown = await read();
+		return isWalkView(view) ? { kind: 'read', view } : { kind: 'failed' };
 	} catch {
 		return { kind: 'failed' };
 	}
+}
+
+function isWalkView(view: unknown): view is HeroWalkView {
+	if (typeof view !== 'object' || view === null) return false;
+	const { flag } = view as { flag?: unknown };
+	return typeof flag === 'object' && flag !== null;
 }
 
 const ART: Record<HeroArt, () => string> = {

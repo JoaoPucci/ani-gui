@@ -28,15 +28,25 @@ export type FlagOverridesState =
 	| { kind: 'read'; view: FlagOverridesView };
 
 /** Read the overrides; absent when the backend has none to read (a
- *  404, or no answer). */
+ *  404, or no answer), or answers with no list of flags, which it
+ *  never sends. */
 export async function readFlagOverrides(
 	read: () => Promise<FlagOverridesView>
 ): Promise<FlagOverridesState> {
 	try {
-		return { kind: 'read', view: await read() };
+		const view: unknown = await read();
+		return isFlagsView(view) ? { kind: 'read', view } : { kind: 'absent' };
 	} catch {
 		return { kind: 'absent' };
 	}
+}
+
+/** Whether `view` is the overrides view the backend sends: an object
+ *  with its list of flags. */
+export function isFlagsView(view: unknown): view is FlagOverridesView {
+	return (
+		typeof view === 'object' && view !== null && Array.isArray((view as { flags?: unknown }).flags)
+	);
 }
 
 /** The choice a row's saved override makes. */

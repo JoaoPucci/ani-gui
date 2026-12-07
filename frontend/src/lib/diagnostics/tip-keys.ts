@@ -15,13 +15,21 @@ export type TipKeysState =
 	| { kind: 'read'; view: OnboardingDebugView }
 	| { kind: 'failed' };
 
-/** Read the tips; failed when the backend cannot answer. */
+/** Read the tips; failed when the backend cannot answer, or answers
+ *  with no list of tips, which it never sends. */
 export async function readTipKeys(read: () => Promise<OnboardingDebugView>): Promise<TipKeysState> {
 	try {
-		return { kind: 'read', view: await read() };
+		const view: unknown = await read();
+		return isTipsView(view) ? { kind: 'read', view } : { kind: 'failed' };
 	} catch {
 		return { kind: 'failed' };
 	}
+}
+
+function isTipsView(view: unknown): view is OnboardingDebugView {
+	return (
+		typeof view === 'object' && view !== null && Array.isArray((view as { tips?: unknown }).tips)
+	);
 }
 
 /** The tip's window for this install, in words, as the backend
