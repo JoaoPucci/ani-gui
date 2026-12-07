@@ -137,15 +137,42 @@ pub enum Ceiling {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Survey {
     /// The highest numbered episode the source holds in the audio
-    /// asked. Zero when it holds none.
-    pub reach: u32,
+    /// asked. Zero when it holds none. `None` when the source holds
+    /// the show and how far it goes was not read: the show is there,
+    /// and no count is stated for it.
+    pub reach: Option<u32>,
     /// The labels of what the source lists beside numbered episodes,
     /// in its order: a recap's `12.5`. Empty for a source asked by
     /// tracker number, which has no list to carry a label.
     pub extras: Vec<String>,
-    /// The copies of the show the source lists, by the label it gives
-    /// each, in its order. Empty when it lists the show once.
-    pub versions: Vec<String>,
+    /// The copies of the show the source lists, in its order. Empty
+    /// when it lists the show once.
+    pub versions: Vec<Version>,
+}
+
+impl Survey {
+    /// Whether the survey found anything to play: an episode it
+    /// reaches, an extra it lists, or a show whose reach was not
+    /// read. A reach read as zero with no extra is a show the source
+    /// has nothing of in the audio asked.
+    #[must_use]
+    pub fn holds_anything(&self) -> bool {
+        self.reach != Some(0) || !self.extras.is_empty()
+    }
+}
+
+/// One copy of a show, as the source that lists it tells it apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Version {
+    /// The label the source lists the copy under, which
+    /// [`EpisodeAsk::version`] names it by.
+    pub label: String,
+    /// The copy's own address on the source, in the source's
+    /// writing. Nothing but that source reads into it.
+    pub key: String,
+    /// Whether the copy has the audio the survey was asked in.
+    /// `None` when that was not read.
+    pub in_audio: Option<bool>,
 }
 
 /// One episode, asked of one source.

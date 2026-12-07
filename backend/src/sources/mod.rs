@@ -33,7 +33,7 @@ pub mod trusts;
 
 pub use contract::{
     Audio, Ceiling, Cx, EpisodeAsk, RequestClass, Served, ShowQuery, SiteAccess, Source,
-    SourceError, Survey,
+    SourceError, Survey, Version,
 };
 pub use numbering::{EpisodeFacts, Filing, Numbered};
 pub use registry::SourceId;
