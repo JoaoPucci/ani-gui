@@ -557,42 +557,43 @@ async fn a_check_again_no_site_answers_says_so_and_not_what_was_kept() {
 }
 
 #[tokio::test]
-async fn a_site_that_fails_a_check_again_another_answers_reads_as_one_that_cannot_be_asked() {
+async fn a_check_again_one_site_answers_is_that_sites_and_reads_nothing_the_silent_one_kept() {
     let state = state_switched(NOWHERE, true);
     // One site answers the click and the other does not. The answer
-    // is the answering site's, and what the silent one kept is not
-    // read into it: the episodes only that source was known to hold
-    // are withheld as a source's not answering, and none is said to
-    // be hosted nowhere.
-    let numbered = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
-    let listed = Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(12));
-    let seated = [seat(&numbered), seat(&listed)];
-    let offer = answer(&state, &again(), &show(FINISHED), &seated).await;
-    for source in [&numbered, &listed] {
-        assert_eq!(source.sites(), [Open]);
+    // is the answering site's, and nothing the silent one kept is
+    // read into it. What is withheld comes from the catalogue alone:
+    // the episodes it counts past the answering source's reach are
+    // held back as a source's not answering, since the silent one
+    // may hold them, however far that source was known to go. With
+    // no count there is nothing to hold back, and the episodes the
+    // silent source kept are not in the answer at all.
+    let unreachable = |to| {
+        vec![Withheld {
+            from: 9,
+            to,
+            reason: Reason::SourceUnreachable,
+        }]
+    };
+    let cases = [
+        (FINISHED, Some(12), unreachable(12)),
+        (Ceiling::Count(24), Some(24), unreachable(24)),
+        (Ceiling::Unknown, Some(8), Vec::new()),
+    ];
+    for (nth, (ceiling, known_upto, withheld)) in cases.into_iter().enumerate() {
+        let numbered = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+        let listed = Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(12));
+        let seated = [seat(&numbered), seat(&listed)];
+        let offer = answer(&state, &again(), &show(ceiling), &seated).await;
+        for source in [&numbered, &listed] {
+            assert_eq!(source.sites(), [Open], "case {nth}");
+        }
+        assert!(offer.available, "case {nth}");
+        assert_eq!(offer.unsettled, None, "case {nth}");
+        assert!(!offer.pending, "case {nth}");
+        assert_eq!(offer.episode_count, Some(8), "case {nth}");
+        assert_eq!(offer.known_upto, known_upto, "case {nth}");
+        assert_eq!(offer.withheld, withheld, "case {nth}");
     }
-    assert!(offer.available);
-    assert_eq!(offer.unsettled, None);
-    assert!(!offer.pending);
-    assert_eq!(offer.episode_count, Some(8));
-    assert_eq!(offer.known_upto, Some(12));
-    let unreachable = [Withheld {
-        from: 9,
-        to: 12,
-        reason: Reason::SourceUnreachable,
-    }];
-    assert_eq!(offer.withheld, unreachable);
-    // It is the answer a source that cannot be asked gets, where what
-    // it kept is read and held back for the same reason.
-    let (numbered, listed) = (
-        Fake::numbered(0, Says::Reach(8)),
-        Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(12)),
-    );
-    let seated = [seat(&numbered), down(&listed)];
-    let barred = answer(&state, &again(), &show(FINISHED), &seated).await;
-    assert_eq!(barred.episode_count, offer.episode_count);
-    assert_eq!(barred.known_upto, offer.known_upto);
-    assert_eq!(barred.withheld, unreachable);
 }
 
 #[tokio::test]
