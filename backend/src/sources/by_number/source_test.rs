@@ -1,0 +1,590 @@
+//! A source asked by number: what it asks its site, what it answers,
+//! and what it keeps, through a site that answers from a table and
+//! counts what it was asked.
+
+use std::sync::{Arc, Mutex};
+
+use super::*;
+use crate::error::AniError;
+use crate::scraper::direct::{Stage, Staged};
+use crate::scraper::provider::ResolvedStream;
+use crate::sources::by_number::kept;
+use crate::sources::by_number::reach::REASK_SECS;
+use crate::sources::by_number::site::Pages;
+use crate::sources::by_number::walk::MAX_ASKS;
+use crate::sources::facts::ShowScope;
+use crate::sources::health::{self, Health};
+use crate::sources::registry::ORDER;
+use crate::sources::{
+    Audio, Ceiling, Cx, Filing, RequestClass, ShowQuery, SiteAccess, Source, SourceError,
+};
+
+pub(super) const ENTRY: u32 = 21;
+pub(super) const KITSU: &str = "12";
+pub(super) const T0: u64 = 2_000_000_000;
+
+thread_local! {
+    static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(T0) };
+}
+
+pub(super) fn clock() -> u64 {
+    NOW.with(std::cell::Cell::get)
+}
+
+pub(super) fn set_now(now: u64) {
+    NOW.with(|n| n.set(now));
+}
+
+/// A site answering from a table: the entry's episodes it has in each
+/// audio, a failure for every request when it is down, and what each
+/// resolve's stream stage does.
+#[derive(Default)]
+pub(super) struct Site {
+    pub has: Mutex<Vec<(u32, Audio)>>,
+    pub down: Mutex<Option<AniError>>,
+    pub stream_fails: Mutex<Option<AniError>>,
+    pub asked: Mutex<Vec<(u32, u32, Audio)>>,
+}
+
+impl Site {
+    pub(super) fn carrying(audio: Audio, episodes: impl IntoIterator<Item = u32>) -> Arc<Self> {
+        let site = Self::default();
+        *site.has.lock().unwrap() = episodes.into_iter().map(|e| (e, audio)).collect();
+        Arc::new(site)
+    }
+
+    pub(super) fn down(error: AniError) -> Arc<Self> {
+        let site = Self::default();
+        *site.down.lock().unwrap() = Some(error);
+        Arc::new(site)
+    }
+
+    pub(super) fn asked(&self) -> Vec<u32> {
+        self.asked
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, e, _)| *e)
+            .collect()
+    }
+
+    pub(super) fn requests(&self) -> usize {
+        self.asked.lock().unwrap().len()
+    }
+
+    fn answer(&self, entry: u32, episode: u32, audio: Audio) -> Result<bool, AniError> {
+        self.asked.lock().unwrap().push((entry, episode, audio));
+        if let Some(error) = self.down.lock().unwrap().clone() {
+            return Err(error);
+        }
+        Ok(entry == ENTRY && self.has.lock().unwrap().contains(&(episode, audio)))
+    }
+}
+
+pub(super) fn stream(episode: u32) -> ResolvedStream {
+    ResolvedStream {
+        url: format!("https://cdn.example/{episode}/master.m3u8"),
+        referer: None,
+        subtitles: Vec::new(),
+    }
+}
+
+#[async_trait::async_trait]
+impl Pages for Site {
+    async fn has(&self, entry: u32, episode: u32, audio: Audio) -> Result<bool, AniError> {
+        self.answer(entry, episode, audio)
+    }
+
+    async fn resolve(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        _quality: &str,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        let has = self.answer(entry, episode, audio).map_err(|error| Staged {
+            stage: Stage::Page,
+            error,
+        })?;
+        if !has {
+            return Ok(None);
+        }
+        if let Some(error) = self.stream_fails.lock().unwrap().clone() {
+            return Err(Staged {
+                stage: Stage::Stream,
+                error,
+            });
+        }
+        Ok(Some(stream(episode)))
+    }
+}
+
+pub(super) fn pool() -> crate::cache::SqlitePool {
+    crate::cache::open_in_memory().expect("in-memory cache")
+}
+
+pub(super) fn source(site: &Arc<Site>, pool: &crate::cache::SqlitePool) -> ByNumber {
+    let pages: Arc<dyn Pages> = site.clone();
+    ByNumber::new(ORDER[0].descriptor(), pages, pool.clone()).with_clock(clock)
+}
+
+pub(super) fn show(filing: Filing) -> ShowQuery {
+    ShowQuery {
+        kitsu_id: KITSU.into(),
+        title: "A show".into(),
+        aliases: Vec::new(),
+        mal_id: Some(ENTRY),
+        episode_count: Some(12),
+        year: Some(2001),
+        subtype: Some("TV".into()),
+        status: Some("finished".into()),
+        filing,
+        episodes: Vec::new(),
+    }
+}
+
+pub(super) fn open(class: RequestClass) -> Cx {
+    Cx {
+        class,
+        site: SiteAccess::Open,
+    }
+}
+
+pub(super) fn closed() -> Cx {
+    Cx {
+        class: RequestClass::ShowPage,
+        site: SiteAccess::Closed,
+    }
+}
+
+pub(super) fn page() -> Cx {
+    open(RequestClass::ShowPage)
+}
+
+pub(super) fn scope() -> ShowScope<'static> {
+    ShowScope::new(ORDER[0], KITSU, Audio::Sub)
+}
+
+/// Every row the cache holds.
+pub(super) fn rows(pool: &crate::cache::SqlitePool) -> Vec<String> {
+    crate::cache::meta_cache_entries_prefix(pool, "")
+        .expect("rows")
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect()
+}
+
+fn reach_of(survey: Result<crate::sources::Survey, SourceError>) -> Option<u32> {
+    survey.expect("surveyed").reach
+}
+
+#[tokio::test]
+async fn a_show_with_no_number_is_not_carried_and_nothing_is_asked() {
+    for filing in [Filing::NoEntry, Filing::Unexplained] {
+        let site = Site::carrying(Audio::Sub, 1..=12);
+        let pool = pool();
+        let s = source(&site, &pool);
+        let mut no_number = show(filing);
+        assert!(matches!(
+            s.carries(&page(), &no_number, Audio::Sub).await,
+            Err(SourceError::NotCarried)
+        ));
+        assert!(matches!(
+            s.survey(&page(), &no_number, Audio::Sub, Ceiling::Count(12))
+                .await,
+            Err(SourceError::NotCarried)
+        ));
+        no_number.mal_id = None;
+        no_number.filing = Filing::Alone;
+        assert!(matches!(
+            s.survey(&page(), &no_number, Audio::Sub, Ceiling::Count(12))
+                .await,
+            Err(SourceError::NotCarried)
+        ));
+        assert_eq!(site.requests(), 0);
+        assert!(rows(&pool).is_empty(), "{:?}", rows(&pool));
+    }
+}
+
+#[tokio::test]
+async fn a_show_whose_filing_was_not_read_settles_nothing_and_nothing_is_asked_or_kept() {
+    // AniList down, nothing kept: the catalogue could not say where
+    // the show sits on its entry.
+    let site = Site::down(AniError::Network);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let unread = show(Filing::Unread);
+    for cx in [page(), closed(), open(RequestClass::Recheck)] {
+        assert!(matches!(
+            s.carries(&cx, &unread, Audio::Sub).await,
+            Err(SourceError::Inconclusive)
+        ));
+        assert!(matches!(
+            s.survey(&cx, &unread, Audio::Sub, Ceiling::Count(12)).await,
+            Err(SourceError::Inconclusive)
+        ));
+    }
+    // The card and batch reads hand over a show with nothing read.
+    let mut bare = show(Filing::Unread);
+    bare.mal_id = None;
+    assert!(matches!(
+        s.survey(&closed(), &bare, Audio::Sub, Ceiling::Unknown)
+            .await,
+        Err(SourceError::Inconclusive)
+    ));
+    assert_eq!(site.requests(), 0);
+    // No "not carried", no health.
+    assert!(rows(&pool).is_empty(), "{:?}", rows(&pool));
+    assert_eq!(health::kept(&pool, ORDER[0]), Health::default());
+}
+
+#[tokio::test]
+async fn surveying_a_show_the_site_does_not_carry_costs_the_ceiling_and_the_first_episode() {
+    let site = Site::carrying(Audio::Sub, []);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let answer = s
+        .survey(
+            &page(),
+            &show(Filing::Alone),
+            Audio::Sub,
+            Ceiling::Count(1_180),
+        )
+        .await;
+    assert!(matches!(answer, Err(SourceError::NotCarried)), "{answer:?}");
+    assert_eq!(site.asked(), vec![1_180, 1]);
+    assert_eq!(kept::carried(&pool, &scope(), ENTRY, T0), Some(false));
+    // Kept: the next survey asks nothing, whatever its ceiling.
+    let again = s
+        .survey(&page(), &show(Filing::Alone), Audio::Sub, Ceiling::Unknown)
+        .await;
+    assert!(matches!(again, Err(SourceError::NotCarried)), "{again:?}");
+    assert!(matches!(
+        s.carries(&page(), &show(Filing::Alone), Audio::Sub).await,
+        Ok(false)
+    ));
+    assert_eq!(site.requests(), 2);
+}
+
+#[tokio::test]
+async fn a_show_the_site_carries_to_its_count_costs_one_request_and_is_then_kept() {
+    let site = Site::carrying(Audio::Sub, 1..=12);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let finished = show(Filing::Alone);
+    assert_eq!(
+        reach_of(
+            s.survey(&page(), &finished, Audio::Sub, Ceiling::Count(12))
+                .await
+        ),
+        Some(12)
+    );
+    assert_eq!(site.asked(), vec![12]);
+    assert_eq!(kept::carried(&pool, &scope(), ENTRY, T0), Some(true));
+    // Covered: asked nothing again, open or closed.
+    assert_eq!(
+        reach_of(
+            s.survey(&page(), &finished, Audio::Sub, Ceiling::Count(12))
+                .await
+        ),
+        Some(12)
+    );
+    assert_eq!(
+        reach_of(
+            s.survey(&closed(), &finished, Audio::Sub, Ceiling::Count(12))
+                .await
+        ),
+        Some(12)
+    );
+    assert!(matches!(
+        s.carries(&page(), &finished, Audio::Sub).await,
+        Ok(true)
+    ));
+    assert_eq!(site.requests(), 1);
+    // The other audio is a question of its own.
+    let dub = s
+        .survey(&page(), &finished, Audio::Dub, Ceiling::Count(12))
+        .await;
+    assert!(matches!(dub, Err(SourceError::NotCarried)), "{dub:?}");
+}
+
+#[tokio::test]
+async fn a_closed_site_is_answered_from_what_is_kept_and_never_asked() {
+    let site = Site::carrying(Audio::Sub, 1..=8);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let airing = ShowQuery {
+        status: Some("current".into()),
+        ..show(Filing::Alone)
+    };
+    // Nothing kept: nothing settled.
+    let nothing = s
+        .survey(&closed(), &airing, Audio::Sub, Ceiling::Hint(9))
+        .await;
+    assert!(
+        matches!(nothing, Err(SourceError::Inconclusive)),
+        "{nothing:?}"
+    );
+    assert!(matches!(
+        s.carries(&closed(), &airing, Audio::Sub).await,
+        Err(SourceError::Inconclusive)
+    ));
+    assert_eq!(site.requests(), 0);
+    // A walk within the hour vouches for how far it went.
+    assert_eq!(
+        reach_of(
+            s.survey(&page(), &airing, Audio::Sub, Ceiling::Hint(9))
+                .await
+        ),
+        Some(8)
+    );
+    let asked = site.requests();
+    set_now(T0 + REASK_SECS - 1);
+    assert_eq!(
+        reach_of(
+            s.survey(&closed(), &airing, Audio::Sub, Ceiling::Hint(9))
+                .await
+        ),
+        Some(8)
+    );
+    // An hour on, it says the show is there and not how far.
+    set_now(T0 + REASK_SECS);
+    assert_eq!(
+        reach_of(
+            s.survey(&closed(), &airing, Audio::Sub, Ceiling::Hint(9))
+                .await
+        ),
+        None
+    );
+    assert_eq!(site.requests(), asked);
+    set_now(T0);
+}
+
+#[tokio::test]
+async fn a_check_again_asks_the_site_whatever_is_kept() {
+    let site = Site::carrying(Audio::Sub, 1..=12);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let finished = show(Filing::Alone);
+    kept::keep_carried(&pool, &scope(), ENTRY, false, true, T0);
+    let again = s
+        .survey(
+            &open(RequestClass::Recheck),
+            &finished,
+            Audio::Sub,
+            Ceiling::Count(12),
+        )
+        .await;
+    assert_eq!(reach_of(again), Some(12));
+    assert_eq!(site.asked(), vec![12]);
+    assert_eq!(kept::carried(&pool, &scope(), ENTRY, T0), Some(true));
+    assert!(matches!(
+        s.carries(&open(RequestClass::Recheck), &finished, Audio::Sub)
+            .await,
+        Ok(true)
+    ));
+    assert_eq!(site.asked(), vec![12, 1]);
+}
+
+#[tokio::test]
+async fn a_site_that_fails_counts_against_the_source_and_overwrites_nothing_kept() {
+    let pool = pool();
+    let up = Site::carrying(Audio::Sub, 1..=6);
+    let airing = ShowQuery {
+        status: Some("current".into()),
+        ..show(Filing::Alone)
+    };
+    source(&up, &pool)
+        .survey(&page(), &airing, Audio::Sub, Ceiling::Hint(6))
+        .await
+        .expect("surveyed");
+    let kept_rows = crate::cache::meta_cache_entries_prefix(&pool, "").expect("rows");
+    let down = Site::down(AniError::Network);
+    let s = source(&down, &pool);
+    let failed = s
+        .survey(&page(), &airing, Audio::Sub, Ceiling::Hint(7))
+        .await;
+    assert!(
+        matches!(failed, Err(SourceError::Unreachable(AniError::Network))),
+        "{failed:?}"
+    );
+    assert!(matches!(health::kept(&pool, ORDER[0]), Health::Down { .. }));
+    let mut after = crate::cache::meta_cache_entries_prefix(&pool, "").expect("rows");
+    after.retain(|(key, _)| !key.starts_with(crate::cache::families::SOURCE_HEALTH));
+    assert_eq!(after, kept_rows);
+}
+
+#[tokio::test]
+async fn an_answer_that_is_not_the_sites_failure_settles_nothing_and_counts_for_nothing() {
+    for error in [
+        AniError::Upstream { status: 400 },
+        AniError::GateRefused,
+        AniError::Upstream { status: 404 },
+    ] {
+        let pool = pool();
+        let site = Site::down(error.clone());
+        let answer = source(&site, &pool)
+            .survey(
+                &page(),
+                &show(Filing::Alone),
+                Audio::Sub,
+                Ceiling::Count(12),
+            )
+            .await;
+        assert!(
+            matches!(answer, Err(SourceError::Inconclusive)),
+            "{error:?}: {answer:?}"
+        );
+        assert!(rows(&pool).is_empty(), "{error:?}: {:?}", rows(&pool));
+    }
+}
+
+#[tokio::test]
+async fn a_failure_that_may_pass_takes_the_source_down_on_the_third_in_a_row() {
+    let pool = pool();
+    let site = Site::down(AniError::Upstream { status: 503 });
+    let s = source(&site, &pool);
+    for _ in 0..2 {
+        let _ = s
+            .survey(
+                &page(),
+                &show(Filing::Alone),
+                Audio::Sub,
+                Ceiling::Count(12),
+            )
+            .await;
+        assert!(matches!(health::kept(&pool, ORDER[0]), Health::Up { .. }));
+    }
+    let _ = s
+        .survey(
+            &page(),
+            &show(Filing::Alone),
+            Audio::Sub,
+            Ceiling::Count(12),
+        )
+        .await;
+    assert!(matches!(health::kept(&pool, ORDER[0]), Health::Down { .. }));
+}
+
+#[tokio::test]
+async fn a_show_sharing_its_entry_is_asked_for_its_own_part_of_it() {
+    // The entry's episodes 3 to 5 are this show's 1 to 3.
+    let site = Site::carrying(Audio::Sub, 1..=5);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let shared = show(Filing::Shared { lead: 2, count: 3 });
+    assert!(matches!(
+        s.carries(&page(), &shared, Audio::Sub).await,
+        Ok(true)
+    ));
+    assert_eq!(site.asked(), vec![3]);
+    // On air with nothing to go by, the walk stays inside the part.
+    let airing = ShowQuery {
+        status: Some("current".into()),
+        ..shared
+    };
+    assert_eq!(
+        reach_of(
+            s.survey(&page(), &airing, Audio::Sub, Ceiling::Unknown)
+                .await
+        ),
+        Some(3)
+    );
+    assert!(
+        site.asked().iter().all(|e| (3..=5).contains(e)),
+        "{:?}",
+        site.asked()
+    );
+}
+
+#[tokio::test]
+async fn a_survey_asks_the_site_at_most_its_allowance() {
+    // Every other episode missing: a walk that would go on and on.
+    let site = Site::carrying(Audio::Sub, (1..=4_000).filter(|e| e % 2 == 1));
+    let pool = pool();
+    let airing = ShowQuery {
+        status: Some("current".into()),
+        ..show(Filing::Alone)
+    };
+    let survey = source(&site, &pool)
+        .survey(&page(), &airing, Audio::Sub, Ceiling::Unknown)
+        .await
+        .expect("surveyed");
+    assert_eq!(site.requests(), MAX_ASKS as usize);
+    // What it confirmed is kept, unstamped: the next read walks on.
+    let reach = kept::reach(&pool, &scope(), ENTRY).expect("kept");
+    assert_eq!(survey.reach, Some(reach.through));
+    assert_eq!(reach.asked_at, 0);
+}
+
+#[tokio::test]
+async fn a_survey_notes_the_episodes_it_found_missing_and_keeps_its_reach() {
+    let site = Site::carrying(Audio::Sub, 1..=11);
+    let pool = pool();
+    let survey = source(&site, &pool)
+        .survey(
+            &page(),
+            &show(Filing::Alone),
+            Audio::Sub,
+            Ceiling::Count(12),
+        )
+        .await
+        .expect("surveyed");
+    assert_eq!(survey.reach, Some(11));
+    assert_eq!(site.asked(), vec![12, 1, 11]);
+    assert!(crate::sources::notes::kept(&pool, &scope(), 12).not_there(T0));
+    let reach = kept::reach(&pool, &scope(), ENTRY).expect("kept");
+    assert_eq!(
+        (reach.through, reach.asked_to, reach.asked_at),
+        (11, 12, T0)
+    );
+}
+
+#[tokio::test]
+async fn the_source_is_a_witness_for_its_entry() {
+    use crate::foundation::witness::Witness;
+    let site = Site::carrying(Audio::Sub, 1..=4);
+    let pool = pool();
+    let s = source(&site, &pool);
+    assert_eq!(s.id(), ORDER[0]);
+    assert!(matches!(s.holds(&page(), ENTRY, 4).await, Ok(true)));
+    assert!(matches!(s.holds(&page(), ENTRY, 5).await, Ok(false)));
+    assert_eq!(
+        *site.asked.lock().unwrap(),
+        vec![(ENTRY, 4, Audio::Sub), (ENTRY, 5, Audio::Sub)]
+    );
+    assert!(matches!(
+        s.holds(&closed(), ENTRY, 4).await,
+        Err(SourceError::Inconclusive)
+    ));
+    assert_eq!(site.requests(), 2);
+    let down = Site::down(AniError::Timeout);
+    let failed = source(&down, &pool).holds(&page(), ENTRY, 4).await;
+    assert!(
+        matches!(failed, Err(SourceError::Unreachable(_))),
+        "{failed:?}"
+    );
+    assert!(matches!(health::kept(&pool, ORDER[0]), Health::Down { .. }));
+}
+
+#[tokio::test]
+async fn nothing_asked_of_a_show_reads_its_rating() {
+    // A by-number request names an entry, an episode and an audio: the
+    // show's rating is not among what the site can be asked, so a show
+    // Kitsu rates for adults is asked as any other.
+    let site = Site::carrying(Audio::Sub, 1..=12);
+    let pool = pool();
+    let adult = ShowQuery {
+        title: "An adult show".into(),
+        ..show(Filing::Alone)
+    };
+    assert_eq!(
+        reach_of(
+            source(&site, &pool)
+                .survey(&page(), &adult, Audio::Sub, Ceiling::Count(12))
+                .await
+        ),
+        Some(12)
+    );
+    assert_eq!(*site.asked.lock().unwrap(), vec![(ENTRY, 12, Audio::Sub)]);
+}

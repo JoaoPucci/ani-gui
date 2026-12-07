@@ -1,0 +1,243 @@
+//! A source asked by number playing one episode, and how it reads the
+//! site's "no".
+
+use super::tests::{closed, open, page, pool, scope, set_now, show, source, Site, ENTRY, T0};
+use crate::error::AniError;
+use crate::sources::by_number::kept;
+use crate::sources::health::{self, Health};
+use crate::sources::registry::ORDER;
+use crate::sources::{Audio, EpisodeAsk, Filing, RequestClass, Source, SourceError};
+
+fn ask(episode: &str) -> EpisodeAsk {
+    EpisodeAsk {
+        episode: episode.into(),
+        audio: Audio::Sub,
+        quality: "best".into(),
+        version: None,
+    }
+}
+
+#[tokio::test]
+async fn an_episode_the_site_has_is_served_and_what_it_showed_is_kept() {
+    let site = Site::carrying(Audio::Sub, 1..=12);
+    let pool = pool();
+    let served = source(&site, &pool)
+        .resolve(&page(), &show(Filing::Alone), &ask("5"))
+        .await
+        .expect("served");
+    assert_eq!(served.stream, super::tests::stream(5));
+    assert_eq!(site.asked(), vec![5]);
+    assert_eq!(
+        kept::reach(&pool, &scope(), ENTRY).map(|r| r.through),
+        Some(5)
+    );
+    assert_eq!(kept::carried(&pool, &scope(), ENTRY, T0), Some(true));
+}
+
+#[tokio::test]
+async fn a_shared_entrys_episode_is_asked_by_its_number_on_the_entry() {
+    let site = Site::carrying(Audio::Sub, 1..=5);
+    let pool = pool();
+    let served = source(&site, &pool)
+        .resolve(
+            &page(),
+            &show(Filing::Shared { lead: 2, count: 3 }),
+            &ask("2"),
+        )
+        .await
+        .expect("served");
+    assert_eq!(served.stream, super::tests::stream(4));
+    // Past the show's part: not its episode, and nothing asked.
+    let past = source(&site, &pool)
+        .resolve(
+            &page(),
+            &show(Filing::Shared { lead: 2, count: 3 }),
+            &ask("4"),
+        )
+        .await;
+    assert!(matches!(past, Err(SourceError::NoSuchEpisode)), "{past:?}");
+    assert_eq!(site.asked(), vec![4]);
+}
+
+#[tokio::test]
+async fn an_extra_or_a_named_copy_is_no_episode_here_and_nothing_is_asked() {
+    let site = Site::carrying(Audio::Sub, 1..=12);
+    let pool = pool();
+    let s = source(&site, &pool);
+    for asked in [
+        ask("12.5"),
+        ask("0"),
+        EpisodeAsk {
+            version: Some("uncut".into()),
+            ..ask("3")
+        },
+    ] {
+        let answer = s.resolve(&page(), &show(Filing::Alone), &asked).await;
+        assert!(
+            matches!(answer, Err(SourceError::NoSuchEpisode)),
+            "{asked:?}: {answer:?}"
+        );
+    }
+    assert_eq!(site.requests(), 0);
+}
+
+#[tokio::test]
+async fn a_no_for_an_episode_with_nothing_kept_asks_the_first_episode_once() {
+    // Carried: the episode alone is missing.
+    let site = Site::carrying(Audio::Sub, 1..=4);
+    let pool = pool();
+    let answer = source(&site, &pool)
+        .resolve(&page(), &show(Filing::Alone), &ask("7"))
+        .await;
+    assert!(
+        matches!(answer, Err(SourceError::NoSuchEpisode)),
+        "{answer:?}"
+    );
+    assert_eq!(site.asked(), vec![7, 1]);
+    assert_eq!(kept::carried(&pool, &scope(), ENTRY, T0), Some(true));
+    // Not carried: the first episode is missing too.
+    let site = Site::carrying(Audio::Sub, []);
+    let pool = super::tests::pool();
+    let answer = source(&site, &pool)
+        .resolve(&page(), &show(Filing::Alone), &ask("7"))
+        .await;
+    assert!(matches!(answer, Err(SourceError::NotCarried)), "{answer:?}");
+    assert_eq!(site.asked(), vec![7, 1]);
+    assert_eq!(kept::carried(&pool, &scope(), ENTRY, T0), Some(false));
+}
+
+#[tokio::test]
+async fn a_no_for_the_first_episode_is_the_show_not_carried_in_one_request() {
+    let site = Site::carrying(Audio::Sub, 2..=4);
+    let pool = pool();
+    let answer = source(&site, &pool)
+        .resolve(&page(), &show(Filing::Alone), &ask("1"))
+        .await;
+    assert!(matches!(answer, Err(SourceError::NotCarried)), "{answer:?}");
+    assert_eq!(site.asked(), vec![1]);
+}
+
+#[tokio::test]
+async fn a_kept_fact_answers_the_no_without_a_second_request() {
+    let site = Site::carrying(Audio::Sub, 1..=4);
+    let pool = pool();
+    kept::keep_carried(&pool, &scope(), ENTRY, true, true, T0);
+    let s = source(&site, &pool);
+    let answer = s.resolve(&page(), &show(Filing::Alone), &ask("7")).await;
+    assert!(
+        matches!(answer, Err(SourceError::NoSuchEpisode)),
+        "{answer:?}"
+    );
+    assert_eq!(site.asked(), vec![7]);
+    // And the "not there" just heard answers the next ask for an hour.
+    let again = s.resolve(&page(), &show(Filing::Alone), &ask("7")).await;
+    assert!(
+        matches!(again, Err(SourceError::NoSuchEpisode)),
+        "{again:?}"
+    );
+    assert_eq!(site.asked(), vec![7]);
+    set_now(T0 + 3_600);
+    let _ = s.resolve(&page(), &show(Filing::Alone), &ask("7")).await;
+    assert_eq!(site.asked(), vec![7, 7]);
+    set_now(T0);
+}
+
+#[tokio::test]
+async fn a_kept_not_carried_answers_with_no_request_until_a_check_again() {
+    let site = Site::carrying(Audio::Sub, 1..=4);
+    let pool = pool();
+    kept::keep_carried(&pool, &scope(), ENTRY, false, true, T0);
+    let s = source(&site, &pool);
+    let answer = s.resolve(&page(), &show(Filing::Alone), &ask("3")).await;
+    assert!(matches!(answer, Err(SourceError::NotCarried)), "{answer:?}");
+    assert_eq!(site.requests(), 0);
+    let checked = s
+        .resolve(
+            &open(RequestClass::Recheck),
+            &show(Filing::Alone),
+            &ask("3"),
+        )
+        .await;
+    assert!(checked.is_ok(), "{checked:?}");
+    assert_eq!(site.asked(), vec![3]);
+    assert_eq!(kept::carried(&pool, &scope(), ENTRY, T0), Some(true));
+}
+
+#[tokio::test]
+async fn a_closed_site_plays_nothing_and_is_not_asked() {
+    let site = Site::carrying(Audio::Sub, 1..=4);
+    let pool = pool();
+    let answer = source(&site, &pool)
+        .resolve(&closed(), &show(Filing::Alone), &ask("3"))
+        .await;
+    assert!(
+        matches!(answer, Err(SourceError::Inconclusive)),
+        "{answer:?}"
+    );
+    assert_eq!(site.requests(), 0);
+}
+
+#[tokio::test]
+async fn a_stream_its_cdn_fails_does_not_count_against_the_site() {
+    let site = Site::carrying(Audio::Sub, 1..=4);
+    *site.stream_fails.lock().unwrap() = Some(AniError::Upstream { status: 503 });
+    let pool = pool();
+    let s = source(&site, &pool);
+    for _ in 0..3 {
+        let answer = s.resolve(&page(), &show(Filing::Alone), &ask("3")).await;
+        assert!(
+            matches!(answer, Err(SourceError::Inconclusive)),
+            "{answer:?}"
+        );
+    }
+    assert_eq!(health::kept(&pool, ORDER[0]), Health::default());
+    // The site did answer with a player: it has the episode.
+    assert_eq!(
+        kept::reach(&pool, &scope(), ENTRY).map(|r| r.through),
+        Some(3)
+    );
+}
+
+#[tokio::test]
+async fn a_site_that_fails_a_play_counts_against_it() {
+    let site = Site::down(AniError::DnsFailed {
+        host: "site.invalid".into(),
+    });
+    let pool = pool();
+    let answer = source(&site, &pool)
+        .resolve(&page(), &show(Filing::Alone), &ask("3"))
+        .await;
+    assert!(
+        matches!(answer, Err(SourceError::Unreachable(_))),
+        "{answer:?}"
+    );
+    assert!(matches!(health::kept(&pool, ORDER[0]), Health::Down { .. }));
+    let kept_rows: Vec<String> = super::tests::rows(&pool)
+        .into_iter()
+        .filter(|key| !key.starts_with(crate::cache::families::SOURCE_HEALTH))
+        .collect();
+    assert!(kept_rows.is_empty(), "{kept_rows:?}");
+}
+
+#[tokio::test]
+async fn a_source_that_was_down_and_answers_is_up_again() {
+    let site = Site::carrying(Audio::Sub, 1..=4);
+    let pool = pool();
+    health::record(
+        &pool,
+        ORDER[0],
+        health::Outcome::Failed(health::Failure::AtOnce),
+        T0 - 600,
+    );
+    source(&site, &pool)
+        .resolve(&page(), &show(Filing::Alone), &ask("3"))
+        .await
+        .expect("served");
+    assert_eq!(
+        health::kept(&pool, ORDER[0]),
+        Health::Up {
+            since: T0,
+            misses: 0
+        }
+    );
+}
