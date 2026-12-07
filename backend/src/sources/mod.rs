@@ -30,6 +30,7 @@
 //! unchanged in either state of the switch.
 
 pub mod contract;
+pub mod health;
 pub mod listing;
 pub mod numbering;
 pub mod registry;
