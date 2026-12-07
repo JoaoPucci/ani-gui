@@ -940,3 +940,105 @@ async fn a_no_from_the_stand_in_origin_is_the_sites_absence() {
         assert!(!c.has(MAL, 1, "sub").await.expect("answered"), "{site:?}");
     }
 }
+
+/// What the staged resolve said: `Some(stage)` for a failure.
+async fn stage_of(c: &DirectClient<Hosts>, mode: &str) -> Option<(Stage, String)> {
+    match c
+        .resolve_staged(MAL, 1, mode, crate::scraper::hls::MASTER)
+        .await
+    {
+        Ok(_) => None,
+        Err(failed) => Some((failed.stage, format!("{:?}", failed.error))),
+    }
+}
+
+#[tokio::test]
+async fn a_failure_of_the_sites_own_pages_is_the_sites() {
+    // The page, and megaplay's sources endpoint on the host that
+    // served it, are the site's: their failures are the page stage's.
+    let cases = [
+        megaplay_client(Hosts::new()),
+        megaplay_client(Hosts::new().status(&megaplay(1, "sub"), 503)),
+        megaplay_client(Hosts::new().page(&megaplay(1, "sub"), ODD)),
+        megaplay_client(
+            Hosts::new()
+                .page(&megaplay(1, "sub"), megaplay_player())
+                .status(MEGAPLAY_SOURCES, 500),
+        ),
+        megaplay_client(Hosts::new().page(&megaplay(1, "sub"), megaplay_player())),
+        zokoanime_client(Hosts::new().status(&zokoanime(1, "sub"), 403)),
+        zokoanime_client(
+            Hosts::new().page(&zokoanime(1, "sub"), "<script>window.__P=\"!!\";</script>"),
+        ),
+    ];
+    for c in &cases {
+        let (stage, error) = stage_of(c, "sub").await.expect("a failure");
+        assert_eq!(stage, Stage::Page, "{error}");
+    }
+    // And a failure of the page stage is the failure `resolve` gives.
+    let c = megaplay_client(Hosts::new().status(&megaplay(1, "sub"), 503));
+    let err = c
+        .resolve(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect_err("down");
+    assert!(matches!(err, AniError::Upstream { status: 503 }), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_failure_of_the_stream_a_player_names_is_not_the_sites() {
+    // Past a player page, the master and its rendition are the CDN's:
+    // the site answered, and their failures are the stream stage's.
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let cases = [
+        zokoanime_client(Hosts::new().page(&zokoanime(1, "sub"), zokoanime_player(master))),
+        zokoanime_client(
+            Hosts::new()
+                .page(&zokoanime(1, "sub"), zokoanime_player(master))
+                .status(master, 500),
+        ),
+        zokoanime_client(
+            Hosts::new()
+                .page(&zokoanime(1, "sub"), zokoanime_player(master))
+                .status(master, 404),
+        ),
+        zokoanime_client(
+            Hosts::new()
+                .page(&zokoanime(1, "sub"), zokoanime_player(master))
+                .page(master, ODD),
+        ),
+        megaplay_client(
+            Hosts::new()
+                .page(&megaplay(1, "sub"), megaplay_player())
+                .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+                .status(master, 503),
+        ),
+    ];
+    for c in &cases {
+        let (stage, error) = stage_of(c, "sub").await.expect("a failure");
+        assert_eq!(stage, Stage::Stream, "{error}");
+    }
+}
+
+#[tokio::test]
+async fn the_staged_resolve_answers_as_resolve_does() {
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let served = zokoanime_client(
+        Hosts::new()
+            .page(&zokoanime(1, "sub"), zokoanime_player(master))
+            .page(master, MASTER),
+    );
+    let stream = served
+        .resolve_staged(MAL, 1, "sub", crate::scraper::hls::MASTER)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.url, master);
+    let absent = zokoanime_client(Hosts::new().page(&zokoanime(1, "sub"), zokoanime_card()));
+    assert_eq!(
+        absent
+            .resolve_staged(MAL, 1, "sub", crate::scraper::hls::MASTER)
+            .await
+            .expect("answered"),
+        None
+    );
+}
