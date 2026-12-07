@@ -1,10 +1,16 @@
 <!--
   The franchise page while its answer is being read: the page's own
   frame in placeholder fills, as a show's page draws while it loads
-  (routes/anime/[id]). The band, the poster, the masthead's lines and
-  the first rows of the main story sit where `FranchiseView.svelte`
-  puts them, so nothing moves when the answer lands. It says nothing
-  the answer has not said yet: no name, no count, no rows' titles.
+  (routes/anime/[id]). The band, the poster, each line of the masthead
+  and the first rows of the main story sit where `FranchiseView.svelte`
+  puts them for a name that fits one line, so the page lands in the
+  frame that was waiting. It says nothing the answer has not said yet:
+  no name, no count, no rows' titles.
+
+  Each line of text is a slot: an empty box in the page's own font for
+  that line, so it is as tall as the line and sits where it will, with
+  a bar drawn inside it. A bar sized by hand drifts from the line it
+  stands for as soon as a font size changes with the window.
 
   It arrives only once the read has lasted a beat, as the player's
   start veil's loader does (`$lib/play/StartVeil.svelte`): a franchise
@@ -18,30 +24,33 @@
 <div class="franchise after-beat" aria-busy="true">
 	<section class="hero">
 		<div class="fill hero-fill"></div>
+		<div class="hero-scrim"></div>
 	</section>
 
 	<div class="content">
 		<section class="masthead">
 			<div class="poster-frame fill"></div>
 			<div class="masthead-text">
-				<div class="line fill eyebrow-line"></div>
-				<div class="line fill title-line"></div>
-				<div class="line fill button-line"></div>
-				<div class="line fill note-line"></div>
+				<div class="eyebrow slot"><span class="fill bar eyebrow-bar"></span></div>
+				<div class="title slot"><span class="fill bar title-bar"></span></div>
+				<div class="actions"><span class="btn slot fill"></span></div>
+				<div class="order-note slot"><span class="fill bar note-bar"></span></div>
 			</div>
 		</section>
 
 		<section class="main-story">
-			<div class="line fill eyebrow-line"></div>
+			<div class="eyebrow section-eyebrow slot"><span class="fill bar eyebrow-bar"></span></div>
 			<div class="story-list">
 				{#each [0, 1, 2] as i (i)}
-					<div class="story-row">
-						<span class="fill row-num"></span>
-						<span class="fill row-poster"></span>
-						<span class="row-text">
-							<span class="line fill row-title"></span>
-							<span class="line fill row-meta"></span>
-						</span>
+					<div class="story-item">
+						<div class="story-row">
+							<span class="fill row-num"></span>
+							<span class="fill row-poster"></span>
+							<span class="row-text">
+								<span class="fill bar row-title"></span>
+								<span class="fill bar row-meta"></span>
+							</span>
+						</div>
 					</div>
 				{/each}
 			</div>
@@ -64,6 +73,20 @@
 	.hero-fill {
 		inline-size: 100%;
 		block-size: 100%;
+	}
+	/* The page's scrim over its band, which fades it into the page at
+	   its foot. Under 1100px the masthead's lines stand over the band,
+	   and without the fade they would be fills on a fill. */
+	.hero-scrim {
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(
+			180deg,
+			color-mix(in oklab, var(--ink-000) 20%, transparent) 0%,
+			transparent 30%,
+			color-mix(in oklab, var(--ink-000) 70%, transparent) 75%,
+			var(--ink-000) 100%
+		);
 	}
 	.content {
 		max-inline-size: 90rem;
@@ -95,14 +118,59 @@
 	.masthead-text {
 		min-inline-size: 0;
 	}
+	/* — The masthead's lines and the rows' heading, as slots. The two
+	   eyebrows wear the app's own `.eyebrow` (tokens.css). An empty
+	   box has no line in it: the zero-width space gives each slot the
+	   one line of its font, and the baseline the page's text has. */
+	.slot::before {
+		content: '\200b';
+	}
+	.title {
+		display: flex;
+		align-items: center;
+		margin: var(--space-3) 0 var(--space-5);
+		font-family: var(--font-display);
+		font-style: italic;
+		font-size: clamp(2rem, 4vw, var(--type-display-xl));
+		line-height: var(--leading-tight);
+		letter-spacing: var(--tracking-display);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-4);
+	}
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		inline-size: 16rem;
+		max-inline-size: 100%;
+		padding: var(--space-3) var(--space-5);
+		font-family: var(--font-mono);
+		font-size: var(--type-meta);
+		font-weight: 600;
+		letter-spacing: var(--tracking-micro);
+		text-transform: uppercase;
+		border: 1px solid transparent;
+		border-radius: var(--radius-control);
+	}
+	.order-note {
+		display: flex;
+		align-items: center;
+		margin: var(--space-4) 0 0;
+		font-size: var(--type-meta);
+	}
 	.main-story {
 		padding-inline: var(--space-8);
 		margin-block: var(--space-7);
 	}
+	.section-eyebrow {
+		margin-block-end: var(--space-4);
+	}
 	.story-list {
 		display: grid;
 		max-inline-size: 60rem;
-		margin-block-start: var(--space-4);
 		border-block-start: 1px solid var(--ink-200);
 	}
 	.story-row {
@@ -113,6 +181,8 @@
 		padding-block: var(--space-3);
 		padding-inline: var(--space-2) var(--space-4);
 		border-inline-start: 2px solid transparent;
+	}
+	.story-item {
 		border-block-end: 1px solid var(--ink-200);
 	}
 	.row-num {
@@ -136,27 +206,21 @@
 		background: var(--ink-100);
 		animation: pulse 1.6s var(--ease-in-out) infinite;
 	}
-	.line {
+	.bar {
 		display: block;
+		flex: none;
 		block-size: 0.75rem;
 		border-radius: 2px;
 	}
-	.masthead-text .line {
-		margin-block-start: var(--space-3);
-	}
-	.eyebrow-line {
+	.eyebrow-bar {
 		inline-size: 9rem;
 	}
-	.title-line {
-		inline-size: 60%;
-		block-size: 2.5rem;
+	.title-bar {
+		inline-size: min(24rem, 60%);
+		block-size: 0.72em;
 	}
-	.button-line {
-		inline-size: 11rem;
-		block-size: 2.25rem;
-	}
-	.note-line {
-		inline-size: 45%;
+	.note-bar {
+		inline-size: min(22rem, 45%);
 	}
 	.row-title {
 		inline-size: 55%;
