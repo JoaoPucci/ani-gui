@@ -1314,3 +1314,18 @@ async fn a_count_stops_counting_once_the_page_is_written_again_with_other_rows()
     assert_eq!(show.query.episodes.len(), 7);
     assert_eq!(show.ceiling, Ceiling::Unknown);
 }
+
+#[test]
+fn a_denial_inferred_from_names_settles_nothing_about_an_entrys_total() {
+    // A witness is asked by tracker number and has no list to infer
+    // from. Were one to say it all the same, an inference is not an
+    // answer to keep a filing on for a month.
+    assert_eq!(
+        witness::Heard::of(&Err(SourceError::NothingNamed)),
+        witness::Heard::Silent
+    );
+    assert_eq!(
+        witness::Heard::of(&Err(SourceError::NotCarried)),
+        witness::Heard::Lacks
+    );
+}
