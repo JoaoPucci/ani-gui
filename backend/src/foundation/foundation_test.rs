@@ -1070,9 +1070,10 @@ async fn the_day_is_read_off_the_clock_in_japan() {
     // dated episode is far in the past is hinted at it whatever day
     // the test runs.
     //
-    // It also asks AniList at its real address, so the show is one
-    // that leaves nothing to ask: Kitsu gives its MyAnimeList number
-    // and its cover, and who records the number is kept.
+    // It also has no seam for AniList's address and would ask the
+    // real one, so the show is one that leaves nothing to ask: Kitsu
+    // gives its MyAnimeList number and its cover, and who records
+    // the number is kept.
     let kitsu = MockServer::start().await;
     on_air(&kitsu).await;
     let s = state_switched(&kitsu.uri(), true);

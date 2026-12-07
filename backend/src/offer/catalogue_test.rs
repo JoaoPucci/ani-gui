@@ -36,7 +36,8 @@ impl Witness for Site {
 /// entry 1, with its first page of episodes: every read the
 /// catalogue would make of it succeeds. The entry has a cover and a
 /// MyAnimeList number of Kitsu's own, so nothing about it is asked
-/// of AniList, whose real address the function under test reads.
+/// of AniList: the function under test has no seam for AniList's
+/// address and would ask the real one.
 async fn kitsu() -> MockServer {
     let server = MockServer::start().await;
     let entry = json!({
