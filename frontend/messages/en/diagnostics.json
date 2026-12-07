@@ -34,7 +34,7 @@
 	"section_legacy_sweep": "Removed on upgrade",
 	"legacy_sweep_description": "These files are no longer used, so they were deleted:",
 	"section_banner_framing": "Banner framing",
-	"banner_framing_description": "Shows a small control on the home page and on each show's page for choosing how the banner is framed and which image it uses first. The choice is kept on this computer and stays in effect after the controls are hidden again.",
+	"banner_framing_description": "Shows a small control on the home page, on each show's page and on each franchise page for choosing how the banner is framed and which image it uses first. The choice is kept on this computer and stays in effect after the controls are hidden again.",
 	"banner_framing_toggle_label": "Show banner framing controls",
 	"section_hero_walk": "Home banner pick",
 	"hero_walk_description": "The trending shows the home banner's last pick read, in order, and what it did with each. Use it to check the airing preference. Open Home first, then come back here.",

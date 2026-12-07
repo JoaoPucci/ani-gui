@@ -47,8 +47,9 @@
  *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
- * The show's poster is answered with no image, so its frame is there
- * and empty.
+ * The show's poster is answered with a 1×1 picture, so its frame is
+ * there: a poster that fails to load leaves the row, as for a show
+ * with none, and the row with its poster is the narrower one.
  */
 import { type CDPSession, type Page } from '@playwright/test';
 import { expect, test } from './policy-guard';
@@ -60,6 +61,13 @@ import path from 'node:path';
 import { continueKitsuEpisode6, continueKitsuMatch } from './fixtures/kitsu';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp } from './launch';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
+import { answer } from './stubs';
+
+/** A 1×1 PNG: the picture the show's poster is answered with. */
+const PIXEL = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+	'base64'
+);
 
 /** The locales the app ships: the frontend's inlang project lists them. */
 const LOCALES = (
@@ -301,11 +309,16 @@ for (const locale of LOCALES) {
 					stream: { upstreamUrl: `${media.origin}/master.m3u8`, mediaKind: 'hls' },
 					show: { match: show, episode: continueKitsuEpisode6 }
 				});
+				// Registered after the play's routes, so it answers first.
+				await page.route('**/api/image**', (r) =>
+					answer(r, { status: 200, contentType: 'image/png', body: PIXEL })
+				);
 				await sizeViewport(page, 1280, 800);
 				await playFromContinue(page, play);
 				await expect(page.locator('.now-playing .np-show')).toHaveText(TITLE, {
 					timeout: 30_000
 				});
+				await expect(page.locator('.now-playing .np-poster')).toBeVisible();
 				await expect(page.locator('.np-actions .ep-nav')).toBeVisible({ timeout: 15_000 });
 				const columns: number[] = [];
 				const plain = new Map<string, number>();

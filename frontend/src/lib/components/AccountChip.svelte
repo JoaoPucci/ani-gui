@@ -14,6 +14,7 @@
 	import { goto } from '$app/navigation';
 	import Icon from './Icon.svelte';
 	import { accountStore } from '$lib/account/store.svelte';
+	import { firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import { chipDescriptor, type ChipState } from '$lib/account/chip-descriptor';
 	import { imageProxyUrl } from '$lib/api';
 	import { clearPersistedAccount, dropListCache, dropProviderCache } from '$lib/account/api';
@@ -36,10 +37,13 @@
 	// Route avatar fetches through `/api/image` so the
 	// topbar uses the same cache + privacy boundary the rest of the app does.
 	// Falls back to the account icon when imageProxyUrl returns null (no
-	// avatar set, blob: URL, etc.).
-	const proxiedAvatarUrl = $derived(
-		descriptor.kind === 'connected' ? imageProxyUrl(descriptor.avatarUrl) : null
+	// avatar set, blob: URL, etc.), and when the avatar failed to load:
+	// until the app next navigates to another page, when the chip asks
+	// for it again.
+	const avatar = $derived(
+		descriptor.kind === 'connected' ? firstUnfailed([descriptor.avatarUrl]) : null
 	);
+	const proxiedAvatarUrl = $derived(imageProxyUrl(avatar));
 
 	let open = $state(false);
 	let trigger = $state<HTMLButtonElement | null>(null);
@@ -128,7 +132,13 @@
 		>
 			<span class="account-chip-avatar" aria-hidden="true">
 				{#if proxiedAvatarUrl}
-					<img src={proxiedAvatarUrl} alt="" loading="lazy" decoding="async" />
+					<img
+						src={proxiedAvatarUrl}
+						alt=""
+						loading="lazy"
+						decoding="async"
+						onerror={() => avatar && noteImageFailed(avatar)}
+					/>
 				{:else}
 					<Icon name="account" size={18} />
 				{/if}

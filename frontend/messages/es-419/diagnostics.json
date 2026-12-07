@@ -34,7 +34,7 @@
 	"section_legacy_sweep": "Eliminado al actualizar",
 	"legacy_sweep_description": "Estos archivos ya no se usan, así que se eliminaron:",
 	"section_banner_framing": "Encuadre del banner",
-	"banner_framing_description": "Muestra un control pequeño en la página de inicio y en la página de cada anime para elegir cómo se encuadra el banner y qué imagen usa primero. La elección se guarda en esta computadora y sigue vigente después de ocultar los controles de nuevo.",
+	"banner_framing_description": "Muestra un control pequeño en la página de inicio, en la página de cada anime y en la página de cada franquicia para elegir cómo se encuadra el banner y qué imagen usa primero. La elección se guarda en esta computadora y sigue vigente después de ocultar los controles de nuevo.",
 	"banner_framing_toggle_label": "Mostrar los controles de encuadre del banner",
 	"section_hero_walk": "Elección del banner de inicio",
 	"hero_walk_description": "Los animes en tendencia que leyó la última elección del banner, en orden, y qué hizo con cada uno. Úsalo para revisar la preferencia por los animes en emisión. Abre primero la página de inicio y después vuelve aquí.",
