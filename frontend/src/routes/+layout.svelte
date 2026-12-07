@@ -1265,9 +1265,15 @@
 		   breadcrumb only after it: the pill starts at its min-content
 		   width (basis 0, held there by its automatic minimum), grows
 		   into whatever room the row has, up to 32rem, and never shrinks.
-		   The breadcrumb is the row's only shrinking item, so it takes
+		   Of the two the breadcrumb is the one that shrinks, so it takes
 		   any shortfall left once the pill is at its narrowest. Where
-		   the row has room, the result is what `0 1 32rem` gave. */
+		   the row has room, the result is what `0 1 32rem` gave.
+		   Its narrowest is what its words need: the field is sized by
+		   its content (`field-sizing`, below), so an empty one is as
+		   wide as its placeholder. A text field's own default width,
+		   twenty characters whatever it says, held the pill at 350px
+		   and more at the smallest window, and the show's title in the
+		   breadcrumb was left a letter or two. */
 		flex: 1 0 0;
 		max-inline-size: 32rem;
 		margin-inline-start: auto;
@@ -1282,6 +1288,34 @@
 			border-color var(--dur-fast) var(--ease-out-soft),
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-fast) var(--ease-out-soft);
+	}
+	/* Focused, the pill is never narrower than the room it always had,
+	   22rem: a query being typed does not resize it letter by letter,
+	   and the results under it, which are as wide as it is, have room
+	   for a title. In a window too narrow for that and the breadcrumb
+	   (a show opened from a search names the search too), the floor is
+	   what the window can spare. Measured in Russian, the longest
+	   language here, at the narrowest window: the row outside the pill
+	   and the trail's labels takes 29.4rem, the trail's labels but the
+	   title 7.9rem beside a three-digit episode and 8.4 beside a
+	   four-digit one, and the title is owed 6. 44rem covers both, the
+	   second by a couple of pixels. With every letter set wider, as a
+	   wider face than this machine's would draw it, the title comes
+	   in under its six beside those (5.9rem and 5.3rem): it is cut
+	   shorter, and nothing else moves. So under 66rem of window the
+	   floor comes down with the window, to 16rem at the narrowest the
+	   app allows. */
+	.topbar-search:focus-within {
+		min-inline-size: min(22rem, calc(100vw - 44rem));
+	}
+	/* Left holding a query, as it is on every page reached from a
+	   search, the field asks the row for twelve characters of it and
+	   no more, and takes whatever room the row has past that. Sized by
+	   its content it would hold the pill as wide as the query, and the
+	   show's title would be back to a letter or two. */
+	.topbar-search-filled:not(:focus-within) input {
+		inline-size: 0;
+		min-inline-size: 12ch;
 	}
 	.topbar-search:focus-within {
 		border-color: var(--bone-200);
@@ -1308,6 +1342,11 @@
 	.topbar-search input {
 		flex: 1;
 		min-inline-size: 0;
+		/* As wide as what it holds, where the pill is at its narrowest:
+		   see `.topbar-search`. A query wider than the field, once the
+		   field is left, ends in an ellipsis. */
+		field-sizing: content;
+		text-overflow: ellipsis;
 		padding: 0;
 		background: transparent;
 		border: 0;
