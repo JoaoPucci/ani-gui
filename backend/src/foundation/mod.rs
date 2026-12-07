@@ -86,6 +86,7 @@ impl Show {
                 episode_count: None,
                 year: None,
                 subtype: None,
+                status: None,
                 filing: Filing::Unread,
                 episodes: Vec::new(),
             },

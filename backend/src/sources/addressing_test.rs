@@ -13,6 +13,7 @@ fn show(mal_id: Option<u32>) -> ShowQuery {
         episode_count: Some(12),
         year: None,
         subtype: None,
+        status: None,
         filing: if mal_id.is_some() {
             Filing::Alone
         } else {

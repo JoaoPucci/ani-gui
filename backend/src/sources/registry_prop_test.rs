@@ -38,6 +38,7 @@ fn show(mal_id: Option<u32>) -> impl Strategy<Value = ShowQuery> {
             episode_count,
             year: None,
             subtype: None,
+            status: None,
             filing: if mal_id.is_some() {
                 crate::sources::Filing::Alone
             } else {

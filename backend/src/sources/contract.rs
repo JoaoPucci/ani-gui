@@ -127,6 +127,13 @@ pub struct ShowQuery {
     /// `special`, `OVA`, `ONA`. Read like [`Self::year`], and by the
     /// same sources.
     pub subtype: Option<String>,
+    /// Kitsu's word on whether the show is airing, as Kitsu writes
+    /// it: `finished`, `current`, `upcoming`, `unreleased`, `tba`. A
+    /// source with a list of its own sets how long it keeps its
+    /// answer by it: a "no" for a show that has not begun is good
+    /// until it does. A source asked by tracker number does not read
+    /// it.
+    pub status: Option<String>,
     /// Where the show's episodes sit on its MyAnimeList entry
     /// ([`ShowQuery::numbered`] reads it).
     pub filing: Filing,

@@ -395,6 +395,20 @@ async fn the_show_is_handed_on_with_the_year_it_began_and_kitsus_kind_of_show() 
 }
 
 #[tokio::test]
+async fn the_show_is_handed_on_with_kitsus_word_on_whether_it_is_airing() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    // What a source with a list of its own sets the life of its
+    // kept answer by, as Kitsu writes it.
+    assert_eq!(show.query.status.as_deref(), Some("finished"));
+    assert_eq!(Show::unread(&ask("1")).query.status, None);
+}
+
+#[tokio::test]
 async fn a_show_kitsu_has_no_cover_for_is_read_without_asking_anilist_for_a_banner() {
     // The show's own page fills a cover Kitsu lacks from AniList's
     // banner, and keeps the entry with the answer. The catalogue

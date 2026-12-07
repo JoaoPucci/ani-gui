@@ -54,6 +54,7 @@ fn show() -> ShowQuery {
         episode_count: Some(2),
         year: None,
         subtype: None,
+        status: None,
         filing: Filing::Unread,
         episodes: Vec::new(),
     }
@@ -359,10 +360,34 @@ fn the_question_put_to_the_released_check_is_the_shows_own() {
     assert!(!by(RequestClass::Recheck).background);
     assert!(!by(RequestClass::ViewerPlay).background);
 
-    // How long the check keeps its answer follows the ceiling.
+    // How long the check keeps its answer follows the ceiling, for a
+    // show handed over with no word on whether it is airing.
     let status = |ceiling| question(&OPEN, &show, Audio::Sub, ceiling).status;
     assert_eq!(status(Ceiling::Hint(1)).as_deref(), Some("current"));
     assert_eq!(status(Ceiling::Unknown), None);
+}
+
+#[test]
+fn how_long_the_check_keeps_its_answer_follows_kitsus_word_on_the_show() {
+    // The released check holds a "no" for a show that has not begun
+    // until it does, and tells such a show by Kitsu's own word. The
+    // ceiling cannot say it: a show not yet on air and a show on air
+    // with no hint both come with none.
+    let asked = |status: &str, ceiling| {
+        let show = ShowQuery {
+            status: Some(status.to_string()),
+            ..show()
+        };
+        question(&OPEN, &show, Audio::Sub, ceiling).status
+    };
+    for written in ["upcoming", "unreleased", "tba", "current", "finished"] {
+        assert_eq!(asked(written, Ceiling::Unknown).as_deref(), Some(written));
+    }
+    // Kitsu's word stands over what the ceiling would suggest.
+    assert_eq!(
+        asked("current", Ceiling::Count(12)).as_deref(),
+        Some("current")
+    );
 }
 
 fn answer(available: bool, count: Option<u32>) -> AvailabilityResponse {

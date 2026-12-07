@@ -616,6 +616,14 @@ async fn a_show_the_catalogue_did_not_read_is_found_by_what_the_page_was_handed(
     assert_eq!(show.query.filing, Filing::Unread);
     assert_eq!(show.ceiling, Ceiling::Unknown);
 
+    // The page's word on whether the show is airing stands in the
+    // same way.
+    assert_eq!(show.query.status, None);
+    let mut upcoming = page();
+    upcoming.released.status = Some("upcoming".to_string());
+    let show = show_asked(&state, on, &upcoming).await;
+    assert_eq!(show.query.status.as_deref(), Some("upcoming"));
+
     // A question naming no Kitsu entry reads no catalogue, and only
     // a source with a list of its own can be asked about it.
     let mut unnamed = page();

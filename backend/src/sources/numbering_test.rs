@@ -14,6 +14,7 @@ fn show(mal_id: Option<u32>, filing: Filing) -> ShowQuery {
         episode_count: Some(1),
         year: None,
         subtype: None,
+        status: None,
         filing,
         episodes: Vec::new(),
     }

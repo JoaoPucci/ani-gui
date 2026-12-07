@@ -51,6 +51,7 @@ fn show(kitsu_id: &str) -> ShowQuery {
         episode_count: Some(25),
         year: None,
         subtype: None,
+        status: None,
         filing: Filing::Unread,
         episodes: Vec::new(),
     }
