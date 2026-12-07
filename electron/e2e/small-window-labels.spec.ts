@@ -76,10 +76,11 @@
  * labels are whole, and focusing the field cuts no label but the
  * title.
  *
- * What it does not see: the player reached straight from a search,
- * whose trail has a fourth label, and an update badge or a signed-in
- * account's chip beside the search pill. Each takes room from the
- * title that is not measured here. Nor a face wider than the stand-in.
+ * What it does not see: a row that holds more than the trail, the
+ * search pill and the window's buttons. An update badge, a download's
+ * button and a signed-in account's chip each sit between the pill and
+ * the buttons when there is one, and each takes room from the title
+ * that is not measured here. Nor a face wider than the stand-in.
  *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
