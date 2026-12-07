@@ -121,6 +121,14 @@ fn anime(id: &str, count: Option<u32>, start: &str, mal: Option<u32>, status: &s
     .to_string()
 }
 
+/// Kitsu's entry `body` with no cover image, as Kitsu lists a show
+/// nobody has uploaded one for.
+fn without_cover(body: &str) -> String {
+    let mut entry: serde_json::Value = serde_json::from_str(body).expect("an entry");
+    entry["data"]["attributes"]["coverImage"] = serde_json::Value::Null;
+    entry.to_string()
+}
+
 async fn kitsu_entry(server: &MockServer, id: &str, body: String) {
     Mock::given(method("GET"))
         .and(path(format!("/anime/{id}")))
@@ -329,6 +337,62 @@ async fn a_show_alone_on_its_entry_is_filed_number_for_number_and_no_site_is_ask
         kept_for(&s, "1", 1),
         Some(crate::cache::ttl::TRACKER_MAP_TTL.as_secs())
     );
+}
+
+#[tokio::test]
+async fn a_show_kitsu_has_no_cover_for_is_read_without_asking_anilist_for_a_banner() {
+    // The show's own page fills a cover Kitsu lacks from AniList's
+    // banner, and keeps the entry with the answer. The catalogue
+    // shows no banner, so it does not ask for one: a play is not held
+    // up on AniList for a picture it does not draw.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "1",
+        without_cover(&anime("1", Some(26), "1998-04-03", Some(1), "finished")),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 1, mapped(&[("1", 26, "1998-04-03")])).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(show.query.mal_id, Some(1));
+    assert_eq!(show.query.filing, Filing::Alone);
+    assert_eq!(show.ceiling, Ceiling::Count(26));
+    assert_eq!(
+        requests(&anilist).await,
+        0,
+        "AniList was asked for a banner"
+    );
+    // The entry is not kept as the page's row either. That row is the
+    // page's, kept with the banner the page asks for, and one kept
+    // here would show the page a show with no banner until it expired.
+    let row = crate::cache::meta_cache_get(
+        &s.cache_pool,
+        &crate::commands::kitsu::anime_detail_key("1"),
+    )
+    .expect("the cache");
+    assert_eq!(row, None);
+}
+
+#[tokio::test]
+async fn an_entry_with_a_cover_is_kept_as_the_row_the_shows_page_reads() {
+    // Nothing is left to ask AniList for, so what was read is the
+    // row the page would keep, and the page's next read is served by
+    // it.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    read(&s, &ask("1"), &[], &anilist).await;
+    let before = requests(&kitsu).await;
+    let detail = crate::commands::kitsu::kitsu_anime_detail(&s, "1")
+        .await
+        .expect("the page's read");
+    assert_eq!(detail.episode_count, Some(26));
+    assert_eq!(requests(&kitsu).await, before, "the page asked Kitsu again");
 }
 
 #[tokio::test]
