@@ -766,6 +766,28 @@
         "version": "0.18.0"
       }
     },
+    "Artwork": {
+      "full": {
+        "anilist_banner": "https://s4.anilist.co/file/anilistcdn/media/anime/banner/14719.jpg",
+        "cover_image": {
+          "large": "https://media.kitsu.app/anime/7158/cover-large.jpg",
+          "original": "https://media.kitsu.app/anime/7158/cover-original.jpg",
+          "small": "https://media.kitsu.app/anime/7158/cover-small.jpg",
+          "tiny": "https://media.kitsu.app/anime/7158/cover-tiny.jpg"
+        },
+        "poster_image": {
+          "large": "https://media.kitsu.app/anime/7158/poster-large.jpg",
+          "medium": "https://media.kitsu.app/anime/7158/poster-medium.jpg",
+          "original": "https://media.kitsu.app/anime/7158/poster-original.jpg",
+          "small": "https://media.kitsu.app/anime/7158/poster-small.jpg",
+          "tiny": "https://media.kitsu.app/anime/7158/poster-tiny.jpg"
+        }
+      },
+      "min": {
+        "cover_image": null,
+        "poster_image": null
+      }
+    },
     "AuthUrlResponse": {
       "full": {
         "url": "https://myanimelist.net/v1/oauth2/authorize?state=s"
@@ -1232,6 +1254,22 @@
               "title": "JoJo no Kimyou na Bouken (TV)"
             }
           ],
+          "hero": {
+            "anilist_banner": "https://s4.anilist.co/file/anilistcdn/media/anime/banner/14719.jpg",
+            "cover_image": {
+              "large": "https://media.kitsu.app/anime/7158/cover-large.jpg",
+              "original": "https://media.kitsu.app/anime/7158/cover-original.jpg",
+              "small": "https://media.kitsu.app/anime/7158/cover-small.jpg",
+              "tiny": "https://media.kitsu.app/anime/7158/cover-tiny.jpg"
+            },
+            "poster_image": {
+              "large": "https://media.kitsu.app/anime/7158/poster-large.jpg",
+              "medium": "https://media.kitsu.app/anime/7158/poster-medium.jpg",
+              "original": "https://media.kitsu.app/anime/7158/poster-original.jpg",
+              "small": "https://media.kitsu.app/anime/7158/poster-small.jpg",
+              "tiny": "https://media.kitsu.app/anime/7158/poster-tiny.jpg"
+            }
+          },
           "name": "JoJo no Kimyou na Bouken",
           "opened_from": {
             "id": "7158",
@@ -1368,6 +1406,22 @@
             "title": "JoJo no Kimyou na Bouken (TV)"
           }
         ],
+        "hero": {
+          "anilist_banner": "https://s4.anilist.co/file/anilistcdn/media/anime/banner/14719.jpg",
+          "cover_image": {
+            "large": "https://media.kitsu.app/anime/7158/cover-large.jpg",
+            "original": "https://media.kitsu.app/anime/7158/cover-original.jpg",
+            "small": "https://media.kitsu.app/anime/7158/cover-small.jpg",
+            "tiny": "https://media.kitsu.app/anime/7158/cover-tiny.jpg"
+          },
+          "poster_image": {
+            "large": "https://media.kitsu.app/anime/7158/poster-large.jpg",
+            "medium": "https://media.kitsu.app/anime/7158/poster-medium.jpg",
+            "original": "https://media.kitsu.app/anime/7158/poster-original.jpg",
+            "small": "https://media.kitsu.app/anime/7158/poster-small.jpg",
+            "tiny": "https://media.kitsu.app/anime/7158/poster-tiny.jpg"
+          }
+        },
         "name": "JoJo no Kimyou na Bouken",
         "opened_from": {
           "id": "7158",
@@ -1485,6 +1539,10 @@
           "title": "JoJo no Kimyou na Bouken (TV)"
         },
         "films": [],
+        "hero": {
+          "cover_image": null,
+          "poster_image": null
+        },
         "name": "JoJo no Kimyou na Bouken",
         "opened_from": null,
         "partial": false,

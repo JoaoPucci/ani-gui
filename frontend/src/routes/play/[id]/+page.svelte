@@ -163,6 +163,7 @@
 	import { stallMachine } from '$lib/play/stall-machine';
 	import { createEpisodePageCache, resetEpisodePageCache } from '$lib/detail/episode-page-cache';
 	import { refillEpisodes } from '$lib/refill/apply';
+	import { failedImages, firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
 	import { fadeOnLoad } from '$lib/images/fade-on-load';
 	import { formatTime, progressLabel, skipLabel } from '$lib/play/format';
 	import { clientXToFraction, displayedScrubFraction } from '$lib/play/scrubber';
@@ -1368,14 +1369,15 @@
 	// Poster shown next to the now-playing title block. Same fallback
 	// chain as the detail-page masthead — small first (cheapest cache),
 	// fall through if Kitsu's posterImage doesn't have that size.
-	const npPoster = $derived(
-		imageProxyUrl(
-			detail?.poster_image?.small ??
-				detail?.poster_image?.medium ??
-				detail?.poster_image?.large ??
-				null
+	// A size that failed to load on this visit is passed over, and with
+	// none left the block shows no poster, as for a show without one.
+	const npPosterArt = $derived(
+		firstUnfailed(
+			[detail?.poster_image?.small, detail?.poster_image?.medium, detail?.poster_image?.large],
+			failedImages
 		)
 	);
+	const npPoster = $derived(imageProxyUrl(npPosterArt));
 
 	// The provider's `availableEpisodes.<mode>` for this show; populated
 	// alongside detail. Same role as on /anime/[id] — authoritative
@@ -4381,7 +4383,13 @@
 					     stack, anchoring the now-playing block as a card
 					     instead of a stretched horizontal line. -->
 					<span class="np-poster" aria-hidden="true">
-						<img src={npPoster} alt="" loading="lazy" decoding="async" />
+						<img
+							src={npPoster}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							onerror={() => npPosterArt && noteImageFailed(npPosterArt)}
+						/>
 					</span>
 				{/if}
 				<span class="np-stack">
@@ -4949,7 +4957,8 @@
 						{#each episodes as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
 							{@const isCurrent = n === episodeNum}
-							{@const epThumb = imageProxyUrl(ep.thumbnail?.original ?? null)}
+							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
+							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}
 							{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
 							{@const meta = tileMeta({
@@ -4995,7 +5004,14 @@
 								>
 									<span class="ep-card-thumb">
 										{#if epThumb}
-											<img class="img-fade" use:fadeOnLoad src={epThumb} alt="" loading="lazy" />
+											<img
+												class="img-fade"
+												use:fadeOnLoad
+												src={epThumb}
+												alt=""
+												loading="lazy"
+												onerror={() => epStill && noteImageFailed(epStill)}
+											/>
 										{:else if air.unaired}
 											<span class="ep-card-thumb-placeholder ep-card-airs" aria-hidden="true">
 												{unairedLabel(air.airsAt)}

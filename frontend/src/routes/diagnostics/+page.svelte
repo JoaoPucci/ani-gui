@@ -82,8 +82,8 @@
 	// $lib/diagnostics/cache-reclaim.
 	const cacheReclaim = $derived(cacheReclaimView(info?.cache_reclaim));
 
-	// Whether the home and detail pages show their banner framing
-	// switch. Kept with the framing preferences themselves, so turning
+	// Whether the home, detail and franchise pages show their banner
+	// framing switch. Kept with the framing preferences themselves, so turning
 	// the controls on or off leaves a chosen framing as it is — see
 	// $lib/hero/prefs.
 	let heroPrefs = $state(loadHeroPrefs(browserStorage()));

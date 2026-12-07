@@ -25,7 +25,7 @@ fn seed(state: &AppState, id: &str, relations: Vec<Value>) {
     let listing = json!({ "relations": relations, "complete": true });
     meta_cache_put(
         &state.cache_pool,
-        &format!("kitsu:franchise-rel:v1:{id}"),
+        &crate::commands::franchise::listing_key(id),
         &listing.to_string(),
         3600,
     )
