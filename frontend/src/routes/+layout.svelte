@@ -1298,7 +1298,7 @@
 	   four-digit one, and the title is owed 6. 44rem covers both, the
 	   second by a couple of pixels. With every letter set wider, as a
 	   wider face than this machine's would draw it, the title comes
-	   in just under its six beside those (5.9rem and 5.3): it is cut
+	   in under its six beside those (5.9rem and 5.3rem): it is cut
 	   shorter, and nothing else moves. So under 66rem of window the
 	   floor comes down with the window, to 16rem at the narrowest the
 	   app allows. */
