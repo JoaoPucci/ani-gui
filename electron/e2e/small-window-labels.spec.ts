@@ -11,7 +11,7 @@
  * app opens (electron/lib/app-window.cjs), which makes a thumbnail
  * 97px. The flag was a pill pinned to the thumbnail's end, so words
  * wider than the thumbnail ran out past its start and were cut there:
- * "ODUCCIÓN" in Spanish, "ISTINDO AGORA" in Portuguese. Now the words
+ * "ODUCCIÓN" in Spanish, "SSISTINDO" over "GORA" in Portuguese. Now the words
  * show where they fit on one line beside the dot, and the dot shows
  * alone, in a round pill, where they do not.
  *
@@ -60,14 +60,26 @@
  *     order without overlapping, inside the window, and the page does
  *     not scroll sideways.
  *
- * And at the smallest window, the search pill in use (focused, or
- * holding a query) is as wide as it was before, 22rem, so the results
- * under it have their room.
+ * The search pill in use, at the smallest window and at one with room:
+ *   - focused, it is 22rem wide as it was before, or as wide as a
+ *     narrow window can spare (100vw less 43rem), so the results under
+ *     it have their room and the trail's labels theirs;
+ *   - left holding a query, short or longer than any field, the title
+ *     keeps the same room as beside an empty one, and the pill is as
+ *     wide for the long query as for the short;
+ *   - and the playing card offers no play glyph under the mouse, where
+ *     its flag is.
  *
- * What it does not see: a trail with a fourth label (a show opened
- * from a search adds "Search" between Home and the show), an update
- * badge or a signed-in account's chip beside the search pill, both of
- * which take room from the title, and a face wider than the stand-in.
+ * A show opened from a search: the trail names the search between Home
+ * and the show, and the field still holds the query. On the show's
+ * page, at the smallest window, the title keeps its room, the other
+ * labels are whole, and focusing the field cuts no label but the
+ * title.
+ *
+ * What it does not see: the player reached straight from a search,
+ * whose trail has a fourth label, and an update badge or a signed-in
+ * account's chip beside the search pill. Each takes room from the
+ * title that is not measured here. Nor a face wider than the stand-in.
  *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
@@ -138,7 +150,8 @@ const LARGEST = [1920, 1080] as const;
 /** The windows walked. The column under the player is
  *  (height − 300) × 16/9 wide while the window is wide enough for that:
  *  533px at the smallest, 697px at most at 960 wide, 889px at 1280×800
- *  and 1387px at full HD. A thumbnail is a fifth of it, less the gaps. */
+ *  and 1360px, its most, at full HD. A thumbnail is a fifth of it, less
+ *  the gaps. */
 const WINDOWS = [
   SMALLEST,
   [960, 620],
@@ -158,11 +171,16 @@ const WINDOWS = [
 
 /** How much of the row the show's title keeps, in rem, where it is
  *  longer than that. */
-const TITLE_ROOM_REM = 7;
+const TITLE_ROOM_REM = 6;
 
-/** The search pill's width in use, in rem (`.topbar-search` in the
- *  layout). */
+/** The search pill's width while focused, in rem, and what a window
+ *  keeps back from it where it is too narrow for that (`.topbar-search`
+ *  in the layout: `min(22rem, 100vw - 43rem)`). */
 const SEARCH_IN_USE_REM = 22;
+const SEARCH_WINDOW_REST_REM = 43;
+
+/** A query longer than any field the walk meets. */
+const LONG_QUERY = "frieren beyond journey's end season two";
 
 /** A title longer than the breadcrumb shows whole at any window. */
 const TITLE = "Frieren: Beyond Journey's End";
@@ -340,6 +358,10 @@ async function onThePlayer(
         if (p === "/api/history/card-lines")
           return json(cardLinesAnswer(r.request().postDataJSON()));
         if (p.startsWith("/api/kitsu/episodes/")) return json(episodes);
+        // The topbar's live results, and the search page's own.
+        if (p === "/api/kitsu/search") return json([show]);
+        if (p === "/api/kitsu/search/page")
+          return json({ hits: [show], next_offset: null });
         return r.fallback();
       });
       const url = page.url();
@@ -550,6 +572,48 @@ function readTopbar(page: Page) {
         document.documentElement.clientWidth,
     };
   });
+}
+
+type Topbar = NonNullable<Awaited<ReturnType<typeof readTopbar>>>;
+
+/** Every label on one line and cut, if at all, with an ellipsis; none
+ *  but the one that gives way cut at all. */
+function expectLabels(bar: Topbar, at: string) {
+  for (const label of bar.labels) {
+    expect(label.lines, `${at}: "${label.text}" is on one line`).toBe(1);
+    expect(
+      label.ellipsis,
+      `${at}: "${label.text}" would be cut with an ellipsis`,
+    ).toBe(true);
+    if (!label.yields) {
+      expect(label.cut, `${at}: "${label.text}" is whole`).toBe(false);
+    }
+  }
+}
+
+/** The trail, the search pill and what follows it in that order,
+ *  apart, inside the window, and the page not scrolling sideways. */
+function expectApart(bar: Topbar, at: string, width: number) {
+  expect(
+    bar.crumbs.right,
+    `${at}: the trail ends before the search pill`,
+  ).toBeLessThanOrEqual(bar.search.left + 0.5);
+  let edge = bar.search.right;
+  expect(
+    bar.after.length,
+    `${at}: the window's buttons follow the search pill`,
+  ).toBeGreaterThan(0);
+  for (const [i, next] of bar.after.entries()) {
+    expect(
+      next.left,
+      `${at}: item ${i + 1} after the search pill starts after it`,
+    ).toBeGreaterThanOrEqual(edge - 0.5);
+    edge = next.right;
+  }
+  expect(edge, `${at}: the row ends inside the window`).toBeLessThanOrEqual(
+    width + 0.5,
+  );
+  expect(bar.scrolls, `${at}: the page does not scroll sideways`).toBe(false);
 }
 
 /** Every window, in the face the machine gives, then with the labels
@@ -832,17 +896,7 @@ for (const locale of LOCALES) {
           `${at}: the title's full text is on its tooltip`,
         ).toBe(TITLE);
 
-        for (const label of bar.labels) {
-          expect(label.lines, `${at}: "${label.text}" is on one line`).toBe(1);
-          // However a label is cut, it is with an ellipsis.
-          expect(
-            label.ellipsis,
-            `${at}: "${label.text}" would be cut with an ellipsis`,
-          ).toBe(true);
-          if (label !== title) {
-            expect(label.cut, `${at}: "${label.text}" is whole`).toBe(false);
-          }
-        }
+        expectLabels(bar, at);
 
         // The idle, empty field shows its placeholder whole.
         expect(bar.field.value, `${at}: the field is empty`).toBe("");
@@ -856,78 +910,158 @@ for (const locale of LOCALES) {
         ).toBeGreaterThanOrEqual(bar.field.placeholder - 1.5);
 
         // In order, apart, inside the window.
-        expect(
-          bar.crumbs.right,
-          `${at}: the trail ends before the search pill`,
-        ).toBeLessThanOrEqual(bar.search.left + 0.5);
-        let edge = bar.search.right;
-        expect(
-          bar.after.length,
-          `${at}: the window's buttons follow the search pill`,
-        ).toBeGreaterThan(0);
-        for (const [i, next] of bar.after.entries()) {
-          expect(
-            next.left,
-            `${at}: item ${i + 1} after the search pill starts after it`,
-          ).toBeGreaterThanOrEqual(edge - 0.5);
-          edge = next.right;
-        }
-        expect(
-          edge,
-          `${at}: the row ends inside the window`,
-        ).toBeLessThanOrEqual(width + 0.5);
-        expect(bar.scrolls, `${at}: the page does not scroll sideways`).toBe(
-          false,
-        );
+        expectApart(bar, at, width);
       }
 
-      // In use at the smallest window, the pill is as wide as it was:
-      // focused, and after the focus leaves a field that holds a query.
-      await widerLetters(page, false);
-      await sizeViewport(page, SMALLEST[0], SMALLEST[1]);
-      const idle = await readTopbar(page);
-      const inUse = SEARCH_IN_USE_REM * idle!.rem;
-      expect(
-        idle!.search.width,
-        `${locale}: idle, the pill is narrower than in use`,
-      ).toBeLessThan(inUse - 1);
+      // The pill in use, at the smallest window and at one with room.
       const field = page.locator(".topbar-search input");
-      await field.focus();
-      await settle(page);
-      const focused = await readTopbar(page);
-      expect(
-        focused!.search.width,
-        `${locale}: focused, the pill has its room`,
-      ).toBeGreaterThanOrEqual(inUse - 0.5);
-      await field.fill("fr");
-      await field.blur();
-      await settle(page);
-      const filled = await readTopbar(page);
-      expect(filled!.field.value, `${locale}: the field holds the query`).toBe(
-        "fr",
-      );
-      expect(
-        filled!.search.width,
-        `${locale}: holding a query, the pill keeps its room`,
-      ).toBeGreaterThanOrEqual(inUse - 0.5);
-      for (const read of [focused!, filled!]) {
+      for (const [width, height] of [SMALLEST, [1280, 800]] as const) {
+        const at = `${locale}, ${width}×${height}`;
+        await widerLetters(page, false);
+        await sizeViewport(page, width, height);
+        await page.mouse.move(2, height - 2);
+        await settle(page);
+        const idle = (await readTopbar(page))!;
+        const room = Math.min(
+          SEARCH_IN_USE_REM * idle.rem,
+          width - SEARCH_WINDOW_REST_REM * idle.rem,
+        );
+
+        // Focused: its room, and the trail still in order beside it.
+        await field.focus();
+        await settle(page);
+        const focused = (await readTopbar(page))!;
         expect(
-          read.scrolls,
-          `${locale}: in use, the page does not scroll sideways`,
-        ).toBe(false);
+          Math.abs(focused.search.width - Math.max(room, idle.search.width)),
+          `${at}: focused, the pill is ${focused.search.width.toFixed(1)}px wide`,
+        ).toBeLessThan(1);
+        expectLabels(focused, `${at}, focused`);
+        expectApart(focused, `${at}, focused`, width);
+
+        // Left holding a query, in each face: the title keeps the room
+        // it has beside an empty field, whatever the query's length.
+        for (const wider of [false, true]) {
+          await widerLetters(page, wider);
+          const face = wider ? ", wider letters" : "";
+          const widths: number[] = [];
+          for (const query of ["fr", LONG_QUERY]) {
+            await field.fill(query);
+            await field.blur();
+            await page.mouse.move(2, height - 2);
+            await settle(page);
+            const left = (await readTopbar(page))!;
+            const here = `${at}${face}, left holding "${query}"`;
+            expect(left.field.value, `${here}: the field holds it`).toBe(query);
+            const title = left.labels[1];
+            expect(
+              title.shown,
+              `${here}: the title shows ${title.shown.toFixed(1)}px (the search pill takes ${left.search.width.toFixed(1)}px)`,
+            ).toBeGreaterThanOrEqual(
+              Math.min(TITLE_ROOM_REM * left.rem, title.cap) - 0.5,
+            );
+            expectLabels(left, here);
+            expectApart(left, here, width);
+            widths.push(left.search.width);
+          }
+          expect(
+            Math.abs(widths[0] - widths[1]),
+            `${at}${face}: the pill is as wide for a long query as for a short one`,
+          ).toBeLessThan(1);
+          const cut = await field.evaluate(
+            (el: HTMLInputElement) =>
+              el.scrollWidth > el.clientWidth &&
+              getComputedStyle(el).textOverflow === "ellipsis",
+          );
+          if (width === SMALLEST[0]) {
+            expect(
+              cut,
+              `${at}${face}: the long query ends in an ellipsis`,
+            ).toBe(true);
+          }
+        }
+        await widerLetters(page, false);
+        await field.fill("");
+        await field.blur();
+        await settle(page);
+        const back = (await readTopbar(page))!;
         expect(
-          read.after[read.after.length - 1].right,
-          `${locale}: in use, the row ends inside the window`,
-        ).toBeLessThanOrEqual(SMALLEST[0] + 0.5);
+          Math.abs(back.search.width - idle.search.width),
+          `${at}: emptied and left, the pill is back to its idle width`,
+        ).toBeLessThan(1);
       }
-      await field.fill("");
-      await field.blur();
+
+      // Under the mouse the playing card offers no play glyph: its flag
+      // is where the glyph would come up.
+      await sizeViewport(page, SMALLEST[0], SMALLEST[1]);
       await settle(page);
-      const back = await readTopbar(page);
+      const playing = page.locator(".ep-row .ep-card-current");
+      await playing.scrollIntoViewIfNeeded();
+      await playing.hover();
+      await settle(page);
       expect(
-        Math.abs(back!.search.width - idle!.search.width),
-        `${locale}: emptied and left, the pill is back to its idle width`,
-      ).toBeLessThan(1);
+        await playing.locator(".ep-card-thumb-play").isVisible(),
+        `${locale}: the playing card's play glyph under the mouse`,
+      ).toBe(false);
+      // Another card's does come up, so the check above can tell.
+      const other = page
+        .locator(".ep-row .ep-card:not(.ep-card-current)")
+        .first();
+      await other.hover();
+      await expect
+        .poll(
+          () =>
+            other
+              .locator(".ep-card-thumb-play")
+              .evaluate((el) => getComputedStyle(el).opacity),
+          { message: `${locale}: another card's play glyph under the mouse` },
+        )
+        .toBe("1");
+      await page.mouse.move(2, SMALLEST[1] - 2);
+
+      // A show opened from a search: the trail names the search, and
+      // the field still holds the query.
+      await field.fill("frieren");
+      await field.press("Enter");
+      await page.waitForURL(/\/search\?/);
+      const hit = page.locator("a.card-link").first();
+      await expect(hit).toBeVisible({ timeout: 30_000 });
+      await hit.click();
+      await page.waitForURL(/\/anime\//);
+      await expect(page.locator(".crumbs li.yields")).toHaveText(TITLE, {
+        timeout: 30_000,
+      });
+      for (const wider of [false, true]) {
+        await widerLetters(page, wider);
+        await sizeViewport(page, SMALLEST[0], SMALLEST[1]);
+        await page.mouse.move(2, SMALLEST[1] - 2);
+        await settle(page);
+        const face = wider ? ", wider letters" : "";
+        const at = `${locale}, ${SMALLEST[0]}×${SMALLEST[1]}${face}, a show opened from a search`;
+        const from = (await readTopbar(page))!;
+        expect(from.field.value, `${at}: the field holds the query`).toBe(
+          "frieren",
+        );
+        expect(
+          from.labels.map((l) => l.yields),
+          `${at}: Home, the search, the show, which gives way`,
+        ).toEqual([false, false, true]);
+        const title = from.labels[2];
+        expect(title.text, `${at}: the trail names the show`).toBe(TITLE);
+        expect(
+          title.shown,
+          `${at}: the title shows ${title.shown.toFixed(1)}px (the search pill takes ${from.search.width.toFixed(1)}px)`,
+        ).toBeGreaterThanOrEqual(
+          Math.min(TITLE_ROOM_REM * from.rem, title.cap) - 0.5,
+        );
+        expectLabels(from, at);
+        expectApart(from, at, SMALLEST[0]);
+        await field.focus();
+        await settle(page);
+        const focused = (await readTopbar(page))!;
+        expectLabels(focused, `${at}, focused`);
+        expectApart(focused, `${at}, focused`, SMALLEST[0]);
+        await field.blur();
+      }
     });
   });
 }

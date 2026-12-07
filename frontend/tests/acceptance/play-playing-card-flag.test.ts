@@ -271,17 +271,35 @@ describe('play route — the playing card’s flag, its layout', () => {
 		expect(strip['justify-content']).toBe('flex-end');
 	});
 
-	it('puts the wrapped line clear of the margin the clip leaves', () => {
+	it('puts the wrapped line clear of everything the clip leaves drawn', () => {
+		// The row's first line is as tall as its empty first item, nothing,
+		// so the wrapped pill starts one row-gap down. The clip leaves the
+		// strip and its margin drawn, and the pill's ring reaches 6px past
+		// the pill.
 		const strip = declared('.ep-card-thumb-flag');
+		const tokens = postcss.parse(
+			readFileSync(resolve(process.cwd(), 'src/lib/design/tokens.css'), 'utf8')
+		);
 		const px = (value: string) => {
-			const token = /^var\((--space-\d)\)$/.exec(value);
-			expect(token, value).not.toBeNull();
-			const tokens = readFileSync(resolve(process.cwd(), 'src/lib/design/tokens.css'), 'utf8');
-			const rem = new RegExp(`${token![1]}:\\s*([\\d.]+)rem`).exec(tokens);
-			expect(rem, token![1]).not.toBeNull();
+			const token = /^var\((--space-\d+)\)$/.exec(value);
+			const length = token ? tokenValue(token[1]) : value;
+			const rem = /^([\d.]+)rem$/.exec(length);
+			expect(rem, `${value} is a length in rem`).not.toBeNull();
 			return Number(rem![1]) * 16;
 		};
-		expect(px(strip['row-gap'])).toBeGreaterThan(px(strip['overflow-clip-margin']));
+		const tokenValue = (name: string) => {
+			let found = '';
+			tokens.walkDecls(name, (d) => {
+				if (d.parent?.type === 'rule' && (d.parent as Rule).selector === ':root') found = d.value;
+			});
+			expect(found, name).not.toBe('');
+			return found;
+		};
+		const ring = 6;
+		expect(declared('.ep-card-thumb-flag-words').animation).toMatch(/^now-playing-breathe /);
+		expect(px(strip['row-gap'])).toBeGreaterThan(
+			px(strip['--flag-size']) + px(strip['overflow-clip-margin']) + ring
+		);
 	});
 
 	it('starts the row with an empty item, so a pill that does not fit wraps', () => {
@@ -314,10 +332,25 @@ describe('play route — the playing card’s flag, its layout', () => {
 		expect(dot['border-radius']).toBe('var(--radius-pill)');
 	});
 
-	it('takes the mouse on the pills alone, not on the strip beside them', () => {
-		expect(declared('.ep-card-thumb-flag')['pointer-events']).toBe('none');
-		expect(declared('.ep-card-thumb-flag-words')['pointer-events']).toBe('auto');
-		expect(declared('.ep-card-thumb-flag-dot')['pointer-events']).toBe('auto');
+	it('gives the ring to the words’ pill alone, so the two never double it', () => {
+		// The round pill sits under the end of the words' pill: a ring of
+		// its own would show through theirs.
+		expect(declared('.ep-card-thumb-flag-dot').animation).toBeUndefined();
+		const shared = SHEET.nodes.filter(
+			(n): n is Rule =>
+				n.type === 'rule' &&
+				n.selectors.includes('.ep-card-thumb-flag-dot') &&
+				n.selectors.includes('.ep-card-thumb-flag-words')
+		);
+		for (const both of shared) {
+			both.each((d) => {
+				if (d.type === 'decl') expect(d.prop, 'shared by both pills').not.toBe('animation');
+			});
+		}
+	});
+
+	it('offers no play glyph on the playing card, where the flag is', () => {
+		expect(declared('.ep-card-current .ep-card-thumb-play')).toEqual({ display: 'none' });
 	});
 
 	it('draws each pill in the theme’s own colours, with an edge, under forced colours', () => {
@@ -340,15 +373,15 @@ describe('play route — the playing card’s flag, its layout', () => {
 				'forced-color-adjust': 'none',
 				border: '1px solid CanvasText',
 				background: 'Canvas',
-				color: 'CanvasText',
-				// The ring is the accent's, and the opt-out would bring it back.
-				animation: 'none'
+				color: 'CanvasText'
 			});
 			expect(forced[`${pill}::before`], `${pill}::before`).toMatchObject({
 				background: 'Highlight'
 			});
 		}
-		// The glow is the accent's too.
+		// The ring is the accent's, and the opt-out would bring it back;
+		// the glow is the accent's too.
+		expect(forced['.ep-card-thumb-flag-words']).toMatchObject({ animation: 'none' });
 		expect(forced['.ep-card-thumb-flag']).toMatchObject({ filter: 'none' });
 	});
 });

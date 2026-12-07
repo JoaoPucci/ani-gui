@@ -10,11 +10,13 @@
 // characters wide whatever it says: 350px and more of a 960px window,
 // which left the title "Fr…" in Russian. Now the field is sized by its
 // content, so an idle, empty pill is as wide as its placeholder needs.
-// In use (focused, or holding a query) the pill keeps the room it had,
-// for the query and for the results under it.
+// Focused, the pill keeps the room it had, for the query and for the
+// results under it, or what a narrow window can spare. Left holding a
+// query, as it is on every page reached from a search, it asks for
+// twelve characters of it and no more.
 //
 // The mounted cases read what the components render: the pill marks
-// itself as holding a query, which is what its in-use width hangs on,
+// itself as holding a query, which is what that rule hangs on,
 // and the label that gives way carries its whole text as a tooltip.
 // happy-dom has no layout, so how the row shares its width is held as
 // syntactic constraints on the two style blocks, read with postcss and
@@ -130,7 +132,7 @@ describe('the topbar — the label that gives way', () => {
 	});
 });
 
-describe('the topbar — the search pill in use', () => {
+describe('the topbar — the search pill holding a query', () => {
 	it('marks itself as holding a query while it holds one, and not after', async () => {
 		sessionHistory.install('/');
 		try {
@@ -170,8 +172,8 @@ function sheetOf(file: string) {
 	return postcss.parse(ast.css!.content.styles);
 }
 
-/** The declarations of `sheet`'s top-level rule for exactly these
- *  selectors. */
+/** The declarations of `sheet`'s top-level rules for exactly these
+ *  selectors, later ones over earlier. */
 function rule(sheet: postcss.Root, ...selectors: string[]): Record<string, string> {
 	const wanted = [...selectors].sort().join(', ');
 	const found = sheet.nodes.filter(
@@ -182,11 +184,13 @@ function rule(sheet: postcss.Root, ...selectors: string[]): Record<string, strin
 				.sort()
 				.join(', ') === wanted
 	);
-	expect(found.length, `one rule for ${wanted}`).toBe(1);
+	expect(found.length, `a rule for ${wanted}`).toBeGreaterThan(0);
 	const out: Record<string, string> = {};
-	found[0].each((d) => {
-		if (d.type === 'decl') out[d.prop] = d.value.replace(/\s+/g, ' ');
-	});
+	for (const one of found) {
+		one.each((d) => {
+			if (d.type === 'decl') out[d.prop] = d.value.replace(/\s+/g, ' ');
+		});
+	}
 	return out;
 }
 
@@ -220,13 +224,29 @@ describe('the topbar — how the row shares its width', () => {
 		expect(field['text-overflow']).toBe('ellipsis');
 	});
 
-	it('gives the pill in use the room it had: focused, or holding a query', () => {
-		const inUse = rule(LAYOUT, '.topbar-search:focus-within', '.topbar-search-filled');
-		const most = rem(rule(LAYOUT, '.topbar-search')['max-inline-size']);
-		// 22rem is the 350px the pill never went under before.
-		expect(rem(inUse['min-inline-size'])).toBe(22);
-		expect(rem(inUse['min-inline-size'])).toBeLessThanOrEqual(most);
-		expect(Object.keys(inUse), 'and nothing else').toEqual(['min-inline-size']);
+	it('gives the focused pill the room it had, or what a narrow window can spare', () => {
+		const focused = rule(LAYOUT, '.topbar-search:focus-within');
+		// 22rem is the 350px the pill never went under before. Under 65rem
+		// of window the floor comes down, so the trail's labels keep theirs.
+		expect(focused['min-inline-size']).toBe('min(22rem, calc(100vw - 43rem))');
+		expect(22).toBeLessThanOrEqual(rem(rule(LAYOUT, '.topbar-search')['max-inline-size']));
+	});
+
+	it('asks the row for twelve characters of a query the field is left holding, and no more', () => {
+		// Not the whole query: a page reached from a search still holds
+		// it, and sized by it the pill would take the title's room back.
+		const left = rule(LAYOUT, '.topbar-search-filled:not(:focus-within) input');
+		expect(left).toEqual({ 'inline-size': '0', 'min-inline-size': '12ch' });
+		// Holding a query is not by itself a reason to be wide.
+		for (const node of LAYOUT.nodes) {
+			if (node.type !== 'rule') continue;
+			const sets = node.nodes.some((d) => d.type === 'decl' && d.prop === 'min-inline-size');
+			if (!sets) continue;
+			expect(
+				node.selectors.filter((sel) => /^\.topbar-search-filled\s*$/.test(sel)),
+				node.selector
+			).toEqual([]);
+		}
 	});
 
 	it('lets the trail give way, by one label, which ellipsises on one line', () => {
