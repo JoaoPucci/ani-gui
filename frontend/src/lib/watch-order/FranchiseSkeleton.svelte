@@ -9,11 +9,13 @@
   It arrives only once the read has lasted a beat, as the player's
   start veil's loader does (`$lib/play/StartVeil.svelte`): a franchise
   the backend already holds answers within a few frames, and a
-  placeholder flashed for those would be noise. The beat is a
-  transition delay, which reduced motion keeps (`tokens.css`) while it
-  takes the pulse off.
+  placeholder flashed for those would be noise. The beat is the
+  app-wide `.after-beat` (`tokens.css`), a transition delay that
+  reduced motion keeps while it takes the pulse off. It is not a rule
+  of this component's own: this stylesheet can land after the
+  component is drawn, and the beat has to hold from the first frame.
 -->
-<div class="franchise" aria-busy="true">
+<div class="franchise after-beat" aria-busy="true">
 	<section class="hero">
 		<div class="fill hero-fill"></div>
 	</section>
@@ -52,14 +54,7 @@
 	   are scoped to it. `electron/e2e/franchise-loading.spec.ts`
 	   measures the two against each other. */
 	.franchise {
-		--loader-beat: 400ms;
 		padding-block-end: var(--space-8);
-		transition: opacity var(--dur-slow) var(--ease-out-soft) var(--loader-beat);
-	}
-	@starting-style {
-		.franchise {
-			opacity: 0;
-		}
 	}
 	.hero {
 		position: relative;
