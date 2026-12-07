@@ -14,6 +14,7 @@
 
 import type { FlagOverrideRow, FlagOverridesView } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
+import { isListOf, isRecord } from './answer-shape';
 import { originLabel } from './hero-walk';
 
 /** The three choices, in the order the panel offers them. */
@@ -41,12 +42,10 @@ export async function readFlagOverrides(
 	}
 }
 
-/** Whether `view` is the overrides view the backend sends: an object
- *  with its list of flags. */
+/** Whether `view` is the overrides view as the panel reads it: its
+ *  list of flags, each a row ($lib/diagnostics/answer-shape). */
 export function isFlagsView(view: unknown): view is FlagOverridesView {
-	return (
-		typeof view === 'object' && view !== null && Array.isArray((view as { flags?: unknown }).flags)
-	);
+	return isRecord(view) && isListOf(view.flags, isRecord);
 }
 
 /** The choice a row's saved override makes. */

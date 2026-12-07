@@ -8,6 +8,7 @@
 
 import type { HeroArt, HeroVerdict, HeroWalkStep, HeroWalkView } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
+import { isListOf, isRecord } from './answer-shape';
 
 /** Where the page's read of the walk stands. */
 export type HeroWalkState =
@@ -16,7 +17,7 @@ export type HeroWalkState =
 	| { kind: 'failed' };
 
 /** Read the walk; failed when the backend cannot answer, or answers
- *  with no flag, which it never sends. */
+ *  with a walk the page cannot read, which it never sends. */
 export async function readHeroWalk(read: () => Promise<HeroWalkView>): Promise<HeroWalkState> {
 	try {
 		const view: unknown = await read();
@@ -26,10 +27,14 @@ export async function readHeroWalk(read: () => Promise<HeroWalkView>): Promise<H
 	}
 }
 
+/** The walk view as the page reads it: its flag, and a walk that is
+ *  none yet or has its steps, each with its verdict
+ *  ($lib/diagnostics/answer-shape). */
 function isWalkView(view: unknown): view is HeroWalkView {
-	if (typeof view !== 'object' || view === null) return false;
-	const { flag } = view as { flag?: unknown };
-	return typeof flag === 'object' && flag !== null;
+	if (!isRecord(view) || !isRecord(view.flag)) return false;
+	const { walk } = view;
+	if (walk === null) return true;
+	return isRecord(walk) && isListOf(walk.steps, (s) => isRecord(s) && isRecord(s.verdict));
 }
 
 const ART: Record<HeroArt, () => string> = {
