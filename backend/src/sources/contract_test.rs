@@ -146,3 +146,22 @@ fn a_copy_of_a_show_says_its_label_its_address_and_whether_it_has_the_audio() {
     };
     assert_eq!(listed.versions, [copy]);
 }
+
+#[test]
+fn a_list_that_names_nothing_for_the_show_denies_it_as_not_carrying_it_does() {
+    // Both say the show is not on the source. They are told apart
+    // because one is read off the source's answer and the other is
+    // inferred from the names its list holds, which the source does
+    // not keep and is asked again on the next look.
+    assert!(SourceError::NotCarried.denies_the_show());
+    assert!(SourceError::NothingNamed.denies_the_show());
+    for other in [
+        SourceError::Unreachable(AniError::Timeout),
+        SourceError::NoSuchEpisode,
+        SourceError::Inconclusive,
+    ] {
+        assert!(!other.denies_the_show(), "{other:?}");
+    }
+    // The list answered: nothing here counts against its health.
+    assert!(!SourceError::NothingNamed.feeds_health());
+}
