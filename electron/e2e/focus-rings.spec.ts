@@ -64,7 +64,17 @@
  *     sibling's fill under the ring, an image, and a background image
  *     are not modelled (a ring over a background image is not
  *     measured). An inset ring, a chip's and a ring on an element inside
- *     or beside the control are held to the looser test above.
+ *     or beside the control are held to the looser test above;
+ *   - a ring drawn around its own box is not in the show's colour. A
+ *     show's page and the player set `--accent` to the show's colour
+ *     for what sits on them, and the app's ring keeps its own: the
+ *     ring's outer band is compared with `--accent` as the control sees
+ *     it, wherever that differs from the root's. The player's skip
+ *     button and the buttons of its guess note drew theirs in the
+ *     show's colour, and are held to the ring's own colour exactly
+ *     (`--accent-ink`, which the tokens draw it in). An inset ring,
+ *     a chip's and a ring on an element inside or beside the control
+ *     are not compared.
  *
  * Where a walk says so, nothing painted after the control covers its
  * own ring: the ring is drawn once more in magenta, the window is
@@ -416,6 +426,12 @@ interface Stop {
 	 *  sits on, two, over a black frame and over a white one. Null when it
 	 *  draws no ring of its own, or it sits on a background image. */
 	edge: { colour: number[]; grounds: number[][] } | null;
+	/** `--accent` as RGB bytes, as the control sees it (a show's page
+	 *  and the player set it to the show's colour) and as the root does
+	 *  (the app's own), and the colour the tokens draw the app's ring in
+	 *  (`--accent-ink` on the root, which no page sets). Null where one
+	 *  of them is not set. */
+	accents: { here: number[]; root: number[]; ring: number[] } | null;
 	/** Whether the mouse is over it (`:hover`). */
 	hovering: boolean;
 	/** The selectors asked about that the control matches. */
@@ -758,6 +774,20 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 			};
 		}
 
+		// `--accent` where the control sits and on the root, and the
+		// ring's own colour on the root, as colours.
+		const colourOf = (node: Element, property: string): number[] | null => {
+			const value = getComputedStyle(node).getPropertyValue(property).trim();
+			return value ? rgba(value).slice(0, 3) : null;
+		};
+		const accentHere = colourOf(el, '--accent');
+		const accentRoot = colourOf(document.documentElement, '--accent');
+		const ringColour = colourOf(document.documentElement, '--accent-ink');
+		const accents =
+			accentHere && accentRoot && ringColour
+				? { here: accentHere, root: accentRoot, ring: ringColour }
+				: null;
+
 		const label =
 			el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40) ?? el.tagName;
 		const kind: Kind = el.classList.contains('winctl-btn')
@@ -820,6 +850,7 @@ function readStop(page: Page, selectors: readonly string[] = []): Promise<Stop |
 			],
 			descendantRings,
 			edge,
+			accents,
 			hovering: el.matches(':hover'),
 			hits: selectors.filter((s) => el.matches(s))
 		};
@@ -1450,6 +1481,22 @@ function assertEdge(s: Stop, where: string) {
 	}
 }
 
+/** Whether a show's colour is set where the control sits: `--accent`
+ *  there is not the root's. */
+function inShowColour(s: Stop): boolean {
+	return s.accents !== null && s.accents.here.some((v, i) => v !== s.accents!.root[i]);
+}
+
+/** Its own ring is not drawn in the show's colour: the app's ring is
+ *  one colour on every page. Where the show's colour is the app's own,
+ *  the two cannot be told apart and nothing is compared. */
+function assertNotShowColour(s: Stop, where: string) {
+	if (!s.visible || !s.edge || !s.accents || !inShowColour(s)) return;
+	expect
+		.soft(s.edge.colour.slice(0, 3), `${where}: its ring is drawn in the show's colour`)
+		.not.toEqual(s.accents.here);
+}
+
 function assertStops(
 	stops: Stop[],
 	at: string,
@@ -1514,6 +1561,7 @@ function assertStops(
 		}
 		assertOneRing(s, where);
 		assertEdge(s, where);
+		assertNotShowColour(s, where);
 		// Every control the keyboard reaches shows a ring the eye can see.
 		expect.soft(ringed(s), `${where}: shows a ring`).toBe(true);
 		// A ring drawn inside the box shows against what it is drawn on,
@@ -2372,6 +2420,8 @@ async function walkPlayer(origin: string) {
 		await page.locator('input.jump-input').first().fill('3');
 		await expect(page.locator('.ep-jump-go').first()).toBeEnabled();
 		const needs = ['.player-skip-btn', '.guess-slip .act', '.guess-slip .hide', '.ep-jump-go'];
+		// The controls that drew their ring in the show's colour.
+		const appRinged = ['.player-skip-btn', '.guess-slip .act', '.guess-slip .hide'];
 		for (const forced of [false, true]) {
 			await forcedColours(page, forced);
 			for (const key of ['Tab', 'Shift+Tab'] as const) {
@@ -2387,7 +2437,21 @@ async function walkPlayer(origin: string) {
 					hovered: underMouse ? hovered : undefined
 				});
 				if (forced) assertForced(stops, at, [], needs);
-				else assertStops(stops, at, [], needs);
+				else {
+					assertStops(stops, at, [], needs);
+					// The show's colour is not the app's here, or the walk could
+					// not tell a ring in one from a ring in the other.
+					expect(
+						stops.some(inShowColour),
+						`${at}: the player sets a colour of the show's that is not the app's`
+					).toBe(true);
+					for (const s of stops) {
+						if (!s.hits.some((h) => appRinged.includes(h))) continue;
+						expect
+							.soft(s.edge?.colour.slice(0, 3), `${at}: ${s.name} draws the app's ring`)
+							.toEqual(s.accents?.ring);
+					}
+				}
 				if (underMouse) assertHovered(hovered, `${at}, under the mouse`);
 			}
 		}
