@@ -1,7 +1,8 @@
 //! The artwork the franchise page's banner is framed from, over a
 //! mocked Kitsu and a seeded cache: what the franchise's reads and the
 //! stored detail already hold of the show the page is named for, in
-//! every size, and no request made to learn more.
+//! every size. The one request made to learn more, and every case
+//! where none is, are in `franchise_hero_read_test.rs`.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -174,29 +175,6 @@ async fn the_page_carries_its_show_s_cover_and_poster_in_every_size_the_listing_
     assert_eq!(
         page["hero"],
         json!({ "cover_image": cover(TV), "poster_image": poster(TV) })
-    );
-}
-
-/// Learning the artwork asks Kitsu for nothing the walk does not read:
-/// the two listings, and no show's detail.
-#[tokio::test]
-async fn the_artwork_costs_no_request_beyond_the_franchise_s_listings() {
-    let td = tempfile::tempdir().expect("td");
-    let kitsu = kitsu(&poster(TV), &Value::Null).await;
-    let state = state(&td, &kitsu);
-    seed_sc(&state);
-    let page = page(state, SC).await;
-    assert_eq!(
-        page["hero"],
-        json!({ "cover_image": null, "poster_image": poster(TV) }),
-        "a show with no cover anywhere is drawn from its poster"
-    );
-    assert_eq!(
-        asked(&kitsu).await,
-        vec![
-            format!("/anime/{TV}/media-relationships"),
-            format!("/anime/{SC}/media-relationships"),
-        ]
     );
 }
 
