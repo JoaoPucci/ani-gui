@@ -229,9 +229,7 @@ pub(crate) fn page() -> Question {
             background: false,
             bypass_cache: false,
         },
-        last_watched: None,
-        left_part_way: false,
-        playing: None,
+        viewer: Viewer::default(),
     }
 }
 
@@ -525,7 +523,7 @@ async fn the_other_audio_is_read_from_what_is_kept_and_no_site_is_asked_for_it()
     let state = state_switched(NOWHERE, true);
     let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Dub, Says::Reach(3));
     let mut asked = page();
-    asked.playing = Some("5".to_string());
+    asked.viewer.playing = Some("5".to_string());
     let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
     assert_eq!(offer.other_audio.show, Some(true));
     assert_eq!(offer.other_audio.episode, Some(false));
@@ -548,15 +546,15 @@ async fn the_question_says_where_the_viewer_stands() {
     let state = state_switched(NOWHERE, true);
     let listed = Fake::listing(Says::Reach(12));
     let mut asked = page();
-    asked.last_watched = Some("5".to_string());
-    asked.playing = Some("6".to_string());
+    asked.viewer.last_watched = Some("5".to_string());
+    asked.viewer.playing = Some("6".to_string());
     let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
     assert_eq!(offer.resume.episode, 6.0);
     let around = offer.around.expect("an episode is playing");
     assert_eq!((around.previous, around.next), (Some(5.0), Some(7.0)));
     assert_eq!(offer.download.to, 12);
 
-    asked.left_part_way = true;
+    asked.viewer.left_part_way = true;
     let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
     assert_eq!(offer.resume.episode, 5.0);
 

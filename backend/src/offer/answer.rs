@@ -49,6 +49,16 @@ pub struct Question {
     /// The released check's question, field for field.
     #[serde(flatten)]
     pub released: AvailabilityArgs,
+    /// Where the viewer stands in the show.
+    #[serde(flatten)]
+    pub viewer: Viewer,
+}
+
+/// Where the viewer stands in the show asked about. Every field may
+/// be left out: a question that says nothing of the viewer is one
+/// from a viewer with no history, on a page that plays no episode.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Viewer {
     /// The episode the viewer's history names for the show, as the
     /// history row writes it. Absent with no history.
     #[serde(default)]
@@ -84,13 +94,12 @@ impl Question {
 
     /// Where the viewer stands in the show.
     fn place(&self) -> Place {
+        let episode =
+            |written: &Option<String>| written.as_deref().and_then(resume::history_episode);
         Place {
-            last_watched: self
-                .last_watched
-                .as_deref()
-                .and_then(resume::history_episode),
-            left_part_way: self.left_part_way,
-            playing: self.playing.as_deref().and_then(resume::history_episode),
+            last_watched: episode(&self.viewer.last_watched),
+            left_part_way: self.viewer.left_part_way,
+            playing: episode(&self.viewer.playing),
         }
     }
 }
