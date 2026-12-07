@@ -44,7 +44,7 @@ impl SourceView {
     /// Whether the source may yet say it holds more: a reading of it
     /// is out, or it can be asked and has not read how far it goes.
     pub(super) fn open(&self) -> bool {
-        (self.pending && self.facts == Facts::Unknown)
+        self.pending
             || self
                 .held(Standing::Usable)
                 .is_some_and(|held| held.reach.is_none())
