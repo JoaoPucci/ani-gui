@@ -15,14 +15,14 @@ use crate::app::AppState;
 use crate::cache::meta_cache_put;
 use crate::commands::anilist_banner_memo;
 
-const TODAY: &str = "2026-11-02";
+pub(super) const TODAY: &str = "2026-11-02";
 
 /// The 2012 series, the show JoJo's franchise page is named for.
-const TV: &str = "7158";
+pub(super) const TV: &str = "7158";
 /// Stardust Crusaders, its sequel: the show the page is opened from.
-const SC: &str = "8063";
+pub(super) const SC: &str = "8063";
 
-fn cover(id: &str) -> Value {
+pub(super) fn cover(id: &str) -> Value {
     json!({
         "tiny": format!("https://media.kitsu.app/anime/{id}/cover_image/tiny.jpg"),
         "small": format!("https://media.kitsu.app/anime/{id}/cover_image/small.jpg"),
@@ -31,7 +31,7 @@ fn cover(id: &str) -> Value {
     })
 }
 
-fn poster(id: &str) -> Value {
+pub(super) fn poster(id: &str) -> Value {
     json!({
         "tiny": format!("https://media.kitsu.app/anime/{id}/poster_image/tiny.jpg"),
         "small": format!("https://media.kitsu.app/anime/{id}/poster_image/small.jpg"),
@@ -43,7 +43,7 @@ fn poster(id: &str) -> Value {
 
 /// A page of Kitsu's relations: `role` to the anime `id`, which carries
 /// `poster` and `cover` as Kitsu serves them.
-fn listing(role: &str, id: &str, start: &str, poster: &Value, cover: &Value) -> Value {
+pub(super) fn listing(role: &str, id: &str, start: &str, poster: &Value, cover: &Value) -> Value {
     json!({
         "data": [{ "type": "mediaRelationships", "attributes": { "role": role },
             "relationships": { "destination": { "data": { "type": "anime", "id": id } } } }],
@@ -57,7 +57,7 @@ fn listing(role: &str, id: &str, start: &str, poster: &Value, cover: &Value) -> 
 
 /// Kitsu relating the two series to each other, the 2012 series with
 /// the artwork given.
-async fn kitsu(tv_poster: &Value, tv_cover: &Value) -> MockServer {
+pub(super) async fn kitsu(tv_poster: &Value, tv_cover: &Value) -> MockServer {
     let server = MockServer::start().await;
     for (of, body) in [
         (
@@ -78,14 +78,14 @@ async fn kitsu(tv_poster: &Value, tv_cover: &Value) -> MockServer {
     server
 }
 
-fn state(td: &TempDir, kitsu: &MockServer) -> AppState {
+pub(super) fn state(td: &TempDir, kitsu: &MockServer) -> AppState {
     let mut state = crate::api::tests::test_app_state(td);
     state.kitsu = crate::meta::kitsu::KitsuClient::with_base(reqwest::Client::new(), kitsu.uri());
     state
 }
 
 /// A show's detail as the detail read stores it.
-fn seed_detail(state: &AppState, id: &str, start: &str, art: &Value) {
+pub(super) fn seed_detail(state: &AppState, id: &str, start: &str, art: &Value) {
     let mut detail = json!({
         "id": id, "canonical_title": format!("T{id}"), "titles": {}, "abbreviated_titles": [],
         "slug": null, "synopsis": null, "start_date": start, "end_date": null,
@@ -106,12 +106,12 @@ fn seed_detail(state: &AppState, id: &str, start: &str, art: &Value) {
 
 /// Stardust Crusaders' own detail: the walk reads the detail of the
 /// show it starts from, and nothing here is about its artwork.
-fn seed_sc(state: &AppState) {
+pub(super) fn seed_sc(state: &AppState) {
     seed_detail(state, SC, "2014-04-05", &json!({}));
 }
 
 /// The banner the trending feed remembered for a show.
-fn remember_banner(state: &AppState, id: &str, url: &str) {
+pub(super) fn remember_banner(state: &AppState, id: &str, url: &str) {
     meta_cache_put(
         &state.cache_pool,
         &format!("{}{id}", crate::cache::families::ANILIST_BANNER),
@@ -122,7 +122,7 @@ fn remember_banner(state: &AppState, id: &str, url: &str) {
 }
 
 /// The franchise page's answer for `id`.
-async fn page(state: AppState, id: &str) -> Value {
+pub(super) async fn page(state: AppState, id: &str) -> Value {
     let router = crate::api::test_router(std::sync::Arc::new(state));
     let r = router
         .oneshot(
@@ -156,7 +156,8 @@ async fn asked(kitsu: &MockServer) -> Vec<String> {
     paths
 }
 
-const BANNER: &str = "https://s4.anilist.co/file/anilistcdn/media/anime/banner/14719.jpg";
+pub(super) const BANNER: &str =
+    "https://s4.anilist.co/file/anilistcdn/media/anime/banner/14719.jpg";
 
 /// Opened from the sequel, the page is named for the 2012 series,
 /// which only a listing has told the app about: the page carries the

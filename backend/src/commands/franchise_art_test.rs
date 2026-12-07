@@ -6,7 +6,7 @@
 
 use proptest::prelude::*;
 
-use super::{hero_art, Known};
+use super::{hero_art, wants_detail, Known};
 use crate::meta::kitsu::{Artwork, KitsuCoverImage, KitsuPosterImage};
 
 fn cover(tag: &str) -> KitsuCoverImage {
@@ -138,6 +138,64 @@ fn nothing_known_is_no_artwork() {
     assert_eq!(hero_art(Known::default()), Artwork::default());
 }
 
+/// The page reads a show's detail when nothing held gives it a wide
+/// image and its detail is not among what is held: a poster alone, or
+/// nothing at all.
+#[test]
+fn a_show_with_no_wide_image_and_no_detail_is_read() {
+    assert!(wants_detail(&Known::default()));
+    assert!(wants_detail(&Known {
+        listed: Some(art("listed", false, false, true)),
+        entry: art("entry", false, false, true),
+        ..Known::default()
+    }));
+}
+
+/// Any wide image held is drawn, and nothing is read for it: Kitsu's
+/// cover from the listing or the entry, or a banner the app holds.
+#[test]
+fn a_show_with_a_wide_image_is_not_read() {
+    let poster_only = || Some(art("listed", false, false, true));
+    for known in [
+        Known {
+            listed: Some(art("listed", false, true, true)),
+            ..Known::default()
+        },
+        Known {
+            entry: art("entry", false, true, false),
+            ..Known::default()
+        },
+        Known {
+            listed: poster_only(),
+            remembered: Some("remembered".into()),
+            ..Known::default()
+        },
+        Known {
+            listed: poster_only(),
+            warmed: Some("warmed".into()),
+            ..Known::default()
+        },
+    ] {
+        assert!(!wants_detail(&known), "{known:?}");
+    }
+}
+
+/// A detail in hand is the show's own read, whatever it found: one
+/// with no cover says AniList had no banner, and is not read again.
+#[test]
+fn a_show_whose_detail_is_held_is_not_read() {
+    for detail in [
+        art("detail", true, true, true),
+        art("detail", false, false, true),
+        Artwork::default(),
+    ] {
+        assert!(!wants_detail(&Known {
+            detail: Some(detail),
+            ..Known::default()
+        }));
+    }
+}
+
 fn any_art(tag: &'static str) -> BoxedStrategy<Artwork> {
     (any::<bool>(), any::<bool>(), any::<bool>())
         .prop_map(move |(b, c, p)| art(tag, b, c, p))
@@ -265,6 +323,28 @@ proptest! {
         prop_assert_eq!(!urls(&got).is_empty(), any || got.cover_image.is_some());
         if any {
             prop_assert!(!urls(&got).is_empty());
+        }
+    }
+
+    /// The detail is read exactly when it is not held and nothing held
+    /// is wide: no cover and no banner where the artwork is taken
+    /// from, and no banner remembered or warmed.
+    #[test]
+    fn the_detail_is_read_only_for_want_of_a_wide_image(k in any_known()) {
+        let from = source(&k);
+        let wide = from.cover_image.is_some()
+            || from.anilist_banner.is_some()
+            || k.remembered.is_some()
+            || k.warmed.is_some();
+        prop_assert_eq!(wants_detail(&k), k.detail.is_none() && !wide);
+    }
+
+    /// A show the page does not read, with no detail held, has a cover
+    /// to draw: the read is never skipped into a blurred poster.
+    #[test]
+    fn a_show_not_read_for_has_a_cover_unless_its_detail_says_otherwise(k in any_known()) {
+        if !wants_detail(&k) && k.detail.is_none() {
+            prop_assert!(hero_art(k).cover_image.is_some());
         }
     }
 }

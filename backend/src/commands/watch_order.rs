@@ -99,6 +99,20 @@ pub async fn show(state: &AppState, id: &str, today: &str) -> Result<ShowView> {
 /// # Errors
 /// As the walk's.
 pub async fn franchise_page(state: &AppState, id: &str, today: &str) -> Result<FranchiseView> {
+    franchise_page_with_anilist_base(state, id, today, None).await
+}
+
+/// [`franchise_page`] with the AniList endpoint overridable, so tests
+/// can point a banner lookup at wiremock. Production passes `None`.
+///
+/// # Errors
+/// As the walk's.
+pub(crate) async fn franchise_page_with_anilist_base(
+    state: &AppState,
+    id: &str,
+    today: &str,
+    _anilist_base: Option<&str>,
+) -> Result<FranchiseView> {
     let (franchise, art) = crate::commands::franchise::franchise_with_art(state, id).await?;
     let rows = rows_for(state, &ids_of(&franchise));
     let mut view = franchise_view(

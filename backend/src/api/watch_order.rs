@@ -108,6 +108,9 @@ async fn post_rail(Json(req): Json<RailRequest>) -> Json<RailView> {
 }
 
 #[cfg(test)]
+#[path = "franchise_hero_read_test.rs"]
+mod hero_read_tests;
+#[cfg(test)]
 #[path = "franchise_hero_test.rs"]
 mod hero_tests;
 #[cfg(test)]

@@ -61,6 +61,13 @@ pub fn hero_art(known: Known) -> Artwork {
     art
 }
 
+/// Whether the franchise page reads the show's detail for its banner.
+/// Not yet: the page draws from what is held.
+#[must_use]
+pub fn wants_detail(_known: &Known) -> bool {
+    false
+}
+
 /// The artwork of a show's stored detail, where one is stored and
 /// still served.
 fn stored_detail(state: &AppState, id: &str) -> Option<Artwork> {
