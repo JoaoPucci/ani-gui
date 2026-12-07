@@ -1,4 +1,127 @@
-//! The facts a source asked by number keeps of a show.
+//! The facts a source asked by number keeps of a show: how far it was
+//! seen going ([`Reach`]), and whether it carries the show at all.
+//!
+//! Both are kept per source, show, audio and MyAnimeList entry
+//! ([`ShowScope`] and the entry), so a show Kitsu maps to another
+//! entry later starts afresh.
+//!
+//! "Carried or not" lasts as master's availability answer does:
+//! thirty days for a finished show, a day for one on air, and a week
+//! for "not carried". Each fact carries its own moment and lifetime,
+//! read against the moment it is asked at, and its row is kept no
+//! longer than the fact.
+
+use serde::{Deserialize, Serialize};
+
+use crate::cache::{meta_cache_get, meta_cache_put, SqlitePool};
+use crate::sources::by_number::reach::Reach;
+use crate::sources::facts::ShowScope;
+
+/// How long "carried" lasts for a finished show.
+pub const CARRIED_FINISHED_SECS: u64 = 30 * 24 * 60 * 60;
+/// How long "carried" lasts for a show on air, or one whose state is
+/// not known.
+pub const CARRIED_ON_AIR_SECS: u64 = 24 * 60 * 60;
+/// How long "not carried" lasts.
+pub const NOT_CARRIED_SECS: u64 = 7 * 24 * 60 * 60;
+
+/// How long a reach row is kept: what a source was seen carrying it
+/// goes on carrying, for as long as a filing is kept.
+const REACH_KEPT_SECS: u64 = crate::cache::ttl::TRACKER_MAP_TTL.as_secs();
+
+/// Whether the source carries the show, as kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct Carried {
+    carried: bool,
+    /// When it was heard, in seconds since 1970-01-01.
+    at: u64,
+    /// How long it lasts from then.
+    lasts: u64,
+}
+
+fn reach_key(scope: &ShowScope<'_>, entry: u32) -> String {
+    format!(
+        "{}{}",
+        crate::cache::families::SOURCE_REACH,
+        scope.named_with(&format!("m{entry}"))
+    )
+}
+
+fn carried_key(scope: &ShowScope<'_>, entry: u32) -> String {
+    format!(
+        "{}{}",
+        crate::cache::families::SOURCE_CARRIED,
+        scope.named_with(&format!("m{entry}"))
+    )
+}
+
+fn read<T: serde::de::DeserializeOwned>(pool: &SqlitePool, key: &str) -> Option<T> {
+    let body = meta_cache_get(pool, key).ok()??;
+    serde_json::from_str(&body).ok()
+}
+
+fn write<T: Serialize>(pool: &SqlitePool, key: &str, value: &T, secs: u64) {
+    let written = serde_json::to_string(value)
+        .ok()
+        .is_some_and(|body| meta_cache_put(pool, key, &body, secs).is_ok());
+    if !written {
+        tracing::debug!(key, "sources: a fact not kept");
+    }
+}
+
+/// The reach kept for `scope` on `entry`, or `None` when none is.
+#[must_use]
+pub fn reach(pool: &SqlitePool, scope: &ShowScope<'_>, entry: u32) -> Option<Reach> {
+    read(pool, &reach_key(scope, entry))
+}
+
+/// Widen the kept reach for `scope` on `entry` to `seen`, stamped as
+/// a walk that ended when `settled` ([`Reach::widened`]). Nothing is
+/// written when nothing changes.
+pub fn widen(
+    pool: &SqlitePool,
+    scope: &ShowScope<'_>,
+    entry: u32,
+    seen: u32,
+    settled: Option<(u32, u64)>,
+) {
+    let stood = reach(pool, scope, entry);
+    let next = stood.unwrap_or_default().widened(seen, settled);
+    if stood != Some(next) && next != Reach::default() {
+        write(pool, &reach_key(scope, entry), &next, REACH_KEPT_SECS);
+    }
+}
+
+/// Whether `scope`'s source carries the show on `entry`, as kept and
+/// still standing at `now`; `None` when nothing stands.
+#[must_use]
+pub fn carried(pool: &SqlitePool, scope: &ShowScope<'_>, entry: u32, now: u64) -> Option<bool> {
+    let kept: Carried = read(pool, &carried_key(scope, entry))?;
+    (kept.at <= now && now - kept.at < kept.lasts).then_some(kept.carried)
+}
+
+/// Keep whether `scope`'s source carries the show on `entry`, heard
+/// at `now`, for a show that is `finished` or not.
+pub fn keep_carried(
+    pool: &SqlitePool,
+    scope: &ShowScope<'_>,
+    entry: u32,
+    carried: bool,
+    finished: bool,
+    now: u64,
+) {
+    let lasts = match (carried, finished) {
+        (false, _) => NOT_CARRIED_SECS,
+        (true, true) => CARRIED_FINISHED_SECS,
+        (true, false) => CARRIED_ON_AIR_SECS,
+    };
+    let fact = Carried {
+        carried,
+        at: now,
+        lasts,
+    };
+    write(pool, &carried_key(scope, entry), &fact, lasts);
+}
 
 #[cfg(test)]
 #[path = "kept_test.rs"]
