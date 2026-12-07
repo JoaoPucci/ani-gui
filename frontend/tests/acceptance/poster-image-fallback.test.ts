@@ -43,7 +43,7 @@ import SearchPage from '../../src/routes/search/+page.svelte';
 import AccountPage from '../../src/routes/account/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { accountStore } from '../../src/lib/account/store.svelte';
-import { failedImages } from '../../src/lib/images/failed-images';
+import { beginImageVisit, failedImages } from '../../src/lib/images/failed-images';
 import type { PersistedAccount, ListEntry, Provider } from '../../src/lib/account/types';
 import type {
 	AvailabilityBatchResponse,
@@ -121,15 +121,23 @@ describe('a poster card', () => {
 		expect(placeholderTitle()).toBe('Cowboy Bebop');
 	});
 
-	it('does not ask again for a poster that failed, when the card is drawn again', async () => {
+	it('asks again for a poster that failed, when the page is returned to', async () => {
 		app = mount(PosterCard, { target, props: { anime: SHOW } });
+		const first = image('.poster')?.getAttribute('src');
 		fail(image('.poster'));
 		await vi.waitFor(() => expect(image('.poster')).toBeNull());
+		// Drawn again in the same visit, the card keeps its placeholder.
 		unmount(app);
-
 		app = mount(PosterCard, { target, props: { anime: SHOW } });
 		expect(image('.poster')).toBeNull();
 		expect(placeholderTitle()).toBe('Cowboy Bebop');
+		unmount(app);
+
+		// The app navigated away and back: a new visit.
+		beginImageVisit();
+		app = mount(PosterCard, { target, props: { anime: SHOW } });
+		expect(first).toBeTruthy();
+		expect(image('.poster')?.getAttribute('src')).toBe(first);
 	});
 
 	it('tries the next size of the poster it holds before its placeholder', async () => {

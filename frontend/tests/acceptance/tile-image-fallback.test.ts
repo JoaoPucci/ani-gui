@@ -44,6 +44,7 @@ import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import HandoffCard from '../../src/lib/watch-order/HandoffCard.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { failedHeroImages, noteHeroImageFailed } from '../../src/lib/hero/framing';
+import { beginImageVisit } from '../../src/lib/images/failed-images';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { forgetNavigationListeners } from './navigation';
 
@@ -140,14 +141,16 @@ describe('the hand-off card', () => {
 		expect(target.querySelector('a.handoff-card')?.getAttribute('href')).toContain('/anime/20');
 	});
 
-	it('does not ask again for an image that failed, when the card is drawn again', async () => {
+	it('asks again for an image that failed, when the page is returned to', async () => {
 		open({ cover: COVER, poster: POSTER });
 		fail(image());
 		await vi.waitFor(() => expect(asked(image())).toBe(POSTER));
 		close();
 
+		// The app navigated away and back: a new visit.
+		beginImageVisit();
 		open({ cover: COVER, poster: POSTER });
-		expect(asked(image())).toBe(POSTER);
+		expect(asked(image())).toBe(COVER);
 	});
 
 	it('passes over a cover a hero band saw fail', () => {
@@ -298,17 +301,20 @@ describe('an episode’s tile on a show’s page', () => {
 		expect(asked(image(3))).toBe(still(3));
 	});
 
-	it('does not ask again for a still that failed, when the page is opened again', async () => {
+	it('asks again for a still that failed, when the page is returned to', async () => {
 		useShow();
 		await openShow();
+		const still = asked(image(2));
 		fail(image(2));
 		await vi.waitFor(() => expect(image(2)).toBeNull());
+		expect(numeral(2)).toBe('02');
 		if (app) unmount(app);
 		app = null;
 
+		// The app navigated away and back: a new visit.
+		beginImageVisit();
 		await openShow();
-		expect(image(2)).toBeNull();
-		expect(numeral(2)).toBe('02');
+		expect(asked(image(2))).toBe(still);
 	});
 
 	// An unaired episode says when it airs: under its still, or in the

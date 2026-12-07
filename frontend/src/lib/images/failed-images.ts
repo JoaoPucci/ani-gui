@@ -31,6 +31,10 @@ export function noteImageFailed(url: string): void {
 	failedImages.add(url);
 }
 
+/** A new visit begins: the app has navigated. Not yet: the record is
+ *  kept until the app is next started. */
+export function beginImageVisit(): void {}
+
 /** The first of `urls`, in order, that is set and has not failed; null
  *  when there is none, which is the surface's plain state. */
 export function firstUnfailed(

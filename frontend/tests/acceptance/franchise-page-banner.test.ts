@@ -56,6 +56,7 @@ import {
 } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { failedHeroImages, heroImageRatios } from '../../src/lib/hero/framing';
+import { beginImageVisit } from '../../src/lib/images/failed-images';
 import { HERO_FRAMINGS, HERO_PREFS_STORAGE_KEY, type HeroFraming } from '../../src/lib/hero/prefs';
 import { m } from '../../src/lib/paraglide/messages';
 import { availabilityAnswer } from '../answers';
@@ -332,7 +333,7 @@ describe('the franchise page’s banner', () => {
 		expect(band()).not.toBeNull();
 	});
 
-	it('does not ask again for an image that failed on the show’s own page', async () => {
+	it('asks again for an image that failed on the show’s own page, once the reader has moved on to this one', async () => {
 		openShow(ART.banner);
 		await drawn('Saga');
 		await vi.waitFor(() => expect(src()).toContain(proxied(BANNER)));
@@ -340,9 +341,11 @@ describe('the franchise page’s banner', () => {
 		await vi.waitFor(() => expect(src()).toContain(proxied(COVER_WHOLE)));
 		close();
 
+		// The app navigated from the show's page to the franchise's.
+		beginImageVisit();
 		openFranchise(ART.banner);
 		await drawn('Saga');
-		expect(src()).toContain(proxied(COVER_WHOLE));
+		expect(src()).toContain(proxied(BANNER));
 	});
 
 	it.each([
