@@ -6,8 +6,9 @@
 //! to [`super::merge::merge`]. It decides only who is asked, and how:
 //!
 //! - **Kept facts first.** A check nobody waits on (a card's, in the
-//!   background) and the batch read ([`kept_verdicts`]) ask no site:
-//!   every source answers from what it has kept. A check a viewer
+//!   background) and the batch read ([`kept_verdicts`]) ask no site
+//!   and read no catalogue: every source answers from what it has
+//!   kept. A check a viewer
 //!   waits on asks a site only where what is kept does not settle the
 //!   question. A viewer's ask to check again is the exception: what
 //!   is kept is the claim being questioned, and every source that can
