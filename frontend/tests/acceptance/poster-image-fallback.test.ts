@@ -141,6 +141,14 @@ describe('a poster card', () => {
 		expect(image('.poster')?.getAttribute('src')).toBe(first);
 	});
 
+	// An empty address is no image: the card asks for the next size.
+	it('passes over a size whose address is empty, for the next it holds', () => {
+		const anime = { ...SHOW, poster_image: { ...SHOW_TWO_SIZES.poster_image!, medium: '' } };
+		app = mount(PosterCard, { target, props: { anime } });
+		expect(asked(image('.poster'))).toBe(POSTER_LARGE);
+		expect(placeholderTitle()).toBeUndefined();
+	});
+
 	it('tries the next size of the poster it holds before its placeholder', async () => {
 		app = mount(PosterCard, { target, props: { anime: SHOW_TWO_SIZES } });
 		expect(asked(image('.poster'))).toBe(POSTER);

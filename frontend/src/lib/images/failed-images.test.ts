@@ -20,6 +20,15 @@ describe('firstUnfailed', () => {
 		expect(firstUnfailed([null, POSTER])).toBe(POSTER);
 		expect(firstUnfailed([undefined, '', POSTER])).toBe(POSTER);
 	});
+	// An empty address is no image. The chain of `??` this replaced
+	// stopped on one and drew the frame's plain state with a size
+	// still unasked.
+	it('passes over an empty address, as one that is not set, for the next', () => {
+		expect(firstUnfailed(['', POSTER])).toBe(POSTER);
+		expect(firstUnfailed(['', COVER, POSTER])).toBe(COVER);
+		expect(firstUnfailed([''])).toBeNull();
+		expect(firstUnfailed(['', null, undefined, ''])).toBeNull();
+	});
 	it('passes over an address that failed, for the next', () => {
 		noteImageFailed(COVER);
 		expect(firstUnfailed([COVER, POSTER])).toBe(POSTER);
@@ -38,17 +47,14 @@ describe('firstUnfailed', () => {
 	});
 	it('for any addresses and any failures, is the first held address that has not failed', () => {
 		const address = fc.constantFrom('a', 'b', 'c', 'd', 'e');
+		const held = fc.oneof(address, fc.constant(''), fc.constant(null), fc.constant(undefined));
 		fc.assert(
-			fc.property(
-				fc.array(fc.option(address, { nil: null }), { maxLength: 8 }),
-				fc.uniqueArray(address),
-				(urls, failures) => {
-					const failed = new Set(failures);
-					const picked = firstUnfailed(urls, failed);
-					const expected = urls.find((u) => u !== null && !failed.has(u)) ?? null;
-					expect(picked).toBe(expected);
-				}
-			)
+			fc.property(fc.array(held, { maxLength: 8 }), fc.uniqueArray(address), (urls, failures) => {
+				const failed = new Set(failures);
+				const picked = firstUnfailed(urls, failed);
+				const expected = urls.find((u) => !!u && !failed.has(u)) ?? null;
+				expect(picked).toBe(expected);
+			})
 		);
 	});
 });
