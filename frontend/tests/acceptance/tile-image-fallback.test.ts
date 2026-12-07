@@ -66,6 +66,7 @@ const COVER = 'https://media.kitsu.app/anime/20/cover_image/large.jpg';
 const POSTER = 'https://media.kitsu.app/anime/20/poster_image/medium.jpg';
 const still = (n: number) => `https://img1.ak.crunchyroll.com/still-${n}.jpg`;
 const SHOW_POSTER = 'https://media.kitsu.app/anime/21/poster_image/large.jpg';
+const SHOW_POSTER_MEDIUM = 'https://media.kitsu.app/anime/21/poster_image/medium.jpg';
 
 type GlobalLike = { EventSource?: unknown };
 const g = globalThis as unknown as GlobalLike;
@@ -231,14 +232,14 @@ function useShow() {
 	);
 }
 
-/** On top of `useShow`: the show has a poster. */
-function showHasPoster() {
+/** On top of `useShow`: the show has a poster, in one size or in two. */
+function showHasPoster(medium: string | null = null) {
 	server.use(
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 			HttpResponse.json<KitsuAnimeRef>({
 				...kitsuRef(KITSU_ID, 'Ongoing Show', 3),
 				status: 'finished',
-				poster_image: { tiny: null, small: null, medium: null, large: SHOW_POSTER, original: null }
+				poster_image: { tiny: null, small: null, medium, large: SHOW_POSTER, original: null }
 			})
 		)
 	);
@@ -329,6 +330,19 @@ describe('an episode’s tile on a show’s page', () => {
 		expect(under()).toBeUndefined();
 	});
 
+	it('tries the next size of the show’s poster before the masthead’s placeholder', async () => {
+		useShow();
+		showHasPoster(SHOW_POSTER_MEDIUM);
+		const frame = () => target.querySelector('.masthead .poster-frame');
+		const poster = () => frame()?.querySelector<HTMLImageElement>('img') ?? null;
+		await openShow();
+		await vi.waitFor(() => expect(asked(poster())).toBe(SHOW_POSTER));
+
+		fail(poster());
+		await vi.waitFor(() => expect(asked(poster())).toBe(SHOW_POSTER_MEDIUM));
+		expect(frame()?.querySelector('.poster-placeholder-title')).toBeNull();
+	});
+
 	it('draws the masthead’s titled placeholder when the show’s poster fails', async () => {
 		useShow();
 		showHasPoster();
@@ -390,6 +404,20 @@ describe('an episode’s card in the player’s strip', () => {
 		await vi.waitFor(() => expect(image(3)).toBeNull());
 		expect(inPlace()).toBe(airs);
 		expect(under()).toBeUndefined();
+	});
+
+	it('tries the next size of the show’s poster beside the now-playing title', async () => {
+		useShow();
+		showHasPoster(SHOW_POSTER_MEDIUM);
+		const poster = () => target.querySelector<HTMLImageElement>('.np-poster img');
+		setParams({ id: KITSU_ID });
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		app = mount(PlayPage, { target });
+		// The block starts from the smaller of the two.
+		await vi.waitFor(() => expect(asked(poster())).toBe(SHOW_POSTER_MEDIUM), { timeout: 8000 });
+
+		fail(poster());
+		await vi.waitFor(() => expect(asked(poster())).toBe(SHOW_POSTER));
 	});
 
 	it('draws no poster beside the now-playing title when the show’s poster fails', async () => {

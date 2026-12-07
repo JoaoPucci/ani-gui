@@ -53,11 +53,18 @@ import type {
 } from '../../src/lib/api';
 
 const POSTER = 'https://media.kitsu.app/anime/1/poster_image/medium.jpg';
+const POSTER_LARGE = 'https://media.kitsu.app/anime/1/poster_image/large.jpg';
 const AVATAR = 'https://s4.anilist.co/file/anilistcdn/user/avatar/large/b7.png';
 
 const SHOW: KitsuAnimeRef = {
 	...kitsuRef('1', 'Cowboy Bebop', 26),
 	poster_image: { tiny: null, small: null, medium: POSTER, large: null, original: null }
+};
+
+/** The same show with its poster in two sizes. */
+const SHOW_TWO_SIZES: KitsuAnimeRef = {
+	...SHOW,
+	poster_image: { tiny: null, small: null, medium: POSTER, large: POSTER_LARGE, original: null }
 };
 
 const ACCOUNT: PersistedAccount = {
@@ -124,27 +131,45 @@ describe('a poster card', () => {
 		expect(image('.poster')).toBeNull();
 		expect(placeholderTitle()).toBe('Cowboy Bebop');
 	});
+
+	it('tries the next size of the poster it holds before its placeholder', async () => {
+		app = mount(PosterCard, { target, props: { anime: SHOW_TWO_SIZES } });
+		expect(asked(image('.poster'))).toBe(POSTER);
+
+		fail(image('.poster'));
+		await vi.waitFor(() => expect(asked(image('.poster'))).toBe(POSTER_LARGE));
+		expect(placeholderTitle()).toBeUndefined();
+
+		fail(image('.poster'));
+		await vi.waitFor(() => expect(image('.poster')).toBeNull());
+		expect(placeholderTitle()).toBe('Cowboy Bebop');
+	});
 });
+
+/** What the search page reads, with `hit` its one result. */
+function useSearch(hit: KitsuAnimeRef) {
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/trending-anilist`, () =>
+			HttpResponse.json<KitsuAnimeRef[]>([])
+		),
+		http.get(`${API_BASE}/api/kitsu/top-rated`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.post(`${API_BASE}/api/kitsu/search/page`, () =>
+			HttpResponse.json<KitsuSearchPage>({ hits: [hit], next_offset: null })
+		),
+		// The show is known to be at the provider: nothing to probe.
+		http.post(`${API_BASE}/api/availability/batch`, () =>
+			HttpResponse.json<AvailabilityBatchResponse>({
+				cached: { [hit.id]: true },
+				playable_episode_counts: {}
+			})
+		)
+	);
+}
 
 describe('a search result', () => {
 	it('draws its titled placeholder when its poster fails', async () => {
-		server.use(
-			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
-			http.get(`${API_BASE}/api/kitsu/trending-anilist`, () =>
-				HttpResponse.json<KitsuAnimeRef[]>([])
-			),
-			http.get(`${API_BASE}/api/kitsu/top-rated`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
-			http.post(`${API_BASE}/api/kitsu/search/page`, () =>
-				HttpResponse.json<KitsuSearchPage>({ hits: [SHOW], next_offset: null })
-			),
-			// The show is known to be at the provider: nothing to probe.
-			http.post(`${API_BASE}/api/availability/batch`, () =>
-				HttpResponse.json<AvailabilityBatchResponse>({
-					cached: { [SHOW.id]: true },
-					playable_episode_counts: {}
-				})
-			)
-		);
+		useSearch(SHOW);
 		setQuery('cowboy');
 		app = mount(SearchPage, { target });
 		const card = `li[data-card-id="${SHOW.id}"] .poster`;
@@ -155,6 +180,19 @@ describe('a search result', () => {
 		expect(target.querySelector(`${card} .poster-placeholder-title`)?.textContent?.trim()).toBe(
 			'Cowboy Bebop'
 		);
+	});
+
+	it('tries the next size of the poster it holds before its placeholder', async () => {
+		useSearch(SHOW_TWO_SIZES);
+		setQuery('cowboy');
+		app = mount(SearchPage, { target });
+		const card = `li[data-card-id="${SHOW.id}"] .poster`;
+		const main = () => target.querySelector<HTMLImageElement>(`${card} img:not(.poster-hover)`);
+		await vi.waitFor(() => expect(asked(main())).toBe(POSTER), { timeout: 6000 });
+
+		fail(main());
+		await vi.waitFor(() => expect(asked(main())).toBe(POSTER_LARGE));
+		expect(target.querySelector(`${card} .poster-placeholder-title`)).toBeNull();
 	});
 });
 
