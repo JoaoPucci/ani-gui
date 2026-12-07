@@ -102,6 +102,14 @@ pub struct ShowQuery {
     pub mal_id: Option<u32>,
     /// How many episodes Kitsu gives the show, when it gives a count.
     pub episode_count: Option<u32>,
+    /// The year the show began, when Kitsu dates it. A source with a
+    /// list of its own tells two shows of one name apart by it. A
+    /// source asked by tracker number does not read it.
+    pub year: Option<u32>,
+    /// Kitsu's kind of show, as Kitsu writes it: `TV`, `movie`,
+    /// `special`, `OVA`, `ONA`. Read like [`Self::year`], and by the
+    /// same sources.
+    pub subtype: Option<String>,
     /// Where the show's episodes sit on its MyAnimeList entry
     /// ([`ShowQuery::numbered`] reads it).
     pub filing: Filing,

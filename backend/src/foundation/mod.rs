@@ -83,6 +83,8 @@ impl Show {
                 aliases: ask.aliases.to_vec(),
                 mal_id: None,
                 episode_count: None,
+                year: None,
+                subtype: None,
                 filing: Filing::Unread,
                 episodes: Vec::new(),
             },
@@ -273,7 +275,12 @@ fn shown(state: &AppState, ask: &Ask<'_>, placed: Placed, today: i64) -> Show {
     Show {
         query: ShowQuery {
             mal_id,
-            episode_count: detail.and_then(|d| d.episode_count),
+            episode_count: detail.as_ref().and_then(|d| d.episode_count),
+            year: detail
+                .as_ref()
+                .and_then(|d| d.start_date.as_deref())
+                .and_then(began::year),
+            subtype: detail.and_then(|d| d.subtype),
             filing,
             episodes: listed.episodes,
             ..Show::unread(ask).query
