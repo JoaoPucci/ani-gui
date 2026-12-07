@@ -13,7 +13,7 @@
 	import { pageTrail } from '$lib/page-trail';
 	import { m } from '$lib/paraglide/messages';
 	import FranchiseView from '$lib/watch-order/FranchiseView.svelte';
-	import { franchiseTrail } from '$lib/watch-order/franchise-page';
+	import { franchiseTrail, keepDrawnBand } from '$lib/watch-order/franchise-page';
 	import { latestRead } from '$lib/watch-order/latest-read';
 	import { visitRead, type WatchOrderAnswer } from '$lib/watch-order/loader';
 	import { followLink } from '$lib/watch-order/link-reread';
@@ -38,9 +38,12 @@
 	});
 	// A history link answered while the page is on screen reads the page
 	// again, the page staying drawn meanwhile, or the show afresh while
-	// its first read is out ($lib/watch-order/link-reread).
+	// its first read is out ($lib/watch-order/link-reread). The band on
+	// screen stays the one drawn ($lib/watch-order/franchise-page).
 	const stopHearing = onHistoryLinked(() => {
-		if (id) followLink(reads, data, readPage(id));
+		const shown = data;
+		const again = readPage(id);
+		if (id) followLink(reads, shown, async (s) => keepDrawnBand(shown, await again(s)));
 	});
 	onDestroy(() => {
 		stopHearing();

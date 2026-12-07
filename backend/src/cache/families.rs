@@ -111,8 +111,10 @@ pub(crate) const KITSU_EPISODES: &str = "kitsu:episodes:";
 /// A Kitsu entry's relations.
 pub(crate) const KITSU_RELATIONS: &str = "kitsu:relations:v3:";
 /// A Kitsu entry's relations as the franchise walk reads them: every
-/// page, with titles and artwork.
-pub(crate) const KITSU_FRANCHISE_RELATIONS: &str = "kitsu:franchise-rel:v1:";
+/// page, with titles and artwork. v2: each related anime's cover and
+/// poster are kept in every size, for the franchise page's banner; a
+/// v1 row holds one cover and one poster each.
+pub(crate) const KITSU_FRANCHISE_RELATIONS: &str = "kitsu:franchise-rel:v2:";
 /// A Kitsu entry looked up by its slug.
 pub(crate) const KITSU_ANIME_SLUG: &str = "kitsu:v2:anime-slug:";
 /// A Kitsu entry's detail.

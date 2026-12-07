@@ -7,7 +7,7 @@
 use proptest::prelude::*;
 use serde_json::{json, Value};
 
-use super::{listing_complete, more_pages, parse_franchise_page, FRANCHISE_MAX_PAGES};
+use super::{listing_complete, more_pages, parse_franchise_page, Artwork, FRANCHISE_MAX_PAGES};
 
 /// What a relation says of its destination.
 #[derive(Debug, Clone)]
@@ -118,7 +118,154 @@ fn model(dests: &[Dest], nodes: &[Node]) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// One size of an image as Kitsu's answer carries it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Size {
+    /// The key is not there.
+    Absent,
+    /// The key is there and null.
+    Null,
+    /// An address.
+    Url,
+}
+
+fn size() -> BoxedStrategy<Size> {
+    prop_oneof![Just(Size::Absent), Just(Size::Null), Just(Size::Url)].boxed()
+}
+
+/// An image of an anime: not carried, null, or a bag of sizes.
+#[derive(Debug, Clone)]
+enum Image {
+    Absent,
+    Null,
+    Sizes(Vec<Size>),
+}
+
+fn image(sizes: usize) -> BoxedStrategy<Image> {
+    prop_oneof![
+        1 => Just(Image::Absent),
+        1 => Just(Image::Null),
+        6 => prop::collection::vec(size(), sizes).prop_map(Image::Sizes),
+    ]
+    .boxed()
+}
+
+const POSTER_SIZES: [&str; 5] = ["tiny", "small", "medium", "large", "original"];
+const COVER_SIZES: [&str; 4] = ["tiny", "small", "large", "original"];
+
+/// The address `kind`'s `size` has for anime `id`.
+fn address(id: usize, kind: &str, size: &str) -> String {
+    format!("https://media.kitsu.app/anime/{id}/{kind}/{size}.jpg")
+}
+
+/// Writes `image` into `attrs` under `key`, as Kitsu would.
+fn carry(attrs: &mut Value, key: &str, id: usize, kind: &str, names: &[&str], image: &Image) {
+    match image {
+        Image::Absent => {}
+        Image::Null => attrs[key] = Value::Null,
+        Image::Sizes(sizes) => {
+            let mut bag = json!({});
+            for (name, size) in names.iter().zip(sizes) {
+                match size {
+                    Size::Absent => {}
+                    Size::Null => bag[*name] = Value::Null,
+                    Size::Url => bag[*name] = json!(address(id, kind, name)),
+                }
+            }
+            attrs[key] = bag;
+        }
+    }
+}
+
+/// The address `image` holds at `name`, if it holds one.
+fn held(image: &Image, id: usize, kind: &str, names: &[&str], name: &str) -> Option<String> {
+    let Image::Sizes(sizes) = image else {
+        return None;
+    };
+    let at = names.iter().position(|n| *n == name)?;
+    (sizes[at] == Size::Url).then(|| address(id, kind, name))
+}
+
+/// A page relating one anime per element, each with the images given.
+fn art_body(shows: &[(Image, Image)]) -> Vec<u8> {
+    let mut edges = Vec::new();
+    let mut included = Vec::new();
+    for (id, (poster, cover)) in shows.iter().enumerate() {
+        edges.push(json!({
+            "type": "mediaRelationships",
+            "attributes": { "role": "sequel" },
+            "relationships": { "destination": { "data": { "type": "anime", "id": id.to_string() } } }
+        }));
+        let mut attrs = json!({
+            "subtype": "TV", "status": "finished", "episodeCount": 3,
+            "canonicalTitle": format!("T{id}"), "startDate": "2020-01-01"
+        });
+        carry(
+            &mut attrs,
+            "posterImage",
+            id,
+            "poster",
+            &POSTER_SIZES,
+            poster,
+        );
+        carry(&mut attrs, "coverImage", id, "cover", &COVER_SIZES, cover);
+        included.push(json!({ "type": "anime", "id": id.to_string(), "attributes": attrs }));
+    }
+    serde_json::to_vec(&json!({ "data": edges, "included": included })).expect("serialise")
+}
+
 proptest! {
+    /// Whatever sizes an anime's images come in, absent, null or
+    /// there, the page reads, keeps each address under the size it came
+    /// under for every anime it relates and for no other, and the one
+    /// poster and one cover its entry carries are out of those.
+    #[test]
+    fn every_size_an_anime_carries_is_kept_under_its_own_name(
+        shows in prop::collection::vec((image(5), image(4)), 0..4)
+    ) {
+        let page = parse_franchise_page(&art_body(&shows)).expect("an answer");
+        let ids: Vec<String> = page.art.keys().cloned().collect();
+        let want: Vec<String> = (0..shows.len()).map(|id| id.to_string()).collect();
+        prop_assert_eq!(ids, want);
+        for (id, (poster, cover)) in shows.iter().enumerate() {
+            let art = &page.art[&id.to_string()];
+            prop_assert!(art.anilist_banner.is_none());
+            let p = |name| held(poster, id, "poster", &POSTER_SIZES, name);
+            let c = |name| held(cover, id, "cover", &COVER_SIZES, name);
+            prop_assert_eq!(art.poster_image.is_some(), matches!(poster, Image::Sizes(_)));
+            prop_assert_eq!(art.cover_image.is_some(), matches!(cover, Image::Sizes(_)));
+            if let Some(kept) = &art.poster_image {
+                prop_assert_eq!(&kept.tiny, &p("tiny"));
+                prop_assert_eq!(&kept.small, &p("small"));
+                prop_assert_eq!(&kept.medium, &p("medium"));
+                prop_assert_eq!(&kept.large, &p("large"));
+                prop_assert_eq!(&kept.original, &p("original"));
+            }
+            if let Some(kept) = &art.cover_image {
+                prop_assert_eq!(&kept.tiny, &c("tiny"));
+                prop_assert_eq!(&kept.small, &c("small"));
+                prop_assert_eq!(&kept.large, &c("large"));
+                prop_assert_eq!(&kept.original, &c("original"));
+            }
+            let entry = page.relations[id].entry.as_ref().expect("an anime's entry");
+            prop_assert_eq!(&entry.poster, &p("medium").or_else(|| p("small")).or_else(|| p("original")));
+            prop_assert_eq!(&entry.cover, &c("large").or_else(|| c("original")));
+
+            // What the entry alone gives a banner to pick from: its two
+            // addresses and no other, and none where it has none.
+            let alone = Artwork::of_entry(entry);
+            prop_assert!(alone.anilist_banner.is_none());
+            let covers: Vec<String> = alone.cover_image.iter()
+                .flat_map(|i| [&i.tiny, &i.small, &i.large, &i.original])
+                .flatten().cloned().collect();
+            let posters: Vec<String> = alone.poster_image.iter()
+                .flat_map(|i| [&i.tiny, &i.small, &i.medium, &i.large, &i.original])
+                .flatten().cloned().collect();
+            prop_assert_eq!(covers, entry.cover.iter().cloned().collect::<Vec<_>>());
+            prop_assert_eq!(posters, entry.poster.iter().cloned().collect::<Vec<_>>());
+        }
+    }
+
     /// The relations are the included destinations, in order, and a
     /// page that leaves out what it is asked for is no answer.
     #[test]

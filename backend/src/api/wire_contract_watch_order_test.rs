@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 
 use super::{request, response, some};
 use crate::api::watch_order::{DayArgs, HandoffAnswer, UpNextArgs};
-use crate::meta::kitsu::FranchiseEntry;
+use crate::meta::kitsu::{Artwork, FranchiseEntry, KitsuCoverImage, KitsuPosterImage};
 use crate::watch_order::chain_end::ChainEndCard;
 use crate::watch_order::chain_view::Seam;
 use crate::watch_order::entry::ProgressView;
@@ -152,10 +152,45 @@ fn resume(full: bool) -> ResumeWire {
     }
 }
 
+fn hero(full: bool) -> Artwork {
+    let at = |size: &str| {
+        some(
+            full,
+            format!("https://media.kitsu.app/anime/7158/{size}.jpg"),
+        )
+    };
+    Artwork {
+        anilist_banner: some(
+            full,
+            "https://s4.anilist.co/file/anilistcdn/media/anime/banner/14719.jpg".into(),
+        ),
+        cover_image: some(
+            full,
+            KitsuCoverImage {
+                tiny: at("cover-tiny"),
+                small: at("cover-small"),
+                large: at("cover-large"),
+                original: at("cover-original"),
+            },
+        ),
+        poster_image: some(
+            full,
+            KitsuPosterImage {
+                tiny: at("poster-tiny"),
+                small: at("poster-small"),
+                medium: at("poster-medium"),
+                large: at("poster-large"),
+                original: at("poster-original"),
+            },
+        ),
+    }
+}
+
 fn page(full: bool) -> FranchiseWire {
     FranchiseWire {
         name: "JoJo no Kimyou na Bouken".into(),
         art: entry(full),
+        hero: hero(full),
         total: some(full, 9),
         alone: full,
         resume: some(full, resume(true)),
@@ -267,6 +302,7 @@ pub(super) fn responses(out: &mut Map<String, Value>) {
         response(&franchise_view(true), &franchise_view(false)),
     );
     put("FranchiseWire", response(&page(true), &page(false)));
+    put("Artwork", response(&hero(true), &hero(false)));
     put("RowWire", response(&row(true), &row(false)));
     put("ResumeWire", response(&resume(true), &resume(false)));
     put("TitleRef", response(&title_ref(), &title_ref()));

@@ -126,6 +126,20 @@ pub struct KitsuCoverImage {
     pub original: Option<String>,
 }
 
+impl KitsuCoverImage {
+    /// AniList's banner standing in for a cover Kitsu does not have:
+    /// the one upload, in the two slots a hero banner is drawn from.
+    #[must_use]
+    pub fn of_banner(banner: String) -> Self {
+        Self {
+            tiny: None,
+            small: None,
+            large: Some(banner.clone()),
+            original: Some(banner),
+        }
+    }
+}
+
 /// One episode in a Kitsu anime's episode list. Kitsu only renders the
 /// `original` size for thumbnails — no tiny/small variants like for the
 /// poster + cover. The frontend can downscale via the image-cache layer.
@@ -946,8 +960,8 @@ pub use relations::{
 #[path = "kitsu_franchise_read.rs"]
 mod franchise_read;
 pub use franchise_read::{
-    listing_complete, more_pages, parse_franchise_page, FranchiseEntry, FranchiseListing,
-    FranchisePage, FranchiseRelation, FRANCHISE_ANIME_FIELDS, FRANCHISE_MAX_PAGES,
+    listing_complete, more_pages, parse_franchise_page, Artwork, FranchiseEntry, FranchiseListing,
+    FranchisePage, FranchiseRead, FranchiseRelation, FRANCHISE_ANIME_FIELDS, FRANCHISE_MAX_PAGES,
     FRANCHISE_PAGE_LIMIT,
 };
 

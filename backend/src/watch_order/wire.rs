@@ -13,6 +13,7 @@ use super::page_model::{watch_order_page, Eyebrow, Seams, StripCaption};
 use super::sections::{FranchiseRow, FranchiseSection};
 use super::strip_view::{franchise_summary, FranchiseSummary, StripKind};
 use super::{Franchise, HistoryRow, Progress, WatchEntry, WatchOrder, WatchRun};
+use crate::meta::kitsu::Artwork;
 
 // What follows a finale (the player's card, Home's hand-offs) lives in
 // the `next` submodule (`wire_next.rs`) so this file stays under the
@@ -269,6 +270,14 @@ pub struct FranchiseWire {
     pub name: String,
     /// The title the name comes from: the masthead's artwork and accent.
     pub art: WatchEntry,
+    /// That title's artwork as a hero banner is picked from it, the
+    /// fields a show's detail carries. From the entry alone here: its
+    /// one cover and one poster. The read that serves the page fills in
+    /// what the app holds beyond them, or, where it holds no detail
+    /// and nothing wide, what the title's detail, read then, brings
+    /// when it answers inside the wait the page gives it
+    /// (`commands::franchise_art`).
+    pub hero: Artwork,
     /// Every title the page lists; none for a franchise read in part.
     pub total: Option<usize>,
     /// The franchise is the show alone, from a read whole.
@@ -372,6 +381,7 @@ pub fn franchise_view(
                 id: e.id,
                 title: e.title,
             }),
+            hero: Artwork::of_entry(&p.art),
             art: p.art,
         }
     });
