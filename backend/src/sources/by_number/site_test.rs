@@ -23,3 +23,41 @@ fn a_read_cut_off_while_the_gate_still_held_it_is_the_gates_and_not_the_sites() 
         None
     );
 }
+
+/// A transport whose gate holds every request until the client cuts
+/// it off: no site ever sees one.
+struct Held;
+
+#[async_trait::async_trait]
+impl crate::scraper::fetch::Fetch for Held {
+    async fn fetch(
+        &self,
+        _req: &crate::scraper::fetch::FetchRequest,
+    ) -> crate::error::Result<crate::scraper::fetch::FetchResponse> {
+        Err(AniError::Timeout)
+    }
+
+    fn awaiting_admission(&self) -> bool {
+        true
+    }
+}
+
+#[tokio::test]
+async fn a_play_cut_off_while_the_gate_held_it_is_the_gates_as_a_check_is() {
+    use crate::scraper::direct::{DirectClient, DirectSite, Stage};
+    let pages = DirectClient::new(Held, DirectSite::Megaplay);
+    let has = Pages::has(&pages, 1, 1, Audio::Sub).await;
+    assert!(matches!(has, Err(AniError::GateRefused)), "{has:?}");
+    let played = Pages::resolve(&pages, 1, 1, Audio::Sub, crate::scraper::hls::MASTER).await;
+    match played {
+        Err(staged) => {
+            assert_eq!(staged.stage, Stage::Page);
+            assert!(
+                matches!(staged.error, AniError::GateRefused),
+                "{:?}",
+                staged.error
+            );
+        }
+        Ok(answer) => panic!("answered {answer:?}"),
+    }
+}
