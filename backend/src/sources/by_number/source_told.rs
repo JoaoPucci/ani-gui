@@ -68,22 +68,19 @@ impl ByNumber {
         // What was seen only widens: a source seen with episodes is
         // not kept as not carrying the show because it briefly
         // answered no for its first.
-        let seen =
-            kept::reach(&self.pool, scope, place(show, entry)).is_some_and(|r| r.through > 0);
-        if has || !seen {
+        if has {
             kept::keep_carried(
                 &self.pool,
                 scope,
                 place(show, entry),
-                has,
+                true,
                 finished(show),
                 now,
             );
-        }
-        if has {
             kept::widen(&self.pool, scope, place(show, entry), 1, None);
             notes::note_there_at(&self.pool, scope, &place(show, entry).named(), 1);
         } else {
+            kept::keep_not_carried(&self.pool, scope, place(show, entry), now);
             notes::note_not_there_at(&self.pool, scope, &place(show, entry).named(), 1, now);
         }
     }

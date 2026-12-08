@@ -110,8 +110,9 @@ pub fn reach(pool: &SqlitePool, scope: &ShowScope<'_>, place: impl Into<Place>) 
     read(pool, &reach_key(scope, place.into()))
 }
 
-/// One widening of a kept reach at a time in this process.
-static WIDENING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// One change to what a source keeps of a show at a time in this
+/// process, where a change reads what is kept before it writes.
+static KEEPING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Widen the kept reach for `scope` at `place` to `seen`, stamped as
 /// a walk that ended when `settled` ([`Reach::widened`]). Nothing is
@@ -126,7 +127,7 @@ pub fn widen(
     let place = place.into();
     // The read and the write are one step, so a narrower widening
     // that runs at the same moment cannot land last and lose a wider.
-    let _turn = WIDENING
+    let _turn = KEEPING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let stood = reach(pool, scope, place);
@@ -169,7 +170,37 @@ pub fn keep_carried(
         at: now,
         lasts,
     };
+    let _turn = KEEPING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     write(pool, &carried_key(scope, place.into()), &fact, lasts);
+}
+
+/// Keep that `scope`'s source does not carry the show at `place`,
+/// heard at `now`, unless it was seen with an episode of it there: a
+/// reach is kept, or "carried" stands. The look and the write are one
+/// step, so a check that sees an episode at the same moment is not
+/// overwritten.
+pub fn keep_not_carried(
+    pool: &SqlitePool,
+    scope: &ShowScope<'_>,
+    place: impl Into<Place>,
+    now: u64,
+) {
+    let place = place.into();
+    let _turn = KEEPING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let seen = reach(pool, scope, place).is_some_and(|r| r.through > 0)
+        || carried(pool, scope, place, now) == Some(true);
+    if !seen {
+        let fact = Carried {
+            carried: false,
+            at: now,
+            lasts: NOT_CARRIED_SECS,
+        };
+        write(pool, &carried_key(scope, place), &fact, NOT_CARRIED_SECS);
+    }
 }
 
 #[cfg(test)]
