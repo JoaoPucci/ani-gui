@@ -254,7 +254,8 @@ fn responses() -> Value {
         "FranchiseEntry",
         response(&franchise_entry(true), &franchise_entry(false)),
     );
-    // No field of the config can be left out, so its one sample is both.
+    // Its one field that can be left out is the list of sources
+    // switched off, which an empty list leaves out.
     // Not `Config::default()`: its Syncplay path differs per platform.
     put(
         "Config",

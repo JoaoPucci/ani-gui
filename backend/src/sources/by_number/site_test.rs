@@ -44,8 +44,10 @@ impl crate::scraper::fetch::Fetch for Held {
 
 #[tokio::test]
 async fn a_play_cut_off_while_the_gate_held_it_is_the_gates_as_a_check_is() {
-    use crate::scraper::direct::{DirectClient, DirectSite, Stage};
-    let pages = DirectClient::new(Held, DirectSite::Megaplay);
+    use crate::scraper::direct::{DirectClient, Stage};
+    use crate::sources::registry::{clients::direct_site, ORDER};
+    let site = direct_site(ORDER[0]).expect("asked by number");
+    let pages = DirectClient::new(Held, site);
     let has = Pages::has(&pages, 1, 1, Audio::Sub).await;
     assert!(matches!(has, Err(AniError::GateRefused)), "{has:?}");
     let played = Pages::resolve(&pages, 1, 1, Audio::Sub, crate::scraper::hls::MASTER).await;
