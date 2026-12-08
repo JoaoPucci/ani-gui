@@ -79,22 +79,24 @@ impl Notes {
     /// `now`.
     #[must_use]
     pub fn bad(&self, now: u64) -> bool {
-        let _ = now;
-        false
+        self.bad_at
+            .is_some_and(|at| at <= now && now - at < BAD_SECS)
     }
 
     /// The subtitle languages the source's file was served with, while
     /// they still answer at `now`.
     #[must_use]
     pub fn subtitles(&self, now: u64) -> Option<&[String]> {
-        let _ = now;
-        None
+        self.subtitles
+            .as_ref()
+            .filter(|(_, at)| *at <= now && now - at < SUBTITLES_SECS)
+            .map(|(languages, _)| languages.as_slice())
     }
 
     /// The measured length of the source's file, in seconds.
     #[must_use]
     pub fn length(&self) -> Option<f64> {
-        None
+        self.length_secs.map(f64::from)
     }
 }
 
@@ -129,33 +131,46 @@ impl Spot {
 /// What the source noted at `spot`.
 #[must_use]
 pub fn read(pool: &SqlitePool, spot: &Spot) -> Notes {
-    let _ = (pool, spot);
-    Notes::default()
+    read_key(pool, &spot.key())
 }
 
 /// Note at `spot` that the source has nothing for the episode, as of
 /// `now`, keeping the rest of what was noted.
 pub fn note_not_there_spot(pool: &SqlitePool, spot: &Spot, now: u64) {
-    let _ = (pool, spot, now);
+    change(pool, &spot.key(), spot.source, |notes| {
+        notes.not_there_at = Some(now);
+    });
 }
 
 /// Note at `spot` the length of the source's file, `secs` seconds,
 /// kept to the whole second. A length that is not a number is not
 /// noted.
 pub fn note_length(pool: &SqlitePool, spot: &Spot, secs: f64) {
-    let _ = (pool, spot, secs);
+    if !secs.is_finite() || secs < 0.0 || secs > f64::from(u32::MAX) {
+        return;
+    }
+    // In range and finite, so the rounded value fits.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let whole = secs.round() as u32;
+    change(pool, &spot.key(), spot.source, |notes| {
+        notes.length_secs = Some(whole);
+    });
 }
 
 /// Note at `spot` that the source's file is the wrong one, as of
 /// `now`.
 pub fn note_bad(pool: &SqlitePool, spot: &Spot, now: u64) {
-    let _ = (pool, spot, now);
+    change(pool, &spot.key(), spot.source, |notes| {
+        notes.bad_at = Some(now);
+    });
 }
 
 /// Note at `spot` the subtitle languages the source's file was served
 /// with, as of `now`.
 pub fn note_subtitles(pool: &SqlitePool, spot: &Spot, languages: Vec<String>, now: u64) {
-    let _ = (pool, spot, languages, now);
+    change(pool, &spot.key(), spot.source, |notes| {
+        notes.subtitles = Some((languages, now));
+    });
 }
 
 /// The key of a note row: the episode within `at`, where a source
@@ -181,17 +196,51 @@ pub fn kept(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Notes {
 /// ([`key`]).
 #[must_use]
 pub fn kept_at(pool: &SqlitePool, scope: &ShowScope<'_>, at: &str, episode: u32) -> Notes {
-    meta_cache_get(pool, &key(scope, at, episode))
+    read_key(pool, &key(scope, at, episode))
+}
+
+fn read_key(pool: &SqlitePool, key: &str) -> Notes {
+    meta_cache_get(pool, key)
         .ok()
         .flatten()
         .and_then(|body| serde_json::from_str(&body).ok())
         .unwrap_or_default()
 }
 
+/// One read and write of a note row at a time in this process, so two
+/// notes of one episode written together are both kept.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Change the row at `key` by `edit`, keeping what else it holds. A
+/// row left with nothing in it is dropped.
+fn change(
+    pool: &SqlitePool,
+    key: &str,
+    source: crate::sources::SourceId,
+    edit: impl FnOnce(&mut Notes),
+) {
+    let _turn = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let was = read_key(pool, key);
+    let mut notes = was.clone();
+    edit(&mut notes);
+    if notes == was {
+        return;
+    }
+    if notes == Notes::default() {
+        if meta_cache_delete(pool, key).is_err() {
+            tracing::debug!(source = source.label(), "sources: a note not dropped");
+        }
+        return;
+    }
+    keep(pool, key, source, &notes);
+}
+
 /// Note that `scope`'s source has nothing for `episode`, as of `now`,
-/// numbered as the show is. "Not there" is the only kind of note a
-/// row holds, so the note is the row. Test-only: every source that
-/// notes numbers from a place ([`note_not_there_at`]).
+/// numbered as the show is, keeping what else was noted. Test-only:
+/// every source that notes numbers from a place
+/// ([`note_not_there_at`]).
 #[cfg(test)]
 pub fn note_not_there(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32, now: u64) {
     note_not_there_at(pool, scope, "", episode, now);
@@ -206,37 +255,33 @@ pub fn note_not_there_at(
     episode: u32,
     now: u64,
 ) {
-    let notes = Notes {
-        not_there_at: Some(now),
-        ..Notes::default()
-    };
-    keep(pool, &key(scope, at, episode), scope, &notes);
+    change(pool, &key(scope, at, episode), scope.source, |notes| {
+        notes.not_there_at = Some(now);
+    });
 }
 
 /// Note that `scope`'s source has `episode`: a "not there" goes, and
-/// with it the row, which holds nothing else. Nothing is written when
-/// nothing was noted.
+/// what else was noted stays. A row left with nothing in it goes.
+/// Nothing is written when nothing was noted.
 #[cfg(test)]
 pub fn note_there(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) {
     note_there_at(pool, scope, "", episode);
 }
 
 /// Note that `scope`'s source has `episode`, numbered from `at`
-/// ([`key`]): a "not there" goes, and with it the row.
+/// ([`key`]): a "not there" goes, and what else was noted stays.
 pub fn note_there_at(pool: &SqlitePool, scope: &ShowScope<'_>, at: &str, episode: u32) {
-    if kept_at(pool, scope, at, episode).not_there_at.is_some()
-        && meta_cache_delete(pool, &key(scope, at, episode)).is_err()
-    {
-        tracing::debug!(source = scope.source.label(), "sources: a note not dropped");
-    }
+    change(pool, &key(scope, at, episode), scope.source, |notes| {
+        notes.not_there_at = None;
+    });
 }
 
-fn keep(pool: &SqlitePool, key: &str, scope: &ShowScope<'_>, notes: &Notes) {
+fn keep(pool: &SqlitePool, key: &str, source: crate::sources::SourceId, notes: &Notes) {
     let written = serde_json::to_string(notes)
         .ok()
         .is_some_and(|body| meta_cache_put(pool, key, &body, KEPT_SECS).is_ok());
     if !written {
-        tracing::debug!(source = scope.source.label(), "sources: a note not kept");
+        tracing::debug!(source = source.label(), "sources: a note not kept");
     }
 }
 
