@@ -12,8 +12,10 @@
 //! [`ShowQuery`] carries what the catalogue reads for a show
 //! ([`crate::sources::numbering`]). [`Survey`], [`EpisodeAsk`] and
 //! [`Served`] are the contract's first shape: they carry what it
-//! needs to be written against and tested, and the sources and the
-//! checks that fill them are not built yet.
+//! needs to be written against and tested. One source implements it
+//! so far, the one with a list of its own
+//! ([`crate::sources::listing`]); the sources asked by tracker number
+//! do not yet.
 
 use crate::error::AniError;
 use crate::scraper::provider::ResolvedStream;
@@ -64,6 +66,19 @@ pub enum RequestClass {
     /// A card on a list of shows is being checked for whether the
     /// show can be played.
     CardCheck,
+    /// A viewer asked for a show to be checked again: they pressed an
+    /// episode the app says cannot be played. What a source has kept
+    /// is the claim being questioned, and is no answer to it.
+    Recheck,
+}
+
+impl RequestClass {
+    /// Whether what a source has kept may answer the request. Only a
+    /// viewer's ask to check again is refused it.
+    #[must_use]
+    pub const fn kept_answers(self) -> bool {
+        !matches!(self, Self::Recheck)
+    }
 }
 
 /// Whether a source may contact its site for this request.
@@ -71,10 +86,14 @@ pub enum RequestClass {
 pub enum SiteAccess {
     /// The source is taken to be reachable and may be asked.
     Open,
-    /// The source is switched on but taken to be down. It is still
-    /// called for what only it can address, and may answer from what
-    /// it has stored without contacting its site. A source with
-    /// nothing stored answers [`SourceError::Unreachable`] at once.
+    /// The source may not contact its site. It is switched on and
+    /// taken to be down, and is still called for what only it can
+    /// address; or the request is one that reads what is kept and
+    /// asks nobody, as a batch of cards does. It answers from what
+    /// it has stored. With nothing stored it answers
+    /// [`SourceError::Inconclusive`] at once: no request was made,
+    /// so nothing is said of the show and nothing of the source's
+    /// health.
     Closed,
 }
 
@@ -102,6 +121,21 @@ pub struct ShowQuery {
     pub mal_id: Option<u32>,
     /// How many episodes Kitsu gives the show, when it gives a count.
     pub episode_count: Option<u32>,
+    /// The year the show began, when Kitsu dates it. A source with a
+    /// list of its own tells two shows of one name apart by it. A
+    /// source asked by tracker number does not read it.
+    pub year: Option<u32>,
+    /// Kitsu's kind of show, as Kitsu writes it: `TV`, `movie`,
+    /// `special`, `OVA`, `ONA`. Read like [`Self::year`], and by the
+    /// same sources.
+    pub subtype: Option<String>,
+    /// Kitsu's word on whether the show is airing, as Kitsu writes
+    /// it: `finished`, `current`, `upcoming`, `unreleased`, `tba`. A
+    /// source with a list of its own sets how long it keeps its
+    /// answer by it: a "no" for a show that has not begun is good
+    /// until it does. A source asked by tracker number does not read
+    /// it.
+    pub status: Option<String>,
     /// Where the show's episodes sit on its MyAnimeList entry
     /// ([`ShowQuery::numbered`] reads it).
     pub filing: Filing,
@@ -129,15 +163,42 @@ pub enum Ceiling {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Survey {
     /// The highest numbered episode the source holds in the audio
-    /// asked. Zero when it holds none.
-    pub reach: u32,
+    /// asked. Zero when it holds none. `None` when the source holds
+    /// the show and how far it goes was not read: the show is there,
+    /// and no count is stated for it.
+    pub reach: Option<u32>,
     /// The labels of what the source lists beside numbered episodes,
     /// in its order: a recap's `12.5`. Empty for a source asked by
     /// tracker number, which has no list to carry a label.
     pub extras: Vec<String>,
-    /// The copies of the show the source lists, by the label it gives
-    /// each, in its order. Empty when it lists the show once.
-    pub versions: Vec<String>,
+    /// The copies of the show the source lists, in its order. Empty
+    /// when it lists the show once.
+    pub versions: Vec<Version>,
+}
+
+impl Survey {
+    /// Whether the survey found anything to play: an episode it
+    /// reaches, an extra it lists, or a show whose reach was not
+    /// read. A reach read as zero with no extra is a show the source
+    /// has nothing of in the audio asked.
+    #[must_use]
+    pub fn holds_anything(&self) -> bool {
+        self.reach != Some(0) || !self.extras.is_empty()
+    }
+}
+
+/// One copy of a show, as the source that lists it tells it apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Version {
+    /// The label the source lists the copy under, which
+    /// [`EpisodeAsk::version`] names it by.
+    pub label: String,
+    /// The copy's own address on the source, in the source's
+    /// writing. Nothing but that source reads into it.
+    pub key: String,
+    /// Whether the copy has the audio the survey was asked in.
+    /// `None` when that was not read.
+    pub in_audio: Option<bool>,
 }
 
 /// One episode, asked of one source.
@@ -209,6 +270,14 @@ pub enum SourceError {
     /// asked about it.
     #[error("the source does not carry the show")]
     NotCarried,
+    /// The source's list answered and holds nothing under any of the
+    /// show's names. Read as the show not being on the source, as
+    /// [`Self::NotCarried`] is, and told apart from it because it is
+    /// inferred from names where that one is read off an answer: the
+    /// source keeps no fact of it and is asked again on the next
+    /// look. Only a source with a list of its own says it.
+    #[error("the source's list names nothing for the show")]
+    NothingNamed,
     /// The source does not have the episode asked for. Said by a
     /// source that has the show, and also, without a request, by one
     /// asked by tracker number for an episode that is not the show's
@@ -228,6 +297,14 @@ impl SourceError {
     #[must_use]
     pub const fn feeds_health(&self) -> bool {
         matches!(self, Self::Unreachable(_))
+    }
+
+    /// Whether the failure says the show is not on the source:
+    /// [`Self::NotCarried`], or [`Self::NothingNamed`]. Every other
+    /// failure leaves that unknown.
+    #[must_use]
+    pub const fn denies_the_show(&self) -> bool {
+        matches!(self, Self::NotCarried | Self::NothingNamed)
     }
 }
 

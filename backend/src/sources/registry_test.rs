@@ -136,3 +136,19 @@ fn the_walk_asks_every_shipped_provider_once() {
         "the walk asks a provider no shipped build has: {walk:?}"
     );
 }
+
+#[test]
+fn a_source_is_built_for_each_one_that_has_an_implementation() {
+    // hianime is asked through the resolver's provider seam, and is
+    // the one source written so far. megaplay and zokoanime are
+    // asked by tracker number, by code that is not here yet.
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    for id in ORDER {
+        let built = source(*id, &state);
+        assert_eq!(built.is_some(), listing_provider(*id).is_some(), "{id:?}");
+        if let Some(built) = built {
+            assert!(std::ptr::eq(built.descriptor(), id.descriptor()));
+        }
+    }
+    assert!(source(SourceId::Hianime, &state).is_some());
+}

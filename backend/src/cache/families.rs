@@ -169,6 +169,10 @@ pub(crate) const FOUNDATION_FILING: &str = "foundation:filing:v1:";
 /// catalogue's read fetched, beside the page it counts. Written only
 /// in the video sources' mode ([`crate::offer::mode`]).
 pub(crate) const FOUNDATION_EPISODE_PAGE: &str = "foundation:episode-page:v1:";
+/// Kitsu's entry for a show whose page has not kept it: one with no
+/// cover, kept by the page only with AniList's answer. Written only
+/// in the video sources' mode ([`crate::offer::mode`]).
+pub(crate) const FOUNDATION_ENTRY: &str = "foundation:entry:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -238,6 +242,7 @@ pub fn live() -> Vec<Family> {
         TRACKER_MAP,
         FOUNDATION_FILING,
         FOUNDATION_EPISODE_PAGE,
+        FOUNDATION_ENTRY,
         LISTING_TAGS,
     ]
     .into_iter()

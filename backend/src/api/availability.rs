@@ -1,0 +1,69 @@
+//! The check's two routes: "what of this show can be played, and how
+//! far", for one show and for a list of them.
+//!
+//! Each reads the launch's mode once and branches on it. On the
+//! released path a route is the released handler, handed the request
+//! as it arrived. In the video sources' mode the check answers what
+//! the sources offer ([`crate::offer::answer`]), and an answer that
+//! went out ahead of a reading still running carries that reading's
+//! ticket the way a page read does ([`super::refill`]): the page
+//! waits on the ticket and reads once more when it lands.
+
+use std::future::Future;
+use std::sync::Arc;
+
+use axum::extract::{FromRequest, Request, State};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+
+use super::availability_inner::{
+    AvailabilityArgs, AvailabilityBatchArgs, AvailabilityBatchResponse,
+};
+use super::refill::with_refills;
+use crate::app::AppState;
+use crate::commands::held_fill;
+use crate::offer::answer::{self, Question};
+use crate::offer::merge::ShowOffer;
+use crate::offer::{self, Mode};
+
+/// `POST /api/availability`.
+///
+/// The body is read after the mode, by the mode's own reader: the
+/// released path reads the released question and refuses what the
+/// released handler refuses, in the same words.
+pub(super) async fn check(State(state): State<Arc<AppState>>, request: Request) -> Response {
+    match offer::mode::of(&state).await {
+        Mode::Legacy => match Json::<AvailabilityArgs>::from_request(request, &state).await {
+            Ok(args) => super::post_availability(State(state), args)
+                .await
+                .into_response(),
+            Err(refused) => refused.into_response(),
+        },
+        Mode::Sources(on) => match Json::<Question>::from_request(request, &state).await {
+            Ok(Json(asked)) => served(answer::offer(&state, on, &asked)).await,
+            Err(refused) => refused.into_response(),
+        },
+    }
+}
+
+/// `reading`'s answer as the response, carrying the tickets of the
+/// work it left running.
+async fn served(reading: impl Future<Output = ShowOffer>) -> Response {
+    let (offer, tickets) = held_fill::collect(reading).await;
+    with_refills(Json(offer), &tickets)
+}
+
+/// `POST /api/availability/batch`: what is kept, in either mode.
+pub(super) async fn batch(
+    State(state): State<Arc<AppState>>,
+    Json(args): Json<AvailabilityBatchArgs>,
+) -> Json<AvailabilityBatchResponse> {
+    match offer::mode::of(&state).await {
+        Mode::Legacy => super::post_availability_batch(State(state), Json(args)).await,
+        Mode::Sources(on) => Json(answer::kept_verdicts(&state, on, &args).await),
+    }
+}
+
+#[cfg(test)]
+#[path = "availability_test.rs"]
+mod tests;

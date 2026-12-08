@@ -19,8 +19,10 @@
 //! value only that mode can hand over ([`crate::offer::SourcesOn`]),
 //! so nothing on the released path can call it, and the rows it
 //! keeps of its own are never written there: a show's filing
-//! (`foundation:filing:v1:`) and the count of rows Kitsu served on
-//! a page it fetched (`foundation:episode-page:v1:`).
+//! (`foundation:filing:v1:`), the count of rows Kitsu served on a
+//! page it fetched (`foundation:episode-page:v1:`), and its own copy
+//! of a show's Kitsu entry where the page's is not kept
+//! (`foundation:entry:v1:`).
 
 use std::sync::Arc;
 
@@ -29,8 +31,10 @@ use crate::offer::SourcesOn;
 use crate::sources::{Ceiling, Cx, Filing, ShowQuery};
 
 mod at_hand;
+mod began;
 mod budget;
 pub mod ceiling;
+mod entry;
 pub mod episodes;
 mod filing;
 mod identity;
@@ -82,6 +86,9 @@ impl Show {
                 aliases: ask.aliases.to_vec(),
                 mal_id: None,
                 episode_count: None,
+                year: None,
+                subtype: None,
+                status: None,
                 filing: Filing::Unread,
                 episodes: Vec::new(),
             },
@@ -94,8 +101,9 @@ impl Show {
 ///
 /// Reads, each kept by the reader that owns it: Kitsu's mappings for
 /// the show's MyAnimeList number, and AniList's only where Kitsu
-/// gives none; Kitsu's entry, asking AniList for no banner, and
-/// kept only where none is left to ask for; where the filing is not
+/// gives none; Kitsu's entry, asking AniList for no banner, kept
+/// as the page's own where none is left to ask for and as this
+/// read's own copy otherwise (`entry`); where the filing is not
 /// kept yet, the Kitsu entries filed on the same MyAnimeList entry,
 /// found through Kitsu's mappings and the AniList media recording
 /// the number; and, for a play, Kitsu's page of episodes holding the
@@ -213,16 +221,7 @@ async fn placed(
     seams: &Seams<'_>,
 ) -> Placed {
     let number = identity::number(state, ask.kitsu_id, seams.anilist).await;
-    let detail = crate::commands::kitsu::kitsu_anime_entry(state, ask.kitsu_id, seams.anilist)
-        .await
-        .inspect_err(|error| {
-            tracing::debug!(
-                kitsu_id = ask.kitsu_id,
-                ?error,
-                "foundation: Kitsu's entry was not read"
-            );
-        })
-        .ok();
+    let detail = entry::entry(state, on, ask.kitsu_id, seams.anilist).await;
     let filing = match (number, &detail) {
         (Number::None, _) => Filing::NoEntry,
         (Number::Entry(mal), Some(ours)) => {
@@ -272,7 +271,13 @@ fn shown(state: &AppState, ask: &Ask<'_>, placed: Placed, today: i64) -> Show {
     Show {
         query: ShowQuery {
             mal_id,
-            episode_count: detail.and_then(|d| d.episode_count),
+            episode_count: detail.as_ref().and_then(|d| d.episode_count),
+            year: detail
+                .as_ref()
+                .and_then(|d| d.start_date.as_deref())
+                .and_then(began::year),
+            status: detail.as_ref().and_then(|d| d.status.clone()),
+            subtype: detail.and_then(|d| d.subtype),
             filing,
             episodes: listed.episodes,
             ..Show::unread(ask).query

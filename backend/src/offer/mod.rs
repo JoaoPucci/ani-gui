@@ -7,16 +7,28 @@
 //! answering for itself. A rollout switch chooses between them, and
 //! [`mode`] is the one place that reads it.
 //!
-//! Two things are written so far: the mode, and [`catalogue`], the
-//! way to what the catalogue reads of a show for the video sources
-//! ([`crate::foundation`]), which answers nothing on the released
-//! path. No play, download, hand-off or playable check branches on
-//! the mode yet: each runs the released way whatever the switch
-//! says, and gains its branch with the work that gives the new mode
-//! something to do there.
+//! [`mode`] is the switch read into the mode a request runs in.
+//! [`catalogue`] is the way to what the catalogue reads of a show for
+//! the video sources ([`crate::foundation`]), which answers nothing
+//! on the released path.
+//!
+//! The new mode's answer to "what of this show can be played, and how
+//! far" is put together here: [`standing`] says which sources are
+//! asked and whether each can be, [`answer`] decides who is asked
+//! what, [`merge`] unites what they said into one answer, and
+//! [`resume`] works out what follows from where the viewer stands.
+//! The availability check and its batch branch on the mode to reach
+//! it. No play, download, hand-off or playable check branches yet:
+//! each runs the released way whatever the switch says, and gains
+//! its branch with the work that gives the new mode something to do
+//! there.
 
+pub mod answer;
 pub mod catalogue;
+pub mod merge;
 pub mod mode;
+pub mod resume;
+pub mod standing;
 
 pub use mode::{Mode, SourcesOn};
 

@@ -27,9 +27,12 @@ function harness(respond?: () => Promise<AvailabilityResponse>) {
 	const resolved: boolean[] = [];
 	const listed: (boolean | null)[] = [];
 	const sent: unknown[] = [];
+	/** What the lookup asked to be told when a reading lands. */
+	const landings: ((again: AvailabilityResponse) => void)[] = [];
 	const deps: AvailabilityLookupDeps = {
-		check: (args) => {
+		check: (args, opts) => {
 			sent.push(args);
+			if (opts?.onRefill) landings.push(opts.onRefill);
 			return respond ? respond() : Promise.resolve(answer());
 		},
 		// Passes the answer through, so the assertions are about the
@@ -47,7 +50,7 @@ function harness(respond?: () => Promise<AvailabilityResponse>) {
 	};
 	/** The versions each applied patch carried. */
 	const versions = () => applied.map((p) => p.versions);
-	return { deps, applied, resolved, listed, versions, sent };
+	return { deps, applied, resolved, listed, versions, sent, landings };
 }
 
 const settled = () => new Promise((r) => setTimeout(r, 0));
@@ -388,5 +391,48 @@ describe("startAvailabilityLookup — the show's versions", () => {
 		expect(refused.applied).toEqual([
 			{ available: false, count: null, extraEpisodes: [], versions: [], refused: true }
 		]);
+	});
+
+	it('writes the answer read once more when a reading behind the first lands', async () => {
+		// The video sources' check answers ahead of a source still
+		// being read, and the check is made once more when the reading
+		// lands: the page shows the first answer, then the fuller one.
+		const h = harness(() => Promise.resolve(answer({ episode_count: 8 })));
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		expect(h.applied).toEqual([{ available: true, count: 8, extraEpisodes: [], versions: [] }]);
+		expect(h.landings).toHaveLength(1);
+
+		h.landings[0](answer({ episode_count: 12, extra_episodes: ['11.5'] }));
+		expect(h.applied.at(-1)).toEqual({
+			available: true,
+			count: 12,
+			extraEpisodes: ['11.5'],
+			versions: []
+		});
+		expect(h.listed).toEqual([null, true, true]);
+		// The question was answered once, by the first answer.
+		expect(h.resolved).toEqual([false, true]);
+	});
+
+	it('keeps what it has when the answer read once more settles nothing', async () => {
+		const h = harness(() => Promise.resolve(answer({ episode_count: 8 })));
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+
+		h.landings[0](answer({ available: false, episode_count: null, unsettled: 'unanswered' }));
+		expect(h.applied).toHaveLength(1);
+		expect(h.listed).toEqual([null, true]);
+	});
+
+	it('writes nothing from a landing once the lookup was cancelled', async () => {
+		const h = harness(() => Promise.resolve(answer({ episode_count: 8 })));
+		const cancel = startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		cancel();
+
+		h.landings[0](answer({ episode_count: 12 }));
+		expect(h.applied).toHaveLength(1);
+		expect(h.listed).toEqual([null, true]);
 	});
 });

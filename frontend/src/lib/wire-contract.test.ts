@@ -169,6 +169,18 @@ import {
 import type { RetiredSweepReport } from './diagnostics/retired-sweep';
 import type { CacheReclaimReport } from './diagnostics/cache-reclaim';
 import type { RefillEnded } from './refill/refill-waiter';
+import {
+	OFFER_UNSETTLED,
+	OFFER_WITHHELD_REASONS,
+	type OfferAround,
+	type OfferOtherAudio,
+	type OfferResume,
+	type OfferSpan,
+	type OfferVersion,
+	type OfferViewerArgs,
+	type OfferWithheld,
+	type ShowOffer
+} from './availability/offer';
 import type { StreamProvider } from './history/show-key';
 import type { ReleaseInfo } from './update/release-parse';
 import type {
@@ -740,6 +752,39 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		cached: 'object',
 		playable_episode_counts: 'object'
 	} satisfies Spec<AvailabilityBatchResponse>,
+	ShowOffer: {
+		available: 'boolean',
+		episode_count: 'number|null',
+		extra_episodes: 'string[]',
+		unsettled: '?string',
+		versions: '?object[]',
+		known_upto: 'number|null',
+		also_playable: 'object[]',
+		withheld: 'object[]',
+		resume: 'object',
+		around: '?object',
+		download: 'object',
+		other_audio: 'object',
+		pending: 'boolean',
+		revision: 'string'
+	} satisfies Spec<ShowOffer>,
+	OfferVersion: {
+		kind: 'string',
+		show_key: 'string',
+		has_mode: '?boolean'
+	} satisfies Spec<OfferVersion>,
+	OfferSpan: { from: 'number', to: 'number' } satisfies Spec<OfferSpan>,
+	OfferWithheld: {
+		from: 'number',
+		to: 'number',
+		reason: 'string'
+	} satisfies Spec<OfferWithheld>,
+	OfferResume: { episode: 'number', withheld: '?string' } satisfies Spec<OfferResume>,
+	OfferAround: { previous: 'number|null', next: 'number|null' } satisfies Spec<OfferAround>,
+	OfferOtherAudio: {
+		show: 'boolean|null',
+		episode: 'boolean|null'
+	} satisfies Spec<OfferOtherAudio>,
 	Ended: {
 		ticket: 'number',
 		landed: 'boolean'
@@ -938,6 +983,13 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 	},
 	AvailabilityBatchArgs: {
 		spec: { kitsu_ids: 'required', mode: 'required' } satisfies BodySpec<AvailabilityBatchBody>
+	},
+	OfferViewerArgs: {
+		spec: {
+			last_watched: 'optional',
+			left_part_way: 'optional',
+			playing: 'optional'
+		} satisfies BodySpec<OfferViewerArgs>
 	},
 	AvailabilityWarmArgs: {
 		spec: { items: 'required' } satisfies BodySpec<AvailabilityWarmBody>
@@ -1174,6 +1226,9 @@ const STRIP_KINDS = ['run', 'side'] as const;
 same<(typeof STRIP_KINDS)[number], StripKind>(true);
 const SEAMS = ['from', 'into'] as const;
 same<(typeof SEAMS)[number], Seam>(true);
+same<OfferWithheld['reason'], (typeof OFFER_WITHHELD_REASONS)[number]>(true);
+same<NonNullable<OfferResume['withheld']>, (typeof OFFER_WITHHELD_REASONS)[number]>(true);
+same<NonNullable<ShowOffer['unsettled']>, (typeof OFFER_UNSETTLED)[number]>(true);
 const OFFER_KINDS = ['guess', 'again'] as const;
 same<(typeof OFFER_KINDS)[number], NonNullable<LinkVerdict['offer']>>(true);
 
@@ -1199,7 +1254,9 @@ const ENUMS: Record<string, readonly string[]> = {
 	HeroSkippedBecause: HERO_SKIPPED_BECAUSE,
 	OnboardingKind: ONBOARDING_KINDS,
 	OnboardingSurface: ONBOARDING_SURFACES,
-	OnboardingMoment: ONBOARDING_MOMENTS
+	OnboardingMoment: ONBOARDING_MOMENTS,
+	OfferWithheldReason: OFFER_WITHHELD_REASONS,
+	OfferUnsettled: OFFER_UNSETTLED
 };
 
 // — The error envelope ——————————————————————————————————————————————

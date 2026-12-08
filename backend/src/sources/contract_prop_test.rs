@@ -95,4 +95,15 @@ proptest! {
         }
         prop_assert_eq!(served.subtitle_languages(), expected);
     }
+    /// A survey holds something unless its reach was read and is
+    /// zero and it lists no extra.
+    #[test]
+    fn a_survey_holds_nothing_only_when_read_through_and_empty(
+        reach in proptest::option::of(0u32..40),
+        extras in proptest::collection::vec("[0-9]{1,3}\\.5", 0..3),
+    ) {
+        let survey = Survey { reach, extras: extras.clone(), versions: Vec::new() };
+        let empty = reach == Some(0) && extras.is_empty();
+        prop_assert_eq!(survey.holds_anything(), !empty);
+    }
 }

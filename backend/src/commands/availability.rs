@@ -1769,6 +1769,10 @@ pub struct AvailabilityWarmArgs {
     pub items: Vec<AvailabilityArgs>,
 }
 
+#[path = "availability_kept.rs"]
+mod kept;
+pub(crate) use kept::kept_row;
+
 #[cfg(test)]
 #[path = "availability_backed_test.rs"]
 mod backed_tests;

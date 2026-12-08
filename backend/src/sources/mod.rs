@@ -20,20 +20,24 @@
 //! the files that named a source before the rule, which only
 //! shrinks, and says in its header what it does not cover.
 //!
-//! Nothing asks a source through this module yet: no type implements
-//! [`Source`]. The resolver's walks go through
+//! One source implements [`Source`] so far: the one with a list of
+//! its own, through [`listing`], an adapter over the released check
+//! and resolver that names no source. The availability check asks
+//! through it when the rollout switch is on ([`crate::offer`]). The
+//! resolver's walks for a play or a download go through
 //! [`crate::scraper::provider::Provider`] and
 //! [`crate::provider_set::ProviderSet`] as before, and what plays is
-//! unchanged.
+//! unchanged in either state of the switch.
 
 pub mod contract;
+pub mod listing;
 pub mod numbering;
 pub mod registry;
 pub mod trusts;
 
 pub use contract::{
     Audio, Ceiling, Cx, EpisodeAsk, RequestClass, Served, ShowQuery, SiteAccess, Source,
-    SourceError, Survey,
+    SourceError, Survey, Version,
 };
 pub use numbering::{EpisodeFacts, Filing, Numbered};
 pub use registry::SourceId;

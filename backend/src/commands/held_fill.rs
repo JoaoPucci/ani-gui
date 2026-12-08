@@ -36,8 +36,9 @@
 //! - **Bounded.** At most [`registry::MAX_PENDING`] fills wait at once;
 //!   one held back past that gets no retry, as before this existed. Only
 //!   a read whose route collects tickets for its page ([`collect`]: a
-//!   show's detail and its episodes) is retried: any other is asked
-//!   again by its next caller, as before.
+//!   show's detail, its episodes, and its check in the video sources'
+//!   mode) is retried: any other is asked again by its next caller, as
+//!   before.
 //!
 //! The page that was served without the fill learns of the retry
 //! through a ticket: the routes attach the tickets a request was held
@@ -58,6 +59,8 @@ mod job;
 mod registry;
 #[path = "held_fill_ticket.rs"]
 mod ticket;
+#[path = "held_fill_work.rs"]
+pub(crate) mod work;
 use registry::{Registry, Standing};
 pub(crate) use ticket::release;
 use ticket::{turn, Ending, Watching};

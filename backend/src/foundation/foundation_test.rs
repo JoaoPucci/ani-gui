@@ -255,6 +255,15 @@ fn counts(state: &AppState) -> Vec<String> {
     .collect()
 }
 
+/// The keys of the entries the catalogue has kept for itself.
+fn entry_rows(state: &AppState) -> Vec<String> {
+    crate::cache::meta_cache_entries_prefix(&state.cache_pool, "foundation:entry:v1:")
+        .expect("rows")
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect()
+}
+
 /// Every filing row the cache holds, expired or not.
 fn filing_rows(state: &AppState) -> Vec<(String, String)> {
     crate::cache::meta_cache_entries_prefix(
@@ -368,6 +377,38 @@ async fn a_show_alone_on_its_entry_is_filed_number_for_number_and_no_site_is_ask
 }
 
 #[tokio::test]
+async fn the_show_is_handed_on_with_the_year_it_began_and_kitsus_kind_of_show() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    // What a source with a list of its own tells shows of one name
+    // apart by: read from Kitsu's entry, for every source alike.
+    assert_eq!(show.query.year, Some(1998));
+    assert_eq!(show.query.subtype.as_deref(), Some("TV"));
+    // A show nothing was read of says neither.
+    let unread = Show::unread(&ask("1"));
+    assert_eq!(unread.query.year, None);
+    assert_eq!(unread.query.subtype, None);
+}
+
+#[tokio::test]
+async fn the_show_is_handed_on_with_kitsus_word_on_whether_it_is_airing() {
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    // What a source with a list of its own sets the life of its
+    // kept answer by, as Kitsu writes it.
+    assert_eq!(show.query.status.as_deref(), Some("finished"));
+    assert_eq!(Show::unread(&ask("1")).query.status, None);
+}
+
+#[tokio::test]
 async fn a_show_kitsu_has_no_cover_for_is_read_without_asking_anilist_for_a_banner() {
     // The show's own page fills a cover Kitsu lacks from AniList's
     // banner, and keeps the entry with the answer. The catalogue
@@ -402,6 +443,96 @@ async fn a_show_kitsu_has_no_cover_for_is_read_without_asking_anilist_for_a_bann
     )
     .expect("the cache");
     assert_eq!(row, None);
+}
+
+#[tokio::test]
+async fn a_show_with_no_cover_that_was_never_opened_is_asked_of_kitsu_once() {
+    // Its entry cannot be kept as the page's row, which waits for
+    // the banner the page asks for. A playable check reads the
+    // catalogue for every show it is asked about, opened or not, so
+    // the entry is kept in a row of the catalogue's own and the
+    // second read asks Kitsu nothing.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "1",
+        without_cover(&anime("1", Some(26), "1998-04-03", Some(1), "finished")),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 1, mapped(&[("1", 26, "1998-04-03")])).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    let first = read(&s, &ask("1"), &[], &anilist).await;
+    let asked = requests(&kitsu).await;
+    let second = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(second, first);
+    assert_eq!(second.ceiling, Ceiling::Count(26));
+    assert_eq!(second.query.year, Some(1998));
+    assert_eq!(requests(&kitsu).await, asked, "Kitsu was asked again");
+    assert_eq!(requests(&anilist).await, 0);
+    assert_eq!(entry_rows(&s), ["foundation:entry:v1:1"]);
+
+    // The page's row is still the page's to keep: its own read asks
+    // AniList for the banner, and is not served the catalogue's row.
+    let page_row = crate::commands::kitsu::anime_detail_key("1");
+    assert_eq!(
+        crate::cache::meta_cache_get(&s.cache_pool, &page_row).expect("the cache"),
+        None
+    );
+}
+
+#[tokio::test]
+async fn an_entry_the_page_keeps_is_not_kept_twice() {
+    // With a cover there is nothing to wait on AniList for, the
+    // entry is kept as the page's row, and the catalogue keeps no
+    // copy of it.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    bebop(&kitsu).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    read(&s, &ask("1"), &[], &anilist).await;
+    let asked = requests(&kitsu).await;
+    read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(requests(&kitsu).await, asked);
+    assert_eq!(entry_rows(&s), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn the_pages_row_is_read_before_the_catalogues_own() {
+    // Once the page has kept the entry with AniList's answer, that
+    // row is the fresher reading, and the catalogue's copy is passed
+    // by.
+    let kitsu = MockServer::start().await;
+    let anilist = MockServer::start().await;
+    kitsu_entry(
+        &kitsu,
+        "1",
+        without_cover(&anime("1", Some(26), "1998-04-03", Some(1), "finished")),
+    )
+    .await;
+    kitsu_mapped(&kitsu, 1, mapped(&[("1", 26, "1998-04-03")])).await;
+    let s = state_switched(&kitsu.uri(), true);
+    anilist_records(&s, 1, &[]);
+    read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(entry_rows(&s).len(), 1);
+    // The page's row, saying Kitsu now counts 27.
+    let page = crate::meta::kitsu::KitsuAnimeRef {
+        episode_count: Some(27),
+        ..crate::commands::kitsu::kitsu_anime_entry(&s, "1", None)
+            .await
+            .expect("the entry")
+    };
+    crate::cache::meta_cache_put(
+        &s.cache_pool,
+        &crate::commands::kitsu::anime_detail_key("1"),
+        &serde_json::to_string(&page).expect("a row"),
+        3600,
+    )
+    .expect("kept");
+    let show = read(&s, &ask("1"), &[], &anilist).await;
+    assert_eq!(show.query.episode_count, Some(27));
 }
 
 #[tokio::test]
@@ -1295,4 +1426,19 @@ async fn a_count_stops_counting_once_the_page_is_written_again_with_other_rows()
     let show = read(&s, &play, &[], &anilist).await;
     assert_eq!(show.query.episodes.len(), 7);
     assert_eq!(show.ceiling, Ceiling::Unknown);
+}
+
+#[test]
+fn a_denial_inferred_from_names_settles_nothing_about_an_entrys_total() {
+    // A witness is asked by tracker number and has no list to infer
+    // from. Were one to say it all the same, an inference is not an
+    // answer to keep a filing on for a month.
+    assert_eq!(
+        witness::Heard::of(&Err(SourceError::NothingNamed)),
+        witness::Heard::Silent
+    );
+    assert_eq!(
+        witness::Heard::of(&Err(SourceError::NotCarried)),
+        witness::Heard::Lacks
+    );
 }

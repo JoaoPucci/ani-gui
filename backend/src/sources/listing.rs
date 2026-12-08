@@ -1,0 +1,237 @@
+//! A source that has a list of shows of its own, asked through the
+//! released resolver.
+//!
+//! Such a source is found the released way: its list is searched by
+//! the show's titles, a listing is picked, and the episodes are that
+//! listing's rows. All of that is the resolver's, written and
+//! measured before there was a contract, and [`ListingSource`] puts
+//! the contract's three questions to it without redoing any of it:
+//!
+//! - **How far it goes** is the released check
+//!   ([`crate::commands::availability`]), with its picker, its gate on
+//!   adult content, its shared walk and the row it keeps. The row is
+//!   the source's kept fact, under the key the released app wrote it
+//!   under, so what a viewer's app learned before the video sources
+//!   existed is what this source knows on its first launch with them.
+//! - **One episode** is the released resolve
+//!   ([`crate::commands::play_native_resolve`]) asked of this
+//!   source's provider alone, which keeps the order it tries the
+//!   listed servers in.
+//!
+//! Not allowed to contact its site ([`SiteAccess::Closed`]), the
+//! source answers from the kept row and makes no request. With no row
+//! it answers [`SourceError::Inconclusive`]: nothing was asked, so
+//! nothing is said of it. One episode asked for that way has no
+//! answer yet: the addresses a source remembers are not kept, and
+//! [`ListingSource::resolve`] marks where they will be read.
+//!
+//! Nothing here names a source. The registry says which sources are
+//! asked this way and through which provider.
+//!
+//! **One list at a time.** The released check walks the state's
+//! providers and keeps one row per show and audio, naming the
+//! provider whose word it is. This source reads that row only as its
+//! own provider's word, which with one listing provider, as shipped,
+//! is every row. A second source with a list would need the check
+//! asked of one provider and a row per provider before both could be
+//! switched on.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+
+use super::{
+    Audio, Ceiling, Cx, Descriptor, EpisodeAsk, Served, ShowQuery, SiteAccess, Source, SourceError,
+    Survey,
+};
+use crate::app::AppState;
+use crate::commands::availability::{self, ResolveVerdict, RowAtStart};
+use crate::commands::play_native_resolve::{NativeResolveRequest, RESOLVE_DEADLINE};
+use crate::commands::providers::{self, ResolveAttempt};
+use crate::scraper::provider::{ProviderId, ResolvedStream};
+
+#[path = "listing_row.rs"]
+mod row;
+
+use row::{entry, failure, kind_named, priority, question, read, unanswered};
+
+/// A source with a list of shows of its own, asked through the
+/// released resolver's provider `provider`.
+pub struct ListingSource {
+    state: Arc<AppState>,
+    descriptor: &'static Descriptor,
+    provider: ProviderId,
+}
+
+impl ListingSource {
+    /// The source `descriptor` describes, asked through `provider`.
+    #[must_use]
+    pub const fn new(
+        state: Arc<AppState>,
+        descriptor: &'static Descriptor,
+        provider: ProviderId,
+    ) -> Self {
+        Self {
+            state,
+            descriptor,
+            provider,
+        }
+    }
+
+    /// The source's kept row for `show` in `audio`, read as what the
+    /// source says. No request is made.
+    fn kept(&self, show: &ShowQuery, audio: Audio) -> Result<Survey, SourceError> {
+        entry(show)
+            .and_then(|id| availability::kept_row(&self.state, id, audio.mode()))
+            .map_or(Err(SourceError::Inconclusive), |row| {
+                read(&row, self.provider)
+            })
+    }
+}
+
+#[async_trait]
+impl Source for ListingSource {
+    fn descriptor(&self) -> &'static Descriptor {
+        self.descriptor
+    }
+
+    async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError> {
+        match self.survey(cx, show, audio, Ceiling::Unknown).await {
+            Ok(survey) => Ok(survey.holds_anything()),
+            Err(SourceError::NotCarried) => Ok(false),
+            Err(other) => Err(other),
+        }
+    }
+
+    async fn survey(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        ceiling: Ceiling,
+    ) -> Result<Survey, SourceError> {
+        if cx.site == SiteAccess::Closed {
+            return self.kept(show, audio);
+        }
+        let asked = question(cx, show, audio, ceiling);
+        match crate::commands::availability_flight::check_shared(&self.state, asked).await {
+            Ok(answer) => read(&answer, self.provider),
+            Err(error) => Err(unanswered(error)),
+        }
+    }
+
+    async fn resolve(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        ask: &EpisodeAsk,
+    ) -> Result<Served, SourceError> {
+        if cx.site == SiteAccess::Closed {
+            // Where the addresses this source remembers will be read:
+            // an episode played before is served from them with the
+            // site down. Until they are kept there is nothing to
+            // answer from.
+            return Err(SourceError::Inconclusive);
+        }
+        let state: &AppState = &self.state;
+        let mode = ask.audio.mode();
+        let locale = crate::config::read_config(&state.config_path)
+            .unwrap_or_default()
+            .locale;
+        let kitsu_id = entry(show);
+        let tail = crate::commands::kitsu_tail::KitsuTail::for_entry(state, kitsu_id);
+        let recorder = crate::commands::listing_tags::Recorder::new(state);
+        let request = NativeResolveRequest {
+            title: &show.title,
+            alt_titles: &show.aliases,
+            episode: &ask.episode,
+            mode,
+            quality: &ask.quality,
+            wanted: crate::scraper::track_preference::Wanted {
+                remembered: None,
+                locale: &locale,
+            },
+            expected_count: show.episode_count,
+            year: show.year,
+            subtype: show.subtype.as_deref(),
+            version: ask.version.as_deref().and_then(kind_named),
+            stamps_beside: Some(&state.history_path),
+            tail: tail
+                .as_ref()
+                .map(|t| t as &dyn crate::commands::play_native_appended::TailSource),
+            heard: Some(&recorder),
+        };
+        let at_start = RowAtStart::read(state, kitsu_id, mode).await;
+        let mut attempt = ResolveAttempt {
+            request,
+            on_progress: &mut |_| {},
+            answered_by: None,
+        };
+        let priority = priority(cx.class);
+        // This source's provider alone: another source's stream is
+        // not this one's to serve.
+        let walked = providers::with_failover(
+            std::slice::from_ref(&self.provider),
+            at_start.remembered().filter(|p| *p == self.provider),
+            priority,
+            RESOLVE_DEADLINE,
+            providers::PRIMARY_ATTEMPT_BUDGET,
+            |provider| providers::client_for(state, provider, priority),
+            |provider| providers::gate_of(state, provider),
+            &mut attempt,
+        )
+        .await;
+        // What the resolve learned of the show is kept as the check
+        // keeps it, so the row stays this source's freshest word.
+        match walked {
+            Ok(attempted) => {
+                let served = attempted.value;
+                availability::stamp_after_native(
+                    state,
+                    kitsu_id,
+                    mode,
+                    &at_start,
+                    ResolveVerdict::served(
+                        attempted.provider,
+                        served.episode_cap,
+                        &served.extra_tags,
+                    )
+                    .with_versions(&served.versions)
+                    .with_played(served.version)
+                    .with_count_unread(served.unread_past.is_some()),
+                )
+                .await;
+                Ok(Served {
+                    stream: ResolvedStream {
+                        url: served.master_url,
+                        referer: served.referer,
+                        subtitles: served.subtitles,
+                    },
+                    length_secs: None,
+                    audio_languages: Vec::new(),
+                })
+            }
+            Err(failed) => {
+                if failed.clean_miss {
+                    availability::stamp_after_native(
+                        state,
+                        kitsu_id,
+                        mode,
+                        &at_start,
+                        ResolveVerdict::missed(attempt.answered_by),
+                    )
+                    .await;
+                }
+                Err(failure(failed))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "listing_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "listing_prop_test.rs"]
+mod prop_tests;

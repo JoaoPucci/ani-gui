@@ -14,10 +14,13 @@
 //! seam walks ([`legacy_walk`]), and the client each provider is
 //! asked through ([`clients::client_for`]).
 
+use std::sync::Arc;
+
+use crate::app::AppState;
 use crate::scraper::provider::ProviderId;
 
 use super::trusts::{render, Line, Trust};
-use super::Descriptor;
+use super::{Descriptor, Source};
 
 #[path = "hianime/mod.rs"]
 pub mod hianime;
@@ -103,6 +106,17 @@ pub fn descriptors() -> impl Iterator<Item = &'static Descriptor> {
 pub const fn listing_provider(id: SourceId) -> Option<ProviderId> {
     match id {
         SourceId::Hianime => Some(ProviderId::Hianime),
+        SourceId::Megaplay | SourceId::Zokoanime => None,
+    }
+}
+
+/// The source `id`, to ask, when this build has an implementation
+/// of it. megaplay and zokoanime have none yet: they are asked by
+/// tracker number, by code that is not written.
+#[must_use]
+pub fn source(id: SourceId, state: &Arc<AppState>) -> Option<Box<dyn Source>> {
+    match id {
+        SourceId::Hianime => Some(Box::new(hianime::source(state))),
         SourceId::Megaplay | SourceId::Zokoanime => None,
     }
 }

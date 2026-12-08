@@ -21,6 +21,8 @@ import { withSecretHeader } from '$lib/backend/secret';
 import { getLocale } from '$lib/paraglide/runtime';
 import { probeLimiter } from '$lib/availability/probe-limiter';
 import { probeScope } from '$lib/availability/probe-scope';
+import { checkOffered } from '$lib/availability/offered-check';
+import type { ShowOffer } from '$lib/availability/offer';
 import {
 	REFILL_HEADER,
 	RefillWaiter,
@@ -326,15 +328,32 @@ export interface ReadOptions {
 	signal?: AbortSignal;
 }
 
-async function postJson<T>(path: string, body: unknown, opts: RequestOptions = {}): Promise<T> {
+async function postFor(path: string, body: unknown, opts: RequestOptions): Promise<Response> {
 	const init: RequestInit = {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(body)
 	};
 	if (opts.signal) init.signal = opts.signal;
-	const resp = await fetch(await url(path, opts.lane), withSecretHeader(init));
-	return expect2xx<T>(resp);
+	return fetch(await url(path, opts.lane), withSecretHeader(init));
+}
+
+async function postJson<T>(path: string, body: unknown, opts: RequestOptions = {}): Promise<T> {
+	return expect2xx<T>(await postFor(path, body, opts));
+}
+
+/** A POST's JSON body, with the tickets of the work it was answered
+ *  ahead of (`$lib/refill/refill`). */
+async function postJsonServed<T>(
+	path: string,
+	body: unknown,
+	opts: RequestOptions
+): Promise<Served<T>> {
+	const resp = await postFor(path, body, opts);
+	const data = await expect2xx<T>(resp);
+	// A response built without headers (a test's stand-in) has none.
+	const headers = resp.headers as Headers | undefined;
+	return { data, refills: parseRefills(headers?.get(REFILL_HEADER)) };
 }
 
 async function putJson<T>(path: string, body: unknown): Promise<T> {
@@ -1469,14 +1488,36 @@ export type UnsettledReason =
 
 /** "Is this title in the provider's catalog?" probe. The detail page hits
  *  this on mount so it can gate the Play + Download CTAs ahead of a
- *  click instead of letting the user discover the gap by clicking. */
+ *  click instead of letting the user discover the gap by clicking.
+ *
+ *  With the video sources switched on the backend answers an offer,
+ *  which is read here as the answer the pages have always read, and
+ *  may answer ahead of a source still being read: `opts.onRefill` is
+ *  then handed the answer read once more when that reading lands
+ *  (`$lib/availability/offered-check`). */
 export function checkAvailability(
 	args: AvailabilityArgs,
-	opts: { signal?: AbortSignal } = {}
+	opts: { signal?: AbortSignal; onRefill?: (answer: AvailabilityResponse) => void } = {}
 ): Promise<AvailabilityResponse> {
 	const signal = opts.signal ?? probeScope.signal();
+	return checkOffered(
+		args,
+		{ signal, onRefill: opts.onRefill },
+		{ post: postAvailability, waiter: refillWaiter, kinds: VERSION_KINDS }
+	);
+}
+
+/** POST the check, in the probes' lane and under their limiter. */
+function postAvailability(
+	args: AvailabilityArgs,
+	signal: AbortSignal
+): Promise<Served<AvailabilityResponse | ShowOffer>> {
 	return probeLimiter.run(
-		(s) => postJson<AvailabilityResponse>('/api/availability', args, { lane: 'probe', signal: s }),
+		(s) =>
+			postJsonServed<AvailabilityResponse | ShowOffer>('/api/availability', args, {
+				lane: 'probe',
+				signal: s
+			}),
 		{ background: args.background === true, signal }
 	);
 }

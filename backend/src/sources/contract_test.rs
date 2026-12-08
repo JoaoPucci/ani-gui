@@ -110,3 +110,74 @@ const _: fn() = || {
     sent_and_shared::<dyn Source>();
     sent_and_shared::<Box<dyn Source>>();
 };
+
+fn survey(reach: Option<u32>, extras: &[&str]) -> Survey {
+    Survey {
+        reach,
+        extras: extras.iter().map(ToString::to_string).collect(),
+        versions: Vec::new(),
+    }
+}
+
+#[test]
+fn a_survey_holds_something_when_it_reaches_an_episode_or_lists_an_extra() {
+    assert!(survey(Some(12), &[]).holds_anything());
+    assert!(survey(Some(0), &["0.5"]).holds_anything());
+    assert!(!survey(Some(0), &[]).holds_anything());
+}
+
+#[test]
+fn a_survey_whose_reach_was_not_read_still_holds_the_show() {
+    // The source found the show and could not say how far it goes:
+    // the show is there, and its count is nobody's to state.
+    assert!(survey(None, &[]).holds_anything());
+}
+
+#[test]
+fn a_copy_of_a_show_says_its_label_its_address_and_whether_it_has_the_audio() {
+    let copy = Version {
+        label: "uncensored".to_string(),
+        key: "a-show-uncensored-18543".to_string(),
+        in_audio: Some(false),
+    };
+    let listed = Survey {
+        versions: vec![copy.clone()],
+        ..survey(Some(12), &[])
+    };
+    assert_eq!(listed.versions, [copy]);
+}
+
+#[test]
+fn a_list_that_names_nothing_for_the_show_denies_it_as_not_carrying_it_does() {
+    // Both say the show is not on the source. They are told apart
+    // because one is read off the source's answer and the other is
+    // inferred from the names its list holds, which the source does
+    // not keep and is asked again on the next look.
+    assert!(SourceError::NotCarried.denies_the_show());
+    assert!(SourceError::NothingNamed.denies_the_show());
+    for other in [
+        SourceError::Unreachable(AniError::Timeout),
+        SourceError::NoSuchEpisode,
+        SourceError::Inconclusive,
+    ] {
+        assert!(!other.denies_the_show(), "{other:?}");
+    }
+    // The list answered: nothing here counts against its health.
+    assert!(!SourceError::NothingNamed.feeds_health());
+}
+
+#[test]
+fn a_viewers_ask_to_check_again_is_the_one_request_kept_facts_do_not_answer() {
+    // The released check takes it as a flag on the show page's
+    // request: the viewer pressed an episode the count says is not
+    // there, and replaying the count back confirms it without anyone
+    // having looked.
+    assert!(!RequestClass::Recheck.kept_answers());
+    for class in [
+        RequestClass::ViewerPlay,
+        RequestClass::ShowPage,
+        RequestClass::CardCheck,
+    ] {
+        assert!(class.kept_answers(), "{class:?}");
+    }
+}

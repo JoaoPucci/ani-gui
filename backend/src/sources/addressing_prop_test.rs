@@ -29,6 +29,9 @@ proptest! {
             aliases,
             mal_id,
             episode_count,
+            year: None,
+            subtype: None,
+            status: None,
             filing,
             episodes: Vec::new(),
         };

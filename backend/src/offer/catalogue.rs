@@ -3,9 +3,9 @@
 //!
 //! The catalogue's reads for the video sources
 //! ([`crate::foundation`]) ask Kitsu, may ask a source, and keep
-//! rows of their own: a show's filing, and the count of rows Kitsu
-//! served on a page they fetched. None of that may happen on the
-//! released path.
+//! rows of their own: a show's filing, the count of rows Kitsu
+//! served on a page they fetched, and a copy of an entry the page
+//! may not keep. None of that may happen on the released path.
 //! They take the value only the video sources' mode hands over, so
 //! this is the one way to them from code that holds no mode yet: it
 //! reads the mode, and on the released path it answers `None` having
