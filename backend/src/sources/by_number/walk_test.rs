@@ -127,3 +127,15 @@ fn a_walk_at_the_last_number_asks_nothing_past_it() {
     assert_eq!(through, u32::MAX);
     assert_eq!(asked, vec![u32::MAX]);
 }
+
+#[test]
+fn a_hole_met_while_halving_a_long_run_can_spend_the_allowance() {
+    // 1 to 1539 but 1536, no ceiling: the hole is met halving down
+    // from 2048, the run above it is halved again, and confirming the
+    // end would be the 33rd request. The walk stops with 1539 seen
+    // and does not say the run ended there.
+    let (through, asked, ended) = walked(0, None, |e| (1..=1539).contains(&e) && e != 1536);
+    assert_eq!(through, 1539);
+    assert_eq!(asked.len(), MAX_ASKS as usize);
+    assert!(!ended);
+}

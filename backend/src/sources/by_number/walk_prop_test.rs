@@ -28,7 +28,11 @@ proptest! {
 
     /// Single missing episodes inside the run do not end it: the walk
     /// reaches the run's end, or the ceiling, unless the ceiling is
-    /// itself a missing one, which reads as the episode before it.
+    /// itself a missing one, which reads as the episode before it. A
+    /// hole met while halving costs a second halving above it, so a
+    /// long run with no ceiling can spend the whole allowance first:
+    /// the walk then stops short of saying the run ended, having
+    /// reached no further than the run does.
     #[test]
     fn single_holes_do_not_end_the_run(
         cap in cap(),
@@ -47,13 +51,28 @@ proptest! {
             });
         let has = |e: u32| e >= 1 && e <= end && !holes.contains(&e);
         let (through, asked, ended) = walked(0, cap, has);
-        prop_assert!(ended, "{:?}", asked);
         let reach = cap.map_or(end, |cap| end.min(cap));
         let want = match cap {
             Some(cap) if cap >= 1 && cap <= end && holes.contains(&cap) => cap - 1,
             _ => reach,
         };
-        prop_assert_eq!(through, want, "{:?} {:?}", holes, asked);
+        // What the walk can cost here: going up (or the ceiling's
+        // three asks), a halving per stretch between holes, a look past
+        // each hole, and the two that confirm the end. Where that fits
+        // the allowance, the walk ends.
+        let bits = 32 - cap.unwrap_or(end).max(end).leading_zeros();
+        let stretches = u32::try_from(holes.len()).expect("few holes") + 1;
+        let cost = (bits + 3) + stretches * (bits + 1) + 2;
+        if cost <= MAX_ASKS {
+            prop_assert!(ended, "cost {} {:?} {:?}", cost, holes, asked);
+        }
+        if ended {
+            prop_assert_eq!(through, want, "{:?} {:?}", holes, asked);
+        } else {
+            prop_assert_eq!(asked.len(), MAX_ASKS as usize, "{:?}", asked);
+            prop_assert!(!holes.is_empty(), "{:?} {:?}", holes, asked);
+            prop_assert!(through <= want, "{:?} {:?}", holes, asked);
+        }
     }
 
     /// Whatever the source answers, the walk stops inside its
