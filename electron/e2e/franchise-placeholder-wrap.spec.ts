@@ -534,9 +534,11 @@ test("the placeholder's words stay undrawn in a forced-colours theme and cannot 
 		await expect
 			.poll(() => skeleton(page).evaluate((el) => Number(getComputedStyle(el).opacity)))
 			.toBe(1);
-		// A theme that forces colours repaints text in its own colour,
-		// and a selection paints it in the selection's: either would
-		// print the words the placeholder only holds room for.
+		// A theme that forces colours repaints text and its underline in
+		// its own colour, and a selection paints text in the selection's:
+		// either would print what the placeholder only holds room for.
+		// There each run draws its outline alone, as a show page's
+		// placeholder does, and no fill.
 		const words = await skeleton(page).evaluate((el) => {
 			const runs = [...el.querySelectorAll('.masthead-text [aria-hidden="true"] *')].filter((e) =>
 				[...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== '')
@@ -546,12 +548,18 @@ test("the placeholder's words stay undrawn in a forced-colours theme and cannot 
 				drawn: runs
 					.map((e) => getComputedStyle(e).color)
 					.filter((c) => !/^rgba\(.*,\s*0\)$/.test(c) && c !== 'transparent'),
-				selectable: runs.map((e) => getComputedStyle(e).userSelect).filter((u) => u !== 'none')
+				selectable: runs.map((e) => getComputedStyle(e).userSelect).filter((u) => u !== 'none'),
+				filled: runs.map((e) => getComputedStyle(e).backgroundImage).filter((b) => b !== 'none'),
+				underlined: [...el.querySelectorAll('.masthead-text .text-link')]
+					.map((e) => getComputedStyle(e).textDecorationLine)
+					.filter((d) => d !== 'none')
 			};
 		});
 		expect(words.runs, "the placeholder holds the masthead's words").toBeGreaterThan(0);
 		expect(words.drawn, 'no run of words is drawn').toEqual([]);
 		expect(words.selectable, 'no run of words can be selected').toEqual([]);
+		expect(words.filled, 'no run of words draws a fill').toEqual([]);
+		expect(words.underlined, 'no link draws its underline').toEqual([]);
 		held.release();
 		await expect(drawnPage(page).locator('h1')).toHaveText(LONG_NAME);
 	} finally {
