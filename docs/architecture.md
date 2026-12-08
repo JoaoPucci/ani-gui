@@ -570,13 +570,13 @@ three-second limit below.
    waits at most four seconds for that answer, and opens the window
    without flags if none comes. Whichever way it comes to open the
    window without flags (no answer within the four seconds, an error
-   status, an answer that is not a flags answer, a request that fails
-   or an answer it cannot read, the last two with their error), it
-   logs why, once, before the window opens. The renderer then runs on every flag's default while the
-   backend may have decided otherwise, for the whole session. The
-   preload marks that case with `window.aniGui.flagsOrigin` set to
-   null, so a renderer consumer that must agree with the backend can
-   ask `GET /api/flags` itself.
+   status, an answer that is not a flags answer, a request that fails or
+   an answer it cannot read, the last two with their error), it logs
+   why, once, before the window opens. The renderer then runs on every
+   flag's default while the backend may have decided otherwise, for the
+   whole session. The preload marks that case with
+   `window.aniGui.flagsOrigin` set to null, so a renderer consumer that
+   must agree with the backend can ask `GET /api/flags` itself.
 4. The splash is on screen first and alone. The app's window, like the
    splash, is made on the app's own dark background (`--ink-000`), so
    nothing white shows before a stylesheet loads. It loads and paints
