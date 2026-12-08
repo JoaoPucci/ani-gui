@@ -264,3 +264,67 @@ async fn a_note_kept_at_an_old_place_on_the_entry_refuses_no_play_at_the_new() {
     assert!(served.is_ok(), "{served:?}");
     assert_eq!(site.asked().last(), Some(&6));
 }
+
+#[tokio::test]
+async fn a_note_kept_at_an_old_place_refuses_no_play_once_the_new_place_is_surveyed() {
+    // At the old place, the show's episodes 1 to 4 were the entry's 1
+    // to 4, and its walk found 3 and 4 missing. It moves two further
+    // in; a page's check there sees the show's episode 4 (the entry's
+    // sixth) and keeps it as carried. The show's episode 3 is now the
+    // entry's fifth, which the site has.
+    let site = Site::carrying(Audio::Sub, [1, 2, 5, 6]);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let count = crate::sources::Ceiling::Count(4);
+    let before = show(Filing::Shared { lead: 0, count: 4 });
+    s.survey(&page(), &before, Audio::Sub, count)
+        .await
+        .expect("surveyed");
+    let moved = show(Filing::Shared { lead: 2, count: 4 });
+    s.survey(&page(), &moved, Audio::Sub, count)
+        .await
+        .expect("surveyed");
+    let served = s.resolve(&page(), &moved, &ask("3")).await;
+    assert!(served.is_ok(), "{served:?}");
+    assert_eq!(site.asked().last(), Some(&5));
+}
+
+#[tokio::test]
+async fn a_note_answers_its_hour_after_whether_the_show_is_carried_has_lapsed() {
+    // On air: seen to 10, kept as carried for a day. Two days on, the
+    // reach still stands and "carried" has lapsed; a walk from the
+    // reach finds 11 and 12 missing, which writes no "carried". The
+    // notes it wrote answer a play of 11 within their hour.
+    let site = Site::carrying(Audio::Sub, 1..=10);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let airing = crate::sources::ShowQuery {
+        status: Some("current".into()),
+        ..show(Filing::Alone)
+    };
+    s.survey(
+        &page(),
+        &airing,
+        Audio::Sub,
+        crate::sources::Ceiling::Hint(10),
+    )
+    .await
+    .expect("surveyed");
+    set_now(T0 + 2 * 24 * 3_600);
+    s.survey(
+        &page(),
+        &airing,
+        Audio::Sub,
+        crate::sources::Ceiling::Hint(12),
+    )
+    .await
+    .expect("surveyed");
+    let asked = site.requests();
+    let refused = s.resolve(&page(), &airing, &ask("11")).await;
+    set_now(T0);
+    assert!(
+        matches!(refused, Err(SourceError::NoSuchEpisode)),
+        "{refused:?}"
+    );
+    assert_eq!(site.requests(), asked, "the note answered");
+}
