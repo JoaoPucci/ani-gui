@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import type { FlagOverrideRow, FlagOverridesView } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 import {
@@ -42,6 +43,60 @@ describe('readFlagOverrides', () => {
 		expect(await readFlagOverrides(() => Promise.reject(new Error('down')))).toEqual({
 			kind: 'absent'
 		});
+	});
+
+	it('is absent when the answer is not a list of flags', async () => {
+		// A body of null (the e2e suite's catch-all stub) or any other
+		// shape the backend never sends lists nothing to choose.
+		for (const body of [
+			null,
+			undefined,
+			'flags',
+			7,
+			[],
+			{},
+			{ flags: null },
+			{ flags: {} },
+			// A row the panel reads fields of has to be one.
+			{ flags: [null] },
+			{ flags: [row(), 'hero_airing_first'] },
+			// The rows are keyed by each flag's name.
+			{ flags: [{}] },
+			{ flags: [{ ...row(), name: 7 }] }
+		]) {
+			const read = async () => body as unknown as FlagOverridesView;
+			expect(await readFlagOverrides(read), JSON.stringify(body)).toEqual({ kind: 'absent' });
+		}
+		// Near-answers as well as anything at all.
+		const item = fc.oneof(fc.anything(), fc.constant(row()), fc.object());
+		const body = fc.oneof(
+			fc.anything(),
+			fc.record(
+				{ flags: fc.oneof(fc.array(item, { maxLength: 3 }), fc.anything()) },
+				{ requiredKeys: [] }
+			)
+		);
+		const isRow = (r: unknown) =>
+			typeof r === 'object' &&
+			r !== null &&
+			!Array.isArray(r) &&
+			typeof (r as { name?: unknown }).name === 'string';
+		let read = 0;
+		await fc.assert(
+			fc.asyncProperty(body, async (body) => {
+				const state = await readFlagOverrides(async () => body as FlagOverridesView);
+				const flags =
+					typeof body === 'object' && body !== null
+						? (body as { flags?: unknown }).flags
+						: undefined;
+				if (Array.isArray(flags) && flags.every(isRow)) {
+					read += 1;
+					expect(state).toEqual({ kind: 'read', view: body });
+				} else expect(state).toEqual({ kind: 'absent' });
+			}),
+			{ numRuns: 300 }
+		);
+		expect(read, 'the property reached answers it reads').toBeGreaterThan(0);
 	});
 });
 

@@ -6,7 +6,8 @@
  * ([`createStandardLookup`]), which shows only the outcome for the type
  * last asked about: an answer that arrives after the type changed is
  * dropped, and so is a stale failure. A failure for the current type
- * shows no answer. What
+ * shows no answer, and so does an answer that is not one the backend
+ * gives. What
  * the hint then says, and the field's placeholder, follow from the
  * type and that answer ([`standardHint`], [`standardPlaceholder`]).
  * The component only passes the type in and renders the result.
@@ -37,14 +38,26 @@ export function createStandardLookup(
 		if (!kind || kind === 'custom') return;
 		ask(kind).then(
 			(answer) => {
-				if (latest === kind)
-					show({ kind, path: answer.path, supported: answer.supported !== false });
+				if (latest === kind) show(foundIn(kind, answer));
 			},
 			() => {
 				if (latest === kind) show(null);
 			}
 		);
 	};
+}
+
+/**
+ * The page's copy of the backend's answer for `kind`, or `null` when
+ * the answer is not one the backend gives: no object, or a path that is
+ * neither text nor none. Such an answer says nothing about where the
+ * program is, so it shows as a failure does.
+ */
+function foundIn(kind: ExternalPlayerKind, answer: unknown): Found | null {
+	if (typeof answer !== 'object' || answer === null) return null;
+	const { path, supported } = answer as Partial<StandardProgram>;
+	if (path !== null && typeof path !== 'string') return null;
+	return { kind, path, supported: supported !== false };
 }
 
 /** What the hint under the field says. */

@@ -234,7 +234,10 @@
 			<p>{m.diagnostics_history_empty()}</p>
 		{:else}
 			<ul>
-				{#each history as entry (entry.id)}
+				<!-- Keyed by place: the backend keeps every line of the
+				     history file, so a show the file holds twice comes
+				     back with its id twice. -->
+				{#each history as entry, i (i)}
 					<li>
 						{m.diagnostics_history_entry_format({
 							title: entry.title,
