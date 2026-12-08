@@ -227,11 +227,17 @@ test("a body whose cancel fails is left, and nothing goes unhandled", async (t) 
       throw new TypeError("Invalid state");
     },
   ]) {
+    const logged = [];
     const got = await waitForLaunchFlags("http://127.0.0.1:9", {
       fetch: async () => ({ ok: false, status: 502, body: { cancel } }),
-      logError: () => {},
+      logError: (...parts) => logged.push(parts),
     });
     assert.equal(got, null);
+    // Still the status's reason: the failed cancel is not taken for a
+    // failed request.
+    assert.deepEqual(logged, [
+      ["[main] the launch's flags: the backend answered 502; the window opens with every flag at its default"],
+    ]);
   }
   // Unhandled rejections are reported after the microtask queue drains.
   await new Promise((resolve) => setImmediate(resolve));
