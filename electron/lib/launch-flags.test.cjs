@@ -214,6 +214,30 @@ test("an error status's body is released, not left holding the connection", asyn
   assert.equal(cancelled, true);
 });
 
+test("a body whose cancel fails is left, and nothing goes unhandled", async (t) => {
+  // An errored stream rejects its cancel (a connection reset after the
+  // headers); a body in an odd state may throw outright.
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => process.removeListener("unhandledRejection", onUnhandled));
+  for (const cancel of [
+    () => Promise.reject(new Error("reset")),
+    () => {
+      throw new TypeError("Invalid state");
+    },
+  ]) {
+    const got = await waitForLaunchFlags("http://127.0.0.1:9", {
+      fetch: async () => ({ ok: false, status: 502, body: { cancel } }),
+      logError: () => {},
+    });
+    assert.equal(got, null);
+  }
+  // Unhandled rejections are reported after the microtask queue drains.
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(unhandled, []);
+});
+
 test("an answer of the wrong shape is no flags", () => {
   for (const body of [
     null,
