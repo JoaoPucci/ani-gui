@@ -1958,16 +1958,26 @@
 							class="actions"
 							class:actions-loading={cta === 'loading'}
 							aria-label={m.detail_actions_aria_label()}
-							aria-busy={cta === 'loading' && !(accountStore.hasAny && detail) ? 'true' : undefined}
 						>
 							{#if cta === 'loading'}
-								<span class="btn action-skel" aria-hidden="true">
-									<span aria-hidden="true">▸</span>
-									<span>{playText}</span>
-								</span>
-								<span class="btn action-skel" aria-hidden="true">
-									<span aria-hidden="true">↓</span>
-									<span>{m.detail_download_button()}</span>
+								<!-- Busy is said here, around the placeholders alone: the
+								     list editor beside them is a live control while they
+								     wait. The group is laid out as if it were not there, so
+								     the placeholders wrap in the row as the buttons will. -->
+								<span
+									class="action-skels"
+									role="group"
+									aria-label={m.loading_overlay_aria_label()}
+									aria-busy="true"
+								>
+									<span class="btn action-skel" aria-hidden="true">
+										<span aria-hidden="true">▸</span>
+										<span>{playText}</span>
+									</span>
+									<span class="btn action-skel" aria-hidden="true">
+										<span aria-hidden="true">↓</span>
+										<span>{m.detail_download_button()}</span>
+									</span>
 								</span>
 							{:else if cta === 'ready'}
 								<button
@@ -2771,6 +2781,9 @@
 	}
 	/* A button's placeholder: the button's own box and words, the words
 	   not drawn, filled as the page's other placeholders are. */
+	.action-skels {
+		display: contents;
+	}
 	.btn.action-skel {
 		border-color: transparent;
 		pointer-events: none;
