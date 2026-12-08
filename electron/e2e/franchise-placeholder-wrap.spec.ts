@@ -367,7 +367,7 @@ type Case = {
 	title: string;
 	launch: Launch;
 	sizes: [number, number][];
-	/** The line that wraps at the first size, which the case is about. */
+	/** The line that wraps at every size, which the case is about. */
 	wraps: 'title' | 'note' | null;
 };
 
@@ -435,14 +435,14 @@ for (const c of CASES) {
 			expect(await page.evaluate(() => document.documentElement.lang)).toBe(c.launch.locale);
 			if (c.launch.dejavu)
 				expect(await drawnInDejavu(page), 'the page is drawn in DejaVu').toBe(true);
-			for (const [i, [width, height]] of c.sizes.entries()) {
+			for (const [width, height] of c.sizes) {
 				await resize(app, page, width, height);
 				await page.evaluate(() => window.scrollTo(0, 0));
 				const { waiting, landed } = await openFromShowPage(page, held);
 				for (const [part, measured] of Object.entries(landed)) {
 					expect(measured, `the page has its ${part}`).not.toBeNull();
 				}
-				if (i === 0 && c.wraps) {
+				if (c.wraps) {
 					const selector = c.wraps === 'title' ? '.masthead .title' : '.masthead .order-note';
 					const one = await lineHeight(page, selector);
 					expect(

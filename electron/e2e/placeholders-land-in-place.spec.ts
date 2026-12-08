@@ -2,9 +2,11 @@
  * A page that draws a placeholder while it reads lands without moving
  * what is already on screen.
  *
- * Measured across the app's pages and cards, at three window sizes, in
- * each language it ships and with DejaVu as the machine's only fonts;
- * these are the ones that moved, each in the conditions that moved it:
+ * The cases are the places that moved when this spec was written, each
+ * in the conditions that moved it (a survey of the app's placeholders
+ * at three window sizes, in English, Spanish, Portuguese and Russian
+ * and with DejaVu as the machine's only fonts; the survey itself is
+ * not part of this spec, which runs only the cases below):
  *
  *   - A show's page while the show is read: its band and the poster's
  *     frame stand where the page then puts them. At the smallest
@@ -19,11 +21,17 @@
  *     Portuguese at the smallest window, and English in DejaVu Sans).
  *   - A show's page while its episodes are read: the episode list's
  *     heading row is as tall without its jump field as with it, and
- *     the list's placeholder holds the tiles the page will draw, so
- *     the list and what follows it stay.
+ *     the list's placeholder holds as many tiles as the page shows
+ *     episodes there, each as tall as a tile with a one-line title, so
+ *     for these episodes the list and what follows it stay.
  *   - The player while the show and its episodes are read: the row
  *     naming what plays is as tall before the show's poster arrives as
  *     after, so the episode list under it stays.
+ *
+ * A case whose conditions are what moved it first says they hold (the
+ * buttons wrapped, the masthead's words outgrew the poster, the page
+ * is drawn in DejaVu), so a run in which nothing wrapped fails by name
+ * instead of passing without having tested anything.
  *
  * Each case holds the read, marks where everything on the page stands
  * from the placeholder's top down, lets the read through and asserts
@@ -236,6 +244,31 @@ async function follow(page: Page, href: string) {
 	await expect.poll(() => new URL(page.url()).pathname).toBe(href.split('?')[0]);
 }
 
+/** Whether every family the page names is drawn in DejaVu: each named
+ *  family of the body's stack sets text exactly as DejaVu Sans does,
+ *  and each of the display's as DejaVu Serif. */
+function drawnInDejavu(page: Page) {
+	return page.evaluate(() => {
+		const c = document.createElement('canvas').getContext('2d')!;
+		const width = (family: string) => {
+			c.font = `16px ${family}`;
+			return c.measureText('What is on screen stays where it stood').width;
+		};
+		const named = (stack: string) =>
+			stack
+				.split(',')
+				.map((f) => f.trim())
+				.filter((f) => /^['"]/.test(f));
+		const css = getComputedStyle(document.documentElement);
+		const sans = width('"DejaVu Sans"');
+		const serif = width('"DejaVu Serif"');
+		return (
+			named(css.getPropertyValue('--font-body')).every((f) => width(`${f}, sans-serif`) === sans) &&
+			named(css.getPropertyValue('--font-display')).every((f) => width(`${f}, serif`) === serif)
+		);
+	});
+}
+
 /** Waits until nothing with an end is still animating. */
 async function settled(page: Page) {
 	await expect
@@ -325,9 +358,18 @@ type Case = {
 	landed: string;
 	/** The show page's band and poster frame are compared too. */
 	frame?: boolean;
+	/** What makes the case: once landed, `box` is taller than `than`
+	 *  times `by`. */
+	taller?: { box: string; than: string; by: number; says: string };
 };
 
 const showDetail = /^\/api\/kitsu\/anime\/42$/;
+const BUTTONS_WRAP = {
+	box: '.actions',
+	than: '.actions button.btn',
+	by: 1.5,
+	says: 'the buttons take two rows'
+};
 const CASES: Case[] = [
 	{
 		title: "a show's page, in Spanish at the smallest window",
@@ -337,7 +379,13 @@ const CASES: Case[] = [
 		hold: [showDetail],
 		waiting: 'main .poster-skeleton',
 		landed: 'main h1',
-		frame: true
+		frame: true,
+		taller: {
+			box: 'main .masthead-text',
+			than: 'main .masthead .poster-frame',
+			by: 1,
+			says: "the masthead's words are taller than the poster"
+		}
 	},
 	{
 		title: "a show's page, at desktop sizes",
@@ -360,7 +408,8 @@ const CASES: Case[] = [
 			url: '/anime/42',
 			hold: [/^\/api\/availability$/],
 			waiting: '.actions-loading',
-			landed: '.actions .btn'
+			landed: '.actions button.btn',
+			taller: BUTTONS_WRAP
 		})
 	),
 	{
@@ -370,7 +419,7 @@ const CASES: Case[] = [
 		url: '/anime/42',
 		hold: [/^\/api\/availability$/],
 		waiting: '.actions-loading',
-		landed: '.actions .btn'
+		landed: '.actions button.btn'
 	},
 	{
 		title: "a show's episodes",
@@ -403,10 +452,17 @@ const CASES: Case[] = [
 for (const c of CASES) {
 	test(`what is on screen stays when the read lands: ${c.title}`, async () => {
 		test.setTimeout(180_000);
+		if (c.launch.dejavu) {
+			expect(existsSync(DEJAVU), `the DejaVu fonts are at ${DEJAVU}`).toBe(true);
+		}
 		const held = new Held();
 		const { app, page } = await launch(held, c.launch);
 		try {
 			await page.emulateMedia({ reducedMotion: 'no-preference' });
+			expect(await page.evaluate(() => document.documentElement.lang)).toBe(c.launch.locale);
+			if (c.launch.dejavu) {
+				expect(await drawnInDejavu(page), 'the page is drawn in DejaVu').toBe(true);
+			}
 			for (const [width, height] of c.sizes) {
 				await follow(page, '/about');
 				await resize(app, page, width, height);
@@ -423,6 +479,17 @@ for (const c of CASES) {
 				await page.locator(c.landed).first().waitFor();
 				await page.waitForTimeout(300);
 				await settled(page);
+				if (c.taller) {
+					const t = c.taller;
+					const [box, than] = await page.evaluate(
+						(q: { box: string; than: string }) =>
+							[q.box, q.than].map((s) => document.querySelector(s)!.getBoundingClientRect().height),
+						t
+					);
+					expect(box, `${t.says} at ${width}x${height}, so the case is made`).toBeGreaterThan(
+						than * t.by
+					);
+				}
 				expect(await moved(page), `at ${width}x${height}`).toEqual([]);
 				if (before) expect(await frame(page), `at ${width}x${height}`).toEqual(before);
 			}
