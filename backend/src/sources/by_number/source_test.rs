@@ -594,6 +594,26 @@ async fn what_was_kept_of_a_show_is_not_read_once_its_place_on_the_entry_moves()
 }
 
 #[tokio::test]
+async fn a_kept_reach_answers_no_further_than_the_shows_part_of_its_entry() {
+    // Kept while the show was the entry's twelve episodes; Kitsu then
+    // files another part after its sixth, so the show is the entry's
+    // first six. Its first episode has not moved, and what was kept is
+    // read, but never past its part.
+    let site = Site::carrying(Audio::Sub, 1..=12);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let whole = show(Filing::Shared { lead: 0, count: 12 });
+    s.survey(&page(), &whole, Audio::Sub, Ceiling::Count(12))
+        .await
+        .expect("surveyed");
+    let part = show(Filing::Shared { lead: 0, count: 6 });
+    for cx in [page(), closed()] {
+        let read = s.survey(&cx, &part, Audio::Sub, Ceiling::Count(6)).await;
+        assert_eq!(reach_of(read), Some(6), "{cx:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_survey_asks_the_site_at_most_its_allowance() {
     // Every other episode missing: a walk that would go on and on.
     let site = Site::carrying(Audio::Sub, (1..=4_000).filter(|e| e % 2 == 1));
