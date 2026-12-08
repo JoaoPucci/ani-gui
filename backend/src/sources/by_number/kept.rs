@@ -65,7 +65,8 @@ impl From<u32> for Place {
 impl Place {
     /// The place in a key: `m<entry>`, and `@<first>` past the
     /// entry's first episode.
-    fn named(self) -> String {
+    #[must_use]
+    pub fn named(self) -> String {
         match self.first {
             1 => format!("m{}", self.entry),
             first => format!("m{}@{first}", self.entry),

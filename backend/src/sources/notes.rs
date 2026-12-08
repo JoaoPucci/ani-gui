@@ -43,12 +43,14 @@ impl Notes {
     }
 }
 
-/// The key of a note row.
-fn key(scope: &ShowScope<'_>, episode: u32) -> String {
+/// The key of a note row: the episode within `at`, where a source
+/// numbers the show from (empty for a source whose numbering is the
+/// show's own).
+fn key(scope: &ShowScope<'_>, at: &str, episode: u32) -> String {
     format!(
         "{}{}",
         crate::cache::families::SOURCE_NOTE,
-        scope.named_with(&format!("e{episode}"))
+        scope.named_with(&format!("{at}e{episode}"))
     )
 }
 
@@ -56,7 +58,14 @@ fn key(scope: &ShowScope<'_>, episode: u32) -> String {
 /// that cannot be read, is no note.
 #[must_use]
 pub fn kept(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Notes {
-    meta_cache_get(pool, &key(scope, episode))
+    kept_at(pool, scope, "", episode)
+}
+
+/// What `scope`'s source noted of `episode`, numbered from `at`
+/// ([`key`]).
+#[must_use]
+pub fn kept_at(pool: &SqlitePool, scope: &ShowScope<'_>, at: &str, episode: u32) -> Notes {
+    meta_cache_get(pool, &key(scope, at, episode))
         .ok()
         .flatten()
         .and_then(|body| serde_json::from_str(&body).ok())
@@ -67,27 +76,43 @@ pub fn kept(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Notes {
 /// "Not there" is the only kind of note a row holds today, so the
 /// note is the row.
 pub fn note_not_there(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32, now: u64) {
+    note_not_there_at(pool, scope, "", episode, now);
+}
+
+/// [`note_not_there`], numbered from `at` ([`key`]).
+pub fn note_not_there_at(
+    pool: &SqlitePool,
+    scope: &ShowScope<'_>,
+    at: &str,
+    episode: u32,
+    now: u64,
+) {
     let notes = Notes {
         not_there_at: Some(now),
     };
-    keep(pool, scope, episode, &notes);
+    keep(pool, &key(scope, at, episode), scope, &notes);
 }
 
 /// Note that `scope`'s source has `episode`: a "not there" goes, and
 /// with it the row, which holds nothing else. Nothing is written when
 /// nothing was noted.
 pub fn note_there(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) {
-    if kept(pool, scope, episode).not_there_at.is_some()
-        && meta_cache_delete(pool, &key(scope, episode)).is_err()
+    note_there_at(pool, scope, "", episode);
+}
+
+/// [`note_there`], numbered from `at` ([`key`]).
+pub fn note_there_at(pool: &SqlitePool, scope: &ShowScope<'_>, at: &str, episode: u32) {
+    if kept_at(pool, scope, at, episode).not_there_at.is_some()
+        && meta_cache_delete(pool, &key(scope, at, episode)).is_err()
     {
         tracing::debug!(source = scope.source.label(), "sources: a note not dropped");
     }
 }
 
-fn keep(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32, notes: &Notes) {
+fn keep(pool: &SqlitePool, key: &str, scope: &ShowScope<'_>, notes: &Notes) {
     let written = serde_json::to_string(notes)
         .ok()
-        .is_some_and(|body| meta_cache_put(pool, &key(scope, episode), &body, KEPT_SECS).is_ok());
+        .is_some_and(|body| meta_cache_put(pool, key, &body, KEPT_SECS).is_ok());
     if !written {
         tracing::debug!(source = scope.source.label(), "sources: a note not kept");
     }

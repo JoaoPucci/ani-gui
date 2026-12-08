@@ -73,9 +73,9 @@ impl ByNumber {
         );
         if has {
             kept::widen(&self.pool, scope, place(show, entry), 1, None);
-            notes::note_there(&self.pool, scope, 1);
+            notes::note_there_at(&self.pool, scope, &place(show, entry).named(), 1);
         } else {
-            notes::note_not_there(&self.pool, scope, 1, now);
+            notes::note_not_there_at(&self.pool, scope, &place(show, entry).named(), 1, now);
         }
     }
 
@@ -93,7 +93,7 @@ impl ByNumber {
                 now,
             );
         }
-        notes::note_there(&self.pool, scope, episode);
+        notes::note_there_at(&self.pool, scope, &place(show, entry).named(), episode);
     }
 }
 

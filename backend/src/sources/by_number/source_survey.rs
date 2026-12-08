@@ -106,11 +106,12 @@ impl ByNumber {
         heard: &Heard,
     ) -> Result<Survey, SourceError> {
         let now = self.now();
+        let at = place(show, entry).named();
         for episode in &heard.missing {
-            notes::note_not_there(&self.pool, scope, *episode, now);
+            notes::note_not_there_at(&self.pool, scope, &at, *episode, now);
         }
         for episode in &heard.present {
-            notes::note_there(&self.pool, scope, *episode);
+            notes::note_there_at(&self.pool, scope, &at, *episode);
         }
         let through = heard.walk.through();
         if through == 0 && heard.first == Some(false) {
