@@ -68,7 +68,10 @@ const json = (body: unknown) => ({
 
 /** The computed properties read from a route's outermost element: the
  *  ones its stylesheet sets for layout and type, which an unstyled
- *  element shows at their defaults. */
+ *  element shows at their defaults. Only properties whose computed
+ *  value is the one the stylesheet states: a width, an auto margin or
+ *  a grid's tracks compute to what layout made of them, and change as
+ *  the route's content arrives however it was styled. */
 const PROPERTIES = [
 	'display',
 	'position',
@@ -76,12 +79,9 @@ const PROPERTIES = [
 	'padding-block-start',
 	'padding-inline-start',
 	'margin-block-start',
-	'margin-inline-start',
 	'max-inline-size',
-	'inline-size',
 	'font-family',
 	'font-size',
-	'grid-template-columns',
 	'flex-direction',
 	'gap'
 ];
