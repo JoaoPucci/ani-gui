@@ -179,3 +179,31 @@ proptest::proptest! {
         );
     }
 }
+
+#[test]
+fn widenings_that_overlap_keep_the_widest() {
+    // Checks of one show run at once on several threads, each
+    // widening the kept reach to what its walk saw. Whatever order
+    // their reads and writes interleave in, the widest stands. The
+    // interleaving is the scheduler's, so the round is run many times
+    // over: one lost widening in any of them fails the case.
+    let values = |t: u32| (0..150u32).map(move |n| 1 + (n * 8 + t) % 1_200);
+    let widest = (0..8u32).flat_map(values).max();
+    for _ in 0..40 {
+        let pool = pool();
+        let threads: Vec<_> = (0..8u32)
+            .map(|t| {
+                let pool = pool.clone();
+                std::thread::spawn(move || {
+                    for seen in values(t) {
+                        widen(&pool, &scope(), ENTRY, seen, None);
+                    }
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().expect("widened");
+        }
+        assert_eq!(reach(&pool, &scope(), ENTRY).map(|r| r.through), widest);
+    }
+}
