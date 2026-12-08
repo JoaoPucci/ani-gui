@@ -2,7 +2,9 @@
 //! now.
 //!
 //! This is the one place the offer learns either. A source that is
-//! switched off is not listed, so nothing it kept is read. One that
+//! switched off is not listed, so nothing it kept is read, unless
+//! every source this build can build is switched off: the first of
+//! them is then kept on and listed. One that
 //! is down is listed as not usable: it is asked nothing, and what it
 //! kept is read and withheld, as for any source that cannot be asked.
 //! What the answer then says of a source that cannot be asked is the

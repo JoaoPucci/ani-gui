@@ -9,7 +9,7 @@
 //!   build knows, written by hand, keeps the first in the order on,
 //!   so there is never a state with nothing to ask. And since a source
 //!   switched on may not be one this build can build (a source asked
-//!   by number, where no impersonating transport resolves), the rule
+//!   by number, where no curl binary resolves), the rule
 //!   is held again over the sources that can be built
 //!   ([`Switches::buildable`]): when all of those are off, the first
 //!   of them is kept on.

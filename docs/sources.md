@@ -118,7 +118,7 @@ megaplay and zokoanime are each one instance of the same code (`backend/src/sour
 
 ## Switching a source off
 
-The settings file keeps the sources a viewer switched off, as a list of their names: `sources_off = ["zokoanime"]` in `config.toml`. A source switched off is never asked, is read for nothing it kept, and is not asked about a shared entry. The rest keep their order. The rule that some source stays on holds over the sources the app can build: megaplay and zokoanime are built only where the impersonating transport resolves, so when every source that can be built is switched off, the first of those is kept on and asked, hianime included where the others cannot be built. So there is always a source to ask. A name this build does not know is ignored, so a file a later build wrote, naming a source this one lacks, is read for the sources this one has. One function reads the list (`sources::switches`), and only in the video sources' mode: with [the rollout switch](#the-rollout-switch) off it is not read. Nothing in the app writes it yet.
+The settings file keeps the sources a viewer switched off, as a list of their names: `sources_off = ["zokoanime"]` in `config.toml`. A source switched off is not asked, is read for nothing it kept, and is not asked about a shared entry, unless it is the one kept on below. The rest keep their order. Some source always stays on, and the rule holds over the sources the app can build: megaplay and zokoanime are built only where a curl binary resolves (an impersonating build first, then plain curl), so when every source that can be built is switched off, the first of those is kept on and asked. So there is a source to ask wherever any can be built. A name this build does not know is ignored, so a file a later build wrote, naming a source this one lacks, is read for the sources this one has. One function reads the list (`sources::switches`), and only in the video sources' mode: with [the rollout switch](#the-rollout-switch) off it is not read. Nothing in the app writes it yet.
 
 ## A source's health
 
@@ -149,7 +149,7 @@ The reasons and the answer's shape are published in `backend/wire-contract.json`
 
 **The batch** answers from what the sources have kept and asks nothing, the catalogue included. A source asked by number keeps its facts by the number the catalogue gives a show, so the batch cannot read it, and counts it as not having answered. While such a source is switched on, the batch therefore never lists a show as unplayable. A card's background check is read the same way.
 
-**Which sources are switched on, and whether each can be asked,** is read in one function, `offer::standing::seated`. A source [switched off](#switching-a-source-off) is left out. A source [that is down](#a-sources-health) is seated as one that cannot be asked, and one due a trial as one that can.
+**Which sources are switched on, and whether each can be asked,** is read in one function, `offer::standing::seated`. A source [switched off](#switching-a-source-off) is left out, but for the one kept on when every source that can be built is switched off. A source [that is down](#a-sources-health) is seated as one that cannot be asked, and one due a trial as one that can.
 
 ## What a source is trusted for
 

@@ -415,7 +415,9 @@ kind of request:
   metadata cache. Where several Kitsu entries share a MyAnimeList id,
   the same two sites are asked whether they hold episodes past those
   entries, to tell which are the show's. A site listed in
-  `sources_off` in the settings file is not asked. Each request tells
+  `sources_off` in the settings file is not asked, unless every source
+  the app can build is listed: the first of those is then kept on and
+  asked, so there is always one to ask. Each request tells
   the site your IP address, and carries no account information and no
   identifier of your install.
 - **Aniskip OP/ED timing (automatic, when an episode plays in the
