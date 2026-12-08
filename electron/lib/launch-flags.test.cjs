@@ -161,6 +161,9 @@ test("an answer that comes after the give-up is not logged again", async (t) => 
   late();
   for (let i = 0; i < 5; i++) await Promise.resolve();
   assert.equal(logged.length, 1, JSON.stringify(logged));
+  // The give-up's reason, said when the window opened; not the late
+  // answer's, which came after it.
+  assert.match(logged[0][0], /no answer within/);
 });
 
 test("an answer of the wrong shape is no flags", () => {
@@ -189,11 +192,13 @@ test("an answer of the wrong shape is no flags", () => {
 test("a backend that never answers is given up on at the bound, and the request cut off", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let signal = null;
+  const logged = [];
   const pending = waitForLaunchFlags("http://127.0.0.1:9", {
     fetch: (_url, init) => {
       signal = init.signal;
       return new Promise(() => {});
     },
+    logError: (...parts) => logged.push(parts),
   });
   t.mock.timers.tick(FLAGS_WAIT_MS - 1);
   await Promise.resolve();
@@ -201,6 +206,10 @@ test("a backend that never answers is given up on at the bound, and the request 
   t.mock.timers.tick(1);
   assert.equal(await pending, null);
   assert.equal(signal.aborted, true);
+  assert.deepEqual(
+    logged.map(([line]) => line),
+    [`[main] the launch's flags: no answer within ${FLAGS_WAIT_MS} ms; the window opens with every flag at its default`],
+  );
 });
 
 test("a window reopened later in the session gets the same flags as the boot's", () => {
