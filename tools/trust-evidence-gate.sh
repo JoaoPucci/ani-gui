@@ -195,9 +195,9 @@ Re-measure, then write the new date into the source's trusts.rs, the
 listing and the table in docs/sources.md ("Changing a trust" there).
 A measurement that finds the fault the trust was granted against does
 not move the date: it makes the trust `checked`. The one command that
-re-measures is tools/measure-trusts.sh. It does not exist yet: a later
-part of the video-sources series builds it, and until it lands the
-measurement named in the line has to be re-run by hand.
+re-measures is tools/measure-trusts.sh, and it does not exist yet in
+this repository. Until it does, the measurement a line names has to
+be re-run by hand.
 EOF
 fi
 if [ -n "$bad" ] || [ -n "$future" ] || [ -n "$stale" ]; then
