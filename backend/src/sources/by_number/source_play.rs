@@ -24,10 +24,15 @@ impl ByNumber {
         let scope = self.scope(show, ask.audio);
         if kept_answers(cx) {
             let now = self.now();
-            if kept::carried(&self.pool, &scope, place(show, entry), now) == Some(false) {
+            let carried = kept::carried(&self.pool, &scope, place(show, entry), now);
+            if carried == Some(false) {
                 return Err(SourceError::NotCarried);
             }
-            if notes::kept(&self.pool, &scope, number).not_there(now) {
+            // A note is kept by the show's episode, beside a fact of
+            // whether the show is carried at its place on the entry,
+            // which outlasts it. With no such fact the show has moved
+            // since, and the note is of another episode of the entry.
+            if carried.is_some() && notes::kept(&self.pool, &scope, number).not_there(now) {
                 return Err(SourceError::NoSuchEpisode);
             }
         }
