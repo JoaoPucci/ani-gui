@@ -61,8 +61,8 @@ fn a_reach_is_kept_as_it_widens_and_a_widening_that_changes_nothing_writes_nothi
 #[test]
 fn each_source_show_audio_and_entry_keeps_its_own() {
     let pool = pool();
+    keep_not_carried(&pool, &scope(), ENTRY, AT);
     widen(&pool, &scope(), ENTRY, 9, None);
-    keep_carried(&pool, &scope(), ENTRY, false, true, AT);
     for (scope, entry) in [
         (ShowScope::new(ORDER[1], "7", Audio::Sub), ENTRY),
         (ShowScope::new(ORDER[0], "8", Audio::Sub), ENTRY),
@@ -77,34 +77,32 @@ fn each_source_show_audio_and_entry_keeps_its_own() {
 #[test]
 fn carried_is_kept_thirty_days_for_a_finished_show_and_a_day_for_one_on_air() {
     let pool = pool();
-    keep_carried(&pool, &scope(), ENTRY, true, true, AT);
+    keep_carried(&pool, &scope(), ENTRY, true, AT);
     assert_eq!(
         carried(&pool, &scope(), ENTRY, AT + 30 * DAY - 1),
         Some(true)
     );
     assert_eq!(carried(&pool, &scope(), ENTRY, AT + 30 * DAY), None);
-    keep_carried(&pool, &scope(), ENTRY, true, false, AT);
+    keep_carried(&pool, &scope(), ENTRY, false, AT);
     assert_eq!(carried(&pool, &scope(), ENTRY, AT + DAY - 1), Some(true));
     assert_eq!(carried(&pool, &scope(), ENTRY, AT + DAY), None);
 }
 
 #[test]
-fn not_carried_is_kept_a_week_finished_or_not() {
+fn not_carried_is_kept_a_week() {
     let pool = pool();
-    for finished in [true, false] {
-        keep_carried(&pool, &scope(), ENTRY, false, finished, AT);
-        assert_eq!(
-            carried(&pool, &scope(), ENTRY, AT + 7 * DAY - 1),
-            Some(false)
-        );
-        assert_eq!(carried(&pool, &scope(), ENTRY, AT + 7 * DAY), None);
-    }
+    keep_not_carried(&pool, &scope(), ENTRY, AT);
+    assert_eq!(
+        carried(&pool, &scope(), ENTRY, AT + 7 * DAY - 1),
+        Some(false)
+    );
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT + 7 * DAY), None);
 }
 
 #[test]
 fn a_fact_from_a_clock_since_set_back_is_no_fact() {
     let pool = pool();
-    keep_carried(&pool, &scope(), ENTRY, false, true, AT);
+    keep_not_carried(&pool, &scope(), ENTRY, AT);
     assert_eq!(carried(&pool, &scope(), ENTRY, AT - 1), None);
 }
 
@@ -116,7 +114,13 @@ fn a_fact_row_lasts_as_long_as_the_fact() {
         (true, false, DAY),
         (false, true, 7 * DAY),
     ] {
-        keep_carried(&pool, &scope(), ENTRY, carried, finished, AT);
+        crate::cache::meta_cache_delete(&pool, &carried_key(&scope(), Place::from(ENTRY)))
+            .expect("cleared");
+        if carried {
+            keep_carried(&pool, &scope(), ENTRY, finished, AT);
+        } else {
+            keep_not_carried(&pool, &scope(), ENTRY, AT);
+        }
         let rows = crate::cache::meta_cache_entries_prefix(&pool, "").expect("rows");
         let (key, _) = rows
             .iter()
@@ -137,7 +141,7 @@ fn the_reach_and_the_fact_survive_a_restart() {
     {
         let pool = crate::cache::open_pool(&path).expect("cache");
         widen(&pool, &scope(), ENTRY, 9, Some((12, now)));
-        keep_carried(&pool, &scope(), ENTRY, true, true, now);
+        keep_carried(&pool, &scope(), ENTRY, true, now);
     }
     let (pool, _) = crate::cache::open_pool_reclaiming(&path).expect("cache again");
     assert_eq!(reach(&pool, &scope(), ENTRY).map(|r| r.through), Some(9));
@@ -148,7 +152,7 @@ fn the_reach_and_the_fact_survive_a_restart() {
 fn rows_that_cannot_be_read_are_nothing_kept() {
     let pool = pool();
     widen(&pool, &scope(), ENTRY, 9, None);
-    keep_carried(&pool, &scope(), ENTRY, true, true, AT);
+    keep_carried(&pool, &scope(), ENTRY, true, AT);
     for (key, _) in crate::cache::meta_cache_entries_prefix(&pool, "").expect("rows") {
         crate::cache::meta_cache_put(&pool, &key, "spoilt", 3_600).expect("spoil");
     }
@@ -232,7 +236,7 @@ fn a_no_for_the_first_episode_never_outlasts_a_show_seen_at_the_same_moment() {
             std::thread::spawn(move || {
                 start.wait();
                 std::thread::yield_now();
-                keep_carried(&pool, &scope(), ENTRY, true, true, AT);
+                keep_carried(&pool, &scope(), ENTRY, true, AT);
                 widen(&pool, &scope(), ENTRY, 5, None);
             })
         };
@@ -249,7 +253,7 @@ fn a_no_for_the_first_episode_never_outlasts_a_show_seen_at_the_same_moment() {
 #[test]
 fn a_no_is_not_kept_over_a_standing_carried() {
     let pool = pool();
-    keep_carried(&pool, &scope(), ENTRY, true, true, AT);
+    keep_carried(&pool, &scope(), ENTRY, true, AT);
     keep_not_carried(&pool, &scope(), ENTRY, AT + 1);
     assert_eq!(carried(&pool, &scope(), ENTRY, AT + 1), Some(true));
 }

@@ -125,7 +125,6 @@ impl ByNumber {
                 &self.pool,
                 scope,
                 place(show, entry),
-                true,
                 super::finished(show),
                 now,
             );

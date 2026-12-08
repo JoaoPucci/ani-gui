@@ -121,7 +121,7 @@ async fn a_no_for_the_first_episode_is_the_show_not_carried_in_one_request() {
 async fn a_kept_fact_answers_the_no_without_a_second_request() {
     let site = Site::carrying(Audio::Sub, 1..=4);
     let pool = pool();
-    kept::keep_carried(&pool, &scope(), ENTRY, true, true, T0);
+    kept::keep_carried(&pool, &scope(), ENTRY, true, T0);
     let s = source(&site, &pool);
     let answer = s.resolve(&page(), &show(Filing::Alone), &ask("7")).await;
     assert!(
@@ -146,7 +146,7 @@ async fn a_kept_fact_answers_the_no_without_a_second_request() {
 async fn a_kept_not_carried_answers_with_no_request_until_a_check_again() {
     let site = Site::carrying(Audio::Sub, 1..=4);
     let pool = pool();
-    kept::keep_carried(&pool, &scope(), ENTRY, false, true, T0);
+    kept::keep_not_carried(&pool, &scope(), ENTRY, T0);
     let s = source(&site, &pool);
     let answer = s.resolve(&page(), &show(Filing::Alone), &ask("3")).await;
     assert!(matches!(answer, Err(SourceError::NotCarried)), "{answer:?}");

@@ -366,7 +366,7 @@ async fn a_check_again_asks_the_site_whatever_is_kept() {
     let pool = pool();
     let s = source(&site, &pool);
     let finished = show(Filing::Alone);
-    kept::keep_carried(&pool, &scope(), ENTRY, false, true, T0);
+    kept::keep_not_carried(&pool, &scope(), ENTRY, T0);
     let again = s
         .survey(
             &open(RequestClass::Recheck),

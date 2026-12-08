@@ -111,7 +111,9 @@ pub fn reach(pool: &SqlitePool, scope: &ShowScope<'_>, place: impl Into<Place>) 
 }
 
 /// One change to what a source keeps of a show at a time in this
-/// process, where a change reads what is kept before it writes.
+/// process: a widening and a "no" read what is kept before they write,
+/// and keeping "carried" waits its turn so it lands before or after
+/// them, never between.
 static KEEPING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Widen the kept reach for `scope` at `place` to `seen`, stamped as
@@ -150,26 +152,28 @@ pub fn carried(
     (kept.at <= now && now - kept.at < kept.lasts).then_some(kept.carried)
 }
 
-/// Keep whether `scope`'s source carries the show at `place`, heard
-/// at `now`, for a show that is `finished` or not.
+/// Keep that `scope`'s source carries the show at `place`, heard at
+/// `now`, for a show that is `finished` or not. "Not carried" has its
+/// own writer, [`keep_not_carried`], which looks first.
 pub fn keep_carried(
     pool: &SqlitePool,
     scope: &ShowScope<'_>,
     place: impl Into<Place>,
-    carried: bool,
     finished: bool,
     now: u64,
 ) {
-    let lasts = match (carried, finished) {
-        (false, _) => NOT_CARRIED_SECS,
-        (true, true) => CARRIED_FINISHED_SECS,
-        (true, false) => CARRIED_ON_AIR_SECS,
+    let lasts = if finished {
+        CARRIED_FINISHED_SECS
+    } else {
+        CARRIED_ON_AIR_SECS
     };
     let fact = Carried {
-        carried,
+        carried: true,
         at: now,
         lasts,
     };
+    // Taken without a read, so that it cannot land between the look
+    // and the write of a "no" kept at the same moment.
     let _turn = KEEPING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
