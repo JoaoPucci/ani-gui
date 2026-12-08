@@ -1967,7 +1967,7 @@
 								<span
 									class="action-skels"
 									role="group"
-									aria-label={m.loading_overlay_aria_label()}
+									aria-label={m.detail_actions_loading_aria_label()}
 									aria-busy="true"
 								>
 									<span class="btn action-skel" aria-hidden="true">
@@ -2779,11 +2779,14 @@
 		gap: var(--space-3);
 		margin-block-end: var(--space-5);
 	}
-	/* A button's placeholder: the button's own box and words, the words
-	   not drawn, filled as the page's other placeholders are. */
+	/* The busy group around the buttons' placeholders, laid out as if
+	   it were not there: the placeholders are the row's items, as the
+	   buttons will be. */
 	.action-skels {
 		display: contents;
 	}
+	/* A button's placeholder: the button's own box and words, the words
+	   not drawn, filled as the page's other placeholders are. */
 	.btn.action-skel {
 		border-color: transparent;
 		pointer-events: none;
