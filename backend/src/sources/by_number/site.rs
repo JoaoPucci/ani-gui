@@ -54,8 +54,14 @@ impl<F: Fetch> Pages for DirectClient<F> {
         audio: Audio,
         quality: &str,
     ) -> Result<Option<ResolvedStream>, Staged> {
-        self.resolve_staged(entry, episode, audio.mode(), quality)
-            .await
+        let answer = self
+            .resolve_staged(entry, episode, audio.mode(), quality)
+            .await;
+        let awaiting = self.transport().awaiting_admission();
+        answer.map_err(|Staged { stage, error }| Staged {
+            stage,
+            error: held(error, awaiting),
+        })
     }
 }
 
@@ -65,8 +71,13 @@ impl<F: Fetch> Pages for DirectClient<F> {
 /// saw it, and the site's otherwise. The gate's counts against no
 /// source ([`crate::sources::health::failure_of`]).
 pub(crate) fn admitted<T>(answer: Result<T, AniError>, awaiting: bool) -> Result<T, AniError> {
-    match answer {
-        Err(AniError::Timeout) if awaiting => Err(AniError::GateRefused),
+    answer.map_err(|error| held(error, awaiting))
+}
+
+/// `error` as [`admitted`] reads it.
+fn held(error: AniError, awaiting: bool) -> AniError {
+    match error {
+        AniError::Timeout if awaiting => AniError::GateRefused,
         other => other,
     }
 }
