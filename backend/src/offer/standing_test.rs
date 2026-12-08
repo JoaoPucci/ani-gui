@@ -33,8 +33,8 @@ fn standing_in(off: &[SourceId]) -> crate::scratch::Scratch<Arc<AppState>> {
 }
 
 /// As [`standing_in`], with a site stood in only for the sources in
-/// `sites`: a source asked by number with none is not built, as in a
-/// build where no transport resolves.
+/// `sites`: a source asked by number with none is not built, as on a
+/// host where no curl binary resolves.
 fn standing_with_sites(
     off: &[SourceId],
     sites: &[SourceId],
@@ -149,8 +149,8 @@ fn built(state: &Arc<AppState>) -> Vec<SourceId> {
         .collect()
 }
 
-/// The sources asked by number, which a build with no transport cannot
-/// build.
+/// The sources asked by number, which a host with no curl binary
+/// cannot build.
 fn by_number() -> Vec<SourceId> {
     ORDER
         .iter()
@@ -160,7 +160,7 @@ fn by_number() -> Vec<SourceId> {
 }
 
 #[tokio::test]
-async fn with_no_transport_and_every_source_off_the_one_that_can_be_built_is_seated() {
+async fn with_no_curl_and_every_source_off_the_one_that_can_be_built_is_seated() {
     let state = standing_with_sites(ORDER, &[]);
     let can = built(&state);
     assert!(!can.is_empty() && can.len() < ORDER.len(), "{can:?}");
@@ -170,7 +170,7 @@ async fn with_no_transport_and_every_source_off_the_one_that_can_be_built_is_sea
 }
 
 #[tokio::test]
-async fn with_no_transport_and_the_one_that_can_be_built_off_it_is_still_seated() {
+async fn with_no_curl_and_the_one_that_can_be_built_off_it_is_still_seated() {
     // Only the sources that cannot be built are left on: switched on
     // or not, nobody could be asked, so the first that can be built is
     // kept on.
