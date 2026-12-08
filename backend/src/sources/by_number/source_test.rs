@@ -596,7 +596,8 @@ async fn a_survey_notes_the_episodes_it_found_missing_and_keeps_its_reach() {
         .expect("surveyed");
     assert_eq!(survey.reach, Some(11));
     assert_eq!(site.asked(), vec![12, 1, 11]);
-    assert!(crate::sources::notes::kept(&pool, &scope(), 12).not_there(T0));
+    let at = kept::Place::from(ENTRY).named();
+    assert!(crate::sources::notes::kept_at(&pool, &scope(), &at, 12).not_there(T0));
     let reach = kept::reach(&pool, &scope(), ENTRY).expect("kept");
     assert_eq!(
         (reach.through, reach.asked_to, reach.asked_at),
