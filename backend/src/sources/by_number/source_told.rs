@@ -3,7 +3,7 @@
 //! the show kept as the source's facts. And what those facts say
 //! alone, where no request may be made.
 
-use super::{finished, ByNumber};
+use super::{finished, place, ByNumber};
 use crate::error::AniError;
 use crate::sources::by_number::kept;
 use crate::sources::by_number::reach::Reach;
@@ -63,9 +63,16 @@ impl ByNumber {
         has: bool,
     ) {
         let now = self.now();
-        kept::keep_carried(&self.pool, scope, entry, has, finished(show), now);
+        kept::keep_carried(
+            &self.pool,
+            scope,
+            place(show, entry),
+            has,
+            finished(show),
+            now,
+        );
         if has {
-            kept::widen(&self.pool, scope, entry, 1, None);
+            kept::widen(&self.pool, scope, place(show, entry), 1, None);
             notes::note_there(&self.pool, scope, 1);
         } else {
             notes::note_not_there(&self.pool, scope, 1, now);
@@ -75,9 +82,16 @@ impl ByNumber {
     /// Keep that the site was seen with the show's episode `episode`.
     pub(super) fn seen(&self, scope: &ShowScope<'_>, show: &ShowQuery, entry: u32, episode: u32) {
         let now = self.now();
-        kept::widen(&self.pool, scope, entry, episode, None);
-        if kept::carried(&self.pool, scope, entry, now) != Some(true) {
-            kept::keep_carried(&self.pool, scope, entry, true, finished(show), now);
+        kept::widen(&self.pool, scope, place(show, entry), episode, None);
+        if kept::carried(&self.pool, scope, place(show, entry), now) != Some(true) {
+            kept::keep_carried(
+                &self.pool,
+                scope,
+                place(show, entry),
+                true,
+                finished(show),
+                now,
+            );
         }
         notes::note_there(&self.pool, scope, episode);
     }

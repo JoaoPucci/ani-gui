@@ -2,7 +2,7 @@
 //! its kept reach where that settles it, and walked otherwise.
 
 use super::told::{from_kept, reaching};
-use super::{at, cap, kept_answers, ByNumber};
+use super::{at, cap, kept_answers, place, ByNumber};
 use crate::sources::by_number::kept;
 use crate::sources::by_number::walk::{Step, Walk};
 use crate::sources::facts::ShowScope;
@@ -32,8 +32,8 @@ impl ByNumber {
         let scope = self.scope(show, audio);
         let now = self.now();
         let cap = cap(show, ceiling);
-        let reach = kept::reach(&self.pool, &scope, entry);
-        let carried = kept::carried(&self.pool, &scope, entry, now);
+        let reach = kept::reach(&self.pool, &scope, place(show, entry));
+        let carried = kept::carried(&self.pool, &scope, place(show, entry), now);
         if cx.site == SiteAccess::Closed {
             return from_kept(reach, carried, cap, now);
         }
@@ -117,11 +117,20 @@ impl ByNumber {
             self.learned_first(scope, show, entry, false);
             return Err(SourceError::NotCarried);
         }
-        if !heard.present.is_empty() && kept::carried(&self.pool, scope, entry, now) != Some(true) {
-            kept::keep_carried(&self.pool, scope, entry, true, super::finished(show), now);
+        if !heard.present.is_empty()
+            && kept::carried(&self.pool, scope, place(show, entry), now) != Some(true)
+        {
+            kept::keep_carried(
+                &self.pool,
+                scope,
+                place(show, entry),
+                true,
+                super::finished(show),
+                now,
+            );
         }
         let settled = heard.ended.then(|| (cap.unwrap_or(through), now));
-        kept::widen(&self.pool, scope, entry, through, settled);
+        kept::widen(&self.pool, scope, place(show, entry), through, settled);
         Ok(reaching(Some(through)))
     }
 }

@@ -1,7 +1,7 @@
 //! One episode's stream from a source asked by number, and how the
 //! site's "no" for it is read.
 
-use super::{at, kept_answers, ByNumber};
+use super::{at, kept_answers, place, ByNumber};
 use crate::scraper::direct::{Stage, Staged};
 use crate::sources::by_number::kept;
 use crate::sources::facts::ShowScope;
@@ -24,7 +24,7 @@ impl ByNumber {
         let scope = self.scope(show, ask.audio);
         if kept_answers(cx) {
             let now = self.now();
-            if kept::carried(&self.pool, &scope, entry, now) == Some(false) {
+            if kept::carried(&self.pool, &scope, place(show, entry), now) == Some(false) {
                 return Err(SourceError::NotCarried);
             }
             if notes::kept(&self.pool, &scope, number).not_there(now) {
@@ -91,8 +91,8 @@ impl ByNumber {
             self.learned_first(scope, show, entry, false);
             return Err(SourceError::NotCarried);
         }
-        let known =
-            kept::carried(&self.pool, scope, entry, self.now()).filter(|_| kept_answers(cx));
+        let known = kept::carried(&self.pool, scope, place(show, entry), self.now())
+            .filter(|_| kept_answers(cx));
         let carried = match known {
             Some(carried) => carried,
             None => {

@@ -92,6 +92,16 @@ fn at(show: &ShowQuery, episode: u32) -> Result<(u32, u32), SourceError> {
     }
 }
 
+/// The show's place on `entry`, its MyAnimeList entry: where its
+/// first episode stands there, which its kept facts are keyed by.
+fn place(show: &ShowQuery, entry: u32) -> kept::Place {
+    let first = match show.filing {
+        Filing::Shared { lead, .. } => lead.saturating_add(1),
+        _ => 1,
+    };
+    kept::Place { entry, first }
+}
+
 /// Whether the show is finished: "carried" lasts a month for one, and
 /// a day for any other.
 fn finished(show: &ShowQuery) -> bool {
@@ -114,7 +124,8 @@ impl Source for ByNumber {
         let (entry, first) = at(show, 1)?;
         let scope = self.scope(show, audio);
         if kept_answers(cx) {
-            if let Some(carried) = kept::carried(&self.pool, &scope, entry, self.now()) {
+            if let Some(carried) = kept::carried(&self.pool, &scope, place(show, entry), self.now())
+            {
                 return Ok(carried);
             }
         }

@@ -1,9 +1,10 @@
 //! The facts a source asked by number keeps of a show: how far it was
 //! seen going ([`Reach`]), and whether it carries the show at all.
 //!
-//! Both are kept per source, show, audio and MyAnimeList entry
-//! ([`ShowScope`] and the entry), so a show Kitsu maps to another
-//! entry later starts afresh.
+//! Both are kept per source, show, audio and the show's place on its
+//! MyAnimeList entry ([`ShowScope`] and the [`Place`]), so a show
+//! Kitsu maps to another entry, or files at another place on the same
+//! one, starts afresh.
 //!
 //! "Carried or not" lasts as master's availability answer does:
 //! thirty days for a finished show, a day for one on air, and a week
@@ -39,19 +40,49 @@ struct Carried {
     lasts: u64,
 }
 
-fn reach_key(scope: &ShowScope<'_>, entry: u32) -> String {
+/// Where a show stands on its MyAnimeList entry: the entry, and the
+/// entry's number for the show's first episode. The show's numbering,
+/// which its facts are kept in, means the entry's episodes only from
+/// there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    /// The MyAnimeList entry.
+    pub entry: u32,
+    /// The entry's episode that is the show's first.
+    pub first: u32,
+}
+
+impl From<u32> for Place {
+    /// A show alone on `entry`: its first episode is the entry's.
+    fn from(entry: u32) -> Self {
+        Self { entry, first: 1 }
+    }
+}
+
+impl Place {
+    /// The place in a key: `m<entry>`, and `@<first>` past the
+    /// entry's first episode.
+    fn named(self) -> String {
+        match self.first {
+            1 => format!("m{}", self.entry),
+            first => format!("m{}@{first}", self.entry),
+        }
+    }
+}
+
+fn reach_key(scope: &ShowScope<'_>, place: Place) -> String {
     format!(
         "{}{}",
         crate::cache::families::SOURCE_REACH,
-        scope.named_with(&format!("m{entry}"))
+        scope.named_with(&place.named())
     )
 }
 
-fn carried_key(scope: &ShowScope<'_>, entry: u32) -> String {
+fn carried_key(scope: &ShowScope<'_>, place: Place) -> String {
     format!(
         "{}{}",
         crate::cache::families::SOURCE_CARRIED,
-        scope.named_with(&format!("m{entry}"))
+        scope.named_with(&place.named())
     )
 }
 
@@ -71,41 +102,47 @@ fn write<T: Serialize>(pool: &SqlitePool, key: &str, value: &T, secs: u64) {
 
 /// The reach kept for `scope` on `entry`, or `None` when none is.
 #[must_use]
-pub fn reach(pool: &SqlitePool, scope: &ShowScope<'_>, entry: u32) -> Option<Reach> {
-    read(pool, &reach_key(scope, entry))
+pub fn reach(pool: &SqlitePool, scope: &ShowScope<'_>, place: impl Into<Place>) -> Option<Reach> {
+    read(pool, &reach_key(scope, place.into()))
 }
 
-/// Widen the kept reach for `scope` on `entry` to `seen`, stamped as
+/// Widen the kept reach for `scope` at `place` to `seen`, stamped as
 /// a walk that ended when `settled` ([`Reach::widened`]). Nothing is
 /// written when nothing changes.
 pub fn widen(
     pool: &SqlitePool,
     scope: &ShowScope<'_>,
-    entry: u32,
+    place: impl Into<Place>,
     seen: u32,
     settled: Option<(u32, u64)>,
 ) {
-    let stood = reach(pool, scope, entry);
+    let place = place.into();
+    let stood = reach(pool, scope, place);
     let next = stood.unwrap_or_default().widened(seen, settled);
     if stood != Some(next) && next != Reach::default() {
-        write(pool, &reach_key(scope, entry), &next, REACH_KEPT_SECS);
+        write(pool, &reach_key(scope, place), &next, REACH_KEPT_SECS);
     }
 }
 
-/// Whether `scope`'s source carries the show on `entry`, as kept and
+/// Whether `scope`'s source carries the show at `place`, as kept and
 /// still standing at `now`; `None` when nothing stands.
 #[must_use]
-pub fn carried(pool: &SqlitePool, scope: &ShowScope<'_>, entry: u32, now: u64) -> Option<bool> {
-    let kept: Carried = read(pool, &carried_key(scope, entry))?;
+pub fn carried(
+    pool: &SqlitePool,
+    scope: &ShowScope<'_>,
+    place: impl Into<Place>,
+    now: u64,
+) -> Option<bool> {
+    let kept: Carried = read(pool, &carried_key(scope, place.into()))?;
     (kept.at <= now && now - kept.at < kept.lasts).then_some(kept.carried)
 }
 
-/// Keep whether `scope`'s source carries the show on `entry`, heard
+/// Keep whether `scope`'s source carries the show at `place`, heard
 /// at `now`, for a show that is `finished` or not.
 pub fn keep_carried(
     pool: &SqlitePool,
     scope: &ShowScope<'_>,
-    entry: u32,
+    place: impl Into<Place>,
     carried: bool,
     finished: bool,
     now: u64,
@@ -120,7 +157,7 @@ pub fn keep_carried(
         at: now,
         lasts,
     };
-    write(pool, &carried_key(scope, entry), &fact, lasts);
+    write(pool, &carried_key(scope, place.into()), &fact, lasts);
 }
 
 #[cfg(test)]
