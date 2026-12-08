@@ -383,6 +383,7 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | `frontend.yml` | PR touches `frontend/**` | yes |
 | `arch.yml` | always | yes |
 | `mutation.yml` | nightly cron + manual dispatch | no (informational) |
+| `release-gate.yml` | every PR; the gate on stale trust evidence (`tools/trust-evidence-gate.sh`, which `tests/bash/arch/trust_evidence_gate.bats` runs) runs only when the PR changes the version in `electron/package.json`, as a release or a hotfix does — decided by `tools/release-filter.sh`, which `tests/bash/arch/release_filter.bats` runs, from the PR's own changes since it branched | its `release gate (trust evidence)` job always reports, passing when the gate passed or was not needed; whether it is required is the repository's ruleset |
 | `packages.yml` | every PR; the builds run only when the PR touches `electron/package.json`, `electron/build-resources/**`, `electron/scripts/fetch-{windows,linux}-deps.mjs`, `electron/scripts/repack-appimage.mjs`, `electron/lib/{dep-staging,linux-launcher,appimage-tree,sandbox-probe}.cjs`, an `electron/electron-builder.*` config, an `.npmrc` (root or `electron/`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `backend/.cargo/**`, `rust-toolchain.toml`, `.github/actions/{pnpm,apt}-install/`, its filter, `tools/package-shape.sh`, `tools/appimage-catalog-check.sh` or the workflow — decided by `tools/packages-filter.sh`, which `tests/bash/arch/packages_filter.bats` runs, from the PR's own changes since it branched; also started by hand | yes, its `packages-build` job, which passes when the builds and the AppImage start-up check passed or were not needed |
 
 ### Packages built in CI
@@ -434,11 +435,14 @@ every pull request the filter skipped. A Windows runner that GitHub
 cancels fails that job and blocks the merge until the run is re-run,
 as with the macOS leg of `rust.yml`.
 
-Started by hand it uploads the packages. They are unsigned, as the
-hand-built release packages are. Beyond the AppImage's start-up check
-nothing in CI installs a package or runs the app from one, so the
-Windows installer and the `.deb` are still checked by hand on a real
-machine. To build a branch, tag or commit:
+A release run started by hand first runs the gate on stale trust
+evidence, in the filter job, over the built commit's own trust listing:
+when it refuses, nothing is built (`docs/sources.md`, "Stale evidence
+blocks a release"). Started by hand it uploads the packages. They are
+unsigned, as the hand-built release packages are. Beyond the AppImage's
+start-up check nothing in CI installs a package or runs the app from
+one, so the Windows installer and the `.deb` are still checked by hand
+on a real machine. To build a branch, tag or commit:
 
 1. On GitHub, open the repository's **Actions** tab and choose
    **Packages** in the list of workflows on the left.
@@ -623,6 +627,7 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | Every declared trust of a video source is listed once and has its row in `docs/sources.md`, and a trust is written out in full, in a trust file | `tests/arch/source_trusts.sh` (fixed strings over `backend/src/sources/trusts.tsv`) |
 | A video source is named only in its own directory, the registry, the trust files, its site client and a list that only shrinks (`tests/arch/provider_names.allow`); under `frontend/src` only a test or a file on that list names one | `tests/arch/provider_names.sh` (grep) |
 | No video source reaches into another source's module, and the offer (`backend/src/offer/`) names no source and nothing of the scraper | `tests/arch/provider_names.sh` (fixed strings) |
+| A release is checked for stale trust evidence: `release-gate.yml` runs the filter and the gate on every pull request, `packages.yml` runs the gate before a release run started by hand builds anything, and the committed trust listing passes the gate on the day its newest trusted line was measured | `tests/arch/release_gate.sh` (PyYAML over the two workflows, each step's command compared whole; runs the gate) |
 | The video sources' rollout switch is named only in the file that reads it (`backend/src/offer/mode.rs` and the `mode_*.rs` files beside it), the list of declared flags and the flag matrix; no other file under `backend/src` but a test spells its name | `tests/arch/rollout_switch.sh` (fixed strings) |
 | Every target a backend log call names with a string is one the default log keeps | `backend/src/logging_test.rs` (a `cargo test` that reads `target: "…"` as text and puts each to the subscriber the binary installs) |
 

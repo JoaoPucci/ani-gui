@@ -201,6 +201,32 @@ A test renders the declarations and fails when they differ from `trusts.tsv` by 
 
 What none of this proves is that the words in a row are true. The checks hold the three places to each other, and a person holds them to the measurement.
 
+### Stale evidence blocks a release
+
+A `trusted` row is a check the app skips because a measurement said it could, and a measurement grows old. So a release is refused once a `trusted` line of `trusts.tsv` was measured more than three calendar months before the day the release is checked. That holds for hotfixes too, and whether or not [the rollout switch](#the-rollout-switch) is on. `checked` lines are not judged by their age.
+
+The three months run to the same day of the month, three months on, and a release checked on that day still passes. Measured on 2026-12-06, a release checked on 2027-03-06 passes and one checked on 2027-03-07 is refused. A month that has no such day ends the three months on its last day: measured on 30 November, the last good day is 28 February, or 29 February in a leap year. Dates are days in Japan Standard Time, the zone the listing is written in.
+
+`tools/trust-evidence-gate.sh` decides, from the listing and the day it is given and nothing else. It names every stale line. It also refuses a listing that is missing or empty, a line without exactly six fields, a line without a source or a check, a line whose standing is neither `checked` nor `trusted`, a trusted line dated on a day the calendar does not have, and a trusted line dated after the day it is given, which would keep a trust fresh for as long as the date is wrong. The rest of the format, such as the shape of a `checked` line's date and the study and finding fields, is held by `tests/arch/source_trusts.sh` ([Changing a trust](#changing-a-trust)). It runs in three places:
+
+1. **The release's pull request.** The release gate workflow (`.github/workflows/release-gate.yml`) reports on every pull request. `tools/release-filter.sh` reads the version in `electron/package.json` where the pull request branched off and at its head. Only when the two differ, as in a release or a hotfix, is the gate run, over the listing as it would land.
+2. **The release files built in CI.** The Packages workflow, started by hand on a release tag, runs the gate before it builds anything, over the listing of the commit it builds. A commit that has neither the gate nor a trust listing predates both and is built as before, and the run's summary says so. A commit with only one of the two is refused. Each of these decisions is written to the run's summary.
+3. **A release built on a host.** By hand, before building, from the repository root of the release commit on Linux: `sh tools/trust-evidence-gate.sh backend/src/sources/trusts.tsv "$(date -u -d '+9 hours' +%F)"`. The gate reads one committed file, so it does not matter which machine builds the packages.
+
+When the gate refuses, the measurement is taken again and the new date written in the three places [Changing a trust](#changing-a-trust) lists. A measurement that finds the fault the trust was granted against does not move the date: it makes the trust `checked`. The one command meant to re-measure is `tools/measure-trusts.sh`, and it is not in the repository yet. Until it is, the measurement a line names has to be re-run by hand.
+
+`tests/arch/release_gate.sh` holds that both workflows run the gate as described, and that the committed listing passes it on the day its newest trusted line was measured. A listing that fails there could not pass on any day.
+
+What the gate cannot detect:
+
+- whether a measurement was really taken again. A date can be edited by hand. The gate is a reminder that cannot be skipped by accident, not proof.
+- whether a trust is still true within its three months.
+- a release built on a host by someone who did not run the gate, or evidence that runs out between a passing release pull request and a later build on a host.
+- a release that does not bump the version in `electron/package.json`, which AGENTS.md §13 rules out already.
+- that a tag was released already. Rebuilding an older release's files in the Packages workflow after its evidence ran out is refused too.
+- a Packages run started from a branch whose workflow lacks the step. A run started by hand uses the workflow of the branch it was started from, whatever commit it builds, so a branch without the step builds a release's files unchecked. `tests/arch/release_gate.sh` holds the workflow on the branch it runs on.
+- whether the release gate is a required check. That is the repository's ruleset, not a file here.
+
 ## Where a source may be named
 
 A source's name belongs in its own directory, in the registry, in the trust files, in the client that reads its site and in the docs. Much of the code that predates the rule names a source elsewhere, and `tests/arch/provider_names.allow` lists every such file with the number of its lines that do.
