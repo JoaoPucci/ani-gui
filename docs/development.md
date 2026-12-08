@@ -212,7 +212,8 @@ release by hand. They can come from either of two places.
   it does. A release run refuses to build when the trust evidence is
   stale.
 - **A matching host**, with the commands below, after running the
-  trust evidence gate by hand from the repository root on Linux:
+  trust evidence gate by hand from the repository root of the release
+  commit on Linux:
   `sh tools/trust-evidence-gate.sh backend/src/sources/trusts.tsv "$(date -u -d '+9 hours' +%F)"`
   ([Stale evidence blocks a release](./sources.md#stale-evidence-blocks-a-release)).
 

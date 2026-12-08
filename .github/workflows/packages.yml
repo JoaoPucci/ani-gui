@@ -8,7 +8,10 @@ name: 'Packages'
 #     tag or commit, it uploads the three packages as artifacts with a
 #     SHA256SUMS naming them, so they can be installed on a machine
 #     nobody in CI has, and a release can take its files from one run
-#     on its tag. Only a deliberate run uploads the packages:
+#     on its tag. A run that builds the release shape first passes the
+#     gate on stale trust evidence (the filter job's "Trust evidence is
+#     fresh" step), and builds nothing when it refuses. Only a
+#     deliberate run uploads the packages:
 #     release-style builds appearing beside a pull request on their own
 #     would invite someone who does not know what they are to install
 #     one.
