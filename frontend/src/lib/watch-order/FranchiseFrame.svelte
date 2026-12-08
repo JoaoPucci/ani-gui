@@ -103,7 +103,7 @@
 		   back to the text, so it is read over the page and never over
 		   the image, whatever the image is. A margin, not padding: the
 		   box the page's tour lights up is the words' own, and the page
-		   marks it just inside this one (`FranchiseView.svelte`). */
+		   marks it just inside this one (`FranchiseMasthead.svelte`). */
 		margin-block-start: calc(var(--hero-masthead-rise) - var(--space-7) - var(--topbar-h));
 	}
 	@media (max-width: 1100px) {

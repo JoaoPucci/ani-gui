@@ -168,7 +168,14 @@
 	   fills and pulsing with them. Each run of words is a bar under
 	   its own glyphs, cut where the line breaks, so a wrapped line is
 	   two bars; the glyphs and the link's underline are not drawn. */
+	/* Held, not drawn: nothing in it can be selected, and a theme that
+	   forces colours keeps the glyphs transparent rather than paint
+	   them in its text colour. Its outline below draws the bar. */
+	.pending {
+		user-select: none;
+	}
 	.pending .words {
+		forced-color-adjust: none;
 		color: transparent;
 		background: linear-gradient(var(--ink-100), var(--ink-100)) 0 50% / 100% var(--bar, 0.75rem)
 			no-repeat;
