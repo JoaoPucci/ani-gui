@@ -241,3 +241,19 @@ async fn a_source_asked_by_number_asks_its_own_site_and_no_other() {
     }
     assert!(witness(SourceId::Hianime, &state).is_none());
 }
+
+#[test]
+fn a_source_asked_by_number_reads_the_pages_of_its_own_site_and_no_other() {
+    // The production build's mapping, which a test build never
+    // reaches through `pages_for`: each source is its own site.
+    use crate::scraper::direct::DirectSite;
+    assert_eq!(
+        clients::direct_site(SourceId::Megaplay),
+        Some(DirectSite::Megaplay)
+    );
+    assert_eq!(
+        clients::direct_site(SourceId::Zokoanime),
+        Some(DirectSite::Zokoanime)
+    );
+    assert_eq!(clients::direct_site(SourceId::Hianime), None);
+}
