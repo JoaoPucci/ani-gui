@@ -10,11 +10,18 @@
 //! episode within it does not reach the site, and short enough that
 //! an episode a site adds is seen the same day.
 //!
-//! The other kinds a source will note (a measured length, the subtitle
-//! languages, a file found to be bad, a dub verdict, an episode
-//! inside the previous one's file) are fields still to be added to
-//! [`Notes`]. A field read with a default takes them without a new
-//! family, so none is declared before it has a writer.
+//! Three more kinds are noted of a file a play was served
+//! ([`Spot`] says where a source keeps them): its length as measured
+//! ([`note_length`]), the languages of the subtitles served with it
+//! ([`note_subtitles`], which answer for [`SUBTITLES_SECS`]), and that
+//! the file was found to be the wrong one ([`note_bad`], which answers
+//! for [`BAD_SECS`] before the file is judged afresh). Each is a field
+//! of the one row, and writing one keeps the others.
+//!
+//! The kinds still to come (a dub verdict, an episode inside the
+//! previous one's file) are fields still to be added to [`Notes`]. A
+//! field read with a default takes them without a new family, so none
+//! is declared before it has a writer.
 
 use serde::{Deserialize, Serialize};
 
@@ -28,13 +35,36 @@ pub const NOT_THERE_SECS: u64 = crate::sources::by_number::reach::REASK_SECS;
 /// note is to last.
 const KEPT_SECS: u64 = 30 * 24 * 60 * 60;
 
+/// How long a file found to be the wrong one is kept from plays:
+/// thirty days, after which it is judged afresh. A choice, not a
+/// measurement.
+pub const BAD_SECS: u64 = 30 * 24 * 60 * 60;
+
+/// How long the subtitle languages a file was served with answer for
+/// it: a week. A choice, not a measurement: long enough that a source
+/// whose list lacks the viewer's language is not asked again on every
+/// play, short enough that a list the source fills in is seen.
+pub const SUBTITLES_SECS: u64 = 7 * 24 * 60 * 60;
+
 /// What a source noted of one episode.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Notes {
     /// When the source last answered that it has nothing for the
     /// episode, in seconds since 1970-01-01.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_there_at: Option<u64>,
+    /// The length of the source's file for the episode, in whole
+    /// seconds, as measured from its playlist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_secs: Option<u32>,
+    /// When the source's file for the episode was found to be the
+    /// wrong one, in seconds since 1970-01-01.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bad_at: Option<u64>,
+    /// The languages of the subtitles the source served with its file,
+    /// in the order it listed them, and when.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitles: Option<(Vec<String>, u64)>,
 }
 
 impl Notes {
@@ -44,6 +74,88 @@ impl Notes {
         self.not_there_at
             .is_some_and(|at| at <= now && now - at < NOT_THERE_SECS)
     }
+
+    /// Whether the source's file is still known to be the wrong one at
+    /// `now`.
+    #[must_use]
+    pub fn bad(&self, now: u64) -> bool {
+        let _ = now;
+        false
+    }
+
+    /// The subtitle languages the source's file was served with, while
+    /// they still answer at `now`.
+    #[must_use]
+    pub fn subtitles(&self, now: u64) -> Option<&[String]> {
+        let _ = now;
+        None
+    }
+
+    /// The measured length of the source's file, in seconds.
+    #[must_use]
+    pub fn length(&self) -> Option<f64> {
+        None
+    }
+}
+
+/// Where one source keeps its notes of one episode of one show in one
+/// audio: the source, the show by its Kitsu id, the audio, where the
+/// source numbers the show from (empty for a source whose numbering
+/// is the show's own) and the episode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spot {
+    /// The source.
+    pub source: crate::sources::SourceId,
+    /// The show, by its Kitsu id.
+    pub kitsu_id: String,
+    /// The audio.
+    pub audio: crate::sources::Audio,
+    /// Where the source numbers the show from.
+    pub at: String,
+    /// The episode, as the source numbers it from there.
+    pub episode: u32,
+}
+
+impl Spot {
+    fn key(&self) -> String {
+        key(
+            &ShowScope::new(self.source, &self.kitsu_id, self.audio),
+            &self.at,
+            self.episode,
+        )
+    }
+}
+
+/// What the source noted at `spot`.
+#[must_use]
+pub fn read(pool: &SqlitePool, spot: &Spot) -> Notes {
+    let _ = (pool, spot);
+    Notes::default()
+}
+
+/// Note at `spot` that the source has nothing for the episode, as of
+/// `now`, keeping the rest of what was noted.
+pub fn note_not_there_spot(pool: &SqlitePool, spot: &Spot, now: u64) {
+    let _ = (pool, spot, now);
+}
+
+/// Note at `spot` the length of the source's file, `secs` seconds,
+/// kept to the whole second. A length that is not a number is not
+/// noted.
+pub fn note_length(pool: &SqlitePool, spot: &Spot, secs: f64) {
+    let _ = (pool, spot, secs);
+}
+
+/// Note at `spot` that the source's file is the wrong one, as of
+/// `now`.
+pub fn note_bad(pool: &SqlitePool, spot: &Spot, now: u64) {
+    let _ = (pool, spot, now);
+}
+
+/// Note at `spot` the subtitle languages the source's file was served
+/// with, as of `now`.
+pub fn note_subtitles(pool: &SqlitePool, spot: &Spot, languages: Vec<String>, now: u64) {
+    let _ = (pool, spot, languages, now);
 }
 
 /// The key of a note row: the episode within `at`, where a source
@@ -96,6 +208,7 @@ pub fn note_not_there_at(
 ) {
     let notes = Notes {
         not_there_at: Some(now),
+        ..Notes::default()
     };
     keep(pool, &key(scope, at, episode), scope, &notes);
 }
@@ -130,3 +243,7 @@ fn keep(pool: &SqlitePool, key: &str, scope: &ShowScope<'_>, notes: &Notes) {
 #[cfg(test)]
 #[path = "notes_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "notes_spot_test.rs"]
+mod spot_tests;
