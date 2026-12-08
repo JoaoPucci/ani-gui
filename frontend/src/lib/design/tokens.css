@@ -261,6 +261,12 @@ body {
    bottom edge, with room for the focus ring on both sides. */
 html {
 	scroll-padding-block: 6.5rem var(--space-3);
+	/* The scrollbar's room is kept whether the page scrolls or not. A
+	   placeholder shorter than the window has no scrollbar and the page
+	   it turns into has one: without the room kept, the page landing
+	   narrowed the window's width under everything on it, and the
+	   bands whose height follows the width (`--hero-aspect`) shrank. */
+	scrollbar-gutter: stable;
 }
 
 a {
