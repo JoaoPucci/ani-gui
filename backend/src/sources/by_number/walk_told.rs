@@ -1,6 +1,6 @@
 //! What a walk is told, and the steps it works out from it: the
-//! answers to its asks, a check again's first ask, and the upward and
-//! halving bounds ([`super::Walk`]).
+//! answers to its asks, a check again's ask for what was kept, and the
+//! upward and halving bounds ([`super::Walk`]).
 
 use super::Walk;
 
