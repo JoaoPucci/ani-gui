@@ -30,13 +30,17 @@
 //! folds their failures into one verdict, and a client with one page
 //! has none of that to do. Its failures are handed to the caller as they are.
 //!
-//! The transport follows redirects, and an answer is read as the
-//! site's whichever host ended up serving it: a page megaplay serves
-//! from one of its mirrors is megaplay's, and so is a not-found from a
-//! host a redirect led to. Nothing here holds a request to the site's
-//! own host.
+//! The transport follows redirects, and a player page is read
+//! whichever host ended up serving it: a page megaplay serves from one
+//! of its numbered mirrors is megaplay's, and its stream is asked under
+//! the mirror's origin. A "no" is the site's only from its own host,
+//! a megaplay mirror counting as megaplay's: a card or a not-found
+//! from any other host a redirect led to is a page that is not the
+//! one asked for, and never an absence a caller would keep. Nothing
+//! here holds a request to the site's own host.
 
 pub mod address;
+mod own_host;
 mod pages;
 
 use crate::error::{AniError, Result};
@@ -86,6 +90,26 @@ impl DirectSite {
             Self::Zokoanime => crate::scraper::embed_hosts::is_not_found_page,
         }
     }
+}
+
+/// Where a resolve failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// At the site's own pages: the player page, and megaplay's
+    /// sources endpoint on the host that served it.
+    Page,
+    /// At the stream a player page named: its master or rendition, on
+    /// whatever host serves the stream. The site answered.
+    Stream,
+}
+
+/// A resolve's failure, with the stage it came from.
+#[derive(Debug)]
+pub struct Staged {
+    /// Where it failed.
+    pub stage: Stage,
+    /// The failure, as [`DirectClient::resolve`] gives it.
+    pub error: AniError,
 }
 
 /// One site's client. See the module docs.
@@ -194,23 +218,53 @@ impl<F: Fetch> DirectClient<F> {
         mode: &str,
         quality: &str,
     ) -> Result<Option<ResolvedStream>> {
-        let url = self.page(mal, episode, mode)?;
-        let Some(page) = self.fetched(&url).await? else {
+        self.resolve_staged(mal, episode, mode, quality)
+            .await
+            .map_err(|failed| failed.error)
+    }
+
+    /// [`Self::resolve`], with the stage a failure came from: the
+    /// site's own pages, or the stream a player page named. Only the
+    /// first says anything of whether the site answers.
+    ///
+    /// # Errors
+    /// As [`Self::resolve`], each with its [`Stage`].
+    pub async fn resolve_staged(
+        &self,
+        mal: u32,
+        episode: u32,
+        mode: &str,
+        quality: &str,
+    ) -> std::result::Result<Option<ResolvedStream>, Staged> {
+        let at_page = |error| Staged {
+            stage: Stage::Page,
+            error,
+        };
+        let url = self.page(mal, episode, mode).map_err(at_page)?;
+        let Some(page) = self.fetched(&url).await.map_err(at_page)? else {
             return Ok(None);
         };
-        match pages::says(&page.body, self.site.absence_card())? {
+        match self.said(&page).map_err(at_page)? {
             PageSays::Player => {}
             PageSays::Absent => return Ok(None),
-            PageSays::Unknown => return Err(self.unread(&url)),
+            PageSays::Unknown => return Err(at_page(self.unread(&url))),
         }
         // A player page, so the reading below finds the payload or the
         // media it has already been seen to carry: a not-found from
         // the sources endpoint or for the master is a failure.
-        let payload = self.hosts.read_page(&page.url, &page.body).await?;
+        let payload = self
+            .hosts
+            .read_page(&page.url, &page.body)
+            .await
+            .map_err(at_page)?;
         self.hosts
             .resolved(&page.url, payload, quality)
             .await
             .map(Some)
+            .map_err(|error| Staged {
+                stage: Stage::Stream,
+                error,
+            })
     }
 
     /// The failure for a page at `url` that is neither a player nor

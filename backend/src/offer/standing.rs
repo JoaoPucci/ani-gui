@@ -2,20 +2,32 @@
 //! now.
 //!
 //! This is the one place the offer learns either. A source that is
-//! switched off is not listed, and one that is down is listed as not
-//! usable; what the offer does with each is the same whichever
-//! reason put it there, so nothing past here can tell the two apart.
+//! switched off is not listed, so nothing it kept is read, unless
+//! every source this build can build is switched off: the first of
+//! them is then kept on and listed. One that
+//! is down is listed as not usable: it is asked nothing, and what it
+//! kept is read and withheld, as for any source that cannot be asked.
+//! What the answer then says of a source that cannot be asked is the
+//! merge's rule ([`super::merge`]), and differs from what it says
+//! with the source left out wherever that source's silence bears on
+//! the answer.
 //!
-//! Until the sources keep a record of their health and a list of the
-//! ones a viewer switched off, every source this build has an
-//! implementation of is switched on and usable.
+//! Switched off is the settings' list ([`crate::sources::switches`]),
+//! read on each call so a change applies to the next question. Down
+//! is the source's health ([`crate::sources::health`]): a source due a
+//! trial is seated as usable, so the next thing a viewer does that
+//! asks it is its trial. A card's check asks no source by number, so
+//! it runs no trial.
 
 use std::sync::Arc;
 
 use super::merge::Standing;
 use super::SourcesOn;
 use crate::app::AppState;
-use crate::sources::{registry, Source};
+use crate::foundation::witness::Witness;
+use crate::sources::health;
+use crate::sources::switches::switches;
+use crate::sources::{registry, Source, SourceId};
 
 /// A source the offer asks, with whether it can be asked now.
 #[derive(Clone)]
@@ -27,17 +39,53 @@ pub struct Seated {
 }
 
 /// The sources that are switched on, in the order they are asked in,
-/// each with its standing.
+/// each with its standing. Only a source this build can build is
+/// seated, and when every one it can build is switched off the first
+/// of them is seated still ([`crate::sources::switches::Switches::buildable`]).
 #[must_use]
 pub fn seated(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Seated> {
-    registry::ORDER
+    let now = crate::sources::facts::now();
+    let mut built: Vec<(SourceId, Box<dyn Source>)> = registry::ORDER
         .iter()
-        .filter_map(|id| registry::source(*id, state))
-        .map(|source| Seated {
+        .filter_map(|id| registry::source(*id, state).map(|source| (*id, source)))
+        .collect();
+    let on = switches(&switched_off(state)).buildable(|id| built.iter().any(|(b, _)| *b == id));
+    built.retain(|(id, _)| on.contains(id));
+    built
+        .into_iter()
+        .map(|(id, source)| Seated {
             source: Arc::from(source),
-            standing: Standing::Usable,
+            standing: standing_of(state, id, now),
         })
         .collect()
+}
+
+/// The sources asked by number that can witness how many episodes a
+/// MyAnimeList entry holds: seated as [`seated`] seats them, usable,
+/// in the order they are asked in.
+#[must_use]
+pub fn witnesses(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Arc<dyn Witness>> {
+    let now = crate::sources::facts::now();
+    let on = switches(&switched_off(state)).buildable(|id| registry::source(id, state).is_some());
+    on.into_iter()
+        .filter(|id| standing_of(state, *id, now) == Standing::Usable)
+        .filter_map(|id| registry::witness(id, state))
+        .collect()
+}
+
+/// The sources the settings list as switched off.
+fn switched_off(state: &AppState) -> Vec<String> {
+    crate::config::read_config(&state.config_path)
+        .map(|config| config.sources_off)
+        .unwrap_or_default()
+}
+
+/// Whether the switched-on source `id` can be asked at `now`.
+fn standing_of(state: &AppState, id: SourceId, now: u64) -> Standing {
+    match health::standing(false, health::kept(&state.cache_pool, id), now) {
+        health::Standing::Usable | health::Standing::TrialDue => Standing::Usable,
+        health::Standing::Unusable => Standing::Unusable,
+    }
 }
 
 #[cfg(test)]

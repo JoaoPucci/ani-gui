@@ -137,18 +137,123 @@ fn the_walk_asks_every_shipped_provider_once() {
     );
 }
 
+use crate::sources::by_number::testing::StoodIn;
+
+/// The ids of the sources asked by tracker number.
+fn by_number() -> Vec<SourceId> {
+    ORDER
+        .iter()
+        .copied()
+        .filter(|id| id.descriptor().addressing == crate::sources::Addressing::ByTrackerNumber)
+        .collect()
+}
+
+/// A state with a site stood in for each source asked by number.
+fn standing_in(
+    sites: &[(SourceId, std::sync::Arc<StoodIn>)],
+) -> crate::scratch::Scratch<Arc<AppState>> {
+    let mut providers = crate::provider_set::ProviderSet::for_tests();
+    for (id, site) in sites {
+        providers = providers.with_site(*id, site.clone());
+    }
+    crate::offer::testing::state_providing(
+        crate::offer::testing::NOWHERE,
+        crate::offer::mode::decided(true),
+        providers,
+    )
+}
+
 #[test]
-fn a_source_is_built_for_each_one_that_has_an_implementation() {
-    // hianime is asked through the resolver's provider seam, and is
-    // the one source written so far. megaplay and zokoanime are
-    // asked by tracker number, by code that is not here yet.
-    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+fn a_source_is_built_for_each_one_in_the_order() {
+    // Changed from "built for each one that has an implementation",
+    // which held megaplay and zokoanime as having none. They have
+    // one now: asked by tracker number, through their own site. A
+    // test build reaches no real site, so there each is built where a
+    // test stands a site in for it, as a provider's client is a table
+    // a test registered (`clients::client_for`).
+    let sites: Vec<_> = by_number()
+        .into_iter()
+        .map(|id| (id, std::sync::Arc::new(StoodIn::default())))
+        .collect();
+    assert!(!sites.is_empty());
+    let state = standing_in(&sites);
     for id in ORDER {
-        let built = source(*id, &state);
-        assert_eq!(built.is_some(), listing_provider(*id).is_some(), "{id:?}");
-        if let Some(built) = built {
-            assert!(std::ptr::eq(built.descriptor(), id.descriptor()));
-        }
+        let built = source(*id, &state).unwrap_or_else(|| panic!("{id:?} not built"));
+        assert!(std::ptr::eq(built.descriptor(), id.descriptor()));
+    }
+}
+
+#[test]
+fn a_test_build_builds_no_source_asked_by_number_with_no_site_stood_in() {
+    let state = standing_in(&[]);
+    for id in by_number() {
+        assert!(source(id, &state).is_none(), "{id:?}");
+        assert!(witness(id, &state).is_none(), "{id:?}");
     }
     assert!(source(SourceId::Hianime, &state).is_some());
+}
+
+#[tokio::test]
+async fn a_source_asked_by_number_asks_its_own_site_and_no_other() {
+    let sites: Vec<_> = by_number()
+        .into_iter()
+        .map(|id| (id, std::sync::Arc::new(StoodIn::default())))
+        .collect();
+    let state = standing_in(&sites);
+    let show = crate::sources::ShowQuery {
+        kitsu_id: "1".into(),
+        title: "A show".into(),
+        aliases: Vec::new(),
+        mal_id: Some(30),
+        episode_count: Some(3),
+        year: None,
+        subtype: None,
+        status: Some("finished".into()),
+        filing: crate::sources::Filing::Alone,
+        episodes: Vec::new(),
+    };
+    let cx = crate::sources::Cx {
+        class: crate::sources::RequestClass::ShowPage,
+        site: crate::sources::SiteAccess::Open,
+    };
+    for (n, (id, site)) in sites.iter().enumerate() {
+        let built = source(*id, &state).expect("built");
+        let survey = built
+            .survey(
+                &cx,
+                &show,
+                crate::sources::Audio::Sub,
+                crate::sources::Ceiling::Count(3),
+            )
+            .await
+            .expect("surveyed");
+        assert_eq!(survey.reach, Some(3), "{id:?}");
+        assert_eq!(site.asked(), vec![(30, 3)], "{id:?}");
+        // The sources after it were not asked.
+        for (_, later) in &sites[n + 1..] {
+            assert!(later.asked().is_empty());
+        }
+        // As a witness it asks the same site, of an entry by number.
+        let witness = witness(*id, &state).expect("a witness");
+        assert_eq!(witness.id(), *id);
+        assert!(witness.holds(&cx, 30, 2).await.expect("answered"));
+        assert_eq!(site.asked(), vec![(30, 3), (30, 2)], "{id:?}");
+    }
+    assert!(witness(SourceId::Hianime, &state).is_none());
+}
+
+#[test]
+fn a_source_asked_by_number_reads_the_pages_of_its_own_site_and_no_other() {
+    // The production build's mapping, which a test build never
+    // reaches through `pages_for`: each source is its own site.
+    use crate::scraper::direct::DirectSite;
+    assert_eq!(
+        clients::direct_site(SourceId::Megaplay),
+        Some(DirectSite::Megaplay)
+    );
+    assert_eq!(
+        clients::direct_site(SourceId::Zokoanime),
+        Some(DirectSite::Zokoanime)
+    );
+    assert_eq!(clients::direct_site(SourceId::Hianime), None);
 }

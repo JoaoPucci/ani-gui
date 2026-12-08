@@ -722,7 +722,8 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		use_custom_player_controls: 'boolean',
 		update_include_prereleases: 'boolean',
 		primary_account: 'string',
-		watch_order: 'string'
+		watch_order: 'string',
+		sources_off: '?string[]'
 	} satisfies Spec<Config>,
 	'ProgressLine.searching': {
 		kind: 'string',
@@ -1012,7 +1013,8 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			use_custom_player_controls: 'required',
 			update_include_prereleases: 'required',
 			primary_account: 'required',
-			watch_order: 'required'
+			watch_order: 'required',
+			sources_off: 'optional'
 		} satisfies BodySpec<Config>
 	},
 	RuledOutRequest: {

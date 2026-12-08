@@ -29,10 +29,15 @@
 //! [`crate::provider_set::ProviderSet`] as before, and what plays is
 //! unchanged in either state of the switch.
 
+pub mod by_number;
 pub mod contract;
+pub mod facts;
+pub mod health;
 pub mod listing;
+pub mod notes;
 pub mod numbering;
 pub mod registry;
+pub mod switches;
 pub mod trusts;
 
 pub use contract::{

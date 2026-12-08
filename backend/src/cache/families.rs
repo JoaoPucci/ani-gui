@@ -173,6 +173,29 @@ pub(crate) const FOUNDATION_EPISODE_PAGE: &str = "foundation:episode-page:v1:";
 /// cover, kept by the page only with AniList's answer. Written only
 /// in the video sources' mode ([`crate::offer::mode`]).
 pub(crate) const FOUNDATION_ENTRY: &str = "foundation:entry:v1:";
+/// Who is filed on a MyAnimeList entry, as the catalogue's read of a
+/// show's filing read it of Kitsu (and AniList), per entry, kept a
+/// day. Written only in the video sources' mode
+/// ([`crate::offer::mode`]).
+pub(crate) const FOUNDATION_SHARING: &str = "foundation:sharing:v1:";
+/// A video source's health: whether it answers, and when it is next
+/// tried if it does not, one row per source. Written only in the
+/// video sources' mode ([`crate::offer::mode`]).
+pub(crate) const SOURCE_HEALTH: &str = "source-health:v1:";
+/// How far a video source asked by number was seen carrying a show in
+/// one audio, per source, show, audio and the show's place on its
+/// MyAnimeList entry. Written only in the video sources' mode.
+pub(crate) const SOURCE_REACH: &str = "source-reach:v1:";
+/// Whether a video source asked by number carries a show in one
+/// audio, per source, show, audio and the show's place on its
+/// MyAnimeList entry, with when it was heard. Written only in the
+/// video sources' mode.
+pub(crate) const SOURCE_CARRIED: &str = "source-carried:v1:";
+/// What a video source was seen doing with one episode of a show in
+/// one audio: its episode notes, kept by a source asked by number at
+/// the show's place on its MyAnimeList entry. Written only in the
+/// video sources' mode.
+pub(crate) const SOURCE_NOTE: &str = "source-note:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -243,6 +266,11 @@ pub fn live() -> Vec<Family> {
         FOUNDATION_FILING,
         FOUNDATION_EPISODE_PAGE,
         FOUNDATION_ENTRY,
+        FOUNDATION_SHARING,
+        SOURCE_HEALTH,
+        SOURCE_REACH,
+        SOURCE_CARRIED,
+        SOURCE_NOTE,
         LISTING_TAGS,
     ]
     .into_iter()

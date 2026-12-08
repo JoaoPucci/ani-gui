@@ -394,7 +394,7 @@ kind of request:
   features, and a file the maintainer signed can switch either on.
   One puts airing shows first in the home banner. The other is the
   switch for a new way of finding video that later versions build
-  on, and switching it on changes nothing in this version.
+  on; what switching it on sends is the next item.
   Like the update check, each request tells GitHub your IP address,
   when it was made, and that it comes from ani-gui.
   Nothing else is sent: no account
@@ -402,6 +402,24 @@ kind of request:
   install. The file holds only the switches; GitHub's own privacy
   statement governs the request:
   <https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement>.
+- **Video sites asked by number (only when the maintainer's signed
+  flags file switches the new way of finding video on; off in every
+  build as shipped)** — the check a show's page or a search result
+  makes of what can be played also asks megaplay.buzz and
+  zokoanime.video directly, one page per episode asked about. The
+  address names the show's MyAnimeList id, the episode number and sub
+  or dub, so each site learns which show and episode the app is
+  looking at, as the streaming catalogue does for what you browse.
+  Finding how far a site goes for one show in one audio asks it for
+  at most 32 such pages, and what the sites answered is kept in the
+  metadata cache. Where several Kitsu entries share a MyAnimeList id,
+  the same two sites are asked whether they hold episodes past those
+  entries, to tell which are the show's. A site listed in
+  `sources_off` in the settings file is not asked, unless every source
+  the app can build is listed: the first of those is then kept on and
+  asked, so there is always one to ask. Each request tells
+  the site your IP address, and carries no account information and no
+  identifier of your install.
 - **Aniskip OP/ED timing (automatic, when an episode plays in the
   app)** — once an episode playing in the app's own player has a
   known length, ani-gui asks the Aniskip community service

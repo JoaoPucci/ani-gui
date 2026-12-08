@@ -19,8 +19,10 @@ use std::sync::Arc;
 use crate::app::AppState;
 use crate::scraper::provider::ProviderId;
 
+use super::by_number::ByNumber;
 use super::trusts::{render, Line, Trust};
 use super::{Descriptor, Source};
+use crate::foundation::witness::Witness;
 
 #[path = "hianime/mod.rs"]
 pub mod hianime;
@@ -55,7 +57,8 @@ impl SourceId {
     /// The source's label, lower-case and stable. The listing of
     /// trusts names a source by it. hianime's is the label rows are
     /// already stored under for it as a provider, which a test holds.
-    /// No stored row names the other two yet.
+    /// The other two's facts are stored under theirs, so a label is
+    /// never changed.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -110,15 +113,41 @@ pub const fn listing_provider(id: SourceId) -> Option<ProviderId> {
     }
 }
 
-/// The source `id`, to ask, when this build has an implementation
-/// of it. megaplay and zokoanime have none yet: they are asked by
-/// tracker number, by code that is not written.
+/// The source `id`, to ask. megaplay and zokoanime are each a source
+/// asked by tracker number over their own site's pages
+/// ([`clients::pages_for`]), and are not built when those cannot be
+/// had: no transport resolves, or, in a test build, no test stood a
+/// site in for them.
 #[must_use]
 pub fn source(id: SourceId, state: &Arc<AppState>) -> Option<Box<dyn Source>> {
     match id {
         SourceId::Hianime => Some(Box::new(hianime::source(state))),
-        SourceId::Megaplay | SourceId::Zokoanime => None,
+        SourceId::Megaplay | SourceId::Zokoanime => {
+            by_number(id, state).map(|source| Box::new(source) as Box<dyn Source>)
+        }
     }
+}
+
+/// The source `id` as a witness for a MyAnimeList entry
+/// ([`crate::foundation::witness`]): a source asked by tracker number,
+/// built as [`source`] builds it. `None` for one with a list of its
+/// own.
+#[must_use]
+pub fn witness(id: SourceId, state: &Arc<AppState>) -> Option<Arc<dyn Witness>> {
+    by_number(id, state).map(|source| Arc::new(source) as Arc<dyn Witness>)
+}
+
+/// The source `id`, asked by tracker number, when it is one.
+fn by_number(id: SourceId, state: &Arc<AppState>) -> Option<ByNumber> {
+    if id.descriptor().addressing != super::Addressing::ByTrackerNumber {
+        return None;
+    }
+    let pages = clients::pages_for(state, id)?;
+    Some(ByNumber::new(
+        id.descriptor(),
+        pages,
+        state.cache_pool.clone(),
+    ))
 }
 
 /// The providers the resolver's walks ask, in order: the

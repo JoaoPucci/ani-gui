@@ -254,9 +254,19 @@ fn responses() -> Value {
         "FranchiseEntry",
         response(&franchise_entry(true), &franchise_entry(false)),
     );
-    // No field of the config can be left out, so its one sample is both.
+    // Its one field that can be left out is the list of sources
+    // switched off, which an empty list leaves out.
     // Not `Config::default()`: its Syncplay path differs per platform.
-    put("Config", response(&config(), &config()));
+    put(
+        "Config",
+        response(
+            &config(),
+            &Config {
+                sources_off: Vec::new(),
+                ..config()
+            },
+        ),
+    );
     for line in every_progress_line() {
         let kind = serde_json::to_value(&line).expect("serializes")["kind"]
             .as_str()
@@ -595,6 +605,7 @@ fn config() -> Config {
         cache_resolutions: true,
         primary_account: "anilist".into(),
         watch_order: "released".into(),
+        sources_off: vec!["a-source".into()],
     }
 }
 
