@@ -65,7 +65,7 @@
      nothing to the frame: no rule names it. -->
 <div
 	class="words-box"
-	class:waiting
+	class:pending={waiting}
 	data-onboard={waiting ? undefined : 'franchise-masthead'}
 	aria-hidden={waiting ? 'true' : undefined}
 >
@@ -168,7 +168,7 @@
 	   fills and pulsing with them. Each run of words is a bar under
 	   its own glyphs, cut where the line breaks, so a wrapped line is
 	   two bars; the glyphs and the link's underline are not drawn. */
-	.waiting .words {
+	.pending .words {
 		color: transparent;
 		background: linear-gradient(var(--ink-100), var(--ink-100)) 0 50% / 100% var(--bar, 0.75rem)
 			no-repeat;
@@ -177,21 +177,18 @@
 		border-radius: 2px;
 		animation: pulse 1.6s var(--ease-in-out) infinite;
 	}
-	.waiting .title {
+	.pending .title {
 		--bar: 0.72em;
 	}
-	.waiting .eyebrow-rule {
-		visibility: hidden;
-	}
-	.waiting .text-link {
+	.pending .text-link {
 		text-decoration-color: transparent;
 	}
-	.waiting .btn {
+	.pending .btn {
 		border-color: transparent;
 		background: var(--ink-100);
 		animation: pulse 1.6s var(--ease-in-out) infinite;
 	}
-	.waiting .btn > * {
+	.pending .btn > * {
 		visibility: hidden;
 	}
 	@keyframes pulse {
@@ -207,8 +204,8 @@
 	   there each bar and the button draw their outline in the theme's
 	   grey text colour instead, as on a show's page. */
 	@media (forced-colors: active) {
-		.waiting .words,
-		.waiting .btn {
+		.pending .words,
+		.pending .btn {
 			outline: 1px solid GrayText;
 			outline-offset: -1px;
 		}
