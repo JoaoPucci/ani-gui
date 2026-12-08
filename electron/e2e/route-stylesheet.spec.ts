@@ -2,15 +2,17 @@
  * Every route is drawn with its own stylesheet applied, the first time
  * it opens, in the packaged app.
  *
- * Each route's rules live in stylesheets of its own, which the app asks
- * for the first time the route opens, beside the route's code. The
- * router asks for a route's code twice on one navigation: once ahead,
- * not waited for, and once waited for. The build's loader inserts the
- * stylesheet's link on the first ask and waits for it to load there;
- * it used to answer the second ask at once for a link it had already
- * inserted, loaded or not. The route was then drawn as soon as its
- * code had arrived, and whenever the stylesheet arrived later the
- * viewer saw the page unstyled or mislaid for a moment.
+ * Beyond the root layout's stylesheets, which the package's index.html
+ * links, a route's rules come in stylesheets that the app asks for,
+ * beside the route's code, the first time that route (or another that
+ * shares them) opens. The router asks for a route's code twice on one
+ * navigation: once ahead, not waited for, and once waited for. The
+ * build's loader inserts the stylesheet's link on the first ask and
+ * waits for it to load there; it used to answer the second ask at once
+ * for a link it had already inserted, loaded or not. The route was
+ * then drawn as soon as its code had arrived, and whenever the
+ * stylesheet arrived later the viewer saw the page unstyled or mislaid
+ * for a moment.
  *
  * Unaided, which file arrives first is a race the stylesheet usually
  * wins. Here the spec holds back, from the main process, every
@@ -26,10 +28,12 @@
  * At the frame each route's content is first drawn, the spec asks the
  * document whether any stylesheet it has been given is still loading,
  * and reads the route's outermost element's computed style; once every
- * stylesheet has loaded, it reads that style again. The first page is
- * opened on a fresh document with the window's cache off, the others by
- * a link press inside the app, each for the first time in that
- * document.
+ * stylesheet has loaded, it reads that style again (PROPERTIES says
+ * which routes that comparison can tell anything about). It also
+ * counts the stylesheets held back while each route opened, and
+ * expects some for every route. The first page is opened on a fresh
+ * document with the window's cache off, the others by a link press
+ * inside the app, each for the first time in that document.
  *
  * The first page's first frame waits for the app's start, so it can be
  * drawn before a held stylesheet only while the hold outlasts that
@@ -44,7 +48,7 @@ import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { appInfo, defaultSettings, emptyHistory, topRated, trending } from './fixtures/kitsu';
-import { appWindow, launchPackagedApp, packagedBinary, stopDeadApp } from './launch';
+import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } from './launch';
 import { answer } from './stubs';
 
 test.beforeAll(() => {
@@ -67,8 +71,12 @@ const json = (body: unknown) => ({
 });
 
 /** The computed properties read from a route's outermost element: the
- *  ones its stylesheet sets for layout and type, which an unstyled
- *  element shows at their defaults. Only properties whose computed
+ *  ones a route's stylesheet sets for layout and type, which an
+ *  unstyled element shows at their defaults. The show page's outermost
+ *  element (its `main.page`) and the franchise placeholder's set none
+ *  of them, so for those two the comparison has nothing to tell and
+ *  the check of the stylesheets still loading carries them; the other
+ *  routes' outermost elements set some. Only properties whose computed
  *  value is the one the stylesheet states: a width, an auto margin or
  *  a grid's tracks compute to what layout made of them, and change as
  *  the route's content arrives however it was styled. */
@@ -213,6 +221,9 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 			return answer(r, { status: 503 });
 		}
 		if (p === '/api/update-check') return answer(r, { status: 204 });
+		// The rest goes to the test run's backend, which reaches nothing
+		// beyond this machine (launch.ts): the pages draw what they draw
+		// with its answers, and only their styles are read.
 		return r.fallback();
 	});
 	await page.waitForURL((u) => u.protocol !== 'about:');
@@ -336,19 +347,27 @@ test('the first page and each route are drawn with their stylesheet applied, the
 		await page.goto('about:blank');
 		await page.goto(home, { waitUntil: 'domcontentloaded' });
 		const seen: Record<string, Drawn> = { '/': await drawnAs(page, 0, '/') };
+		// How many stylesheets were held back while each route opened.
+		const held: Record<string, number> = { '/': (await heldStylesheets(app)).length };
 
 		for (const href of ROUTES) {
 			const from = (await firstFrames(page)).length;
+			const before = (await heldStylesheets(app)).length;
 			await follow(page, href);
 			seen[href] = await drawnAs(page, from, href);
+			held[href] = (await heldStylesheets(app)).length - before;
 		}
+		// The hold was in place for every route: each asked for a
+		// stylesheet that was held back, so none of them could have been
+		// drawn styled for want of a stylesheet to wait for.
+		expect(
+			Object.keys(held).filter((r) => held[r] === 0),
+			'routes that opened without a stylesheet held back'
+		).toEqual([]);
 		const styled: Drawn = { loading: [], unstyled: [] };
 		expect(seen).toEqual(Object.fromEntries(['/', ...ROUTES].map((r) => [r, styled])));
-		// The hold was in place: a stylesheet of its own for each
-		// route was asked for and held back.
-		expect((await heldStylesheets(app)).length).toBeGreaterThanOrEqual(ROUTES.length);
 	} finally {
 		releaseFranchise();
-		await app.close();
+		await stopApp(app);
 	}
 });
