@@ -245,6 +245,14 @@ EOF
     run --separate-stderr gate "$listing" 2026-12-07
     [ "$status" -eq 1 ]
     [[ "$stderr" == *'"trusted\r"'* ]]
+    # A stale line and a line dated after the day name their source.
+    printf 'mega\rplay\tdub_same_as_sub\ttrusted\ta study\tfound\t2026-12-06\n' >"$listing"
+    run --separate-stderr gate "$listing" 2027-03-07
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == *'line 1: mega\rplay dub_same_as_sub, measured on'* ]]
+    run --separate-stderr gate "$listing" 2026-12-05
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == *'line 1: mega\rplay dub_same_as_sub: measured on'* ]]
 }
 
 @test "a last line with no line feed is read" {
