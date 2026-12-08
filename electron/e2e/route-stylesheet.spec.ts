@@ -345,10 +345,12 @@ test('the first page and each route are drawn with their stylesheet applied, the
 		await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
 		const home = page.url();
 		await page.goto('about:blank');
+		// How many stylesheets were held back while each route opened.
+		const held: Record<string, number> = {};
+		const first = (await heldStylesheets(app)).length;
 		await page.goto(home, { waitUntil: 'domcontentloaded' });
 		const seen: Record<string, Drawn> = { '/': await drawnAs(page, 0, '/') };
-		// How many stylesheets were held back while each route opened.
-		const held: Record<string, number> = { '/': (await heldStylesheets(app)).length };
+		held['/'] = (await heldStylesheets(app)).length - first;
 
 		for (const href of ROUTES) {
 			const from = (await firstFrames(page)).length;
@@ -357,9 +359,10 @@ test('the first page and each route are drawn with their stylesheet applied, the
 			seen[href] = await drawnAs(page, from, href);
 			held[href] = (await heldStylesheets(app)).length - before;
 		}
-		// The hold was in place for every route: each asked for a
-		// stylesheet that was held back, so none of them could have been
-		// drawn styled for want of a stylesheet to wait for.
+		// The hold was in place for every route: a stylesheet was held
+		// back while each opened, so no route's check passed for want of
+		// a stylesheet to wait for. (Each route's own stylesheet is asked
+		// for beside its code, and nothing else asks for one now.)
 		expect(
 			Object.keys(held).filter((r) => held[r] === 0),
 			'routes that opened without a stylesheet held back'
