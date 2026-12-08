@@ -125,7 +125,7 @@ function expectBusyPlaceholders() {
 	expect(group, 'the placeholders sit in a busy group').not.toBeNull();
 	expect(all.every((p) => busyAround(p) === group)).toBe(true);
 	expect(group!.getAttribute('role')).toBe('group');
-	expect(group!.getAttribute('aria-label')).toBe(m.loading_overlay_aria_label());
+	expect(group!.getAttribute('aria-label')).toBe(m.detail_actions_loading_aria_label());
 	expect(group!.closest('.actions'), 'the group is inside the row').not.toBeNull();
 	expect([...group!.children].every((c) => c.classList.contains('action-skel'))).toBe(true);
 }
