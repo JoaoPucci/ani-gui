@@ -732,6 +732,182 @@ describe('franchise page', () => {
 // line under it only where the line measures something. A finished
 // title says so in words, with no line; a title with no known total
 // gives its episode alone. The meta line keeps the episode count.
+// While its answer is being read the page draws its own frame as a
+// placeholder, as a show's page does, and marks it busy: before this
+// it drew nothing, so a slow read looked like an empty page. The
+// placeholder gives way to whatever the read answers, and it is not
+// drawn over a page that is already on screen.
+describe('franchise page while its answer is being read', () => {
+	/** An answer the case lets through when it chooses. */
+	function held() {
+		let release!: (walk: Franchise | 'fail') => void;
+		const walk = new Promise<Franchise | 'fail'>((r) => (release = r));
+		return { walk, release };
+	}
+	const placeholder = () => target.querySelector('[aria-busy="true"]');
+	const failed = () => target.textContent?.includes(m.watchorder_franchise_failed()) ?? false;
+	const LONE: Franchise = {
+		...FRANCHISE,
+		entries: [SECOND],
+		links: [],
+		versions: [],
+		films: [],
+		sides: [],
+		recaps: []
+	};
+
+	it('draws a placeholder of the page, marked busy, and then the page', async () => {
+		const answer = held();
+		const calls = useFranchise({ franchise: () => answer.walk });
+		app = mount(FranchisePage, { target });
+		await until(() => calls.franchise === 1, 'the read');
+		expect(placeholder()).not.toBeNull();
+		// A placeholder says nothing the answer has not said yet.
+		expect(title()).toBe('');
+		expect(rows()).toHaveLength(0);
+		expect(failed()).toBe(false);
+		expect(target.textContent).not.toContain(m.watchorder_franchise_none());
+		expect(button(m.watchorder_franchise_retry())).toBeUndefined();
+
+		answer.release(FRANCHISE);
+		await until(() => rows().length === 4, 'the main story');
+		expect(title()).toBe('Saga');
+		expect(placeholder()).toBeNull();
+	});
+
+	it("draws the band a show's page draws while the show loads, in the page's own frame", async () => {
+		const answer = held();
+		const calls = useFranchise({ franchise: () => answer.walk });
+		app = mount(FranchisePage, { target });
+		await until(() => calls.franchise === 1, 'the read');
+		// The hero band's own placeholder, which marks itself busy.
+		const waiting = placeholder()!.querySelector('section[aria-busy="true"]');
+		expect(waiting).not.toBeNull();
+		const frameOf = (band: Element | null) => band?.parentElement?.className ?? null;
+
+		answer.release(FRANCHISE);
+		await until(() => rows().length === 4, 'the main story');
+		// The page's band stands in the same frame the placeholder's did.
+		const landed = target.querySelector('.franchise section');
+		expect(landed?.getAttribute('aria-busy')).toBeNull();
+		expect(frameOf(landed)).not.toBeNull();
+		expect(frameOf(landed)).toBe(frameOf(waiting));
+	});
+
+	it('gives the placeholder to the failure when the read fails', async () => {
+		const answer = held();
+		const calls = useFranchise({ franchise: () => answer.walk });
+		app = mount(FranchisePage, { target });
+		await until(() => calls.franchise === 1, 'the read');
+		expect(placeholder()).not.toBeNull();
+
+		answer.release('fail');
+		await until(failed, 'the failure');
+		expect(placeholder()).toBeNull();
+		expect(button(m.watchorder_franchise_retry())).toBeDefined();
+	});
+
+	it('gives the placeholder to the words for a show with nothing around it', async () => {
+		const answer = held();
+		const calls = useFranchise({ franchise: () => answer.walk });
+		app = mount(FranchisePage, { target });
+		await until(() => calls.franchise === 1, 'the read');
+		expect(placeholder()).not.toBeNull();
+
+		answer.release(LONE);
+		await until(
+			() => target.textContent?.includes(m.watchorder_franchise_none()) ?? false,
+			'the lone show'
+		);
+		expect(placeholder()).toBeNull();
+	});
+
+	it('draws the placeholder in the failure’s place while Try again is being read', async () => {
+		const answer = held();
+		let first = true;
+		const calls = useFranchise({ franchise: () => (first ? 'fail' : answer.walk) });
+		app = mount(FranchisePage, { target });
+		await until(failed, 'the failure');
+		expect(placeholder()).toBeNull();
+
+		first = false;
+		button(m.watchorder_franchise_retry())!.click();
+		await until(() => calls.franchise === 2, 'the second read');
+		await until(() => placeholder() !== null, 'the placeholder');
+		expect(failed()).toBe(false);
+		expect(button(m.watchorder_franchise_retry())).toBeUndefined();
+
+		answer.release(FRANCHISE);
+		await until(() => rows().length === 4, 'the main story');
+		expect(placeholder()).toBeNull();
+	});
+
+	it('draws the placeholder, not the franchise before, while the show it moved to is read', async () => {
+		useFranchise();
+		const OTHER = '50';
+		const answer = held();
+		let asked = 0;
+		server.use(
+			franchiseRoute(
+				OTHER,
+				() => answer.walk,
+				{},
+				() => asked++
+			)
+		);
+		app = mount(FranchisePage, { target });
+		await until(() => row('42')?.getAttribute('aria-current') === 'true', 'the first page');
+		expect(placeholder()).toBeNull();
+
+		setParams({ id: OTHER });
+		await until(() => asked === 1, 'the second show’s read');
+		await until(() => placeholder() !== null, 'the placeholder');
+		expect(rows()).toHaveLength(0);
+		expect(title()).toBe('');
+
+		answer.release({ ...FRANCHISE, anchor: OTHER });
+		await until(() => row('50')?.getAttribute('aria-current') === 'true', 'the second page');
+		expect(placeholder()).toBeNull();
+	});
+
+	it('keeps the page drawn, with no placeholder over it, while a link’s read is out', async () => {
+		// A link answered while the page is on screen reads the page
+		// again with the page left drawn (`refresh`): that read is not a
+		// page loading, and gets no placeholder.
+		const answer = held();
+		let reads = 0;
+		const history: HistoryRowFixture[] = [];
+		server.use(
+			franchiseRoute(
+				KITSU_ID,
+				() => (reads === 1 ? FRANCHISE : answer.walk),
+				{ history },
+				() => {
+					reads += 1;
+				}
+			),
+			http.post(`${API_BASE}/api/history/link`, () =>
+				HttpResponse.json<LinkOutcome>({ kitsu_id: '50', linked: [] })
+			)
+		);
+		app = mount(FranchisePage, { target });
+		await until(() => rows().length === 4, 'the main story');
+
+		history.push({ id: 'hianime:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' });
+		await appLinkDeps().link('hianime:saga-final', ['hianime:saga-final'], '50');
+		await until(() => reads === 2, 'the read after the link');
+		expect(rows()).toHaveLength(4);
+		expect(placeholder()).toBeNull();
+
+		answer.release(FRANCHISE);
+		await until(
+			() => resumeLink()?.textContent?.trim() === m.watchorder_franchise_resume(),
+			'the resume from the linked row'
+		);
+		expect(placeholder()).toBeNull();
+	});
+});
+
 describe('franchise page progress', () => {
 	// Saga watched to the end, Second Arc part-way, Final Arc still
 	// airing with no known total, Origins not started.

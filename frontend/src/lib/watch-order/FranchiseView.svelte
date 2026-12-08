@@ -1,6 +1,7 @@
 <!--
-  The franchise page, in the show page's frame: the show page's own
-  hero band ($lib/hero/HeroBand.svelte), drawn for the title the
+  The franchise page, in the show page's frame
+  (`./FranchiseFrame.svelte`, which the page's placeholder stands in
+  too): the show page's own hero band, drawn for the title the
   franchise is named after from the artwork the backend hands over
   (`hero`), and a masthead whose poster rises into its foot, carrying
   the name the franchise read gives, then the main story as a numbered
@@ -18,12 +19,12 @@
 -->
 <script lang="ts">
 	import { firstRowId } from './first-row';
+	import FranchiseFrame from './FranchiseFrame.svelte';
 	import { resolve } from '$app/paths';
 	import { imageProxyUrl, type FranchiseWire, type RowWire, type WatchOrder } from '$lib/api';
 	import PosterCard from '$lib/components/PosterCard.svelte';
 	import Strip from '$lib/components/Strip.svelte';
 	import { accentFor } from '$lib/design/accent';
-	import HeroBand from '$lib/hero/HeroBand.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import MetaLine from './MetaLine.svelte';
 	import { loopGroupText, metaLine, numeral, waysKeyText } from './meta';
@@ -36,18 +37,95 @@
 	const firstRow = $derived(firstRowId(model.sections));
 </script>
 
-<div class="franchise" style:--accent={accent}>
-	<HeroBand art={model.hero} />
+{#snippet row(r: RowWire, numbered: boolean)}
+	<!-- The first row carries the page tour's mark ($./first-row). -->
+	{#if r.entry.id === firstRow}
+		<li class:here={r.here} style:--row-accent={accentFor(r.entry.id)} data-onboard="franchise-row">
+			{@render rowLink(r, numbered)}
+		</li>
+	{:else}
+		<li class:here={r.here} style:--row-accent={accentFor(r.entry.id)}>
+			{@render rowLink(r, numbered)}
+		</li>
+	{/if}
+{/snippet}
 
-	<div class="content">
-		<section class="masthead">
-			<div class="poster-frame">
-				{#if imageProxyUrl(model.art.poster)}<img
-						src={imageProxyUrl(model.art.poster)}
-						alt=""
-					/>{/if}
-			</div>
-			<div class="masthead-text" data-onboard="franchise-masthead">
+{#snippet rowLink(r: RowWire, numbered: boolean)}
+	{@const p = rowProgress(r)}
+	<a
+		class="story-row"
+		class:compact={!numbered}
+		href={resolve('/anime/[id]', { id: r.entry.id })}
+		title={r.entry.title}
+		aria-current={r.here ? 'true' : undefined}
+	>
+		{#if numbered}
+			<span class="row-num" aria-hidden="true"
+				>{r.position !== null ? numeral(r.position) : ''}</span
+			>
+		{/if}
+		<span class="row-poster">
+			{#if imageProxyUrl(r.entry.poster)}<img
+					src={imageProxyUrl(r.entry.poster)}
+					alt=""
+					loading="lazy"
+					decoding="async"
+				/>{/if}
+		</span>
+		<span class="row-text">
+			{#if r.here}<span class="here-key">{m.watchorder_franchise_here()}</span>{/if}
+			<span class="row-title">{r.entry.title}</span>
+			<MetaLine segments={metaLine(r.entry, false)} />
+			{#if r.leads_into !== null}
+				<span class="row-note">{m.watchorder_strip_leads_into({ title: r.leads_into })}</span>
+			{/if}
+		</span>
+		{#if p.kind !== 'none'}
+			<span class="row-progress" class:done={p.kind === 'watched'}>
+				<span class="row-caption"
+					>{#if p.kind === 'watched'}<svg
+							viewBox="0 0 16 16"
+							width="11"
+							height="11"
+							aria-hidden="true"
+							><path
+								d="M3 8.5l3 3 7-7"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/></svg
+						>{/if}{#each captionParts(p.caption) as part, k (k)}{#if part.digits}<span class="n"
+								>{part.text}</span
+							>{:else}{part.text}{/if}{/each}</span
+				>
+				{#if p.kind === 'partway'}
+					<span class="row-line" aria-hidden="true">
+						<span class="row-line-fill" style:inline-size={`${p.share * 100}%`}></span>
+					</span>
+				{:else}
+					<!-- The line's place, so every caption sits on one baseline. -->
+					<span class="row-line slot" aria-hidden="true"></span>
+				{/if}
+			</span>
+		{/if}
+	</a>
+{/snippet}
+
+<div class="franchise" style:--accent={accent}>
+	<FranchiseFrame art={model.hero}>
+		{#snippet poster()}
+			{#if imageProxyUrl(model.art.poster)}<img
+					class="poster-img"
+					src={imageProxyUrl(model.art.poster)}
+					alt=""
+				/>{/if}
+		{/snippet}
+		{#snippet heading()}
+			<!-- The words, as one box for the page's tour to light up. It adds
+			     nothing to the frame: no rule names it. -->
+			<div data-onboard="franchise-masthead">
 				<p class="eyebrow">
 					<span class="eyebrow-key">{m.watchorder_franchise_eyebrow()}</span>
 					{#if model.total !== null}
@@ -93,86 +171,6 @@
 					>
 				</p>
 			</div>
-		</section>
-
-		{#snippet row(r: RowWire, numbered: boolean)}
-			<!-- The first row carries the page tour's mark ($./first-row). -->
-			{#if r.entry.id === firstRow}
-				<li
-					class:here={r.here}
-					style:--row-accent={accentFor(r.entry.id)}
-					data-onboard="franchise-row"
-				>
-					{@render rowLink(r, numbered)}
-				</li>
-			{:else}
-				<li class:here={r.here} style:--row-accent={accentFor(r.entry.id)}>
-					{@render rowLink(r, numbered)}
-				</li>
-			{/if}
-		{/snippet}
-
-		{#snippet rowLink(r: RowWire, numbered: boolean)}
-			{@const p = rowProgress(r)}
-			<a
-				class="story-row"
-				class:compact={!numbered}
-				href={resolve('/anime/[id]', { id: r.entry.id })}
-				title={r.entry.title}
-				aria-current={r.here ? 'true' : undefined}
-			>
-				{#if numbered}
-					<span class="row-num" aria-hidden="true"
-						>{r.position !== null ? numeral(r.position) : ''}</span
-					>
-				{/if}
-				<span class="row-poster">
-					{#if imageProxyUrl(r.entry.poster)}<img
-							src={imageProxyUrl(r.entry.poster)}
-							alt=""
-							loading="lazy"
-							decoding="async"
-						/>{/if}
-				</span>
-				<span class="row-text">
-					{#if r.here}<span class="here-key">{m.watchorder_franchise_here()}</span>{/if}
-					<span class="row-title">{r.entry.title}</span>
-					<MetaLine segments={metaLine(r.entry, false)} />
-					{#if r.leads_into !== null}
-						<span class="row-note">{m.watchorder_strip_leads_into({ title: r.leads_into })}</span>
-					{/if}
-				</span>
-				{#if p.kind !== 'none'}
-					<span class="row-progress" class:done={p.kind === 'watched'}>
-						<span class="row-caption"
-							>{#if p.kind === 'watched'}<svg
-									viewBox="0 0 16 16"
-									width="11"
-									height="11"
-									aria-hidden="true"
-									><path
-										d="M3 8.5l3 3 7-7"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									/></svg
-								>{/if}{#each captionParts(p.caption) as part, k (k)}{#if part.digits}<span class="n"
-										>{part.text}</span
-									>{:else}{part.text}{/if}{/each}</span
-						>
-						{#if p.kind === 'partway'}
-							<span class="row-line" aria-hidden="true">
-								<span class="row-line-fill" style:inline-size={`${p.share * 100}%`}></span>
-							</span>
-						{:else}
-							<!-- The line's place, so every caption sits on one baseline. -->
-							<span class="row-line slot" aria-hidden="true"></span>
-						{/if}
-					</span>
-				{/if}
-			</a>
 		{/snippet}
 
 		<section class="main-story" data-onboard="franchise-rows">
@@ -246,12 +244,13 @@
 				</Strip>
 			</section>
 		{/if}
-	</div>
+	</FranchiseFrame>
 </div>
 
 <style>
+	/* Where the band, the masthead, the poster and the text stand is
+	   the frame's (`./FranchiseFrame.svelte`), not stated here. */
 	.franchise {
-		padding-block-end: var(--space-8);
 		animation: franchise-enter var(--dur-slow) var(--ease-out-soft) both;
 	}
 	@keyframes franchise-enter {
@@ -260,53 +259,12 @@
 			transform: translateY(8px);
 		}
 	}
-	.content {
-		max-inline-size: 90rem;
-		margin-inline: auto;
-	}
-	.masthead {
-		position: relative;
-		display: grid;
-		grid-template-columns: minmax(10rem, 13rem) 1fr;
-		gap: var(--space-7);
-		align-items: end;
-		/* Into the band's foot, as far as the show page's masthead rises
-		   into its own. The poster rides up onto the foot (.poster-frame);
-		   the words do not (.masthead-text). */
-		margin-block-start: calc(-1 * var(--hero-masthead-rise));
-		padding-inline: var(--space-8);
-	}
-	.poster-frame {
-		position: relative;
-		/* At the masthead's head, on the band's foot, however tall the
-		   text beside it runs: bottom-aligned with a text column taller
-		   than itself, it sat wholly below the band. */
-		align-self: start;
-		aspect-ratio: var(--poster-aspect);
-		overflow: hidden;
-		border-radius: var(--radius-card);
-		background: var(--ink-100);
-		box-shadow:
-			0 1px 0 1px color-mix(in oklab, var(--accent) 40%, transparent),
-			0 24px 48px -16px rgb(0 0 0 / 0.7);
-	}
-	.poster-frame img {
+	.poster-img {
 		position: absolute;
 		inset: 0;
 		inline-size: 100%;
 		block-size: 100%;
 		object-fit: cover;
-	}
-	.masthead-text {
-		min-inline-size: 0;
-		/* The words start where the band ends. The masthead's rise takes
-		   it across the gap the band's frame leaves beneath it
-		   ($lib/hero/HeroBand.svelte: --space-7 and the topbar's height)
-		   and on over the band's foot; this is that last part, given
-		   back to the text, so it is read over the page and never over
-		   the image, whatever the image is. A margin, not padding: the
-		   box the tour lights up (data-onboard) is the words' own. */
-		margin-block-start: calc(var(--hero-masthead-rise) - var(--space-7) - var(--topbar-h));
 	}
 	.title {
 		margin: var(--space-3) 0 var(--space-5);
@@ -561,11 +519,5 @@
 		gap: var(--space-5);
 		padding-inline: var(--space-8);
 		margin-block-end: var(--space-4);
-	}
-	@media (max-width: 1100px) {
-		.masthead {
-			grid-template-columns: 9rem 1fr;
-			gap: var(--space-5);
-		}
 	}
 </style>
