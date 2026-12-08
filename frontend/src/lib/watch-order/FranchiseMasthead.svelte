@@ -170,7 +170,8 @@
 	   two bars; the glyphs and the link's underline are not drawn. */
 	/* Held, not drawn: nothing in it can be selected, and a theme that
 	   forces colours keeps the glyphs transparent rather than paint
-	   them in its text colour. Its outline below draws the bar. */
+	   them in its text colour (the forced-colours block below draws an
+	   outline in place of the fill). */
 	.pending {
 		user-select: none;
 	}
@@ -187,8 +188,10 @@
 	.pending .title {
 		--bar: 0.72em;
 	}
+	/* No underline, rather than a transparent one: a theme that forces
+	   colours would paint its colour. Drawn or not, it takes no room. */
 	.pending .text-link {
-		text-decoration-color: transparent;
+		text-decoration: none;
 	}
 	.pending .btn {
 		border-color: transparent;
@@ -209,12 +212,17 @@
 	}
 	/* A forced-colours theme paints every fill in its canvas colour:
 	   there each bar and the button draw their outline in the theme's
-	   grey text colour instead, as on a show's page. */
+	   grey text colour instead, as on a show's page. The words keep
+	   their own colours there, transparent, so their fill is taken off
+	   by hand. */
 	@media (forced-colors: active) {
 		.pending .words,
 		.pending .btn {
 			outline: 1px solid GrayText;
 			outline-offset: -1px;
+		}
+		.pending .words {
+			background: none;
 		}
 	}
 </style>

@@ -16,8 +16,9 @@
  * where a title is being watched, which the show page's answer does
  * not say, so the button row's room is not known.
  *
- * Null where nothing names the franchise (the page opened before any
- * show page of it answered): the placeholder then draws only what no
+ * Null where nothing names the franchise (the page opened before the
+ * page of the show it is opened for answered in this run, or since the
+ * order setting was saved): the placeholder then draws only what no
  * word moves (`FranchiseSkeleton.svelte`).
  */
 import type { WatchOrder } from '$lib/api';
