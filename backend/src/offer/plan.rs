@@ -101,7 +101,9 @@ impl Plan {
     /// it cannot be asked now.
     #[must_use]
     pub fn skipped_unusable(&self) -> bool {
-        false
+        self.steps
+            .iter()
+            .any(|step| step.skip == Some(Skip::Unusable))
     }
 }
 
@@ -119,8 +121,61 @@ pub enum Copies {
 /// `now`. See the module docs.
 #[must_use]
 pub fn plan(ask: &EpisodeAsk, show: &ShowQuery, views: &[View], now: u64, copies: Copies) -> Plan {
-    let _ = (ask, show, views, now, copies);
-    Plan::default()
+    let mut views: Vec<&View> = views.iter().collect();
+    views.sort_by_key(|view| view.id.position());
+    let mut steps = Vec::with_capacity(views.len() * 2);
+    let named = ask.version.is_some();
+    for view in &views {
+        steps.push(step(view, Which::AsAsked, ask, show, now));
+    }
+    if named && copies == Copies::FallBack {
+        for view in &views {
+            steps.push(step(view, Which::Default, ask, show, now));
+        }
+    }
+    Plan { steps }
+}
+
+/// One source's step for `which` copy of `ask`.
+fn step(view: &View, which: Which, ask: &EpisodeAsk, show: &ShowQuery, now: u64) -> Step {
+    // The numbered copy: the copy asked for when none is named, and
+    // the copy a default step asks for. Its notes are the source's
+    // notes of the episode; a named copy has none of its own.
+    let numbered = which == Which::Default || ask.version.is_none();
+    let skip = if !can_address(view.addressing, numbered, ask, show) {
+        Some(Skip::CannotAddress)
+    } else if numbered && view.notes.not_there(now) {
+        Some(Skip::NotThere)
+    } else if numbered && view.notes.bad(now) {
+        Some(Skip::KnownBad)
+    } else if !view.usable {
+        Some(Skip::Unusable)
+    } else {
+        None
+    };
+    Step {
+        source: view.id,
+        which,
+        skip,
+    }
+}
+
+/// Whether a source addressed by `addressing` can be put `ask` of
+/// `show`, in the numbered copy or not. A source with a list of its
+/// own can be put anything; one asked by tracker number, only a whole
+/// episode within the catalogue's count, in the numbered copy, of a
+/// show it addresses.
+fn can_address(addressing: Addressing, numbered: bool, ask: &EpisodeAsk, show: &ShowQuery) -> bool {
+    match addressing {
+        Addressing::ByOwnListing => true,
+        Addressing::ByTrackerNumber => {
+            numbered
+                && addressing.addresses(show)
+                && ask
+                    .number()
+                    .is_some_and(|n| show.episode_count.is_none_or(|count| n <= count))
+        }
+    }
 }
 
 /// How the rest of a range asks, from the copy its first episode was
@@ -128,8 +183,10 @@ pub fn plan(ask: &EpisodeAsk, show: &ShowQuery, views: &[View], now: u64, copies
 /// copy, asked for with no copy named. One copy for the whole range.
 #[must_use]
 pub fn range_after_first(named: Option<&str>, first: Which) -> (Option<String>, Copies) {
-    let _ = (named, first);
-    (None, Copies::FallBack)
+    match (named, first) {
+        (Some(named), Which::AsAsked) => (Some(named.to_string()), Copies::KeepNamed),
+        _ => (None, Copies::FallBack),
+    }
 }
 
 /// How long a source asked by tracker number has for one episode.
@@ -150,8 +207,16 @@ pub const FIRST_ANSWER: Duration = Duration::from_secs(5);
 /// not `trial_due`.
 #[must_use]
 pub fn budget(addressing: Addressing, heard: bool, trial_due: bool) -> Budget {
-    let _ = (addressing, heard, trial_due);
-    Budget::default()
+    match addressing {
+        Addressing::ByTrackerNumber => Budget {
+            first_answer: None,
+            total: BY_NUMBER,
+        },
+        Addressing::ByOwnListing => Budget {
+            first_answer: (!heard || trial_due).then_some(FIRST_ANSWER),
+            total: BY_LISTING,
+        },
+    }
 }
 
 #[cfg(test)]
