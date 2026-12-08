@@ -16,6 +16,9 @@ const ROW: HistoryEntry = { id: 'allanime-1', ep_no: '3', title: 'Cowboy Bebop' 
  *  a call until released. */
 function backend() {
 	const answers = { info: true, list: true, clear: true, cache: true };
+	/** What the reads answer when they land: the backend's answers,
+	 *  unless a test sets one it never sends. */
+	const values: { info: unknown; list: unknown } = { info: INFO, list: [ROW] };
 	const calls: string[] = [];
 	let hold: Promise<void> | null = null;
 	const states: DiagnosticsState[] = [];
@@ -26,8 +29,8 @@ function backend() {
 		return value;
 	};
 	const deps: DiagnosticsDeps = {
-		appInfo: () => answer('info', answers.info, INFO),
-		historyList: () => answer('list', answers.list, [ROW]),
+		appInfo: () => answer('info', answers.info, values.info as AppInfo),
+		historyList: () => answer('list', answers.list, values.list as HistoryEntry[]),
 		historyClear: () => answer('clear', answers.clear, undefined),
 		metaCacheClear: () => answer('cache', answers.cache, undefined),
 		describe: (e) => (e as Error).message,
@@ -35,6 +38,7 @@ function backend() {
 	};
 	return {
 		answers,
+		values,
 		calls,
 		states,
 		deps,
@@ -197,6 +201,156 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 	fc.record({ kind: fc.constant('clear' as const), ok: fc.boolean() }),
 	fc.record({ kind: fc.constant('cache' as const), ok: fc.boolean() })
 );
+
+describe('createDiagnosticsActions — answers the backend never sends', () => {
+	// The page keys the history by each row's id and the removed paths
+	// by the path, and Svelte throws on a repeated key, in a release
+	// build too: a row without its id throws as soon as there are two.
+	// A row of null throws as the page reads its id.
+	const UNREADABLE_INFO: unknown[] = [
+		null,
+		'0.18.0',
+		7,
+		[INFO],
+		{ ...INFO, removed_legacy_paths: '/home/u/.cache/ani-gui/ani-cli' },
+		{ ...INFO, removed_legacy_paths: [null, null] },
+		{ ...INFO, removed_legacy_paths: [7] },
+		{ ...INFO, removed_legacy_paths: { length: 2 } }
+	];
+	const UNREADABLE_LIST: unknown[] = [
+		null,
+		'allanime-1',
+		{},
+		{ length: 2 },
+		[null],
+		[{}, {}],
+		[ROW, null],
+		[{ ...ROW, id: 7 }]
+	];
+
+	test('a refresh shows app info it cannot read as a failed read, and keeps what it had', async () => {
+		for (const value of UNREADABLE_INFO) {
+			const b = backend();
+			const a = createDiagnosticsActions(b.deps);
+			b.values.info = value;
+			await a.refresh();
+			expect(a.state.info, JSON.stringify(value)).toBeNull();
+			expect(a.state.infoError, JSON.stringify(value)).toEqual(expect.any(String));
+			b.values.info = INFO;
+			await a.refresh();
+			b.values.info = value;
+			await a.refresh();
+			expect(a.state.info, JSON.stringify(value)).toBe(INFO);
+			expect(a.state.infoError, JSON.stringify(value)).toEqual(expect.any(String));
+			// The list is read all the same.
+			expect(a.state).toMatchObject({ history: [ROW], historyError: null });
+		}
+	});
+
+	test('a refresh shows a history it cannot read as a failed read, and keeps what it had', async () => {
+		for (const value of UNREADABLE_LIST) {
+			const b = backend();
+			const a = createDiagnosticsActions(b.deps);
+			b.values.list = value;
+			await a.refresh();
+			expect(a.state.history, JSON.stringify(value)).toBeNull();
+			expect(a.state.historyError, JSON.stringify(value)).toEqual(expect.any(String));
+			b.values.list = [ROW];
+			await a.refresh();
+			b.values.list = value;
+			await a.refresh();
+			expect(a.state.history, JSON.stringify(value)).toEqual([ROW]);
+			expect(a.state.historyError, JSON.stringify(value)).toEqual(expect.any(String));
+			expect(a.state).toMatchObject({ info: INFO, infoError: null });
+		}
+	});
+
+	test('app info without removed paths, and an empty history, are read', async () => {
+		for (const removed of [undefined, null, []]) {
+			const b = backend();
+			const a = createDiagnosticsActions(b.deps);
+			const info = { ...INFO, removed_legacy_paths: removed };
+			if (removed === undefined) delete (info as Partial<AppInfo>).removed_legacy_paths;
+			b.values.info = info;
+			b.values.list = [];
+			await a.refresh();
+			expect(a.state).toMatchObject({ info, infoError: null, history: [], historyError: null });
+		}
+	});
+
+	test('keeps an answer exactly when the page can read it', async () => {
+		const isObject = (v: unknown): v is Record<string, unknown> =>
+			typeof v === 'object' && v !== null && !Array.isArray(v);
+		// Readable app info: an object, whose removed paths are absent,
+		// none, or a list of text.
+		const readableInfo = (v: unknown) =>
+			isObject(v) &&
+			(v.removed_legacy_paths === undefined ||
+				v.removed_legacy_paths === null ||
+				(Array.isArray(v.removed_legacy_paths) &&
+					v.removed_legacy_paths.every((p) => typeof p === 'string')));
+		// A readable history: a list of rows, each an object with its id
+		// as text.
+		const readableList = (v: unknown) =>
+			Array.isArray(v) && v.every((r) => isObject(r) && typeof r.id === 'string');
+		const nearInfo = fc.oneof(
+			fc.anything(),
+			fc.record(
+				{
+					version: fc.anything(),
+					removed_legacy_paths: fc.oneof(
+						fc.array(fc.string(), { maxLength: 3 }),
+						fc.array(fc.anything(), { maxLength: 3 }),
+						fc.anything()
+					)
+				},
+				{ requiredKeys: [] }
+			)
+		);
+		const row = fc.oneof(
+			fc.anything(),
+			fc.record(
+				{ id: fc.oneof(fc.string(), fc.anything()), title: fc.anything() },
+				{ requiredKeys: [] }
+			)
+		);
+		const nearList = fc.oneof(fc.anything(), fc.array(row, { maxLength: 3 }));
+		let infoRead = 0;
+		let pathsRead = 0;
+		let listRead = 0;
+		let rowsRead = 0;
+		await fc.assert(
+			fc.asyncProperty(nearInfo, nearList, async (info, list) => {
+				const b = backend();
+				const a = createDiagnosticsActions(b.deps);
+				b.values.info = info;
+				b.values.list = list;
+				await a.refresh();
+				if (readableInfo(info)) {
+					infoRead += 1;
+					if (((info as AppInfo).removed_legacy_paths?.length ?? 0) > 0) pathsRead += 1;
+					expect(a.state).toMatchObject({ info, infoError: null });
+				} else {
+					expect(a.state.info).toBeNull();
+					expect(a.state.infoError).toEqual(expect.any(String));
+				}
+				if (readableList(list)) {
+					listRead += 1;
+					if ((list as unknown[]).length > 0) rowsRead += 1;
+					expect(a.state).toMatchObject({ history: list, historyError: null });
+				} else {
+					expect(a.state.history).toBeNull();
+					expect(a.state.historyError).toEqual(expect.any(String));
+				}
+			}),
+			{ numRuns: 300 }
+		);
+		expect(infoRead, 'the property reached app info it reads').toBeGreaterThan(0);
+		expect(pathsRead, 'the property reached app info with removed paths').toBeGreaterThan(0);
+		expect(listRead, 'the property reached a history it reads').toBeGreaterThan(0);
+		expect(rowsRead, 'the property reached a history with rows').toBeGreaterThan(0);
+	});
+});
 
 describe('createDiagnosticsActions — property', () => {
 	test('over any run of refreshes, clears and cache clears, the page shows what the last action left', async () => {

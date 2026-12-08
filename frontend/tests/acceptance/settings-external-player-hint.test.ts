@@ -244,6 +244,28 @@ describe('settings — the external player hint', () => {
 		expect(rejections.map(String)).toEqual([]);
 	});
 
+	it('keeps the type and says the save failed when the new command is not one', async () => {
+		// A body of null for what the command becomes, as the e2e suite's
+		// catch-all stub answered: the page saved the new type with no
+		// command at all.
+		const puts: unknown[] = [];
+		server.use(
+			http.get(`${API_BASE}/api/external-player/after-kind-change`, () => malformedAnswer(null)),
+			http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+				puts.push(await request.json());
+				return new HttpResponse(null, { status: 204 });
+			})
+		);
+		app = mount(SettingsPage, { target });
+		await settle();
+		flavour('VLC')!.click();
+		await settle();
+		expect(puts).toEqual([]);
+		expect(flavour('mpv')!.getAttribute('aria-pressed')).toBe('true');
+		expect(flavour('VLC')!.getAttribute('aria-pressed')).toBe('false');
+		expect(target.textContent).toContain("Couldn't save.");
+	});
+
 	it('asks once per type, not on every keystroke or save', async () => {
 		standard = { mpv: { name: 'mpv', path: '/usr/bin/mpv', supported: true } };
 		app = mount(SettingsPage, { target });

@@ -6,7 +6,9 @@
 // with a body of null. The page kept that as the tips list, the flag
 // overrides and the hero walk, and read their fields out of it: the
 // errors went uncaught. A half-formed answer (a list with a hole in
-// it, a walk without its steps) is no more readable.
+// it, a walk without its steps) is no more readable, and neither is a
+// list whose rows lack the key the page's list is keyed by: Svelte
+// throws on a repeated key.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -67,15 +69,30 @@ const text = () => target.textContent ?? '';
 /** How many times the page read the overrides: no panel shows while
  *  the read is out as well, so absence counts only once it has landed. */
 let flagReads = 0;
+/** How many times the page read app info and the history list. */
+let refreshReads = 0;
 const flagSection = () => target.querySelector('[data-testid="flag-overrides"]');
 
 /** Mount the page with each panel's route answering `bodies`' body,
  *  check `shown` once it has settled, leave it, and answer what went
  *  uncaught on the way. */
 async function visit(
-	bodies: { tips: unknown; flags: unknown; walk: unknown },
+	bodies: { tips: unknown; flags: unknown; walk: unknown; info?: unknown; history?: unknown },
 	shown: () => void = () => {}
 ): Promise<string[]> {
+	if ('info' in bodies || 'history' in bodies) {
+		server.use(
+			http.get(`${API_BASE}/api/app-info`, () => {
+				refreshReads += 1;
+				return malformedAnswer(bodies.info);
+			}),
+			http.get(`${API_BASE}/api/history`, () => {
+				refreshReads += 1;
+				return malformedAnswer(bodies.history);
+			})
+		);
+	}
+	refreshReads = 0;
 	server.use(
 		http.get(`${API_BASE}/api/onboarding/debug`, () => malformedAnswer(bodies.tips)),
 		http.get(`${API_BASE}/api/flags/overrides`, () => {
@@ -127,6 +144,26 @@ describe('the Debug page — answers the backend never sends', () => {
 			walk: { flag, walk: { airing_first: false, count: 1, entries: 1, steps: [{ rank: 1 }] } }
 		});
 		expect(uncaught).toEqual([]);
+	});
+
+	it('shows app info and a history it cannot read as failed reads', async () => {
+		const info = appInfoAnswer({ version: '0.18.1' });
+		for (const [badInfo, badHistory] of [
+			[null, null],
+			[{ ...info, removed_legacy_paths: [null, null] }, [{}, {}]],
+			[{ ...info, removed_legacy_paths: '/home/u/.cache/ani-gui/ani-cli' }, [null]]
+		]) {
+			const label = JSON.stringify([badInfo, badHistory]);
+			const uncaught = await visit(
+				{ tips: null, flags: null, walk: null, info: badInfo, history: badHistory },
+				() => {
+					expect(refreshReads, label).toBe(2);
+					expect(text(), label).toContain(m.diagnostics_app_info_error());
+					expect(text(), label).toContain(m.diagnostics_history_error());
+				}
+			);
+			expect(uncaught, label).toEqual([]);
+		}
 	});
 
 	it('shows no overrides panel for either', async () => {
