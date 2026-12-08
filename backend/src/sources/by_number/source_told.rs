@@ -54,7 +54,9 @@ impl ByNumber {
         }
     }
 
-    /// Keep what the site said of the show's first episode.
+    /// Keep what the site said of the show's first episode: that the
+    /// show is carried, or, for a source never seen with an episode of
+    /// it at its place, that it is not.
     pub(super) fn learned_first(
         &self,
         scope: &ShowScope<'_>,
