@@ -705,3 +705,61 @@ async fn nothing_asked_of_a_show_reads_its_rating() {
     );
     assert_eq!(*site.asked.lock().unwrap(), vec![(ENTRY, 12, Audio::Sub)]);
 }
+
+#[tokio::test]
+async fn checks_again_on_a_long_run_with_a_hole_and_no_count_reach_its_end() {
+    // 1 to 2520 without 2048, and no count or hint: a walk from
+    // nothing spends its allowance before 2520. A check again asks
+    // the site for what it was seen with and walks on from there, so
+    // checking again gets past where the last one stopped.
+    let site = Site::carrying(Audio::Sub, (1..=2520).filter(|e| *e != 2048));
+    let pool = pool();
+    let s = source(&site, &pool);
+    let airing = ShowQuery {
+        status: Some("current".into()),
+        ..show(Filing::Alone)
+    };
+    let mut reached = Vec::new();
+    for _ in 0..3 {
+        let again = s
+            .survey(
+                &open(RequestClass::Recheck),
+                &airing,
+                Audio::Sub,
+                Ceiling::Unknown,
+            )
+            .await;
+        reached.push(reach_of(again));
+    }
+    assert_eq!(reached.last(), Some(&Some(2520)), "{reached:?}");
+}
+
+#[tokio::test]
+async fn a_check_again_whose_kept_episode_is_gone_reads_what_the_site_has_now() {
+    // Seen through 40, then the site keeps only 1 to 20: the check
+    // again asks for 40, hears it missing, and walks as a first visit
+    // would, answering 20.
+    let pool = pool();
+    let airing = ShowQuery {
+        status: Some("current".into()),
+        ..show(Filing::Alone)
+    };
+    source(&Site::carrying(Audio::Sub, 1..=40), &pool)
+        .survey(&page(), &airing, Audio::Sub, Ceiling::Unknown)
+        .await
+        .expect("surveyed");
+    let now = Site::carrying(Audio::Sub, 1..=20);
+    let again = source(&now, &pool)
+        .survey(
+            &open(RequestClass::Recheck),
+            &airing,
+            Audio::Sub,
+            Ceiling::Unknown,
+        )
+        .await;
+    assert_eq!(reach_of(again), Some(20));
+    assert_eq!(
+        kept::reach(&pool, &scope(), ENTRY).map(|r| r.through),
+        Some(40)
+    );
+}
