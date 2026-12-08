@@ -626,9 +626,12 @@ three-second limit below.
    hidden window is made at the size the desktop granted the window when
    a launch last revealed it maximized on the same display (by id, size
    and scale), kept in `window-geometry.json` under the app's user data,
-   else at the work area. On Wayland, which reports no work area until a
-   window is on screen, that remembered size is what lets the window
-   appear at its final size. The first launch on a display, or one after
+   else at the work area. A missing file is a first launch and says
+   nothing; one that cannot be read or does not hold sizes logs why,
+   once a launch, and the window opens at the work area as on a first
+   launch. On Wayland, which reports no work area until a window is on
+   screen, that remembered size is what lets the window appear at its
+   final size. The first launch on a display, or one after
    the display's size or scale changes, paints at the full screen; one
    after its top bar changes paints at the old remembered size. Either
    takes a one-time correction from the compositor as it appears.
@@ -1041,7 +1044,7 @@ User-editable settings live in `$XDG_CONFIG_HOME/ani-gui/config.toml`. The Setti
 The renderer's animations key off `prefers-reduced-motion`, through CSS media queries and `matchMedia` checks. What sets that media query depends on the platform:
 
 - **Windows.** Chromium reads the system's animation setting itself (Settings › Accessibility › Visual effects › Animation effects).
-- **Linux.** Chromium reads only GTK's `gtk-enable-animations`, which follows GNOME's global `org.gnome.desktop.interface enable-animations`. GNOME's Reduced Motion switch (Settings › Accessibility › Seeing) writes a different key, `org.gnome.desktop.a11y.interface reduced-motion`, which Chromium never sees. So at launch the main process reads it itself: the desktop portal's `org.freedesktop.appearance reduced-motion` through `busctl`, asked again through `gdbus` when `busctl` gives no answer, and that gsettings key when the portal cannot answer. When the answer is `reduce` it appends Chromium's `--force-prefers-reduced-motion` switch before the first window opens. Any other outcome — no preference, no portal, no GNOME, a failed or slow read — appends nothing, and Chromium's own reading of `enable-animations` stays in effect. The read is bounded at half a second and runs beside the backend's start; a change to the setting takes effect on the next launch (`electron/lib/reduced-motion.cjs`).
+- **Linux.** Chromium reads only GTK's `gtk-enable-animations`, which follows GNOME's global `org.gnome.desktop.interface enable-animations`. GNOME's Reduced Motion switch (Settings › Accessibility › Seeing) writes a different key, `org.gnome.desktop.a11y.interface reduced-motion`, which Chromium never sees. So at launch the main process reads it itself: the desktop portal's `org.freedesktop.appearance reduced-motion` through `busctl`, asked again through `gdbus` when `busctl` gives no answer, and that gsettings key when the portal cannot answer. When the answer is `reduce` it appends Chromium's `--force-prefers-reduced-motion` switch before the first window opens. Any other outcome — no preference, no portal, no GNOME, a failed or slow read — appends nothing, and Chromium's own reading of `enable-animations` stays in effect. None of those is logged, since a desktop without the portal or gsettings is routine; a reader that exists and cannot be started, and a switch that cannot be appended, each log a line. The read is bounded at half a second and runs beside the backend's start; a change to the setting takes effect on the next launch (`electron/lib/reduced-motion.cjs`).
 
 ## Saved sign-ins and the OS keyring
 
