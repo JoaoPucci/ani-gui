@@ -15,6 +15,8 @@
 // be. The first launch on a display, or after its size, scale or top
 // bar changes, may still correct once.
 
+const path = require("node:path");
+
 /** How many displays are remembered; the oldest is dropped past it. */
 const MAX_DISPLAYS = 8;
 
@@ -59,20 +61,57 @@ function remember(store, display, bounds) {
   return Object.fromEntries(entries.slice(-MAX_DISPLAYS));
 }
 
-/** The remembered sizes in `file`, or none. */
-function readGeometry(file, fs) {
-  try {
-    const value = JSON.parse(fs.readFileSync(file, "utf-8"));
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  } catch {
+/**
+ * The remembered sizes in `file`, or none. A missing file is a fresh
+ * install and says nothing; one that cannot be read, or does not hold
+ * sizes, says why through `logError` and is none all the same. A
+ * logger that throws loses only its line.
+ */
+function readGeometry(file, fs, logError = console.error) {
+  const fallBack = (why) => {
+    try {
+      logError(`[main] ${path.basename(file)} ${why}; the window opens without its remembered size`);
+    } catch {
+      // The line is lost; the window opens all the same.
+    }
     return {};
+  };
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf-8");
+  } catch (err) {
+    if (err?.code === "ENOENT") return {};
+    return fallBack(`could not be read (${err?.code ?? err?.message ?? err})`);
   }
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (err) {
+    return fallBack(`is not JSON (${err?.message ?? err})`);
+  }
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value
+    : fallBack("does not hold sizes");
+}
+
+/**
+ * `logError`, spent after its first line: the launch reads the
+ * remembered sizes again for each size the reveal records, and a file
+ * that stays unreadable needs saying once.
+ */
+function onceLogger(logError) {
+  let said = false;
+  return (...parts) => {
+    if (said) return;
+    said = true;
+    logError(...parts);
+  };
 }
 
 /** Write `store` to `file`; a failure only loses the memory. */
 function writeGeometry(file, store, fs) {
   try {
-    fs.mkdirSync(require("node:path").dirname(file), { recursive: true });
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(store));
   } catch {
     // The next launch makes the window at the work area instead.
@@ -122,6 +161,7 @@ module.exports = {
   displayKey,
   grantedSizeRecorder,
   initialSize,
+  onceLogger,
   readGeometry,
   remember,
   writeGeometry,

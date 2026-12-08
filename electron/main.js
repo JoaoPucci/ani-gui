@@ -110,6 +110,7 @@ const {
 const {
   grantedSizeRecorder,
   initialSize,
+  onceLogger,
   readGeometry,
   remember,
   writeGeometry,
@@ -569,6 +570,9 @@ let bootFailed = false;
 /** Where the window's remembered maximized size lives: beside the
  *  app's other per-user state, under this profile's userData. */
 const geometryFile = () => path.join(app.getPath("userData"), "window-geometry.json");
+/** Why the remembered size could not be used, said once per launch:
+ *  the file is read again for each size the reveal records. */
+const logGeometry = onceLogger(console.error);
 
 async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   // The page this window loads is policed against this backend's lanes.
@@ -586,7 +590,7 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   // that lets the user un-maximize back to a sensible default and lets
   // a snap shortcut work.
   const display = screen.getPrimaryDisplay();
-  const { width: workW, height: workH } = initialSize(readGeometry(geometryFile(), fs), display);
+  const { width: workW, height: workH } = initialSize(readGeometry(geometryFile(), fs, logGeometry), display);
   // Made hidden on the app's own dark background (lib/app-window.cjs),
   // so nothing white shows before the page paints. Frameless: the
   // renderer draws its own titlebar and window controls, which keeps
@@ -734,7 +738,7 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   // maximized window moved by keyboard, could be on any monitor.
   const granted = grantedSizeRecorder({
     save: (size) => {
-      const stored = readGeometry(geometryFile(), fs);
+      const stored = readGeometry(geometryFile(), fs, logGeometry);
       const next = remember(stored, display, size);
       if (next !== stored) writeGeometry(geometryFile(), next, fs);
     },
