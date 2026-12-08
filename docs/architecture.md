@@ -568,9 +568,11 @@ three-second limit below.
    the app's window with them, so the preload puts them on
    `window.aniGui.flags` before the first page renders. The main process
    waits at most four seconds for that answer, and opens the window
-   without flags if none comes. A request that fails outright, or an
-   answer it cannot read, is logged with its error before the window
-   opens. The renderer then runs on every flag's default while the
+   without flags if none comes. Whichever way it comes to open the
+   window without flags (no answer within the four seconds, an error
+   status, an answer that is not a flags answer, a request that fails
+   or an answer it cannot read, the last two with their error), it
+   logs why, once, before the window opens. The renderer then runs on every flag's default while the
    backend may have decided otherwise, for the whole session. The
    preload marks that case with `window.aniGui.flagsOrigin` set to
    null, so a renderer consumer that must agree with the backend can

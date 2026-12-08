@@ -23,21 +23,32 @@ const FLAGS_WAIT_MS = 4000;
  * `{ origin, flags }`, or `null` when the backend does not answer
  * within `timeoutMs`, answers with an error, or answers with something
  * that is not a flags answer; the window then opens without flags and
- * every flag takes its default. Never rejects. A request that throws,
- * or an answer that cannot be read, is logged through `logError`, with
- * its error, before this answers; a request this cut off at
- * `timeoutMs` is not.
+ * every flag takes its default. Never rejects. Every way to `null`
+ * says why through `logError`, once, before this answers: the error
+ * status, an answer that is not a flags answer, a request that threw or
+ * an answer that could not be read (with its error), or the give-up at
+ * `timeoutMs`. Whatever the request does after the give-up is not
+ * logged again.
  */
 async function waitForLaunchFlags(
   apiBase,
   { fetch, secret, timeoutMs = FLAGS_WAIT_MS, logError = console.error },
 ) {
   const controller = new AbortController();
+  // The one line that says why the window opens on defaults. The first
+  // reason wins: after the give-up, what the request does is moot.
+  let said = false;
+  const defaults = (reason, ...detail) => {
+    if (said) return null;
+    said = true;
+    logError(`[main] the launch's flags: ${reason}; the window opens with every flag at its default`, ...detail);
+    return null;
+  };
   let timer;
   const gaveUp = new Promise((resolve) => {
     timer = setTimeout(() => {
+      resolve(defaults(`no answer within ${timeoutMs} ms`));
       controller.abort();
-      resolve(null);
     }, timeoutMs);
   });
   const asked = (async () => {
@@ -46,15 +57,11 @@ async function waitForLaunchFlags(
         headers: { [SECRET_HEADER]: secret ?? "" },
         signal: controller.signal,
       });
-      if (!res.ok) return null;
+      if (!res.ok) return defaults(`the backend answered ${res.status}`);
       const body = await res.json();
-      return isFlagsAnswer(body) ? body : null;
+      return isFlagsAnswer(body) ? body : defaults("the backend's answer is not a flags answer");
     } catch (err) {
-      // Cut off by the give-up above, which has answered already.
-      if (!controller.signal.aborted) {
-        logError("[main] the launch's flags could not be read; the window opens with every flag at its default:", err);
-      }
-      return null;
+      return defaults("the request failed, or its answer could not be read", err);
     }
   })();
   try {
