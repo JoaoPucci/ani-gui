@@ -17,9 +17,11 @@
 //! past it, four past it, and so on until one is missing, then
 //! halving as above.
 //!
-//! A viewer's check again holds nothing: after the ceiling, it asks
-//! for the episode the kept reach names, and goes on from it as above
-//! when the source still has it, or as a first visit when it does not.
+//! A viewer's check again holds nothing. Where the kept reach is below
+//! the ceiling, or there is none, it asks for the episode the kept
+//! reach names, after the ceiling, and goes on from it as above when
+//! the source still has it, or from nothing with it heard missing when
+//! it does not.
 //!
 //! A missing episode ends the run only when the one after it is
 //! missing too: a hole is not the end. The first episode is the
@@ -96,12 +98,14 @@ impl Walk {
     }
 
     /// The walk of a check again under `cap`, where `kept` is the
-    /// episode the kept reach names. Nothing is held: the site is asked
-    /// for `kept` before anything above it, after the ceiling when
-    /// there is one, and the walk goes on from `kept` when the site
-    /// still has it, and as a first visit's when it does not. So a
-    /// check again says what the site has now, and still gets past
-    /// where a walk cut by its allowance stopped.
+    /// episode the kept reach names. Nothing is held. Where `kept` is
+    /// above 0 and below the ceiling, or there is none, the site is
+    /// asked for it before anything else but the ceiling: the walk goes
+    /// on from `kept` when the site still has it, and from nothing with
+    /// `kept` heard missing when it does not. Otherwise it is a first
+    /// visit's walk. So a check again says what the site has now, and
+    /// gets past where a walk cut by its allowance stopped while the
+    /// site still has what was seen.
     #[must_use]
     pub fn rechecking(kept: u32, cap: Option<u32>) -> Self {
         let vouch = (kept > 0 && cap.is_none_or(|cap| kept < cap)).then_some(kept);
