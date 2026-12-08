@@ -408,6 +408,17 @@ async fn a_check_again_asks_the_site_even_where_the_kept_reach_covers_the_count(
         .await;
     assert_eq!(now.asked().first(), Some(&12));
     assert_eq!(reach_of(again), Some(10));
+    // What is kept only widens: a source that briefly loses an
+    // episode does not take it away, so the next check that is not
+    // a check again is answered with what it was seen with.
+    assert_eq!(
+        kept::reach(&pool, &scope(), ENTRY).map(|r| r.through),
+        Some(12)
+    );
+    let next = source(&now, &pool)
+        .survey(&page(), &finished, Audio::Sub, Ceiling::Count(12))
+        .await;
+    assert_eq!(reach_of(next), Some(12));
 }
 
 #[tokio::test]
