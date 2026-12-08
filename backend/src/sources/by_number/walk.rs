@@ -97,24 +97,6 @@ impl Walk {
         }
     }
 
-    /// The walk of a check again under `cap`, where `kept` is the
-    /// episode the kept reach names. Nothing is held. Where `kept` is
-    /// above 0 and below the ceiling, or there is none, the site is
-    /// asked for it before anything else but the ceiling: the walk goes
-    /// on from `kept` when the site still has it, and from nothing with
-    /// `kept` heard missing when it does not. Otherwise it is a first
-    /// visit's walk. So a check again says what the site has now, and
-    /// gets past where a walk cut by its allowance stopped while the
-    /// site still has what was seen.
-    #[must_use]
-    pub fn rechecking(kept: u32, cap: Option<u32>) -> Self {
-        let vouch = (kept > 0 && cap.is_none_or(|cap| kept < cap)).then_some(kept);
-        Self {
-            vouch,
-            ..Self::from(0, cap)
-        }
-    }
-
     /// What to do next.
     #[must_use]
     pub fn step(&self) -> Step {
@@ -131,11 +113,8 @@ impl Walk {
         if self.cap.is_some_and(|cap| seen >= cap) {
             return None;
         }
-        if let Some(kept) = self.vouch {
-            // After the ceiling, which usually ends the walk alone.
-            if self.cap.is_none_or(|cap| self.missing.contains(&cap)) {
-                return Some(kept);
-            }
+        if let Some(kept) = self.vouched() {
+            return Some(kept);
         }
         let Some(missing) = self.lowest_missing() else {
             return match self.cap {
@@ -162,45 +141,6 @@ impl Walk {
         Some(seen + (missing - seen) / 2)
     }
 
-    /// The next upward step with no ceiling: one past the start, then
-    /// twice as far past it each time.
-    fn upward(&self) -> Option<u32> {
-        let stride = (self.seen - self.base).max(1);
-        let next = self.seen.checked_add(stride);
-        match next {
-            Some(next) => Some(next),
-            None => self.seen.checked_add(1),
-        }
-    }
-
-    /// The lowest episode heard missing above the highest seen.
-    fn lowest_missing(&self) -> Option<u32> {
-        self.missing
-            .iter()
-            .copied()
-            .filter(|m| *m > self.seen)
-            .min()
-    }
-
-    /// The source has `episode`.
-    pub fn present(&mut self, episode: u32) {
-        self.asked += 1;
-        if self.vouch.take_if(|kept| *kept == episode).is_some() {
-            // Still there: on from it, as a read from what is held.
-            self.base = episode;
-        }
-        self.seen = self.seen.max(episode);
-    }
-
-    /// The source does not have `episode`.
-    pub fn absent(&mut self, episode: u32) {
-        self.asked += 1;
-        self.vouch.take_if(|kept| *kept == episode);
-        if !self.missing.contains(&episode) {
-            self.missing.push(episode);
-        }
-    }
-
     /// The highest episode confirmed so far, or held.
     #[must_use]
     pub const fn through(&self) -> u32 {
@@ -213,6 +153,9 @@ impl Walk {
         self.asked
     }
 }
+
+#[path = "walk_told.rs"]
+mod told;
 
 #[cfg(test)]
 #[path = "walk_test.rs"]
