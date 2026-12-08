@@ -1,6 +1,6 @@
 //! The walk over every shape of answers.
 
-use super::tests::walked;
+use super::tests::{rechecked, walked};
 use super::*;
 use proptest::prelude::*;
 
@@ -115,5 +115,74 @@ proptest! {
             }
         }
         prop_assert!(walk.through() <= end);
+    }
+}
+
+/// A run from episode 1 to `end` but for single holes, none at its end.
+fn run_with_holes() -> impl Strategy<Value = (u32, Vec<u32>)> {
+    (3u32..5_000).prop_flat_map(|end| {
+        (
+            Just(end),
+            proptest::collection::btree_set(2u32..end, 0..4).prop_map(|holes| {
+                holes.into_iter().fold(Vec::new(), |mut kept, h| {
+                    if kept.last().is_none_or(|last: &u32| h > last + 1) {
+                        kept.push(h);
+                    }
+                    kept
+                })
+            }),
+        )
+    })
+}
+
+proptest! {
+    /// However a first visit was cut, checks again reach the run's end,
+    /// or the ceiling, within two, each from the reach the last widened,
+    /// and a check again after that stays there.
+    #[test]
+    fn checks_again_reach_the_end_a_cut_walk_stopped_short_of(
+        cap in cap(),
+        (end, holes) in run_with_holes(),
+    ) {
+        let has = |e: u32| e >= 1 && e <= end && !holes.contains(&e);
+        let want = match cap {
+            Some(cap) if cap >= 1 && cap <= end && holes.contains(&cap) => cap - 1,
+            Some(cap) => end.min(cap),
+            None => end,
+        };
+        let (mut kept, _, mut ended) = walked(0, cap, has);
+        let mut through = kept;
+        let mut checks = 0;
+        while !(ended && through == want) {
+            checks += 1;
+            prop_assert!(checks <= 2, "end {} holes {:?} cap {:?} kept {}", end, holes, cap, kept);
+            (through, _, ended) = rechecked(kept, cap, has);
+            kept = kept.max(through);
+        }
+        let (again, asked, ended) = rechecked(kept, cap, has);
+        prop_assert!(ended, "{:?}", asked);
+        prop_assert_eq!(again, want);
+    }
+
+    /// Whatever the source answers and whatever was kept, a check again
+    /// stops inside its allowance, asks inside the ceiling, none twice,
+    /// and reaches only an episode it was shown: what was kept is asked
+    /// again, never taken on trust.
+    #[test]
+    fn a_check_again_reaches_only_what_it_was_shown(
+        cap in proptest::option::of(0u32..400),
+        kept in 0u32..600,
+        has in proptest::collection::vec(any::<bool>(), 2_048),
+    ) {
+        let answers = |e: u32| has.get(e as usize).copied().unwrap_or(false);
+        let (through, asked, _) = rechecked(kept, cap, answers);
+        prop_assert!(asked.len() <= MAX_ASKS as usize);
+        prop_assert!(cap.is_none_or(|cap| through <= cap));
+        prop_assert!(through == 0 || (asked.contains(&through) && answers(through)));
+        let mut once = asked.clone();
+        once.sort_unstable();
+        once.dedup();
+        prop_assert_eq!(once.len(), asked.len(), "asked twice: {:?}", asked);
+        prop_assert!(asked.iter().all(|e| *e >= 1 && cap.is_none_or(|cap| *e <= cap)));
     }
 }

@@ -11,7 +11,20 @@ pub(super) fn walked(
     cap: Option<u32>,
     has: impl Fn(u32) -> bool,
 ) -> (u32, Vec<u32>, bool) {
-    let mut walk = Walk::from(held, cap);
+    driven(Walk::from(held, cap), has)
+}
+
+/// The walk of a check again whose kept reach names `kept`, as
+/// [`walked`] drives it.
+pub(super) fn rechecked(
+    kept: u32,
+    cap: Option<u32>,
+    has: impl Fn(u32) -> bool,
+) -> (u32, Vec<u32>, bool) {
+    driven(Walk::rechecking(kept, cap), has)
+}
+
+fn driven(mut walk: Walk, has: impl Fn(u32) -> bool) -> (u32, Vec<u32>, bool) {
     let mut asked = Vec::new();
     loop {
         match walk.step() {
@@ -138,4 +151,22 @@ fn a_hole_met_while_halving_a_long_run_can_spend_the_allowance() {
     assert_eq!(through, 1539);
     assert_eq!(asked.len(), MAX_ASKS as usize);
     assert!(!ended);
+}
+
+#[test]
+fn a_check_again_asks_after_the_ceiling_for_what_was_kept_then_walks_on() {
+    // Kept through 10 under a ceiling of 12 the site lacks: the
+    // ceiling, then 10 again, then on from it.
+    let (through, asked, ended) = rechecked(10, Some(12), |e| (1..=11).contains(&e));
+    assert_eq!((through, ended), (11, true));
+    assert_eq!(asked[..2], [12, 10]);
+    // A ceiling the site has ends it alone.
+    assert_eq!(rechecked(10, Some(12), |e| e <= 12), (12, vec![12], true));
+}
+
+#[test]
+fn a_check_again_with_nothing_kept_is_a_first_visit() {
+    let has = |e: u32| (1..=300).contains(&e) && e != 77;
+    assert_eq!(rechecked(0, None, has), walked(0, None, has));
+    assert_eq!(rechecked(0, Some(250), has), walked(0, Some(250), has));
 }
