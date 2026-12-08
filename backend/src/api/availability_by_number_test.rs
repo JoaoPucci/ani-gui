@@ -241,7 +241,7 @@ async fn kitsu_rated_for_adults() -> MockServer {
 #[tokio::test]
 async fn a_show_rated_for_adults_is_asked_by_number_as_any_other() {
     // A request by number names an entry, an episode and an audio:
-    // nothing in it reads the show's rating (decision 14).
+    // nothing in it reads the show's rating.
     let plain = kitsu().await;
     let (state, [first, _], _) = seated(&plain, true, &[]);
     let rated = kitsu_rated_for_adults().await;
