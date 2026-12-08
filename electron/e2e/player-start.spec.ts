@@ -341,3 +341,107 @@ for (const locale of ["en", "pt-BR", "es-419", "ru"]) {
     }
   });
 }
+
+/**
+ * Keeps the rules of every stylesheet the document is given from here
+ * on from applying for `ms`, and counts them on the window.
+ *
+ * A route can be drawn before its stylesheet applies: the build's
+ * loader waits for a stylesheet it adds itself, and returns at once
+ * for one whose link is already in the document from another load of
+ * the same route, loaded or not. A sheet held back here is that case
+ * made to happen every time: the link loads, so the route is drawn,
+ * and its rules apply only later (franchise-loading.spec.ts has the
+ * same helper, and the runs in which the app did it unaided).
+ */
+async function holdNewStylesheets(page: Page, ms: number) {
+  await page.evaluate((wait) => {
+    const w = window as unknown as { __heldSheets: number };
+    w.__heldSheets = 0;
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof HTMLLinkElement) || node.rel !== "stylesheet")
+            continue;
+          const media = node.media;
+          node.media = "not all";
+          w.__heldSheets += 1;
+          setTimeout(() => (node.media = media), wait);
+        }
+      }
+    }).observe(document.head, { childList: true });
+  }, ms);
+}
+
+/* The veil's loader waits a beat before it shows, so a start that
+ * lands sooner never flashes it. The beat runs out of a starting
+ * style, which counts only at the loader's first style: with the rule
+ * in the player's own stylesheet, a first opening of the player whose
+ * stylesheet lands after the veil is drawn shows the loader from its
+ * first frame. Every frame painted with the loader in the page is
+ * sampled, from the first of them, with how far its transition has
+ * run: the beat is read off the transition's own clock, so a frame
+ * that was late to be sampled is not taken for an early one. */
+test("the loader waits its beat when the player's stylesheet lands after the veil is drawn", async () => {
+  test.setTimeout(120_000);
+  // Fragments held past the test: the start stays on screen.
+  const media = await mediaServer(90_000);
+  const { app, page, profile } = await launch();
+  try {
+    const play = await routeRealPlay(page, {
+      profile,
+      settings,
+      stream: { upstreamUrl: `${media.origin}/master.m3u8`, mediaKind: "hls" },
+    });
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __loader: { ran: number | null; shown: number }[];
+      };
+      w.__loader = [];
+      const tick = () => {
+        const strip = document.querySelector(".start-veil .strip");
+        if (strip) {
+          const shown = Number(getComputedStyle(strip).opacity);
+          const ran = strip.getAnimations()[0]?.currentTime;
+          w.__loader.push({
+            ran: typeof ran === "number" ? ran : null,
+            shown,
+          });
+        }
+        if (w.__loader.length < 600) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    // The app's first opening of the player: its stylesheet is not in
+    // the document yet, and lands 150 ms after it is asked for.
+    await holdNewStylesheets(page, 150);
+    await playFromContinue(page, play);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const strip = document.querySelector(".start-veil .strip");
+          return strip ? Number(getComputedStyle(strip).opacity) : null;
+        }),
+      )
+      .toBe(1);
+
+    const { frames, sheets } = await page.evaluate(() => {
+      const w = window as unknown as {
+        __loader: { ran: number | null; shown: number }[];
+        __heldSheets: number;
+      };
+      return { frames: w.__loader, sheets: w.__heldSheets };
+    });
+    expect(sheets, "a stylesheet was held back").toBeGreaterThan(0);
+    // The loader's first frame is hidden, with its transition waiting,
+    // and it stays hidden for as long as the transition is inside the
+    // beat.
+    expect(frames[0]).toEqual({ ran: expect.any(Number), shown: 0 });
+    const early = frames.filter((f) => f.ran !== null && f.ran < 400);
+    expect(early.length).toBeGreaterThan(1);
+    expect(early.filter((f) => f.shown > 0)).toEqual([]);
+  } finally {
+    await app.close();
+    media.close();
+  }
+});

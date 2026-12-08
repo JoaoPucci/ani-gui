@@ -9,7 +9,9 @@
 // on a face with no small capitals at all Chromium draws scaled-down
 // capitals in their place, so the same label has three looks. A label
 // that is to read as capitals asks for them with `text-transform`, which
-// no face can decline, and sets its own size.
+// no face can decline. Its size is its line's, never a fraction of it
+// in imitation of small capitals: that came to 8px on a 12px line
+// (`tests/lint/type-floor.test.ts` and its e2e hold the floor).
 //
 // Held as constraints on the stylesheets and each component's style
 // block, read by postcss and Svelte's own parser, compared as text:
@@ -31,9 +33,9 @@
 //
 // `text-transform` follows the document's language where a language has
 // casing rules of its own (Turkish and Greek are two). The document
-// says `en` for every locale (`src/app.html`), which is right for the
-// four the app ships. A locale with such rules needs the document's
-// language set before its labels are upper-cased correctly.
+// says which locale the session runs in (`$lib/settings/document-locale`
+// sets `lang` on every page load), so a locale with such rules has its
+// labels upper-cased by them.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';

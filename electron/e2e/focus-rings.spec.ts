@@ -2614,7 +2614,10 @@ test("the rings on a show page's watch-order strip and its franchise page are dr
 		// The franchise page, from the strip's poster stack.
 		await page.locator('.trio .stack').click();
 		await expect.poll(() => page.url()).toContain(`/anime/${stripShow.id}/franchise`);
-		await expect(page.locator('.story-row').first()).toBeVisible({
+		// The page's own rows, which are links. The placeholder drawn while
+		// the answer is being read has rows of that class too, and they are
+		// not the page landing.
+		await expect(page.locator('a.story-row').first()).toBeVisible({
 			timeout: 15_000
 		});
 		// The row being watched sits between others, its fill under the
