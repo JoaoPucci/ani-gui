@@ -6,9 +6,9 @@
 // with a body of null. The page kept that as the tips list, the flag
 // overrides and the hero walk, and read their fields out of it: the
 // errors went uncaught. A half-formed answer (a list with a hole in
-// it, a walk without its steps) is no more readable, and neither is a
-// list whose rows lack the key the page's list is keyed by: Svelte
-// throws on a repeated key.
+// it, a walk without its steps, a history row without its id) is no
+// more readable, and neither is a tip, flag or step without the key
+// its list is keyed by: Svelte throws on a repeated key.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
