@@ -408,20 +408,20 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 				// text will. And none stands over the band, as none of the
 				// page's words does: the band's fill is the bars' own
 				// colour, and a bar over it would not show.
-				const drawn = await skeleton(page).evaluate((el) => {
+				const drawn = await skeleton(page).evaluate((el, lines) => {
 					const half = (n: number) => Math.round(n * 2) / 2;
 					const boxes = (s: string) =>
 						[...el.querySelectorAll(s)].map((b) => b.getBoundingClientRect());
 					const left = (s: string) => boxes(s).map((b) => half(b.x));
 					return {
 						text: left('.masthead-text')[0],
-						lines: left(LINES),
-						tops: boxes(LINES).map((b) => half(b.y)),
+						lines: left(lines),
+						tops: boxes(lines).map((b) => half(b.y)),
 						foot: half(boxes('.hero')[0].bottom),
 						list: left('.story-list')[0],
 						heading: left('.main-story .section-eyebrow .bar')[0]
 					};
-				});
+				}, LINES);
 				expect(drawn.lines).toEqual([drawn.text, drawn.text, drawn.text, drawn.text]);
 				expect(drawn.heading).toBe(drawn.list);
 				expect
