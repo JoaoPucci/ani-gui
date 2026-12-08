@@ -210,28 +210,56 @@ fn widenings_that_overlap_keep_the_widest() {
 
 #[test]
 fn a_no_for_the_first_episode_never_outlasts_a_show_seen_at_the_same_moment() {
-    // One check hears no for the show's first episode while another,
-    // at the same moment, sees an episode. However the two interleave,
-    // the show seen is not kept as not carried.
-    for _ in 0..200 {
+    // One check hears no for the show's first episode over and over
+    // while another sees an episode once, so the sighting lands in the
+    // middle of a no's look and its write. However they interleave,
+    // the show seen is not kept as not carried. The round is run many
+    // times over.
+    for _ in 0..400 {
         let pool = pool();
+        let start = std::sync::Arc::new(std::sync::Barrier::new(2));
         let no = {
-            let pool = pool.clone();
-            std::thread::spawn(move || keep_not_carried(&pool, &scope(), ENTRY, AT))
+            let (pool, start) = (pool.clone(), start.clone());
+            std::thread::spawn(move || {
+                start.wait();
+                for _ in 0..50 {
+                    keep_not_carried(&pool, &scope(), ENTRY, AT);
+                }
+            })
         };
         let seen = {
             let pool = pool.clone();
             std::thread::spawn(move || {
+                start.wait();
+                std::thread::yield_now();
                 keep_carried(&pool, &scope(), ENTRY, true, true, AT);
                 widen(&pool, &scope(), ENTRY, 5, None);
             })
         };
-        no.join().expect("kept");
         seen.join().expect("kept");
+        no.join().expect("kept");
         assert_eq!(carried(&pool, &scope(), ENTRY, AT), Some(true));
     }
     // With nothing seen, the no is kept.
     let pool = pool();
     keep_not_carried(&pool, &scope(), ENTRY, AT);
     assert_eq!(carried(&pool, &scope(), ENTRY, AT), Some(false));
+}
+
+#[test]
+fn a_no_is_not_kept_over_a_standing_carried() {
+    let pool = pool();
+    keep_carried(&pool, &scope(), ENTRY, true, true, AT);
+    keep_not_carried(&pool, &scope(), ENTRY, AT + 1);
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT + 1), Some(true));
+}
+
+#[test]
+fn a_no_is_not_kept_over_a_kept_reach() {
+    // A reach kept with "carried" lapsed: the source was seen with
+    // episodes, so the no does not say it lacks the show.
+    let pool = pool();
+    widen(&pool, &scope(), ENTRY, 4, None);
+    keep_not_carried(&pool, &scope(), ENTRY, AT);
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT), None);
 }
