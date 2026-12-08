@@ -83,18 +83,28 @@ pub fn pages_for(
     }
     #[cfg(not(test))]
     {
-        use crate::scraper::direct::{DirectClient, DirectSite};
-        use crate::sources::SourceId;
-        let site = match id {
-            SourceId::Megaplay => DirectSite::Megaplay,
-            SourceId::Zokoanime => DirectSite::Zokoanime,
-            SourceId::Hianime => return None,
-        };
+        use crate::scraper::direct::DirectClient;
+        let site = direct_site(id)?;
         let path_env = std::env::var("PATH").unwrap_or_default();
         let fetch = crate::scraper::fetch::CurlImpersonateFetch::resolve(
             state.bundled_bin.as_deref(),
             &path_env,
         )?;
         Some(std::sync::Arc::new(DirectClient::new(fetch, site)))
+    }
+}
+
+/// The site whose pages the source `id` reads when it is asked by
+/// number, or `None` for a source with a list of its own.
+#[must_use]
+pub const fn direct_site(
+    id: crate::sources::SourceId,
+) -> Option<crate::scraper::direct::DirectSite> {
+    use crate::scraper::direct::DirectSite;
+    use crate::sources::SourceId;
+    match id {
+        SourceId::Megaplay => Some(DirectSite::Megaplay),
+        SourceId::Zokoanime => Some(DirectSite::Zokoanime),
+        SourceId::Hianime => None,
     }
 }
