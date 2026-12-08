@@ -93,3 +93,18 @@ fn a_note_that_cannot_be_read_is_no_note() {
     crate::cache::meta_cache_put(&pool, &key, "not notes", 3_600).expect("spoil");
     assert_eq!(kept(&pool, &scope(), 3), Notes::default());
 }
+
+proptest::proptest! {
+    #[test]
+    fn two_episodes_at_two_places_are_noted_apart(
+        a in (1u32..=100_000, 1u32..=5_000, 1u32..=5_000),
+        b in (1u32..=100_000, 1u32..=5_000, 1u32..=5_000),
+    ) {
+        use crate::sources::by_number::kept::Place;
+        let scope = scope();
+        let key_of = |(entry, first, episode): (u32, u32, u32)| {
+            key(&scope, &Place { entry, first }.named(), episode)
+        };
+        proptest::prop_assert_eq!(key_of(a) == key_of(b), a == b);
+    }
+}
