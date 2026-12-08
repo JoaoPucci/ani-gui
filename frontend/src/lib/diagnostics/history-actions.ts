@@ -18,9 +18,14 @@
  *     earlier load's failure in place, beside its own.
  *   - The metadata cache clear keeps its own outcome, taken down when
  *     it starts again.
+ *   - An answer the page cannot read is a failed read, as a request
+ *     that fails is: app info that is not an object, or whose removed
+ *     paths are not a list of text; a history that is not a list of
+ *     rows each with its id as text ($lib/diagnostics/answer-shape).
  */
 
 import type { AppInfo, HistoryEntry } from '$lib/api';
+import { isListOf, isRecord } from './answer-shape';
 
 export interface DiagnosticsState {
 	info: AppInfo | null;
@@ -92,12 +97,16 @@ export function createDiagnosticsActions(deps: DiagnosticsDeps): DiagnosticsActi
 		refresh: () =>
 			exclusive({ infoError: null, historyError: null, historyClearError: null }, async () => {
 				try {
-					set({ info: await deps.appInfo() });
+					const info: unknown = await deps.appInfo();
+					if (!isAppInfo(info)) throw new Error('app info the page cannot read');
+					set({ info });
 				} catch (e) {
 					set({ infoError: deps.describe(e) });
 				}
 				try {
-					set({ history: await deps.historyList() });
+					const history: unknown = await deps.historyList();
+					if (!isHistory(history)) throw new Error('a history the page cannot read');
+					set({ history });
 				} catch (e) {
 					set({ historyError: deps.describe(e) });
 				}
@@ -121,4 +130,19 @@ export function createDiagnosticsActions(deps: DiagnosticsDeps): DiagnosticsActi
 				}
 			})
 	};
+}
+
+/** App info as the page reads it: an object, whose removed paths, if
+ *  it has any, are a list of text, each a key of the list the page
+ *  shows them in. */
+function isAppInfo(info: unknown): info is AppInfo {
+	if (!isRecord(info)) return false;
+	const paths = info.removed_legacy_paths;
+	return paths === undefined || paths === null || isListOf(paths, (p) => typeof p === 'string');
+}
+
+/** The history as the page reads it: a list of rows, each with its id
+ *  as text. */
+function isHistory(history: unknown): history is HistoryEntry[] {
+	return isListOf(history, (row) => isRecord(row) && typeof row.id === 'string');
 }

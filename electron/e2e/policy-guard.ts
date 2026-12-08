@@ -1,22 +1,28 @@
 /**
  * Every e2e test fails on a content security policy violation it did
- * not declare.
+ * not declare, and on an error the renderer did not catch.
  *
  * The renderer runs under a policy (electron/lib/renderer-csp.cjs and
  * the bundle's <meta>), and a violation is silent to the user: a
  * poster that never loads, a stream that never attaches, a loader that
- * never moves. So the suite listens for them on every launch:
+ * never moves. An uncaught error is as quiet: a page that threw in a
+ * handler, or let a promise reject with nothing to hear it, looks the
+ * same to a spec as one that worked, as long as what the spec asserts
+ * was drawn before. So the suite listens for both on every launch:
  *
  *   - the app's own stdout and stderr, where the main process forwards
  *     every renderer console line (`console-message`). Chromium writes
- *     each refusal to the console, and this path sees the first load
- *     too, before Playwright has attached anything to the page. (It is
+ *     each refusal to the console, and each uncaught error as a line
+ *     that opens with "Uncaught" ("Uncaught (in promise)" for a
+ *     rejection), which the main process relays as an error line
+ *     (lib/console-message.cjs). This path sees the first load too,
+ *     before Playwright has attached anything to the page. (It is
  *     attached once the launch resolves; the first page loads only
  *     after the backend's handshake, which comes later.)
  *   - a `securitypolicyviolation` listener installed on every later
  *     document, which reports through the console as well;
- *   - the page's console and its uncaught errors (a refused `eval`
- *     throws an EvalError).
+ *   - the page's console and its uncaught errors (`pageerror`, which
+ *     a refused `eval`'s EvalError reaches too).
  *
  * Specs import `test` and `expect` from here instead of
  * '@playwright/test'; the shared launch helper (./launch.ts) guards
@@ -26,6 +32,20 @@
  * test, a line that matches none of the patterns the test declared
  * with `expectViolation` fails it. A test that declares some gets its
  * app's guard from `guardPolicy(app)`.
+ *
+ * An uncaught error is matched by the words Chromium writes, so one
+ * the renderer catches and logs itself, with `console.error`, is not
+ * reported: the page heard of that one. The main process relays the
+ * console of the app's window alone (main.js, `console-message`), so
+ * an error in another window (the splash) is heard only through
+ * `pageerror`, which a launch through Playwright's driver has and
+ * spawnPackagedApp's has not: there it is not seen.
+ *
+ * In the app's window, under the driver, one error is reported twice:
+ * the relayed line ("Uncaught (in promise) TypeError: …") and the
+ * `pageerror` ("Uncaught TypeError: …"). A pattern given to
+ * `expectViolation` should match the message both carry, not a prefix
+ * only one has.
  */
 import { test as base, expect, type ElectronApplication } from '@playwright/test';
 import type { ChildProcess } from 'node:child_process';
@@ -37,10 +57,17 @@ export { expect };
 const VIOLATION =
 	/\[csp-violation\]|Content Security Policy|Content-Security-Policy|Refused to (load|connect|execute|apply|evaluate|frame|create|compile)/i;
 
+/** A line that reports an error the renderer did not catch: the
+ *  console's own words for one, as the main process relays it, or a
+ *  `pageerror` as watchPage below records it. */
+const UNCAUGHT = /\[(renderer:error|pageerror)\] Uncaught\b/;
+
 export interface PolicyGuard {
-	/** Every reported violation line, declared or not. */
+	/** Every reported line, a violation or an uncaught error, declared
+	 *  or not. */
 	readonly seen: string[];
-	/** Excuse the violations matching `pattern` for the rest of the test. */
+	/** Excuse the reported lines matching `pattern` for the rest of the
+	 *  test. */
 	expectViolation(pattern: RegExp): void;
 }
 
@@ -48,7 +75,8 @@ const guards: { guard: PolicyGuard; declared: RegExp[] }[] = [];
 const byApp = new WeakMap<ElectronApplication, PolicyGuard>();
 
 /** A guard for the rest of the current test, and the function that
- *  records a line in it when the line reports a violation. */
+ *  records a line in it when the line reports a violation or an
+ *  uncaught error. */
 function newGuard(): { guard: PolicyGuard; note: (line: string) => void } {
 	const seen: string[] = [];
 	const declared: RegExp[] = [];
@@ -60,7 +88,7 @@ function newGuard(): { guard: PolicyGuard; note: (line: string) => void } {
 	return {
 		guard,
 		note: (line) => {
-			if (VIOLATION.test(line)) seen.push(line.trim());
+			if (VIOLATION.test(line) || UNCAUGHT.test(line)) seen.push(line.trim());
 		}
 	};
 }
@@ -82,17 +110,17 @@ function readLines(streams: (NodeJS.ReadableStream | null | undefined)[], note: 
 	}
 }
 
-/** Listen for violations in what `streams` carry — the stdout and
- *  stderr of an app Playwright's driver did not start — for the rest of
- *  the current test. */
+/** Listen for violations and uncaught errors in what `streams` carry —
+ *  the stdout and stderr of an app Playwright's driver did not start —
+ *  for the rest of the current test. */
 export function guardOutput(streams: (NodeJS.ReadableStream | null | undefined)[]): PolicyGuard {
 	const { guard, note } = newGuard();
 	readLines(streams, note);
 	return guard;
 }
 
-/** Listen for violations on `app` for the rest of the current test; the
- *  same guard again for an app already guarded. */
+/** Listen for violations and uncaught errors on `app` for the rest of
+ *  the current test; the same guard again for an app already guarded. */
 export function guardPolicy(app: ElectronApplication): PolicyGuard {
 	const known = byApp.get(app);
 	if (known) return known;
@@ -121,7 +149,7 @@ export function guardPolicy(app: ElectronApplication): PolicyGuard {
 		.catch(() => {});
 	const watchPage = (page: import('@playwright/test').Page) => {
 		page.on('console', (msg) => note(msg.text()));
-		page.on('pageerror', (err) => note(`${err.name}: ${err.message}`));
+		page.on('pageerror', (err) => note(`[pageerror] Uncaught ${err.name}: ${err.message}`));
 	};
 	for (const page of app.windows()) watchPage(page);
 	app.on('window', watchPage);
@@ -129,7 +157,8 @@ export function guardPolicy(app: ElectronApplication): PolicyGuard {
 	return guard;
 }
 
-/** Undeclared violations reported so far, across every guarded app. */
+/** Undeclared lines (violations and uncaught errors) reported so far,
+ *  across every guarded app. */
 function undeclared(): string[] {
 	return guards.flatMap(({ guard, declared }) =>
 		guard.seen.filter((line) => !declared.some((p) => p.test(line)))
@@ -209,7 +238,10 @@ export const test = base.extend<{ policyGuard: void; appOutput: void }>({
 			await use();
 			const lines = [...new Set(undeclared())];
 			guards.length = 0;
-			expect(lines, `content security policy violations:\n${lines.join('\n')}`).toEqual([]);
+			expect(
+				lines,
+				`content security policy violations or uncaught renderer errors:\n${lines.join('\n')}`
+			).toEqual([]);
 		},
 		{ auto: true }
 	]

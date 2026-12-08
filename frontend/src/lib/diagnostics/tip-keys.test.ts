@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import type { OnboardingDebugTip, OnboardingDebugView } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 import { asRunnable, installLabel, readTipKeys, windowLabel } from './tip-keys';
@@ -29,6 +30,63 @@ describe('readTipKeys', () => {
 		const view: OnboardingDebugView = { version: '0.19.0', installed_in: null, tips: [tip()] };
 		expect(await readTipKeys(async () => view)).toEqual({ kind: 'read', view });
 		expect(await readTipKeys(() => Promise.reject(new Error('down')))).toEqual({ kind: 'failed' });
+	});
+
+	it('says the read failed when the answer is not a list of tips', async () => {
+		// The backend always answers with its fields; a body of null (the
+		// e2e suite's catch-all stub) or any other shape lists nothing.
+		for (const body of [
+			null,
+			undefined,
+			'tips',
+			7,
+			[],
+			{},
+			{ tips: null },
+			{ tips: {} },
+			// A tip the page reads fields of: each has to be one, with its
+			// places.
+			{ tips: [null] },
+			{ tips: [{ id: 'x' }] },
+			{ tips: [tip(), { ...tip(), places: null }] },
+			// The list is keyed by each tip's id.
+			{ tips: [{ ...tip(), id: undefined }] }
+		]) {
+			const read = async () => body as unknown as OnboardingDebugView;
+			expect(await readTipKeys(read), JSON.stringify(body)).toEqual({ kind: 'failed' });
+		}
+		// Near-answers as well as anything at all.
+		const item = fc.oneof(
+			fc.anything(),
+			fc.constant(tip()),
+			fc.record({ places: fc.oneof(fc.array(fc.string()), fc.anything()) }, { requiredKeys: [] })
+		);
+		const body = fc.oneof(
+			fc.anything(),
+			fc.record(
+				{ version: fc.anything(), tips: fc.oneof(fc.array(item, { maxLength: 3 }), fc.anything()) },
+				{ requiredKeys: [] }
+			)
+		);
+		const isTip = (t: unknown) =>
+			typeof t === 'object' &&
+			t !== null &&
+			typeof (t as { id?: unknown }).id === 'string' &&
+			Array.isArray((t as { places?: unknown }).places);
+		let read = 0;
+		await fc.assert(
+			fc.asyncProperty(body, async (body) => {
+				const state = await readTipKeys(async () => body as OnboardingDebugView);
+				const tips =
+					typeof body === 'object' && body !== null ? (body as { tips?: unknown }).tips : undefined;
+				if (Array.isArray(tips) && tips.every(isTip)) {
+					read += 1;
+					expect(state).toEqual({ kind: 'read', view: body });
+				} else expect(state).toEqual({ kind: 'failed' });
+			}),
+			{ numRuns: 300 }
+		);
+		expect(read, 'the property reached answers it reads').toBeGreaterThan(0);
 	});
 });
 
