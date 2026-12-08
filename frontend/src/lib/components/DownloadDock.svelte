@@ -446,7 +446,7 @@
 		color: var(--ink-000);
 		border-radius: 999px;
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
+		font-size: var(--type-micro);
 		font-weight: 600;
 		display: inline-flex;
 		align-items: center;

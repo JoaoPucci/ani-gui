@@ -2689,7 +2689,7 @@
 	}
 	.resume-ep-key {
 		font-family: var(--font-body);
-		font-size: 0.6875rem; /* 11px */
+		font-size: var(--type-micro);
 		font-weight: 600;
 		letter-spacing: 0.18em;
 		text-transform: uppercase;

@@ -893,7 +893,7 @@
 		border: 1px solid var(--accent-jade);
 		color: var(--accent-jade);
 		border-radius: 999px;
-		font-size: 0.7rem;
+		font-size: var(--type-micro);
 	}
 
 	.page {
