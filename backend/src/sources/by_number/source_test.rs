@@ -422,6 +422,38 @@ async fn a_check_again_asks_the_site_even_where_the_kept_reach_covers_the_count(
 }
 
 #[tokio::test]
+async fn a_check_again_that_finds_nothing_does_not_take_away_what_was_seen() {
+    let pool = pool();
+    let finished = show(Filing::Alone);
+    let before = Site::carrying(Audio::Sub, 1..=12);
+    source(&before, &pool)
+        .survey(&page(), &finished, Audio::Sub, Ceiling::Count(12))
+        .await
+        .expect("surveyed");
+    // The site briefly answers its card for everything. The check
+    // again is told so; what was seen is not taken away.
+    let blank = Site::carrying(Audio::Sub, []);
+    let s = source(&blank, &pool);
+    let again = s
+        .survey(
+            &open(RequestClass::Recheck),
+            &finished,
+            Audio::Sub,
+            Ceiling::Count(12),
+        )
+        .await;
+    assert!(matches!(again, Err(SourceError::NotCarried)), "{again:?}");
+    let carried = s
+        .carries(&open(RequestClass::Recheck), &finished, Audio::Sub)
+        .await;
+    assert!(matches!(carried, Ok(false)), "{carried:?}");
+    let next = s
+        .survey(&page(), &finished, Audio::Sub, Ceiling::Count(12))
+        .await;
+    assert_eq!(reach_of(next), Some(12));
+}
+
+#[tokio::test]
 async fn a_site_that_fails_counts_against_the_source_and_overwrites_nothing_kept() {
     let pool = pool();
     let up = Site::carrying(Audio::Sub, 1..=6);
