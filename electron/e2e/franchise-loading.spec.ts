@@ -447,14 +447,14 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 					expect(measured, `the page has its ${part}`).not.toBeNull();
 				}
 				expect(waiting.view, 'the window is the size the case names').toEqual([width, height]);
-				// The placeholder holds one line for each line of the
-				// heading. Text that wrapped here would fail the comparison
-				// under it for a reason that is the fixture's, not the
-				// frame's, so that is said first and by name.
+				// The placeholder sets the heading's own words: each of its
+				// lines is as tall as the page's. Said first and by name, so
+				// a line that wrapped differently reads as that.
 				for (const part of ['eyebrow', 'title', 'note'] as const) {
-					expect(landed[part]!.h, `the page's ${part} takes one line at ${width}x${height}`).toBe(
-						waiting[part]!.h
-					);
+					expect(
+						landed[part]!.h,
+						`the page's ${part} is as tall as the placeholder's at ${width}x${height}`
+					).toBe(waiting[part]!.h);
 				}
 				expect(waiting, `at ${width}x${height}`).toEqual(landed);
 
