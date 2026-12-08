@@ -44,3 +44,27 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    /// Over the sources a build can build: someone is on whenever
+    /// anyone can be built, everyone on can be built, the order never
+    /// moves, and the switched-on ones that can be built are exactly
+    /// who is on unless there are none, when it is the first that can.
+    #[test]
+    fn someone_that_can_be_built_is_on_whenever_anyone_can_be(
+        list in list(),
+        can in proptest::collection::vec(any::<bool>(), ORDER.len()),
+    ) {
+        let can_build = |id: SourceId| can[id.position()];
+        let switches = switches(&list);
+        let on = switches.buildable(can_build);
+        let buildable: Vec<SourceId> = ORDER.iter().copied().filter(|id| can_build(*id)).collect();
+        prop_assert_eq!(on.is_empty(), buildable.is_empty());
+        let wanted: Vec<SourceId> = buildable.iter().copied().filter(|id| switches.is_on(*id)).collect();
+        if wanted.is_empty() {
+            prop_assert_eq!(on, buildable.into_iter().take(1).collect::<Vec<_>>());
+        } else {
+            prop_assert_eq!(on, wanted);
+        }
+    }
+}
