@@ -88,14 +88,18 @@ test("the remembered sizes survive a write and read back, and a missing or broke
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "window-geometry.json");
-  assert.deepEqual(readGeometry(file, fs), {});
+  const lines = [];
+  const log = (...p) => lines.push(p.join(" "));
+  assert.deepEqual(readGeometry(file, fs, log), {});
   const store = remember({}, wayland, { x: 0, y: 32, width: 1920, height: 1048 });
   writeGeometry(file, store, fs);
-  assert.deepEqual(readGeometry(file, fs), store);
+  assert.deepEqual(readGeometry(file, fs, log), store);
+  assert.deepEqual(lines, []);
   for (const body of ["", "{", "[]", "null", '"x"']) {
     fs.writeFileSync(file, body);
-    assert.deepEqual(readGeometry(file, fs), {}, body);
+    assert.deepEqual(readGeometry(file, fs, log), {}, body);
   }
+  assert.equal(lines.length, 5);
 });
 
 test("a write that cannot land only loses the memory", () => {
@@ -189,7 +193,7 @@ test("the recording is armed once: a second reveal after it settled records noth
 });
 
 // What a launch logs about the file. A missing one is a fresh install
-// and says nothing; one that cannot be read, or does not hold sizes,
+// and says nothing; one that cannot be read, or is not a JSON object,
 // says why. Either way the window opens as it did: at the work area.
 
 test("a missing file is a fresh install and says nothing", (t) => {
@@ -222,7 +226,7 @@ test("a file that cannot be read says why, and is none", (t) => {
   assert.match(lines[1], /EACCES/);
 });
 
-test("a file that does not hold sizes says why, and is none", (t) => {
+test("a file that is not a JSON object says why, and is none", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "window-geometry.json");

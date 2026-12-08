@@ -298,6 +298,7 @@ test("a reader that answers after the deadline is not acted on", { timeout: 5000
 
 test("an appendSwitch that throws is no answer, not a failed launch", async () => {
   const { exec } = fakeExec(PORTAL_REDUCE);
+  const lines = [];
   const result = await applyReducedMotion({
     platform: "linux",
     exec,
@@ -306,8 +307,10 @@ test("an appendSwitch that throws is no answer, not a failed launch", async () =
     },
     timeoutMs: 200,
     clock: fakeClock(),
+    logError: (line) => lines.push(line),
   });
   assert.equal(result, false);
+  assert.equal(lines.length, 1);
 });
 
 test("readers run without DISPLAY, so a missing session bus is not autolaunched", async () => {
@@ -475,9 +478,10 @@ test("execText kills a command that outlives its timeout", { timeout: 5000 }, as
 
 // What a launch logs. A desktop without the portal, busctl, gdbus or
 // gsettings is routine, and so is a reader that answers with an error
-// or not at all: none of those is said. A reader that exists and cannot
-// be started, and a switch that cannot be appended, are real failures,
-// and each says so once. The fallback is the same either way.
+// or not at all: none of those is said. A reader whose spawn fails other
+// than with ENOENT (usually one that exists and cannot be started), and
+// a switch that cannot be appended, are real failures, and each says
+// so once. The fallback is the same either way.
 
 /** An error shaped like execFile's when the spawn itself fails. */
 const spawnError = (cmd, code) =>
@@ -516,7 +520,7 @@ test("a reader that runs and fails, or runs out of time, says nothing", async ()
   assert.deepEqual(lines, []);
 });
 
-test("a reader that exists but cannot be started says why once, and the read goes on", async () => {
+test("a reader whose spawn fails other than with ENOENT says why once, and the read goes on", async () => {
   const { result, appended, calls, lines } = await applyLogged({
     busctl: spawnError("busctl", "EACCES"),
     gdbus: "(<uint32 1>,)\n",
@@ -532,7 +536,7 @@ test("a reader that exists but cannot be started says why once, and the read goe
   assert.match(lines[0], /EACCES/);
 });
 
-test("each reader that cannot be started is said once, and nothing is forced", async () => {
+test("each reader whose spawn fails other than with ENOENT is said once, and nothing is forced", async () => {
   const { result, lines } = await applyLogged({
     busctl: spawnError("busctl", "EAGAIN"),
     gdbus: spawnError("gdbus", "EAGAIN"),
