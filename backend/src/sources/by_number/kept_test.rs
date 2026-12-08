@@ -155,3 +155,27 @@ fn rows_that_cannot_be_read_are_nothing_kept() {
     assert_eq!(reach(&pool, &scope(), ENTRY), None);
     assert_eq!(carried(&pool, &scope(), ENTRY, AT), None);
 }
+
+proptest::proptest! {
+    #[test]
+    fn two_places_are_kept_apart_and_one_place_is_kept_once(
+        a in (1u32..=100_000, 1u32..=5_000),
+        b in (1u32..=100_000, 1u32..=5_000),
+    ) {
+        let place = |(entry, first): (u32, u32)| Place { entry, first };
+        let (a, b) = (place(a), place(b));
+        proptest::prop_assert_eq!(
+            reach_key(&scope(), a) == reach_key(&scope(), b),
+            a == b
+        );
+        proptest::prop_assert_eq!(
+            carried_key(&scope(), a) == carried_key(&scope(), b),
+            a == b
+        );
+        // A show alone on its entry keeps the key it always had.
+        proptest::prop_assert_eq!(
+            reach_key(&scope(), Place::from(a.entry)),
+            reach_key(&scope(), Place { entry: a.entry, first: 1 })
+        );
+    }
+}
