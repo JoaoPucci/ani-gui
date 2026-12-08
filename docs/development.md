@@ -209,8 +209,12 @@ release by hand. They can come from either of two places.
   on any commit a tag points at, builds with the release scripts; a run
   on a commit no tag points at builds test packages with the branch
   scripts above, whose backend has the flag overrides, and checks that
-  it does.
-- **A matching host**, with the commands below.
+  it does. A release run refuses to build when the trust evidence is
+  stale.
+- **A matching host**, with the commands below, after running the
+  trust evidence gate by hand from the repository root on Linux:
+  `sh tools/trust-evidence-gate.sh backend/src/sources/trusts.tsv "$(date -u -d '+9 hours' +%F)"`
+  ([Stale evidence blocks a release](./sources.md#stale-evidence-blocks-a-release)).
 
 (The e2e workflow also runs `pnpm run dist` on Linux, in its
 release-shaped job, and checks the backend it packages. The package
