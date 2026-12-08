@@ -1304,6 +1304,9 @@ app.whenReady().then(() => {
     appendSwitch: (name) => app.commandLine.appendSwitch(name),
     // GSettings applies per-desktop overrides: read as the user's desktop.
     env: envs.forProgram(),
+    // Only a reader that cannot be started, or a switch that cannot be
+    // appended, is said; a desktop without the portal is routine.
+    logError: console.error,
   });
   return bootApp({
     spawnBackend: async () => {
