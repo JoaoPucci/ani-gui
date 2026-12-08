@@ -20,8 +20,8 @@
  * masthead and its rows, lets the answer through and asserts the page
  * put every one of them in the same place, in each case that wraps:
  *
- *   - a name that takes two lines, at the smallest window the app
- *     opens and at two desktop sizes;
+ *   - a name that takes more than one line, at the smallest window
+ *     the app opens and at two desktop sizes;
  *   - the order note ("linked", the default and the longer of the two)
  *     in Portuguese and in Russian, at the smallest window;
  *   - the long name again when the machine's only fonts are DejaVu
@@ -52,7 +52,13 @@ import { appInfo, defaultSettings, topRated } from './fixtures/kitsu';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } from './launch';
 import { answer } from './stubs';
 
-const LONG_NAME = 'That Time I Got Reincarnated as a Slime';
+/** A name that takes more than one line at every size measured, in
+ *  any face the machine might draw it in: two lines at 1920 wide even
+ *  in a Times-metric serif (Liberation Serif, the narrowest of those
+ *  measured, sets it 1.3 times the title's width there), two or more at
+ *  960 (three in the wider faces). The franchise's name alone, "That Time I Got Reincarnated
+ *  as a Slime", fit one line at 1920 in such a face. */
+const LONG_NAME = 'That Time I Got Reincarnated as a Slime: Visions of Coleus';
 const DEJAVU = '/usr/share/fonts/truetype/dejavu';
 
 test.beforeAll(() => {
@@ -373,7 +379,7 @@ type Case = {
 
 const CASES: Case[] = [
 	{
-		title: 'a name that takes two lines',
+		title: 'a name that takes more than one line',
 		launch: { locale: 'en', dejavu: false, name: LONG_NAME },
 		sizes: [
 			[960, 600],
@@ -395,7 +401,7 @@ const CASES: Case[] = [
 		wraps: 'note'
 	},
 	{
-		title: 'a name that takes two lines in DejaVu',
+		title: 'a name that takes more than one line in DejaVu',
 		launch: { locale: 'en', dejavu: true, name: LONG_NAME },
 		sizes: [
 			[960, 600],
@@ -447,7 +453,7 @@ for (const c of CASES) {
 					const one = await lineHeight(page, selector);
 					expect(
 						landed[c.wraps]!.h,
-						`the page's ${c.wraps} takes two lines at ${width}x${height}, so the case wraps`
+						`the page's ${c.wraps} takes more than one line at ${width}x${height}, so the case wraps`
 					).toBeGreaterThan(one * 1.5);
 				}
 				expect(waiting, `at ${width}x${height}`).toEqual(landed);
