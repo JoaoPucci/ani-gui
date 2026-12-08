@@ -110,6 +110,9 @@ pub fn reach(pool: &SqlitePool, scope: &ShowScope<'_>, place: impl Into<Place>) 
     read(pool, &reach_key(scope, place.into()))
 }
 
+/// One widening of a kept reach at a time in this process.
+static WIDENING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Widen the kept reach for `scope` at `place` to `seen`, stamped as
 /// a walk that ended when `settled` ([`Reach::widened`]). Nothing is
 /// written when nothing changes.
@@ -121,6 +124,11 @@ pub fn widen(
     settled: Option<(u32, u64)>,
 ) {
     let place = place.into();
+    // The read and the write are one step, so a narrower widening
+    // that runs at the same moment cannot land last and lose a wider.
+    let _turn = WIDENING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let stood = reach(pool, scope, place);
     let next = stood.unwrap_or_default().widened(seen, settled);
     if stood != Some(next) && next != Reach::default() {
