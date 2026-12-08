@@ -572,7 +572,8 @@ three-second limit below.
    window without flags (no answer within the four seconds, an error
    status, an answer that is not a flags answer, a request that fails or
    an answer it cannot read, the last two with their error), it logs
-   why, once, before the window opens. The renderer then runs on every
+   why, once, before the window opens; a log that cannot be written
+   loses that line and nothing else. The renderer then runs on every
    flag's default while the backend may have decided otherwise, for the
    whole session. The preload marks that case with
    `window.aniGui.flagsOrigin` set to null, so a renderer consumer that
