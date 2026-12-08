@@ -4,10 +4,12 @@
 //
 // The placeholder sets the buttons' own words so it wraps where they
 // will (electron/e2e/placeholders-land-in-place.spec.ts measures that).
-// The list editor shares the row while it waits, as it does after, and
-// is no less usable for it, so a screen reader must not be told to hold
-// the row's contents back: with the editor there, nothing in the row is
-// marked busy (the placeholders are hidden from screen readers).
+// The placeholders are hidden from screen readers, and what a screen
+// reader is told instead is that the buttons are still coming: the
+// placeholders sit in a group marked busy. The list editor shares the
+// row while it waits, as it does after, and is no less usable for it,
+// so the busy group holds the placeholders and never the editor. The
+// signal is the same signed in or not.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -110,8 +112,33 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 10_000)
 const trigger = () => target.querySelector('.le-trigger') as HTMLElement | null;
 const placeholders = () => [...target.querySelectorAll('.actions .action-skel')];
 
+/** The busy group a placeholder sits in, if any. */
+const busyAround = (el: Element) => el.closest('[aria-busy="true"]');
+
+/** The row says it is waiting on its buttons: every placeholder is in
+ *  one busy group, named so a screen reader has something to say,
+ *  which holds nothing but placeholders. */
+function expectBusyPlaceholders() {
+	const all = placeholders();
+	expect(all.length).toBe(2);
+	const group = busyAround(all[0]);
+	expect(group, 'the placeholders sit in a busy group').not.toBeNull();
+	expect(all.every((p) => busyAround(p) === group)).toBe(true);
+	expect(group!.getAttribute('role')).toBe('group');
+	expect(group!.getAttribute('aria-label')).toBe(m.loading_overlay_aria_label());
+	expect(group!.closest('.actions'), 'the group is inside the row').not.toBeNull();
+	expect([...group!.children].every((c) => c.classList.contains('action-skel'))).toBe(true);
+}
+
+/** Landed: nothing in the row is busy. */
+function expectNothingBusy() {
+	const row = target.querySelector('.actions')!;
+	expect(row.closest('[aria-busy="true"]')).toBeNull();
+	expect(row.querySelector('[aria-busy="true"]')).toBeNull();
+}
+
 describe("a show's buttons, while it reads whether the show streams", () => {
-	it('hold their own words, hidden from screen readers, beside a list editor nothing marks busy', async () => {
+	it('hold their own words, hidden from screen readers, in a busy group that leaves the list editor out', async () => {
 		detail = mount(DetailPage, { target });
 		await until(() => trigger() !== null && placeholders().length > 0, 'the row while it waits');
 
@@ -122,11 +149,25 @@ describe("a show's buttons, while it reads whether the show streams", () => {
 			expect(p.getAttribute('aria-hidden')).toBe('true');
 			expect(p.querySelector('button, a, [tabindex]')).toBeNull();
 		}
+		expectBusyPlaceholders();
 		expect(trigger()!.closest('[aria-busy="true"]')).toBeNull();
 
 		release();
 		await until(() => target.querySelector('.actions button.btn') !== null, 'the buttons');
 		expect(placeholders()).toEqual([]);
-		expect(trigger()!.closest('[aria-busy="true"]')).toBeNull();
+		expectNothingBusy();
+	});
+
+	it('say the same signed out, where the row holds nothing else', async () => {
+		accountStore.setDisconnected('anilist');
+		detail = mount(DetailPage, { target });
+		await until(() => placeholders().length > 0, 'the row while it waits');
+		expect(trigger()).toBeNull();
+		expectBusyPlaceholders();
+
+		release();
+		await until(() => target.querySelector('.actions button.btn') !== null, 'the buttons');
+		expect(placeholders()).toEqual([]);
+		expectNothingBusy();
 	});
 });
