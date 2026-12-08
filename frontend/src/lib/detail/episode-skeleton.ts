@@ -17,8 +17,7 @@ export const UNKNOWN_COUNT_TILES = 6;
 /** The tiles the placeholder draws for `page` (from 1) of a list of
  *  `count` episodes, `pageSize` to a page. */
 export function skeletonTiles(count: number | null, page: number, pageSize: number): number {
-	void count;
-	void page;
-	void pageSize;
-	return UNKNOWN_COUNT_TILES;
+	if (count === null || count < 1) return UNKNOWN_COUNT_TILES;
+	const left = count - (Math.max(1, page) - 1) * pageSize;
+	return Math.min(pageSize, Math.max(1, left));
 }

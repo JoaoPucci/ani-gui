@@ -93,6 +93,7 @@
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
 	import { airedCap, beyondPlayable, displayCap, minCap } from '$lib/detail/episode-caps';
+	import { skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -1714,6 +1715,13 @@
 	// primary CTA too.
 	const nothingAiredYet = $derived(airedCap(episodeCap, airing) === 0);
 
+	/** The primary button's words: when the show airs, before anything
+	 *  has, and its play label after. The row's placeholder sets them
+	 *  too, so it wraps where the buttons will. */
+	const playText = $derived(
+		nothingAiredYet ? unairedLabel(airing?.next_airing_at ?? null) : playLabel
+	);
+
 	/** Waits, busy, while the resume row is being read again — it is
 	 *  the one a click goes on from — for at most a bound; whether the
 	 *  click still belongs to this visit after. */
@@ -1924,19 +1932,9 @@
 					     ("not in catalogue", or the other audio when the cache
 					     has the title there and it is not a music title). True → real Play/Download with the
 					     provider-truth count threaded through. -->
-					<!-- Availability-specific, non-editor content: a loading skeleton
-					     while the probe is in flight; the unavailable notice when the
-					     show can't be streamed in the chosen audio. -->
-					{#if cta === 'loading'}
-						<div
-							class="actions actions-loading"
-							aria-label={m.detail_actions_aria_label()}
-							aria-busy="true"
-						>
-							<span class="action-skel"></span>
-							<span class="action-skel action-skel-narrow"></span>
-						</div>
-					{:else if cta === 'unavailable'}
+					<!-- Availability-specific, non-editor content: the unavailable
+					     notice when the show can't be streamed in the chosen audio. -->
+					{#if cta === 'unavailable'}
 						<p class="unavailable" role="status">
 							<span aria-hidden="true">⏵</span>
 							{unavailableMessage(availabilityMode, noticeOtherAudio)}
@@ -1949,10 +1947,28 @@
 					     even for a title the provider can't stream — and it's rendered exactly
 					     ONCE here, never once per availability branch, so an availability
 					     flip can't remount it and drop an in-flight save or a pending
-					     partial-save retry. -->
-					{#if cta === 'ready' || (accountStore.hasAny && detail)}
-						<div class="actions" aria-label={m.detail_actions_aria_label()}>
-							{#if cta === 'ready'}
+					     partial-save retry.
+					     While the probe is in flight, the row holds the buttons it
+					     will hold, with their own labels, drawn as placeholder fills:
+					     they wrap where the buttons will, in any language and font,
+					     so nothing under the row moves when they land. -->
+					{#if cta !== 'unavailable' || (accountStore.hasAny && detail)}
+						<div
+							class="actions"
+							class:actions-loading={cta === 'loading'}
+							aria-label={m.detail_actions_aria_label()}
+							aria-busy={cta === 'loading' ? 'true' : undefined}
+						>
+							{#if cta === 'loading'}
+								<span class="btn action-skel" aria-hidden="true">
+									<span aria-hidden="true">▸</span>
+									<span>{playText}</span>
+								</span>
+								<span class="btn action-skel" aria-hidden="true">
+									<span aria-hidden="true">↓</span>
+									<span>{m.detail_download_button()}</span>
+								</span>
+							{:else if cta === 'ready'}
 								<button
 									type="button"
 									class="btn btn-glass"
@@ -1962,11 +1978,7 @@
 									title={nothingAiredYet ? m.detail_ep_unaired_tooltip() : undefined}
 								>
 									<span aria-hidden="true">▸</span>
-									<span
-										>{nothingAiredYet
-											? unairedLabel(airing?.next_airing_at ?? null)
-											: playLabel}</span
-									>
+									<span>{playText}</span>
 								</button>
 								<button
 									type="button"
@@ -2309,7 +2321,7 @@
 						<ul class="ep-grid" aria-busy={episodes === null ? 'true' : undefined}>
 							{#if episodes === null}
 								<!-- Skeleton while fetch is in flight -->
-								{#each Array.from({ length: 6 }, (_, k) => k) as i (i)}
+								{#each Array.from({ length: skeletonTiles(stripCap, episodesPage, UI_PAGE_SIZE) }, (_, k) => k) as i (i)}
 									<li>
 										<div class="ep-tile ep-tile-skel" aria-hidden="true">
 											<div class="ep-thumb ep-thumb-skel"></div>
@@ -2487,7 +2499,10 @@
 							<p class="ep-grid-foot ep-grid-foot-warn">
 								{m.detail_episodes_error_message()}
 							</p>
-						{:else if episodes && episodes.length > 0}
+						{:else if episodes === null || episodes.length > 0}
+							<!-- Under the placeholder too: the credit's line is then
+							     already there when the episodes land, and what follows
+							     the list stays where it stood. -->
 							<p class="ep-grid-foot">{m.detail_episodes_source_credit()}</p>
 						{/if}
 					</div>
@@ -2606,6 +2621,12 @@
 		}
 	}
 	.poster-frame {
+		/* At the masthead's top, whatever stands beside it: text taller
+		   than the poster (a narrow window, a long title, a longer
+		   language) grows down past its foot rather than dropping it.
+		   The placeholder's text is shorter than any page's, so a
+		   poster aligned to the text's foot dropped as the page landed. */
+		align-self: start;
 		position: relative;
 		aspect-ratio: var(--poster-aspect);
 		background: var(--ink-100);
@@ -2747,14 +2768,10 @@
 		gap: var(--space-3);
 		margin-block-end: var(--space-5);
 	}
-	.actions-loading {
-		min-block-size: 2.75rem;
-	}
+	/* A button's placeholder: the button's own box and words, the words
+	   not drawn, filled as the page's other placeholders are. */
 	.action-skel {
-		display: inline-block;
-		inline-size: 11rem;
-		block-size: 2.5rem;
-		border-radius: var(--radius-pill);
+		border-color: transparent;
 		background: linear-gradient(
 			90deg,
 			color-mix(in oklab, var(--ink-200) 40%, transparent),
@@ -2764,8 +2781,8 @@
 		background-size: 200% 100%;
 		animation: action-skel-pulse 1.4s ease-in-out infinite;
 	}
-	.action-skel-narrow {
-		inline-size: 7rem;
+	.action-skel > * {
+		visibility: hidden;
 	}
 	@keyframes action-skel-pulse {
 		0% {
@@ -3433,8 +3450,10 @@
 		background: var(--ink-100);
 		animation: pulse 1.6s var(--ease-in-out) infinite;
 	}
+	/* As tall as a tile's foot (`.ep-foot`) with its one-line title,
+	   so the placeholder's rows end where the page's do. */
 	.ep-foot-skel {
-		block-size: 4rem;
+		min-block-size: 5rem;
 		background: var(--ink-050);
 	}
 
@@ -3466,6 +3485,10 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: var(--space-4);
+		/* As tall as the jump field (`.ep-jump-pill`), which arrives with
+		   the first page of episodes: the heading and the list under it
+		   then stay where they stood. */
+		min-block-size: 2rem;
 		margin-block-end: var(--space-5);
 	}
 	@media (max-inline-size: 600px) {
