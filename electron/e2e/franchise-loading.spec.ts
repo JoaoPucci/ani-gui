@@ -467,7 +467,7 @@ test('an answer that lands inside the beat never shows the placeholder', async (
 });
 
 for (const motion of ['no-preference', 'reduce'] as const) {
-	test(`the beat holds when the page's stylesheet lands after the placeholder is drawn (motion: ${motion})`, async () => {
+	test(`the beat holds when the page's stylesheet applies after the placeholder is drawn (motion: ${motion})`, async () => {
 		test.setTimeout(120_000);
 		const held = new Held();
 		const { app, page } = await launch(held);
@@ -475,7 +475,8 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 			await page.emulateMedia({ reducedMotion: motion });
 			await resize(app, page, 1280, 800);
 			// The app's first opening of the page: its stylesheet is not in
-			// the document yet, and lands 150 ms after it is asked for.
+			// the document yet, and its rules apply 150 ms after its link
+			// is inserted.
 			await holdNewStylesheets(page, 150);
 			held.hold();
 			await followSampling(page, `/anime/${show.id}/franchise`);
