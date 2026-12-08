@@ -63,14 +63,17 @@ function remember(store, display, bounds) {
 
 /**
  * The remembered sizes in `file`, or none. A missing file is a fresh
- * install and says nothing; one that cannot be read, or does not hold
- * sizes, says why through `logError` and is none all the same. A
- * logger that throws loses only its line.
+ * install and says nothing; one that cannot be read, is not JSON, or
+ * is not a JSON object says why through `logError` and is none all the
+ * same. An object is taken whatever its entries hold: initialSize
+ * ignores the ones it cannot use. The line is built and written inside
+ * a try, so a logger that throws, or a failure that cannot be printed,
+ * loses only its line.
  */
 function readGeometry(file, fs, logError = console.error) {
   const fallBack = (why) => {
     try {
-      logError(`[main] ${path.basename(file)} ${why}; the window opens without its remembered size`);
+      logError(`[main] ${path.basename(file)} ${why()}; the window opens without its remembered size`);
     } catch {
       // The line is lost; the window opens all the same.
     }
@@ -81,17 +84,17 @@ function readGeometry(file, fs, logError = console.error) {
     text = fs.readFileSync(file, "utf-8");
   } catch (err) {
     if (err?.code === "ENOENT") return {};
-    return fallBack(`could not be read (${err?.code ?? err?.message ?? err})`);
+    return fallBack(() => `could not be read (${err?.code ?? err?.message ?? err})`);
   }
   let value;
   try {
     value = JSON.parse(text);
   } catch (err) {
-    return fallBack(`is not JSON (${err?.message ?? err})`);
+    return fallBack(() => `is not JSON (${err?.message ?? err})`);
   }
   return value && typeof value === "object" && !Array.isArray(value)
     ? value
-    : fallBack("does not hold sizes");
+    : fallBack(() => "is not a JSON object");
 }
 
 /**

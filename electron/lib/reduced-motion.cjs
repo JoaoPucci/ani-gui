@@ -129,19 +129,25 @@ function readerEnv(env) {
 }
 
 /**
- * Whether `err` is a reader that exists and could not be started:
- * execFile's spawn failure for anything but a missing command. A
- * missing command, a non-zero exit and a timeout are a desktop's
- * routine answers and are not.
+ * Whether `err` is execFile's spawn failure for anything but ENOENT:
+ * usually a reader that exists and could not be started. A missing
+ * command, a non-zero exit and a timeout are a desktop's routine
+ * answers and are not. The split is execFile's own: a missing command
+ * reports EACCES when a directory on PATH cannot be searched, and a
+ * script whose interpreter is missing reports ENOENT.
  */
 function cannotStart(err) {
   return typeof err?.syscall === "string" && err.syscall.startsWith("spawn") && err.code !== "ENOENT";
 }
 
-/** Write a line through `logError`; a logger that throws loses only it. */
+/**
+ * Build a line with `line()` and write it through `logError`, both
+ * inside a try: a logger that throws, or a failure that cannot be
+ * printed, loses only the line.
+ */
 function say(logError, line) {
   try {
-    logError(line);
+    logError(line());
   } catch {
     // The line is lost; the launch goes on as it would have.
   }
@@ -156,7 +162,7 @@ async function ask(reader, parse, { exec, deadline, env, clock, logError }) {
     return parse(await exec(reader.cmd, reader.args, { timeoutMs: remaining, env }));
   } catch (err) {
     if (cannotStart(err)) {
-      say(logError, `[main] reduced motion: ${reader.cmd} could not be started (${err.code}); read as no answer`);
+      say(logError, () => `[main] reduced motion: ${reader.cmd} could not be started (${err.code}); read as no answer`);
     }
     return null;
   }
@@ -197,12 +203,12 @@ function readReducedMotion({
  * Read the preference and, when it is "reduce", append Chromium's
  * switch. Resolves whether the switch was appended, and never rejects:
  * a switch that cannot be appended is the same as no answer, and says
- * why through `logError`, as does a reader that exists and cannot be
- * started. Nothing else is said: a desktop with no portal or no
- * gsettings, or a reader that fails or runs out of time, is routine,
- * and Chromium's own reading applies as it always did. Must run
- * before the first window is created: a window takes the value it
- * opens with.
+ * why through `logError`, as does a reader whose spawn fails other
+ * than with ENOENT. Nothing else is said: a desktop with no portal or
+ * no gsettings, or a reader that exits non-zero or runs out of time,
+ * is routine, and Chromium's own reading applies as it always did.
+ * Must run before the first window is created: a window takes the
+ * value it opens with.
  */
 async function applyReducedMotion({
   platform,
@@ -221,7 +227,8 @@ async function applyReducedMotion({
   } catch (err) {
     say(
       logError,
-      `[main] reduced motion: the desktop asks for it, but Chromium's switch could not be appended (${err?.message ?? err}); Chromium's own reading applies`,
+      () =>
+        `[main] reduced motion: the desktop asks for it, but Chromium's switch could not be appended (${err?.message ?? err}); Chromium's own reading applies`,
     );
     return false;
   }
