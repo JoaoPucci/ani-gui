@@ -40,9 +40,9 @@
 # fields, with an empty source or check, or with a standing other than
 # the two; a trusted line whose date is not a day of the calendar
 # (2027-02-29, 2026-04-31), or is after TODAY, since a date in the
-# future keeps a trust fresh for as long as it is wrong. Every bad line is named by
-# its number. On success it exits 0 and says which trusted line runs
-# out first.
+# future keeps a trust fresh for as long as it is wrong. Every bad
+# line is named by its number. On success it exits 0 and says which
+# trusted line runs out first.
 #
 # What it cannot detect: whether the measurement behind a date was
 # really taken (a date can be edited by hand: this is a reminder with
