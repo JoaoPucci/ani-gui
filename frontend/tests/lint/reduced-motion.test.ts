@@ -538,8 +538,9 @@ describe('reduced motion: the film-strip loader', () => {
 	// The delay runs out of `@starting-style`, which counts only at an
 	// element's first style. A route is drawn only once its stylesheets
 	// have loaded (electron/e2e/route-stylesheet.spec.ts), but a beat
-	// kept in the component's stylesheet would still hang on that: a
-	// stylesheet whose rules apply after the element is drawn loses it,
+	// kept in the component's stylesheet would still depend on its rules
+	// applying by then: a stylesheet whose rules apply after the element
+	// is drawn loses the beat,
 	// and the loader is fully shown from its first frame
 	// (electron/e2e/franchise-loading.spec.ts and player-start.spec.ts
 	// hold a stylesheet back to show it). So the rule is one app-wide
