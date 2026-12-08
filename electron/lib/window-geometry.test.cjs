@@ -278,3 +278,14 @@ test("the launch's logger is spent even when its first line throws", () => {
   log("second");
   assert.equal(calls, 1);
 });
+
+// A thrown value that cannot be turned into text: the line about it is
+// lost, and the read is none all the same.
+test("a failure that cannot be printed still reads as none", () => {
+  const unprintable = {
+    readFileSync: () => {
+      throw Object.create(null);
+    },
+  };
+  assert.deepEqual(readGeometry("window-geometry.json", unprintable, () => {}), {});
+});

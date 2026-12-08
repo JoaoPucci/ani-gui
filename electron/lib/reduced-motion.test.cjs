@@ -609,3 +609,25 @@ test(
   assert.match(lines[0], /EACCES/);
   },
 );
+
+// A failure whose value cannot be turned into text loses its line and
+// nothing else: the next reader is still asked, and a refused switch is
+// still no answer rather than a rejection.
+test("a failure that cannot be printed changes no outcome", async () => {
+  const unprintable = Object.assign(new Error("spawn busctl"), {
+    syscall: "spawn busctl",
+    code: Object.create(null),
+  });
+  const { result, calls } = await applyLogged({ busctl: unprintable, gdbus: "v u 1\n" });
+  assert.equal(result, true);
+  assert.deepEqual(
+    calls.map((c) => c.cmd),
+    ["busctl", "gdbus"],
+  );
+  const refused = await applyLogged(PORTAL_REDUCE, {
+    appendSwitch: () => {
+      throw Object.create(null);
+    },
+  });
+  assert.equal(refused.result, false);
+});
