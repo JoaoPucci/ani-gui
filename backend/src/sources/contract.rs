@@ -214,6 +214,46 @@ pub struct EpisodeAsk {
     /// The copy asked for, by the label its source lists it under.
     /// `None` asks for the copy the episode's number plays.
     pub version: Option<String>,
+    /// The subtitles the viewer wants, which a source orders its
+    /// tracks by.
+    pub captions: Captions,
+    /// How long the source has to answer.
+    pub budget: Budget,
+}
+
+/// The subtitles a viewer wants of an episode: the language last
+/// picked on the show, if one was, and the language the app runs in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Captions {
+    /// The language last picked on the show (a BCP 47 tag), if one
+    /// was. Never `off`: that is a choice about showing, not about
+    /// which language.
+    pub remembered: Option<String>,
+    /// The language the app runs in (a BCP 47 tag). Empty names none.
+    pub locale: String,
+}
+
+/// How long a source has to answer one question: a first answer from
+/// its site within `first_answer`, when that is set, and the whole
+/// answer within `total`, both from when the question is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Budget {
+    /// How long the site has to answer at all. `None` leaves it the
+    /// whole of [`Self::total`].
+    pub first_answer: Option<std::time::Duration>,
+    /// How long the whole answer may take.
+    pub total: std::time::Duration,
+}
+
+impl Default for Budget {
+    /// A minute and no separate first answer: as long as the released
+    /// resolve is given.
+    fn default() -> Self {
+        Self {
+            first_answer: None,
+            total: std::time::Duration::from_secs(60),
+        }
+    }
 }
 
 impl EpisodeAsk {
@@ -313,6 +353,27 @@ impl SourceError {
 pub trait Source: Send + Sync {
     /// What the source says about itself.
     fn descriptor(&self) -> &'static Descriptor;
+
+    /// Where the source keeps its notes of the show's `episode` in
+    /// `audio` ([`super::notes`]): numbered as the show is, unless the
+    /// source numbers the show from a place of its own. `None` when the
+    /// source keeps no notes of that episode.
+    fn spot(&self, show: &ShowQuery, audio: Audio, episode: u32) -> Option<super::notes::Spot> {
+        Some(super::notes::Spot {
+            source: self.descriptor().id,
+            kitsu_id: show.kitsu_id.clone(),
+            audio,
+            at: String::new(),
+            episode,
+        })
+    }
+
+    /// Whether the source's site has answered since the app started.
+    /// A source asked a first time gets less time to give its first
+    /// answer than one already heard.
+    fn heard_this_launch(&self) -> bool {
+        true
+    }
 
     /// Whether the source holds the show in `audio` at all: the
     /// question a card on a list of shows is checked with.

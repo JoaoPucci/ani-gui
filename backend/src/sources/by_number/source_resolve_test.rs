@@ -14,6 +14,8 @@ fn ask(episode: &str) -> EpisodeAsk {
         audio: Audio::Sub,
         quality: "best".into(),
         version: None,
+        captions: crate::sources::contract::Captions::default(),
+        budget: crate::sources::contract::Budget::default(),
     }
 }
 

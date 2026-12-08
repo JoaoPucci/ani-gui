@@ -38,6 +38,8 @@ proptest! {
             audio: Audio::Sub,
             quality: "best".to_string(),
             version: None,
+            captions: crate::sources::contract::Captions::default(),
+            budget: crate::sources::contract::Budget::default(),
         };
         prop_assert_eq!(ask.number(), Some(number));
     }
@@ -53,6 +55,8 @@ proptest! {
             audio: Audio::Dub,
             quality: "best".to_string(),
             version: None,
+            captions: crate::sources::contract::Captions::default(),
+            budget: crate::sources::contract::Budget::default(),
         };
         let digits_alone = !label.is_empty() && label.bytes().all(|b| b.is_ascii_digit());
         if !digits_alone {

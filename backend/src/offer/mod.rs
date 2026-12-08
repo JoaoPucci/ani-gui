@@ -28,6 +28,7 @@ pub mod catalogue;
 pub mod length_check;
 pub mod merge;
 pub mod mode;
+pub mod plan;
 pub mod resume;
 pub mod standing;
 
