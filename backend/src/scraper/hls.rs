@@ -18,6 +18,10 @@ use crate::scraper::provider::StreamSource;
 mod fetch;
 pub use fetch::PlaylistFetch;
 
+#[path = "hls_duration.rs"]
+mod duration;
+pub use duration::media_duration;
+
 /// One variant row of a master playlist: the stream's vertical
 /// resolution and its URI, as the script's `anidb_m3u8` carves them
 /// out of `#EXT-X-STREAM-INF` stanzas.
