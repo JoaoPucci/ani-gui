@@ -170,3 +170,17 @@ fn a_check_again_with_nothing_kept_is_a_first_visit() {
     assert_eq!(rechecked(0, None, has), walked(0, None, has));
     assert_eq!(rechecked(0, Some(250), has), walked(0, Some(250), has));
 }
+
+#[test]
+fn a_long_run_whose_holes_cut_twice_is_reached_by_the_second_check_again() {
+    // 1 to 2978 without 1024, 2050 and 2816, no ceiling: the first
+    // visit is cut, the first check again is cut further on, and the
+    // second reaches the end.
+    let has = |e: u32| (1..=2978).contains(&e) && ![1024, 2050, 2816].contains(&e);
+    let (first, _, ended) = walked(0, None, has);
+    assert!(!ended);
+    let (again, _, ended) = rechecked(first, None, has);
+    assert!(!ended && again > first, "{first} then {again}");
+    let (last, _, ended) = rechecked(again, None, has);
+    assert_eq!((last, ended), (2978, true));
+}
