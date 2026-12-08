@@ -143,15 +143,17 @@ jobs:
         # that release over the trusts it ships, checked on today's date
         # in Japan Standard Time. A commit that has neither the gate nor
         # a trust listing predates both and is built as before; one with
-        # only one of the two is refused. Every outcome writes its
-        # section to the run's summary. The gate does not know a tag was
-        # released already, so rebuilding an older release's files after
-        # its evidence ran out is refused too. Release pull requests pass
-        # the same gate in release-gate.yml, and test packages (the
-        # branch shape) are never release files. The gate is
-        # tools/trust-evidence-gate.sh; tests/arch/release_gate.sh holds
-        # this step word for word, and tests/bash/arch/release_gate.bats
-        # runs it over each kind of commit.
+        # only one of the two is refused. Each of those decisions writes
+        # its section to the run's summary; a failure of git or of the
+        # runner itself stops the step before it can. The gate does not
+        # know a tag was released already, so rebuilding an older
+        # release's files after its evidence ran out is refused too.
+        # Release pull requests pass the same gate in release-gate.yml,
+        # and test packages (the branch shape) are never release files.
+        # The gate is tools/trust-evidence-gate.sh;
+        # tests/arch/release_gate.sh holds this step word for word, and
+        # tests/bash/arch/release_gate.bats runs it over each kind of
+        # commit.
         if: github.event_name == 'workflow_dispatch' && steps.shape.outputs.shape == 'release'
         env:
           SHA: ${{ steps.resolve.outputs.sha }}

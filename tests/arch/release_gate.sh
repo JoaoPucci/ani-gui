@@ -53,8 +53,8 @@
 # and the keys around them that change what a command does are
 # refused, so an `|| true`, a different file, a different day, another
 # shell, another directory or another machine cannot be brought in
-# without changing this check in the same diff. Those are constraints on parsed values, not a
-# reading of what the shell would do with them.
+# without changing this check in the same diff. Those are constraints
+# on parsed values, not a reading of what the shell would do with them.
 #
 # Deliberately not covered, and said so:
 #   - whether GitHub runs the workflows as PyYAML reads them, or at
@@ -78,8 +78,10 @@
 #     constraint above. The gate reads the built commit through
 #     `git show`, so the working tree does not reach it, but a step
 #     before it that rewrote what git holds, or changed the gate's
-#     environment by a route other than the two files named, would not
-#     be seen. Neither would the runner image itself;
+#     environment by another route, would not be seen. That includes
+#     the two files named, reached by a name not written out (built
+#     from parts, or in a script the step runs). Neither would the
+#     runner image itself;
 #   - a job condition spelled without the three calls named above.
 
 set -eu
