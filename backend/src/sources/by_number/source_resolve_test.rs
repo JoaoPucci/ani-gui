@@ -241,3 +241,26 @@ async fn a_source_that_was_down_and_answers_is_up_again() {
         }
     );
 }
+
+#[tokio::test]
+async fn a_note_kept_at_an_old_place_on_the_entry_refuses_no_play_at_the_new() {
+    // Its walk found the show's episode 3 missing while the show was
+    // the entry's episodes 1 to 3. Kitsu then files another part
+    // ahead of it: the show's episode 3 is the entry's sixth, which
+    // the site has.
+    let site = Site::carrying(Audio::Sub, (1..=2).chain(4..=6));
+    let pool = pool();
+    let s = source(&site, &pool);
+    s.survey(
+        &page(),
+        &show(Filing::Shared { lead: 0, count: 3 }),
+        Audio::Sub,
+        crate::sources::Ceiling::Count(3),
+    )
+    .await
+    .expect("surveyed");
+    let moved = show(Filing::Shared { lead: 3, count: 3 });
+    let served = s.resolve(&page(), &moved, &ask("3")).await;
+    assert!(served.is_ok(), "{served:?}");
+    assert_eq!(site.asked().last(), Some(&6));
+}
