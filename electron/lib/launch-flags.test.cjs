@@ -60,8 +60,54 @@ test("an error status, a body that is not JSON, or a failed request is no flags"
       throw new Error("connection refused");
     },
   ]) {
-    assert.equal(await waitForLaunchFlags("http://127.0.0.1:9", { fetch }), null);
+    assert.equal(await waitForLaunchFlags("http://127.0.0.1:9", { fetch, logError: () => {} }), null);
   }
+});
+
+test("a request that throws, or an answer that cannot be read, is logged with its error, and is no flags", async () => {
+  // The flags fetch is the main process's first fetch, so a fetch that
+  // cannot load at all fails here first; the window opens without
+  // flags either way, and the log is what says why.
+  const failure = new TypeError("Cannot read properties of undefined (reading 'markResourceTiming')");
+  for (const fetch of [
+    async () => {
+      throw failure;
+    },
+    answer(200, failure),
+  ]) {
+    const logged = [];
+    const got = await waitForLaunchFlags("http://127.0.0.1:9", {
+      fetch,
+      logError: (...parts) => logged.push(parts),
+    });
+    assert.equal(got, null);
+    assert.equal(logged.length, 1);
+    const [line, err] = logged[0];
+    assert.match(line, /^\[main\] .*flags/);
+    assert.equal(err, failure, "the error itself, with its stack");
+  }
+});
+
+test("a request cut off at the bound is not logged as a failure", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const logged = [];
+  let cutOff = false;
+  const pending = waitForLaunchFlags("http://127.0.0.1:9", {
+    // As a real fetch does: rejects once its signal aborts.
+    fetch: (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal.addEventListener("abort", () => {
+          cutOff = true;
+          reject(new DOMException("This operation was aborted", "AbortError"));
+        });
+      }),
+    logError: (...parts) => logged.push(parts),
+  });
+  t.mock.timers.tick(FLAGS_WAIT_MS);
+  assert.equal(await pending, null);
+  // The abort rejects the request at once, so its catch has run by now.
+  assert.equal(cutOff, true);
+  assert.deepEqual(logged, []);
 });
 
 test("an answer of the wrong shape is no flags", () => {
