@@ -24,11 +24,11 @@ impl ByNumber {
         let scope = self.scope(show, ask.audio);
         if kept_answers(cx) {
             let now = self.now();
-            let at = place(show, entry);
-            if kept::carried(&self.pool, &scope, at, now) == Some(false) {
+            let here = place(show, entry);
+            if kept::carried(&self.pool, &scope, here, now) == Some(false) {
                 return Err(SourceError::NotCarried);
             }
-            if notes::kept_at(&self.pool, &scope, &at.named(), number).not_there(now) {
+            if notes::kept_at(&self.pool, &scope, &here.named(), number).not_there(now) {
                 return Err(SourceError::NoSuchEpisode);
             }
         }

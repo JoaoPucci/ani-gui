@@ -183,16 +183,18 @@ pub(crate) const FOUNDATION_SHARING: &str = "foundation:sharing:v1:";
 /// video sources' mode ([`crate::offer::mode`]).
 pub(crate) const SOURCE_HEALTH: &str = "source-health:v1:";
 /// How far a video source asked by number was seen carrying a show in
-/// one audio, per source, show, audio and MyAnimeList entry. Written
-/// only in the video sources' mode.
+/// one audio, per source, show, audio and the show's place on its
+/// MyAnimeList entry. Written only in the video sources' mode.
 pub(crate) const SOURCE_REACH: &str = "source-reach:v1:";
 /// Whether a video source asked by number carries a show in one
-/// audio, per source, show, audio and MyAnimeList entry, with when it
-/// was heard. Written only in the video sources' mode.
+/// audio, per source, show, audio and the show's place on its
+/// MyAnimeList entry, with when it was heard. Written only in the
+/// video sources' mode.
 pub(crate) const SOURCE_CARRIED: &str = "source-carried:v1:";
 /// What a video source was seen doing with one episode of a show in
-/// one audio: its episode notes. Written only in the video sources'
-/// mode.
+/// one audio: its episode notes, kept by a source asked by number at
+/// the show's place on its MyAnimeList entry. Written only in the
+/// video sources' mode.
 pub(crate) const SOURCE_NOTE: &str = "source-note:v1:";
 
 /// The reverse mappings, at the version this build reads.

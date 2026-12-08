@@ -1,11 +1,14 @@
 //! Episode notes: what a source was seen doing with one episode.
 //!
-//! One row per source, show, audio and episode ([`ShowScope`]),
-//! written only by that source. This part writes one kind of note:
-//! that the source answered it has nothing for the episode, and when
-//! ([`note_not_there`]). It answers for an hour ([`Notes::not_there`]),
-//! long enough that a page opened twice does not ask twice, and short
-//! enough that an episode a site adds is seen the same day.
+//! One row per source, show, audio and episode ([`ShowScope`]), the
+//! episode numbered from where the source numbers the show: a source
+//! asked by number keeps its notes at the show's place on its
+//! MyAnimeList entry. Written only by that source. This part writes
+//! one kind of note: that the source answered it has nothing for the
+//! episode, and when ([`note_not_there_at`]). It answers for an hour
+//! ([`Notes::not_there`]), long enough that a second ask of the
+//! episode within it does not reach the site, and short enough that
+//! an episode a site adds is seen the same day.
 //!
 //! The kinds later parts write (a measured length, the subtitle
 //! languages, a file found to be bad, a dub verdict, an episode
@@ -57,6 +60,7 @@ fn key(scope: &ShowScope<'_>, at: &str, episode: u32) -> String {
 /// What `scope`'s source noted of `episode`. Nothing noted, or a row
 /// that cannot be read, is no note.
 #[must_use]
+#[cfg(test)]
 pub fn kept(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Notes {
     kept_at(pool, scope, "", episode)
 }
@@ -72,14 +76,17 @@ pub fn kept_at(pool: &SqlitePool, scope: &ShowScope<'_>, at: &str, episode: u32)
         .unwrap_or_default()
 }
 
-/// Note that `scope`'s source has nothing for `episode`, as of `now`.
-/// "Not there" is the only kind of note a row holds today, so the
-/// note is the row.
+/// Note that `scope`'s source has nothing for `episode`, as of `now`,
+/// numbered as the show is. "Not there" is the only kind of note a
+/// row holds today, so the note is the row. Test-only: every source
+/// that notes today numbers from a place ([`note_not_there_at`]).
+#[cfg(test)]
 pub fn note_not_there(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32, now: u64) {
     note_not_there_at(pool, scope, "", episode, now);
 }
 
-/// [`note_not_there`], numbered from `at` ([`key`]).
+/// Note that `scope`'s source has nothing for `episode`, numbered
+/// from `at` ([`key`]), as of `now`.
 pub fn note_not_there_at(
     pool: &SqlitePool,
     scope: &ShowScope<'_>,
@@ -96,11 +103,13 @@ pub fn note_not_there_at(
 /// Note that `scope`'s source has `episode`: a "not there" goes, and
 /// with it the row, which holds nothing else. Nothing is written when
 /// nothing was noted.
+#[cfg(test)]
 pub fn note_there(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) {
     note_there_at(pool, scope, "", episode);
 }
 
-/// [`note_there`], numbered from `at` ([`key`]).
+/// Note that `scope`'s source has `episode`, numbered from `at`
+/// ([`key`]): a "not there" goes, and with it the row.
 pub fn note_there_at(pool: &SqlitePool, scope: &ShowScope<'_>, at: &str, episode: u32) {
     if kept_at(pool, scope, at, episode).not_there_at.is_some()
         && meta_cache_delete(pool, &key(scope, at, episode)).is_err()
