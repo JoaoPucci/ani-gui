@@ -2,9 +2,12 @@
 //! now.
 //!
 //! This is the one place the offer learns either. A source that is
-//! switched off is not listed, and one that is down is listed as not
-//! usable; what the offer does with each is the same whichever
-//! reason put it there, so nothing past here can tell the two apart.
+//! switched off is not listed, so nothing it kept is read. One that
+//! is down is listed as not usable: it is asked nothing, and what it
+//! kept is read and withheld, as for any source that cannot be asked.
+//! Where it kept nothing the two answer alike, except on a card's
+//! check, where a source that cannot be asked leaves the card
+//! unanswered.
 //!
 //! Switched off is the settings' list ([`crate::sources::switches`]),
 //! read on each call so a change applies to the next question. Down

@@ -163,7 +163,7 @@ async fn a_source_due_a_trial_is_asked_by_a_viewer_and_comes_up_when_it_answers(
 }
 
 #[tokio::test]
-async fn the_offer_says_the_same_of_a_source_switched_off_and_one_down() {
+async fn with_nothing_kept_a_viewer_is_told_the_same_of_a_source_switched_off_and_one_down() {
     let kitsu = kitsu().await;
     let [first_id, _] = by_number();
     let (off, [off_first, _], _) = seated(&kitsu, true, &[first_id]);
