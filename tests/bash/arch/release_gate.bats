@@ -136,6 +136,9 @@ steps[0]["with"]["path"] = "elsewhere"
 steps[0]["uses"] = "someone/checkout@v4"
 steps.insert(2, {"run": "printf 'x' > backend/src/sources/trusts.tsv"})
 steps.append({"run": "true"})
+job["container"] = "example/faketime:1"
+job["services"] = {"clock": {"image": "example/faketime:1"}}
+job["runs-on"] = "self-hosted"
 EOF
 }
 
@@ -170,6 +173,12 @@ doc["env"] = {"PATH": "/nowhere"}
 jobs["windows"]["if"] = "always()"
 jobs["linux"]["if"] = "${{ !cancelled() }}"
 jobs["checksums"]["if"] = "failure() || success()"
+jobs["filter"]["container"] = "example/faketime:1"
+jobs["filter"]["services"] = {"clock": {"image": "example/faketime:1"}}
+jobs["filter"]["runs-on"] = "self-hosted"
+steps.insert(steps.index(step), {"run": "echo /tmp/fakebin >> \"$GITHUB_PATH\""})
+steps.insert(steps.index(step), {"run": "echo PATH=/tmp/fakebin >> \"$GITHUB_ENV\""})
+steps.insert(steps.index(step), {"uses": "someone/setup-date@v1"})
 EOF
 }
 
@@ -179,6 +188,18 @@ EOF
         >"$root/backend/src/sources/trusts.tsv"
     run check
     [ "$status" -eq 1 ]
+}
+
+@test "a trusted line dated on a day the calendar lacks is named, not taken as the day of the run" {
+    # The day the check runs the gate on is the newest real day among
+    # the trusted lines, so the gate reads the impossible one as a line
+    # and names it.
+    printf 'a\tdub_same_as_sub\ttrusted\ts\tf\t2026-12-06\nb\tlength\ttrusted\ts\tf\t2027-02-30\n' \
+        >"$root/backend/src/sources/trusts.tsv"
+    run check
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"line 2: b length"* ]]
+    [[ "$output" != *"the day of the run"* ]]
 }
 
 @test "a listing three months apart to the day passes" {
@@ -207,6 +228,92 @@ EOF
     rm "$root/backend/src/sources/trusts.tsv"
     run check
     [ "$status" -eq 1 ]
+}
+
+# Run packages.yml's trust evidence step, as the runner does, over
+# commit `$1` of the scratch repository `$repo`: its own `run`, parsed
+# from the workflow, under bash -eo pipefail with the variables the
+# runner gives it. Prints its exit status, then its summary.
+packages_step() {
+    python3 -I - "$REPO_ROOT/.github/workflows/packages.yml" "$BATS_TEST_TMPDIR/step.sh" <<'PY'
+import sys
+import yaml
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    doc = yaml.safe_load(f)
+step = next(s for s in doc["jobs"]["filter"]["steps"] if "trust-evidence-gate" in str(s.get("run")))
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    f.write(step["run"])
+PY
+    runner_temp=$(mktemp -d "$BATS_TEST_TMPDIR/runner-XXXXXX")
+    : >"$runner_temp/summary"
+    status=0
+    (cd "$repo" && SHA=$1 RUNNER_TEMP=$runner_temp GITHUB_STEP_SUMMARY=$runner_temp/summary \
+        bash --noprofile --norc -eo pipefail "$BATS_TEST_TMPDIR/step.sh") >/dev/null 2>&1 || status=$?
+    printf '%s\n' "$status"
+    cat "$runner_temp/summary"
+}
+
+g() {
+    git -C "$repo" -c user.name=t -c user.email=t@example.invalid \
+        -c commit.gpgsign=false "$@"
+}
+
+@test "the packages step, run over each kind of commit, refuses or passes as described" {
+    # Each outcome writes its own section to the run's summary, a
+    # refusal included, so the summary page says why the job failed.
+    repo=$(mktemp -d "$BATS_TEST_TMPDIR/built-XXXXXX")
+    g init -q -b main
+    printf 'x\n' >"$repo/README"
+    g add README
+    g commit -q -m before
+    before=$(g rev-parse HEAD)
+
+    mkdir -p "$repo/backend/src/sources" "$repo/tools"
+    today=$(date -u -d '+9 hours' +%F)
+    printf 'a\tdub_same_as_sub\ttrusted\ts\tf\t%s\n' "$today" >"$repo/backend/src/sources/trusts.tsv"
+    g add backend/src/sources/trusts.tsv
+    g commit -q -m listing
+    listing_only=$(g rev-parse HEAD)
+
+    cp "$REPO_ROOT/tools/trust-evidence-gate.sh" "$repo/tools/"
+    g add tools/trust-evidence-gate.sh
+    g commit -q -m gate
+    fresh=$(g rev-parse HEAD)
+
+    printf 'a\tdub_same_as_sub\ttrusted\ts\tf\t2000-01-01\n' >"$repo/backend/src/sources/trusts.tsv"
+    g commit -q -a -m stale
+    stale=$(g rev-parse HEAD)
+
+    g rm -q backend/src/sources/trusts.tsv
+    g commit -q -m 'no listing'
+    gate_only=$(g rev-parse HEAD)
+
+    while read -r name sha want says; do
+        said=$(packages_step "$sha")
+        got=${said%%$'\n'*}
+        [ "$got" = "$want" ] || {
+            echo "$name: exit $got, not $want"
+            echo "$said"
+            return 1
+        }
+        [[ "$said" == *'### Trust evidence'* ]] || {
+            echo "$name: no summary section"
+            echo "$said"
+            return 1
+        }
+        [[ "$said" == *"$says"* ]] || {
+            echo "$name: the summary does not say \"$says\""
+            echo "$said"
+            return 1
+        }
+    done <<EOF
+before $before 0 predates the gate
+listing-only $listing_only 1 has a trust listing and no gate
+fresh $fresh 0 trust-evidence-gate: ok
+stale $stale 1 good through 2000-04-01
+gate-only $gate_only 1 has the gate and no trust listing
+EOF
 }
 
 @test "a listing with only checked lines passes" {

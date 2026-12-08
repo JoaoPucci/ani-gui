@@ -18,7 +18,8 @@
 #      kind, so it reports on every pull request and can be required;
 #      its permissions are `contents: read` and no job widens them;
 #      neither the workflow nor its one job sets `defaults` or `env`;
-#      the job has no `if` and no `continue-on-error`, and exactly
+#      the job runs on `ubuntu-latest` with no `container` or
+#      `services`, has no `if` and no `continue-on-error`, and exactly
 #      three steps: `actions/checkout` with `with` exactly
 #      `fetch-depth: 0`; the filter, whose `run` and `env` are exactly
 #      the ones below, with an `id`; the gate, whose `run` is exactly
@@ -28,7 +29,10 @@
 #      `continue-on-error`, or `if` on the filter).
 #   3. `.github/workflows/packages.yml`, read the same way: neither the
 #      workflow nor its `filter` job sets `defaults` or `env`; that job
-#      has no `continue-on-error`, and after the step whose `id` is
+#      runs on `ubuntu-latest` with no `container` or `services` and
+#      has no `continue-on-error`; before the step below, no step uses
+#      an action other than `actions/checkout` or names `GITHUB_PATH` or
+#      `GITHUB_ENV` in its `run`; and after the step whose `id` is
 #      `shape` a step whose `run` and `env` are exactly the ones below,
 #      whose `if` is exactly
 #      `github.event_name == 'workflow_dispatch' && steps.shape.outputs.shape == 'release'`,
@@ -48,8 +52,8 @@
 # The steps' commands and environments are compared whole, as text,
 # and the keys around them that change what a command does are
 # refused, so an `|| true`, a different file, a different day, another
-# shell or another directory cannot be brought in without changing this
-# check in the same diff. Those are constraints on parsed values, not a
+# shell, another directory or another machine cannot be brought in
+# without changing this check in the same diff. Those are constraints on parsed values, not a
 # reading of what the shell would do with them.
 #
 # Deliberately not covered, and said so:
@@ -70,10 +74,12 @@
 #     started from, whatever commit it builds, and starting one needs
 #     no review of that branch. This check holds the workflow on the
 #     branch it runs on;
-#   - the filter job's steps before the gate's, and the checkout in
-#     that job. The gate reads the built commit through `git show`, so
-#     the working tree does not reach it, but a step before it that
-#     rewrote what git holds would not be seen;
+#   - what the filter job's steps before the gate's do, beyond the
+#     constraint above. The gate reads the built commit through
+#     `git show`, so the working tree does not reach it, but a step
+#     before it that rewrote what git holds, or changed the gate's
+#     environment by a route other than the two files named, would not
+#     be seen. Neither would the runner image itself;
 #   - a job condition spelled without the three calls named above.
 
 set -eu
@@ -126,19 +132,23 @@ GATE_RUN = "sh tools/trust-evidence-gate.sh backend/src/sources/trusts.tsv \"$(d
 PACKAGES_IF = "github.event_name == 'workflow_dispatch' && steps.shape.outputs.shape == 'release'"
 PACKAGES_RUN = """\
 set -euo pipefail
-if ! git cat-file -e "$SHA:tools/trust-evidence-gate.sh" 2>/dev/null; then
-  if git cat-file -e "$SHA:backend/src/sources/trusts.tsv" 2>/dev/null; then
-    echo "$SHA has a trust listing and no gate to read it with" >&2
-    exit 1
-  fi
-  printf '### Trust evidence\\n\\nNot checked: %s predates the gate.\\n\\n' "$SHA" >> "$GITHUB_STEP_SUMMARY"
-  exit 0
-fi
 dir=$(mktemp -d "$RUNNER_TEMP/trust-evidence-XXXXXX")
-git show "$SHA:tools/trust-evidence-gate.sh" > "$dir/gate.sh"
-git show "$SHA:backend/src/sources/trusts.tsv" > "$dir/trusts.tsv"
 status=0
-sh "$dir/gate.sh" "$dir/trusts.tsv" "$(date -u -d '+9 hours' +%F)" > "$dir/said" 2>&1 || status=$?
+if git cat-file -e "$SHA:tools/trust-evidence-gate.sh" 2>/dev/null; then
+  git show "$SHA:tools/trust-evidence-gate.sh" > "$dir/gate.sh"
+  if git cat-file -e "$SHA:backend/src/sources/trusts.tsv" 2>/dev/null; then
+    git show "$SHA:backend/src/sources/trusts.tsv" > "$dir/trusts.tsv"
+    sh "$dir/gate.sh" "$dir/trusts.tsv" "$(date -u -d '+9 hours' +%F)" > "$dir/said" 2>&1 || status=$?
+  else
+    echo "$SHA has the gate and no trust listing for it to read" > "$dir/said"
+    status=1
+  fi
+elif git cat-file -e "$SHA:backend/src/sources/trusts.tsv" 2>/dev/null; then
+  echo "$SHA has a trust listing and no gate to read it with" > "$dir/said"
+  status=1
+else
+  echo "Not checked: $SHA predates the gate." > "$dir/said"
+fi
 cat "$dir/said"
 {
   printf '### Trust evidence\\n\\n```\\n'
@@ -193,6 +203,16 @@ def no_surroundings(path, what, node):
             problems.append(f'{path}: {what} sets {key}, which can change what the held commands do')
 
 
+def hosted(path, what, job):
+    # The machine decides which sh, date, awk and python3 the held
+    # commands run: GitHub's runner image, no container, no services.
+    if job.get('runs-on') != 'ubuntu-latest':
+        problems.append(f'{path}: {what} does not run on ubuntu-latest')
+    for key in ('container', 'services'):
+        if key in job:
+            problems.append(f'{path}: {what} sets {key}, which decides what the held commands run with')
+
+
 # release-gate.yml
 path = '.github/workflows/release-gate.yml'
 doc = load(path)
@@ -221,6 +241,7 @@ if doc is not None:
             if 'permissions' in job:
                 problems.append(f'{path}: job {job_id} sets permissions of its own')
             no_surroundings(path, f'job {job_id}', job)
+            hosted(path, f'job {job_id}', job)
             steps = steps_of(path, job_id, job)
             # Exactly three steps: the checkout, the filter, the gate.
             # A step between them could change the listing the gate
@@ -264,12 +285,26 @@ if doc is not None:
         if tolerates(job):
             problems.append(f'{path}: the filter job tolerates a failure')
         no_surroundings(path, 'the filter job', job)
+        hosted(path, 'the filter job', job)
         steps = steps_of(path, 'filter', job)
         shape = [i for i, s in enumerate(steps) if s.get('id') == 'shape']
         if len(shape) != 1:
             problems.append(f'{path}: the filter job has no single step with id shape')
         else:
-            gates = [s for s in steps[shape[0] + 1:] if text(s.get('run')) == PACKAGES_RUN.strip()]
+            at = [i for i, s in enumerate(steps) if i > shape[0] and text(s.get('run')) == PACKAGES_RUN.strip()]
+            gates = [steps[i] for i in at]
+            # The steps before it reach the gate step's environment
+            # through GITHUB_PATH and GITHUB_ENV, or through an action
+            # that sets either. Before it, only the checkout may be an
+            # action, and no command may name either file.
+            for before in steps[:at[0]] if len(at) == 1 else []:
+                uses = before.get('uses')
+                if uses is not None and not (isinstance(uses, str) and uses.startswith('actions/checkout@')):
+                    problems.append(f'{path}: a step before the trust evidence step uses {uses}, which may change what the gate runs with')
+                run = str(before.get('run', ''))
+                for name in ('GITHUB_PATH', 'GITHUB_ENV'):
+                    if name in run:
+                        problems.append(f'{path}: a step before the trust evidence step names {name}, which may change what the gate runs with')
             if len(gates) != 1:
                 problems.append(f'{path}: no single step after the shape step runs exactly the trust evidence script this check holds')
             else:
@@ -306,8 +341,20 @@ fi
 if [ -f "$GATE" ] && [ -f "$LISTING" ]; then
     # The listing's format is declared, so splitting it on tabs is
     # reading it. With no trusted line any day does: 1970-01-01.
+    # Only a day the calendar has is taken: an impossible one is left
+    # for the gate to name as a line.
     newest=$(awk -F '\t' '
-        NF == 6 && $3 == "trusted" && $6 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ && $6 > newest { newest = $6 }
+        function days_in(y, m) {
+            if (m == 2) return ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) ? 29 : 28
+            if (m == 4 || m == 6 || m == 9 || m == 11) return 30
+            return 31
+        }
+        NF == 6 && $3 == "trusted" && $6 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ {
+            m = substr($6, 6, 2) + 0
+            d = substr($6, 9, 2) + 0
+            if (m >= 1 && m <= 12 && d >= 1 && d <= days_in(substr($6, 1, 4) + 0, m) && $6 > newest)
+                newest = $6
+        }
         END { print (newest == "" ? "1970-01-01" : newest) }
     ' "$LISTING")
     if ! said=$(sh "$GATE" "$LISTING" "$newest" 2>&1); then

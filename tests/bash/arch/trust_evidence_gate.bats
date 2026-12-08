@@ -240,6 +240,11 @@ EOF
     [ "$status" -eq 1 ]
     [ "$(named_lines "$stderr")" = 1 ]
     [[ "$stderr" == *'"2026-12-06\r"'* ]]
+    # And wherever else a refusal quotes a field: a standing.
+    printf 'megaplay\tdub_same_as_sub\ttrusted\r\ta study\tfound\t2026-12-06\n' >"$listing"
+    run --separate-stderr gate "$listing" 2026-12-07
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == *'"trusted\r"'* ]]
 }
 
 @test "a last line with no line feed is read" {
@@ -282,6 +287,12 @@ EOF
         run --separate-stderr gate "$listing" "$today"
         [ "$status" -eq 1 ] || {
             echo "\"$today\" was read as the day of the run"
+            return 1
+        }
+        # One message, whichever reading refused it: the shape, here,
+        # or the calendar, in the arithmetic.
+        [[ "$stderr" == 'trust-evidence-gate FAIL: the day of the run, "'*'", is not a day of the calendar written YYYY-MM-DD' ]] || {
+            echo "\"$today\": $stderr"
             return 1
         }
     done
