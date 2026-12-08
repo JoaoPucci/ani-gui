@@ -11,8 +11,9 @@
 // restriction whose exceptions are granted per binary — and a sandbox
 // that fails to start aborts the launch. Chromium makes that decision
 // before main.js runs, so a run that reaches main.js has passed it:
-// main.js calls answerSandboxProbe first, which prints the answer and
-// exits. AppRun starts the app sandboxed when it gets the answer, and
+// main.js calls answerSandboxProbe before anything but its warm-up
+// (lib/warm-globals.cjs) and its stdio guard, and it prints the answer
+// and exits. AppRun starts the app sandboxed when it gets the answer, and
 // with `--no-sandbox` when it does not. The appimage-tree.cjs repack
 // writes the AppRun side from these same constants.
 //

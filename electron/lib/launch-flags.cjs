@@ -23,9 +23,15 @@ const FLAGS_WAIT_MS = 4000;
  * `{ origin, flags }`, or `null` when the backend does not answer
  * within `timeoutMs`, answers with an error, or answers with something
  * that is not a flags answer; the window then opens without flags and
- * every flag takes its default. Never rejects.
+ * every flag takes its default. Never rejects. A request that throws,
+ * or an answer that cannot be read, is logged through `logError`, with
+ * its error, before this answers; a request this cut off at
+ * `timeoutMs` is not.
  */
-async function waitForLaunchFlags(apiBase, { fetch, secret, timeoutMs = FLAGS_WAIT_MS }) {
+async function waitForLaunchFlags(
+  apiBase,
+  { fetch, secret, timeoutMs = FLAGS_WAIT_MS, logError = console.error },
+) {
   const controller = new AbortController();
   let timer;
   const gaveUp = new Promise((resolve) => {
@@ -43,7 +49,11 @@ async function waitForLaunchFlags(apiBase, { fetch, secret, timeoutMs = FLAGS_WA
       if (!res.ok) return null;
       const body = await res.json();
       return isFlagsAnswer(body) ? body : null;
-    } catch {
+    } catch (err) {
+      // Cut off by the give-up above, which has answered already.
+      if (!controller.signal.aborted) {
+        logError("[main] the launch's flags could not be read; the window opens with every flag at its default:", err);
+      }
       return null;
     }
   })();

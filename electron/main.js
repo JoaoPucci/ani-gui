@@ -17,7 +17,14 @@
 
 "use strict";
 
-// First, before anything can write to them: a stdout or stderr that has
+// Before anything else: Node's lazy `performance` global, loaded whole
+// through its getter, so that no read of it can pin it part-loaded and
+// leave it undefined — which would break every fetch and the app://
+// protocol for the session (lib/warm-globals.cjs;
+// tests/arch/main_warm_up.sh keeps it first).
+require("./lib/warm-globals.cjs").warmGlobals();
+
+// Next, before anything can write to them: a stdout or stderr that has
 // gone away — the terminal the app was started from closed, a pipe's
 // reader exited — must not take the app down with it
 // (lib/stdio-guard.cjs).
@@ -25,9 +32,10 @@ require("./lib/stdio-guard.cjs").guardStdio(process);
 
 // The AppImage's sandbox probe (lib/sandbox-probe.cjs): a run started
 // only to learn that Chromium's sandbox came up, which it has by the
-// time this file runs. Answered before anything but that guard, so a
-// probe never reaches the single-instance claim, the backend, a window
-// or the profile; its one write goes through the guard.
+// time this file runs. Answered before anything but the warm-up and
+// that guard, so a probe never reaches the single-instance claim, the
+// backend, a window or the profile; its one write goes through the
+// guard.
 if (
   require("./lib/sandbox-probe.cjs").answerSandboxProbe(process.argv, process.stdout, (code) =>
     process.exit(code),
@@ -1320,7 +1328,11 @@ app.whenReady().then(() => {
     // two-second cap; the window opens with them, so the renderer has
     // them before its first page (lib/launch-flags.cjs).
     fetchFlags: (backend) =>
-      waitForLaunchFlags(backend.apiBase, { fetch, secret: backend.internalSecret }),
+      waitForLaunchFlags(backend.apiBase, {
+        fetch,
+        secret: backend.internalSecret,
+        logError: console.error,
+      }),
     // The backend's handshake and the flags' decision, each lighting a
     // stretch of the splash's rail as it lands.
     stepDone: (step) => {
