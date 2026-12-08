@@ -93,12 +93,12 @@
 
 		{#if mode === 'stall'}
 			<div class="picture stall">
-				<span class="pill">{@render strip()}</span>
+				<span class="pill after-beat">{@render strip()}</span>
 			</div>
 		{:else if look === 'still'}
 			<div class="centre">
 				<span class="strip-l">{@render strip()}</span>
-				<p class="centre-caption">{caption}</p>
+				<p class="centre-caption after-beat">{caption}</p>
 			</div>
 		{:else}
 			<div class="card">
@@ -118,7 +118,7 @@
 {/if}
 
 {#snippet strip()}
-	<span class="strip">
+	<span class="strip after-beat">
 		{#each [0, 1, 2, 3, 4] as i (i)}<span class="cell" style:--i={i}></span>{/each}
 	</span>
 {/snippet}
@@ -144,27 +144,17 @@
 		margin: 0;
 	}
 
-	/* The loader arrives softly, and only once a start or a stall has
-	   lasted a beat: one that lands sooner never flashes it. The beat
-	   is a transition delay, which reduced motion keeps (tokens.css)
-	   while it takes every animation off. The backdrop and the card's
-	   text are not delayed: they stand in for a black frame, or, at a
-	   fullscreen switch, for the episode being left. */
-	.veil {
-		--loader-beat: 400ms;
-	}
-	.strip,
-	.centre-caption,
-	.pill {
-		transition: opacity var(--dur-slow) var(--ease-out-soft) var(--loader-beat);
-	}
-	@starting-style {
-		.strip,
-		.centre-caption,
-		.pill {
-			opacity: 0;
-		}
-	}
+	/* The loader (the strip, the caption under it, the stall's pill)
+	   arrives softly, and only once a start or a stall has lasted a
+	   beat: one that lands sooner never flashes it. The beat is the
+	   app-wide `.after-beat` (tokens.css), which those three wear: a
+	   transition delay, which reduced motion keeps while it takes
+	   every animation off. It is not a rule of this stylesheet, which
+	   can land after the veil is drawn on the player's first opening,
+	   and the beat has to hold from the loader's first frame. The
+	   backdrop and the card's text are not delayed: they stand in for
+	   a black frame, or, at a fullscreen switch, for the episode being
+	   left. */
 
 	/* The video picture inside the frame: a pillarboxed or letterboxed
 	   source leaves black bars, and the stall belongs on the picture,
