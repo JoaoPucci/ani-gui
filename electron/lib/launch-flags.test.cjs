@@ -88,11 +88,43 @@ test("a request that throws, or an answer that cannot be read, is logged with it
   }
 });
 
-test("a request cut off at the bound is not logged as a failure", async (t) => {
+test("an error status is logged once, naming the status, and is no flags", async () => {
+  const logged = [];
+  const got = await waitForLaunchFlags("http://127.0.0.1:9", {
+    fetch: answer(503, { origin: "file", flags: {} }),
+    logError: (...parts) => logged.push(parts),
+  });
+  assert.equal(got, null);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0][0], /^\[main\] .*flags.*\b503\b.*default/);
+});
+
+test("an answer of the wrong shape is logged once, and is no flags", async () => {
+  const logged = [];
+  const got = await waitForLaunchFlags("http://127.0.0.1:9", {
+    fetch: answer(200, { origin: "file", flags: { a: 1 } }),
+    logError: (...parts) => logged.push(parts),
+  });
+  assert.equal(got, null);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0][0], /^\[main\] .*flags.*not a flags answer.*default/);
+});
+
+test("a flags answer logs nothing", async () => {
+  const logged = [];
+  await waitForLaunchFlags("http://127.0.0.1:9", {
+    fetch: answer(200, { origin: "file", flags: { a: true } }),
+    logError: (...parts) => logged.push(parts),
+  });
+  assert.deepEqual(logged, []);
+});
+
+test("a request cut off at the bound is logged once, naming the bound, and not again as a failure", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const logged = [];
   let cutOff = false;
   const pending = waitForLaunchFlags("http://127.0.0.1:9", {
+    timeoutMs: 1234,
     // As a real fetch does: rejects once its signal aborts.
     fetch: (_url, init) =>
       new Promise((_resolve, reject) => {
@@ -103,11 +135,32 @@ test("a request cut off at the bound is not logged as a failure", async (t) => {
       }),
     logError: (...parts) => logged.push(parts),
   });
-  t.mock.timers.tick(FLAGS_WAIT_MS);
+  t.mock.timers.tick(1234);
   assert.equal(await pending, null);
   // The abort rejects the request at once, so its catch has run by now.
   assert.equal(cutOff, true);
-  assert.deepEqual(logged, []);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0][0], /^\[main\] .*flags.*\b1234 ms\b.*default/);
+  assert.equal(logged[0].length, 1, "no error: nothing failed but the wait");
+});
+
+test("an answer that comes after the give-up is not logged again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const logged = [];
+  let late;
+  const pending = waitForLaunchFlags("http://127.0.0.1:9", {
+    // A request that ignores its signal and answers late, with an error.
+    fetch: () =>
+      new Promise((resolve) => {
+        late = () => resolve(answer(500, null)());
+      }),
+    logError: (...parts) => logged.push(parts),
+  });
+  t.mock.timers.tick(FLAGS_WAIT_MS);
+  assert.equal(await pending, null);
+  late();
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(logged.length, 1, JSON.stringify(logged));
 });
 
 test("an answer of the wrong shape is no flags", () => {
