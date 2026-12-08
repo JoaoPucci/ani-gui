@@ -183,14 +183,14 @@ findings=$(
             next
         }
         $6 > today {
-            printf "future\t%d\t%s %s: measured on %s, after %s\n", NR, $1, $2, $6, today
+            printf "future\t%d\t%s %s: measured on %s, after %s\n", NR, shown($1), shown($2), $6, today
             next
         }
         {
             trusted++
             through = good_through($6)
             if (through < today)
-                printf "stale\t%d\t%s %s, measured on %s, good through %s\n", NR, $1, $2, $6, through
+                printf "stale\t%d\t%s %s, measured on %s, good through %s\n", NR, shown($1), shown($2), $6, through
             else if (first == "" || through < first)
                 first = through
         }
