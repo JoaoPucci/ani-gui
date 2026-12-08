@@ -135,7 +135,56 @@ fn run_with_holes() -> impl Strategy<Value = (u32, Vec<u32>)> {
     })
 }
 
+/// A long run with no ceiling whose holes sit at or beside episodes a
+/// first visit asks for, where its walk is cut often.
+fn run_a_walk_meets_holes_in() -> impl Strategy<Value = (u32, Vec<u32>)> {
+    (1_024u32..5_000).prop_flat_map(|end| {
+        let (_, asked, _) = walked(0, None, |e| e >= 1 && e <= end);
+        let near: Vec<u32> = asked
+            .iter()
+            .flat_map(|a| [a - 1, *a, a + 1])
+            .filter(|h| *h >= 2 && *h < end)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let most = near.len().min(4);
+        (
+            Just(end),
+            proptest::sample::subsequence(near, 1..=most).prop_map(|holes| {
+                holes.into_iter().fold(Vec::new(), |mut kept, h| {
+                    if kept.last().is_none_or(|last: &u32| h > last + 1) {
+                        kept.push(h);
+                    }
+                    kept
+                })
+            }),
+        )
+    })
+}
+
 proptest! {
+    /// On long runs whose holes are where a first visit meets them, so
+    /// its walk is often cut: checks again reach the run's end within
+    /// two, each from the reach the last widened, and stay there.
+    #[test]
+    fn checks_again_get_past_where_a_walk_met_holes(
+        (end, holes) in run_a_walk_meets_holes_in(),
+    ) {
+        let has = |e: u32| e >= 1 && e <= end && !holes.contains(&e);
+        let (mut kept, _, mut ended) = walked(0, None, has);
+        let mut through = kept;
+        let mut checks = 0;
+        while !(ended && through == end) {
+            checks += 1;
+            prop_assert!(checks <= 2, "end {} holes {:?} kept {}", end, holes, kept);
+            (through, _, ended) = rechecked(kept, None, has);
+            kept = kept.max(through);
+        }
+        let (again, asked, ended) = rechecked(kept, None, has);
+        prop_assert!(ended, "{:?}", asked);
+        prop_assert_eq!(again, end);
+    }
+
     /// However a first visit was cut, checks again reach the run's end,
     /// or the ceiling, within two, each from the reach the last widened,
     /// and a check again after that stays there.

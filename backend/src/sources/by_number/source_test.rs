@@ -757,6 +757,7 @@ async fn a_check_again_whose_kept_episode_is_gone_reads_what_the_site_has_now() 
             Ceiling::Unknown,
         )
         .await;
+    assert_eq!(now.asked().first(), Some(&40));
     assert_eq!(reach_of(again), Some(20));
     assert_eq!(
         kept::reach(&pool, &scope(), ENTRY).map(|r| r.through),
