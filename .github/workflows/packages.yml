@@ -132,6 +132,41 @@ jobs:
           printf '### Shape\n\n%s: %s\n\n' "${out#shape=}" \
             "$([ "$out" = shape=branch ] && echo 'test packages, with the Debug page flag overrides, never release files' || echo 'release scripts, no flag overrides')" \
             >> "$GITHUB_STEP_SUMMARY"
+      - name: Trust evidence is fresh
+        # A release run started by hand is where release files come
+        # from, so it passes the gate on stale trust evidence before
+        # anything is built: every build needs this job. The gate and
+        # the listing are the built commit's own, the rule in force
+        # for that release over the trusts it ships, checked on today's
+        # date in Japan Standard Time. A commit that has no gate
+        # predates it and is built as before. The gate does not know a
+        # tag was released already, so rebuilding an older release's
+        # files after its evidence ran out is refused too. Pull requests
+        # pass the same gate in release-gate.yml, and test packages
+        # (the branch shape) are never release files. The gate is
+        # tools/trust-evidence-gate.sh; tests/arch/release_gate.sh
+        # holds this step word for word.
+        if: github.event_name == 'workflow_dispatch' && steps.shape.outputs.shape == 'release'
+        env:
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "$SHA:tools/trust-evidence-gate.sh" 2>/dev/null; then
+            printf '### Trust evidence\n\nNot checked: %s predates the gate.\n\n' "$SHA" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          dir=$(mktemp -d "$RUNNER_TEMP/trust-evidence-XXXXXX")
+          git show "$SHA:tools/trust-evidence-gate.sh" > "$dir/gate.sh"
+          git show "$SHA:backend/src/sources/trusts.tsv" > "$dir/trusts.tsv"
+          status=0
+          sh "$dir/gate.sh" "$dir/trusts.tsv" "$(date -u -d '+9 hours' +%F)" > "$dir/said" 2>&1 || status=$?
+          cat "$dir/said"
+          {
+            printf '### Trust evidence\n\n```\n'
+            cat "$dir/said"
+            printf '```\n\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - id: detect
         env:
           EVENT: ${{ github.event_name }}

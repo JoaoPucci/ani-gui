@@ -83,6 +83,9 @@
       "linux": "AppImage and .deb",
       "windows": "Windows installer"
     },
+    "release-gate.yml": {
+      "release-gate": "release gate (trust evidence)"
+    },
     "required-mirrors.yml": {
       "dead-links": "Dead Link Checker",
       "trailing-ws": "Find Trailing Whitespace"
