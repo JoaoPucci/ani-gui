@@ -20,6 +20,7 @@
 <script lang="ts">
 	import { firstRowId } from './first-row';
 	import FranchiseFrame from './FranchiseFrame.svelte';
+	import FranchiseMasthead from './FranchiseMasthead.svelte';
 	import { resolve } from '$app/paths';
 	import { imageProxyUrl, type FranchiseWire, type RowWire, type WatchOrder } from '$lib/api';
 	import PosterCard from '$lib/components/PosterCard.svelte';
@@ -35,6 +36,13 @@
 
 	const accent = $derived(accentFor(model.art.id));
 	const firstRow = $derived(firstRowId(model.sections));
+	// The masthead's button: the title being watched, else the first.
+	const action = $derived.by(() => {
+		const entry = model.resume?.entry ?? model.start;
+		return entry
+			? { href: resolve('/anime/[id]', { id: entry.id }), resume: model.resume !== null }
+			: null;
+	});
 </script>
 
 {#snippet row(r: RowWire, numbered: boolean)}
@@ -113,6 +121,20 @@
 	</a>
 {/snippet}
 
+{#snippet resumeCaption()}
+	{#if model.resume}
+		<span class="resume-caption">
+			{#if model.resume.position !== null}<span class="caption-num"
+					>{numeral(model.resume.position)}</span
+				>{/if}
+			<span class="caption-title" title={model.resume.entry.title}>{model.resume.entry.title}</span>
+			<span class="caption-ep"
+				>{m.watchorder_meta_progress_open({ episode: model.resume.episode })}</span
+			>
+		</span>
+	{/if}
+{/snippet}
+
 <div class="franchise" style:--accent={accent}>
 	<FranchiseFrame art={model.hero}>
 		{#snippet poster()}
@@ -123,54 +145,13 @@
 				/>{/if}
 		{/snippet}
 		{#snippet heading()}
-			<!-- The words, as one box for the page's tour to light up. It adds
-			     nothing to the frame: no rule names it. -->
-			<div data-onboard="franchise-masthead">
-				<p class="eyebrow">
-					<span class="eyebrow-key">{m.watchorder_franchise_eyebrow()}</span>
-					{#if model.total !== null}
-						<span class="eyebrow-rule" aria-hidden="true"></span>
-						<span class="eyebrow-value">{m.watchorder_franchise_count({ count: model.total })}</span
-						>
-					{/if}
-				</p>
-				<h1 class="title">{model.name}</h1>
-				<div class="actions">
-					{#if model.resume ?? model.start}
-						<a
-							class="btn btn-glass"
-							style:--btn-glow="var(--accent)"
-							href={resolve('/anime/[id]', { id: (model.resume?.entry ?? model.start)!.id })}
-						>
-							<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-								><path d="M8 5v14l11-7z" fill="currentColor" /></svg
-							>
-							{model.resume ? m.watchorder_franchise_resume() : m.watchorder_franchise_start()}
-						</a>
-					{/if}
-					{#if model.resume}
-						<span class="resume-caption">
-							{#if model.resume.position !== null}<span class="caption-num"
-									>{numeral(model.resume.position)}</span
-								>{/if}
-							<span class="caption-title" title={model.resume.entry.title}
-								>{model.resume.entry.title}</span
-							>
-							<span class="caption-ep"
-								>{m.watchorder_meta_progress_open({ episode: model.resume.episode })}</span
-							>
-						</span>
-					{/if}
-				</div>
-				<p class="order-note" data-onboard="franchise-order">
-					{order === 'linked'
-						? m.watchorder_franchise_order_note_linked()
-						: m.watchorder_franchise_order_note_released()}
-					<a class="text-link" href={resolve('/settings')}
-						>{m.watchorder_franchise_order_change()}</a
-					>
-				</p>
-			</div>
+			<FranchiseMasthead
+				name={model.name}
+				{order}
+				total={model.total}
+				start={action}
+				caption={model.resume ? resumeCaption : undefined}
+			/>
 		{/snippet}
 
 		<section class="main-story" data-onboard="franchise-rows">
@@ -266,37 +247,12 @@
 		block-size: 100%;
 		object-fit: cover;
 	}
-	.title {
-		margin: var(--space-3) 0 var(--space-5);
-		font-family: var(--font-display);
-		font-style: italic;
-		font-size: clamp(2rem, 4vw, var(--type-display-xl));
-		line-height: var(--leading-tight);
-		letter-spacing: var(--tracking-display);
-		overflow-wrap: anywhere;
-		text-wrap: balance;
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-4);
-	}
-	.btn {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		padding: var(--space-3) var(--space-5);
-		font-family: var(--font-mono);
-		font-size: var(--type-meta);
-		font-weight: 600;
-		letter-spacing: var(--tracking-micro);
-		text-transform: uppercase;
-		border: 1px solid var(--ink-300);
-		border-radius: var(--radius-control);
-	}
+	/* Beside the button, on the button's one line
+	   (`./FranchiseMasthead.svelte`): where the row is short, the
+	   title gives up width and the rest keeps its own. */
 	.resume-caption {
 		display: inline-flex;
+		flex: 0 1 auto;
 		align-items: baseline;
 		gap: var(--space-3);
 		min-inline-size: 0;
@@ -304,6 +260,7 @@
 		color: color-mix(in oklab, var(--bone-100) 70%, transparent);
 	}
 	.caption-num {
+		flex: none;
 		font-family: var(--font-mono);
 		font-weight: 700;
 		color: var(--bone-100);
@@ -316,20 +273,9 @@
 		color: var(--bone-100);
 	}
 	.caption-ep {
+		flex: none;
+		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
-	}
-	.text-link {
-		margin-inline-start: var(--space-2);
-		font-weight: 600;
-		color: var(--bone-100);
-		text-decoration: underline;
-		text-decoration-color: color-mix(in oklab, var(--bone-100) 30%, transparent);
-		text-underline-offset: 0.25em;
-	}
-	.order-note {
-		margin: var(--space-4) 0 0;
-		font-size: var(--type-meta);
-		color: var(--bone-300);
 	}
 	.main-story {
 		padding-inline: var(--space-8);

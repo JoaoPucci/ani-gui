@@ -33,6 +33,9 @@ export interface FranchisePreview {
 
 /** The preview a show page's remembered answer gives, or null. */
 export function franchisePreview(shown: ShowAnswer | null): FranchisePreview | null {
-	void shown;
-	return null;
+	const view = shown?.view ?? null;
+	if (view === null) return null;
+	const link = view.strip ?? view.link;
+	if (!link || !link.complete || link.stack.name === '') return null;
+	return { name: link.stack.name, order: view.order };
 }
