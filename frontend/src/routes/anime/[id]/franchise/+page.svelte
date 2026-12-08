@@ -2,9 +2,13 @@
   The franchise page for the show with this id: the backend's answer
   for it ($lib/watch-order/loader), which reads the franchise, the
   watch history and the order setting together and decides everything
-  the page draws. A franchise that cannot be read, or answers with no
-  main story, says so, with Try again. A franchise that is the show
-  alone says that instead.
+  the page draws. While that answer is being read the page draws a
+  placeholder of itself ($lib/watch-order/FranchiseSkeleton): for the
+  first read, for the show it moves to, and for Try again. A read made
+  again after a history link leaves the page drawn instead. A
+  franchise that cannot be read, or answers with no main story, says
+  so, with Try again. A franchise that is the show alone says that
+  instead.
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
@@ -12,6 +16,7 @@
 	import type { FranchiseView as FranchiseAnswer } from '$lib/api';
 	import { pageTrail } from '$lib/page-trail';
 	import { m } from '$lib/paraglide/messages';
+	import FranchiseSkeleton from '$lib/watch-order/FranchiseSkeleton.svelte';
 	import FranchiseView from '$lib/watch-order/FranchiseView.svelte';
 	import { franchiseTrail, keepDrawnBand } from '$lib/watch-order/franchise-page';
 	import { latestRead } from '$lib/watch-order/latest-read';
@@ -72,6 +77,9 @@
 			>{m.watchorder_franchise_retry()}</button
 		>
 	</div>
+{:else}
+	<!-- No answer yet: the read is out. -->
+	<FranchiseSkeleton />
 {/if}
 
 <style>
