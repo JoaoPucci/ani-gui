@@ -8,6 +8,7 @@
 
 import type { HeroArt, HeroVerdict, HeroWalkStep, HeroWalkView } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
+import { isListOf, isRecord } from './answer-shape';
 
 /** Where the page's read of the walk stands. */
 export type HeroWalkState =
@@ -15,13 +16,28 @@ export type HeroWalkState =
 	| { kind: 'read'; view: HeroWalkView }
 	| { kind: 'failed' };
 
-/** Read the walk; failed when the backend cannot answer. */
+/** Read the walk; failed when the backend cannot answer, or answers
+ *  with a walk the page cannot read, which it never sends. */
 export async function readHeroWalk(read: () => Promise<HeroWalkView>): Promise<HeroWalkState> {
 	try {
-		return { kind: 'read', view: await read() };
+		const view: unknown = await read();
+		return isWalkView(view) ? { kind: 'read', view } : { kind: 'failed' };
 	} catch {
 		return { kind: 'failed' };
 	}
+}
+
+/** The walk view as the page reads it: its flag, and a walk that is
+ *  none yet or has its steps, each with its rank (the list's key) and
+ *  its verdict ($lib/diagnostics/answer-shape). */
+function isWalkView(view: unknown): view is HeroWalkView {
+	if (!isRecord(view) || !isRecord(view.flag)) return false;
+	const { walk } = view;
+	if (walk === null) return true;
+	return (
+		isRecord(walk) &&
+		isListOf(walk.steps, (s) => isRecord(s) && typeof s.rank === 'number' && isRecord(s.verdict))
+	);
 }
 
 const ART: Record<HeroArt, () => string> = {
@@ -30,8 +46,15 @@ const ART: Record<HeroArt, () => string> = {
 	none: m.diagnostics_hero_walk_art_none
 };
 
-/** The words for a show's art. */
-export const artLabel = (art: HeroArt): string => ART[art]();
+/** The words for a show's art; art this build does not know is shown
+ *  as the backend named it. */
+export const artLabel = (art: HeroArt): string => named(ART, art);
+
+/** The words `table` has for `value`, or the value as it was sent. */
+function named(table: Record<string, () => string>, value: string): string {
+	const label = Object.hasOwn(table, value) ? table[value] : undefined;
+	return label ? label() : String(value);
+}
 
 const TAKEN: Record<Extract<HeroVerdict, { kind: 'taken' }>['because'], () => string> = {
 	art: m.diagnostics_hero_walk_taken_art,
@@ -46,15 +69,16 @@ const SKIPPED: Record<Extract<HeroVerdict, { kind: 'skipped' }>['because'], () =
 	no_art: m.diagnostics_hero_walk_skipped_no_art
 };
 
-/** What the pick did with a show, and why; slots counted from one. */
+/** What the pick did with a show, and why; slots counted from one. A
+ *  reason this build does not know is shown as the backend named it. */
 export function outcomeLabel(verdict: HeroVerdict): string {
 	if (verdict.kind === 'taken') {
 		return m.diagnostics_hero_walk_taken({
 			slot: verdict.slot + 1,
-			reason: TAKEN[verdict.because]()
+			reason: named(TAKEN, verdict.because)
 		});
 	}
-	return m.diagnostics_hero_walk_skipped({ reason: SKIPPED[verdict.because]() });
+	return m.diagnostics_hero_walk_skipped({ reason: named(SKIPPED, verdict.because) });
 }
 
 const ORIGIN: Record<string, () => string> = {

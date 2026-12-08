@@ -132,6 +132,10 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 			return j({ available: true, episode_count: 12, extra_episodes: [] });
 		}
 		if (p === '/api/kitsu/search') return j([]);
+		// What the command becomes when Settings' player type changes,
+		// which the segmented controls below do. The settings' command is
+		// blank, and the backend's rule keeps a blank command blank.
+		if (p === '/api/external-player/after-kind-change') return j('');
 		return j(null);
 	});
 	const homeUrl = page.url();

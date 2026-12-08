@@ -90,6 +90,73 @@ describe('the standard-program lookup', () => {
 		expect(shown).toEqual([{ kind: 'mpv', path: '/usr/bin/mpv', supported: true }]);
 	});
 
+	it('shows an answer it cannot read as no answer, as it shows a failure', async () => {
+		// The backend always answers with its fields; anything else
+		// (a body of null, a stub that answers every route alike) says
+		// nothing about where the program is.
+		for (const garbled of [
+			null,
+			undefined,
+			'mpv',
+			42,
+			[],
+			{},
+			{ name: 'mpv' },
+			{ name: 'mpv', path: 42, supported: true },
+			{ name: 'mpv', path: { at: '/usr/bin/mpv' }, supported: true }
+		]) {
+			const { ask, pending } = backend();
+			const shown: Array<Found | null> = [];
+			const lookup = createStandardLookup(ask, (f) => shown.push(f));
+			lookup('mpv');
+			pending[0].answer(garbled as unknown as StandardProgram);
+			await flush();
+			expect(shown, JSON.stringify(garbled)).toEqual([null]);
+		}
+	});
+
+	it('shows an answer as a type answer exactly when its path is text or none', async () => {
+		// Near-answers as well as anything at all: `fc.anything()` alone
+		// almost never makes an object with a path.
+		const body = fc.oneof(
+			fc.anything(),
+			fc.record(
+				{
+					name: fc.anything(),
+					path: fc.oneof(fc.string(), fc.constant(null), fc.anything()),
+					supported: fc.oneof(fc.boolean(), fc.anything())
+				},
+				{ requiredKeys: [] }
+			)
+		);
+		let read = 0;
+		await fc.assert(
+			fc.asyncProperty(body, async (body) => {
+				const { ask, pending } = backend();
+				const shown: Array<Found | null> = [];
+				const lookup = createStandardLookup(ask, (f) => shown.push(f));
+				lookup('vlc');
+				pending[0].answer(body as StandardProgram);
+				await flush();
+				expect(shown).toHaveLength(1);
+				const [f] = shown;
+				const sent =
+					typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
+				const readable = sent !== null && (sent.path === null || typeof sent.path === 'string');
+				if (!readable) {
+					expect(f).toBeNull();
+					return;
+				}
+				read += 1;
+				// Shown for the type asked about, with the path it sent and
+				// supported unless it said false.
+				expect(f).toEqual({ kind: 'vlc', path: sent.path, supported: sent.supported !== false });
+			}),
+			{ numRuns: 300 }
+		);
+		expect(read, 'the property reached answers it shows').toBeGreaterThan(0);
+	});
+
 	it('shows each outcome exactly when it is for the type current when it arrived', async () => {
 		const kind = fc.constantFrom<ExternalPlayerKind>('mpv', 'vlc', 'iina', 'custom');
 		await fc.assert(
