@@ -138,11 +138,13 @@ jobs:
         # anything is built: every build needs this job. The gate and
         # the listing are the built commit's own, the rule in force
         # for that release over the trusts it ships, checked on today's
-        # date in Japan Standard Time. A commit that has no gate
-        # predates it and is built as before. The gate does not know a
+        # date in Japan Standard Time. A commit that has neither the
+        # gate nor a trust listing predates both and is built as before;
+        # one with a listing and no gate is refused. The gate does not
+        # know a
         # tag was released already, so rebuilding an older release's
-        # files after its evidence ran out is refused too. Pull requests
-        # pass the same gate in release-gate.yml, and test packages
+        # files after its evidence ran out is refused too. Release pull
+        # requests pass the same gate in release-gate.yml, and test packages
         # (the branch shape) are never release files. The gate is
         # tools/trust-evidence-gate.sh; tests/arch/release_gate.sh
         # holds this step word for word.
@@ -152,6 +154,10 @@ jobs:
         run: |
           set -euo pipefail
           if ! git cat-file -e "$SHA:tools/trust-evidence-gate.sh" 2>/dev/null; then
+            if git cat-file -e "$SHA:backend/src/sources/trusts.tsv" 2>/dev/null; then
+              echo "$SHA has a trust listing and no gate to read it with" >&2
+              exit 1
+            fi
             printf '### Trust evidence\n\nNot checked: %s predates the gate.\n\n' "$SHA" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

@@ -16,21 +16,27 @@
 #   2. `.github/workflows/release-gate.yml`, read with PyYAML: the
 #      workflow is triggered by `pull_request` with no filter of any
 #      kind, so it reports on every pull request and can be required;
-#      its permissions are `contents: read` and no job widens them; it
-#      has one job, with no `if` and no `continue-on-error`; that job
-#      has a step whose `run` is exactly the filter's call below, with
-#      an `id` and no `if`, and after it a step whose `run` is exactly
-#      the gate's call below and whose `if` is exactly
-#      `steps.<that id>.outputs.release == 'true'`; neither step
-#      tolerates a failure.
-#   3. `.github/workflows/packages.yml`, read the same way: its
-#      `filter` job, with no `continue-on-error`, has after the step
-#      whose `id` is `shape` a step whose `run` is exactly the script
-#      below, whose `if` is exactly
+#      its permissions are `contents: read` and no job widens them;
+#      neither the workflow nor its one job sets `defaults` or `env`;
+#      the job has no `if` and no `continue-on-error`, and exactly
+#      three steps: `actions/checkout` with `with` exactly
+#      `fetch-depth: 0`; the filter, whose `run` and `env` are exactly
+#      the ones below, with an `id`; the gate, whose `run` is exactly
+#      the one below and whose `if` is exactly
+#      `steps.<that id>.outputs.release == 'true'`. No step carries a
+#      key beyond those (so no `shell`, `working-directory`,
+#      `continue-on-error`, or `if` on the filter).
+#   3. `.github/workflows/packages.yml`, read the same way: neither the
+#      workflow nor its `filter` job sets `defaults` or `env`; that job
+#      has no `continue-on-error`, and after the step whose `id` is
+#      `shape` a step whose `run` and `env` are exactly the ones below,
+#      whose `if` is exactly
 #      `github.event_name == 'workflow_dispatch' && steps.shape.outputs.shape == 'release'`,
-#      and which does not tolerate a failure; every other job of the
-#      workflow names `filter` in its `needs`, so a refusal there stops
-#      every build.
+#      and which carries no other key; every other job of the workflow
+#      names `filter` in its `needs`, and none but the `gate`
+#      aggregator, which builds nothing, calls `always()`,
+#      `cancelled()` or `failure()` in its `if`, so a refusal there
+#      stops every build.
 #   4. The gate passes the committed listing on the day its newest
 #      trusted line was measured. That day is the most any release can
 #      ask of the listing as it stands, so a listing that fails here,
@@ -39,10 +45,12 @@
 #      on any day at all. It runs the gate, so it does not depend on
 #      the calendar.
 #
-# The steps' commands are compared whole, as text, so an `|| true`, a
-# different file or a different day cannot be added to one without
-# changing this check in the same diff. That is a constraint on a
-# parsed value, not a reading of what the shell would do with it.
+# The steps' commands and environments are compared whole, as text,
+# and the keys around them that change what a command does are
+# refused, so an `|| true`, a different file, a different day, another
+# shell or another directory cannot be brought in without changing this
+# check in the same diff. Those are constraints on parsed values, not a
+# reading of what the shell would do with them.
 #
 # Deliberately not covered, and said so:
 #   - whether GitHub runs the workflows as PyYAML reads them, or at
@@ -56,7 +64,17 @@
 #   - a release built on a host. docs/development.md and AGENTS.md §13
 #     ask for the gate to be run by hand there, and nothing makes it;
 #   - other workflows that build packages a release could take its
-#     files from. packages.yml is the one this repository uses.
+#     files from. packages.yml is the one this repository uses;
+#   - a Packages run started from a branch whose packages.yml lacks the
+#     step. A run started by hand uses the workflow of the branch it is
+#     started from, whatever commit it builds, and starting one needs
+#     no review of that branch. This check holds the workflow on the
+#     branch it runs on;
+#   - the filter job's steps before the gate's, and the checkout in
+#     that job. The gate reads the built commit through `git show`, so
+#     the working tree does not reach it, but a step before it that
+#     rewrote what git holds would not be seen;
+#   - a job condition spelled without the three calls named above.
 
 set -eu
 
@@ -95,11 +113,24 @@ import sys
 import yaml
 
 FILTER_RUN = 'sh tools/release-filter.sh "$EVENT" "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"'
+FILTER_ENV = {
+    'EVENT': '${{ github.event_name }}',
+    'BASE_SHA': '${{ github.event.pull_request.base.sha }}',
+    'HEAD_SHA': '${{ github.event.pull_request.head.sha }}',
+}
+PACKAGES_ENV = {'SHA': '${{ steps.resolve.outputs.sha }}'}
+# What a job's `if` may not call: each runs the job past a failed or
+# cancelled job it needs.
+PAST_A_REFUSAL = ('always()', 'cancelled()', 'failure()')
 GATE_RUN = "sh tools/trust-evidence-gate.sh backend/src/sources/trusts.tsv \"$(date -u -d '+9 hours' +%F)\""
 PACKAGES_IF = "github.event_name == 'workflow_dispatch' && steps.shape.outputs.shape == 'release'"
 PACKAGES_RUN = """\
 set -euo pipefail
 if ! git cat-file -e "$SHA:tools/trust-evidence-gate.sh" 2>/dev/null; then
+  if git cat-file -e "$SHA:backend/src/sources/trusts.tsv" 2>/dev/null; then
+    echo "$SHA has a trust listing and no gate to read it with" >&2
+    exit 1
+  fi
   printf '### Trust evidence\\n\\nNot checked: %s predates the gate.\\n\\n' "$SHA" >> "$GITHUB_STEP_SUMMARY"
   exit 0
 fi
@@ -149,6 +180,19 @@ def text(value):
     return value.strip() if isinstance(value, str) else None
 
 
+def only_keys(path, what, node, allowed):
+    extra = sorted(str(k) for k in node if k not in allowed)
+    if extra:
+        problems.append(f'{path}: {what} carries {", ".join(extra)}, which can change what its command does')
+
+
+def no_surroundings(path, what, node):
+    # Defaults and env change what every command below them runs with.
+    for key in ('defaults', 'env'):
+        if key in node:
+            problems.append(f'{path}: {what} sets {key}, which can change what the held commands do')
+
+
 # release-gate.yml
 path = '.github/workflows/release-gate.yml'
 doc = load(path)
@@ -161,6 +205,7 @@ if doc is not None:
         problems.append(f'{path}: pull_request carries a filter, so some pull requests would get no report')
     if doc.get('permissions') != {'contents': 'read'}:
         problems.append(f'{path}: permissions are not exactly contents: read')
+    no_surroundings(path, 'the workflow', doc)
     jobs = doc.get('jobs')
     if not isinstance(jobs, dict) or len(jobs) != 1:
         problems.append(f'{path}: not exactly one job')
@@ -175,31 +220,42 @@ if doc is not None:
                 problems.append(f'{path}: job {job_id} tolerates a failure')
             if 'permissions' in job:
                 problems.append(f'{path}: job {job_id} sets permissions of its own')
+            no_surroundings(path, f'job {job_id}', job)
             steps = steps_of(path, job_id, job)
-            at = [i for i, s in enumerate(steps) if text(s.get('run')) == FILTER_RUN]
-            if len(at) != 1:
-                problems.append(f'{path}: no single step runs exactly: {FILTER_RUN}')
+            # Exactly three steps: the checkout, the filter, the gate.
+            # A step between them could change the listing the gate
+            # reads; one after them could not change the verdict, and
+            # is refused all the same, so the job's steps are these.
+            if len(steps) != 3:
+                problems.append(f'{path}: job {job_id} has {len(steps)} steps, not the checkout, the filter and the gate')
             else:
-                filter_step = steps[at[0]]
+                checkout, filter_step, gate = steps
+                only_keys(path, 'the checkout step', checkout, {'name', 'uses', 'with'})
+                uses = checkout.get('uses')
+                if not isinstance(uses, str) or not uses.startswith('actions/checkout@'):
+                    problems.append(f'{path}: the first step is not actions/checkout')
+                if checkout.get('with') != {'fetch-depth': 0}:
+                    problems.append(f'{path}: the checkout step\'s with is not exactly fetch-depth: 0, so it may check out something other than what would land')
+                if text(filter_step.get('run')) != FILTER_RUN:
+                    problems.append(f'{path}: the second step does not run exactly: {FILTER_RUN}')
+                only_keys(path, 'the filter step', filter_step, {'name', 'id', 'env', 'run'})
+                if filter_step.get('env') != FILTER_ENV:
+                    problems.append(f'{path}: the filter step\'s env is not exactly {FILTER_ENV}')
                 step_id = filter_step.get('id')
                 if not isinstance(step_id, str) or not step_id:
                     problems.append(f'{path}: the filter step has no id, so the gate cannot read its answer')
-                if 'if' in filter_step or tolerates(filter_step):
-                    problems.append(f'{path}: the filter step is conditional or tolerates a failure')
-                gates = [s for s in steps[at[0] + 1:] if text(s.get('run')) == GATE_RUN]
-                if len(gates) != 1:
-                    problems.append(f'{path}: no single step after the filter runs exactly: {GATE_RUN}')
-                else:
-                    want = f"steps.{step_id}.outputs.release == 'true'"
-                    if text(gates[0].get('if')) != want:
-                        problems.append(f'{path}: the gate step\'s if is not exactly: {want}')
-                    if tolerates(gates[0]):
-                        problems.append(f'{path}: the gate step tolerates a failure')
+                if text(gate.get('run')) != GATE_RUN:
+                    problems.append(f'{path}: the third step does not run exactly: {GATE_RUN}')
+                only_keys(path, 'the gate step', gate, {'name', 'if', 'run'})
+                want = f"steps.{step_id}.outputs.release == 'true'"
+                if text(gate.get('if')) != want:
+                    problems.append(f'{path}: the gate step\'s if is not exactly: {want}')
 
 # packages.yml
 path = '.github/workflows/packages.yml'
 doc = load(path)
 if doc is not None:
+    no_surroundings(path, 'the workflow', doc)
     jobs = doc.get('jobs')
     if not isinstance(jobs, dict) or not isinstance(jobs.get('filter'), dict):
         problems.append(f'{path}: no filter job')
@@ -207,6 +263,7 @@ if doc is not None:
         job = jobs['filter']
         if tolerates(job):
             problems.append(f'{path}: the filter job tolerates a failure')
+        no_surroundings(path, 'the filter job', job)
         steps = steps_of(path, 'filter', job)
         shape = [i for i, s in enumerate(steps) if s.get('id') == 'shape']
         if len(shape) != 1:
@@ -218,8 +275,9 @@ if doc is not None:
             else:
                 if text(gates[0].get('if')) != PACKAGES_IF:
                     problems.append(f'{path}: the trust evidence step\'s if is not exactly: {PACKAGES_IF}')
-                if tolerates(gates[0]):
-                    problems.append(f'{path}: the trust evidence step tolerates a failure')
+                only_keys(path, 'the trust evidence step', gates[0], {'name', 'if', 'env', 'run'})
+                if gates[0].get('env') != PACKAGES_ENV:
+                    problems.append(f'{path}: the trust evidence step\'s env is not exactly {PACKAGES_ENV}')
         for job_id, other in jobs.items():
             if job_id == 'filter':
                 continue
@@ -227,6 +285,14 @@ if doc is not None:
             needs = [needs] if isinstance(needs, str) else needs
             if not isinstance(needs, list) or 'filter' not in needs:
                 problems.append(f'{path}: job {job_id} does not need filter, so it would run past a refusal')
+            # The aggregator runs always() by design, to report that
+            # the filter job failed; it builds nothing.
+            if job_id == 'gate':
+                continue
+            condition = str(other.get('if', '')) if isinstance(other, dict) else ''
+            for call in PAST_A_REFUSAL:
+                if call in condition:
+                    problems.append(f'{path}: job {job_id}\'s if calls {call}, so it would run past a refusal')
 
 for problem in problems:
     print(problem, file=sys.stderr)

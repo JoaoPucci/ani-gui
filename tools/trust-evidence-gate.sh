@@ -69,6 +69,30 @@ fi
 file=$1
 today=$2
 
+# TODAY's shape is held here, before awk sees it: `awk -v` turns
+# escapes into characters, so "2026\05512\05507" would arrive as a
+# day. Only digits and two hyphens pass, which carry no escape; awk
+# then holds the calendar.
+case $today in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *)
+        # As the message shows it: a carriage return written as \r, so
+        # a day carrying one does not look like a good one.
+        as_written=$(printf '%s' "$today" | awk '
+            {
+                v = $0
+                out = ""
+                while ((i = index(v, "\r")) > 0) {
+                    out = out substr(v, 1, i - 1) "\\r"
+                    v = substr(v, i + 1)
+                }
+                printf "%s%s%s", (NR > 1 ? "\\n" : ""), out, v
+            }
+        ')
+        fail "the day of the run, \"$as_written\", is not a day of the calendar written YYYY-MM-DD"
+        ;;
+esac
+
 if [ ! -e "$file" ]; then
     fail "$file does not exist: it is the trust listing, backend/src/sources/trusts.tsv"
 fi
@@ -90,7 +114,9 @@ fi
 # trusted lines and the earliest date one runs out.
 #
 # Dates are compared as text: written YYYY-MM-DD with four-digit
-# years, text order is calendar order.
+# years, text order is calendar order. The one date that could need a
+# fifth digit, three months after a day in October to December 9999,
+# is cut to 9999-12-31, the earlier reading again.
 findings=$(
     awk -F '\t' -v today="$today" '
         function leap(y) {
@@ -109,6 +135,15 @@ findings=$(
             dd = substr(d, 9, 2) + 0
             return m >= 1 && m <= 12 && dd >= 1 && dd <= days_in(y, m)
         }
+        # A value as a message shows it, a carriage return as \r.
+        function shown(v,    out, i) {
+            out = ""
+            while ((i = index(v, "\r")) > 0) {
+                out = out substr(v, 1, i - 1) "\\r"
+                v = substr(v, i + 1)
+            }
+            return out v
+        }
         # The last day a measurement taken on `d` is good through.
         function good_through(d,    y, m, dd) {
             y = substr(d, 1, 4) + 0
@@ -118,6 +153,7 @@ findings=$(
                 m -= 12
                 y += 1
             }
+            if (y > 9999) return "9999-12-31"
             if (dd > days_in(y, m)) dd = days_in(y, m)
             return sprintf("%04d-%02d-%02d", y, m, dd)
         }
@@ -143,7 +179,7 @@ findings=$(
             next
         }
         !is_day($6) {
-            printf "bad\t%d\t%s %s: \"%s\" is not a day of the calendar written YYYY-MM-DD\n", NR, $1, $2, $6
+            printf "bad\t%d\t%s %s: \"%s\" is not a day of the calendar written YYYY-MM-DD\n", NR, $1, $2, shown($6)
             next
         }
         $6 > today {
