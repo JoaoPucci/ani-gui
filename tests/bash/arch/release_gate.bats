@@ -120,6 +120,22 @@ del filt["id"]
 steps.remove(gate)
 steps.remove(filt)
 steps.remove(gate); steps.insert(0, gate)
+filt["env"]["HEAD_SHA"] = "${{ github.event.pull_request.base.sha }}"
+filt["env"]["BASE_SHA"] = "${{ github.event.pull_request.head.sha }}"
+filt["env"]["PATH"] = "/nowhere"
+filt["shell"] = "true {0}"
+gate["shell"] = "true {0}"
+gate["working-directory"] = "elsewhere"
+gate["env"] = {"PATH": "/nowhere"}
+doc["defaults"] = {"run": {"shell": "true {0}"}}
+doc["env"] = {"PATH": "/nowhere"}
+job["defaults"] = {"run": {"working-directory": "elsewhere"}}
+job["env"] = {"PATH": "/nowhere"}
+steps[0]["with"]["ref"] = "${{ github.event.pull_request.base.sha }}"
+steps[0]["with"]["path"] = "elsewhere"
+steps[0]["uses"] = "someone/checkout@v4"
+steps.insert(2, {"run": "printf 'x' > backend/src/sources/trusts.tsv"})
+steps.append({"run": "true"})
 EOF
 }
 
@@ -143,6 +159,17 @@ step["run"] = step["run"].replace('exit "$status"', "exit 0")
 step["run"] = step["run"].replace("trusts.tsv", "other.tsv")
 jobs["windows"]["needs"] = []
 jobs["linux"]["needs"] = "catalog"
+step["env"]["SHA"] = "${{ github.sha }}"
+step["env"]["PATH"] = "/nowhere"
+step["shell"] = "true {0}"
+step["working-directory"] = "elsewhere"
+jobs["filter"]["defaults"] = {"run": {"shell": "true {0}"}}
+jobs["filter"]["env"] = {"PATH": "/nowhere"}
+doc["defaults"] = {"run": {"shell": "true {0}"}}
+doc["env"] = {"PATH": "/nowhere"}
+jobs["windows"]["if"] = "always()"
+jobs["linux"]["if"] = "${{ !cancelled() }}"
+jobs["checksums"]["if"] = "failure() || success()"
 EOF
 }
 

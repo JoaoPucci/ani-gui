@@ -112,6 +112,17 @@ PY
 EOF
 }
 
+@test "the last three months the calendar can write end on 9999-12-31" {
+    # Three months after 9999-10-01 is in a year of five digits, which
+    # no YYYY-MM-DD day can be. The gate cuts it to the last day it can
+    # write, the earlier reading, and does not refuse a release on the
+    # last day of the year.
+    trusted_on 9999-10-01
+    run --separate-stderr gate "$listing" 9999-12-31
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"good through 9999-12-31"* ]]
+}
+
 @test "the rule agrees with the calendar on every day around each edge" {
     # For each day the gate is run on, a listing holds one trusted line
     # for every day of the 200 before it and the day itself, and the
@@ -220,6 +231,17 @@ EOF
 6" ]
 }
 
+@test "a carriage return is shown where it stands" {
+    # A listing written with CRLF line ends carries a carriage return
+    # at the end of every date. It is refused, and the refusal shows
+    # it, or the date it quotes would look like a good one.
+    printf 'megaplay\tdub_same_as_sub\ttrusted\ta study\tfound\t2026-12-06\r\n' >"$listing"
+    run --separate-stderr gate "$listing" 2026-12-07
+    [ "$status" -eq 1 ]
+    [ "$(named_lines "$stderr")" = 1 ]
+    [[ "$stderr" == *'"2026-12-06\r"'* ]]
+}
+
 @test "a last line with no line feed is read" {
     printf 'megaplay\tdub_same_as_sub\ttrusted\ta study\tfound\t2026-12-06' >"$listing"
     run --separate-stderr gate "$listing" 2027-03-07
@@ -251,8 +273,12 @@ EOF
 }
 
 @test "a day of the run that is not a day of the calendar is refused" {
+    # Escapes included: the day is taken as written, so "\055" is not
+    # a hyphen and a carriage return is not nothing.
     trusted_on 2026-12-06
-    for today in 2027-02-29 2026-12-32 2026-12-7 20261207 '' today; do
+    cr=$(printf '\r')
+    for today in 2027-02-29 2026-12-32 2026-12-7 20261207 '' today \
+        '2026\05512\05507' "2026-12-07$cr"; do
         run --separate-stderr gate "$listing" "$today"
         [ "$status" -eq 1 ] || {
             echo "\"$today\" was read as the day of the run"
