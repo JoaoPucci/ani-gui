@@ -17,6 +17,10 @@
 //! past it, four past it, and so on until one is missing, then
 //! halving as above.
 //!
+//! A viewer's check again holds nothing: after the ceiling, it asks
+//! for the episode the kept reach names, and goes on from it as above
+//! when the source still has it, or as a first visit when it does not.
+//!
 //! A missing episode ends the run only when the one after it is
 //! missing too: a hole is not the end. The first episode is the
 //! exception, as a show with no first episode is read as not carried.
@@ -37,9 +41,10 @@
 /// costs about one halving more, so a walk over a long run with holes
 /// can be cut, a first visit with no ceiling with one hole already:
 /// the walk then keeps what it confirmed, without saying the run
-/// ended there, and the next read that is not a check again walks on
-/// from it. This bounds what one survey can cost a source's
-/// site, whatever the site answers.
+/// ended there, and the next read walks on from it, a check again
+/// once the site has the kept episode still ([`Walk::rechecking`]).
+/// This bounds what one survey can cost a source's site, whatever the
+/// site answers.
 pub const MAX_ASKS: u32 = 32;
 
 /// What a walk does next.
