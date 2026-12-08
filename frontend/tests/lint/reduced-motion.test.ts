@@ -540,12 +540,11 @@ describe('reduced motion: the film-strip loader', () => {
 	// have loaded (electron/e2e/route-stylesheet.spec.ts), but a beat
 	// kept in the component's stylesheet would still depend on its rules
 	// applying by then: a stylesheet whose rules apply after the element
-	// is drawn loses the beat,
-	// and the loader is fully shown from its first frame
-	// (electron/e2e/franchise-loading.spec.ts and player-start.spec.ts
-	// hold a stylesheet back to show it). So the rule is one app-wide
-	// class in tokens.css, in the document before any route, and each
-	// waiting state wears it.
+	// is drawn loses the beat, and the loader is fully shown from its
+	// first frame (electron/e2e/franchise-loading.spec.ts and
+	// player-start.spec.ts hold a stylesheet back to show it). So the
+	// rule is one app-wide class in tokens.css, in the document before
+	// any route, and each waiting state wears it.
 	it('tokens.css waits the beat with a transition delay out of a starting style', () => {
 		const root = postcss.parse(texts.get(TOKENS)!);
 		const transitions: string[] = [];
