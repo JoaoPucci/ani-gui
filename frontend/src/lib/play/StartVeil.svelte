@@ -149,9 +149,9 @@
 	   beat: one that lands sooner never flashes it. The beat is the
 	   app-wide `.after-beat` (tokens.css), which those three wear: a
 	   transition delay, which reduced motion keeps while it takes
-	   every animation off. It is not a rule of this stylesheet, which
-	   can land after the veil is drawn on the player's first opening,
-	   and the beat has to hold from the loader's first frame. The
+	   every animation off. It is not a rule of this stylesheet: the
+	   beat has to hold from the loader's first frame, and never
+	   depends on when the player's own stylesheet applies. The
 	   backdrop and the card's text are not delayed: they stand in for
 	   a black frame, or, at a fullscreen switch, for the episode being
 	   left. */

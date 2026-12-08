@@ -346,13 +346,13 @@ for (const locale of ["en", "pt-BR", "es-419", "ru"]) {
  * Keeps the rules of every stylesheet the document is given from here
  * on from applying for `ms`, and counts them on the window.
  *
- * A route can be drawn before its stylesheet applies: the build's
- * loader waits for a stylesheet it adds itself, and returns at once
- * for one whose link is already in the document from another load of
- * the same route, loaded or not. A sheet held back here is that case
- * made to happen every time: the link loads, so the route is drawn,
- * and its rules apply only later (franchise-loading.spec.ts has the
- * same helper, and the runs in which the app did it unaided).
+ * The beat must not depend on when the player's own stylesheet
+ * applies. A route is drawn only once its stylesheets have loaded
+ * (route-stylesheet.spec.ts); a sheet held back here is a stylesheet
+ * applying late, made to happen every time: the link loads, so the
+ * route is drawn, and its rules apply only later
+ * (franchise-loading.spec.ts has the same helper, and the runs in
+ * which the app, before the build's loader waited, did it unaided).
  */
 async function holdNewStylesheets(page: Page, ms: number) {
   await page.evaluate((wait) => {

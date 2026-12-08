@@ -536,11 +536,13 @@ describe('reduced motion: the film-strip loader', () => {
 	// every micro-stall.
 	//
 	// The delay runs out of `@starting-style`, which counts only at an
-	// element's first style, and a route can be drawn before its own
-	// stylesheet applies (electron/e2e/franchise-loading.spec.ts and
-	// player-start.spec.ts hold a stylesheet back to show it). A beat
-	// kept in the component's stylesheet is then lost, and the loader is
-	// fully shown from its first frame. So the rule is one app-wide
+	// element's first style. A route is drawn only once its stylesheets
+	// have loaded (electron/e2e/route-stylesheet.spec.ts), but a beat
+	// kept in the component's stylesheet would still hang on that: a
+	// stylesheet whose rules apply after the element is drawn loses it,
+	// and the loader is fully shown from its first frame
+	// (electron/e2e/franchise-loading.spec.ts and player-start.spec.ts
+	// hold a stylesheet back to show it). So the rule is one app-wide
 	// class in tokens.css, in the document before any route, and each
 	// waiting state wears it.
 	it('tokens.css waits the beat with a transition delay out of a starting style', () => {
