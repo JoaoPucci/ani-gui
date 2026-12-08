@@ -204,9 +204,10 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 
 describe('createDiagnosticsActions — answers the backend never sends', () => {
 	// The page keys the removed paths by the path, and Svelte throws on
-	// a repeated key, in a release build too: two paths that are not
-	// text throw. A row of null throws as the page reads the row, and
-	// a row is shown by its id, which the backend always sends as text.
+	// a repeated key, in a release build too: two equal paths throw, and
+	// a path that is not text is no answer the backend sends. A row of
+	// null throws as the page reads the row, and a row is shown by its
+	// id, which the backend always sends as text.
 	const UNREADABLE_INFO: unknown[] = [
 		null,
 		'0.18.0',
