@@ -32,10 +32,14 @@
 
 /// The most episodes one walk asks for. Halving takes about
 /// `2·log2(n) + 2` asks for a first visit with no ceiling to a source
-/// carrying `n` episodes, so this reaches any run up to 2^15 with a
-/// few holes to spare; the longest-running shows are under 2^11.
-/// It bounds what one survey can cost a source's site, whatever the
-/// site answers.
+/// carrying `n` episodes with no holes, which fits any run up to 2^15;
+/// the longest-running shows are under 2^11. A hole met while halving
+/// costs about one halving more, so a walk over a long run with holes
+/// can be cut, a first visit with no ceiling with one hole already:
+/// the walk then keeps what it confirmed, without saying the run
+/// ended there, and the next read that is not a check again walks on
+/// from it. This bounds what one survey can cost a source's
+/// site, whatever the site answers.
 pub const MAX_ASKS: u32 = 32;
 
 /// What a walk does next.

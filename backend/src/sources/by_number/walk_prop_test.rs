@@ -30,9 +30,9 @@ proptest! {
     /// reaches the run's end, or the ceiling, unless the ceiling is
     /// itself a missing one, which reads as the episode before it. A
     /// hole met while halving costs a second halving above it, so a
-    /// long run with no ceiling can spend the whole allowance first:
-    /// the walk then stops short of saying the run ended, having
-    /// reached no further than the run does.
+    /// long run with holes can spend the whole allowance first, with or
+    /// without a ceiling: the walk then stops short of saying the run
+    /// ended, having reached no further than the run does.
     #[test]
     fn single_holes_do_not_end_the_run(
         cap in cap(),
