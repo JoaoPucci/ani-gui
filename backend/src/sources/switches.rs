@@ -7,7 +7,12 @@
 //!
 //! - **Some source stays on.** A file that lists every source this
 //!   build knows, written by hand, keeps the first in the order on,
-//!   so there is never a state with nothing to ask.
+//!   so there is never a state with nothing to ask. And since a source
+//!   switched on may not be one this build can build (a source asked
+//!   by number, where no impersonating transport resolves), the rule
+//!   is held again over the sources that can be built
+//!   ([`Switches::buildable`]): when all of those are off, the first
+//!   of them is kept on.
 //! - **A switch moves nothing.** A source switched off is left out of
 //!   the order, and the rest keep theirs
 //!   ([`crate::sources::registry::ORDER`]).
@@ -42,6 +47,22 @@ impl Switches {
     #[must_use]
     pub fn on(&self) -> Vec<SourceId> {
         ORDER.iter().copied().filter(|id| self.is_on(*id)).collect()
+    }
+
+    /// The sources switched on that `can_build` says this build can
+    /// build, in the order they are asked in. When every source it can
+    /// build is switched off, the first of them is kept on, so there is
+    /// someone to ask whenever anyone can be built. Empty only when no
+    /// source can be.
+    #[must_use]
+    pub fn buildable(&self, can_build: impl Fn(SourceId) -> bool) -> Vec<SourceId> {
+        let can: Vec<SourceId> = ORDER.iter().copied().filter(|id| can_build(*id)).collect();
+        let on: Vec<SourceId> = can.iter().copied().filter(|id| self.is_on(*id)).collect();
+        if on.is_empty() {
+            can.into_iter().take(1).collect()
+        } else {
+            on
+        }
     }
 }
 

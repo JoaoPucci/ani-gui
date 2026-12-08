@@ -37,41 +37,45 @@ pub struct Seated {
 }
 
 /// The sources that are switched on, in the order they are asked in,
-/// each with its standing.
+/// each with its standing. Only a source this build can build is
+/// seated, and when every one it can build is switched off the first
+/// of them is seated still ([`crate::sources::switches::Switches::buildable`]).
 #[must_use]
 pub fn seated(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Seated> {
     let now = crate::sources::facts::now();
-    switched_on(state)
+    let mut built: Vec<(SourceId, Box<dyn Source>)> = registry::ORDER
+        .iter()
+        .filter_map(|id| registry::source(*id, state).map(|source| (*id, source)))
+        .collect();
+    let on = switches(&switched_off(state)).buildable(|id| built.iter().any(|(b, _)| *b == id));
+    built.retain(|(id, _)| on.contains(id));
+    built
         .into_iter()
-        .filter_map(|id| {
-            let source = registry::source(id, state)?;
-            Some(Seated {
-                source: Arc::from(source),
-                standing: standing_of(state, id, now),
-            })
+        .map(|(id, source)| Seated {
+            source: Arc::from(source),
+            standing: standing_of(state, id, now),
         })
         .collect()
 }
 
 /// The sources asked by number that can witness how many episodes a
-/// MyAnimeList entry holds: switched on and usable, in the order they
-/// are asked in.
+/// MyAnimeList entry holds: seated as [`seated`] seats them, usable,
+/// in the order they are asked in.
 #[must_use]
 pub fn witnesses(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Arc<dyn Witness>> {
     let now = crate::sources::facts::now();
-    switched_on(state)
-        .into_iter()
+    let on = switches(&switched_off(state)).buildable(|id| registry::source(id, state).is_some());
+    on.into_iter()
         .filter(|id| standing_of(state, *id, now) == Standing::Usable)
         .filter_map(|id| registry::witness(id, state))
         .collect()
 }
 
-/// The sources switched on, as the settings list them off.
-fn switched_on(state: &AppState) -> Vec<SourceId> {
-    let listed = crate::config::read_config(&state.config_path)
+/// The sources the settings list as switched off.
+fn switched_off(state: &AppState) -> Vec<String> {
+    crate::config::read_config(&state.config_path)
         .map(|config| config.sources_off)
-        .unwrap_or_default();
-    switches(&listed).on()
+        .unwrap_or_default()
 }
 
 /// Whether the switched-on source `id` can be asked at `now`.
