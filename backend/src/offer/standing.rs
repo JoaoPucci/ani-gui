@@ -5,12 +5,10 @@
 //! switched off is not listed, so nothing it kept is read. One that
 //! is down is listed as not usable: it is asked nothing, and what it
 //! kept is read and withheld, as for any source that cannot be asked.
-//! Even where it kept nothing they differ: episodes past what the
-//! other sources reach are withheld as unreachable while a source is
-//! down, since it may hold them, and as not hosted yet while it is
-//! off; and a card's check, which asks no source by number, is left
-//! unanswered. Only a viewer's check of a show the other sources
-//! reach to its count is told the same of both.
+//! What the answer then says of a source that cannot be asked is the
+//! merge's rule ([`super::merge`]), and differs from what it says
+//! with the source left out wherever that source's silence bears on
+//! the answer.
 //!
 //! Switched off is the settings' list ([`crate::sources::switches`]),
 //! read on each call so a change applies to the next question. Down
