@@ -207,3 +207,31 @@ fn widenings_that_overlap_keep_the_widest() {
         assert_eq!(reach(&pool, &scope(), ENTRY).map(|r| r.through), widest);
     }
 }
+
+#[test]
+fn a_no_for_the_first_episode_never_outlasts_a_show_seen_at_the_same_moment() {
+    // One check hears no for the show's first episode while another,
+    // at the same moment, sees an episode. However the two interleave,
+    // the show seen is not kept as not carried.
+    for _ in 0..200 {
+        let pool = pool();
+        let no = {
+            let pool = pool.clone();
+            std::thread::spawn(move || keep_not_carried(&pool, &scope(), ENTRY, AT))
+        };
+        let seen = {
+            let pool = pool.clone();
+            std::thread::spawn(move || {
+                keep_carried(&pool, &scope(), ENTRY, true, true, AT);
+                widen(&pool, &scope(), ENTRY, 5, None);
+            })
+        };
+        no.join().expect("kept");
+        seen.join().expect("kept");
+        assert_eq!(carried(&pool, &scope(), ENTRY, AT), Some(true));
+    }
+    // With nothing seen, the no is kept.
+    let pool = pool();
+    keep_not_carried(&pool, &scope(), ENTRY, AT);
+    assert_eq!(carried(&pool, &scope(), ENTRY, AT), Some(false));
+}
