@@ -12,6 +12,7 @@
 import type { FlagOverrideRow, FlagOverridesView } from '$lib/api';
 import {
 	choiceOf,
+	isFlagsView,
 	readFlagOverrides,
 	valueOf,
 	type FlagChoice,
@@ -66,7 +67,11 @@ export class FlagOverridePanel {
 		this.busy = true;
 		this.failed = false;
 		try {
-			this.#show({ kind: 'read', view: await this.#deps.send(row.name, valueOf(choice)) });
+			const view: unknown = await this.#deps.send(row.name, valueOf(choice));
+			// An answer with no list of flags is no answer the backend
+			// gives: the save is taken as refused.
+			if (!isFlagsView(view)) throw new Error('no list of flags');
+			this.#show({ kind: 'read', view });
 		} catch {
 			this.failed = true;
 			this.#reset();

@@ -8,6 +8,7 @@
 
 import type { OnboardingDebugTip, OnboardingDebugView, OnboardingTip } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
+import { isListOf, isRecord } from './answer-shape';
 
 /** Where the page's read of the tips stands. */
 export type TipKeysState =
@@ -15,13 +16,25 @@ export type TipKeysState =
 	| { kind: 'read'; view: OnboardingDebugView }
 	| { kind: 'failed' };
 
-/** Read the tips; failed when the backend cannot answer. */
+/** Read the tips; failed when the backend cannot answer, or answers
+ *  with no list of tips the page can read, which it never sends. */
 export async function readTipKeys(read: () => Promise<OnboardingDebugView>): Promise<TipKeysState> {
 	try {
-		return { kind: 'read', view: await read() };
+		const view: unknown = await read();
+		return isTipsView(view) ? { kind: 'read', view } : { kind: 'failed' };
 	} catch {
 		return { kind: 'failed' };
 	}
+}
+
+/** The tips view as the page reads it: its list of tips, each one with
+ *  its id (the list's key) and its places
+ *  ($lib/diagnostics/answer-shape). */
+function isTipsView(view: unknown): view is OnboardingDebugView {
+	return (
+		isRecord(view) &&
+		isListOf(view.tips, (t) => isRecord(t) && typeof t.id === 'string' && Array.isArray(t.places))
+	);
 }
 
 /** The tip's window for this install, in words, as the backend

@@ -8,8 +8,9 @@
 // program, not mpv for every flavour. Custom has no standard program,
 // and says so. The backend says where that program is installed on
 // this computer, if anywhere, and the hint says so too: the found
-// path, or that it wasn't found. When the backend can't be asked, the
-// hint names the program alone.
+// path, or that it wasn't found. When the backend can't be asked, or
+// answers with something that isn't where the program is, the hint
+// names the program alone, and the page throws nothing.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -33,7 +34,7 @@ vi.mock('$app/navigation', () => ({
 import SettingsPage from '../../src/routes/settings/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import type { AppInfo, Config, StandardProgram } from '../../src/lib/api';
-import { appInfoAnswer, configAnswer } from '../answers';
+import { appInfoAnswer, configAnswer, malformedAnswer } from '../answers';
 
 const CONFIG: Config = configAnswer({
 	locale: 'en',
@@ -204,6 +205,65 @@ describe('settings — the external player hint', () => {
 		expect(hint()).toContain('Pick another flavour, or Custom.');
 		expect(hint()).not.toContain('Install it');
 		expect(field()!.placeholder).toBe('iina');
+	});
+
+	it('names the program alone when the answer says nothing, and throws nothing', async () => {
+		// A body of null, as the e2e suite's catch-all stub answered
+		// every route it did not name: the page read a path out of it
+		// and the error went uncaught.
+		server.use(
+			http.get(`${API_BASE}/api/external-player/standard`, () => {
+				asked += 1;
+				return malformedAnswer(null);
+			})
+		);
+		const rejections: unknown[] = [];
+		const onRejection = (reason: unknown) => rejections.push(reason);
+		process.on('unhandledRejection', onRejection);
+		try {
+			app = mount(SettingsPage, { target });
+			await settle();
+			expect(asked).toBe(1);
+			expect(hint()).toContain('Leave it blank to use mpv.');
+			expect(hint()).not.toContain('found');
+			expect(field()!.placeholder).toBe('mpv');
+
+			flavour('VLC')!.click();
+			await settle();
+			expect(asked).toBe(2);
+			expect(hint()).toContain('Leave it blank to use vlc.');
+			expect(field()!.placeholder).toBe('vlc');
+
+			// Leaving the page, with the hint shown.
+			unmount(app);
+			app = null;
+			await settle();
+		} finally {
+			process.off('unhandledRejection', onRejection);
+		}
+		expect(rejections.map(String)).toEqual([]);
+	});
+
+	it('keeps the type and says the save failed when the new command is not one', async () => {
+		// A body of null for what the command becomes, as the e2e suite's
+		// catch-all stub answered: the page saved the new type with no
+		// command at all.
+		const puts: unknown[] = [];
+		server.use(
+			http.get(`${API_BASE}/api/external-player/after-kind-change`, () => malformedAnswer(null)),
+			http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+				puts.push(await request.json());
+				return new HttpResponse(null, { status: 204 });
+			})
+		);
+		app = mount(SettingsPage, { target });
+		await settle();
+		flavour('VLC')!.click();
+		await settle();
+		expect(puts).toEqual([]);
+		expect(flavour('mpv')!.getAttribute('aria-pressed')).toBe('true');
+		expect(flavour('VLC')!.getAttribute('aria-pressed')).toBe('false');
+		expect(target.textContent).toContain("Couldn't save.");
 	});
 
 	it('asks once per type, not on every keystroke or save', async () => {

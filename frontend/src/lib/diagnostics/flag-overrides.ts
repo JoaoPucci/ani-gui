@@ -14,6 +14,7 @@
 
 import type { FlagOverrideRow, FlagOverridesView } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
+import { isListOf, isRecord } from './answer-shape';
 import { originLabel } from './hero-walk';
 
 /** The three choices, in the order the panel offers them. */
@@ -28,15 +29,24 @@ export type FlagOverridesState =
 	| { kind: 'read'; view: FlagOverridesView };
 
 /** Read the overrides; absent when the backend has none to read (a
- *  404, or no answer). */
+ *  404, or no answer), or answers with no list of flags, which it
+ *  never sends. */
 export async function readFlagOverrides(
 	read: () => Promise<FlagOverridesView>
 ): Promise<FlagOverridesState> {
 	try {
-		return { kind: 'read', view: await read() };
+		const view: unknown = await read();
+		return isFlagsView(view) ? { kind: 'read', view } : { kind: 'absent' };
 	} catch {
 		return { kind: 'absent' };
 	}
+}
+
+/** Whether `view` is the overrides view as the panel reads it: its
+ *  list of flags, each a row with its name (the list's key)
+ *  ($lib/diagnostics/answer-shape). */
+export function isFlagsView(view: unknown): view is FlagOverridesView {
+	return isRecord(view) && isListOf(view.flags, (f) => isRecord(f) && typeof f.name === 'string');
 }
 
 /** The choice a row's saved override makes. */

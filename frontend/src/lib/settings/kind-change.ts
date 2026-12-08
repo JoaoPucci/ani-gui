@@ -8,7 +8,8 @@
  * quick second change is asked about from where the first one left the
  * command. A question that fails changes nothing, and `onFail` hears of
  * it: the new type saved with the old command is the state the rule
- * exists to prevent. A command the user edits while the answer is on
+ * exists to prevent. An answer that is not a command is a failed
+ * question too. A command the user edits while the answer is on
  * its way is theirs, and the answer does not replace it.
  */
 
@@ -44,7 +45,9 @@ export function createKindChange(
 		if (!before) return;
 		let command: string;
 		try {
-			command = await ask(before.external_player, before.external_player_kind, to);
+			const answer: unknown = await ask(before.external_player, before.external_player_kind, to);
+			if (typeof answer !== 'string') throw new Error('an answer that is not a command');
+			command = answer;
 		} catch (e) {
 			// Unanswered: the new type with the old command is what the
 			// rule prevents, so nothing changes, and the page says so.
