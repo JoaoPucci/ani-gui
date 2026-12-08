@@ -2,7 +2,7 @@
 //! its kept reach where that settles it, and walked otherwise.
 
 use super::told::{from_kept, reaching};
-use super::{at, cap, kept_answers, place, ByNumber};
+use super::{at, cap, kept_answers, place, within, ByNumber};
 use crate::sources::by_number::kept;
 use crate::sources::by_number::walk::{Step, Walk};
 use crate::sources::facts::ShowScope;
@@ -32,7 +32,7 @@ impl ByNumber {
         let scope = self.scope(show, audio);
         let now = self.now();
         let cap = cap(show, ceiling);
-        let reach = kept::reach(&self.pool, &scope, place(show, entry));
+        let reach = kept::reach(&self.pool, &scope, place(show, entry)).map(|r| within(show, r));
         let carried = kept::carried(&self.pool, &scope, place(show, entry), now);
         if cx.site == SiteAccess::Closed {
             return from_kept(reach, carried, cap, now);
