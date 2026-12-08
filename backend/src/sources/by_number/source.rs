@@ -10,9 +10,10 @@
 //! nothing. No rating is read: a request names an entry, an episode
 //! and an audio, and nothing else.
 //!
-//! What the site said is kept as the source's own facts
-//! ([`kept`], [`notes`]), and every request's outcome is recorded as
-//! the source's health ([`health::record`]). A site closed to requests
+//! What the site said is kept as the source's own facts ([`kept`],
+//! [`crate::sources::notes`]), and every request's outcome is
+//! recorded as the source's health
+//! ([`crate::sources::health::record`]). A site closed to requests
 //! ([`SiteAccess::Closed`]) is answered from those facts alone.
 //!
 //! How a site's "no" is read: each site answers one card for a show
@@ -27,21 +28,21 @@
 use std::sync::Arc;
 
 use crate::cache::SqlitePool;
-use crate::error::AniError;
 use crate::foundation::witness::Witness;
 use crate::sources::by_number::kept;
 use crate::sources::by_number::site::Pages;
 use crate::sources::facts::{self, ShowScope};
-use crate::sources::health::{self, Outcome};
 use crate::sources::{
-    notes, Audio, Ceiling, Cx, Descriptor, EpisodeAsk, Filing, Numbered, Served, ShowQuery,
-    SiteAccess, Source, SourceError, SourceId, Survey,
+    Audio, Ceiling, Cx, Descriptor, EpisodeAsk, Filing, Numbered, Served, ShowQuery, SiteAccess,
+    Source, SourceError, SourceId, Survey,
 };
 
 #[path = "source_play.rs"]
 mod play;
 #[path = "source_survey.rs"]
 mod survey;
+#[path = "source_told.rs"]
+mod told;
 
 /// A source asked by MyAnimeList number.
 pub struct ByNumber {
@@ -77,70 +78,6 @@ impl ByNumber {
 
     fn scope<'a>(&self, show: &'a ShowQuery, audio: Audio) -> ShowScope<'a> {
         ShowScope::new(self.descriptor.id, &show.kitsu_id, audio)
-    }
-
-    /// `answer`, from one request to the site, as the source gives
-    /// it, with its outcome recorded as the source's health.
-    fn heard<T>(&self, answer: Result<T, AniError>) -> Result<T, SourceError> {
-        match answer {
-            Ok(value) => {
-                self.answered();
-                Ok(value)
-            }
-            Err(error) => Err(self.failed(error)),
-        }
-    }
-
-    /// Record that the site answered.
-    fn answered(&self) {
-        health::record(
-            &self.pool,
-            self.descriptor.id,
-            Outcome::Answered,
-            self.now(),
-        );
-    }
-
-    /// `error`, from a request to the site, as the source gives it: a
-    /// failure of the site's counts against the source and is
-    /// [`SourceError::Unreachable`]; anything else settles nothing and
-    /// counts for nothing.
-    fn failed(&self, error: AniError) -> SourceError {
-        match health::failure_of(&error) {
-            Some(failure) => {
-                let now = self.now();
-                health::record(
-                    &self.pool,
-                    self.descriptor.id,
-                    Outcome::Failed(failure),
-                    now,
-                );
-                SourceError::Unreachable(error)
-            }
-            None => SourceError::Inconclusive,
-        }
-    }
-
-    /// Keep what the site said of the show's first episode.
-    fn learned_first(&self, scope: &ShowScope<'_>, show: &ShowQuery, entry: u32, has: bool) {
-        let now = self.now();
-        kept::keep_carried(&self.pool, scope, entry, has, finished(show), now);
-        if has {
-            kept::widen(&self.pool, scope, entry, 1, None);
-            notes::note_there(&self.pool, scope, 1);
-        } else {
-            notes::note_not_there(&self.pool, scope, 1, now);
-        }
-    }
-
-    /// Keep that the site was seen with the show's episode `episode`.
-    fn seen(&self, scope: &ShowScope<'_>, show: &ShowQuery, entry: u32, episode: u32) {
-        let now = self.now();
-        kept::widen(&self.pool, scope, entry, episode, None);
-        if kept::carried(&self.pool, scope, entry, now) != Some(true) {
-            kept::keep_carried(&self.pool, scope, entry, true, finished(show), now);
-        }
-        notes::note_there(&self.pool, scope, episode);
     }
 }
 

@@ -1,44 +1,14 @@
 //! How far a source asked by number goes for a show: answered from
 //! its kept reach where that settles it, and walked otherwise.
 
+use super::told::{from_kept, reaching};
 use super::{at, cap, kept_answers, ByNumber};
 use crate::sources::by_number::kept;
-use crate::sources::by_number::reach::Reach;
 use crate::sources::by_number::walk::{Step, Walk};
 use crate::sources::facts::ShowScope;
 use crate::sources::{
     notes, Audio, Ceiling, Cx, Numbered, ShowQuery, SiteAccess, SourceError, Survey,
 };
-
-/// A survey reaching `reach`, listing nothing else.
-const fn reaching(reach: Option<u32>) -> Survey {
-    Survey {
-        reach,
-        extras: Vec::new(),
-        versions: Vec::new(),
-    }
-}
-
-/// What the kept facts say where no request may be made: "not
-/// carried" while it stands; how far, while the reach vouches for it;
-/// that the show is there, while anything says so; and nothing
-/// settled otherwise.
-fn from_kept(
-    reach: Option<Reach>,
-    carried: Option<bool>,
-    cap: Option<u32>,
-    now: u64,
-) -> Result<Survey, SourceError> {
-    if carried == Some(false) {
-        return Err(SourceError::NotCarried);
-    }
-    match reach {
-        Some(reach) if reach.vouches(cap, now) => Ok(reaching(Some(reach.through))),
-        Some(reach) if reach.through > 0 => Ok(reaching(None)),
-        _ if carried == Some(true) => Ok(reaching(None)),
-        _ => Err(SourceError::Inconclusive),
-    }
-}
 
 /// What one walk heard.
 struct Heard {
