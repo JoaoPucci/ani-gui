@@ -522,6 +522,35 @@ async fn a_show_sharing_its_entry_is_asked_for_its_own_part_of_it() {
 }
 
 #[tokio::test]
+async fn what_was_kept_of_a_show_is_not_read_once_its_place_on_the_entry_moves() {
+    // Kept while the show was the entry's episodes 1 to 3; Kitsu then
+    // files another part ahead of it, and its first episode is the
+    // entry's fourth. What the site said of the entry's 1 to 3 says
+    // nothing of the show now.
+    let site = Site::carrying(Audio::Sub, 1..=3);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let first = show(Filing::Shared { lead: 0, count: 3 });
+    assert_eq!(
+        reach_of(
+            s.survey(&page(), &first, Audio::Sub, Ceiling::Count(3))
+                .await
+        ),
+        Some(3)
+    );
+    let moved = show(Filing::Shared { lead: 3, count: 3 });
+    let kept = s
+        .survey(&closed(), &moved, Audio::Sub, Ceiling::Count(3))
+        .await;
+    assert!(matches!(kept, Err(SourceError::Inconclusive)), "{kept:?}");
+    let carried = s.carries(&closed(), &moved, Audio::Sub).await;
+    assert!(
+        matches!(carried, Err(SourceError::Inconclusive)),
+        "{carried:?}"
+    );
+}
+
+#[tokio::test]
 async fn a_survey_asks_the_site_at_most_its_allowance() {
     // Every other episode missing: a walk that would go on and on.
     let site = Site::carrying(Audio::Sub, (1..=4_000).filter(|e| e % 2 == 1));
