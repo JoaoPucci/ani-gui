@@ -52,6 +52,9 @@ pub struct Place {
     pub first: u32,
 }
 
+/// Test-only, so that no production call can key a shared show's
+/// facts by its entry alone.
+#[cfg(test)]
 impl From<u32> for Place {
     /// A show alone on `entry`: its first episode is the entry's.
     fn from(entry: u32) -> Self {
@@ -100,7 +103,7 @@ fn write<T: Serialize>(pool: &SqlitePool, key: &str, value: &T, secs: u64) {
     }
 }
 
-/// The reach kept for `scope` on `entry`, or `None` when none is.
+/// The reach kept for `scope` at `place`, or `None` when none is.
 #[must_use]
 pub fn reach(pool: &SqlitePool, scope: &ShowScope<'_>, place: impl Into<Place>) -> Option<Reach> {
     read(pool, &reach_key(scope, place.into()))
