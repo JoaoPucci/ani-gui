@@ -72,6 +72,30 @@ describe('FlagOverridePanel', () => {
 		expect(p.busy).toBe(false);
 	});
 
+	it('takes a save answered with no list of flags as refused', async () => {
+		const p = new FlagOverridePanel({
+			read: async () => view(null),
+			send: async () => null as unknown as FlagOverridesView
+		});
+		await p.load();
+		p.choices.hero_airing_first = 'on';
+		await p.choose(row(null), 'on');
+		expect(p.state).toEqual({ kind: 'read', view: view(null) });
+		expect(p.choices).toEqual({ hero_airing_first: 'default' });
+		expect(p.failed).toBe(true);
+		expect(p.busy).toBe(false);
+	});
+
+	it('shows no panel when the read answers with no list of flags', async () => {
+		const p = new FlagOverridePanel({
+			read: async () => null as unknown as FlagOverridesView,
+			send: vi.fn()
+		});
+		await p.load();
+		expect(p.state).toEqual({ kind: 'absent' });
+		expect(p.choices).toEqual({});
+	});
+
 	it('holds every choice while a save is out', async () => {
 		let release: (v: FlagOverridesView) => void = () => {};
 		const send = vi.fn(

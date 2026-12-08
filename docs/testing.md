@@ -171,8 +171,12 @@ Every spec takes `test` and `expect` from `electron/e2e/policy-guard.ts`,
 not from `@playwright/test`, and `tests/arch/e2e_policy_guard.sh`
 checks that each spec imports from it. The launch helper guards every
 app it starts: it reads the app's output for content security policy
-violations, the first page's included. The guard's `test` then fails
-a test on any violation it did not declare with `expectViolation`.
+violations and for errors the renderer did not catch (a line the shell
+relays as `[renderer:error] Uncaught …`), the first page's included,
+and, for a launch through Playwright's driver, the page's own
+`pageerror` events too. The guard's `test` then fails a test on any
+such line it did not declare with `expectViolation`. An error the
+renderer catches and logs itself is not one of them.
 
 A spec that plays a stream starts it as a viewer does, by clicking the
 home page's Continue card (`electron/e2e/real-play.ts`), and the play

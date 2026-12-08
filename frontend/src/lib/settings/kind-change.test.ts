@@ -3,6 +3,7 @@
 // command together.
 
 import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 import type { Config, ExternalPlayerKind } from '$lib/api';
 import { createKindChange } from './kind-change';
 
@@ -144,5 +145,45 @@ describe('changing the player type', () => {
 		await createKindChange(ask, () => null, save)('vlc');
 		expect(ask).not.toHaveBeenCalled();
 		expect(save).not.toHaveBeenCalled();
+	});
+});
+
+describe('changing the player type — answers the backend never sends', () => {
+	// The e2e suite's catch-all stub answers every route it does not
+	// name with a body of null. Taken as the command, that saved the new
+	// type with no command at all.
+	it('saves nothing and reports it when the answer is not a command', async () => {
+		for (const answer of [null, 7, {}, ['vlc'], true]) {
+			const p = page(config('mpv', 'mpv'));
+			const ask = vi.fn(async () => answer as unknown as string);
+			const onFail = vi.fn();
+			await createKindChange(ask, p.current, p.save, onFail)('vlc');
+			expect(p.saved, JSON.stringify(answer)).toEqual([]);
+			expect(p.current()).toEqual(config('mpv', 'mpv'));
+			expect(onFail, JSON.stringify(answer)).toHaveBeenCalledTimes(1);
+			expect(onFail.mock.calls[0][0]).toBeInstanceOf(Error);
+		}
+	});
+
+	it('saves the new type exactly when the answer is a command', async () => {
+		let saved = 0;
+		await fc.assert(
+			fc.asyncProperty(fc.oneof(fc.string(), fc.anything()), async (answer) => {
+				const p = page(config('mpv', 'mpv'));
+				const onFail = vi.fn();
+				const ask = async () => answer as string;
+				await createKindChange(ask, p.current, p.save, onFail)('vlc');
+				if (typeof answer === 'string') {
+					saved += 1;
+					expect(p.saved).toEqual([config(answer, 'vlc')]);
+					expect(onFail).not.toHaveBeenCalled();
+				} else {
+					expect(p.saved).toEqual([]);
+					expect(onFail).toHaveBeenCalledTimes(1);
+				}
+			}),
+			{ numRuns: 300 }
+		);
+		expect(saved, 'the property reached answers that are a command').toBeGreaterThan(0);
 	});
 });
