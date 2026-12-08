@@ -36,11 +36,11 @@
 #
 # It fails closed, exit 1, on: anything but exactly two arguments; a
 # TODAY that is not a day of the calendar; a FILE that is missing, not
-# a regular file, unreadable or empty; a line without six fields, with
-# an empty source or check, or with a standing other than the two; a
-# trusted line whose date is not a day of the calendar (2027-02-29,
-# 2026-04-31), or is after TODAY, since a date in the future keeps a
-# trust fresh for as long as it is wrong. Every bad line is named by
+# a regular file, unreadable or empty; a line without exactly six
+# fields, with an empty source or check, or with a standing other than
+# the two; a trusted line whose date is not a day of the calendar
+# (2027-02-29, 2026-04-31), or is after TODAY, since a date in the
+# future keeps a trust fresh for as long as it is wrong. Every bad line is named by
 # its number. On success it exits 0 and says which trusted line runs
 # out first.
 #
@@ -159,7 +159,7 @@ findings=$(
         }
         BEGIN {
             if (!is_day(today)) {
-                printf "today\t0\t\"%s\" is not a day of the calendar written YYYY-MM-DD\n", today
+                printf "today\t0\t\"%s\", is not a day of the calendar written YYYY-MM-DD\n", today
                 exit
             }
             trusted = 0
@@ -175,11 +175,11 @@ findings=$(
         }
         $3 == "checked" { next }
         $3 != "trusted" {
-            printf "bad\t%d\t%s %s: the standing is \"%s\", neither checked nor trusted\n", NR, $1, $2, $3
+            printf "bad\t%d\t%s %s: the standing is \"%s\", neither checked nor trusted\n", NR, shown($1), shown($2), shown($3)
             next
         }
         !is_day($6) {
-            printf "bad\t%d\t%s %s: \"%s\" is not a day of the calendar written YYYY-MM-DD\n", NR, $1, $2, shown($6)
+            printf "bad\t%d\t%s %s: \"%s\" is not a day of the calendar written YYYY-MM-DD\n", NR, shown($1), shown($2), shown($6)
             next
         }
         $6 > today {
