@@ -1717,7 +1717,8 @@
 
 	/** The primary button's words: when the show airs, before anything
 	 *  has, and its play label after. The row's placeholder sets them
-	 *  too, so it wraps where the buttons will. */
+	 *  too, so it wraps where the buttons will; the answer it waits for
+	 *  can still change them, where it changes the count they name. */
 	const playText = $derived(
 		nothingAiredYet ? unairedLabel(airing?.next_airing_at ?? null) : playLabel
 	);
@@ -1957,7 +1958,7 @@
 							class="actions"
 							class:actions-loading={cta === 'loading'}
 							aria-label={m.detail_actions_aria_label()}
-							aria-busy={cta === 'loading' ? 'true' : undefined}
+							aria-busy={cta === 'loading' && !(accountStore.hasAny && detail) ? 'true' : undefined}
 						>
 							{#if cta === 'loading'}
 								<span class="btn action-skel" aria-hidden="true">
@@ -2321,7 +2322,7 @@
 						<ul class="ep-grid" aria-busy={episodes === null ? 'true' : undefined}>
 							{#if episodes === null}
 								<!-- Skeleton while fetch is in flight -->
-								{#each Array.from({ length: skeletonTiles(stripCap, episodesPage, UI_PAGE_SIZE) }, (_, k) => k) as i (i)}
+								{#each Array.from({ length: skeletonTiles(stripCap, parsePageParam(page.url.searchParams), UI_PAGE_SIZE) }, (_, k) => k) as i (i)}
 									<li>
 										<div class="ep-tile ep-tile-skel" aria-hidden="true">
 											<div class="ep-thumb ep-thumb-skel"></div>
@@ -2770,8 +2771,9 @@
 	}
 	/* A button's placeholder: the button's own box and words, the words
 	   not drawn, filled as the page's other placeholders are. */
-	.action-skel {
+	.btn.action-skel {
 		border-color: transparent;
+		pointer-events: none;
 		background: linear-gradient(
 			90deg,
 			color-mix(in oklab, var(--ink-200) 40%, transparent),
@@ -3810,7 +3812,7 @@
 	@media (forced-colors: active) {
 		.poster-skeleton,
 		.line-skeleton,
-		.action-skel,
+		.btn.action-skel,
 		.ep-thumb-skel,
 		.ep-foot-skel {
 			border: 1px solid GrayText;

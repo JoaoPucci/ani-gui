@@ -5,10 +5,13 @@
  * The page's list then draws one tile for each episode on that page:
  * the episodes Kitsu lists, padded with placeholders up to the count
  * the page shows (`displayCap`, `$lib/detail/episode-caps`). With
- * that count known, the placeholder draws as many tiles as the page
- * will, so the list ends where the page's ends and what follows it
- * (the watch-order strip, the similar shows) stays where it stood.
- * With nothing known yet, it draws a fixed handful.
+ * that count known, the placeholder draws one tile for each of those,
+ * so for most shows the list ends where the page's ends and what
+ * follows it (the watch-order strip, the similar shows) stays where it
+ * stood. It does not know of the recaps listed beside the episodes,
+ * nor of episodes Kitsu lists past what the provider has, and its
+ * tiles are as tall as a tile with a one-line title: the list grows
+ * for those. With nothing known yet, it draws a fixed handful.
  */
 
 /** Tiles drawn when the page's count is not known yet. */
