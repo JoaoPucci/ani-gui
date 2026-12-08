@@ -222,3 +222,7 @@ mod text_tests;
 #[cfg(test)]
 #[path = "order_prop_test.rs"]
 mod order_prop_tests;
+
+#[cfg(test)]
+#[path = "stack_name_test.rs"]
+mod stack_name_tests;
