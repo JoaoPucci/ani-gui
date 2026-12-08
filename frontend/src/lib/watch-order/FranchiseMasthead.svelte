@@ -61,14 +61,21 @@
 	>
 {/snippet}
 
-<!-- The words, as one box for the page's tour to light up. It adds
-     nothing to the frame: no rule names it. -->
-<div
-	class="words-box"
-	class:pending={waiting}
-	data-onboard={waiting ? undefined : 'franchise-masthead'}
-	aria-hidden={waiting ? 'true' : undefined}
->
+{#snippet note()}
+	<span class="words"
+		>{order === 'linked'
+			? m.watchorder_franchise_order_note_linked()
+			: m.watchorder_franchise_order_note_released()}</span
+	>
+	{#if waiting}
+		<span class="text-link"><span class="words">{m.watchorder_franchise_order_change()}</span></span
+		>
+	{:else}
+		<a class="text-link" href={resolve('/settings')}>{m.watchorder_franchise_order_change()}</a>
+	{/if}
+{/snippet}
+
+{#snippet words()}
 	<p class="eyebrow">
 		<span class="eyebrow-key"><span class="words">{m.watchorder_franchise_eyebrow()}</span></span>
 		{#if total !== null}
@@ -94,21 +101,22 @@
 		{/if}
 		{@render caption?.()}
 	</div>
-	<p class="order-note" data-onboard={waiting ? undefined : 'franchise-order'}>
-		<span class="words"
-			>{order === 'linked'
-				? m.watchorder_franchise_order_note_linked()
-				: m.watchorder_franchise_order_note_released()}</span
-		>
-		{#if waiting}
-			<span class="text-link"
-				><span class="words">{m.watchorder_franchise_order_change()}</span></span
-			>
-		{:else}
-			<a class="text-link" href={resolve('/settings')}>{m.watchorder_franchise_order_change()}</a>
-		{/if}
-	</p>
-</div>
+	<!-- The tour's anchors are the page's alone, written out so the
+	     onboarding check finds each once (tests/arch/onboarding_places). -->
+	{#if waiting}
+		<p class="order-note">{@render note()}</p>
+	{:else}
+		<p class="order-note" data-onboard="franchise-order">{@render note()}</p>
+	{/if}
+{/snippet}
+
+<!-- The words, as one box for the page's tour to light up. It adds
+     nothing to the frame: no rule names it. -->
+{#if waiting}
+	<div class="words-box pending" aria-hidden="true">{@render words()}</div>
+{:else}
+	<div class="words-box" data-onboard="franchise-masthead">{@render words()}</div>
+{/if}
 
 <style>
 	.title {
