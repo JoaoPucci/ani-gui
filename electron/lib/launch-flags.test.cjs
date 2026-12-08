@@ -166,6 +166,54 @@ test("an answer that comes after the give-up is not logged again", async (t) => 
   assert.match(logged[0][0], /no answer within/);
 });
 
+test("a logger that throws costs neither the bound nor the answer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const throwing = () => {
+    throw new Error("the log could not be written");
+  };
+  // Every way to defaults, its line refused.
+  for (const fetch of [
+    answer(503, null),
+    answer(200, { origin: "file", flags: { a: 1 } }),
+    async () => {
+      throw new Error("connection refused");
+    },
+  ]) {
+    assert.equal(await waitForLaunchFlags("http://127.0.0.1:9", { fetch, logError: throwing }), null);
+  }
+  // The give-up: still answers at the bound, and still cuts the
+  // request off.
+  let signal = null;
+  const pending = waitForLaunchFlags("http://127.0.0.1:9", {
+    fetch: (_url, init) => {
+      signal = init.signal;
+      return new Promise(() => {});
+    },
+    logError: throwing,
+  });
+  t.mock.timers.tick(FLAGS_WAIT_MS);
+  assert.equal(await pending, null);
+  assert.equal(signal.aborted, true);
+});
+
+test("an error status's body is released, not left holding the connection", async () => {
+  let cancelled = false;
+  const got = await waitForLaunchFlags("http://127.0.0.1:9", {
+    fetch: async () => ({
+      ok: false,
+      status: 503,
+      body: {
+        cancel: async () => {
+          cancelled = true;
+        },
+      },
+    }),
+    logError: () => {},
+  });
+  assert.equal(got, null);
+  assert.equal(cancelled, true);
+});
+
 test("an answer of the wrong shape is no flags", () => {
   for (const body of [
     null,
