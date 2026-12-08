@@ -80,6 +80,15 @@ const episodes = Array.from({ length: 12 }, (_, i) => ({
 	relative_number: i + 1,
 	canonical_title: `Episode ${i + 1}`
 }));
+/** A show one episode past a page: its second page holds two. */
+const shortShow = { ...show, id: '43', canonical_title: 'Saga: Third Arc', episode_count: 14 };
+const shortEpisodes = Array.from({ length: 14 }, (_, i) => ({
+	...continueKitsuEpisode6,
+	id: `ep43-${i + 1}`,
+	number: i + 1,
+	relative_number: i + 1,
+	canonical_title: `Episode ${i + 1}`
+}));
 const similar = [
 	'Cowboy Bebop',
 	'Monster',
@@ -166,8 +175,16 @@ async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplica
 		if (p.startsWith('/api/image')) return answer(r, { status: 503 });
 		if (p === `/api/kitsu/anime/${show.id}`) return j(show);
 		if (p === `/api/kitsu/episodes/${show.id}`) return j(episodes);
+		if (p === `/api/kitsu/anime/${shortShow.id}`) return j(shortShow);
+		// Kitsu's pages are 20 episodes long: all 14 are on its first.
+		if (p === `/api/kitsu/episodes/${shortShow.id}`) {
+			const kitsuPage = new URL(r.request().url()).searchParams.get('page') ?? '1';
+			return j(kitsuPage === '1' ? shortEpisodes : []);
+		}
+		if (p === `/api/kitsu/franchise/${shortShow.id}/first-hop`) return j({ signal: 'none' });
 		if (p === '/api/availability') {
-			return j({ available: true, episode_count: 12, extra_episodes: [] });
+			const short = /"43"/.test(r.request().postData() ?? '');
+			return j({ available: true, episode_count: short ? 14 : 12, extra_episodes: [] });
 		}
 		if (p === '/api/kitsu/search') return j(similar);
 		if (p === `/api/kitsu/franchise/${show.id}/first-hop`) return j({ signal: 'none' });
@@ -358,6 +375,8 @@ type Case = {
 	landed: string;
 	/** The show page's band and poster frame are compared too. */
 	frame?: boolean;
+	/** Drawn with no edge while held: a placeholder's fill alone. */
+	edgeless?: string;
 	/** What makes the case: once landed, `box` is taller than `than`
 	 *  times `by`. */
 	taller?: { box: string; than: string; by: number; says: string };
@@ -409,7 +428,8 @@ const CASES: Case[] = [
 			hold: [/^\/api\/availability$/],
 			waiting: '.actions-loading',
 			landed: '.actions button.btn',
-			taller: BUTTONS_WRAP
+			taller: BUTTONS_WRAP,
+			edgeless: '.actions-loading .action-skel'
 		})
 	),
 	{
@@ -430,6 +450,16 @@ const CASES: Case[] = [
 		],
 		url: '/anime/42',
 		hold: [/^\/api\/kitsu\/episodes\/42$/],
+		waiting: '.ep-tile-skel',
+		from: '.body-col-episodes',
+		landed: '.ep-grid .ep-tile:not(.ep-tile-skel)'
+	},
+	{
+		title: "a show's episodes, opened at the second page",
+		launch: { locale: 'en', dejavu: false },
+		sizes: [[1920, 1080]],
+		url: `/anime/${shortShow.id}?page=2`,
+		hold: [/^\/api\/kitsu\/episodes\/43$/],
 		waiting: '.ep-tile-skel',
 		from: '.body-col-episodes',
 		landed: '.ep-grid .ep-tile:not(.ep-tile-skel)'
@@ -474,6 +504,16 @@ for (const c of CASES) {
 				await page.waitForTimeout(500);
 				await settled(page);
 				const before = c.frame ? await frame(page) : null;
+				if (c.edgeless) {
+					const edges = await page.evaluate(
+						(q: string) =>
+							[...document.querySelectorAll(q)].map((e) => getComputedStyle(e).borderTopColor),
+						c.edgeless
+					);
+					expect(edges.length).toBeGreaterThan(0);
+					for (const edge of edges)
+						expect(edge, 'the placeholder draws no edge').toBe('rgba(0, 0, 0, 0)');
+				}
 				expect(await mark(page, c.from ?? c.waiting)).toBeGreaterThan(0);
 				held.release();
 				await page.locator(c.landed).first().waitFor();

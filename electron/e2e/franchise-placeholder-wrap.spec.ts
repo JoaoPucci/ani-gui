@@ -516,3 +516,45 @@ test('opened with nothing naming the franchise yet, the placeholder draws no wor
 		await stopApp(app);
 	}
 });
+
+test("the placeholder's words stay undrawn in a forced-colours theme and cannot be selected", async () => {
+	test.setTimeout(120_000);
+	const held = new Held();
+	const { app, page } = await launch(held, { locale: 'en', dejavu: false, name: LONG_NAME });
+	try {
+		await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'active' });
+		await resize(app, page, 1280, 800);
+		await follow(page, `/anime/${show.id}`);
+		const link = page.locator(`main a[href="/anime/${show.id}/franchise"]`).first();
+		await link.waitFor();
+		held.hold();
+		const asked = held.asked;
+		await link.click();
+		await expect.poll(() => held.asked).toBe(asked + 1);
+		await expect
+			.poll(() => skeleton(page).evaluate((el) => Number(getComputedStyle(el).opacity)))
+			.toBe(1);
+		// A theme that forces colours repaints text in its own colour,
+		// and a selection paints it in the selection's: either would
+		// print the words the placeholder only holds room for.
+		const words = await skeleton(page).evaluate((el) => {
+			const runs = [...el.querySelectorAll('.masthead-text [aria-hidden="true"] *')].filter((e) =>
+				[...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== '')
+			);
+			return {
+				runs: runs.length,
+				drawn: runs
+					.map((e) => getComputedStyle(e).color)
+					.filter((c) => !/^rgba\(.*,\s*0\)$/.test(c) && c !== 'transparent'),
+				selectable: runs.map((e) => getComputedStyle(e).userSelect).filter((u) => u !== 'none')
+			};
+		});
+		expect(words.runs, "the placeholder holds the masthead's words").toBeGreaterThan(0);
+		expect(words.drawn, 'no run of words is drawn').toEqual([]);
+		expect(words.selectable, 'no run of words can be selected').toEqual([]);
+		held.release();
+		await expect(drawnPage(page).locator('h1')).toHaveText(LONG_NAME);
+	} finally {
+		await stopApp(app);
+	}
+});
