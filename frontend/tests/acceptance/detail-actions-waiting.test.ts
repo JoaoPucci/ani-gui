@@ -4,9 +4,10 @@
 //
 // The placeholder sets the buttons' own words so it wraps where they
 // will (electron/e2e/placeholders-land-in-place.spec.ts measures that).
-// Only the placeholder is busy: the list editor shares the row while
-// it waits, as it does after, and is no less usable for it, so a
-// screen reader must not be told to hold the row's contents back.
+// The list editor shares the row while it waits, as it does after, and
+// is no less usable for it, so a screen reader must not be told to hold
+// the row's contents back: with the editor there, nothing in the row is
+// marked busy (the placeholders are hidden from screen readers).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';

@@ -28,10 +28,12 @@
  *     naming what plays is as tall before the show's poster arrives as
  *     after, so the episode list under it stays.
  *
- * A case whose conditions are what moved it first says they hold (the
+ * A case that moved only under a condition first says it holds (the
  * buttons wrapped, the masthead's words outgrew the poster, the page
- * is drawn in DejaVu), so a run in which nothing wrapped fails by name
- * instead of passing without having tested anything.
+ * is drawn in DejaVu, the scrollbar arrived with the page), so a run
+ * in which nothing wrapped fails by name instead of passing without
+ * having tested anything. The episodes and the player moved under no
+ * condition but the read itself.
  *
  * Each case holds the read, marks where everything on the page stands
  * from the placeholder's top down, lets the read through and asserts
@@ -380,6 +382,9 @@ type Case = {
 	/** What makes the case: once landed, `box` is taller than `than`
 	 *  times `by`. */
 	taller?: { box: string; than: string; by: number; says: string };
+	/** The placeholder fits the window and the landed page does not:
+	 *  the scrollbar arrives with the page. */
+	scrollArrives?: boolean;
 };
 
 const showDetail = /^\/api\/kitsu\/anime\/42$/;
@@ -417,7 +422,8 @@ const CASES: Case[] = [
 		hold: [showDetail],
 		waiting: 'main .poster-skeleton',
 		landed: 'main h1',
-		frame: true
+		frame: true,
+		scrollArrives: true
 	},
 	...(['es-419', 'pt-BR'] as const).map(
 		(locale): Case => ({
@@ -504,6 +510,11 @@ for (const c of CASES) {
 				await page.waitForTimeout(500);
 				await settled(page);
 				const before = c.frame ? await frame(page) : null;
+				const scrolls = () =>
+					page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight);
+				if (c.scrollArrives) {
+					expect(await scrolls(), `the placeholder fits ${width}x${height}`).toBe(false);
+				}
 				if (c.edgeless) {
 					const edges = await page.evaluate(
 						(q: string) =>
@@ -519,6 +530,9 @@ for (const c of CASES) {
 				await page.locator(c.landed).first().waitFor();
 				await page.waitForTimeout(300);
 				await settled(page);
+				if (c.scrollArrives) {
+					expect(await scrolls(), `the page outgrows ${width}x${height}`).toBe(true);
+				}
 				if (c.taller) {
 					const t = c.taller;
 					const [box, than] = await page.evaluate(
