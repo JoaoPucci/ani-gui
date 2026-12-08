@@ -10,6 +10,7 @@ const {
   displayKey,
   grantedSizeRecorder,
   initialSize,
+  onceLogger,
   readGeometry,
   remember,
   writeGeometry,
@@ -185,4 +186,95 @@ test("the recording is armed once: a second reveal after it settled records noth
   recorder.revealing();
   recorder.maximized({ width: 2560, height: 1400 });
   assert.deepEqual(writes, []);
+});
+
+// What a launch logs about the file. A missing one is a fresh install
+// and says nothing; one that cannot be read, or does not hold sizes,
+// says why. Either way the window opens as it did: at the work area.
+
+test("a missing file is a fresh install and says nothing", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const lines = [];
+  assert.deepEqual(readGeometry(path.join(dir, "window-geometry.json"), fs, (...p) => lines.push(p.join(" "))), {});
+  assert.deepEqual(lines, []);
+});
+
+test("a file that cannot be read says why, and is none", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const lines = [];
+  // A directory where the file should be: a real read failure that is
+  // not ENOENT, whoever runs the test.
+  const file = path.join(dir, "window-geometry.json");
+  fs.mkdirSync(file);
+  assert.deepEqual(readGeometry(file, fs, (...p) => lines.push(p.join(" "))), {});
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /window-geometry\.json/);
+  assert.match(lines[0], /EISDIR/);
+  const denied = {
+    readFileSync: () => {
+      throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    },
+  };
+  assert.deepEqual(readGeometry(file, denied, (...p) => lines.push(p.join(" "))), {});
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /EACCES/);
+});
+
+test("a file that does not hold sizes says why, and is none", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "window-geometry.json");
+  for (const body of ["", "{", "[]", "null", '"x"']) {
+    fs.writeFileSync(file, body);
+    const lines = [];
+    assert.deepEqual(readGeometry(file, fs, (...p) => lines.push(p.join(" "))), {}, body);
+    assert.equal(lines.length, 1, body);
+    assert.match(lines[0], /window-geometry\.json/, body);
+  }
+});
+
+test("a file that holds sizes says nothing", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "window-geometry.json");
+  const store = remember({}, wayland, { x: 0, y: 32, width: 1920, height: 1048 });
+  writeGeometry(file, store, fs);
+  const lines = [];
+  assert.deepEqual(readGeometry(file, fs, (...p) => lines.push(p.join(" "))), store);
+  assert.deepEqual(lines, []);
+});
+
+test("a logger that throws leaves the read as none", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-geometry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "window-geometry.json");
+  fs.writeFileSync(file, "{");
+  const throwing = () => {
+    throw new Error("log closed");
+  };
+  assert.deepEqual(readGeometry(file, fs, throwing), {});
+});
+
+// The launch reads the file again for each size the reveal records, so
+// a file that stays unreadable would say the same thing several times.
+test("the launch's logger says its first line and drops the rest", () => {
+  const lines = [];
+  const log = onceLogger((...p) => lines.push(p.join(" ")));
+  log("first", "line");
+  log("second");
+  log("third");
+  assert.deepEqual(lines, ["first line"]);
+});
+
+test("the launch's logger is spent even when its first line throws", () => {
+  let calls = 0;
+  const log = onceLogger(() => {
+    calls += 1;
+    throw new Error("log closed");
+  });
+  assert.throws(() => log("first"));
+  log("second");
+  assert.equal(calls, 1);
 });
