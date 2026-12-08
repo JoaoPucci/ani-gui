@@ -45,12 +45,16 @@ impl ByNumber {
                 return Ok(reaching(Some(reach.through)));
             }
         }
-        // A check again is what the site says now: its walk starts as
-        // a first visit's, from nothing held.
-        let held = reach
-            .filter(|_| kept_answers(cx))
-            .map_or(0, |reach| reach.through);
-        let heard = self.walked(show, audio, Walk::from(held, cap)).await?;
+        // A check again is what the site says now: nothing is held, and
+        // the site is asked again for the episode the kept reach names,
+        // so a walk cut by its allowance is got past on the next check.
+        let held = reach.map_or(0, |reach| reach.through);
+        let walk = if kept_answers(cx) {
+            Walk::from(held, cap)
+        } else {
+            Walk::rechecking(held, cap)
+        };
+        let heard = self.walked(show, audio, walk).await?;
         self.kept_walk(&scope, show, entry, cap, &heard)
     }
 

@@ -69,6 +69,9 @@ pub struct Walk {
     cap: Option<u32>,
     /// How many episodes were asked for.
     asked: u32,
+    /// For a check again, the episode the kept reach names, until the
+    /// site is asked for it ([`Walk::rechecking`]).
+    vouch: Option<u32>,
 }
 
 impl Walk {
@@ -83,6 +86,23 @@ impl Walk {
             missing: Vec::new(),
             cap,
             asked: 0,
+            vouch: None,
+        }
+    }
+
+    /// The walk of a check again under `cap`, where `kept` is the
+    /// episode the kept reach names. Nothing is held: the site is asked
+    /// for `kept` before anything above it, after the ceiling when
+    /// there is one, and the walk goes on from `kept` when the site
+    /// still has it, and as a first visit's when it does not. So a
+    /// check again says what the site has now, and still gets past
+    /// where a walk cut by its allowance stopped.
+    #[must_use]
+    pub fn rechecking(kept: u32, cap: Option<u32>) -> Self {
+        let vouch = (kept > 0 && cap.is_none_or(|cap| kept < cap)).then_some(kept);
+        Self {
+            vouch,
+            ..Self::from(0, cap)
         }
     }
 
@@ -101,6 +121,12 @@ impl Walk {
         let seen = self.seen;
         if self.cap.is_some_and(|cap| seen >= cap) {
             return None;
+        }
+        if let Some(kept) = self.vouch {
+            // After the ceiling, which usually ends the walk alone.
+            if self.cap.is_none_or(|cap| self.missing.contains(&cap)) {
+                return Some(kept);
+            }
         }
         let Some(missing) = self.lowest_missing() else {
             return match self.cap {
@@ -150,12 +176,17 @@ impl Walk {
     /// The source has `episode`.
     pub fn present(&mut self, episode: u32) {
         self.asked += 1;
+        if self.vouch.take_if(|kept| *kept == episode).is_some() {
+            // Still there: on from it, as a read from what is held.
+            self.base = episode;
+        }
         self.seen = self.seen.max(episode);
     }
 
     /// The source does not have `episode`.
     pub fn absent(&mut self, episode: u32) {
         self.asked += 1;
+        self.vouch.take_if(|kept| *kept == episode);
         if !self.missing.contains(&episode) {
             self.missing.push(episode);
         }
