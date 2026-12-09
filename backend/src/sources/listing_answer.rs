@@ -54,6 +54,7 @@ pub(super) fn surveyed(
 ) -> Option<Option<Failure>> {
     match said {
         Err(failed @ SourceError::Unreachable(_)) => told(cx, failed),
+        Err(SourceError::Inconclusive) => None,
         _ => heard.then_some(None),
     }
 }

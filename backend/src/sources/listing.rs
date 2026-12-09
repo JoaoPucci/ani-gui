@@ -180,8 +180,9 @@ impl Source for ListingSource {
             Err(error) => Err(unanswered(error)),
         };
         let heard = providers::gate_of(&self.state, self.provider).heard_since(asked_at);
-        let first = walked.claim.take();
-        if let Some(told) = answer::surveyed(cx, &said, heard).filter(|_| first) {
+        // The claim is taken only with something to record, so a
+        // caller with nothing leaves it to the next.
+        if let Some(told) = answer::surveyed(cx, &said, heard).filter(|_| walked.claim.take()) {
             self.told(told);
         }
         said
