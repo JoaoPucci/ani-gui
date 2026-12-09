@@ -241,6 +241,33 @@ async fn the_named_copy_served_for_the_numbered_one_is_taken_as_named() {
     }
 }
 
+#[tokio::test]
+async fn a_far_file_is_not_judged_by_a_file_of_another_copy() {
+    // The ask for the named copy did not settle, and the first source
+    // asked for the numbered copy served a far file. The source with a
+    // list of its own, asked for the numbered copy next, served the
+    // named one: it is no measure of the numbered file.
+    let (pool, log) = (pool(), log());
+    let seats = vec![
+        Fake::new(by_number(0), serve(Some(FAR)), &log).seat(),
+        Fake::new(by_number(1), Answer::Fail(SourceError::NoSuchEpisode), &log).seat(),
+        Fake::new(listing(), in_copy("uncensored"), &log)
+            .named(Answer::Fail(SourceError::Inconclusive))
+            .seat(),
+    ];
+    let played = played(&pool, &seats, &uncensored("3"), Copies::FallBack)
+        .await
+        .expect("served");
+    assert_eq!(
+        (played.source, played.which),
+        (by_number(0), Which::Default)
+    );
+    let now = crate::sources::facts::now();
+    assert!(!notes::read(&pool, &numbered_spot(by_number(0), 3)).bad(now));
+    let counts = crate::sources::counts::kept(&pool, by_number(0));
+    assert_eq!((counts.far_alone, counts.far_lost), (1, 0));
+}
+
 #[test]
 fn a_play_takes_what_the_copies_it_holds_to_allow() {
     use CopyServed::{Named, Numbered, Other};

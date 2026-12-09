@@ -1,9 +1,9 @@
 //! The copy a range download keeps, in each state of the switch. With
 //! it on, a range is one copy throughout: the copy named, or the
-//! numbered one, and an episode
-//! that copy lacks ends the range as a released range ends at an
-//! episode it cannot get. With it off, the released range takes such
-//! an episode from the other copy, as it always has.
+//! numbered one, and an episode that copy lacks ends the range as a
+//! released range ends at an episode it cannot get. With it off, the
+//! released range takes such an episode from the other copy, as it
+//! always has.
 
 use std::sync::Arc;
 
