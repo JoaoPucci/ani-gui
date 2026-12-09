@@ -561,7 +561,11 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		complete: 'boolean',
 		similar_hidden: 'string[]'
 	} satisfies Spec<LinkWire>,
-	WatchOrderStack: { front: 'string', summary: 'object' } satisfies Spec<WatchOrderStack>,
+	WatchOrderStack: {
+		front: 'string',
+		name: 'string',
+		summary: 'object'
+	} satisfies Spec<WatchOrderStack>,
 	FranchiseSummary: {
 		total: 'number',
 		main: 'number',
