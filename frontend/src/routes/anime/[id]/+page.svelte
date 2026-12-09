@@ -113,6 +113,7 @@
 	} from '$lib/play/play-cache';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
+	import { whileHeld } from '$lib/navigation/held';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { detailWarmTargets } from '$lib/play/warm-plan';
 	import { buildPlayQuery } from '$lib/play/play-url';
@@ -1780,16 +1781,28 @@
 	 *  the offer is for the page's own resume row. */
 	async function startLinkPicker() {
 		const own = resumeEntry?.id === linkSession.offer?.entry.id;
+		const holds = clickHolds();
 		const known = own ? defaultEpisode() : null;
 		const episode = known instanceof Promise ? await known : known;
+		if (!holds()) return;
 		void linkSession.start(episode ?? undefined);
+	}
+
+	/** Whether a click made now still holds the page: the same visit,
+	 *  the page still here, and no navigation away started since. */
+	function clickHolds(): () => boolean {
+		const atVisit = visit;
+		const here = navigationClaims.claim();
+		return () => visit === atVisit && !gone && here();
 	}
 
 	async function onPlay() {
 		if (nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (nothingAiredYet || airingIsPending) return;
-		const known = defaultEpisode();
+		// The episode may be asked for first: the click acts on its
+		// answer only while it still holds the page.
+		const known = whileHeld(defaultEpisode(), clickHolds());
 		const episode = known instanceof Promise ? await known : known;
 		if (episode === null || nothingAiredYet || airingIsPending) return;
 		void startPlay(episode);
@@ -1812,7 +1825,7 @@
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (!detail || nothingAiredYet || airingIsPending) return;
-		const known = defaultEpisode();
+		const known = whileHeld(defaultEpisode(), clickHolds());
 		const episode = known instanceof Promise ? await known : known;
 		if (episode === null || !detail || nothingAiredYet || airingIsPending) return;
 		const mode = audio;
