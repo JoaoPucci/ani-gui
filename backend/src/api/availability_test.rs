@@ -372,11 +372,35 @@ async fn a_check_again_the_site_does_not_answer_says_nobody_did_and_the_kept_row
     assert_eq!(rechecked["episode_count"], Value::Null);
     assert_eq!(rechecked["pending"], false);
 
-    // The failed ask took nothing back: the row answers the next
-    // check as it did.
+    // The failed ask took nothing back, and put the source down: the
+    // next check asks its site nothing, and the row, still kept,
+    // answers as far as it was seen, withheld while the site cannot
+    // be asked.
+    let asked = site.asked().len();
     let after = answered(&app, "/api/availability", ASKED).await;
-    assert_eq!(after["available"], true);
-    assert_eq!(after["episode_count"], 2);
+    assert_eq!(site.asked().len(), asked, "a source that is down was asked");
+    assert_eq!(after["available"], false);
+    assert_eq!(after["known_upto"], 2);
+    assert_eq!(
+        after["withheld"],
+        json!([{ "from": 1, "to": 2, "reason": "source_unreachable" }])
+    );
+
+    // Its site answering again brings it up, and the row answers the
+    // next check as it did.
+    let listing = registry::descriptors()
+        .find(|d| d.addressing == crate::sources::Addressing::ByOwnListing)
+        .expect("a source with a list of its own")
+        .id;
+    crate::sources::health::record(
+        &state.cache_pool,
+        listing,
+        crate::sources::health::Outcome::Answered,
+        crate::sources::facts::now(),
+    );
+    let up = answered(&app, "/api/availability", ASKED).await;
+    assert_eq!(up["available"], true);
+    assert_eq!(up["episode_count"], 2);
 }
 
 #[tokio::test]
