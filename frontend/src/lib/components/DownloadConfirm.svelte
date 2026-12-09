@@ -58,6 +58,11 @@
 	// stray "200" in the To input can't kick off a runaway loop.
 	const rangeMax = $derived(maxEpisode ?? RANGE_FALLBACK_CAP);
 
+	// The opening ranges asked, counted: only the latest one asked, by
+	// the dialog as it is open now, seeds the inputs. Not state: nothing
+	// draws it.
+	let seedAsks = 0;
+
 	/** Seed Range's inputs with the range the backend opens one on for
 	 *  `max` ($lib/download/default-range), while the modal is still in
 	 *  Range and the viewer has typed nothing in them meanwhile; a
@@ -65,7 +70,10 @@
 	 *  now, handed in: read here, inside the opening effect, it would
 	 *  make every edit re-run that effect. */
 	function seedRange(max: number | null, asked: { start: number; end: number }) {
+		const mine = ++seedAsks;
 		void rangeOnEnter(max).then((r) => {
+			// Asked by a dialog since closed, or before a later ask.
+			if (mine !== seedAsks) return;
 			const seed =
 				r && mode === 'range' ? seedOver(asked, { start: startEp, end: endEp }, r) : null;
 			if (seed) {
@@ -88,6 +96,8 @@
 
 	$effect(() => {
 		if (open) {
+			// A dialog opened again takes no range asked before.
+			seedAsks += 1;
 			dir = args?.download_dir && args.download_dir.length > 0 ? args.download_dir : defaultDir;
 			busy = false;
 			// IMPORTANT: never *read* a piece of $state inside this

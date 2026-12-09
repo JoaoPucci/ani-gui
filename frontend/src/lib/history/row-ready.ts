@@ -67,8 +67,8 @@ export interface ContinueRowReadyDeps {
  *      play (the watched ep again when it was left part-way, else the
  *      next one against that cap), not an episode the user finished.
  *      Answers for a row are taken in the order the row fired: one
- *      that lands after a later fire's answer is dropped. A row the
- *      backend could not answer for fetches nothing. Cour-split shows are routed through
+ *      that lands after a later fire's answer, or its failure, is
+ *      dropped. A row the backend could not answer for fetches nothing. Cour-split shows are routed through
  *      resolveHistoryEntry so the page index resolves to the parent
  *      Kitsu show's per-cour numbering.
  *

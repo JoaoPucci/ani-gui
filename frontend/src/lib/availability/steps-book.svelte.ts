@@ -12,8 +12,9 @@
  * answer to what the page holds now (`when`), asking for it again when
  * the last one failed, and acts on nothing when that fails too. One
  * question is out at a time; places that change meanwhile are asked
- * once it answers. A failed answer leaves the last one drawn, and an
- * answer for a place older than the one drawn is kept but not drawn.
+ * once it answers, or fails. A failed answer leaves the last one drawn,
+ * and an answer for a place older than the one drawn is kept but not
+ * drawn.
  *
  * An answer is the backend's to the ask alone, so the answers a reader
  * gave are kept for it, and a page asking only what that reader has
@@ -100,14 +101,23 @@ export class StepsBook {
 			if (whole) entries.forEach(([, ask], i) => keep(this.#kept, ask, steps[i]));
 			// Answered at once meanwhile: this answer is for an older place.
 			if (this.#answer?.key === this.#wanted) break;
-			this.#failed = !whole;
-			if (!whole) break;
+			// The page moved on meanwhile: what it holds now is asked
+			// for, whatever became of this ask.
+			const current = key === this.#wanted;
+			if (!whole) {
+				if (current) {
+					this.#failed = true;
+					break;
+				}
+				continue;
+			}
+			this.#failed = false;
 			// Taken at once meanwhile for a newer place, which is out:
 			// drawn over by its own answer only.
-			if ((this.#answer?.seq ?? 0) > seq) continue;
+			if (!current && (this.#answer?.seq ?? 0) > seq) continue;
 			this.#answer = {
 				key,
-				seq,
+				seq: current ? this.#seq : seq,
 				steps: Object.fromEntries(entries.map(([id], i) => [id, steps[i]]))
 			};
 		}
