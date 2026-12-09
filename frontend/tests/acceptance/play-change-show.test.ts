@@ -43,6 +43,8 @@ vi.mock('$app/navigation', () => ({
 
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import PlayRoute from './PlayRoute.svelte';
+import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
+import { askSteps } from '../../src/lib/availability/steps-ask';
 import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
@@ -817,6 +819,45 @@ describe('switching to the pick', () => {
 		expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe('7');
 		// The card's point is not the pick's: none is carried.
 		expect(recoveryResume.consume(RIGHT, 7)).toBeNull();
+	});
+
+	it('has where the player goes from the episode the pick opens on answered as it opens', async () => {
+		// The pick's own row is at episode 6, watched through: the switch
+		// opens 7. The player the switch opens draws its Previous and Next
+		// buttons from that answer, so it is in by then, as they always
+		// drew at once.
+		backend.rows = [
+			...backend.rows,
+			{ ep_no: '6', id: PICK_OWN, title: RIGHT_TITLE, kitsu_id: RIGHT }
+		];
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		await openPicker();
+		const row = () =>
+			Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+				(b.textContent ?? '').includes(RIGHT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the pick among the candidates');
+		row()!.click();
+		await until(
+			() => (dialog()?.textContent ?? '').includes(m.play_link_switch_hint_own({ episode: '7' })),
+			'the step saying where the pick picks up'
+		);
+		button(m.play_link_switch_now(), dialog()!)!.click();
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		// `draw` reads what is kept, asking nothing.
+		const answered = () =>
+			new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: 7 }) !== undefined;
+		let answeredAtOpen = false;
+		vi.mocked(goto).mockImplementationOnce(async () => {
+			answeredAtOpen = answered();
+		});
+		pickPlay()!.dispatch(
+			'done',
+			JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to land');
+		expect(answeredAtOpen).toBe(true);
 	});
 
 	it("keeps the card's episode for a pick the viewer is not further along in", async () => {
