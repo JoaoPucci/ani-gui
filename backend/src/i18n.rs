@@ -121,6 +121,9 @@ pub mod keys {
     /// not be asked, did not answer, or answered nothing that settles
     /// it (`AniError::NotPlayableNow`).
     pub const PLAY_NOT_PLAYABLE_NOW: &str = "error.play.not_playable_now";
+    /// Every file served for a dub of the episode held the original
+    /// audio, and no source served a dub (`AniError::NoDub`).
+    pub const PLAY_NO_DUB: &str = "error.play.no_dub";
     /// The show was found and its stream server did not serve the
     /// episode — did not answer, timed out, or served nothing the
     /// client could play (`AniError::StreamServerFailed`). The copy
@@ -165,6 +168,7 @@ mod tests {
             NETWORK_UPSTREAM,
             PLAY_EPISODE_UNAVAILABLE,
             PLAY_NOT_PLAYABLE_NOW,
+            PLAY_NO_DUB,
             PLAY_STREAM_SERVER_FAILED,
             REQUEST_INVALID_KITSU_ID,
             REQUEST_INVALID_SEARCH_OFFSET,

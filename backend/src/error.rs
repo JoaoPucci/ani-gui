@@ -386,7 +386,7 @@ impl AniError {
             Self::NoResults | Self::RefusedByName => "error.search.no_results",
             Self::EpisodeUnavailable => crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE,
             Self::NotPlayableNow => crate::i18n::keys::PLAY_NOT_PLAYABLE_NOW,
-            Self::NoDub { .. } => crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE,
+            Self::NoDub { .. } => crate::i18n::keys::PLAY_NO_DUB,
             Self::StreamServerFailed { .. } => crate::i18n::keys::PLAY_STREAM_SERVER_FAILED,
             Self::ParseFailed { .. } => "error.scraper.parse_failed",
             Self::FfmpegMissing => crate::i18n::keys::DOWNLOAD_FFMPEG_MISSING,

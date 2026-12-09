@@ -83,6 +83,13 @@ function isUnreadableAnswer(e: unknown): boolean {
 	return typeof e === 'object' && e !== null && (e as { kind?: unknown }).kind === 'parse_failed';
 }
 
+/** Whether a play failure is an episode with no dub: every file served
+ *  as the dub was the original audio. Read from the kind alone, like
+ *  the unreadable answer. */
+function isNoDub(e: unknown): boolean {
+	return typeof e === 'object' && e !== null && (e as { kind?: unknown }).kind === 'no_dub';
+}
+
 /** Whether a play failure is a host whose name did not resolve. Read
  *  from the kind alone, like the unreadable answer. */
 function isLookupFailure(e: unknown): boolean {
@@ -102,7 +109,8 @@ function isLookupFailure(e: unknown): boolean {
  *  might have the episode could not be asked or did not answer, so it
  *  cannot be played right now (the key's own sentence, read before
  *  the episode verdict, so neither the episode nor the other audio is
- *  named); episode_unavailable → the show
+ *  named); no_dub → every file served as the dub was the original
+ *  audio (the key's own sentence, by the kind alone); episode_unavailable → the show
  *  is there and this episode is not, suggesting the other audio only
  *  when `ctx.otherAudio` is true; stream_server_failed → the show
  *  is there and its video server did not serve the episode (the
@@ -129,6 +137,13 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// the host and the DNS or VPN settings, the same on every surface.
 		// Read before the connection branch below, which it would
 		// otherwise fall past to the generic copy.
+		return describeError(e);
+	}
+	if (isNoDub(e)) {
+		// The episode is there, in the original audio, and has no dub:
+		// the key's own sentence says so and points at the subtitles,
+		// the same on every surface. Neither a retry nor the missing-
+		// episode copy fits.
 		return describeError(e);
 	}
 	const raw = classifierText(e);
