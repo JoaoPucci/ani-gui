@@ -23,9 +23,20 @@
 // main thread and floods it with evaluations, each of which reads
 // `performance` only if it lands inside the window: after undici has
 // started loading `perf_hooks` and before `perf_hooks` has finished.
-// The main thread then makes its first `new Headers()`. Without the
+// The main thread waits until the flood has reached it (an evaluation
+// has run on it), then makes its first `new Headers()`. Without the
 // warm-up, a child breaks most of the time; with it, `perf_hooks` is
 // loaded before undici is, and no read can pin it part-loaded.
+//
+// The wait is for that witness, not for a fixed time. The main thread
+// once gave the worker 5 ms and went on, and nothing held the worker to
+// that: a worker not yet scheduled when the load starts sends nothing
+// into its window. On a Windows runner every child of one run reported
+// no read in the window, and the control failed; whether a late flood
+// is what happened there is not known. Each child now also reports how
+// many evaluations ran before and during its load, and each test puts
+// every child's report in the run's output as a diagnostic, so a run
+// says whether the flood was there, passing or not.
 //
 // The second test is the harness's own control. A Node that fixed its
 // getter, or renamed the modules the gate looks for, would leave the
@@ -48,18 +59,25 @@ const WARM_MODULE = path.join(__dirname, "warm-globals.cjs");
  *  control asks. */
 const CHILDREN = 10;
 
-/** The longest one child may take: its worker floods for half a second
- *  at most, and the child exits once its `new Headers()` has run. */
+/** The longest one child may take: its main thread waits for the flood
+ *  for `FLOOD_WAIT_MS` at most, its worker floods for half a second at
+ *  most, and the child exits once its `new Headers()` has run. */
 const CHILD_MS = 20_000;
+
+/** The longest the main thread waits for the flood's first evaluation
+ *  before making its load anyway; the child then reports none. */
+const FLOOD_WAIT_MS = 5_000;
 
 /**
  * One child's program, run with `-e`. `warm` is the warm-up module's
  * path, or null for none. Prints one JSON line: what `new Headers()`
- * did, whether an evaluation read `performance` inside the window, and
- * what `performance` was afterwards.
+ * did, whether an evaluation read `performance` inside the window, what
+ * `performance` was afterwards, how many evaluations had run before the
+ * load and how many ran during it.
  */
 function raceProgram(warm) {
   const read = `(() => {
+    globalThis.__evals = (globalThis.__evals || 0) + 1;
     const L = process.moduleLoadList;
     if (!globalThis.__readMidLoad
         && L.includes('NativeModule internal/perf/resource_timing')
@@ -89,7 +107,8 @@ function raceProgram(warm) {
     w.once('online', () => {
       w.postMessage('go');
       const t = Date.now();
-      while (Date.now() - t < 5) {}
+      while (globalThis.__evals === undefined && Date.now() - t < ${FLOOD_WAIT_MS}) {}
+      const evalsBefore = globalThis.__evals || 0;
       let headers;
       try {
         new Headers();
@@ -101,6 +120,8 @@ function raceProgram(warm) {
         headers,
         readMidLoad: globalThis.__readMidLoad !== undefined,
         performance: typeof globalThis.performance,
+        evalsBefore,
+        evalsDuring: (globalThis.__evals || 0) - evalsBefore,
       }));
       process.exit(0);
     });
@@ -141,8 +162,13 @@ async function runChildren(warm) {
   return results;
 }
 
-test("with the warm-up first, an inspector read during fetch's first load breaks nothing", { timeout: CHILDREN * CHILD_MS }, async () => {
+test("with the warm-up first, an inspector read during fetch's first load breaks nothing", { timeout: CHILDREN * CHILD_MS }, async (t) => {
   const results = await runChildren(WARM_MODULE);
+  t.diagnostic(`children: ${JSON.stringify(results)}`);
+  // A child whose load no evaluation reached exercised nothing: its
+  // `performance` is intact whether or not the warm-up works.
+  const unexercised = results.filter((r) => !(r.evalsDuring > 0));
+  assert.deepEqual(unexercised, [], `${unexercised.length} of ${CHILDREN} children made their load with no evaluation arriving`);
   const broken = results.filter((r) => r.headers !== "ok" || r.performance !== "object");
   assert.deepEqual(
     broken,
@@ -151,8 +177,9 @@ test("with the warm-up first, an inspector read during fetch's first load breaks
   );
 });
 
-test("without the warm-up, the same harness reaches the race and breaks fetch's globals", { timeout: CHILDREN * CHILD_MS }, async () => {
+test("without the warm-up, the same harness reaches the race and breaks fetch's globals", { timeout: CHILDREN * CHILD_MS }, async (t) => {
   const results = await runChildren(null);
+  t.diagnostic(`children: ${JSON.stringify(results)}`);
   const broken = results.filter(
     (r) => r.readMidLoad && r.headers.startsWith("threw") && r.performance === "undefined",
   );

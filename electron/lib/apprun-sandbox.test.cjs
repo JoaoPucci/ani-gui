@@ -26,7 +26,8 @@ const { prepareTree, PROBE_BOUND_SECONDS } = require("./appimage-tree.cjs");
 
 // AppRun is a Linux launcher, run here under bash in a session of its
 // own; on any other platform there is nothing to run it on.
-const test = (name, fn) => nodeTest(name, { skip: process.platform !== "linux" }, fn);
+const linuxOnly = process.platform !== "linux" && "AppRun is a Linux launcher, run under bash";
+const test = (name, fn) => nodeTest(name, { skip: linuxOnly }, fn);
 const { SANDBOX_PROBE_SWITCH } = require("./sandbox-probe.cjs");
 const { launcherScript } = require("./linux-launcher.cjs");
 
@@ -634,10 +635,12 @@ for (const probe of ["answers, then exits 1", "answers, then hangs"]) {
 // has gone, a write to which is a SIGPIPE) still launches. The app
 // starts with SIGPIPE as the launch had it, not ignored on the line's
 // account: an ignored signal stays ignored across exec.
-const SIGPIPE_BIT = 1n << BigInt(os.constants.signals.SIGPIPE - 1);
+// Read when a case runs: Windows names no SIGPIPE, and this file is
+// loaded there to report its cases as skipped.
+const sigpipeBit = () => 1n << BigInt(os.constants.signals.SIGPIPE - 1);
 const ignoresSigpipe = (line) => {
   const m = /^SigIgn:\s*([0-9a-f]+)\s*$/.exec(line || "");
-  return m === null ? line : (BigInt(`0x${m[1]}`) & SIGPIPE_BIT) !== 0n;
+  return m === null ? line : (BigInt(`0x${m[1]}`) & sigpipeBit()) !== 0n;
 };
 for (const [how, shell] of [
   ["closed", 'exec 2>&-; exec "$@"'],
@@ -674,7 +677,7 @@ const coreLimit = (line) => {
   const m = /^Max core file size\s+(\S+)\s+(\S+)\s+bytes\s*$/.exec(line || "");
   return m === null ? line : { soft: m[1], hard: m[2] };
 };
-nodeTest("the probe runs with a core limit of exactly 1 byte, which no crash reporter is started for", { skip: process.platform !== "linux" }, (t) => {
+nodeTest("the probe runs with a core limit of exactly 1 byte, which no crash reporter is started for", { skip: linuxOnly }, (t) => {
   const hard = spawnSync("bash", ["-c", "ulimit -H -c"], { encoding: "utf8" }).stdout.trim();
   if (hard === "0") {
     t.skip("the hard core limit here is 0: no limit of 1 can be set");
@@ -707,7 +710,7 @@ test("where the hard core limit is 0 already, the probe runs with core dumps off
 // A prlimit that cannot run stands in for a host without one: a
 // directory ahead of the rest of PATH whose prlimit answers as a
 // missing command does.
-nodeTest("where prlimit is missing, the probe runs with core dumps off and the app still starts", { skip: process.platform !== "linux" }, (t) => {
+nodeTest("where prlimit is missing, the probe runs with core dumps off and the app still starts", { skip: linuxOnly }, (t) => {
   const hard = spawnSync("bash", ["-c", "ulimit -H -c"], { encoding: "utf8" }).stdout.trim();
   if (hard === "0") {
     t.skip("the hard core limit here is 0: the limit would be 0 either way");
