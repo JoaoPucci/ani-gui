@@ -33,7 +33,7 @@ fn exact(_: &str, _: &str) -> bool {
     false
 }
 
-fn ordered<'n>(given: &'n [String], same: impl Fn(&str, &str) -> bool) -> Vec<&'n str> {
+fn ordered(given: &[String], same: impl Fn(&str, &str) -> bool) -> Vec<&str> {
     in_order_by(given, Some(&uncensored()), same)
         .into_iter()
         .map(String::as_str)
