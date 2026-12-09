@@ -10,7 +10,9 @@
  * to on a real launch, through the same `window.aniGui.flags` the
  * renderer's `flagOn` reads, with the app opening its window in both.
  * And what the entry points that branch on it answer: the check
- * (`POST /api/availability`) and its batch. Off, the check is the
+ * (`POST /api/availability`), its batch, and the other audio
+(`POST /api/availability/other-audio`), which reads the batch's
+answer for the other mode. Off, the check is the
  * released one: it goes to its site for a show nothing is kept of,
  * and a test launch reaches no host beyond this machine (launch.ts),
  * so it answers its own "could not reach" error. On, it answers the
@@ -18,8 +20,10 @@
  * is kept: on a fresh profile that is nothing, said as such. That it
  * asks no site is held where a site can be watched, in the backend's
  * route tests (`api/availability_test.rs`): this file sees the answer
- * and not the requests behind it. The batch reads what is kept in both
- * states. Nothing here reaches a real site in either.
+ * and not the requests behind it. The batch, and so the other audio,
+ * reads what is kept in both states: on a fresh profile, nothing, so
+ * nothing is known of the other audio either. Nothing here reaches a
+ * real site in either.
  *
  * An entry point that gains a branch adds its behaviour in each state
  * to this file with the change that gives it one.
@@ -66,6 +70,7 @@ interface Checked {
 	status: number;
 	answer: Record<string, unknown> | null;
 	batch: unknown;
+	otherAudio: unknown;
 }
 
 /** Launch the app with the flags file `file` returns for the profile's
@@ -106,13 +111,19 @@ async function launchWith(
 		});
 		const text = await check.text();
 		const batch = await post('/api/availability/batch', { kitsu_ids: ['1'], mode: 'sub' });
+		const otherAudio = await post('/api/availability/other-audio', {
+			kitsu_id: '1',
+			mode: 'sub',
+			episode: 1
+		});
 		return {
 			origin: bridge.origin,
 			flags: bridge.flags,
 			checked: {
 				status: check.status,
 				answer: asObject(text),
-				batch: await batch.json()
+				batch: await batch.json(),
+				otherAudio: await otherAudio.json()
 			}
 		};
 	} finally {
@@ -133,6 +144,9 @@ function asObject(text: string): Record<string, unknown> | null {
 /** Nothing is kept on a fresh profile: the batch lists no show. */
 const NOTHING_KEPT = { cached: {}, playable_episode_counts: {} };
 
+/** With nothing kept, nothing is known of the other audio. */
+const NOTHING_KNOWN = { show: null, episode: null };
+
 /** The released check answered. It asks its site for a show nothing
  *  is kept of, a test launch reaches no host beyond this machine, and
  *  the released check says so with its own error: no offer, and not
@@ -141,6 +155,7 @@ function expectReleased(checked: Checked) {
 	expect(checked.status).toBe(503);
 	expect(checked.answer).toEqual({ key: 'error.network.unreachable', kind: 'network' });
 	expect(checked.batch).toEqual(NOTHING_KEPT);
+	expect(checked.otherAudio).toEqual(NOTHING_KNOWN);
 }
 
 /** The sources' offer answered, from what is kept: nothing, which is
@@ -158,6 +173,7 @@ function expectOffer(checked: Checked) {
 	expect(typeof checked.answer?.revision).toBe('string');
 	expect(checked.answer).not.toHaveProperty('provider');
 	expect(checked.batch).toEqual(NOTHING_KEPT);
+	expect(checked.otherAudio).toEqual(NOTHING_KNOWN);
 }
 
 const turnOn = (signer: Signer) => (dir: string) => writeFlagsFile(dir, { [FLAG]: true }, signer);
