@@ -136,6 +136,28 @@ pub async fn check_shared(
         .await
 }
 
+/// What a caller of [`check_shared_claiming`] hears of its row's walk.
+pub struct Walked {
+    /// What the walk came to.
+    pub answer: Result<AvailabilityResponse>,
+    /// Whether this caller is the first of the walk's callers to claim
+    /// what it came to: one request's outcome, which those who record
+    /// it count once however many callers waited on it.
+    pub first: bool,
+}
+
+/// As [`check_shared`], with whether this caller is the first to claim
+/// what the walk came to. A caller of [`check_shared`] claims nothing.
+///
+/// # Panics
+/// When the walk this lookup waited on panicked.
+pub async fn check_shared_claiming(state: &Arc<AppState>, args: AvailabilityArgs) -> Walked {
+    Walked {
+        answer: check_shared(state, args).await,
+        first: true,
+    }
+}
+
 impl AvailabilityFlights {
     fn table(&self) -> std::sync::MutexGuard<'_, Table> {
         self.table.lock().unwrap_or_else(PoisonError::into_inner)

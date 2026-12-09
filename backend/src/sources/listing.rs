@@ -317,6 +317,10 @@ mod tests;
 mod budget_tests;
 
 #[cfg(test)]
+#[path = "listing_health_test.rs"]
+mod health_tests;
+
+#[cfg(test)]
 #[path = "listing_prop_test.rs"]
 mod prop_tests;
 

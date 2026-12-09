@@ -380,6 +380,50 @@ async fn a_check_again_the_site_does_not_answer_says_nobody_did_and_the_kept_row
 }
 
 #[tokio::test]
+async fn a_listing_site_that_fails_a_pages_check_is_not_asked_again_while_it_is_down() {
+    let kitsu = kitsu().await;
+    let walk = registry::legacy_walk();
+    let site = Arc::new(TableProvider::unreachable().answering_as(walk[0]));
+    let providers = ProviderSet::listing(walk).with_stub(Arc::clone(&site));
+    let state = state_providing(&kitsu.uri(), decided(true), providers);
+    crate::cache::meta_cache_put(
+        &state.cache_pool,
+        &format!("{}1", crate::cache::families::ANILIST_MEDIA_RECORDING_MAL),
+        "",
+        3600,
+    )
+    .expect("seed AniList's media for the entry");
+    let listing = registry::descriptors()
+        .find(|d| d.addressing == crate::sources::Addressing::ByOwnListing)
+        .expect("a source with a list of its own")
+        .id;
+    let app = test_router(Arc::clone(&state));
+
+    // Nothing is kept and nothing else plays: the page waits on the
+    // site, which does not answer.
+    let first = answered(&app, "/api/availability", ASKED).await;
+    assert_eq!(first["available"], false);
+    let asked = site.asked().len();
+    assert!(asked > 0, "the site was never asked");
+    assert!(
+        matches!(
+            crate::sources::health::kept(&state.cache_pool, listing),
+            crate::sources::health::Health::Down { .. }
+        ),
+        "{:?}",
+        crate::sources::health::kept(&state.cache_pool, listing)
+    );
+
+    // Down, the source is seated as one that cannot be asked: the
+    // next page's check, and the one after, ask its site nothing.
+    for _ in 0..2 {
+        let again = answered(&app, "/api/availability", ASKED).await;
+        assert_eq!(again["available"], false);
+    }
+    assert_eq!(site.asked().len(), asked, "a source that is down was asked");
+}
+
+#[tokio::test]
 async fn an_answer_ahead_of_a_reading_carries_its_ticket_and_the_wait_route_says_when_it_lands() {
     let kitsu = MockServer::start().await;
     let (state, _) = state(&kitsu, true);
