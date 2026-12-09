@@ -220,7 +220,12 @@ impl Source for ListingSource {
         };
         let at_start = RowAtStart::read(state, kitsu_id, mode).await;
         // The request a stamp put right below serves: a show removed
-        // from history since it began is not stamped.
+        // from history since this resolve began is not stamped. The
+        // released play's guard begins with the request; this one
+        // begins after the catalogue read and any source asked before
+        // this one. A removal in between is missed, and the numbering
+        // it took is written back for a key with no row left, which
+        // nothing reads, and which a later play would write the same.
         let asked = crate::history::guard::Asked::now(&state.history_path, kitsu_id);
         let mut attempt = ResolveAttempt {
             request,
