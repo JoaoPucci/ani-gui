@@ -162,6 +162,9 @@ pub fn note_length(pool: &SqlitePool, spot: &Spot, secs: f64) {
 pub fn note_bad(pool: &SqlitePool, spot: &Spot, now: u64) {
     change(pool, &spot.key(), spot.source, |notes| {
         notes.bad_at = Some(now);
+        // Judged afresh once the note lapses: measured again, not read
+        // by the length that condemned it.
+        notes.length_secs = None;
     });
 }
 

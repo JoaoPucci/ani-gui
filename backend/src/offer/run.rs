@@ -14,9 +14,10 @@
 //! episode ([`super::length_check`]), and then against the subtitles
 //! the viewer wants. See [`run`].
 //!
-//! After [`WATCHDOG`] with nothing served, the page is told the play is
-//! still working, and told again at each source asked after that. The
-//! play is never cancelled for it.
+//! After [`WATCHDOG`] with nothing served, counted from the play's
+//! start ([`Since`]), the page is told the play is still working, and
+//! told again at each source asked after that. A wait before the plan
+//! runs counts too ([`before`]). The play is never cancelled for it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -93,6 +94,17 @@ pub async fn run(
     asked: &Asked<'_>,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Played, Unserved> {
+    run_since(pool, seats, asked, Since::now(), on_still).await
+}
+
+/// [`run_since`], walked.
+async fn walked(
+    pool: &SqlitePool,
+    seats: &[Seat],
+    asked: &Asked<'_>,
+    since: Since,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+) -> Result<Played, Unserved> {
     let now = crate::sources::facts::now();
     let views: Vec<View> = seats
         .iter()
@@ -119,8 +131,9 @@ pub async fn run(
         not_now: plan.skipped_unusable(),
         now,
         watch: Watch {
-            due: tokio::time::Instant::now() + WATCHDOG,
-            told: false,
+            due: since.due,
+            told: since.told.is_some(),
+            last: since.told.flatten(),
             on_still,
         },
     };
@@ -147,6 +160,9 @@ pub async fn run(
 #[derive(Debug)]
 pub struct Since {
     due: tokio::time::Instant,
+    /// The source the page was told of before the plan ran, until the
+    /// plan asks it: the page is not told of it twice in a row.
+    told: Option<Option<SourceId>>,
 }
 
 impl Since {
@@ -155,6 +171,7 @@ impl Since {
     pub fn now() -> Self {
         Self {
             due: tokio::time::Instant::now() + WATCHDOG,
+            told: None,
         }
     }
 }
@@ -167,7 +184,18 @@ pub async fn before<F: std::future::Future>(
     first: Option<SourceId>,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> F::Output {
-    let _ = (since, first, on_still);
+    if since.told.is_some() {
+        return work.await;
+    }
+    tokio::pin!(work);
+    tokio::select! {
+        out = &mut work => return out,
+        () = tokio::time::sleep_until(since.due) => {}
+    }
+    if let Some(id) = first {
+        on_still(id);
+    }
+    since.told = Some(first);
     work.await
 }
 
@@ -182,8 +210,7 @@ pub async fn run_since(
     since: Since,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Played, Unserved> {
-    let _ = since;
-    run(pool, seats, asked, on_still).await
+    walked(pool, seats, asked, since, on_still).await
 }
 
 /// One play's walk down its plan: the steps asked, what each answered,
@@ -308,13 +335,15 @@ impl Walk<'_, '_> {
 struct Watch<'f> {
     due: tokio::time::Instant,
     told: bool,
+    /// The source the page was last told of before the plan ran.
+    last: Option<SourceId>,
     on_still: &'f mut (dyn FnMut(SourceId) + Send),
 }
 
 impl Watch<'_> {
     /// A source is about to be asked.
     fn asking(&mut self, id: SourceId) {
-        if self.told {
+        if self.told && self.last.take() != Some(id) {
             (self.on_still)(id);
         }
     }

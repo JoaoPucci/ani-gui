@@ -67,14 +67,21 @@ pub async fn resolve(
     wanted: &Wanted<'_>,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Resolved, AniError> {
-    let show = show_for(state, on, wanted).await;
+    let mut since = run::Since::now();
     let seats = super::standing::seats(state, on);
-    played(
+    // The catalogue's read comes first, and counts toward the
+    // watchdog: past it, the page hears of the source asked first.
+    let first = seats
+        .iter()
+        .find(|seat| seat.usable)
+        .map(|seat| seat.source.descriptor().id);
+    let show = run::before(show_for(state, on, wanted), &mut since, first, on_still).await;
+    played_since(
         &state.cache_pool,
         show,
         &seats,
-        &wanted.ask,
-        wanted.copies,
+        (&wanted.ask, wanted.copies),
+        since,
         on_still,
     )
     .await
@@ -93,6 +100,26 @@ pub async fn played(
     copies: Copies,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Resolved, AniError> {
+    played_since(
+        pool,
+        show,
+        seats,
+        (ask, copies),
+        run::Since::now(),
+        on_still,
+    )
+    .await
+}
+
+/// [`played`], for a play that began at `since`.
+async fn played_since(
+    pool: &SqlitePool,
+    show: ShowQuery,
+    seats: &[Seat],
+    (ask, copies): (&EpisodeAsk, Copies),
+    since: run::Since,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+) -> Result<Resolved, AniError> {
     let asked = run::Asked {
         show: &show,
         ask,
@@ -102,7 +129,7 @@ pub async fn played(
         },
         copies,
     };
-    match run::run(pool, seats, &asked, on_still).await {
+    match run::run_since(pool, seats, &asked, since, on_still).await {
         Ok(played) => Ok(Resolved { show, played }),
         Err(Unserved::NotNow) => Err(AniError::NotPlayableNow),
         Err(Unserved::Unavailable) => Err(AniError::EpisodeUnavailable),
