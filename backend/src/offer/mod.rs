@@ -18,10 +18,15 @@
 //! what, [`merge`] unites what they said into one answer, and
 //! [`resume`] works out what follows from where the viewer stands.
 //! The availability check and its batch branch on the mode to reach
-//! it. No play, download, hand-off or playable check branches yet:
-//! each runs the released way whatever the switch says, and gains
-//! its branch with the work that gives the new mode something to do
-//! there.
+//! it.
+//!
+//! A play is resolved here too: [`plan`] decides which sources one
+//! episode asks and in what order, [`run`] asks them within their
+//! budgets and holds the file served to [`length_check`] and the
+//! viewer's subtitles, and [`play`] puts the two together for every
+//! way of starting a video. The play routes branch on the mode to
+//! reach it. The episode switch and the warm of a list's cards do not
+//! branch yet: each runs the released way whatever the switch says.
 
 pub mod answer;
 pub mod catalogue;
