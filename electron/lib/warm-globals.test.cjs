@@ -165,6 +165,10 @@ async function runChildren(warm) {
 test("with the warm-up first, an inspector read during fetch's first load breaks nothing", { timeout: CHILDREN * CHILD_MS }, async (t) => {
   const results = await runChildren(WARM_MODULE);
   t.diagnostic(`children: ${JSON.stringify(results)}`);
+  // A child whose load no evaluation reached exercised nothing: its
+  // `performance` is intact whether or not the warm-up works.
+  const unexercised = results.filter((r) => !(r.evalsDuring > 0));
+  assert.deepEqual(unexercised, [], `${unexercised.length} of ${CHILDREN} children made their load with no evaluation arriving`);
   const broken = results.filter((r) => r.headers !== "ok" || r.performance !== "object");
   assert.deepEqual(
     broken,
