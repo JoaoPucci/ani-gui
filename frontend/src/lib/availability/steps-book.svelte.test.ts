@@ -257,6 +257,18 @@ describe('StepsBook', () => {
 		expect(ask).toHaveBeenCalledTimes(1);
 	});
 
+	it('asks nothing more when the answer for an older place answers the place held now', async () => {
+		// Two viewers asked about; one leaves while the question is out.
+		// The answer lands for both, which answers the one left too.
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5), b: watched(7) });
+		book.update({ a: watched(5) });
+		asks[0].answer(true);
+		await vi.waitFor(() => expect(book.now('a')?.resume.episode).toBe(6));
+		expect(ask).toHaveBeenCalledTimes(1);
+	});
+
 	it('asks for a place the page moved to while a failed ask was out', async () => {
 		const { ask, asks } = gated();
 		const book = new StepsBook(ask);
