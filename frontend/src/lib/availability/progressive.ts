@@ -177,6 +177,9 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 		if (!run?.aborted) emit(items);
 		return;
 	}
+	// A run that ended while the batch was read has nobody to show
+	// the list to, and no verdict to hand over.
+	if (run?.aborted) return;
 	onVerdicts({ ...cached });
 	emit(items);
 	const unknown = items.filter((i) => !(i.id in cached));
