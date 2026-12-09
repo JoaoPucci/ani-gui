@@ -42,8 +42,8 @@ pub mod switches;
 pub mod trusts;
 
 pub use contract::{
-    Audio, Budget, Captions, Ceiling, Cx, EpisodeAsk, RequestClass, ResolvedStream, Served,
-    ShowQuery, SiteAccess, Source, SourceError, SubtitleTrack, Survey, Version,
+    Audio, Budget, Captions, Ceiling, CopyServed, Cx, EpisodeAsk, RequestClass, ResolvedStream,
+    Served, ShowQuery, SiteAccess, Source, SourceError, SubtitleTrack, Survey, Version,
 };
 pub use numbering::{EpisodeFacts, Filing, Numbered};
 pub use registry::SourceId;

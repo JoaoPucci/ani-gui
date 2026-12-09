@@ -247,9 +247,16 @@ async fn a_file_that_cannot_be_measured_with_nobody_near_plays() {
 #[tokio::test]
 async fn a_named_copy_is_not_checked_against_the_numbered_episodes_length() {
     let (pool, log) = (pool(), log());
-    let seats = vec![Fake::new(ORDER[2], serve(Some(CALAMITY)), &log).seat()];
+    // The source names the copy it served: a file it names no copy
+    // for is the numbered one.
+    let seats = vec![Fake::new(
+        ORDER[2],
+        Answer::InCopy("uncensored", Box::new(serve(Some(CALAMITY)))),
+        &log,
+    )
+    .seat()];
     let named = EpisodeAsk {
-        version: Some("Uncensored".into()),
+        version: Some("uncensored".into()),
         ..ask("1")
     };
     let show = show();

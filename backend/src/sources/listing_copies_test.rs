@@ -1,6 +1,6 @@
-//! The copy a source with a list of its own serves: the one an ask
-//! names, or none. The released resolve moves on to another copy when
-//! the one asked dead-ends; a named ask is not answered by that one.
+//! The copy a source with a list of its own serves, and names: the one
+//! an ask names, or the one the released resolve moved on to when the
+//! one asked dead-ended.
 
 use std::sync::Arc;
 
@@ -147,14 +147,14 @@ async fn a_copy_named_serves_from_that_copy() {
 }
 
 #[tokio::test]
-async fn a_copy_named_that_lacks_the_episode_does_not_have_it_though_another_copy_does() {
-    // The released resolve plays the plain copy here: asked for the
-    // uncensored one, the source says it does not have the episode,
-    // and the plan asks for the numbered copy in its own step, or not
-    // at all for a range kept to the uncensored copy.
+async fn a_copy_named_that_lacks_the_episode_is_answered_by_the_numbered_copy_named_as_such() {
+    // The released resolve plays the plain copy here. The source serves
+    // it and names it as the copy that served: whether the play takes
+    // it is the plan's to say (`offer::plan::taken`), so the source is
+    // not asked again for the copy it has just served.
     assert_eq!(
-        served(&two_copies(false), Some("uncensored")).await,
-        Err("NoSuchEpisode".to_string())
+        served_with_copy(&two_copies(false), Some("uncensored")).await,
+        Ok((PLAIN.to_string(), Some(VersionKind::Standard)))
     );
 }
 
@@ -187,30 +187,4 @@ async fn an_ask_naming_no_copy_is_served_from_the_one_its_number_plays() {
         served(&only_uncensored, None).await,
         Ok(UNCENSORED.to_string())
     );
-}
-
-#[test]
-fn a_named_copy_is_answered_by_that_copy_alone() {
-    use VersionKind::{Standard, Uncensored};
-    for (asked, played, answers) in [
-        // An ask naming no copy takes whichever copy served.
-        (None, None, true),
-        (None, Some(Standard), true),
-        (None, Some(Uncensored), true),
-        // A named copy is answered by that copy only.
-        (Some("uncensored"), Some(Uncensored), true),
-        (Some("uncensored"), Some(Standard), false),
-        // A show listed once has no named copy to serve.
-        (Some("uncensored"), None, false),
-        (Some("standard"), Some(Standard), true),
-        (Some("standard"), Some(Uncensored), false),
-        // A label no copy carries is answered by none.
-        (Some("remastered"), Some(Uncensored), false),
-    ] {
-        assert_eq!(
-            super::answer::the_copy_asked(asked, played),
-            answers,
-            "{asked:?} answered by {played:?}"
-        );
-    }
 }

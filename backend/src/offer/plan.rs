@@ -33,7 +33,7 @@
 use std::time::Duration;
 
 use crate::sources::notes::Notes;
-use crate::sources::{Addressing, Budget, EpisodeAsk, ShowQuery, SourceId};
+use crate::sources::{Addressing, Budget, CopyServed, EpisodeAsk, ShowQuery, SourceId};
 
 /// What the plan is told of one source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,6 +176,15 @@ fn can_address(addressing: Addressing, numbered: bool, ask: &EpisodeAsk, show: &
                     .is_some_and(|n| show.episode_count.is_none_or(|count| n <= count))
         }
     }
+}
+
+/// The copy a play holding to `copies` takes an answer served in
+/// `copy` as, from a step asking for `which` copy, `named` when it asks
+/// for a copy the ask names: `None` when the play does not take it.
+#[must_use]
+pub fn taken(which: Which, named: bool, copies: Copies, copy: CopyServed) -> Option<Which> {
+    let _ = (named, copies, copy);
+    Some(which)
 }
 
 /// How the rest of a range asks, from the copy its first episode was

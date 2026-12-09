@@ -58,6 +58,24 @@ fn copies() -> impl Strategy<Value = Copies> {
     prop_oneof![Just(Copies::FallBack), Just(Copies::KeepNamed)]
 }
 
+/// A step's copy and whether it asks for a copy the ask names: only a
+/// step asking as asked can.
+fn step_asking() -> impl Strategy<Value = (Which, bool)> {
+    prop_oneof![
+        Just((Which::AsAsked, true)),
+        Just((Which::AsAsked, false)),
+        Just((Which::Default, false)),
+    ]
+}
+
+fn copy_served() -> impl Strategy<Value = CopyServed> {
+    prop_oneof![
+        Just(CopyServed::Named),
+        Just(CopyServed::Numbered),
+        Just(CopyServed::Other),
+    ]
+}
+
 proptest! {
     /// A source that cannot be asked now is never asked; nor is one
     /// whose note under an hour old says it does not have the episode,
@@ -206,5 +224,32 @@ proptest! {
         let kept = named.is_some() && first == Which::AsAsked;
         prop_assert_eq!(copies == Copies::KeepNamed, kept);
         prop_assert_eq!(version, if kept { named } else { None });
+    }
+
+    /// An answer in the copy its step asked for is taken as that step's,
+    /// whatever the play holds to. The numbered copy served for a named
+    /// one is taken, if at all, as the default copy. A range kept to its
+    /// named copy takes that copy alone, and no play takes a copy that
+    /// is neither the one named nor the numbered one for a named ask.
+    #[test]
+    fn a_play_takes_the_copy_asked_and_a_kept_copy_alone(
+        (which, named) in step_asking(),
+        copies in copies(),
+        copy in copy_served(),
+    ) {
+        let taken = taken(which, named, copies, copy);
+        let asked_for = if named { CopyServed::Named } else { CopyServed::Numbered };
+        if copy == asked_for {
+            prop_assert_eq!(taken, Some(which));
+        }
+        if named && copy == CopyServed::Numbered {
+            prop_assert!(taken.is_none_or(|as_| as_ == Which::Default));
+        }
+        if named && copies == Copies::KeepNamed {
+            prop_assert_eq!(taken.is_some(), copy == CopyServed::Named);
+        }
+        if named && copy == CopyServed::Other {
+            prop_assert_eq!(taken, None);
+        }
     }
 }

@@ -23,6 +23,9 @@ pub(crate) enum Answer {
     Fail(SourceError),
     /// The answer, after a wait.
     After(Duration, Box<Answer>),
+    /// The answer, a file served as the copy labelled so of a show
+    /// listed in several.
+    InCopy(&'static str, Box<Answer>),
     /// Nothing, ever.
     Hang,
 }
@@ -118,6 +121,9 @@ fn answered(
                 tokio::time::sleep(wait).await;
                 answered(*then, id, &EpisodeAsk { episode, ..blank() }).await
             }
+            Answer::InCopy(label, then) => answered(*then, id, &EpisodeAsk { episode, ..blank() })
+                .await
+                .map(|served| served.in_copy(label)),
             Answer::Hang => std::future::pending().await,
         }
     })
