@@ -46,9 +46,10 @@ use super::{
 };
 use crate::app::AppState;
 use crate::commands::availability::{self, ResolveVerdict, RowAtStart};
-use crate::commands::play_native_resolve::{NativeResolveRequest, RESOLVE_DEADLINE};
+use crate::commands::play_native_resolve::NativeResolveRequest;
 use crate::commands::providers::{self, ResolveAttempt};
 use crate::scraper::provider::{ProviderId, ResolvedStream};
+use crate::sources::health::{Failure, Outcome};
 
 #[path = "listing_row.rs"]
 mod row;
@@ -78,6 +79,18 @@ impl ListingSource {
         }
     }
 
+    /// Record in the source's health that its site answered (`None`)
+    /// or failed as `failed` says.
+    fn told(&self, failed: Option<Failure>) {
+        let outcome = failed.map_or(Outcome::Answered, Outcome::Failed);
+        crate::sources::health::record(
+            &self.state.cache_pool,
+            self.descriptor.id,
+            outcome,
+            crate::sources::facts::now(),
+        );
+    }
+
     /// The source's kept row for `show` in `audio`, read as what the
     /// source says. No request is made.
     fn kept(&self, show: &ShowQuery, audio: Audio) -> Result<Survey, SourceError> {
@@ -93,6 +106,29 @@ impl ListingSource {
 impl Source for ListingSource {
     fn descriptor(&self) -> &'static Descriptor {
         self.descriptor
+    }
+
+    /// Its gate's word: any response from its site since the app
+    /// started.
+    fn heard_this_launch(&self) -> bool {
+        providers::gate_of(&self.state, self.provider).has_heard()
+    }
+
+    async fn measure(&self, _cx: &Cx, served: &Served) -> Option<f64> {
+        let client = providers::client_for(
+            &self.state,
+            self.provider,
+            crate::scraper::gate::ScrapePriority::Interactive,
+        )
+        .ok()?;
+        crate::scraper::hls::measured(
+            &*client,
+            &served.stream.url,
+            served.stream.referer.as_deref(),
+        )
+        .await
+        .ok()
+        .flatten()
     }
 
     async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError> {
@@ -147,10 +183,7 @@ impl Source for ListingSource {
             episode: &ask.episode,
             mode,
             quality: &ask.quality,
-            wanted: crate::scraper::track_preference::Wanted {
-                remembered: None,
-                locale: &locale,
-            },
+            wanted: wanted(&ask.captions, &locale),
             expected_count: show.episode_count,
             year: show.year,
             subtype: show.subtype.as_deref(),
@@ -168,19 +201,29 @@ impl Source for ListingSource {
             answered_by: None,
         };
         let priority = priority(cx.class);
+        let gate = providers::gate_of(state, self.provider);
+        let asked_at = tokio::time::Instant::now();
         // This source's provider alone: another source's stream is
         // not this one's to serve.
-        let walked = providers::with_failover(
+        let walking = providers::with_failover(
             std::slice::from_ref(&self.provider),
             at_start.remembered().filter(|p| *p == self.provider),
             priority,
-            RESOLVE_DEADLINE,
-            providers::PRIMARY_ATTEMPT_BUDGET,
+            ask.budget.total,
+            ask.budget.total,
             |provider| providers::client_for(state, provider, priority),
             |provider| providers::gate_of(state, provider),
             &mut attempt,
-        )
-        .await;
+        );
+        let Some(walked) = first_answer_within(walking, ask.budget.first_answer, || {
+            gate.heard_since(asked_at)
+        })
+        .await
+        else {
+            // The site sent nothing in its first-answer window.
+            self.told(Some(Failure::AtOnce));
+            return Err(SourceError::Unreachable(crate::error::AniError::Timeout));
+        };
         // What the resolve learned of the show is kept as the check
         // keeps it, so the row stays this source's freshest word.
         match walked {
@@ -201,6 +244,7 @@ impl Source for ListingSource {
                     .with_count_unread(served.unread_past.is_some()),
                 )
                 .await;
+                self.told(None);
                 Ok(Served {
                     stream: ResolvedStream {
                         url: served.master_url,
@@ -222,10 +266,39 @@ impl Source for ListingSource {
                     )
                     .await;
                 }
-                Err(failure(failed))
+                let failed = failure(failed);
+                match &failed {
+                    SourceError::Unreachable(error) => {
+                        self.told(crate::sources::health::failure_of(error));
+                    }
+                    SourceError::Inconclusive => {}
+                    _ => self.told(None),
+                }
+                Err(failed)
             }
         }
     }
+}
+
+/// `work`, unless `first` is set and by then nothing was `heard`: then
+/// `None`, and `work` is dropped.
+async fn first_answer_within<F: std::future::Future>(
+    work: F,
+    first: Option<std::time::Duration>,
+    heard: impl Fn() -> bool,
+) -> Option<F::Output> {
+    let Some(first) = first else {
+        return Some(work.await);
+    };
+    tokio::pin!(work);
+    tokio::select! {
+        out = &mut work => return Some(out),
+        () = tokio::time::sleep(first) => {}
+    }
+    if !heard() {
+        return None;
+    }
+    Some(work.await)
 }
 
 /// What the viewer wants of a listing's subtitles: the choice picked
@@ -236,10 +309,13 @@ pub(crate) fn wanted<'a>(
     captions: &'a crate::sources::Captions,
     configured: &'a str,
 ) -> crate::scraper::track_preference::Wanted<'a> {
-    let _ = captions;
     crate::scraper::track_preference::Wanted {
-        remembered: None,
-        locale: configured,
+        remembered: captions.remembered.as_deref().filter(|c| *c != "off"),
+        locale: if captions.locale.is_empty() {
+            configured
+        } else {
+            &captions.locale
+        },
     }
 }
 
