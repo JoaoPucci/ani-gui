@@ -1,6 +1,7 @@
 {
 	"action_notice_key": "Note",
 	"actions_aria_label": "Title actions",
+	"actions_loading_aria_label": "Loading",
 	"audio_group_aria_label": "Audio mode",
 	"audio_group_label": "Audio",
 	"audio_note_show": "This show",

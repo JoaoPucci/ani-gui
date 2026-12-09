@@ -20,14 +20,18 @@
 //   draws a band of its own.
 // - Neither states a rule that names a class the frame's stylesheet
 //   names. A rule for `.masthead` in either would be a second copy of
-//   the frame, or a change to it that the other does not get.
+//   the frame, or a change to it that the other does not get. Nor does
+//   the masthead's words (`FranchiseMasthead.svelte`), which both draw
+//   inside the frame, and which draws no band either.
 //
 // What it does not see:
 //
-// - The lines inside the masthead's text and the rows under it. The
-//   placeholder restates those from the page, a slot for each line in
-//   the line's own font, and `electron/e2e/franchise-loading.spec.ts`
-//   measures them against the page in the packaged app.
+// - The words inside the masthead's text, which are one component the
+//   page and the placeholder both draw, and the rows under them, which
+//   the placeholder restates from the page.
+//   `electron/e2e/franchise-loading.spec.ts` and
+//   `franchise-placeholder-wrap.spec.ts` measure both against the page
+//   in the packaged app.
 // - A rule that reaches the frame's elements without naming their
 //   classes: from the page or the placeholder itself by element or
 //   position (`.franchise :global(section)`), from a global
@@ -141,4 +145,16 @@ describe('the franchise page and its placeholder stand in one frame', () => {
 			expect(own).toEqual([]);
 		}
 	);
+
+	it('FranchiseMasthead.svelte, drawn inside the frame, states no frame rule and draws no band', () => {
+		const ast = component('FranchiseMasthead.svelte');
+		expect(ast, 'FranchiseMasthead.svelte is there').not.toBeNull();
+		expect(drawn(ast!)).not.toContain('HeroBand');
+		expect(drawn(ast!)).not.toContain('FranchiseFrame');
+		const held = new Set([...PARTS, ...frameClasses]);
+		const own = rules(ast!)
+			.filter((rule) => rule.classes.some((c) => held.has(c)))
+			.map((rule) => rule.selector);
+		expect(own).toEqual([]);
+	});
 });

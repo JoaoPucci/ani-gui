@@ -1,6 +1,7 @@
 {
 	"action_notice_key": "Aviso",
 	"actions_aria_label": "Ações do anime",
+	"actions_loading_aria_label": "Carregando",
 	"audio_group_aria_label": "Modo de áudio",
 	"audio_group_label": "Áudio",
 	"audio_note_show": "Neste anime",

@@ -181,6 +181,7 @@
           ],
           "stack": {
             "front": "10",
+            "name": "Saga",
             "summary": {
               "films": 0,
               "main": 3,
@@ -210,6 +211,7 @@
           ],
           "stack": {
             "front": "42",
+            "name": "Saga: Second Arc",
             "summary": {
               "films": 1,
               "main": 1,

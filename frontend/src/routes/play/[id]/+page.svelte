@@ -4429,6 +4429,12 @@
 								{@render episodeTitle(currentEpisodeMeta.canonical_title)}
 							{/if}
 						{/if}
+						<!-- Struts, as tall as the dash and the episode's title and
+						     drawing nothing: the line is as tall before the
+						     episode's title arrives as after, in any font, so the
+						     episode list under the row stays where it stood. -->
+						<span class="np-strut np-strut-dash" aria-hidden="true">&#8203;</span>
+						<span class="np-strut np-strut-title" aria-hidden="true">&#8203;</span>
 					</span>
 				</span>
 			</a>
@@ -5272,6 +5278,10 @@
 		   stays at the inline-start. */
 		flex: 0 1 auto;
 		min-inline-size: 0;
+		/* As tall as the show's poster (`.np-poster`), which arrives
+		   with the show: the episode list under the row then stays where
+		   it stood while the show was read. */
+		min-block-size: 3.25rem;
 		gap: var(--space-3);
 		color: inherit;
 		text-decoration: none;
@@ -5333,6 +5343,16 @@
 		letter-spacing: 0.14em;
 		text-transform: uppercase;
 		color: var(--accent);
+	}
+	.np-strut {
+		inline-size: 0;
+		/* The row's gap is not spent on them. */
+		margin-inline-start: calc(-1 * var(--space-2));
+		visibility: hidden;
+	}
+	.np-strut-title {
+		font-family: var(--font-body);
+		font-size: var(--type-meta);
 	}
 	.np-em-dash {
 		flex: 0 0 auto;
@@ -6382,6 +6402,10 @@
 		justify-content: space-between;
 		gap: var(--space-4);
 		flex-wrap: wrap;
+		/* As tall as the jump field (`.ep-jump-pill`), which arrives with
+		   the episodes: the heading stays where it stood while they were
+		   read. */
+		min-block-size: 2rem;
 		margin-block-end: var(--space-4);
 	}
 	.ep-toolbar-left {
