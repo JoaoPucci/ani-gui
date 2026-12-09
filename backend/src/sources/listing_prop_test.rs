@@ -250,3 +250,19 @@ proptest! {
         prop_assert_eq!(read.feeds_health(), site_failed && !refused);
     }
 }
+
+proptest! {
+    /// The app's language from the ask, the configured one when the ask
+    /// names none; the remembered choice as it came, `off` aside.
+    #[test]
+    fn a_listings_wanted_language_is_the_asks_else_the_configured(
+        remembered in prop::option::of("(en|pt-BR|off|ja)"),
+        locale in "(en|ru|es-419|)",
+        configured in "(en|fr|)",
+    ) {
+        let captions = crate::sources::Captions { remembered: remembered.clone(), locale: locale.clone() };
+        let read = wanted(&captions, &configured);
+        prop_assert_eq!(read.locale, if locale.is_empty() { configured.as_str() } else { locale.as_str() });
+        prop_assert_eq!(read.remembered, remembered.as_deref().filter(|c| *c != "off"));
+    }
+}

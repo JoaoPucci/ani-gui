@@ -111,3 +111,48 @@ proptest! {
         prop_assert_eq!(survey.holds_anything(), !empty);
     }
 }
+
+fn languages() -> impl Strategy<Value = Vec<String>> {
+    prop::collection::vec(
+        prop::sample::select(vec!["en", "es-419", "pt-BR", "ru", "ja", "", "x"])
+            .prop_map(str::to_string),
+        0..5,
+    )
+}
+
+fn captions() -> impl Strategy<Value = Captions> {
+    (
+        prop::option::of(prop::sample::select(vec!["en", "pt-BR", "ja", "off", "x"])),
+        prop::sample::select(vec!["en", "es-419", "ru", ""]),
+    )
+        .prop_map(|(remembered, locale)| Captions {
+            remembered: remembered.map(str::to_string),
+            locale: locale.to_string(),
+        })
+}
+
+proptest! {
+    /// A note's languages are read as the tracks they were noted of.
+    #[test]
+    fn a_noted_list_is_read_as_its_tracks(captions in captions(), languages in languages()) {
+        let tracks: Vec<SubtitleTrack> = languages
+            .iter()
+            .map(|lang| SubtitleTrack {
+                lang: lang.clone(),
+                label: String::new(),
+                default: false,
+                url: String::new(),
+            })
+            .collect();
+        prop_assert_eq!(captions.found_among(&languages), captions.found_in(&tracks));
+    }
+
+    /// Subtitles switched off name no language: the app's language is
+    /// the one wanted, as when nothing was picked.
+    #[test]
+    fn off_is_no_language_picked(locale in "(en|ru|es-419|)", languages in languages()) {
+        let off = Captions { remembered: Some("off".into()), locale: locale.clone() };
+        let none = Captions { remembered: None, locale };
+        prop_assert_eq!(off.found_among(&languages), none.found_among(&languages));
+    }
+}

@@ -295,3 +295,7 @@ mod tests;
 #[cfg(test)]
 #[path = "notes_spot_test.rs"]
 mod spot_tests;
+
+#[cfg(test)]
+#[path = "notes_prop_test.rs"]
+mod prop_tests;

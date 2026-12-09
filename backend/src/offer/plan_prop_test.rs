@@ -162,3 +162,49 @@ proptest! {
         }
     }
 }
+
+fn addressing() -> impl Strategy<Value = crate::sources::Addressing> {
+    prop_oneof![
+        Just(crate::sources::Addressing::ByTrackerNumber),
+        Just(crate::sources::Addressing::ByOwnListing),
+    ]
+}
+
+proptest! {
+    /// A source asked by number has its six seconds, heard or not; one
+    /// with a list of its own has twenty, and a first answer due in
+    /// five only when it was not heard this launch or is due a trial.
+    #[test]
+    fn a_budget_is_set_by_how_a_source_is_asked(
+        addressing in addressing(),
+        heard in any::<bool>(),
+        trial_due in any::<bool>(),
+    ) {
+        let budget = budget(addressing, heard, trial_due);
+        match addressing {
+            crate::sources::Addressing::ByTrackerNumber => {
+                prop_assert_eq!(budget.total, BY_NUMBER);
+                prop_assert_eq!(budget.first_answer, None);
+            }
+            crate::sources::Addressing::ByOwnListing => {
+                prop_assert_eq!(budget.total, BY_LISTING);
+                prop_assert_eq!(budget.first_answer.is_some(), !heard || trial_due);
+            }
+        }
+        prop_assert!(budget.first_answer.is_none_or(|first| first < budget.total));
+    }
+
+    /// A range keeps the copy its first episode was served in: the copy
+    /// named, kept, when that is what served; otherwise the numbered
+    /// copy, with no copy named, for every episode after.
+    #[test]
+    fn a_range_keeps_the_copy_its_first_episode_was_served_in(
+        named in prop::option::of("[a-z]{1,10}"),
+        first in prop_oneof![Just(Which::AsAsked), Just(Which::Default)],
+    ) {
+        let (version, copies) = range_after_first(named.as_deref(), first);
+        let kept = named.is_some() && first == Which::AsAsked;
+        prop_assert_eq!(copies == Copies::KeepNamed, kept);
+        prop_assert_eq!(version, if kept { named } else { None });
+    }
+}

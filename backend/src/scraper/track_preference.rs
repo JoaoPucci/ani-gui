@@ -132,3 +132,7 @@ pub fn has_wanted(tracks: &[SubtitleTrack], wanted: Wanted<'_>) -> bool {
 #[cfg(test)]
 #[path = "track_preference_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "track_preference_prop_test.rs"]
+mod prop_tests;
