@@ -24,6 +24,7 @@
 //! there.
 
 pub mod answer;
+pub mod card;
 pub mod catalogue;
 pub mod merge;
 pub mod mode;

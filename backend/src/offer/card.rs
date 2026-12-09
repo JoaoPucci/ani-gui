@@ -1,0 +1,66 @@
+//! "Can this show be played?", as a card on a list of shows asks it.
+//!
+//! A card is drawn as playable, left out, or drawn as it always is,
+//! on one verdict about a show in one audio. Each source that is
+//! switched on and can address the show says what it knows, in the
+//! sources' order, and [`verdict`] reads what they said:
+//!
+//! - **yes** when any of them said the show is there;
+//! - **no** when every one of them said, definitely, that it is not;
+//! - **not known** otherwise. A source that could not be asked, did
+//!   not answer, or whose answer settled nothing leaves the verdict
+//!   not known, however many others said no.
+//!
+//! Nothing is left out on a verdict that is not known: a page draws
+//! such a card as it draws one nothing was asked about.
+
+use crate::sources::SourceError;
+
+/// What one source said of a show in one audio, as a card reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// The show is there.
+    Yes,
+    /// The show is definitely not there.
+    No,
+    /// Nothing that settles it.
+    NotKnown,
+}
+
+/// What a card is told of whether its show can be played.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// A source that can be asked has the show.
+    Yes,
+    /// Every source that can address the show definitely does not
+    /// have it.
+    No,
+    /// Neither.
+    NotKnown,
+}
+
+/// The verdict on what the sources `said`, one each, in any order.
+#[must_use]
+pub fn verdict(said: &[Said]) -> Verdict {
+    let _ = said;
+    Verdict::NotKnown
+}
+
+impl Said {
+    /// What a source's answer to "do you carry the show" comes to,
+    /// from a source that can be asked now (`usable`) or one that
+    /// cannot.
+    #[must_use]
+    pub fn of(answer: &Result<bool, SourceError>, usable: bool) -> Self {
+        let _ = (answer, usable);
+        Self::NotKnown
+    }
+}
+
+#[cfg(test)]
+#[path = "card_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "card_prop_test.rs"]
+mod prop_tests;
