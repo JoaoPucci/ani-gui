@@ -39,6 +39,7 @@ import {
   remountFirstPage,
   routeContext,
   splashState,
+  stopApp,
   stopDeadApp,
 } from "./launch";
 import { expectedPlatform } from "../lib/e2e-display.cjs";
@@ -269,7 +270,7 @@ test("app launches, hero renders, no unexpected console errors", async () => {
       `unexpected console errors:\n${meaningful.join("\n")}`,
     ).toEqual([]);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -286,7 +287,7 @@ test("a test launch is muted", async () => {
     );
     expect(muted).toBe(true);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -315,7 +316,7 @@ test("a test launch takes its flags from the test, not from GitHub", async () =>
       },
     });
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -344,7 +345,7 @@ test("a test launch's backend reaches nothing beyond this machine", async () => 
     expect(res.status).toBe(204);
     expect(outboundAttempts(app)).toContain("CONNECT api.github.com:443");
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -390,7 +391,7 @@ test("the launch's secret is on no process's command line, and only the app's pa
     await load("app://localhost/");
     expect(await page.evaluate(() => window.aniGui?.internalSecret)).toBe(secret);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -417,7 +418,7 @@ test("a refused page's URL is logged without a secret it carries", async () => {
     // still found.
     expect(stderr.join("")).not.toContain(planted);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -448,7 +449,7 @@ test("a renderer line naming the launch's secret is logged without it", async ()
     expect(out).toContain("<redacted>");
     expect(out).not.toContain(secret as string);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -502,7 +503,7 @@ test("an image the app's page loads reaches the backend with no secret in its UR
     const secret = await page.evaluate(() => window.aniGui?.internalSecret);
     for (const url of urls) expect(url).not.toContain(secret as string);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -514,7 +515,7 @@ test("a test launch's scratch profile is gone once the app has quit", async () =
   try {
     expect(existsSync(profile)).toBe(true);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
   await expect.poll(() => existsSync(profile), { timeout: 5_000 }).toBe(false);
 });
@@ -548,7 +549,7 @@ test("the splash shows while the app starts, and is gone once the app's window h
       choice: null,
     });
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -579,7 +580,7 @@ test("the packaged app's windows name an icon the packaged app can load", async 
       expect(s.size, `${s.icon} loads`).toEqual({ width: 512, height: 512 });
     }
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -600,7 +601,7 @@ test("the splash and the app's window each set their icon once on screen, where 
     expect([...names].sort(), JSON.stringify(set)).toEqual(["app", "splash"]);
     for (const s of set) expect(s.icon, s.name).toContain("app.asar");
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -640,7 +641,7 @@ test("the splash page, opened as the launch opens it, shows the app's version ab
     expect(colours.mark).toBe("rgb(215, 122, 59)");
     expect(colours.line).not.toBe(colours.mark);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -699,7 +700,7 @@ test("the splash's rail fills as steps land, and its stall line comes after 700 
     // network is no longer the reason.
     expect(seen.done).toMatchObject({ lit: 3, status: seen.generic });
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -753,7 +754,7 @@ test("every language's stall lines fit the splash, whole, without moving its tit
       expect(line.lines).toBeLessThanOrEqual(3);
     }
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -790,7 +791,7 @@ test("the app's window paints the app's dark background and is revealed once its
     // reveal gate's own unit test (lib/app-window.test.cjs).
     expect(await readyRecord()).toEqual({ rendered: true, gaveUp: false, beforeReveal: true });
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -837,7 +838,7 @@ test("the renderer cannot change the launch's flags", async () => {
       },
     });
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -878,7 +879,7 @@ test("a test launch lands on the display the run is meant for", async () => {
     const platforms = await ozonePlatforms(app);
     expect(new Set(platforms)).toEqual(new Set([expectedPlatform(process.env)]));
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -902,7 +903,7 @@ test("clicking a poster card navigates to a detail route", async () => {
       .poll(() => page.url(), { timeout: 10_000 })
       .toMatch(new RegExp(`/anime/${topRated[0].id}(\\?|$)`));
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -948,7 +949,7 @@ test("settings locale picker is wired to a reloading change handler", async () =
     // core behavior users rely on.
     await expect(page).toHaveURL(/\/settings\/?$/);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -969,7 +970,7 @@ test("home page hides the Continue Watching strip when history is empty", async 
       page.getByRole("heading", { name: /continue watching/i }),
     ).toHaveCount(0);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -1090,7 +1091,7 @@ test("a navigation off the app's document is refused and the app stays", async (
       .poll(() => page.evaluate(() => /top rated/i.test(document.body.innerText)))
       .toBe(true);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -1141,7 +1142,7 @@ test("a file or link dropped on the window does not replace the app", async () =
     }
     expect(await page.evaluate(() => document.body.innerText.includes("dropped page"))).toBe(false);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -1160,7 +1161,7 @@ test("the app's own routes still load in full, and reload", async () => {
     await expect(page).toHaveURL(/^app:\/\/localhost\/settings\/?$/);
     await expect(page.getByRole("combobox", { name: /locale/i })).toBeVisible();
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -1190,7 +1191,7 @@ test("a web link opens in the system browser and the window stays", async () => 
       .toEqual(["https://example.com/new-window", "https://example.com/same-window"]);
     expect(page.url()).toBe(home);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -1317,7 +1318,7 @@ test("every IPC channel refuses a sender that is not the app's document", async 
       .poll(() => listenedChannels.filter((ch) => !stderr.some((l) => l.includes(`[ipc] refused ${ch} `))))
       .toEqual([]);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -1347,7 +1348,7 @@ test("the app's own document still reaches the bridge", async () => {
     expect(answers.token.kind).not.toBe("refused");
     expect(await openedExternally(app)).toEqual(["https://example.com/privacy"]);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -1379,7 +1380,7 @@ test("revealInFolder opens a directory and never a file", async () => {
       await app.evaluate(() => (globalThis as unknown as { __openedPaths: string[] }).__openedPaths),
     ).toEqual([dir]);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });
 
@@ -1419,6 +1420,6 @@ test("fullscreen and copying still work, and other permissions are denied", asyn
     await expect(page.getByText(/address copied/i).first()).toBeVisible();
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/^0x[0-9a-fA-F]{40}$/);
   } finally {
-    await app.close();
+    await stopApp(app);
   }
 });

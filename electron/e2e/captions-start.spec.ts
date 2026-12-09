@@ -34,7 +34,7 @@ import http from "node:http";
 import type net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { appWindow, launchPackagedApp, packagedBinary } from "./launch";
+import { appWindow, launchPackagedApp, packagedBinary, stopApp } from "./launch";
 import {
   playFromContinue,
   routeRealPlay,
@@ -264,7 +264,7 @@ test("the track a session starts on shows alone through playback, a seek and a q
       .toBe(before === 72 ? 36 : 72);
     await showsAloneThroughout(page, "English", 2_000);
   } finally {
-    await app.close();
+    await stopApp(app);
     media.close();
   }
 });
@@ -306,7 +306,7 @@ test("a track picked from the captions menu shows alone and is drawn", async () 
       .toEqual([expect.stringMatching(/^Français at /)]);
     await showsAloneThroughout(page, "Français", 2_000);
   } finally {
-    await app.close();
+    await stopApp(app);
     media.close();
   }
 });
