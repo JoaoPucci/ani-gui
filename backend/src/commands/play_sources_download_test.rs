@@ -584,3 +584,40 @@ async fn the_rest_of_a_range_keeps_the_folder_its_first_episode_found() {
     assert_eq!(second.dir, folder);
     assert_eq!(second.stem, "Show One - The Series Episode 2");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stale_gone_mark_the_play_clears_does_not_hide_the_released_row() {
+    // Kitsu once answered the entry gone; this download's own read of
+    // the entry finds it again and takes the mark. The released row
+    // naming the entry is read after that, and its folder is found.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    released_row(&seated.state, "Show One (TV)");
+    crate::cache::meta_cache_put(
+        &seated.state.cache_pool,
+        &format!("{}1", crate::cache::families::KITSU_GONE),
+        "1",
+        3600,
+    )
+    .expect("the old mark");
+    let (bin, dest) = (
+        tempfile::tempdir().expect("bin"),
+        tempfile::tempdir().expect("dest"),
+    );
+    let folder = dest.path().join("Show One (TV)");
+    std::fs::create_dir(&folder).expect("the old folder");
+    stage_tool(bin.path(), &bin.path().join("calls.log"));
+    let done = download_one(&seated, bin.path(), dest.path(), "2", &[]).await;
+    assert_eq!(done.dest_dir, folder.to_string_lossy());
+}
+
+#[test]
+fn one_folder_written_two_ways_keeps_one_name() {
+    let dir = tempfile::tempdir().expect("dir");
+    let plain = dir.path().to_path_buf();
+    let slashed = std::path::PathBuf::from(format!("{}/", plain.display()));
+    let dotted = plain.join(".");
+    assert_eq!(kept_name_key("1", &plain), kept_name_key("1", &slashed));
+    assert_eq!(kept_name_key("1", &plain), kept_name_key("1", &dotted));
+}
