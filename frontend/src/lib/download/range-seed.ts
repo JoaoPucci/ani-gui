@@ -11,8 +11,9 @@
  * dialog closed and opened again asks afresh. A failed ask leaves the
  * inputs as they are. Each ask is handed a signal of its own, aborted
  * once its answer can no longer be written: a later ask replaces it,
- * the viewer types, or the dialog closes or goes (`drop`). So a failed
- * one is not asked again for an answer nothing would take.
+ * the viewer types, or the dialog leaves Range, closes or goes
+ * (`drop`). So a failed one is not asked again for an answer nothing
+ * would take.
  */
 
 import { rangeOnEnter } from './default-range';
@@ -34,7 +35,8 @@ export interface RangeSeed {
 	ask(max: number | null): void;
 	/** The viewer typed in the inputs: the ask still out is aborted. */
 	typed(): void;
-	/** The dialog closed, or went: the ask still out is aborted. */
+	/** The dialog left Range, closed, or went: the ask still out is
+	 *  aborted. */
 	drop(): void;
 }
 

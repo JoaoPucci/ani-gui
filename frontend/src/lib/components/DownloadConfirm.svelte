@@ -111,6 +111,11 @@
 			seed.drop();
 		}
 	});
+	// Out of Range, an opening range still out answers to nothing: it is
+	// written only in Range, and every way back into Range asks afresh.
+	$effect(() => {
+		if (mode !== 'range') seed.drop();
+	});
 	onDestroy(() => seed.drop());
 
 	const episodeArg = $derived.by(() => {
