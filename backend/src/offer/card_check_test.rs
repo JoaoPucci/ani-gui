@@ -245,3 +245,19 @@ async fn a_card_runs_no_trial_of_a_source_due_one() {
     assert_eq!(check(&state, on, &card(1)).await, Verdict::Yes);
     assert_eq!(site.reached().len(), 1);
 }
+
+/// Nobody waits on a card. What it asks of AniList, for the show's
+/// number or for who else is filed on its entry, counts against the
+/// background share of AniList's budget and leaves the requests held
+/// for what the user is looking at, whichever route asked it.
+#[tokio::test(start_paused = true)]
+async fn a_cards_check_counts_as_background_wherever_it_is_asked() {
+    let site = Arc::new(Timed::default());
+    let state = placed_state(&site, &[1]);
+    let on = crate::offer::mode::on_in(&state).await;
+    assert_eq!(check(&state, on, &card(1)).await, Verdict::Yes);
+    assert_eq!(
+        site.classes(),
+        [crate::meta::anilist_gate::Class::Background]
+    );
+}

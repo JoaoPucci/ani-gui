@@ -66,12 +66,20 @@ impl Pages for StoodIn {
 #[derive(Default)]
 pub(crate) struct Timed {
     reached: std::sync::Mutex<Vec<tokio::time::Instant>>,
+    /// The AniList class each request was made in: what the task
+    /// that made it counts as with AniList's gate.
+    classes: std::sync::Mutex<Vec<crate::meta::anilist_gate::Class>>,
 }
 
 impl Timed {
     /// When each request reached the site, in order.
     pub(crate) fn reached(&self) -> Vec<tokio::time::Instant> {
         self.reached.lock().expect("log").clone()
+    }
+
+    /// The AniList class each request was made in, in order.
+    pub(crate) fn classes(&self) -> Vec<crate::meta::anilist_gate::Class> {
+        self.classes.lock().expect("log").clone()
     }
 }
 
@@ -82,6 +90,10 @@ impl Pages for Timed {
             .lock()
             .expect("log")
             .push(tokio::time::Instant::now());
+        self.classes
+            .lock()
+            .expect("log")
+            .push(crate::meta::anilist_gate::current_class());
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         Ok(true)
     }
