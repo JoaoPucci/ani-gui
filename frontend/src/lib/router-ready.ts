@@ -20,6 +20,9 @@
  * Later navigations stay in the same document, and the mark with it. A
  * document loaded from scratch starts without it.
  */
+// electron/e2e/launch.ts waits for this name (ROUTER_READY_ATTRIBUTE
+// there too): a rename goes in both, or every end-to-end test times out
+// on the wait, and router-ready.spec.ts with them.
 export const ROUTER_READY_ATTRIBUTE = 'data-router-ready';
 
 export function markRouterReady(

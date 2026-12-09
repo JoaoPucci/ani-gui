@@ -17,7 +17,8 @@
  *     rejection), which the main process relays as an error line
  *     (lib/console-message.cjs). This path sees the first load too,
  *     before Playwright has attached anything to the page: it is read
- *     from the moment the app is spawned (./launch.ts guardSpawned),
+ *     from the moment the app is spawned (guardSpawned, which the
+ *     launch helper calls from the spawn itself, ./launch.ts),
  *     not from when Playwright's launch resolves, which can be minutes
  *     later when a page is slow to attach.
  *   - a `securitypolicyviolation` listener installed on every later
@@ -128,9 +129,11 @@ export function guardOutput(streams: (NodeJS.ReadableStream | null | undefined)[
 	return guard;
 }
 
-/** Guards made as their app was spawned, by pid, until guardPolicy
- *  takes each up for the app Playwright's launch hands over. */
-const spawned = new Map<number, ReturnType<typeof newGuard>>();
+/** Guards made as their app was spawned, kept by the process itself,
+ *  until guardPolicy takes each up for the app Playwright's launch
+ *  hands over. Not by pid: a guard left by a launch that never resolved
+ *  can then never be taken up by a later app given the same pid. */
+const spawned = new WeakMap<ChildProcess, ReturnType<typeof newGuard>>();
 
 /** Start reading `child`'s output for violations and uncaught errors as
  *  it is spawned, before Playwright's launch of it has resolved (the
@@ -140,7 +143,7 @@ const spawned = new Map<number, ReturnType<typeof newGuard>>();
 export function guardSpawned(child: ChildProcess): void {
 	const made = newGuard('spawn');
 	readLines([child.stdout, child.stderr], made.note);
-	if (child.pid !== undefined) spawned.set(child.pid, made);
+	spawned.set(child, made);
 }
 
 /** Listen for violations and uncaught errors on `app` for the rest of
@@ -151,8 +154,8 @@ export function guardPolicy(app: ElectronApplication): PolicyGuard {
 	const known = byApp.get(app);
 	if (known) return known;
 	const proc = app.process();
-	const early = proc.pid === undefined ? undefined : spawned.get(proc.pid);
-	if (proc.pid !== undefined) spawned.delete(proc.pid);
+	const early = spawned.get(proc);
+	spawned.delete(proc);
 	// A guard made at the spawn is already reading the app's output; the
 	// page listeners below report into it too.
 	const { guard, note } = early ?? newGuard('launch');
@@ -271,13 +274,9 @@ export const test = base.extend<{ policyGuard: void; appOutput: void }>({
 		// eslint-disable-next-line no-empty-pattern
 		async ({}, use) => {
 			guards.length = 0;
-			// A guard left from an earlier test, for a launch that never
-			// resolved, must not be taken up by an app given its pid later.
-			spawned.clear();
 			await use();
 			const lines = [...new Set(undeclared())];
 			guards.length = 0;
-			spawned.clear();
 			expect(
 				lines,
 				`content security policy violations or uncaught renderer errors:\n${lines.join('\n')}`

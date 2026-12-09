@@ -33,12 +33,13 @@ import {
 	type ElectronApplication,
 	type Page
 } from '@playwright/test';
-import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
+import { type ChildProcess, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import { launchRefusal } from '../lib/e2e-display.cjs';
+import { isClosedTargetError } from '../lib/cold-launch.cjs';
 import { appEnv } from '../lib/e2e-launch-env.cjs';
 import { stopOwnGroup } from '../lib/own-group.cjs';
 import { guardOutput, guardPolicy, guardSpawned, recordAppOutput } from './policy-guard';
@@ -99,9 +100,15 @@ const childProcess = createRequire(__filename)('node:child_process') as typeof i
  *  launches of it are. */
 const launching = new Map<string, number>();
 
-/** The pids of apps whose output is read from their spawn, until their
- *  launch has resolved and taken them up. */
-const readFromSpawn = new Set<number>();
+/** The processes whose output is read from their spawn. Kept by the
+ *  process itself, not its pid, so a launch that never resolved leaves
+ *  nothing a later app given the same pid could be mistaken for. */
+const readFromSpawn = new WeakSet<ChildProcess>();
+
+/** `spawn` as Node has it, for spawnPackagedApp, which reads its own
+ *  child from the spawn already and must not be read a second time
+ *  while a launch of the same binary is under way. */
+const unwrappedSpawn = childProcess.spawn;
 
 /**
  * Read the output of every app a launch here starts from the moment it
@@ -126,16 +133,15 @@ const readFromSpawn = new Set<number>();
 function readSpawnsFromTheStart(): void {
 	if (readingSpawns) return;
 	readingSpawns = true;
-	const spawn = childProcess.spawn;
 	childProcess.spawn = function (this: unknown, ...args: unknown[]) {
-		const child = (spawn as (...a: unknown[]) => ChildProcess).apply(this, args);
+		const child = (unwrappedSpawn as (...a: unknown[]) => ChildProcess).apply(this, args);
 		if (typeof args[0] === 'string' && launching.has(args[0])) {
 			recordAppOutput(child);
 			guardSpawned(child);
-			if (child.pid !== undefined) readFromSpawn.add(child.pid);
+			readFromSpawn.add(child);
 		}
 		return child;
-	} as typeof spawn;
+	} as typeof unwrappedSpawn;
 }
 let readingSpawns = false;
 
@@ -269,8 +275,7 @@ export async function launchPackagedApp(
 	// Kept for the report of a test that fails (policy-guard.ts appOutput),
 	// from the app's spawn on (readSpawnsFromTheStart). An app whose
 	// spawn was not seen is read from now, and its record says so.
-	const pid = app.process().pid;
-	if (pid === undefined || !readFromSpawn.delete(pid)) {
+	if (!readFromSpawn.has(app.process())) {
 		recordAppOutput(app.process(), {
 			since: 'its output from the moment the launch resolved: its spawn was not seen'
 		});
@@ -318,7 +323,7 @@ export async function spawnPackagedApp(
 	const command = [...via, packagedBinary, ...testLaunchSwitches];
 	let child: ChildProcess;
 	try {
-		child = spawn(command[0], command.slice(1), {
+		child = unwrappedSpawn(command[0], command.slice(1), {
 			env: appEnv(env, { proxyOrigin: proxy.origin }),
 			stdio,
 			detached: true
@@ -487,7 +492,7 @@ export async function appWindow(app: ElectronApplication, timeoutMs = 60_000): P
 			const splash = await isSplash(app, page).catch(() => true);
 			if (splash) continue;
 			waitForRouterOnLoads(app, page);
-			await routerListening(app, page, { deadline, forFirstPage: true });
+			await routerListening(app, page, { deadline, firstPage: { timeoutMs } });
 			return page;
 		}
 		if (Date.now() > deadline) throw new Error(`no app window within ${timeoutMs} ms`);
@@ -499,9 +504,9 @@ export async function appWindow(app: ElectronApplication, timeoutMs = 60_000): P
  *  link clicks (frontend/src/lib/router-ready.ts). */
 const ROUTER_READY_ATTRIBUTE = 'data-router-ready';
 
-/** How long a document a spec loaded gets for its router to start: far
- *  above the second or so it takes, and under a test's own timeout, so
- *  a router that never starts is reported as that. */
+/** How long a document a spec loaded gets for its router to start, far
+ *  above the second or so it takes. A test whose own timeout comes
+ *  first ends at that timeout instead. */
 const ROUTER_WAIT_MS = 20_000;
 
 /** Whether `url` is one of the app's own pages, which the router runs. */
@@ -512,33 +517,52 @@ function isAppPage(url: string): boolean {
 /** Resolve once the document `page` shows has a router listening for
  *  link clicks: the app's document carries the mark ($lib/router-ready).
  *  A document that is not the app's has no router to wait for — unless
- *  this is the window's first page (`forFirstPage`), which is the app's
- *  once it has committed, so the wait goes on through the empty
- *  document before it. An app that ends, or a window that closes,
- *  fails the wait at once. */
+ *  this is the window's first page (`firstPage`, for appWindow, whose
+ *  bound it names), which is the app's once it has committed, so the
+ *  wait goes on through the empty document before it.
+ *
+ *  An app that ends fails the wait at once, saying how it ended. A
+ *  window that closes fails it with Playwright's own closed-target
+ *  error, which the cold-launch retry recognises (lib/cold-launch.cjs)
+ *  as it did when a spec's next call met the closed window. Any other
+ *  error is a document being replaced, and the mark is asked for again. */
 async function routerListening(
 	app: ElectronApplication,
 	page: Page,
-	{ deadline, forFirstPage = false }: { deadline: number; forFirstPage?: boolean }
+	{ deadline, firstPage }: { deadline: number; firstPage?: { timeoutMs: number } }
 ): Promise<void> {
+	const ask = () =>
+		page
+			.evaluate((name) => document.documentElement.hasAttribute(name), ROUTER_READY_ATTRIBUTE)
+			.catch((err: unknown) => {
+				if (isClosedTargetError(err)) throw err;
+				return false;
+			});
 	for (;;) {
 		const ended = endOf(app);
-		if (ended) throw new Error(`no router: the app ${ended}`);
-		if (page.isClosed()) throw new Error("no router: the app's window closed");
+		if (ended) throw new Error(`${firstPage ? 'no app window' : 'no router'}: the app ${ended}`);
+		// A closed page throws the closed-target error from here.
+		if (page.isClosed()) await ask();
 		const url = page.url();
-		if (!isAppPage(url) && !forFirstPage) return;
-		if (isAppPage(url)) {
-			// A document being replaced answers with an error: asked again.
-			const listening = await page
-				.evaluate((name) => document.documentElement.hasAttribute(name), ROUTER_READY_ATTRIBUTE)
-				.catch(() => false);
-			if (listening) return;
-		}
+		if (!isAppPage(url) && !firstPage) return;
+		if (isAppPage(url) && (await ask())) return;
 		if (Date.now() > deadline) {
-			throw new Error(`the app's router was not listening for link clicks in time (${url})`);
+			throw new Error(
+				!isAppPage(url) && firstPage
+					? `no app page within ${firstPage.timeoutMs} ms: the app's window is still on ${url || 'no document'}`
+					: `the app's router was not listening for link clicks within ${firstPage ? `${firstPage.timeoutMs} ms of the launch's window wait` : `${ROUTER_WAIT_MS} ms`} (${url})`
+			);
 		}
 		await new Promise((resolve) => setTimeout(resolve, 25));
 	}
+}
+
+/** Resolve once the app's document in `page` has a listening router, for
+ *  a spec that loads a document some way the page's own loads do not
+ *  cover: the app reloading itself (a locale change), or a
+ *  `location.assign`. Bounded by ROUTER_WAIT_MS. */
+export function routerReady(app: ElectronApplication, page: Page): Promise<void> {
+	return routerListening(app, page, { deadline: Date.now() + ROUTER_WAIT_MS });
 }
 
 /** The pages whose loads already wait for the router. */
