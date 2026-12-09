@@ -183,7 +183,7 @@ async fn kept_count(
         class: RequestClass::CardCheck,
     };
     let views = reading.kept(seated).await;
-    // A show read unread: the catalogue says nothing of how far it goes.
+    // A show placed from what is kept: no ceiling is read for it.
     let uncounted = Asked {
         ceiling: Ceiling::Unknown,
     };
