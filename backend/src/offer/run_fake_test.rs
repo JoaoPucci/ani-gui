@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use super::Seat;
 use crate::sources::{
-    Audio, Budget, Captions, Ceiling, Cx, EpisodeAsk, Filing, RequestClass, ResolvedStream, Served,
-    ShowQuery, SiteAccess, Source, SourceError, SourceId, SubtitleTrack, Survey,
+    Audio, Budget, Captions, Ceiling, Cx, EpisodeAsk, Filing, RequestClass, Served, ShowQuery,
+    SiteAccess, Source, SourceError, SourceId, Survey,
 };
 
 /// What a scripted source answers.
@@ -100,24 +100,19 @@ fn answered(
     let episode = ask.episode.clone();
     Box::pin(async move {
         match answer {
-            Answer::Serve { length, langs } => Ok(Served {
-                stream: ResolvedStream {
-                    url: url_of(id, &episode),
-                    referer: None,
-                    subtitles: langs
-                        .into_iter()
-                        .map(|lang| SubtitleTrack {
-                            lang: lang.into(),
-                            label: String::new(),
-                            default: false,
-                            url: format!("https://{}.test/{lang}.vtt", id.label()),
-                        })
-                        .collect(),
-                },
-                length_secs: length.map(|l| -l),
-                audio_languages: Vec::new(),
-                listed: None,
-            }),
+            Answer::Serve { length, langs } => Ok(Served::stood_in(
+                url_of(id, &episode),
+                length.map(|l| -l),
+                langs
+                    .into_iter()
+                    .map(|lang| {
+                        (
+                            lang.into(),
+                            format!("https://{}.test/{lang}.vtt", id.label()),
+                        )
+                    })
+                    .collect(),
+            )),
             Answer::Fail(error) => Err(error),
             Answer::After(wait, then) => {
                 tokio::time::sleep(wait).await;

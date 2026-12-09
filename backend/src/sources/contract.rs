@@ -339,6 +339,38 @@ pub struct ListedRow {
     pub unverified: bool,
 }
 
+#[cfg(test)]
+impl Served {
+    /// The file at `url` a test's stand-in source serves, measuring
+    /// `length_secs`, with a subtitle track for each `(language, url)`
+    /// of `subtitles`: built here, so a caller's tests need nothing of
+    /// the resolver's to stand a source in.
+    pub(crate) fn stood_in(
+        url: String,
+        length_secs: Option<f64>,
+        subtitles: Vec<(String, String)>,
+    ) -> Self {
+        Self {
+            stream: ResolvedStream {
+                url,
+                referer: None,
+                subtitles: subtitles
+                    .into_iter()
+                    .map(|(lang, url)| SubtitleTrack {
+                        lang,
+                        label: String::new(),
+                        default: false,
+                        url,
+                    })
+                    .collect(),
+            },
+            length_secs,
+            audio_languages: Vec::new(),
+            listed: None,
+        }
+    }
+}
+
 impl Served {
     /// The languages of the subtitle tracks served with the stream,
     /// in the order they were listed, each once.
