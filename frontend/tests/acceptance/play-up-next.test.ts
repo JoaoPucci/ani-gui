@@ -58,6 +58,8 @@ import {
 	type SkipInterval
 } from '../../src/lib/api';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
+import { fakeSteps } from '../../src/test/steps-fake';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 
 const KITSU_ID = '42';
@@ -192,6 +194,9 @@ interface Options {
 	sourceEpisodes?: number;
 	/** Fractional extras the source lists ("12.5"). */
 	extras?: string[];
+	/** Held: where the episode playing goes is not answered until the
+	 *  returned release is called. */
+	steps?: 'held';
 	autoSkipOp?: boolean;
 	/** The watch history: none unless set. */
 	history?: HistoryRowFixture[];
@@ -265,6 +270,17 @@ function upNextRoute(source: (id: string) => UpNextSource) {
 /** Opens `options.episode` of Second Arc and gives its video a length. */
 async function openEpisode(options: Options = {}) {
 	const fetches = watchPageFetches();
+	let releaseSteps = () => {};
+	if (options.steps === 'held') {
+		const gate = new Promise<void>((resolve) => (releaseSteps = resolve));
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const asked = (await request.json()) as StepsAsks;
+				await gate;
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(asked.asks) });
+			})
+		);
+	}
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () =>
 			HttpResponse.json<Config>({
@@ -331,8 +347,10 @@ async function openEpisode(options: Options = {}) {
 	// phase ends, and with it the start veil that holds the pill back.
 	video.dispatchEvent(new Event('playing'));
 	if (options.franchise !== 'held')
-		await fetches.settled('the Up next read, the settings and the skip times');
-	return { video, fetches };
+		await fetches.settled('the Up next read, the settings and the skip times', {
+			except: (f) => options.steps === 'held' && f.path === '/api/availability/steps'
+		});
+	return { video, fetches, releaseSteps };
 }
 
 /** Moves the playhead to `at`, as playback reaching it would. */
@@ -425,6 +443,19 @@ describe('the Up next card at a finale', () => {
 			'the announcement'
 		);
 		expect(card()!.contains(document.activeElement)).toBe(false);
+	});
+
+	it('waits at the end until the backend has said where the episode playing goes', async () => {
+		// Unanswered, the step on reads closed, which says nothing of
+		// whether this is the entry's last episode. (An extra no other
+		// case lists makes the question one the page has not had
+		// answered before, which it would draw at once.)
+		const { video, releaseSteps } = await openEpisode({ steps: 'held', extras: ['5.5'] });
+		await playToEnd(video);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(card()).toBeNull();
+		releaseSteps();
+		await until(() => card() !== null, 'the card once the steps are answered');
 	});
 
 	it('stays at the end, goes on a seek back, and comes back at the end', async () => {

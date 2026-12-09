@@ -211,6 +211,36 @@ describe('StepsBook', () => {
 		expect(book.now('a')?.resume.episode).toBe(8);
 	});
 
+	it('asks for a place the page moved to while a failed ask was out', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		book.update({ a: watched(6) });
+		asks[0].answer(false);
+		await vi.waitFor(() => expect(asks).toHaveLength(2));
+		expect(asks[1].asks).toEqual([watched(6)]);
+		asks[1].answer(true);
+		await book.settled();
+		expect(book.now('a')?.resume.episode).toBe(7);
+	});
+
+	it('draws the answer for the place the page came back to, asking for it once', async () => {
+		const { ask, asks } = gated();
+		const seed = new StepsBook(ask);
+		seed.update({ a: watched(5) });
+		asks[0].answer(true);
+		await seed.settled();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(9) });
+		book.update({ a: watched(5) });
+		// Back to the place still out.
+		book.update({ a: watched(9) });
+		asks[1].answer(true);
+		await book.settled();
+		expect(book.now('a')?.resume.episode).toBe(10);
+		expect(ask).toHaveBeenCalledTimes(2);
+	});
+
 	it('draws for a viewer what its reader answered for the place it reads as now', async () => {
 		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
 		const first = new StepsBook(ask);

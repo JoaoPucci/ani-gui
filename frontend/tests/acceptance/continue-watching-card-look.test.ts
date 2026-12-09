@@ -39,6 +39,8 @@ import { savePosition } from '../../src/lib/play/watch-position';
 
 import type { HistoryNumber, KitsuAnimeRef, KitsuEpisode } from '../../src/lib/api';
 import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import { fakeSteps } from '../../src/test/steps-fake';
 const POSTER = 'https://media.kitsu.app/anime/1/poster/medium.jpg';
 const THUMB = 'https://media.kitsu.app/episodes/4/thumb.jpg';
 
@@ -463,6 +465,36 @@ describe('Continue Watching card artwork', () => {
 			() => fetches.read.slice(readBefore).some((f) => f.path.startsWith('/api/kitsu/episodes/')),
 			'the episode page to be read'
 		);
+		await afterRead();
+		looks.stop();
+		expect(looks.seen).toEqual([`image | ${THUMB} | Cowboy Bebop Episode title 4`]);
+	});
+
+	it('keeps a card in its final look on a return to Home while where it goes is asked again', async () => {
+		server.use(...rowHandlers());
+		app = mount(HomePage, { target });
+		await until(() => imageSource() === THUMB, 'the first visit to settle');
+		await until(() => cell()?.textContent?.includes('Episode title 4') === true, 'its details');
+		unmount(app);
+		app = null;
+
+		// Kitsu's count moved since, so the card asks where it goes anew,
+		// and that answer is held: the card has nothing new to draw
+		// until it lands, and it lands on the same episode.
+		const gate = held<void>();
+		server.use(
+			...rowHandlers({ search: () => [{ ...show('1', 'Cowboy Bebop'), episode_count: 25 }] }),
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const asked = (await request.json()) as StepsAsks;
+				await gate.answer;
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(asked.asks) });
+			})
+		);
+		const looks = watchLooks();
+		app = mount(HomePage, { target });
+		await until(() => resumeButton() !== null, 'the card to be matched');
+		gate.release();
+		await fetches.settled('the page to settle');
 		await afterRead();
 		looks.stop();
 		expect(looks.seen).toEqual([`image | ${THUMB} | Cowboy Bebop Episode title 4`]);

@@ -52,6 +52,8 @@ import type {
 	SkipInterval
 } from '../../src/lib/api';
 import { availabilityAnswer } from '../answers';
+import { fakeSteps } from '../../src/test/steps-fake';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 const KITSU_ID = '7154';
 const TITLE = "JoJo's Bizarre Adventure";
 const EPISODES = 26;
@@ -250,6 +252,71 @@ async function chooseRange(from: string, to: string) {
 	typeInto(dialogInput(m.download_range_from_aria_label())!, from);
 	typeInto(dialogInput(m.download_range_to_aria_label())!, to);
 }
+
+/** The opening ranges the dialog asks for, each answered when the
+ *  case says, with what the case says. */
+function holdOpeningRanges() {
+	const asked: ((range: { from: number; to: number }) => void)[] = [];
+	server.use(
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			const answer = fakeSteps(body.asks);
+			if (!body.asks.some((ask) => 'download_max' in ask)) {
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: answer });
+			}
+			const range = await new Promise<{ from: number; to: number }>((r) => asked.push(r));
+			return HttpResponse.json<{ steps: Steps[] }>({
+				steps: answer.map((steps) => ({ ...steps, download: range }))
+			});
+		})
+	);
+	return asked;
+}
+
+const rangeInputs = () => [
+	dialogInput(m.download_range_from_aria_label())?.value,
+	dialogInput(m.download_range_to_aria_label())?.value
+];
+
+describe('detail route — the range a download opens on', () => {
+	it('keeps a range typed before the opening range lands', async () => {
+		const asked = holdOpeningRanges();
+		await openDetailDownload();
+		await chooseRange('2', '5');
+		await until(() => asked.length === 1, 'the opening range to be asked');
+		asked[0]({ from: 1, to: EPISODES });
+		await new Promise((r) => setTimeout(r, 50));
+		flushSync();
+		expect(rangeInputs()).toEqual(['2', '5']);
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('episode')).toBe('2-5');
+	});
+
+	it('takes no opening range asked for before the dialog was closed and opened again', async () => {
+		const asked = holdOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => asked.length === 1, 'the first opening range to be asked');
+		dialogButton(m.download_button_cancel())!.click();
+		flushSync();
+		await until(() => dialog() === null, 'the dialog to close');
+		detailDownloadButton()!.click();
+		await until(() => dialog() !== null, 'the dialog again');
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => asked.length === 2, 'the second opening range to be asked');
+		const opened = rangeInputs();
+		// The first dialog's answer lands now: it is for a dialog that has
+		// gone, and this one keeps what it opened on.
+		asked[0]({ from: 3, to: 7 });
+		await new Promise((r) => setTimeout(r, 50));
+		flushSync();
+		expect(rangeInputs()).toEqual(opened);
+		asked[1]({ from: 1, to: EPISODES });
+		await until(() => rangeInputs().join('-') === `1-${EPISODES}`, "this dialog's opening range");
+	});
+});
 
 describe('detail route — a download names the remembered version', () => {
 	it('names it on a download of the whole show', async () => {
