@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cache::SqlitePool;
+use crate::cache::{meta_cache_get, meta_cache_put, SqlitePool};
 use crate::sources::SourceId;
 
 /// What one length check found of a source's file.
@@ -48,15 +48,46 @@ pub struct LengthCounts {
 
 /// Count one length check of `id`'s file that found `found`.
 pub fn count(pool: &SqlitePool, id: SourceId, found: Length) {
-    let _ = (pool, id, found);
+    let _turn = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut counts = kept(pool, id);
+    let line = match found {
+        Length::Near => &mut counts.near,
+        Length::FarConfirmed => &mut counts.far_confirmed,
+        Length::FarLost => &mut counts.far_lost,
+        Length::FarAlone => &mut counts.far_alone,
+        Length::NoKitsuLength => &mut counts.no_kitsu_length,
+    };
+    *line = line.saturating_add(1);
+    let written = serde_json::to_string(&counts)
+        .ok()
+        .is_some_and(|body| meta_cache_put(pool, &key(id), &body, KEPT_SECS).is_ok());
+    if !written {
+        tracing::debug!(source = id.label(), "sources: a length count not kept");
+    }
 }
 
 /// `id`'s length counts. Nothing counted, or a row that cannot be
 /// read, is all zeros.
 #[must_use]
 pub fn kept(pool: &SqlitePool, id: SourceId) -> LengthCounts {
-    let _ = (pool, id);
-    LengthCounts::default()
+    meta_cache_get(pool, &key(id))
+        .ok()
+        .flatten()
+        .and_then(|body| serde_json::from_str(&body).ok())
+        .unwrap_or_default()
+}
+
+/// How long the counts are kept from their last change: a year.
+const KEPT_SECS: u64 = 365 * 24 * 60 * 60;
+
+/// One count at a time in this process, so two counted together are
+/// both kept.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn key(id: SourceId) -> String {
+    format!("{}{}", crate::cache::families::SOURCE_COUNT, id.label())
 }
 
 #[cfg(test)]
