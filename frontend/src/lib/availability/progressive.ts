@@ -22,7 +22,7 @@ import { availabilityVerdict } from './verdict';
  *  writing each verdict into `cached`. `onVerdict` fires after
  *  every settled probe, success or failure. `asCard` asks each as a
  *  card's check rather than one a viewer waits on. */
-async function probeInline<T extends KitsuAnimeRef>(
+export async function probeInline<T extends KitsuAnimeRef>(
 	uncached: T[],
 	mode: 'sub' | 'dub',
 	cached: Record<string, boolean>,
@@ -143,60 +143,4 @@ export async function filterAvailableProgressive<T extends KitsuAnimeRef>(
 	});
 	clearTimeout(deadline);
 	emitIfChanged();
-}
-
-/** The search page's filter in the video sources' mode: nothing
- *  leaves the list and nothing is held back. Every card is handed to
- *  `emit` once, at once, with the kept verdicts handed to `onVerdicts`
- *  before it; each show with none is then checked as a card is, in
- *  the list's order, and each verdict that lands is handed to
- *  `onVerdicts` and moves no card. Resolves once every check has
- *  settled. */
-export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
-	items: T[],
-	mode: 'sub' | 'dub',
-	emit: (visible: T[]) => void,
-	onVerdicts: (verdicts: Record<string, boolean>) => void,
-	concurrency = 4,
-	run?: AbortSignal
-): Promise<void> {
-	if (items.length === 0) {
-		emit(items);
-		return;
-	}
-	let cached: Record<string, boolean> = {};
-	try {
-		const r = await availabilityBatch(
-			items.map((i) => i.id),
-			mode,
-			{ signal: run }
-		);
-		cached = r.cached;
-	} catch {
-		// A run that ended has nobody to show the list to.
-		if (!run?.aborted) emit(items);
-		return;
-	}
-	// A run that ended while the batch was read has nobody to show
-	// the list to, and no verdict to hand over.
-	if (run?.aborted) return;
-	onVerdicts({ ...cached });
-	emit(items);
-	const unknown = items.filter((i) => !(i.id in cached));
-	if (unknown.length === 0) return;
-	// Taken once, when the page asks: every check this pool sends
-	// belongs to the page that started it.
-	const signal = run ?? probeScope.signal();
-	await probeInline(
-		unknown,
-		mode,
-		cached,
-		concurrency,
-		signal,
-		// A pool whose run has ended has nobody to hand a verdict to.
-		() => {
-			if (!signal.aborted) onVerdicts({ ...cached });
-		},
-		true
-	);
 }

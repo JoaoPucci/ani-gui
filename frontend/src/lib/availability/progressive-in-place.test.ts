@@ -10,7 +10,7 @@ const apiMock = vi.hoisted(() => ({
 }));
 vi.mock('$lib/api', () => apiMock);
 
-import { filterAvailableInPlace } from './progressive';
+import { filterAvailableInPlace } from './in-place';
 
 import type * as Api from '$lib/api';
 import { availabilityAnswer, kitsuRefAnswer } from '$lib/testing/wire-answers';

@@ -8,7 +8,8 @@
 import { availabilityBatch, type KitsuAnimeRef } from '$lib/api';
 import type { CardVerdicts } from './card-verdicts';
 import { filterAvailableCacheOnly } from './filter';
-import { filterAvailableInPlace, filterAvailableProgressive } from './progressive';
+import { filterAvailableInPlace } from './in-place';
+import { filterAvailableProgressive } from './progressive';
 
 /** The search page's filter: the search runner's `filter`. */
 export function searchPageFilter(
