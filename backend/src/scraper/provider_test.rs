@@ -107,9 +107,9 @@ proptest::proptest! {
 }
 
 #[test]
-fn a_provider_id_serializes_as_the_renderers_identifier() {
-    // The identifier the frontend's `StreamProvider` names, so a
-    // response field typed on one side matches the other without a map.
+fn a_provider_id_serializes_as_its_identifier() {
+    // The identifier a response field carries, the label its show keys
+    // carry too, so neither needs a map to the other.
     assert_eq!(
         serde_json::to_string(&ProviderId::Hianime).expect("json"),
         r#""hianime""#

@@ -13,10 +13,13 @@
  *
  * The steps route is the backend's own in every spec (stubs.ts lets it
  * through). Everything else the pages ask is stubbed as in
- * real-play.ts; the show's check is answered in the shape the backend
- * gives in each state, and on, the offer's own `resume` names episode
- * 1, as the backend answers a check that names no place: the pages do
- * not read it, so the Continue button still says 6.
+ * real-play.ts. On the show page, the show's check is answered in the
+ * shape the backend gives in each state, and on, the offer's own
+ * `resume` names episode 1, as the backend answers a check that names
+ * no place: the page does not read it, so its Continue button still
+ * says 6. The player's test answers the check as real-play.ts does, in
+ * the released shape in both states: what the player asks the steps
+ * route with is the count and extras, which both shapes carry alike.
  *
  * Off is the default, no flags file named. On is a file signed by the
  * test-run key, which only a test-run build trusts

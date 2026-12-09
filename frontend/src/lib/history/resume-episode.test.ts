@@ -48,7 +48,7 @@ function makeMatch(id: string, episodeCount: number | null): KitsuAnimeRef {
 	});
 }
 
-describe('resolveResumeEpisode', () => {
+describe('resolveResumeCap', () => {
 	it('uses a probed cap without any live fetch', async () => {
 		const fetchCount = vi.fn();
 		const r = await resolve(12, 12, 24, fetchCount);

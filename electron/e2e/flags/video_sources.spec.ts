@@ -11,11 +11,11 @@
  * renderer's `flagOn` reads, with the app opening its window in both.
  * And what the entry points that branch on it answer: the check
  * (`POST /api/availability`), its batch, and the other audio
-(`POST /api/availability/other-audio`), which reads the batch's
-answer for the other mode. Off, the check is the
- * released one: it goes to its site for a show nothing is kept of,
- * and a test launch reaches no host beyond this machine (launch.ts),
- * so it answers its own "could not reach" error. On, it answers the
+ * (`POST /api/availability/other-audio`), which reads the batch's
+ * answer for the other mode. Off, the check is the released one: it
+ * goes to its site for a show nothing is kept of, and a test launch
+ * reaches no host beyond this machine (launch.ts), so it answers its
+ * own "could not reach" error. On, it answers the
  * sources' offer, and a check nobody waits on is answered from what
  * is kept: on a fresh profile that is nothing, said as such. That it
  * asks no site is held where a site can be watched, in the backend's
