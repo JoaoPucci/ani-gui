@@ -134,7 +134,7 @@ where
 /// Where a download's episodes go in the chosen folder, one after
 /// another: beside what a released version filed, under the names
 /// tied to the show, the one found first for the rest.
-pub(crate) struct Filing<'a> {
+struct Filing<'a> {
     state: &'a AppState,
     kitsu: &'a str,
     chosen: &'a Path,
@@ -147,7 +147,7 @@ pub(crate) struct Filing<'a> {
 impl<'a> Filing<'a> {
     /// The filing of show `kitsu` in `chosen`, with the names
     /// [`filing_names`] gives.
-    pub(crate) fn new(state: &'a AppState, kitsu: &'a str, chosen: &'a Path) -> Self {
+    fn new(state: &'a AppState, kitsu: &'a str, chosen: &'a Path) -> Self {
         Self {
             state,
             kitsu,
@@ -159,12 +159,7 @@ impl<'a> Filing<'a> {
     /// Where episode `episode` goes, `filed` as its source names it:
     /// beside what a released version filed, or under the catalogue's
     /// `title`. A name found is kept, and asked first from then on.
-    pub(crate) fn place(
-        &mut self,
-        filed: Option<&FiledAs>,
-        title: &str,
-        episode: &str,
-    ) -> EpisodePlace {
+    fn place(&mut self, filed: Option<&FiledAs>, title: &str, episode: &str) -> EpisodePlace {
         let (state, kitsu, chosen) = (self.state, self.kitsu, self.chosen);
         let names = self
             .names
@@ -204,12 +199,7 @@ fn released_titles(state: &AppState, kitsu: &str) -> Vec<String> {
 /// released version filed under one of `released`, when the folder or
 /// the episode's file is there; under the catalogue's `title`
 /// otherwise.
-pub(crate) fn place_for(
-    chosen: &Path,
-    released: &[String],
-    title: &str,
-    episode: &str,
-) -> EpisodePlace {
+fn place_for(chosen: &Path, released: &[String], title: &str, episode: &str) -> EpisodePlace {
     place_among(chosen, None, released, title, episode)
 }
 
@@ -217,7 +207,7 @@ pub(crate) fn place_for(
 /// Where episode `episode` of a show goes in `chosen`: beside what the
 /// released versions filed as `filed`, when that is there; as
 /// [`place_for`] gives otherwise.
-pub(crate) fn place_among(
+fn place_among(
     chosen: &Path,
     filed: Option<&FiledAs>,
     released: &[String],
