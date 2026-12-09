@@ -648,6 +648,54 @@ async fn a_listing_that_cannot_be_asked_is_read_for_what_it_kept_on_a_check_agai
 }
 
 #[tokio::test]
+async fn a_source_that_cannot_be_asked_is_read_on_a_check_again_as_one_that_did_not_answer() {
+    let state = state_switched(NOWHERE, true);
+    // A source that cannot be asked is read on a click for what it
+    // kept, however long ago, so it may hold more than that: like one
+    // whose site failed the ask, what it kept is withheld as a
+    // source's not answering, and past it, up to the catalogue's
+    // count, the same way. Episodes past its kept reach are never
+    // told apart from the rest as not hosted yet, and so never leave
+    // the grid on the click.
+    let withheld = |runs: &[(u32, u32, Reason)]| {
+        runs.iter()
+            .map(|&(from, to, reason)| Withheld { from, to, reason })
+            .collect::<Vec<_>>()
+    };
+    let answering_numbered = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+    let down_listing = Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(20));
+    let answering_listing = Fake::listing(Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+    let down_numbered = Fake::numbered(1, Says::Down).keeping(Audio::Sub, Says::Reach(20));
+    let pairs = [
+        (&answering_numbered, &down_listing),
+        (&answering_listing, &down_numbered),
+    ];
+    for (nth, (answering, cannot)) in pairs.into_iter().enumerate() {
+        let seated = [seat(answering), down(cannot)];
+        let offer = answer(&state, &again(), &show(Ceiling::Count(24)), &seated).await;
+        assert_eq!(cannot.sites(), [Closed], "pair {nth}");
+        assert_eq!(offer.episode_count, Some(8), "pair {nth}");
+        assert_eq!(offer.unsettled, None, "pair {nth}");
+        assert_eq!(
+            offer.withheld,
+            withheld(&[(9, 24, Reason::SourceUnreachable)]),
+            "pair {nth}"
+        );
+    }
+    // A "no" it kept still stands: nothing it says holds the show.
+    let answering = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+    let refusing = Fake::listing(Says::Down).keeping(Audio::Sub, Says::NotCarried);
+    let offer = answer(
+        &state,
+        &again(),
+        &show(Ceiling::Count(24)),
+        &[seat(&answering), down(&refusing)],
+    )
+    .await;
+    assert_eq!(offer.withheld, withheld(&[(9, 24, Reason::NotHostedYet)]));
+}
+
+#[tokio::test]
 async fn a_source_that_cannot_address_the_show_is_not_among_those_read() {
     let state = state_switched(NOWHERE, true);
     let numbered = Fake::numbered(0, Says::Reach(12));
