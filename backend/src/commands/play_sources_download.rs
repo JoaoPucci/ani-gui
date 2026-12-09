@@ -138,7 +138,10 @@ pub(crate) struct Filing<'a> {
     state: &'a AppState,
     kitsu: &'a str,
     chosen: &'a Path,
-    names: Vec<String>,
+    /// Read at the first episode's placing, after its play has read
+    /// Kitsu's entry: a stale "gone" mark that read takes would
+    /// otherwise hide the released rows naming the entry.
+    names: Option<Vec<String>>,
 }
 
 impl<'a> Filing<'a> {
@@ -149,7 +152,7 @@ impl<'a> Filing<'a> {
             state,
             kitsu,
             chosen,
-            names: filing_names(state, kitsu, chosen),
+            names: None,
         }
     }
 
@@ -162,13 +165,17 @@ impl<'a> Filing<'a> {
         title: &str,
         episode: &str,
     ) -> EpisodePlace {
-        let Some((name, place)) = filed_place(self.chosen, filed, &self.names, episode) else {
-            return episode_place(self.chosen, title, episode, None);
+        let (state, kitsu, chosen) = (self.state, self.kitsu, self.chosen);
+        let names = self
+            .names
+            .get_or_insert_with(|| filing_names(state, kitsu, chosen));
+        let Some((name, place)) = filed_place(chosen, filed, names, episode) else {
+            return episode_place(chosen, title, episode, None);
         };
-        keep_name(self.state, self.kitsu, self.chosen, &name, title);
+        keep_name(state, kitsu, chosen, &name, title);
         // The rest of a range keeps the folder found.
-        self.names.retain(|n| n != &name);
-        self.names.insert(0, name);
+        names.retain(|n| n != &name);
+        names.insert(0, name);
         place
     }
 }
@@ -261,11 +268,17 @@ fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> Vec<String> {
 /// each download that finds it.
 const KEPT_NAME_SECS: u64 = 365 * 24 * 60 * 60;
 
+/// The key the name kept for show `kitsu` in `chosen` lives under: the
+/// folder as the filesystem resolves it, so one folder written two
+/// ways (a trailing separator, a `.`, a link, another case on Windows)
+/// is one key. As written, tidied, when it cannot be resolved.
 fn kept_name_key(kitsu: &str, chosen: &Path) -> String {
+    let folder = std::fs::canonicalize(chosen)
+        .unwrap_or_else(|_| chosen.components().collect::<std::path::PathBuf>());
     format!(
         "{}{kitsu}:{}",
         crate::cache::families::DOWNLOAD_FILED,
-        chosen.display()
+        folder.display()
     )
 }
 
