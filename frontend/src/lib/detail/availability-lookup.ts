@@ -15,7 +15,8 @@
  */
 
 import { probeScope } from '$lib/availability/probe-scope';
-import type { AvailabilityArgs, AvailabilityResponse } from '$lib/api';
+import type { AvailabilityArgs } from '$lib/api';
+import type { PageAvailability } from '$lib/availability/offer';
 import type { AvailabilityAnswer, AvailabilityPatch } from './availability-writeback';
 import { availabilityVerdict, refusedByName } from '$lib/availability/verdict';
 
@@ -33,8 +34,8 @@ export interface AvailabilitySubject {
 export interface AvailabilityLookupDeps {
 	check: (
 		args: AvailabilityArgs,
-		opts?: { signal?: AbortSignal; onRefill?: (answer: AvailabilityResponse) => void }
-	) => Promise<AvailabilityResponse>;
+		opts?: { signal?: AbortSignal; onRefill?: (answer: PageAvailability) => void }
+	) => Promise<PageAvailability>;
 	/** Opens the writeback ticket. Called before the request goes out,
 	 *  so what it captures describes the moment the question was asked. */
 	begin: () => (answer: AvailabilityAnswer) => AvailabilityPatch;
@@ -74,7 +75,7 @@ export function startAvailabilityLookup(
 	deps.setListed(null);
 	const settle = deps.begin();
 	/** Write what `r` establishes, for the page this lookup is for. */
-	const write = (r: AvailabilityResponse) => {
+	const write = (r: PageAvailability) => {
 		if (cancelled) return;
 		// An unsettled answer reached the provider and established
 		// nothing: its `available: false` is not a verdict, so the
@@ -94,7 +95,10 @@ export function startAvailabilityLookup(
 			count: r.episode_count,
 			extraEpisodes: r.extra_episodes,
 			versions: r.versions ?? [],
-			...(refusedByName(r) ? { refused: true } : {})
+			...(refusedByName(r) ? { refused: true } : {}),
+			// An offer says how far the episodes it holds back go; the
+			// released answer says nothing of it, and writes nothing.
+			...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {})
 		});
 		if (patch.available !== undefined) deps.setListed(patch.available);
 		deps.apply(patch);

@@ -19,8 +19,10 @@
 //! again or the history removal takes them:
 //!
 //! - the availability verdicts, whose window a reschedule rewrites in
-//!   place and whose served mode a replay merges into an expired row
-//!   (`availability_reschedule`, `availability_served_mode`);
+//!   place, whose served mode a replay merges into an expired row,
+//!   and whose "the show is there" a viewer's check again reads past
+//!   its window for a source closed to it (`availability_reschedule`,
+//!   `availability_served_mode`, `availability_kept::seen_row`);
 //! - AniList's trending list, served stale while AniList is down
 //!   (`kitsu_trending_anilist`);
 //! - the reverse mappings and the title matches, which a history

@@ -103,6 +103,20 @@ export interface OfferViewerArgs {
 	playing?: string;
 }
 
+/** An availability answer as the pages read it: the released
+ *  answer's fields, and what an offer says beside them that the pages
+ *  draw from. Not on the wire: {@link asAvailability} builds it. */
+export interface PageAvailability extends AvailabilityResponse {
+	/** From an offer: the last whole episode it withholds, one that
+	 *  exists and cannot be played now; `null` when it withholds none.
+	 *  Absent from the released answer, which says nothing of it. */
+	heldUpto?: number | null;
+	/** From an offer: the runs it withholds because a source that holds
+	 *  them, or may, could not be asked or did not answer. Absent from
+	 *  the released answer. */
+	unreachable?: OfferSpan[];
+}
+
 /** Whether `answer` is the video sources' answer: only an offer
  *  carries a revision. */
 export function isOffer(answer: AvailabilityResponse | ShowOffer): answer is ShowOffer {
@@ -116,14 +130,19 @@ export function isOffer(answer: AvailabilityResponse | ShowOffer): answer is Sho
  * An offer names no provider, and its count is never an approximate
  * one. Its copies are listed only when at least two are of a kind in
  * `kinds`, the ones the pages have a name for: a picker with one
- * entry picks nothing. What an offer says beyond that (how far the
- * show is known to go, what is withheld, Continue's episode) is not
- * read here.
+ * entry picks nothing. Of what it withholds, the runs a source that
+ * could not be asked or did not answer holds are read (`unreachable`),
+ * and with a count stated, the last of their episodes (`heldUpto`), so
+ * the pages keep drawing them, dimmed. With no count nothing on a page
+ * is gated, and an episode drawn past what is known would read as
+ * playable. What an offer says beyond that (how far the show is known
+ * to go, the runs it withholds for other reasons, Continue's episode)
+ * is not read here.
  */
 export function asAvailability(
 	answer: AvailabilityResponse | ShowOffer,
 	kinds: readonly VersionKind[]
-): AvailabilityResponse {
+): PageAvailability {
 	if (!isOffer(answer)) return answer;
 	const known = (v: OfferVersion): v is OfferVersion & { kind: VersionKind } =>
 		(kinds as readonly string[]).includes(v.kind);
@@ -135,6 +154,21 @@ export function asAvailability(
 		episode_count_approximate: false,
 		provider: null,
 		...(answer.unsettled ? { unsettled: answer.unsettled } : {}),
-		...(versions.length > 1 ? { versions } : {})
+		...(versions.length > 1 ? { versions } : {}),
+		heldUpto: answer.episode_count === null ? null : lastOf(unreachable(answer.withheld)),
+		unreachable: unreachable(answer.withheld)
 	};
+}
+
+/** The runs of `withheld` held back because a source that holds them,
+ *  or may, could not be asked or did not answer. */
+function unreachable(withheld: readonly OfferWithheld[]): OfferSpan[] {
+	return withheld
+		.filter((run) => run.reason === 'source_unreachable')
+		.map(({ from, to }) => ({ from, to }));
+}
+
+/** The last episode of `runs`, `null` with none. */
+function lastOf(runs: readonly OfferSpan[]): number | null {
+	return runs.reduce<number | null>((last, run) => Math.max(last ?? run.to, run.to), null);
 }

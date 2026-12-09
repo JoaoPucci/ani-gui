@@ -3,7 +3,7 @@ import { guessPlayed, notePlayed, __resetGuessPlaysForTests } from '$lib/history
 import { readPosition, savePosition } from './play/watch-position';
 import { getLocale } from '$lib/paraglide/runtime';
 import type { RefillEnded } from './refill/refill-waiter';
-import type { ShowOffer } from './availability/offer';
+import type { PageAvailability, ShowOffer } from './availability/offer';
 import {
 	externalPlayerCommandAfterKindChange,
 	externalPlayerStandard,
@@ -1923,13 +1923,16 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 			{ title: 'X', mode: 'sub', kitsu_id: '7', bypass_cache: true },
 			{ onRefill }
 		);
-		// The pages read the answer they have always read.
-		const read = (count: number): AvailabilityResponse => ({
+		// The pages read the answer they have always read, and how far
+		// the episodes the offer holds back go: none here.
+		const read = (count: number): PageAvailability => ({
 			available: true,
 			episode_count: count,
 			extra_episodes: [],
 			episode_count_approximate: false,
-			provider: null
+			provider: null,
+			heldUpto: null,
+			unreachable: []
 		});
 		expect(first).toEqual(read(8));
 		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(read(12)));

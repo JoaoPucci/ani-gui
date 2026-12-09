@@ -81,7 +81,8 @@ function guardStream(stream) {
 }
 
 /** Guards `proc`'s stdout and stderr (see the top of this file). Called
- *  first thing in the main process, before anything writes to either. */
+ *  in the main process before anything writes to either, right after
+ *  the warm-up (lib/warm-globals.cjs), which writes nothing. */
 function guardStdio(proc, { guard = guardStream } = {}) {
 	guard(proc.stdout);
 	guard(proc.stderr);

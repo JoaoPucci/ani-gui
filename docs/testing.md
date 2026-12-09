@@ -629,6 +629,7 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | No video source reaches into another source's module, and the offer (`backend/src/offer/`) names no source and nothing of the scraper | `tests/arch/provider_names.sh` (fixed strings) |
 | A release is checked for stale trust evidence: `release-gate.yml` runs the filter and the gate on every pull request, `packages.yml` runs the gate before a release run started by hand builds anything, and the committed trust listing passes the gate on the day its newest trusted line was measured | `tests/arch/release_gate.sh` (PyYAML over the two workflows, each step's command compared whole; runs the gate) |
 | The video sources' rollout switch is named only in the file that reads it (`backend/src/offer/mode.rs` and the `mode_*.rs` files beside it), the list of declared flags and the flag matrix; no other file under `backend/src` but a test spells its name | `tests/arch/rollout_switch.sh` (fixed strings) |
+| The Electron main process opens with the warm-up of Node's lazy `performance` global (`electron/lib/warm-globals.cjs`), before anything can load fetch | `tests/arch/main_warm_up.sh` (grep); `electron/lib/warm-globals.test.cjs` runs the race the warm-up closes |
 | Every target a backend log call names with a string is one the default log keeps | `backend/src/logging_test.rs` (a `cargo test` that reads `target: "…"` as text and puts each to the subscriber the binary installs) |
 
 ## Mutation testing (deferred)

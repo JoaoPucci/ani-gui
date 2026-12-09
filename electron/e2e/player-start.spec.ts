@@ -346,13 +346,13 @@ for (const locale of ["en", "pt-BR", "es-419", "ru"]) {
  * Keeps the rules of every stylesheet the document is given from here
  * on from applying for `ms`, and counts them on the window.
  *
- * A route can be drawn before its stylesheet applies: the build's
- * loader waits for a stylesheet it adds itself, and returns at once
- * for one whose link is already in the document from another load of
- * the same route, loaded or not. A sheet held back here is that case
- * made to happen every time: the link loads, so the route is drawn,
- * and its rules apply only later (franchise-loading.spec.ts has the
- * same helper, and the runs in which the app did it unaided).
+ * The beat must not depend on when the player's own stylesheet
+ * applies. A route is drawn only once its stylesheets have loaded
+ * (route-stylesheet.spec.ts); a sheet held back here is a stylesheet
+ * applying late, made to happen every time: the link loads, so the
+ * route is drawn, and its rules apply only later
+ * (franchise-loading.spec.ts has the same helper, and the runs in
+ * which the app, before the build's loader waited, did it unaided).
  */
 async function holdNewStylesheets(page: Page, ms: number) {
   await page.evaluate((wait) => {
@@ -377,12 +377,12 @@ async function holdNewStylesheets(page: Page, ms: number) {
  * lands sooner never flashes it. The beat runs out of a starting
  * style, which counts only at the loader's first style: with the rule
  * in the player's own stylesheet, a first opening of the player whose
- * stylesheet lands after the veil is drawn shows the loader from its
+ * stylesheet applies after the veil is drawn shows the loader from its
  * first frame. Every frame painted with the loader in the page is
  * sampled, from the first of them, with how far its transition has
  * run: the beat is read off the transition's own clock, so a frame
  * that was late to be sampled is not taken for an early one. */
-test("the loader waits its beat when the player's stylesheet lands after the veil is drawn", async () => {
+test("the loader waits its beat when the player's stylesheet applies after the veil is drawn", async () => {
   test.setTimeout(120_000);
   // Fragments held past the test: the start stays on screen.
   const media = await mediaServer(90_000);
@@ -413,7 +413,8 @@ test("the loader waits its beat when the player's stylesheet lands after the vei
       requestAnimationFrame(tick);
     });
     // The app's first opening of the player: its stylesheet is not in
-    // the document yet, and lands 150 ms after it is asked for.
+    // the document yet, and its rules apply 150 ms after its link is
+    // inserted.
     await holdNewStylesheets(page, 150);
     await playFromContinue(page, play);
     await expect

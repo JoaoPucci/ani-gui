@@ -41,8 +41,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use super::{
-    Audio, Ceiling, Cx, Descriptor, EpisodeAsk, Served, ShowQuery, SiteAccess, Source, SourceError,
-    Survey,
+    Audio, Ceiling, Cx, Descriptor, EpisodeAsk, RequestClass, Served, ShowQuery, SiteAccess,
+    Source, SourceError, Survey,
 };
 use crate::app::AppState;
 use crate::commands::availability::{self, ResolveVerdict, RowAtStart};
@@ -94,10 +94,28 @@ impl ListingSource {
     }
 
     /// The source's kept row for `show` in `audio`, read as what the
-    /// source says. No request is made.
-    fn kept(&self, show: &ShowQuery, audio: Audio) -> Result<Survey, SourceError> {
+    /// source says to a request of `class`. No request is made.
+    ///
+    /// A viewer's ask to check again is told the row that says the
+    /// show is there past its window: it reaches a source closed to it
+    /// only when the source cannot be asked or its site has just
+    /// failed the ask, and what it is told then is read for what
+    /// exists and cannot be played now, never for what plays.
+    fn kept(
+        &self,
+        show: &ShowQuery,
+        audio: Audio,
+        class: RequestClass,
+    ) -> Result<Survey, SourceError> {
+        let row = |id: &str| {
+            availability::kept_row(&self.state, id, audio.mode()).or_else(|| {
+                (class == RequestClass::Recheck)
+                    .then(|| availability::seen_row(&self.state, id, audio.mode()))
+                    .flatten()
+            })
+        };
         entry(show)
-            .and_then(|id| availability::kept_row(&self.state, id, audio.mode()))
+            .and_then(row)
             .map_or(Err(SourceError::Inconclusive), |row| {
                 read(&row, self.provider)
             })
@@ -149,7 +167,7 @@ impl Source for ListingSource {
         ceiling: Ceiling,
     ) -> Result<Survey, SourceError> {
         if cx.site == SiteAccess::Closed {
-            return self.kept(show, audio);
+            return self.kept(show, audio, cx.class);
         }
         let asked = question(cx, show, audio, ceiling);
         match crate::commands::availability_flight::check_shared(&self.state, asked).await {

@@ -35,6 +35,9 @@ export interface AvailabilityAnswer {
 	/** True when `available: false` is the provider refusing the title
 	 *  by name. */
 	refused?: boolean;
+	/** The last episode the answer holds back, `null` for none; absent
+	 *  from an answer that says nothing of it ($lib/availability/offer). */
+	heldUpto?: number | null;
 }
 
 /**
@@ -52,6 +55,8 @@ export interface AvailabilityPatch {
 	 *  refusal by name; it travels only with the verdict, so whoever
 	 *  owns the verdict owns it too. */
 	refused?: boolean;
+	/** The last episode held back, `null` for none. */
+	heldUpto?: number | null;
 }
 
 export interface AvailabilityWriteback {
@@ -97,6 +102,8 @@ export function createAvailabilityWriteback(currentContext: () => string): Avail
 					patch.count = answer.count;
 					patch.extraEpisodes = answer.extraEpisodes;
 					patch.versions = answer.versions;
+					// Held back by the answer that counted: owned with the count.
+					if (answer.heldUpto !== undefined) patch.heldUpto = answer.heldUpto;
 				}
 				return patch;
 			};
@@ -110,6 +117,7 @@ export function createAvailabilityWriteback(currentContext: () => string): Avail
 				patch.count = refresh.count;
 				patch.extraEpisodes = refresh.extraEpisodes;
 				patch.versions = refresh.versions;
+				if (refresh.heldUpto !== undefined) patch.heldUpto = refresh.heldUpto;
 			}
 			return patch;
 		}

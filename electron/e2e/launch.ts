@@ -370,11 +370,25 @@ async function isSplash(app: ElectronApplication, page: Page): Promise<boolean> 
 	return win.evaluate((w) => (w as unknown as Record<string, unknown>).aniGuiSplash === true);
 }
 
+/** How the app ended, or null while it runs: `exited with code N` or
+ *  `was ended by SIGNAL`. Read from the process the launch recorded,
+ *  which still answers once Playwright has closed the app. */
+function endOf(app: ElectronApplication): string | null {
+	const child = launched.get(app)?.child ?? app.process();
+	if (child.exitCode !== null) return `exited with code ${child.exitCode}`;
+	if (child.signalCode !== null) return `was ended by ${child.signalCode}`;
+	return null;
+}
+
 /** The splash's page, while it is up: a launch whose first page is
- *  late keeps it on screen long enough to look at (splash-stuck.spec.ts). */
+ *  late keeps it on screen long enough to look at (splash-stuck.spec.ts).
+ *  An app that has exited has no splash to come, and the wait fails at
+ *  once, saying how the app ended. */
 export async function splashWindow(app: ElectronApplication, timeoutMs = 30_000): Promise<Page> {
 	const deadline = Date.now() + timeoutMs;
 	for (;;) {
+		const ended = endOf(app);
+		if (ended) throw new Error(`no splash: the app ${ended}`);
 		for (const page of app.windows()) {
 			if (page.isClosed()) continue;
 			if (await isSplash(app, page).catch(() => false)) return page;
@@ -389,10 +403,15 @@ export async function splashWindow(app: ElectronApplication, timeoutMs = 30_000)
  *  Playwright's first-window accessor, which would hand them the splash. Polls the
  *  open windows rather than waiting on the `window` event, which a
  *  window opened during the first scan would slip past; a page that
- *  closes while it is checked is the splash going away. */
+ *  closes while it is checked is the splash going away. An app that
+ *  has exited — a failed boot, a crash — has no window to come, and
+ *  the wait fails at once, saying how the app ended, rather than at
+ *  its bound. */
 export async function appWindow(app: ElectronApplication, timeoutMs = 60_000): Promise<Page> {
 	const deadline = Date.now() + timeoutMs;
 	for (;;) {
+		const ended = endOf(app);
+		if (ended) throw new Error(`no app window: the app ${ended}`);
 		for (const page of app.windows()) {
 			if (page.isClosed()) continue;
 			const splash = await isSplash(app, page).catch(() => true);

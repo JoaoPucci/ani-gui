@@ -35,16 +35,21 @@ fn facts() -> impl Strategy<Value = Facts> {
     ]
 }
 
+fn standing() -> impl Strategy<Value = Standing> {
+    prop_oneof![
+        Just(Standing::Usable),
+        Just(Standing::Unusable),
+        Just(Standing::Silent),
+    ]
+}
+
 fn view() -> impl Strategy<Value = SourceView> {
-    (any::<bool>(), facts(), proptest::bool::weighted(0.15)).prop_map(|(usable, facts, pending)| {
+    (standing(), facts(), proptest::bool::weighted(0.15)).prop_map(|(standing, facts, pending)| {
         SourceView {
-            standing: if usable {
-                Standing::Usable
-            } else {
-                Standing::Unusable
-            },
+            standing,
             facts,
-            pending,
+            // A source that did not answer has no reading out.
+            pending: pending && standing != Standing::Silent,
         }
     })
 }
@@ -99,6 +104,21 @@ fn holds(view: &SourceView, episode: u32) -> bool {
     held(view).is_some_and(|held| {
         held.reach.is_some_and(|reach| episode <= reach) && !held.absent.contains(&episode)
     })
+}
+
+/// Whether a source that cannot be asked now, or did not answer,
+/// holds `episode`.
+fn held_back(views: &[SourceView], episode: u32) -> bool {
+    views
+        .iter()
+        .any(|view| view.standing != Standing::Usable && holds(view, episode))
+}
+
+/// Whether a source may hold more than it says and cannot be asked.
+fn silent(view: &SourceView) -> bool {
+    view.standing == Standing::Silent
+        || view.facts == Facts::Unknown
+        || (view.standing == Standing::Unusable && held(view).is_some_and(|h| h.reach.is_none()))
 }
 
 /// Whether a source that can be asked holds `episode`.
@@ -172,14 +192,8 @@ proptest! {
             last = episode;
             prop_assert!(!playable(&views, episode));
             prop_assert!(Some(episode) <= offer.known_upto);
-            let unreachable = views
-                .iter()
-                .any(|v| v.standing == Standing::Unusable && holds(v, episode));
-            let silent = views.iter().any(|v| {
-                v.facts == Facts::Unknown
-                    || (v.standing == Standing::Unusable
-                        && held(v).is_some_and(|h| h.reach.is_none()))
-            });
+            let unreachable = held_back(&views, episode);
+            let silent = views.iter().any(silent);
             match reason {
                 Reason::SourceUnreachable => prop_assert!(unreachable || silent),
                 Reason::NotHostedYet => prop_assert!(!unreachable && !silent),
@@ -203,10 +217,7 @@ proptest! {
             if playable(&views, episode) || said.contains(&episode) {
                 continue;
             }
-            let unreachable = views
-                .iter()
-                .any(|v| v.standing == Standing::Unusable && holds(v, episode));
-            prop_assert!(open && !unreachable, "{} is unaccounted for", episode);
+            prop_assert!(open && !held_back(&views, episode), "{} is unaccounted for", episode);
         }
     }
 
@@ -256,6 +267,46 @@ proptest! {
         prop_assert_eq!(lost.episode_count, None);
         prop_assert!(lost.also_playable.is_empty() && lost.extra_episodes.is_empty());
         prop_assert!(lost.unsettled.is_some() || views.iter().all(|v| held(v).is_none()));
+    }
+
+    /// A source asked that did not answer adds nothing that can be
+    /// played and makes no verdict, whatever it kept: what it kept
+    /// is withheld as a source's not answering wherever nobody that
+    /// can be asked holds it, and is known to exist.
+    #[test]
+    fn a_source_that_did_not_answer_is_withheld_for_what_it_kept(
+        asked in asked(),
+        views in views(),
+        kept in facts(),
+    ) {
+        let offer = merge(&asked, &views);
+        let mut more = views.clone();
+        let silent = SourceView { standing: Standing::Silent, facts: kept, pending: false };
+        more.push(silent.clone());
+        let with = merge(&asked, &more);
+        prop_assert_eq!(with.available, offer.available);
+        prop_assert_eq!(with.episode_count, offer.episode_count);
+        prop_assert_eq!(&with.also_playable, &offer.also_playable);
+        prop_assert_eq!(&with.extra_episodes, &offer.extra_episodes);
+        prop_assert_eq!(&with.versions, &offer.versions);
+        if !with.available {
+            prop_assert_eq!(with.unsettled, Some(Unsettled::Unanswered));
+        }
+        let reached = held(&silent).and_then(|h| h.reach);
+        prop_assert!(with.known_upto >= reached);
+        let said = withheld(&with);
+        for episode in 1..=reached.unwrap_or(0) {
+            if holds(&silent, episode) && !playable(&more, episode) {
+                prop_assert!(
+                    said.contains(&(episode, Reason::SourceUnreachable)),
+                    "{} is not withheld",
+                    episode
+                );
+            }
+        }
+        // Nothing past what is known is said hosted nowhere while it
+        // is silent.
+        prop_assert!(said.iter().all(|(_, reason)| *reason == Reason::SourceUnreachable));
     }
 
     /// Continue's episode is the one history leads to under the cap
@@ -363,7 +414,7 @@ proptest! {
 
         for view in &views {
             let alone = each(view);
-            if view.standing == Standing::Unusable {
+            if view.standing != Standing::Usable {
                 prop_assert_eq!(reach_together(&alone), None);
                 prop_assert!(!anything_playable(&alone));
             }

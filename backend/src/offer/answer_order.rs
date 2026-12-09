@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::reading::{far_enough, settles, Reading};
 use crate::commands::held_fill;
-use crate::offer::merge::{self, Facts, SourceView};
+use crate::offer::merge::{self, Facts, SourceView, Standing};
 use crate::offer::standing::Seated;
 use crate::sources::{Addressing, Cx, SiteAccess};
 
@@ -28,6 +28,12 @@ impl Reading<'_> {
     async fn by_number(&self, seat: &Seated, before: &[SourceView]) -> SourceView {
         let again = !self.class.kept_answers();
         let live = self.may_ask(seat) && (again || !far_enough(before, self.show.ceiling));
+        if live && again {
+            return self.rechecked(seat).await;
+        }
+        if again {
+            return self.unasked_again(seat).await;
+        }
         let site = if live {
             SiteAccess::Open
         } else {
@@ -36,6 +42,47 @@ impl Reading<'_> {
         SourceView {
             standing: seat.standing,
             facts: self.said(seat, site).await,
+            pending: false,
+        }
+    }
+
+    /// What `seat` says on a viewer's ask to check again, its site
+    /// asked before the answer goes out. A site whose answer settles
+    /// nothing (it failed the ask, or said nothing either way) leaves
+    /// the source silent: it is read for what it kept, as far as it
+    /// was last seen while that is kept, which exists and cannot be played
+    /// now, and nothing it kept is offered or taken for a verdict.
+    async fn rechecked(&self, seat: &Seated) -> SourceView {
+        let facts = self.said(seat, SiteAccess::Open).await;
+        if facts != Facts::Unknown {
+            return SourceView {
+                standing: seat.standing,
+                facts,
+                pending: false,
+            };
+        }
+        SourceView {
+            standing: Standing::Silent,
+            facts: self.said(seat, SiteAccess::Closed).await,
+            pending: false,
+        }
+    }
+
+    /// What `seat`, which cannot be asked, says on a viewer's ask to
+    /// check again. It is read as far as it was last seen while that
+    /// is kept, so it may hold more: what it holds is read as a
+    /// silent source's, never as how far it goes. A "no" it kept,
+    /// and kept facts that hold nothing, still stand.
+    async fn unasked_again(&self, seat: &Seated) -> SourceView {
+        let facts = self.said(seat, SiteAccess::Closed).await;
+        let standing = if facts.held().is_some() {
+            Standing::Silent
+        } else {
+            seat.standing
+        };
+        SourceView {
+            standing,
+            facts,
             pending: false,
         }
     }
@@ -51,7 +98,10 @@ impl Reading<'_> {
             // A viewer asked to check again and waits on exactly
             // this: what is kept is passed by and the site is asked
             // before the answer goes out.
-            return view(self.said(seat, SiteAccess::Open).await, false);
+            return self.rechecked(seat).await;
+        }
+        if !self.class.kept_answers() {
+            return self.unasked_again(seat).await;
         }
         let kept = self.said(seat, SiteAccess::Closed).await;
         if settles(&kept) || !may_ask {

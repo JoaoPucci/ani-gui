@@ -290,6 +290,70 @@ fn an_unread_extent_on_a_source_that_cannot_be_asked_is_withheld_as_unreachable(
     assert_eq!(offer.withheld, [held(6, 12, Reason::SourceUnreachable)]);
 }
 
+/// A source asked for this answer whose site did not answer, with
+/// what it kept from before.
+fn silent(kept: Facts) -> SourceView {
+    SourceView {
+        standing: Standing::Silent,
+        facts: kept,
+        pending: false,
+    }
+}
+
+#[test]
+fn what_a_source_that_did_not_answer_kept_is_withheld_with_or_without_a_count() {
+    // Withheld as far as it was known to go, with no count to go by
+    // and past a count it outruns; past its reach, up to a count, it
+    // may hold more.
+    for (ceiling, upto) in [
+        (Ceiling::Unknown, 12),
+        (Ceiling::Count(10), 12),
+        (FINISHED, 12),
+        (Ceiling::Count(24), 24),
+    ] {
+        let offer = merge(
+            &asked(ceiling),
+            &[usable(reaching(8)), silent(reaching(12))],
+        );
+        assert!(offer.available, "{ceiling:?}");
+        assert_eq!(offer.episode_count, Some(8), "{ceiling:?}");
+        assert_eq!(offer.known_upto, Some(upto), "{ceiling:?}");
+        assert_eq!(
+            offer.withheld,
+            [held(9, upto, Reason::SourceUnreachable)],
+            "{ceiling:?}"
+        );
+    }
+    // Nothing it kept is offered: its extras and copies wait for it
+    // to answer.
+    let offer = merge(&asked(Ceiling::Unknown), &[silent(listing(3, &["2.5"]))]);
+    assert!(!offer.available);
+    assert_eq!(offer.extra_episodes, Vec::<String>::new());
+    assert_eq!(offer.withheld, [held(1, 3, Reason::SourceUnreachable)]);
+}
+
+#[test]
+fn a_source_that_did_not_answer_makes_no_verdict_whatever_it_kept() {
+    for kept in [
+        Facts::NotCarried,
+        Facts::NothingNamed,
+        reaching(0),
+        Facts::Unknown,
+    ] {
+        let offer = merge(
+            &asked(FINISHED),
+            &[usable(Facts::NotCarried), silent(kept.clone())],
+        );
+        assert!(!offer.available, "{kept:?}");
+        assert_eq!(offer.unsettled, Some(Unsettled::Unanswered), "{kept:?}");
+        assert_eq!(
+            offer.withheld,
+            [held(1, 12, Reason::SourceUnreachable)],
+            "{kept:?}"
+        );
+    }
+}
+
 #[test]
 fn while_a_reading_is_still_out_the_answer_says_so_and_withholds_nothing_it_may_fill() {
     let offer = merge(&asked(FINISHED), &[usable(reaching(5)), still_out()]);

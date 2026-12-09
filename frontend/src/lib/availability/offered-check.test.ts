@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { VERSION_KINDS, type AvailabilityArgs, type AvailabilityResponse } from '$lib/api';
 import { RefillWaiter, type RefillEnded, type Served } from '$lib/refill/refill';
 import { checkOffered, type OfferedCheckDeps } from './offered-check';
-import type { ShowOffer } from './offer';
+import type { PageAvailability, ShowOffer } from './offer';
 
 const ARGS: AvailabilityArgs = { title: 'A Show', mode: 'sub', kitsu_id: '7' };
 
@@ -27,6 +27,14 @@ const read = (count: number): AvailabilityResponse => ({
 	extra_episodes: [],
 	episode_count_approximate: false,
 	provider: null
+});
+
+/** An offer as the pages read it: the released answer's fields, and
+ *  no episode held back by the offers here, which withhold none. */
+const readOffer = (count: number): PageAvailability => ({
+	...read(count),
+	heldUpto: null,
+	unreachable: []
 });
 
 type Answer = Served<AvailabilityResponse | ShowOffer>;
@@ -79,13 +87,13 @@ describe('checkOffered', () => {
 		const onRefill = vi.fn();
 		const signal = new AbortController().signal;
 		const asked = { ...ARGS, bypass_cache: true };
-		expect(await checkOffered(asked, { signal, onRefill }, h.deps)).toEqual(read(8));
+		expect(await checkOffered(asked, { signal, onRefill }, h.deps)).toEqual(readOffer(8));
 		await settled();
 		expect(h.sent).toEqual([asked]);
 		expect(onRefill).not.toHaveBeenCalled();
 
 		h.land();
-		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(read(12)));
+		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(readOffer(12)));
 		// What the reading kept answers the second read: asking past it
 		// would start the reading over.
 		expect(h.sent).toEqual([asked, ARGS]);
@@ -106,7 +114,7 @@ describe('checkOffered', () => {
 	it('lets the ticket go when nobody asked to hear of the landing', async () => {
 		const h = harness([{ data: offer(8, true), refills: [7] }]);
 		expect(await checkOffered(ARGS, { signal: new AbortController().signal }, h.deps)).toEqual(
-			read(8)
+			readOffer(8)
 		);
 		await settled();
 		expect(h.released).toEqual([[7]]);
@@ -139,7 +147,7 @@ describe('checkOffered', () => {
 		const onRefill = vi.fn();
 		await checkOffered(ARGS, { signal: new AbortController().signal, onRefill }, h.deps);
 		h.land();
-		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(read(9)));
+		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(readOffer(9)));
 		await settled();
 		expect(h.released).toEqual([[8]]);
 		expect(h.sent).toHaveLength(2);

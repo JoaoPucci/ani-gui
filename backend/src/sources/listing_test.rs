@@ -207,6 +207,59 @@ async fn a_kept_row_answers_an_open_survey_until_a_viewer_asks_to_check_again() 
     assert!(table.asked().len() > asked, "the site was not asked again");
 }
 
+/// The kept row of `show()` in sub, aged past its window.
+fn expire_kept_row(state: &AppState) {
+    let key = cache_key(&show().kitsu_id, Audio::Sub.mode());
+    let seen = crate::cache::meta_cache_row(&state.cache_pool, &key)
+        .expect("read")
+        .expect("a kept row");
+    assert!(crate::cache::meta_cache_shorten(&state.cache_pool, &key, &seen, 0).expect("aged"));
+}
+
+#[tokio::test]
+async fn a_check_again_closed_to_the_site_is_told_how_far_the_source_was_seen() {
+    // A viewer's ask to check again reaches a source closed to it only
+    // when the source cannot be asked or its site has just failed the
+    // ask, and what it says then is read for what exists and cannot be
+    // played now, never for what plays. So its row is read past its
+    // window, where any other closed read is told nothing.
+    let table = site();
+    let state = state(&table);
+    let source = source(&state);
+    survey(&source, &OPEN, Audio::Sub).await.expect("listed");
+    let asked = table.asked().len();
+    expire_kept_row(&state);
+    let recheck = cx(RequestClass::Recheck, SiteAccess::Closed);
+    assert_eq!(
+        survey(&source, &CLOSED, Audio::Sub).await,
+        Err(Kind::Inconclusive)
+    );
+    assert_eq!(
+        survey(&source, &recheck, Audio::Sub).await,
+        Ok(two_episodes())
+    );
+    assert_eq!(table.asked().len(), asked, "a closed site was asked");
+}
+
+#[tokio::test]
+async fn a_check_again_closed_to_the_site_reads_no_lapsed_no() {
+    // A "no" past its window says nothing, even to a check again: the
+    // episodes it is read for are the ones a source was seen with.
+    let table = Arc::new(TableProvider::new());
+    let state = state(&table);
+    let source = source(&state);
+    assert_eq!(
+        survey(&source, &OPEN, Audio::Sub).await,
+        Err(Kind::NotCarried)
+    );
+    expire_kept_row(&state);
+    let recheck = cx(RequestClass::Recheck, SiteAccess::Closed);
+    assert_eq!(
+        survey(&source, &recheck, Audio::Sub).await,
+        Err(Kind::Inconclusive)
+    );
+}
+
 #[tokio::test]
 async fn a_list_that_finds_nothing_says_the_show_is_not_carried_and_keeps_that() {
     let table = Arc::new(TableProvider::new());
