@@ -53,6 +53,7 @@ pub(crate) mod switch_episode;
 #[cfg(test)]
 #[path = "appended_extras_flow_test.rs"]
 mod appended_extras_flow_test;
+mod download_episode_transfer;
 #[cfg(test)]
 #[path = "download_lock_cleanup_test.rs"]
 mod download_lock_cleanup_tests;
