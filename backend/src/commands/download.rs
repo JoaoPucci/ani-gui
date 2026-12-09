@@ -44,6 +44,10 @@ use resume::resumed_partials;
 #[path = "download_scratch.rs"]
 mod scratch;
 use scratch::*;
+
+/// A download's line while a play in the video sources is still
+/// working past its watchdog: it names no source.
+pub(crate) const STILL_LOOKING: &str = "Still looking...";
 #[path = "download_tool_end.rs"]
 mod tool_end;
 use tool_end::ToolRun;
@@ -310,6 +314,7 @@ where
             crate::commands::progress::ProgressLine::Matched { title } => {
                 format!("Matched {title}")
             }
+            crate::commands::progress::ProgressLine::StillWorking => STILL_LOOKING.to_string(),
         };
         on_progress(DownloadProgress { line: text });
     };

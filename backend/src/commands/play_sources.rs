@@ -135,8 +135,8 @@ pub(crate) fn watch_of(kitsu: &str, resolved: &Resolved, episode: &str) -> Watch
     }
 }
 
-/// The page told which source is being asked, on the progress path
-/// the released play reports its searches on.
+/// The page told the play is still working, on the progress path the
+/// released play reports its searches on.
 pub(crate) fn told_searching<F: FnMut(ProgressLine) + Send>(
     on_progress: &mut F,
 ) -> impl FnMut(SourceId) + Send + '_ {
@@ -145,6 +145,12 @@ pub(crate) fn told_searching<F: FnMut(ProgressLine) + Send>(
             provider: id.label().to_string(),
         });
     }
+}
+
+/// The line a download's progress shows while a source is asked past
+/// the watchdog.
+pub(crate) fn still_downloading(id: SourceId) -> String {
+    format!("Searching {}...", id.label())
 }
 
 /// The embedded player's play of `args` in the video sources, for the

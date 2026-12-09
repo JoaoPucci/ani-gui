@@ -33,4 +33,8 @@ pub enum ProgressLine {
         /// Provider label (`hianime`).
         provider: String,
     },
+    /// A play in the video sources is still working: nothing served
+    /// yet, five seconds in. It names no source: which site is asked
+    /// is not the viewer's concern.
+    StillWorking,
 }

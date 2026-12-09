@@ -691,13 +691,41 @@ async fn with_the_switch_on_a_slow_catalogue_read_still_tells_the_page_it_is_wor
     let uri = format!("/api/play/stream?{}", query_of(&with(&json!({}))));
     let told = told(send(&app, "GET", &uri, None).await).await;
     assert_eq!(told.status, StatusCode::OK);
-    let still = told.body.find("searching");
+    let still = told.body.find(r#""kind":"still_working""#);
     let ended = told
         .body
         .find("event: done")
         .or_else(|| told.body.find("event: error"));
     assert!(ended.is_some(), "{}", told.body);
     assert!(still.is_some() && still < ended, "{}", told.body);
+    // The viewer is never told which site is asked.
+    let progress: Vec<&str> = told
+        .body
+        .split("\n\n")
+        .filter(|event| event.starts_with("event: progress"))
+        .collect();
+    for id in ORDER {
+        assert!(
+            progress.iter().all(|event| !event.contains(id.label())),
+            "{progress:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn with_the_switch_off_the_released_play_names_its_search_as_before() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, false, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let uri = format!("/api/play/stream?{}", query_of(&with(&json!({}))));
+    let told = told(send(&app, "GET", &uri, None).await).await;
+    assert_eq!(told.status, StatusCode::OK);
+    let searching = format!(
+        r#"{{"kind":"searching","provider":"{}"}}"#,
+        registry::legacy_walk()[0].label()
+    );
+    assert!(told.body.contains(&searching), "{}", told.body);
+    assert!(!told.body.contains("still_working"), "{}", told.body);
 }
 
 #[tokio::test]

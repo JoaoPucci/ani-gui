@@ -620,6 +620,7 @@ fn every_progress_line() -> Vec<ProgressLine> {
         ProgressLine::LinksFetched { .. } => ProgressLine::LinksFetched {
             provider: "hianime".into(),
         },
+        ProgressLine::StillWorking => ProgressLine::StillWorking,
     })
 }
 

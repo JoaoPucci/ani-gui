@@ -93,7 +93,7 @@ where
         let wanted = request.wanted(episode, version.clone(), copies);
         let resolved = crate::offer::play::resolve(state, on, &wanted, &mut |id| {
             on_progress(DownloadProgress {
-                line: format!("Searching {}...", id.label()),
+                line: super::play_sources::still_downloading(id),
             });
         })
         .await?;

@@ -2567,6 +2567,14 @@
         "provider": "hianime"
       }
     },
+    "ProgressLine.still_working": {
+      "full": {
+        "kind": "still_working"
+      },
+      "min": {
+        "kind": "still_working"
+      }
+    },
     "ProgressView.none": {
       "full": {
         "kind": "none"

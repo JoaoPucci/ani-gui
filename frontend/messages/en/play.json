@@ -125,6 +125,7 @@
 	"play_failure_generic": "Couldn't start this episode right now. Try again in a few minutes.",
 	"progress_searching": "Searching {provider}…",
 	"progress_matched": "Matched {title}",
+	"progress_still_working": "Still looking…",
 	"stall_toast_host_slow": "Stream stalled. Getting a fresh link…",
 	"stall_toast_link_stale": "Stream link expired. Getting a fresh one…",
 	"error_host_slow": "The video host is responding slowly right now. This is usually on the provider’s side, and trying again later often fixes it.",

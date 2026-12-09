@@ -1135,7 +1135,8 @@ export function markWatched(args: PlayArgs): Promise<void> {
 export type PlayProgress =
 	| { kind: 'searching'; provider: string }
 	| { kind: 'matched'; title: string }
-	| { kind: 'links_fetched'; provider: string };
+	| { kind: 'links_fetched'; provider: string }
+	| { kind: 'still_working' };
 
 /** Streaming variant of {@link play}: opens an SSE connection so the
  *  caller hears resolution progress as it happens. `onProgress`
