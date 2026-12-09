@@ -23,7 +23,7 @@ const released: AvailabilityResponse = {
 	episode_count: 8,
 	extra_episodes: [],
 	episode_count_approximate: true,
-	provider: 'hianime'
+	provider: 'source-a'
 };
 
 describe('isOffer', () => {

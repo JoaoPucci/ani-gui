@@ -18,7 +18,7 @@ const answer = (over: Partial<AvailabilityResponse> = {}): AvailabilityResponse 
 	episode_count: 4,
 	extra_episodes: [],
 	episode_count_approximate: false,
-	provider: 'hianime',
+	provider: 'source-a',
 	...over
 });
 
@@ -340,8 +340,8 @@ describe('startAvailabilityLookup — cancellation is idempotent', () => {
 describe("startAvailabilityLookup — the show's versions", () => {
 	it("writes the show's versions with the patch it settles, none when the answer names none", async () => {
 		const two: VersionInfo[] = [
-			{ kind: 'uncensored', show_key: 'hianime:show-uncensored-1' },
-			{ kind: 'standard', show_key: 'hianime:show-2' }
+			{ kind: 'uncensored', show_key: 'listing:show-uncensored-1' },
+			{ kind: 'standard', show_key: 'listing:show-2' }
 		];
 		// Through the patch, so the writeback's ownership holds for the
 		// versions as for the count: a cache-bypassing re-ask that

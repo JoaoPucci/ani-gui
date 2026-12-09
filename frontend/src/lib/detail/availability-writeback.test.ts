@@ -216,8 +216,8 @@ describe('createAvailabilityWriteback', () => {
 
 	it('carries the versions with the count it writes, and withholds them with it', () => {
 		const two = [
-			{ kind: 'uncensored' as const, show_key: 'hianime:show-uncensored-1' },
-			{ kind: 'standard' as const, show_key: 'hianime:show-2' }
+			{ kind: 'uncensored' as const, show_key: 'listing:show-uncensored-1' },
+			{ kind: 'standard' as const, show_key: 'listing:show-2' }
 		];
 		// A confirmed re-ask: the versions come from the same per-show
 		// fetch as the count, and travel with it.

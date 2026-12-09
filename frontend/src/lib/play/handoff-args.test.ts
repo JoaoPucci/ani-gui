@@ -104,13 +104,13 @@ describe('handoffArgs', () => {
 			title: 'The Show',
 			episode: 3,
 			kitsuId: '',
-			guessRow: 'hianime:the-show-2000-5',
+			guessRow: 'listing:the-show-2000-5',
 			guessId: '42',
 			config: { mode: 'sub' },
 			detail
 		};
 		const args = handoffArgs(guessed);
-		expect(args.guess_row).toBe('hianime:the-show-2000-5');
+		expect(args.guess_row).toBe('listing:the-show-2000-5');
 		expect(args.guess_id).toBe('42');
 		expect(args.kitsu_id).toBeUndefined();
 	});
@@ -120,11 +120,11 @@ describe('handoffArgs', () => {
 			title: 'The Show',
 			episode: 3,
 			kitsuId: '42',
-			cardRow: 'hianime:the-show-2000-5',
+			cardRow: 'listing:the-show-2000-5',
 			config: { mode: 'sub' },
 			detail
 		});
-		expect(args.card_row).toBe('hianime:the-show-2000-5');
+		expect(args.card_row).toBe('listing:the-show-2000-5');
 		expect(args.kitsu_id).toBe('42');
 	});
 

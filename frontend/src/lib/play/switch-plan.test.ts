@@ -22,10 +22,10 @@ function deps(over: Partial<Parameters<typeof switchEpisodeAsk>[0]> = {}) {
 describe('switchEpisodeAsk', () => {
 	it("asks with the card's row, the episode playing and the pick's part-way episodes", async () => {
 		const d = deps();
-		expect(await switchEpisodeAsk(d, pick(48), 2, 'hianime:card-1')).toBe(7);
+		expect(await switchEpisodeAsk(d, pick(48), 2, 'listing:card-1')).toBe(7);
 		expect(d.ask).toHaveBeenCalledWith({
 			pick: '8063',
-			card: 'hianime:card-1',
+			card: 'listing:card-1',
 			episode: 2,
 			episode_count: 48,
 			part_way: [6]
@@ -36,16 +36,16 @@ describe('switchEpisodeAsk', () => {
 	it('caps the pick at the episodes aired, as Continue does for a show still airing', async () => {
 		// Six aired of twelve, watched through six: Continue replays six.
 		const d = deps({ airing: vi.fn(async () => airing(6)) });
-		await switchEpisodeAsk(d, pick(12), 2, 'hianime:card-1');
+		await switchEpisodeAsk(d, pick(12), 2, 'listing:card-1');
 		expect(vi.mocked(d.ask).mock.calls[0][0].episode_count).toBe(6);
 		const unknown = deps({ airing: vi.fn(async () => airing(5)) });
-		await switchEpisodeAsk(unknown, pick(null), 2, 'hianime:card-1');
+		await switchEpisodeAsk(unknown, pick(null), 2, 'listing:card-1');
 		expect(vi.mocked(unknown.ask).mock.calls[0][0].episode_count).toBe(5);
 	});
 
 	it("keeps Kitsu's count when the airing cannot be read", async () => {
 		const d = deps({ airing: vi.fn(async () => Promise.reject(new Error('down'))) });
-		await switchEpisodeAsk(d, pick(12), 2, 'hianime:card-1');
+		await switchEpisodeAsk(d, pick(12), 2, 'listing:card-1');
 		expect(vi.mocked(d.ask).mock.calls[0][0].episode_count).toBe(12);
 	});
 
@@ -57,6 +57,6 @@ describe('switchEpisodeAsk', () => {
 
 	it('rejects when the backend cannot answer', async () => {
 		const d = deps({ ask: vi.fn(async () => Promise.reject(new Error('down'))) });
-		await expect(switchEpisodeAsk(d, pick(12), 2, 'hianime:card-1')).rejects.toThrow('down');
+		await expect(switchEpisodeAsk(d, pick(12), 2, 'listing:card-1')).rejects.toThrow('down');
 	});
 });

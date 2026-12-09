@@ -177,9 +177,10 @@ describe('play route — native progress through Paraglide', () => {
 		const es = FakeEventSource.instances.find((i) => i.url.includes('episode=5'))!;
 		expect(es).toBeTruthy();
 
-		es.dispatch('progress', wire<PlayProgress>({ kind: 'searching', provider: 'hianime' }));
+		es.dispatch('progress', wire<PlayProgress>({ kind: 'searching', provider: 'source-a' }));
 		await until(
-			() => (target.textContent ?? '').includes(m.play_progress_searching({ provider: 'hianime' })),
+			() =>
+				(target.textContent ?? '').includes(m.play_progress_searching({ provider: 'source-a' })),
 			'the localized searching caption'
 		);
 

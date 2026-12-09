@@ -29,9 +29,9 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 import type { KitsuAnimeRef, KitsuEpisode } from '../../src/lib/api';
 
 const ROWS = [
-	{ ep_no: '3', id: 'hianime:show-a-1', title: 'Show A', kitsu_id: '101' },
-	{ ep_no: '1', id: 'hianime:show-b-2', title: 'Show B' },
-	{ ep_no: '5', id: 'hianime:show-c-3', title: 'Show C', kitsu_id: '103' }
+	{ ep_no: '3', id: 'listing:show-a-1', title: 'Show A', kitsu_id: '101' },
+	{ ep_no: '1', id: 'listing:show-b-2', title: 'Show B' },
+	{ ep_no: '5', id: 'listing:show-c-3', title: 'Show C', kitsu_id: '103' }
 ];
 
 let target: HTMLElement;

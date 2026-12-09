@@ -246,7 +246,7 @@ describe('play route — the player-error overlay offers Reload only where it ca
 		// The show page a guessed card leads to can say what history
 		// title it was matched from; the way back from a dead end is one
 		// of the links up to it.
-		const ROW = 'hianime:finished-show-7';
+		const ROW = 'listing:finished-show-7';
 		useHandlers({ availability: { available: false, episode_count: null } });
 		await failStream(1, DECODE, { guess: '1', row: ROW });
 		await bodyBecomes(m.detail_unavailable_message());

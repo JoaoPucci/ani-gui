@@ -58,10 +58,13 @@ export function verdict(r: VerdictRequest): LinkVerdict {
 	return { offer: guess ? 'guess' : again ? 'again' : null, kept };
 }
 
-const walked = (id: string) => id.startsWith('hianime:');
+// A walked source's row: its key carries the source's label. The
+// cases give their rows a label no source has.
+const LABEL = /^[a-z0-9-]+:/;
+const walked = (id: string) => LABEL.test(id);
 const words = (id: string) =>
 	id
-		.replace(/^hianime:/, '')
+		.replace(LABEL, '')
 		.match(/^(.+)-\d+$/)?.[1]
 		?.toLowerCase() ?? null;
 

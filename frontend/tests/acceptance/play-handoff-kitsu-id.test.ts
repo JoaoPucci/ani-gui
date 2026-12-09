@@ -373,10 +373,10 @@ describe('play route — a session opened from a guess records no Kitsu id', () 
 
 	it("an episode switch of a Continue card's session writes for the card's row and carries it on", async () => {
 		window.localStorage.clear();
-		const { landed } = await switchToNext(true, { row: 'hianime:show-1' });
-		expect(landed.searchParams.get('row')).toBe('hianime:show-1');
+		const { landed } = await switchToNext(true, { row: 'listing:show-1' });
+		expect(landed.searchParams.get('row')).toBe('listing:show-1');
 		const kept = JSON.parse(window.localStorage.getItem('ani-gui.watch-positions') ?? '[]');
-		expect(kept).toContainEqual([`${KITSU_ID}:4`, 0, 'hianime:show-1']);
+		expect(kept).toContainEqual([`${KITSU_ID}:4`, 0, 'listing:show-1']);
 	});
 
 	it('an episode switch of a session the user chose records its id and syncs the trackers', async () => {

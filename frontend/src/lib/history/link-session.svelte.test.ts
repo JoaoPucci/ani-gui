@@ -33,7 +33,7 @@ function ref(id: string, over: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
 }
 
 const CARD: HistoryEntry = {
-	id: 'hianime:gintama-season-4-1381',
+	id: 'listing:gintama-season-4-1381',
 	title: 'Gintama Season 4',
 	ep_no: '3'
 };
@@ -485,7 +485,7 @@ describe('LinkSession', () => {
 		// new arrival's offer nor takes the user away from it.
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake();
 		f.rows = [CARD, other];
 		const link = f.deps.link;
@@ -514,7 +514,7 @@ describe('LinkSession', () => {
 	it('says a link that failed after a later arrival in a notice, not in the new picker', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake();
 		f.rows = [CARD, other];
 		f.deps.link = async () => {

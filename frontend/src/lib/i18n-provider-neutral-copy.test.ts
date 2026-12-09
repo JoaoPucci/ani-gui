@@ -27,6 +27,23 @@ const DETAIL = new Map<string, Record<string, string>>(
 	])
 );
 
+// The sources' names, as the backend's listing of trusts files them
+// (its first field, the registry's own line aside), and the retired
+// catalogue's. Read from the listing so this file names no source, and
+// a source added there is swept without editing it.
+const LISTING = path.resolve(__dirname, '../../../backend/src/sources/trusts.tsv');
+const NAMES = [
+	'anidb',
+	...new Set(
+		fs
+			.readFileSync(LISTING, 'utf8')
+			.split('\n')
+			.map((line) => line.split('\t')[0].trim())
+			.filter((name) => name !== '' && name !== 'registry' && !name.startsWith('#'))
+	)
+];
+const NAMED = new RegExp(NAMES.join('|'), 'i');
+
 /** The detail-page keys that describe the streaming catalogue. */
 const CATALOGUE_KEYS = [
 	'ep_disabled_tooltip',
@@ -43,6 +60,11 @@ describe('the catalogue copy names no provider', () => {
 		expect(LOCALES).toEqual(expect.arrayContaining(['en', 'es-419', 'pt-BR', 'ru']));
 	});
 
+	it("read the sources' names from the listing", () => {
+		expect(NAMES.length).toBeGreaterThan(1);
+		expect(NAMES.every((name) => /^[a-z0-9-]+$/.test(name))).toBe(true);
+	});
+
 	for (const locale of LOCALES) {
 		it(`${locale} catalogue strings name neither provider`, () => {
 			const detail = DETAIL.get(locale)!;
@@ -50,7 +72,7 @@ describe('the catalogue copy names no provider', () => {
 			for (const key of CATALOGUE_KEYS) {
 				const value = detail[key];
 				expect(value, `${locale}/detail.json lacks ${key}`).toBeTypeOf('string');
-				if (/anidb|hianime/i.test(value)) offenders.push(key);
+				if (NAMED.test(value)) offenders.push(key);
 			}
 			expect(offenders, `strings naming a provider: ${offenders.join(', ')}`).toEqual([]);
 		});

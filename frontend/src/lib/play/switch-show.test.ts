@@ -28,7 +28,7 @@ function ref(id: string, title: string | null): KitsuAnimeRef {
 }
 
 const RIGHT = ref('4013', 'JoJo no Kimyou na Bouken (2000)');
-const CARD = 'hianime:jojos-bizarre-adventure-2000-5182';
+const CARD = 'listing:jojos-bizarre-adventure-2000-5182';
 const SESSION: CreateSessionResponse = {
 	session_id: 'session-2',
 	media_url: '/s/t/file.mp4',

@@ -83,7 +83,7 @@ const BC_GUESS_TITLE = 'Black Clover: Jump Festa 2016 Special';
 /** The TV series the card really is. */
 const BC_RIGHT = '13209';
 const BC_RIGHT_TITLE = 'Black Clover (TV)';
-const BC_CARD = 'hianime:black-clover-949';
+const BC_CARD = 'listing:black-clover-949';
 /** A retired provider's bare row of the same listing, hidden behind the card. */
 const BC_HIDDEN = 'black-clover-77';
 
@@ -92,11 +92,11 @@ const JOJO_GUESS = '7158';
 const JOJO_GUESS_TITLE = 'JoJo no Kimyou na Bouken (TV)';
 const JOJO_RIGHT = '4013';
 const JOJO_RIGHT_TITLE = 'JoJo no Kimyou na Bouken (2000)';
-const JOJO_CARD = 'hianime:jojos-bizarre-adventure-2000-5182';
-const JOJO_PLAYED = 'hianime:jojos-bizarre-adventure-2012-708';
+const JOJO_CARD = 'listing:jojos-bizarre-adventure-2000-5182';
+const JOJO_PLAYED = 'listing:jojos-bizarre-adventure-2012-708';
 
 /** A show the row recorded: its card is no guess. */
-const KNOWN = 'hianime:gintama-1237';
+const KNOWN = 'listing:gintama-1237';
 const KNOWN_ID = '818';
 
 let backend: LinkBackend;
@@ -1026,7 +1026,7 @@ describe('a card linked while its first probe waits in the queue', () => {
 			{ ep_no: '1', id: JOJO_CARD, title: JOJO_TITLE },
 			...['1', '2', '3', '4'].map((i) => ({
 				ep_no: '5',
-				id: `hianime:gintama-${i}`,
+				id: `listing:gintama-${i}`,
 				title: 'Gintama',
 				kitsu_id: KNOWN_ID
 			}))

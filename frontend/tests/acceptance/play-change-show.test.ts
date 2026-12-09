@@ -1,7 +1,7 @@
 // Acceptance: the player of a guessed Continue session asks whether
 // this is the show the user meant.
 //
-// The JoJo card's own row is hianime's 2000 OVA listing, which a guess
+// The JoJo card's own row is a source's 2000 OVA listing, which a guess
 // from its title matched to the 2012 series; its play landed on the
 // 2012 listing and wrote a row there, which the same guess matches.
 // The player's slip — a line attached to the now-playing row, never
@@ -99,10 +99,10 @@ const RIGHT_TITLE = 'JoJo no Kimyou na Bouken (2000)';
 const THIRD = '9999';
 const THIRD_TITLE = 'JoJo no Kimyou na Bouken (2007)';
 /** The card's own row, and the row its guessed play wrote. */
-const CARD = 'hianime:jojos-bizarre-adventure-2000-5182';
-const PLAYED = 'hianime:jojos-bizarre-adventure-2012-708';
+const CARD = 'listing:jojos-bizarre-adventure-2000-5182';
+const PLAYED = 'listing:jojos-bizarre-adventure-2012-708';
 /** The pick's own row, from plays of the OVA on its own listing. */
-const PICK_OWN = 'hianime:jojos-bizarre-adventure-ova-77';
+const PICK_OWN = 'listing:jojos-bizarre-adventure-ova-77';
 
 let backend: LinkBackend;
 let target: HTMLElement;

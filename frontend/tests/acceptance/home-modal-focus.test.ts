@@ -72,7 +72,7 @@ beforeEach(() => {
 	FakeEventSource.instances.length = 0;
 	g.EventSource = FakeEventSource;
 	server.use(
-		...homeHandlers({ history: [{ ep_no: '3', id: 'hianime:cowboy-bebop-1', title: SHOW }] }, [
+		...homeHandlers({ history: [{ ep_no: '3', id: 'listing:cowboy-bebop-1', title: SHOW }] }, [
 			http.post(`${API_BASE}/api/availability/batch`, () =>
 				HttpResponse.json<AvailabilityBatchResponse>({ cached: {}, playable_episode_counts: {} })
 			),

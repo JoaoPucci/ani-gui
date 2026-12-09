@@ -117,10 +117,6 @@ hianime	6	backend/src/scraper/show_key_term_test.rs
 hianime	18	backend/src/scraper/show_key_test.rs
 hianime	11	backend/src/scraper/show_key_year_test.rs
 hianime	1	backend/src/scraper/table_provider_test.rs
-hianime	1	frontend/src/lib/api.ts
-hianime	1	frontend/src/lib/history/resolve.ts
-hianime	1	frontend/src/lib/testing/wire-answers.ts
-hianime	2	frontend/src/test/link-rules-fake.ts
 megaplay	1	backend/src/commands/audio_hint_test.rs
 megaplay	1	backend/src/commands/command_line_test.rs
 megaplay	1	backend/src/commands/download_audio_flow_test.rs

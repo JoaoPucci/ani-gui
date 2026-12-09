@@ -57,8 +57,8 @@ const TITLE = "JoJo's Bizarre Adventure";
 const EPISODES = 26;
 
 const TWO_VERSIONS: VersionInfo[] = [
-	{ kind: 'uncensored', show_key: 'hianime:jojos-bizarre-adventure-uncensored-1' },
-	{ kind: 'standard', show_key: 'hianime:jojos-bizarre-adventure-2' }
+	{ kind: 'uncensored', show_key: 'listing:jojos-bizarre-adventure-uncensored-1' },
+	{ kind: 'standard', show_key: 'listing:jojos-bizarre-adventure-2' }
 ];
 
 type EsHandler = (ev: MessageEvent) => void;

@@ -267,8 +267,8 @@ describe('franchise page', () => {
 	it('resumes the title being watched, and says where it is', async () => {
 		useFranchise({
 			history: [
-				{ id: 'hianime:saga', title: 'Saga', ep_no: '12', kitsu_id: '10' },
-				{ id: 'hianime:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' }
+				{ id: 'listing:saga', title: 'Saga', ep_no: '12', kitsu_id: '10' },
+				{ id: 'listing:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' }
 			]
 		});
 		app = mount(FranchisePage, { target });
@@ -287,7 +287,7 @@ describe('franchise page', () => {
 		// The row recorded entry 4, which Kitsu has since deleted; the
 		// backend names it for Final Arc (50), the entry its Continue
 		// Watching card was matched to, as the resume lookup does.
-		const ROW = { id: 'hianime:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '4' };
+		const ROW = { id: 'listing:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '4' };
 		useFranchise({ history: [ROW], named: { '50': ROW } });
 		app = mount(FranchisePage, { target });
 		await until(() => resumeLink() !== null && rows().length === 4, 'the masthead and list');
@@ -313,8 +313,8 @@ describe('franchise page', () => {
 		app = mount(FranchisePage, { target });
 		await until(() => resumeLink() !== null && rows().length === 4, 'the masthead and list');
 		expect(resumeLink()!.textContent?.trim()).toBe(m.watchorder_franchise_start());
-		history.push({ id: 'hianime:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' });
-		const linked = appLinkDeps().link('hianime:saga-final', ['hianime:saga-final'], '50');
+		history.push({ id: 'listing:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' });
+		const linked = appLinkDeps().link('listing:saga-final', ['listing:saga-final'], '50');
 		let blanked = false;
 		const watch = setInterval(() => (blanked ||= rows().length === 0), 1);
 		await linked;
@@ -352,8 +352,8 @@ describe('franchise page', () => {
 		);
 		app = mount(FranchisePage, { target });
 		await until(() => release !== null, 'the first read');
-		history.push({ id: 'hianime:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' });
-		await appLinkDeps().link('hianime:saga-final', ['hianime:saga-final'], '50');
+		history.push({ id: 'listing:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' });
+		await appLinkDeps().link('listing:saga-final', ['listing:saga-final'], '50');
 		release!();
 		await until(
 			() => resumeLink()?.textContent?.trim() === m.watchorder_franchise_resume(),
@@ -458,7 +458,7 @@ describe('franchise page', () => {
 	it('still resumes the title being watched when there may be more titles, with no place', async () => {
 		useFranchise({
 			franchise: () => ({ ...FRANCHISE, complete: false }),
-			history: [{ id: 'hianime:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' }]
+			history: [{ id: 'listing:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' }]
 		});
 		app = mount(FranchisePage, { target });
 		await until(() => resumeLink() !== null && rows().length === 4, 'the masthead and list');
@@ -893,8 +893,8 @@ describe('franchise page while its answer is being read', () => {
 		app = mount(FranchisePage, { target });
 		await until(() => rows().length === 4, 'the main story');
 
-		history.push({ id: 'hianime:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' });
-		await appLinkDeps().link('hianime:saga-final', ['hianime:saga-final'], '50');
+		history.push({ id: 'listing:saga-final', title: 'Saga Final', ep_no: '3', kitsu_id: '50' });
+		await appLinkDeps().link('listing:saga-final', ['listing:saga-final'], '50');
 		await until(() => reads === 2, 'the read after the link');
 		expect(rows()).toHaveLength(4);
 		expect(placeholder()).toBeNull();
@@ -916,9 +916,9 @@ describe('franchise page progress', () => {
 		useFranchise({
 			franchise: () => ({ ...FRANCHISE, entries: [ORIGINS, SAGA, SECOND, AIRING] }),
 			history: [
-				{ id: 'hianime:saga', title: 'Saga', ep_no: '12', kitsu_id: '10' },
-				{ id: 'hianime:saga-2', title: 'Saga 2', ep_no: '6', kitsu_id: '42' },
-				{ id: 'hianime:saga-final', title: 'Saga Final', ep_no: '5', kitsu_id: '50' }
+				{ id: 'listing:saga', title: 'Saga', ep_no: '12', kitsu_id: '10' },
+				{ id: 'listing:saga-2', title: 'Saga 2', ep_no: '6', kitsu_id: '42' },
+				{ id: 'listing:saga-final', title: 'Saga Final', ep_no: '5', kitsu_id: '50' }
 			]
 		});
 	const line = (a: HTMLElement) => a.querySelector('.row-line:not(.slot)');

@@ -90,7 +90,7 @@ const GUESS_TITLE = 'Black Clover Special';
 const RIGHT = '13209';
 /** The card's row, and a row of the same title it hides: both have
  *  no watch moment, so the card is the one further along. */
-const CARD = 'hianime:black-clover-949';
+const CARD = 'listing:black-clover-949';
 const HIDDEN = 'black-clover-77';
 
 interface Row {

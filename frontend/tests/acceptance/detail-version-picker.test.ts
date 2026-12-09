@@ -1,7 +1,7 @@
 // Acceptance: the detail page offers a show's versions when the
 // provider lists it twice, and the version chosen is the one played.
 //
-// hianime lists some seasons twice — "… (Uncensored)" beside a plain
+// A source lists some seasons twice — "… (Uncensored)" beside a plain
 // re-upload — and the availability answer names both as versions of
 // one pick. The page offers the choice only then, with Uncensored
 // selected unless another version was chosen before; choosing writes
@@ -51,8 +51,8 @@ const KITSU_ID = '7154';
 const TITLE = "JoJo's Bizarre Adventure";
 
 const TWO_VERSIONS: VersionInfo[] = [
-	{ kind: 'uncensored', show_key: 'hianime:jojos-bizarre-adventure-uncensored-1' },
-	{ kind: 'standard', show_key: 'hianime:jojos-bizarre-adventure-2' }
+	{ kind: 'uncensored', show_key: 'listing:jojos-bizarre-adventure-uncensored-1' },
+	{ kind: 'standard', show_key: 'listing:jojos-bizarre-adventure-2' }
 ];
 
 type EsHandler = (ev: MessageEvent) => void;

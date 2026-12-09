@@ -279,7 +279,7 @@ describe('detail route — the watch-order strip', () => {
 
 	it('keeps the franchise link beside the card for the entry being watched', async () => {
 		useShow({
-			history: [{ id: 'hianime:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' }]
+			history: [{ id: 'listing:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' }]
 		});
 		app = mount(DetailPage, { target });
 		await until(() => tile('5') !== null, 'the watching card');
@@ -311,7 +311,7 @@ describe('detail route — the watch-order strip', () => {
 
 	it('names the entry being watched elsewhere in the run, as a link to its page', async () => {
 		useShow({
-			history: [{ id: 'hianime:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' }]
+			history: [{ id: 'listing:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' }]
 		});
 		app = mount(DetailPage, { target });
 		await until(() => tile('5') !== null, 'the watching card');
@@ -335,8 +335,8 @@ describe('detail route — the watch-order strip', () => {
 		await until(() => strip() !== null, 'the strip');
 		// Origins is no neighbour of this entry: only a watching card draws it.
 		expect(tile('5')).toBeNull();
-		history.push({ id: 'hianime:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' });
-		await appLinkDeps().link('hianime:saga-origins', ['hianime:saga-origins'], '5');
+		history.push({ id: 'listing:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' });
+		await appLinkDeps().link('listing:saga-origins', ['listing:saga-origins'], '5');
 		await until(
 			() => tile('5')?.textContent?.includes(m.watchorder_strip_watching_key()) ?? false,
 			'the watching card from the linked row'
@@ -359,8 +359,8 @@ describe('detail route — the watch-order strip', () => {
 		);
 		app = mount(DetailPage, { target });
 		await until(() => strip() !== null, 'the strip');
-		history.push({ id: 'hianime:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' });
-		await appLinkDeps().link('hianime:saga-origins', ['hianime:saga-origins'], '5');
+		history.push({ id: 'listing:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' });
+		await appLinkDeps().link('listing:saga-origins', ['listing:saga-origins'], '5');
 		await until(() => tile('5') !== null, 'the watching card from the linked row');
 		unmount(app);
 		app = null;
@@ -377,7 +377,7 @@ describe('detail route — the watch-order strip', () => {
 		// The row recorded entry 4, which Kitsu has since deleted; the
 		// backend names it for Origins (5), the entry its Continue
 		// Watching card was matched to, as the resume lookup does.
-		const ROW = { id: 'hianime:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '4' };
+		const ROW = { id: 'listing:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '4' };
 		useShow({ history: [ROW], named: { '5': ROW } });
 		app = mount(DetailPage, { target });
 		await until(() => tile('5') !== null, 'the watching card');
@@ -405,7 +405,7 @@ describe('detail route — the watch-order strip', () => {
 	it("leaves the watching card's entry out of Similar titles too", async () => {
 		useShow({
 			similar: ['5', '77'],
-			history: [{ id: 'hianime:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' }]
+			history: [{ id: 'listing:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' }]
 		});
 		app = mount(DetailPage, { target });
 		await until(() => tile('5') !== null && similarCard('77') !== null, 'the card and Similar');
@@ -414,7 +414,7 @@ describe('detail route — the watch-order strip', () => {
 
 	it('names each tile and the watching card by the full title, once', async () => {
 		useShow({
-			history: [{ id: 'hianime:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' }]
+			history: [{ id: 'listing:saga-origins', title: 'Saga Origins', ep_no: '3', kitsu_id: '5' }]
 		});
 		app = mount(DetailPage, { target });
 		await until(() => tile('5') !== null, 'the watching card');

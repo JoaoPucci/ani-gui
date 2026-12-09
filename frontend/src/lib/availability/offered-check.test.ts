@@ -67,7 +67,7 @@ const settled = () => new Promise((r) => setTimeout(r, 0));
 
 describe('checkOffered', () => {
 	it('hands back a released answer, and waits on nothing', async () => {
-		const answer: AvailabilityResponse = { ...read(4), provider: 'hianime' };
+		const answer: AvailabilityResponse = { ...read(4), provider: 'source-a' };
 		const h = harness([{ data: answer, refills: [] }]);
 		const onRefill = vi.fn();
 		const signal = new AbortController().signal;

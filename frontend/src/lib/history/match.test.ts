@@ -105,7 +105,7 @@ describe('resolveKitsuMatch', () => {
 		// Student Organization!" once matched Here is Greenwood).
 		const preliminary = resolveHistoryEntry(
 			{
-				id: 'hianime:there-is-also-a-hole-in-the-student-organization-10497',
+				id: 'listing:there-is-also-a-hole-in-the-student-organization-10497',
 				ep_no: '1',
 				title: 'There Is Also a Hole in the Student Organization!',
 				kitsu_id: '49877'
@@ -134,7 +134,7 @@ describe('resolveKitsuMatch', () => {
 		// alone.
 		const row = resolveHistoryEntry(
 			{
-				id: 'hianime:there-is-also-a-hole-in-the-student-organization-10497',
+				id: 'listing:there-is-also-a-hole-in-the-student-organization-10497',
 				ep_no: '1',
 				title: 'There Is Also a Hole in the Student Organization!'
 			},
@@ -180,7 +180,7 @@ describe('resolveKitsuMatch', () => {
 	const seitokaiRow = (title = 'There Is Also a Hole in the Student Organization!') =>
 		resolveHistoryEntry(
 			{
-				id: 'hianime:there-is-also-a-hole-in-the-student-organization-10497',
+				id: 'listing:there-is-also-a-hole-in-the-student-organization-10497',
 				ep_no: '1',
 				title
 			},
@@ -197,7 +197,7 @@ describe('resolveKitsuMatch', () => {
 
 		expect(got?.id).toBe('49877');
 		expect(mockedPlayed).toHaveBeenCalledWith(
-			'hianime:there-is-also-a-hole-in-the-student-organization-10497'
+			'listing:there-is-also-a-hole-in-the-student-organization-10497'
 		);
 		expect(mockedSearch).not.toHaveBeenCalled();
 		expect(mockedResolveAllmanga).not.toHaveBeenCalled();
@@ -267,7 +267,7 @@ describe('resolveKitsuMatch', () => {
 
 	it('answers no show, not a guess, when the recorded show cannot be read', async () => {
 		const preliminary = resolveHistoryEntry(
-			{ id: 'hianime:x-1', ep_no: '1', title: 'X', kitsu_id: '49877' },
+			{ id: 'listing:x-1', ep_no: '1', title: 'X', kitsu_id: '49877' },
 			null
 		);
 		mockedDetail.mockRejectedValue(new Error('offline'));
@@ -311,7 +311,7 @@ describe('resolveKitsuMatch', () => {
 
 	it('asks and writes the title-match cache for the row the title is from', async () => {
 		const preliminary = resolveHistoryEntry(
-			{ id: 'hianime:demon-slayer-9', ep_no: '5', title: 'Demon Slayer (26 episodes)' },
+			{ id: 'listing:demon-slayer-9', ep_no: '5', title: 'Demon Slayer (26 episodes)' },
 			null
 		);
 		mockedGetMatch.mockResolvedValue(null);
@@ -340,7 +340,7 @@ describe('resolveKitsuMatch', () => {
 		// different shows: each keeps its own.
 		const preliminary = resolveHistoryEntry(
 			{
-				id: 'hianime:jojos-bizarre-adventure-2000-5182',
+				id: 'listing:jojos-bizarre-adventure-2000-5182',
 				ep_no: '1',
 				title: "JoJo's Bizarre Adventure",
 				key_year: 2000
@@ -914,7 +914,7 @@ describe('resolveKitsuMatch', () => {
 describe('a recorded id Kitsu cannot read', () => {
 	const recordedRow = () =>
 		resolveHistoryEntry(
-			{ id: 'hianime:cowboy-bebop-1', ep_no: '3', title: 'Cowboy Bebop', kitsu_id: '999' },
+			{ id: 'listing:cowboy-bebop-1', ep_no: '3', title: 'Cowboy Bebop', kitsu_id: '999' },
 			null
 		);
 
@@ -959,12 +959,12 @@ describe('a recorded id Kitsu cannot read', () => {
 // still be matched again.
 describe('which Continue matches a play may record', () => {
 	const legacyRow = () =>
-		resolveHistoryEntry({ id: 'hianime:cowboy-bebop-1', ep_no: '3', title: 'Cowboy Bebop' }, null);
+		resolveHistoryEntry({ id: 'listing:cowboy-bebop-1', ep_no: '3', title: 'Cowboy Bebop' }, null);
 
 	it('records the id the row recorded', async () => {
 		mockedDetail.mockResolvedValue(stubKitsu('49877', 'Seitokai ni mo Ana wa Aru!', 12));
 		const got = await resolveKitsuMatchWithTrust(
-			resolveHistoryEntry({ id: 'hianime:x-1', ep_no: '1', title: 'X', kitsu_id: '49877' }, null)
+			resolveHistoryEntry({ id: 'listing:x-1', ep_no: '1', title: 'X', kitsu_id: '49877' }, null)
 		);
 		expect(got.match?.id).toBe('49877');
 		expect(got.trusted).toBe(true);
@@ -1048,7 +1048,7 @@ describe('which Continue matches a play may record', () => {
 
 		const got = await resolveKitsuMatchWithTrust(
 			resolveHistoryEntry(
-				{ id: 'hianime:cowboy-bebop-1', ep_no: '3', title: 'Cowboy Bebop', kitsu_id: '999' },
+				{ id: 'listing:cowboy-bebop-1', ep_no: '3', title: 'Cowboy Bebop', kitsu_id: '999' },
 				null
 			)
 		);
@@ -1061,7 +1061,7 @@ describe('which Continue matches a play may record', () => {
 describe('the hits a row rules out', () => {
 	const jjk = () =>
 		resolveHistoryEntry(
-			{ id: 'hianime:jujutsu-kaisen-237', ep_no: '24', title: 'Jujutsu Kaisen (TV)' },
+			{ id: 'listing:jujutsu-kaisen-237', ep_no: '24', title: 'Jujutsu Kaisen (TV)' },
 			null
 		);
 	const special = () => ({
@@ -1080,14 +1080,14 @@ describe('the hits a row rules out', () => {
 			'Jujutsu Kaisen (TV)',
 			24,
 			[special()],
-			'hianime:jujutsu-kaisen-237',
+			'listing:jujutsu-kaisen-237',
 			true
 		);
 	});
 
 	it("sends a slug lookup's entry alone, not as a search's answer", async () => {
 		const row = resolveHistoryEntry(
-			{ id: 'hianime:show-season-2-1', ep_no: '1', title: 'Show Season 2' },
+			{ id: 'listing:show-season-2-1', ep_no: '1', title: 'Show Season 2' },
 			null
 		);
 		const entry = { ...stubKitsu('7', 'Show Season 2', 12), slug: 'show-season-2' };
@@ -1100,7 +1100,7 @@ describe('the hits a row rules out', () => {
 			'Show Season 2',
 			1,
 			[entry],
-			'hianime:show-season-2-1',
+			'listing:show-season-2-1',
 			false
 		);
 	});
@@ -1112,7 +1112,7 @@ describe('the hits a row rules out', () => {
 
 		await resolveKitsuMatch(
 			resolveHistoryEntry(
-				{ id: 'hianime:jujutsu-kaisen-0-413', ep_no: '1', title: 'Jujutsu Kaisen 0 Movie' },
+				{ id: 'listing:jujutsu-kaisen-0-413', ep_no: '1', title: 'Jujutsu Kaisen 0 Movie' },
 				null
 			)
 		);
@@ -1121,13 +1121,13 @@ describe('the hits a row rules out', () => {
 			'Jujutsu Kaisen 0 Movie',
 			1,
 			[movie],
-			'hianime:jujutsu-kaisen-0-413',
+			'listing:jujutsu-kaisen-0-413',
 			false
 		);
 	});
 
 	it('never offers a hit the row rules out, and goes on to the show key', async () => {
-		// hianime's "Jujutsu Kaisen (TV)" brings back the New Year's
+		// The listing's "Jujutsu Kaisen (TV)" brings back the New Year's
 		// Special alone. The row names a series and is 24 episodes in,
 		// so the special is out, and the show key's words answer.
 		mockedGetMatch.mockResolvedValue(null);
@@ -1138,7 +1138,7 @@ describe('the hits a row rules out', () => {
 		const got = await resolveKitsuMatch(jjk());
 
 		expect(got?.id).toBe('42765');
-		expect(mockedResolveAllmanga).toHaveBeenCalledWith('hianime:jujutsu-kaisen-237', true);
+		expect(mockedResolveAllmanga).toHaveBeenCalledWith('listing:jujutsu-kaisen-237', true);
 		expect(mockedPutMatch).toHaveBeenCalledWith(
 			'Jujutsu Kaisen (TV)',
 			1,
@@ -1163,7 +1163,7 @@ describe('the hits a row rules out', () => {
 		// A later season's row looks its slug up first; an entry the row
 		// rules out there goes the way of a search hit it rules out.
 		const row = resolveHistoryEntry(
-			{ id: 'hianime:show-season-2-1', ep_no: '1', title: 'Show Season 2' },
+			{ id: 'listing:show-season-2-1', ep_no: '1', title: 'Show Season 2' },
 			null
 		);
 		mockedGetMatch.mockResolvedValue(null);
@@ -1238,7 +1238,7 @@ describe('the hits a row rules out', () => {
 			'Jujutsu Kaisen (TV)',
 			24,
 			[special()],
-			'hianime:jujutsu-kaisen-237',
+			'listing:jujutsu-kaisen-237',
 			true
 		);
 	});
@@ -1256,7 +1256,7 @@ describe('the hits a row rules out', () => {
 
 	it("stores no pick when the slug lookup's check failed", async () => {
 		const row = resolveHistoryEntry(
-			{ id: 'hianime:show-season-2-1', ep_no: '1', title: 'Show Season 2' },
+			{ id: 'listing:show-season-2-1', ep_no: '1', title: 'Show Season 2' },
 			null
 		);
 		mockedGetMatch.mockResolvedValue(null);
@@ -1276,7 +1276,7 @@ describe('a resolution the page that asked can cancel', () => {
 	it('hands its signal to every read it makes', async () => {
 		const page = new AbortController();
 		const row = resolveHistoryEntry(
-			{ id: 'hianime:some-show-1', ep_no: '3', title: 'Some Show Season 2' },
+			{ id: 'listing:some-show-1', ep_no: '3', title: 'Some Show Season 2' },
 			null
 		);
 		mockedAllmangaMap.mockResolvedValue('77');
@@ -1306,7 +1306,7 @@ describe('a resolution the page that asked can cancel', () => {
 	it('rejects with the abort once its signal aborted, never as a row with no match', async () => {
 		const page = new AbortController();
 		const row = resolveHistoryEntry(
-			{ id: 'hianime:some-show-1', ep_no: '3', title: 'Some Show' },
+			{ id: 'listing:some-show-1', ep_no: '3', title: 'Some Show' },
 			null
 		);
 		mockedGetMatch.mockImplementation(async () => {
@@ -1325,7 +1325,7 @@ describe('a resolution the page that asked can cancel', () => {
 	it('stores no title match for a pick made as its signal aborted', async () => {
 		const page = new AbortController();
 		const row = resolveHistoryEntry(
-			{ id: 'hianime:some-show-1', ep_no: '3', title: 'Some Show' },
+			{ id: 'listing:some-show-1', ep_no: '3', title: 'Some Show' },
 			null
 		);
 		mockedGetMatch.mockResolvedValue(null);
@@ -1348,7 +1348,7 @@ describe('a match that could not be read', () => {
 	it('says so when the recorded show cannot be read', async () => {
 		mockedDetail.mockRejectedValue(new Error('offline'));
 		const got = await resolveKitsuMatchWithTrust(
-			resolveHistoryEntry({ id: 'hianime:x-1', ep_no: '1', title: 'X', kitsu_id: '49877' }, null)
+			resolveHistoryEntry({ id: 'listing:x-1', ep_no: '1', title: 'X', kitsu_id: '49877' }, null)
 		);
 		expect(got).toEqual({ match: null, trusted: false, unread: true });
 	});
@@ -1387,7 +1387,7 @@ describe('a match that could not be read', () => {
 		mockedSearch.mockResolvedValue([]);
 		mockedResolveAllmanga.mockResolvedValue(null);
 		const got = await resolveKitsuMatchWithTrust(
-			resolveHistoryEntry({ id: 'hianime:show-1', ep_no: '1', title: 'Show (12 episodes)' }, null)
+			resolveHistoryEntry({ id: 'listing:show-1', ep_no: '1', title: 'Show (12 episodes)' }, null)
 		);
 		expect(got).toEqual({ match: null, trusted: false, unread: true, trustUnread: true });
 	});
@@ -1403,7 +1403,7 @@ describe('a match that could not be read', () => {
 		mockedSearch.mockResolvedValue([]);
 		mockedResolveAllmanga.mockResolvedValue(null);
 		const got = await resolveKitsuMatchWithTrust(
-			resolveHistoryEntry({ id: 'hianime:show-1', ep_no: '1', title: 'Show (12 episodes)' }, null)
+			resolveHistoryEntry({ id: 'listing:show-1', ep_no: '1', title: 'Show (12 episodes)' }, null)
 		);
 		expect(got).toEqual({ match: null, trusted: false });
 	});
@@ -1460,7 +1460,7 @@ describe('a guess the title-match cache could not answer', () => {
 		mockedSearch.mockResolvedValue([]);
 		mockedResolveAllmanga.mockResolvedValue(null);
 		const got = await resolveKitsuMatchWithTrust(
-			resolveHistoryEntry({ id: 'hianime:show-1', ep_no: '1', title: 'Show (12 episodes)' }, null)
+			resolveHistoryEntry({ id: 'listing:show-1', ep_no: '1', title: 'Show (12 episodes)' }, null)
 		);
 		expect(got).toEqual({ match: null, trusted: false, unread: true });
 	});
@@ -1476,7 +1476,7 @@ describe('a guess the title-match cache could not answer', () => {
 		mockedSearch.mockResolvedValue([]);
 		mockedResolveAllmanga.mockResolvedValue(null);
 		const got = await resolveKitsuMatchWithTrust(
-			resolveHistoryEntry({ id: 'hianime:show-1', ep_no: '1', title: 'Show (12 episodes)' }, null)
+			resolveHistoryEntry({ id: 'listing:show-1', ep_no: '1', title: 'Show (12 episodes)' }, null)
 		);
 		expect(got).toEqual({ match: null, trusted: false, unread: true });
 	});

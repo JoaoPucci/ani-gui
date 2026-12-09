@@ -675,7 +675,7 @@ describe('the Up next card at a finale', () => {
 
 	it("gives the next entry's meta line the viewer's progress in it", async () => {
 		const { video } = await openEpisode({
-			history: [{ id: 'hianime:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '50' }]
+			history: [{ id: 'listing:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '50' }]
 		});
 		await playToEnd(video);
 		await until(() => card() !== null, 'the card');
@@ -701,8 +701,8 @@ describe('the Up next card at a finale', () => {
 		expect(card()!.textContent ?? '').not.toContain(
 			m.watchorder_meta_progress_open({ episode: 3 })
 		);
-		history.push({ id: 'hianime:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '50' });
-		await appLinkDeps().link('hianime:saga-final', ['hianime:saga-final'], '50');
+		history.push({ id: 'listing:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '50' });
+		await appLinkDeps().link('listing:saga-final', ['listing:saga-final'], '50');
 		await until(
 			() => (card()?.textContent ?? '').includes(m.watchorder_meta_progress_open({ episode: 3 })),
 			"the linked row's progress"
@@ -713,7 +713,7 @@ describe('the Up next card at a finale', () => {
 		// The row recorded entry 4, which Kitsu has since deleted; the
 		// backend names it for Final Arc (50), the entry its Continue
 		// Watching card was matched to, as the resume lookup does.
-		const ROW = { id: 'hianime:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '4' };
+		const ROW = { id: 'listing:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '4' };
 		const { video } = await openEpisode({ history: [ROW], named: { '50': ROW } });
 		await playToEnd(video);
 		await until(() => card() !== null, 'the card');

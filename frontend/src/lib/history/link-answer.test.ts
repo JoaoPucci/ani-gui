@@ -6,7 +6,7 @@ import type { LinkNotice, LinkSessionDeps } from './link-session.svelte';
 import { linkAnswered, linkFailed, type LinkAsked } from './link-answer';
 
 const ref = (id: string) => ({ id, canonical_title: `Show ${id}` }) as KitsuAnimeRef;
-const OFFER = { entry: { id: 'hianime:x-1', title: 'X', ep_no: '1' }, current: ref('1') };
+const OFFER = { entry: { id: 'listing:x-1', title: 'X', ep_no: '1' }, current: ref('1') };
 
 function asked(stayed: boolean, onSurface = stayed, from = '1') {
 	const done: string[] = [];

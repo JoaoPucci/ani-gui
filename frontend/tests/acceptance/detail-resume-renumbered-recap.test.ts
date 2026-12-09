@@ -50,7 +50,7 @@ import type {
 import { availabilityAnswer, sessionAnswer, wire } from '../answers';
 const KITSU_ID = '42';
 const TITLE = 'Stitched Show';
-const ROW = 'hianime:stitched-show-4';
+const ROW = 'listing:stitched-show-4';
 
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {

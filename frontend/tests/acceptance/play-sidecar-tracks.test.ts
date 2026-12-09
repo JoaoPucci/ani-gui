@@ -1,6 +1,6 @@
 // Acceptance: a session's sidecar subtitle tracks reach the player.
 //
-// hianime delivers subtitles as .vtt sidecars outside the playlist, so
+// A source delivers subtitles as .vtt sidecars outside the playlist, so
 // a sub stream is raw video unless the page attaches them. The page
 // keeps only the session id across navigation, so it asks the proxy
 // for the session's tracks and appends one <track> per listing to the

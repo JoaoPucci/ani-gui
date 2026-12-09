@@ -358,13 +358,13 @@ describe('play — a host whose name did not resolve', () => {
 			wire<AniErrorPayload>({
 				kind: 'dns_failed',
 				key: 'error.network.dns_failed',
-				host: 'hianime.invalid'
+				host: 'listing.invalid'
 			})
 		);
 		await until(
 			() =>
 				(target.textContent ?? '').includes(
-					m.backend_error_network_dns_failed({ host: 'hianime.invalid' })
+					m.backend_error_network_dns_failed({ host: 'listing.invalid' })
 				),
 			'the lookup-failure copy on the play failure overlay'
 		);

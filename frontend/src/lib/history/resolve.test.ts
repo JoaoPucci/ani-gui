@@ -309,7 +309,7 @@ describe('pickKitsuMatch — the hit the row names', () => {
 
 	it('takes the TV series titled as the row over the special whose slug its title makes', () => {
 		const r = resolveHistoryEntry(
-			{ id: 'hianime:black-clover-949', ep_no: '1', title: 'Black Clover' },
+			{ id: 'listing:black-clover-949', ep_no: '1', title: 'Black Clover' },
 			null
 		);
 		expect(pickKitsuMatch([blackCloverTv, blackCloverSpecial], r)?.id).toBe('13209');
@@ -318,7 +318,7 @@ describe('pickKitsuMatch — the hit the row names', () => {
 	it("takes the entry from the year the row's key names", () => {
 		const r = resolveHistoryEntry(
 			{
-				id: 'hianime:jojos-bizarre-adventure-2000-5182',
+				id: 'listing:jojos-bizarre-adventure-2000-5182',
 				ep_no: '1',
 				title: "JoJo's Bizarre Adventure",
 				key_year: 2000
@@ -331,7 +331,7 @@ describe('pickKitsuMatch — the hit the row names', () => {
 
 	it('takes the series titled as the row, not a sibling a mark tells apart', () => {
 		const r = resolveHistoryEntry(
-			{ id: 'hianime:gintama-1237', ep_no: '1', title: 'Gintama' },
+			{ id: 'listing:gintama-1237', ep_no: '1', title: 'Gintama' },
 			null
 		);
 		const sibling = ref('5971', "Gintama'", 'gintama-2', 'TV', '2011-04-04', 51, {
@@ -344,7 +344,7 @@ describe('pickKitsuMatch — the hit the row names', () => {
 
 	it("leaves a season the cour rule names among hits from the row's year", () => {
 		const r = resolveHistoryEntry(
-			{ id: 'hianime:show-season-2-2019-9', ep_no: '1', title: 'Show Season 2', key_year: 2019 },
+			{ id: 'listing:show-season-2-2019-9', ep_no: '1', title: 'Show Season 2', key_year: 2019 },
 			null
 		);
 		expect(r.cour).toBe(2);
@@ -355,7 +355,7 @@ describe('pickKitsuMatch — the hit the row names', () => {
 
 	it('leaves the pick as it was when the row names neither', () => {
 		const r = resolveHistoryEntry(
-			{ id: 'hianime:x-1', ep_no: '1', title: 'Black Clover Recap' },
+			{ id: 'listing:x-1', ep_no: '1', title: 'Black Clover Recap' },
 			null
 		);
 		expect(r.year).toBeNull();
@@ -1115,7 +1115,7 @@ describe('a search hit by the words its titles share with the row', () => {
 
 	it("takes a hit whose long title contains the whole of the row's", () => {
 		const row = resolveHistoryEntry(
-			{ id: 'hianime:magicalexplorer-10494', ep_no: '3', title: 'Magical★Explorer' },
+			{ id: 'listing:magicalexplorer-10494', ep_no: '3', title: 'Magical★Explorer' },
 			null
 		);
 		expect(isCandidateForRow(row, magical)).toBe(true);
@@ -1127,7 +1127,7 @@ describe('a search hit by the words its titles share with the row', () => {
 		// Organization!" to Kitsu's first hit for those words.
 		const row = resolveHistoryEntry(
 			{
-				id: 'hianime:there-is-also-a-hole-in-the-student-organization-10497',
+				id: 'listing:there-is-also-a-hole-in-the-student-organization-10497',
 				ep_no: '1',
 				title: 'There Is Also a Hole in the Student Organization!'
 			},
@@ -1146,7 +1146,7 @@ describe('a search hit by the words its titles share with the row', () => {
 
 	it('does not count a season marker as a shared word', () => {
 		const row = resolveHistoryEntry(
-			{ id: 'hianime:blue-lock-season-2-19318', ep_no: '1', title: 'BLUE LOCK Season 2' },
+			{ id: 'listing:blue-lock-season-2-19318', ep_no: '1', title: 'BLUE LOCK Season 2' },
 			null
 		);
 		const other = {

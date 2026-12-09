@@ -271,7 +271,7 @@ function land(
 	);
 }
 
-const ROW = 'hianime:finished-show-7';
+const ROW = 'listing:finished-show-7';
 
 /** Open a guessed card's session on episode `from`, switch to `to`,
  *  and land the switch as the backend answers it. */

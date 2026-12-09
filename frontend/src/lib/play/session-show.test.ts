@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { sessionShow } from './session-show';
 
 describe('the show a session plays as', () => {
-	const CARD = 'hianime:jojos-bizarre-adventure-2000-5182';
+	const CARD = 'listing:jojos-bizarre-adventure-2000-5182';
 
 	it("is the page for a session no guess opened, naming the card's row it came from", () => {
 		// The backend keeps the show the card's line records against the

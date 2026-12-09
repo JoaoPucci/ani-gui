@@ -102,7 +102,7 @@ beforeEach(() => {
 	batchHeld = null;
 	batchAsked = false;
 	server.use(
-		...homeHandlers({ history: [{ ep_no: '3', id: 'hianime:cowboy-bebop-1', title: SHOW }] }, [
+		...homeHandlers({ history: [{ ep_no: '3', id: 'listing:cowboy-bebop-1', title: SHOW }] }, [
 			// The cache the failure message is worded from: the other
 			// audio's answer for the show.
 			http.post(`${API_BASE}/api/availability/batch`, async () => {

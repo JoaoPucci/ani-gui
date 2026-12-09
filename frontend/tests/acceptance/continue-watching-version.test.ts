@@ -95,7 +95,7 @@ const resumeButton = () =>
 function useRecordedShow(watched: Record<string, unknown>[]) {
 	server.use(
 		...homeHandlers(
-			{ history: [{ ep_no: '3', id: 'hianime:jojo-2', title: SHOW, kitsu_id: '2' }] },
+			{ history: [{ ep_no: '3', id: 'listing:jojo-2', title: SHOW, kitsu_id: '2' }] },
 			[
 				http.get(`${API_BASE}/api/kitsu/anime/2`, () =>
 					HttpResponse.json<KitsuAnimeRef>(kitsuRef('2', SHOW, 26))

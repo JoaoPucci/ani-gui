@@ -126,7 +126,7 @@ function openedAsGuess(): boolean {
 describe('what a Continue card records', () => {
 	it('does not record a title-search guess', async () => {
 		server.use(
-			...homeHandlers({ history: [{ ep_no: '3', id: 'hianime:cowboy-bebop-1', title: SHOW }] }, [
+			...homeHandlers({ history: [{ ep_no: '3', id: 'listing:cowboy-bebop-1', title: SHOW }] }, [
 				http.post(`${API_BASE}/api/kitsu/search`, () =>
 					HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 26)])
 				)
@@ -141,7 +141,7 @@ describe('what a Continue card records', () => {
 	it('records the id the row recorded', async () => {
 		server.use(
 			...homeHandlers(
-				{ history: [{ ep_no: '3', id: 'hianime:cowboy-bebop-1', title: SHOW, kitsu_id: '2' }] },
+				{ history: [{ ep_no: '3', id: 'listing:cowboy-bebop-1', title: SHOW, kitsu_id: '2' }] },
 				[
 					http.get(`${API_BASE}/api/kitsu/anime/2`, () =>
 						HttpResponse.json<KitsuAnimeRef>(kitsuRef('2', SHOW, 26))
@@ -163,7 +163,7 @@ describe("a Continue card's session", () => {
 	it("writes its positions for the card's history row, and carries the row on", async () => {
 		window.localStorage.clear();
 		server.use(
-			...homeHandlers({ history: [{ ep_no: '5', id: 'hianime:cowboy-bebop-1', title: SHOW }] }, [
+			...homeHandlers({ history: [{ ep_no: '5', id: 'listing:cowboy-bebop-1', title: SHOW }] }, [
 				http.post(`${API_BASE}/api/kitsu/search`, () =>
 					HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 26)])
 				)
@@ -173,9 +173,9 @@ describe("a Continue card's session", () => {
 
 		await clickAndReadRecordedId();
 		const url = String(vi.mocked(goto).mock.calls.at(-1)?.[0] ?? '');
-		expect(new URL(url, 'http://app.test').searchParams.get('row')).toBe('hianime:cowboy-bebop-1');
+		expect(new URL(url, 'http://app.test').searchParams.get('row')).toBe('listing:cowboy-bebop-1');
 		const kept = JSON.parse(window.localStorage.getItem('ani-gui.watch-positions') ?? '[]');
-		expect(kept).toEqual([['1:6', 0, 'hianime:cowboy-bebop-1']]);
+		expect(kept).toEqual([['1:6', 0, 'listing:cowboy-bebop-1']]);
 	});
 });
 
@@ -183,7 +183,7 @@ describe('a Continue row whose recorded id Kitsu no longer has', () => {
 	it('is matched again, and the guess is not recorded', async () => {
 		server.use(
 			...homeHandlers(
-				{ history: [{ ep_no: '3', id: 'hianime:cowboy-bebop-1', title: SHOW, kitsu_id: '999' }] },
+				{ history: [{ ep_no: '3', id: 'listing:cowboy-bebop-1', title: SHOW, kitsu_id: '999' }] },
 				[
 					http.get(`${API_BASE}/api/kitsu/anime/999`, () =>
 						errorAnswer(502, { kind: 'upstream', status: 404, key: 'error.network.upstream' })
@@ -204,7 +204,7 @@ describe('a Continue row whose recorded id Kitsu no longer has', () => {
 describe('a Continue row that resolves to no show', () => {
 	it('links to a search for its title', async () => {
 		server.use(
-			...homeHandlers({ history: [{ ep_no: '3', id: 'hianime:cowboy-bebop-1', title: SHOW }] })
+			...homeHandlers({ history: [{ ep_no: '3', id: 'listing:cowboy-bebop-1', title: SHOW }] })
 		);
 		app = mount(HomePage, { target });
 

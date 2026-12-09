@@ -363,7 +363,7 @@ describe('startDownload', () => {
 			kind: 'stream_server_failed',
 			key: 'error.play.stream_server_failed',
 			stage: 'embed',
-			host: 'zokoanime.video'
+			host: 'video-host.example'
 		};
 		apiMock.downloadStream.mockRejectedValueOnce(failure);
 		startDownload(baseArgs);
@@ -375,7 +375,7 @@ describe('startDownload', () => {
 		);
 		const shown = storeMock.downloadStore.markError.mock.calls[0][1] as string;
 		expect(shown).toMatch(/video server/i);
-		expect(shown).not.toContain('zokoanime.video');
+		expect(shown).not.toContain('video-host.example');
 		expect(shown).not.toBe(describeError({ kind: 'network' }));
 	});
 

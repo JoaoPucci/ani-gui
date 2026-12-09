@@ -45,9 +45,9 @@ describe('makeKey', () => {
 	it("keeps a session no card asked for from serving a card's play", () => {
 		// A card's play is answered for its line (`line_kept`): a session
 		// another caller fired never answered that.
-		const card = makeKey('show-1', 1, 'sub', undefined, undefined, undefined, 'hianime:x-1');
+		const card = makeKey('show-1', 1, 'sub', undefined, undefined, undefined, 'listing:x-1');
 		expect(makeKey('show-1', 1, 'sub')).not.toBe(card);
-		expect(makeKey('show-1', 1, 'sub', undefined, undefined, undefined, 'hianime:x-2')).not.toBe(
+		expect(makeKey('show-1', 1, 'sub', undefined, undefined, undefined, 'listing:x-2')).not.toBe(
 			card
 		);
 	});
@@ -67,11 +67,11 @@ describe('makeKey', () => {
 		// listing; a session another caller fired never answered that, and
 		// another card's session answered it for that card.
 		const plain = makeKey('show-1', 1, 'sub');
-		const guessed = makeKey('show-1', 1, 'sub', undefined, 'hianime:show-1');
+		const guessed = makeKey('show-1', 1, 'sub', undefined, 'listing:show-1');
 		expect(guessed).not.toBe(plain);
-		expect(makeKey('show-1', 1, 'sub', undefined, 'hianime:other-2')).not.toBe(guessed);
-		expect(makeKey('show-1', 1, 'sub', undefined, 'hianime:show-1')).toBe(guessed);
-		expect(makeKey('show-1', 1, 'sub', 'standard', 'hianime:show-1')).not.toBe(guessed);
+		expect(makeKey('show-1', 1, 'sub', undefined, 'listing:other-2')).not.toBe(guessed);
+		expect(makeKey('show-1', 1, 'sub', undefined, 'listing:show-1')).toBe(guessed);
+		expect(makeKey('show-1', 1, 'sub', 'standard', 'listing:show-1')).not.toBe(guessed);
 	});
 
 	it('keeps a session warmed for one captions choice from serving another', () => {
@@ -84,8 +84,8 @@ describe('makeKey', () => {
 		expect(makeKey('show-1', 1, 'sub', undefined, undefined, 'es-419')).not.toBe(vi);
 		expect(makeKey('show-1', 1, 'sub', undefined, undefined, 'off')).not.toBe(vi);
 		expect(makeKey('show-1', 1, 'sub', undefined, undefined, 'vi')).toBe(vi);
-		expect(makeKey('show-1', 1, 'sub', 'standard', 'hianime:show-1', 'vi')).not.toBe(
-			makeKey('show-1', 1, 'sub', 'standard', 'hianime:show-1', 'es-419')
+		expect(makeKey('show-1', 1, 'sub', 'standard', 'listing:show-1', 'vi')).not.toBe(
+			makeKey('show-1', 1, 'sub', 'standard', 'listing:show-1', 'es-419')
 		);
 	});
 
@@ -661,7 +661,7 @@ describe('clearBackgroundForOtherVersions', () => {
 	it("sweeps a guessed card's warms by their version too", async () => {
 		// A guessed card's keys carry its row before the version, which
 		// stays the key's last axis.
-		const row = 'hianime:show-1|odd';
+		const row = 'listing:show-1|odd';
 		const standard = heldFire();
 		const uncensored = heldFire();
 		const unversioned = heldFire();

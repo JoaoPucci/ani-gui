@@ -147,7 +147,7 @@ describe('the download dock words a provider failure as the play page does', () 
 				kind: 'stream_server_failed',
 				key: 'error.play.stream_server_failed',
 				stage: 'embed',
-				host: 'zokoanime.video'
+				host: 'video-host.example'
 			})
 		);
 		await until(
@@ -159,7 +159,7 @@ describe('the download dock words a provider failure as the play page does', () 
 		const marker = pop.querySelector<HTMLElement>('span.dl-row-error');
 		expect(marker, 'the failed row carries its error marker').not.toBeNull();
 		expect(marker?.getAttribute('title')).toBe(m.backend_error_play_stream_server_failed());
-		expect(marker?.getAttribute('title')).not.toContain('zokoanime.video');
+		expect(marker?.getAttribute('title')).not.toContain('video-host.example');
 		expect(marker?.getAttribute('title')).not.toBe(m.backend_error_network_unreachable());
 	});
 
@@ -185,7 +185,7 @@ describe('the download dock words a provider failure as the play page does', () 
 			wire<AniErrorPayload>({
 				kind: 'dns_failed',
 				key: 'error.network.dns_failed',
-				host: 'hianime.invalid'
+				host: 'listing.invalid'
 			})
 		);
 		await until(
@@ -197,9 +197,9 @@ describe('the download dock words a provider failure as the play page does', () 
 		const marker = pop.querySelector<HTMLElement>('span.dl-row-error');
 		expect(marker, 'the failed row carries its error marker').not.toBeNull();
 		expect(marker?.getAttribute('title')).toBe(
-			m.backend_error_network_dns_failed({ host: 'hianime.invalid' })
+			m.backend_error_network_dns_failed({ host: 'listing.invalid' })
 		);
-		expect(marker?.getAttribute('title')).toContain('hianime.invalid');
+		expect(marker?.getAttribute('title')).toContain('listing.invalid');
 		expect(marker?.getAttribute('title')).not.toBe(m.backend_error_network_unreachable());
 	});
 

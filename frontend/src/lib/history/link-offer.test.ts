@@ -25,15 +25,15 @@ import { askFakeSteps } from '../../test/steps-fake';
 
 const ref = (id: string) => ({ id, canonical_title: `Show ${id}` }) as KitsuAnimeRef;
 
-const CARD: HistoryEntry = { id: 'hianime:black-clover-949', title: 'Black Clover', ep_no: '1' };
+const CARD: HistoryEntry = { id: 'listing:black-clover-949', title: 'Black Clover', ep_no: '1' };
 const HIDDEN: HistoryEntry = { id: 'black-clover-77', title: 'Black Clover', ep_no: '3' };
 const PLAYED: HistoryEntry = {
-	id: 'hianime:black-clover-special-3392',
+	id: 'listing:black-clover-special-3392',
 	title: 'Black Clover: Jump Festa 2016 Special',
 	ep_no: '1',
 	kitsu_id: '12625'
 };
-const OTHER: HistoryEntry = { id: 'hianime:gintama-1237', title: 'Gintama', ep_no: '175' };
+const OTHER: HistoryEntry = { id: 'listing:gintama-1237', title: 'Gintama', ep_no: '175' };
 const GUESS = '12625';
 const OFFER: LinkOffer = { entry: CARD, current: ref(GUESS) };
 const FOUND: LinkCandidate[] = [{ ref: ref(GUESS), current: true, warnings: ['episode'] }];

@@ -41,7 +41,7 @@ export function availabilityAnswer(
 		episode_count: null,
 		extra_episodes: [],
 		episode_count_approximate: false,
-		provider: available ? 'hianime' : null,
+		provider: available ? 'source-a' : null,
 		...fields
 	};
 }
