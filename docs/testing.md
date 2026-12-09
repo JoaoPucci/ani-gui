@@ -82,8 +82,11 @@ cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo 
 # variables goes to a proxy that refuses it and records it, and the run
 # fails if one headed off this machine, even with every test green.
 # tools/offline-run/src/lib.rs says what goes around it. Add
-# `-- --test-threads=1` to see each request beside the test that sent it
-cd backend && cargo fetch --locked && CARGO_NET_OFFLINE=true cargo run --manifest-path ../tools/offline-run/Cargo.toml -- cargo test --workspace --all-features
+# `-- --test-threads=1` to see each request beside the test that sent it.
+# The guard is run as its binary: `cargo run` would hand the suite its
+# package variables, and cargo rebuilds crates whose build scripts watch
+# them, ring among them
+cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features
 
 # Frontend
 cd frontend && pnpm test

@@ -201,9 +201,14 @@ jobs:
         run: cargo test --workspace --all-features --no-run
       - if: needs.filter.outputs.relevant == 'true'
         name: Build the offline guard before TMPDIR changes
-        # The tool the test step runs the suite under, built here for
-        # the reason the step above builds the tests: with the test
-        # step's flags, so that step finds it built and links nothing.
+        # The tool the test step runs the suite under. That step runs
+        # this binary and builds nothing, since clang cannot make its
+        # temporary files under the hostile TMPDIR on macOS. It runs the
+        # binary itself, not through `cargo run`: `cargo run` hands the
+        # command its own package's variables (CARGO_PKG_NAME,
+        # CARGO_MANIFEST_DIR, …), and ring's build script reruns when
+        # those change, so the suite's `cargo test` rebuilt ring's C
+        # under the hostile TMPDIR.
         working-directory: backend
         env:
           RUSTFLAGS: ${{ matrix.os == 'windows-latest' && '-D warnings -C target-feature=+crt-static' || '-D warnings' }}
@@ -255,11 +260,11 @@ jobs:
         # proxy and the guard does not see it; the documentation of
         # tools/offline-run/src/lib.rs says what it sees. cargo is told
         # not to look for crates: an earlier step fetched every one, and
-        # another built the guard.
+        # another built the guard, whose binary this step runs.
         env:
           RUSTFLAGS: ${{ matrix.os == 'windows-latest' && '-D warnings -C target-feature=+crt-static' || '-D warnings' }}
           CARGO_NET_OFFLINE: 'true'
-        run: cargo run --locked --quiet --manifest-path ../tools/offline-run/Cargo.toml -- cargo test --workspace --all-features
+        run: ../tools/offline-run/target/debug/offline-run cargo test --workspace --all-features
 
   picker-oracle:
     needs: filter

@@ -8,9 +8,14 @@
 //! status is the tool's. Usage errors and a command that cannot be
 //! started exit 2.
 //!
-//! The backend's suite runs under it in CI, from `backend/`:
+//! The backend's suite runs under it in CI, from `backend/`, once the
+//! tool is built:
 //!
-//!     cargo run --manifest-path ../tools/offline-run/Cargo.toml -- cargo test --workspace --all-features
+//!     ../tools/offline-run/target/debug/offline-run cargo test --workspace --all-features
+//!
+//! Run as the binary, not through `cargo run`, which hands the command
+//! its own package's variables and so makes the suite's cargo rebuild
+//! crates whose build scripts watch them.
 
 use std::process::{Command, ExitCode};
 
