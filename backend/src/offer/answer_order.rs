@@ -71,11 +71,11 @@ impl Reading<'_> {
     /// What `seat`, which cannot be asked, says on a viewer's ask to
     /// check again. It is read as far as it was last seen while that
     /// is kept, so it may hold more: what it holds is read as a
-    /// silent source's, never as how far it goes. A "no" it kept
-    /// still stands.
+    /// silent source's, never as how far it goes. A "no" it kept,
+    /// and kept facts that hold nothing, still stand.
     async fn unasked_again(&self, seat: &Seated) -> SourceView {
         let facts = self.said(seat, SiteAccess::Closed).await;
-        let standing = if matches!(facts, Facts::Carried(_)) {
+        let standing = if facts.held().is_some() {
             Standing::Silent
         } else {
             seat.standing
