@@ -19,7 +19,7 @@ export function progressLabel(p: PlayProgress): string {
 		case 'matched':
 			return m.play_progress_matched({ title: p.title });
 		case 'still_working':
-			return m.play_progress_searching({ provider: '' });
+			return m.play_progress_still_working();
 	}
 }
 
