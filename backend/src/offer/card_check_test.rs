@@ -277,7 +277,7 @@ fn what_the_card_was_handed_fills_only_what_was_not_read() {
     args.episode_count = Some(24);
 
     // Nothing read: the card's own word on each reaches the sources,
-    // the status among them, which sets how long hianime keeps a row.
+    // the status among them, which sets how long a source with a list of its own keeps a row.
     let unread = handed(crate::foundation::Show::unread(&ask), &args).query;
     assert_eq!(unread.year, Some(2019));
     assert_eq!(unread.subtype.as_deref(), Some("TV"));
