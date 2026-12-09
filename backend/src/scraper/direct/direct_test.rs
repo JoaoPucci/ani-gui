@@ -1105,3 +1105,50 @@ async fn a_stream_that_cannot_be_read_has_no_length() {
     };
     assert_eq!(c.measured(&stream).await, None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_play_cut_while_the_stream_stalls_is_cut_at_the_stream_not_the_site() {
+    // The site served its player page and its sources: it answered. A
+    // master the CDN holds open past the play's deadline is the
+    // stream's failure, which says nothing of whether the site
+    // answers.
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let c = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "dub"), megaplay_player())
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .stalling(master),
+    );
+    let by = tokio::time::Instant::now() + std::time::Duration::from_secs(6);
+    let played = c
+        .resolve_staged_by(MAL, 1, "dub", crate::scraper::hls::MASTER, by)
+        .await;
+    let Err(staged) = played else {
+        panic!("answered {played:?}");
+    };
+    assert_eq!(staged.stage, Stage::Stream);
+    assert!(
+        matches!(staged.error, AniError::Timeout),
+        "{:?}",
+        staged.error
+    );
+    assert!(c.transport().asked().contains(&master.to_string()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_cut_while_the_page_stalls_is_cut_at_the_site() {
+    let c = megaplay_client(Hosts::new().stalling(&megaplay(1, "dub")));
+    let by = tokio::time::Instant::now() + std::time::Duration::from_secs(6);
+    let played = c
+        .resolve_staged_by(MAL, 1, "dub", crate::scraper::hls::MASTER, by)
+        .await;
+    let Err(staged) = played else {
+        panic!("answered {played:?}");
+    };
+    assert_eq!(staged.stage, Stage::Page);
+    assert!(
+        matches!(staged.error, AniError::Timeout),
+        "{:?}",
+        staged.error
+    );
+}

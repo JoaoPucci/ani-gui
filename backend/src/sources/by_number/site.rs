@@ -128,15 +128,9 @@ impl<F: Fetch> Pages for DirectClient<F> {
         quality: &str,
         by: tokio::time::Instant,
     ) -> Result<Option<ResolvedStream>, Staged> {
-        let answer = tokio::time::timeout_at(
-            by,
-            self.resolve_staged(entry, episode, audio.mode(), quality),
-        )
-        .await
-        .unwrap_or(Err(Staged {
-            stage: Stage::Page,
-            error: AniError::Timeout,
-        }));
+        let answer = self
+            .resolve_staged_by(entry, episode, audio.mode(), quality, by)
+            .await;
         let awaiting = self.transport().awaiting_admission();
         answer.map_err(|Staged { stage, error }| Staged {
             stage,

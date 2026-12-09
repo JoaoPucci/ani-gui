@@ -267,6 +267,27 @@ impl<F: Fetch> DirectClient<F> {
             })
     }
 
+    /// [`Self::resolve_staged`], cut at `by`: a cut is
+    /// [`AniError::Timeout`], at the site's pages.
+    ///
+    /// # Errors
+    /// As [`Self::resolve_staged`], and the cut.
+    pub async fn resolve_staged_by(
+        &self,
+        mal: u32,
+        episode: u32,
+        mode: &str,
+        quality: &str,
+        by: tokio::time::Instant,
+    ) -> std::result::Result<Option<ResolvedStream>, Staged> {
+        tokio::time::timeout_at(by, self.resolve_staged(mal, episode, mode, quality))
+            .await
+            .unwrap_or(Err(Staged {
+                stage: Stage::Page,
+                error: AniError::Timeout,
+            }))
+    }
+
     /// The failure for a page at `url` that is neither a player nor
     /// the site's card.
     fn unread(&self, url: &str) -> AniError {
