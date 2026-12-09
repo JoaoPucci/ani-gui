@@ -58,7 +58,9 @@ mod row;
 #[path = "listing_answer.rs"]
 mod answer;
 
-use row::{entry, failure, first_answer_within, kind_named, priority, question, read, unanswered};
+use row::{
+    entry, failure, first_answer_within, kind_named, priority, question, read, unanswered, wanted,
+};
 
 /// A source with a list of shows of its own, asked through the
 /// released resolver's provider `provider`.
@@ -290,24 +292,6 @@ impl Source for ListingSource {
                 Err(failed)
             }
         }
-    }
-}
-
-/// What the viewer wants of a listing's subtitles: the choice picked
-/// on the show and the app's language from the ask, the language
-/// `configured` (`config.toml`'s) when the ask names none.
-#[must_use]
-pub(crate) fn wanted<'a>(
-    captions: &'a crate::sources::Captions,
-    configured: &'a str,
-) -> crate::scraper::track_preference::Wanted<'a> {
-    crate::scraper::track_preference::Wanted {
-        remembered: captions.remembered.as_deref().filter(|c| *c != "off"),
-        locale: if captions.locale.is_empty() {
-            configured
-        } else {
-            &captions.locale
-        },
     }
 }
 

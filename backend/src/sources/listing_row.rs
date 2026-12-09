@@ -183,3 +183,21 @@ pub(super) async fn first_answer_within<F: std::future::Future>(
     }
     Some(work.await)
 }
+
+/// What the viewer wants of a listing's subtitles: the choice picked
+/// on the show and the app's language from the ask, the language
+/// `configured` (`config.toml`'s) when the ask names none.
+#[must_use]
+pub(super) fn wanted<'a>(
+    captions: &'a crate::sources::Captions,
+    configured: &'a str,
+) -> crate::scraper::track_preference::Wanted<'a> {
+    crate::scraper::track_preference::Wanted {
+        remembered: captions.remembered.as_deref().filter(|c| *c != "off"),
+        locale: if captions.locale.is_empty() {
+            configured
+        } else {
+            &captions.locale
+        },
+    }
+}
