@@ -45,6 +45,7 @@ mod download_names;
 mod download_place;
 pub(crate) mod external_ids;
 pub(crate) mod held_fill;
+pub mod listing_picked;
 pub mod listing_tags;
 pub mod numbering_offset;
 pub(crate) mod strip_warm;

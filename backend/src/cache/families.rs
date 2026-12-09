@@ -207,6 +207,17 @@ pub(crate) const SOURCE_COUNT: &str = "source-count:v1:";
 /// show's later episodes keep its folder. Written only in the video
 /// sources' mode.
 pub(crate) const DOWNLOAD_FILED: &str = "download-filed:v1:";
+/// What a video source with a list of its own remembers of a show's
+/// listing, per source and Kitsu entry: its copies, its extras and
+/// where each sits, which copy the numbered address plays. Kept with
+/// no time limit, written only by that source, and only in the video
+/// sources' mode.
+pub(crate) const SOURCE_MEMORY: &str = "source-memory:v1:";
+/// The server rows such a source listed for one episode of one copy of
+/// a show, per source, Kitsu entry, copy and episode. Kept with no
+/// time limit, written only by that source, and only in the video
+/// sources' mode.
+pub(crate) const SOURCE_MEMORY_ROWS: &str = "source-memory-rows:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -284,6 +295,8 @@ pub fn live() -> Vec<Family> {
         SOURCE_NOTE,
         SOURCE_COUNT,
         DOWNLOAD_FILED,
+        SOURCE_MEMORY,
+        SOURCE_MEMORY_ROWS,
         LISTING_TAGS,
     ]
     .into_iter()
