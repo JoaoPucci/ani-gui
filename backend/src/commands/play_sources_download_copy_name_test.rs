@@ -82,15 +82,19 @@ fn folders_one_by_their_text_are_one_whatever_the_filesystem_answers() {
     );
 }
 
-/// Make `other` a second name of the folder `first` in `chosen`, as a
-/// filesystem that ignores case has one already: on Windows that is
-/// nothing to do, and elsewhere a link stands in for it.
+/// Make `other` a second name of the folder `first` in `chosen`. A
+/// disk that ignores case (Windows', and macOS' by default) has it
+/// already, and the case is then asked of that disk. Elsewhere a link
+/// stands in for it.
 fn second_name(chosen: &Path, first: &str, other: &str) {
     std::fs::create_dir(chosen.join(first)).expect("the folder");
+    if chosen.join(other).exists() {
+        return;
+    }
     #[cfg(unix)]
     std::os::unix::fs::symlink(chosen.join(first), chosen.join(other)).expect("its other name");
     #[cfg(windows)]
-    let _ = other;
+    panic!("a Windows disk that counts case: {}", chosen.display());
 }
 
 #[test]
