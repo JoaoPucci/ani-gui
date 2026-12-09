@@ -1491,17 +1491,26 @@ describe('watch route — a step the viewer took waiting as the episode ends', (
 	const nextButton = () => stepButton(m.play_episode_nav_next_aria_label());
 	const enabled = (b: HTMLButtonElement | null) => b !== null && !b.disabled;
 
-	/** Opens episode 5 and steps on to 6, where the backend then holds
-	 *  every question until the returned release is called: the
-	 *  buttons still draw the answer from 5, and a step taken waits. */
-	async function onSixAnswerOut(options: { autoPlayNext: boolean; extra: string }) {
+	/** Opens episode `from` (5 unless said) and steps to `to` (6 unless
+	 *  said) with the button that goes there, where the backend then
+	 *  holds every question until the returned release is called: the
+	 *  buttons still draw the answer from `from`, and a step taken waits. */
+	async function onAnswerOut(options: {
+		autoPlayNext: boolean;
+		extra: string;
+		from?: number;
+		to?: number;
+	}) {
+		const from = options.from ?? 5;
+		const to = options.to ?? 6;
 		const { video } = await openEpisode({
-			episode: 5,
+			episode: from,
 			autoPlayNext: options.autoPlayNext,
 			franchise: null,
 			extras: [options.extra]
 		});
-		await until(() => enabled(nextButton()), 'the Next button');
+		const toward = to > from ? nextButton : prevButton;
+		await until(() => enabled(toward()), 'the button toward the episode stepped to');
 		let release!: () => void;
 		const gate = new Promise<void>((resolve) => (release = resolve));
 		server.use(
@@ -1512,36 +1521,36 @@ describe('watch route — a step the viewer took waiting as the episode ends', (
 			})
 		);
 		const streamsBefore = SilentEventSource.opened.length;
-		nextButton()!.click();
-		// The switch's stream answers with episode 6's session, and the
-		// page lands on it.
-		const toSix = () =>
+		toward()!.click();
+		// The switch's stream answers with the session of the episode
+		// stepped to, and the page lands on it.
+		const stepped = () =>
 			SilentEventSource.streams
 				.slice(streamsBefore)
 				.find(
 					(s) =>
 						s.url.includes('/api/play/stream') &&
-						s.url.includes('episode=6') &&
+						s.url.includes(`episode=${to}`) &&
 						!s.url.includes('prefetch=1')
 				);
-		await until(() => toSix() !== undefined, "episode 6's stream");
-		toSix()!.dispatch(
+		await until(() => stepped() !== undefined, 'the stepped-to episode’s stream');
+		stepped()!.dispatch(
 			'done',
 			wire<CreateSessionResponse>(
 				sessionAnswer({
-					session_id: 'session-6',
-					media_url: `${API_BASE}/s/session-6/file.mp4`,
+					session_id: `session-${to}`,
+					media_url: `${API_BASE}/s/session-${to}/file.mp4`,
 					media_kind: 'mp4'
 				})
 			)
 		);
-		await switchTo(video, 6, 'session-6');
-		await until(() => enabled(prevButton()) && enabled(nextButton()), 'the buttons on episode 6');
+		await switchTo(video, to, `session-${to}`);
+		await until(() => enabled(prevButton()) && enabled(nextButton()), 'the buttons drawn');
 		return { video, release };
 	}
 
 	it('takes the step once the answer lands, though the episode ended with auto-play off', async () => {
-		const { video, release } = await onSixAnswerOut({ autoPlayNext: false, extra: '6.25' });
+		const { video, release } = await onAnswerOut({ autoPlayNext: false, extra: '6.25' });
 		const streamsBefore = SilentEventSource.opened.length;
 		nextButton()!.click();
 		await playToEnd(video);
@@ -1553,7 +1562,7 @@ describe('watch route — a step the viewer took waiting as the episode ends', (
 	});
 
 	it("takes the step back, not auto-play's, though the episode ended with auto-play on", async () => {
-		const { video, release } = await onSixAnswerOut({ autoPlayNext: true, extra: '6.5' });
+		const { video, release } = await onAnswerOut({ autoPlayNext: true, extra: '6.5' });
 		const streamsBefore = SilentEventSource.opened.length;
 		prevButton()!.click();
 		await playToEnd(video);
@@ -1564,6 +1573,26 @@ describe('watch route — a step the viewer took waiting as the episode ends', (
 		);
 		await new Promise((r) => setTimeout(r, 100));
 		expect(switchesSince(streamsBefore).filter((u) => u.includes('episode=7'))).toEqual([]);
+	});
+
+	it('starts nothing at the end once the viewer took a step back that does not go anywhere', async () => {
+		// Stepped back from 2 to 1, the buttons still draw the answer from
+		// 2, where the step back is open. The viewer takes it while the
+		// answer from 1 is out, and the episode ends with auto-play on.
+		// The answer has nowhere before 1, so the viewer's step does
+		// nothing, and auto-play does not go on over it.
+		const { video, release } = await onAnswerOut({
+			autoPlayNext: true,
+			extra: '1.5',
+			from: 2,
+			to: 1
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		prevButton()!.click();
+		await playToEnd(video);
+		release();
+		await new Promise((r) => setTimeout(r, 150));
+		expect(switchesSince(streamsBefore)).toEqual([]);
 	});
 });
 
