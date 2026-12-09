@@ -156,9 +156,10 @@ listening for link clicks. SvelteKit starts its router only after a
 document's first navigation has finished. A link clicked before then
 is the browser's to follow, and the browser loads the page from
 scratch, which replaces the document and everything a spec had put on
-it. The app's document marks the moment: the root layout sets
-`data-router-ready` on `<html>` in a task queued from the first
-navigation's `afterNavigate`, which runs after the router has started
+it. The app's document marks the moment: the root layout's
+`afterNavigate`, on the first navigation, queues a task that sets
+`data-router-ready` on `<html>`. The callback itself runs just before
+the router starts, and the task just after
 (`frontend/src/lib/router-ready.ts`). Nothing in the app reads the
 mark. The page `appWindow` returns waits for it in `goto`, `reload`,
 `goBack` and `goForward` as well, whenever the document they leave it
@@ -166,7 +167,7 @@ on is the app's, since each of them can load a document from scratch
 and resolves before the router starts. A document the app loads by
 itself is not waited for: a locale change reloads the page, and so
 does a spec's `location.assign`. A spec that follows a link right after
-one of those waits for the mark itself. `router-ready.spec.ts` follows
+one of those waits with `routerReady` from the same helper first. `router-ready.spec.ts` follows
 a link at the earliest moment each path allows and checks that the
 document survived.
 
