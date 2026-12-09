@@ -106,7 +106,7 @@ where
         if i == 0 {
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
-        let names = released.get_or_insert_with(|| filing_names(state, kitsu, &args.title));
+        let names = released.get_or_insert_with(|| filing_names(state, kitsu, &dest));
         let found = filed_place(
             &dest,
             resolved.played.served.filed_as.as_ref(),
@@ -115,7 +115,7 @@ where
         );
         let place = match found {
             Some((name, place)) => {
-                keep_name(state, kitsu, &name, &resolved.show.title);
+                keep_name(state, kitsu, &dest, &name, &resolved.show.title);
                 // The rest of a range keeps the folder found.
                 names.retain(|n| n != &name);
                 names.insert(0, name);
@@ -221,57 +221,44 @@ fn filed_place(
 }
 
 /// The names a released version may have filed the show `kitsu`
-/// under, in the order they are looked for: the one a download found
-/// before, the titles of the released rows naming the entry, then the
-/// titles Kitsu's entry gives the show.
-fn filing_names(state: &AppState, kitsu: &str, title: &str) -> Vec<String> {
-    let mut names: Vec<String> = kept_name(state, kitsu).into_iter().collect();
+/// under in `chosen`, in the order they are looked for: the one a
+/// download found there before, then the titles of the released rows
+/// naming the entry. Only names tied to the entry: a title of Kitsu's
+/// can be another show's name, and its folder that show's.
+fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> Vec<String> {
+    let mut names: Vec<String> = kept_name(state, kitsu, chosen).into_iter().collect();
     names.extend(released_titles(state, kitsu));
-    names.extend(catalogue_titles(state, kitsu, title));
     names
-}
-
-/// The titles Kitsu's entry `kitsu` gives the show, as kept: `title`,
-/// the catalogue's own, then the entry's canonical title and its
-/// titles in each script. Only `title` when the entry is not kept. The
-/// short names the page searches by are not among them: one can be
-/// another show's name.
-fn catalogue_titles(state: &AppState, kitsu: &str, title: &str) -> Vec<String> {
-    let mut titles = vec![title.to_string()];
-    if let Some(entry) = crate::foundation::kept_entry(state, kitsu) {
-        let scripts = ["en_jp", "ja_jp", "en", "en_us"];
-        let named = scripts.iter().filter_map(|k| entry.titles.get(*k).cloned());
-        for t in std::iter::once(entry.canonical_title).chain(named) {
-            if !t.trim().is_empty() && !titles.contains(&t) {
-                titles.push(t);
-            }
-        }
-    }
-    titles
 }
 
 /// How long the name a download found is kept: a year, renewed by
 /// each download that finds it.
 const KEPT_NAME_SECS: u64 = 365 * 24 * 60 * 60;
 
-fn kept_name_key(kitsu: &str) -> String {
-    format!("{}{kitsu}", crate::cache::families::DOWNLOAD_FILED)
+fn kept_name_key(kitsu: &str, chosen: &Path) -> String {
+    format!(
+        "{}{kitsu}:{}",
+        crate::cache::families::DOWNLOAD_FILED,
+        chosen.display()
+    )
 }
 
-/// The name an earlier download found the show `kitsu` filed under.
-fn kept_name(state: &AppState, kitsu: &str) -> Option<String> {
-    crate::cache::meta_cache_get(&state.cache_pool, &kept_name_key(kitsu))
+/// The name an earlier download found the show `kitsu` filed under in
+/// `chosen`.
+fn kept_name(state: &AppState, kitsu: &str, chosen: &Path) -> Option<String> {
+    crate::cache::meta_cache_get(&state.cache_pool, &kept_name_key(kitsu, chosen))
         .ok()
         .flatten()
 }
 
-/// Keep `name` as the one the show `kitsu` is filed under, unless it
-/// is the catalogue's `title`, which every download looks for anyway.
-fn keep_name(state: &AppState, kitsu: &str, name: &str, title: &str) {
+/// Keep `name` as the one the show `kitsu` is filed under in
+/// `chosen`, unless it is the catalogue's `title`, which every
+/// download files under anyway.
+fn keep_name(state: &AppState, kitsu: &str, chosen: &Path, name: &str, title: &str) {
     if kitsu.is_empty() || name == title {
         return;
     }
-    let key = kept_name_key(kitsu);
+    let key = kept_name_key(kitsu, chosen);
     if let Err(error) = crate::cache::meta_cache_put(&state.cache_pool, &key, name, KEPT_NAME_SECS)
     {
         tracing::debug!(?error, "download: the folder's name was not kept");

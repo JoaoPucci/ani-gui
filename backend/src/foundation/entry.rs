@@ -36,16 +36,6 @@ fn page_row_exists(state: &AppState, kitsu_id: &str) -> bool {
     matches!(meta_cache_get(&state.cache_pool, &page), Ok(Some(_)))
 }
 
-/// Kitsu's entry for `kitsu_id` as it is kept: the page's row when
-/// there is one, else the catalogue's own copy. Nothing is asked.
-pub(crate) fn kept(state: &AppState, kitsu_id: &str) -> Option<KitsuAnimeRef> {
-    let page = crate::commands::kitsu::anime_detail_key(kitsu_id);
-    [page, key(kitsu_id)].iter().find_map(|row| {
-        let body = meta_cache_get(&state.cache_pool, row).ok()??;
-        serde_json::from_str(&body).ok()
-    })
-}
-
 /// Kitsu's entry for `kitsu_id`: the page's row when there is one,
 /// else the catalogue's own copy, else Kitsu's answer, which is then
 /// kept as that copy unless the read kept it as the page's row.
