@@ -22,7 +22,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
@@ -120,8 +120,12 @@ describe('the hand-off card', () => {
 		finished: entry('10', {}),
 		next: entry('20', art)
 	});
+	// Mounted as a page draws it, with its effects run: `mount` leaves
+	// them to a microtask, and a browser raises an image's `error` as a
+	// task, so no image fails before they have run.
 	const open = (art: Partial<FranchiseEntry>) => {
 		app = mount(HandoffCard, { target, props: { handoff: handoff(art) } });
+		flushSync();
 	};
 	const close = () => {
 		if (app) unmount(app);
