@@ -1,5 +1,6 @@
 import { probeScope, type ProbeRun } from '$lib/availability/probe-scope';
-import type { AvailabilityResponse, VersionInfo } from '$lib/api';
+import type { VersionInfo } from '$lib/api';
+import type { PageAvailability } from '$lib/availability/offer';
 import { beyondPlayable } from './episode-caps';
 import { availabilityVerdict, refusedByName } from '$lib/availability/verdict';
 
@@ -57,6 +58,9 @@ export interface CapGateAnswer {
 	/** True when `available: false` is the provider refusing the title
 	 *  by name. */
 	refused?: boolean;
+	/** The last episode the answer holds back, `null` for none; absent
+	 *  from an answer that says nothing of it ($lib/availability/offer). */
+	heldUpto?: number | null;
 }
 
 /**
@@ -96,6 +100,9 @@ export interface CapGateRefresh {
 	 *  an empty list from an answer that could not look would take a
 	 *  choice away that exists. */
 	versions: VersionInfo[] | null;
+	/** The last episode held back, `null` for none. Absent when the
+	 *  answer said nothing of it, or was unconfirmed. */
+	heldUpto?: number | null;
 }
 
 /**
@@ -111,7 +118,7 @@ export interface CapGateRefresh {
  * show, and the answer is the show unavailable
  * (`$lib/availability/verdict`).
  */
-export function capGateAnswerFrom(r: AvailabilityResponse): CapGateAnswer | null {
+export function capGateAnswerFrom(r: PageAvailability): CapGateAnswer | null {
 	const available = availabilityVerdict(r);
 	if (available === null) return null;
 	return {

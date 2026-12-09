@@ -15,7 +15,7 @@
 
 import type { AvailabilityArgs, AvailabilityResponse, VersionKind } from '$lib/api';
 import { refetchOnRefill, type RefillWaiter, type Served } from '$lib/refill/refill';
-import { asAvailability, type ShowOffer } from './offer';
+import { asAvailability, type PageAvailability, type ShowOffer } from './offer';
 
 /** What {@link checkOffered} reaches the backend and the renderer's
  *  refill waiter through. */
@@ -35,7 +35,7 @@ export interface OfferedCheckOptions {
 	signal: AbortSignal;
 	/** Handed the answer read once more after a reading landed. Left
 	 *  out, the ticket is let go and nothing more is read. */
-	onRefill?: (answer: AvailabilityResponse) => void;
+	onRefill?: (answer: PageAvailability) => void;
 }
 
 /** Ask the backend `args`, and read once more for `opts.onRefill`
@@ -44,7 +44,7 @@ export async function checkOffered(
 	args: AvailabilityArgs,
 	opts: OfferedCheckOptions,
 	deps: OfferedCheckDeps
-): Promise<AvailabilityResponse> {
+): Promise<PageAvailability> {
 	const served = await deps.post(args, opts.signal);
 	const tell = opts.onRefill;
 	if (tell) {

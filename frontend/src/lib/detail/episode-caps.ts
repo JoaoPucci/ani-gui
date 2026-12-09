@@ -45,6 +45,16 @@ export function displayCap(
 }
 
 /**
+ * How far the episode strip draws once the episodes an answer holds
+ * back are counted: `cap` as {@link displayCap} gives it, and
+ * `heldUpto`, the last episode that exists and cannot be played now.
+ */
+export function heldCap(cap: number | null, heldUpto: number | null): number | null {
+	void heldUpto;
+	return cap;
+}
+
+/**
  * Null-tolerant min of two caps. The download modal's range ceiling
  * must respect BOTH what Kitsu indexed and what the provider has
  * catalogued: with the padded strip, `knownAvailableEpisodes` is

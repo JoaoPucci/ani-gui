@@ -103,6 +103,16 @@ export interface OfferViewerArgs {
 	playing?: string;
 }
 
+/** An availability answer as the pages read it: the released
+ *  answer's fields, and what an offer says beside them that the pages
+ *  draw from. Not on the wire: {@link asAvailability} builds it. */
+export interface PageAvailability extends AvailabilityResponse {
+	/** From an offer: the last whole episode it withholds, one that
+	 *  exists and cannot be played now; `null` when it withholds none.
+	 *  Absent from the released answer, which says nothing of it. */
+	heldUpto?: number | null;
+}
+
 /** Whether `answer` is the video sources' answer: only an offer
  *  carries a revision. */
 export function isOffer(answer: AvailabilityResponse | ShowOffer): answer is ShowOffer {
@@ -123,7 +133,7 @@ export function isOffer(answer: AvailabilityResponse | ShowOffer): answer is Sho
 export function asAvailability(
 	answer: AvailabilityResponse | ShowOffer,
 	kinds: readonly VersionKind[]
-): AvailabilityResponse {
+): PageAvailability {
 	if (!isOffer(answer)) return answer;
 	const known = (v: OfferVersion): v is OfferVersion & { kind: VersionKind } =>
 		(kinds as readonly string[]).includes(v.kind);

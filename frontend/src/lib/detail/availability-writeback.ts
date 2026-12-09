@@ -35,6 +35,9 @@ export interface AvailabilityAnswer {
 	/** True when `available: false` is the provider refusing the title
 	 *  by name. */
 	refused?: boolean;
+	/** The last episode the answer holds back, `null` for none; absent
+	 *  from an answer that says nothing of it ($lib/availability/offer). */
+	heldUpto?: number | null;
 }
 
 /**
@@ -52,6 +55,8 @@ export interface AvailabilityPatch {
 	 *  refusal by name; it travels only with the verdict, so whoever
 	 *  owns the verdict owns it too. */
 	refused?: boolean;
+	/** The last episode held back, `null` for none. */
+	heldUpto?: number | null;
 }
 
 export interface AvailabilityWriteback {
