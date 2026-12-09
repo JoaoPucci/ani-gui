@@ -145,8 +145,8 @@ struct Filing<'a> {
 }
 
 impl<'a> Filing<'a> {
-    /// The filing of show `kitsu` in `chosen`, with the names
-    /// [`filing_names`] gives.
+    /// The filing of show `kitsu` in `chosen`, whose names
+    /// [`filing_names`] gives at the first placing.
     fn new(state: &'a AppState, kitsu: &'a str, chosen: &'a Path) -> Self {
         Self {
             state,
