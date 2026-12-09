@@ -73,3 +73,72 @@ async fn a_resolve_puts_right_a_stamp_an_earlier_version_wrote_by_a_former_tag()
         );
     }
 }
+
+#[tokio::test]
+async fn a_show_removed_from_history_while_its_resolve_is_out_is_not_stamped() {
+    // The removal takes the show's numbering with its row. A resolve
+    // still out when it lands writes none of it back: the row the
+    // resolve's own key names, or a row naming the entry played under
+    // another key, as the released play's guard reads it.
+    removed_while_out(None).await;
+    removed_while_out(Some("7")).await;
+}
+
+/// A row from before, removed while the resolve waits on the site:
+/// the row under the resolve's own key when `entry` is none, else a
+/// row under another key naming the Kitsu entry `entry`.
+async fn removed_while_out(entry: Option<&str>) {
+    let (hold, gate) = crate::held::gate();
+    let table = Arc::new(stitched_recap().holding(hold));
+    let state = state_providing(
+        NOWHERE,
+        decided(true),
+        ProviderSet::for_tests().with_stub(Arc::clone(&table)),
+    );
+    let key = ShowKey::new(Provider::id(table.as_ref()), STITCHED_SLUG).to_string();
+    let row = entry.map_or_else(|| key.clone(), |_| "elsewhere:other-show".to_string());
+    crate::history::upsert_and_write(
+        &state.history_path,
+        crate::history::HistoryEntry {
+            ep_no: "2".into(),
+            id: row.clone(),
+            title: STITCHED.into(),
+            watched_at: None,
+            kitsu_id: entry.map(str::to_string),
+            own_number: false,
+        },
+    )
+    .expect("a row from before");
+    put_display(&state, &key, 0, 2, "2.5");
+    let descriptor = registry::descriptors()
+        .find(|d| d.addressing == Addressing::ByOwnListing)
+        .expect("a source with a list of its own");
+    let source = ListingSource::new(Arc::clone(&state), descriptor, ProviderSet::TEST_DEFAULT);
+    let cx = Cx {
+        class: RequestClass::ViewerPlay,
+        site: SiteAccess::Open,
+    };
+    let show = show();
+    let ask = episode("5");
+    let resolving = source.resolve(&cx, &show, &ask);
+    tokio::pin!(resolving);
+    tokio::select! {
+        () = gate.asked() => {}
+        ended = &mut resolving => panic!("the resolve ended without asking the site: {:?}", ended.is_ok()),
+    }
+    assert!(crate::commands::history::history_delete(&state, &row).expect("removed"));
+    let removed = (
+        display_stamp(&state, &key),
+        crate::commands::numbering_offset::has(&state, &key),
+    );
+    gate.release();
+    resolving.await.expect("served");
+    assert_eq!(
+        (
+            display_stamp(&state, &key),
+            crate::commands::numbering_offset::has(&state, &key),
+        ),
+        removed,
+        "{entry:?}"
+    );
+}
