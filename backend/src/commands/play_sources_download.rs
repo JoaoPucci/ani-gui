@@ -81,14 +81,9 @@ where
         Some((first, last)) => (first..=last).map(|n| n.to_string()).collect(),
         None => vec![args.episode.trim().to_string()],
     };
-    // What the released versions may have filed the show under: their
-    // rows' titles, then the catalogue's titles as the page gives them.
-    let mut released = released_titles(state, kitsu);
-    released.extend(
-        std::iter::once(&args.title)
-            .chain(&args.alt_titles)
-            .cloned(),
-    );
+    // What the released versions may have filed the show under, read
+    // once the first episode's resolve has read Kitsu's entry.
+    let mut released: Option<Vec<String>> = None;
     super::download::sweep_lock_leftovers(&dest).await;
     let mut visits = super::download::OldScratchVisits::default();
     drop(visits.visit(&dest));
@@ -110,13 +105,23 @@ where
         if i == 0 {
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
-        let place = place_among(
+        let names = released.get_or_insert_with(|| filing_names(state, kitsu, &args.title));
+        let found = filed_place(
             &dest,
             resolved.played.served.filed_as.as_ref(),
-            &released,
-            &resolved.show.title,
+            names,
             episode,
         );
+        let place = match found {
+            Some((name, place)) => {
+                keep_name(state, kitsu, &name, &resolved.show.title);
+                // The rest of a range keeps the folder found.
+                names.retain(|n| n != &name);
+                names.insert(0, name);
+                place
+            }
+            None => episode_place(&dest, &resolved.show.title, episode, None),
+        };
         drop(visits.visit(&place.dir));
         let stream = resolved.played.served.stream;
         let source = StreamSource {
@@ -160,6 +165,7 @@ fn released_titles(state: &AppState, kitsu: &str) -> Vec<String> {
         .collect()
 }
 
+#[cfg(test)]
 /// Where episode `episode` of a show goes in `chosen`: beside what a
 /// released version filed under one of `released`, when the folder or
 /// the episode's file is there; under the catalogue's `title`
@@ -170,13 +176,10 @@ pub(crate) fn place_for(
     title: &str,
     episode: &str,
 ) -> EpisodePlace {
-    released
-        .iter()
-        .map(|old| episode_place(chosen, old, episode, None))
-        .find(|place| filed_there(chosen, place))
-        .unwrap_or_else(|| episode_place(chosen, title, episode, None))
+    place_among(chosen, None, released, title, episode)
 }
 
+#[cfg(test)]
 /// Where episode `episode` of a show goes in `chosen`: beside what the
 /// released versions filed as `filed`, when that is there; as
 /// [`place_for`] gives otherwise.
@@ -187,10 +190,91 @@ pub(crate) fn place_among(
     title: &str,
     episode: &str,
 ) -> EpisodePlace {
-    filed
-        .map(|f| episode_place(chosen, &f.title, &f.episode, f.former.as_deref()))
-        .filter(|place| filed_there(chosen, place))
-        .unwrap_or_else(|| place_for(chosen, released, title, episode))
+    filed_place(chosen, filed, released, episode).map_or_else(
+        || episode_place(chosen, title, episode, None),
+        |(_, place)| place,
+    )
+}
+
+/// The name a released version filed episode `episode` of a show
+/// under in `chosen`, and the place beside what it filed: `filed`
+/// first, then each of `released`. `None` when nothing is there.
+fn filed_place(
+    chosen: &Path,
+    filed: Option<&FiledAs>,
+    released: &[String],
+    episode: &str,
+) -> Option<(String, EpisodePlace)> {
+    let by_source = filed.map(|f| {
+        let place = episode_place(chosen, &f.title, &f.episode, f.former.as_deref());
+        (f.title.clone(), place)
+    });
+    by_source
+        .into_iter()
+        .chain(
+            released
+                .iter()
+                .map(|old| (old.clone(), episode_place(chosen, old, episode, None))),
+        )
+        .find(|(_, place)| filed_there(chosen, place))
+}
+
+/// The names a released version may have filed the show `kitsu`
+/// under, in the order they are looked for: the one a download found
+/// before, the titles of the released rows naming the entry, then the
+/// titles Kitsu's entry gives the show.
+fn filing_names(state: &AppState, kitsu: &str, title: &str) -> Vec<String> {
+    let mut names: Vec<String> = kept_name(state, kitsu).into_iter().collect();
+    names.extend(released_titles(state, kitsu));
+    names.extend(catalogue_titles(state, kitsu, title));
+    names
+}
+
+/// The titles Kitsu's entry `kitsu` gives the show, as kept: `title`,
+/// the catalogue's own, then the entry's canonical title and its
+/// titles in each script. Only `title` when the entry is not kept. The
+/// short names the page searches by are not among them: one can be
+/// another show's name.
+fn catalogue_titles(state: &AppState, kitsu: &str, title: &str) -> Vec<String> {
+    let mut titles = vec![title.to_string()];
+    if let Some(entry) = crate::foundation::kept_entry(state, kitsu) {
+        let scripts = ["en_jp", "ja_jp", "en", "en_us"];
+        let named = scripts.iter().filter_map(|k| entry.titles.get(*k).cloned());
+        for t in std::iter::once(entry.canonical_title).chain(named) {
+            if !t.trim().is_empty() && !titles.contains(&t) {
+                titles.push(t);
+            }
+        }
+    }
+    titles
+}
+
+/// How long the name a download found is kept: a year, renewed by
+/// each download that finds it.
+const KEPT_NAME_SECS: u64 = 365 * 24 * 60 * 60;
+
+fn kept_name_key(kitsu: &str) -> String {
+    format!("{}{kitsu}", crate::cache::families::DOWNLOAD_FILED)
+}
+
+/// The name an earlier download found the show `kitsu` filed under.
+fn kept_name(state: &AppState, kitsu: &str) -> Option<String> {
+    crate::cache::meta_cache_get(&state.cache_pool, &kept_name_key(kitsu))
+        .ok()
+        .flatten()
+}
+
+/// Keep `name` as the one the show `kitsu` is filed under, unless it
+/// is the catalogue's `title`, which every download looks for anyway.
+fn keep_name(state: &AppState, kitsu: &str, name: &str, title: &str) {
+    if kitsu.is_empty() || name == title {
+        return;
+    }
+    let key = kept_name_key(kitsu);
+    if let Err(error) = crate::cache::meta_cache_put(&state.cache_pool, &key, name, KEPT_NAME_SECS)
+    {
+        tracing::debug!(?error, "download: the folder's name was not kept");
+    }
 }
 
 /// Whether a released version filed anything at `place`: the show's

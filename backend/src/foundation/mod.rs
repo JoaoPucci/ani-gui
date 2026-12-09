@@ -42,6 +42,7 @@ mod page_fact;
 pub mod witness;
 
 pub use budget::BUDGET;
+pub(crate) use entry::kept as kept_entry;
 use identity::Number;
 pub use witness::Witness;
 
