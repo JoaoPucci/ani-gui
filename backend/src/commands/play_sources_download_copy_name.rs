@@ -8,10 +8,10 @@ use crate::commands::play_native_version_tag::{version_of, without_version_tag};
 use crate::commands::play_native_versions::VersionKind;
 use crate::sources::contract::ListedRow;
 
-/// Whether hianime lists the show `kitsu` in two copies, as its check
-/// last kept the show, in either audio, a row past its window included:
-/// a show's copies do not change when its row is due to be asked again.
-/// Unknown is no.
+/// Whether the source with a list of its own lists the show `kitsu` in
+/// two copies, as its check last kept the show, in either audio, a row
+/// past its window included: a show's copies do not change when its row
+/// is due to be asked again. Unknown is no.
 pub(super) fn listed_twice(state: &AppState, kitsu: &str) -> bool {
     !kitsu.is_empty()
         && ["sub", "dub"].into_iter().any(|mode| {
@@ -35,7 +35,7 @@ pub(super) fn listed_twice(state: &AppState, kitsu: &str) -> bool {
 /// the copy's tag for the uncensored copy, as written when `name`
 /// carries one already, else "(Uncensored)"; without one for the
 /// standard copy. A file a source asked by number serves (no `filed`)
-/// is the numbered copy: for a show hianime lists `twice`, the standard
+/// is the numbered copy: for a show that source lists `twice`, the standard
 /// one, and otherwise `name` is kept as written, as for a row of a show
 /// its source lists once. The folder is the name without the tag either
 /// way ([`crate::commands::download_place::episode_place`]).

@@ -32,8 +32,9 @@ pub(super) struct Filing<'a> {
     /// Kitsu's entry: a stale "gone" mark that read takes would
     /// otherwise hide the released rows naming the entry.
     names: Option<Vec<String>>,
-    /// Whether hianime lists the show in two copies ([`listed_twice`]),
-    /// read with the names: the first episode's play may have kept it.
+    /// Whether the source with a list of its own lists the show in two
+    /// copies ([`listed_twice`]), read with the names: the first
+    /// episode's play may have kept it.
     twice: Option<bool>,
 }
 
@@ -159,9 +160,9 @@ fn new_place(
 /// first, then each of `released`. `None` when nothing is there. The
 /// place is named for the episode served, after any file under the
 /// number an earlier version gave it, and for the copy it was served
-/// in ([`in_copy`]), `twice` saying whether hianime lists the show in
-/// two copies. The uncensored copy looks under tagged names first
-/// ([`in_order`]).
+/// in ([`in_copy`]), `twice` saying whether the source with a list of
+/// its own lists the show in two copies. The uncensored copy looks
+/// under tagged names first ([`in_order`]).
 fn filed_place(
     chosen: &Path,
     filed: Option<&ListedRow>,

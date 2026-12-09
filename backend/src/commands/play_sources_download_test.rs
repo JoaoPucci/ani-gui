@@ -240,7 +240,7 @@ fn each_copy_of_an_episode_gets_a_file_of_its_own_under_a_name_not_the_sources()
     assert_eq!(place.stem, "Old Show Episode 3");
 }
 
-/// The availability row of show 1, as hianime's check keeps it,
+/// The availability row of show 1, as the source with a list of its own keeps it,
 /// listing the show in both copies.
 fn listed_twice(state: &AppState) {
     listed_twice_for(state, None);
@@ -252,7 +252,7 @@ fn listed_twice_for(state: &AppState, ttl: Option<u64>) {
     use crate::commands::play_native_versions::{VersionInfo, VersionKind};
     let copy = |kind, slug: &str| VersionInfo {
         kind,
-        show_key: format!("hianime:{slug}"),
+        show_key: format!("site:{slug}"),
         has_mode: Some(true),
     };
     let row = crate::commands::availability::AvailabilityResponse {
@@ -284,7 +284,7 @@ fn listed_twice_for(state: &AppState, ttl: Option<u64>) {
 async fn a_name_tagged_for_the_uncensored_copy_names_a_file_a_source_asked_by_number_serves_without_the_tag(
 ) {
     // 0.19.x played the uncensored copy by default, so its rows and the
-    // names kept from them often carry the tag. For a show hianime lists
+    // names kept from them often carry the tag. For a show the source with a list of its own lists
     // in two copies, a source asked by number serves the numbered copy,
     // which is not the uncensored one.
     let kitsu = kitsu().await;
@@ -301,7 +301,7 @@ async fn a_name_tagged_for_the_uncensored_copy_names_a_file_a_source_asked_by_nu
 
 #[tokio::test]
 async fn a_show_listed_twice_on_a_row_past_its_window_is_still_listed_twice() {
-    // Whether hianime lists a show in two copies does not change when
+    // Whether the source with a list of its own lists a show in two copies does not change when
     // the check's row is due to be asked again.
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());
@@ -353,7 +353,7 @@ fn a_tagged_name_goes_first_among_names_giving_its_folder_however_they_are_spell
 
 #[test]
 fn a_show_listed_once_under_a_tagged_title_keeps_its_name_for_a_source_asked_by_number() {
-    // hianime lists some shows once, under a tagged title only, and the
+    // The source with a list of its own lists some shows once, under a tagged title only, and the
     // released download filed them by it. With nothing saying the show
     // has two copies, a source asked by number finds that file.
     let chosen = tempfile::tempdir().expect("dir");
@@ -387,8 +387,8 @@ fn the_uncensored_copy_looks_under_a_tagged_name_before_an_untagged_one() {
 
 #[test]
 fn a_name_tagged_as_the_released_version_tagged_it_finds_the_uncensored_file_it_filed() {
-    // hianime also tags a copy "[Uncensored]", and the released download
-    // named the file by hianime's title as written.
+    // The source with a list of its own also tags a copy "[Uncensored]", and the released download
+    // named the file by that source's title as written.
     use crate::commands::play_native_versions::VersionKind;
     let chosen = tempfile::tempdir().expect("dir");
     let folder = chosen.path().join("Old Show");
