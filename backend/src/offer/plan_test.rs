@@ -271,11 +271,23 @@ fn a_range_started_on_the_named_copy_keeps_it() {
 fn a_range_started_on_the_default_copy_keeps_that() {
     assert_eq!(
         range_after_first(Some("Uncensored"), Which::Default),
-        (None, Copies::FallBack)
+        (None, Copies::KeepNumbered)
     );
     assert_eq!(
         range_after_first(None, Which::AsAsked),
-        (None, Copies::FallBack)
+        (None, Copies::KeepNumbered)
+    );
+}
+
+#[test]
+fn a_range_whose_first_episode_names_a_copy_falls_back_to_the_numbered_one() {
+    let named = EpisodeAsk {
+        version: Some("Uncensored".into()),
+        ..ask("3")
+    };
+    assert_eq!(
+        plan(&named, &show(), &views(), NOW, Copies::KeepNumbered),
+        plan(&named, &show(), &views(), NOW, Copies::FallBack)
     );
 }
 

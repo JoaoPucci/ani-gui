@@ -115,6 +115,9 @@ pub enum Copies {
     FallBack,
     /// It does not: a range that started on the named copy keeps it.
     KeepNamed,
+    /// It does, and the numbered copy is served in no other: a range in
+    /// the numbered copy, or the first episode of any range.
+    KeepNumbered,
 }
 
 /// The plan for `ask` of `show`, over the sources `views` names, at
@@ -128,7 +131,7 @@ pub fn plan(ask: &EpisodeAsk, show: &ShowQuery, views: &[View], now: u64, copies
     for view in &views {
         steps.push(step(view, Which::AsAsked, ask, show, now));
     }
-    if named && copies == Copies::FallBack {
+    if named && copies != Copies::KeepNamed {
         for view in &views {
             steps.push(step(view, Which::Default, ask, show, now));
         }

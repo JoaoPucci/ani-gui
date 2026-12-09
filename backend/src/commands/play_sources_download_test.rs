@@ -248,7 +248,7 @@ async fn a_download_with_no_tool_is_refused_before_any_source_is_asked() {
 }
 
 #[cfg(unix)]
-fn stage_tool(dir: &Path, log: &Path) {
+pub(super) fn stage_tool(dir: &Path, log: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let script = format!(
         "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then printf 'video' > \"$a\"; fi; prev=\"$a\"; done\nexit 0\n",

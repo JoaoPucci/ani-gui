@@ -55,7 +55,11 @@ fn the_show() -> impl Strategy<Value = ShowQuery> {
 }
 
 fn copies() -> impl Strategy<Value = Copies> {
-    prop_oneof![Just(Copies::FallBack), Just(Copies::KeepNamed)]
+    prop_oneof![
+        Just(Copies::FallBack),
+        Just(Copies::KeepNamed),
+        Just(Copies::KeepNumbered)
+    ]
 }
 
 /// A step's copy and whether it asks for a copy the ask names: only a
@@ -214,7 +218,8 @@ proptest! {
 
     /// A range keeps the copy its first episode was served in: the copy
     /// named, kept, when that is what served; otherwise the numbered
-    /// copy, with no copy named, for every episode after.
+    /// copy, with no copy named and served in no other, for every
+    /// episode after.
     #[test]
     fn a_range_keeps_the_copy_its_first_episode_was_served_in(
         named in prop::option::of("[a-z]{1,10}"),
@@ -222,7 +227,10 @@ proptest! {
     ) {
         let (version, copies) = range_after_first(named.as_deref(), first);
         let kept = named.is_some() && first == Which::AsAsked;
-        prop_assert_eq!(copies == Copies::KeepNamed, kept);
+        prop_assert_eq!(
+            copies,
+            if kept { Copies::KeepNamed } else { Copies::KeepNumbered }
+        );
         prop_assert_eq!(version, if kept { named } else { None });
     }
 
@@ -230,7 +238,8 @@ proptest! {
     /// whatever the play holds to. The numbered copy served for a named
     /// one is taken, if at all, as the default copy. A range kept to its
     /// named copy takes that copy alone, and no play takes a copy that
-    /// is neither the one named nor the numbered one for a named ask.
+    /// is neither the one named nor the numbered one for a named ask, nor
+    /// a range one that is neither.
     #[test]
     fn a_play_takes_the_copy_asked_and_a_kept_copy_alone(
         (which, named) in step_asking(),
@@ -249,6 +258,11 @@ proptest! {
             prop_assert_eq!(taken.is_some(), copy == CopyServed::Named);
         }
         if named && copy == CopyServed::Other {
+            prop_assert_eq!(taken, None);
+        }
+        // A play holding to one copy, the named one or the numbered,
+        // takes no other.
+        if copies != Copies::FallBack && copy == CopyServed::Other {
             prop_assert_eq!(taken, None);
         }
     }

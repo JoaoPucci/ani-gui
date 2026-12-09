@@ -1,0 +1,207 @@
+//! The copy a range download keeps, in each state of the switch. With
+//! it on, a range is one copy throughout (the design's section 2,
+//! decision 4): the copy named, or the numbered one, and an episode
+//! that copy lacks ends the range as a released range ends at an
+//! episode it cannot get. With it off, the released range takes such
+//! an episode from the other copy, as it always has.
+
+use std::sync::Arc;
+
+use super::*;
+use crate::api::play_routes::tests::kitsu;
+use crate::app::AppState;
+use crate::commands::play_native_versions::VersionKind;
+use crate::offer::mode::decided;
+use crate::offer::testing::state_providing;
+use crate::provider_set::ProviderSet;
+use crate::scraper::provider::BrowseHit;
+use crate::scraper::table_provider::{listing_of, Answer, TableProvider};
+use crate::scratch::Scratch;
+use crate::sources::by_number::testing::StoodIn;
+use crate::sources::registry::{self, ORDER};
+use crate::sources::Addressing;
+
+/// The stream of `episode` of the copy `copy`.
+fn url(copy: VersionKind, episode: u32) -> String {
+    format!(
+        "https://cdn.invalid/{}/{episode}/master.m3u8",
+        copy.as_str()
+    )
+}
+
+/// A state with the switch `on` or off whose listing source lists show
+/// 1 twice, the plain copy and the uncensored one, two episodes each:
+/// every episode streams, except episode 2 of the copy `lacks`. The
+/// sources asked by number hold nothing.
+fn two_copies(
+    kitsu: &wiremock::MockServer,
+    on: bool,
+    lacks: VersionKind,
+) -> Scratch<Arc<AppState>> {
+    let card = |slug: &str, title: &str| BrowseHit {
+        slug: slug.into(),
+        title: title.into(),
+        kind: Some("TV".into()),
+        jname: None,
+    };
+    let mut table = TableProvider::new()
+        .search_default(vec![
+            card("show-1-1", "Show 1"),
+            card("show-1-2", "Show 1 (Uncensored)"),
+        ])
+        .listing(1, listing_of(1, 2))
+        .listing(2, listing_of(2, 2))
+        .year(1, Some(1998))
+        .year(2, Some(1998));
+    for (listing, copy) in [(1, VersionKind::Standard), (2, VersionKind::Uncensored)] {
+        for episode in [1, 2] {
+            let id = listing * 1000 + u64::from(episode);
+            table = if episode == 2 && copy == lacks {
+                table
+                    .stream_from(id, "sub", Answer::fails(|| AniError::NoResults))
+                    .mode(id, "sub", false)
+            } else {
+                table
+                    .stream(id, "sub", &url(copy, episode))
+                    .mode(id, "sub", true)
+            };
+        }
+    }
+    let walk = registry::legacy_walk();
+    let table = Arc::new(table.answering_as(walk[0]));
+    let mut providers = ProviderSet::listing(walk).with_stub(table);
+    for id in ORDER
+        .iter()
+        .filter(|id| id.descriptor().addressing == Addressing::ByTrackerNumber)
+    {
+        providers = providers.with_site(*id, Arc::new(StoodIn::holding(1, [])));
+    }
+    state_providing(&kitsu.uri(), decided(on), providers)
+}
+
+/// What a range download of episodes 1 and 2 naming `version` came to
+/// in the state `state`, the switch `on` or off: its outcome, the
+/// streams the tool was handed, and the progress lines.
+async fn range(
+    state: &Arc<AppState>,
+    on: bool,
+    version: Option<VersionKind>,
+) -> (Result<DownloadResponse>, String, Vec<String>) {
+    let (bin, dest) = (
+        tempfile::tempdir().expect("bin"),
+        tempfile::tempdir().expect("dest"),
+    );
+    let log = bin.path().join("calls.log");
+    super::tests::stage_tool(bin.path(), &log);
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Show 1", "episode": "1-2", "mode": "sub", "kitsu_id": "1", "locale": "",
+        "episode_count": 2, "year": 1998, "subtype": "TV", "version": version,
+        "download_dir": dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    let path_env = bin.path().display().to_string();
+    let mut progress: Vec<String> = Vec::new();
+    let outcome = if on {
+        let flags = futures_util::FutureExt::now_or_never(crate::offer::mode::of(state));
+        let crate::offer::Mode::Sources(sources) = flags.expect("settled") else {
+            panic!("the switch is off");
+        };
+        download_with_tools(state, sources, &args, &path_env, |p| progress.push(p.line)).await
+    } else {
+        crate::commands::download::download_with_tools(state, &args, &path_env, |p| {
+            progress.push(p.line);
+        })
+        .await
+    };
+    let calls = std::fs::read_to_string(&log).unwrap_or_default();
+    (outcome, calls, progress)
+}
+
+#[tokio::test]
+async fn with_the_switch_on_a_range_in_the_numbered_copy_ends_at_an_episode_that_copy_lacks() {
+    let kitsu = kitsu().await;
+    let state = two_copies(&kitsu, true, VersionKind::Standard);
+    let (outcome, calls, progress) = range(&state, true, None).await;
+    assert!(
+        matches!(outcome, Err(AniError::EpisodeUnavailable)),
+        "{outcome:?}"
+    );
+    assert!(calls.contains(&url(VersionKind::Standard, 1)), "{calls}");
+    // Episode 2 is not taken from the uncensored copy that has it.
+    assert!(!calls.contains(&url(VersionKind::Uncensored, 2)), "{calls}");
+    assert!(
+        progress.iter().any(|l| l == "Playing episode 2"),
+        "{progress:?}"
+    );
+}
+
+#[tokio::test]
+async fn with_the_switch_on_a_range_in_the_named_copy_ends_at_an_episode_that_copy_lacks() {
+    let kitsu = kitsu().await;
+    let state = two_copies(&kitsu, true, VersionKind::Uncensored);
+    let (outcome, calls, progress) = range(&state, true, Some(VersionKind::Uncensored)).await;
+    assert!(
+        matches!(outcome, Err(AniError::EpisodeUnavailable)),
+        "{outcome:?}"
+    );
+    assert!(calls.contains(&url(VersionKind::Uncensored, 1)), "{calls}");
+    // Episode 2 is not taken from the plain copy that has it.
+    assert!(!calls.contains(&url(VersionKind::Standard, 2)), "{calls}");
+    assert!(
+        progress.iter().any(|l| l == "Playing episode 2"),
+        "{progress:?}"
+    );
+}
+
+#[tokio::test]
+async fn with_the_switch_on_a_range_its_copy_holds_downloads_whole_in_that_copy() {
+    let kitsu = kitsu().await;
+    for (version, lacks, copy) in [
+        (None, VersionKind::Uncensored, VersionKind::Standard),
+        (
+            Some(VersionKind::Uncensored),
+            VersionKind::Standard,
+            VersionKind::Uncensored,
+        ),
+    ] {
+        let state = two_copies(&kitsu, true, lacks);
+        let (outcome, calls, _) = range(&state, true, version).await;
+        assert!(outcome.is_ok(), "{version:?}: {outcome:?}");
+        for episode in [1, 2] {
+            assert!(calls.contains(&url(copy, episode)), "{version:?}: {calls}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn with_the_switch_off_a_range_takes_an_episode_its_copy_lacks_from_the_other() {
+    let kitsu = kitsu().await;
+    for (version, lacks, first, second) in [
+        // The released range plays the uncensored copy when none is
+        // named.
+        (
+            None,
+            VersionKind::Uncensored,
+            VersionKind::Uncensored,
+            VersionKind::Standard,
+        ),
+        (
+            Some(VersionKind::Uncensored),
+            VersionKind::Uncensored,
+            VersionKind::Uncensored,
+            VersionKind::Standard,
+        ),
+        (
+            Some(VersionKind::Standard),
+            VersionKind::Standard,
+            VersionKind::Standard,
+            VersionKind::Uncensored,
+        ),
+    ] {
+        let state = two_copies(&kitsu, false, lacks);
+        let (outcome, calls, _) = range(&state, false, version).await;
+        assert!(outcome.is_ok(), "{version:?}: {outcome:?}");
+        assert!(calls.contains(&url(first, 1)), "{version:?}: {calls}");
+        assert!(calls.contains(&url(second, 2)), "{version:?}: {calls}");
+    }
+}

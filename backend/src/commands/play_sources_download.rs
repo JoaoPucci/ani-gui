@@ -146,3 +146,7 @@ use std::path::Path;
 #[cfg(test)]
 #[path = "play_sources_download_test.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "play_sources_download_copies_test.rs"]
+mod copies_tests;

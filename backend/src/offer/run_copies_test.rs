@@ -120,6 +120,23 @@ async fn a_range_kept_to_its_named_copy_takes_no_other_and_notes_nothing() {
 }
 
 #[tokio::test]
+async fn a_range_in_the_numbered_copy_takes_no_other_and_notes_nothing() {
+    let (pool, log) = (pool(), log());
+    let seats = vec![Fake::new(listing(), in_copy("uncensored"), &log).seat()];
+    assert_eq!(
+        played(&pool, &seats, &ask("3"), Copies::KeepNumbered).await,
+        Err(Unserved::Unavailable)
+    );
+    assert_eq!(asked(&log), [listing()]);
+    // The source has the episode, in another copy: nothing says it
+    // does not, nor what its file carries.
+    assert_eq!(
+        notes::read(&pool, &numbered_spot(listing(), 3)),
+        notes::Notes::default()
+    );
+}
+
+#[tokio::test]
 async fn a_play_naming_no_copy_takes_the_copy_that_has_the_episode() {
     let (pool, log) = (pool(), log());
     let seats = vec![Fake::new(listing(), in_copy("uncensored"), &log).seat()];
@@ -149,6 +166,27 @@ fn a_play_takes_what_the_copies_it_holds_to_allow() {
         // A play naming no copy takes the copy that has the episode.
         (AsAsked, false, Copies::FallBack, Other, Some(AsAsked)),
         (Default, false, Copies::FallBack, Other, Some(Default)),
+        // A range in the numbered copy, or its first episode, takes the
+        // copy named or the numbered one, and no other.
+        (AsAsked, true, Copies::KeepNumbered, Named, Some(AsAsked)),
+        (AsAsked, true, Copies::KeepNumbered, Numbered, Some(Default)),
+        (AsAsked, true, Copies::KeepNumbered, Other, None),
+        (
+            AsAsked,
+            false,
+            Copies::KeepNumbered,
+            Numbered,
+            Some(AsAsked),
+        ),
+        (AsAsked, false, Copies::KeepNumbered, Other, None),
+        (
+            Default,
+            false,
+            Copies::KeepNumbered,
+            Numbered,
+            Some(Default),
+        ),
+        (Default, false, Copies::KeepNumbered, Other, None),
     ] {
         assert_eq!(
             super::super::plan::taken(which, named, copies, copy),
