@@ -10,8 +10,8 @@ use crate::sources::SourceId;
 #[derive(Debug)]
 pub struct Since {
     pub(super) due: tokio::time::Instant,
-    /// The source the page was told of before the plan ran, until the
-    /// plan asks it: the page is not told of it twice in a row.
+    /// The source the page was told of before the plan ran, if it
+    /// was: the plan's first step does not tell the page of it again.
     pub(super) told: Option<Option<SourceId>>,
 }
 

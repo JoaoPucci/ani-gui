@@ -70,7 +70,9 @@ pub async fn resolve(
     let mut since = run::Since::now();
     let seats = super::standing::seats(state, on);
     // The catalogue's read comes first, and counts toward the
-    // watchdog: past it, the page hears of the source asked first.
+    // watchdog: past it, the page hears of the first source that can
+    // be asked. The plan, read only once the show is known, may pass
+    // that source over; the page then hears of the one it asks.
     let first = seats
         .iter()
         .find(|seat| seat.usable)
@@ -87,31 +89,8 @@ pub async fn resolve(
     .await
 }
 
-/// [`resolve`] over `seats` for `show`: the plan run, and its outcome
-/// as the play's.
-///
-/// # Errors
-/// As [`resolve`].
-pub async fn played(
-    pool: &SqlitePool,
-    show: ShowQuery,
-    seats: &[Seat],
-    ask: &EpisodeAsk,
-    copies: Copies,
-    on_still: &mut (dyn FnMut(SourceId) + Send),
-) -> Result<Resolved, AniError> {
-    played_since(
-        pool,
-        show,
-        seats,
-        (ask, copies),
-        run::Since::now(),
-        on_still,
-    )
-    .await
-}
-
-/// [`played`], for a play that began at `since`.
+/// [`resolve`] over `seats` for `show`, for a play that began at
+/// `since`: the plan run, and its outcome as the play's.
 async fn played_since(
     pool: &SqlitePool,
     show: ShowQuery,

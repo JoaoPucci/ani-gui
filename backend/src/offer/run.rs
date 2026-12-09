@@ -97,8 +97,11 @@ pub async fn run(
     run_since(pool, seats, asked, Since::now(), on_still).await
 }
 
-/// [`run_since`], walked.
-async fn walked(
+/// [`run`], for a play that began at `since`.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_since(
     pool: &SqlitePool,
     seats: &[Seat],
     asked: &Asked<'_>,
@@ -153,20 +156,6 @@ async fn walked(
     } else {
         Unserved::Unavailable
     })
-}
-
-/// [`run`], for a play that began at `since`.
-///
-/// # Errors
-/// As [`run`].
-pub async fn run_since(
-    pool: &SqlitePool,
-    seats: &[Seat],
-    asked: &Asked<'_>,
-    since: Since,
-    on_still: &mut (dyn FnMut(SourceId) + Send),
-) -> Result<Played, Unserved> {
-    walked(pool, seats, asked, since, on_still).await
 }
 
 /// One play's walk down its plan: the steps asked, what each answered,
