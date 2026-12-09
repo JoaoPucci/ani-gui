@@ -261,6 +261,38 @@ async fn the_file_is_measured_through_the_sites_own_client() {
     assert_eq!(source.measure(&PLAY, &served).await, Some(1_440.5));
 }
 
+#[tokio::test]
+async fn a_prepared_plays_file_is_measured_behind_what_a_viewer_waits_on() {
+    // With the site's breaker open, the gate refuses what is paced and
+    // lets a viewer's request through: a prepared play's measurement
+    // asks the site nothing.
+    let table = Arc::new(table().playlist(MASTER, MEDIA.to_string()));
+    let state = state(&table);
+    let source = source(&state);
+    let served = source
+        .resolve(&PLAY, &show(), &ask("1", HEARD))
+        .await
+        .expect("served");
+    let gate = crate::commands::providers::gate_of(&state, ASKED_AS);
+    for _ in 0..crate::scraper::gate::FAILURE_THRESHOLD {
+        gate.record(
+            crate::scraper::gate::ScrapeOutcome::Failure,
+            tokio::time::Instant::now(),
+        );
+    }
+    let preparing = Cx {
+        class: RequestClass::Preparing,
+        site: SiteAccess::Open,
+    };
+    let playlists = |table: &TableProvider| {
+        table.count(|a| matches!(a, crate::scraper::table_provider::Asked::Playlist(_)))
+    };
+    let before = playlists(&table);
+    assert_eq!(source.measure(&preparing, &served).await, None);
+    assert_eq!(playlists(&table), before, "{:?}", table.asked());
+    assert_eq!(source.measure(&PLAY, &served).await, Some(1_440.5));
+}
+
 #[test]
 fn the_viewers_choice_and_language_come_from_the_ask() {
     let captions = Captions {
