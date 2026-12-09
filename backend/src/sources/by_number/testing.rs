@@ -61,10 +61,12 @@ impl Pages for StoodIn {
     }
 }
 
-/// A site that holds everything, answers after a moment, and logs
-/// when each request reached it.
+/// A site that holds everything (or every episode up to a reach),
+/// answers after a moment, and logs when each request reached it.
 #[derive(Default)]
 pub(crate) struct Timed {
+    /// The last episode it holds of any entry; `None` for every one.
+    upto: Option<u32>,
     reached: std::sync::Mutex<Vec<tokio::time::Instant>>,
     /// The AniList class each request was made in: what the task
     /// that made it counts as with AniList's gate.
@@ -72,6 +74,14 @@ pub(crate) struct Timed {
 }
 
 impl Timed {
+    /// A site holding episodes 1 to `upto` of every entry.
+    pub(crate) fn upto(upto: u32) -> Self {
+        Self {
+            upto: Some(upto),
+            ..Self::default()
+        }
+    }
+
     /// When each request reached the site, in order.
     pub(crate) fn reached(&self) -> Vec<tokio::time::Instant> {
         self.reached.lock().expect("log").clone()
@@ -85,7 +95,7 @@ impl Timed {
 
 #[async_trait::async_trait]
 impl Pages for Timed {
-    async fn has(&self, _entry: u32, _episode: u32, _audio: Audio) -> Result<bool, AniError> {
+    async fn has(&self, _entry: u32, episode: u32, _audio: Audio) -> Result<bool, AniError> {
         self.reached
             .lock()
             .expect("log")
@@ -95,7 +105,7 @@ impl Pages for Timed {
             .expect("log")
             .push(crate::meta::anilist_gate::current_class());
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        Ok(true)
+        Ok(self.upto.is_none_or(|upto| episode <= upto))
     }
 
     async fn resolve(

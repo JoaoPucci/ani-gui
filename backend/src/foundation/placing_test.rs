@@ -207,3 +207,56 @@ async fn a_kept_answer_that_the_show_has_no_number_is_kept_as_no_entry() {
     anilist_mal_row(&s, 60, None);
     assert_eq!(kept(&s, &ask("6")).await.query.filing, Filing::NoEntry);
 }
+
+/// Nobody waits on a card: the reads of where its show sits, the
+/// witness asked for a shared entry's total among them, count as
+/// background with AniList's gate, as the sources' answers do.
+#[tokio::test]
+async fn a_cards_check_reads_where_its_show_sits_in_the_background() {
+    use crate::meta::anilist_gate::Class;
+    use crate::sources::by_number::testing::Timed;
+    let kitsu = MockServer::start().await;
+    final_chapters(&kitsu).await;
+    // Both parts of the entry, and not a third: the total is two.
+    let site = Arc::new(Timed::upto(2));
+    let mut providers = crate::provider_set::ProviderSet::for_tests().with_card_pacing(
+        Duration::ZERO,
+        crate::sources::by_number::pacer::CARD_BUDGET,
+    );
+    for id in ORDER {
+        providers = providers.with_site(
+            *id,
+            Arc::clone(&site) as Arc<dyn crate::sources::by_number::site::Pages>,
+        );
+    }
+    let s = crate::offer::testing::state_providing(
+        &kitsu.uri(),
+        crate::offer::mode::decided(true),
+        providers,
+    );
+    anilist_records(&s, 51535, &[]);
+    let on = crate::offer::mode::on_in(&s).await;
+    let args = crate::commands::availability::AvailabilityArgs {
+        title: "A Show".to_string(),
+        mode: "sub".to_string(),
+        alt_titles: Vec::new(),
+        episode_count: Some(1),
+        year: None,
+        subtype: None,
+        kitsu_id: Some("47132".to_string()),
+        status: Some("finished".to_string()),
+        background: true,
+        bypass_cache: false,
+    };
+    assert_eq!(
+        crate::offer::card::check(&s, on, &args).await,
+        crate::offer::card::Verdict::Yes
+    );
+    let classes = site.classes();
+    // The witnesses for the total, then the card's own ask.
+    assert!(classes.len() >= 2, "{classes:?}");
+    assert!(
+        classes.iter().all(|c| *c == Class::Background),
+        "{classes:?}"
+    );
+}
