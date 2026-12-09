@@ -1,9 +1,10 @@
 // Acceptance: which episode a Continue card offers, and which cap it
 // trusts to decide that.
 //
-// `pickNextEpisode` advances to `lastWatched + 1` unless that would
-// pass the cap, in which case it offers the last episode again. The
-// cap it uses is the PROBED playable count in preference to Kitsu's
+// Continue advances to `lastWatched + 1` unless that would pass the
+// cap, in which case it offers the last episode again (the backend's
+// rule, `POST /api/availability/steps`). The cap the card asks at is
+// the PROBED playable count in preference to Kitsu's
 // announced `episode_count`, because the announced number routinely
 // runs ahead of what the provider actually carries — advancing on it
 // forwards a phantom episode into an episode-not-released error where

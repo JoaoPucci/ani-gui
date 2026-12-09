@@ -27,12 +27,3 @@ export async function rangeOnEnter(
 		return null;
 	}
 }
-
-/** The renderer's own rule, still in use until the pages read the backend's. */
-export function defaultRangeOnEnter(
-	maxEpisode: number | null,
-	rangeFallbackCap: number
-): { start: number; end: number } {
-	const end = maxEpisode ?? rangeFallbackCap;
-	return { start: 1, end: Math.max(1, end) };
-}

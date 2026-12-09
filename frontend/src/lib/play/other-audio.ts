@@ -41,12 +41,6 @@ export type OtherAudioRead = (ask: OtherAudioAsk, opts?: ReadOptions) => Promise
  *  only bounds a sidecar that stopped answering. */
 const LOOKUP_TIMEOUT_MS = 2000;
 
-/** The audio the user is not playing. The play path reads anything
- *  but "dub" as sub. */
-export function otherAudioMode(mode: string): 'sub' | 'dub' {
-	return mode === 'dub' ? 'sub' : 'dub';
-}
-
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
 	return new Promise((resolve, reject) => {
 		const timer = setTimeout(() => resolve(null), ms);

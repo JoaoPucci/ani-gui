@@ -307,8 +307,8 @@
 	let historyEpisodeFor = $state<Record<string, number>>({});
 	// Per-history-entry the provider playable episode count, keyed by entry.id.
 	// Read from the shared availability cache via a single batch lookup
-	// after all matches resolve. Lets the Continue card derive the same
-	// pickNextEpisode cap the detail page uses (`playableEpisodeCount` →
+	// after all matches resolve. Lets the Continue card ask at the same
+	// cap the detail page uses (`playableEpisodeCount` →
 	// the provider's truthful count, not Kitsu's sometimes-stale announced
 	// total). Falls back to match?.episode_count when absent.
 	let historyPlayableCounts = $state<Record<string, number>>({});

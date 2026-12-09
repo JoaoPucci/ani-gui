@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
 	extraOnPage,
-	nextEpisode,
 	parseEpisodeNumber,
 	parseHistoryEpisode,
-	previousEpisode,
 	stripColumns,
 	wholeEpisodeCount
 } from './episode-number';
+import { fakeStep } from '../../test/steps-fake';
 
 describe('parseEpisodeNumber', () => {
 	it('keeps a fractional extra as the number it is', () => {
@@ -30,7 +29,12 @@ describe('parseEpisodeNumber', () => {
 	});
 });
 
-describe('previousEpisode / nextEpisode', () => {
+// The steps either side are the backend's (offer/steps.rs), answered
+// by its fake.
+const previousEpisode = (playing: number) => fakeStep({ playing }).around!.previous.episode;
+const nextEpisode = (playing: number) => fakeStep({ playing }).around!.next.episode;
+
+describe('the steps either side of an episode', () => {
 	it('step a whole episode by one', () => {
 		expect(previousEpisode(7)).toBe(6);
 		expect(nextEpisode(7)).toBe(8);

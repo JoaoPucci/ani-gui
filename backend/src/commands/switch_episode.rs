@@ -9,7 +9,7 @@
 //! Continue rule (the next episode, the last one again when it was left
 //! part-way or when it is the last one available — Kitsu's count capped
 //! at the episodes aired, as the renderer sends it — and an extra going
-//! on to the whole episode above it: `frontend/src/lib/play/next-episode.ts`),
+//! on to the whole episode above it: [`crate::offer::resume::resume`]),
 //! is opened when it is past the card's episode. The streaming source's
 //! own count, which Home's Continue also caps at, is not read: it takes
 //! a request to the provider. A pick whose next episode is aired but
@@ -75,20 +75,10 @@ pub fn row_episode(ep_no: &str) -> Option<f64> {
     text[..end].parse::<f64>().ok().filter(|n| *n > 0.0)
 }
 
-/// The episode Continue opens for a show last watched at `own`.
+/// The episode Continue opens for a show last watched at `own`: the
+/// app's Continue rule, as the pages read it.
 fn resume(own: f64, cap: Option<u32>, part_way: &[f64]) -> f64 {
-    if part_way.contains(&own) {
-        return own;
-    }
-    let next = if own.fract() == 0.0 {
-        own + 1.0
-    } else {
-        own.ceil()
-    };
-    match cap {
-        Some(cap) if next > f64::from(cap) => own,
-        _ => next,
-    }
+    crate::offer::resume::resume(Some(own), cap, part_way.contains(&own))
 }
 
 /// The pick's own episode a switch from the card's `card_episode`

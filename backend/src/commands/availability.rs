@@ -756,10 +756,10 @@ pub struct AvailabilityBatchResponse {
     pub cached: HashMap<String, bool>,
     /// Map of kitsu_id → the provider's playable episode count, for cached
     /// rows where the probe found the show. Lets the home Continue
-    /// Watching card cap pickNextEpisode against the provider's true count
+    /// Watching card ask Continue's episode at the provider's true count
     /// instead of Kitsu's (sometimes stale) announced total — the
     /// detail page reads the same value via an inline probe, so home
-    /// and detail end up computing the same defaultEpisode without an
+    /// and detail end up asking at the same cap without an
     /// extra round trip from the home strip.
     ///
     /// Absent for rows cached as unavailable, and for legacy rows

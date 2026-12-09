@@ -2,11 +2,10 @@
 //! the steps the player offers around an episode, the range a
 //! download opens on, and what is known of the other audio.
 //!
-//! These are the renderer's rules, moved here rule for rule
-//! (`frontend/src/lib/play/next-episode.ts`, `episode-step.ts`,
-//! `episode-number.ts`, `other-audio.ts` and
-//! `download/default-range.ts`), and held to the renderer's own
-//! cases. Each is a pure reading of what it is handed. None of them
+//! These were the renderer's rules, moved here rule for rule, and are
+//! held to the renderer's own cases from when it worked them out
+//! (`tests/fixtures/steps/vectors.json`, [`super::steps`]); the pages
+//! read them through `POST /api/availability/steps`. Each is a pure reading of what it is handed. None of them
 //! substitutes: Continue's episode is the one the viewer's history
 //! leads to, whether or not it can be played now, and saying that it
 //! cannot is the caller's ([`super::merge`]).

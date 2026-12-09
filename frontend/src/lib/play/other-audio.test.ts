@@ -5,8 +5,7 @@ import {
 	describePlayFailureFromCache,
 	lookupOtherAudio,
 	lookupOtherAudioShow,
-	otherAudioForFailure,
-	otherAudioMode
+	otherAudioForFailure
 } from './other-audio';
 
 import { malformedAs } from '$lib/testing/wire-answers';
@@ -40,15 +39,6 @@ function through(batch: (ids: string[], mode: string) => Promise<AvailabilityBat
 
 afterEach(() => {
 	vi.useRealTimers();
-});
-
-describe('otherAudioMode', () => {
-	it('is the audio the user is not playing', () => {
-		expect(otherAudioMode('sub')).toBe('dub');
-		expect(otherAudioMode('dub')).toBe('sub');
-		// The play path reads anything but "dub" as sub.
-		expect(otherAudioMode('')).toBe('dub');
-	});
 });
 
 describe('lookupOtherAudio — what the availability cache says, never a probe', () => {

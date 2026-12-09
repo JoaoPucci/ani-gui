@@ -1542,9 +1542,10 @@ function postAvailability(
  *
  *  `playable_episode_counts` carries the provider's truthful per-show
  *  episode cap (same value the detail page reads via inline
- *  checkAvailability). The home Continue Watching strip uses it to
- *  derive its pickNextEpisode cap so home and detail compute the same
- *  "Continue" episode without home spawning its own probe per card.
+ *  checkAvailability). The home Continue Watching strip asks
+ *  Continue's episode at that cap, so home and detail are answered the
+ *  same "Continue" episode without home spawning its own probe per
+ *  card.
  *  Absent for unavailable rows and pre-v2 legacy rows — call sites
  *  fall back to Kitsu's announced count in those cases. */
 export interface AvailabilityBatchResponse {

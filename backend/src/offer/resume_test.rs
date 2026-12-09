@@ -1,9 +1,6 @@
 //! Where a viewer goes next in a show, held to the cases the
-//! renderer's own rule is held to: every case below is one of
-//! `frontend/src/lib/play/next-episode.test.ts`,
-//! `episode-step-extras.test.ts`, `episode-number.test.ts`,
-//! `download/default-range.test.ts` or `play/other-audio.test.ts`,
-//! with the same numbers.
+//! renderer's own rules were held to when it worked them out: every
+//! case below is one of them, with the same numbers.
 
 use super::*;
 

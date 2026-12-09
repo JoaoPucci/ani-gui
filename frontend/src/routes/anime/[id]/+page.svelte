@@ -1744,9 +1744,9 @@
 
 	// Not-yet-premiered shows can exist as searchable provider stubs,
 	// so availability === true while zero episodes have aired. The
-	// tiles and prefetch are gated by epAirState, but pickNextEpisode's
-	// no-history branch returns 1 regardless of the cap — block the
-	// primary CTA too.
+	// tiles and prefetch are gated by epAirState, but Continue with no
+	// history is episode 1 regardless of the cap — block the primary CTA
+	// too.
 	const nothingAiredYet = $derived(airedCap(episodeCap, airing) === 0);
 
 	/** The primary button's words: when the show airs, before anything

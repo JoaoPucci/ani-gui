@@ -15,8 +15,6 @@ export function parseEpisodeNumber(raw: string | null | undefined): number | nul
 	return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-export { extraNumbers, nextEpisode, previousEpisode, stepAllowed } from './episode-step';
-
 /** The whole episode a fractional extra follows, for placing it in a
  *  paged strip: 5.5 sits beside 5, and a recap before episode 1 (0.5)
  *  sits beside 1. A whole episode is its own anchor. */

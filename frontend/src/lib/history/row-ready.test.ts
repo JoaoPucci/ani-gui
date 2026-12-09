@@ -112,7 +112,7 @@ describe('makeContinueRowReadyHandler', () => {
 
 		expect(spy.calls.setMatch).toEqual([['hist-a', match]]);
 		expect(spy.calls.setPlayableCount).toEqual([['hist-a', 12]]);
-		// last_watched=5, cap=12 → pickNextEpisode = 6. Page for ep 6
+		// last_watched=5, cap=12 → Continue's episode is 6. Page for ep 6
 		// is Math.ceil(6 / EPISODES_KITSU_PAGE_SIZE) = 1.
 		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledWith('k-a', 1, expect.anything());
 		expect(spy.calls.setEpisode).toEqual([['hist-a', expect.objectContaining({ number: 6 })]]);
@@ -227,10 +227,9 @@ describe('makeContinueRowReadyHandler', () => {
 		// A user-edited or otherwise malformed
 		// ep_no ('abc', '0', empty) must not surface a phantom "watched
 		// episode 1, ready for episode 2" state. The detail page's
-		// defaultEpisode reads raw `parseInt(resumeEntry.ep_no, 10)`
-		// and lets pickNextEpisode collapse NaN/<1 to episode 1. The
-		// home handler must do the same so both Continue surfaces
-		// agree on a malformed row.
+		// asks with the raw row read as no episode, and the backend
+		// answers episode 1. The home handler must do the same so both
+		// Continue surfaces agree on a malformed row.
 		const entry = makeEntry('hist-a', 'abc', 'Show A');
 		const match = makeMatch('k-a', 12);
 		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(1)]));
@@ -241,13 +240,13 @@ describe('makeContinueRowReadyHandler', () => {
 
 		expect(spy.calls.setMatch).toEqual([['hist-a', match]]);
 		expect(spy.calls.setPlayableCount).toEqual([['hist-a', 12]]);
-		// pickNextEpisode(NaN, 12) → 1; ceil(1/20) → page 1; setEpisode
+		// No episode, cap 12 → 1; ceil(1/20) → page 1; setEpisode
 		// receives the ep-1 row, not an ep-2 lookup that would miss.
 		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledWith('k-a', 1, expect.anything());
 		expect(spy.calls.setEpisode).toEqual([['hist-a', expect.objectContaining({ number: 1 })]]);
 	});
 
-	it('ep_no="0" is treated as no-history (matches pickNextEpisode\'s <1 fence)', async () => {
+	it('ep_no="0" is treated as no-history (as Continue reads an episode below 1)', async () => {
 		const entry = makeEntry('hist-a', '0', 'Show A');
 		const match = makeMatch('k-a', 12);
 		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(1)]));
