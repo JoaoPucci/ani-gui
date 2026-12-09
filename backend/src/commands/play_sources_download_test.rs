@@ -196,6 +196,50 @@ fn a_new_episode_asked_by_its_former_number_is_named_for_the_one_served() {
     assert_eq!(place.stem, "Old Show Episode 12.5");
 }
 
+/// Episode 3 served in the copy `kind` of a show its source lists in
+/// several, under the source's title for that copy.
+fn in_copy(kind: crate::commands::play_native_versions::VersionKind) -> ListedRow {
+    use crate::commands::play_native_versions::VersionKind;
+    let title = match kind {
+        VersionKind::Standard => "Show One: The Series",
+        VersionKind::Uncensored => "Show One: The Series (Uncensored)",
+    };
+    ListedRow {
+        title: title.into(),
+        copy: Some(kind),
+        ..filed("3", None)
+    }
+}
+
+#[test]
+fn each_copy_of_an_episode_gets_a_file_of_its_own_under_a_name_not_the_sources() {
+    use crate::commands::play_native_versions::VersionKind;
+    let (standard, uncensored) = (
+        in_copy(VersionKind::Standard),
+        in_copy(VersionKind::Uncensored),
+    );
+    // Under Kitsu's title, one folder holds both copies, each named as
+    // the released download names it.
+    let chosen = tempfile::tempdir().expect("dir");
+    let place = place_among(chosen.path(), Some(&standard), &[], "Show 1", "3");
+    assert_eq!(place.dir, chosen.path().join("Show 1"));
+    assert_eq!(place.stem, "Show 1 Episode 3");
+    let place = place_among(chosen.path(), Some(&uncensored), &[], "Show 1", "3");
+    assert_eq!(place.dir, chosen.path().join("Show 1"));
+    assert_eq!(place.stem, "Show 1 (Uncensored) Episode 3");
+    // Under a released title found in the folder, the same.
+    std::fs::create_dir(chosen.path().join("Old Show")).expect("the old folder");
+    let released = ["Old Show".to_string()];
+    let place = place_among(chosen.path(), Some(&uncensored), &released, "Show 1", "3");
+    assert_eq!(place.dir, chosen.path().join("Old Show"));
+    assert_eq!(place.stem, "Old Show (Uncensored) Episode 3");
+    // A name found for the uncensored copy names no standard file.
+    let tagged = ["Old Show (Uncensored)".to_string()];
+    let place = place_among(chosen.path(), Some(&standard), &tagged, "Show 1", "3");
+    assert_eq!(place.dir, chosen.path().join("Old Show"));
+    assert_eq!(place.stem, "Old Show Episode 3");
+}
+
 #[test]
 fn an_episode_a_released_title_filed_under_its_former_number_is_found_under_it() {
     let chosen = tempfile::tempdir().expect("dir");
