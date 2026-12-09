@@ -146,6 +146,37 @@ async fn a_play_naming_no_copy_takes_the_copy_that_has_the_episode() {
     assert_eq!((played.source, played.which), (listing(), Which::AsAsked));
 }
 
+#[tokio::test]
+async fn another_copy_taken_for_a_play_naming_none_is_noted_nowhere_the_numbered_copy_is() {
+    // The numbered copy lacks the episode and the source serves the
+    // uncensored one. The numbered copy's notes do not describe it:
+    // none is written of it.
+    let (pool, log) = (pool(), log());
+    let seats = vec![Fake::new(listing(), in_copy("uncensored"), &log).seat()];
+    played(&pool, &seats, &ask("3"), Copies::FallBack)
+        .await
+        .expect("served");
+    let kept = notes::read(&pool, &numbered_spot(listing(), 3));
+    assert_eq!((kept.length(), kept.subtitles), (None, None));
+}
+
+#[tokio::test]
+async fn another_copy_taken_for_a_play_naming_none_is_not_judged_by_the_numbered_copys_length() {
+    // The numbered copy's file was measured far from Kitsu's length:
+    // that is no measure of the uncensored file. Kitsu's length is the
+    // numbered copy's, so the file plays unchecked, as a named copy's
+    // does, and is counted nowhere.
+    let (pool, log) = (pool(), log());
+    notes::note_length(&pool, &numbered_spot(listing(), 3), FAR);
+    let seats = vec![Fake::new(listing(), in_copy("uncensored"), &log).seat()];
+    let played = played(&pool, &seats, &ask("3"), Copies::FallBack)
+        .await
+        .expect("served");
+    assert_eq!((played.source, played.which), (listing(), Which::AsAsked));
+    let counts = crate::sources::counts::kept(&pool, listing());
+    assert_eq!(counts, crate::sources::counts::LengthCounts::default());
+}
+
 /// The sources asked by number having nothing for the episode, and the
 /// source with a list of its own answering an ask for a named copy with
 /// `named`.
