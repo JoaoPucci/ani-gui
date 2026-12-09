@@ -56,12 +56,9 @@ export function liveResultsFilter(
 	return async (items, mode, signal) => {
 		if (items.length === 0) return items;
 		try {
-			const r = await availabilityBatch(
-				items.map((i) => i.id),
-				mode,
-				{ signal }
-			);
-			verdicts.record(mode, r.cached);
+			const asked = items.map((i) => i.id);
+			const r = await availabilityBatch(asked, mode, { signal });
+			verdicts.record(mode, r.cached, asked);
 		} catch (e) {
 			// The search that asked has moved on: no list for it.
 			if (signal?.aborted) throw e;
