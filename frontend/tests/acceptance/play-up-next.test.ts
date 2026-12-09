@@ -120,12 +120,24 @@ function franchise(over: Partial<Franchise> = {}): Franchise {
 
 /** An event stream that never answers, keeping the URL each was opened
  *  with: a play resolves over one (`playStream`), not over `fetch`. */
+type EsHandler = (ev: MessageEvent) => void;
 class SilentEventSource {
 	static opened: string[] = [];
+	/** Each stream's own, for a case that answers one. */
+	static streams: { url: string; dispatch: (name: string, data: string) => void }[] = [];
+	#listeners: Record<string, EsHandler[]> = {};
 	constructor(url: string) {
 		SilentEventSource.opened.push(url);
+		SilentEventSource.streams.push({
+			url,
+			dispatch: (name, data) => {
+				for (const h of this.#listeners[name] ?? []) h({ data, type: name } as MessageEvent);
+			}
+		});
 	}
-	addEventListener() {}
+	addEventListener(name: string, handler: EsHandler) {
+		(this.#listeners[name] ??= []).push(handler);
+	}
 	close() {}
 }
 
@@ -146,6 +158,7 @@ beforeEach(() => {
 	window.localStorage.clear();
 	vi.mocked(goto).mockClear();
 	SilentEventSource.opened.length = 0;
+	SilentEventSource.streams.length = 0;
 	g.EventSource = SilentEventSource;
 	setParams({ id: KITSU_ID });
 	target = document.createElement('div');
@@ -1320,6 +1333,41 @@ describe('watch route — auto-play waiting for where the episode goes', () => {
 		await new Promise((r) => setTimeout(r, 100));
 		expect(switchesSince(streamsBefore)).toEqual([]);
 		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+	});
+
+	it('starts nothing once the viewer started another episode during the wait', async () => {
+		// Auto-play waits; the viewer picks episode 2 from the list
+		// meanwhile, and that switch fails. Auto-play's answer landing
+		// after is passed over by the viewer's later choice: the player
+		// stays on the failure, rather than going on to episode 6.
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['5.5']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		const pick = () => target.querySelector<HTMLButtonElement>('li[data-ep-num="2"] button');
+		await until(() => pick() !== null && !pick()!.disabled, "episode 2's card");
+		pick()!.click();
+		const picked = () =>
+			SilentEventSource.streams.find(
+				(s) =>
+					s.url.includes('/api/play/stream') &&
+					s.url.includes('episode=2') &&
+					!s.url.includes('prefetch=1')
+			);
+		await until(() => picked() !== undefined, "the picked episode's stream");
+		picked()!.dispatch(
+			'error',
+			JSON.stringify({ kind: 'episode_unavailable', key: 'error.play.episode_unavailable' })
+		);
+		await until(() => pick() !== null && !pick()!.disabled, 'the failed switch to settle');
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore).filter((u) => u.includes('episode=6'))).toEqual([]);
 	});
 
 	it('goes on to the next episode once the answer lands while the viewer stays', async () => {
