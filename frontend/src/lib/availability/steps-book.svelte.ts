@@ -94,9 +94,6 @@ export class StepsBook {
 
 	async #send(): Promise<void> {
 		while (this.#answer?.key !== this.#wanted) {
-			// An answer that landed for an older place may answer this one
-			// (the first time round, #start has looked already).
-			if (this.#takeKept()) break;
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
 			const steps = await askAll(this.#ask, entries, this.#ended.signal);
@@ -117,6 +114,9 @@ export class StepsBook {
 			if (then.then === 'draw') {
 				this.#answer = { key: asked.key, seq: then.seq, steps: byViewer(entries, steps!) };
 			}
+			// An answer that landed for an older place may answer the one
+			// held now (before the first question, #start has looked).
+			if (this.#takeKept()) break;
 		}
 		this.#out = null;
 		for (const done of this.#waiters.splice(0)) done();
