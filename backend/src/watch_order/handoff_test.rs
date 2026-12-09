@@ -10,11 +10,11 @@ use super::handoff::{
     handoff_ask, handoff_from, played_ids, rail_handoffs, unclaimed_handoff, AskRow, Handoff,
     HandoffMatch, PlayedRow,
 };
-use super::progress::history_episode;
 use super::run::run_of;
 use super::strategies::franchise_arb;
 use super::up_next::{is_finale, up_next_for, FinaleSelf, UpNext};
 use super::{Chain, Franchise, WatchEntry, WatchOrder};
+use crate::offer::resume::history_episode;
 
 use WatchOrder::{Linked, Released};
 

@@ -231,7 +231,6 @@ pub(crate) fn page() -> Question {
             background: false,
             bypass_cache: false,
         },
-        viewer: Viewer::default(),
     }
 }
 
@@ -489,6 +488,29 @@ async fn a_reading_behind_the_answer_that_settles_nothing_ends_its_ticket_unland
 }
 
 #[tokio::test]
+async fn a_page_read_after_a_reading_that_settled_nothing_is_answered_at_once_ahead_of_one_more() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::Reach(8));
+    let listed = Fake::listing(Says::Down);
+    let seated = [seat(&numbered), seat(&listed)];
+    for read in 1..=2 {
+        // The page is answered with what can be played, ahead of the
+        // listing: it waits on nothing, whatever became of the
+        // reading the read before it started.
+        let (offer, tickets) =
+            collect(answer(&state, &page(), &show(Ceiling::Unknown), &seated)).await;
+        assert_eq!(offer.episode_count, Some(8), "read {read}");
+        assert!(offer.pending, "read {read}");
+        let ended = wait_any(&tickets, std::time::Duration::from_secs(20)).await;
+        assert_eq!(ended, [(tickets[0], false)], "read {read}");
+    }
+    // Each read asked the listing's site once, behind its answer, and
+    // nothing asks it between reads: what restarts the reading is a
+    // page being read, as the released check asked its site on each.
+    assert_eq!(listed.sites(), [Closed, Open, Closed, Open]);
+}
+
+#[tokio::test]
 async fn a_viewers_ask_to_check_again_asks_every_source_that_can_be_asked() {
     let state = state_switched(NOWHERE, true);
     let first = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
@@ -742,46 +764,23 @@ async fn a_source_that_cannot_address_the_show_is_not_among_those_read() {
 }
 
 #[tokio::test]
-async fn the_other_audio_is_read_from_what_is_kept_and_no_site_is_asked_for_it() {
+async fn the_check_reads_nothing_of_the_other_audio() {
+    // What is known of the other audio is the other-audio route's
+    // (`crate::offer::steps::OtherAudioAsk`): the check reads it from
+    // nothing, kept or asked.
     let state = state_switched(NOWHERE, true);
     let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Dub, Says::Reach(3));
-    let mut asked = page();
-    asked.viewer.playing = Some("5".to_string());
-    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-    assert_eq!(offer.other_audio.show, Some(true));
-    assert_eq!(offer.other_audio.episode, Some(false));
-    let dub: Vec<Put> = listed
+    answer(&state, &page(), &show(FINISHED), &[seat(&listed)]).await;
+    assert!(listed
         .put()
-        .into_iter()
-        .filter(|(_, _, audio)| *audio == Audio::Dub)
-        .collect();
-    assert_eq!(dub, [(RequestClass::CardCheck, Closed, Audio::Dub)]);
-
-    // Nothing kept of it: nothing is claimed.
-    let listed = Fake::listing(Says::Reach(12));
-    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-    assert_eq!(offer.other_audio.show, None);
-    assert_eq!(offer.other_audio.episode, None);
+        .iter()
+        .all(|(_, _, audio)| *audio == Audio::Sub));
 }
 
 #[tokio::test]
-async fn the_question_says_where_the_viewer_stands() {
+async fn a_dub_question_is_read_in_dub_and_anything_else_in_sub() {
     let state = state_switched(NOWHERE, true);
     let listed = Fake::listing(Says::Reach(12));
-    let mut asked = page();
-    asked.viewer.last_watched = Some("5".to_string());
-    asked.viewer.playing = Some("6".to_string());
-    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-    assert_eq!(offer.resume.episode, 6.0);
-    let around = offer.around.expect("an episode is playing");
-    assert_eq!((around.previous, around.next), (Some(5.0), Some(7.0)));
-    assert_eq!(offer.download.to, 12);
-
-    asked.viewer.left_part_way = true;
-    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-    assert_eq!(offer.resume.episode, 5.0);
-
-    // A dub question is read in dub, and anything else in sub.
     let mut dub = page();
     dub.released.mode = "dub".to_string();
     answer(&state, &dub, &show(FINISHED), &[seat(&listed)]).await;
@@ -795,36 +794,6 @@ async fn the_question_says_where_the_viewer_stands() {
     assert!(listed.put()[before..]
         .iter()
         .all(|(_, site, audio)| *audio == Audio::Sub || *site == Closed));
-}
-
-#[tokio::test]
-async fn the_episode_playing_is_read_whole_as_the_page_reads_its_own_address() {
-    let state = state_switched(NOWHERE, true);
-    let listed = Fake::listing(Says::Reach(12));
-    // The page reads the episode off its address only when all of it
-    // is a number past zero, and plays none otherwise. The answer
-    // reads it the same way, so it never offers steps around an
-    // episode the page is not playing.
-    for (written, plays) in [
-        ("6", true),
-        (" 6 ", true),
-        ("7.5", true),
-        ("12abc", false),
-        ("1-12", false),
-        ("", false),
-        ("0", false),
-    ] {
-        let mut asked = page();
-        asked.viewer.playing = Some(written.to_string());
-        let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-        assert_eq!(offer.around.is_some(), plays, "{written:?}");
-    }
-    // A history row is still read by the number it starts with.
-    let mut asked = page();
-    asked.viewer.last_watched = Some("3-12".to_string());
-    asked.viewer.left_part_way = true;
-    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-    assert_eq!(offer.resume.episode, 3.0);
 }
 
 #[tokio::test]

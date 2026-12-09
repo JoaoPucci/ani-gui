@@ -64,13 +64,10 @@ fn a_source_that_cannot_be_asked_says_only_its_kept_no() {
 /// What the kept facts of nobody come to: nothing offered, and no
 /// verdict.
 fn nothing_kept() -> crate::offer::merge::ShowOffer {
-    use crate::offer::merge::{merge, Asked, Place};
+    use crate::offer::merge::{merge, Asked};
     merge(
         &Asked {
-            place: Place::default(),
-            kitsu_count: Some(12),
             ceiling: crate::sources::Ceiling::Count(12),
-            other_audio: None,
         },
         &[],
     )

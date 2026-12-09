@@ -1,6 +1,6 @@
 // The regression corpus for a Continue row's guess: rows that recorded
 // no show, each with the show it is, and the pick the guess makes for
-// it, pinned. Every case is a real provider listing — a hianime card's
+// it, pinned. Every case is a real provider listing — a source's card's
 // key and title — with the Kitsu answers its guess reads recorded in
 // tests/fixtures/continue-guess/ (see its MANIFEST.json). A pick that
 // changes here is a card that opens another show.

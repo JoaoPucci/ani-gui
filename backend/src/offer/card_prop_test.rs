@@ -44,7 +44,7 @@ fn answer() -> impl Strategy<Value = Result<bool, SourceError>> {
 /// The kept answer of one source, whatever it kept and however it
 /// stands, as the check reads it before a card is told its verdict.
 fn kept_offer() -> impl Strategy<Value = crate::offer::merge::ShowOffer> {
-    use crate::offer::merge::{merge, Asked, Facts, Holdings, Place, SourceView, Standing};
+    use crate::offer::merge::{merge, Asked, Facts, Holdings, SourceView, Standing};
     let facts = prop_oneof![
         Just(Facts::Unknown),
         Just(Facts::NotCarried),
@@ -75,13 +75,10 @@ fn kept_offer() -> impl Strategy<Value = crate::offer::merge::ShowOffer> {
                 .collect();
             merge(
                 &Asked {
-                    place: Place::default(),
-                    kitsu_count: count,
                     ceiling: count.map_or(
                         crate::sources::Ceiling::Unknown,
                         crate::sources::Ceiling::Count,
                     ),
-                    other_audio: None,
                 },
                 &views,
             )

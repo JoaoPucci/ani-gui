@@ -31,9 +31,8 @@ pub fn encode_query(query: &str) -> String {
 /// reaches — progress lines, breaker outcomes, cache rows — so a
 /// failover between providers can attribute each attempt.
 ///
-/// Serialized as the identifier the renderer's `StreamProvider`
-/// names — `hianime` — not as the label a show key carries, so a
-/// response field typed on one side matches the other.
+/// Serialized as its identifier, `hianime`, which is the label its show
+/// keys carry too (`provider_set_test.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProviderId {

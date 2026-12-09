@@ -9,8 +9,8 @@ import type { CardLine, CardLineRow } from '$lib/api';
 import { CardLines } from './card-lines.svelte';
 import { cardLines } from '../../test/link-rules-fake';
 
-const CARD = 'hianime:jojos-bizarre-adventure-2000-5182';
-const PLAYED = 'hianime:jojos-bizarre-adventure-2012-708';
+const CARD = 'listing:jojos-bizarre-adventure-2000-5182';
+const PLAYED = 'listing:jojos-bizarre-adventure-2012-708';
 
 const rows = (cardShow: string): CardLineRow[] => [
 	{ id: PLAYED, guessed_from: CARD, show: '7158', guess: true, named: false },

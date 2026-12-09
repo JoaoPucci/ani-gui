@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiMock = vi.hoisted(() => ({
 	downloadStream: vi.fn<typeof Api.downloadStream>(),
-	availabilityBatch: vi.fn<typeof Api.availabilityBatch>()
+	availabilityBatch: vi.fn<typeof Api.availabilityBatch>(),
+	availabilityOtherAudio: vi.fn<typeof Api.availabilityOtherAudio>()
 }));
 vi.mock('$lib/api', () => apiMock);
 
@@ -52,6 +53,7 @@ import { describeError, describePlayFailure } from '$lib/play/error-copy';
 
 import type * as Api from '$lib/api';
 import type { AniErrorPayload, AvailabilityBatchResponse } from '$lib/api';
+import { otherAudioThrough } from '../../test/steps-fake';
 import { errorEnvelope, malformedAs } from '$lib/testing/wire-answers';
 const baseArgs = {
 	title: 'Demon Slayer',
@@ -75,6 +77,10 @@ describe('startDownload', () => {
 		apiMock.downloadStream.mockReset();
 		apiMock.availabilityBatch.mockReset();
 		apiMock.availabilityBatch.mockResolvedValue({ cached: {}, playable_episode_counts: {} });
+		// The backend's other-audio route reads what its batch read
+		// answers (offer/steps.rs), answered by the fake of it.
+		apiMock.availabilityOtherAudio.mockReset();
+		apiMock.availabilityOtherAudio.mockImplementation(otherAudioThrough(apiMock.availabilityBatch));
 		// add() returns the new id; default to a known one so each
 		// test can assert the lifecycle calls happened against it.
 		storeMock.downloadStore.add.mockReturnValue('dl-1');
@@ -357,7 +363,7 @@ describe('startDownload', () => {
 			kind: 'stream_server_failed',
 			key: 'error.play.stream_server_failed',
 			stage: 'embed',
-			host: 'zokoanime.video'
+			host: 'video-host.example'
 		};
 		apiMock.downloadStream.mockRejectedValueOnce(failure);
 		startDownload(baseArgs);
@@ -369,7 +375,7 @@ describe('startDownload', () => {
 		);
 		const shown = storeMock.downloadStore.markError.mock.calls[0][1] as string;
 		expect(shown).toMatch(/video server/i);
-		expect(shown).not.toContain('zokoanime.video');
+		expect(shown).not.toContain('video-host.example');
 		expect(shown).not.toBe(describeError({ kind: 'network' }));
 	});
 

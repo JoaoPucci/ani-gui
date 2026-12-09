@@ -318,10 +318,10 @@ describe('describePlayFailure — a host whose name did not resolve', () => {
 		// did not resolve: the user's DNS or VPN refusing it. The copy
 		// names the host — the one failure whose advice needs it — on
 		// every play surface alike.
-		const e = { kind: 'dns_failed', key: 'error.network.dns_failed', host: 'hianime.invalid' };
+		const e = { kind: 'dns_failed', key: 'error.network.dns_failed', host: 'listing.invalid' };
 		const msg = describePlayFailure(e, { otherAudio: null });
 		expect(msg).toBe(describeError(e));
-		expect(msg).toContain('hianime.invalid');
+		expect(msg).toContain('listing.invalid');
 		expect(msg).toMatch(/DNS/);
 		expect(msg).toMatch(/VPN/);
 		expect(msg).not.toBe(m.play_play_failure_network());
@@ -331,8 +331,8 @@ describe('describePlayFailure — a host whose name did not resolve', () => {
 
 	it('has the message in every locale, naming the host, without a semicolon', () => {
 		for (const locale of ['en', 'pt-BR', 'es-419', 'ru'] as const) {
-			const text = m.backend_error_network_dns_failed({ host: 'hianime.invalid' }, { locale });
-			expect(text).toContain('hianime.invalid');
+			const text = m.backend_error_network_dns_failed({ host: 'listing.invalid' }, { locale });
+			expect(text).toContain('listing.invalid');
 			expect(text).not.toContain(';');
 			expect(text).not.toContain('—');
 		}
@@ -351,7 +351,7 @@ describe('describePlayFailure — a stream server that did not serve', () => {
 			kind: 'stream_server_failed',
 			key: 'error.play.stream_server_failed',
 			stage: 'embed',
-			host: 'zokoanime.video'
+			host: 'video-host.example'
 		};
 		const msg = describePlayFailure(e, { otherAudio: null });
 		expect(msg).toBe(describeError(e));
@@ -361,7 +361,7 @@ describe('describePlayFailure — a stream server that did not serve', () => {
 		expect(msg).not.toBe(m.play_play_failure_generic());
 		expect(msg).not.toBe(describeError({ kind: 'network' }));
 		expect(msg).not.toBe(describeError({ kind: 'parse_failed' }));
-		expect(msg).not.toContain('zokoanime.video');
+		expect(msg).not.toContain('video-host.example');
 		expect(msg).not.toContain('embed');
 		// Every play surface, and the override point, read it the same.
 		expect(describeExternalLaunchFailure(e, null)).toBe(msg);

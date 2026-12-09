@@ -95,7 +95,7 @@ const resumeButton = () =>
 function useRecordedShow(watched: Record<string, unknown>[]) {
 	server.use(
 		...homeHandlers(
-			{ history: [{ ep_no: '3', id: 'hianime:jojo-2', title: SHOW, kitsu_id: '2' }] },
+			{ history: [{ ep_no: '3', id: 'listing:jojo-2', title: SHOW, kitsu_id: '2' }] },
 			[
 				http.get(`${API_BASE}/api/kitsu/anime/2`, () =>
 					HttpResponse.json<KitsuAnimeRef>(kitsuRef('2', SHOW, 26))
@@ -174,7 +174,7 @@ describe('a Continue card and the versions of its show, with the video sources s
 		applyChoice('2', 'standard');
 		const watched: Record<string, unknown>[] = [];
 		server.use(
-			...homeHandlers({ history: [{ ep_no: '3', id: 'hianime:jojo-2', title: SHOW }] }, [
+			...homeHandlers({ history: [{ ep_no: '3', id: 'listing:jojo-2', title: SHOW }] }, [
 				http.post(`${API_BASE}/api/kitsu/search`, () =>
 					HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('2', SHOW, 26)])
 				),
@@ -190,7 +190,7 @@ describe('a Continue card and the versions of its show, with the video sources s
 		app = mount(HomePage, { target });
 
 		const asked = await clickCard();
-		expect(asked.searchParams.get('guess_row')).toBe('hianime:jojo-2');
+		expect(asked.searchParams.get('guess_row')).toBe('listing:jojo-2');
 		expect(asked.searchParams.get('version')).toBe('standard');
 		await until(() => watched.length > 0, 'the Continue Watching stamp');
 		expect(watched[0].version).toBe('standard');

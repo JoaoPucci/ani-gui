@@ -96,8 +96,8 @@ function notCancelled(c: Connections, paths: string[]): string[] {
 /** Two history rows with no stored mapping and no remembered title,
  *  so each card searches Kitsu for its show. */
 const HISTORY = [
-	{ id: 'hianime:first-show-1', ep_no: '2', title: 'First Show' },
-	{ id: 'hianime:second-show-2', ep_no: '5', title: 'Second Show' }
+	{ id: 'listing:first-show-1', ep_no: '2', title: 'First Show' },
+	{ id: 'listing:second-show-2', ep_no: '5', title: 'Second Show' }
 ];
 
 /** The five reads one visit holds: both rows, the Watch Later list and

@@ -172,16 +172,22 @@ import type { RefillEnded } from './refill/refill-waiter';
 import {
 	OFFER_UNSETTLED,
 	OFFER_WITHHELD_REASONS,
-	type OfferAround,
-	type OfferOtherAudio,
-	type OfferResume,
 	type OfferSpan,
 	type OfferVersion,
-	type OfferViewerArgs,
 	type OfferWithheld,
 	type ShowOffer
 } from './availability/offer';
-import type { StreamProvider } from './history/show-key';
+import type {
+	OtherAudio,
+	OtherAudioAsk,
+	Step,
+	Steps,
+	StepsAnswers,
+	StepsAround,
+	StepsAsk,
+	StepsAsks,
+	StepsResume
+} from './availability/steps';
 import type { ReleaseInfo } from './update/release-parse';
 import type {
 	EntryView,
@@ -202,6 +208,7 @@ import type {
 } from './account/api';
 import type { SetEntryBody } from './account/entry-api';
 import { WATCH_LATER_BRIDGE_MAX_IDS } from './account/watch-later-loader';
+import { RANGE_FALLBACK_CAP } from './download/default-range';
 import { SECRET_HEADER } from './backend/secret';
 import { LANES } from './backend/lanes';
 import { REFILL_HEADER } from './refill/refill';
@@ -769,10 +776,6 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		known_upto: 'number|null',
 		also_playable: 'object[]',
 		withheld: 'object[]',
-		resume: 'object',
-		around: '?object',
-		download: 'object',
-		other_audio: 'object',
 		pending: 'boolean',
 		revision: 'string'
 	} satisfies Spec<ShowOffer>,
@@ -787,12 +790,12 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		to: 'number',
 		reason: 'string'
 	} satisfies Spec<OfferWithheld>,
-	OfferResume: { episode: 'number', withheld: '?string' } satisfies Spec<OfferResume>,
-	OfferAround: { previous: 'number|null', next: 'number|null' } satisfies Spec<OfferAround>,
-	OfferOtherAudio: {
-		show: 'boolean|null',
-		episode: 'boolean|null'
-	} satisfies Spec<OfferOtherAudio>,
+	StepsAnswers: { steps: 'object[]' } satisfies Spec<StepsAnswers>,
+	Steps: { resume: 'object', around: '?object', download: 'object' } satisfies Spec<Steps>,
+	StepsResume: { episode: 'number' } satisfies Spec<StepsResume>,
+	StepsAround: { previous: 'object', next: 'object' } satisfies Spec<StepsAround>,
+	Step: { episode: 'number', open: 'boolean' } satisfies Spec<Step>,
+	OtherAudio: { show: 'boolean|null', episode: 'boolean|null' } satisfies Spec<OtherAudio>,
 	Ended: {
 		ticket: 'number',
 		landed: 'boolean'
@@ -992,12 +995,23 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 	AvailabilityBatchArgs: {
 		spec: { kitsu_ids: 'required', mode: 'required' } satisfies BodySpec<AvailabilityBatchBody>
 	},
-	OfferViewerArgs: {
+	StepsAsks: { spec: { asks: 'required' } satisfies BodySpec<StepsAsks> },
+	StepsAsk: {
 		spec: {
+			cap: 'optional',
+			extras: 'optional',
 			last_watched: 'optional',
 			left_part_way: 'optional',
-			playing: 'optional'
-		} satisfies BodySpec<OfferViewerArgs>
+			playing: 'optional',
+			download_max: 'optional'
+		} satisfies BodySpec<StepsAsk>
+	},
+	OtherAudioAsk: {
+		spec: {
+			kitsu_id: 'required',
+			mode: 'required',
+			episode: 'optional'
+		} satisfies BodySpec<OtherAudioAsk>
 	},
 	AvailabilityWarmArgs: {
 		spec: { items: 'required' } satisfies BodySpec<AvailabilityWarmBody>
@@ -1038,7 +1052,7 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			title: 'required',
 			cour: 'required',
 			kitsu_id: 'required',
-			provider: 'required',
+			show_id: 'optional',
 			year: 'optional'
 		} satisfies BodySpec<TitleMatchBody>
 	},
@@ -1198,8 +1212,6 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 
 const UNSETTLED = ['refused', 'unanswered', 'past_affinity', 'superseded'] as const;
 same<(typeof UNSETTLED)[number], UnsettledReason>(true);
-const STREAM_PROVIDERS = ['hianime'] as const;
-same<(typeof STREAM_PROVIDERS)[number], StreamProvider>(true);
 const PLAYER_KINDS = ['mpv', 'vlc', 'iina', 'custom'] as const;
 same<(typeof PLAYER_KINDS)[number], ExternalPlayerKind>(true);
 const SEARCH_ORDERS = ['relevance', 'year', 'rating'] as const;
@@ -1236,7 +1248,6 @@ same<(typeof STRIP_KINDS)[number], StripKind>(true);
 const SEAMS = ['from', 'into'] as const;
 same<(typeof SEAMS)[number], Seam>(true);
 same<OfferWithheld['reason'], (typeof OFFER_WITHHELD_REASONS)[number]>(true);
-same<NonNullable<OfferResume['withheld']>, (typeof OFFER_WITHHELD_REASONS)[number]>(true);
 same<NonNullable<ShowOffer['unsettled']>, (typeof OFFER_UNSETTLED)[number]>(true);
 const OFFER_KINDS = ['guess', 'again'] as const;
 same<(typeof OFFER_KINDS)[number], NonNullable<LinkVerdict['offer']>>(true);
@@ -1245,7 +1256,6 @@ const ENUMS: Record<string, readonly string[]> = {
 	MediaKind: MEDIA_KINDS,
 	VersionKind: VERSION_KINDS,
 	UnsettledReason: UNSETTLED,
-	ProviderId: STREAM_PROVIDERS,
 	ExternalPlayerKind: PLAYER_KINDS,
 	SearchOrder: SEARCH_ORDERS,
 	ListStatus: LIST_STATUSES,
@@ -1346,6 +1356,10 @@ describe('the renderer holds the backend wire contract', () => {
 
 	it('the Watch Later bridge cap is the backend cap', () => {
 		expect(WATCH_LATER_BRIDGE_MAX_IDS).toBe(CONTRACT.constants.WATCH_LATER_BRIDGE_MAX_IDS);
+	});
+
+	it("a download's range ends where the backend opens one whose count is unknown", () => {
+		expect(RANGE_FALLBACK_CAP).toBe(CONTRACT.constants.DOWNLOAD_FALLBACK_END);
 	});
 
 	it('the secret and refill headers are the backend names, and the secret has no query name', () => {

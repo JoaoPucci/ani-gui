@@ -1,7 +1,6 @@
 import { epAirState } from '$lib/detail/episode-airing';
 import type { AiringStatus } from '$lib/detail/episode-airing';
 import { airedTargets, beyondPlayable } from '$lib/detail/episode-caps';
-import { nextEpisode } from '$lib/play/episode-number';
 
 /**
  * Which episodes a page-mount warm should resolve.
@@ -50,24 +49,26 @@ interface WarmDerivationInput {
 }
 
 /** The play page's warm targets: candidates are the strip's visible
- *  tile numbers; the narrow target is current+1, whether or not its
- *  tile is on the visible strip page — warming it is what keeps
- *  auto-play seamless across the boundary. */
+ *  tile numbers; the narrow target is the episode auto-play goes on
+ *  to, whether or not its tile is on the visible strip page — warming
+ *  it is what keeps auto-play seamless across the boundary. */
 export function playPageWarmTargets(
 	input: WarmDerivationInput & {
 		visible: readonly (number | null)[];
-		currentEpisode: number;
+		/** The episode auto-play goes on to, as the backend answered the
+		 *  step on from the episode playing; null without an answer. */
+		next: number | null;
 	}
 ): number[] {
 	if (input.listed !== true) return [];
 	const warmable = (n: number) =>
 		!epAirState(n, input.airing).unaired && !beyondPlayable(n, input.playableCount);
 	const candidates = input.visible.filter((n): n is number => n !== null && warmable(n));
-	const next = nextEpisode(input.currentEpisode);
+	const next = input.next;
 	return planWarm({
 		cacheResolutions: input.cacheResolutions,
 		candidates,
-		next: warmable(next) ? next : null
+		next: next !== null && warmable(next) ? next : null
 	});
 }
 

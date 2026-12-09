@@ -11,7 +11,6 @@
  * accepts snake_case in API DTO interfaces only.
  */
 
-import type { StreamProvider } from '$lib/history/show-key';
 import { notePlayed } from '$lib/history/guess-plays';
 import type { RetiredSweepReport } from '$lib/diagnostics/retired-sweep';
 import type { CacheReclaimReport } from '$lib/diagnostics/cache-reclaim';
@@ -23,6 +22,14 @@ import { probeLimiter } from '$lib/availability/probe-limiter';
 import { probeScope } from '$lib/availability/probe-scope';
 import { checkOffered } from '$lib/availability/offered-check';
 import type { PageAvailability, ShowOffer } from '$lib/availability/offer';
+import type {
+	OtherAudio,
+	OtherAudioAsk,
+	Steps,
+	StepsAnswers,
+	StepsAsk,
+	StepsAsks
+} from '$lib/availability/steps';
 import {
 	REFILL_HEADER,
 	RefillWaiter,
@@ -408,8 +415,8 @@ export interface HistoryEntry {
 	 *  Absent on rows written before history recorded it. */
 	kitsu_id?: string;
 	/** The release year the row's show key names among its slug's words
-	 *  (`hianime:jojos-bizarre-adventure-2000-5182` names 2000), read by
-	 *  the backend; absent when it names none. */
+	 *  (a walked source's `<label>:jojos-bizarre-adventure-2000-5182`
+	 *  names 2000), read by the backend; absent when it names none. */
 	key_year?: number;
 	/** The Continue card whose play wrote this row on another listing —
 	 *  JoJo's 2000 card for the 2012 listing's row its play wrote. Home's
@@ -1465,10 +1472,11 @@ export interface AvailabilityResponse {
 	 *  is why the cap retry does not spend an attempt on it. Absent
 	 *  (false) otherwise. */
 	gate_refused?: boolean;
-	/** The provider whose catalogue carries the show — the one that
-	 *  answered `available`. `null` on negative rows and on rows from
-	 *  before the backend named it. */
-	provider: StreamProvider | null;
+	/** The source whose catalogue carries the show — the one that
+	 *  answered `available` — as the backend names it. `null` on
+	 *  negative rows and on rows from before the backend named it.
+	 *  Read by nothing here: the renderer names no source. */
+	provider: string | null;
 	/** Present when the probe reached the provider and came back
 	 *  without a settled verdict, naming why ({@link UnsettledReason}).
 	 *  (A show found nowhere is the clean miss: settled, and kept.)
@@ -1540,9 +1548,10 @@ function postAvailability(
  *
  *  `playable_episode_counts` carries the provider's truthful per-show
  *  episode cap (same value the detail page reads via inline
- *  checkAvailability). The home Continue Watching strip uses it to
- *  derive its pickNextEpisode cap so home and detail compute the same
- *  "Continue" episode without home spawning its own probe per card.
+ *  checkAvailability). The home Continue Watching strip asks
+ *  Continue's episode at that cap, so home and detail are answered the
+ *  same "Continue" episode without home spawning its own probe per
+ *  card.
  *  Absent for unavailable rows and pre-v2 legacy rows — call sites
  *  fall back to Kitsu's announced count in those cases. */
 export interface AvailabilityBatchResponse {
@@ -1565,6 +1574,25 @@ export function availabilityBatch(
 	return postJson<AvailabilityBatchResponse>('/api/availability/batch', body, {
 		signal: opts.signal
 	});
+}
+
+/** Where each viewer asked about goes from where they stand, one
+ *  answer per ask in order ($lib/availability/steps-book). The same in
+ *  either way the app finds video, and it asks no provider. */
+export function availabilitySteps(asks: StepsAsk[], opts: ReadOptions = {}): Promise<Steps[]> {
+	const body: StepsAsks = { asks };
+	return postJson<StepsAnswers>('/api/availability/steps', body, { signal: opts.signal }).then(
+		(answers) => answers.steps
+	);
+}
+
+/** What is known of the other audio of a show and an episode, read
+ *  from what the check kept, asking no provider. */
+export function availabilityOtherAudio(
+	ask: OtherAudioAsk,
+	opts: ReadOptions = {}
+): Promise<OtherAudio> {
+	return postJson<OtherAudio>('/api/availability/other-audio', ask, { signal: opts.signal });
 }
 
 /** Hands the backend a Continue strip's recorded Kitsu ids, in strip
@@ -2516,13 +2544,13 @@ export function kitsuEpisodes(
 export function kitsuTitleMatchGet(
 	title: string,
 	cour: number,
-	provider: StreamProvider | null,
+	showId: string,
 	year: number | null = null,
 	opts: ReadOptions = {}
 ): Promise<string | null> {
-	const qs = new URLSearchParams({ title, cour: String(cour) });
-	// A history row whose key names no provider asks without one.
-	if (provider !== null) qs.set('provider', provider);
+	// The row the title is from: whose title it is, the backend reads
+	// from the row's key.
+	const qs = new URLSearchParams({ title, cour: String(cour), show_id: showId });
 	// A row that names a year keeps its guess apart from a row titled
 	// alike that names another.
 	if (year !== null) qs.set('year', String(year));
@@ -2534,7 +2562,8 @@ export interface TitleMatchBody {
 	title: string;
 	cour: number;
 	kitsu_id: string;
-	provider: StreamProvider | null;
+	/** The history row the title is from, by its key. */
+	show_id?: string;
 	year?: number;
 }
 
@@ -2542,17 +2571,18 @@ export interface TitleMatchBody {
  * Persist a `(title, cour) → kitsu_id` mapping resolved by the
  * frontend picker. Idempotent — re-puts overwrite any prior value.
  * The backend stores it only while a history row carries the title on
- * that provider: a row removed while its search was out leaves nothing
- * to match, and the call still succeeds.
+ * the source of the row `showId` (read from its key): a row removed
+ * while its search was out leaves nothing to match, and the call still
+ * succeeds.
  */
 export function kitsuTitleMatchPut(
 	title: string,
 	cour: number,
 	kitsuId: string,
-	provider: StreamProvider | null,
+	showId: string,
 	year: number | null = null
 ): Promise<void> {
-	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, provider };
+	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, show_id: showId };
 	if (year !== null) body.year = year;
 	return putJson<void>('/api/title-match', body);
 }

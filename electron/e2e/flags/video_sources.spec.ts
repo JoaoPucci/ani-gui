@@ -10,19 +10,22 @@
  * to on a real launch, through the same `window.aniGui.flags` the
  * renderer's `flagOn` reads, with the app opening its window in both.
  * And what the entry points that branch on it answer: the check
- * (`POST /api/availability`) and its batch. Off, the check is the
- * released one: it goes to its site for a show nothing is kept of,
- * and a test launch reaches no host beyond this machine (launch.ts),
- * so it answers its own "could not reach" error. On, it answers the
- * sources' offer, told the card's verdict: a card's check asks the
- * sources in turn, and this one names no Kitsu entry, so only the
- * source with a list of its own can be asked; a test launch reaches
- * no host, so nothing is known, said as such. Which sources a card's
- * check asks, and in what order, is held where a site can be watched,
- * in the backend's route tests (`api/availability_by_number_test.rs`):
- * this file sees the answer and not the requests behind it. The batch
- * reads what is kept in both states. Nothing here reaches a real site
- * in either.
+ * (`POST /api/availability`), its batch, and the other audio
+ * (`POST /api/availability/other-audio`), which reads the batch's
+ * answer for the other mode. Off, the check is the released one: it
+ * goes to its site for a show nothing is kept of, and a test launch
+ * reaches no host beyond this machine (launch.ts), so it answers its
+ * own "could not reach" error. On, it answers the sources' offer,
+ * told the card's verdict: a card's check asks the sources in turn,
+ * and this one names no Kitsu entry, so only the source with a list
+ * of its own can be asked; a test launch reaches no host, so nothing
+ * is known, said as such. Which sources a card's check asks, and in
+ * what order, is held where a site can be watched, in the backend's
+ * route tests (`api/availability_by_number_test.rs`): this file sees
+ * the answer and not the requests behind it. The batch, and so the
+ * other audio, reads what is kept in both states: on a fresh profile,
+ * nothing, so nothing is known of the other audio either. Nothing
+ * here reaches a real site in either.
  *
  * The plays branch too: the embedded player's play, the next episode
  * it prepares (a prefetch), and a download. Off, each is the released
@@ -89,6 +92,7 @@ interface Checked {
 	status: number;
 	answer: Record<string, unknown> | null;
 	batch: unknown;
+	otherAudio: unknown;
 }
 
 /** What a play, a prefetch and a download answered: the two plays'
@@ -124,7 +128,9 @@ function lastEvent(text: string): { event: string | null; answer: Record<string,
 
 /** Launch the app with the flags file `file` returns for the profile's
  *  directory (or none), read what the window was opened with, and ask
- *  the backend the check a card makes for a show, then the batch. */
+ *  the backend the check a card makes for a show, then the batch and
+ *  the other audio; then play an episode, prepare the next and
+ *  download one. */
 async function launchWith(
 	file: (dir: string) => string | null
 ): Promise<{ origin: unknown; flags: unknown; checked: Checked; played: Played }> {
@@ -160,6 +166,11 @@ async function launchWith(
 		});
 		const text = await check.text();
 		const batch = await post('/api/availability/batch', { kitsu_ids: ['1'], mode: 'sub' });
+		const otherAudio = await post('/api/availability/other-audio', {
+			kitsu_id: '1',
+			mode: 'sub',
+			episode: 1
+		});
 		const answered = async (response: Response) => ({
 			status: response.status,
 			answer: asObject(await response.text())
@@ -181,7 +192,8 @@ async function launchWith(
 			checked: {
 				status: check.status,
 				answer: asObject(text),
-				batch: await batch.json()
+				batch: await batch.json(),
+				otherAudio: await otherAudio.json()
 			},
 			played: { play, prefetch, download: lastEvent(await download.text()) }
 		};
@@ -203,6 +215,9 @@ function asObject(text: string): Record<string, unknown> | null {
 /** Nothing is kept on a fresh profile: the batch lists no show. */
 const NOTHING_KEPT = { cached: {}, playable_episode_counts: {} };
 
+/** With nothing kept, nothing is known of the other audio. */
+const NOTHING_KNOWN = { show: null, episode: null };
+
 /** The released check answered. It asks its site for a show nothing
  *  is kept of, a test launch reaches no host beyond this machine, and
  *  the released check says so with its own error: no offer, and not
@@ -211,6 +226,7 @@ function expectReleased(checked: Checked) {
 	expect(checked.status).toBe(503);
 	expect(checked.answer).toEqual({ key: 'error.network.unreachable', kind: 'network' });
 	expect(checked.batch).toEqual(NOTHING_KEPT);
+	expect(checked.otherAudio).toEqual(NOTHING_KNOWN);
 }
 
 /** The sources' offer answered: nothing could be asked, which is no
@@ -228,6 +244,7 @@ function expectOffer(checked: Checked) {
 	expect(typeof checked.answer?.revision).toBe('string');
 	expect(checked.answer).not.toHaveProperty('provider');
 	expect(checked.batch).toEqual(NOTHING_KEPT);
+	expect(checked.otherAudio).toEqual(NOTHING_KNOWN);
 }
 
 /** The released plays answered: each went to its site, was refused,

@@ -68,11 +68,24 @@ async function launchSecret(route: Route): Promise<string | null> {
 	return secret;
 }
 
+/** The routes the backend answers by a rule it keeps, from what the
+ *  page asks and nothing else: no site, no profile. The pages ask them
+ *  for what they no longer work out themselves (where Continue and
+ *  Next go), so a stub of one would be a second copy of the rule. No
+ *  spec stubs them: `answer` lets them through to the backend. */
+const ANSWERED_BY_THE_BACKEND: ReadonlySet<string> = new Set(['/api/availability/steps']);
+
 /** Answers `route`'s request with `response`, over HTTP, as the backend
- *  would: see the module comment. */
+ *  would: see the module comment. A route the backend answers by its
+ *  own rule (`ANSWERED_BY_THE_BACKEND`) is sent on to the backend
+ *  instead, whatever the spec's catch-all would have said. */
 export async function answer(route: Route, response: StubAnswer = {}): Promise<void> {
-	const stub = await (server ??= startStubServer());
 	const url = new URL(route.request().url());
+	if (ANSWERED_BY_THE_BACKEND.has(url.pathname)) {
+		await route.continue();
+		return;
+	}
+	const stub = await (server ??= startStubServer());
 	const target = stub.hold(response, {
 		path: url.pathname,
 		query: url.search.slice(1),

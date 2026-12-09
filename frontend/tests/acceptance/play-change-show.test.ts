@@ -1,7 +1,7 @@
 // Acceptance: the player of a guessed Continue session asks whether
 // this is the show the user meant.
 //
-// The JoJo card's own row is hianime's 2000 OVA listing, which a guess
+// The JoJo card's own row is a source's 2000 OVA listing, which a guess
 // from its title matched to the 2012 series; its play landed on the
 // 2012 listing and wrote a row there, which the same guess matches.
 // The player's slip — a line attached to the now-playing row, never
@@ -43,6 +43,8 @@ vi.mock('$app/navigation', () => ({
 
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import PlayRoute from './PlayRoute.svelte';
+import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
+import { askSteps } from '../../src/lib/availability/steps-ask';
 import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
@@ -99,10 +101,10 @@ const RIGHT_TITLE = 'JoJo no Kimyou na Bouken (2000)';
 const THIRD = '9999';
 const THIRD_TITLE = 'JoJo no Kimyou na Bouken (2007)';
 /** The card's own row, and the row its guessed play wrote. */
-const CARD = 'hianime:jojos-bizarre-adventure-2000-5182';
-const PLAYED = 'hianime:jojos-bizarre-adventure-2012-708';
+const CARD = 'listing:jojos-bizarre-adventure-2000-5182';
+const PLAYED = 'listing:jojos-bizarre-adventure-2012-708';
 /** The pick's own row, from plays of the OVA on its own listing. */
-const PICK_OWN = 'hianime:jojos-bizarre-adventure-ova-77';
+const PICK_OWN = 'listing:jojos-bizarre-adventure-ova-77';
 
 let backend: LinkBackend;
 let target: HTMLElement;
@@ -817,6 +819,46 @@ describe('switching to the pick', () => {
 		expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe('7');
 		// The card's point is not the pick's: none is carried.
 		expect(recoveryResume.consume(RIGHT, 7)).toBeNull();
+	});
+
+	it('has where the player goes from the episode the pick opens on answered as it opens', async () => {
+		// The pick's own row is at episode 10, watched through: the
+		// switch opens 11, which no other case here opens, so no answer
+		// kept from another case is the one found. The player the switch
+		// opens draws its Previous and Next buttons from that answer, so
+		// it is in by then, as they always drew at once.
+		backend.rows = [
+			...backend.rows,
+			{ ep_no: '10', id: PICK_OWN, title: RIGHT_TITLE, kitsu_id: RIGHT }
+		];
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		await openPicker();
+		const row = () =>
+			Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+				(b.textContent ?? '').includes(RIGHT_TITLE)
+			);
+		await until(() => row() !== undefined, 'the pick among the candidates');
+		row()!.click();
+		await until(
+			() => (dialog()?.textContent ?? '').includes(m.play_link_switch_hint_own({ episode: '11' })),
+			'the step saying where the pick picks up'
+		);
+		button(m.play_link_switch_now(), dialog()!)!.click();
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		// `draw` reads what is kept, asking nothing.
+		const answered = () =>
+			new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: 11 }) !== undefined;
+		let answeredAtOpen = false;
+		vi.mocked(goto).mockImplementationOnce(async () => {
+			answeredAtOpen = answered();
+		});
+		pickPlay()!.dispatch(
+			'done',
+			JSON.stringify({ session_id: 'session-9', master_url: '/s/u/file.mp4', media_kind: 'mp4' })
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the switch to land');
+		expect(answeredAtOpen).toBe(true);
 	});
 
 	it("keeps the card's episode for a pick the viewer is not further along in", async () => {

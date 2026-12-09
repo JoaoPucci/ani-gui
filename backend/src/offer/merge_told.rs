@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::offer::resume::{Around, Other, OtherAudio, Span};
+use crate::offer::resume::{Other, Span};
 use crate::sources::Version;
 
 /// Why an episode that exists cannot be played now.
@@ -63,17 +63,6 @@ impl From<&Version> for OfferedVersion {
     }
 }
 
-/// The episode Continue plays, and whether it can be played now.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct Resume {
-    /// The episode the viewer's history leads to. Never moved to
-    /// another because this one cannot be played.
-    pub episode: f64,
-    /// Why it cannot be played now, when it is known not to be.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub withheld: Option<Reason>,
-}
-
 /// What of a show can be played, and how far: the answer of the
 /// check in the video sources' mode.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -101,15 +90,6 @@ pub struct ShowOffer {
     pub also_playable: Vec<Span>,
     /// Whole episodes that exist and cannot be played now.
     pub withheld: Vec<Withheld>,
-    /// The episode Continue plays.
-    pub resume: Resume,
-    /// The steps around the episode being played, when one is.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub around: Option<Around>,
-    /// The range a download opens on.
-    pub download: Span,
-    /// What is known of the other audio.
-    pub other_audio: OtherAudio,
     /// Whether a source's reading is still out. The answer is then
     /// read once more when it lands.
     pub pending: bool,

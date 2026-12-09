@@ -396,8 +396,8 @@ describe('createCapGateProbe', () => {
 		const d = deferredProbe();
 		const { gate, refreshes } = harness(d.probe);
 		const two = [
-			{ kind: 'uncensored' as const, show_key: 'hianime:show-uncensored-1' },
-			{ kind: 'standard' as const, show_key: 'hianime:show-2' }
+			{ kind: 'uncensored' as const, show_key: 'listing:show-uncensored-1' },
+			{ kind: 'standard' as const, show_key: 'listing:show-2' }
 		];
 
 		gate.request(9);
@@ -584,7 +584,7 @@ describe('capGateAnswerFrom', () => {
 				episode_count: 7,
 				extra_episodes: ['7.5'],
 				episode_count_approximate: false,
-				provider: 'hianime'
+				provider: 'source-a'
 			})
 		).toEqual({
 			count: 7,
@@ -599,15 +599,15 @@ describe('capGateAnswerFrom', () => {
 				episode_count: 4,
 				extra_episodes: [],
 				episode_count_approximate: true,
-				provider: 'hianime'
+				provider: 'source-a'
 			})
 		).toEqual({ count: 4, approximate: true, available: true, extraEpisodes: [], versions: [] });
 	});
 
 	it("reads the show's versions, none when the answer names none", () => {
 		const two = [
-			{ kind: 'uncensored' as const, show_key: 'hianime:show-uncensored-1' },
-			{ kind: 'standard' as const, show_key: 'hianime:show-2' }
+			{ kind: 'uncensored' as const, show_key: 'listing:show-uncensored-1' },
+			{ kind: 'standard' as const, show_key: 'listing:show-2' }
 		];
 		expect(
 			capGateAnswerFrom({
@@ -615,7 +615,7 @@ describe('capGateAnswerFrom', () => {
 				episode_count: 7,
 				extra_episodes: [],
 				episode_count_approximate: false,
-				provider: 'hianime',
+				provider: 'source-a',
 				versions: two
 			})?.versions
 		).toEqual(two);

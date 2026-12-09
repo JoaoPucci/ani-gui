@@ -1,6 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import { EPISODES_KITSU_PAGE_SIZE } from './resolve';
-import { continueEpisode } from '$lib/play/next-episode';
+import { continueAsk } from './continue-ask';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 
 export interface ContinueRowReadyDeps {
 	/** Snapshot of the current history list, keyed by entry id. The
@@ -42,6 +43,9 @@ export interface ContinueRowReadyDeps {
 	 *  kept — the card then shows that episode, which its click plays.
 	 *  Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
+	/** Where Continue goes from where the viewer stands, as the backend
+	 *  answers it ($lib/availability/steps-ask `askSteps`). */
+	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 }
 
 /**
@@ -55,13 +59,17 @@ export interface ContinueRowReadyDeps {
  *      to its resumable button form, so the match write here is what
  *      gates the click affordance.
  *
- *   2. Decide which Kitsu episode to fetch metadata for. Mirrors the
- *      template's cap rule — `playableCount ?? match.episode_count`
- *      — so the badge thumbnail and canonical title belong to the
- *      episode the click would actually play (pickResumeEpisode:
- *      the watched ep again when it was left part-way, else the
- *      next one against that cap), not an episode the user
- *      finished. Cour-split shows are routed through
+ *   2. Decide which Kitsu episode to fetch metadata for: the one the
+ *      backend answers for the row's Continue at the template's cap,
+ *      `playableCount ?? match.episode_count`
+ *      (`POST /api/availability/steps`), so the badge thumbnail and
+ *      canonical title belong to the episode the click would actually
+ *      play (the watched ep again when it was left part-way, else the
+ *      next one against that cap), not an episode the user finished.
+ *      Answers for a row are taken in the order the row fired: one
+ *      that lands after a later fire's answer, or its failure, is
+ *      dropped. A row the backend could not answer for fetches
+ *      nothing. Cour-split shows are routed through
  *      resolveHistoryEntry so the page index resolves to the parent
  *      Kitsu show's per-cour numbering.
  *
@@ -103,6 +111,11 @@ export function makeContinueRowReadyHandler(
 	// The target each row's card shows, once its request settled: a
 	// refill applies only to the card still showing its target.
 	const shown = new Map<string, string>();
+	// The fires, numbered; each row's latest one answered so far, a
+	// failure included: an answer to an older fire, landing after it,
+	// is for the row as it no longer reads.
+	let calls = 0;
+	const answered = new Map<string, number>();
 	return (entryId, match, playableCount) => {
 		deps.setMatch(entryId, match);
 		if (typeof playableCount === 'number') {
@@ -113,13 +126,27 @@ export function makeContinueRowReadyHandler(
 		if (!entry) return;
 		// Raw ep_no — not resolveHistoryEntry.kitsuEpisode. The resolver
 		// defensively normalizes a malformed ep_no (`'abc'`, `'0'`,
-		// empty) to displayEpisode=1, which would make the handler
-		// advance the row to episode 2 (last+1=1+1) instead of treating
-		// it as a no-history row. The home card reads the raw ep_no
-		// through the same continueEpisode (a recap's "7.5" stays 7.5),
-		// which lets pickNextEpisode collapse a missing one to episode 1.
+		// empty) to displayEpisode=1, which would make the row advance
+		// to episode 2 (last+1=1+1) instead of reading as a no-history
+		// row. The home card reads the raw ep_no the same way
+		// ($lib/history/continue-ask).
 		const cap = playableCount ?? match.episode_count ?? null;
-		const nextEpisode = continueEpisode(match.id, entry.ep_no, cap, deps.leftPartWay);
+		const call = ++calls;
+		void deps
+			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay)])
+			.then(
+				(answers) => answers[0]?.resume.episode,
+				() => undefined
+			)
+			.then((nextEpisode) => {
+				if ((answered.get(entryId) ?? 0) > call) return;
+				answered.set(entryId, call);
+				if (nextEpisode === undefined) return;
+				fetchFor(entryId, match, nextEpisode);
+			});
+	};
+
+	function fetchFor(entryId: string, match: KitsuAnimeRef, nextEpisode: number): void {
 		const kitsuPage = Math.max(1, Math.ceil(nextEpisode / EPISODES_KITSU_PAGE_SIZE));
 		const target = `${match.id}|${kitsuPage}|${nextEpisode}`;
 		if (inFlight.get(entryId)?.target === target) return;
@@ -157,5 +184,5 @@ export function makeContinueRowReadyHandler(
 				shown.delete(entryId);
 				deps.setEpisode(entryId, null, nextEpisode);
 			});
-	};
+	}
 }

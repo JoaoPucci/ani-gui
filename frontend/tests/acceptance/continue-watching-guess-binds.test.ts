@@ -87,7 +87,7 @@ const g = globalThis as unknown as GlobalLike;
 const SHOW = 'Cowboy Bebop';
 const KITSU_ID = '1';
 /** The listing the provider plays for the guessed show. */
-const LISTING = 'hianime:cowboy-bebop-1';
+const LISTING = 'listing:cowboy-bebop-1';
 const TRACKERS: Provider[] = ['mal', 'anilist'];
 
 interface Row {

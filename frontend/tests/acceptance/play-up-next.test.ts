@@ -18,14 +18,15 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { answerResponse, type ScenarioInputs } from './watch-order-answers';
 import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
-import { availabilityAnswer, episodeAnswer } from '../answers';
+import { availabilityAnswer, episodeAnswer, sessionAnswer, wire } from '../answers';
 import { watchPageFetches } from './page-fetches';
+import { forgetNavigationListeners, startNavigation } from './navigation';
 import { recordMotion, setReducedMotion } from './motion';
 import { playerVideo, playerVideoInSlot } from './player-video';
 import { m } from '../../src/lib/paraglide/messages';
@@ -51,6 +52,7 @@ import {
 	type AiringStatus,
 	type AvailabilityResponse,
 	type Config,
+	type CreateSessionResponse,
 	type Franchise,
 	type KitsuAnimeRef,
 	type KitsuEpisode,
@@ -58,6 +60,10 @@ import {
 	type SkipInterval
 } from '../../src/lib/api';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
+import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
+import { askSteps } from '../../src/lib/availability/steps-ask';
+import { fakeSteps } from '../../src/test/steps-fake';
+import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 
 const KITSU_ID = '42';
@@ -115,12 +121,24 @@ function franchise(over: Partial<Franchise> = {}): Franchise {
 
 /** An event stream that never answers, keeping the URL each was opened
  *  with: a play resolves over one (`playStream`), not over `fetch`. */
+type EsHandler = (ev: MessageEvent) => void;
 class SilentEventSource {
 	static opened: string[] = [];
+	/** Each stream's own, for a case that answers one. */
+	static streams: { url: string; dispatch: (name: string, data: string) => void }[] = [];
+	#listeners: Record<string, EsHandler[]> = {};
 	constructor(url: string) {
 		SilentEventSource.opened.push(url);
+		SilentEventSource.streams.push({
+			url,
+			dispatch: (name, data) => {
+				for (const h of this.#listeners[name] ?? []) h({ data, type: name } as MessageEvent);
+			}
+		});
 	}
-	addEventListener() {}
+	addEventListener(name: string, handler: EsHandler) {
+		(this.#listeners[name] ??= []).push(handler);
+	}
 	close() {}
 }
 
@@ -141,6 +159,7 @@ beforeEach(() => {
 	window.localStorage.clear();
 	vi.mocked(goto).mockClear();
 	SilentEventSource.opened.length = 0;
+	SilentEventSource.streams.length = 0;
 	g.EventSource = SilentEventSource;
 	setParams({ id: KITSU_ID });
 	target = document.createElement('div');
@@ -190,8 +209,14 @@ interface Options {
 	franchise?: ReturnType<typeof franchise> | null | 'held';
 	/** How many episodes the source lists and has aired: Kitsu's 12 unless set. */
 	sourceEpisodes?: number;
+	/** How many episodes the schedule says aired; the source's count
+	 *  when not named. */
+	aired?: number;
 	/** Fractional extras the source lists ("12.5"). */
 	extras?: string[];
+	/** Held: where the episode playing goes is not answered until the
+	 *  returned release is called. */
+	steps?: 'held';
 	autoSkipOp?: boolean;
 	/** The watch history: none unless set. */
 	history?: HistoryRowFixture[];
@@ -265,6 +290,17 @@ function upNextRoute(source: (id: string) => UpNextSource) {
 /** Opens `options.episode` of Second Arc and gives its video a length. */
 async function openEpisode(options: Options = {}) {
 	const fetches = watchPageFetches();
+	let releaseSteps = () => {};
+	if (options.steps === 'held') {
+		const gate = new Promise<void>((resolve) => (releaseSteps = resolve));
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const asked = (await request.json()) as StepsAsks;
+				await gate;
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(asked.asks) });
+			})
+		);
+	}
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () =>
 			HttpResponse.json<Config>({
@@ -288,7 +324,7 @@ async function openEpisode(options: Options = {}) {
 		})),
 		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
 			HttpResponse.json<AiringStatus>({
-				aired: options.sourceEpisodes ?? EPISODES,
+				aired: options.aired ?? options.sourceEpisodes ?? EPISODES,
 				next_episode: null,
 				next_airing_at: null,
 				upcoming: []
@@ -331,8 +367,10 @@ async function openEpisode(options: Options = {}) {
 	// phase ends, and with it the start veil that holds the pill back.
 	video.dispatchEvent(new Event('playing'));
 	if (options.franchise !== 'held')
-		await fetches.settled('the Up next read, the settings and the skip times');
-	return { video, fetches };
+		await fetches.settled('the Up next read, the settings and the skip times', {
+			except: (f) => options.steps === 'held' && f.path === '/api/availability/steps'
+		});
+	return { video, fetches, releaseSteps };
 }
 
 /** Moves the playhead to `at`, as playback reaching it would. */
@@ -425,6 +463,19 @@ describe('the Up next card at a finale', () => {
 			'the announcement'
 		);
 		expect(card()!.contains(document.activeElement)).toBe(false);
+	});
+
+	it('waits at the end until the backend has said where the episode playing goes', async () => {
+		// Unanswered, the step on reads closed, which says nothing of
+		// whether this is the entry's last episode. (An extra no other
+		// case lists makes the question one the page has not had
+		// answered before, which it would draw at once.)
+		const { video, releaseSteps } = await openEpisode({ steps: 'held', extras: ['5.5'] });
+		await playToEnd(video);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(card()).toBeNull();
+		releaseSteps();
+		await until(() => card() !== null, 'the card once the steps are answered');
 	});
 
 	it('stays at the end, goes on a seek back, and comes back at the end', async () => {
@@ -675,7 +726,7 @@ describe('the Up next card at a finale', () => {
 
 	it("gives the next entry's meta line the viewer's progress in it", async () => {
 		const { video } = await openEpisode({
-			history: [{ id: 'hianime:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '50' }]
+			history: [{ id: 'listing:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '50' }]
 		});
 		await playToEnd(video);
 		await until(() => card() !== null, 'the card');
@@ -701,8 +752,8 @@ describe('the Up next card at a finale', () => {
 		expect(card()!.textContent ?? '').not.toContain(
 			m.watchorder_meta_progress_open({ episode: 3 })
 		);
-		history.push({ id: 'hianime:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '50' });
-		await appLinkDeps().link('hianime:saga-final', ['hianime:saga-final'], '50');
+		history.push({ id: 'listing:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '50' });
+		await appLinkDeps().link('listing:saga-final', ['listing:saga-final'], '50');
 		await until(
 			() => (card()?.textContent ?? '').includes(m.watchorder_meta_progress_open({ episode: 3 })),
 			"the linked row's progress"
@@ -713,7 +764,7 @@ describe('the Up next card at a finale', () => {
 		// The row recorded entry 4, which Kitsu has since deleted; the
 		// backend names it for Final Arc (50), the entry its Continue
 		// Watching card was matched to, as the resume lookup does.
-		const ROW = { id: 'hianime:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '4' };
+		const ROW = { id: 'listing:saga-final', title: 'Saga Final Arc', ep_no: '3', kitsu_id: '4' };
 		const { video } = await openEpisode({ history: [ROW], named: { '50': ROW } });
 		await playToEnd(video);
 		await until(() => card() !== null, 'the card');
@@ -1239,5 +1290,445 @@ describe("the Up next card's read", () => {
 		unmount(app!);
 		app = null;
 		await until(() => fetches.failed.some(upNextRead), 'the Up next read cancelled', 2000);
+	});
+});
+
+// Auto-play at an episode's end waits for where the episode playing
+// goes when the backend has not said yet. A viewer who leaves the
+// player meanwhile, or a page that goes, must not have the next
+// episode started when the answer lands.
+/** The plays the viewer's own steps started since `from`, without the
+ *  warms of the episode next. */
+const switchesSince = (from: number) => playsSince(from).filter((u) => !u.includes('prefetch=1'));
+
+describe('watch route — auto-play waiting for where the episode goes', () => {
+	beforeEach(() => forgetNavigationListeners());
+
+	it('starts nothing once a navigation away started during the wait', async () => {
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['2.5']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		startNavigation();
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore)).toEqual([]);
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+	});
+
+	it('starts nothing once the page went during the wait', async () => {
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['3.5']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		unmount(app!);
+		app = null;
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore)).toEqual([]);
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+	});
+
+	it('starts nothing once the viewer started another episode during the wait', async () => {
+		// Auto-play waits; the viewer picks episode 2 from the list
+		// meanwhile, and that switch fails. Auto-play's answer landing
+		// after is passed over by the viewer's later choice: the player
+		// stays on the failure, rather than going on to episode 6.
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['5.25']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		const pick = () => target.querySelector<HTMLButtonElement>('li[data-ep-num="2"] button');
+		await until(() => pick() !== null && !pick()!.disabled, "episode 2's card");
+		pick()!.click();
+		const picked = () =>
+			SilentEventSource.streams.find(
+				(s) =>
+					s.url.includes('/api/play/stream') &&
+					s.url.includes('episode=2') &&
+					!s.url.includes('prefetch=1')
+			);
+		await until(() => picked() !== undefined, "the picked episode's stream");
+		picked()!.dispatch(
+			'error',
+			JSON.stringify({ kind: 'episode_unavailable', key: 'error.play.episode_unavailable' })
+		);
+		await until(() => pick() !== null && !pick()!.disabled, 'the failed switch to settle');
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore).filter((u) => u.includes('episode=6'))).toEqual([]);
+	});
+
+	it('starts nothing once the viewer sought back into the episode during the wait', async () => {
+		// Auto-play waits at the end; the viewer seeks back into the
+		// episode, watching it again. Its answer landing after finds the
+		// episode no longer at its end: episode 6 does not start.
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['5.125']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		video.currentTime = 600;
+		video.dispatchEvent(new Event('seeking'));
+		await new Promise((r) => setTimeout(r, 0));
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore)).toEqual([]);
+	});
+
+	it('starts nothing once the viewer played the episode again from its end during the wait', async () => {
+		// Playing an ended episode again seeks it to its start.
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['5.375']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		video.currentTime = 0;
+		video.dispatchEvent(new Event('seeking'));
+		await new Promise((r) => setTimeout(r, 0));
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore)).toEqual([]);
+	});
+
+	it('goes on once the answer lands while the episode stays at its end, through what the element reports there', async () => {
+		// The element keeps its ended state at its end, and says so on
+		// every report after `ended`: the step still goes on.
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['5.625']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		Object.defineProperty(video, 'ended', { configurable: true, get: () => true });
+		video.dispatchEvent(new Event('timeupdate'));
+		await new Promise((r) => setTimeout(r, 0));
+		releaseSteps();
+		await until(
+			() => switchesSince(streamsBefore).some((u) => u.includes('episode=6')),
+			'the next episode asked for'
+		);
+	});
+
+	it('starts nothing once the viewer asked about a held-back episode during the wait', async () => {
+		// Auto-play waits at episode 7's end; the viewer clicks episode
+		// 10, aired but past what the source has, which asks again and
+		// finds it still held back. Auto-play's answer landing after is
+		// passed over by that click: episode 8 does not start.
+		const { video, fetches, releaseSteps } = await openEpisode({
+			episode: 7,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['7.75'],
+			sourceEpisodes: 8,
+			aired: EPISODES
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		const held = () => target.querySelector<HTMLButtonElement>('li[data-ep-num="10"] button');
+		await until(() => held() !== null && !held()!.disabled, "episode 10's card");
+		const recheck = () =>
+			fetches.read.filter((f) => f.method === 'POST' && f.path === '/api/availability').length;
+		const before = recheck();
+		held()!.click();
+		await until(() => recheck() > before, 'the check asked again');
+		await until(() => !held()!.disabled, 'the check to settle');
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore).filter((u) => u.includes('episode=8'))).toEqual([]);
+	});
+
+	it('goes on to the next episode once the answer lands while the viewer stays', async () => {
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['4.5']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		releaseSteps();
+		await until(() => switchesSince(streamsBefore).length > 0, 'the next episode asked for');
+	});
+});
+
+// A step the viewer takes while where the episode goes is still out
+// waits for the answer. The episode ending meanwhile is no choice of
+// the viewer's: whether auto-play then goes on or not, the step the
+// viewer took is the one taken once the answer lands.
+describe('watch route — a step the viewer took waiting as the episode ends', () => {
+	const stepButton = (label: string) =>
+		target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+	const prevButton = () => stepButton(m.play_episode_nav_previous_aria_label());
+	const nextButton = () => stepButton(m.play_episode_nav_next_aria_label());
+	const enabled = (b: HTMLButtonElement | null) => b !== null && !b.disabled;
+
+	/** Opens episode `from` (5 unless said) and steps to `to` (6 unless
+	 *  said) with the button that goes there, where the backend then
+	 *  holds every question until the returned release is called: the
+	 *  buttons still draw the answer from `from`, and a step taken waits. */
+	async function onAnswerOut(options: {
+		autoPlayNext: boolean;
+		extra: string;
+		from?: number;
+		to?: number;
+	}) {
+		const from = options.from ?? 5;
+		const to = options.to ?? 6;
+		const { video } = await openEpisode({
+			episode: from,
+			autoPlayNext: options.autoPlayNext,
+			franchise: null,
+			extras: [options.extra]
+		});
+		const toward = to > from ? nextButton : prevButton;
+		await until(() => enabled(toward()), 'the button toward the episode stepped to');
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const asked = (await request.json()) as StepsAsks;
+				await gate;
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(asked.asks) });
+			})
+		);
+		const streamsBefore = SilentEventSource.opened.length;
+		toward()!.click();
+		// The switch's stream answers with the session of the episode
+		// stepped to, and the page lands on it.
+		const stepped = () =>
+			SilentEventSource.streams
+				.slice(streamsBefore)
+				.find(
+					(s) =>
+						s.url.includes('/api/play/stream') &&
+						s.url.includes(`episode=${to}`) &&
+						!s.url.includes('prefetch=1')
+				);
+		await until(() => stepped() !== undefined, 'the stepped-to episode’s stream');
+		stepped()!.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: `session-${to}`,
+					media_url: `${API_BASE}/s/session-${to}/file.mp4`,
+					media_kind: 'mp4'
+				})
+			)
+		);
+		await switchTo(video, to, `session-${to}`);
+		await until(() => enabled(prevButton()) && enabled(nextButton()), 'the buttons drawn');
+		return { video, release };
+	}
+
+	it('takes the step once the answer lands, though the episode ended with auto-play off', async () => {
+		const { video, release } = await onAnswerOut({ autoPlayNext: false, extra: '6.25' });
+		const streamsBefore = SilentEventSource.opened.length;
+		nextButton()!.click();
+		await playToEnd(video);
+		release();
+		await until(
+			() => switchesSince(streamsBefore).some((u) => u.includes('episode=7')),
+			'episode 7 asked for'
+		);
+	});
+
+	it("takes the step back, not auto-play's, though the episode ended with auto-play on", async () => {
+		const { video, release } = await onAnswerOut({ autoPlayNext: true, extra: '6.5' });
+		const streamsBefore = SilentEventSource.opened.length;
+		prevButton()!.click();
+		await playToEnd(video);
+		release();
+		await until(
+			() => switchesSince(streamsBefore).some((u) => u.includes('episode=5')),
+			'episode 5 asked for'
+		);
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore).filter((u) => u.includes('episode=7'))).toEqual([]);
+	});
+
+	it('starts nothing at the end once the viewer took a step back that does not go anywhere', async () => {
+		// Stepped back from 2 to 1, the buttons still draw the answer from
+		// 2, where the step back is open. The viewer takes it while the
+		// answer from 1 is out, and the episode ends with auto-play on.
+		// The answer has nowhere before 1, so the viewer's step does
+		// nothing, and auto-play does not go on over it.
+		const { video, release } = await onAnswerOut({
+			autoPlayNext: true,
+			extra: '1.5',
+			from: 2,
+			to: 1
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		prevButton()!.click();
+		await playToEnd(video);
+		release();
+		// The answer from 1 is drawn: the step back is closed.
+		await until(() => prevButton()?.disabled === true, 'the answer from episode 1 drawn');
+		await new Promise((r) => setTimeout(r, 150));
+		expect(switchesSince(streamsBefore)).toEqual([]);
+	});
+});
+
+// The steps buttons name where the viewer goes from the episode
+// playing. A switch to another episode names the new one's at once, as
+// the player always did, rather than the last episode's until the
+// backend answers for the new one.
+describe('watch route — the steps buttons across a switch', () => {
+	const nextButton = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
+		);
+
+	it('name the episode opened on at once when its opener asked for them', async () => {
+		// What the page that opened the player asks before it opens it:
+		// the player's own first question, with nothing yet known of the
+		// show's count or extras.
+		const opener = new StepsBook(askSteps);
+		opener.update({ player: { cap: null, extras: [], playing: 7 } });
+		await opener.settled();
+		const { releaseSteps } = await openEpisode({ episode: 7, franchise: null, steps: 'held' });
+		expect(nextButton()?.textContent ?? '').toContain(
+			m.play_episode_nav_next_label({ episode: '8' })
+		);
+		releaseSteps();
+	});
+
+	it('name the episode switched to’s steps as it lands', async () => {
+		// An extra no other case here lists, so no answer kept from
+		// another case is the one found.
+		const asked: StepsAsk[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				asked.push(...body.asks);
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+			})
+		);
+		const { video } = await openEpisode({ episode: 5, franchise: null, extras: ['2.75'] });
+		await until(
+			() =>
+				(nextButton()?.textContent ?? '').includes(m.play_episode_nav_next_label({ episode: '6' })),
+			'the Next button naming episode 6'
+		);
+		nextButton()!.click();
+		// The switch asks where the player goes from 6 as it starts, and
+		// the answer lands while the play resolves.
+		const fromSix = () => asked.find((a) => a.playing === 6);
+		await until(() => fromSix() !== undefined, 'the question from episode 6');
+		await until(
+			() => new StepsBook(askSteps).draw('player', fromSix()!) !== undefined,
+			'the answer from episode 6'
+		);
+		// From here on the backend answers no new question.
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, () => new Promise<Response>(() => {}))
+		);
+		await switchTo(video, 6, 'session-6');
+		await tick();
+		expect(nextButton()?.textContent ?? '').toContain(
+			m.play_episode_nav_next_label({ episode: '7' })
+		);
+	});
+});
+
+describe('watch route — the questions about where the player goes', () => {
+	it('are asked again by themselves once the first has failed for good, and the buttons come back', async () => {
+		// The backend is out of reach for the player's first question and
+		// every wait it is asked again after, then comes back. Nothing on
+		// the page changes and the viewer cannot click a step that is not
+		// drawn: the player asks again by itself.
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			let asked = 0;
+			let down = true;
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					asked += 1;
+					if (down) return new HttpResponse(null, { status: 503 });
+					return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+				})
+			);
+			// An episode no other case here opens, and an extra none lists:
+			// answers are kept for the session, and a kept one is drawn
+			// without asking.
+			await openEpisode({ episode: 8, extras: ['8.875'], franchise: null });
+			// Past the waits each question is asked again after (a few
+			// seconds in all, the longest four), until none has been
+			// asked for longer than that: every one failed.
+			let quiet = 0;
+			for (let seen = asked, i = 0; quiet < 4_500 && i < 400; i++) {
+				await vi.advanceTimersByTimeAsync(250);
+				quiet = asked === seen ? quiet + 250 : 0;
+				seen = asked;
+			}
+			expect(asked).toBeGreaterThanOrEqual(4);
+			const next = () =>
+				target.querySelector<HTMLButtonElement>(
+					`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
+				);
+			expect(next()?.disabled).toBe(true);
+			down = false;
+			for (let i = 0; i < 60 && next()?.disabled !== false; i++)
+				await vi.advanceTimersByTimeAsync(5_000);
+			expect(next()?.disabled).toBe(false);
+			expect(next()?.textContent ?? '').toContain(m.play_episode_nav_next_label({ episode: '9' }));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('are asked no more once the player went', async () => {
+		let asked = 0;
+		let firstAt: number | undefined;
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, () => {
+				asked += 1;
+				firstAt ??= Date.now();
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		// An extra no other case here lists: answers are kept for the
+		// session, and a kept one is not asked again.
+		await openEpisode({ episode: 9, extras: ['9.25'], franchise: null });
+		await until(() => asked > 0, 'the first question');
+		unmount(app!);
+		app = null;
+		const atLeave = asked;
+		// Left while the second wait (1.25 s after the first failure) is
+		// still running, so a question asked after it would be seen.
+		expect(Date.now() - firstAt!).toBeLessThan(1250);
+		// Past the first two waits before a question is asked again.
+		await new Promise((r) => setTimeout(r, 1400));
+		expect(asked).toBe(atLeave);
 	});
 });

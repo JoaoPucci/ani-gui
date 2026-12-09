@@ -17,6 +17,7 @@ import {
 	historyList,
 	kitsuAnimeDetail
 } from '$lib/api';
+import { askSteps } from '$lib/availability/steps-ask';
 import type { LinkDeps } from './link-offer';
 import { resolveKitsuMatchWithTrust } from './match';
 import { readOpts } from './read-opts';
@@ -41,7 +42,8 @@ export function appLinkDeps(): LinkDeps {
 		verdict: historyLinkVerdict,
 		show: kitsuAnimeDetail,
 		link: (card, rows, kitsuId) => announced(historyLink(card, rows, kitsuId)),
-		group: historyLinkGroup
+		group: historyLinkGroup,
+		steps: askSteps
 	};
 }
 

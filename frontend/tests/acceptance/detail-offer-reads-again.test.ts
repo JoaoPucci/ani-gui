@@ -82,9 +82,6 @@ function offer(count: number, pending: boolean): ShowOffer {
 		known_upto: 12,
 		also_playable: [],
 		withheld: count < 12 ? [{ from: count + 1, to: 12, reason: 'not_hosted_yet' }] : [],
-		resume: { episode: 1 },
-		download: { from: 1, to: count },
-		other_audio: { show: null, episode: null },
 		pending,
 		revision: `r${count}`
 	};

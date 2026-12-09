@@ -1,7 +1,7 @@
 // Acceptance: the detail page with a show whose rows past Kitsu's
 // count no reading reached.
 //
-// hianime lists Noragami's two OADs as rows 13 and 14 of a
+// A source lists Noragami's two OADs as rows 13 and 14 of a
 // twelve-episode show. When the backend could not read whether they
 // are extras, availability answers with no count, and the strip offers
 // Kitsu's twelve episodes alone. A row the history recorded as 13 then
@@ -184,7 +184,7 @@ function useUnreadShow() {
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
 		http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
 			HttpResponse.json<HistoryRowByKitsu | null>({
-				id: 'hianime:noragami-916',
+				id: 'listing:noragami-916',
 				ep_no: '13',
 				title: TITLE
 			})

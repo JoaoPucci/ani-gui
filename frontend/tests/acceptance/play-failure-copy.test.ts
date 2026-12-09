@@ -272,14 +272,14 @@ describe('detail — play failures render the shared copy with the override', ()
 				kind: 'stream_server_failed',
 				key: 'error.play.stream_server_failed',
 				stage: 'embed',
-				host: 'zokoanime.video'
+				host: 'video-host.example'
 			})
 		);
 		await until(
 			() => (target.textContent ?? '').includes(m.backend_error_play_stream_server_failed()),
 			'the stream-server copy on the play failure overlay'
 		);
-		expect(target.textContent).not.toContain('zokoanime.video');
+		expect(target.textContent).not.toContain('video-host.example');
 		expect(target.textContent).not.toContain(m.play_play_failure_network());
 	});
 
@@ -295,17 +295,17 @@ describe('detail — play failures render the shared copy with the override', ()
 			wire<AniErrorPayload>({
 				kind: 'dns_failed',
 				key: 'error.network.dns_failed',
-				host: 'hianime.invalid'
+				host: 'listing.invalid'
 			})
 		);
 		await until(
 			() =>
 				(target.textContent ?? '').includes(
-					m.backend_error_network_dns_failed({ host: 'hianime.invalid' })
+					m.backend_error_network_dns_failed({ host: 'listing.invalid' })
 				),
 			'the lookup-failure copy on the play failure overlay'
 		);
-		expect(target.textContent).toContain('hianime.invalid');
+		expect(target.textContent).toContain('listing.invalid');
 		expect(target.textContent).not.toContain(m.play_play_failure_network());
 	});
 

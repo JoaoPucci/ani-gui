@@ -8,15 +8,13 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
 	extraOnPage,
-	nextEpisode,
 	parseEpisodeNumber,
 	parseHistoryEpisode,
-	previousEpisode,
 	stripAnchor,
 	wholeEpisodeCount
 } from './episode-number';
 import { decideAutoPlayNext } from './auto-play-next';
-import { pickNextEpisode, pickResumeEpisode } from './next-episode';
+import { fakeStep } from '../../test/steps-fake';
 import { StripPager } from './strip-pager';
 
 const whole = fc.integer({ min: 1, max: 100_000 });
@@ -55,14 +53,22 @@ describe('a whole episode reads as it did', () => {
 });
 
 describe('a whole episode steps as it did', () => {
+	// Where a viewer goes is the backend's (offer/steps.rs), answered by
+	// its fake, which is held to the backend's vectors.
 	it('prev and next move by one', () => {
-		fc.assert(fc.property(whole, (n) => previousEpisode(n) === n - 1 && nextEpisode(n) === n + 1));
+		fc.assert(
+			fc.property(whole, (n) => {
+				const around = fakeStep({ playing: n }).around!;
+				return around.previous.episode === n - 1 && around.next.episode === n + 1;
+			})
+		);
 	});
 
 	it('auto-play-next goes on by one and stops at the last episode', () => {
 		fc.assert(
 			fc.property(whole, fc.option(whole, { nil: null }), (n, total) => {
-				const got = decideAutoPlayNext({ enabled: true, episodeNum: n, totalEpisodes: total });
+				const next = fakeStep({ playing: n, cap: total }).around?.next;
+				const got = decideAutoPlayNext({ enabled: true, next });
 				const before =
 					total !== null && n >= total ? { advance: false } : { advance: true, target: n + 1 };
 				expect(got).toEqual(before);
@@ -75,9 +81,9 @@ describe('a whole episode steps as it did', () => {
 		fc.assert(
 			fc.property(whole, fc.option(whole, { nil: null }), fc.boolean(), (n, cap, left) => {
 				const next = cap !== null && n + 1 > cap ? n : n + 1;
-				return (
-					pickNextEpisode(n, cap) === next && pickResumeEpisode(n, cap, left) === (left ? n : next)
-				);
+				const resume = (left_part_way: boolean) =>
+					fakeStep({ last_watched: n, cap, left_part_way }).resume.episode;
+				return resume(false) === next && resume(left) === (left ? n : next);
 			})
 		);
 	});
@@ -96,8 +102,15 @@ describe('a whole episode pages as it did', () => {
 	});
 
 	it('the next episode is within the last episode exactly when the episode is before it', () => {
-		// The play page's hasNext now reads next <= total for total < n.
-		fc.assert(fc.property(whole, whole, (n, total) => nextEpisode(n) <= total === n < total));
+		// The play page's next step is open exactly when the episode is
+		// before the last one.
+		fc.assert(
+			fc.property(
+				whole,
+				whole,
+				(n, total) => fakeStep({ playing: n, cap: total }).around!.next.open === n < total
+			)
+		);
 	});
 
 	it('a page without extras counts every tile, as it did', () => {

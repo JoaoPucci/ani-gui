@@ -71,6 +71,7 @@ describe('upNextShown', () => {
 	const due: UpNextState = {
 		card: true,
 		hasNext: false,
+		stepsAnswered: true,
 		resumeHolding: false,
 		dismissed: false,
 		videoFullscreen: false,
@@ -91,6 +92,7 @@ describe('upNextShown', () => {
 				fc.record({
 					card: fc.boolean(),
 					hasNext: fc.boolean(),
+					stepsAnswered: fc.boolean(),
 					resumeHolding: fc.boolean(),
 					dismissed: fc.boolean(),
 					videoFullscreen: fc.boolean(),
@@ -99,6 +101,7 @@ describe('upNextShown', () => {
 				(state) => {
 					const want =
 						state.card &&
+						state.stepsAnswered &&
 						!state.hasNext &&
 						!state.resumeHolding &&
 						!state.dismissed &&
@@ -108,6 +111,12 @@ describe('upNextShown', () => {
 				}
 			)
 		);
+	});
+
+	it('waits while the backend has not answered where the episode playing goes', () => {
+		// Until it has, the step reads closed, which says nothing of
+		// whether this is the entry's last episode.
+		expect(upNextShown({ ...due, stepsAnswered: false })).toBe(false);
 	});
 
 	it('waits while the player still has an episode of the entry to step to', () => {

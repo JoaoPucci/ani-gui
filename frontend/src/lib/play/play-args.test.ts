@@ -48,19 +48,19 @@ describe('buildPlayArgs', () => {
 
 	it("names the guessed card's row when a guess asks, and only then", () => {
 		const base = { title: 'The Show', episode: 1, mode: 'sub', show } as const;
-		expect(buildPlayArgs({ ...base, guessRow: 'hianime:show-1' }).guess_row).toBe('hianime:show-1');
+		expect(buildPlayArgs({ ...base, guessRow: 'listing:show-1' }).guess_row).toBe('listing:show-1');
 		expect('guess_row' in buildPlayArgs(base)).toBe(false);
 	});
 
 	it("names the card's row of a session no guess opened when given, and only then", () => {
 		const base = { title: 'The Show', episode: 1, mode: 'sub', show } as const;
-		expect(buildPlayArgs({ ...base, cardRow: 'hianime:show-1' }).card_row).toBe('hianime:show-1');
+		expect(buildPlayArgs({ ...base, cardRow: 'listing:show-1' }).card_row).toBe('listing:show-1');
 		expect('card_row' in buildPlayArgs(base)).toBe(false);
 	});
 
 	it("names a guessed card's guess when a guess asks, and only then", () => {
 		const base = { title: 'The Show', episode: 1, mode: 'sub', show } as const;
-		const args = buildPlayArgs({ ...base, guessId: '42', guessRow: 'hianime:show-1' });
+		const args = buildPlayArgs({ ...base, guessId: '42', guessRow: 'listing:show-1' });
 		expect(args.guess_id).toBe('42');
 		expect('kitsu_id' in args).toBe(false);
 		expect('guess_id' in buildPlayArgs(base)).toBe(false);

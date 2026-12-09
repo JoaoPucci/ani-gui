@@ -53,7 +53,7 @@ import type {
 import { errorAnswer, availabilityAnswer } from '../answers';
 
 const KITSU_ID = '42';
-const CARD = 'hianime:the-show-2000-5';
+const CARD = 'listing:the-show-2000-5';
 
 /** A stream that never resolves: the scenarios are about the reads
  *  beside it. */

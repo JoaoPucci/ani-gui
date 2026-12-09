@@ -24,7 +24,6 @@
 //! clock: how long a source's fact stays good is that source's own
 //! rule, settled before its view is built.
 
-use super::resume::{self, Around, Other};
 use crate::sources::Ceiling;
 
 #[path = "merge_class.rs"]
@@ -41,32 +40,14 @@ mod view;
 use class::{Class, United};
 pub use facts::{Facts, Holdings};
 use told::revision;
-pub use told::{OfferedVersion, Reason, Resume, ShowOffer, Unsettled, Withheld};
+pub use told::{OfferedVersion, Reason, ShowOffer, Unsettled, Withheld};
 pub use view::{anything_playable, reach_together, SourceView, Standing};
-
-/// Where the viewer stands in the show, as the page that asks knows
-/// it.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Place {
-    /// The last episode watched, when the viewer's history has one.
-    pub last_watched: Option<f64>,
-    /// Whether that episode was left part-way.
-    pub left_part_way: bool,
-    /// The episode being played, when one is.
-    pub playing: Option<f64>,
-}
 
 /// What the answer is asked with, beside the sources' views.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Asked {
-    /// Where the viewer stands.
-    pub place: Place,
-    /// How many episodes Kitsu gives the show, when it gives a count.
-    pub kitsu_count: Option<u32>,
     /// How far the catalogue says the show goes.
     pub ceiling: Ceiling,
-    /// What is kept of the show in the other audio.
-    pub other_audio: Option<Other>,
 }
 
 /// How far the catalogue says the show goes, when it says.
@@ -96,10 +77,6 @@ const fn counted(ceiling: Ceiling) -> Option<u32> {
 ///   An extra nobody can play is left out.
 /// - With nothing to play, the answer is a verdict only when every
 ///   source denied the show.
-/// - Continue's episode is the one history leads to under the cap of
-///   what is known to exist, marked when it cannot be played. A step
-///   around the playing episode is offered among what can be played,
-///   and never onto a withheld episode.
 #[must_use]
 pub fn merge(asked: &Asked, views: &[SourceView]) -> ShowOffer {
     merged(asked, views)
@@ -134,27 +111,6 @@ fn merged(asked: &Asked, views: &[SourceView]) -> ShowOffer {
     let episode_count = counts.then_some(run);
 
     let extra_episodes = united.extras();
-    let extras = resume::extra_numbers(&extra_episodes);
-    let target = resume::resume(
-        asked.place.last_watched,
-        known_upto.or(asked.kitsu_count),
-        asked.place.left_part_way,
-    );
-    // A step stays among what can be played. With no count read it
-    // is bounded as it was: by Kitsu's count, or not at all.
-    let step_cap = if counts {
-        Some(playable().map(|span| span.to).max().unwrap_or(0))
-    } else {
-        asked.kitsu_count
-    };
-    let step = |to: Option<f64>| to.filter(|to| united.class_of(*to).withheld().is_none());
-    let around = asked.place.playing.map(|playing| {
-        let offered = resume::around(playing, step_cap, &extras);
-        Around {
-            previous: step(offered.previous),
-            next: step(offered.next),
-        }
-    });
 
     let mut offer = ShowOffer {
         available,
@@ -176,13 +132,6 @@ fn merged(asked: &Asked, views: &[SourceView]) -> ShowOffer {
                 })
             })
             .collect(),
-        resume: Resume {
-            episode: target,
-            withheld: united.class_of(target).withheld(),
-        },
-        around,
-        download: resume::download(episode_count.or(asked.kitsu_count)),
-        other_audio: resume::other_audio(asked.other_audio, asked.place.playing),
         extra_episodes,
         pending: views.iter().any(|view| view.pending),
         revision: String::new(),

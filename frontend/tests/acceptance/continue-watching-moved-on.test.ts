@@ -55,10 +55,24 @@ import type {
 	AniErrorPayload,
 	AvailabilityBatchResponse,
 	CreateSessionResponse,
+	HistoryEntry,
 	HistoryNumber,
 	KitsuAnimeRef
 } from '../../src/lib/api';
 import { sessionAnswer, wire } from '../answers';
+import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
+import { askSteps } from '../../src/lib/availability/steps-ask';
+
+/** Whether the player's first question for `episode` is answered at
+ *  once: what its opener asked is kept for the reader the player asks
+ *  through. */
+function answeredAtOnce(episode: number): boolean {
+	// `draw` reads what is kept, asking nothing.
+	return (
+		new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: episode }) !==
+		undefined
+	);
+}
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
 	static instances: FakeEventSource[] = [];
@@ -102,7 +116,7 @@ beforeEach(() => {
 	batchHeld = null;
 	batchAsked = false;
 	server.use(
-		...homeHandlers({ history: [{ ep_no: '3', id: 'hianime:cowboy-bebop-1', title: SHOW }] }, [
+		...homeHandlers({ history: [{ ep_no: '3', id: 'listing:cowboy-bebop-1', title: SHOW }] }, [
 			// The cache the failure message is worded from: the other
 			// audio's answer for the show.
 			http.post(`${API_BASE}/api/availability/batch`, async () => {
@@ -225,6 +239,32 @@ describe('a Continue click whose session lands after the viewer moved on', () =>
 		stream.dispatch('done', SESSION);
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
 	});
+
+	it('has where the player goes from the episode it opens on answered as it opens', async () => {
+		// The player draws its Previous and Next buttons from that answer:
+		// a player asking its first question then is answered at once, as
+		// it always drew them at once. History at 21: Continue plays 22,
+		// which no other case here plays, so no answer kept from another
+		// case is the one found.
+		server.use(
+			http.get(`${API_BASE}/api/history`, () =>
+				HttpResponse.json<HistoryEntry[]>([
+					{ ep_no: '21', id: 'listing:cowboy-bebop-1', title: SHOW }
+				])
+			),
+			http.get(`${API_BASE}/api/history/:id/number`, () =>
+				HttpResponse.json<HistoryNumber | null>({ ep_no: '21' })
+			)
+		);
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		const url = new URL(String(vi.mocked(goto).mock.calls[0][0]), 'http://app');
+		const episode = Number(url.searchParams.get('episode'));
+		expect(episode).toBe(22);
+		await until(() => answeredAtOnce(episode), 'the answer for the player to be in');
+	});
 });
 
 // The click reads its row again before it asks for a session. A viewer
@@ -304,5 +344,40 @@ describe('a Continue click that fails while the viewer moves on', () => {
 			() => (target.textContent ?? '').includes(m.play_play_failure_episode_unavailable()),
 			'the failure message'
 		);
+	});
+});
+
+describe('home — the questions about where its Continue cards go', () => {
+	it('are asked no more once the page went', async () => {
+		// Episode 17, which no other case here stands at: answers are
+		// kept for the session, and a kept one is not asked again.
+		let asked = 0;
+		let firstAt: number | undefined;
+		server.use(
+			http.get(`${API_BASE}/api/history`, () =>
+				HttpResponse.json<HistoryEntry[]>([
+					{ ep_no: '17', id: 'listing:cowboy-bebop-1', title: SHOW }
+				])
+			),
+			http.get(`${API_BASE}/api/history/:id/number`, () =>
+				HttpResponse.json<HistoryNumber | null>({ ep_no: '17' })
+			),
+			http.post(`${API_BASE}/api/availability/steps`, () => {
+				asked += 1;
+				firstAt ??= Date.now();
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		app = mount(HomePage, { target });
+		await until(() => asked > 0, 'the first question');
+		unmount(app);
+		app = null;
+		const atLeave = asked;
+		// Left while the second wait (1.25 s after the first failure) is
+		// still running, so a question asked after it would be seen.
+		expect(Date.now() - firstAt!).toBeLessThan(1250);
+		// Past the first two waits before a question is asked again.
+		await new Promise((r) => setTimeout(r, 1400));
+		expect(asked).toBe(atLeave);
 	});
 });

@@ -1,0 +1,1242 @@
+[
+ {
+  "case": "no history plays episode 1",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "no history and no cap plays episode 1",
+  "ask": {
+   "cap": null,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a last episode of 0 is no episode",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 0,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a negative last episode is no episode",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": -3,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "mid-show the next episode plays",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 5,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 6
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "after the first of 24 the second plays",
+  "ask": {
+   "cap": 24,
+   "extras": [],
+   "last_watched": 1,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 2
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "at the cap the last episode plays again",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 12,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 12
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a film plays again",
+  "ask": {
+   "cap": 1,
+   "extras": [],
+   "last_watched": 1,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "with no cap the next episode plays",
+  "ask": {
+   "cap": null,
+   "extras": [],
+   "last_watched": 5,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 6
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "left part-way the last episode plays again",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 5,
+   "left_part_way": true,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 5
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "the last episode left part-way plays again",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 12,
+   "left_part_way": true,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 12
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "without history nothing was left part-way",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": true,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a last episode of 0 left part-way is no history",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 0,
+   "left_part_way": true,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a recap goes on to the whole episode after it",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 7.5,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 8
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a recap with no cap goes on to the whole episode after it",
+  "ask": {
+   "cap": null,
+   "extras": [],
+   "last_watched": 7.5,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 8
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a recap past the last episode plays again",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 12.5,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 12.5
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a recap left part-way plays again",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 7.5,
+   "left_part_way": true,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 7.5
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a recap before episode 1 goes on to episode 1",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 0.5,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a recap before episode 1 left part-way plays again",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": 0.5,
+   "left_part_way": true,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 0.5
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "from an extra the next extra beside the same episode",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "12.1",
+    "12.2",
+    "12.3",
+    "12.4"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12.1,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12,
+     "open": true
+    },
+    "next": {
+     "episode": 12.2,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "from the third extra the fourth",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "12.1",
+    "12.2",
+    "12.3",
+    "12.4"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12.3,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12.2,
+     "open": true
+    },
+    "next": {
+     "episode": 12.4,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "from the second extra back to the first",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "12.1",
+    "12.2",
+    "12.3",
+    "12.4"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12.2,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12.1,
+     "open": true
+    },
+    "next": {
+     "episode": 12.3,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "from the last extra back to the third",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "12.1",
+    "12.2",
+    "12.3",
+    "12.4"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12.4,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12.3,
+     "open": true
+    },
+    "next": {
+     "episode": 13,
+     "open": false
+    }
+   }
+  }
+ },
+ {
+  "case": "the last extra of the run has nothing after it under the cap",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "12.1",
+    "12.2",
+    "12.3",
+    "12.4"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12.4,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12.3,
+     "open": true
+    },
+    "next": {
+     "episode": 13,
+     "open": false
+    }
+   }
+  }
+ },
+ {
+  "case": "the last extra with no cap steps to the whole episode after",
+  "ask": {
+   "cap": null,
+   "extras": [
+    "12.1",
+    "12.2",
+    "12.3",
+    "12.4"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12.4,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12.3,
+     "open": true
+    },
+    "next": {
+     "episode": 13,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "a lone recap steps to the whole episodes either side",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "7.5"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 7.5,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 7,
+     "open": true
+    },
+    "next": {
+     "episode": 8,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "extras beside another episode are not this run",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "7.5",
+    "8.5"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 7.5,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 7,
+     "open": true
+    },
+    "next": {
+     "episode": 8,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "the last whole episode steps onto nothing past the cap",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "12.1",
+    "12.2",
+    "12.3",
+    "12.4"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 11,
+     "open": true
+    },
+    "next": {
+     "episode": 13,
+     "open": false
+    }
+   }
+  }
+ },
+ {
+  "case": "after a run of extras a whole episode steps back by one",
+  "ask": {
+   "cap": null,
+   "extras": [
+    "12.1",
+    "12.2",
+    "12.3",
+    "12.4"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 13,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12,
+     "open": true
+    },
+    "next": {
+     "episode": 14,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "a whole episode beside a recap steps by one",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "7.5"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 7,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 6,
+     "open": true
+    },
+    "next": {
+     "episode": 8,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "the episode before the last whole one steps onto it",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "12.1",
+    "12.2",
+    "12.3",
+    "12.4"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 11,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 10,
+     "open": true
+    },
+    "next": {
+     "episode": 12,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "with no cap a step goes on",
+  "ask": {
+   "cap": null,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 98,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 97,
+     "open": true
+    },
+    "next": {
+     "episode": 99,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "mid-show both steps are open",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 5,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 4,
+     "open": true
+    },
+    "next": {
+     "episode": 6,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "the last episode has no next step",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 11,
+     "open": true
+    },
+    "next": {
+     "episode": 13,
+     "open": false
+    }
+   }
+  }
+ },
+ {
+  "case": "past the cap there is no next step",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 13,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12,
+     "open": true
+    },
+    "next": {
+     "episode": 14,
+     "open": false
+    }
+   }
+  }
+ },
+ {
+  "case": "with no cap the next step is open",
+  "ask": {
+   "cap": null,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 99,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 98,
+     "open": true
+    },
+    "next": {
+     "episode": 100,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "from a recap the next step is the whole episode after",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 7.5,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 7,
+     "open": true
+    },
+    "next": {
+     "episode": 8,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "from a recap below the last episode the next step is the last",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 11.5,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 11,
+     "open": true
+    },
+    "next": {
+     "episode": 12,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "after a recap past the last episode there is no next step",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12.5,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12,
+     "open": true
+    },
+    "next": {
+     "episode": 13,
+     "open": false
+    }
+   }
+  }
+ },
+ {
+  "case": "the first episode has no previous step",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 1,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 0,
+     "open": false
+    },
+    "next": {
+     "episode": 2,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "a whole episode steps by one",
+  "ask": {
+   "cap": 12,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 7,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 6,
+     "open": true
+    },
+    "next": {
+     "episode": 8,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "a recap before episode 1 has no previous step",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "0.5"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 0.5,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 0,
+     "open": false
+    },
+    "next": {
+     "episode": 1,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "listed tags that name no episode are not extras",
+  "ask": {
+   "cap": 12,
+   "extras": [
+    "12.1",
+    "12.2",
+    "x",
+    "",
+    "0"
+   ],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": 12.1,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   },
+   "around": {
+    "previous": {
+     "episode": 12,
+     "open": true
+    },
+    "next": {
+     "episode": 12.2,
+     "open": true
+    }
+   }
+  }
+ },
+ {
+  "case": "a download opens on the whole show",
+  "ask": {
+   "cap": null,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": 13
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 13
+   }
+  }
+ },
+ {
+  "case": "a download with no count opens on ten",
+  "ask": {
+   "cap": null,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": null
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 10
+   }
+  }
+ },
+ {
+  "case": "a download of one episode opens on it",
+  "ask": {
+   "cap": null,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": 1
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 1
+   }
+  }
+ },
+ {
+  "case": "a download with a count of 0 opens on one",
+  "ask": {
+   "cap": null,
+   "extras": [],
+   "last_watched": null,
+   "left_part_way": false,
+   "playing": null,
+   "download_max": 0
+  },
+  "steps": {
+   "resume": {
+    "episode": 1
+   },
+   "download": {
+    "from": 1,
+    "to": 1
+   }
+  }
+ }
+]

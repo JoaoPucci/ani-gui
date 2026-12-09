@@ -172,6 +172,11 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/image", get(get_image))
         .route("/api/availability", post(availability::check))
         .route("/api/availability/batch", post(availability::batch))
+        .route("/api/availability/steps", post(availability::steps))
+        .route(
+            "/api/availability/other-audio",
+            post(availability::other_audio),
+        )
         .route("/api/availability/warm", post(post_availability_warm))
         .route("/api/play", post(play_routes::play))
         .route("/api/play/stream", get(play_routes::play_stream))
@@ -516,10 +521,10 @@ async fn get_kitsu_top_rated(
 struct TitleMatchQuery {
     title: String,
     cour: u32,
-    /// The provider whose title this is; none when absent — a history
-    /// row whose key names no provider.
+    /// The history row the title is from, by its key
+    /// ([`title_provider`]).
     #[serde(default)]
-    provider: Option<String>,
+    show_id: Option<String>,
     /// The year the row names, which keeps its guess apart from a
     /// row's titled alike ([`crate::commands::title_match_year`]).
     #[serde(default)]
@@ -539,11 +544,18 @@ async fn get_title_match(
     State(state): State<Arc<AppState>>,
     Query(q): Query<TitleMatchQuery>,
 ) -> Result<Json<Option<String>>, AniError> {
-    let provider =
-        crate::scraper::provider::ProviderId::from_label(q.provider.as_deref().unwrap_or(""));
+    let provider = title_provider(q.show_id.as_deref());
     let title = crate::commands::title_match_year::keyed_title(&q.title, q.year);
     let stored = kitsu_inner::title_match_get(&state, provider, &title, q.cour)?;
     Ok(Json(stored_kitsu_id(stored)))
+}
+
+/// Whose title a title match is for: the provider the key of the row
+/// `show_id` names, none for a row whose key names none, or when the
+/// renderer names no row. The renderer names the row and never the
+/// provider, so it knows no provider's name.
+fn title_provider(show_id: Option<&str>) -> Option<crate::scraper::provider::ProviderId> {
+    show_id.and_then(|id| crate::scraper::provider::ShowKey::parse(id).provider)
 }
 
 /// A stored mapping's value as the renderer receives it: the Kitsu id
@@ -561,10 +573,9 @@ struct TitleMatchBody {
     title: String,
     cour: u32,
     kitsu_id: String,
-    /// The provider whose title this is; none when absent — a history
-    /// row whose key names no provider.
+    /// The history row the title is from ([`TitleMatchQuery::show_id`]).
     #[serde(default)]
-    provider: Option<String>,
+    show_id: Option<String>,
     /// The year the row names ([`TitleMatchQuery::year`]).
     #[serde(default)]
     year: Option<u32>,
@@ -574,8 +585,7 @@ async fn put_title_match(
     State(state): State<Arc<AppState>>,
     Json(body): Json<TitleMatchBody>,
 ) -> Result<StatusCode, AniError> {
-    let provider =
-        crate::scraper::provider::ProviderId::from_label(body.provider.as_deref().unwrap_or(""));
+    let provider = title_provider(body.show_id.as_deref());
     let kitsu_id = crate::kitsu_id::require(&body.kitsu_id)?;
     crate::commands::title_match_store::store_title_match_for_year(
         &state,
@@ -1377,7 +1387,7 @@ mod tests {
         .expect("seed row");
     }
 
-    async fn put_title_match(router: &Router, body: &'static str) -> StatusCode {
+    async fn put_title_match(router: &Router, body: &str) -> StatusCode {
         router
             .clone()
             .oneshot(
@@ -1385,7 +1395,7 @@ mod tests {
                     .method("PUT")
                     .uri("/api/title-match")
                     .header("content-type", "application/json")
-                    .body(Body::from(body))
+                    .body(Body::from(body.to_owned()))
                     .expect("req"),
             )
             .await
@@ -1414,12 +1424,14 @@ mod tests {
     /// the user can remove the row before it does: with no row
     /// searching that title, the request is answered and nothing is
     /// stored — a row stored then would bring back what the removal
-    /// took. The row's provider is part of what it searches.
+    /// took. The row's source is part of what it searches, and the
+    /// renderer names the row the title is from, whose key says it.
     #[tokio::test]
     async fn a_title_match_for_a_title_no_history_row_carries_is_not_stored() {
+        const ROW: &str = "hianime:naruto-20";
         let td = TempDir::new().expect("tempdir");
         let state = test_app_state(&td);
-        list_row(&state, "hianime:naruto-20", "Naruto");
+        list_row(&state, ROW, "Naruto");
         let router = test_router(Arc::new(state));
 
         let unlisted = r#"{"title":"Stone Ocean Part 2","cour":2,"kitsu_id":"46010"}"#;
@@ -1432,7 +1444,7 @@ mod tests {
             "null"
         );
 
-        // The row is hianime's; a request without a provider names none.
+        // The row names its source; a request naming no row names none.
         let other_provider = r#"{"title":"Naruto","cour":1,"kitsu_id":"11"}"#;
         assert_eq!(
             put_title_match(&router, other_provider).await,
@@ -1443,13 +1455,17 @@ mod tests {
             "null"
         );
 
-        let listed = r#"{"title":"Naruto","cour":1,"kitsu_id":"11","provider":"hianime"}"#;
+        let listed = serde_json::json!({
+            "title": "Naruto", "cour": 1, "kitsu_id": "11", "show_id": ROW,
+        })
+        .to_string();
         assert_eq!(
-            put_title_match(&router, listed).await,
+            put_title_match(&router, &listed).await,
             StatusCode::NO_CONTENT
         );
+        let row = url::form_urlencoded::byte_serialize(ROW.as_bytes()).collect::<String>();
         assert_eq!(
-            get_title_match(&router, "title=Naruto&cour=1&provider=hianime").await,
+            get_title_match(&router, &format!("title=Naruto&cour=1&show_id={row}")).await,
             "\"11\""
         );
     }

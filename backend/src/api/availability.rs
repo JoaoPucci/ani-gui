@@ -8,6 +8,11 @@
 //! went out ahead of a reading still running carries that reading's
 //! ticket the way a page read does ([`super::refill`]): the page
 //! waits on the ticket and reads once more when it lands.
+//!
+//! Beside them, two reads a page makes over what it holds. Where a
+//! viewer goes from where they stand reads only what the page sends,
+//! the same in either mode. What is known of the other audio is the
+//! batch read of it, and so branches as the batch does.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -24,6 +29,8 @@ use crate::app::AppState;
 use crate::commands::held_fill;
 use crate::offer::answer::{self, Question};
 use crate::offer::merge::ShowOffer;
+use crate::offer::resume::OtherAudio;
+use crate::offer::steps::{self, Answers, Asks, OtherAudioAsk};
 use crate::offer::{self, Mode};
 
 /// `POST /api/availability`.
@@ -64,6 +71,24 @@ pub(super) async fn batch(
     }
 }
 
+/// `POST /api/availability/steps`: where each viewer asked about
+/// goes from where they stand, from what the page holds. The same in
+/// either mode, and it reads nothing ([`crate::offer::steps`]).
+pub(super) async fn steps(Json(asks): Json<Asks>) -> Json<Answers> {
+    Json(steps::answers(&asks))
+}
+
+/// `POST /api/availability/other-audio`: what is known of the other
+/// audio of a show, read as the batch reads it in the launch's mode,
+/// asking nobody.
+pub(super) async fn other_audio(
+    State(state): State<Arc<AppState>>,
+    Json(asked): Json<OtherAudioAsk>,
+) -> Json<OtherAudio> {
+    let Json(kept) = batch(State(state), Json(asked.batch())).await;
+    Json(asked.answer(&kept))
+}
+
 #[cfg(test)]
 #[path = "availability_test.rs"]
 mod tests;
@@ -71,6 +96,10 @@ mod tests;
 #[cfg(test)]
 #[path = "availability_by_number_test.rs"]
 mod by_number_tests;
+
+#[cfg(test)]
+#[path = "availability_steps_test.rs"]
+mod steps_tests;
 
 #[cfg(test)]
 #[path = "availability_warm_sources_test.rs"]

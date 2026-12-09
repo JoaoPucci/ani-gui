@@ -366,7 +366,7 @@ describe('the franchise page’s banner', () => {
 			);
 		expect(resume()).toBe(false);
 
-		await appLinkDeps().link('hianime:saga', ['hianime:saga'], OPENED);
+		await appLinkDeps().link('listing:saga', ['listing:saga'], OPENED);
 		await vi.waitFor(() => expect(resume()).toBe(true));
 		expect(franchiseReads).toBe(2);
 		expect(src()).toContain(proxied(POSTER));

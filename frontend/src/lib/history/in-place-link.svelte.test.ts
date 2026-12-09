@@ -35,7 +35,7 @@ function ref(id: string, title: string): KitsuAnimeRef {
 }
 
 const CARD: HistoryEntry = {
-	id: 'hianime:jojos-bizarre-adventure-2000-5182',
+	id: 'listing:jojos-bizarre-adventure-2000-5182',
 	title: "JoJo's Bizarre Adventure",
 	ep_no: '1'
 };
@@ -115,7 +115,7 @@ describe('Hide', () => {
 
 	it('is per row', async () => {
 		const f = fake();
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		f.rows = [CARD, other];
 		const s = new InPlaceLinkSession(f.deps);
 		await s.arrive(CARD.id, GUESS.id);
@@ -388,7 +388,7 @@ describe('a pick that lands after the player moved to another card', () => {
 	it('is saved for its own card, and leaves the new session as it is', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake(true);
 		f.rows = [CARD, other];
 		f.deps.group = async (r) => [r.card];
@@ -416,7 +416,7 @@ describe('a pick that lands after the player moved to another card', () => {
 	it('on Home, still reads the cards again', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake();
 		f.rows = [CARD, other];
 		f.deps.group = async (r) => [r.card];
@@ -456,7 +456,7 @@ describe('a "Yes" that fails', () => {
 describe('a later arrival', () => {
 	it("forgets the earlier offer's rows, so a link links the new card's", async () => {
 		const f = fake();
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		f.rows = [CARD, other];
 		f.deps.group = async (r) => [r.card];
 		const linked: string[][] = [];
@@ -561,7 +561,7 @@ describe('a link that lands after the user left the surface', () => {
 describe('an arrival a later one overtook', () => {
 	it('says its answer did not stand, and the later one does', async () => {
 		const f = fake();
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		f.rows = [CARD, other];
 		const s = new InPlaceLinkSession(f.deps);
 		const first = s.arrive(CARD.id, GUESS.id);

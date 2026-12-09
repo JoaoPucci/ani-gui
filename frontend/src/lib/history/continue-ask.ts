@@ -1,0 +1,60 @@
+/**
+ * What a Continue card asks the backend about where its click goes
+ * (`POST /api/availability/steps`): the row's episode as the history
+ * reads it, the cap the card draws with and whether that episode was
+ * left part-way. The answer — on to the next episode, the last one
+ * again at the cap, back to one left part-way — is the backend's
+ * (offer/steps.rs), the same rule the show page's Play follows.
+ */
+import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import type { StepsAsk } from '$lib/availability/steps';
+import { parseHistoryEpisode } from '$lib/play/episode-number';
+
+/** The ask for one row. A row whose episode does not read as one asks
+ *  as a row with no history, which the backend answers with episode
+ *  1; part-way is then not asked about. */
+export function continueAsk(
+	row: Pick<HistoryEntry, 'ep_no'>,
+	kitsuId: string,
+	cap: number | null,
+	leftPartWay?: (kitsuId: string, episode: number) => boolean
+): StepsAsk {
+	const last = parseHistoryEpisode(row.ep_no);
+	return {
+		cap,
+		last_watched: last,
+		left_part_way: last !== null && (leftPartWay?.(kitsuId, last) ?? false)
+	};
+}
+
+/** The asks for the Continue strip, by row id: one for each matched
+ *  card, at its playable count else its show's count. An unmatched
+ *  card names no episode, so it asks nothing. */
+export function continueAsks(
+	rows: readonly HistoryEntry[],
+	matches: Record<string, KitsuAnimeRef | null | undefined>,
+	counts: Record<string, number | undefined>,
+	leftPartWay: (kitsuId: string, episode: number) => boolean
+): Record<string, StepsAsk> {
+	const asks: Record<string, StepsAsk> = {};
+	for (const row of rows) {
+		const match = matches[row.id];
+		if (!match) continue;
+		asks[row.id] = continueAsk(
+			row,
+			match.id,
+			counts[row.id] ?? match.episode_count ?? null,
+			leftPartWay
+		);
+	}
+	return asks;
+}
+
+/** The match a card draws with: `match`, but while `awaiting` the
+ *  backend's answer to where it goes, none yet. */
+export function drawnMatch<M>(
+	match: M | null | undefined,
+	awaiting: boolean
+): M | null | undefined {
+	return awaiting ? undefined : match;
+}

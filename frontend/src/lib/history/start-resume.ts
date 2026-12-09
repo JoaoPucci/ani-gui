@@ -23,8 +23,8 @@
  */
 
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
-import { resolveResumeEpisode } from './resume-episode';
-import { pickNextEpisode, resumeOr } from '$lib/play/next-episode';
+import { resolveResumeCap } from './resume-episode';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
 import { settledRow } from './settled-row';
@@ -129,6 +129,9 @@ export interface StartResumeDeps {
 	/** Whether `episode` of `kitsuId` was left part-way, its position
 	 *  kept. Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
+	/** Where Continue goes from where the viewer stands, as the backend
+	 *  answers it ($lib/availability/steps-ask `askSteps`). */
+	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 	/** Marks `episode` of `kitsuId` started — before the resolve, which
 	 *  records the watch. Omitted, nothing is marked. A local position
 	 *  keyed by the card's show, written for a guessed match too: it is
@@ -198,8 +201,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 			return;
 		}
 		const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
-		const resolved = await resolveResumeEpisode(
-			Number.isFinite(lastWatchedRaw) ? lastWatchedRaw : null,
+		const resolved = await resolveResumeCap(
 			deps.getPlayableCount(entry.id),
 			match.episode_count ?? null,
 			() => deps.fetchInteractiveCount(match, mode),
@@ -236,19 +238,28 @@ export function makeStartResume(deps: StartResumeDeps): (
 			deps.movePosition?.(match.id, now.former, now.last);
 		}
 		const last = now.last;
-		const next =
-			last === card
-				? resolved.episode
-				: pickNextEpisode(last, count ?? match.episode_count ?? null);
-		// The last watched episode was left part-way: going back to it,
-		// not on to the next, is what Continue means.
-		const episode = resumeOr(
-			last,
-			next,
-			last !== null && (deps.leftPartWay?.(match.id, last) ?? false)
-		);
+		// Where Continue goes from the row as it reads now, within the
+		// settled cap, is the backend's: on to the next episode, the last
+		// one again at the cap, or back to it when it was left part-way.
+		const answered = await deps
+			.steps([
+				{
+					cap: resolved.cap,
+					last_watched: last,
+					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false)
+				}
+			])
+			.catch(() => null);
 		if (typeof count === 'number' && asFound(entry.id)) {
 			deps.setPlayableCount(entry.id, count, approximate);
+		}
+		const episode = answered?.[0]?.resume.episode;
+		// The backend could not be asked: nothing is played, and the card
+		// is free to be clicked again.
+		if (episode === undefined) {
+			deps.onProgress(null);
+			deps.onBusy(null);
+			return;
 		}
 
 		const row = guessRow(guess, line);

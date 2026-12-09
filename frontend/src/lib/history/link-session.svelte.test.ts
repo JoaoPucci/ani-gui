@@ -8,6 +8,7 @@ import { m } from '$lib/paraglide/messages';
 import { LinkSession, type LinkNotice, type LinkSessionDeps } from './link-session.svelte';
 import { notePlayed, __resetGuessPlaysForTests } from './guess-plays';
 import { ruleDeps } from '../../test/link-rules-fake';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 
 function ref(id: string, over: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
 	return {
@@ -32,7 +33,7 @@ function ref(id: string, over: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
 }
 
 const CARD: HistoryEntry = {
-	id: 'hianime:gintama-season-4-1381',
+	id: 'listing:gintama-season-4-1381',
 	title: 'Gintama Season 4',
 	ep_no: '3'
 };
@@ -100,6 +101,42 @@ describe('the episode the picker names', () => {
 		await s.arrive(CARD.id, GUESS);
 		await s.start();
 		expect(s.episode).toBe('4');
+	});
+
+	it("is the backend's answer for the row's Continue, asked with the guessed show's count", async () => {
+		const steps = vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 10 } }))
+		);
+		const s = new LinkSession(fake({ steps }).deps);
+		await s.arrive(CARD.id, GUESS);
+		expect(s.episode).toBe('9');
+		expect(steps.mock.calls[0][0]).toEqual([{ cap: null, last_watched: 3 }]);
+	});
+
+	it("ends the question about the row's Continue with the session's reads", async () => {
+		const signals: (AbortSignal | undefined)[] = [];
+		const steps = vi.fn(
+			(_asks: StepsAsk[], opts?: { signal?: AbortSignal }) =>
+				new Promise<Steps[]>(() => signals.push(opts?.signal))
+		);
+		const s = new LinkSession(fake({ steps }).deps);
+		void s.arrive(CARD.id, GUESS);
+		await vi.waitFor(() => expect(signals).toHaveLength(1));
+		expect(signals[0]?.aborted).toBe(false);
+		s.endReads();
+		expect(signals[0]?.aborted).toBe(true);
+	});
+
+	it('names no episode when the backend cannot be asked, and reads no candidates', async () => {
+		const f = fake({ steps: () => Promise.reject(new Error('sidecar gone')) });
+		const candidates = vi.spyOn(f.deps, 'candidates');
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		expect(s.episode).toBe('');
+		await s.start();
+		expect(candidates).not.toHaveBeenCalled();
+		expect(s.failed).toBe(true);
 	});
 
 	it('is the one the backend measures the candidates against', async () => {
@@ -462,7 +499,7 @@ describe('LinkSession', () => {
 		// new arrival's offer nor takes the user away from it.
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake();
 		f.rows = [CARD, other];
 		const link = f.deps.link;
@@ -491,7 +528,7 @@ describe('LinkSession', () => {
 	it('says a link that failed after a later arrival in a notice, not in the new picker', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
-		const other: HistoryEntry = { ...CARD, id: 'hianime:other-1' };
+		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
 		const f = fake();
 		f.rows = [CARD, other];
 		f.deps.link = async () => {

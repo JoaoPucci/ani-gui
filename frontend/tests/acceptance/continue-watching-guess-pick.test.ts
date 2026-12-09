@@ -6,7 +6,7 @@
 // "(2009)" in its title, or the year its show key carries, which the
 // history route reads for it (`key_year`). The user's Black Clover card
 // used to open Kitsu's one-episode Jump Festa special, whose slug the
-// title spells, and play nothing; the JoJo card from hianime's 2000
+// title spells, and play nothing; the JoJo card from a source's 2000
 // listing opened the 2012 series and played it.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -144,7 +144,7 @@ async function playTheCard(
 describe('a guessed Continue card for Black Clover', () => {
 	it('opens and plays the TV series, not the special its title spells the slug of', async () => {
 		const asked = await playTheCard(
-			{ ep_no: '1', id: 'hianime:black-clover-949', title: 'Black Clover' },
+			{ ep_no: '1', id: 'listing:black-clover-949', title: 'Black Clover' },
 			[
 				hit('13209', 'Black Clover', 'black-clover-tv', 'TV', '2017-10-03', 170, {
 					en: 'Black Clover',
@@ -171,12 +171,12 @@ describe('a guessed Continue card for Black Clover', () => {
 	});
 });
 
-describe("a guessed Continue card for hianime's 2000 JoJo listing", () => {
+describe("a guessed Continue card for a source's 2000 JoJo listing", () => {
 	it('opens and plays the 2000 OVA its key names, not the 2012 series', async () => {
 		const asked = await playTheCard(
 			{
 				ep_no: '1',
-				id: 'hianime:jojos-bizarre-adventure-2000-5182',
+				id: 'listing:jojos-bizarre-adventure-2000-5182',
 				title: "JoJo's Bizarre Adventure",
 				key_year: 2000
 			},
@@ -223,13 +223,13 @@ describe('two guessed Continue cards titled alike, from different years', () => 
 		const rows = [
 			{
 				ep_no: '1',
-				id: 'hianime:jojos-bizarre-adventure-2012-9',
+				id: 'listing:jojos-bizarre-adventure-2012-9',
 				title: "JoJo's Bizarre Adventure",
 				key_year: 2012
 			},
 			{
 				ep_no: '1',
-				id: 'hianime:jojos-bizarre-adventure-2000-5182',
+				id: 'listing:jojos-bizarre-adventure-2000-5182',
 				title: "JoJo's Bizarre Adventure",
 				key_year: 2000
 			}
@@ -297,7 +297,7 @@ describe('two guessed Continue cards titled alike, from different years', () => 
 	});
 });
 
-describe('a guessed Continue card for hianime\'s "Jujutsu Kaisen (TV)"', () => {
+describe('a guessed Continue card for a source\'s "Jujutsu Kaisen (TV)"', () => {
 	it('opens and plays the series, not the special the row rules out', async () => {
 		// Kitsu's search for the title returns the New Year's Special
 		// alone. The backend answers that the row rules it out (its title
@@ -320,7 +320,7 @@ describe('a guessed Continue card for hianime\'s "Jujutsu Kaisen (TV)"', () => {
 		let asked: { key: string; title: string; episode: number; hits: { id: string }[] } | null =
 			null;
 		const play = await playTheCard(
-			{ ep_no: '12', id: 'hianime:jujutsu-kaisen-237', title: 'Jujutsu Kaisen (TV)' },
+			{ ep_no: '12', id: 'listing:jujutsu-kaisen-237', title: 'Jujutsu Kaisen (TV)' },
 			[special],
 			'Jujutsu Kaisen',
 			[
@@ -330,13 +330,13 @@ describe('a guessed Continue card for hianime\'s "Jujutsu Kaisen (TV)"', () => {
 				}),
 				http.get(`${API_BASE}/api/kitsu/resolve-allmanga/:showId`, ({ params }) =>
 					HttpResponse.json<KitsuAnimeRef | null>(
-						params.showId === 'hianime:jujutsu-kaisen-237' ? series : null
+						params.showId === 'listing:jujutsu-kaisen-237' ? series : null
 					)
 				)
 			]
 		);
 		expect(asked).toMatchObject({
-			key: 'hianime:jujutsu-kaisen-237',
+			key: 'listing:jujutsu-kaisen-237',
 			title: 'Jujutsu Kaisen (TV)',
 			episode: 12,
 			hits: [{ id: '43886' }]

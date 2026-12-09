@@ -83,8 +83,8 @@ const TITLE = 'Gintama Season 5';
 const GUESS = '12553';
 const GUESS_TITLE = 'Gintama.';
 /** The card's own row, and the listing a wrong guess's play lands on. */
-const CARD = 'hianime:gintama-season-5-1385';
-const ELSEWHERE = 'hianime:gintama-2017-9999';
+const CARD = 'listing:gintama-season-5-1385';
+const ELSEWHERE = 'listing:gintama-2017-9999';
 
 interface Row {
 	ep_no: string;

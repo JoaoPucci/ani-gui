@@ -34,8 +34,8 @@ describe('a play session opened from a guessed Continue match', () => {
 	});
 
 	it("names the card's row on its plays, and no other session does", () => {
-		expect(guessRow(true, 'hianime:show-1')).toBe('hianime:show-1');
-		expect(guessRow(false, 'hianime:show-1')).toBeUndefined();
+		expect(guessRow(true, 'listing:show-1')).toBe('listing:show-1');
+		expect(guessRow(false, 'listing:show-1')).toBeUndefined();
 		expect(guessRow(true, null)).toBeUndefined();
 	});
 
@@ -57,9 +57,9 @@ describe('a play session opened from a guessed Continue match', () => {
 
 describe('a play session opened from a Continue card', () => {
 	it('carries the history row on every URL it builds for itself', () => {
-		const q = withRow('?session=s&episode=3&guess=1', 'hianime:show-1');
+		const q = withRow('?session=s&episode=3&guess=1', 'listing:show-1');
 		const params = new URLSearchParams(q.slice(1));
-		expect(openedFromRow(params)).toBe('hianime:show-1');
+		expect(openedFromRow(params)).toBe('listing:show-1');
 		expect(params.get('guess')).toBe('1');
 		expect(withRow('?', 'r')).toBe('?row=r');
 	});

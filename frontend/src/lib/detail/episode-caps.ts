@@ -72,7 +72,8 @@ export function minCap(a: number | null, b: number | null): number | null {
 
 /**
  * Clamp an episode cap to the aired count. The primary Play/Continue
- * CTA computes its target as `pickNextEpisode(last, cap)` — without
+ * CTA's target is the backend's answer at this cap
+ * (`POST /api/availability/steps`) — without
  * the clamp, a user watched through the aired count gets "Continue"
  * into an unaired episode, the same doomed resolution the tiles
  * disable. Unknown airing data passes the cap

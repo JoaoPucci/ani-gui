@@ -180,6 +180,9 @@ async function launchAppWithStubsOnce(
   await stub("**/api/availability", (r) =>
     answer(r, json({ available: true, episode_count: 12, extra_episodes: [] })),
   );
+  // Where the show page's Play goes is the backend's own rule, from
+  // what the page holds (stubs.ts).
+  await stub("**/api/availability/steps", (r) => r.continue());
   // The page looks the show up by title and starts resolving its first
   // episode ahead of a click; neither is what the click test checks.
   await stub("**/api/kitsu/search", (r) => answer(r, json([])));

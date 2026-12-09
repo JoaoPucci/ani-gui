@@ -9,7 +9,7 @@
 //! Continue rule (the next episode, the last one again when it was left
 //! part-way or when it is the last one available — Kitsu's count capped
 //! at the episodes aired, as the renderer sends it — and an extra going
-//! on to the whole episode above it: `frontend/src/lib/play/next-episode.ts`),
+//! on to the whole episode above it: [`crate::offer::resume::resume`]),
 //! is opened when it is past the card's episode. The streaming source's
 //! own count, which Home's Continue also caps at, is not read: it takes
 //! a request to the provider. A pick whose next episode is aired but
@@ -56,39 +56,10 @@ pub struct SwitchEpisode {
     pub episode: Option<f64>,
 }
 
-/// The episode a row's `ep_no` names, as the history reads it (the
-/// renderer's `parseHistoryEpisode`): its leading number, a fraction
-/// included when a dot and digits follow (`7.5`, the first of a range
-/// `1-12`), `None` for no positive episode.
-#[must_use]
-pub fn row_episode(ep_no: &str) -> Option<f64> {
-    let text = ep_no.trim_start();
-    let whole = text.chars().take_while(char::is_ascii_digit).count();
-    if whole == 0 {
-        return None;
-    }
-    let rest = &text[whole..];
-    let frac = rest
-        .strip_prefix('.')
-        .map_or(0, |r| r.chars().take_while(char::is_ascii_digit).count());
-    let end = if frac > 0 { whole + 1 + frac } else { whole };
-    text[..end].parse::<f64>().ok().filter(|n| *n > 0.0)
-}
-
-/// The episode Continue opens for a show last watched at `own`.
+/// The episode Continue opens for a show last watched at `own`: the
+/// app's Continue rule, as the pages read it.
 fn resume(own: f64, cap: Option<u32>, part_way: &[f64]) -> f64 {
-    if part_way.contains(&own) {
-        return own;
-    }
-    let next = if own.fract() == 0.0 {
-        own + 1.0
-    } else {
-        own.ceil()
-    };
-    match cap {
-        Some(cap) if next > f64::from(cap) => own,
-        _ => next,
-    }
+    crate::offer::resume::resume(Some(own), cap, part_way.contains(&own))
 }
 
 /// The pick's own episode a switch from the card's `card_episode`
@@ -115,7 +86,7 @@ pub fn plan(state: &AppState, args: &SwitchArgs) -> Result<SwitchEpisode> {
     let own = crate::commands::history::history_by_kitsu_except(state, kitsu_id, |row| {
         crate::commands::history_link::card_listing(&args.card, row)
     })?;
-    let own = own.and_then(|r| row_episode(&r.ep_no));
+    let own = own.and_then(|r| crate::offer::resume::history_episode(&r.ep_no));
     Ok(SwitchEpisode {
         episode: switch_episode(args.episode, own, args.episode_count, &args.part_way),
     })

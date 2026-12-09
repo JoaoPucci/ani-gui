@@ -36,7 +36,7 @@
 use std::sync::Arc;
 
 use super::card::{self, Said, Verdict};
-use super::merge::{self, Asked, Place, ShowOffer};
+use super::merge::{self, Asked, ShowOffer};
 use super::standing::{self, Seated};
 use super::SourcesOn;
 use crate::app::AppState;
@@ -52,8 +52,8 @@ mod question;
 #[path = "answer_reading.rs"]
 mod reading;
 
-use question::{other, show_asked};
-pub use question::{Question, Viewer};
+use question::show_asked;
+pub use question::Question;
 use reading::Reading;
 
 /// What of the show `asked` names can be played, and how far, from
@@ -72,26 +72,9 @@ pub(crate) async fn answer(
         class: asked.class(),
     };
     let views = reading.asked(seated).await;
-    // The other audio is read from what is kept: nobody asked about
-    // it, and what is known of it is a hint beside this answer.
-    let beside = Reading {
-        audio: other(audio),
-        class: RequestClass::CardCheck,
-        ..reading
-    };
-    let kept_beside = beside.kept(seated).await;
-    let unplaced = Asked {
-        place: Place::default(),
-        kitsu_count: show.query.episode_count,
-        ceiling: show.ceiling,
-        other_audio: None,
-    };
-    let other_audio = merge::merge(&unplaced, &kept_beside).as_other();
     merge::merge(
         &Asked {
-            place: asked.place(),
-            other_audio,
-            ..unplaced
+            ceiling: show.ceiling,
         },
         &views,
     )
@@ -200,13 +183,11 @@ async fn kept_count(
         class: RequestClass::CardCheck,
     };
     let views = reading.kept(seated).await;
-    let unplaced = Asked {
-        place: Place::default(),
-        kitsu_count: None,
+    // A show placed from what is kept: no ceiling is read for it.
+    let uncounted = Asked {
         ceiling: Ceiling::Unknown,
-        other_audio: None,
     };
-    merge::merge(&unplaced, &views)
+    merge::merge(&uncounted, &views)
         .as_other()
         .and_then(|kept| kept.count)
 }

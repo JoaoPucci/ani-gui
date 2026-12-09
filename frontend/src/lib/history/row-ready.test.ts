@@ -4,6 +4,13 @@ import type { HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 
 import { episodeAnswer, kitsuRefAnswer } from '$lib/testing/wire-answers';
 import type { ContinueRowReadyDeps } from './row-ready';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
+import { askFakeSteps } from '../../test/steps-fake';
+
+// The episode a card shows is the one its click plays, as the backend
+// answers it for the row (offer/steps.rs, answered by its fake): the
+// handler asks before it fetches, so each case lets that answer land.
+const flush = () => new Promise((r) => setTimeout(r, 0));
 function makeEntry(id: string, ep: string, title: string): HistoryEntry {
 	return { id, ep_no: ep, title };
 }
@@ -63,6 +70,7 @@ function makeSpy(
 	return {
 		deps: {
 			historyById,
+			steps: askFakeSteps,
 			fetchKitsuEpisodes,
 			setMatch: (id, m) => calls.setMatch.push([id, m]),
 			setPlayableCount: (id, c) => calls.setPlayableCount.push([id, c]),
@@ -85,7 +93,7 @@ describe('makeContinueRowReadyHandler', () => {
 		const handle = makeContinueRowReadyHandler(spy.deps);
 
 		handle('hist-a', null, null);
-		await Promise.resolve();
+		await flush();
 
 		expect(spy.calls.setMatch).toEqual([['hist-a', null]]);
 		expect(spy.calls.setPlayableCount).toEqual([]);
@@ -100,12 +108,11 @@ describe('makeContinueRowReadyHandler', () => {
 		const handle = makeContinueRowReadyHandler(spy.deps);
 
 		handle('hist-a', match, 12);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(spy.calls.setMatch).toEqual([['hist-a', match]]);
 		expect(spy.calls.setPlayableCount).toEqual([['hist-a', 12]]);
-		// last_watched=5, cap=12 → pickNextEpisode = 6. Page for ep 6
+		// last_watched=5, cap=12 → Continue's episode is 6. Page for ep 6
 		// is Math.ceil(6 / EPISODES_KITSU_PAGE_SIZE) = 1.
 		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledWith('k-a', 1, expect.anything());
 		expect(spy.calls.setEpisode).toEqual([['hist-a', expect.objectContaining({ number: 6 })]]);
@@ -122,8 +129,7 @@ describe('makeContinueRowReadyHandler', () => {
 		const handle = makeContinueRowReadyHandler(spy.deps);
 
 		handle('hist-a', match, null);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(spy.calls.setMatch).toEqual([['hist-a', match]]);
 		expect(spy.calls.setPlayableCount).toEqual([]);
@@ -141,7 +147,7 @@ describe('makeContinueRowReadyHandler', () => {
 		const match = makeMatch('k-orphan', 12);
 
 		handle('hist-missing', match, 12);
-		await Promise.resolve();
+		await flush();
 
 		expect(spy.calls.setMatch).toEqual([['hist-missing', match]]);
 		expect(spy.calls.setPlayableCount).toEqual([['hist-missing', 12]]);
@@ -170,8 +176,7 @@ describe('makeContinueRowReadyHandler', () => {
 		const handle = makeContinueRowReadyHandler(spy.deps);
 
 		handle('hist-a', match, 12);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(spy.calls.setEpisode).toEqual([
 			['hist-a', expect.objectContaining({ relative_number: 6 })]
@@ -185,8 +190,7 @@ describe('makeContinueRowReadyHandler', () => {
 		const handle = makeContinueRowReadyHandler(spy.deps);
 
 		handle('hist-a', match, 12);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(spy.calls.setEpisode).toEqual([['hist-a', null]]);
 	});
@@ -214,8 +218,7 @@ describe('makeContinueRowReadyHandler', () => {
 		const handle = makeContinueRowReadyHandler(spy.deps);
 
 		handle('hist-a', match, 12);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(spy.calls.setEpisode).toEqual([['hist-a', null]]);
 	});
@@ -224,36 +227,33 @@ describe('makeContinueRowReadyHandler', () => {
 		// A user-edited or otherwise malformed
 		// ep_no ('abc', '0', empty) must not surface a phantom "watched
 		// episode 1, ready for episode 2" state. The detail page's
-		// defaultEpisode reads raw `parseInt(resumeEntry.ep_no, 10)`
-		// and lets pickNextEpisode collapse NaN/<1 to episode 1. The
-		// home handler must do the same so both Continue surfaces
-		// agree on a malformed row.
+		// asks with the raw row read as no episode, and the backend
+		// answers episode 1. The home handler must do the same so both
+		// Continue surfaces agree on a malformed row.
 		const entry = makeEntry('hist-a', 'abc', 'Show A');
 		const match = makeMatch('k-a', 12);
 		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(1)]));
 		const handle = makeContinueRowReadyHandler(spy.deps);
 
 		handle('hist-a', match, 12);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(spy.calls.setMatch).toEqual([['hist-a', match]]);
 		expect(spy.calls.setPlayableCount).toEqual([['hist-a', 12]]);
-		// pickNextEpisode(NaN, 12) → 1; ceil(1/20) → page 1; setEpisode
+		// No episode, cap 12 → 1; ceil(1/20) → page 1; setEpisode
 		// receives the ep-1 row, not an ep-2 lookup that would miss.
 		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledWith('k-a', 1, expect.anything());
 		expect(spy.calls.setEpisode).toEqual([['hist-a', expect.objectContaining({ number: 1 })]]);
 	});
 
-	it('ep_no="0" is treated as no-history (matches pickNextEpisode\'s <1 fence)', async () => {
+	it('ep_no="0" is treated as no-history (as Continue reads an episode below 1)', async () => {
 		const entry = makeEntry('hist-a', '0', 'Show A');
 		const match = makeMatch('k-a', 12);
 		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(1)]));
 		const handle = makeContinueRowReadyHandler(spy.deps);
 
 		handle('hist-a', match, 12);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(spy.calls.setEpisode).toEqual([['hist-a', expect.objectContaining({ number: 1 })]]);
 	});
@@ -285,6 +285,7 @@ describe('refinement re-fire (render-then-refine)', () => {
 		const episodes: [string, KitsuEpisode | null][] = [];
 		const handler = makeContinueRowReadyHandler({
 			historyById: new Map([[entry.id, entry]]),
+			steps: askFakeSteps,
 			fetchKitsuEpisodes,
 			setMatch: () => {},
 			setPlayableCount: () => {},
@@ -298,12 +299,10 @@ describe('refinement re-fire (render-then-refine)', () => {
 
 		// Refinement's fetch lands first…
 		second.resolve([makeKitsuEpisode(12)]);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 		// …then the stale release-time fetch straggles in.
 		first.resolve([makeKitsuEpisode(13)]);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(episodes.at(-1)).toEqual(['h1', makeKitsuEpisode(12)]);
 	});
@@ -328,6 +327,7 @@ describe('refinement re-fire (render-then-refine)', () => {
 		const episodes: [string, KitsuEpisode | null][] = [];
 		const handler = makeContinueRowReadyHandler({
 			historyById: new Map([[entry.id, entry]]),
+			steps: askFakeSteps,
 			fetchKitsuEpisodes,
 			setMatch: () => {},
 			setPlayableCount: () => {},
@@ -338,12 +338,11 @@ describe('refinement re-fire (render-then-refine)', () => {
 		handler(entry.id, match, null);
 		handler(entry.id, match, 24);
 
+		await flush();
 		expect(fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
 
 		first.resolve([makeKitsuEpisode(6)]);
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(episodes.at(-1)).toEqual(['h1', makeKitsuEpisode(6)]);
 	});
@@ -363,6 +362,7 @@ describe('refinement re-fire (render-then-refine)', () => {
 		const episodes: [string, KitsuEpisode | null][] = [];
 		const handler = makeContinueRowReadyHandler({
 			historyById: new Map([[entry.id, entry]]),
+			steps: askFakeSteps,
 			fetchKitsuEpisodes,
 			setMatch: () => {},
 			setPlayableCount: () => {},
@@ -372,14 +372,13 @@ describe('refinement re-fire (render-then-refine)', () => {
 		handler(entry.id, match, null); // next 13
 		handler(entry.id, match, 12); // next 12 — a real change
 
+		await flush();
 		expect(fetchKitsuEpisodes).toHaveBeenCalledTimes(2);
 
 		second.resolve([makeKitsuEpisode(12)]);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 		first.resolve([makeKitsuEpisode(13)]);
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 
 		expect(episodes.at(-1)).toEqual(['h1', makeKitsuEpisode(12)]);
 	});
@@ -395,6 +394,7 @@ describe('refinement re-fire (render-then-refine)', () => {
 		);
 		const handler = makeContinueRowReadyHandler({
 			historyById: new Map([[entry.id, entry]]),
+			steps: askFakeSteps,
 			fetchKitsuEpisodes,
 			setMatch: () => {},
 			setPlayableCount: () => {},
@@ -402,12 +402,99 @@ describe('refinement re-fire (render-then-refine)', () => {
 		});
 
 		handler(entry.id, match, 24);
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
+		await flush();
 		handler(entry.id, match, 24);
 
+		await flush();
 		expect(fetchKitsuEpisodes).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("makeContinueRowReadyHandler — the episode is the backend's", () => {
+	it("fetches and names the episode the backend answers for the row's Continue", async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(9)]));
+		const steps = vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map(() => ({ resume: { episode: 9 }, download: { from: 1, to: 10 } }))
+		);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, steps });
+		handle('hist-a', makeMatch('k-a', 24), 12);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		expect(steps).toHaveBeenCalledWith([{ cap: 12, last_watched: 5, left_part_way: false }]);
+		expect(spy.calls.setEpisode[0]).toEqual(['hist-a', expect.objectContaining({ number: 9 })]);
+	});
+
+	it("asks with Kitsu's count until the playable count is in", async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		const spy = makeSpy([entry]);
+		const steps = vi.fn(askFakeSteps);
+		makeContinueRowReadyHandler({ ...spy.deps, steps })('hist-a', makeMatch('k-a', 24), null);
+		await flush();
+		expect(steps).toHaveBeenCalledWith([{ cap: 24, last_watched: 5, left_part_way: false }]);
+	});
+
+	it('fetches nothing, and leaves the card as it is, when the backend cannot be asked', async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		const spy = makeSpy([entry]);
+		const handle = makeContinueRowReadyHandler({
+			...spy.deps,
+			steps: () => Promise.reject(new Error('sidecar gone'))
+		});
+		handle('hist-a', makeMatch('k-a', 24), 12);
+		await flush();
+		expect(spy.calls.setMatch).toHaveLength(1);
+		expect(spy.fetchKitsuEpisodes).not.toHaveBeenCalled();
+		expect(spy.calls.setEpisode).toEqual([]);
+	});
+
+	it("drops an answer for the row that lands after a later one's", async () => {
+		const entry = makeEntry('h1', '12', 'Show');
+		const spy = makeSpy([entry], (_k, page) => Promise.resolve([makeKitsuEpisode(page * 12)]));
+		const pending: ((episode: number) => void)[] = [];
+		const steps = (asks: StepsAsk[]) =>
+			new Promise<Steps[]>((resolve) =>
+				pending.push((episode) =>
+					resolve(asks.map(() => ({ resume: { episode }, download: { from: 1, to: 10 } })))
+				)
+			);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, steps });
+		handle('h1', makeMatch('k1', 24), null);
+		handle('h1', makeMatch('k1', 24), 12);
+		// The refinement's answer (replay 12) lands first, then the
+		// release's (13) straggles in: the card keeps 12.
+		pending[1](12);
+		await flush();
+		pending[0](13);
+		await flush();
+		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
+		expect(spy.calls.setEpisode.at(-1)).toEqual(['h1', expect.objectContaining({ number: 12 })]);
+	});
+
+	it("drops an answer for the row that lands after a later one's failed", async () => {
+		const entry = makeEntry('h1', '12', 'Show');
+		const spy = makeSpy([entry], (_k, page) => Promise.resolve([makeKitsuEpisode(page * 12)]));
+		const pending: ((episode: number | null) => void)[] = [];
+		const steps = (asks: StepsAsk[]) =>
+			new Promise<Steps[]>((resolve, reject) =>
+				pending.push((episode) =>
+					episode === null
+						? reject(new Error('sidecar gone'))
+						: resolve(asks.map(() => ({ resume: { episode }, download: { from: 1, to: 10 } })))
+				)
+			);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, steps });
+		handle('h1', makeMatch('k1', 24), null);
+		handle('h1', makeMatch('k1', 24), 12);
+		// The refinement's ask fails, then the release's answer (13)
+		// straggles in: it is for a row as it no longer reads, and the
+		// card is left as it is.
+		pending[1](null);
+		await flush();
+		pending[0](13);
+		await flush();
+		expect(spy.fetchKitsuEpisodes).not.toHaveBeenCalled();
+		expect(spy.calls.setEpisode).toEqual([]);
 	});
 });
 

@@ -9,38 +9,17 @@ use crate::app::AppState;
 use crate::commands::availability::AvailabilityArgs;
 use crate::foundation::witness::Witness;
 use crate::foundation::{self, Ask, Show};
-use crate::offer::merge::Place;
-use crate::offer::{resume, SourcesOn};
+use crate::offer::SourcesOn;
 use crate::sources::{Audio, Cx, RequestClass, ShowQuery, SiteAccess};
 
 /// What the check is asked in the video sources' mode: the released
-/// check's question, and where the viewer stands in the show.
+/// check's question. Where the viewer stands is not asked here: the
+/// steps route answers it (`crate::offer::steps`).
 #[derive(Debug, Clone, Deserialize)]
 pub struct Question {
     /// The released check's question, field for field.
     #[serde(flatten)]
     pub released: AvailabilityArgs,
-    /// Where the viewer stands in the show.
-    #[serde(flatten)]
-    pub viewer: Viewer,
-}
-
-/// Where the viewer stands in the show asked about. Every field may
-/// be left out: a question that says nothing of the viewer is one
-/// from a viewer with no history, on a page that plays no episode.
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct Viewer {
-    /// The episode the viewer's history names for the show, as the
-    /// history row writes it. Absent with no history.
-    #[serde(default)]
-    pub last_watched: Option<String>,
-    /// Whether that episode was left part-way.
-    #[serde(default)]
-    pub left_part_way: bool,
-    /// The episode being played, as the page's address names it.
-    /// Absent on a page that plays none.
-    #[serde(default)]
-    pub playing: Option<String>,
 }
 
 impl Question {
@@ -61,29 +40,6 @@ impl Question {
         } else {
             RequestClass::ShowPage
         }
-    }
-
-    /// Where the viewer stands in the show. The last episode watched
-    /// is read as a history row is, by the number it starts with; the
-    /// episode playing as the page reads its own address, whole.
-    pub(super) fn place(&self) -> Place {
-        let viewer = &self.viewer;
-        Place {
-            last_watched: viewer
-                .last_watched
-                .as_deref()
-                .and_then(resume::history_episode),
-            left_part_way: viewer.left_part_way,
-            playing: viewer.playing.as_deref().and_then(resume::named_episode),
-        }
-    }
-}
-
-/// The other audio.
-pub(super) const fn other(audio: Audio) -> Audio {
-    match audio {
-        Audio::Sub => Audio::Dub,
-        Audio::Dub => Audio::Sub,
     }
 }
 

@@ -76,7 +76,7 @@ const EPISODES = Array.from({ length: 36 }, (_, i) => ({
 	airdate: null,
 	thumbnail: null
 }));
-const ROW = 'hianime:stitched-show-4';
+const ROW = 'listing:stitched-show-4';
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;

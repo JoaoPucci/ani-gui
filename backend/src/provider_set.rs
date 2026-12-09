@@ -23,11 +23,6 @@
 //!   requests it builds from its own site are held to that origin
 //!   ([`FetchRequest::held_to_origin`](crate::scraper::fetch::FetchRequest::held_to_origin)),
 //!   and an answer from elsewhere is refused, as hianime's client does;
-//! - its label in the renderer's list, `LABELED` in
-//!   `frontend/src/lib/history/show-key.ts`, which `StreamProvider` is
-//!   derived from — left out, its show keys read there as naming no
-//!   provider and its title matches are filed under the legacy
-//!   segment;
 //! - the documents that name the shipped providers: the sites it
 //!   contacts in `docs/PRIVACY.md`; `docs/architecture.md`'s data
 //!   flow and its provider section; the bridge's list of APIs in
@@ -35,11 +30,12 @@
 //!
 //! Nothing else in the code names providers one by one: [`ProviderId::from_label`]
 //! and [`ShowKey::parse`](crate::scraper::provider::ShowKey::parse)
-//! walk every known id, so a new variant's label is recognised in
-//! stored keys as soon as it exists. Its label has to equal the
-//! identifier it serializes as — the renderer sends that identifier
-//! where the API reads a label — which `provider_set_test.rs` checks
-//! for every member of [`ProviderId::ALL`].
+//! walk every known id, so a new variant's label is recognised as soon
+//! as it exists, in stored keys and in the keys the renderer hands
+//! over whole (it names no provider itself). Its label
+//! has to equal the identifier it serializes as, so a key's label and
+//! a wire field name a provider the same way, which
+//! `provider_set_test.rs` checks for every member of [`ProviderId::ALL`].
 //!
 //! A gate exists for every known id, not just the ordered ones, so a
 //! change of order never leaves a walked provider without one.

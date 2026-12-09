@@ -11,10 +11,10 @@
  * cancels, and nothing a cancelled one answers is shown.
  */
 
-import { continueEpisode } from '$lib/play/next-episode';
 import { visitSeries, type Visit } from '$lib/navigation/visit';
 import type { LinkCandidate, LinkWarning } from '$lib/api';
 import { loadCandidates, searchCandidates, type LinkDeps, type LinkOffer } from './link-offer';
+import { OfferEpisode } from './link-episode';
 
 export class LinkPicker {
 	offer = $state<LinkOffer | null>(null);
@@ -26,6 +26,10 @@ export class LinkPicker {
 	 *  card — what its card, breadcrumb or player shows — or null when
 	 *  it named none. */
 	protected shownEpisode = $state<number | null>(null);
+	/** The episode the offer's card plays on, as the backend answers
+	 *  it: asked before the offer shows, so it is never drawn without
+	 *  one. */
+	protected readonly episodes: OfferEpisode;
 
 	#pickerDeps: LinkDeps;
 	#query = 0;
@@ -34,6 +38,7 @@ export class LinkPicker {
 
 	constructor(deps: LinkDeps) {
 		this.#pickerDeps = deps;
+		this.episodes = new OfferEpisode(deps.steps);
 	}
 
 	/** What the chosen show would be worth a second look for, as the
@@ -44,16 +49,10 @@ export class LinkPicker {
 
 	/** The episode the card offers, as the card, the breadcrumb and the
 	 *  player show it: the one the surface named, else the one a
-	 *  Continue click plays for the row's guessed show. */
+	 *  Continue click plays for the row's guessed show, as the backend
+	 *  answered it. None while that is not answered. */
 	get episode(): string {
-		return this.offer ? String(this.#episodeNumber(this.offer)) : '';
-	}
-
-	#episodeNumber(offer: LinkOffer): number {
-		return (
-			this.shownEpisode ??
-			continueEpisode(offer.current.id, offer.entry.ep_no, offer.current.episode_count)
-		);
+		return this.offer ? this.episodes.label(this.shownEpisode) : '';
 	}
 
 	/** Begin the reads of an arrival, cancelling those of the one before. */
@@ -76,7 +75,17 @@ export class LinkPicker {
 		this.failed = false;
 		this.candidates = null;
 		const query = ++this.#query;
-		const episode = this.#episodeNumber(offer);
+		const known = this.episodes.number(this.shownEpisode);
+		const episode = known instanceof Promise ? await known : known;
+		if (query !== this.#query || this.offer !== offer) return;
+		// Without the episode the card offers, the candidates cannot be
+		// measured against it: the backend is not answering, and the
+		// picker says so, as it does when the candidates fail.
+		if (episode === null) {
+			this.candidates = [];
+			this.failed = true;
+			return;
+		}
 		const found = await this.kept((opts) => loadCandidates(this.#pickerDeps, offer, episode, opts));
 		if (query !== this.#query || this.offer !== offer) return;
 		this.candidates = found.candidates;
@@ -92,7 +101,9 @@ export class LinkPicker {
 		const asked = ++this.#query;
 		const current = () => asked === this.#query && this.offer === offer;
 		try {
-			const episode = this.#episodeNumber(offer);
+			const known = this.episodes.number(this.shownEpisode);
+			const episode = known instanceof Promise ? await known : known;
+			if (episode === null) throw new Error('the episode the card offers is not answered');
 			const found = await this.kept((opts) =>
 				searchCandidates(this.#pickerDeps, offer, query, episode, opts)
 			);
@@ -108,6 +119,7 @@ export class LinkPicker {
 	/** The page went: the reads of the arrival still out are cancelled. */
 	endReads(): void {
 		this.#reads.end();
+		this.episodes.end();
 	}
 
 	/** Pick a show, or go back to the list (null). */

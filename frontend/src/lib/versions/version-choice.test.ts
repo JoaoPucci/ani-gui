@@ -35,8 +35,8 @@ const throwing: ChoiceStorage = {
 	}
 };
 
-const uncensored: VersionInfo = { kind: 'uncensored', show_key: 'hianime:show-uncensored-1' };
-const standard: VersionInfo = { kind: 'standard', show_key: 'hianime:show-2' };
+const uncensored: VersionInfo = { kind: 'uncensored', show_key: 'listing:show-uncensored-1' };
+const standard: VersionInfo = { kind: 'standard', show_key: 'listing:show-2' };
 
 describe('the remembered version of a show', () => {
 	it('is nothing until one is chosen', () => {
@@ -201,7 +201,7 @@ describe('the version selected for a show', () => {
 	});
 
 	it('is the first listed when the show has neither the remembered kind nor an uncensored one', () => {
-		const twoStandards: VersionInfo[] = [standard, { kind: 'standard', show_key: 'hianime:x' }];
+		const twoStandards: VersionInfo[] = [standard, { kind: 'standard', show_key: 'listing:x' }];
 		expect(selectedVersion(twoStandards, 'uncensored')).toBe('standard');
 	});
 });
@@ -232,7 +232,7 @@ describe('the version selected for a show, with the video sources switched on', 
 	it('is the first listed when the show has neither the remembered kind nor a standard one', () => {
 		const twoUncensored: VersionInfo[] = [
 			uncensored,
-			{ kind: 'uncensored', show_key: 'hianime:y' }
+			{ kind: 'uncensored', show_key: 'listing:y' }
 		];
 		expect(selectedVersion(twoUncensored, 'standard', 'standard')).toBe('uncensored');
 	});

@@ -123,6 +123,8 @@
 	import { clearBackgroundForShow, clearForShow, getOrFire, makeKey } from '$lib/play/play-cache';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
+	import { actWhenHeld, pageActions } from '$lib/navigation/held';
+	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { createPlayerVideo, placePlayerVideo, releasePlayerVideo } from '$lib/play/player-video';
 	import { createSourceScope } from '$lib/play/source-scope';
@@ -172,14 +174,13 @@
 	import { isStaleDragCallback } from '$lib/play/drag-generation';
 	import {
 		extraOnPage,
-		nextEpisode,
-		extraNumbers,
-		stepAllowed,
 		parseEpisodeNumber,
-		previousEpisode,
 		stripColumns,
 		wholeEpisodeCount
 	} from '$lib/play/episode-number';
+	import { StepsBook } from '$lib/availability/steps-book.svelte';
+	import { askSteps } from '$lib/availability/steps-ask';
+	import type { StepsAround } from '$lib/availability/steps';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
@@ -1474,6 +1475,19 @@
 	 */
 	const navigationClaims = createNavigationClaims();
 	beforeNavigate((nav) => navigationClaims.started(nav));
+	/** The player's steps that wait, and the viewer's actions that pass
+	 *  them over (a switch to another episode or show, a recheck, a
+	 *  hand-off): a step holds the page while the visit and the episode
+	 *  are the same, the page is still here, no navigation away started
+	 *  and no other step or action started since ($lib/navigation/held).
+	 *  A recovery the player starts by itself is not the viewer's, and
+	 *  passes over nothing. */
+	const actions = pageActions({
+		visit: () => visit,
+		gone: () => gone,
+		claim: () => navigationClaims.claim(),
+		place: () => episodeNum
+	});
 	/**
 	 * Write back what the re-ask learned about the show.
 	 *
@@ -1590,6 +1604,7 @@
 			isBusy: () => switchBusy,
 			hold: (caption) => {
 				switchBusy = true;
+				actions.started();
 				switchProgress = caption;
 			},
 			heldCaption: () => switchProgress,
@@ -1623,6 +1638,7 @@
 	function onRecheckEpisode(n: number) {
 		if (switchBusy) return;
 		switchBusy = true;
+		actions.started();
 		// Set, not cleared. `switchToEpisode` leaves its last caption
 		// behind — its finally only resets `switchBusy` — so without
 		// this the block raised for a provider lookup would read as a
@@ -1846,11 +1862,22 @@
 	// so the next arrow and auto-play-next can't walk into a greyed
 	// tile. Unknown airing passes the cap through untouched.
 	const totalEpisodes = $derived(airedCap(episodeCap, airing));
-	const extraNums = $derived(extraNumbers(extraEpisodes));
-	const prevEpisodeNum = $derived(previousEpisode(episodeNum, extraNums));
-	const nextEpisodeNum = $derived(nextEpisode(episodeNum, extraNums));
-	const hasPrev = $derived(prevEpisodeNum >= 1);
-	const hasNext = $derived(stepAllowed(nextEpisodeNum, totalEpisodes, extraNums));
+	// Where the viewer goes from the episode playing, as the backend
+	// answers it for what the page holds ($lib/availability/steps-book):
+	// the episodes either side, among the listed extras and up to the
+	// ceiling, and whether each step is open. The buttons draw the
+	// latest answer; a step taken waits for the one for the episode
+	// playing now.
+	const playerSteps = new StepsBook(askSteps);
+	onDestroy(() => playerSteps.end());
+	$effect(() => {
+		playerSteps.update({ player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum) });
+	});
+	const around = $derived(playerSteps.of('player')?.around);
+	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
+	const nextEpisodeNum = $derived(around?.next.episode ?? null);
+	const hasPrev = $derived(around?.previous.open === true);
+	const hasNext = $derived(around?.next.open === true);
 
 	// The "Up next" card at a finale: on the last episode of an entry
 	// that has finished airing, with no further episode of the entry to
@@ -1883,6 +1910,7 @@
 		upNextShownFor({
 			card: upNextCard !== null,
 			hasNext: nextOpen,
+			stepsAnswered: playerSteps.now('player') !== undefined,
 			resumeHolding,
 			dismissed: upNextDismissed,
 			videoFullscreen,
@@ -2717,7 +2745,7 @@
 		const targets = playPageWarmTargets({
 			cacheResolutions: config.cache_resolutions,
 			visible: episodes.map((ep) => ep.number ?? ep.relative_number ?? null),
-			currentEpisode: episodeNum,
+			next: playerSteps.now('player')?.around?.next.episode ?? null,
 			airing,
 			playableCount: playableEpisodeCount,
 			listed: warmListed
@@ -2776,6 +2804,9 @@
 		if (airingIsPending || deadEnd(standingOf(targetEp)) !== null) return;
 		const title = detail.canonical_title;
 		if (!title) return;
+		// Where the viewer goes from the episode switched to, asked now,
+		// so the buttons name it as the switch lands ($lib/play/player-steps).
+		void warmPlayerSteps(playerStepsAsk(totalEpisodes, extraEpisodes, targetEp));
 		const mode = audio;
 		// The show, visit and flags this switch is for, and its request,
 		// taken at the click ($lib/play/owned-play): a late answer is
@@ -2949,7 +2980,10 @@
 			busy: () => switchBusy,
 			setBusy: (busy) => {
 				switchBusy = busy;
-				if (busy) switchProgress = null;
+				if (busy) {
+					switchProgress = null;
+					actions.started();
+				}
 			},
 			playback: () => ({
 				at: videoEl?.currentTime ?? currentTime,
@@ -2982,14 +3016,19 @@
 	function pickSwitchEffects(req: SwitchRequest, here: () => boolean): SwitchShowDeps {
 		const pickId = req.to.id;
 		return {
-			resolve: (args) =>
-				getOrFire(
+			resolve: (args) => {
+				// Where the player the switch opens goes from its episode,
+				// asked now, so it names its steps as it opens
+				// ($lib/play/player-steps).
+				void warmPlayerSteps(playerStepsAsk(null, [], Number(args.episode)));
+				return getOrFire(
 					makeKey(pickId, Number(args.episode), req.mode, req.version, undefined, args.caption),
 					(emit, signal) => playStream(args, emit, signal),
 					(p) => {
 						switchProgress = progressLabel(p);
 					}
-				),
+				);
+			},
 			record: (args, session, episode) =>
 				void recordPlayed(
 					{
@@ -3156,21 +3195,50 @@
 		void recoverFromStaleStream('manual reload');
 	}
 
+	/** Act on the steps from the episode playing: at once when the
+	 *  answer for it is in, else once it is, while the step still holds
+	 *  the page (`actions`): a viewer's click, unless the page acts on
+	 *  its own (`hold`). Without an answer, `around` is absent. */
+	function withSteps(
+		act: (around: StepsAround | undefined) => void,
+		hold: () => () => boolean = () => actions.click()
+	) {
+		actWhenHeld(
+			playerSteps.now('player'),
+			() => playerSteps.when('player'),
+			hold,
+			(steps) => act(steps?.around)
+		);
+	}
+	// A step the viewer took is their word on what comes next, even when
+	// the answer it waited for leaves it nowhere to go: it counts as
+	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
 		if (!hasPrev) return;
-		comeBackWith();
-		void switchToEpisode(prevEpisodeNum);
+		withSteps((around) => {
+			actions.started();
+			const step = around?.previous;
+			if (!step?.open) return;
+			comeBackWith();
+			void switchToEpisode(step.episode);
+		});
 	}
 	function onNext() {
 		if (!nextOpen) return;
-		comeBackWith();
-		void switchToEpisode(nextEpisodeNum);
+		withSteps((around) => {
+			actions.started();
+			const step = around?.next;
+			if (!step?.open || !nextOpen) return;
+			comeBackWith();
+			void switchToEpisode(step.episode);
+		});
 	}
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
 		if (n === null) return;
 		if (n === episodeNum) return; // already playing
 		comeBackWith();
+		actions.started();
 		void switchToEpisode(n);
 	}
 
@@ -3194,19 +3262,23 @@
 
 	/** Wired to <video onended>. Consults the pure decision function
 	 *  with the current toggle + episode position; if the answer is
-	 *  "advance," reuses the prev/next switchToEpisode pipeline. */
+	 *  "advance," reuses the prev/next switchToEpisode pipeline. The
+	 *  episode ending is no choice of the viewer's: while it waits for
+	 *  the answer, a step the viewer took that still waits stays theirs,
+	 *  and one they take since passes it over. */
 	function onVideoEnded() {
-		const decision = decideAutoPlayNext({
-			enabled: autoPlayNext,
-			handedOff: handoff.handedOff,
-			episodeNum,
-			totalEpisodes,
-			extras: extraNums,
-			stepOpen: nextOpen
-		});
-		if (decision.advance) {
+		withSteps((around) => {
+			const decision = decideAutoPlayNext({
+				enabled: autoPlayNext,
+				handedOff: handoff.handedOff,
+				next: around?.next,
+				stepOpen: nextOpen,
+				atEnd: videoEnded
+			});
+			if (!decision.advance) return;
+			actions.started();
 			void switchToEpisode(decision.target);
-		}
+		}, actions.automatic);
 	}
 
 	// Hand the currently-playing episode off to the user's mpv (or
@@ -3370,6 +3442,8 @@
 	async function onOpenExternal() {
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
+		// A step still waiting for where the episode goes yields to it.
+		actions.started();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
@@ -3449,6 +3523,8 @@
 	async function onSyncplay() {
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
+		// A step still waiting for where the episode goes yields to it.
+		actions.started();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
@@ -4473,7 +4549,7 @@
 								/>
 							</svg>
 							<span class="ep-btn-label"
-								>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum) })}</span
+								>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum ?? '') })}</span
 							>
 						</button>
 						<button type="button" class="ep-btn ep-current-btn" disabled aria-current="true">
@@ -4491,7 +4567,7 @@
 							title={m.play_episode_nav_next_aria_label()}
 						>
 							<span class="ep-btn-label"
-								>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum) })}</span
+								>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum ?? '') })}</span
 							>
 							<svg
 								class="ep-btn-icon"

@@ -4,7 +4,8 @@
 # under its own directory, in the registry, in the trust files, under
 # its site client, and in the files of a list that only shrinks; no
 # source reaches into another's module; the offer names nothing of
-# the scraper; and no frontend file but a test names a source.
+# the scraper; and no file under the frontend's code or its tests
+# names a source.
 #
 # Each case runs the real check against a repository it builds,
 # through the ARCH_REPO_ROOT seam every check in tests/arch/ takes.
@@ -43,9 +44,9 @@ planted_repo() {
     plant backend/src/scraper/direct/mod.rs '// reads beta by number'
     plant backend/src/scraper/embed_hosts/mod.rs '// decodes beta'
     plant backend/src/commands/play.rs "$(printf '// asks alpha\nfn alpha_first() {}\nfn other() {}')"
-    plant frontend/src/lib/keys.test.ts '// a key under alpha'
-    plant frontend/src/lib/api.spec.ts '// beta answers'
+    plant frontend/src/lib/keys.test.ts '// a key under omega, a label no source has'
     plant frontend/src/lib/keys.ts '// no source here'
+    plant frontend/tests/acceptance/home.test.ts '// rows under omega'
     printf '# the list\n\nalpha\t2\tbackend/src/commands/play.rs\n' \
         >"$root/tests/arch/provider_names.allow"
     printf '%s\n' "$root"
@@ -749,15 +750,38 @@ linked_backend() {
     [[ "$output" == *"frontend/src/lib/keys.ts names alpha on 2 line(s) and its entry allows 1: the list only shrinks"* ]]
 }
 
-@test "only a frontend test is excused by its name" {
-    # What vitest runs is a test. A helper beside the tests is not,
-    # and neither is a backend file that borrows the suffix.
+@test "a test is held like any other file" {
+    # The renderer names no source, and neither do the cases that
+    # describe it: a unit test, a spec, a helper beside the tests and
+    # a backend file that borrows the suffix are all caught.
     root=$(planted_repo)
+    plant frontend/src/lib/keys.test.ts '// a key under alpha'
+    plant frontend/src/lib/api.spec.ts '// beta answers'
     plant frontend/src/test/fake.ts '// rows under alpha'
     plant backend/src/commands/odd.test.ts '// beta'
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"frontend/src/lib/keys.test.ts names alpha on 1 line(s) and is not on the list"* ]]
+    [[ "$output" == *"frontend/src/lib/api.spec.ts names beta on 1 line(s) and is not on the list"* ]]
     [[ "$output" == *"frontend/src/test/fake.ts names alpha on 1 line(s) and is not on the list"* ]]
     [[ "$output" == *"backend/src/commands/odd.test.ts names beta on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a file under the frontend's tests is held too" {
+    root=$(planted_repo)
+    plant frontend/tests/acceptance/home.test.ts "$(printf '// rows under alpha
+// and Beta')"
+    plant frontend/tests/answers.ts '// beta answers'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"frontend/tests/acceptance/home.test.ts names alpha on 1 line(s) and is not on the list"* ]]
+    [[ "$output" == *"frontend/tests/acceptance/home.test.ts names beta on 1 line(s) and is not on the list"* ]]
+    [[ "$output" == *"frontend/tests/answers.ts names beta on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a frontend tests tree that is not there fails rather than passing about nothing" {
+    root=$(planted_repo)
+    rm -r "$root/frontend/tests"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: frontend/tests is missing or cannot be reached"* ]]
 }
 
 @test "a source added to the listing is held without a change to the check" {

@@ -10,10 +10,12 @@
   is editable inline before confirming.
 -->
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { startDownload } from '$lib/download/start';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
-	import { defaultRangeOnEnter } from '$lib/download/default-range';
+	import { RANGE_FALLBACK_CAP } from '$lib/download/default-range';
+	import { rangeSeed } from '$lib/download/range-seed';
 	import { rangeError as rangeErrorFor } from '$lib/download/range-error';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
@@ -56,8 +58,18 @@
 	// Range upper bound. When the episode count is unknown (Kitsu
 	// gap, ova, currently-airing without count), cap at 10 so a
 	// stray "200" in the To input can't kick off a runaway loop.
-	const RANGE_FALLBACK_CAP = 10;
 	const rangeMax = $derived(maxEpisode ?? RANGE_FALLBACK_CAP);
+
+	// Range's opening range, asked for as the dialog enters Range and
+	// written once it lands, unless the viewer typed meanwhile or the
+	// dialog left Range ($lib/download/range-seed).
+	const seed = rangeSeed({
+		inRange: () => mode === 'range',
+		apply: (range) => {
+			startEp = range.start;
+			endEp = range.end;
+		}
+	});
 
 	let dir = $state('');
 	let busy = $state(false);
@@ -87,21 +99,24 @@
 			// the count (most common intent — grab the season); fall
 			// back to Range when count is unknown.
 			const desiredMode: Mode = showThisEpisode ? 'this' : maxEpisode ? 'all' : 'range';
-			let initStart = clickedEp;
-			let initEnd = clickedEp;
-			if (desiredMode === 'range') {
-				// Starting directly in Range (detail page, count unknown):
-				// seed with 1..rangeMax so the user lands on a useful
-				// default rather than clicked-ep..clicked-ep.
-				const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-				initStart = r.start;
-				initEnd = r.end;
-			}
-			startEp = initStart;
-			endEp = initEnd;
+			startEp = clickedEp;
+			endEp = clickedEp;
 			mode = desiredMode;
+			// Starting directly in Range (detail page, count unknown):
+			// seed with the backend's opening range so the user lands
+			// on a useful default rather than clicked-ep..clicked-ep.
+			if (desiredMode === 'range') seed.ask(maxEpisode);
+		} else {
+			// Closed: an opening range still out answers to nothing.
+			seed.drop();
 		}
 	});
+	// Out of Range, an opening range still out answers to nothing: it is
+	// written only in Range, and every way back into Range asks afresh.
+	$effect(() => {
+		if (mode !== 'range') seed.drop();
+	});
+	onDestroy(() => seed.drop());
 
 	const episodeArg = $derived.by(() => {
 		if (mode === 'this') return args ? args.episode : '1';
@@ -242,11 +257,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') {
-									const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-									startEp = r.start;
-									endEp = r.end;
-								}
+								if (mode !== 'range') seed.ask(maxEpisode);
 								mode = 'range';
 							}}
 						>
@@ -315,11 +326,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') {
-									const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-									startEp = r.start;
-									endEp = r.end;
-								}
+								if (mode !== 'range') seed.ask(maxEpisode);
 								mode = 'range';
 							}}
 						>
@@ -338,6 +345,7 @@
 							min="1"
 							max={rangeMax}
 							bind:value={startEp}
+							oninput={seed.typed}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
 						/>
@@ -349,6 +357,7 @@
 							min={Math.floor(startEp)}
 							max={rangeMax}
 							bind:value={endEp}
+							oninput={seed.typed}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>

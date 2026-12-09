@@ -16,10 +16,10 @@ hianime	4	backend/src/api/history_key_year_test.rs
 hianime	30	backend/src/api/kitsu_map_test.rs
 hianime	5	backend/src/api/link_rules_test.rs
 hianime	2	backend/src/api/mark_watched_guess_test.rs
-hianime	8	backend/src/api/mod.rs
+hianime	5	backend/src/api/mod.rs
 hianime	4	backend/src/api/switch_episode_test.rs
-hianime	5	backend/src/api/title_match_year_test.rs
-hianime	15	backend/src/api/wire_contract_test.rs
+hianime	2	backend/src/api/title_match_year_test.rs
+hianime	14	backend/src/api/wire_contract_test.rs
 hianime	4	backend/src/cache/families_test.rs
 hianime	1	backend/src/cache/reclaim_test.rs
 hianime	23	backend/src/commands/appended_extras_flow_test.rs
@@ -117,11 +117,6 @@ hianime	6	backend/src/scraper/show_key_term_test.rs
 hianime	18	backend/src/scraper/show_key_test.rs
 hianime	11	backend/src/scraper/show_key_year_test.rs
 hianime	1	backend/src/scraper/table_provider_test.rs
-hianime	1	frontend/src/lib/api.ts
-hianime	1	frontend/src/lib/history/resolve.ts
-hianime	1	frontend/src/lib/history/show-key.ts
-hianime	1	frontend/src/lib/testing/wire-answers.ts
-hianime	2	frontend/src/test/link-rules-fake.ts
 megaplay	1	backend/src/commands/audio_hint_test.rs
 megaplay	1	backend/src/commands/command_line_test.rs
 megaplay	1	backend/src/commands/download_audio_flow_test.rs

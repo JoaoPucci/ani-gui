@@ -1,5 +1,8 @@
 /**
- * Click-time episode resolution for a Continue Watching card.
+ * Click-time cap resolution for a Continue Watching card: the cap the
+ * episode Continue plays is bounded by. Where Continue goes from the
+ * row within that cap is the backend's answer
+ * (`POST /api/availability/steps`, $lib/history/start-resume).
  *
  * Cards render the moment their Kitsu match lands, which means a
  * click can arrive before the background availability probe has
@@ -46,42 +49,33 @@
  * Optional: callers with no live view of the cap simply omit it.
  */
 
-import { pickNextEpisode } from '$lib/play/next-episode';
-
-export async function resolveResumeEpisode(
-	lastWatched: number | null,
+export async function resolveResumeCap(
 	playableCount: number | null,
 	kitsuCount: number | null,
 	fetchCount: () => Promise<{ count: number | null; approximate: boolean }>,
 	readCap?: () => { count: number | null; approximate: boolean } | null,
 	playableCountApproximate = false
-): Promise<{ episode: number; count: number | null; approximate: boolean }> {
+): Promise<{ cap: number | null; count: number | null; approximate: boolean }> {
 	if (typeof playableCount === 'number' && !playableCountApproximate) {
-		return {
-			episode: pickNextEpisode(lastWatched, playableCount),
-			count: playableCount,
-			approximate: false
-		};
-	}
-	if (typeof playableCount === 'number') {
-		const answer = best(await answered(fetchCount), published(readCap));
-		if (answer) return at(lastWatched, answer);
-		// Neither side answered. Keep the snapshot, still unconfirmed:
-		// the next click revalidates again rather than inheriting a
-		// false confirmation.
-		return at(lastWatched, { count: playableCount, approximate: true });
+		return measured({ count: playableCount, approximate: false });
 	}
 	const answer = best(await answered(fetchCount), published(readCap));
-	if (answer) return at(lastWatched, answer);
-	// Nobody measured a cap. Kitsu's count still sets the episode —
-	// it is the pre-probe behaviour — but it is not an answer, so it
-	// is not reported as one.
-	return {
-		episode: pickNextEpisode(lastWatched, kitsuCount ?? null),
-		count: null,
-		// `approximate` describes a CAP, and there is none.
-		approximate: false
-	};
+	if (answer) return measured(answer);
+	// Neither side answered. A snapshot is kept, still unconfirmed: the
+	// next click revalidates again rather than inheriting a false
+	// confirmation.
+	if (typeof playableCount === 'number')
+		return measured({ count: playableCount, approximate: true });
+	// Nobody measured a cap. Kitsu's count still bounds Continue — it is
+	// the pre-probe behaviour — but it is not an answer, so it is not
+	// reported as one; `approximate` describes a measured cap, and there
+	// is none.
+	return { cap: kitsuCount, count: null, approximate: false };
+}
+
+/** A measured cap: what Continue is bounded by, and what is reported. */
+function measured(cap: { count: number; approximate: boolean }) {
+	return { cap: cap.count, count: cap.count, approximate: cap.approximate };
 }
 
 /**
@@ -129,12 +123,4 @@ async function answered(
 	} catch {
 		return null;
 	}
-}
-
-function at(lastWatched: number | null, cap: { count: number | null; approximate: boolean }) {
-	return {
-		episode: pickNextEpisode(lastWatched, cap.count),
-		count: cap.count,
-		approximate: cap.approximate
-	};
 }

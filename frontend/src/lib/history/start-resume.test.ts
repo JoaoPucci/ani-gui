@@ -3,6 +3,8 @@ import { makeStartResume, type ResumePlayArgs, type StartResumeDeps } from './st
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 
 import { kitsuRefAnswer } from '$lib/testing/wire-answers';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
+import { askFakeSteps } from '../../test/steps-fake';
 function makeEntry(id: string, ep: string, title: string): HistoryEntry {
 	return { id, ep_no: ep, title };
 }
@@ -71,6 +73,9 @@ function makeHarness(overrides: Partial<StartResumeDeps> = {}): Harness {
 		navigateToSession: vi
 			.fn<NonNullable<StartResumeDeps['navigateToSession']>>()
 			.mockImplementation(() => log.push('nav-session')),
+		// Where Continue goes is the backend's (offer/steps.rs),
+		// answered by its fake.
+		steps: askFakeSteps,
 		...overrides
 	};
 	return { deps, log, busyLog, counts, failures };
@@ -389,6 +394,65 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			false,
 			'h1'
 		);
+	});
+});
+
+describe("makeStartResume — the episode is the backend's", () => {
+	/** A steps route answering `episode` for Continue, whatever it is asked. */
+	function answering(episode: number) {
+		return vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map(() => ({ resume: { episode }, download: { from: 1, to: 10 } }))
+		);
+	}
+
+	it('plays the episode the backend answers for the row as it reads now', async () => {
+		const steps = answering(9);
+		const h = makeHarness({ getPlayableCount: () => 12, steps });
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(steps).toHaveBeenCalledWith([{ cap: 12, last_watched: 5, left_part_way: false }]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 9 }),
+			expect.any(Function)
+		);
+	});
+
+	it("asks with Kitsu's count when no cap was measured, and with the row left part-way", async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			fetchInteractiveCount: async () => ({ count: null, approximate: false }),
+			leftPartWay: (_k, ep) => ep === 5,
+			steps
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(steps).toHaveBeenCalledWith([{ cap: 24, last_watched: 5, left_part_way: true }]);
+	});
+
+	it('asks about a row with no episode as one with no history', async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({ getPlayableCount: () => 12, steps });
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', 'abc', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(steps).toHaveBeenCalledWith([{ cap: 12, last_watched: null, left_part_way: false }]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 1 }),
+			expect.any(Function)
+		);
+	});
+
+	it('plays nothing, and frees the card, when the backend cannot be asked', async () => {
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			steps: async () => {
+				throw new Error('sidecar gone');
+			}
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(h.deps.resolvePlay).not.toHaveBeenCalled();
+		expect(h.busyLog.at(-1)).toBeNull();
 	});
 });
 

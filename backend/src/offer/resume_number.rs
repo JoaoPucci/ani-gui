@@ -17,7 +17,8 @@ pub(super) fn names_an_episode(episode: f64) -> bool {
 /// zero.
 #[must_use]
 pub fn history_episode(raw: &str) -> Option<f64> {
-    let text = raw.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    // Past the space the renderer's `\s` skips.
+    let text = raw.trim_start_matches(crate::watch_order::js_text::is_js_space);
     let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
     let lead = digits(text);
     if lead == 0 {
@@ -36,11 +37,11 @@ pub fn history_episode(raw: &str) -> Option<f64> {
 }
 
 /// The episode `raw` names when the whole of it is one number past
-/// zero: a play address's label, a listed extra's tag. The renderer
-/// reads both this way (`parseEpisodeNumber`), for the plain decimal
-/// numbers the app writes.
+/// zero: a listed extra's tag. The renderer reads it this way
+/// (`parseEpisodeNumber`), for the plain decimal numbers the app
+/// writes.
 #[must_use]
-pub fn named_episode(raw: &str) -> Option<f64> {
+pub(super) fn named_episode(raw: &str) -> Option<f64> {
     raw.trim()
         .parse::<f64>()
         .ok()

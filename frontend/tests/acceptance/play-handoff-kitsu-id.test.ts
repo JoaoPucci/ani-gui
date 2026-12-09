@@ -312,17 +312,24 @@ describe('play route — a session opened from a guess records no Kitsu id', () 
 			})
 		);
 		app = mount(PlayPage, { target });
-		await until(() => FakeEventSource.instances.length > 0, 'the initial play stream');
-		FakeEventSource.instances[0].dispatch(
-			'done',
-			wire<CreateSessionResponse>(
-				sessionAnswer({
-					session_id: 'session-1',
-					media_url: `${API_BASE}/s/session-1/file.mp4`,
-					media_kind: 'mp4'
-				})
-			)
-		);
+		await until(() => FakeEventSource.instances.length > 0, 'the first stream');
+		// The page is settled on session 1 by its URL below. The stream it
+		// opens first is the background warm of episode 4: answering it
+		// would hand the Next click a fulfilled warm to reuse, and the
+		// click would open no stream of its own, which is what this
+		// scenario reads. Only a stream the page plays from is answered.
+		FakeEventSource.instances
+			.find((s) => !new URL(s.url).searchParams.has('prefetch'))
+			?.dispatch(
+				'done',
+				wire<CreateSessionResponse>(
+					sessionAnswer({
+						session_id: 'session-1',
+						media_url: `${API_BASE}/s/session-1/file.mp4`,
+						media_kind: 'mp4'
+					})
+				)
+			);
 		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '3', kind: 'mp4', ...flag });
 		const next = () =>
 			target.querySelector(
@@ -366,10 +373,10 @@ describe('play route — a session opened from a guess records no Kitsu id', () 
 
 	it("an episode switch of a Continue card's session writes for the card's row and carries it on", async () => {
 		window.localStorage.clear();
-		const { landed } = await switchToNext(true, { row: 'hianime:show-1' });
-		expect(landed.searchParams.get('row')).toBe('hianime:show-1');
+		const { landed } = await switchToNext(true, { row: 'listing:show-1' });
+		expect(landed.searchParams.get('row')).toBe('listing:show-1');
 		const kept = JSON.parse(window.localStorage.getItem('ani-gui.watch-positions') ?? '[]');
-		expect(kept).toContainEqual([`${KITSU_ID}:4`, 0, 'hianime:show-1']);
+		expect(kept).toContainEqual([`${KITSU_ID}:4`, 0, 'listing:show-1']);
 	});
 
 	it('an episode switch of a session the user chose records its id and syncs the trackers', async () => {

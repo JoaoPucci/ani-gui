@@ -52,13 +52,15 @@ import type {
 	SkipInterval
 } from '../../src/lib/api';
 import { availabilityAnswer } from '../answers';
+import { fakeSteps } from '../../src/test/steps-fake';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 const KITSU_ID = '7154';
 const TITLE = "JoJo's Bizarre Adventure";
 const EPISODES = 26;
 
 const TWO_VERSIONS: VersionInfo[] = [
-	{ kind: 'uncensored', show_key: 'hianime:jojos-bizarre-adventure-uncensored-1' },
-	{ kind: 'standard', show_key: 'hianime:jojos-bizarre-adventure-2' }
+	{ kind: 'uncensored', show_key: 'listing:jojos-bizarre-adventure-uncensored-1' },
+	{ kind: 'standard', show_key: 'listing:jojos-bizarre-adventure-2' }
 ];
 
 type EsHandler = (ev: MessageEvent) => void;
@@ -250,6 +252,183 @@ async function chooseRange(from: string, to: string) {
 	typeInto(dialogInput(m.download_range_from_aria_label())!, from);
 	typeInto(dialogInput(m.download_range_to_aria_label())!, to);
 }
+
+/** The opening ranges the dialog asks for, each answered when the
+ *  case says, with what the case says. */
+function holdOpeningRanges() {
+	const asked: ((range: { from: number; to: number }) => void)[] = [];
+	server.use(
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			const answer = fakeSteps(body.asks);
+			if (!body.asks.some((ask) => 'download_max' in ask)) {
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: answer });
+			}
+			const range = await new Promise<{ from: number; to: number }>((r) => asked.push(r));
+			return HttpResponse.json<{ steps: Steps[] }>({
+				steps: answer.map((steps) => ({ ...steps, download: range }))
+			});
+		})
+	);
+	return asked;
+}
+
+const rangeInputs = () => [
+	dialogInput(m.download_range_from_aria_label())?.value,
+	dialogInput(m.download_range_to_aria_label())?.value
+];
+
+describe('detail route — the range a download opens on', () => {
+	it('keeps a range typed before the opening range lands', async () => {
+		const asked = holdOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		// The ask is out before the viewer types, and the backend answers
+		// it after the typing: an answer the dialog no longer takes.
+		await until(() => asked.length === 1, 'the opening range to be asked');
+		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
+		typeInto(dialogInput(m.download_range_from_aria_label())!, '2');
+		typeInto(dialogInput(m.download_range_to_aria_label())!, '5');
+		asked[0]({ from: 1, to: EPISODES });
+		await new Promise((r) => setTimeout(r, 50));
+		flushSync();
+		expect(rangeInputs()).toEqual(['2', '5']);
+		const dl = await confirmDownload();
+		expect(dl.searchParams.get('episode')).toBe('2-5');
+	});
+
+	it.each([
+		['From', [m.download_range_from_aria_label()]],
+		['To', [m.download_range_to_aria_label()]],
+		['From and To', [m.download_range_from_aria_label(), m.download_range_to_aria_label()]]
+	])(
+		'keeps %s typed before the opening range lands, though it is what the input held',
+		async (_typed, labels) => {
+			// Typing over a value with the same value is still the viewer's
+			// choice: a quick "1" typed before the answer lands must not
+			// turn into the backend's opening range.
+			const asked = holdOpeningRanges();
+			await openDetailDownload();
+			dialogButton(m.download_mode_range())!.click();
+			flushSync();
+			await until(
+				() => dialogInput(m.download_range_from_aria_label()) !== null,
+				'the range inputs'
+			);
+			// The dialog opens Range on the episode it was opened for, which
+			// the opening range below is not.
+			expect(rangeInputs()).toEqual(['1', '1']);
+			await until(() => asked.length === 1, 'the opening range to be asked');
+			for (const label of labels) typeInto(dialogInput(label)!, '1');
+			asked[0]({ from: 1, to: EPISODES });
+			await new Promise((r) => setTimeout(r, 50));
+			flushSync();
+			expect(rangeInputs()).toEqual(['1', '1']);
+			const dl = await confirmDownload();
+			expect(dl.searchParams.get('episode')).toBe('1');
+		}
+	);
+
+	it('takes no opening range asked for before the dialog was closed and opened again', async () => {
+		const asked = holdOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => asked.length === 1, 'the first opening range to be asked');
+		dialogButton(m.download_button_cancel())!.click();
+		flushSync();
+		await until(() => dialog() === null, 'the dialog to close');
+		detailDownloadButton()!.click();
+		await until(() => dialog() !== null, 'the dialog again');
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => asked.length === 2, 'the second opening range to be asked');
+		const opened = rangeInputs();
+		// The first dialog's answer lands now: it is for a dialog that has
+		// gone, and this one keeps what it opened on.
+		asked[0]({ from: 3, to: 7 });
+		await new Promise((r) => setTimeout(r, 50));
+		flushSync();
+		expect(rangeInputs()).toEqual(opened);
+		asked[1]({ from: 1, to: EPISODES });
+		await until(() => rangeInputs().join('-') === `1-${EPISODES}`, "this dialog's opening range");
+	});
+});
+
+describe('detail route — the opening range asked no more', () => {
+	/** The dialog's opening-range questions fail, counted; the page's
+	 *  own steps questions are answered. */
+	function failOpeningRanges() {
+		const seen = { asked: 0, firstAt: undefined as number | undefined };
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				if (!body.asks.some((ask) => 'download_max' in ask)) {
+					return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+				}
+				seen.asked += 1;
+				seen.firstAt ??= Date.now();
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		return seen;
+	}
+
+	/** Once the dialog or the page went: left while the second wait
+	 *  (1.25 s after the first failure) still runs, and nothing asked in
+	 *  the window after it. */
+	async function askedNoMore(seen: { asked: number; firstAt?: number }) {
+		const atLeave = seen.asked;
+		expect(Date.now() - seen.firstAt!).toBeLessThan(1250);
+		await new Promise((r) => setTimeout(r, 1400));
+		expect(seen.asked).toBe(atLeave);
+	}
+
+	it('once the dialog closed', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		dialogButton(m.download_button_cancel())!.click();
+		flushSync();
+		await askedNoMore(seen);
+	});
+
+	it('once the dialog left Range', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		dialogButton(m.download_mode_all())!.click();
+		flushSync();
+		await askedNoMore(seen);
+	});
+
+	it('once the viewer typed in the range', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
+		typeInto(dialogInput(m.download_range_from_aria_label())!, '2');
+		await askedNoMore(seen);
+	});
+
+	it('once the page went', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		unmount(app!);
+		app = null;
+		await askedNoMore(seen);
+	});
+});
 
 describe('detail route — a download names the remembered version', () => {
 	it('names it on a download of the whole show', async () => {

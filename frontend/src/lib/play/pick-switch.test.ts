@@ -53,7 +53,7 @@ function world(
 		},
 		choices: () => ({ version: 'uncensored', caption: 'en' }),
 		episode: () => 2,
-		row: () => 'hianime:jojos-bizarre-adventure-2000-5182',
+		row: () => 'listing:jojos-bizarre-adventure-2000-5182',
 		claim: () => () => true,
 		run: async (req) => {
 			w.requests.push(req);
@@ -86,7 +86,7 @@ describe('switchToPick', () => {
 				to: PICK.show,
 				episode: 2,
 				at: 74,
-				row: 'hianime:jojos-bizarre-adventure-2000-5182',
+				row: 'listing:jojos-bizarre-adventure-2000-5182',
 				mode: 'dub',
 				version: 'uncensored',
 				caption: 'en',

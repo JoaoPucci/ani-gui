@@ -1,5 +1,6 @@
 {
   "constants": {
+    "DOWNLOAD_FALLBACK_END": 10,
     "WATCH_LATER_BRIDGE_MAX_IDS": 500
   },
   "enums": {
@@ -90,9 +91,6 @@
     "PkceMethod": [
       "plain",
       "S256"
-    ],
-    "ProviderId": [
-      "hianime"
     ],
     "ProviderKind": [
       "anilist",
@@ -510,14 +508,6 @@
         "show"
       ]
     },
-    "OfferViewerArgs": {
-      "accepts": [
-        "last_watched",
-        "left_part_way",
-        "playing"
-      ],
-      "requires": []
-    },
     "OnboardingDebugSeenBody": {
       "accepts": [
         "id",
@@ -534,6 +524,17 @@
       ],
       "requires": [
         "id"
+      ]
+    },
+    "OtherAudioAsk": {
+      "accepts": [
+        "episode",
+        "kitsu_id",
+        "mode"
+      ],
+      "requires": [
+        "kitsu_id",
+        "mode"
       ]
     },
     "PkceWire": {
@@ -646,6 +647,25 @@
         "kitsu_id"
       ]
     },
+    "StepsAsk": {
+      "accepts": [
+        "cap",
+        "download_max",
+        "extras",
+        "last_watched",
+        "left_part_way",
+        "playing"
+      ],
+      "requires": []
+    },
+    "StepsAsks": {
+      "accepts": [
+        "asks"
+      ],
+      "requires": [
+        "asks"
+      ]
+    },
     "SwitchArgs": {
       "accepts": [
         "card",
@@ -664,7 +684,7 @@
       "accepts": [
         "cour",
         "kitsu_id",
-        "provider",
+        "show_id",
         "title",
         "year"
       ],
@@ -2308,35 +2328,6 @@
         "kind": "unaired"
       }
     },
-    "OfferAround": {
-      "full": {
-        "next": 13.0,
-        "previous": 11.5
-      },
-      "min": {
-        "next": null,
-        "previous": null
-      }
-    },
-    "OfferOtherAudio": {
-      "full": {
-        "episode": false,
-        "show": true
-      },
-      "min": {
-        "episode": null,
-        "show": null
-      }
-    },
-    "OfferResume": {
-      "full": {
-        "episode": 13.0,
-        "withheld": "source_unreachable"
-      },
-      "min": {
-        "episode": 13.0
-      }
-    },
     "OfferSpan": {
       "full": {
         "from": 14,
@@ -2537,6 +2528,16 @@
       "min": {
         "tips": [],
         "version": "0.19.0"
+      }
+    },
+    "OtherAudio": {
+      "full": {
+        "episode": false,
+        "show": true
+      },
+      "min": {
+        "episode": null,
+        "show": null
       }
     },
     "ProgressLine.links_fetched": {
@@ -2948,29 +2949,13 @@
             "to": 15
           }
         ],
-        "around": {
-          "next": 13.0,
-          "previous": 11.5
-        },
         "available": true,
-        "download": {
-          "from": 1,
-          "to": 12
-        },
         "episode_count": 12,
         "extra_episodes": [
           "11.5"
         ],
         "known_upto": 24,
-        "other_audio": {
-          "episode": false,
-          "show": true
-        },
         "pending": true,
-        "resume": {
-          "episode": 13.0,
-          "withheld": "source_unreachable"
-        },
         "revision": "9f3c1a0d5b7e2468",
         "unsettled": "unanswered",
         "versions": [
@@ -2991,21 +2976,10 @@
       "min": {
         "also_playable": [],
         "available": false,
-        "download": {
-          "from": 1,
-          "to": 12
-        },
         "episode_count": null,
         "extra_episodes": [],
         "known_upto": null,
-        "other_audio": {
-          "episode": null,
-          "show": null
-        },
         "pending": false,
-        "resume": {
-          "episode": 13.0
-        },
         "revision": "9f3c1a0d5b7e2468",
         "withheld": []
       }
@@ -3166,6 +3140,104 @@
         "name": null,
         "path": null,
         "supported": false
+      }
+    },
+    "Step": {
+      "full": {
+        "episode": 13.0,
+        "open": false
+      },
+      "min": {
+        "episode": 13.0,
+        "open": false
+      }
+    },
+    "Steps": {
+      "full": {
+        "around": {
+          "next": {
+            "episode": 13.0,
+            "open": false
+          },
+          "previous": {
+            "episode": 11.5,
+            "open": true
+          }
+        },
+        "download": {
+          "from": 1,
+          "to": 12
+        },
+        "resume": {
+          "episode": 12.5
+        }
+      },
+      "min": {
+        "download": {
+          "from": 1,
+          "to": 12
+        },
+        "resume": {
+          "episode": 12.5
+        }
+      }
+    },
+    "StepsAnswers": {
+      "full": {
+        "steps": [
+          {
+            "around": {
+              "next": {
+                "episode": 13.0,
+                "open": false
+              },
+              "previous": {
+                "episode": 11.5,
+                "open": true
+              }
+            },
+            "download": {
+              "from": 1,
+              "to": 12
+            },
+            "resume": {
+              "episode": 12.5
+            }
+          }
+        ]
+      },
+      "min": {
+        "steps": []
+      }
+    },
+    "StepsAround": {
+      "full": {
+        "next": {
+          "episode": 13.0,
+          "open": false
+        },
+        "previous": {
+          "episode": 11.5,
+          "open": true
+        }
+      },
+      "min": {
+        "next": {
+          "episode": 13.0,
+          "open": false
+        },
+        "previous": {
+          "episode": 11.5,
+          "open": true
+        }
+      }
+    },
+    "StepsResume": {
+      "full": {
+        "episode": 12.5
+      },
+      "min": {
+        "episode": 12.5
       }
     },
     "StripCaption.alone": {

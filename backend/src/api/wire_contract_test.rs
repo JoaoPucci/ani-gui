@@ -178,7 +178,10 @@ fn contract() -> Value {
         "requests": requests(),
         "enums": enums(),
         "errors": errors(),
-        "constants": { "WATCH_LATER_BRIDGE_MAX_IDS": WATCH_LATER_BRIDGE_MAX_IDS },
+        "constants": {
+            "WATCH_LATER_BRIDGE_MAX_IDS": WATCH_LATER_BRIDGE_MAX_IDS,
+            "DOWNLOAD_FALLBACK_END": crate::offer::resume::DOWNLOAD_FALLBACK_END,
+        },
         "names": {
             "INTERNAL_SECRET_HEADER": INTERNAL_SECRET_HEADER.as_str(),
             "REFILL_HEADER": REFILL_HEADER,
@@ -877,7 +880,6 @@ fn enums() -> Value {
         "MediaKind": names(&media_kinds()),
         "VersionKind": names(&version_kinds()),
         "UnsettledReason": names(&unsettled_reasons()),
-        "ProviderId": names(&provider_ids()),
         "ExternalPlayerKind": names(&player_kinds()),
         "SearchOrder": names(&search_orders()),
         "ListStatus": names(&list_statuses()),
@@ -911,11 +913,6 @@ fn version_kinds() -> Vec<VersionKind> {
 
 fn unsettled_reasons() -> Vec<UnsettledReason> {
     units!(UnsettledReason: Refused, Unanswered, PastAffinity, Superseded)
-}
-
-/// The providers a release walks: the test builds' stand-ins are not.
-fn provider_ids() -> Vec<ProviderId> {
-    units!(ProviderId: Hianime; except ProviderId::TestA | ProviderId::TestB)
 }
 
 fn player_kinds() -> Vec<ExternalPlayerKind> {

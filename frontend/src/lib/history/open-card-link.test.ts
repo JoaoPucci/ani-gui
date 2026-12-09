@@ -76,7 +76,7 @@ describe('openCardLink', () => {
 });
 
 describe('failedResumeGuess', () => {
-	const LINE = { id: 'hianime:black-clover-949', title: 'Black Clover' };
+	const LINE = { id: 'listing:black-clover-949', title: 'Black Clover' };
 	const args = { guess: true, row: LINE.id, matchId: '12625', episode: 1 };
 	const deps = (check: CardCheck, current = () => true) => ({
 		line: (row: string) => (row === LINE.id ? LINE : undefined),

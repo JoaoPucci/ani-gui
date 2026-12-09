@@ -11,6 +11,11 @@
  * now and why, and what the backend worked out from where the viewer
  * stands: Continue's episode, the steps around the one playing, the
  * range a download starts with, and what is known of the other audio.
+ * No page names where the viewer stands on the check, so those are
+ * worked out with no place, and no page reads them: the pages ask the
+ * steps route for them ($lib/availability/steps) and the other-audio
+ * route ($lib/play/other-audio), which answer from where the viewer
+ * stands now, in either mode.
  *
  * The types here are held to the backend's by `$lib/wire-contract.test.ts`.
  */
@@ -46,26 +51,6 @@ export interface OfferVersion {
 	has_mode?: boolean;
 }
 
-/** The episode Continue plays. Never another episode in place of one
- *  that cannot be played: `withheld` then says why it cannot. */
-export interface OfferResume {
-	episode: number;
-	withheld?: OfferWithheldReason;
-}
-
-/** The steps the player offers around the episode playing. */
-export interface OfferAround {
-	previous: number | null;
-	next: number | null;
-}
-
-/** What is known of the other audio: whether the show has it, and
- *  whether the episode playing does. `null` is "not known". */
-export interface OfferOtherAudio {
-	show: boolean | null;
-	episode: boolean | null;
-}
-
 /** The check's answer in the video sources' mode. */
 export interface ShowOffer {
 	available: boolean;
@@ -81,26 +66,11 @@ export interface ShowOffer {
 	/** Runs that play past a gap in the run from episode 1. */
 	also_playable: OfferSpan[];
 	withheld: OfferWithheld[];
-	resume: OfferResume;
-	/** Present when the question named an episode playing. */
-	around?: OfferAround;
-	download: OfferSpan;
-	other_audio: OfferOtherAudio;
 	/** True while a source is still being read: the answer carries a
 	 *  refill ticket, and the read made once it lands says more. */
 	pending: boolean;
 	/** Changes when anything else in the answer does. */
 	revision: string;
-}
-
-/** What the check's question may say of the viewer, beside the
- *  released question. */
-export interface OfferViewerArgs {
-	/** The episode the viewer's history names, as the row writes it. */
-	last_watched?: string;
-	left_part_way?: boolean;
-	/** The episode playing, as the page's address names it. */
-	playing?: string;
 }
 
 /** An availability answer as the pages read it: the released

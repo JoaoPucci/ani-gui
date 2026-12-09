@@ -156,13 +156,13 @@ const ONE_WRONG: [string, () => HttpResponse<never>][] = [
 	['whose former_episode is not text', () => sessionWith({ former_episode: 24.5 })],
 	[
 		'whose version entry is not a kind there is',
-		() => sessionWith({ versions: [{ kind: 'directors-cut', show_key: 'hianime:a-1' }] })
+		() => sessionWith({ versions: [{ kind: 'directors-cut', show_key: 'listing:a-1' }] })
 	],
 	['whose version entry has no show key', () => sessionWith({ versions: [{ kind: 'standard' }] })],
 	[
 		'whose version entry has_mode is not a flag',
 		() =>
-			sessionWith({ versions: [{ kind: 'standard', show_key: 'hianime:a-1', has_mode: 'yes' }] })
+			sessionWith({ versions: [{ kind: 'standard', show_key: 'listing:a-1', has_mode: 'yes' }] })
 	]
 ];
 
@@ -188,8 +188,8 @@ it('answers a play with a whole session', async () => {
 				episode: '12.5',
 				former_episode: '24.5',
 				versions: [
-					{ kind: 'uncensored', show_key: 'hianime:a-1', has_mode: true },
-					{ kind: 'standard', show_key: 'hianime:a-2' }
+					{ kind: 'uncensored', show_key: 'listing:a-1', has_mode: true },
+					{ kind: 'standard', show_key: 'listing:a-2' }
 				],
 				version: 'standard'
 			})

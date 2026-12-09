@@ -40,10 +40,10 @@ fn every_variant_is_listed_where_it_belongs() {
 
 #[test]
 fn every_shipped_providers_label_is_the_identifier_it_serializes_as() {
-    // The renderer names a provider by its serialized identifier, and
-    // the title-match routes read that value with `from_label`: a
-    // provider whose two names differed would store its mappings
-    // under the legacy segment.
+    // A provider is written by its serialized identifier and read
+    // back by its label (`from_label`, and a row's key by
+    // `ShowKey::parse`): a provider whose two names differed would
+    // store its mappings under the legacy segment.
     for id in ProviderId::ALL {
         let identifier = serde_json::to_value(id).expect("serializes");
         assert_eq!(identifier.as_str(), Some(id.label()), "{id:?}");

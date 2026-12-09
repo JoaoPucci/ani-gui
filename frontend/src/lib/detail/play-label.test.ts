@@ -12,7 +12,7 @@
  * Svelte derived value maps to one of five i18n message keys.
  */
 import { describe, it, expect } from 'vitest';
-import { isSingleVideo, computePlayLabel } from './play-label';
+import { isSingleVideo, computePlayLabel, heldLabel } from './play-label';
 
 describe('isSingleVideo', () => {
 	it('returns true for movies regardless of episode_count or status', () => {
@@ -211,5 +211,37 @@ describe('computePlayLabel — a range-shaped row', () => {
 		expect(
 			computePlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '1-12' }, defaultEpisode: 1 })
 		).toEqual({ kind: 'replay', episode: 1 });
+	});
+});
+
+describe('computePlayLabel — before the backend answers where Play goes', () => {
+	// The episode is the backend's answer (`POST /api/availability/steps`):
+	// until it is in, only the labels that name no episode are known.
+	it('names no label for a multi-episode show with history', () => {
+		expect(
+			computePlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '5' }, defaultEpisode: null })
+		).toBeNull();
+	});
+
+	it('still knows the labels that name no episode', () => {
+		const at = (
+			isSingleVideo: boolean,
+			resumeEntry: { ep_no: string } | null,
+			leftPartWay = false
+		) => computePlayLabel({ isSingleVideo, resumeEntry, defaultEpisode: null, leftPartWay });
+		expect(at(false, null)).toEqual({ kind: 'episode_one' });
+		expect(at(true, null)).toEqual({ kind: 'watch' });
+		expect(at(true, { ep_no: '1' })).toEqual({ kind: 'watch_again' });
+		expect(at(true, { ep_no: '1' }, true)).toEqual({ kind: 'continue' });
+	});
+});
+
+describe('heldLabel', () => {
+	it('starts as Play episode 1, and keeps the last label while none is known', () => {
+		const held = heldLabel();
+		expect(held(null)).toEqual({ kind: 'episode_one' });
+		expect(held({ kind: 'resume', episode: 6 })).toEqual({ kind: 'resume', episode: 6 });
+		expect(held(null)).toEqual({ kind: 'resume', episode: 6 });
+		expect(held({ kind: 'replay', episode: 12 })).toEqual({ kind: 'replay', episode: 12 });
 	});
 });

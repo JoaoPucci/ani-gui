@@ -7,13 +7,13 @@ import { guessedQuery, guessedRowOf } from './guessed-context';
 
 describe('guessedQuery', () => {
 	it('names the card row of a guessed session', () => {
-		expect(guessedQuery(true, 'hianime:black-clover-949')).toBe(
-			'?guessed=hianime%3Ablack-clover-949'
+		expect(guessedQuery(true, 'listing:black-clover-949')).toBe(
+			'?guessed=listing%3Ablack-clover-949'
 		);
 	});
 
 	it('carries nothing for a session no guess opened, or with no row', () => {
-		expect(guessedQuery(false, 'hianime:black-clover-949')).toBe('');
+		expect(guessedQuery(false, 'listing:black-clover-949')).toBe('');
 		expect(guessedQuery(true, null)).toBe('');
 		expect(guessedQuery(true, '')).toBe('');
 	});

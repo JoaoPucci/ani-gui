@@ -1,25 +1,31 @@
+import { askSteps, type StepsReader } from '$lib/availability/steps-ask';
+
+/** The most a download asks for when the count is unknown: where the
+ *  backend opens one (`DOWNLOAD_FALLBACK_END`, held by the wire
+ *  contract), and the bound of its inputs. */
+export const RANGE_FALLBACK_CAP = 10;
+
 /**
- * Pick the default From/To values when the user enters the Download
- * confirm modal's Range mode. Range exists for multi-episode picks;
- * single-episode is what "This" already covers, so defaulting Range
- * to clicked-ep..clicked-ep (e.g. 13..13 on the last episode of a
- * 13-episode show) is a dead-end UX — the user has to retype both
- * fields to get to anything useful.
- *
- * Behaviour:
- *   - maxEpisode known → start=1, end=maxEpisode (full season; user
- *     can narrow either bound from there)
- *   - maxEpisode unknown → start=1, end=rangeFallbackCap (so a stray
- *     200 in the To input can't kick off a runaway loop; matches
- *     DownloadConfirm's existing rangeMax fallback)
- *   - maxEpisode === 1 → start=1, end=1 (single-episode show; Range
- *     and This collapse to the same arg, but Range still renders
- *     consistently)
+ * The From/To a download's Range mode opens on, as the backend answers
+ * it for `maxEpisode`, how far a download may go (`POST
+ * /api/availability/steps`, its `download`): the whole season when the
+ * count is known, else 1 to the fallback end. Range exists for
+ * multi-episode picks, so it never opens on the clicked episode alone
+ * (13..13 on the last episode of a 13-episode show). `null` when the
+ * backend could not be asked, or `signal` was aborted before it
+ * answered: the inputs keep what they hold.
  */
-export function defaultRangeOnEnter(
+export async function rangeOnEnter(
 	maxEpisode: number | null,
-	rangeFallbackCap: number
-): { start: number; end: number } {
-	const end = maxEpisode ?? rangeFallbackCap;
-	return { start: 1, end: Math.max(1, end) };
+	ask: StepsReader = askSteps,
+	signal?: AbortSignal
+): Promise<{ start: number; end: number } | null> {
+	const question = [{ download_max: maxEpisode }];
+	try {
+		const [steps] = await (signal ? ask(question, { signal }) : ask(question));
+		if (!steps) return null;
+		return { start: steps.download.from, end: steps.download.to };
+	} catch {
+		return null;
+	}
 }

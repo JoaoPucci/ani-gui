@@ -2,6 +2,7 @@
 
 use proptest::prelude::*;
 
+use super::number::named_episode;
 use super::*;
 
 /// An episode as a history row can name it: whole, or an extra a
@@ -10,6 +11,40 @@ fn episode() -> impl Strategy<Value = f64> {
     (0u32..400, 0u32..10)
         .prop_map(|(whole, tenths)| f64::from(whole) + f64::from(tenths) / 10.0)
         .prop_filter("an episode is past zero", |e| *e > 0.0)
+}
+
+/// JavaScript's `\s`, listed here from the ECMAScript grammar
+/// (WhiteSpace and LineTerminator) rather than read from the code
+/// under test.
+const JS_SPACE: &[char] = &[
+    '\t', '\n', '\u{b}', '\u{c}', '\r', ' ', '\u{a0}', '\u{1680}', '\u{2000}', '\u{2001}',
+    '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}', '\u{2009}',
+    '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}', '\u{3000}', '\u{feff}',
+];
+
+/// The renderer's `parseHistoryEpisode`, `/^\s*(\d+(?:\.\d+)?)/`,
+/// by hand: JavaScript's `\s` ([`JS_SPACE`]), the leading digits,
+/// then a dot and digits when both follow. For the digits it is
+/// written apart from `history_episode` but by the same reading, so
+/// no independent oracle there: what holds both to the renderer is
+/// the fixed cases, which `episode-number.test.ts` runs through
+/// `parseHistoryEpisode` too.
+fn parse_history_episode(raw: &str) -> Option<f64> {
+    let t = raw.trim_start_matches(JS_SPACE);
+    let whole: String = t.chars().take_while(char::is_ascii_digit).collect();
+    if whole.is_empty() {
+        return None;
+    }
+    let frac: String = t[whole.len()..]
+        .strip_prefix('.')
+        .map(|r| r.chars().take_while(char::is_ascii_digit).collect())
+        .unwrap_or_default();
+    let text = if frac.is_empty() {
+        whole
+    } else {
+        format!("{whole}.{frac}")
+    };
+    text.parse::<f64>().ok().filter(|n| *n > 0.0)
 }
 
 fn extras() -> impl Strategy<Value = Vec<f64>> {
@@ -98,8 +133,11 @@ proptest! {
         let offered = around(playing, cap, &extras);
         let after = next_episode(playing, &extras);
         let before = previous_episode(playing, &extras);
-        prop_assert_eq!(offered.next, step_allowed(after, cap, &extras).then_some(after));
-        prop_assert_eq!(offered.previous, (before >= 1.0).then_some(before));
+        prop_assert_eq!(
+            offered.next,
+            Step { episode: after, open: step_allowed(after, cap, &extras) }
+        );
+        prop_assert_eq!(offered.previous, Step { episode: before, open: before >= 1.0 });
     }
 
     /// A history row that opens with a number names it, and nothing
@@ -115,6 +153,17 @@ proptest! {
         let named: f64 = written.parse().expect("a number");
         prop_assert_eq!(history_episode(&format!("{written}{rest}")), Some(named));
         let _ = history_episode(&junk);
+    }
+
+    /// A history row reads exactly as the renderer reads it, past any
+    /// leading space, JavaScript's or not.
+    #[test]
+    fn a_row_reads_as_the_renderer_reads_it(
+        lead in "[ \t\u{a0}\u{1680}\u{2028}\u{3000}\u{feff}\u{85}\u{180e}\u{200b}]{0,2}",
+        raw in "[0-9]{0,3}(\\.[0-9]{0,2}){0,2}[-a-z ]{0,3}",
+    ) {
+        let row = format!("{lead}{raw}");
+        prop_assert_eq!(history_episode(&row), parse_history_episode(&row));
     }
 
     /// A label that is one plain number past zero names it, with or

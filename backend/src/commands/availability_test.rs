@@ -361,9 +361,8 @@ fn stub_one_show(count: u32) -> Arc<TableProvider> {
 #[tokio::test]
 async fn the_response_names_the_provider_whose_catalogue_answered() {
     // "Available" needs an owner: the row says whose catalogue it
-    // describes, in the identifier the renderer's `StreamProvider`
-    // uses, and rows written before the field parse as unattributed
-    // rather than failing.
+    // describes, in the provider's identifier, and rows written before
+    // the field parse as unattributed rather than failing.
     let rows: Vec<u64> = (5001..=5007).collect();
     let server = Arc::new(one_show(
         ProviderId::Hianime,

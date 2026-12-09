@@ -71,8 +71,9 @@ export type PlayLabelState =
  *   - `resumeEntry` is the history row for this show, or
  *     null when the user has never played it.
  *   - `defaultEpisode` is the episode the play button would
- *     dispatch to — already capped at the show's known
- *     `episode_count` by the page's `defaultEpisode()` derivation.
+ *     dispatch to, as the backend answers it for the page
+ *     (`POST /api/availability/steps`) — `null` while that is out,
+ *     when a multi-episode show with history has no label yet.
  *
  *   - `leftPartWay` says the last watched episode was left part-way,
  *     its position kept: going back to it continues it, so it is
@@ -86,18 +87,36 @@ export type PlayLabelState =
 export function computePlayLabel(args: {
 	isSingleVideo: boolean;
 	resumeEntry: { ep_no: string } | null | undefined;
-	defaultEpisode: number;
+	defaultEpisode: number | null;
 	leftPartWay?: boolean;
-}): PlayLabelState {
+}): PlayLabelState | null {
 	const { isSingleVideo, resumeEntry, defaultEpisode, leftPartWay = false } = args;
 	if (isSingleVideo) {
 		if (!resumeEntry) return { kind: 'watch' };
 		return leftPartWay ? { kind: 'continue' } : { kind: 'watch_again' };
 	}
 	if (!resumeEntry) return { kind: 'episode_one' };
+	// Where Play goes is the backend's answer; until it is in, the label
+	// that names it is not known.
+	if (defaultEpisode === null) return null;
 	const last = parseHistoryEpisode(resumeEntry.ep_no);
 	if (!leftPartWay && last !== null && defaultEpisode === last) {
 		return { kind: 'replay', episode: defaultEpisode };
 	}
 	return { kind: 'resume', episode: defaultEpisode };
+}
+
+/**
+ * The label the button shows: the one computed, else, while where Play
+ * goes is out, the last one it showed — so a history row landing or a
+ * kept position changing does not blank the button for the moment the
+ * backend takes to answer. Before any is known it reads "Play episode
+ * 1", as it does for a show never started.
+ */
+export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
+	let last: PlayLabelState = { kind: 'episode_one' };
+	return (state) => {
+		if (state) last = state;
+		return last;
+	};
 }

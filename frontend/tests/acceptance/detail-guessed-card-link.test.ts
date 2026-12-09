@@ -60,6 +60,9 @@ import type {
 	SkipInterval
 } from '../../src/lib/api';
 import { availabilityAnswer } from '../answers';
+import { forgetNavigationListeners, startNavigation } from './navigation';
+import { fakeSteps } from '../../src/test/steps-fake';
+import type { StepsAnswers, StepsAsks } from '../../src/lib/availability/steps';
 
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
@@ -90,7 +93,7 @@ const GUESS_TITLE = 'Black Clover Special';
 const RIGHT = '13209';
 /** The card's row, and a row of the same title it hides: both have
  *  no watch moment, so the card is the one further along. */
-const CARD = 'hianime:black-clover-949';
+const CARD = 'listing:black-clover-949';
 const HIDDEN = 'black-clover-77';
 
 interface Row {
@@ -653,5 +656,46 @@ describe('the audio a correction from the show page carries', () => {
 		await until(() => linkCalls.length === 1, 'the link');
 		await until(() => storedAudio(RIGHT) !== undefined, 'the audio carried');
 		expect(storedAudio(RIGHT)).toBe('dub');
+	});
+});
+
+describe('the change-show picker, opened while the page goes', () => {
+	it('opens nothing once a navigation away started while its episode was asked', async () => {
+		// The card's own row is the page's: the picker opens where the
+		// page's Continue goes, and the question for that is held.
+		// Episode 7, which no other case here stands at: answers are kept
+		// for the session, and a kept one is not asked again.
+		rows = rows.map((r) => (r.id === CARD ? { ...r, ep_no: '7', kitsu_id: GUESS } : r));
+		await markWatched({
+			title: TITLE,
+			episode: '7',
+			mode: 'sub',
+			guess_row: CARD,
+			guess_id: GUESS
+		});
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		let asked = 0;
+		forgetNavigationListeners();
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				// Where the page's Continue goes, once the show's count is
+				// in: only that is held.
+				if (body.asks.some((a) => 'left_part_way' in a && a.cap !== null && a.cap !== undefined)) {
+					asked += 1;
+					await held;
+				}
+				return HttpResponse.json<StepsAnswers>({ steps: fakeSteps(body.asks) });
+			})
+		);
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await until(() => asked > 0, 'the question where Continue goes');
+		button(m.detail_link_change())!.click();
+		startNavigation();
+		release();
+		await settle();
+		expect(target.querySelector('dialog')).toBeNull();
 	});
 });

@@ -1,0 +1,179 @@
+/**
+ * Where each viewer a page shows goes from where they stand, as the
+ * backend answers it (`POST /api/availability/steps`,
+ * `backend/src/offer/steps.rs`): Continue's episode, the steps either
+ * side of the episode playing, and the range a download opens on.
+ *
+ * A page hands over what it holds, one ask per viewer under a key of
+ * its own, each time any of it changes (`update`). It draws the latest
+ * answer (`of`): nothing until the first arrives, and while an answer
+ * for a changed place is out, the last one, so a label does not blink
+ * whenever the history row is read again. An action waits for the
+ * answer to what the page holds now (`when`), asking for it again when
+ * the last one failed, and acts on nothing when that fails too; a
+ * question that failed is asked again by itself after a longer pause
+ * ($lib/availability/steps-later), so a page drawing nothing for it
+ * does not stay that way while the viewer has nothing to act on. One
+ * question is out at a time; places that change meanwhile are asked
+ * once it answers, or fails. A failed answer leaves the last one drawn,
+ * and an answer for a place older than the one drawn is kept but not
+ * drawn.
+ *
+ * An answer is the backend's to the ask alone, so the answers a reader
+ * gave are kept for it, and a page asking only what that reader has
+ * answered before is answered at once, by any book: a page come back
+ * to draws in its final look at once.
+ */
+
+import type { Steps, StepsAsk } from './steps';
+import { askAll, byViewer, keepAll, keptBy, recall, type Asks, type Reader } from './steps-kept';
+import { asksNow, landed } from './steps-landing';
+import { AskedLater } from './steps-later';
+
+export class StepsBook {
+	#ask: Reader;
+	#kept: Map<string, Steps>;
+	#answer = $state<{ key: string; seq: number; steps: Record<string, Steps> } | null>(null);
+	#wanted = $state('');
+	// Each place the page held, numbered in order: an answer is drawn
+	// only over one for an older place.
+	#seq = 0;
+	#asks: Asks = [];
+	#out: Promise<void> | null = null;
+	#failed = false;
+	#waiters: (() => void)[] = [];
+	// Aborted as the page goes: its questions are dropped, and nothing
+	// more is asked or drawn.
+	#ended = new AbortController();
+	// A question that failed for good, asked again by itself.
+	#later = new AskedLater(this.settled.bind(this), this.#ended.signal);
+
+	constructor(ask: Reader) {
+		this.#ask = ask;
+		this.#kept = keptBy(ask);
+	}
+
+	/** What the page holds now: one ask per viewer, by key. */
+	update(asks: Record<string, StepsAsk>): void {
+		if (this.#ended.signal.aborted) return;
+		const entries = Object.entries(asks);
+		const key = JSON.stringify(entries);
+		if (key === this.#wanted) return;
+		this.#wanted = key;
+		const seq = ++this.#seq;
+		this.#asks = entries;
+		// Nobody to ask about is answered at once, asking nobody.
+		if (entries.length === 0) {
+			if (!this.#out) this.#answer = { key, seq, steps: {} };
+			return;
+		}
+		// Asked and answered before: taken at once.
+		if (this.#takeKept()) return;
+		this.#start();
+	}
+
+	/** Draw the place held now from the answers kept, when every one of
+	 *  its asks was answered before; whether it was. */
+	#takeKept(): boolean {
+		const known = recall(this.#kept, this.#asks);
+		if (!known) return false;
+		this.#answer = { key: this.#wanted, seq: this.#seq, steps: known };
+		this.#failed = false;
+		this.#later.settled(false);
+		return true;
+	}
+
+	#start(): void {
+		const asking = {
+			ended: this.#ended.signal.aborted,
+			out: this.#out !== null,
+			drawn: this.#answer?.key,
+			wanted: this.#wanted
+		};
+		if (!asksNow(asking)) return;
+		// An answer kept since is taken here, before any question goes
+		// out: taken by the send itself, it would settle the send in this
+		// turn, before the send is recorded as out, and leave it out for
+		// good.
+		if (this.#takeKept()) return;
+		this.#out = this.#send();
+	}
+
+	async #send(): Promise<void> {
+		while (this.#answer?.key !== this.#wanted) {
+			const asked = { key: this.#wanted, seq: this.#seq };
+			const entries = this.#asks;
+			const steps = await askAll(this.#ask, entries, this.#ended.signal);
+			if (this.#ended.signal.aborted) break;
+			keepAll(this.#kept, entries, steps);
+			// Drawn, asked for again, or settled, as $lib/availability/
+			// steps-landing has it: an answer for a place since left asks
+			// for the place held now, and none is drawn over a newer one.
+			const then = landed({
+				asked,
+				whole: steps !== null,
+				wanted: { key: this.#wanted, seq: this.#seq },
+				drawn: this.#answer
+			});
+			if (then.then === 'stop') break;
+			this.#failed = then.then === 'failed';
+			if (then.then === 'failed') break;
+			if (then.then === 'draw') {
+				this.#answer = { key: asked.key, seq: then.seq, steps: byViewer(entries, steps!) };
+			}
+			// An answer that landed for an older place may answer the one
+			// held now (before the first question, #start has looked).
+			if (this.#takeKept()) break;
+		}
+		this.#out = null;
+		for (const done of this.#waiters.splice(0)) done();
+		this.#later.settled(this.#failed);
+	}
+
+	/** The page has gone: the question out is dropped, and nothing more
+	 *  is asked or drawn. */
+	end(): void {
+		this.#ended.abort();
+	}
+
+	/** The steps drawn for the viewer `id`: the latest answer's, which
+	 *  may be for a place since changed. */
+	of(id: string): Steps | undefined {
+		return this.#answer?.steps[id];
+	}
+
+	/** The steps a page draws for the viewer `id` whose place reads as
+	 *  `ask` now: those its reader answered for that place before, else
+	 *  the latest answer ({@link of}). The latest answer is read either
+	 *  way, so a drawing follows every answer that lands even when its
+	 *  place is read from what is not reactive, and one the reader gave
+	 *  before is drawn in the same turn the place changes, before the
+	 *  change reaches {@link update}. */
+	draw(id: string, ask: StepsAsk): Steps | undefined {
+		const latest = this.of(id);
+		return this.#kept.get(JSON.stringify(ask)) ?? latest;
+	}
+
+	/** The steps for the viewer `id` as the page holds it now, or
+	 *  nothing while that answer is out or after it failed. */
+	now(id: string): Steps | undefined {
+		if (this.#answer?.key !== this.#wanted) return undefined;
+		return this.#answer.steps[id];
+	}
+
+	/** Settles once no question is out, asking once more when the last
+	 *  answer failed: `now` then answers for the page as it is, or,
+	 *  when that failed too, with nothing. */
+	settled(): Promise<void> {
+		if (this.#failed) this.#start();
+		if (!this.#out) return Promise.resolve();
+		return new Promise((resolve) => this.#waiters.push(resolve));
+	}
+
+	/** The steps an action on the viewer `id` acts on: `now`, once
+	 *  `settled`. */
+	async when(id: string): Promise<Steps | undefined> {
+		await this.settled();
+		return this.now(id);
+	}
+}
