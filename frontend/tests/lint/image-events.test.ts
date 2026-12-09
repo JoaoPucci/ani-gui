@@ -17,16 +17,18 @@
 //
 // Held by an ESLint rule (eslint.config.js), whose Svelte parser sees
 // the markup: in a component under src/, an `<img>` carries no
-// `onload` or `onerror` attribute, written out or shorthand, and no
+// `onload` or `onerror` attribute (or its capture form,
+// `onloadcapture`, `onerrorcapture`), written out or shorthand, and no
 // `on:load` or `on:error` directive. This runs the project's own
 // config over small fixtures to prove the rule is configured and
 // fires, and that the action form passes.
 //
 // What it does not see: a handler spread onto an `<img>` from an
 // object (`{...attrs}`), an `<img>` made with `<svelte:element>` or in
-// script, and components under src/lib/motion/, which take their
-// restricted syntax from a block of their own. None has an image
-// today.
+// script, a capture handler for `load` or `error` on an element that
+// holds an image (which hears the image's event too), and components
+// under src/lib/motion/, which take their restricted syntax from a
+// block of their own. None of these is in the app today.
 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,6 +63,8 @@ describe('image events', () => {
 		['an onerror handler', `<img src={url} alt="" onerror={() => note(url)} />`],
 		['an onload handler', `<img src={url} alt="" onload={() => note(url)} />`],
 		['a shorthand onerror', `<img src={url} alt="" {onerror} />`],
+		['an onerrorcapture handler', `<img src={url} alt="" onerrorcapture={() => note(url)} />`],
+		['an onloadcapture handler', `<img src={url} alt="" onloadcapture={() => note(url)} />`],
 		['an on:error directive', `<img src={url} alt="" on:error={() => note(url)} />`],
 		['an on:load directive', `<img src={url} alt="" on:load={() => note(url)} />`]
 	])(
