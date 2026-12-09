@@ -34,6 +34,27 @@ pub fn learn(state: &AppState, on: SourcesOn, kitsu_id: &str, picked: &Picked<'_
     }
 }
 
+/// Forget what every source remembers of each of the Kitsu entries
+/// `kitsu_ids`: their show left the history.
+///
+/// # Errors
+/// Cache write failures.
+pub fn forget(state: &AppState, kitsu_ids: &[String]) -> crate::error::Result<()> {
+    for kitsu_id in kitsu_ids {
+        hianime::memory::forget(&state.cache_pool, kitsu_id)?;
+    }
+    Ok(())
+}
+
+/// Forget what every source remembers of every show: the history was
+/// cleared.
+///
+/// # Errors
+/// Cache write failures.
+pub fn forget_all(state: &AppState) -> crate::error::Result<()> {
+    hianime::memory::forget_all(&state.cache_pool)
+}
+
 /// The pages of the site asked by number whose own host serves `url`,
 /// to play an address a source with a list of its own remembers.
 /// `None` for an address on no such site's host, or a site that cannot
