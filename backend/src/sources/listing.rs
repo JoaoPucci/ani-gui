@@ -168,10 +168,31 @@ impl Source for ListingSource {
         if cx.site == SiteAccess::Closed {
             return self.kept(show, audio, cx.class);
         }
+        // What the site's answer comes to is recorded in the source's
+        // health as a play's is, once for the walk however many
+        // surveys and lookups waited on it.
         let asked = question(cx, show, audio, ceiling);
-        match crate::commands::availability_flight::check_shared(&self.state, asked).await {
-            Ok(answer) => read(&answer, self.provider),
-            Err(error) => Err(unanswered(error)),
+        let asked_at = tokio::time::Instant::now();
+        let walked =
+            crate::commands::availability_flight::check_shared_claiming(&self.state, asked).await;
+        match walked.answer {
+            Ok(answer) => {
+                // An answer read from what was kept asked the site
+                // nothing, and says nothing of it.
+                if walked.first
+                    && providers::gate_of(&self.state, self.provider).heard_since(asked_at)
+                {
+                    self.told(None);
+                }
+                read(&answer, self.provider)
+            }
+            Err(error) => {
+                let failed = unanswered(error);
+                if let Some(told) = answer::told(cx, &failed).filter(|_| walked.first) {
+                    self.told(told);
+                }
+                Err(failed)
+            }
         }
     }
 

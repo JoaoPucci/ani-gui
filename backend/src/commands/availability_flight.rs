@@ -54,6 +54,13 @@
 //!   task unwinds, so nothing is left behind, and its callers panic in
 //!   turn, as a lookup whose walk panicked always did.
 //!
+//! - **Who claims what it came to.** One walk is one set of requests,
+//!   however many callers wait on it. A caller that records what the
+//!   requests came to asks through [`check_shared_claiming`], and the
+//!   first such caller to hear the walk's answer claims it: the
+//!   outcome is counted once. A lookup walking alone claims its own
+//!   walk, and a caller of [`check_shared`] claims nothing.
+//!
 //! The walk is the first caller's: its arguments, and the AniList
 //! class it was asked in — except that a walk started for interactive
 //! callers (see **Older than the row**) runs at interactive priority,
@@ -64,6 +71,7 @@
 //! written to the one row whoever asked.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::watch;
@@ -82,7 +90,7 @@ pub(crate) const UNWATCHED_MAX: usize = 3;
 #[derive(Clone)]
 enum Slot {
     Walking,
-    Answered(Result<AvailabilityResponse>),
+    Answered(Result<AvailabilityResponse>, Claim),
     /// An interactive walk took this one's place: ask again.
     Superseded,
 }
@@ -134,6 +142,7 @@ pub async fn check_shared(
         .flights
         .check(state, args)
         .await
+        .0
 }
 
 /// What a caller of [`check_shared_claiming`] hears of its row's walk.
@@ -152,9 +161,26 @@ pub struct Walked {
 /// # Panics
 /// When the walk this lookup waited on panicked.
 pub async fn check_shared_claiming(state: &Arc<AppState>, args: AvailabilityArgs) -> Walked {
+    let (answer, claim) = state
+        .availability_refreshes
+        .flights
+        .check(state, args)
+        .await;
     Walked {
-        answer: check_shared(state, args).await,
-        first: true,
+        answer,
+        first: claim.take(),
+    }
+}
+
+/// What one walk came to, claimed once: shared by every caller the
+/// walk answers.
+#[derive(Clone, Default)]
+struct Claim(Arc<AtomicBool>);
+
+impl Claim {
+    /// Whether this is the first take.
+    fn take(&self) -> bool {
+        !self.0.swap(true, Ordering::AcqRel)
     }
 }
 
@@ -167,9 +193,9 @@ impl AvailabilityFlights {
         &self,
         state: &Arc<AppState>,
         args: AvailabilityArgs,
-    ) -> Result<AvailabilityResponse> {
+    ) -> (Result<AvailabilityResponse>, Claim) {
         let Some(key) = shared_row(&args) else {
-            return check_availability(state, &args).await;
+            return (check_availability(state, &args).await, Claim::default());
         };
         loop {
             let (mut slot, _waiting) = self.join(state, &key, &args);
@@ -178,7 +204,7 @@ impl AvailabilityFlights {
                 .await
                 .map(|s| s.clone());
             match heard {
-                Ok(Slot::Answered(got)) => return got,
+                Ok(Slot::Answered(got, claim)) => return (got, claim),
                 Ok(Slot::Superseded) => {}
                 Ok(Slot::Walking) | Err(_) => {
                     panic!("the availability walk for {key} ended without an answer")
