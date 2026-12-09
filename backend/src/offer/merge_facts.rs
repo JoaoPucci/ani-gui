@@ -1,7 +1,6 @@
 //! What one source says of a show in one audio, as the merge reads
 //! it.
 
-use crate::offer::resume;
 use crate::sources::{SourceError, Survey, Version};
 
 /// What a source holds of a show in one audio.
@@ -41,11 +40,6 @@ impl Holdings {
         episode >= 1
             && self.reach.is_some_and(|reach| episode <= reach)
             && !self.absent.contains(&episode)
-    }
-
-    /// Whether the extra numbered `extra` is listed.
-    pub(super) fn lists(&self, extra: f64) -> bool {
-        resume::extra_numbers(&self.extras).contains(&extra)
     }
 }
 

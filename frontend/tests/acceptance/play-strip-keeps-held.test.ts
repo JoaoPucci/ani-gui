@@ -73,9 +73,6 @@ function offer(): ShowOffer {
 		known_upto: KEPT,
 		also_playable: [],
 		withheld: [{ from: PLAYS + 1, to: KEPT, reason: 'source_unreachable' }],
-		resume: { episode: 1 },
-		download: { from: 1, to: PLAYS },
-		other_audio: { show: null, episode: null },
 		pending: false,
 		revision: 'r8'
 	};

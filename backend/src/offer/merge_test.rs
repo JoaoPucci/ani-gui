@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::*;
 use crate::error::AniError;
-use crate::offer::resume::{OtherAudio, Span};
+use crate::offer::resume::{Other, Span};
 use crate::sources::{SourceError, Survey, Version};
 
 fn reaching(reach: u32) -> Facts {
@@ -62,32 +62,7 @@ fn still_out() -> SourceView {
 }
 
 fn asked(ceiling: Ceiling) -> Asked {
-    Asked {
-        place: Place::default(),
-        kitsu_count: None,
-        ceiling,
-        other_audio: None,
-    }
-}
-
-fn watched(last: f64, ceiling: Ceiling) -> Asked {
-    Asked {
-        place: Place {
-            last_watched: Some(last),
-            ..Place::default()
-        },
-        ..asked(ceiling)
-    }
-}
-
-fn playing(episode: f64, ceiling: Ceiling) -> Asked {
-    Asked {
-        place: Place {
-            playing: Some(episode),
-            ..Place::default()
-        },
-        ..asked(ceiling)
-    }
+    Asked { ceiling }
 }
 
 fn held(from: u32, to: u32, reason: Reason) -> Withheld {
@@ -393,30 +368,11 @@ fn a_reading_still_out_withholds_nothing_whatever_the_source_said_before() {
 }
 
 #[test]
-fn continues_episode_past_every_reach_is_marked_and_nothing_is_listed_for_it() {
-    // History leads past what any source holds, on a show the
-    // catalogue gives no count and no hint for. Continue's episode
-    // is not moved, and it cannot be played: every source answered
-    // and none holds it. The list of what is withheld still stops at
-    // the furthest reach, since nothing says the episodes between
-    // exist.
-    let place = Place {
-        last_watched: Some(20.0),
-        left_part_way: true,
-        playing: None,
-    };
-    let asked = Asked {
-        place,
-        ..asked(Ceiling::Unknown)
-    };
-    let offer = merge(&asked, &[usable(reaching(8))]);
-    assert_eq!(
-        offer.resume,
-        Resume {
-            episode: 20.0,
-            withheld: Some(Reason::NotHostedYet),
-        }
-    );
+fn nothing_is_withheld_past_every_reach_on_a_show_with_no_count() {
+    // A show the catalogue gives no count and no hint for: the list
+    // of what is withheld stops at the furthest reach, since nothing
+    // says the episodes past it exist.
+    let offer = merge(&asked(Ceiling::Unknown), &[usable(reaching(8))]);
     assert_eq!(offer.known_upto, Some(8));
     assert_eq!(offer.withheld, []);
 }
@@ -480,226 +436,6 @@ fn copies_are_those_of_the_sources_that_can_be_asked_in_their_order() {
             { "kind": "standard", "show_key": "a-show-standard", "has_mode": true },
             { "kind": "uncensored", "show_key": "a-show-uncensored" },
         ])
-    );
-}
-
-#[test]
-fn continue_goes_to_the_episode_history_leads_to_and_says_when_it_cannot_play() {
-    // Into a gap: the gap's episode, marked, and never the one after.
-    let offer = merge(&watched(5.0, FINISHED), &[usable(lacking(12, &[6]))]);
-    assert_eq!(
-        offer.resume,
-        Resume {
-            episode: 6.0,
-            withheld: Some(Reason::NotHostedYet)
-        }
-    );
-    // To an episode that aired and no source has yet.
-    let offer = merge(&watched(8.0, Ceiling::Hint(9)), &[usable(reaching(8))]);
-    assert_eq!(
-        offer.resume,
-        Resume {
-            episode: 9.0,
-            withheld: Some(Reason::NotHostedYet)
-        }
-    );
-    // To an episode only a source that cannot be asked holds.
-    let offer = merge(
-        &watched(5.0, FINISHED),
-        &[usable(reaching(5)), down(reaching(12))],
-    );
-    assert_eq!(
-        offer.resume,
-        Resume {
-            episode: 6.0,
-            withheld: Some(Reason::SourceUnreachable)
-        }
-    );
-    // A finished show plays its last episode again.
-    let offer = merge(&watched(12.0, FINISHED), &[usable(reaching(12))]);
-    assert_eq!(
-        offer.resume,
-        Resume {
-            episode: 12.0,
-            withheld: None
-        }
-    );
-    // No history: episode 1.
-    let offer = merge(&asked(FINISHED), &[usable(reaching(12))]);
-    assert_eq!(offer.resume.episode, 1.0);
-}
-
-#[test]
-fn continue_past_what_is_out_plays_its_last_episode_again_while_no_more_is_known() {
-    // No hint: nothing is known to exist past what the source has.
-    let offer = merge(&watched(8.0, Ceiling::Unknown), &[usable(reaching(8))]);
-    assert_eq!(
-        offer.resume,
-        Resume {
-            episode: 8.0,
-            withheld: None
-        }
-    );
-    // Nothing read at all: Kitsu's count is the cap, as it was.
-    let nothing = Asked {
-        kitsu_count: Some(12),
-        ..watched(12.0, Ceiling::Unknown)
-    };
-    assert_eq!(merge(&nothing, &[]).resume.episode, 12.0);
-    let nothing = Asked {
-        kitsu_count: Some(12),
-        ..watched(11.0, Ceiling::Unknown)
-    };
-    assert_eq!(merge(&nothing, &[]).resume.episode, 12.0);
-}
-
-#[test]
-fn continue_on_an_extra_is_marked_by_whether_the_extra_is_listed() {
-    let on = |views: &[SourceView]| {
-        let place = Place {
-            last_watched: Some(7.5),
-            left_part_way: true,
-            playing: None,
-        };
-        merge(
-            &Asked {
-                place,
-                ..asked(FINISHED)
-            },
-            views,
-        )
-        .resume
-    };
-    assert_eq!(
-        on(&[usable(listing(12, &["7.5"]))]),
-        Resume {
-            episode: 7.5,
-            withheld: None
-        }
-    );
-    assert_eq!(
-        on(&[usable(reaching(12)), down(listing(12, &["7.5"]))]).withheld,
-        Some(Reason::SourceUnreachable)
-    );
-    assert_eq!(
-        on(&[usable(reaching(12))]).withheld,
-        Some(Reason::NotHostedYet)
-    );
-    // Nothing is said while a source has not read its list.
-    assert_eq!(on(&[usable(unread())]).withheld, None);
-}
-
-#[test]
-fn the_steps_around_an_episode_stop_at_a_gap_and_at_the_end() {
-    let gap = [usable(lacking(12, &[6]))];
-    let around = |episode: f64, views: &[SourceView]| {
-        merge(&playing(episode, FINISHED), views)
-            .around
-            .expect("an episode is playing")
-    };
-    assert_eq!(
-        around(5.0, &gap),
-        Around {
-            previous: Some(4.0),
-            next: None
-        }
-    );
-    assert_eq!(
-        around(7.0, &gap),
-        Around {
-            previous: None,
-            next: Some(8.0)
-        }
-    );
-    assert_eq!(around(12.0, &gap).next, None);
-    assert_eq!(around(1.0, &gap).previous, None);
-    // Past the count, onto a listed extra, and no further.
-    let extra = [usable(listing(12, &["12.5"]))];
-    assert_eq!(around(12.0, &extra).next, None);
-    assert_eq!(around(12.5, &extra).previous, Some(12.0));
-    assert_eq!(around(12.5, &extra).next, None);
-    // An episode that aired and nobody has is not stepped onto.
-    let on_air = merge(&playing(8.0, Ceiling::Hint(9)), &[usable(reaching(8))]);
-    assert_eq!(on_air.around.expect("playing").next, None);
-    // No episode playing: no steps.
-    assert_eq!(merge(&asked(FINISHED), &gap).around, None);
-}
-
-#[test]
-fn with_no_count_read_the_steps_are_bounded_by_kitsus_count_or_not_at_all() {
-    let at = |kitsu_count| {
-        merge(
-            &Asked {
-                kitsu_count,
-                ..playing(12.0, Ceiling::Unknown)
-            },
-            &[usable(unread())],
-        )
-        .around
-        .expect("playing")
-        .next
-    };
-    assert_eq!(at(Some(12)), None);
-    assert_eq!(at(Some(13)), Some(13.0));
-    assert_eq!(at(None), Some(13.0));
-}
-
-#[test]
-fn a_download_opens_on_the_run_that_can_be_played() {
-    let range = |asked: &Asked, views: &[SourceView]| merge(asked, views).download;
-    assert_eq!(
-        range(&asked(FINISHED), &[usable(reaching(12))]),
-        Span { from: 1, to: 12 }
-    );
-    assert_eq!(
-        range(&asked(FINISHED), &[usable(lacking(12, &[6]))]),
-        Span { from: 1, to: 5 }
-    );
-    let kitsu = Asked {
-        kitsu_count: Some(24),
-        ..asked(Ceiling::Unknown)
-    };
-    assert_eq!(range(&kitsu, &[usable(unread())]), Span { from: 1, to: 24 });
-    assert_eq!(
-        range(&asked(Ceiling::Unknown), &[usable(unread())]),
-        Span { from: 1, to: 10 }
-    );
-}
-
-#[test]
-fn the_other_audio_is_what_its_kept_answer_says() {
-    let other = |other_audio, playing: Option<f64>| {
-        merge(
-            &Asked {
-                other_audio,
-                place: Place {
-                    playing,
-                    ..Place::default()
-                },
-                ..asked(FINISHED)
-            },
-            &[usable(reaching(12))],
-        )
-        .other_audio
-    };
-    let dub = Some(Other {
-        available: true,
-        count: Some(3),
-    });
-    assert_eq!(
-        other(dub, Some(5.0)),
-        OtherAudio {
-            show: Some(true),
-            episode: Some(false)
-        }
-    );
-    assert_eq!(other(dub, Some(3.0)).episode, Some(true));
-    assert_eq!(
-        other(None, Some(3.0)),
-        OtherAudio {
-            show: None,
-            episode: None
-        }
     );
 }
 
@@ -773,7 +509,7 @@ fn the_revision_marks_the_answer_and_not_whether_a_reading_is_out() {
 #[test]
 fn no_field_of_the_answer_names_a_source_and_its_reasons_are_stable_keys() {
     let offer = merge(
-        &playing(5.0, FINISHED),
+        &asked(FINISHED),
         &[usable(lacking(8, &[6])), down(reaching(10))],
     );
     let written = serde_json::to_value(&offer).expect("serializable");

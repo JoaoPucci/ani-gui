@@ -231,7 +231,6 @@ pub(crate) fn page() -> Question {
             background: false,
             bypass_cache: false,
         },
-        viewer: Viewer::default(),
     }
 }
 
@@ -779,23 +778,9 @@ async fn the_check_reads_nothing_of_the_other_audio() {
 }
 
 #[tokio::test]
-async fn the_question_says_where_the_viewer_stands() {
+async fn a_dub_question_is_read_in_dub_and_anything_else_in_sub() {
     let state = state_switched(NOWHERE, true);
     let listed = Fake::listing(Says::Reach(12));
-    let mut asked = page();
-    asked.viewer.last_watched = Some("5".to_string());
-    asked.viewer.playing = Some("6".to_string());
-    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-    assert_eq!(offer.resume.episode, 6.0);
-    let around = offer.around.expect("an episode is playing");
-    assert_eq!((around.previous, around.next), (Some(5.0), Some(7.0)));
-    assert_eq!(offer.download.to, 12);
-
-    asked.viewer.left_part_way = true;
-    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-    assert_eq!(offer.resume.episode, 5.0);
-
-    // A dub question is read in dub, and anything else in sub.
     let mut dub = page();
     dub.released.mode = "dub".to_string();
     answer(&state, &dub, &show(FINISHED), &[seat(&listed)]).await;
@@ -809,36 +794,6 @@ async fn the_question_says_where_the_viewer_stands() {
     assert!(listed.put()[before..]
         .iter()
         .all(|(_, site, audio)| *audio == Audio::Sub || *site == Closed));
-}
-
-#[tokio::test]
-async fn the_episode_playing_is_read_whole_as_the_page_reads_its_own_address() {
-    let state = state_switched(NOWHERE, true);
-    let listed = Fake::listing(Says::Reach(12));
-    // The page reads the episode off its address only when all of it
-    // is a number past zero, and plays none otherwise. The answer
-    // reads it the same way, so it never offers steps around an
-    // episode the page is not playing.
-    for (written, plays) in [
-        ("6", true),
-        (" 6 ", true),
-        ("7.5", true),
-        ("12abc", false),
-        ("1-12", false),
-        ("", false),
-        ("0", false),
-    ] {
-        let mut asked = page();
-        asked.viewer.playing = Some(written.to_string());
-        let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-        assert_eq!(offer.around.is_some(), plays, "{written:?}");
-    }
-    // A history row is still read by the number it starts with.
-    let mut asked = page();
-    asked.viewer.last_watched = Some("3-12".to_string());
-    asked.viewer.left_part_way = true;
-    let offer = answer(&state, &asked, &show(FINISHED), &[seat(&listed)]).await;
-    assert_eq!(offer.resume.episode, 3.0);
 }
 
 #[tokio::test]

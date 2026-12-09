@@ -8,8 +8,7 @@
 //! read them through `POST /api/availability/steps`. Each is a pure
 //! reading of what it is handed. None of them
 //! substitutes: Continue's episode is the one the viewer's history
-//! leads to, whether or not it can be played now, and saying that it
-//! cannot is the caller's ([`super::merge`]).
+//! leads to, whether or not it can be played now.
 //!
 //! An episode is a number as the renderer carries it: a whole
 //! episode, or a fractional extra listed beside one (a `7.5` recap).

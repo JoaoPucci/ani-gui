@@ -172,12 +172,8 @@ import type { RefillEnded } from './refill/refill-waiter';
 import {
 	OFFER_UNSETTLED,
 	OFFER_WITHHELD_REASONS,
-	type OfferAround,
-	type OfferOtherAudio,
-	type OfferResume,
 	type OfferSpan,
 	type OfferVersion,
-	type OfferViewerArgs,
 	type OfferWithheld,
 	type ShowOffer
 } from './availability/offer';
@@ -777,10 +773,6 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		known_upto: 'number|null',
 		also_playable: 'object[]',
 		withheld: 'object[]',
-		resume: 'object',
-		around: '?object',
-		download: 'object',
-		other_audio: 'object',
 		pending: 'boolean',
 		revision: 'string'
 	} satisfies Spec<ShowOffer>,
@@ -795,12 +787,6 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		to: 'number',
 		reason: 'string'
 	} satisfies Spec<OfferWithheld>,
-	OfferResume: { episode: 'number', withheld: '?string' } satisfies Spec<OfferResume>,
-	OfferAround: { previous: 'number|null', next: 'number|null' } satisfies Spec<OfferAround>,
-	OfferOtherAudio: {
-		show: 'boolean|null',
-		episode: 'boolean|null'
-	} satisfies Spec<OfferOtherAudio>,
 	StepsAnswers: { steps: 'object[]' } satisfies Spec<StepsAnswers>,
 	Steps: { resume: 'object', around: '?object', download: 'object' } satisfies Spec<Steps>,
 	StepsResume: { episode: 'number' } satisfies Spec<StepsResume>,
@@ -1005,13 +991,6 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 	},
 	AvailabilityBatchArgs: {
 		spec: { kitsu_ids: 'required', mode: 'required' } satisfies BodySpec<AvailabilityBatchBody>
-	},
-	OfferViewerArgs: {
-		spec: {
-			last_watched: 'optional',
-			left_part_way: 'optional',
-			playing: 'optional'
-		} satisfies BodySpec<OfferViewerArgs>
 	},
 	StepsAsks: { spec: { asks: 'required' } satisfies BodySpec<StepsAsks> },
 	StepsAsk: {
@@ -1266,7 +1245,6 @@ same<(typeof STRIP_KINDS)[number], StripKind>(true);
 const SEAMS = ['from', 'into'] as const;
 same<(typeof SEAMS)[number], Seam>(true);
 same<OfferWithheld['reason'], (typeof OFFER_WITHHELD_REASONS)[number]>(true);
-same<NonNullable<OfferResume['withheld']>, (typeof OFFER_WITHHELD_REASONS)[number]>(true);
 same<NonNullable<ShowOffer['unsettled']>, (typeof OFFER_UNSETTLED)[number]>(true);
 const OFFER_KINDS = ['guess', 'again'] as const;
 same<(typeof OFFER_KINDS)[number], NonNullable<LinkVerdict['offer']>>(true);

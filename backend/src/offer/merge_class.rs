@@ -60,19 +60,6 @@ impl<'v> United<'v> {
         }
     }
 
-    /// What `episode` comes to: a whole episode by who holds it, an
-    /// extra by who lists it.
-    pub(super) fn class_of(&self, episode: f64) -> Class {
-        if episode.fract() != 0.0 {
-            return self.class(|held| held.lists(episode));
-        }
-        // A number no whole episode can have is held by nobody.
-        let number = (episode >= 1.0 && episode <= f64::from(u32::MAX))
-            .then(|| format!("{episode:.0}").parse::<u32>().ok())
-            .flatten();
-        self.class(|held| number.is_some_and(|n| held.holds(n)))
-    }
-
     /// The highest whole episode any source holds.
     pub(super) fn top(&self) -> Option<u32> {
         self.views

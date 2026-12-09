@@ -1918,9 +1918,6 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 			known_upto: 12,
 			also_playable: [],
 			withheld: [],
-			resume: { episode: 1 },
-			download: { from: 1, to: count },
-			other_audio: { show: null, episode: null },
 			pending,
 			revision: `r${count}`
 		});

@@ -66,30 +66,8 @@ fn ceiling() -> impl Strategy<Value = Ceiling> {
     ]
 }
 
-fn episode() -> impl Strategy<Value = f64> {
-    (1..=TOP + 6).prop_map(f64::from)
-}
-
 fn asked() -> impl Strategy<Value = Asked> {
-    (
-        proptest::option::of(episode()),
-        any::<bool>(),
-        proptest::option::of(episode()),
-        proptest::option::of(0..=TOP + 6),
-        ceiling(),
-    )
-        .prop_map(
-            |(last_watched, left_part_way, playing, kitsu_count, ceiling)| Asked {
-                place: Place {
-                    last_watched,
-                    left_part_way,
-                    playing,
-                },
-                kitsu_count,
-                ceiling,
-                other_audio: None,
-            },
-        )
+    ceiling().prop_map(|ceiling| Asked { ceiling })
 }
 
 /// What a source holds, when it has anything of the show.
@@ -224,8 +202,8 @@ proptest! {
     /// With no hint of how far the show has got, nothing is withheld
     /// past the furthest any source reaches.
     #[test]
-    fn with_no_hint_nothing_is_invented_past_the_sources(views in views(), place in asked()) {
-        let asked = Asked { ceiling: Ceiling::Unknown, ..place };
+    fn with_no_hint_nothing_is_invented_past_the_sources(views in views()) {
+        let asked = Asked { ceiling: Ceiling::Unknown };
         let offer = merge(&asked, &views);
         let reached = views.iter().filter_map(|v| held(v)?.reach).max().unwrap_or(0);
         prop_assert!(offer.withheld.iter().all(|run| run.to <= reached));
@@ -307,35 +285,6 @@ proptest! {
         // Nothing past what is known is said hosted nowhere while it
         // is silent.
         prop_assert!(said.iter().all(|(_, reason)| *reason == Reason::SourceUnreachable));
-    }
-
-    /// Continue's episode is the one history leads to under the cap
-    /// of what is known to exist, whatever can be played: it is
-    /// never moved because of what a source holds.
-    #[test]
-    fn continue_never_substitutes(asked in asked(), views in views()) {
-        let offer = merge(&asked, &views);
-        let cap = offer.known_upto.or(asked.kitsu_count);
-        let led = resume::resume(asked.place.last_watched, cap, asked.place.left_part_way);
-        prop_assert_eq!(offer.resume.episode, led);
-        // And it is marked only when it cannot be played.
-        if offer.resume.withheld.is_some() {
-            prop_assert!(offered(&offer).iter().all(|e| f64::from(*e) != led));
-        }
-    }
-
-    /// A step is offered only onto an episode that is not withheld.
-    #[test]
-    fn no_step_lands_on_a_withheld_episode(asked in asked(), views in views()) {
-        let offer = merge(&asked, &views);
-        prop_assert_eq!(offer.around.is_some(), asked.place.playing.is_some());
-        let said: Vec<f64> = withheld(&offer).into_iter().map(|(e, _)| f64::from(e)).collect();
-        if let Some(around) = offer.around {
-            for step in [around.previous, around.next].into_iter().flatten() {
-                prop_assert!(!said.contains(&step), "{}", step);
-                prop_assert!(step >= 1.0);
-            }
-        }
     }
 
     /// The mark is the same for the same answer, and a reading still

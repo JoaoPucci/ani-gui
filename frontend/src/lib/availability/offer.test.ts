@@ -10,9 +10,6 @@ const offer = (over: Partial<ShowOffer> = {}): ShowOffer => ({
 	known_upto: 12,
 	also_playable: [{ from: 11, to: 12 }],
 	withheld: [{ from: 9, to: 10, reason: 'not_hosted_yet' }],
-	resume: { episode: 1 },
-	download: { from: 1, to: 8 },
-	other_audio: { show: null, episode: null },
 	pending: true,
 	revision: '9f3c1a0d5b7e2468',
 	...over
