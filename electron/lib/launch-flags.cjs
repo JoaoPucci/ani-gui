@@ -23,15 +23,38 @@ const FLAGS_WAIT_MS = 4000;
  * `{ origin, flags }`, or `null` when the backend does not answer
  * within `timeoutMs`, answers with an error, or answers with something
  * that is not a flags answer; the window then opens without flags and
- * every flag takes its default. Never rejects.
+ * every flag takes its default. Never rejects. Every way to `null`
+ * says why through `logError`, once, before this answers: the error
+ * status, an answer that is not a flags answer, a request that threw or
+ * an answer that could not be read (with its error), or the give-up at
+ * `timeoutMs`. Whatever the request does after the give-up is not
+ * logged again, and a `logError` that throws loses only its line. An
+ * error status's unread body is cancelled.
  */
-async function waitForLaunchFlags(apiBase, { fetch, secret, timeoutMs = FLAGS_WAIT_MS }) {
+async function waitForLaunchFlags(
+  apiBase,
+  { fetch, secret, timeoutMs = FLAGS_WAIT_MS, logError = console.error },
+) {
   const controller = new AbortController();
+  // The one line that says why the window opens on defaults. The first
+  // reason wins: after the give-up, what the request does is moot.
+  let said = false;
+  // A logger that throws loses the line, never the answer or the bound.
+  const defaults = (reason, ...detail) => {
+    if (said) return null;
+    said = true;
+    try {
+      logError(`[main] the launch's flags: ${reason}; the window opens with every flag at its default`, ...detail);
+    } catch {
+      // Nowhere left to say it.
+    }
+    return null;
+  };
   let timer;
   const gaveUp = new Promise((resolve) => {
     timer = setTimeout(() => {
+      resolve(defaults(`no answer within ${timeoutMs} ms`));
       controller.abort();
-      resolve(null);
     }, timeoutMs);
   });
   const asked = (async () => {
@@ -40,17 +63,31 @@ async function waitForLaunchFlags(apiBase, { fetch, secret, timeoutMs = FLAGS_WA
         headers: { [SECRET_HEADER]: secret ?? "" },
         signal: controller.signal,
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        release(res);
+        return defaults(`the backend answered ${res.status}`);
+      }
       const body = await res.json();
-      return isFlagsAnswer(body) ? body : null;
-    } catch {
-      return null;
+      return isFlagsAnswer(body) ? body : defaults("the backend's answer is not a flags answer");
+    } catch (err) {
+      return defaults("the request failed, or its answer could not be read", err);
     }
   })();
   try {
     return await Promise.race([asked, gaveUp]);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** Cancels `res`'s unread body, so its connection is not held until
+ *  garbage collection; a body that cannot be cancelled is left. */
+function release(res) {
+  try {
+    const cancelled = res.body?.cancel();
+    if (cancelled && typeof cancelled.catch === "function") cancelled.catch(() => {});
+  } catch {
+    // Left to the collector.
   }
 }
 
