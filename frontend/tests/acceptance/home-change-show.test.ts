@@ -39,6 +39,7 @@ vi.mock('$app/navigation', () => ({
 
 import HomePage from '../../src/routes/+page.svelte';
 import { goto } from '$app/navigation';
+import { forgetNavigationListeners, startNavigation } from './navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
@@ -288,6 +289,17 @@ describe("a guessed Continue card's pill", () => {
 		);
 		expect(dialog()!.textContent).not.toContain(m.detail_link_shown_now());
 		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('opens nothing once a navigation away started before the card was read', async () => {
+		forgetNavigationListeners();
+		await openHome();
+		pill(BC_CARD)!.click();
+		// The click waits for the card's lines and steps, however soon
+		// they are in: the viewer follows a link meanwhile.
+		startNavigation();
+		await settle();
+		expect(dialog()?.open ?? false).toBe(false);
 	});
 
 	it('moves focus to Link on a pick, and back to the picked row on Back', async () => {
