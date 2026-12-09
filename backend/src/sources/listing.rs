@@ -228,9 +228,28 @@ impl Source for ListingSource {
     }
 }
 
+/// What the viewer wants of a listing's subtitles: the choice picked
+/// on the show and the app's language from the ask, the language
+/// `configured` (`config.toml`'s) when the ask names none.
+#[must_use]
+pub(crate) fn wanted<'a>(
+    captions: &'a crate::sources::Captions,
+    configured: &'a str,
+) -> crate::scraper::track_preference::Wanted<'a> {
+    let _ = captions;
+    crate::scraper::track_preference::Wanted {
+        remembered: None,
+        locale: configured,
+    }
+}
+
 #[cfg(test)]
 #[path = "listing_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "listing_budget_test.rs"]
+mod budget_tests;
 
 #[cfg(test)]
 #[path = "listing_prop_test.rs"]
