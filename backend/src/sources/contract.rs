@@ -233,6 +233,39 @@ pub struct Captions {
     pub locale: String,
 }
 
+impl Captions {
+    /// Whether `tracks` hold the language the viewer wants: the one
+    /// last picked on the show when one was, else the app's. A viewer
+    /// who wants no language lacks nothing.
+    #[must_use]
+    pub fn found_in(&self, tracks: &[crate::scraper::provider::SubtitleTrack]) -> bool {
+        crate::scraper::track_preference::has_wanted(tracks, self.wanted())
+    }
+
+    /// [`Self::found_in`] over a list of languages as a source's note
+    /// keeps them (BCP 47 tags).
+    #[must_use]
+    pub fn found_among(&self, languages: &[String]) -> bool {
+        let tracks: Vec<crate::scraper::provider::SubtitleTrack> = languages
+            .iter()
+            .map(|lang| crate::scraper::provider::SubtitleTrack {
+                lang: lang.clone(),
+                label: String::new(),
+                default: false,
+                url: String::new(),
+            })
+            .collect();
+        self.found_in(&tracks)
+    }
+
+    fn wanted(&self) -> crate::scraper::track_preference::Wanted<'_> {
+        crate::scraper::track_preference::Wanted {
+            remembered: self.remembered.as_deref().filter(|c| *c != "off"),
+            locale: &self.locale,
+        }
+    }
+}
+
 /// How long a source has to answer one question: a first answer from
 /// its site within `first_answer`, when that is set, and the whole
 /// answer within `total`, both from when the question is asked.
@@ -421,3 +454,7 @@ mod tests;
 #[cfg(test)]
 #[path = "contract_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "contract_captions_test.rs"]
+mod captions_tests;

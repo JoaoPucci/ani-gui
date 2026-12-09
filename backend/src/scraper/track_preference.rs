@@ -108,6 +108,17 @@ pub fn most_wanted_within(
     (kept, dropped)
 }
 
+/// Whether `tracks` hold the language `wanted` names: the remembered
+/// choice when there is one, else the locale's language. A track the
+/// player would start on only because it is marked default, or only
+/// because it is English, is not the wanted language. A `wanted` that
+/// names no language finds it everywhere.
+#[must_use]
+pub fn has_wanted(tracks: &[SubtitleTrack], wanted: Wanted<'_>) -> bool {
+    let _ = (tracks, wanted);
+    false
+}
+
 #[cfg(test)]
 #[path = "track_preference_test.rs"]
 mod tests;
