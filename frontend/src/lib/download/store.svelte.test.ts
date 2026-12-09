@@ -334,4 +334,25 @@ describe('speed reports', () => {
 		expect(downloadStore.items.find((i) => i.id === id)?.speed).toBe(2048);
 		downloadStore.dismiss(id);
 	});
+
+	it('the first speed report ends the still-looking line', () => {
+		// The video sources say they are still looking while no source
+		// has served the episode. A speed report means the transfer has
+		// begun, and nothing else would replace the line before it ends.
+		const id = downloadStore.add({
+			title: 'Frieren',
+			episode: '7',
+			mode: 'sub',
+			quality: '1080',
+			destDir: '/dl'
+		});
+		downloadStore.markActive(id, new AbortController());
+		downloadStore.setProgress(id, 'status.download.still_looking');
+		downloadStore.setProgress(id, 'status.download.rate 2048');
+		const item = downloadStore.items.find((i) => i.id === id);
+		expect(item?.speed).toBe(2048);
+		expect(item?.progressStatus).toBeNull();
+		expect(item?.progress).toBeNull();
+		downloadStore.dismiss(id);
+	});
 });
