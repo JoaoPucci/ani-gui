@@ -104,13 +104,15 @@
 	/* The trail shares the topbar's row with the search pill and the
 	   window controls, and it is the one that gives way: with
 	   `min-inline-size: 0` the row may narrow it below its full width,
-	   and the longest label inside then ellipsises (the labels clip,
+	   and the label that gives way then ellipsises (the labels clip,
 	   so a flex item's automatic minimum is zero for them). Without it a
 	   long title at the smallest window pushed the window controls,
 	   and the page with them, past the window's edge.
-	   The search pill still gives way first, as it did before the trail
-	   could shrink at all, down to what its placeholder needs; see
-	   `.topbar-search` in +layout.svelte. */
+	   It gives way down to the title's minimum and no further: the rest
+	   of the row makes room in a set order before the title is cut
+	   shorter, and last the trail moves to a row of its own
+	   ($lib/topbar/fold). The search pill's width does not follow the
+	   trail's text; see `.topbar-search` in +layout.svelte. */
 	.crumbs {
 		display: inline-flex;
 		align-items: center;
@@ -201,6 +203,14 @@
 	li.current span {
 		color: var(--bone-100);
 		font-weight: 600;
+	}
+	/* On a row of its own (the top bar's last step, $lib/topbar/fold)
+	   the trail shares it with nothing: the title is cut by the row's
+	   end alone, not by the cap that keeps it from crowding the search
+	   pill on a shared row. */
+	:global(.topbar[data-fold~='tworows']) li a,
+	:global(.topbar[data-fold~='tworows']) li.current span {
+		max-inline-size: none;
 	}
 	/* Tighter cap on narrow viewports — breadcrumbs share row with
 	   the search pill which gets the dominant width allocation. */

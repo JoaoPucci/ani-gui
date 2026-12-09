@@ -66,6 +66,8 @@
 	import { afterNavigation, shouldShowBackButton, type NavType } from '$lib/history/nav-depth';
 	import { probeScope } from '$lib/availability/probe-scope';
 	import { noteImageNavigation } from '$lib/images/failed-images';
+	import { foldRow } from '$lib/topbar/fold-action';
+	import { TITLE_MIN_REM } from '$lib/topbar/fold';
 	import {
 		cycleSelectedIdx,
 		decideEnterAction,
@@ -209,6 +211,9 @@
 
 	let topbarQuery = $state('');
 	let topbarInputEl: HTMLInputElement | undefined = $state();
+	const searchPlaceholder = $derived(
+		isSearch ? m.app_search_refine_placeholder() : m.app_search_placeholder()
+	);
 
 	// User settings — loaded once at layout mount; the only field the
 	// layout itself reads is `download_bottom_bar_enabled`, gating
@@ -590,7 +595,13 @@
 		<!-- The player's captions menu caps its height at this bar's
 		     bottom edge, found by its class (routes/play/[id]/+page.svelte,
 		     fitCcMenu): renaming this class means renaming that lookup. -->
-		<header class="topbar">
+		<!-- When the row runs short of room it gives way in a set order
+		     until the show's title in the trail has its minimum, and last
+		     the trail moves to a row of its own ($lib/topbar/fold). -->
+		<header class="topbar" use:foldRow={{ minRem: TITLE_MIN_REM, page: page.url.pathname }}>
+			<!-- The bar's width, as the fold reads it: spans the bar, and is
+			     no taller than nothing, so the fold never resizes it. -->
+			<span class="topbar-measure" aria-hidden="true"></span>
 			{#if canGoBack}
 				<Breadcrumb
 					segments={withSearchOrigin($breadcrumb, navOrigin, routeId)}
@@ -600,25 +611,32 @@
 			<form
 				class="topbar-search"
 				class:topbar-search-filled={topbarQuery.trim().length > 0}
+				class:topbar-search-reading={liveBusy}
 				onsubmit={onTopbarSubmit}
 				role="search"
 			>
 				<span class="topbar-search-icon" aria-hidden="true">
 					<Icon name="search" size={20} />
 				</span>
-				<input
-					bind:this={topbarInputEl}
-					bind:value={topbarQuery}
-					type="search"
-					autocomplete="off"
-					spellcheck="false"
-					placeholder={isSearch ? m.app_search_refine_placeholder() : m.app_search_placeholder()}
-					aria-label={m.app_search_aria_label()}
-					oninput={onInput}
-					onfocus={onInputFocus}
-					onblur={onInputBlur}
-					onkeydown={onInputKey}
-				/>
+				<!-- The field, over the placeholder's words drawn nowhere: the
+				     pill is never narrower than they are, whatever the field
+				     holds. -->
+				<span class="topbar-search-field">
+					<span class="topbar-search-sizer" aria-hidden="true">{searchPlaceholder}</span>
+					<input
+						bind:this={topbarInputEl}
+						bind:value={topbarQuery}
+						type="search"
+						autocomplete="off"
+						spellcheck="false"
+						placeholder={searchPlaceholder}
+						aria-label={m.app_search_aria_label()}
+						oninput={onInput}
+						onfocus={onInputFocus}
+						onblur={onInputBlur}
+						onkeydown={onInputKey}
+					/>
+				</span>
 				<span class="topbar-search-hint" aria-hidden="true">
 					{#if liveBusy}
 						<span class="topbar-search-busy">…</span>
@@ -765,8 +783,9 @@
 		   var(--topbar-h))) for the bleed-through effect. Shorter than
 		   .topbar itself, which measures about 5.25rem (padding-block +
 		   control row); the page's scroll padding (tokens.css) clears
-		   the measured height. */
-		--topbar-h: 4.5rem;
+		   the measured height. Taller by the trail's own row when the
+		   bar draws two (`--topbar-row-two`, below). */
+		--topbar-h: calc(4.5rem + var(--topbar-row-two, 0rem));
 	}
 	@media (max-inline-size: 720px) {
 		.shell {
@@ -1235,6 +1254,97 @@
 		-webkit-app-region: no-drag;
 		app-region: no-drag;
 	}
+	/* Only the trail gives way by shrinking, by its title. Every other
+	   item holds its width, or gives it up in its turn of the fold
+	   ($lib/topbar/fold): a share of a shrink would take room outside
+	   that order, from an item the fold does not count as giving way. */
+	.topbar > :global(:not(.crumbs)) {
+		flex-shrink: 0;
+	}
+	/* The bar's width, as the fold reads it (`foldRow`). */
+	.topbar-measure {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline: 0;
+		block-size: 0;
+		pointer-events: none;
+	}
+
+	/* — How the row gives way, one step at a time ($lib/topbar/fold).
+	     The fold writes the steps it took on the bar as `data-fold`.
+	     First the gaps between the items narrow. */
+	:global(.topbar[data-fold~='gap']) {
+		gap: var(--space-3);
+	}
+	/* Then the search's key hint goes, and the pill gives the row the
+	   room the hint took: the field inside keeps its width. */
+	:global(.topbar[data-fold~='hint']) .topbar-search {
+		flex-basis: calc(var(--search-basis) - var(--search-hint-room));
+	}
+	:global(.topbar[data-fold~='hint']) .topbar-search-hint {
+		display: none;
+	}
+	/* The hint's place also said the results were being read ("…"):
+	   with the hint gone, the icon says it, in the glyph's place. */
+	:global(.topbar[data-fold~='hint']) .topbar-search-reading .topbar-search-icon {
+		position: relative;
+	}
+	:global(.topbar[data-fold~='hint']) .topbar-search-reading .topbar-search-icon > :global(*) {
+		visibility: hidden;
+	}
+	:global(.topbar[data-fold~='hint']) .topbar-search-reading .topbar-search-icon::after {
+		content: '…';
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		font-family: var(--font-mono);
+		font-size: var(--type-meta);
+		color: var(--bone-200);
+	}
+	/* (Then the account's chip shows its picture alone: AccountChip.)
+	   Last the trail moves to a row of its own, under the rest. It is
+	   still first in the bar, as it is read and as Tab walks it: only
+	   where it is drawn moves. The window's buttons stay in the first
+	   row, at the window's top corner: the bar's top padding moves onto
+	   the first row's items as their margin, so the buttons, which have
+	   none, reach the top edge, and reach past the row's foot as far as
+	   they do on one row. */
+	:global(.topbar[data-fold~='tworows']) {
+		flex-wrap: wrap;
+		row-gap: var(--space-2);
+		padding-block-start: 0;
+	}
+	:global(.topbar[data-fold~='tworows'] > :not(.crumbs, .winctl, .topbar-measure)) {
+		margin-block-start: var(--space-4);
+	}
+	:global(.topbar[data-fold~='tworows'] > .winctl) {
+		margin-block: 0 calc(-1 * var(--space-4));
+	}
+	/* On a row without the trail, the pill takes the room the trail
+	   left, from the bar's leading edge, where the trail under it
+	   starts: the first row reads as the bar with the trail lifted out,
+	   not a bar with a hole where it was. The trail's text is not in
+	   that row, so a page landing still leaves the pill where it
+	   stood. */
+	:global(.topbar[data-fold~='tworows']) .topbar-search {
+		flex-grow: 1;
+	}
+	:global(.topbar[data-fold~='tworows'] > .crumbs) {
+		order: 10;
+		flex: 1 0 100%;
+		margin-block-end: calc(-1 * var(--space-2));
+	}
+	/* What is laid out under the bar, and the page's scroll padding,
+	   follow its height: the second row adds the row gap and the
+	   trail's height, less the trail's pull back into the padding
+	   (tests/acceptance/topbar-title-room, and measured in the packaged
+	   app by electron/e2e/topbar-crowded.spec.ts). Written from the
+	   settled fold alone (`data-rows`), not from the steps the fold
+	   tries on the way. */
+	:global(html:has(.topbar[data-rows='2'])) {
+		--topbar-row-two: 2.4rem;
+	}
 	@media (max-inline-size: 720px) {
 		/* Narrow shell: .main-area drops its inline gutter, so the
 		   topbar's escape calc collapses to zero — but keep an
@@ -1248,34 +1358,37 @@
 		}
 	}
 
-	/* Persistent search input. Pill-rounded to match /search; capped
-	   so it doesn't dominate on widescreen, and pushed toward the
-	   trailing edge so the breadcrumb stays anchored at the leading
-	   edge regardless of the input's width. */
+	/* Persistent search input. Pill-rounded to match /search, pushed
+	   toward the trailing edge so the breadcrumb stays anchored at the
+	   leading edge.
+	   Its width follows the window and the fold's steps, and never the
+	   trail's text: 22rem, the room the focused pill always had; in a
+	   window under 66rem, what is left past 44rem (16rem at the
+	   smallest the app opens); and from 90rem of window it grows with
+	   the window, to 32rem at 100rem, the search being the topbar's
+	   primary action. When the fold takes the key hint, the pill gives
+	   the row the hint's room, and on a row without the trail it takes
+	   that row's room (both below). Idle, focused or holding a query it
+	   is as wide, and when a page's read lands and names the show in
+	   the trail, the pill stays where it stood. It sized itself from
+	   the trail before (`flex: 1 0 0`), and narrowed by the title's
+	   length as the title arrived, by as much as 200px at the smallest
+	   window.
+	   Where the row runs short, the fold makes the room
+	   ($lib/topbar/fold), and the title keeps its minimum whatever the
+	   pill holds. It is never narrower than its placeholder's words
+	   (`.topbar-search-sizer`), so a placeholder longer than the room in
+	   a wider face is whole: there the pill is as wide as its words. */
 	.topbar-search {
+		--search-basis: min(calc(100vw - 44rem), clamp(22rem, calc(100vw - 68rem), 32rem));
+		/* The key hint and the gap before it, which the fold gives the
+		   row when it takes the hint away. */
+		--search-hint-room: calc(1.5rem + var(--space-3));
 		position: relative; /* dropdown anchors absolute to this */
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		/* Bumped from 28rem to 32rem; the search is the topbar's
-		   primary action and the previous size made the input feel
-		   secondary.
-		   Sized from its narrowest up rather than from 32rem down, so
-		   that when the row runs short the pill gives way first and the
-		   breadcrumb only after it: the pill starts at its min-content
-		   width (basis 0, held there by its automatic minimum), grows
-		   into whatever room the row has, up to 32rem, and never shrinks.
-		   Of the two the breadcrumb is the one that shrinks, so it takes
-		   any shortfall left once the pill is at its narrowest. Where
-		   the row has room, the result is what `0 1 32rem` gave.
-		   Its narrowest is what its words need: the field is sized by
-		   its content (`field-sizing`, below), so an empty one is as
-		   wide as its placeholder. A text field's own default width,
-		   twenty characters whatever it says, held the pill at 350px
-		   and more at the smallest window, and the show's title in the
-		   breadcrumb was left a letter or two. */
-		flex: 1 0 0;
-		max-inline-size: 32rem;
+		flex: 0 0 var(--search-basis);
 		margin-inline-start: auto;
 		/* Pill thickens (--space-2 → --space-3 vertical, --space-4
 		   → --space-5 horizontal) to host the new 16px body-sans
@@ -1288,34 +1401,6 @@
 			border-color var(--dur-fast) var(--ease-out-soft),
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-fast) var(--ease-out-soft);
-	}
-	/* Focused, the pill is never narrower than the room it always had,
-	   22rem: a query being typed does not resize it letter by letter,
-	   and the results under it, which are as wide as it is, have room
-	   for a title. In a window too narrow for that and the breadcrumb
-	   (a show opened from a search names the search too), the floor is
-	   what the window can spare. Measured in Russian, the longest
-	   language here, at the narrowest window: the row outside the pill
-	   and the trail's labels takes 29.4rem, the trail's labels but the
-	   title 7.9rem beside a three-digit episode and 8.4 beside a
-	   four-digit one, and the title is owed 6. 44rem covers both, the
-	   second by a couple of pixels. With every letter set wider, as a
-	   wider face than this machine's would draw it, the title comes
-	   in under its six beside those (5.9rem and 5.3rem): it is cut
-	   shorter, and nothing else moves. So under 66rem of window the
-	   floor comes down with the window, to 16rem at the narrowest the
-	   app allows. */
-	.topbar-search:focus-within {
-		min-inline-size: min(22rem, calc(100vw - 44rem));
-	}
-	/* Left holding a query, as it is on every page reached from a
-	   search, the field asks the row for twelve characters of it and
-	   no more, and takes whatever room the row has past that. Sized by
-	   its content it would hold the pill as wide as the query, and the
-	   show's title would be back to a letter or two. */
-	.topbar-search-filled:not(:focus-within) input {
-		inline-size: 0;
-		min-inline-size: 12ch;
 	}
 	.topbar-search:focus-within {
 		border-color: var(--bone-200);
@@ -1339,13 +1424,36 @@
 	.topbar-search:focus-within .topbar-search-icon {
 		color: var(--bone-100);
 	}
+	/* The field and, under it in the same cell, its placeholder's words
+	   drawn nowhere: the cell is never narrower than the words, and so
+	   neither is the pill, while the field takes the cell's width
+	   whatever it holds. */
+	.topbar-search-field {
+		display: grid;
+		flex: 1 1 0;
+	}
+	.topbar-search-field > * {
+		grid-area: 1 / 1;
+	}
+	/* No height, and never drawn, but as wide as its words: it does not
+	   clip them (a box that clips counts for no width at all in the
+	   cell's least width). */
+	.topbar-search-sizer {
+		block-size: 0;
+		visibility: hidden;
+		white-space: nowrap;
+		pointer-events: none;
+		/* The placeholder's own face, size, weight and spacing. */
+		font-family: var(--font-body);
+		font-size: var(--type-body);
+		font-weight: 400;
+		letter-spacing: inherit;
+	}
 	.topbar-search input {
-		flex: 1;
+		inline-size: 100%;
 		min-inline-size: 0;
-		/* As wide as what it holds, where the pill is at its narrowest:
-		   see `.topbar-search`. A query wider than the field, once the
-		   field is left, ends in an ellipsis. */
-		field-sizing: content;
+		/* A query wider than the field ends in an ellipsis once the
+		   field is left. */
 		text-overflow: ellipsis;
 		padding: 0;
 		background: transparent;
