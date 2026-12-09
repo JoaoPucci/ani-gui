@@ -512,15 +512,6 @@ starting it, and delete it when you find it done.
 
 ## Interface
 
-- **GNOME's newer Reduced Motion preference does not reach the renderer.**
-  On GNOME 50.1 with Electron 33, the accessibility preference was
-  `reduce` while the older global animation switch remained enabled;
-  Electron still reported `prefers-reduced-motion: no-preference`.
-  The app's motion honours that media query, so on such a system it
-  still plays. What Electron reported matched the older switch, not the
-  new preference. The preference could be read another way and handed
-  to the renderer, or a later Electron may expose it to the query.
-
 - **Small text over a thumbnail can fall below WCAG AA on a bright
   frame.** The "EP" key and number set over an episode thumbnail (the
   show page's tiles, the Continue cards) rely on a bottom scrim that

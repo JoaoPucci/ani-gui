@@ -20,6 +20,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { createLiveSearch } from '$lib/topbar/live-search';
 	import { signalAppReady } from '$lib/app-ready';
+	import { markRouterReady } from '$lib/router-ready';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
@@ -119,6 +120,10 @@
 	let navOrigin = $state<string | null>(null);
 	// The page whose trail the layout last reset, for the top bar's fold.
 	let trailPath = $state('');
+
+	// The document says when its router listens for link clicks, for the
+	// end-to-end suite's launch helper ($lib/router-ready).
+	afterNavigate(({ type }) => markRouterReady(type));
 
 	// Availability probes the page just left asked are aborted now
 	// that the next page is up ($lib/availability/probe-scope).
