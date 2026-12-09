@@ -1,5 +1,5 @@
 {
-  "$comment": "HLS fixtures: some synthesized, some kept as a host served them, as each entry's source says; `make fixtures-refresh` applies to none of them. The MPEG-TS sample, for the player's demuxer regression tests, is produced by the ffmpeg command in its entry and committed as base64 text (.b64) so a reviewer can diff it; a test decodes the text. Byte-identical regeneration needs the same x264 build (its version is embedded in the stream's SEI); what a test relies on is the shape the entry describes, not the bytes. The master playlist, for the quality-selection tests, is plain playlist text written by hand and read as it is; its entry says where it came from. The top-level captured_at dates the MPEG-TS sample; the playlist's entry carries its own.",
+  "$comment": "Synthesized HLS fixtures, not recordings, so `make fixtures-refresh` does not apply to either. The MPEG-TS sample, for the player's demuxer regression tests, is produced by the ffmpeg command in its entry and committed as base64 text (.b64) so a reviewer can diff it; a test decodes the text. Byte-identical regeneration needs the same x264 build (its version is embedded in the stream's SEI); what a test relies on is the shape the entry describes, not the bytes. The master playlist, for the quality-selection tests, is plain playlist text written by hand and read as it is; its entry says where it came from. The top-level captured_at dates the MPEG-TS sample; the playlist's entry carries its own.",
   "captured_at": "2026-09-28",
   "fixtures": {
     "video-before-audio.mpegts.b64": {
@@ -36,41 +36,6 @@
       "size": 254,
       "sha256": "1bfd0169d661f927dcb723b118aaa316e29054e9311f04589a4936af7af1722e",
       "notes": "Three variants and no EXT-X-MEDIA: the audio rides in the variants' segments, and nothing chooses a track."
-    },
-    "dub/three_tracks.m3u8": {
-      "source": "read from the fake-dub study's raw record of 2026-12-06 (one master per page, fetched by the study through the app's bundled impersonating curl with the page's origin as Referer, its text kept in the record) and written out unchanged: megaplay.buzz's master for the dub of Cowboy Bebop episode 1, served at 13:52 JST",
-      "captured_at": "2026-12-06",
-      "size": 781,
-      "sha256": "7322781d7264e5102d977503fc1239e40ece9a1384350e611fda758af8d152d7",
-      "notes": "Three audio renditions in group \"aac\", Japanese (DEFAULT=YES), English and German, each tagged by LANGUAGE; the sub page served the same master. Read by the dub-declaration tests."
-    },
-    "dub/seventeen_tracks.m3u8": {
-      "source": "read from the fake-dub study's raw record of 2026-12-06 (one master per page, fetched by the study through the app's bundled impersonating curl with the page's origin as Referer, its text kept in the record) and written out unchanged: megaplay.buzz's master for the dub of a show's episode 10 sampled from the flag-compare study, served at 13:29 JST",
-      "captured_at": "2026-12-06",
-      "size": 2628,
-      "sha256": "79b33a8116c72fc76a1d24fb079452acba99fa79ca7cefba67f5ea4ea16fbf72",
-      "notes": "Seventeen audio renditions, Japanese among them and the default, every one tagged by LANGUAGE. Read by the dub-declaration tests."
-    },
-    "dub/fifteen_tracks.m3u8": {
-      "source": "read from the fake-dub study's raw record of 2026-12-06 (one master per page, fetched by the study through the app's bundled impersonating curl with the page's origin as Referer, its text kept in the record) and written out unchanged: zokoanime.video's master for the dub of Fool Night episode 1, served at 13:24 JST",
-      "captured_at": "2026-12-06",
-      "size": 2158,
-      "sha256": "02535af2277640a1ea36ec432e98e3501ff695263381cd2d330be282c6b77a4c",
-      "notes": "Fifteen audio renditions, two of them tagged Spanish, every one tagged by LANGUAGE. Read by the dub-declaration tests."
-    },
-    "dub/one_track_dub.m3u8": {
-      "source": "read from the fake-dub study's raw record of 2026-12-06 (one master per page, fetched by the study through the app's bundled impersonating curl with the page's origin as Referer, its text kept in the record) and written out unchanged: megaplay.buzz's master for the dub of Hunter x Hunter (2011) episode 1, served at 14:28 JST",
-      "captured_at": "2026-12-06",
-      "size": 258,
-      "sha256": "1b75d85a7f07c688548911e5f5136bb7c8ded383e66ee25e9ef56a452e5ed4cb",
-      "notes": "One 1080p variant carrying its own audio and an I-frame stanza, no EXT-X-MEDIA: a file that says nothing of its audio's language. Read by the dub-declaration and dub-check tests."
-    },
-    "dub/copied_sub_dub.m3u8": {
-      "source": "read from the fake-dub study's raw record of 2026-12-06 (one master per page, fetched by the study through the app's bundled impersonating curl with the page's origin as Referer, its text kept in the record) and written out unchanged: zokoanime.video's master for the dub of JoJo's Bizarre Adventure (2012) episode 1, served at 12:32 JST",
-      "captured_at": "2026-12-06",
-      "size": 238,
-      "sha256": "31d45a6d9d382605ccfe157ffefa73efac7fa0dd408648c8a87eeb11d5f3e8f4",
-      "notes": "Three variants (360p, 720p, 1080p) and no EXT-X-MEDIA. The study found this dub's audio byte-identical to the same site's sub of the episode at every position away from the start; the sub page's master was this same text at another address. Read by the dub-declaration and dub-check tests."
     }
   }
 }
