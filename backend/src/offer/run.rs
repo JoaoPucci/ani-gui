@@ -131,7 +131,8 @@ pub async fn run_since(
         asked,
         answers: vec![None; steps.len()],
         steps,
-        not_now: plan.skipped_unusable(),
+        // No source seated is no source that said no.
+        not_now: plan.skipped_unusable() || seats.is_empty(),
         now,
         watch: Watch {
             due: since.due,
