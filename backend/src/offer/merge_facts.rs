@@ -81,7 +81,7 @@ impl Facts {
     }
 
     /// What is held, when the source has anything of the show.
-    pub(super) fn held(&self) -> Option<&Holdings> {
+    pub(crate) fn held(&self) -> Option<&Holdings> {
         match self {
             Self::Carried(held) if held.holds_anything() => Some(held),
             _ => None,

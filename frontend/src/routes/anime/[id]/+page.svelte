@@ -92,7 +92,7 @@
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
-	import { airedCap, beyondPlayable, displayCap, minCap } from '$lib/detail/episode-caps';
+	import { airedCap, beyondPlayable, displayCap, heldCap, minCap } from '$lib/detail/episode-caps';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -667,9 +667,15 @@
 	// How far the grid renders tiles: with airing data present the
 	// grid extends past the provider's playable count to the announced
 	// total, so a season the provider hasn't fully listed still shows its
-	// unaired tail as greyed dated tiles. Actions keep `episodeCap`.
+	// unaired tail as greyed dated tiles. It reaches as well the episodes
+	// the answer holds back, which exist and cannot be played now, so
+	// they are drawn dimmed past the playable count rather than not at
+	// all. Actions keep `episodeCap`.
 	const stripCap = $derived(
-		displayCap(playableEpisodeCount, detail?.episode_count ?? null, airing)
+		heldCap(
+			displayCap(playableEpisodeCount, detail?.episode_count ?? null, airing),
+			knownRow.heldUpto
+		)
 	);
 
 	/** Padded view of `rawWindowed` for the current page — the same

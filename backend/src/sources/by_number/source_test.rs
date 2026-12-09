@@ -361,6 +361,61 @@ async fn a_closed_site_is_answered_from_what_is_kept_and_never_asked() {
 }
 
 #[tokio::test]
+async fn a_check_again_closed_to_the_site_is_told_how_far_the_source_was_seen() {
+    // A viewer's ask to check again reaches a source closed to it
+    // only when the source cannot be asked, or its site has just
+    // failed the ask: what it says then is read for what exists and
+    // cannot be played now, never for what plays. So it is told how
+    // far the source was seen, however long ago, where any other
+    // closed read is told only what still vouches.
+    let site = Site::carrying(Audio::Sub, 1..=12);
+    let pool = pool();
+    let s = source(&site, &pool);
+    let airing = ShowQuery {
+        status: Some("current".into()),
+        episode_count: None,
+        ..show(Filing::Alone)
+    };
+    let recheck = Cx {
+        class: RequestClass::Recheck,
+        site: SiteAccess::Closed,
+    };
+    assert_eq!(
+        reach_of(
+            s.survey(&page(), &airing, Audio::Sub, Ceiling::Unknown)
+                .await
+        ),
+        Some(12)
+    );
+    let asked = site.requests();
+    set_now(T0 + 30 * REASK_SECS);
+    for ceiling in [Ceiling::Unknown, Ceiling::Hint(20)] {
+        assert_eq!(
+            reach_of(s.survey(&closed(), &airing, Audio::Sub, ceiling).await),
+            None,
+            "{ceiling:?}"
+        );
+        assert_eq!(
+            reach_of(s.survey(&recheck, &airing, Audio::Sub, ceiling).await),
+            Some(12),
+            "{ceiling:?}"
+        );
+    }
+    assert_eq!(site.requests(), asked);
+    // A "not carried" that still stands, for a show the source was
+    // never seen with, is said as it is: a "no" is never kept over a
+    // reach.
+    let unseen = crate::cache::open_in_memory().expect("in-memory cache");
+    let s = source(&site, &unseen);
+    kept::keep_not_carried(&unseen, &scope(), ENTRY, T0 + 30 * REASK_SECS);
+    let denied = s
+        .survey(&recheck, &airing, Audio::Sub, Ceiling::Unknown)
+        .await;
+    assert!(matches!(denied, Err(SourceError::NotCarried)), "{denied:?}");
+    set_now(T0);
+}
+
+#[tokio::test]
 async fn a_check_again_asks_the_site_whatever_is_kept() {
     let site = Site::carrying(Audio::Sub, 1..=12);
     let pool = pool();

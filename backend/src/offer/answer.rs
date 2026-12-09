@@ -13,7 +13,9 @@
 //!   question. A viewer's ask to check again is the exception: what
 //!   is kept is the claim being questioned, and every source that can
 //!   be asked is, before the answer goes out. A source that cannot be
-//!   asked is read for what it kept all the same.
+//!   asked is read for what it kept all the same, and so is one whose
+//!   site fails the ask, once it has: what it kept is withheld, never
+//!   offered, and its silence is no verdict.
 //! - **Lazily across the sources asked by number.** They are asked in
 //!   their order, and one is asked only while those before it do not
 //!   reach as far as the catalogue says the show goes, or cannot be

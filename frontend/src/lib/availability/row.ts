@@ -58,6 +58,9 @@ export interface RowView {
 	count: number | null;
 	/** Non-integer episode tags the provider streams (recaps). */
 	extraEpisodes: readonly string[];
+	/** The last episode an answer holds back, one that exists and
+	 *  cannot be played now; `null` when none is, or nothing said. */
+	heldUpto: number | null;
 }
 
 /** The row as stored: the view plus the key its answers were for. */
@@ -72,7 +75,8 @@ export const UNKNOWN_ROW: RowView = Object.freeze({
 	listed: null,
 	refused: false,
 	count: null,
-	extraEpisodes: NO_EXTRAS
+	extraEpisodes: NO_EXTRAS,
+	heldUpto: null
 });
 
 /** The row after `patch`, an answer about `key`. */
@@ -92,6 +96,7 @@ export function mergeRow(
 	}
 	if (patch.count !== undefined) next.count = patch.count;
 	if (patch.extraEpisodes !== undefined) next.extraEpisodes = patch.extraEpisodes;
+	if (patch.heldUpto !== undefined) next.heldUpto = patch.heldUpto;
 	return next;
 }
 

@@ -73,7 +73,7 @@
 	} from '$lib/api';
 	import { airingPending, epAirState, formatAirDate } from '$lib/detail/episode-airing';
 	import { datedAired, withAiredFloor } from '$lib/detail/aired-evidence';
-	import { airedCap, beyondPlayable, displayCap } from '$lib/detail/episode-caps';
+	import { airedCap, beyondPlayable, displayCap, heldCap } from '$lib/detail/episode-caps';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import {
 		capGateAnswerFrom,
@@ -1777,9 +1777,13 @@
 	// How far the strip renders tiles: with airing data present it
 	// extends past the provider's count to the announced total, so the
 	// unaired tail shows as greyed dated tiles (same treatment as the
-	// detail page) instead of being absent.
+	// detail page) instead of being absent, and reaches the episodes the
+	// answer holds back, drawn dimmed past the playable count.
 	const stripCap = $derived(
-		displayCap(playableEpisodeCount, detail?.episode_count ?? null, airing)
+		heldCap(
+			displayCap(playableEpisodeCount, detail?.episode_count ?? null, airing),
+			knownRow.heldUpto
+		)
 	);
 
 	/** Tile label for an unaired episode: air date when the schedule

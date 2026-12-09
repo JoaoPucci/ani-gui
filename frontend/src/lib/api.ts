@@ -22,7 +22,7 @@ import { getLocale } from '$lib/paraglide/runtime';
 import { probeLimiter } from '$lib/availability/probe-limiter';
 import { probeScope } from '$lib/availability/probe-scope';
 import { checkOffered } from '$lib/availability/offered-check';
-import type { ShowOffer } from '$lib/availability/offer';
+import type { PageAvailability, ShowOffer } from '$lib/availability/offer';
 import {
 	REFILL_HEADER,
 	RefillWaiter,
@@ -1502,8 +1502,8 @@ export type UnsettledReason =
  *  (`$lib/availability/offered-check`). */
 export function checkAvailability(
 	args: AvailabilityArgs,
-	opts: { signal?: AbortSignal; onRefill?: (answer: AvailabilityResponse) => void } = {}
-): Promise<AvailabilityResponse> {
+	opts: { signal?: AbortSignal; onRefill?: (answer: PageAvailability) => void } = {}
+): Promise<PageAvailability> {
 	const signal = opts.signal ?? probeScope.signal();
 	return checkOffered(
 		args,

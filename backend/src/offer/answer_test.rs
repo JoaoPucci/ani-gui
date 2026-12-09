@@ -528,7 +528,17 @@ async fn a_check_again_no_site_answers_says_so_and_not_what_was_kept() {
     // one answers and settles nothing, the answer is that nobody
     // did: the kept count handed back would read as the catalogue
     // having been heard, and the page would say the episode is still
-    // not there where it could not check.
+    // not there where it could not check. What the sources kept is
+    // read once their sites have failed, and is in the answer only
+    // as what cannot be played now: it exists, and nobody answered
+    // for it.
+    let unreachable = |to| {
+        vec![Withheld {
+            from: 1,
+            to,
+            reason: Reason::SourceUnreachable,
+        }]
+    };
     for says in [Says::Down, Says::Nothing] {
         let numbered = Fake::numbered(0, says).keeping(Audio::Sub, Says::Reach(8));
         let listed = Fake::listing(says).keeping(Audio::Sub, Says::Reach(12));
@@ -540,33 +550,36 @@ async fn a_check_again_no_site_answers_says_so_and_not_what_was_kept() {
         )
         .await;
         for source in [&numbered, &listed] {
-            assert_eq!(source.sites(), [Open], "{says:?}");
+            // Its site first, and what it kept once the site failed.
+            assert_eq!(source.sites(), [Open, Closed], "{says:?}");
         }
         assert!(!offer.available, "{says:?}");
         assert_eq!(offer.unsettled, Some(Unsettled::Unanswered), "{says:?}");
         assert_eq!(offer.episode_count, None, "{says:?}");
+        assert_eq!(offer.withheld, unreachable(12), "{says:?}");
         // The site was waited for, and nothing is left running.
         assert!(!offer.pending, "{says:?}");
         // The source with a list of its own, alone.
         let alone = Fake::listing(says).keeping(Audio::Sub, Says::Reach(12));
-        let offer = answer(&state, &again(), &show(FINISHED), &[seat(&alone)]).await;
-        assert_eq!(alone.sites(), [Open], "{says:?}");
+        let offer = answer(&state, &again(), &show(Ceiling::Unknown), &[seat(&alone)]).await;
+        assert_eq!(alone.sites(), [Open, Closed], "{says:?}");
         assert_eq!(offer.unsettled, Some(Unsettled::Unanswered), "{says:?}");
+        assert_eq!(offer.withheld, unreachable(12), "{says:?}");
         assert!(!offer.pending, "{says:?}");
     }
 }
 
 #[tokio::test]
-async fn a_check_again_one_site_answers_is_that_sites_and_reads_nothing_the_silent_one_kept() {
+async fn a_check_again_one_site_answers_keeps_what_the_silent_one_kept_withheld() {
     let state = state_switched(NOWHERE, true);
-    // One site answers the click and the other does not. The answer
-    // is the answering site's, and nothing the silent one kept is
-    // read into it. What is withheld comes from the catalogue alone:
-    // the episodes it counts past the answering source's reach are
-    // held back as a source's not answering, since the silent one
-    // may hold them, however far that source was known to go. With
-    // no count there is nothing to hold back, and the episodes the
-    // silent source kept are not in the answer at all.
+    // One site answers the click and the other does not. What can be
+    // played is the answering site's alone. What the silent one kept
+    // from earlier checks still exists and cannot be played now, so
+    // it is withheld as a source's not answering, as far as that
+    // source was known to go, whether or not the catalogue counts
+    // the show: the grid keeps those episodes, dimmed, and never
+    // drops them. Past that, up to the catalogue's count, they are
+    // held back the same way, since the silent one may hold them.
     let unreachable = |to| {
         vec![Withheld {
             from: 9,
@@ -577,22 +590,34 @@ async fn a_check_again_one_site_answers_is_that_sites_and_reads_nothing_the_sile
     let cases = [
         (FINISHED, Some(12), unreachable(12)),
         (Ceiling::Count(24), Some(24), unreachable(24)),
-        (Ceiling::Unknown, Some(8), Vec::new()),
+        (Ceiling::Count(10), Some(12), unreachable(12)),
+        (Ceiling::Hint(10), Some(12), unreachable(12)),
+        (Ceiling::Unknown, Some(12), unreachable(12)),
     ];
-    for (nth, (ceiling, known_upto, withheld)) in cases.into_iter().enumerate() {
-        let numbered = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
-        let listed = Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(12));
-        let seated = [seat(&numbered), seat(&listed)];
-        let offer = answer(&state, &again(), &show(ceiling), &seated).await;
-        for source in [&numbered, &listed] {
-            assert_eq!(source.sites(), [Open], "case {nth}");
+    for says in [Says::Down, Says::Nothing] {
+        for (nth, (ceiling, known_upto, withheld)) in cases.iter().cloned().enumerate() {
+            // The silent source is the one with a list of its own, then
+            // one asked by number.
+            let numbered = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+            let listed = Fake::listing(says).keeping(Audio::Sub, Says::Reach(12));
+            let silent_numbered = Fake::numbered(0, says).keeping(Audio::Sub, Says::Reach(12));
+            let answering_listing =
+                Fake::listing(Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+            let pairs = [(&numbered, &listed), (&answering_listing, &silent_numbered)];
+            for (answering, silent) in pairs {
+                let seated = [seat(answering), seat(silent)];
+                let offer = answer(&state, &again(), &show(ceiling), &seated).await;
+                let case = format!("{says:?} case {nth}");
+                assert_eq!(answering.sites(), [Open], "{case}");
+                assert_eq!(silent.sites(), [Open, Closed], "{case}");
+                assert!(offer.available, "{case}");
+                assert_eq!(offer.unsettled, None, "{case}");
+                assert!(!offer.pending, "{case}");
+                assert_eq!(offer.episode_count, Some(8), "{case}");
+                assert_eq!(offer.known_upto, known_upto, "{case}");
+                assert_eq!(offer.withheld, withheld, "{case}");
+            }
         }
-        assert!(offer.available, "case {nth}");
-        assert_eq!(offer.unsettled, None, "case {nth}");
-        assert!(!offer.pending, "case {nth}");
-        assert_eq!(offer.episode_count, Some(8), "case {nth}");
-        assert_eq!(offer.known_upto, known_upto, "case {nth}");
-        assert_eq!(offer.withheld, withheld, "case {nth}");
     }
 }
 
@@ -620,6 +645,69 @@ async fn a_listing_that_cannot_be_asked_is_read_for_what_it_kept_on_a_check_agai
             reason: Reason::SourceUnreachable,
         }]
     );
+}
+
+#[tokio::test]
+async fn a_source_that_cannot_be_asked_is_read_on_a_check_again_as_one_that_did_not_answer() {
+    let state = state_switched(NOWHERE, true);
+    // A source that cannot be asked is read on a click for what it
+    // kept, however long ago, so it may hold more than that: like one
+    // whose site failed the ask, what it kept is withheld as a
+    // source's not answering, and past it, up to the catalogue's
+    // count, the same way. Episodes past its kept reach are never
+    // told apart from the rest as not hosted yet, and so never leave
+    // the grid on the click.
+    let withheld = |runs: &[(u32, u32, Reason)]| {
+        runs.iter()
+            .map(|&(from, to, reason)| Withheld { from, to, reason })
+            .collect::<Vec<_>>()
+    };
+    let answering_numbered = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+    let down_listing = Fake::listing(Says::Down).keeping(Audio::Sub, Says::Reach(20));
+    let answering_listing = Fake::listing(Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+    let down_numbered = Fake::numbered(1, Says::Down).keeping(Audio::Sub, Says::Reach(20));
+    let pairs = [
+        (&answering_numbered, &down_listing),
+        (&answering_listing, &down_numbered),
+    ];
+    for (nth, (answering, cannot)) in pairs.into_iter().enumerate() {
+        let seated = [seat(answering), down(cannot)];
+        let offer = answer(&state, &again(), &show(Ceiling::Count(24)), &seated).await;
+        assert_eq!(cannot.sites(), [Closed], "pair {nth}");
+        assert_eq!(offer.episode_count, Some(8), "pair {nth}");
+        assert_eq!(offer.unsettled, None, "pair {nth}");
+        assert_eq!(
+            offer.withheld,
+            withheld(&[(9, 24, Reason::SourceUnreachable)]),
+            "pair {nth}"
+        );
+    }
+    // A "no" it kept still stands: nothing it says holds the show.
+    let answering = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
+    let refusing = Fake::listing(Says::Down).keeping(Audio::Sub, Says::NotCarried);
+    let offer = answer(
+        &state,
+        &again(),
+        &show(Ceiling::Count(24)),
+        &[seat(&answering), down(&refusing)],
+    )
+    .await;
+    assert_eq!(offer.withheld, withheld(&[(9, 24, Reason::NotHostedYet)]));
+    // So does one that holds nothing: when every source says the show
+    // is not on it, that is the answer.
+    for kept in [Says::NotCarried, Says::Reach(0)] {
+        let refusing = Fake::numbered(0, Says::NotCarried);
+        let empty = Fake::listing(Says::Down).keeping(Audio::Sub, kept);
+        let offer = answer(
+            &state,
+            &again(),
+            &show(Ceiling::Count(24)),
+            &[seat(&refusing), down(&empty)],
+        )
+        .await;
+        assert!(!offer.available, "{kept:?}");
+        assert_eq!(offer.unsettled, None, "{kept:?}");
+    }
 }
 
 #[tokio::test]

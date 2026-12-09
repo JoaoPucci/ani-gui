@@ -35,7 +35,7 @@ impl ByNumber {
         let reach = kept::reach(&self.pool, &scope, place(show, entry)).map(|r| within(show, r));
         let carried = kept::carried(&self.pool, &scope, place(show, entry), now);
         if cx.site == SiteAccess::Closed {
-            return from_kept(reach, carried, cap, now);
+            return from_kept(reach, carried, cap, now, cx.class);
         }
         if kept_answers(cx) {
             if carried == Some(false) {
