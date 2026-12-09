@@ -13,6 +13,10 @@ use crate::sources::contract::ListedRow;
 #[path = "play_sources_download_kept_name.rs"]
 mod kept;
 
+#[path = "play_sources_download_copy_name.rs"]
+mod copy_name;
+use copy_name::{in_copy, in_order, listed_twice};
+
 #[cfg(test)]
 pub(super) use kept::kept_name_key;
 use kept::{keep_name, kept_name};
@@ -28,6 +32,9 @@ pub(super) struct Filing<'a> {
     /// Kitsu's entry: a stale "gone" mark that read takes would
     /// otherwise hide the released rows naming the entry.
     names: Option<Vec<String>>,
+    /// Whether hianime lists the show in two copies ([`listed_twice`]),
+    /// read with the names: the first episode's play may have kept it.
+    twice: Option<bool>,
 }
 
 impl<'a> Filing<'a> {
@@ -39,6 +46,7 @@ impl<'a> Filing<'a> {
             kitsu,
             chosen,
             names: None,
+            twice: None,
         }
     }
 
@@ -52,11 +60,12 @@ impl<'a> Filing<'a> {
         episode: &str,
     ) -> EpisodePlace {
         let (state, kitsu, chosen) = (self.state, self.kitsu, self.chosen);
+        let twice = *self.twice.get_or_insert_with(|| listed_twice(state, kitsu));
         let names = self
             .names
             .get_or_insert_with(|| filing_names(state, kitsu, chosen));
-        let Some((name, place)) = filed_place(chosen, filed, names, episode) else {
-            return new_place(chosen, filed, title, episode);
+        let Some((name, place)) = filed_place(chosen, filed, names, episode, twice) else {
+            return new_place(chosen, filed, title, episode, twice);
         };
         keep_name(state, kitsu, chosen, &name, title);
         // The rest of a range keeps the folder found.
@@ -102,7 +111,8 @@ pub(super) fn place_for(
 #[cfg(test)]
 /// Where episode `episode` of a show goes in `chosen`: beside what the
 /// released versions filed as `filed`, when that is there; as
-/// [`place_for`] gives otherwise.
+/// [`place_for`] gives otherwise. Of a show not known to be listed in
+/// two copies.
 pub(super) fn place_among(
     chosen: &Path,
     filed: Option<&ListedRow>,
@@ -110,8 +120,8 @@ pub(super) fn place_among(
     title: &str,
     episode: &str,
 ) -> EpisodePlace {
-    filed_place(chosen, filed, released, episode).map_or_else(
-        || new_place(chosen, filed, title, episode),
+    filed_place(chosen, filed, released, episode, false).map_or_else(
+        || new_place(chosen, filed, title, episode, false),
         |(_, place)| place,
     )
 }
@@ -128,31 +138,20 @@ fn served(filed: Option<&ListedRow>, episode: &str) -> (String, Option<String>) 
 
 /// Where episode `episode` goes under the catalogue's `title`, named for
 /// the episode served and the copy it was served in.
-fn new_place(chosen: &Path, filed: Option<&ListedRow>, title: &str, episode: &str) -> EpisodePlace {
+fn new_place(
+    chosen: &Path,
+    filed: Option<&ListedRow>,
+    title: &str,
+    episode: &str,
+    twice: bool,
+) -> EpisodePlace {
     let (episode, former) = served(filed, episode);
-    episode_place(chosen, &in_copy(title, filed), &episode, former.as_deref())
-}
-
-/// `name` as a file of the copy `filed` was served in is named: with
-/// the copy's tag for the uncensored copy, as written when `name`
-/// carries one already, else "(Uncensored)"; without one for the
-/// standard copy, and for a file a source asked by number serves, which
-/// is the numbered copy. A row of a show its source lists once keeps
-/// `name` as it is. The folder is the name without the tag either way
-/// ([`episode_place`]).
-fn in_copy(name: &str, filed: Option<&ListedRow>) -> String {
-    use crate::commands::play_native_version_tag::{version_of, without_version_tag};
-    use crate::commands::play_native_versions::VersionKind;
-    match filed.map(|row| row.copy) {
-        Some(None) => name.to_string(),
-        Some(Some(VersionKind::Uncensored)) if version_of(name).1 == VersionKind::Uncensored => {
-            name.to_string()
-        }
-        Some(Some(VersionKind::Uncensored)) => {
-            format!("{} (Uncensored)", without_version_tag(name))
-        }
-        None | Some(Some(VersionKind::Standard)) => without_version_tag(name),
-    }
+    episode_place(
+        chosen,
+        &in_copy(title, filed, twice),
+        &episode,
+        former.as_deref(),
+    )
 }
 
 /// The name a released version filed episode `episode` of a show
@@ -160,12 +159,15 @@ fn in_copy(name: &str, filed: Option<&ListedRow>) -> String {
 /// first, then each of `released`. `None` when nothing is there. The
 /// place is named for the episode served, after any file under the
 /// number an earlier version gave it, and for the copy it was served
-/// in ([`in_copy`]).
+/// in ([`in_copy`]), `twice` saying whether hianime lists the show in
+/// two copies. The uncensored copy looks under tagged names first
+/// ([`in_order`]).
 fn filed_place(
     chosen: &Path,
     filed: Option<&ListedRow>,
     released: &[String],
     episode: &str,
+    twice: bool,
 ) -> Option<(String, EpisodePlace)> {
     let (served, former) = served(filed, episode);
     let by_source = filed.map(|f| {
@@ -174,8 +176,8 @@ fn filed_place(
     });
     by_source
         .into_iter()
-        .chain(released.iter().map(|old| {
-            let named = in_copy(old, filed);
+        .chain(in_order(released, filed).into_iter().map(|old| {
+            let named = in_copy(old, filed, twice);
             let place = episode_place(chosen, &named, &served, former.as_deref());
             (old.clone(), place)
         }))
