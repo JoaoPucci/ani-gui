@@ -30,6 +30,14 @@
  * played right now. Which sources were asked, and what is written,
  * is held in the backend's route tests (`api/play_routes_test.rs`).
  *
+ * The renderer branches on it in one place: which of a show's two
+ * versions a request naming none plays. Off, that is the uncensored
+ * one, as released; on, it is the standard one, the copy the
+ * episode's number plays. So a show's page shows that version selected
+ * until another is chosen, and a choice of the other is named on the
+ * play it starts. The show's page is answered by stubs here, and the
+ * play goes to the backend, which answers it as above.
+ *
  * An entry point that gains a branch adds its behaviour in each state
  * to this file with the change that gives it one.
  *
@@ -45,7 +53,10 @@ import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { writeFlagsFile, type Signer } from '../flags-file';
+import type { Page } from '@playwright/test';
+import { continueKitsuMatch } from '../fixtures/kitsu';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp } from '../launch';
+import { answer } from '../stubs';
 
 const FLAG = 'video_sources';
 
@@ -255,4 +266,105 @@ test('video_sources on: a file turns it on, signed by the test-run key', async (
 	expect(launch).toMatchObject({ origin: 'test', flags: { [FLAG]: true } });
 	expectOffer(launch.checked);
 	expectSourcesPlays(launch.played);
+});
+
+/** A show of twelve aired episodes that the streaming site lists twice. */
+const SHOW = { ...continueKitsuMatch, id: '1' };
+const TWO_VERSIONS = [
+	{ kind: 'uncensored', show_key: 'site:show-1-uncensored' },
+	{ kind: 'standard', show_key: 'site:show-1' }
+];
+
+/** Answers the show's page: the show, its episodes and schedule, its
+ *  history, and a check naming its two versions. Every other request
+ *  goes to the backend. */
+async function routeShowListedTwice(page: Page) {
+	await page.route('**/api/**', async (r) => {
+		const p = new URL(r.request().url()).pathname;
+		const j = (body: unknown) =>
+			answer(r, { status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+		if (p === `/api/kitsu/anime/${SHOW.id}`) return j(SHOW);
+		if (p.startsWith('/api/kitsu/episodes/')) return j([]);
+		if (p.startsWith('/api/kitsu/airing/')) {
+			return j({ aired: 12, next_episode: null, next_airing_at: null, upcoming: [] });
+		}
+		if (p === '/api/kitsu/search') return j([]);
+		if (p.startsWith('/api/history/by-kitsu/')) return j(null);
+		if (p === '/api/availability') {
+			return j({
+				available: true,
+				episode_count: 12,
+				extra_episodes: [],
+				versions: TWO_VERSIONS
+			});
+		}
+		return r.fallback();
+	});
+}
+
+/** The version the show's page showed selected, and the version the
+ *  play a click started named after the other was chosen. */
+interface Picked {
+	shown: string | null;
+	other: string;
+	named: string | null;
+}
+
+/** Launch with the flags file `file` gives, open the show's page,
+ *  read the version shown selected, choose the other, and play. */
+async function pickWith(file: (dir: string) => string | null): Promise<Picked> {
+	const { dir, env } = scratchProfile();
+	const named = file(dir);
+	const app = await launchPackagedApp(
+		{ ...(process.env as Record<string, string>), ...env },
+		{ profile: dir, ...(named === null ? {} : { flagsFile: named }) }
+	);
+	try {
+		const page = await appWindow(app);
+		await routeShowListedTwice(page);
+		const plays: string[] = [];
+		page.on('request', (request) => {
+			const url = new URL(request.url());
+			if (url.pathname === '/api/play/stream' && !url.searchParams.has('prefetch')) {
+				plays.push(request.url());
+			}
+		});
+		await page.evaluate((href) => {
+			const a = document.createElement('a');
+			a.href = href;
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+		}, `/anime/${SHOW.id}`);
+		const group = page.getByRole('radiogroup', { name: 'Which version to play' });
+		await expect(group).toBeVisible({ timeout: 15_000 });
+		const shown = await group.getByRole('radio', { checked: true }).textContent();
+		const other = (await group.getByRole('radio', { checked: false }).textContent())?.trim() ?? '';
+		await group.getByRole('radio', { name: other, exact: true }).click();
+		await expect(group.getByRole('radio', { name: other, exact: true })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
+		const play = page.locator('.actions button.btn-glass');
+		await expect(play).toBeEnabled({ timeout: 15_000 });
+		await play.click();
+		await expect.poll(() => plays.length, { timeout: 15_000 }).toBeGreaterThan(0);
+		return {
+			shown: shown?.trim() ?? null,
+			other,
+			named: new URL(plays[0]).searchParams.get('version')
+		};
+	} finally {
+		await stopApp(app);
+	}
+}
+
+test('video_sources off: a show listed twice plays the uncensored version unless another is chosen', async () => {
+	const picked = await pickWith(() => null);
+	expect(picked).toEqual({ shown: 'Uncensored', other: 'Standard', named: 'standard' });
+});
+
+test('video_sources on: a show listed twice plays the standard version unless another is chosen', async () => {
+	const picked = await pickWith(turnOn('test-run key'));
+	expect(picked).toEqual({ shown: 'Standard', other: 'Uncensored', named: 'uncensored' });
 });

@@ -17,6 +17,7 @@
  */
 
 import { VERSION_KINDS, type VersionKind } from '$lib/api';
+import { unnamedCopy } from './version-offer';
 
 /** How many shows' choices are kept; the oldest go first. */
 export const MAX_CHOICES = 500;
@@ -89,8 +90,10 @@ export function rememberChoice(
 export function applyChoice(
 	kitsuId: string,
 	kind: VersionKind,
-	storage: ChoiceStorage | null = defaultStorage()
+	storage: ChoiceStorage | null = defaultStorage(),
+	unnamed: VersionKind = unnamedCopy()
 ): VersionKind | undefined {
+	void unnamed;
 	if (kind === 'uncensored') forgetChoice(kitsuId, storage);
 	else rememberChoice(kitsuId, kind, storage);
 	return storedChoice(kitsuId, storage);
@@ -104,4 +107,4 @@ function forgetChoice(kitsuId: string, storage: ChoiceStorage | null): void {
 	}
 }
 
-export { selectedVersion, versionsInMode, versionsToOffer } from './version-offer';
+export { selectedVersion, unnamedCopy, versionsInMode, versionsToOffer } from './version-offer';

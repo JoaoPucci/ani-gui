@@ -3,8 +3,10 @@
 //
 // hianime lists some seasons twice — "… (Uncensored)" beside a plain
 // re-upload — and the availability answer names both as versions of
-// one pick. The page offers the choice only then, with Uncensored
-// selected unless another version was chosen before; choosing writes
+// one pick. The page offers the choice only then, with the version a
+// request naming none plays selected unless another was chosen before
+// (Uncensored with the video sources switched off, Standard with them
+// switched on); choosing writes
 // the choice down for the show, and every play request from then on
 // names it. The choice outlives the page: mounting it again for the
 // same show shows the version chosen.
@@ -437,5 +439,94 @@ describe('detail route — the versions of a show listed twice', () => {
 		expect(tiles()).toBe(8);
 		expect(asked(), 'the show is not asked about again').toBe(askedBefore);
 		expect(h.probes()).toBe(probes);
+	});
+});
+
+describe('detail route — the versions of a show listed twice, with the video sources switched on', () => {
+	// With the switch on, a request naming no version plays the copy
+	// the episode's number plays, the standard one where a show has
+	// both (docs/sources.md, "A play"). So the page shows Standard
+	// selected until another is chosen, and a choice of Uncensored is
+	// written down and named on every request, as a choice of Standard
+	// is with the switch off.
+	type Bridge = { aniGui?: Record<string, unknown> };
+	let bridge: Record<string, unknown> | undefined;
+	beforeEach(() => {
+		const w = window as unknown as Bridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...bridge, flags: { video_sources: true } };
+	});
+	afterEach(() => {
+		(window as unknown as Bridge).aniGui = bridge;
+	});
+
+	it('offers both versions with Standard selected when nothing was chosen', async () => {
+		useShowHandlers(TWO_VERSIONS);
+		app = mount(DetailPage, { target });
+		await until(() => versionGroup() !== null, 'the version choice');
+
+		expect(checked(m.detail_version_standard())).toBe('true');
+		expect(checked(m.detail_version_uncensored())).toBe('false');
+		expect(versionRadio(m.detail_version_standard())!.tabIndex).toBe(0);
+	});
+
+	it('plays the uncensored version when it is chosen, and remembers it for the show', async () => {
+		const watched: Posted[] = [];
+		useShowHandlers(TWO_VERSIONS, watched);
+		app = mount(DetailPage, { target });
+		await until(() => versionGroup() !== null, 'the version choice');
+		const before = FakeEventSource.instances.length;
+
+		versionRadio(m.detail_version_uncensored())!.click();
+		flushSync();
+		expect(checked(m.detail_version_uncensored())).toBe('true');
+		expect(checked(m.detail_version_standard())).toBe('false');
+		// The strip re-warms under the version chosen.
+		await until(() => FakeEventSource.instances.length > before, 'a warm for the chosen version');
+		for (const es of FakeEventSource.instances.slice(before)) {
+			expect(versionOf(es)).toBe('uncensored');
+		}
+
+		await until(() => playAction() !== null, 'the play action');
+		playAction()!.click();
+		await until(() => clickStreams().length > 0, 'the click to resolve the episode');
+		const click = clickStreams()[0];
+		expect(versionOf(click)).toBe('uncensored');
+		click.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 's-1',
+					media_url: `${API_BASE}/s/s-1/file.mp4`,
+					media_kind: 'mp4'
+				})
+			)
+		);
+		await until(() => watched.length > 0, 'the Continue Watching stamp');
+		expect(watched[0].version).toBe('uncensored');
+
+		unmount(app);
+		app = null;
+		useShowHandlers(TWO_VERSIONS);
+		app = mount(DetailPage, { target });
+		await until(() => versionGroup() !== null, 'the version choice after a remount');
+		expect(checked(m.detail_version_uncensored())).toBe('true');
+	});
+
+	it('goes back to naming no version when Standard is chosen again', async () => {
+		useShowHandlers(TWO_VERSIONS);
+		app = mount(DetailPage, { target });
+		await until(() => versionGroup() !== null, 'the version choice');
+
+		versionRadio(m.detail_version_uncensored())!.click();
+		flushSync();
+		versionRadio(m.detail_version_standard())!.click();
+		flushSync();
+		expect(checked(m.detail_version_standard())).toBe('true');
+
+		await until(() => playAction() !== null, 'the play action');
+		playAction()!.click();
+		await until(() => clickStreams().length > 0, 'the click to resolve the episode');
+		expect(new URL(clickStreams()[0].url).searchParams.has('version')).toBe(false);
 	});
 });

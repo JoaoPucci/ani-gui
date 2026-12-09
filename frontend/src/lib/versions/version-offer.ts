@@ -5,6 +5,7 @@
  */
 
 import type { VersionInfo, VersionKind } from '$lib/api';
+import { flagOn } from '$lib/flags';
 
 /** The versions a page holds, as they read in the mode it shows: as
  *  given when the answer was asked in that mode; without what they say
@@ -39,10 +40,18 @@ export function versionsToOffer(versions: VersionInfo[] | null | undefined): Ver
  *  none plays — else the first. Nothing when nothing is offered. */
 export function selectedVersion(
 	offered: VersionInfo[],
-	stored: VersionKind | undefined
+	stored: VersionKind | undefined,
+	unnamed: VersionKind = unnamedCopy()
 ): VersionKind | undefined {
+	void unnamed;
 	const kinds = offered.map((v) => v.kind);
 	if (stored && kinds.includes(stored)) return stored;
 	if (kinds.includes('uncensored')) return 'uncensored';
 	return kinds[0];
+}
+
+/** The copy a request naming no version plays. */
+export function unnamedCopy(win: Parameters<typeof flagOn>[1] = globalThis.window): VersionKind {
+	void win;
+	return 'uncensored';
 }
