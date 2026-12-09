@@ -14,7 +14,8 @@ pub(crate) const NOWHERE: &str = "http://127.0.0.1:1";
 
 /// A state asking Kitsu at `kitsu`, whose launch decided `flags`. Its
 /// providers are the test builds' stand-ins, so nothing in it names or
-/// reaches a real site.
+/// reaches a real site, and its clients are [`crate::offline::client`]:
+/// a read of a host the test does not serve fails here.
 pub(crate) fn state(kitsu: &str, flags: FlagStore) -> Scratch<Arc<AppState>> {
     state_providing(kitsu, flags, crate::provider_set::ProviderSet::for_tests())
 }
@@ -30,9 +31,9 @@ pub(crate) fn state_providing(
     let state = Arc::new(AppState {
         secret: crate::proxy::AppSecret::random(),
         sessions: crate::proxy::SessionTable::new(),
-        proxy_http: reqwest::Client::new(),
+        proxy_http: crate::offline::client(),
         host_budget: crate::proxy::host_budget::HostBudget::fresh(),
-        meta_http: reqwest::Client::new(),
+        meta_http: crate::offline::client(),
         proxy_origin: crate::proxy::ProxyOrigin::new("127.0.0.1", 12_345),
         bundled_bin: None,
         legacy_sweep: crate::legacy_script::SweepReport::default(),
@@ -40,7 +41,7 @@ pub(crate) fn state_providing(
         providers,
         image_cache_dir: dirs.images(),
         cache_pool: crate::cache::open_in_memory().expect("in-mem pool"),
-        kitsu: crate::meta::kitsu::KitsuClient::with_base(reqwest::Client::new(), kitsu),
+        kitsu: crate::meta::kitsu::KitsuClient::with_base(crate::offline::client(), kitsu),
         config_path: dirs.config(),
         state_dir: dirs.state(),
         internal_secret: crate::account::InternalSecret::random(),

@@ -124,6 +124,17 @@ impl<F: Fetch> DirectClient<F> {
         Ok(says)
     }
 
+    /// How long `stream` plays, in seconds, read from its playlist
+    /// through the hosts' walk ([`crate::scraper::hls::measured`]): a
+    /// request or two to whatever serves it, with its referer. `None`
+    /// when it cannot be read.
+    pub async fn measured(&self, stream: &crate::scraper::provider::ResolvedStream) -> Option<f64> {
+        crate::scraper::hls::measured(&self.hosts, &stream.url, stream.referer.as_deref())
+            .await
+            .ok()
+            .flatten()
+    }
+
     /// Whether this site has a player for MyAnimeList entry `mal`'s
     /// episode `episode` in `mode`: one request for the episode's
     /// page. A player page is the episode present; the site's own

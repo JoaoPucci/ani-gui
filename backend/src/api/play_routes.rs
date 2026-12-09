@@ -1,0 +1,158 @@
+//! The play, download and hand-off routes in each mode. With the
+//! switch off each is its released handler, untouched; with it on, a
+//! play that names a Kitsu entry and no guessed card goes through the
+//! video sources ([`crate::commands::play_sources`]). Mark-watched is
+//! one route in both modes: the row it reads back names which writer
+//! records the watch.
+
+use std::future::Future;
+use std::sync::Arc;
+
+use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use serde::Serialize;
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::UnboundedReceiverStream;
+
+use crate::app::AppState;
+use crate::commands::download::{DownloadArgs, DownloadProgress};
+use crate::commands::play::PlayArgs;
+use crate::commands::play_sources::{self, taken};
+use crate::commands::progress::ProgressLine;
+use crate::error::AniError;
+
+/// Whether the video sources take the play `args`.
+async fn takes_play(state: &AppState, args: &PlayArgs) -> Option<crate::offer::SourcesOn> {
+    taken(state, args.kitsu_id.as_deref(), args.guess_row.is_some()).await
+}
+
+/// `/api/play`.
+pub(super) async fn play(
+    State(state): State<Arc<AppState>>,
+    Json(args): Json<PlayArgs>,
+) -> Response {
+    match takes_play(&state, &args).await {
+        Some(on) => play_sources::play(&state, on, &args, |_| {})
+            .await
+            .map(Json)
+            .into_response(),
+        None => super::post_play(State(state), Json(args))
+            .await
+            .into_response(),
+    }
+}
+
+/// `/api/play/stream`.
+pub(super) async fn play_stream(
+    State(state): State<Arc<AppState>>,
+    Query(args): Query<PlayArgs>,
+) -> Response {
+    match takes_play(&state, &args).await {
+        Some(on) => streamed(move |progress: Progress<ProgressLine>| async move {
+            play_sources::play(&state, on, &args, progress).await
+        }),
+        None => super::get_play_stream(State(state), Query(args))
+            .await
+            .into_response(),
+    }
+}
+
+/// `/api/download/stream`.
+pub(super) async fn download_stream(
+    State(state): State<Arc<AppState>>,
+    Query(args): Query<DownloadArgs>,
+) -> Response {
+    match taken(&state, args.kitsu_id.as_deref(), false).await {
+        Some(on) => streamed(move |progress: Progress<DownloadProgress>| async move {
+            let path_env = std::env::var("PATH").unwrap_or_default();
+            crate::commands::play_sources_download::download_with_tools(
+                &state, on, &args, &path_env, progress,
+            )
+            .await
+        }),
+        None => super::get_download_stream(State(state), Query(args))
+            .await
+            .into_response(),
+    }
+}
+
+/// `/api/play/external`.
+pub(super) async fn external(
+    State(state): State<Arc<AppState>>,
+    Json(args): Json<PlayArgs>,
+) -> Response {
+    match takes_play(&state, &args).await {
+        Some(on) => crate::commands::play_sources_handoff::external(&state, on, &args)
+            .await
+            .map(|()| StatusCode::ACCEPTED)
+            .into_response(),
+        None => super::post_play_external(State(state), Json(args))
+            .await
+            .into_response(),
+    }
+}
+
+/// `/api/play/syncplay`.
+pub(super) async fn syncplay(
+    State(state): State<Arc<AppState>>,
+    Json(args): Json<PlayArgs>,
+) -> Response {
+    match takes_play(&state, &args).await {
+        Some(on) => crate::commands::play_sources_handoff::syncplay(&state, on, &args)
+            .await
+            .map(|()| StatusCode::ACCEPTED)
+            .into_response(),
+        None => super::syncplay::post_play_syncplay(State(state), Json(args))
+            .await
+            .into_response(),
+    }
+}
+
+/// The progress callback a streamed route hands its work.
+type Progress<P> = Box<dyn FnMut(P) + Send>;
+
+/// The event stream the released play and download routes answer
+/// with: a `progress` event per line the work reports, then one
+/// `done` event with its answer or one `error` event, and the stream
+/// ends. The work runs on its own task, aborted when the page drops
+/// the connection.
+fn streamed<P, T, W, Fut>(work: W) -> Response
+where
+    P: Serialize + 'static,
+    T: Serialize,
+    W: FnOnce(Progress<P>) -> Fut,
+    Fut: Future<Output = Result<T, AniError>> + Send + 'static,
+{
+    let (tx, rx) = mpsc::unbounded_channel();
+    let tx_for_progress = tx.clone();
+    let running = work(Box::new(move |progress: P| {
+        if let Ok(ev) = Event::default().event("progress").json_data(&progress) {
+            let _ = tx_for_progress.send(Ok(ev));
+        }
+    }));
+    let handle = tokio::spawn(async move {
+        let final_event = match running.await {
+            Ok(resp) => Event::default().event("done").json_data(&resp).ok(),
+            Err(e) => Event::default()
+                .event("error")
+                .json_data(super::ani_error_payload(&e))
+                .ok(),
+        };
+        if let Some(ev) = final_event {
+            let _ = tx.send(Ok::<_, std::convert::Infallible>(ev));
+        }
+    });
+    Sse::new(super::abort_on_drop(
+        UnboundedReceiverStream::new(rx),
+        handle,
+    ))
+    .keep_alive(KeepAlive::default())
+    .into_response()
+}
+
+#[cfg(test)]
+#[path = "play_routes_test.rs"]
+pub(crate) mod tests;

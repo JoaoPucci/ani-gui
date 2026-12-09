@@ -226,3 +226,29 @@ async fn a_passthrough_never_waits_on_a_gate() {
     fetch.get("http://s/one").await.expect("through");
     assert!(!fetch.awaiting_admission());
 }
+
+/// A transport no site answers.
+struct Unanswered;
+
+#[async_trait::async_trait]
+impl Fetch for Unanswered {
+    async fn fetch(&self, _req: &FetchRequest) -> crate::error::Result<FetchResponse> {
+        Err(AniError::Network)
+    }
+}
+
+#[tokio::test]
+async fn any_response_is_the_provider_heard_and_no_response_is_not() {
+    let gate = ScraperGate::new();
+    let before = tokio::time::Instant::now();
+    assert!(!gate.has_heard());
+    let silent = GatedFetch::new(Unanswered, Some(&gate), ScrapePriority::Interactive);
+    drop(silent.get("https://site.test/").await);
+    assert!(!gate.has_heard(), "a transport failure is nothing heard");
+    let (inner, _) = counting();
+    let answering = GatedFetch::new(inner, Some(&gate), ScrapePriority::Interactive);
+    drop(answering.get("https://site.test/").await);
+    assert!(gate.has_heard());
+    assert!(gate.heard_since(before));
+    assert!(!gate.heard_since(tokio::time::Instant::now() + std::time::Duration::from_secs(1)));
+}

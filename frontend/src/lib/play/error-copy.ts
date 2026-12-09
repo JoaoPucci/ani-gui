@@ -98,7 +98,11 @@ function isLookupFailure(e: unknown): boolean {
  *  fix (chosen by the kind alone, so no word in the log detail can
  *  pick another branch); dns_failed → the host whose name did not
  *  resolve and the DNS or VPN settings to check (the key's own
- *  sentence, by the kind alone too); episode_unavailable → the show
+ *  sentence, by the kind alone too); not_playable_now → a source that
+ *  might have the episode could not be asked or did not answer, so it
+ *  cannot be played right now (the key's own sentence, read before
+ *  the episode verdict, so neither the episode nor the other audio is
+ *  named); episode_unavailable → the show
  *  is there and this episode is not, suggesting the other audio only
  *  when `ctx.otherAudio` is true; stream_server_failed → the show
  *  is there and its video server did not serve the episode (the
@@ -128,6 +132,12 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		return describeError(e);
 	}
 	const raw = classifierText(e);
+	// Before the episode verdict, whose text it does not contain: the
+	// episode may be there, so neither the episode nor the other audio
+	// is named.
+	if (raw.includes('not_playable_now')) {
+		return describeError(e);
+	}
 	if (isEpisodeUnavailable(e)) {
 		// The show is in the catalogue; this episode has no stream in
 		// the requested audio. The same copy on every surface — the

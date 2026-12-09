@@ -198,6 +198,15 @@ pub(crate) const SOURCE_CARRIED: &str = "source-carried:v1:";
 /// the show's place on its MyAnimeList entry. Written only in the
 /// video sources' mode.
 pub(crate) const SOURCE_NOTE: &str = "source-note:v1:";
+/// What the length check of plays found of a video source's files,
+/// counted for Diagnostics, one row per source. Written only in the
+/// video sources' mode.
+pub(crate) const SOURCE_COUNT: &str = "source-count:v1:";
+/// The name a download in the video sources found a show filed under
+/// by a released version, per Kitsu entry and download folder, so the
+/// show's later episodes keep its folder. Written only in the video
+/// sources' mode.
+pub(crate) const DOWNLOAD_FILED: &str = "download-filed:v1:";
 
 /// The reverse mappings, at the version this build reads.
 #[must_use]
@@ -273,6 +282,8 @@ pub fn live() -> Vec<Family> {
         SOURCE_REACH,
         SOURCE_CARRIED,
         SOURCE_NOTE,
+        SOURCE_COUNT,
+        DOWNLOAD_FILED,
         LISTING_TAGS,
     ]
     .into_iter()

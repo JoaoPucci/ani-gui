@@ -53,6 +53,7 @@ pub(crate) mod switch_episode;
 #[cfg(test)]
 #[path = "appended_extras_flow_test.rs"]
 mod appended_extras_flow_test;
+mod download_episode_transfer;
 #[cfg(test)]
 #[path = "download_lock_cleanup_test.rs"]
 mod download_lock_cleanup_tests;
@@ -125,7 +126,7 @@ pub mod play_native_format;
 mod play_native_genre;
 mod play_native_kanji_number;
 mod play_native_lookup;
-mod play_native_merge;
+pub(crate) mod play_native_merge;
 pub mod play_native_numbering;
 pub mod play_native_outcome;
 mod play_native_part_title;
@@ -152,6 +153,10 @@ pub mod play_native_walk;
 mod play_native_wide_listing;
 pub mod play_native_year;
 pub mod play_resolution_cache;
+pub mod play_sources;
+pub(crate) mod play_sources_download;
+pub mod play_sources_handoff;
+mod play_sources_record;
 pub mod play_syncplay;
 pub mod player_locate;
 pub mod progress;

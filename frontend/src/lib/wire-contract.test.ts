@@ -748,6 +748,9 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		kind: 'string',
 		provider: 'string'
 	} satisfies Spec<ProgressOf<'links_fetched'>>,
+	'ProgressLine.still_working': {
+		kind: 'string'
+	} satisfies Spec<ProgressOf<'still_working'>>,
 	DownloadProgress: { line: 'string' } satisfies Spec<DownloadProgress>,
 	DownloadResponse: { dest_dir: 'string' } satisfies Spec<DownloadResponse>,
 	AvailabilityResponse: {
@@ -1234,7 +1237,7 @@ same<(typeof MEDIA_KINDS)[number], CreateSessionResponse['media_kind']>(true);
 same<(typeof VERSION_KINDS)[number], VersionInfo['kind']>(true);
 same<ExternalPlayerKind, Config['external_player_kind']>(true);
 same<SidecarTrack, SessionSubtitle>(true);
-const PROGRESS_KINDS = ['searching', 'matched', 'links_fetched'] as const;
+const PROGRESS_KINDS = ['searching', 'matched', 'links_fetched', 'still_working'] as const;
 same<(typeof PROGRESS_KINDS)[number], PlayProgress['kind']>(true);
 const LINK_WARNINGS = ['season', 'episode'] as const;
 same<(typeof LINK_WARNINGS)[number], LinkWarning>(true);

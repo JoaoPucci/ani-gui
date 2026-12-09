@@ -190,6 +190,13 @@ describe('play route — native progress through Paraglide', () => {
 			'the localized matched caption'
 		);
 
+		// The video sources' watchdog line names no site.
+		es.dispatch('progress', wire<PlayProgress>({ kind: 'still_working' }));
+		await until(
+			() => (target.textContent ?? '').includes(m.play_progress_still_working()),
+			'the localized still-working caption'
+		);
+
 		es.dispatch(
 			'done',
 			wire<CreateSessionResponse>(

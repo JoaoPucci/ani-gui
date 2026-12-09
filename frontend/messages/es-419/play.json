@@ -125,6 +125,7 @@
 	"play_failure_generic": "No se pudo iniciar este episodio ahora mismo. Inténtalo de nuevo en unos minutos.",
 	"progress_searching": "Buscando en {provider}…",
 	"progress_matched": "Encontrado: {title}",
+	"progress_still_working": "Seguimos buscando…",
 	"stall_toast_host_slow": "El video se detuvo. Obteniendo un enlace nuevo…",
 	"stall_toast_link_stale": "El enlace del video expiró. Obteniendo uno nuevo…",
 	"error_host_slow": "El servidor de video está respondiendo lento en este momento. Suele ser un problema del proveedor y casi siempre se soluciona si lo intentas más tarde.",

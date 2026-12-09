@@ -2,12 +2,13 @@
 //! its kept reach where that settles it, and walked otherwise.
 
 use super::told::{from_kept, reaching};
-use super::{at, cap, kept_answers, place, within, ByNumber};
+use super::{at, cap, kept_answers, place, ByNumber};
 use crate::sources::by_number::kept;
+use crate::sources::by_number::reach::Reach;
 use crate::sources::by_number::walk::{Step, Walk};
 use crate::sources::facts::ShowScope;
 use crate::sources::{
-    notes, Audio, Ceiling, Cx, Numbered, ShowQuery, SiteAccess, SourceError, Survey,
+    notes, Audio, Ceiling, Cx, Filing, Numbered, ShowQuery, SiteAccess, SourceError, Survey,
 };
 
 /// What one walk heard.
@@ -136,5 +137,18 @@ impl ByNumber {
         let settled = heard.ended.then(|| (cap.unwrap_or(through), now));
         kept::widen(&self.pool, scope, place(show, entry), through, settled);
         Ok(reaching(Some(through)))
+    }
+}
+
+/// `reach` read no further than the show's part of a shared entry:
+/// where the show starts on it is what the facts are kept by, and how
+/// many of its episodes are the show's can change under a kept reach.
+pub(super) fn within(show: &ShowQuery, reach: Reach) -> Reach {
+    match show.filing {
+        Filing::Shared { count, .. } => Reach {
+            through: reach.through.min(count),
+            ..reach
+        },
+        _ => reach,
     }
 }

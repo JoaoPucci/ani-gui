@@ -36,6 +36,7 @@ pub mod gate;
 pub(crate) mod hero;
 mod link_rules;
 mod onboarding;
+pub(crate) mod play_routes;
 mod refill;
 mod sse_abort;
 mod syncplay;
@@ -177,12 +178,12 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
             post(availability::other_audio),
         )
         .route("/api/availability/warm", post(post_availability_warm))
-        .route("/api/play", post(post_play))
-        .route("/api/play/stream", get(get_play_stream))
-        .route("/api/download/stream", get(get_download_stream))
+        .route("/api/play", post(play_routes::play))
+        .route("/api/play/stream", get(play_routes::play_stream))
+        .route("/api/download/stream", get(play_routes::download_stream))
         .route("/api/download/default-dir", get(get_download_default_dir))
-        .route("/api/play/external", post(post_play_external))
-        .route("/api/play/syncplay", post(syncplay::post_play_syncplay))
+        .route("/api/play/external", post(play_routes::external))
+        .route("/api/play/syncplay", post(play_routes::syncplay))
         .route("/api/play/cache/evict", post(post_play_cache_evict))
         .route("/api/play/mark-watched", post(post_play_mark_watched))
         .route(
@@ -681,8 +682,9 @@ async fn post_play(
 
 /// SSE variant of `/api/play`. Same resolution chain, but the body is
 /// a `text/event-stream` that emits a `progress` event for every
-/// [`ProgressLine`] the resolve reports — `Searching`, `Matched` and
-/// `LinksFetched`, each serialized as it arrives — then a
+/// [`ProgressLine`] the resolve reports — `Searching`, `Matched`,
+/// `LinksFetched` and the video sources' `StillWorking`, each
+/// serialized as it arrives — then a
 /// final `done` event with the resolved CreateSessionResponse. Errors
 /// are sent as a single `error` event before the stream closes.
 ///

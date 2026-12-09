@@ -8,7 +8,8 @@
 //! Every variant is structured rather than prose. The resolver runs in
 //! the backend, which never returns localized strings: it names the
 //! provider or the show it matched, and the renderer interpolates that
-//! into its own copy.
+//! into its own copy. A play in the video sources says only that it is
+//! still working, and names no site.
 
 use serde::{Deserialize, Serialize};
 
@@ -33,4 +34,8 @@ pub enum ProgressLine {
         /// Provider label (`hianime`).
         provider: String,
     },
+    /// A play in the video sources is still working: nothing served
+    /// yet, five seconds in. It names no source: which site is asked
+    /// is not the viewer's concern.
+    StillWorking,
 }

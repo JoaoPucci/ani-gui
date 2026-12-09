@@ -42,6 +42,7 @@
 pub mod address;
 mod own_host;
 mod pages;
+mod staged;
 
 use crate::error::{AniError, Result};
 use crate::scraper::embed_hosts::{embed_origin, HostWalk, SERVER_ATTEMPT_BUDGET};
@@ -49,7 +50,6 @@ use crate::scraper::fetch::Fetch;
 use crate::scraper::provider::ResolvedStream;
 
 pub use address::{page_url, MEGAPLAY_BASE, ZOKOANIME_BASE};
-use pages::PageSays;
 
 /// A site that serves an episode by number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -236,35 +236,10 @@ impl<F: Fetch> DirectClient<F> {
         mode: &str,
         quality: &str,
     ) -> std::result::Result<Option<ResolvedStream>, Staged> {
-        let at_page = |error| Staged {
-            stage: Stage::Page,
-            error,
-        };
-        let url = self.page(mal, episode, mode).map_err(at_page)?;
-        let Some(page) = self.fetched(&url).await.map_err(at_page)? else {
+        let Some(player) = self.player(mal, episode, mode).await? else {
             return Ok(None);
         };
-        match self.said(&page).map_err(at_page)? {
-            PageSays::Player => {}
-            PageSays::Absent => return Ok(None),
-            PageSays::Unknown => return Err(at_page(self.unread(&url))),
-        }
-        // A player page, so the reading below finds the payload or the
-        // media it has already been seen to carry: a not-found from
-        // the sources endpoint or for the master is a failure.
-        let payload = self
-            .hosts
-            .read_page(&page.url, &page.body)
-            .await
-            .map_err(at_page)?;
-        self.hosts
-            .resolved(&page.url, payload, quality)
-            .await
-            .map(Some)
-            .map_err(|error| Staged {
-                stage: Stage::Stream,
-                error,
-            })
+        self.streamed(player, quality).await.map(Some)
     }
 
     /// The failure for a page at `url` that is neither a player nor

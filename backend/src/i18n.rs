@@ -117,6 +117,10 @@ pub mod keys {
     /// The show was found and the episode was not, or has no stream
     /// in the requested mode.
     pub const PLAY_EPISODE_UNAVAILABLE: &str = "error.play.episode_unavailable";
+    /// Nothing served the episode, and a source that might have could
+    /// not be asked, did not answer, or answered nothing that settles
+    /// it (`AniError::NotPlayableNow`).
+    pub const PLAY_NOT_PLAYABLE_NOW: &str = "error.play.not_playable_now";
     /// The show was found and its stream server did not serve the
     /// episode — did not answer, timed out, or served nothing the
     /// client could play (`AniError::StreamServerFailed`). The copy
@@ -160,6 +164,7 @@ mod tests {
             NETWORK_UNREACHABLE,
             NETWORK_UPSTREAM,
             PLAY_EPISODE_UNAVAILABLE,
+            PLAY_NOT_PLAYABLE_NOW,
             PLAY_STREAM_SERVER_FAILED,
             REQUEST_INVALID_KITSU_ID,
             REQUEST_INVALID_SEARCH_OFFSET,

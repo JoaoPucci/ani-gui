@@ -20,6 +20,12 @@ describe('progressLabel', () => {
 			m.play_progress_matched({ title: 'The Show' })
 		);
 	});
+
+	it('says a play is still working without naming a site', () => {
+		// The video sources' watchdog: five seconds with nothing served.
+		// Which site is being asked is not the viewer's concern.
+		expect(progressLabel({ kind: 'still_working' })).toBe(m.play_progress_still_working());
+	});
 });
 
 describe('skipLabel', () => {

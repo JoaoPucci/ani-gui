@@ -76,3 +76,27 @@ async fn a_server_on_loopback_still_answers() {
         .expect("body");
     assert_eq!(body, "here");
 }
+
+/// The offer's test state, through which the play, download and copy
+/// tests reach their table sites, fails a read of a named host here, at
+/// once: no proxy from the environment is asked, and no name resolves.
+/// A read the test serves is at loopback.
+#[tokio::test]
+async fn the_offers_test_state_reads_stay_on_this_machine() {
+    let state = crate::offer::testing::state(
+        crate::offer::testing::NOWHERE,
+        crate::offer::mode::decided(true),
+    );
+    for (which, client) in [("proxy", &state.proxy_http), ("meta", &state.meta_http)] {
+        let err = client
+            .get("https://cdn.invalid/a-show/master.m3u8")
+            .send()
+            .await
+            .expect_err("nothing answers a named host");
+        assert_eq!(
+            crate::scraper::dns_failure::reqwest_unresolved_host(&err).as_deref(),
+            Some("cdn.invalid"),
+            "{which}: {err:?}"
+        );
+    }
+}

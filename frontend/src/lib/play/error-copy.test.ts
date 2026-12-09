@@ -569,3 +569,17 @@ describe('describePlayFailure — an episode missing from this audio', () => {
 		}
 	});
 });
+
+describe('describePlayFailure — an episode that cannot be played right now', () => {
+	it('says the episode cannot be played now, not that it is missing', () => {
+		// Nothing served it, and a source that might have did not
+		// answer or could not be asked: the episode may well be there.
+		const e = { kind: 'not_playable_now', key: 'error.play.not_playable_now' };
+		const msg = describePlayFailure(e, { otherAudio: true });
+		expect(msg).toBe(describeError(e));
+		expect(msg).toBe(m.backend_error_play_not_playable_now());
+		expect(msg).not.toBe(m.play_play_failure_episode_unavailable());
+		expect(msg).not.toBe(m.play_play_failure_episode_unavailable_try_other_audio());
+		expect(msg).not.toBe(m.play_play_failure_generic());
+	});
+});

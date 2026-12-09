@@ -226,7 +226,7 @@
 	// of one pick" in docs/title-resolution.md), as the availability
 	// answer names them; and the version remembered for the show,
 	// which every play and download request names. Nothing remembered
-	// leaves the backend's default, the uncensored copy.
+	// leaves the backend's default (`unnamedCopy`).
 	let showVersions = $state<VersionInfo[]>([]);
 	let versionChoice = $state<VersionKind | undefined>(undefined);
 	// The mode the versions were answered in: what they say of each

@@ -89,6 +89,7 @@ proptest! {
 fn class() -> impl Strategy<Value = RequestClass> {
     prop_oneof![
         Just(RequestClass::ViewerPlay),
+        Just(RequestClass::Preparing),
         Just(RequestClass::ShowPage),
         Just(RequestClass::CardCheck),
         Just(RequestClass::Recheck),
@@ -202,7 +203,7 @@ proptest! {
         prop_assert_eq!(asked.episode_count, show.episode_count);
         prop_assert_eq!(asked.year, show.year);
         prop_assert_eq!(&asked.subtype, &show.subtype);
-        prop_assert_eq!(asked.background, class == RequestClass::CardCheck);
+        prop_assert_eq!(asked.background, class.paced());
         prop_assert_eq!(asked.bypass_cache, class == RequestClass::Recheck);
         prop_assert_eq!(asked.kitsu_id.is_none(), show.kitsu_id.is_empty());
         prop_assert!(asked.kitsu_id.is_none() || asked.kitsu_id.as_deref() == Some(show.kitsu_id.as_str()));
@@ -248,5 +249,103 @@ proptest! {
                     | AniError::StreamServerFailed { .. }
             );
         prop_assert_eq!(read.feeds_health(), site_failed && !refused);
+    }
+}
+
+proptest! {
+    /// The app's language from the ask, the configured one when the ask
+    /// names none; the remembered choice as it came, `off` aside.
+    #[test]
+    fn a_listings_wanted_language_is_the_asks_else_the_configured(
+        remembered in prop::option::of("(en|pt-BR|off|ja)"),
+        locale in "(en|ru|es-419|)",
+        configured in "(en|fr|)",
+    ) {
+        let captions = crate::sources::Captions { remembered: remembered.clone(), locale: locale.clone() };
+        let read = wanted(&captions, &configured);
+        prop_assert_eq!(read.locale, if locale.is_empty() { configured.as_str() } else { locale.as_str() });
+        prop_assert_eq!(read.remembered, remembered.as_deref().filter(|c| *c != "off"));
+    }
+}
+
+proptest! {
+    /// A row past a count of the show no reading reached is served as
+    /// unverified: an appended extra or a whole episode, unknown which.
+    #[test]
+    fn a_row_past_a_count_no_reading_reached_is_served_unverified(
+        unread_past in proptest::option::of(0u32..50),
+        slot in 0u32..60,
+    ) {
+        let native = crate::commands::play_native_resolve::NativeResolved {
+            slug: "show-1".into(),
+            title: "Show 1".into(),
+            master_url: "https://cdn.invalid/master.m3u8".into(),
+            episode_cap: None,
+            numbering_offset: 0,
+            extra_tags: Vec::new(),
+            resolved_slot: slot,
+            resolved_tag: None,
+            referer: None,
+            subtitles: Vec::new(),
+            provider: ProviderId::TestA,
+            versions: Vec::new(),
+            version: None,
+            former_tags: Vec::new(),
+            other_copies: Vec::new(),
+            listing: Vec::new(),
+            unread_past,
+            heard: None,
+        };
+        let filed = super::answer::listed_row(&native, &slot.to_string());
+        prop_assert_eq!(filed.unverified, unread_past.is_some_and(|count| slot > count));
+        prop_assert_eq!(filed.episode, slot.to_string());
+    }
+}
+
+fn site_error() -> impl Strategy<Value = crate::error::AniError> {
+    use crate::error::AniError;
+    prop_oneof![
+        Just(AniError::Network),
+        Just(AniError::Timeout),
+        Just(AniError::GateRefused),
+        Just(AniError::NoResults),
+        (400u16..600).prop_map(|status| AniError::Upstream { status }),
+        Just(AniError::RateLimited {
+            retry_after_secs: None,
+            refused_by: None,
+        }),
+    ]
+}
+
+/// What a survey can come to: the released check's answer read as the
+/// source's word, or its failure.
+fn survey_said() -> impl Strategy<Value = Result<Survey, SourceError>> {
+    prop_oneof![
+        answer().prop_map(|answer| read(&answer, ProviderId::TestA)),
+        site_error().prop_map(|error| Err(unanswered(error))),
+    ]
+}
+
+proptest! {
+    /// A survey's answer tells the source's health what a play's
+    /// would: an answer that settles nothing says nothing, a failure
+    /// of the site's is read as a play's whether or not anything was
+    /// heard, and any other answer is the site's only when it was
+    /// heard.
+    #[test]
+    fn a_survey_tells_the_sources_health_what_a_play_would(
+        said in survey_said(),
+        class in class(),
+        heard in any::<bool>(),
+    ) {
+        let cx = Cx { class, site: crate::sources::SiteAccess::Open };
+        let told = answer::surveyed(&cx, &said, heard);
+        match &said {
+            Err(SourceError::Inconclusive) => prop_assert_eq!(told, None),
+            Err(failed @ SourceError::Unreachable(_)) => {
+                prop_assert_eq!(told, answer::told(&cx, failed));
+            }
+            _ => prop_assert_eq!(told, heard.then_some(None)),
+        }
     }
 }
