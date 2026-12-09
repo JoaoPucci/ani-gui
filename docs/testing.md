@@ -209,12 +209,12 @@ relays as `[renderer:error] Uncaught …`), and for Svelte's
 `derived_inert` warning, which says a page read a `$derived` whose
 component, or a block in it, was already destroyed or on its way out,
 and got its last value back (the packaged build writes only the
-warning's address, `https://svelte.dev/e/derived_inert`). It reads them on the first page
-too, and, for a launch through Playwright's driver, in the page's
-console and its `pageerror` events as well. The guard's `test` then
-fails a test on any such line it did not declare with
-`expectViolation`. An error the renderer catches and logs itself is not
-one of them, and no other Svelte warning is.
+warning's address, `https://svelte.dev/e/derived_inert`). It reads
+them on the first page too, and, for a launch through Playwright's
+driver, in the page's console and its `pageerror` events as well. The
+guard's `test` then fails a test on any such line it did not declare
+with `expectViolation`. An error the renderer catches and logs itself
+is not one of them, and no other Svelte warning is.
 
 The helper reads the app's stdout and stderr from the moment the app is
 spawned, for the guard and for the record a failing test reports of
