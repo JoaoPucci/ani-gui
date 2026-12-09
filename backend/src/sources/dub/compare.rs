@@ -1,7 +1,8 @@
 //! The same-source comparison of section 5.2, steps 2 to 6: the
 //! source's sub of the episode read beside the dub, their layouts
 //! compared, then one whole segment a third of the way in, then one
-//! two thirds in.
+//! two thirds in. The sub's and the dub's reads at each step go out
+//! together.
 
 use super::{StreamFiles, Verdict};
 use crate::scraper::hls::{at_fraction, from_sync, lowest_common, same_layout, segments, Segment};
@@ -62,9 +63,9 @@ pub(super) async fn compared(
         let Some(i) = at_fraction(&dub_list, num, den) else {
             return Verdict::Unknown;
         };
-        let (Ok(a), Ok(b)) = (
-            files.bytes(cx, &sub_list[i].url, sub.referer).await,
-            files.bytes(cx, &dub_list[i].url, dub.referer).await,
+        let (Ok(a), Ok(b)) = tokio::join!(
+            files.bytes(cx, &sub_list[i].url, sub.referer),
+            files.bytes(cx, &dub_list[i].url, dub.referer),
         ) else {
             return Verdict::Unknown;
         };
@@ -94,8 +95,11 @@ async fn side_by_side(
         (Some(a), Some(b)) => Some((a, b)),
         (None, None) => {
             let (a, b) = lowest_common(&sub.text, &sub.from, &dub.text, &dub.from)?;
-            let (a_text, a_from) = files.text(cx, &a, sub.referer).await.ok()?;
-            let (b_text, b_from) = files.text(cx, &b, dub.referer).await.ok()?;
+            let (a, b) = tokio::join!(
+                files.text(cx, &a, sub.referer),
+                files.text(cx, &b, dub.referer),
+            );
+            let ((a_text, a_from), (b_text, b_from)) = (a.ok()?, b.ok()?);
             Some((segments(&a_text, &a_from)?, segments(&b_text, &b_from)?))
         }
         _ => None,
