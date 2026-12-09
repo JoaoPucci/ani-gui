@@ -12,9 +12,9 @@
 //!
 //!     cargo run --manifest-path ../tools/offline-run/Cargo.toml -- cargo test --workspace --all-features
 
-use std::process::{Command, ExitCode, ExitStatus};
+use std::process::{Command, ExitCode};
 
-use offline_run::{report, Guard};
+use offline_run::{exit_byte, report, Guard};
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -45,7 +45,7 @@ fn main() -> ExitCode {
         }
     };
     match guard.finish() {
-        Ok(requests) if requests.is_empty() => exit_code(status),
+        Ok(requests) if requests.is_empty() => ExitCode::from(exit_byte(status.code())),
         Ok(requests) => {
             eprint!("{}", report(&requests));
             ExitCode::FAILURE
@@ -54,18 +54,5 @@ fn main() -> ExitCode {
             eprintln!("offline-run: cannot collect the requests: {err}");
             ExitCode::FAILURE
         }
-    }
-}
-
-/// The command's status as the tool's own. A failure whose code does
-/// not fit in a byte, or that has no code (a signal), stays a failure.
-fn exit_code(status: ExitStatus) -> ExitCode {
-    match status.code() {
-        Some(0) => ExitCode::SUCCESS,
-        Some(code) => u8::try_from(code)
-            .ok()
-            .filter(|&code| code != 0)
-            .map_or(ExitCode::FAILURE, ExitCode::from),
-        None => ExitCode::FAILURE,
     }
 }

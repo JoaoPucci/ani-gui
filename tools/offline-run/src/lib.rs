@@ -155,6 +155,22 @@ fn request_line(stream: &mut TcpStream) -> Option<String> {
     (!line.is_empty()).then(|| line.to_string())
 }
 
+/// The exit status a command's own `code` becomes as the tool's: zero
+/// stays zero, a failure whose code fits in a byte keeps it, and any
+/// other failure (a code past 255, as Windows allows, or none, as for
+/// a signal) is 1. A failure never becomes a success.
+#[must_use]
+pub fn exit_byte(code: Option<i32>) -> u8 {
+    match code {
+        Some(0) => 0,
+        Some(code) => u8::try_from(code)
+            .ok()
+            .filter(|&code| code != 0)
+            .unwrap_or(1),
+        None => 1,
+    }
+}
+
 /// The report of a run that sent requests: each distinct request once,
 /// with how many times it was sent, in the order first seen.
 #[must_use]
