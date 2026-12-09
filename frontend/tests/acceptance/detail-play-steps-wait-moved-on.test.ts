@@ -231,3 +231,24 @@ describe('detail route — a Play click waiting for where it goes', () => {
 		);
 	});
 });
+
+describe('detail route — the questions about where Play goes', () => {
+	it('are asked no more once the page went', async () => {
+		serve(26);
+		let asked = 0;
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, () => {
+				asked += 1;
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		app = mount(DetailPage, { target });
+		await until(() => asked > 0, 'the first question');
+		unmount(app);
+		app = null;
+		const atLeave = asked;
+		// Past the first two waits before a question is asked again.
+		await new Promise((r) => setTimeout(r, 1400));
+		expect(asked).toBe(atLeave);
+	});
+});

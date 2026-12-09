@@ -111,7 +111,21 @@ describe('the episode the picker names', () => {
 		const s = new LinkSession(fake({ steps }).deps);
 		await s.arrive(CARD.id, GUESS);
 		expect(s.episode).toBe('9');
-		expect(steps).toHaveBeenCalledWith([{ cap: null, last_watched: 3 }]);
+		expect(steps.mock.calls[0][0]).toEqual([{ cap: null, last_watched: 3 }]);
+	});
+
+	it("ends the question about the row's Continue with the session's reads", async () => {
+		const signals: (AbortSignal | undefined)[] = [];
+		const steps = vi.fn(
+			(_asks: StepsAsk[], opts?: { signal?: AbortSignal }) =>
+				new Promise<Steps[]>(() => signals.push(opts?.signal))
+		);
+		const s = new LinkSession(fake({ steps }).deps);
+		void s.arrive(CARD.id, GUESS);
+		await vi.waitFor(() => expect(signals).toHaveLength(1));
+		expect(signals[0]?.aborted).toBe(false);
+		s.endReads();
+		expect(signals[0]?.aborted).toBe(true);
 	});
 
 	it('names no episode when the backend cannot be asked, and reads no candidates', async () => {

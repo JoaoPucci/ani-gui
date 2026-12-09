@@ -22,7 +22,7 @@ describe('OfferEpisode', () => {
 		const episode = new OfferEpisode(ask);
 		expect(episode.label(null)).toBe('');
 		await episode.ask(offer(28));
-		expect(ask).toHaveBeenCalledWith([{ cap: 28, last_watched: 4 }]);
+		expect(ask.mock.calls[0][0]).toEqual([{ cap: 28, last_watched: 4 }]);
 		expect(episode.now(null)).toBe(5);
 		expect(episode.label(null)).toBe('5');
 		expect(episode.number(null)).toBe(5);

@@ -234,6 +234,29 @@ describe('StepsBook', () => {
 		expect(ask).toHaveBeenCalledTimes(3);
 	});
 
+	it('hands its reader a signal the page aborts as it goes, and draws nothing after', async () => {
+		const signals: (AbortSignal | undefined)[] = [];
+		let answer!: () => void;
+		const ask = vi.fn(
+			(a: StepsAsk[], opts?: { signal?: AbortSignal }) =>
+				new Promise<Steps[]>((resolve) => {
+					signals.push(opts?.signal);
+					answer = () => resolve(fakeSteps(a));
+				})
+		);
+		const book = new StepsBook(ask);
+		book.update({ a: watched(3) });
+		expect(signals[0]?.aborted).toBe(false);
+		// The page going ends the book (`end`).
+		(book as StepsBook & { end?: () => void }).end?.();
+		expect(signals[0]?.aborted).toBe(true);
+		answer();
+		await book.settled();
+		expect(book.of('a')).toBeUndefined();
+		book.update({ a: watched(4) });
+		expect(ask).toHaveBeenCalledTimes(1);
+	});
+
 	it('asks for a place the page moved to while a failed ask was out', async () => {
 		const { ask, asks } = gated();
 		const book = new StepsBook(ask);

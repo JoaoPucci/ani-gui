@@ -1381,3 +1381,25 @@ describe('watch route — the steps buttons across a switch', () => {
 		);
 	});
 });
+
+describe('watch route — the questions about where the player goes', () => {
+	it('are asked no more once the player went', async () => {
+		let asked = 0;
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, () => {
+				asked += 1;
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		// An extra no other case here lists: answers are kept for the
+		// session, and a kept one is not asked again.
+		await openEpisode({ episode: 9, extras: ['9.25'], franchise: null });
+		await until(() => asked > 0, 'the first question');
+		unmount(app!);
+		app = null;
+		const atLeave = asked;
+		// Past the first two waits before a question is asked again.
+		await new Promise((r) => setTimeout(r, 1400));
+		expect(asked).toBe(atLeave);
+	});
+});

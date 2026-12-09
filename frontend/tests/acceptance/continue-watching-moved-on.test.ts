@@ -55,6 +55,7 @@ import type {
 	AniErrorPayload,
 	AvailabilityBatchResponse,
 	CreateSessionResponse,
+	HistoryEntry,
 	HistoryNumber,
 	KitsuAnimeRef
 } from '../../src/lib/api';
@@ -330,5 +331,35 @@ describe('a Continue click that fails while the viewer moves on', () => {
 			() => (target.textContent ?? '').includes(m.play_play_failure_episode_unavailable()),
 			'the failure message'
 		);
+	});
+});
+
+describe('home — the questions about where its Continue cards go', () => {
+	it('are asked no more once the page went', async () => {
+		// Episode 17, which no other case here stands at: answers are
+		// kept for the session, and a kept one is not asked again.
+		let asked = 0;
+		server.use(
+			http.get(`${API_BASE}/api/history`, () =>
+				HttpResponse.json<HistoryEntry[]>([
+					{ ep_no: '17', id: 'listing:cowboy-bebop-1', title: SHOW }
+				])
+			),
+			http.get(`${API_BASE}/api/history/:id/number`, () =>
+				HttpResponse.json<HistoryNumber | null>({ ep_no: '17' })
+			),
+			http.post(`${API_BASE}/api/availability/steps`, () => {
+				asked += 1;
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		app = mount(HomePage, { target });
+		await until(() => asked > 0, 'the first question');
+		unmount(app);
+		app = null;
+		const atLeave = asked;
+		// Past the first two waits before a question is asked again.
+		await new Promise((r) => setTimeout(r, 1400));
+		expect(asked).toBe(atLeave);
 	});
 });
