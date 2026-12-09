@@ -79,7 +79,7 @@
 				{#if i > 0}
 					<li class="sep" aria-hidden="true">·</li>
 				{/if}
-				<li class:current={!seg.href} class:yields={i === yielding}>
+				<li class:current={!seg.href} class:yields={i === yielding} class:title-slot={seg.show}>
 					{#if seg.href}
 						<!-- href is `/` literal or `/anime/[id]` etc; the no-resolve
 						     rule pattern-matches a literal `resolve(...)` and trips
@@ -155,8 +155,9 @@
 		letter-spacing: var(--tracking-meta);
 		min-inline-size: 0;
 	}
-	/* One label gives way: the longest, which is the show's title in
-	   practice (`yields`, from yieldingSegment). The others hold their
+	/* One label gives way: the show's title, or the word standing in
+	   for it while the show is read, and on a trail without one the
+	   longest (`yields`, from yieldingSegment). The others hold their
 	   width: any share of the shrink, however small, would ellipsise
 	   them. */
 	li {

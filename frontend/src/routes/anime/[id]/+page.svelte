@@ -1305,7 +1305,7 @@
 				// this navigation has run yet or not.
 				pageTrail.name(page.url.pathname, [
 					{ label: m.breadcrumb_home(), href: '/' },
-					{ label: d.canonical_title ?? m.breadcrumb_anime() }
+					{ label: d.canonical_title ?? m.breadcrumb_anime(), show: true }
 				]);
 				const seed = (d.canonical_title ?? '').split(/\s+/).slice(0, 2).join(' ').trim();
 				if (seed.length >= 2) {
