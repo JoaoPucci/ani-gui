@@ -17,7 +17,8 @@ pub(super) fn names_an_episode(episode: f64) -> bool {
 /// zero.
 #[must_use]
 pub fn history_episode(raw: &str) -> Option<f64> {
-    let text = raw.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    // Past the space the renderer's `\s` skips.
+    let text = raw.trim_start_matches(crate::watch_order::js_text::is_js_space);
     let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
     let lead = digits(text);
     if lead == 0 {

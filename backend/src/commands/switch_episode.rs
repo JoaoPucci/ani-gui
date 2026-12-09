@@ -62,17 +62,7 @@ pub struct SwitchEpisode {
 /// `1-12`), `None` for no positive episode.
 #[must_use]
 pub fn row_episode(ep_no: &str) -> Option<f64> {
-    let text = ep_no.trim_start();
-    let whole = text.chars().take_while(char::is_ascii_digit).count();
-    if whole == 0 {
-        return None;
-    }
-    let rest = &text[whole..];
-    let frac = rest
-        .strip_prefix('.')
-        .map_or(0, |r| r.chars().take_while(char::is_ascii_digit).count());
-    let end = if frac > 0 { whole + 1 + frac } else { whole };
-    text[..end].parse::<f64>().ok().filter(|n| *n > 0.0)
+    crate::offer::resume::history_episode(ep_no)
 }
 
 /// The episode Continue opens for a show last watched at `own`: the
