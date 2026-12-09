@@ -85,6 +85,11 @@ impl Walk<'_, '_> {
             let Some(next) = self.served(j).await else {
                 continue;
             };
+            // Served in another copy than its step asked for, and taken
+            // as that copy: no measure of this one.
+            if self.steps[j].which != which {
+                continue;
+            }
             let theirs = self.length(j, &next).await;
             if confirms(mine, theirs) {
                 counts::count(self.pool, id, Length::FarConfirmed);
