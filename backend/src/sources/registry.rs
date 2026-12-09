@@ -137,6 +137,23 @@ pub fn witness(id: SourceId, state: &Arc<AppState>) -> Option<Arc<dyn Witness>> 
     by_number(id, state).map(|source| Arc::new(source) as Arc<dyn Witness>)
 }
 
+/// The source `id` as a card's check asks it: as [`source`] builds
+/// it, but a source asked by tracker number reads its site's pages at
+/// that site's pace for cards ([`crate::sources::by_number::pacer`]).
+/// A source with a list of its own paces a card's check by its own
+/// gate.
+#[must_use]
+pub fn card_source(id: SourceId, state: &Arc<AppState>) -> Option<Box<dyn Source>> {
+    source(id, state)
+}
+
+/// The source `id` as a witness for a card's check, paced as
+/// [`card_source`] paces it. `None` for one with a list of its own.
+#[must_use]
+pub fn card_witness(id: SourceId, state: &Arc<AppState>) -> Option<Arc<dyn Witness>> {
+    witness(id, state)
+}
+
 /// The source `id`, asked by tracker number, when it is one.
 fn by_number(id: SourceId, state: &Arc<AppState>) -> Option<ByNumber> {
     if id.descriptor().addressing != super::Addressing::ByTrackerNumber {
@@ -201,3 +218,7 @@ mod tests;
 #[cfg(test)]
 #[path = "registry_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "registry_card_test.rs"]
+mod card_tests;

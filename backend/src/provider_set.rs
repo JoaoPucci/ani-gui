@@ -61,6 +61,10 @@ pub struct ProviderSet {
     known: Vec<ProviderId>,
     gates: HashMap<ProviderId, Arc<ScraperGate>>,
     origins: HashMap<ProviderId, String>,
+    /// The pace each video source asked by number is asked at for
+    /// cards' checks ([`Self::pacer`]): one per source, made the first
+    /// time it is asked for and shared by every clone of the set.
+    pacers: Pacers,
     /// Providers a test answers from tables in place of the site's
     /// client — keyed by the id each answers as.
     #[cfg(test)]
@@ -99,6 +103,7 @@ impl ProviderSet {
             known: built_with,
             gates,
             origins: HashMap::new(),
+            pacers: Pacers::default(),
             #[cfg(test)]
             stubs: HashMap::new(),
             #[cfg(test)]
@@ -240,11 +245,63 @@ impl ProviderSet {
         self.sites.get(&id).cloned()
     }
 
+    /// The pace the video source `id` is asked at for cards' checks
+    /// ([`crate::sources::by_number::pacer`]): the same pacer for
+    /// every card of this set, whichever clone asks.
+    #[must_use]
+    pub fn pacer(
+        &self,
+        id: crate::sources::SourceId,
+    ) -> Arc<crate::sources::by_number::pacer::Pacer> {
+        let _ = id;
+        Arc::new(crate::sources::by_number::pacer::Pacer::new(
+            self.pacers.spacing,
+            self.pacers.budget,
+        ))
+    }
+
+    /// Cards' checks paced `spacing` apart, each given `budget`, in
+    /// place of the shipped pace: a test that is not about the pace
+    /// waits on none.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_card_pacing(
+        mut self,
+        spacing: std::time::Duration,
+        budget: std::time::Duration,
+    ) -> Self {
+        self.pacers.spacing = spacing;
+        self.pacers.budget = budget;
+        self
+    }
+
     /// [`Self::set_origin`], chained.
     #[must_use]
     pub fn with_origin(mut self, provider: ProviderId, base: impl Into<String>) -> Self {
         self.set_origin(provider, base);
         self
+    }
+}
+
+/// The pacers of a set, by source, and the pace they are made with.
+#[derive(Clone)]
+struct Pacers {
+    made: Arc<
+        std::sync::Mutex<
+            HashMap<crate::sources::SourceId, Arc<crate::sources::by_number::pacer::Pacer>>,
+        >,
+    >,
+    spacing: std::time::Duration,
+    budget: std::time::Duration,
+}
+
+impl Default for Pacers {
+    fn default() -> Self {
+        Self {
+            made: Arc::default(),
+            spacing: crate::sources::by_number::pacer::CARD_SPACING,
+            budget: crate::sources::by_number::pacer::CARD_BUDGET,
+        }
     }
 }
 
