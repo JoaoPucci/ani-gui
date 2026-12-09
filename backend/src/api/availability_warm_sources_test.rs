@@ -5,8 +5,10 @@
 
 use std::sync::Arc;
 
+use serde_json::json;
+
 use super::by_number_tests::{seated_with, warmed};
-use super::tests::{answered, kitsu, ASKED};
+use super::tests::{answered, kitsu, with, ASKED};
 use crate::api::test_router;
 use crate::app::AppState;
 use crate::scraper::table_provider::TableProvider;
@@ -50,7 +52,8 @@ async fn a_warm_asks_a_listing_that_is_down_nothing_and_runs_it_no_trial() {
     // Down a moment ago, and down long enough ago to be due a trial: a
     // card's check runs none, so neither is asked.
     for at in [now, 0] {
-        let (state, _, table) = seated_with(&kitsu, true, &[], &[], TableProvider::unreachable());
+        let (state, [first, second], table) =
+            seated_with(&kitsu, true, &[], &[], TableProvider::unreachable());
         health::record(
             &state.cache_pool,
             listing(),
@@ -59,15 +62,19 @@ async fn a_warm_asks_a_listing_that_is_down_nothing_and_runs_it_no_trial() {
         );
         let before = kept(&state);
         crate::commands::availability::warm(Arc::clone(&state), warmed()).await;
+        // The sources asked by number said no first: the listing was
+        // reached, and asked nothing.
+        assert!(!first.asked().is_empty() && !second.asked().is_empty());
         assert_eq!(table.asked(), [], "down since {at}");
         assert_eq!(kept(&state), before, "down since {at}");
     }
 }
 
-/// A warm and a viewer's check of the same show, waiting on one walk
-/// of the listing's site, record what the walk came to once.
-#[tokio::test]
-async fn a_warm_and_a_check_waiting_on_one_walk_record_it_once() {
+/// A warm and a second check of the same show waiting on one walk of
+/// the listing's site, the walk answering a 5xx: what it came to is
+/// recorded once, one miss. `second` is the check's question: a card's
+/// joins the warm's background walk, and a viewer's takes it over.
+async fn one_walk_recorded_once(second: &str) {
     let kitsu = kitsu().await;
     let (hold, gate) = crate::held::gate();
     let (state, _, table) = seated_with(
@@ -92,7 +99,7 @@ async fn a_warm_and_a_check_waiting_on_one_walk_record_it_once() {
         .await;
         gate.release();
     };
-    tokio::join!(answered(&app, "/api/availability", ASKED), releasing);
+    tokio::join!(answered(&app, "/api/availability", second), releasing);
     warming.await.expect("the warm ends");
     assert!(!table.asked().is_empty());
     assert!(
@@ -100,6 +107,16 @@ async fn a_warm_and_a_check_waiting_on_one_walk_record_it_once() {
         "{:?}",
         kept(&state)
     );
+}
+
+#[tokio::test]
+async fn a_warm_and_a_cards_check_joining_its_walk_record_it_once() {
+    one_walk_recorded_once(&with(&json!({ "background": true }))).await;
+}
+
+#[tokio::test]
+async fn a_warm_and_a_viewers_check_taking_over_its_walk_record_it_once() {
+    one_walk_recorded_once(ASKED).await;
 }
 
 #[tokio::test]
