@@ -576,7 +576,8 @@ describe('franchise page', () => {
 		await until(() => rows().length === 4, 'the main story');
 		expect(get(breadcrumb)).toEqual([
 			{ label: m.breadcrumb_home(), href: '/' },
-			{ label: 'Saga: Second Arc', href: `/anime/${KITSU_ID}` },
+			// The show's title: the label the top bar keeps its room for.
+			{ label: 'Saga: Second Arc', href: `/anime/${KITSU_ID}`, show: true },
 			{ label: m.watchorder_franchise_eyebrow() }
 		]);
 	});
