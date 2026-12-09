@@ -40,6 +40,7 @@ import type {
 	AvailabilityResponse,
 	Config,
 	CreateSessionResponse,
+	HistoryNumber,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
 	KitsuEpisode
@@ -216,17 +217,33 @@ describe('detail route — a Play click waiting for where it goes', () => {
 	it('has where the player goes from the episode it opens on answered as it opens', async () => {
 		// The player draws its Previous and Next buttons from that answer:
 		// a player asking its first question then is answered at once, as
-		// it always drew them at once.
+		// it always drew them at once. History at 12 watched through:
+		// Play continues at 13, which no other case here plays, so no
+		// answer kept from another case is the one found.
 		const show = serve(25);
+		server.use(
+			http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
+				HttpResponse.json<HistoryRowByKitsu | null>({ id: 'show-25', ep_no: '12', title: TITLE })
+			),
+			http.get(`${API_BASE}/api/history/show-25/number`, () =>
+				HttpResponse.json<HistoryNumber | null>({ ep_no: '12' })
+			)
+		);
 		app = mount(DetailPage, { target });
-		await until(() => playButton() !== null && show.asked() > 0, 'the Play button');
+		const continueButton = () =>
+			Array.from(target.querySelectorAll('button')).find((b) =>
+				(b.textContent ?? '').includes(m.detail_play_button_continue())
+			) ?? null;
+		await until(() => show.asked() > 0, 'the question where Play goes');
 		show.release();
-		playButton()!.click();
+		await until(() => continueButton() !== null, 'the Continue button');
+		continueButton()!.click();
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
 		// `draw` reads what is kept, asking nothing.
 		await until(
 			() =>
-				new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: 1 }) !== undefined,
+				new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: 13 }) !==
+				undefined,
 			'the answer for the player to be in'
 		);
 	});

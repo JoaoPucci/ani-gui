@@ -243,13 +243,26 @@ describe('a Continue click whose session lands after the viewer moved on', () =>
 	it('has where the player goes from the episode it opens on answered as it opens', async () => {
 		// The player draws its Previous and Next buttons from that answer:
 		// a player asking its first question then is answered at once, as
-		// it always drew them at once.
+		// it always drew them at once. History at 21: Continue plays 22,
+		// which no other case here plays, so no answer kept from another
+		// case is the one found.
+		server.use(
+			http.get(`${API_BASE}/api/history`, () =>
+				HttpResponse.json<HistoryEntry[]>([
+					{ ep_no: '21', id: 'listing:cowboy-bebop-1', title: SHOW }
+				])
+			),
+			http.get(`${API_BASE}/api/history/:id/number`, () =>
+				HttpResponse.json<HistoryNumber | null>({ ep_no: '21' })
+			)
+		);
 		app = mount(HomePage, { target });
 		const stream = await clickAndHoldTheSession();
 		stream.dispatch('done', SESSION);
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
 		const url = new URL(String(vi.mocked(goto).mock.calls[0][0]), 'http://app');
 		const episode = Number(url.searchParams.get('episode'));
+		expect(episode).toBe(22);
 		await until(() => answeredAtOnce(episode), 'the answer for the player to be in');
 	});
 });

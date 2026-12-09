@@ -62,7 +62,7 @@ import { appLinkDeps } from '../../src/lib/history/link-deps';
 import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
 import { askSteps } from '../../src/lib/availability/steps-ask';
 import { fakeSteps } from '../../src/test/steps-fake';
-import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 
 const KITSU_ID = '42';
@@ -1362,14 +1362,31 @@ describe('watch route — the steps buttons across a switch', () => {
 	});
 
 	it('name the episode switched to’s steps as it lands', async () => {
-		const { video } = await openEpisode({ episode: 5, franchise: null });
+		// An extra no other case here lists, so no answer kept from
+		// another case is the one found.
+		const asked: StepsAsk[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				asked.push(...body.asks);
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+			})
+		);
+		const { video } = await openEpisode({ episode: 5, franchise: null, extras: ['2.75'] });
 		await until(
 			() =>
 				(nextButton()?.textContent ?? '').includes(m.play_episode_nav_next_label({ episode: '6' })),
 			'the Next button naming episode 6'
 		);
 		nextButton()!.click();
-		await new Promise((r) => setTimeout(r, 100));
+		// The switch asks where the player goes from 6 as it starts, and
+		// the answer lands while the play resolves.
+		const fromSix = () => asked.find((a) => a.playing === 6);
+		await until(() => fromSix() !== undefined, 'the question from episode 6');
+		await until(
+			() => new StepsBook(askSteps).draw('player', fromSix()!) !== undefined,
+			'the answer from episode 6'
+		);
 		// From here on the backend answers no new question.
 		server.use(
 			http.post(`${API_BASE}/api/availability/steps`, () => new Promise<Response>(() => {}))
