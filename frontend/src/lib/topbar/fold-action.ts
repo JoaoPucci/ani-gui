@@ -29,12 +29,15 @@
  * not heard; the app draws in the machine's own faces, which do not
  * load after the page.
  */
-import type { RowReading } from './fold';
+import { FOLD_ORDER, foldAttr, kept, rowsFor, settle, type RowReading } from './fold';
+import { heard } from './row-changes';
+import { readRow } from './row-reading';
 
 export interface FoldParams {
 	/** The title's minimum, in rem. */
 	minRem: number;
-	/** The page the bar is on (its path). */
+	/** The page the bar is on (its path): a trail changing on another
+	 *  page may give steps back, one changing in place may not. */
 	page?: string;
 }
 
@@ -58,16 +61,97 @@ export interface FoldDeps {
 	rem?: () => number;
 }
 
-/** Svelte action: folds the top bar's row. Until the fold arrives, it
- *  does nothing. */
-export function foldRow(bar: HTMLElement, initial: FoldParams, given: FoldDeps = {}) {
-	void bar;
-	void initial;
-	void given;
+function defaults(): Required<FoldDeps> {
+	return {
+		Resize: globalThis.ResizeObserver,
+		Mutation: globalThis.MutationObserver,
+		later: (fn) => queueMicrotask(fn),
+		read: readRow,
+		rem: () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+	};
+}
+
+/** Svelte action: folds the top bar's row until the title has its
+ *  minimum, and again whenever the row changes. */
+export function foldRow(bar: HTMLElement, initial: FoldParams, given: FoldDeps = defaults()) {
+	const deps = { ...defaults(), ...given };
+	let params = initial;
+	// The page whose trail the bar last settled with steps given back.
+	let trailPage = initial.page;
+	let queued = false;
+	// Whether the settle queued may give steps back (`kept`).
+	let mayUnfold = false;
+	let taken = 0;
+	let gone = false;
+
+	const write = (applied: number) => {
+		const fold = foldAttr(applied);
+		if (bar.dataset.fold !== fold) bar.dataset.fold = fold;
+	};
+	const run = (unfold = true) => {
+		queued = false;
+		mayUnfold = false;
+		if (gone) return;
+		const minPx = params.minRem * deps.rem();
+		// Without a trail there is no row to move it to.
+		const limit = bar.querySelector('.crumbs') ? FOLD_ORDER.length : FOLD_ORDER.length - 1;
+		const out = settle(
+			(n) => {
+				write(n);
+				return deps.read(bar);
+			},
+			minPx,
+			limit
+		);
+		taken = Math.min(kept(out.applied, taken, unfold), limit);
+		write(taken);
+		const rows = String(rowsFor(taken));
+		if (bar.dataset.rows !== rows) bar.dataset.rows = rows;
+	};
+	const schedule = (unfold: boolean) => {
+		mayUnfold ||= unfold;
+		if (queued || gone) return;
+		queued = true;
+		deps.later(() => run(mayUnfold));
+	};
+
+	const sentinel = bar.querySelector('.topbar-measure');
+	const resize = deps.Resize ? new deps.Resize(() => run()) : null;
+	if (sentinel) resize?.observe(sentinel);
+
+	const mutations = deps.Mutation
+		? new deps.Mutation((records) => {
+				const change = heard(records);
+				if (!change.row) return;
+				const elsewhere = change.trail && params.page !== trailPage;
+				if (elsewhere) trailPage = params.page;
+				schedule(elsewhere);
+			})
+		: null;
+	mutations?.observe(bar, {
+		subtree: true,
+		childList: true,
+		characterData: true,
+		attributes: true,
+		attributeFilter: ['class', 'placeholder', 'hidden']
+	});
+	run();
+
 	return {
 		update(next: FoldParams) {
-			void next;
+			// Svelte calls this whenever what the parameters read changes,
+			// the address's query included (the player's next episode):
+			// only a new minimum or a new page settles.
+			if (next.minRem === params.minRem && next.page === params.page) return;
+			params = next;
+			run();
 		},
-		destroy() {}
+		destroy() {
+			gone = true;
+			resize?.disconnect();
+			mutations?.disconnect();
+			delete bar.dataset.fold;
+			delete bar.dataset.rows;
+		}
 	};
 }
