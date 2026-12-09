@@ -1,0 +1,33 @@
+// The player's question about where the viewer goes, asked first by
+// whatever opens it, so the answer is in when it asks.
+
+import { describe, expect, it, vi } from 'vitest';
+import type { StepsAsk } from '$lib/availability/steps';
+import { StepsBook } from '$lib/availability/steps-book.svelte';
+import { playerStepsAsk, warmPlayerSteps } from './player-steps';
+import { fakeSteps } from '../../test/steps-fake';
+
+describe('playerStepsAsk', () => {
+	it('asks with the cap, the extras and the episode playing', () => {
+		expect(playerStepsAsk(12, ['5.5'], 5)).toEqual({ cap: 12, extras: ['5.5'], playing: 5 });
+		expect(playerStepsAsk(null, [], 1)).toEqual({ cap: null, extras: [], playing: 1 });
+	});
+});
+
+describe('warmPlayerSteps', () => {
+	it('leaves the answer where a player asking the same is answered at once', async () => {
+		const read = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		await warmPlayerSteps(playerStepsAsk(null, [], 4), read);
+		expect(read).toHaveBeenCalledTimes(1);
+		const player = new StepsBook(read);
+		player.update({ player: playerStepsAsk(null, [], 4) });
+		expect(player.now('player')?.around?.next.episode).toBe(5);
+		expect(read).toHaveBeenCalledTimes(1);
+	});
+
+	it('settles when the backend cannot be asked', async () => {
+		await expect(
+			warmPlayerSteps(playerStepsAsk(null, [], 4), () => Promise.reject(new Error('down')))
+		).resolves.toBeUndefined();
+	});
+});

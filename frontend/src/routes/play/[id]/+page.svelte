@@ -123,6 +123,7 @@
 	import { clearBackgroundForShow, clearForShow, getOrFire, makeKey } from '$lib/play/play-cache';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
+	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { createPlayerVideo, placePlayerVideo, releasePlayerVideo } from '$lib/play/player-video';
 	import { createSourceScope } from '$lib/play/source-scope';
@@ -1853,9 +1854,7 @@
 	// playing now.
 	const playerSteps = new StepsBook(askSteps);
 	$effect(() => {
-		playerSteps.update({
-			player: { cap: totalEpisodes, extras: extraEpisodes, playing: episodeNum }
-		});
+		playerSteps.update({ player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum) });
 	});
 	const around = $derived(playerSteps.of('player')?.around);
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
@@ -2788,6 +2787,9 @@
 		if (airingIsPending || deadEnd(standingOf(targetEp)) !== null) return;
 		const title = detail.canonical_title;
 		if (!title) return;
+		// Where the viewer goes from the episode switched to, asked now,
+		// so the buttons name it as the switch lands ($lib/play/player-steps).
+		void warmPlayerSteps(playerStepsAsk(totalEpisodes, extraEpisodes, targetEp));
 		const mode = audio;
 		// The show, visit and flags this switch is for, and its request,
 		// taken at the click ($lib/play/owned-play): a late answer is

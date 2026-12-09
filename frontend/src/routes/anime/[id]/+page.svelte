@@ -114,6 +114,7 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { whileHeld } from '$lib/navigation/held';
+	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { detailWarmTargets } from '$lib/play/warm-plan';
 	import { buildPlayQuery } from '$lib/play/play-url';
@@ -1651,6 +1652,9 @@
 		}
 		const mode = audio;
 		const version = versionChoice;
+		// Where the player goes from the episode, asked now, so it names
+		// its steps as it opens ($lib/play/player-steps).
+		void warmPlayerSteps(playerStepsAsk(null, [], ep));
 		// The show and visit this play is for, and its request, taken at
 		// the click ($lib/play/owned-play): a late answer is judged
 		// against them, and records the show the viewer clicked.

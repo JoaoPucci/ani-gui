@@ -185,6 +185,7 @@
 	import { continueAsk, continueAsks, drawnMatch } from '$lib/history/continue-ask';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
+	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import {
 		clearRowPositions,
 		clearShowPositions,
@@ -1312,6 +1313,9 @@
 			})),
 		resolvePlay: (a, onProgress) => {
 			const args = playArgsFor(a);
+			// Where the player goes from the episode, asked now, so it
+			// names its steps as it opens ($lib/play/player-steps).
+			void warmPlayerSteps(playerStepsAsk(null, [], a.episode));
 			return getOrFire(
 				makeKey(a.match.id, a.episode, a.mode, args.version, a.row, args.caption, a.cardRow),
 				(emit, signal) => playStream(args, emit, signal),
