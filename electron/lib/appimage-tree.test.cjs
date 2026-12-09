@@ -19,6 +19,14 @@ const { openTreeToAll } = require('./appimage-tree.cjs');
 
 const mode = (p) => fs.lstatSync(p).mode & 0o777;
 
+// The cases that read a file's mode back. Windows keeps no POSIX modes
+// (chmod keeps only the write bit, so a mode reads back 0o666 or
+// 0o444), and the tree is only ever prepared on Linux, where the
+// AppImage is packed.
+const posixModes = {
+	skip: process.platform === 'win32' && 'Windows keeps no POSIX file modes, and the AppImage tree is prepared on Linux',
+};
+
 /** A tree shaped like an extract: closed directories, an executable,
  *  a data file and a symlink. */
 function extractLike() {
@@ -34,7 +42,7 @@ function extractLike() {
 	return { root, app };
 }
 
-test('every directory, the tree root included, opens to everyone', () => {
+test('every directory, the tree root included, opens to everyone', posixModes, () => {
 	const { root, app } = extractLike();
 	try {
 		openTreeToAll(app);
@@ -46,7 +54,7 @@ test('every directory, the tree root included, opens to everyone', () => {
 	}
 });
 
-test('every file is readable by everyone, and an executable runnable by everyone', () => {
+test('every file is readable by everyone, and an executable runnable by everyone', posixModes, () => {
 	const { root, app } = extractLike();
 	try {
 		openTreeToAll(app);
@@ -57,7 +65,7 @@ test('every file is readable by everyone, and an executable runnable by everyone
 	}
 });
 
-test('a symlink is left as it is, and its target is opened once, as a file', () => {
+test('a symlink is left as it is, and its target is opened once, as a file', posixModes, () => {
 	const { root, app } = extractLike();
 	try {
 		const link = path.join(app, 'resources', 'link');
@@ -70,7 +78,7 @@ test('a symlink is left as it is, and its target is opened once, as a file', () 
 	}
 });
 
-test('a symlink is never followed out of the tree', () => {
+test('a symlink is never followed out of the tree', posixModes, () => {
 	const { root, app } = extractLike();
 	try {
 		const outside = path.join(root, 'outside');
@@ -84,7 +92,7 @@ test('a symlink is never followed out of the tree', () => {
 	}
 });
 
-test('a file already open to more keeps what it had', () => {
+test('a file already open to more keeps what it had', posixModes, () => {
 	const { root, app } = extractLike();
 	try {
 		const shared = path.join(app, 'resources', 'shared.dat');
@@ -205,7 +213,7 @@ test('a desktop entry that already starts AppRun plainly is kept', () => {
 // patch, before it opened the tree: rerun over an image a previous
 // repack had produced, it left that image's directories closed.
 // Preparing a tree patches what needs it and opens the tree either way.
-test('a tree prepared before is left as it is, and still opened', () => {
+test('a tree prepared before is left as it is, and still opened', posixModes, () => {
 	inImage(EB26, (app) => {
 		prepareTree(app);
 		const appRun = read(app, 'AppRun');

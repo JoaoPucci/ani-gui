@@ -281,6 +281,11 @@ const shippedExports = (() => {
   }
 })();
 
+// The cases that run AppRun's exports under /bin/bash, as the image
+// does on Linux. An AppImage is Linux's alone: Windows has no /bin/bash
+// and never starts the app from one.
+const runsAppRun = { skip: process.platform !== "linux" && "AppRun runs under /bin/bash inside an AppImage, on Linux alone" };
+
 /** What the runtime and AppRun make of the user's environment `user`. */
 function launchedFromImage(user) {
   const report =
@@ -308,7 +313,7 @@ function launchedFromImage(user) {
 const fromImage = (launch, now = launch) =>
   childEnv({ platform: "linux", launch, now, execPath: IMAGE_EXEC, realpath: (p) => p });
 
-test("from the AppImage, a child gets the user's path lists back, without the image's", () => {
+test("from the AppImage, a child gets the user's path lists back, without the image's", runsAppRun, () => {
   const user = {
     HOME: "/home/me",
     PATH: "/home/me/bin:/usr/bin:/bin",
@@ -321,7 +326,7 @@ test("from the AppImage, a child gets the user's path lists back, without the im
   assert.deepStrictEqual(fromImage(launch, { ...launch, GDK_BACKEND: "wayland" }), user);
 });
 
-test("from the AppImage, a path list the user never set is not passed on", () => {
+test("from the AppImage, a path list the user never set is not passed on", runsAppRun, () => {
   const user = { HOME: "/home/me", PATH: "/usr/bin:/bin" };
   const launch = launchedFromImage(user);
   for (const name of ["XDG_DATA_DIRS", "LD_LIBRARY_PATH", "GSETTINGS_SCHEMA_DIR"]) {
@@ -330,14 +335,14 @@ test("from the AppImage, a path list the user never set is not passed on", () =>
   assert.deepStrictEqual(fromImage(launch), user);
 });
 
-test("from the AppImage, the runtime's own variables never reach a child", () => {
+test("from the AppImage, the runtime's own variables never reach a child", runsAppRun, () => {
   // An Electron app started from the app (an editor, through Open
   // folder) would read $APPIMAGE as its own and update the wrong file.
   const env = fromImage(launchedFromImage({ HOME: "/home/me", PATH: "/usr/bin" }));
   for (const name of ["APPIMAGE", "APPDIR", "OWD", "ARGV0"]) assert.ok(!(name in env), name);
 });
 
-test("from a portable AppImage, a child gets the user's home, not the image's", () => {
+test("from a portable AppImage, a child gets the user's home, not the image's", runsAppRun, () => {
   // With a `<image>.home` or `<image>.config` directory beside it (or
   // --appimage-portable-home / -config), the runtime points HOME and
   // XDG_CONFIG_HOME at them. A browser started with that would start
@@ -358,7 +363,7 @@ test("from a portable AppImage, a child gets the user's home, not the image's", 
   assert.deepStrictEqual(env, { HOME: "/home/me", PATH: "/usr/bin" });
 });
 
-test("the app's own backend keeps a portable AppImage's home, where the app keeps its data", () => {
+test("the app's own backend keeps a portable AppImage's home, where the app keeps its data", runsAppRun, () => {
   // The portable home and config are the person's choice for the app:
   // the backend keeps its config, cache, history and downloads there.
   // Only programs that are not the app get the account's home.
@@ -377,7 +382,7 @@ test("the app's own backend keeps a portable AppImage's home, where the app keep
   assert.deepStrictEqual(env, { HOME: launch.HOME, XDG_CONFIG_HOME: launch.XDG_CONFIG_HOME, PATH: "/usr/bin" });
 });
 
-test("from a portable AppImage, an account with no home on record keeps the portable one", () => {
+test("from a portable AppImage, an account with no home on record keeps the portable one", runsAppRun, () => {
   // os.userInfo throws for a uid with no passwd entry (a container's
   // arbitrary uid). A child is better started in the portable home than
   // with none, and a link still opens.
@@ -397,7 +402,7 @@ test("from a portable AppImage, an account with no home on record keeps the port
   assert.deepStrictEqual(env, { HOME: launch.HOME, XDG_CONFIG_HOME: launch.XDG_CONFIG_HOME, PATH: "/usr/bin" });
 });
 
-test("from an AppImage with only a portable config, the child gets none, account home known or not", () => {
+test("from an AppImage with only a portable config, the child gets none, account home known or not", runsAppRun, () => {
   // Dropping the portable XDG_CONFIG_HOME needs no account home: the
   // child's default is $HOME/.config, and HOME here is the user's own.
   const launch = launchedFromImage({ HOME: "/home/me", PATH: "/usr/bin" });
@@ -415,7 +420,7 @@ test("from an AppImage with only a portable config, the child gets none, account
   assert.deepStrictEqual(env, { HOME: "/home/me", PATH: "/usr/bin" });
 });
 
-test("a HOME or XDG_CONFIG_HOME the user set elsewhere is theirs, from the AppImage too", () => {
+test("a HOME or XDG_CONFIG_HOME the user set elsewhere is theirs, from the AppImage too", runsAppRun, () => {
   const launch = launchedFromImage({ HOME: "/srv/me", XDG_CONFIG_HOME: "/srv/me/cfg", PATH: "/usr/bin" });
   const env = childEnv({
     platform: "linux",
@@ -428,7 +433,7 @@ test("a HOME or XDG_CONFIG_HOME the user set elsewhere is theirs, from the AppIm
   assert.deepStrictEqual(env, { HOME: "/srv/me", XDG_CONFIG_HOME: "/srv/me/cfg", PATH: "/usr/bin" });
 });
 
-test("an AppImage's variables another program leaked in are passed on as the user launched with them", () => {
+test("an AppImage's variables another program leaked in are passed on as the user launched with them", runsAppRun, () => {
   // Another AppImage (an editor's terminal) leaks its own mount; this
   // process does not run from it, so nothing there is the app's to take out.
   const leaked = launchedFromImage({ HOME: "/home/me", PATH: "/usr/bin" });
@@ -437,7 +442,7 @@ test("an AppImage's variables another program leaked in are passed on as the use
   assert.deepStrictEqual(env, leaked);
 });
 
-test("property: from the AppImage, whatever path lists the user set, a child gets exactly them", () => {
+test("property: from the AppImage, whatever path lists the user set, a child gets exactly them", runsAppRun, () => {
   const component = fc.constantFrom(
     "/usr/bin",
     "/bin",
@@ -494,7 +499,7 @@ test("the AppRun fixture carries the exports the installed electron-builder writ
 
 // What main.js uses: built from the process itself, so no call can be
 // handed the wrong binary path or environment.
-test("userEnvs: from a portable AppImage, the backend keeps its home, a program gets the account's", () => {
+test("userEnvs: from a portable AppImage, the backend keeps its home, a program gets the account's", runsAppRun, () => {
   const { userEnvs } = require("./child-env.cjs");
   const launch = launchedFromImage({ HOME: "/home/me", PATH: "/usr/bin" });
   launch.HOME = `${launch.APPIMAGE}.home`;
@@ -509,7 +514,7 @@ test("userEnvs: from a portable AppImage, the backend keeps its home, a program 
   assert.deepStrictEqual(envs.forProgram(), { HOME: "/home/me", PATH: "/usr/bin" });
 });
 
-test("userEnvs: a link or folder opens with the program's environment, and the process gets its own back", () => {
+test("userEnvs: a link or folder opens with the program's environment, and the process gets its own back", runsAppRun, () => {
   const { userEnvs } = require("./child-env.cjs");
   const launch = launchedFromImage({ HOME: "/home/me", PATH: "/usr/bin" });
   const own = { ...launch, GDK_BACKEND: "wayland" };
