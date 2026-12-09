@@ -98,7 +98,12 @@ function isLookupFailure(e: unknown): boolean {
  *  fix (chosen by the kind alone, so no word in the log detail can
  *  pick another branch); dns_failed → the host whose name did not
  *  resolve and the DNS or VPN settings to check (the key's own
- *  sentence, by the kind alone too); episode_unavailable → the show
+ *  sentence, by the kind alone too); not_playable_now → a source that
+ *  might have the episode could not be asked or did not answer, so it
+ *  cannot be played right now (the key's own sentence, read before
+ *  the episode verdict, so neither the episode nor the other audio is
+ *  named);
+ *  episode_unavailable → the show
  *  is there and this episode is not, suggesting the other audio only
  *  when `ctx.otherAudio` is true; stream_server_failed → the show
  *  is there and its video server did not serve the episode (the

@@ -3,9 +3,11 @@
 //! One row per source, show, audio and episode ([`ShowScope`]), the
 //! episode numbered from where the source numbers the show: a source
 //! asked by number keeps its notes at the show's place on its
-//! MyAnimeList entry. Written only by that source. One kind of note is
-//! written: that the source answered it has nothing for the
-//! episode, and when ([`note_not_there_at`]). It answers for an hour
+//! MyAnimeList entry, and a source with a list of its own at the show.
+//! A row holds what that source was seen doing and nothing of another
+//! source's: the source writes it as it walks, and a play writes it of
+//! the source it asked. That the source answered it has nothing for
+//! the episode, and when ([`note_not_there_at`]), answers for an hour
 //! ([`Notes::not_there`]), long enough that a second ask of the
 //! episode within it does not reach the site, and short enough that
 //! an episode a site adds is seen the same day.
@@ -15,7 +17,8 @@
 //! ([`note_length`]), the languages of the subtitles served with it
 //! ([`note_subtitles`], which answer for [`SUBTITLES_SECS`]), and that
 //! the file was found to be the wrong one ([`note_bad`], which answers
-//! for [`BAD_SECS`] before the file is judged afresh). Each is a field
+//! for [`BAD_SECS`]; it drops the noted length, so the file is measured
+//! again when it is judged afresh). Each is a field
 //! of the one row, and writing one keeps the others.
 //!
 //! The kinds still to come (a dub verdict, an episode inside the
