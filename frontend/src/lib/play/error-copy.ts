@@ -128,6 +128,12 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		return describeError(e);
 	}
 	const raw = classifierText(e);
+	// Before the episode verdict, whose text it does not contain: the
+	// episode may be there, so neither the episode nor the other audio
+	// is named.
+	if (raw.includes('not_playable_now')) {
+		return describeError(e);
+	}
 	if (isEpisodeUnavailable(e)) {
 		// The show is in the catalogue; this episode has no stream in
 		// the requested audio. The same copy on every surface — the

@@ -370,9 +370,8 @@ impl AniError {
             Self::Timeout => crate::i18n::keys::SCRAPER_TIMEOUT,
             Self::TransferTimeout => crate::i18n::keys::DOWNLOAD_TRANSFER_TIMEOUT,
             Self::NoResults | Self::RefusedByName => "error.search.no_results",
-            Self::EpisodeUnavailable | Self::NotPlayableNow => {
-                crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE
-            }
+            Self::EpisodeUnavailable => crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE,
+            Self::NotPlayableNow => crate::i18n::keys::PLAY_NOT_PLAYABLE_NOW,
             Self::StreamServerFailed { .. } => crate::i18n::keys::PLAY_STREAM_SERVER_FAILED,
             Self::ParseFailed { .. } => "error.scraper.parse_failed",
             Self::FfmpegMissing => crate::i18n::keys::DOWNLOAD_FFMPEG_MISSING,
@@ -472,10 +471,9 @@ impl AniError {
     #[must_use]
     pub fn http_status_code(&self) -> u16 {
         match self {
-            Self::NoResults
-            | Self::RefusedByName
-            | Self::EpisodeUnavailable
-            | Self::NotPlayableNow => 404,
+            Self::NoResults | Self::RefusedByName | Self::EpisodeUnavailable => 404,
+            // A state that passes: asked again later, it may serve.
+            Self::NotPlayableNow => 503,
             Self::InvalidToken | Self::RefreshRejected => 401,
             // A rate-limit passes through verbatim so the frontend can tell it
             // apart from a generic bad gateway and tell the user to retry.
