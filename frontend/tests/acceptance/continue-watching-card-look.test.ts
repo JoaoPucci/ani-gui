@@ -482,17 +482,21 @@ describe('Continue Watching card artwork', () => {
 		// and that answer is held: the card has nothing new to draw
 		// until it lands, and it lands on the same episode.
 		const gate = held<void>();
+		let asked = 0;
 		server.use(
 			...rowHandlers({ search: () => [{ ...show('1', 'Cowboy Bebop'), episode_count: 25 }] }),
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
-				const asked = (await request.json()) as StepsAsks;
+				const body = (await request.json()) as StepsAsks;
+				asked += 1;
 				await gate.answer;
-				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(asked.asks) });
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
 			})
 		);
 		const looks = watchLooks();
 		app = mount(HomePage, { target });
 		await until(() => resumeButton() !== null, 'the card to be matched');
+		// The question is the page's to wait on: none answered it before.
+		await until(() => asked > 0, 'the card to ask where it goes');
 		gate.release();
 		await fetches.settled('the page to settle');
 		await afterRead();
