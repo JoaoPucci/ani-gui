@@ -11,14 +11,17 @@
 # an invariant that guards one platform guards both).
 #
 # Read from .github/workflows/e2e.yml through PyYAML, a real parser.
-# For each of `ubuntu-latest` and `windows-latest`, some job of that
-# workflow whose `runs-on` is exactly that runner, with no job-level
-# `if` and no `continue-on-error`, has:
+# The workflow runs on every pull request: its `pull_request` trigger
+# takes no `paths`, `paths-ignore`, `branches`, `branches-ignore` or
+# `types`, and it sets no `defaults`. For each of `ubuntu-latest` and
+# `windows-latest`, some job of that workflow whose `runs-on` is exactly
+# that runner, whose `needs` is the filter job alone, with no job-level
+# `if`, `continue-on-error` or `defaults`, has:
 #
 #   - a step that calls ./.github/actions/pnpm-install, and after it
 #   - a step whose `run` is exactly `pnpm test`, with
-#     `working-directory: electron`, no `continue-on-error`, and an
-#     `if` that is either absent or exactly
+#     `working-directory: electron`, no `shell` and no
+#     `continue-on-error`, and an `if` that is either absent or exactly
 #     `needs.filter.outputs.relevant == 'true'` (the gate every step
 #     of that workflow shares).
 #
@@ -27,9 +30,11 @@
 # workflow's filter job sends a given pull request to these jobs (a
 # change under electron/ is meant to), whether either job is a required
 # check (that is the repository's ruleset, which no file here holds),
-# or a step that defeats the run from inside its shell. A green run
-# says the two jobs are configured to run the suite, not that a given
-# run did.
+# an `env` on the workflow, the job or the step (any variable may be
+# one the suite reads), or a step that defeats the run from inside its
+# shell or before it (an earlier step that rewrites electron/). A green
+# run says the two jobs are configured to run the suite, not that a
+# given run did.
 
 set -eu
 
@@ -58,10 +63,22 @@ INSTALL = './.github/actions/pnpm-install'
 with open(sys.argv[1], encoding='utf-8') as f:
     workflow = yaml.safe_load(f) or {}
 jobs = workflow.get('jobs') or {}
+# YAML 1.1 reads a bare `on:` key as the boolean True.
+triggers = workflow.get('on', workflow.get(True))
+NARROWING = ('paths', 'paths-ignore', 'branches', 'branches-ignore', 'types')
+
+
+def every_pull_request():
+    if not isinstance(triggers, dict) or 'pull_request' not in triggers:
+        return triggers == 'pull_request' or (isinstance(triggers, list) and 'pull_request' in triggers)
+    pr = triggers['pull_request']
+    return pr is None or (isinstance(pr, dict) and not any(k in pr for k in NARROWING))
 
 
 def runs_suite(job):
-    if 'if' in job or job.get('continue-on-error'):
+    if 'if' in job or 'defaults' in job or job.get('continue-on-error'):
+        return False
+    if job.get('needs') not in ('filter', ['filter']):
         return False
     installed = False
     for step in job.get('steps') or []:
@@ -73,15 +90,20 @@ def runs_suite(job):
             continue
         cond = str(step.get('if', GATE)).strip()
         if (installed and step.get('working-directory') == 'electron'
-                and cond == GATE and not step.get('continue-on-error')):
+                and cond == GATE and 'shell' not in step
+                and not step.get('continue-on-error')):
             return True
     return False
 
 
 bad = []
+if not every_pull_request():
+    bad.append('e2e.yml: the workflow does not run on every pull request')
+if 'defaults' in workflow:
+    bad.append('e2e.yml: the workflow sets `defaults`, which can change the shell the suite runs in')
 for runner in ('ubuntu-latest', 'windows-latest'):
     if not any(runs_suite(j) for j in jobs.values() if j.get('runs-on') == runner):
-        bad.append(f'e2e.yml: no {runner} job installs the workspace and then runs `pnpm test` in electron/ unconditionally')
+        bad.append(f'e2e.yml: no {runner} job installs the workspace and then runs `pnpm test` in electron/ under no condition beyond the filter')
 for b in bad:
     print(b, file=sys.stderr)
 sys.exit(1 if bad else 0)
