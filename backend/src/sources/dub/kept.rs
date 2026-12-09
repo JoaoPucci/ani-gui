@@ -61,18 +61,23 @@ impl FileKey<'_> {
 /// or a row that cannot be read, is `None`.
 #[must_use]
 pub fn read(pool: &SqlitePool, at: &FileKey<'_>) -> Option<Kept> {
-    let _ = (pool, at, meta_cache_get as fn(&SqlitePool, &str) -> _);
-    None
+    meta_cache_get(pool, &at.key())
+        .ok()
+        .flatten()
+        .and_then(|body| serde_json::from_str(&body).ok())
 }
 
 /// Keep `found` of the file at `at`.
 pub fn keep(pool: &SqlitePool, at: &FileKey<'_>, found: Kept) {
-    let _ = (
-        pool,
-        at.key(),
-        found,
-        meta_cache_put as fn(&SqlitePool, &str, &str, u64) -> _,
-    );
+    let written = serde_json::to_string(&found)
+        .ok()
+        .is_some_and(|body| meta_cache_put(pool, &at.key(), &body, KEPT_SECS).is_ok());
+    if !written {
+        tracing::debug!(
+            source = at.source.label(),
+            "sources: a dub verdict not kept"
+        );
+    }
 }
 
 /// Where the mark that `spot`'s file held no dub is kept: beside the
@@ -91,12 +96,19 @@ fn spot_key(spot: &Spot) -> String {
 /// for that note reads to say there is no dub
 /// ([`crate::sources::notes::note_bad`]).
 pub fn mark_no_dub(pool: &SqlitePool, spot: &Spot) {
-    let _ = (pool, spot_key(spot));
+    if meta_cache_put(pool, &spot_key(spot), "true", KEPT_SECS).is_err() {
+        tracing::debug!(
+            source = spot.source.label(),
+            "sources: a no-dub mark not kept"
+        );
+    }
 }
 
 /// Whether `spot`'s file was found to hold no dub, within [`KEPT_SECS`].
 #[must_use]
 pub fn no_dub(pool: &SqlitePool, spot: &Spot) -> bool {
-    let _ = (pool, spot);
-    false
+    meta_cache_get(pool, &spot_key(spot))
+        .ok()
+        .flatten()
+        .is_some()
 }

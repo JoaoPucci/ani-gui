@@ -68,14 +68,58 @@ impl StreamFiles for ProxyFiles {
         url: &str,
         referer: Option<&str>,
     ) -> Result<(String, String), AniError> {
-        let _ = (cx, url, referer, &self.client, &self.budget);
-        Err(AniError::Network)
+        let url = parsed(url)?;
+        let (body, _, served_from) = crate::proxy::upstream::fetch_text(
+            &self.client,
+            &self.budget,
+            admission(cx),
+            &url,
+            referer.unwrap_or_default(),
+        )
+        .await?;
+        Ok((
+            String::from_utf8_lossy(&body).into_owned(),
+            served_from.to_string(),
+        ))
     }
 
     async fn bytes(&self, cx: &Cx, url: &str, referer: Option<&str>) -> Result<Vec<u8>, AniError> {
-        let _ = (cx, url, referer);
-        Err(AniError::Network)
+        let url = parsed(url)?;
+        let answer = crate::proxy::upstream::fetch_streaming(
+            &self.client,
+            &self.budget,
+            admission(cx),
+            &url,
+            referer.unwrap_or_default(),
+            None,
+        )
+        .await?;
+        match crate::proxy::upstream::read_body_capped(answer, SEGMENT_CAP).await {
+            Ok(crate::proxy::upstream::CappedBody::Whole(body)) => Ok(body.to_vec()),
+            Ok(crate::proxy::upstream::CappedBody::Oversized) => Err(AniError::ParseFailed {
+                detail: "a segment past the dub check's cap".into(),
+            }),
+            Err(_) => Err(AniError::Network),
+        }
     }
+}
+
+/// How a request from `cx` waits its turn at the stream's host: a
+/// player's turn for one a viewer waits on, a background turn for one
+/// nobody does.
+fn admission(cx: &Cx) -> crate::proxy::upstream::Admission {
+    if cx.class.paced() {
+        crate::proxy::upstream::Admission::Background
+    } else {
+        crate::proxy::upstream::Admission::Player
+    }
+}
+
+/// `url` as an address, or the failure to read it as one.
+fn parsed(url: &str) -> Result<url::Url, AniError> {
+    url::Url::parse(url).map_err(|_| AniError::ParseFailed {
+        detail: "a stream address the dub check cannot read".into(),
+    })
 }
 
 #[cfg(test)]

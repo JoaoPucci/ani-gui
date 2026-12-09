@@ -34,6 +34,7 @@
 use std::time::Duration;
 
 use crate::cache::SqlitePool;
+use crate::scraper::audio_track::{dub_declared, Declared};
 use crate::sources::notes::Spot;
 use crate::sources::{Cx, EpisodeAsk, Served, ShowQuery, Source};
 
@@ -45,6 +46,7 @@ mod files;
 pub mod kept;
 
 pub use files::{ProxyFiles, StreamFiles};
+use kept::{FileKey, Kept};
 
 /// How long the check's reads of playlists and segments have,
 /// together, past the same source's sub being served: a few small
@@ -101,8 +103,107 @@ pub struct Judging<'a> {
 /// What a play does with `served`, a file served for a dub. See the
 /// module docs.
 pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
-    let _ = (judging, served);
-    Judged::Plays
+    let trusted = judging
+        .source
+        .descriptor()
+        .trusts
+        .dub_same_as_sub
+        .is_trusted();
+    let file = judging.file(served);
+    match kept::read(judging.pool, &file) {
+        Some(Kept::Real) => return Judged::Plays,
+        Some(Kept::SameAsSub) => return Judged::NotADub { sub_served: false },
+        Some(Kept::Unchecked) if trusted => return Judged::Plays,
+        Some(Kept::Unchecked) | None => {}
+    }
+    let Some(files) = judging.source.files() else {
+        return Judged::Plays;
+    };
+    let started = tokio::time::Instant::now();
+    let referer = served.stream.referer.as_deref();
+    let read = tokio::time::timeout(READS, files.text(&judging.cx, &served.stream.url, referer));
+    let Ok(Ok((text, from))) = read.await else {
+        return Judged::Plays;
+    };
+    let declared = dub_declared(&as_read(&text, &from));
+    match (declared, trusted) {
+        (Declared::Yes, _) => judging.kept(&file, Kept::Real),
+        (Declared::No, _) => judging.no_dub(false),
+        (Declared::Silent, true) => judging.kept(&file, Kept::Unchecked),
+        (Declared::Silent, false) => {
+            let dub = compare::Read {
+                text,
+                from,
+                referer,
+            };
+            let left = READS.saturating_sub(started.elapsed());
+            judging.compared(&*files, &dub, &file, left).await
+        }
+    }
+}
+
+impl Judging<'_> {
+    /// Where the verdict of `served`, this play's file, is kept.
+    fn file<'s>(&'s self, served: &'s Served) -> FileKey<'s> {
+        FileKey {
+            source: self.source.descriptor().id,
+            kitsu_id: &self.show.kitsu_id,
+            episode: &self.ask.episode,
+            file: &served.stream.url,
+        }
+    }
+
+    /// Keep `found` of `file`, which plays.
+    fn kept(&self, file: &FileKey<'_>, found: Kept) -> Judged {
+        kept::keep(self.pool, file, found);
+        Judged::Plays
+    }
+
+    /// The file holds no dub: noted known-bad where the plan reads it,
+    /// with the mark saying why.
+    fn no_dub(&self, sub_served: bool) -> Judged {
+        if let Some(spot) = self.spot {
+            crate::sources::notes::note_bad(self.pool, spot, self.now);
+            kept::mark_no_dub(self.pool, spot);
+        }
+        Judged::NotADub { sub_served }
+    }
+
+    /// The same-source comparison of the dub in hand: the source's sub
+    /// asked within the play's budget, then the reads within `left`.
+    async fn compared(
+        &self,
+        files: &dyn StreamFiles,
+        dub: &compare::Read<'_>,
+        file: &FileKey<'_>,
+        left: Duration,
+    ) -> Judged {
+        let ask = EpisodeAsk {
+            audio: crate::sources::Audio::Sub,
+            ..self.ask.clone()
+        };
+        let asking = self.source.resolve(&self.cx, self.show, &ask);
+        let Ok(Ok(sub)) = tokio::time::timeout(self.ask.budget.total, asking).await else {
+            return Judged::Plays;
+        };
+        let comparing = compare::compared(files, &self.cx, &sub, dub);
+        match tokio::time::timeout(left, comparing).await {
+            Ok(Verdict::Real) => self.kept(file, Kept::Real),
+            Ok(Verdict::SameAsSub) => {
+                kept::keep(self.pool, file, Kept::SameAsSub);
+                self.no_dub(true)
+            }
+            Ok(Verdict::Unknown) | Err(_) => Judged::Plays,
+        }
+    }
+}
+
+/// `text`, a master served from `from`, as the player reads it.
+fn as_read(text: &str, from: &str) -> Vec<u8> {
+    url::Url::parse(from).map_or_else(
+        |_| text.as_bytes().to_vec(),
+        |url| crate::proxy::m3u8::as_the_player_reads(text.as_bytes(), &url),
+    )
 }
 
 #[cfg(test)]

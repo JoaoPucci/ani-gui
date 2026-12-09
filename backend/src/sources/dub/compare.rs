@@ -3,7 +3,9 @@
 //! compared, then one whole segment a third of the way in, then one
 //! two thirds in.
 
-use super::Verdict;
+use super::{StreamFiles, Verdict};
+use crate::scraper::hls::{at_fraction, from_sync, lowest_common, same_layout, segments, Segment};
+use crate::sources::{Cx, Served};
 
 /// The places the comparison reads one segment at, as fractions of the
 /// whole, in order: a third, then two thirds of the way in.
@@ -15,6 +17,87 @@ pub const POSITIONS: [(u32, u32); 2] = [(1, 3), (2, 3)];
 /// read. Pure: what each step found decides the next.
 #[must_use]
 pub fn decide(alike: bool, same_at: &[bool]) -> Verdict {
-    let _ = (alike, same_at);
-    Verdict::Unknown
+    match (alike, same_at) {
+        (false, _) | (true, [false, ..]) => Verdict::Real,
+        (true, [true, true, ..]) => Verdict::SameAsSub,
+        _ => Verdict::Unknown,
+    }
+}
+
+/// One file's playlist as read: its text and where it was served from,
+/// with the referer its reads are asked with.
+pub(super) struct Read<'a> {
+    pub text: String,
+    pub from: String,
+    pub referer: Option<&'a str>,
+}
+
+/// The comparison of the dub, whose master (or media playlist) `dub`
+/// is in hand, with the same source's sub `sub`, read through `files`.
+/// Any read that fails, or a pair of files that cannot be set side by
+/// side, says nothing: [`Verdict::Unknown`].
+pub(super) async fn compared(
+    files: &dyn StreamFiles,
+    cx: &Cx,
+    sub: &Served,
+    dub: &Read<'_>,
+) -> Verdict {
+    let referer = sub.stream.referer.as_deref();
+    let Ok((text, from)) = files.text(cx, &sub.stream.url, referer).await else {
+        return Verdict::Unknown;
+    };
+    let sub = Read {
+        text,
+        from,
+        referer,
+    };
+    let Some((sub_list, dub_list)) = side_by_side(files, cx, &sub, dub).await else {
+        return Verdict::Unknown;
+    };
+    if !same_layout(&sub_list, &dub_list) {
+        return decide(false, &[]);
+    }
+    let mut same_at = Vec::with_capacity(POSITIONS.len());
+    for (num, den) in POSITIONS {
+        let Some(i) = at_fraction(&dub_list, num, den) else {
+            return Verdict::Unknown;
+        };
+        let (Ok(a), Ok(b)) = (
+            files.bytes(cx, &sub_list[i].url, sub.referer).await,
+            files.bytes(cx, &dub_list[i].url, dub.referer).await,
+        ) else {
+            return Verdict::Unknown;
+        };
+        let same = from_sync(&a) == from_sync(&b);
+        same_at.push(same);
+        if !same {
+            break;
+        }
+    }
+    decide(true, &same_at)
+}
+
+/// The segments of the sub and the dub to compare: the two media
+/// playlists as read, or, for two masters, the renditions at the lowest
+/// height both offer. `None` for a master beside a media playlist, for
+/// masters that share no height, and for a read that fails.
+async fn side_by_side(
+    files: &dyn StreamFiles,
+    cx: &Cx,
+    sub: &Read<'_>,
+    dub: &Read<'_>,
+) -> Option<(Vec<Segment>, Vec<Segment>)> {
+    match (
+        segments(&sub.text, &sub.from),
+        segments(&dub.text, &dub.from),
+    ) {
+        (Some(a), Some(b)) => Some((a, b)),
+        (None, None) => {
+            let (a, b) = lowest_common(&sub.text, &sub.from, &dub.text, &dub.from)?;
+            let (a_text, a_from) = files.text(cx, &a, sub.referer).await.ok()?;
+            let (b_text, b_from) = files.text(cx, &b, dub.referer).await.ok()?;
+            Some((segments(&a_text, &a_from)?, segments(&b_text, &b_from)?))
+        }
+        _ => None,
+    }
 }
