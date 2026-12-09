@@ -13,7 +13,8 @@
 	import { startDownload } from '$lib/download/start';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
-	import { RANGE_FALLBACK_CAP, rangeOnEnter } from '$lib/download/default-range';
+	import { RANGE_FALLBACK_CAP } from '$lib/download/default-range';
+	import { rangeSeed } from '$lib/download/range-seed';
 	import { rangeError as rangeErrorFor } from '$lib/download/range-error';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
@@ -58,28 +59,16 @@
 	// stray "200" in the To input can't kick off a runaway loop.
 	const rangeMax = $derived(maxEpisode ?? RANGE_FALLBACK_CAP);
 
-	// The opening ranges asked, counted: only the latest one asked
-	// seeds the inputs. The inputs reach Range only by asking, so a
-	// dialog closed and opened again drops what it asked before, and
-	// typing in them counts too, so what the viewer typed is kept even
-	// when it is what they held. Not state: nothing draws it.
-	let seedAsks = 0;
-	const typed = () => (seedAsks += 1);
-
-	/** Seed Range's inputs with the range the backend opens one on for
-	 *  `max` ($lib/download/default-range), while the modal is still in
-	 *  Range and the viewer has typed nothing in them meanwhile; a
-	 *  failed ask leaves them as they are. */
-	function seedRange(max: number | null) {
-		const mine = ++seedAsks;
-		void rangeOnEnter(max).then((r) => {
-			// Asked by a dialog since closed, or before a later ask, or
-			// typed over since.
-			if (mine !== seedAsks || !r || mode !== 'range') return;
-			startEp = r.start;
-			endEp = r.end;
-		});
-	}
+	// Range's opening range, asked for as the dialog enters Range and
+	// written once it lands, unless the viewer typed meanwhile or the
+	// dialog left Range ($lib/download/range-seed).
+	const seed = rangeSeed({
+		inRange: () => mode === 'range',
+		apply: (range) => {
+			startEp = range.start;
+			endEp = range.end;
+		}
+	});
 
 	let dir = $state('');
 	let busy = $state(false);
@@ -109,15 +98,13 @@
 			// the count (most common intent — grab the season); fall
 			// back to Range when count is unknown.
 			const desiredMode: Mode = showThisEpisode ? 'this' : maxEpisode ? 'all' : 'range';
-			const initStart = clickedEp;
-			const initEnd = clickedEp;
-			startEp = initStart;
-			endEp = initEnd;
+			startEp = clickedEp;
+			endEp = clickedEp;
 			mode = desiredMode;
 			// Starting directly in Range (detail page, count unknown):
 			// seed with the backend's opening range so the user lands
 			// on a useful default rather than clicked-ep..clicked-ep.
-			if (desiredMode === 'range') seedRange(maxEpisode);
+			if (desiredMode === 'range') seed.ask(maxEpisode);
 		}
 	});
 
@@ -260,7 +247,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') seedRange(maxEpisode);
+								if (mode !== 'range') seed.ask(maxEpisode);
 								mode = 'range';
 							}}
 						>
@@ -329,7 +316,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') seedRange(maxEpisode);
+								if (mode !== 'range') seed.ask(maxEpisode);
 								mode = 'range';
 							}}
 						>
@@ -348,7 +335,7 @@
 							min="1"
 							max={rangeMax}
 							bind:value={startEp}
-							oninput={typed}
+							oninput={seed.typed}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
 						/>
@@ -360,7 +347,7 @@
 							min={Math.floor(startEp)}
 							max={rangeMax}
 							bind:value={endEp}
-							oninput={typed}
+							oninput={seed.typed}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>

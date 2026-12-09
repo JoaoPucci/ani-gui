@@ -1,0 +1,97 @@
+// The download dialog's opening range: only the latest ask's answer is
+// written, while the dialog is in Range and the viewer typed nothing
+// since.
+
+import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
+import { rangeSeed, type Range } from './range-seed';
+
+/** An opener whose answers the case lands by hand, in any order. */
+function held() {
+	const out: ((range: Range | null) => void)[] = [];
+	const open = vi.fn<(max: number | null) => Promise<Range | null>>(
+		() => new Promise((resolve) => out.push(resolve))
+	);
+	return { open, out };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+describe('rangeSeed', () => {
+	it('writes the answer to the latest ask while the dialog is in Range', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const seed = rangeSeed({ inRange: () => true, apply, open });
+		seed.ask(12);
+		expect(open).toHaveBeenCalledWith(12);
+		out[0]({ start: 1, end: 12 });
+		await settle();
+		expect(apply).toHaveBeenCalledWith({ start: 1, end: 12 });
+	});
+
+	it('writes nothing once the viewer typed, or the dialog left Range, or the ask failed', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		let inRange = true;
+		const seed = rangeSeed({ inRange: () => inRange, apply, open });
+		seed.ask(12);
+		seed.typed();
+		out[0]({ start: 1, end: 12 });
+		seed.ask(12);
+		inRange = false;
+		out[1]({ start: 1, end: 12 });
+		inRange = true;
+		seed.ask(12);
+		out[2](null);
+		await settle();
+		expect(apply).not.toHaveBeenCalled();
+	});
+
+	it('writes no answer to an ask a later one replaced', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const seed = rangeSeed({ inRange: () => true, apply, open });
+		seed.ask(12);
+		seed.ask(13);
+		out[1]({ start: 1, end: 13 });
+		out[0]({ start: 1, end: 12 });
+		await settle();
+		expect(apply.mock.calls).toEqual([[{ start: 1, end: 13 }]]);
+	});
+
+	it('writes at most the answer to the last ask, only when nothing came after it', async () => {
+		type Step = { kind: 'ask' } | { kind: 'typed' } | { kind: 'land'; which: number };
+		const step: fc.Arbitrary<Step> = fc.oneof(
+			fc.constant<Step>({ kind: 'ask' }),
+			fc.constant<Step>({ kind: 'typed' }),
+			fc.nat(5).map<Step>((which) => ({ kind: 'land', which }))
+		);
+		await fc.assert(
+			fc.asyncProperty(fc.array(step, { maxLength: 12 }), async (steps) => {
+				const { open, out } = held();
+				const apply = vi.fn();
+				const seed = rangeSeed({ inRange: () => true, apply, open });
+				// The model: the ask whose answer may be written, if any.
+				let live: number | null = null;
+				const expected: number[] = [];
+				const landed = new Set<number>();
+				for (const s of steps) {
+					if (s.kind === 'ask') {
+						seed.ask(out.length);
+						live = out.length - 1;
+					} else if (s.kind === 'typed') {
+						seed.typed();
+						live = null;
+					} else if (s.which < out.length && !landed.has(s.which)) {
+						landed.add(s.which);
+						out[s.which]({ start: 1, end: s.which + 1 });
+						if (s.which === live) expected.push(s.which + 1);
+						await settle();
+					}
+				}
+				expect(apply.mock.calls.map(([r]) => (r as Range).end)).toEqual(expected);
+			}),
+			{ numRuns: 60 }
+		);
+	});
+});
