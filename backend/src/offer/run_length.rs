@@ -85,9 +85,10 @@ impl Walk<'_, '_> {
             let Some(next) = self.served(j).await else {
                 continue;
             };
-            // Served in another copy than its step asked for, and taken
-            // as that copy: no measure of this one.
-            if self.steps[j].which != which {
+            // Served in another copy than its step asked for, taken as
+            // that copy or as a copy no step asks for: no measure of
+            // this one.
+            if self.steps[j].which != which || self.unnoted[j] {
                 continue;
             }
             let theirs = self.length(j, &next).await;
