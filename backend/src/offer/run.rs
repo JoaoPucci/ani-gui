@@ -287,6 +287,10 @@ mod length;
 mod captions;
 
 #[cfg(test)]
+#[path = "run_paced_test.rs"]
+mod paced_tests;
+
+#[cfg(test)]
 #[path = "run_fake_test.rs"]
 pub(crate) mod fake;
 

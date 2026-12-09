@@ -44,6 +44,9 @@ pub struct Wanted<'a> {
     pub ask: EpisodeAsk,
     /// Whether a named copy falls back to the numbered one.
     pub copies: Copies,
+    /// What the play is for: a viewer waiting on it, or the app
+    /// preparing it.
+    pub class: RequestClass,
 }
 
 /// What a play was served, and the show as it was asked for.
@@ -83,20 +86,20 @@ pub async fn resolve(
         &state.cache_pool,
         show,
         &seats,
-        (&wanted.ask, wanted.copies),
+        (&wanted.ask, wanted.copies, wanted.class),
         since,
         on_still,
     )
     .await
 }
 
-/// [`resolve`] over `seats` for `show`, for a play that began at
-/// `since`: the plan run, and its outcome as the play's.
+/// [`resolve`] over `seats` for `show`, for a play of `class` that
+/// began at `since`: the plan run, and its outcome as the play's.
 pub(crate) async fn played_since(
     pool: &SqlitePool,
     show: ShowQuery,
     seats: &[Seat],
-    (ask, copies): (&EpisodeAsk, Copies),
+    (ask, copies, class): (&EpisodeAsk, Copies, RequestClass),
     since: run::Since,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Resolved, AniError> {
@@ -104,7 +107,7 @@ pub(crate) async fn played_since(
         show: &show,
         ask,
         cx: Cx {
-            class: RequestClass::ViewerPlay,
+            class,
             site: SiteAccess::Open,
         },
         copies,
@@ -120,7 +123,7 @@ pub(crate) async fn played_since(
 /// caller was handed where it read nothing.
 async fn show_for(state: &Arc<AppState>, on: SourcesOn, wanted: &Wanted<'_>) -> ShowQuery {
     let cx = Cx {
-        class: RequestClass::ViewerPlay,
+        class: wanted.class,
         site: SiteAccess::Open,
     };
     let witnesses = super::standing::witnesses(state, on);

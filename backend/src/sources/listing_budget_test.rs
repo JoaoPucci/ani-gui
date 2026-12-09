@@ -169,6 +169,49 @@ async fn a_site_silent_past_the_whole_budget_is_cut_and_recorded_down() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_prepared_play_cut_past_the_whole_budget_counts_nothing_against_the_source() {
+    // Nobody waits on it, and the app paces it behind what a viewer
+    // waits on: running out of time may be the app's own doing.
+    let table = Arc::new(table().stalling());
+    let state = state(&table);
+    let preparing = Cx {
+        class: RequestClass::Preparing,
+        site: SiteAccess::Open,
+    };
+    let failed = settled(source(&state).resolve(&preparing, &show(), &ask("1", HEARD))).await;
+    assert!(failed.is_err(), "{failed:?}");
+    assert!(
+        !matches!(health::kept(&state.cache_pool, id()), Health::Down { .. }),
+        "{:?}",
+        health::kept(&state.cache_pool, id())
+    );
+}
+
+#[test]
+fn a_prepared_play_is_paced_behind_what_a_viewer_waits_on() {
+    use crate::scraper::gate::ScrapePriority;
+    assert_eq!(
+        row::priority(RequestClass::Preparing),
+        ScrapePriority::Background
+    );
+    assert_eq!(
+        row::priority(RequestClass::CardCheck),
+        ScrapePriority::Background
+    );
+    for class in [
+        RequestClass::ViewerPlay,
+        RequestClass::ShowPage,
+        RequestClass::Recheck,
+    ] {
+        assert_eq!(
+            row::priority(class),
+            ScrapePriority::Interactive,
+            "{class:?}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_site_not_heard_this_launch_must_answer_first_within_five_seconds() {
     let table = Arc::new(table().delaying(Duration::from_secs(6)));
     let state = state(&table);

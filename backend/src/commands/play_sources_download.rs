@@ -75,6 +75,7 @@ where
         caption: args.caption.as_deref(),
         locale: &locale,
         quality,
+        class: crate::sources::RequestClass::ViewerPlay,
     };
     let range = super::download_range::episode_range(&args.episode);
     let episodes: Vec<String> = match range {

@@ -58,9 +58,11 @@ impl Audio {
 /// check never queues ahead of a viewer waiting on a play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RequestClass {
-    /// A viewer pressed play, or the player is preparing what plays
-    /// next.
+    /// A viewer pressed play.
     ViewerPlay,
+    /// The app is preparing a play nobody waits on yet: the episode
+    /// the player plays next, or the one a show's page warms.
+    Preparing,
     /// A show's page is being drawn.
     ShowPage,
     /// A card on a list of shows is being checked for whether the

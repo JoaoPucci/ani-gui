@@ -28,7 +28,7 @@ use crate::offer::plan::{Copies, Which};
 use crate::offer::play::{Resolved, Wanted};
 use crate::offer::{Mode, SourcesOn};
 use crate::proxy::MediaKind;
-use crate::sources::{Audio, Budget, Captions, EpisodeAsk, Served, SourceId};
+use crate::sources::{Audio, Budget, Captions, EpisodeAsk, RequestClass, Served, SourceId};
 
 /// The video sources' mode, when it takes a play naming `kitsu_id`,
 /// asked from a guessed card or not: the switch is on, the play names
@@ -61,6 +61,7 @@ pub(crate) struct Request<'a> {
     pub(crate) caption: Option<&'a str>,
     pub(crate) locale: &'a str,
     pub(crate) quality: &'a str,
+    pub(crate) class: RequestClass,
 }
 
 impl<'a> Request<'a> {
@@ -78,6 +79,7 @@ impl<'a> Request<'a> {
             caption: args.caption.as_deref(),
             locale,
             quality: crate::scraper::hls::MASTER,
+            class: RequestClass::ViewerPlay,
         }
     }
 
@@ -112,6 +114,7 @@ impl<'a> Request<'a> {
                 budget: Budget::default(),
             },
             copies,
+            class: self.class,
         }
     }
 }

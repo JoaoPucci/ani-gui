@@ -15,9 +15,10 @@ use crate::sources::{Audio, Ceiling, Cx, RequestClass, ShowQuery, SourceError, S
 pub(super) const fn priority(class: RequestClass) -> ScrapePriority {
     match class {
         RequestClass::CardCheck => ScrapePriority::Background,
-        RequestClass::ViewerPlay | RequestClass::ShowPage | RequestClass::Recheck => {
-            ScrapePriority::Interactive
-        }
+        RequestClass::ViewerPlay
+        | RequestClass::Preparing
+        | RequestClass::ShowPage
+        | RequestClass::Recheck => ScrapePriority::Interactive,
     }
 }
 

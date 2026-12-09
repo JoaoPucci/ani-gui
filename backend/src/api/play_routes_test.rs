@@ -786,7 +786,11 @@ async fn with_the_switch_on_a_play_with_no_source_seated_cannot_be_played_now() 
         &seated.state.cache_pool,
         show,
         &[],
-        (&ask, crate::offer::plan::Copies::FallBack),
+        (
+            &ask,
+            crate::offer::plan::Copies::FallBack,
+            crate::sources::RequestClass::ViewerPlay,
+        ),
         crate::offer::run::Since::now(),
         &mut |_| {},
     )

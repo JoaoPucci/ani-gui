@@ -17,6 +17,7 @@ fn request(caption: Option<&'static str>, mode: &'static str) -> Request<'static
         caption,
         locale: "pt-BR",
         quality: "720",
+        class: RequestClass::ViewerPlay,
     }
 }
 
@@ -219,4 +220,17 @@ fn a_row_past_a_count_no_reading_reached_is_unverified_in_the_row_and_the_sessio
     assert!(row.episode_unverified);
     let session = answered(bare_session(), watch, &resolved.played.served, None);
     assert!(session.episode_unverified);
+}
+
+#[test]
+fn a_prefetch_is_a_play_the_app_prepares_and_a_play_is_a_viewers() {
+    for (prefetch, class) in [
+        (true, RequestClass::Preparing),
+        (false, RequestClass::ViewerPlay),
+    ] {
+        let mut args = play_args("3");
+        args.prefetch = prefetch;
+        let wanted = Request::of_play(&args, "1", "en").wanted("3", None, Copies::FallBack);
+        assert_eq!(wanted.class, class, "prefetch {prefetch}");
+    }
 }
