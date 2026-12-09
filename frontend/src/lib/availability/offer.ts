@@ -11,6 +11,11 @@
  * now and why, and what the backend worked out from where the viewer
  * stands: Continue's episode, the steps around the one playing, the
  * range a download starts with, and what is known of the other audio.
+ * No page names where the viewer stands on the check, so those are
+ * worked out with no place, and no page reads them: the pages ask the
+ * steps route for them ($lib/availability/steps) and the other-audio
+ * route ($lib/play/other-audio), which answer from where the viewer
+ * stands now, in either mode.
  *
  * The types here are held to the backend's by `$lib/wire-contract.test.ts`.
  */
