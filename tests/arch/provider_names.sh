@@ -59,9 +59,11 @@
 #      texts `scraper::`, `crate::scraper` and `scraper/` do not
 #      appear in it, in code or in a comment. While none of those
 #      paths exists the rule has no subject, and the run says so.
-#   4. Under `frontend/src`, no file names a source except a test
-#      (`*.test.ts`, `*.spec.ts`, what vitest runs) or a file on the
-#      list, held to its count like rule 1.
+#   4. Under `frontend/src` and `frontend/tests`, no file names a
+#      source except a file on the list, held to its count like rule
+#      1. A test is held like any other file: the renderer names no
+#      source, and neither do the cases that describe it, so a row's
+#      key in a case carries a label no source has.
 #
 # The list only shrinks. It was seeded with every file that named a
 # source when the rule was written, and an entry is an exact count of
@@ -71,7 +73,7 @@
 # code written after the rule has no excuse. An entry for any other
 # path where its source may be named anyway fails as needless.
 #
-# Before anything is searched, both trees are read whole. A tree that
+# Before anything is searched, every tree is read whole. A tree that
 # is missing, or one with a file or a directory under it that cannot
 # be read, fails the run there: what a search of it found would not
 # be all it holds, and nothing is then said about the list, the
@@ -124,12 +126,13 @@
 #   - a source referred to by another spelling than its label: an
 #     abbreviation, or a name assembled at run time;
 #   - how many times a line names a source. Lines are counted;
-#   - anything outside `backend/src` and `frontend/src`: the
-#     integration tests under `backend/tests`, fixtures, tools, the
+#   - anything outside `backend/src`, `frontend/src` and
+#     `frontend/tests`: the integration tests under `backend/tests`,
+#     the end-to-end tests and fixtures under `tests/`, tools, the
 #     Electron shell, workflows, and the docs, where a source's name
 #     belongs.
-# A green run means that no file under those two trees names a source
-# outside the places above and the list as committed.
+# A green run means that no file under those three trees names a
+# source outside the places above and the list as committed.
 
 set -eu
 
@@ -158,7 +161,7 @@ fail() {
 tab=$(printf '\t')
 nl='
 '
-for tree in backend/src frontend/src; do
+for tree in backend/src frontend/src frontend/tests; do
     if [ ! -d "$tree" ]; then
         fail "$tree is missing or cannot be reached: the check would pass about nothing there"
         exit 1
@@ -242,12 +245,6 @@ permitted() {
                 *) [ ! -f "backend/src/scraper/$1.rs" ] || return 0 ;;
             esac
             ;;
-        *.test.ts | *.spec.ts)
-            case "$2" in
-                frontend/src/*) return 0 ;;
-                *) ;;
-            esac
-            ;;
         *) ;;
     esac
     if ! has_own_client "$1"; then
@@ -301,6 +298,7 @@ observed=$(
     for name in $names; do
         occurrences "$name" backend/src
         occurrences "$name" frontend/src
+        occurrences "$name" frontend/tests
     done | sort
 )
 stop_if_a_search_failed "$observed"
