@@ -58,9 +58,10 @@
 	// stray "200" in the To input can't kick off a runaway loop.
 	const rangeMax = $derived(maxEpisode ?? RANGE_FALLBACK_CAP);
 
-	// The opening ranges asked, counted: only the latest one asked, by
-	// the dialog as it is open now, seeds the inputs. Not state: nothing
-	// draws it.
+	// The opening ranges asked, counted: only the latest one asked
+	// seeds the inputs. The inputs reach Range only by asking, so a
+	// dialog closed and opened again drops what it asked before. Not
+	// state: nothing draws it.
 	let seedAsks = 0;
 
 	/** Seed Range's inputs with the range the backend opens one on for
@@ -96,8 +97,6 @@
 
 	$effect(() => {
 		if (open) {
-			// A dialog opened again takes no range asked before.
-			seedAsks += 1;
 			dir = args?.download_dir && args.download_dir.length > 0 ? args.download_dir : defaultDir;
 			busy = false;
 			// IMPORTANT: never *read* a piece of $state inside this
