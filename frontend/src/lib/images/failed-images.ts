@@ -32,7 +32,10 @@
  * not leave keeps its failures. The player keeps one path for a whole
  * sitting, so a still that failed there stays a numeral until the
  * viewer leaves the player, and a show that failed under one search
- * stays on its placeholder under the next.
+ * stays on its placeholder under the next. Only a failure raised while
+ * its image is drawn is recorded: an image taken down before it
+ * answers records nothing (`recordImageFailure`), and a frame drawn
+ * after asks for the address again.
  *
  * It is not the only record in the renderer. Home's Continue cards,
  * the player's start veil and the poster fan each keep their own,

@@ -207,10 +207,9 @@ app it starts: it reads the app's output for content security policy
 violations and for errors the renderer did not catch (a line the shell
 relays as `[renderer:error] Uncaught …`), and for Svelte's
 `derived_inert` warning, which says a page read a `$derived` whose
-component was already destroyed (or on its way out) and got its last
-value back (the
-packaged build writes only the warning's address,
-`https://svelte.dev/e/derived_inert`). It reads them on the first page
+component, or a block in it, was already destroyed or on its way out,
+and got its last value back (the packaged build writes only the
+warning's address, `https://svelte.dev/e/derived_inert`). It reads them on the first page
 too, and, for a launch through Playwright's driver, in the page's
 console and its `pageerror` events as well. The guard's `test` then
 fails a test on any such line it did not declare with

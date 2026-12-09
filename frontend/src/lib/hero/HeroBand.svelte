@@ -45,10 +45,6 @@
 
 	const band = $derived(art ? heroBandView(art, prefs, failedHeroImages) : null);
 
-	// The image's own shape, once it decodes: the framings that show it
-	// whole size its box from it. Kept under the address the image was
-	// drawn from (`./framing`), so it is there when that image is drawn
-	// again and is never another image's.
 	let scrollY = $state(0);
 	$effect(() => followScroll(window, (y) => (scrollY = y)));
 

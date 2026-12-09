@@ -32,9 +32,10 @@
  * destroyed or on its way out, and was handed the value from before.
  * Whatever it decided from that value went by a page that is no longer
  * there. The packaged build writes only the warning's address
- * (https://svelte.dev/e/derived_inert), a development build adds its
- * words, and the main process relays it as a `[renderer:warning]` line;
- * the address is matched. No other Svelte warning is.
+ * (https://svelte.dev/e/derived_inert), which the main process relays
+ * as a `[renderer:warning]` line; a development build writes the
+ * warning's name and words on lines before the address. The address
+ * is matched, on whichever line it lands. No other Svelte warning is.
  *
  * Specs import `test` and `expect` from here instead of
  * '@playwright/test'; the shared launch helper (./launch.ts) guards
@@ -157,8 +158,9 @@ const spawned = new WeakMap<ChildProcess, ReturnType<typeof newGuard>>();
 /** Start reading `child`'s output for violations, uncaught errors and
  *  stale reads as it is spawned, before Playwright's launch of it has
  *  resolved (the launch helper calls this from the spawn itself,
- *  ./launch.ts). The guard counts in the current test from now on, whether or not the
- *  launch resolves; guardPolicy takes it up for the app. */
+ *  ./launch.ts). The guard counts in the current test from now on,
+ *  whether or not the launch resolves; guardPolicy takes it up for the
+ *  app. */
 export function guardSpawned(child: ChildProcess): void {
 	const made = newGuard('spawn');
 	readLines([child.stdout, child.stderr], made.note);

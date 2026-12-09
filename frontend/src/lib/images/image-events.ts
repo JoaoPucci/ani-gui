@@ -11,9 +11,9 @@
  * gone, and read what it named at that moment: a `$derived` of a
  * component already destroyed, which Svelte answers with its last value
  * and a `derived_inert` warning, or the page's state as it stands by
- * then, which describes what the page shows next. A poster card recorded its failure in the
- * next page's visit that way, and the Home hero measured the show it
- * had left for the one it had moved on to.
+ * then, which describes what the page shows next. A poster card
+ * recorded its failure in the next page's visit that way, and the Home
+ * hero measured the show it had left for the one it had moved on to.
  *
  * The action made here takes the value when the image is drawn (the
  * address that may fail, the show being measured) and again whenever
