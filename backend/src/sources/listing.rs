@@ -219,6 +219,9 @@ impl Source for ListingSource {
             heard: Some(&recorder),
         };
         let at_start = RowAtStart::read(state, kitsu_id, mode).await;
+        // The request a stamp put right below serves: a show removed
+        // from history since it began is not stamped.
+        let asked = crate::history::guard::Asked::now(&state.history_path, kitsu_id);
         let mut attempt = ResolveAttempt {
             request,
             on_progress: &mut |_| {},
@@ -256,6 +259,11 @@ impl Source for ListingSource {
         match walked {
             Ok(attempted) => {
                 let served = attempted.value;
+                // As the released resolve does: a stamp an earlier
+                // version wrote by a row's former tag is put right from
+                // the listing paid for, before the row a check would
+                // take instead of fetching the listing.
+                crate::commands::play_native_record::stamp_numbering(state, &served, asked);
                 availability::stamp_after_native(
                     state,
                     kitsu_id,
