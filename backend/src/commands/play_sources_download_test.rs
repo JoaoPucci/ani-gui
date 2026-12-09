@@ -243,31 +243,41 @@ fn each_copy_of_an_episode_gets_a_file_of_its_own_under_a_name_not_the_sources()
 /// The availability row of show 1, as hianime's check keeps it,
 /// listing the show in both copies.
 fn listed_twice(state: &AppState) {
+    listed_twice_for(state, None);
+}
+
+/// [`listed_twice`], the row kept for `ttl` seconds when one is given
+/// rather than the window the check gives it.
+fn listed_twice_for(state: &AppState, ttl: Option<u64>) {
     use crate::commands::play_native_versions::{VersionInfo, VersionKind};
     let copy = |kind, slug: &str| VersionInfo {
         kind,
         show_key: format!("hianime:{slug}"),
         has_mode: Some(true),
     };
-    crate::commands::availability::write_cache_full(
-        state,
-        "1",
-        "sub",
-        None,
-        &crate::commands::availability::AvailabilityResponse {
-            available: true,
-            episode_count: Some(12),
-            extra_episodes: Vec::new(),
-            episode_count_approximate: false,
-            gate_refused: false,
-            unsettled: None,
-            provider: None,
-            versions: vec![
-                copy(VersionKind::Standard, "old-show-1"),
-                copy(VersionKind::Uncensored, "old-show-2"),
-            ],
-        },
-    );
+    let row = crate::commands::availability::AvailabilityResponse {
+        available: true,
+        episode_count: Some(12),
+        extra_episodes: Vec::new(),
+        episode_count_approximate: false,
+        gate_refused: false,
+        unsettled: None,
+        provider: None,
+        versions: vec![
+            copy(VersionKind::Standard, "old-show-1"),
+            copy(VersionKind::Uncensored, "old-show-2"),
+        ],
+    };
+    match ttl {
+        None => crate::commands::availability::write_cache_full(state, "1", "sub", None, &row),
+        Some(ttl) => crate::cache::meta_cache_put(
+            &state.cache_pool,
+            &crate::commands::availability::cache_key("1", "sub"),
+            &serde_json::to_string(&row).expect("row"),
+            ttl,
+        )
+        .expect("the row"),
+    }
 }
 
 #[tokio::test]
@@ -287,6 +297,40 @@ async fn a_name_tagged_for_the_uncensored_copy_names_a_file_a_source_asked_by_nu
     let place = filing.place(None, "Show 1", "3");
     assert_eq!(place.dir, chosen.path().join("Old Show"));
     assert_eq!(place.stem, "Old Show Episode 3");
+}
+
+#[tokio::test]
+async fn a_show_listed_twice_on_a_row_past_its_window_is_still_listed_twice() {
+    // Whether hianime lists a show in two copies does not change when
+    // the check's row is due to be asked again.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    released_row(&seated.state, "Old Show (Uncensored)");
+    listed_twice_for(&seated.state, Some(0));
+    let chosen = tempfile::tempdir().expect("dir");
+    std::fs::create_dir(chosen.path().join("Old Show")).expect("the old folder");
+    let mut filing = Filing::new(&seated.state, "1", chosen.path());
+    let place = filing.place(None, "Show 1", "3");
+    assert_eq!(place.stem, "Old Show Episode 3");
+}
+
+#[test]
+fn the_uncensored_copy_keeps_to_the_folder_found_first_under_another_names_tag() {
+    // The name found first names one folder, a tagged name another:
+    // the uncensored episode goes where the show's others went.
+    use crate::commands::play_native_versions::VersionKind;
+    let chosen = tempfile::tempdir().expect("dir");
+    let kept = chosen.path().join("Kept Show");
+    std::fs::create_dir(&kept).expect("the kept folder");
+    std::fs::create_dir(chosen.path().join("Other Show")).expect("another folder");
+    let names = [
+        "Kept Show".to_string(),
+        "Other Show [Uncensored]".to_string(),
+    ];
+    let uncensored = in_copy(VersionKind::Uncensored);
+    let place = place_among(chosen.path(), Some(&uncensored), &names, "Show 1", "3");
+    assert_eq!(place.dir, kept);
+    assert_eq!(place.stem, "Kept Show (Uncensored) Episode 3");
 }
 
 #[test]
