@@ -35,6 +35,10 @@ export function verdictFor(episode: number, answer: CapGateAnswer | null): CapGa
 	// narrows the type for the comparisons below, and it
 	// keeps the two from drifting apart.
 	if (answer.approximate || refresh.count == null) return { kind: 'failed', refresh };
+	// An episode held back because the source that had it did not
+	// answer was not read for: saying it is still not there would
+	// claim the catalogue was.
+	if (unreached(episode, answer)) return { kind: 'failed', refresh };
 	// `beyondPlayable` decides the rest, rather than a
 	// fresh comparison: the rule that dimmed the tile has
 	// to be the rule that un-dims it, half-episode
@@ -46,10 +50,6 @@ export function verdictFor(episode: number, answer: CapGateAnswer | null): CapGa
 	// until the strip hears about it every tile between
 	// the two caps stays enabled on a number that is no
 	// longer true.
-	// An episode held back because the source that had it did not
-	// answer was not read for: saying it is still not there would
-	// claim the catalogue was.
-	if (unreached(episode, answer)) return { kind: 'failed', refresh };
 	if (beyondPlayable(episode, refresh.count)) return { kind: 'still-gated', refresh };
 	return { kind: 'cleared', count: refresh.count, refresh };
 }

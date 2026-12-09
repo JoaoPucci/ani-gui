@@ -104,7 +104,8 @@ pub(super) const fn reaching(reach: Option<u32>) -> Survey {
 /// says so; and nothing settled otherwise.
 ///
 /// A viewer's ask to check again is told how far the source was seen,
-/// however long ago. It reaches a source closed to it only when the
+/// however long ago that walk was, for as long as the reach is kept
+/// (thirty days from its last walk). It reaches a source closed to it only when the
 /// source cannot be asked or its site has just failed the ask, and
 /// what it is told then is read for what exists and cannot be played
 /// now, never for what plays.

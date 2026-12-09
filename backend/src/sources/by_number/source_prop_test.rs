@@ -39,7 +39,7 @@ fn class() -> impl Strategy<Value = RequestClass> {
 proptest! {
     /// What kept facts say with the site closed: a "not carried" that
     /// stands is said to every request; a check again is told how far
-    /// the source was seen, however long ago; every other request only
+    /// the kept reach goes, however old; every other request only
     /// what still vouches. A check again is never told less than any
     /// other request.
     #[test]

@@ -50,7 +50,7 @@ impl Reading<'_> {
     /// asked before the answer goes out. A site whose answer settles
     /// nothing (it failed the ask, or said nothing either way) leaves
     /// the source silent: it is read for what it kept, as far as it
-    /// was seen however long ago, which exists and cannot be played
+    /// was last seen while that is kept, which exists and cannot be played
     /// now, and nothing it kept is offered or taken for a verdict.
     async fn rechecked(&self, seat: &Seated) -> SourceView {
         let facts = self.said(seat, SiteAccess::Open).await;
@@ -69,8 +69,8 @@ impl Reading<'_> {
     }
 
     /// What `seat`, which cannot be asked, says on a viewer's ask to
-    /// check again. It is read as far as it was last seen, however
-    /// long ago, so it may hold more: what it holds is read as a
+    /// check again. It is read as far as it was last seen while that
+    /// is kept, so it may hold more: what it holds is read as a
     /// silent source's, never as how far it goes. A "no" it kept
     /// still stands.
     async fn unasked_again(&self, seat: &Seated) -> SourceView {
