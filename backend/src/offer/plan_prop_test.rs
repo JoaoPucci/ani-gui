@@ -260,6 +260,10 @@ proptest! {
         if named && copy == CopyServed::Other {
             prop_assert_eq!(taken, None);
         }
+        // The named copy is taken as named, whichever step it served.
+        if copy == CopyServed::Named {
+            prop_assert_eq!(taken, Some(Which::AsAsked));
+        }
         // A play holding to one copy, the named one or the numbered,
         // takes no other.
         if copies != Copies::FallBack && copy == CopyServed::Other {

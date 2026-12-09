@@ -1,6 +1,6 @@
 //! The copy a range download keeps, in each state of the switch. With
-//! it on, a range is one copy throughout (the design's section 2,
-//! decision 4): the copy named, or the numbered one, and an episode
+//! it on, a range is one copy throughout: the copy named, or the
+//! numbered one, and an episode
 //! that copy lacks ends the range as a released range ends at an
 //! episode it cannot get. With it off, the released range takes such
 //! an episode from the other copy, as it always has.
@@ -38,6 +38,15 @@ fn two_copies(
     on: bool,
     lacks: VersionKind,
 ) -> Scratch<Arc<AppState>> {
+    two_copies_lacking(kitsu, on, (lacks, 2))
+}
+
+/// [`two_copies`], the copy `lacks` having nothing for `lacking`.
+fn two_copies_lacking(
+    kitsu: &wiremock::MockServer,
+    on: bool,
+    (lacks, lacking): (VersionKind, u32),
+) -> Scratch<Arc<AppState>> {
     let card = |slug: &str, title: &str| BrowseHit {
         slug: slug.into(),
         title: title.into(),
@@ -56,7 +65,7 @@ fn two_copies(
     for (listing, copy) in [(1, VersionKind::Standard), (2, VersionKind::Uncensored)] {
         for episode in [1, 2] {
             let id = listing * 1000 + u64::from(episode);
-            table = if episode == 2 && copy == lacks {
+            table = if episode == lacking && copy == lacks {
                 table
                     .stream_from(id, "sub", Answer::fails(|| AniError::NoResults))
                     .mode(id, "sub", false)
@@ -204,4 +213,19 @@ async fn with_the_switch_off_a_range_takes_an_episode_its_copy_lacks_from_the_ot
         assert!(calls.contains(&url(first, 1)), "{version:?}: {calls}");
         assert!(calls.contains(&url(second, 2)), "{version:?}: {calls}");
     }
+}
+
+#[tokio::test]
+async fn with_the_switch_on_a_range_whose_numbered_copy_lacks_its_first_episode_downloads_nothing()
+{
+    let kitsu = kitsu().await;
+    let state = two_copies_lacking(&kitsu, true, (VersionKind::Standard, 1));
+    let (outcome, calls, _) = range(&state, true, None).await;
+    assert!(
+        matches!(outcome, Err(AniError::EpisodeUnavailable)),
+        "{outcome:?}"
+    );
+    // Not the uncensored copy's first episode, then the standard
+    // copy's second: nothing is transferred.
+    assert_eq!(calls, "");
 }

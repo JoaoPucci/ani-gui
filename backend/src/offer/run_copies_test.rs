@@ -6,7 +6,7 @@ use super::fake::{ask, asked, log, pool, serve, show, Answer, Fake, PLAY};
 use super::*;
 use crate::sources::notes;
 use crate::sources::registry::ORDER;
-use crate::sources::{Addressing, CopyServed};
+use crate::sources::{Addressing, CopyServed, SourceError};
 
 /// Kitsu's length for every episode of the show, in seconds.
 const KITSU: f64 = 24.0 * 60.0;
@@ -146,6 +146,101 @@ async fn a_play_naming_no_copy_takes_the_copy_that_has_the_episode() {
     assert_eq!((played.source, played.which), (listing(), Which::AsAsked));
 }
 
+/// The sources asked by number having nothing for the episode, and the
+/// source with a list of its own answering an ask for a named copy with
+/// `named`.
+fn alone(log: &std::sync::Arc<std::sync::Mutex<super::fake::Log>>, named: Answer) -> Vec<Seat> {
+    vec![
+        Fake::new(by_number(0), Answer::Fail(SourceError::NoSuchEpisode), log).seat(),
+        Fake::new(by_number(1), Answer::Fail(SourceError::NoSuchEpisode), log).seat(),
+        Fake::new(listing(), serve(Some(KITSU)), log)
+            .named(named)
+            .seat(),
+    ]
+}
+
+/// Twice Kitsu's length: far from it.
+const FAR: f64 = 2.0 * KITSU;
+
+#[tokio::test]
+async fn a_numbered_file_noted_wrong_is_not_taken_for_a_named_copy() {
+    let (pool, log) = (pool(), log());
+    let now = crate::sources::facts::now();
+    notes::note_bad(&pool, &numbered_spot(listing(), 3), now);
+    let seats = alone(&log, in_copy("standard"));
+    // The plan skips the source's numbered copy, noted as the wrong
+    // file: served in place of the named one, it is not taken either.
+    assert_eq!(
+        played(&pool, &seats, &uncensored("3"), Copies::FallBack).await,
+        Err(Unserved::Unavailable)
+    );
+    assert_eq!(asked(&log), [listing(), by_number(0), by_number(1)]);
+}
+
+#[tokio::test]
+async fn a_far_file_taken_for_a_named_copy_is_not_confirmed_by_its_own_length() {
+    let (pool, log) = (pool(), log());
+    let far = Answer::InCopy("standard", Box::new(serve(Some(FAR))));
+    let seats = alone(&log, far);
+    let played = played(&pool, &seats, &uncensored("3"), Copies::FallBack)
+        .await
+        .expect("served");
+    assert_eq!((played.source, played.which), (listing(), Which::Default));
+    // Nobody else had the episode: the far file plays alone, and the
+    // source's own numbered step is not asked to confirm it.
+    let counts = crate::sources::counts::kept(&pool, listing());
+    assert_eq!((counts.far_alone, counts.far_confirmed), (1, 0));
+    assert_eq!(asked(&log), [listing(), by_number(0), by_number(1)]);
+}
+
+#[tokio::test]
+async fn a_far_file_taken_for_a_named_copy_loses_to_a_near_one_and_is_noted_wrong() {
+    let (pool, log) = (pool(), log());
+    let far = Answer::InCopy("standard", Box::new(serve(Some(FAR))));
+    let seats = three(&log, far);
+    let played = played(&pool, &seats, &uncensored("3"), Copies::FallBack)
+        .await
+        .expect("served");
+    assert_eq!(
+        (played.source, played.which),
+        (by_number(0), Which::Default)
+    );
+    let now = crate::sources::facts::now();
+    assert!(notes::read(&pool, &numbered_spot(listing(), 3)).bad(now));
+    assert_eq!(asked(&log), [listing(), by_number(0)]);
+}
+
+#[tokio::test]
+async fn the_named_copy_served_for_the_numbered_one_is_taken_as_named() {
+    // The ask for the named copy did not settle; asked for the
+    // numbered copy, the source served the named one, which a range
+    // starting on the named copy takes as that copy.
+    for copies in [Copies::FallBack, Copies::KeepNumbered] {
+        let (pool, log) = (pool(), log());
+        let seats = vec![
+            Fake::new(by_number(0), Answer::Fail(SourceError::NoSuchEpisode), &log).seat(),
+            Fake::new(by_number(1), Answer::Fail(SourceError::NoSuchEpisode), &log).seat(),
+            Fake::new(listing(), in_copy("uncensored"), &log)
+                .named(Answer::Fail(SourceError::Inconclusive))
+                .seat(),
+        ];
+        let played = played(&pool, &seats, &uncensored("3"), copies)
+            .await
+            .expect("served");
+        assert_eq!(
+            (played.source, played.which),
+            (listing(), Which::AsAsked),
+            "{copies:?}"
+        );
+        // The named copy's file is noted nowhere the numbered one's is.
+        assert_eq!(
+            notes::read(&pool, &numbered_spot(listing(), 3)).subtitles,
+            None,
+            "{copies:?}"
+        );
+    }
+}
+
 #[test]
 fn a_play_takes_what_the_copies_it_holds_to_allow() {
     use CopyServed::{Named, Numbered, Other};
@@ -187,6 +282,9 @@ fn a_play_takes_what_the_copies_it_holds_to_allow() {
             Some(Default),
         ),
         (Default, false, Copies::KeepNumbered, Other, None),
+        // The named copy served for the numbered one is the named copy.
+        (Default, false, Copies::FallBack, Named, Some(AsAsked)),
+        (Default, false, Copies::KeepNumbered, Named, Some(AsAsked)),
     ] {
         assert_eq!(
             super::super::plan::taken(which, named, copies, copy),
