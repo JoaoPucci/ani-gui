@@ -2684,7 +2684,7 @@
 		const title = detail?.canonical_title ?? null;
 		pageTrail.name(page.url.pathname, [
 			{ label: m.breadcrumb_home(), href: '/' },
-			{ label: title ?? m.breadcrumb_anime(), href: showHref },
+			{ label: title ?? m.breadcrumb_anime(), href: showHref, show: true },
 			{ label: m.play_head_title_episode_prefix({ episode: String(episodeNum) }) }
 		]);
 	});

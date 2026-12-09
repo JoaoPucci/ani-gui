@@ -17,14 +17,15 @@
  *     controls, and the page with them, past the edge for as long as
  *     the page stayed open. The trail now gives way, and it gives
  *     way from the title: the short labels beside it stay whole. The
- *     search pill still narrows first, as it did before the trail
- *     could shrink, so the title is only cut once the pill can give
- *     no more.
+ *     title keeps six rem of the row, or all of itself where that is
+ *     less: the rest of the row gives way first, and last the trail
+ *     moves to a row of its own ($lib/topbar/fold;
+ *     topbar-crowded.spec.ts walks it in the most crowded row).
  *
  * So the reader arrives the way a reader does — searching, then
- * opening the show — at the app's smallest window, at a width where
- * the topbar is short of room and the pill narrows to make it, and at
- * a common desktop width, with motion on. The page's overflow is sampled on every
+ * opening the show — at the app's smallest window, at a width between
+ * it and a desktop's, and at a common desktop width, with motion
+ * on. The page's overflow is sampled on every
  * frame from the click through the entry animation (and the sampler
  * must have seen the hero's entry running, or the check proves
  * nothing), and read again once everything has settled.
@@ -54,11 +55,9 @@ import {
 } from './launch';
 import { answer } from './stubs';
 
-/** The app's minimum window; a width where the topbar is short of
- *  room, so the order in which pill and trail give way shows (the spec
- *  asserts that the row is short there); a common desktop width. */
+/** The app's minimum window; a width between it and a desktop's; a
+ *  common desktop width. */
 const WIDTHS = [960, 1100, 1280];
-const SQUEEZED = 1100;
 
 /** Long enough to fill the breadcrumb's cap on a title. */
 const TITLE = 'JoJo no Kimyou na Bouken Part 6: Stone Ocean';
@@ -358,42 +357,21 @@ test('the show page does not scroll sideways while it opens or once it has', asy
 				)
 				.toEqual([]);
 
-			// The pill narrows first: if the trail is narrower than its
-			// full width, the pill is already at its narrowest.
-			const squeeze = await page.evaluate(() => {
-				const crumbs = document.querySelector<HTMLElement>('.crumbs')!;
-				const pill = document.querySelector<HTMLElement>('.topbar-search')!;
-				// The box's width at `width`, out of the row's shrinking.
-				const natural = (el: HTMLElement, width: string) => {
-					const was = el.style.cssText;
-					el.style.width = width;
-					el.style.flex = 'none';
-					const w = el.getBoundingClientRect().width;
-					el.style.cssText = was;
-					return w;
-				};
+			// The title gives way, down to its own room and no further: six
+			// rem of the row, or all of itself where that is less.
+			const title = await page.evaluate(() => {
+				const label = document.querySelector<HTMLElement>('.crumbs li.yields > :is(a, span)')!;
 				return {
-					crumbs: crumbs.getBoundingClientRect().width,
-					crumbsFull: natural(crumbs, 'max-content'),
-					pill: pill.getBoundingClientRect().width,
-					pillMin: natural(pill, 'min-content'),
-					pillMax: parseFloat(getComputedStyle(pill).maxInlineSize)
+					text: label.textContent?.trim() ?? '',
+					shown: label.getBoundingClientRect().width,
+					whole: label.scrollWidth,
+					rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
 				};
 			});
-			if (width === SQUEEZED) {
-				// The row has to be short here, or the order below never shows.
-				expect
-					.soft(squeeze.pill, `at ${width}px the search pill had all the room it wanted`)
-					.toBeLessThan(squeeze.pillMax - 0.5);
-			}
-			if (squeeze.crumbs < squeeze.crumbsFull - 0.5) {
-				expect
-					.soft(
-						squeeze.pill,
-						`at ${width}px the trail was cut while the search pill could still narrow`
-					)
-					.toBeLessThanOrEqual(squeeze.pillMin + 0.5);
-			}
+			expect.soft(title.text, `at ${width}px the title is the label that gives way`).toBe(TITLE);
+			expect
+				.soft(title.shown, `at ${width}px the title shows ${title.shown.toFixed(1)}px`)
+				.toBeGreaterThanOrEqual(Math.min(6 * title.rem, title.whole) - 0.5);
 		}
 	} finally {
 		await app.close();
