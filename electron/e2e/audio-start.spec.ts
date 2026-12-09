@@ -19,7 +19,7 @@ import http from 'node:http';
 import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { appWindow, launchPackagedApp, packagedBinary } from './launch';
+import { appWindow, launchPackagedApp, packagedBinary, stopApp } from './launch';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 
 const audioDir = path.join(__dirname, 'fixtures', 'dual-audio');
@@ -99,7 +99,7 @@ async function audioPlaylistsAskedIn(mode: 'sub' | 'dub'): Promise<string[]> {
 			.toBeGreaterThan(0);
 		return [...new Set(stream.asked.filter((n) => n.startsWith('audio-')))];
 	} finally {
-		await app.close();
+		await stopApp(app);
 		stream.close();
 	}
 }

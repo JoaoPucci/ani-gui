@@ -22,7 +22,7 @@ import http from "node:http";
 import type net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { appWindow, launchPackagedApp, packagedBinary } from "./launch";
+import { appWindow, launchPackagedApp, packagedBinary, stopApp } from "./launch";
 import { playFromContinue, routeRealPlay, writeReplayConfig } from "./real-play";
 
 const mediaDir = path.join(__dirname, "fixtures", "captions");
@@ -129,7 +129,7 @@ test("the player starts on Auto at the top level whatever the settings hold, and
     });
     expect(lines).toBeLessThan(1.5);
   } finally {
-    await app.close();
+    await stopApp(app);
     media.close();
   }
 });
