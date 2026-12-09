@@ -91,6 +91,15 @@ pub(super) fn key(kitsu_id: &str, mal: u32) -> String {
     )
 }
 
+/// The kept filing of Kitsu's `kitsu_id` on MyAnimeList entry `mal`,
+/// when a live row says it. Asks nothing.
+pub(super) fn kept(pool: &crate::cache::SqlitePool, kitsu_id: &str, mal: u32) -> Option<Filing> {
+    let body = meta_cache_get(pool, &key(kitsu_id, mal)).ok().flatten()?;
+    serde_json::from_str::<Kept>(&body)
+        .ok()
+        .map(|kept| kept.filing())
+}
+
 /// What a filing is read with.
 pub(super) struct Reading<'a> {
     /// The app's state.
@@ -117,12 +126,10 @@ pub(super) async fn filing(
     mal: u32,
 ) -> Filing {
     let pool = &reading.state.cache_pool;
-    let key = key(&ours.id, mal);
-    if let Ok(Some(body)) = meta_cache_get(pool, &key) {
-        if let Ok(kept) = serde_json::from_str::<Kept>(&body) {
-            return kept.filing();
-        }
+    if let Some(filing) = kept(pool, &ours.id, mal) {
+        return filing;
     }
+    let key = key(&ours.id, mal);
     let Some(kept) = read::read(reading, ours, mal).await else {
         return Filing::Unread;
     };

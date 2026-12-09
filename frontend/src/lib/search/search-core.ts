@@ -48,6 +48,11 @@ export interface SearchRunnerDeps {
 	/** A resumed search has its results up: whether the card the reader
 	 *  left at the top of the screen is among them. */
 	onReached?: (found: boolean) => void;
+	/** A saved search was brought back as it was, its results shown
+	 *  without the `filter`: the results, the audio they were judged
+	 *  for, and the run's signal, which aborts once the search is
+	 *  replaced or the runner stops. */
+	onRestored?: (hits: KitsuAnimeRef[], mode: 'sub' | 'dub', signal: AbortSignal) => void;
 	/** The clock; `Date.now` unless a test gives one. */
 	now?: () => number;
 }

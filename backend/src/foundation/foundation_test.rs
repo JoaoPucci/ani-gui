@@ -1542,3 +1542,6 @@ async fn with_anilist_down_a_source_asked_by_number_settles_nothing_and_keeps_no
         crate::sources::health::Health::default()
     );
 }
+
+#[path = "placing_test.rs"]
+mod card_placing;

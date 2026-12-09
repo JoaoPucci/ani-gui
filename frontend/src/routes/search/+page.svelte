@@ -28,7 +28,9 @@
 	import Strip from '$lib/components/Strip.svelte';
 	import SkeletonRow from '$lib/components/SkeletonRow.svelte';
 	import { filterAvailable } from '$lib/availability/filter';
-	import { filterAvailableProgressive } from '$lib/availability/progressive';
+	import { restoredVerdicts, searchPageFilter } from '$lib/availability/surface-filters';
+	import { createCardVerdicts, verdictAttr } from '$lib/availability/card-verdicts';
+	import { flagOn } from '$lib/flags';
 	import { pickAvailabilityMode } from '$lib/availability/mode';
 	import { createSearchRunner } from '$lib/search/run-search';
 	import {
@@ -319,6 +321,10 @@
 	// (A → B → A), which a text comparison could not distinguish.
 	// The closures below are the page-side adapter, one Svelte
 	// reassignment each.
+	// Each card's verdict, in the video sources' mode: a card stays
+	// where it is whatever its verdict, and carries it as
+	// `data-verdict`.
+	const cardVerdicts = createCardVerdicts();
 	const searchRunner = createSearchRunner({
 		searchPage: (q, offset, order, signal) => kitsuSearchPage(q, offset, order, { signal }),
 		getConfig: async () => {
@@ -330,8 +336,8 @@
 			return config;
 		},
 		pickMode: pickAvailabilityMode,
-		filter: (items, mode, emit, signal) =>
-			filterAvailableProgressive(items, mode, emit, undefined, undefined, signal),
+		filter: searchPageFilter(flagOn('video_sources'), cardVerdicts),
+		onRestored: restoredVerdicts(flagOn('video_sources'), cardVerdicts),
 		onResults: (visible) => {
 			results = visible;
 		},
@@ -614,6 +620,7 @@
 					class="card"
 					class:card-restored={restoredIds.has(hit.id)}
 					data-card-id={hit.id}
+					data-verdict={verdictAttr($cardVerdicts, hit.id)}
 					style="--i: {slotOf.get(hit.id) ?? i}; --accent: {accent};"
 				>
 					<a href={resolve('/anime/[id]', { id: hit.id })} class="card-link">

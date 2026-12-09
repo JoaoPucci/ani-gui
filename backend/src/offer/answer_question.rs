@@ -91,7 +91,9 @@ pub(super) const fn other(audio: Audio) -> Audio {
 /// page was handed where the catalogue read nothing: a read that did
 /// not answer leaves the show found by the page's own title, year,
 /// kind, count and status, as the released check finds it. A check nobody
-/// waits on reads no catalogue at all, and is found that way.
+/// waits on reads only what the catalogue has kept
+/// ([`crate::foundation::placing::kept`]), and is found that way past
+/// it.
 pub(super) async fn show_asked(state: &Arc<AppState>, on: SourcesOn, asked: &Question) -> Show {
     let args = &asked.released;
     let ask = Ask {
@@ -111,12 +113,10 @@ pub(super) async fn show_asked(state: &Arc<AppState>, on: SourcesOn, asked: &Que
             ..Show::unread(&ask)
         }
     } else if asked.class() == RequestClass::CardCheck {
-        // Nobody waits on a card's check, and it asks nobody: the
-        // sources are read for what they kept of the show as the
-        // card names it. One asked by tracker number keeps its facts
-        // by a number only the catalogue gives, so it settles
-        // nothing here, as in the batch read.
-        Show::unread(&ask)
+        // A card's answer is read from what the sources kept once its
+        // check has asked them ([`crate::offer::card::check`]): the
+        // show is placed as the app has kept it, asking nobody.
+        foundation::placing::kept(state, on, &ask)
     } else {
         let cx = Cx {
             class: asked.class(),
