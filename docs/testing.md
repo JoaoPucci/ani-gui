@@ -423,7 +423,7 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | `rust.yml`, job `picker oracle fuzz` | the same changes as `picker oracle agreement`; draws 20000 pools from the run number as its seed and prints the seed | yes |
 | `rust.yml`, job `episode map oracle agreement` | PR touches `backend/**`, `tests/fixtures/tracker-map/**`, `tests/tracker-map-oracle/**`, `docs/title-resolution.md` or the workflow — the same script | yes |
 | `frontend.yml` | PR touches `frontend/**` | yes |
-| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and report a no-op otherwise | yes, its `Playwright + _electron` job; its other jobs (the release-shaped package and Windows backend, and the Windows helper tests below) report without being required checks |
+| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and report a no-op otherwise | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; the release-shaped package and Windows backend jobs report without being required checks |
 | `arch.yml` | always | yes |
 | `mutation.yml` | nightly cron + manual dispatch | no (informational) |
 | `packages.yml` | every PR; the builds run only when the PR touches `electron/package.json`, `electron/build-resources/**`, `electron/scripts/fetch-{windows,linux}-deps.mjs`, `electron/scripts/repack-appimage.mjs`, `electron/lib/{dep-staging,linux-launcher,appimage-tree,sandbox-probe}.cjs`, an `electron/electron-builder.*` config, an `.npmrc` (root or `electron/`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `backend/.cargo/**`, `rust-toolchain.toml`, `.github/actions/{pnpm,apt}-install/`, its filter, `tools/package-shape.sh`, `tools/appimage-catalog-check.sh` or the workflow — decided by `tools/packages-filter.sh`, which `tests/bash/arch/packages_filter.bats` runs, from the PR's own changes since it branched; also started by hand | yes, its `packages-build` job, which passes when the builds and the AppImage start-up check passed or were not needed |
@@ -442,9 +442,8 @@ the session watcher, process groups read from `/proc`, a POSIX shell)
 skips there through node:test's `skip`, giving its reason, so the
 run's report lists what it did not run and why; every other case runs
 on both.
-`tests/arch/electron_unit.sh` holds that both jobs run the suite. The
-Windows job is not a required check, so a red run there does not by
-itself block a merge.
+`tests/arch/electron_unit.sh` holds that both jobs run the suite. Both
+are required checks.
 
 ### Packages built in CI
 
