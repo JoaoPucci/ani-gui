@@ -50,10 +50,10 @@ export const breadcrumb = writable<BreadcrumbSegment[]>([]);
  *  A page that names itself with a show's title holds the title's place
  *  from the start, and every other label it will name: the trail it
  *  lands with has the same labels, the title in the place "Anime"
- *  held, and the top bar has nothing to settle again when it does. The player is the
- *  exception: it names its whole trail, the episode with it, as it
- *  mounts, before the layout's reset (`pageTrail`), and the trail here
- *  is its fallback only. */
+ *  held, and the top bar has nothing to settle again when it does.
+ *  The player is the exception: it names its whole trail, the episode
+ *  with it, as it mounts, before the layout's reset (`pageTrail`), and
+ *  the trail here is its fallback only. */
 export function defaultTrailFor(routeId: string | null, path?: string): BreadcrumbSegment[] {
 	if (!routeId || routeId === '/') {
 		return [{ label: m.breadcrumb_home() }];

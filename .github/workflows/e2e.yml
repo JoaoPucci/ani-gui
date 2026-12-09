@@ -109,8 +109,12 @@ jobs:
         # gives keyring-unresponsive.spec.ts a session bus of its own,
         # with a secret service that never answers; `libsecret-1-0` is
         # what Chromium loads to ask it, and without it safeStorage
-        # falls back to basic_text and never asks. `fonts-dejavu-core` is
-        # the wide face topbar-crowded.spec.ts draws the top bar in.
+        # falls back to basic_text and never asks. `fonts-dejavu-core`
+        # provides DejaVu Sans, the wide face the specs that draw a page
+        # in it read from /usr/share/fonts/truetype/dejavu
+        # (topbar-crowded, placeholders-land-in-place,
+        # franchise-placeholder-wrap): installed here so they do not
+        # depend on the runner's image carrying it.
         uses: ./.github/actions/apt-install
         with:
           packages: >-

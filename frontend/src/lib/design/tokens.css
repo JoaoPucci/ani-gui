@@ -18,7 +18,10 @@
  * Until self-hosted, the chains below try those by name (used if locally
  * installed) before falling through to ui-* and platform defaults. No
  * @import here: nothing is fetched over the network for type, so until
- * the faces are self-hosted they are used only when installed locally. */
+ * the faces are self-hosted they are used only when installed locally.
+ * A self-hosted face loads after the page: the top bar's fold settles
+ * on changes it hears and does not hear a face landing
+ * ($lib/topbar/fold-action), so self-hosting means settling it then. */
 
 :root {
 	color-scheme: dark;
