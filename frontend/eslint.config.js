@@ -139,8 +139,8 @@ export default ts.config(
 				// place: it would run after its frame is gone.
 				// tests/lint/image-events.test.ts runs these over fixtures.
 				...[
-					'SvelteAttribute[key.name=/^on(load|error)$/]',
-					'SvelteShorthandAttribute[key.name=/^on(load|error)$/]',
+					'SvelteAttribute[key.name=/^on(load|error)(capture)?$/]',
+					'SvelteShorthandAttribute[key.name=/^on(load|error)(capture)?$/]',
 					"SvelteDirective[kind='EventHandler'][key.name.name=/^(load|error)$/]"
 				].map((attribute) => ({
 					selector: `SvelteElement[name.name='img'] > SvelteStartTag > ${attribute}`,
