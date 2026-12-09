@@ -10,6 +10,7 @@
  */
 
 import {
+	availabilitySteps,
 	historyLink,
 	historyLinkCandidates,
 	historyLinkGroup,
@@ -41,7 +42,8 @@ export function appLinkDeps(): LinkDeps {
 		verdict: historyLinkVerdict,
 		show: kitsuAnimeDetail,
 		link: (card, rows, kitsuId) => announced(historyLink(card, rows, kitsuId)),
-		group: historyLinkGroup
+		group: historyLinkGroup,
+		steps: availabilitySteps
 	};
 }
 

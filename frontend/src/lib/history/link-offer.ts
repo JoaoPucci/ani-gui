@@ -52,8 +52,9 @@ export interface LinkDeps {
 	link: (card: string, rows: string[], kitsuId: string) => Promise<LinkOutcome>;
 	/** The rows a link from a card would write ($lib/api `historyLinkGroup`). */
 	group: (request: LinkGroupRequest) => Promise<string[]>;
-	/** Not yet read. */
-	steps?: (asks: StepsAsk[]) => Promise<Steps[]>;
+	/** Where a card's Continue goes, as the backend answers it
+	 *  ($lib/api `availabilitySteps`). */
+	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 }
 
 /** The offer: the card's row, and the show it is guessed as. For a

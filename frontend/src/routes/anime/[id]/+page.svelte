@@ -55,7 +55,8 @@
 		type KitsuAnimeRef,
 		type KitsuEpisode,
 		type VersionInfo,
-		type VersionKind
+		type VersionKind,
+		availabilitySteps
 	} from '$lib/api';
 	import { ctaState } from '$lib/detail/cta-state';
 	import {
@@ -128,10 +129,11 @@
 	import { handleRadioKey } from '$lib/versions/radio-keys';
 	import { versionLabel } from '$lib/versions/version-label';
 	import { followPlayed } from '$lib/play/played-episode';
-	import { computePlayLabel, isSingleVideo } from '$lib/detail/play-label';
+	import { computePlayLabel, heldLabel, isSingleVideo } from '$lib/detail/play-label';
 	import { isMusicSubtype } from '$lib/history/resolve';
 	import { audioKey, mergeRow, rowFor, type AvailabilityRow } from '$lib/availability/row';
-	import { pickResumeEpisode } from '$lib/play/next-episode';
+	import { StepsBook } from '$lib/availability/steps-book.svelte';
+	import type { StepsAsk } from '$lib/availability/steps';
 	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { markStarted, movePosition, readPosition } from '$lib/play/watch-position';
@@ -1390,6 +1392,10 @@
 		// cap as unbounded, so the warm would resolve
 		// aired-but-uncatalogued padded tiles.
 		if (!availabilityResolved) return;
+		// ...and for where Play goes, as the backend answers it: the hero
+		// target. The warm runs again once it is in.
+		const heroEpisode = pageSteps.now('page')?.resume.episode;
+		if (heroEpisode === undefined) return;
 		const mode = audio;
 		// Read here so a new choice re-warms under its own keys; the
 		// other version's warmed sessions are never served for it.
@@ -1412,7 +1418,7 @@
 		const targets = detailWarmTargets({
 			cacheResolutions: config.cache_resolutions,
 			visible: episodes ? episodes.map((e) => e.number ?? e.relative_number ?? null) : null,
-			heroEpisode: defaultEpisode(),
+			heroEpisode,
 			airing,
 			playableCount: playableEpisodeCount,
 			listed: warmListed
@@ -1562,20 +1568,37 @@
 		return detail?.canonical_title ?? '';
 	}
 
-	/** Hero CTA target. When the user has watched this show before
-	 *  (resumeEntry populated from the reverse cache), point at the
-	 *  episode AFTER the one they last watched, capped at the show's
-	 *  known episode_count so we don't propose a non-existent ep.
-	 *  Falls back to episode 1. */
-	function defaultEpisode(): number {
-		// Delegated to the shared helper so the home Continue Watching
-		// card and this CTA compute the same answer from the same
-		// inputs: no resume entry → 1, mid-show → last + 1, at cap →
-		// last (Replay branch). The cap clamps to the aired count so a
-		// user watched through the aired episodes gets Replay of the
-		// last aired one instead of Continue into an unaired episode.
+	/** Where Play goes, as the backend answers it for what the page
+	 *  holds ($lib/availability/steps-book.svelte): with no history,
+	 *  episode 1; mid-show, the one after the last watched; at the cap,
+	 *  the last watched again (Replay); left part-way, back to it. The
+	 *  cap clamps to the aired count so a user watched through the aired
+	 *  episodes gets Replay of the last aired one instead of Continue
+	 *  into an unaired episode. The same answer as the home Continue
+	 *  card's for the same row and cap. */
+	const pageSteps = new StepsBook(availabilitySteps);
+	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
-		return pickResumeEpisode(last, airedCap(episodeCap, airing), leftPartWay(last));
+		return {
+			cap: airedCap(episodeCap, airing),
+			last_watched: last,
+			left_part_way: leftPartWay(last)
+		};
+	}
+	$effect(() => {
+		pageSteps.update({ page: stepsAsk() });
+	});
+
+	/** Hero CTA target, for an action: the backend's answer for the page
+	 *  as it is now, the kept position read again — at once when that is
+	 *  answered, so the click acts in its own turn as it always did, else
+	 *  once it is; null when it could not be asked. */
+	function defaultEpisode(): number | null | Promise<number | null> {
+		pageSteps.update({ page: stepsAsk() });
+		return (
+			pageSteps.now('page')?.resume.episode ??
+			pageSteps.when('page').then((steps) => steps?.resume.episode ?? null)
+		);
 	}
 
 	/** Whether the last watched episode was left part-way, its position
@@ -1591,13 +1614,18 @@
 	 *  "Play episode 1" / "Continue · Episode N" / "Replay ·
 	 *  Episode N" based on the resume entry and the capped
 	 *  defaultEpisode. */
+	// While the answer for the page as it is now is out, the button keeps
+	// the label it had ($lib/detail/play-label).
+	const holdLabel = heldLabel();
 	const playLabel = $derived.by(() => {
-		const state = computePlayLabel({
-			isSingleVideo: singleVideo,
-			resumeEntry,
-			defaultEpisode: defaultEpisode(),
-			leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null)
-		});
+		const state = holdLabel(
+			computePlayLabel({
+				isSingleVideo: singleVideo,
+				resumeEntry,
+				defaultEpisode: pageSteps.now('page')?.resume.episode ?? null,
+				leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null)
+			})
+		);
 		switch (state.kind) {
 			case 'watch':
 				return m.detail_play_button_watch();
@@ -1748,11 +1776,23 @@
 		return current() && !actionBusy;
 	}
 
+	/** Open the change-show picker, naming the episode Play goes to when
+	 *  the offer is for the page's own resume row. */
+	async function startLinkPicker() {
+		const own = resumeEntry?.id === linkSession.offer?.entry.id;
+		const known = own ? defaultEpisode() : null;
+		const episode = known instanceof Promise ? await known : known;
+		void linkSession.start(episode ?? undefined);
+	}
+
 	async function onPlay() {
 		if (nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (nothingAiredYet || airingIsPending) return;
-		void startPlay(defaultEpisode());
+		const known = defaultEpisode();
+		const episode = known instanceof Promise ? await known : known;
+		if (episode === null || nothingAiredYet || airingIsPending) return;
+		void startPlay(episode);
 	}
 	// Download flow — opens DownloadConfirm modal. The dialog lets the
 	// user pick a folder (defaulting to the backend's download_dir
@@ -1772,6 +1812,9 @@
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (!detail || nothingAiredYet || airingIsPending) return;
+		const known = defaultEpisode();
+		const episode = known instanceof Promise ? await known : known;
+		if (episode === null || !detail || nothingAiredYet || airingIsPending) return;
 		const mode = audio;
 		const quality = downloadQuality(config);
 		// `episode_count` must stay Kitsu's announced total — that's
@@ -1781,7 +1824,7 @@
 		// `availableEpisodes` prop.
 		downloadArgs = buildDownloadArgs({
 			detail,
-			episode: defaultEpisode(),
+			episode,
 			mode,
 			quality,
 			kitsuId: id,
@@ -1923,10 +1966,7 @@
 								<button
 									type="button"
 									class="guess-note-change"
-									onclick={() =>
-										void linkSession.start(
-											resumeEntry?.id === linkSession.offer?.entry.id ? defaultEpisode() : undefined
-										)}>{m.detail_link_change()}</button
+									onclick={() => void startLinkPicker()}>{m.detail_link_change()}</button
 								>
 							{/if}
 						</p>

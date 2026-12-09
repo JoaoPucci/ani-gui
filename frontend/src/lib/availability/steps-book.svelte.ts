@@ -13,12 +13,37 @@
  * the last one failed, and acts on nothing when that fails too. One
  * question is out at a time; places that change meanwhile are asked
  * once it answers. A failed answer leaves the last one drawn.
+ *
+ * An answer is the backend's to the ask alone, so the answers a reader
+ * gave are kept for it, and a page asking only what that reader has
+ * answered before is answered at once, by any book: a page come back
+ * to draws in its final look at once.
  */
 
 import type { Steps, StepsAsk } from './steps';
 
+type Reader = (asks: StepsAsk[]) => Promise<Steps[]>;
+
+/** The answers each reader gave, by ask; the oldest leave first. */
+const answered = new WeakMap<Reader, Map<string, Steps>>();
+const KEPT = 500;
+
+function keptBy(reader: Reader): Map<string, Steps> {
+	let kept = answered.get(reader);
+	if (!kept) answered.set(reader, (kept = new Map()));
+	return kept;
+}
+
+function keep(kept: Map<string, Steps>, ask: StepsAsk, steps: Steps): void {
+	const key = JSON.stringify(ask);
+	kept.delete(key);
+	kept.set(key, steps);
+	if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+}
+
 export class StepsBook {
-	#ask: (asks: StepsAsk[]) => Promise<Steps[]>;
+	#ask: Reader;
+	#kept: Map<string, Steps>;
 	#answer = $state<{ key: string; steps: Record<string, Steps> } | null>(null);
 	#wanted = $state('');
 	#asks: [string, StepsAsk][] = [];
@@ -26,8 +51,9 @@ export class StepsBook {
 	#failed = false;
 	#waiters: (() => void)[] = [];
 
-	constructor(ask: (asks: StepsAsk[]) => Promise<Steps[]>) {
+	constructor(ask: Reader) {
 		this.#ask = ask;
+		this.#kept = keptBy(ask);
 	}
 
 	/** What the page holds now: one ask per viewer, by key. */
@@ -40,6 +66,13 @@ export class StepsBook {
 		// Nobody to ask about is answered at once, asking nobody.
 		if (entries.length === 0) {
 			if (!this.#out) this.#answer = { key, steps: {} };
+			return;
+		}
+		// Asked and answered before: taken at once.
+		const known = entries.map(([id, ask]) => [id, this.#kept.get(JSON.stringify(ask))] as const);
+		if (known.every(([, steps]) => steps !== undefined)) {
+			this.#answer = { key, steps: Object.fromEntries(known) as Record<string, Steps> };
+			this.#failed = false;
 			return;
 		}
 		this.#start();
@@ -57,8 +90,12 @@ export class StepsBook {
 				entries.length === 0
 					? []
 					: await this.#ask(entries.map(([, ask]) => ask)).catch(() => null);
-			this.#failed = steps === null || steps.length !== entries.length;
-			if (steps === null || this.#failed) break;
+			const whole = steps !== null && steps.length === entries.length;
+			if (whole) entries.forEach(([, ask], i) => keep(this.#kept, ask, steps[i]));
+			// Answered at once meanwhile: this answer is for an older place.
+			if (this.#answer?.key === this.#wanted) break;
+			this.#failed = !whole;
+			if (!whole) break;
 			this.#answer = {
 				key,
 				steps: Object.fromEntries(entries.map(([id], i) => [id, steps[i]]))
@@ -74,10 +111,16 @@ export class StepsBook {
 		return this.#answer?.steps[id];
 	}
 
-	/** Not yet. */
+	/** The steps a page draws for the viewer `id` whose place reads as
+	 *  `ask` now: those its reader answered for that place before, else
+	 *  the latest answer ({@link of}). The latest answer is read either
+	 *  way, so a drawing follows every answer that lands even when its
+	 *  place is read from what is not reactive, and one the reader gave
+	 *  before is drawn in the same turn the place changes, before the
+	 *  change reaches {@link update}. */
 	draw(id: string, ask: StepsAsk): Steps | undefined {
-		void [id, ask];
-		return undefined;
+		const latest = this.of(id);
+		return this.#kept.get(JSON.stringify(ask)) ?? latest;
 	}
 
 	/** The steps for the viewer `id` as the page holds it now, or

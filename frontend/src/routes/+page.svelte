@@ -88,7 +88,8 @@
 		type HistoryEntry,
 		type KitsuAnimeRef,
 		type RailView,
-		type KitsuEpisode
+		type KitsuEpisode,
+		availabilitySteps
 	} from '$lib/api';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { bearerRefusedFor, freshBearerFor } from '$lib/account/fresh-bearer';
@@ -182,7 +183,8 @@
 	import { createCardRelink } from '$lib/history/card-relink';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo } from '$lib/detail/play-label';
-	import { continueEpisode } from '$lib/play/next-episode';
+	import { continueAsk, continueAsks } from '$lib/history/continue-ask';
+	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import {
 		clearRowPositions,
 		clearShowPositions,
@@ -383,7 +385,8 @@
 			const ep = historyEpisodes[id];
 			if (ep && ep.id === episodeId && !ep.thumbnail?.original) ep.thumbnail = { ...thumbnail };
 		},
-		leftPartWay
+		leftPartWay,
+		steps: availabilitySteps
 	});
 
 	// A card's row, read again for each answer that can put it right —
@@ -396,7 +399,13 @@
 			id,
 			() => history,
 			rowNumberNow,
-			kitsuId ? (from, to) => movePosition(kitsuId, from, to) : undefined
+			kitsuId
+				? (from, to) => {
+						const moved = movePosition(kitsuId, from, to);
+						if (moved) positionsMoved += 1;
+						return moved;
+					}
+				: undefined
 		);
 		if (!next) return;
 		history = next;
@@ -1187,6 +1196,20 @@
 			}))
 		);
 	});
+	// Where each card's Continue goes, as the backend answers it for the
+	// row, the cap the card draws with and whether its episode was left
+	// part-way ($lib/availability/steps-book.svelte): the episode the
+	// card names, and the one its pill opens the picker at.
+	const cardSteps = new StepsBook(availabilitySteps);
+	// A kept position a row's re-read moved: whether an episode was left
+	// part-way is read from the positions, which are not reactive.
+	let positionsMoved = $state(0);
+	$effect(() => {
+		void positionsMoved;
+		cardSteps.update(
+			continueAsks(dedupedHistory, historyMatches, historyPlayableCounts, leftPartWay)
+		);
+	});
 	const playArgsFor = (a: ResumePlayArgs) =>
 		buildPlayArgs({
 			title: a.title,
@@ -1215,6 +1238,7 @@
 	beforeNavigate((nav) => navigationClaims.started(nav));
 	onDestroy(() => navigationClaims.left());
 	const startResume = makeStartResume({
+		steps: availabilitySteps,
 		claimNavigation: () => navigationClaims.claim(),
 		since: () => relink.since(),
 		leftPartWay,
@@ -1703,14 +1727,20 @@
 				match?.episode_count ?? null,
 				match?.status ?? null
 			)}
-			{@const playableCount = historyPlayableCounts[entry.id]}
-			{@const nextEpisode = continueEpisode(
-				match?.id ?? '',
-				entry.ep_no,
-				playableCount ?? match?.episode_count ?? null,
-				match ? leftPartWay : undefined
-			)}
-			{@const offered = match ? nextEpisode : null}
+			<!-- Where the card's click goes, as the backend answers for the card
+			     as it reads now ($lib/availability/steps-book.svelte). -->
+			{@const nextEpisode = match
+				? (cardSteps.draw(
+						entry.id,
+						continueAsk(
+							entry,
+							match.id,
+							historyPlayableCounts[entry.id] ?? match.episode_count ?? null,
+							leftPartWay
+						)
+					)?.resume.episode ?? null)
+				: null}
+			{@const offered = nextEpisode}
 			<!-- The episode wait is per offered episode, armed as the card
 			     first offers it. -->
 			{@const capKey = `${entry.id}|${offered}`}
@@ -1721,13 +1751,15 @@
 				offered,
 				capReached:
 					offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
+				// Until the backend answers where a matched card goes, the card
+				// reads as it does before its match lands.
 				text:
-					match === undefined
+					match === undefined || (resumable && nextEpisode === null)
 						? null
 						: cardText(
 								offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),
 								singleVideo,
-								resumable ? nextEpisode : target.displayEpisode,
+								resumable && nextEpisode !== null ? nextEpisode : target.displayEpisode,
 								target.displayTitle
 							)
 			})}
@@ -1831,9 +1863,12 @@
 							// The line the pill was drawn for: an answer that
 							// names another acts on none.
 							const drawn = line;
-							void cardLines
-								.settled()
-								.then(() => openCardLink(cardLines.clickLineOf(entry.id, drawn), id, nextEpisode));
+							void Promise.all([cardLines.settled(), cardSteps.when(entry.id)]).then(
+								([, steps]) => {
+									if (steps)
+										openCardLink(cardLines.clickLineOf(entry.id, drawn), id, steps.resume.episode);
+								}
+							);
 						}}
 					>
 						<GuessMark size={14} />
