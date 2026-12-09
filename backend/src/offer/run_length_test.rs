@@ -13,7 +13,7 @@ use crate::sources::SourceError;
 const NEAR: f64 = 24.6 * 60.0;
 /// Gintama 1's file, on both sites.
 const GINTAMA: f64 = 47.8 * 60.0;
-/// megaplay's Calamity 1.
+/// Calamity 1, as one of the two sites served it.
 const CALAMITY: f64 = 85.0 * 60.0;
 
 fn spot_of(id: SourceId) -> notes::Spot {

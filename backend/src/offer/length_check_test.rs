@@ -26,7 +26,7 @@ fn fifteen_percent_is_the_bound_for_a_long_one() {
 
 #[test]
 fn the_wrong_files_of_the_sample_are_far() {
-    // Gintama 1, Daima 1, megaplay's Calamity 1.
+    // Gintama 1, Daima 1, and Calamity 1 on one of the two sites.
     assert!(far(47.8 * MIN, 24));
     assert!(far(32.1 * MIN, 23));
     assert!(far(85.0 * MIN, 24));
