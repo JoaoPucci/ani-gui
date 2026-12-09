@@ -127,17 +127,33 @@ fn served(filed: Option<&ListedRow>, episode: &str) -> (String, Option<String>) 
 }
 
 /// Where episode `episode` goes under the catalogue's `title`, named for
-/// the episode served.
+/// the episode served and the copy it was served in.
 fn new_place(chosen: &Path, filed: Option<&ListedRow>, title: &str, episode: &str) -> EpisodePlace {
     let (episode, former) = served(filed, episode);
-    episode_place(chosen, title, &episode, former.as_deref())
+    episode_place(chosen, &in_copy(title, filed), &episode, former.as_deref())
+}
+
+/// `name` as a file of the copy `filed` was served in is named, when
+/// its source lists the show in several: with the copy's tag for the
+/// uncensored copy, without one for the standard, as the released
+/// download names each copy by its source's title. The folder is the
+/// name without the tag either way ([`episode_place`]).
+fn in_copy(name: &str, filed: Option<&ListedRow>) -> String {
+    use crate::commands::play_native_version_tag::without_version_tag;
+    use crate::commands::play_native_versions::VersionKind;
+    match filed.and_then(|row| row.copy) {
+        None => name.to_string(),
+        Some(VersionKind::Standard) => without_version_tag(name),
+        Some(VersionKind::Uncensored) => format!("{} (Uncensored)", without_version_tag(name)),
+    }
 }
 
 /// The name a released version filed episode `episode` of a show
 /// under in `chosen`, and the place beside what it filed: `filed`
 /// first, then each of `released`. `None` when nothing is there. The
 /// place is named for the episode served, after any file under the
-/// number an earlier version gave it.
+/// number an earlier version gave it, and for the copy it was served
+/// in ([`in_copy`]).
 fn filed_place(
     chosen: &Path,
     filed: Option<&ListedRow>,
@@ -152,7 +168,8 @@ fn filed_place(
     by_source
         .into_iter()
         .chain(released.iter().map(|old| {
-            let place = episode_place(chosen, old, &served, former.as_deref());
+            let named = in_copy(old, filed);
+            let place = episode_place(chosen, &named, &served, former.as_deref());
             (old.clone(), place)
         }))
         .find(|(_, place)| filed_there(chosen, place))
