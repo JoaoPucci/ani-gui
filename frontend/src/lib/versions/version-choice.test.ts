@@ -232,7 +232,7 @@ describe('the version selected for a show, with the video sources switched on', 
 	it('is the first listed when the show has neither the remembered kind nor a standard one', () => {
 		const twoUncensored: VersionInfo[] = [
 			uncensored,
-			{ kind: 'uncensored', show_key: 'hianime:y' }
+			{ kind: 'uncensored', show_key: 'listing:y' }
 		];
 		expect(selectedVersion(twoUncensored, 'standard', 'standard')).toBe('uncensored');
 	});
