@@ -4,7 +4,8 @@ name: 'e2e (Playwright + Electron)'
 # Electron app, then drives the packaged binary via `_electron.launch()`
 # under Xvfb.
 #
-# Three jobs, built in parallel: two packages and a Windows backend.
+# Four jobs, run in parallel: two package builds, a Windows backend
+# build, and the Electron helper tests on Windows.
 #
 #   - `e2e` drives the e2e package (`pnpm run package:e2e`): the
 #     release's Linux package except that its backend is built with the
@@ -26,6 +27,9 @@ name: 'e2e (Playwright + Electron)'
 #     workflow builds no Windows
 #     installer: the Packages workflow (packages.yml) does, and searches
 #     its backend for the key too, whenever it builds.
+#   - `electron-unit-windows` runs the Electron helper tests (`pnpm
+#     test` in electron/) on Windows, as the `e2e` job runs them on
+#     Linux.
 #
 # Always fires; the `filter` job decides whether downstream steps run
 # the real pipeline or no-op. See rust.yml for the design rationale.
@@ -140,6 +144,8 @@ jobs:
         # The helpers under electron/lib — dependency staging, the
         # AppImage tree's permissions, the launch decisions — run at
         # build or launch time, where nothing else would catch them.
+        # electron-unit-windows runs the same suite on Windows;
+        # tests/arch/electron_unit.sh holds that both run it.
         working-directory: electron
         run: pnpm test
 
@@ -415,3 +421,43 @@ jobs:
             echo "the Windows release backend has the Debug page's flag overrides" >&2
             exit 1
           fi
+
+  electron-unit-windows:
+    needs: filter
+    name: Electron helper tests (windows-latest)
+    # The same helper tests the e2e job runs (`pnpm test` in electron/,
+    # node --test over electron/lib/*.test.cjs), on Windows. Much of the
+    # main process branches on the platform it runs on (paths, spawning
+    # the backend, the keyring, the child environment, window
+    # geometry), and a test that runs only on Linux executes none of
+    # the Windows branches with Windows' own path module, file system
+    # and process model. A test with no meaning off Linux (the
+    # AppImage, the .deb scripts, a POSIX shell, for instance) skips
+    # itself through node:test's `skip`, with its reason, so the run's
+    # report says what was not run here. tests/arch/electron_unit.sh
+    # holds that this job and the e2e job's step both run the suite.
+    runs-on: windows-latest
+    steps:
+      - if: needs.filter.outputs.relevant != 'true'
+        run: 'echo "Not required: no backend / frontend / electron changes in this PR"'
+      - if: needs.filter.outputs.relevant == 'true'
+        uses: actions/checkout@v4
+
+      - if: needs.filter.outputs.relevant == 'true'
+        uses: pnpm/action-setup@v4
+      - if: needs.filter.outputs.relevant == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - if: needs.filter.outputs.relevant == 'true'
+        name: pnpm install (workspace)
+        uses: ./.github/actions/pnpm-install
+        with:
+          working-directory: .
+          args: --frozen-lockfile
+
+      - if: needs.filter.outputs.relevant == 'true'
+        name: Electron build and launch helpers (node --test)
+        working-directory: electron
+        run: pnpm test

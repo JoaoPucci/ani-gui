@@ -83,7 +83,11 @@ cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo 
 cd frontend && pnpm test
 cd frontend && pnpm test:acceptance
 
-# Architectural invariants (always fast; ci_caches.sh, and the bats
+# Electron main-process helpers (node:test over electron/lib/*.test.cjs)
+cd electron && pnpm test
+
+# Architectural invariants (always fast; ci_caches.sh, flag_overrides.sh,
+# test_run_key.sh and electron_unit.sh, and the bats
 # workflow-certification self-test, parse CI config with PyYAML —
 # python3-yaml on Debian/Ubuntu — and fail without it)
 bash tests/arch/run-all.sh
@@ -439,9 +443,27 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | `rust.yml`, job `picker oracle fuzz` | the same changes as `picker oracle agreement`; draws 20000 pools from the run number as its seed and prints the seed | yes |
 | `rust.yml`, job `episode map oracle agreement` | PR touches `backend/**`, `tests/fixtures/tracker-map/**`, `tests/tracker-map-oracle/**`, `docs/title-resolution.md` or the workflow — the same script | yes |
 | `frontend.yml` | PR touches `frontend/**` | yes |
+| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and report a no-op otherwise | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; the release-shaped package and Windows backend jobs report without being required checks |
 | `arch.yml` | always | yes |
 | `mutation.yml` | nightly cron + manual dispatch | no (informational) |
 | `packages.yml` | every PR; the builds run only when the PR touches `electron/package.json`, `electron/build-resources/**`, `electron/scripts/fetch-{windows,linux}-deps.mjs`, `electron/scripts/repack-appimage.mjs`, `electron/lib/{dep-staging,linux-launcher,appimage-tree,sandbox-probe}.cjs`, an `electron/electron-builder.*` config, an `.npmrc` (root or `electron/`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `backend/.cargo/**`, `rust-toolchain.toml`, `.github/actions/{pnpm,apt}-install/`, its filter, `tools/package-shape.sh`, `tools/appimage-catalog-check.sh` or the workflow — decided by `tools/packages-filter.sh`, which `tests/bash/arch/packages_filter.bats` runs, from the PR's own changes since it branched; also started by hand | yes, its `packages-build` job, which passes when the builds and the AppImage start-up check passed or were not needed |
+
+### The Electron helper tests in CI
+
+The main process's helper tests (`pnpm test` in `electron/`, node:test
+over `electron/lib/*.test.cjs`) run twice in `e2e.yml`: as a step of
+the `Playwright + _electron` job on `ubuntu-latest`, and as the job
+`Electron helper tests (windows-latest)`. Much of the main process
+branches on the platform it runs on, and the Windows job is what runs
+those branches under Windows' own path module, file system and process
+model. A case whose subject is Linux's alone (for instance the
+AppImage, its launcher and its tree's file modes, the `.deb` scripts,
+the session watcher, process groups read from `/proc`, a POSIX shell)
+skips there through node:test's `skip`, giving its reason, so the
+run's report lists what it did not run and why; every other case runs
+on both.
+`tests/arch/electron_unit.sh` holds that both jobs run the suite. Both
+are required checks.
 
 ### Packages built in CI
 
@@ -679,6 +701,7 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | Crate dependency direction (`cache` doesn't depend on `reqwest`, etc.) | `tests/arch/dep_direction.sh` (grep) |
 | Only the backend's test harness names the test-only profile root (`ANI_GUI_TEST_PROFILE_ROOT`) | `tests/arch/test_profile_root.sh` (grep) |
 | The Electron main process opens with the warm-up of Node's lazy `performance` global (`electron/lib/warm-globals.cjs`), before anything can load fetch | `tests/arch/main_warm_up.sh` (grep); `electron/lib/warm-globals.test.cjs` runs the race the warm-up closes |
+| The Electron helper tests run on Linux and on Windows: a `windows-latest` job and an `ubuntu-latest` job of `e2e.yml` each install the workspace and run `pnpm test` in `electron/` with no condition beyond the workflow's filter | `tests/arch/electron_unit.sh` (PyYAML) |
 | Every target a backend log call names with a string is one the default log keeps | `backend/src/logging_test.rs` (a `cargo test` that reads `target: "…"` as text and puts each to the subscriber the binary installs) |
 
 ## Mutation testing (deferred)
