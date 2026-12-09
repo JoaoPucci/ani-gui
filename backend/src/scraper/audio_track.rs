@@ -29,10 +29,13 @@
 
 use m3u8_rs::{AlternativeMedia, AlternativeMediaType};
 
+#[path = "audio_track_declared.rs"]
+mod declared;
 #[path = "audio_track_hint.rs"]
 mod hint;
 #[path = "audio_track_language.rs"]
 mod language;
+pub use declared::{dub_declared, Declared};
 pub use hint::{has_separate_audio, hint, AudioHint};
 pub use language::spoken;
 
