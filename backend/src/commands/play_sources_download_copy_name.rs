@@ -62,19 +62,23 @@ pub(super) fn in_order<'n>(names: &'n [String], filed: Option<&ListedRow>) -> Ve
     let mut ordered: Vec<&String> = Vec::with_capacity(names.len());
     let uncensored = filed.and_then(|row| row.copy) == Some(VersionKind::Uncensored);
     for name in names {
-        let folder = without_version_tag(name);
         let at = ordered
             .iter()
             .position(|earlier| {
-                uncensored
-                    && tagged(name)
-                    && !tagged(earlier)
-                    && without_version_tag(earlier) == folder
+                uncensored && tagged(name) && !tagged(earlier) && folder(earlier) == folder(name)
             })
             .unwrap_or(ordered.len());
         ordered.insert(at, name);
     }
     ordered
+}
+
+/// The show folder `name` gives: its text without the tag, file-safe
+/// ([`crate::commands::download_folder_name::show_folder_name`]), or
+/// that text itself for a name that gives none.
+pub(super) fn folder(name: &str) -> String {
+    let untagged = without_version_tag(name);
+    crate::commands::download_folder_name::show_folder_name(&untagged).unwrap_or(untagged)
 }
 
 /// Whether `name` carries the uncensored copy's tag, in any form.
