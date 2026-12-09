@@ -646,3 +646,31 @@ async fn with_the_switch_on_syncplay_opens_the_served_stream_and_records_the_wat
     assert_eq!(rows_now[0].id, "kitsu:1");
     assert!(rows_now[0].watched_at.is_some());
 }
+
+#[tokio::test]
+async fn with_the_switch_on_a_player_that_does_not_start_records_no_watch() {
+    // Every platform: the episode resolves through the plan, the
+    // player named in the settings is not there, and the hand-off
+    // fails with nothing recorded, as the released one does.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let dir = tempfile::tempdir().expect("dir");
+    let missing = dir.path().join("no-such-player");
+    let config = crate::config::Config {
+        external_player: missing.display().to_string(),
+        syncplay_binary: missing.display().to_string(),
+        ..crate::config::Config::default()
+    };
+    crate::config::write_config(&seated.state.config_path, &config).expect("settings");
+    let app = test_router(Arc::clone(&seated.state));
+
+    for route in ["/api/play/external", "/api/play/syncplay"] {
+        let opened = send(&app, "POST", route, Some(PLAY)).await;
+        assert!(
+            opened.status().is_client_error() || opened.status().is_server_error(),
+            "{route}: {}",
+            opened.status()
+        );
+    }
+    assert_eq!(history(&seated.state), []);
+}

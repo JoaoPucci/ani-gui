@@ -60,3 +60,37 @@ fn a_key_that_is_no_kitsu_entrys_is_never_written_here() {
     record_watch(&state, &other, begun, None);
     assert_eq!(crate::history::read_all(&state.history_path).unwrap(), []);
 }
+
+#[test]
+fn a_watch_recorded_since_the_play_began_keeps_its_row() {
+    // An older play's resolve, or its watch, landing after a newer
+    // watch of the show does not move the row back to its episode.
+    let state = state();
+    let older = crate::history::guard::epoch(&state.history_path);
+    let newer = Watch {
+        ep_no: "5".into(),
+        ..watch()
+    };
+    record_watch(
+        &state,
+        &newer,
+        crate::history::guard::epoch(&state.history_path),
+        None,
+    );
+
+    write_resolved(
+        &state,
+        &watch(),
+        Asked {
+            begun: older,
+            page: Some("1"),
+        },
+        None,
+    );
+    record_watch(&state, &watch(), older, None);
+
+    let rows = crate::history::read_all(&state.history_path).unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].ep_no, "5");
+    assert!(rows[0].watched_at.is_some());
+}
