@@ -11,7 +11,6 @@
  * accepts snake_case in API DTO interfaces only.
  */
 
-import type { StreamProvider } from '$lib/history/show-key';
 import { notePlayed } from '$lib/history/guess-plays';
 import type { RetiredSweepReport } from '$lib/diagnostics/retired-sweep';
 import type { CacheReclaimReport } from '$lib/diagnostics/cache-reclaim';
@@ -1467,10 +1466,11 @@ export interface AvailabilityResponse {
 	 *  is why the cap retry does not spend an attempt on it. Absent
 	 *  (false) otherwise. */
 	gate_refused?: boolean;
-	/** The provider whose catalogue carries the show — the one that
-	 *  answered `available`. `null` on negative rows and on rows from
-	 *  before the backend named it. */
-	provider: StreamProvider | null;
+	/** The source whose catalogue carries the show — the one that
+	 *  answered `available` — as the backend names it. `null` on
+	 *  negative rows and on rows from before the backend named it.
+	 *  Read by nothing here: the renderer names no source. */
+	provider: string | null;
 	/** Present when the probe reached the provider and came back
 	 *  without a settled verdict, naming why ({@link UnsettledReason}).
 	 *  (A show found nowhere is the clean miss: settled, and kept.)
@@ -2538,13 +2538,13 @@ export function kitsuEpisodes(
 export function kitsuTitleMatchGet(
 	title: string,
 	cour: number,
-	showId: string | null,
+	showId: string,
 	year: number | null = null,
 	opts: ReadOptions = {}
 ): Promise<string | null> {
-	const qs = new URLSearchParams({ title, cour: String(cour) });
-	// Not yet: still sent as before.
-	if (showId !== null) qs.set('provider', showId);
+	// The row the title is from: whose title it is, the backend reads
+	// from the row's key.
+	const qs = new URLSearchParams({ title, cour: String(cour), show_id: showId });
 	// A row that names a year keeps its guess apart from a row titled
 	// alike that names another.
 	if (year !== null) qs.set('year', String(year));
@@ -2556,7 +2556,8 @@ export interface TitleMatchBody {
 	title: string;
 	cour: number;
 	kitsu_id: string;
-	provider: string | null;
+	/** The history row the title is from, by its key. */
+	show_id?: string;
 	year?: number;
 }
 
@@ -2564,18 +2565,18 @@ export interface TitleMatchBody {
  * Persist a `(title, cour) → kitsu_id` mapping resolved by the
  * frontend picker. Idempotent — re-puts overwrite any prior value.
  * The backend stores it only while a history row carries the title on
- * that provider: a row removed while its search was out leaves nothing
- * to match, and the call still succeeds.
+ * the source of the row `showId` (read from its key): a row removed
+ * while its search was out leaves nothing to match, and the call still
+ * succeeds.
  */
 export function kitsuTitleMatchPut(
 	title: string,
 	cour: number,
 	kitsuId: string,
-	showId: string | null,
+	showId: string,
 	year: number | null = null
 ): Promise<void> {
-	// Not yet: still sent as before.
-	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, provider: showId };
+	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, show_id: showId };
 	if (year !== null) body.year = year;
 	return putJson<void>('/api/title-match', body);
 }

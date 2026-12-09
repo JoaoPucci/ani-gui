@@ -520,10 +520,10 @@ async fn get_kitsu_top_rated(
 struct TitleMatchQuery {
     title: String,
     cour: u32,
-    /// The provider whose title this is; none when absent — a history
-    /// row whose key names no provider.
+    /// The history row the title is from, by its key
+    /// ([`title_provider`]).
     #[serde(default)]
-    provider: Option<String>,
+    show_id: Option<String>,
     /// The year the row names, which keeps its guess apart from a
     /// row's titled alike ([`crate::commands::title_match_year`]).
     #[serde(default)]
@@ -543,11 +543,18 @@ async fn get_title_match(
     State(state): State<Arc<AppState>>,
     Query(q): Query<TitleMatchQuery>,
 ) -> Result<Json<Option<String>>, AniError> {
-    let provider =
-        crate::scraper::provider::ProviderId::from_label(q.provider.as_deref().unwrap_or(""));
+    let provider = title_provider(q.show_id.as_deref());
     let title = crate::commands::title_match_year::keyed_title(&q.title, q.year);
     let stored = kitsu_inner::title_match_get(&state, provider, &title, q.cour)?;
     Ok(Json(stored_kitsu_id(stored)))
+}
+
+/// Whose title a title match is for: the provider the key of the row
+/// `show_id` names, none for a row whose key names none, or when the
+/// renderer names no row. The renderer names the row and never the
+/// provider, so it knows no provider's name.
+fn title_provider(show_id: Option<&str>) -> Option<crate::scraper::provider::ProviderId> {
+    show_id.and_then(|id| crate::scraper::provider::ShowKey::parse(id).provider)
 }
 
 /// A stored mapping's value as the renderer receives it: the Kitsu id
@@ -565,10 +572,9 @@ struct TitleMatchBody {
     title: String,
     cour: u32,
     kitsu_id: String,
-    /// The provider whose title this is; none when absent — a history
-    /// row whose key names no provider.
+    /// The history row the title is from ([`TitleMatchQuery::show_id`]).
     #[serde(default)]
-    provider: Option<String>,
+    show_id: Option<String>,
     /// The year the row names ([`TitleMatchQuery::year`]).
     #[serde(default)]
     year: Option<u32>,
@@ -578,8 +584,7 @@ async fn put_title_match(
     State(state): State<Arc<AppState>>,
     Json(body): Json<TitleMatchBody>,
 ) -> Result<StatusCode, AniError> {
-    let provider =
-        crate::scraper::provider::ProviderId::from_label(body.provider.as_deref().unwrap_or(""));
+    let provider = title_provider(body.show_id.as_deref());
     let kitsu_id = crate::kitsu_id::require(&body.kitsu_id)?;
     crate::commands::title_match_store::store_title_match_for_year(
         &state,

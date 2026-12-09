@@ -192,7 +192,6 @@ import type {
 	StepsAsks,
 	StepsResume
 } from './availability/steps';
-import type { StreamProvider } from './history/show-key';
 import type { ReleaseInfo } from './update/release-parse';
 import type {
 	EntryView,
@@ -1071,7 +1070,7 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			title: 'required',
 			cour: 'required',
 			kitsu_id: 'required',
-			provider: 'required',
+			show_id: 'optional',
 			year: 'optional'
 		} satisfies BodySpec<TitleMatchBody>
 	},
@@ -1231,8 +1230,6 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 
 const UNSETTLED = ['refused', 'unanswered', 'past_affinity', 'superseded'] as const;
 same<(typeof UNSETTLED)[number], UnsettledReason>(true);
-const STREAM_PROVIDERS = ['hianime'] as const;
-same<(typeof STREAM_PROVIDERS)[number], StreamProvider>(true);
 const PLAYER_KINDS = ['mpv', 'vlc', 'iina', 'custom'] as const;
 same<(typeof PLAYER_KINDS)[number], ExternalPlayerKind>(true);
 const SEARCH_ORDERS = ['relevance', 'year', 'rating'] as const;
@@ -1278,7 +1275,6 @@ const ENUMS: Record<string, readonly string[]> = {
 	MediaKind: MEDIA_KINDS,
 	VersionKind: VERSION_KINDS,
 	UnsettledReason: UNSETTLED,
-	ProviderId: STREAM_PROVIDERS,
 	ExternalPlayerKind: PLAYER_KINDS,
 	SearchOrder: SEARCH_ORDERS,
 	ListStatus: LIST_STATUSES,

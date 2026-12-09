@@ -2755,7 +2755,10 @@ describe('reads a page can cancel', () => {
 		['kitsuEpisodes', (signal) => kitsuEpisodes('7', 1, { signal })],
 		['airingGet', (signal) => airingGet('7', { signal })],
 		['aniskipGet', (signal) => aniskipGet('7', '1', 1420, { signal })],
-		['kitsuTitleMatchGet', (signal) => kitsuTitleMatchGet('Frieren', 1, null, null, { signal })],
+		[
+			'kitsuTitleMatchGet',
+			(signal) => kitsuTitleMatchGet('Frieren', 1, 'show-1', null, { signal })
+		],
 		['allmangaKitsuMapGet', (signal) => allmangaKitsuMapGet('show-1', { signal })],
 		['allmangaKitsuMapPlayed', (signal) => allmangaKitsuMapPlayed('show-1', { signal })],
 		[

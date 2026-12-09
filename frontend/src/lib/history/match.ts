@@ -25,7 +25,6 @@ import {
 	type KitsuAnimeRef,
 	type ReadOptions
 } from '$lib/api';
-import { providerOfShowId } from './show-key';
 import { cachedBindingVerdict, deriveSlug, pickKitsuMatch, type ResumeTarget } from './resolve';
 import { storedBinding } from './match-stored';
 import { admitted } from './guess-rules';
@@ -123,7 +122,7 @@ async function guessKitsuMatch(
 		const cachedId = await kitsuTitleMatchGet(
 			preliminary.searchTitle,
 			preliminary.cour,
-			providerOfShowId(preliminary.allmangaShowId),
+			preliminary.allmangaShowId,
 			preliminary.year,
 			...readOpts(opts)
 		);
@@ -244,7 +243,7 @@ async function guessKitsuMatch(
 				preliminary.searchTitle,
 				preliminary.cour,
 				match.id,
-				providerOfShowId(preliminary.allmangaShowId),
+				preliminary.allmangaShowId,
 				preliminary.year
 			);
 		} catch {

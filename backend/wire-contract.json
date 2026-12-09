@@ -92,9 +92,6 @@
       "plain",
       "S256"
     ],
-    "ProviderId": [
-      "hianime"
-    ],
     "ProviderKind": [
       "anilist",
       "mal",
@@ -691,7 +688,7 @@
       "accepts": [
         "cour",
         "kitsu_id",
-        "provider",
+        "show_id",
         "title",
         "year"
       ],
