@@ -415,8 +415,8 @@ export interface HistoryEntry {
 	 *  Absent on rows written before history recorded it. */
 	kitsu_id?: string;
 	/** The release year the row's show key names among its slug's words
-	 *  (`listing:jojos-bizarre-adventure-2000-5182` names 2000), read by
-	 *  the backend; absent when it names none. */
+	 *  (a walked source's `<label>:jojos-bizarre-adventure-2000-5182`
+	 *  names 2000), read by the backend; absent when it names none. */
 	key_year?: number;
 	/** The Continue card whose play wrote this row on another listing —
 	 *  JoJo's 2000 card for the 2012 listing's row its play wrote. Home's

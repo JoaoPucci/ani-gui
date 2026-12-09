@@ -58,15 +58,16 @@ export function verdict(r: VerdictRequest): LinkVerdict {
 	return { offer: guess ? 'guess' : again ? 'again' : null, kept };
 }
 
-// A walked source's row: its key carries the source's label. The
-// cases give their rows a label no source has.
-const LABEL = /^[a-z0-9-]+:/;
-const walked = (id: string) => LABEL.test(id);
+// A walked source's row: its key carries the label of a source the
+// app walks, which the backend reads from the sources it knows
+// (scraper/show_key.rs); any other label is part of a bare row's slug.
+// The cases name no source, so they give a walked source's rows the
+// label `listing:`, and this fake reads that label, and only that one,
+// as the backend reads a walked source's.
+const WALKED = 'listing:';
+const walked = (id: string) => id.startsWith(WALKED);
 const words = (id: string) =>
-	id
-		.replace(LABEL, '')
-		.match(/^(.+)-\d+$/)?.[1]
-		?.toLowerCase() ?? null;
+	(walked(id) ? id.slice(WALKED.length) : id).match(/^(.+)-\d+$/)?.[1]?.toLowerCase() ?? null;
 
 /** Whether `row` shares the listing of the card whose row is `card`
  *  (history_link_plan.rs `card_listing`): the card's own row, or a
