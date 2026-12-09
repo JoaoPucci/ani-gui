@@ -274,13 +274,19 @@ async fn with_the_switch_on_the_check_answers_what_the_sources_offer() {
     assert_eq!(first["withheld"], json!([]));
     assert_eq!(first["also_playable"], json!([]));
     assert_eq!(first["pending"], false);
-    assert_eq!(first["resume"]["episode"], 1.0);
-    assert_eq!(first["download"], json!({ "from": 1, "to": 2 }));
     assert!(first["revision"].is_string());
     // The answer names no source, and says nothing of which one
-    // counted.
+    // counted, or of where the viewer goes: the steps route says that.
     let fields = first.as_object().expect("an object");
-    for gone in ["provider", "episode_count_approximate", "gate_refused"] {
+    for gone in [
+        "provider",
+        "episode_count_approximate",
+        "gate_refused",
+        "resume",
+        "around",
+        "download",
+        "other_audio",
+    ] {
         assert!(!fields.contains_key(gone), "{gone}: {first}");
     }
 
@@ -311,11 +317,11 @@ async fn with_the_switch_on_the_check_answers_what_the_sources_offer() {
     assert_eq!(table.asked(), site);
     assert_eq!(asked_of(&kitsu).await, catalogue);
 
-    // Where the viewer stands is read from the question.
+    // Where the viewer stands is not the check's question: a question
+    // that names it is answered as one that does not.
     let placed = with(&json!({ "last_watched": "1", "playing": "1" }));
     let placed = answered(&app, "/api/availability", &placed).await;
-    assert_eq!(placed["resume"]["episode"], 2.0);
-    assert_eq!(placed["around"], json!({ "previous": null, "next": 2.0 }));
+    assert_eq!(placed, first);
     assert_eq!(table.asked(), site);
 
     // A viewer's ask to check again asks the site again.

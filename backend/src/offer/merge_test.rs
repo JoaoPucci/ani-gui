@@ -788,15 +788,11 @@ fn no_field_of_the_answer_names_a_source_and_its_reasons_are_stable_keys() {
         fields,
         [
             "also_playable",
-            "around",
             "available",
-            "download",
             "episode_count",
             "extra_episodes",
             "known_upto",
-            "other_audio",
             "pending",
-            "resume",
             "revision",
             "withheld",
         ]
