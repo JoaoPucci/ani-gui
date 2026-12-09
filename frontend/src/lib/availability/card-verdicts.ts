@@ -26,10 +26,14 @@ export function createCardVerdicts(): CardVerdicts {
 	let answeredFor: 'sub' | 'dub' | null = null;
 	return {
 		subscribe,
-		record(mode, verdicts) {
+		record(mode, verdicts, asked = []) {
 			const same = answeredFor === mode;
 			answeredFor = mode;
-			update((known) => ({ ...(same ? known : {}), ...verdicts }));
+			update((known) => {
+				const next: Record<string, boolean> = { ...(same ? known : {}) };
+				for (const id of asked) delete next[id];
+				return { ...next, ...verdicts };
+			});
 		}
 	};
 }

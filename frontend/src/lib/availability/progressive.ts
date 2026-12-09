@@ -190,7 +190,10 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 		cached,
 		concurrency,
 		signal,
-		() => onVerdicts({ ...cached }),
+		// A pool whose run has ended has nobody to hand a verdict to.
+		() => {
+			if (!signal.aborted) onVerdicts({ ...cached });
+		},
 		true
 	);
 }

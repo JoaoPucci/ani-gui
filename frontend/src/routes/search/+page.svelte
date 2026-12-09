@@ -28,7 +28,7 @@
 	import Strip from '$lib/components/Strip.svelte';
 	import SkeletonRow from '$lib/components/SkeletonRow.svelte';
 	import { filterAvailable } from '$lib/availability/filter';
-	import { searchPageFilter } from '$lib/availability/surface-filters';
+	import { restoredVerdicts, searchPageFilter } from '$lib/availability/surface-filters';
 	import { createCardVerdicts, verdictAttr } from '$lib/availability/card-verdicts';
 	import { flagOn } from '$lib/flags';
 	import { pickAvailabilityMode } from '$lib/availability/mode';
@@ -337,6 +337,7 @@
 		},
 		pickMode: pickAvailabilityMode,
 		filter: searchPageFilter(flagOn('video_sources'), cardVerdicts),
+		onRestored: restoredVerdicts(flagOn('video_sources'), cardVerdicts),
 		onResults: (visible) => {
 			results = visible;
 		},

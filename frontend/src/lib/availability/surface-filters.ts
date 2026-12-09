@@ -29,7 +29,12 @@ export function searchPageFilter(
 			items,
 			mode,
 			emit,
-			(known) => verdicts.record(mode, known),
+			(known) =>
+				verdicts.record(
+					mode,
+					known,
+					items.map((i) => i.id)
+				),
 			undefined,
 			signal
 		);
@@ -65,15 +70,27 @@ export function liveResultsFilter(
 	};
 }
 
-/** What the search page reads for a search brought back as it was:
- *  nothing with the switch off. */
+/** What the search page reads for a search brought back as it was,
+ *  its results shown without the search filter: nothing with the
+ *  switch off, as the released page; with it on, the results'
+ *  verdicts from what is kept, checking none, so a card brought back
+ *  carries the verdict it left with. */
 export function restoredVerdicts(
 	sourcesOn: boolean,
 	verdicts: CardVerdicts
 ):
 	| ((hits: KitsuAnimeRef[], mode: 'sub' | 'dub', signal?: AbortSignal) => Promise<void>)
 	| undefined {
-	void sourcesOn;
-	void verdicts;
-	return undefined;
+	if (!sourcesOn) return undefined;
+	return async (hits, mode, signal) => {
+		if (hits.length === 0) return;
+		const asked = hits.map((i) => i.id);
+		try {
+			const r = await availabilityBatch(asked, mode, { signal });
+			// A page that moved on has nobody to mark.
+			if (!signal?.aborted) verdicts.record(mode, r.cached, asked);
+		} catch {
+			// Nothing read: the cards are drawn as any other.
+		}
+	};
 }
