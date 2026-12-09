@@ -2,50 +2,13 @@
 //! at its own pace for cards, shared by every card of one app, and
 //! nothing else waiting on it.
 
-use std::sync::Mutex;
-use std::time::Duration;
-
 use tokio::time::Instant;
 
 use super::*;
-use crate::error::AniError;
-use crate::scraper::direct::Staged;
-use crate::scraper::provider::ResolvedStream;
 use crate::sources::by_number::pacer::CARD_SPACING;
 use crate::sources::by_number::site::Pages;
+use crate::sources::by_number::testing::Timed;
 use crate::sources::{Audio, Cx, Filing, RequestClass, ShowQuery, SiteAccess};
-
-/// A site that holds everything, answers after a moment, and logs
-/// when each request reached it.
-#[derive(Default)]
-struct Timed {
-    reached: Mutex<Vec<Instant>>,
-}
-
-impl Timed {
-    fn reached(&self) -> Vec<Instant> {
-        self.reached.lock().expect("log").clone()
-    }
-}
-
-#[async_trait::async_trait]
-impl Pages for Timed {
-    async fn has(&self, _entry: u32, _episode: u32, _audio: Audio) -> Result<bool, AniError> {
-        self.reached.lock().expect("log").push(Instant::now());
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        Ok(true)
-    }
-
-    async fn resolve(
-        &self,
-        _entry: u32,
-        _episode: u32,
-        _audio: Audio,
-        _quality: &str,
-    ) -> Result<Option<ResolvedStream>, Staged> {
-        Ok(None)
-    }
-}
 
 fn state_with(sites: &[(SourceId, Arc<Timed>)]) -> crate::scratch::Scratch<Arc<AppState>> {
     let mut providers = crate::provider_set::ProviderSet::for_tests();

@@ -60,3 +60,39 @@ impl Pages for StoodIn {
         }))
     }
 }
+
+/// A site that holds everything, answers after a moment, and logs
+/// when each request reached it.
+#[derive(Default)]
+pub(crate) struct Timed {
+    reached: std::sync::Mutex<Vec<tokio::time::Instant>>,
+}
+
+impl Timed {
+    /// When each request reached the site, in order.
+    pub(crate) fn reached(&self) -> Vec<tokio::time::Instant> {
+        self.reached.lock().expect("log").clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl Pages for Timed {
+    async fn has(&self, _entry: u32, _episode: u32, _audio: Audio) -> Result<bool, AniError> {
+        self.reached
+            .lock()
+            .expect("log")
+            .push(tokio::time::Instant::now());
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        Ok(true)
+    }
+
+    async fn resolve(
+        &self,
+        _entry: u32,
+        _episode: u32,
+        _audio: Audio,
+        _quality: &str,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        Ok(None)
+    }
+}

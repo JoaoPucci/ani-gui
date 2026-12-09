@@ -1,19 +1,12 @@
 //! A card's check: who is asked, in what order, and what the card is
 //! told.
 
-use std::sync::Mutex;
-use std::time::Duration;
-
-use tokio::time::Instant;
-
 use super::*;
-use crate::error::AniError;
 use crate::offer::answer::tests::{seat, show, Fake, Says};
 use crate::offer::testing::{state_providing, NOWHERE};
-use crate::scraper::direct::Staged;
-use crate::scraper::provider::ResolvedStream;
 use crate::sources::by_number::pacer::CARD_SPACING;
 use crate::sources::by_number::site::Pages;
+use crate::sources::by_number::testing::Timed;
 use crate::sources::health::{self, Failure, Outcome};
 use crate::sources::registry::{SourceId, ORDER};
 use crate::sources::{Ceiling, Filing};
@@ -161,32 +154,6 @@ async fn the_audio_asked_is_the_cards() {
     assert_eq!(first.put(), [(RequestClass::CardCheck, Open, Audio::Dub)]);
 }
 
-/// A site that holds everything, answers after a moment, and logs
-/// when each request reached it.
-#[derive(Default)]
-struct Timed {
-    reached: Mutex<Vec<Instant>>,
-}
-
-#[async_trait::async_trait]
-impl Pages for Timed {
-    async fn has(&self, _entry: u32, _episode: u32, _audio: Audio) -> Result<bool, AniError> {
-        self.reached.lock().expect("log").push(Instant::now());
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        Ok(true)
-    }
-
-    async fn resolve(
-        &self,
-        _entry: u32,
-        _episode: u32,
-        _audio: Audio,
-        _quality: &str,
-    ) -> Result<Option<ResolvedStream>, Staged> {
-        Ok(None)
-    }
-}
-
 /// A state with `site` stood in for every source asked by number, the
 /// switch on, and the shows `kitsu_ids` each alone on its own entry
 /// as far as the app has kept it, so that no catalogue is asked.
@@ -242,7 +209,7 @@ async fn cards_checked_at_once_ask_a_site_at_its_pace_for_cards() {
         check(&state, on, &c),
     );
     assert_eq!(verdicts, (Verdict::Yes, Verdict::Yes, Verdict::Yes));
-    let reached = site.reached.lock().expect("log").clone();
+    let reached = site.reached();
     assert_eq!(reached.len(), 3, "{reached:?}");
     assert!(
         reached
@@ -276,5 +243,5 @@ async fn a_card_runs_no_trial_of_a_source_due_one() {
     );
     // The next source still has it.
     assert_eq!(check(&state, on, &card(1)).await, Verdict::Yes);
-    assert_eq!(site.reached.lock().expect("log").len(), 1);
+    assert_eq!(site.reached().len(), 1);
 }

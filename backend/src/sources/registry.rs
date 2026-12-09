@@ -242,5 +242,5 @@ mod tests;
 mod prop_tests;
 
 #[cfg(test)]
-#[path = "registry_card_test.rs"]
+#[path = "registry/card_test.rs"]
 mod card_tests;
