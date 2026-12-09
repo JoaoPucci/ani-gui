@@ -42,8 +42,13 @@ pub enum Verdict {
 /// The verdict on what the sources `said`, one each, in any order.
 #[must_use]
 pub fn verdict(said: &[Said]) -> Verdict {
-    let _ = said;
-    Verdict::NotKnown
+    if said.contains(&Said::Yes) {
+        Verdict::Yes
+    } else if !said.is_empty() && said.iter().all(|s| *s == Said::No) {
+        Verdict::No
+    } else {
+        Verdict::NotKnown
+    }
 }
 
 impl Said {
@@ -52,8 +57,18 @@ impl Said {
     /// cannot.
     #[must_use]
     pub fn of(answer: &Result<bool, SourceError>, usable: bool) -> Self {
-        let _ = (answer, usable);
-        Self::NotKnown
+        match answer {
+            // What a source that cannot be asked holds exists, and
+            // cannot be played now.
+            Ok(true) if usable => Self::Yes,
+            Ok(true) => Self::NotKnown,
+            Ok(false) | Err(SourceError::NotCarried | SourceError::NothingNamed) => Self::No,
+            Err(
+                SourceError::Unreachable(_)
+                | SourceError::Inconclusive
+                | SourceError::NoSuchEpisode,
+            ) => Self::NotKnown,
+        }
     }
 }
 
