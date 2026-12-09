@@ -52,7 +52,7 @@ async function launched() {
 	return app;
 }
 
-test("an app the test ends with Playwright's close is reported, and stopped through stopApp", async () => {
+test("an app the test ends with Playwright's close is reported", async () => {
 	const app = await launched();
 	const pid = app.process().pid;
 	await app.close();
