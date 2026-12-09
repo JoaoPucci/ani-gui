@@ -9,19 +9,23 @@ use crate::commands::play_native_versions::VersionKind;
 use crate::sources::contract::ListedRow;
 
 /// Whether hianime lists the show `kitsu` in two copies, as its check
-/// last kept the show, in either audio. Unknown is no.
+/// last kept the show, in either audio, a row past its window included:
+/// a show's copies do not change when its row is due to be asked again.
+/// Unknown is no.
 pub(super) fn listed_twice(state: &AppState, kitsu: &str) -> bool {
     !kitsu.is_empty()
         && ["sub", "dub"].into_iter().any(|mode| {
-            crate::cache::meta_cache_get(
+            crate::cache::meta_cache_row(
                 &state.cache_pool,
                 &crate::commands::availability::cache_key(kitsu, mode),
             )
             .ok()
             .flatten()
-            .and_then(|body| {
-                serde_json::from_str::<crate::commands::availability::AvailabilityResponse>(&body)
-                    .ok()
+            .and_then(|row| {
+                serde_json::from_str::<crate::commands::availability::AvailabilityResponse>(
+                    &row.body,
+                )
+                .ok()
             })
             .is_some_and(|row| row.versions.len() > 1)
         })
@@ -48,16 +52,29 @@ pub(super) fn in_copy(name: &str, filed: Option<&ListedRow>, twice: bool) -> Str
 }
 
 /// `names` in the order they are looked under for the copy `filed` was
-/// served in: for the uncensored copy, the tagged names first. Each
-/// gives the folder it names without its tag, so the first found would
-/// otherwise end the search under a spelling of the tag the released
-/// download did not use.
+/// served in. For the uncensored copy, each tagged name goes ahead of
+/// the untagged names before it that give its folder: they name one
+/// folder, so the first found would otherwise end the search under a
+/// spelling of the tag the released download did not use. A name that
+/// gives another folder keeps its place, so the folder found first
+/// stays the show's.
 pub(super) fn in_order<'n>(names: &'n [String], filed: Option<&ListedRow>) -> Vec<&'n String> {
+    let mut ordered: Vec<&String> = Vec::with_capacity(names.len());
     let uncensored = filed.and_then(|row| row.copy) == Some(VersionKind::Uncensored);
-    let (mut first, rest): (Vec<&String>, Vec<&String>) =
-        names.iter().partition(|name| uncensored && tagged(name));
-    first.extend(rest);
-    first
+    for name in names {
+        let folder = without_version_tag(name);
+        let at = ordered
+            .iter()
+            .position(|earlier| {
+                uncensored
+                    && tagged(name)
+                    && !tagged(earlier)
+                    && without_version_tag(earlier) == folder
+            })
+            .unwrap_or(ordered.len());
+        ordered.insert(at, name);
+    }
+    ordered
 }
 
 /// Whether `name` carries the uncensored copy's tag, in any form.
