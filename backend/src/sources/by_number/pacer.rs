@@ -113,13 +113,13 @@ impl Pacer {
         let Ok(mut last) = tokio::time::timeout_at(by, self.turn.lock()).await else {
             return Err(held());
         };
-        if let Some(started) = *last {
-            let turn = started + self.spacing;
-            if turn >= by {
-                return Err(held());
-            }
-            tokio::time::sleep_until(turn).await;
+        let turn = last.map_or_else(Instant::now, |started| {
+            (started + self.spacing).max(Instant::now())
+        });
+        if turn >= by {
+            return Err(held());
         }
+        tokio::time::sleep_until(turn).await;
         let now = Instant::now();
         *last = Some(now);
         request(by.min(now + self.budget)).await
