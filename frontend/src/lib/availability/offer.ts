@@ -111,6 +111,10 @@ export interface PageAvailability extends AvailabilityResponse {
 	 *  exists and cannot be played now; `null` when it withholds none.
 	 *  Absent from the released answer, which says nothing of it. */
 	heldUpto?: number | null;
+	/** From an offer: the runs it withholds because a source that holds
+	 *  them, or may, could not be asked or did not answer. Absent from
+	 *  the released answer. */
+	unreachable?: OfferSpan[];
 }
 
 /** Whether `answer` is the video sources' answer: only an offer
