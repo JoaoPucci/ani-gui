@@ -15,8 +15,9 @@ import { writable, type Readable } from 'svelte/store';
 export type Verdicts = Readonly<Record<string, boolean>>;
 
 export interface CardVerdicts extends Readable<Verdicts> {
-	/** Record `verdicts`, answered for the audio `mode`. */
-	record(mode: 'sub' | 'dub', verdicts: Verdicts): void;
+	/** Record `verdicts`, answered for the audio `mode`. A show in
+	 *  `asked` with no verdict among them is no longer known. */
+	record(mode: 'sub' | 'dub', verdicts: Verdicts, asked?: readonly string[]): void;
 }
 
 export function createCardVerdicts(): CardVerdicts {

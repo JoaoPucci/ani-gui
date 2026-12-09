@@ -134,6 +134,19 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		expect(apiMock.checkAvailability).toHaveBeenCalledTimes(1);
 	});
 
+	it('hands over no verdict once the run has ended', async () => {
+		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
+		const run = new AbortController();
+		apiMock.checkAvailability.mockImplementation(async () => {
+			run.abort();
+			return availabilityAnswer({ available: true });
+		});
+		const onVerdicts = vi.fn();
+		await filterAvailableInPlace([ref('a')], 'sub', vi.fn(), onVerdicts, 1, run.signal);
+		// The kept verdicts, read before the run ended, and nothing since.
+		expect(onVerdicts.mock.calls).toEqual([[{}]]);
+	});
+
 	it('paints every card when the kept verdicts cannot be read, unless the run ended', async () => {
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('down'));
 		const emit = vi.fn();

@@ -20,6 +20,15 @@ describe('card verdicts', () => {
 		expect(get(verdicts)).toEqual({ c: true });
 	});
 
+	it('forgets a show asked again whose verdict is no longer known', () => {
+		const verdicts = createCardVerdicts();
+		verdicts.record('sub', { a: true, b: false, c: true });
+		// a and b were asked again: a is still known, b is not; c was
+		// not asked and stands.
+		verdicts.record('sub', { a: false }, ['a', 'b']);
+		expect(get(verdicts)).toEqual({ a: false, c: true });
+	});
+
 	it('names a card yes, no, or nothing at all', () => {
 		const known = { a: true, b: false };
 		expect(verdictAttr(known, 'a')).toBe('yes');

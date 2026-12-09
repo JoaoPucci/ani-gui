@@ -64,3 +64,16 @@ export function liveResultsFilter(
 		return items;
 	};
 }
+
+/** What the search page reads for a search brought back as it was:
+ *  nothing with the switch off. */
+export function restoredVerdicts(
+	sourcesOn: boolean,
+	verdicts: CardVerdicts
+):
+	| ((hits: KitsuAnimeRef[], mode: 'sub' | 'dub', signal?: AbortSignal) => Promise<void>)
+	| undefined {
+	void sourcesOn;
+	void verdicts;
+	return undefined;
+}
