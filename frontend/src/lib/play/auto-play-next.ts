@@ -1,28 +1,23 @@
 /**
  * Decide whether to auto-advance to the next episode after the current
  * one finishes playing (the `<video>` `ended` event). The /play page
- * wires this to the user's `auto_play_next` setting + the current
- * episode position; the function itself is pure so the policy is
- * unit-testable without a DOM.
+ * wires this to the user's `auto_play_next` setting and the backend's
+ * step on from the episode playing (`POST /api/availability/steps`,
+ * `$lib/availability/steps-book.svelte`); the function itself is pure
+ * so the policy is unit-testable without a DOM.
  *
- * The chain stops naturally at the last known episode. When
- * `totalEpisodes` is null (Kitsu lacks an episode count for some
- * sequels/specials), advance anyway and let the upstream
- * play's failure surface a play-failure overlay — same
- * "best effort" stance as the existing prev/next buttons' hasNext
- * derivation.
+ * Where the step goes, and whether it is open, is the backend's: the
+ * chain stops at the last episode the player may step to, and goes on
+ * when the count is unknown, letting the play's own failure surface
+ * an overlay. Without an answer for the episode playing it stays put.
  */
-import { nextEpisode, stepAllowed } from './episode-number';
 import type { Step } from '$lib/availability/steps';
 
 export interface AutoPlayInput {
 	enabled: boolean;
-	/** Not yet read. */
-	next?: Step | null;
-	episodeNum?: number;
-	totalEpisodes?: number | null;
-	/** The fractional extras the provider lists. */
-	extras?: readonly number[];
+	/** The step on from the episode playing, as the backend answered
+	 *  it; absent without an answer. */
+	next: Step | null | undefined;
 	/** The episode was handed to another player. */
 	handedOff?: boolean;
 	/** The player's next-episode step is open (`stepOpen`); open unless said. */
@@ -33,14 +28,10 @@ export type AutoPlayDecision = { advance: true; target: number } | { advance: fa
 
 export function decideAutoPlayNext({
 	enabled,
-	episodeNum = 0,
-	totalEpisodes = null,
-	extras = [],
+	next,
 	handedOff = false,
 	stepOpen = true
 }: AutoPlayInput): AutoPlayDecision {
-	if (!enabled || handedOff || !stepOpen) return { advance: false };
-	const target = nextEpisode(episodeNum, extras);
-	if (!stepAllowed(target, totalEpisodes, extras)) return { advance: false };
-	return { advance: true, target };
+	if (!enabled || handedOff || !stepOpen || !next?.open) return { advance: false };
+	return { advance: true, target: next.episode };
 }

@@ -1,7 +1,6 @@
 import { epAirState } from '$lib/detail/episode-airing';
 import type { AiringStatus } from '$lib/detail/episode-airing';
 import { airedTargets, beyondPlayable } from '$lib/detail/episode-caps';
-import { extraNumbers, nextEpisode } from '$lib/play/episode-number';
 
 /**
  * Which episodes a page-mount warm should resolve.
@@ -56,22 +55,20 @@ interface WarmDerivationInput {
 export function playPageWarmTargets(
 	input: WarmDerivationInput & {
 		visible: readonly (number | null)[];
-		/** Not yet read. */
-		next?: number | null;
-		currentEpisode?: number;
-		/** The fractional extras the provider lists, as it tags them. */
-		extras?: readonly string[];
+		/** The episode auto-play goes on to, as the backend answered the
+		 *  step on from the episode playing; null without an answer. */
+		next: number | null;
 	}
 ): number[] {
 	if (input.listed !== true) return [];
 	const warmable = (n: number) =>
 		!epAirState(n, input.airing).unaired && !beyondPlayable(n, input.playableCount);
 	const candidates = input.visible.filter((n): n is number => n !== null && warmable(n));
-	const next = nextEpisode(input.currentEpisode ?? 0, extraNumbers(input.extras ?? []));
+	const next = input.next;
 	return planWarm({
 		cacheResolutions: input.cacheResolutions,
 		candidates,
-		next: warmable(next) ? next : null
+		next: next !== null && warmable(next) ? next : null
 	});
 }
 

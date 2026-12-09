@@ -13,7 +13,7 @@
 	import { startDownload } from '$lib/download/start';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
-	import { defaultRangeOnEnter } from '$lib/download/default-range';
+	import { RANGE_FALLBACK_CAP, rangeOnEnter } from '$lib/download/default-range';
 	import { rangeError as rangeErrorFor } from '$lib/download/range-error';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
@@ -56,8 +56,19 @@
 	// Range upper bound. When the episode count is unknown (Kitsu
 	// gap, ova, currently-airing without count), cap at 10 so a
 	// stray "200" in the To input can't kick off a runaway loop.
-	const RANGE_FALLBACK_CAP = 10;
 	const rangeMax = $derived(maxEpisode ?? RANGE_FALLBACK_CAP);
+
+	/** Seed Range's inputs with the range the backend opens one on for
+	 *  `max` ($lib/download/default-range), while the modal is still in
+	 *  Range; a failed ask leaves them as they are. */
+	function seedRange(max: number | null) {
+		void rangeOnEnter(max).then((r) => {
+			if (r && mode === 'range') {
+				startEp = r.start;
+				endEp = r.end;
+			}
+		});
+	}
 
 	let dir = $state('');
 	let busy = $state(false);
@@ -87,19 +98,15 @@
 			// the count (most common intent — grab the season); fall
 			// back to Range when count is unknown.
 			const desiredMode: Mode = showThisEpisode ? 'this' : maxEpisode ? 'all' : 'range';
-			let initStart = clickedEp;
-			let initEnd = clickedEp;
-			if (desiredMode === 'range') {
-				// Starting directly in Range (detail page, count unknown):
-				// seed with 1..rangeMax so the user lands on a useful
-				// default rather than clicked-ep..clicked-ep.
-				const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-				initStart = r.start;
-				initEnd = r.end;
-			}
+			const initStart = clickedEp;
+			const initEnd = clickedEp;
 			startEp = initStart;
 			endEp = initEnd;
 			mode = desiredMode;
+			// Starting directly in Range (detail page, count unknown):
+			// seed with the backend's opening range so the user lands
+			// on a useful default rather than clicked-ep..clicked-ep.
+			if (desiredMode === 'range') seedRange(maxEpisode);
 		}
 	});
 
@@ -242,11 +249,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') {
-									const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-									startEp = r.start;
-									endEp = r.end;
-								}
+								if (mode !== 'range') seedRange(maxEpisode);
 								mode = 'range';
 							}}
 						>
@@ -315,11 +318,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') {
-									const r = defaultRangeOnEnter(maxEpisode, RANGE_FALLBACK_CAP);
-									startEp = r.start;
-									endEp = r.end;
-								}
+								if (mode !== 'range') seedRange(maxEpisode);
 								mode = 'range';
 							}}
 						>

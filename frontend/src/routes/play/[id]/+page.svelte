@@ -69,6 +69,7 @@
 		type MediaKind,
 		type SkipInterval,
 		type UpNextView,
+		availabilitySteps,
 		historySwitchEpisode
 	} from '$lib/api';
 	import { airingPending, epAirState, formatAirDate } from '$lib/detail/episode-airing';
@@ -172,14 +173,12 @@
 	import { isStaleDragCallback } from '$lib/play/drag-generation';
 	import {
 		extraOnPage,
-		nextEpisode,
-		extraNumbers,
-		stepAllowed,
 		parseEpisodeNumber,
-		previousEpisode,
 		stripColumns,
 		wholeEpisodeCount
 	} from '$lib/play/episode-number';
+	import { StepsBook } from '$lib/availability/steps-book.svelte';
+	import type { StepsAround } from '$lib/availability/steps';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
@@ -1846,11 +1845,23 @@
 	// so the next arrow and auto-play-next can't walk into a greyed
 	// tile. Unknown airing passes the cap through untouched.
 	const totalEpisodes = $derived(airedCap(episodeCap, airing));
-	const extraNums = $derived(extraNumbers(extraEpisodes));
-	const prevEpisodeNum = $derived(previousEpisode(episodeNum, extraNums));
-	const nextEpisodeNum = $derived(nextEpisode(episodeNum, extraNums));
-	const hasPrev = $derived(prevEpisodeNum >= 1);
-	const hasNext = $derived(stepAllowed(nextEpisodeNum, totalEpisodes, extraNums));
+	// Where the viewer goes from the episode playing, as the backend
+	// answers it for what the page holds ($lib/availability/steps-book):
+	// the episodes either side, among the listed extras and up to the
+	// ceiling, and whether each step is open. The buttons draw the
+	// latest answer; a step taken waits for the one for the episode
+	// playing now.
+	const playerSteps = new StepsBook(availabilitySteps);
+	$effect(() => {
+		playerSteps.update({
+			player: { cap: totalEpisodes, extras: extraEpisodes, playing: episodeNum }
+		});
+	});
+	const around = $derived(playerSteps.of('player')?.around);
+	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
+	const nextEpisodeNum = $derived(around?.next.episode ?? null);
+	const hasPrev = $derived(around?.previous.open === true);
+	const hasNext = $derived(around?.next.open === true);
 
 	// The "Up next" card at a finale: on the last episode of an entry
 	// that has finished airing, with no further episode of the entry to
@@ -2717,8 +2728,7 @@
 		const targets = playPageWarmTargets({
 			cacheResolutions: config.cache_resolutions,
 			visible: episodes.map((ep) => ep.number ?? ep.relative_number ?? null),
-			currentEpisode: episodeNum,
-			extras: extraEpisodes,
+			next: playerSteps.now('player')?.around?.next.episode ?? null,
 			airing,
 			playableCount: playableEpisodeCount,
 			listed: warmListed
@@ -3157,15 +3167,34 @@
 		void recoverFromStaleStream('manual reload');
 	}
 
+	/** Act on the steps from the episode playing: at once when the
+	 *  answer for it is in, else once it is, unless the page moved to
+	 *  another episode meanwhile. Without an answer, `around` is absent. */
+	function withSteps(act: (around: StepsAround | undefined) => void) {
+		const now = playerSteps.now('player');
+		if (now) return act(now.around);
+		const at = episodeNum;
+		void playerSteps.when('player').then((s) => {
+			if (episodeNum === at) act(s?.around);
+		});
+	}
 	function onPrev() {
 		if (!hasPrev) return;
-		comeBackWith();
-		void switchToEpisode(prevEpisodeNum);
+		withSteps((around) => {
+			const step = around?.previous;
+			if (!step?.open) return;
+			comeBackWith();
+			void switchToEpisode(step.episode);
+		});
 	}
 	function onNext() {
 		if (!nextOpen) return;
-		comeBackWith();
-		void switchToEpisode(nextEpisodeNum);
+		withSteps((around) => {
+			const step = around?.next;
+			if (!step?.open || !nextOpen) return;
+			comeBackWith();
+			void switchToEpisode(step.episode);
+		});
 	}
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
@@ -3197,17 +3226,15 @@
 	 *  with the current toggle + episode position; if the answer is
 	 *  "advance," reuses the prev/next switchToEpisode pipeline. */
 	function onVideoEnded() {
-		const decision = decideAutoPlayNext({
-			enabled: autoPlayNext,
-			handedOff: handoff.handedOff,
-			episodeNum,
-			totalEpisodes,
-			extras: extraNums,
-			stepOpen: nextOpen
+		withSteps((around) => {
+			const decision = decideAutoPlayNext({
+				enabled: autoPlayNext,
+				handedOff: handoff.handedOff,
+				next: around?.next,
+				stepOpen: nextOpen
+			});
+			if (decision.advance) void switchToEpisode(decision.target);
 		});
-		if (decision.advance) {
-			void switchToEpisode(decision.target);
-		}
 	}
 
 	// Hand the currently-playing episode off to the user's mpv (or
@@ -4474,7 +4501,7 @@
 								/>
 							</svg>
 							<span class="ep-btn-label"
-								>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum) })}</span
+								>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum ?? '') })}</span
 							>
 						</button>
 						<button type="button" class="ep-btn ep-current-btn" disabled aria-current="true">
@@ -4492,7 +4519,7 @@
 							title={m.play_episode_nav_next_aria_label()}
 						>
 							<span class="ep-btn-label"
-								>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum) })}</span
+								>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum ?? '') })}</span
 							>
 							<svg
 								class="ep-btn-icon"

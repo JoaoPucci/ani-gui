@@ -22,6 +22,9 @@ import { accountStore } from '../../src/lib/account/store.svelte';
 import { __resetGuessPlaysForTests } from '../../src/lib/history/guess-plays';
 import { candidates, cardLines, verdict } from '../../src/test/link-rules-fake';
 import { heroPick } from '../../src/test/hero-pick-fake';
+import { fakeOtherAudio, fakeSteps, otherAudioBatch } from '../../src/test/steps-fake';
+import type { OtherAudio, OtherAudioAsk, Steps, StepsAsks } from '../../src/lib/availability/steps';
+import type { AvailabilityBatchResponse } from '../../src/lib/api';
 import type {
 	CandidatesRequest,
 	CardLineRow,
@@ -161,6 +164,36 @@ const linkRules = [
 ];
 
 /**
+ * Where a viewer goes from where they stand, and what is known of the
+ * other audio, which the backend answers from what a page sends
+ * (`offer/steps.rs`), answered as it does
+ * (`frontend/src/test/steps-fake.ts`). The other audio is read from
+ * the scenario's own batch route, as the backend reads it from what
+ * the check kept: a scenario with no batch answer knows nothing of
+ * it. A scenario that cares about either installs its own handler,
+ * which takes precedence.
+ */
+const stepsRules = [
+	http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+		const body = (await request.json()) as StepsAsks;
+		return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+	}),
+	http.post(`${API_BASE}/api/availability/other-audio`, async ({ request }) => {
+		const ask = (await request.json()) as OtherAudioAsk;
+		const res = await fetch(`${API_BASE}/api/availability/batch`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(otherAudioBatch(ask)),
+			signal: request.signal
+		}).catch(() => null);
+		const kept = res?.ok ? ((await res.json()) as AvailabilityBatchResponse) : null;
+		return HttpResponse.json<OtherAudio>(
+			kept ? fakeOtherAudio(ask, kept) : { show: null, episode: null }
+		);
+	})
+];
+
+/**
  * The home hero's pick, which the backend makes from what Home sends
  * (backend/src/hero), answered as it does with no flags file: the
  * airing preference off (`frontend/src/test/hero-pick-fake.ts`). The
@@ -199,6 +232,7 @@ export const server = setupServer(
 	http.get(`${API_BASE}/s/:session/subtitles`, () => HttpResponse.json<SessionSubtitle[]>([])),
 	...incidental,
 	...linkRules,
+	...stepsRules,
 	...heroRules,
 	undescribedAnswer
 );
