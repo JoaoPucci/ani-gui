@@ -24,15 +24,19 @@ fn facts() -> impl Strategy<Value = Facts> {
 
 fn views() -> impl Strategy<Value = Vec<SourceView>> {
     proptest::collection::vec(
-        (any::<bool>(), facts()).prop_map(|(usable, facts)| SourceView {
-            standing: if usable {
-                Standing::Usable
-            } else {
-                Standing::Unusable
-            },
-            facts,
-            pending: false,
-        }),
+        (
+            prop_oneof![
+                Just(Standing::Usable),
+                Just(Standing::Unusable),
+                Just(Standing::Silent),
+            ],
+            facts(),
+        )
+            .prop_map(|(standing, facts)| SourceView {
+                standing,
+                facts,
+                pending: false,
+            }),
         0..4,
     )
 }
@@ -61,7 +65,7 @@ proptest! {
     /// The next source asked by number is left alone exactly when one
     /// that can be asked already reaches the count or the hint, or,
     /// with neither, holds any episode at all. A source that cannot
-    /// be asked never spares the next one.
+    /// be asked, or did not answer, never spares the next one.
     #[test]
     fn the_sources_read_reach_far_enough_only_by_one_that_can_be_asked(
         views in views(),
@@ -74,12 +78,14 @@ proptest! {
         let enough = furthest(&views).is_some_and(|reach| reach >= needed);
         prop_assert_eq!(far_enough(&views, ceiling), enough);
 
-        let down: Vec<SourceView> = views
-            .iter()
-            .cloned()
-            .map(|view| SourceView { standing: Standing::Unusable, ..view })
-            .collect();
-        prop_assert!(!far_enough(&down, ceiling));
+        for standing in [Standing::Unusable, Standing::Silent] {
+            let down: Vec<SourceView> = views
+                .iter()
+                .cloned()
+                .map(|view| SourceView { standing, ..view })
+                .collect();
+            prop_assert!(!far_enough(&down, ceiling));
+        }
     }
 
     /// One more source read never makes the reach fall short.
