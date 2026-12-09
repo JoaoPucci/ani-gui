@@ -20,7 +20,6 @@ use crate::sources::SourceError;
 mod checked;
 
 pub use checked::check;
-pub(crate) use checked::traverse;
 
 /// What one source said of a show in one audio, as a card reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,11 +82,20 @@ impl Said {
 /// not playable on a no, and no verdict otherwise.
 #[must_use]
 pub fn told(
-    offer: crate::offer::merge::ShowOffer,
+    mut offer: crate::offer::merge::ShowOffer,
     verdict: Verdict,
 ) -> crate::offer::merge::ShowOffer {
-    let _ = verdict;
-    offer
+    let (available, unsettled) = match verdict {
+        Verdict::Yes => (true, None),
+        Verdict::No => (false, None),
+        Verdict::NotKnown => (false, Some(crate::offer::merge::Unsettled::Unanswered)),
+    };
+    if (offer.available, offer.unsettled) == (available, unsettled) {
+        return offer;
+    }
+    offer.available = available;
+    offer.unsettled = unsettled;
+    crate::offer::merge::remarked(offer)
 }
 
 #[cfg(test)]

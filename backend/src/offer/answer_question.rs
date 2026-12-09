@@ -111,12 +111,10 @@ pub(super) async fn show_asked(state: &Arc<AppState>, on: SourcesOn, asked: &Que
             ..Show::unread(&ask)
         }
     } else if asked.class() == RequestClass::CardCheck {
-        // Nobody waits on a card's check, and it asks nobody: the
-        // sources are read for what they kept of the show as the
-        // card names it. One asked by tracker number keeps its facts
-        // by a number only the catalogue gives, so it settles
-        // nothing here, as in the batch read.
-        Show::unread(&ask)
+        // A card's answer is read from what the sources kept once its
+        // check has asked them ([`crate::offer::card::check`]): the
+        // show is placed as the app has kept it, asking nobody.
+        foundation::placing::kept(state, on, &ask)
     } else {
         let cx = Cx {
             class: asked.class(),

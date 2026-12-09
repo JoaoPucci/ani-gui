@@ -102,6 +102,17 @@ const fn counted(ceiling: Ceiling) -> Option<u32> {
 ///   and never onto a withheld episode.
 #[must_use]
 pub fn merge(asked: &Asked, views: &[SourceView]) -> ShowOffer {
+    merged(asked, views)
+}
+
+/// `offer`, its mark made again for what it now says.
+#[must_use]
+pub fn remarked(mut offer: ShowOffer) -> ShowOffer {
+    offer.revision = revision(&offer);
+    offer
+}
+
+fn merged(asked: &Asked, views: &[SourceView]) -> ShowOffer {
     let united = United { views };
     let available = united.held(Standing::Usable).next().is_some();
     let known_upto = united.top().max(counted(asked.ceiling));
