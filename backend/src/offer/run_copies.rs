@@ -10,10 +10,12 @@ use crate::sources::{EpisodeAsk, Served};
 impl Walk<'_, '_> {
     /// What step `i` makes of `served`, its answer to `ask`. A file in a
     /// copy the play does not take is no answer, and nothing is noted
-    /// of it: the source has the episode, in another copy. A file taken
-    /// as another copy than its step asked for is that copy's answer
-    /// from then on, and the subtitles it carries are noted where that
-    /// copy's are.
+    /// of it: the source has the episode, in another copy. Nor is a
+    /// file taken as a copy the plan does not ask of its source, one it
+    /// noted it has nothing for or the wrong file of. A file taken as
+    /// another copy than its step asked for is that copy's answer: its
+    /// notes, its length check and the subtitles it carries are that
+    /// copy's.
     pub(super) fn answered(
         &mut self,
         i: usize,
@@ -22,10 +24,14 @@ impl Walk<'_, '_> {
     ) -> Option<Served> {
         let which = self.steps[i].which;
         let named = which == Which::AsAsked && ask.version.is_some();
-        let copy = served.copy_served(ask.version.as_deref());
+        let copy = served.copy_served(self.asked.ask.version.as_deref());
         let took = taken(which, named, self.asked.copies, copy)?;
         if took != which {
-            self.fell_to(i, took);
+            let source = self.steps[i].source;
+            if !self.asks(source, took) {
+                return None;
+            }
+            self.steps[i].which = took;
         }
         if let Some(spot) = self.spot(i) {
             let languages = served
@@ -38,16 +44,10 @@ impl Walk<'_, '_> {
         Some(served)
     }
 
-    /// Step `i`'s answer taken as the `which` copy: its source's own
-    /// step for that copy, later in the plan, has its answer already and
-    /// is not asked again.
-    fn fell_to(&mut self, i: usize, which: Which) {
-        let source = self.steps[i].source;
-        self.steps[i].which = which;
-        for j in (i + 1)..self.steps.len() {
-            if self.steps[j].source == source && self.steps[j].which == which {
-                self.answers[j] = Some(None);
-            }
-        }
+    /// Whether the plan asks `source` for the `which` copy.
+    fn asks(&self, source: crate::sources::SourceId, which: Which) -> bool {
+        self.steps
+            .iter()
+            .any(|step| step.source == source && step.which == which)
     }
 }

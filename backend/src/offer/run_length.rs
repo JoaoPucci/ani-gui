@@ -68,7 +68,10 @@ impl Walk<'_, '_> {
         }
         let which = self.steps[i].which;
         for j in (i + 1)..self.steps.len() {
-            if self.steps[j].which != which {
+            // Another source's file of the same copy: the source's own
+            // step for it, when its file was taken as that copy, would
+            // read this file's length back.
+            if self.steps[j].which != which || self.steps[j].source == id {
                 continue;
             }
             let kept = self.kept_length(j);
