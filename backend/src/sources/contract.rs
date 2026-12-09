@@ -314,6 +314,25 @@ pub struct Served {
     /// The languages of the file's separate audio tracks, in its
     /// order. Empty when the file carries its audio in one track.
     pub audio_languages: Vec<String>,
+    /// The names the released versions gave this episode's download,
+    /// when the source is the one they played from: only that source
+    /// knows the show's title there, and the number an earlier version
+    /// gave the episode. `None` from any other source.
+    pub filed_as: Option<FiledAs>,
+}
+
+/// How the released versions named an episode's download: the show's
+/// title on the source they played from, the episode's number, and
+/// the number an earlier version gave it where that differs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FiledAs {
+    /// The show's title on the source.
+    pub title: String,
+    /// The episode's number, in the entry's numbering.
+    pub episode: String,
+    /// The number an earlier version gave the episode, when it gave
+    /// another.
+    pub former: Option<String>,
 }
 
 impl Served {

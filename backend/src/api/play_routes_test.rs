@@ -99,6 +99,16 @@ pub(crate) struct Seated {
 /// in for each source asked by number, and the listing source a table
 /// whose show 1 streams the episodes `holding` gives it.
 pub(crate) fn seated(kitsu: &MockServer, on: bool, holding: &Holding) -> Seated {
+    seated_titled(kitsu, on, holding, "Show 1")
+}
+
+/// [`seated`], with the listing source giving show 1 the title `title`.
+pub(crate) fn seated_titled(
+    kitsu: &MockServer,
+    on: bool,
+    holding: &Holding,
+    title: &str,
+) -> Seated {
     let walk = registry::legacy_walk();
     let rows: Vec<(u64, u32)> = holding
         .listing
@@ -107,7 +117,7 @@ pub(crate) fn seated(kitsu: &MockServer, on: bool, holding: &Holding) -> Seated 
         .collect();
     let streaming: Vec<u64> = rows.iter().map(|(id, _)| *id).collect();
     let table = Arc::new(
-        TableProvider::one_show("Show 1", ("show-1-7", "Show 1"), &rows, &streaming, MASTER)
+        TableProvider::one_show("Show 1", ("show-1-7", title), &rows, &streaming, MASTER)
             .answering_as(walk[0]),
     );
     let sites = [

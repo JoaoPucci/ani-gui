@@ -253,6 +253,7 @@ impl Source for ListingSource {
                     },
                     length_secs: None,
                     audio_languages: Vec::new(),
+                    filed_as: None,
                 })
             }
             Err(failed) => {

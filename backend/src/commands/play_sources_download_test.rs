@@ -108,6 +108,116 @@ async fn the_titles_of_released_rows_for_the_entry_are_the_ones_read() {
     assert_eq!(released_titles(&seated.state, "1"), ["Show One (TV)"]);
 }
 
+/// A folder tree as 0.19.x writes it for a show its provider titles
+/// "Show One: The Series": the show's folder, named for that title
+/// made file-safe, holding episode 1 and its subtitle sidecar.
+fn released_tree(chosen: &Path) -> std::path::PathBuf {
+    let folder = chosen.join("Show One - The Series");
+    std::fs::create_dir(&folder).expect("the show's folder");
+    std::fs::write(folder.join("Show One - The Series Episode 1.mp4"), b"video").expect("ep 1");
+    std::fs::write(
+        folder.join("Show One - The Series Episode 1.en.vtt"),
+        b"WEBVTT",
+    )
+    .expect("vtt");
+    folder
+}
+
+fn filed(episode: &str, former: Option<&str>) -> FiledAs {
+    FiledAs {
+        title: "Show One: The Series".into(),
+        episode: episode.into(),
+        former: former.map(Into::into),
+    }
+}
+
+#[test]
+fn a_show_never_played_is_found_by_its_title_on_the_source_that_filed_it() {
+    // No history row names it: the source the released versions played
+    // from tells its title there, and 0.19.x's folder is named for it.
+    let chosen = tempfile::tempdir().expect("dir");
+    let folder = released_tree(chosen.path());
+    let place = place_among(chosen.path(), Some(&filed("3", None)), &[], "Show 1", "3");
+    assert_eq!(place.dir, folder);
+    assert_eq!(place.stem, "Show One - The Series Episode 3");
+}
+
+#[test]
+fn an_episode_filed_under_its_former_number_is_found_under_it() {
+    // An earlier version numbered the recap 24.5; it is the entry's
+    // 0.5 now, and the file kept the old number.
+    let chosen = tempfile::tempdir().expect("dir");
+    let folder = released_tree(chosen.path());
+    std::fs::write(
+        folder.join("Show One - The Series Episode 24.5.mp4"),
+        b"video",
+    )
+    .expect("the recap");
+    let place = place_among(
+        chosen.path(),
+        Some(&filed("0.5", Some("24.5"))),
+        &[],
+        "Show 1",
+        "0.5",
+    );
+    assert_eq!(place.dir, folder);
+    assert_eq!(place.stem, "Show One - The Series Episode 24.5");
+}
+
+#[test]
+fn an_episode_an_earlier_version_left_flat_is_found_by_the_filing_title() {
+    let chosen = tempfile::tempdir().expect("dir");
+    std::fs::write(
+        chosen.path().join("Show One - The Series Episode 3.mp4"),
+        b"video",
+    )
+    .expect("the flat file");
+    let place = place_among(chosen.path(), Some(&filed("3", None)), &[], "Show 1", "3");
+    assert_eq!(place.dir, chosen.path());
+    assert_eq!(place.stem, "Show One - The Series Episode 3");
+}
+
+#[test]
+fn a_filing_title_with_nothing_under_it_is_not_taken() {
+    let chosen = tempfile::tempdir().expect("dir");
+    let place = place_among(chosen.path(), Some(&filed("3", None)), &[], "Show 1", "3");
+    assert_eq!(place.dir, chosen.path().join("Show 1"));
+    assert_eq!(place.stem, "Show 1 Episode 3");
+}
+
+#[tokio::test]
+async fn a_released_row_from_before_the_kitsu_column_is_read_by_its_mapping() {
+    // A row written before rows recorded their entry: its show's
+    // mapping names the entry, as it does for the released app.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let walk = crate::sources::registry::legacy_walk()[0].label();
+    let rows = [
+        ("show-1-7", "Show One: The Series", "1"),
+        ("other-9", "Other", "9"),
+    ];
+    for (slug, title, entry) in rows {
+        let id = format!("{walk}:{slug}");
+        crate::history::upsert_and_write(
+            &seated.state.history_path,
+            crate::history::HistoryEntry {
+                ep_no: "1".into(),
+                id: id.clone(),
+                title: title.into(),
+                watched_at: None,
+                kitsu_id: None,
+                own_number: true,
+            },
+        )
+        .expect("row");
+        crate::commands::kitsu::allmanga_kitsu_put(&seated.state, &id, entry).expect("mapping");
+    }
+    assert_eq!(
+        released_titles(&seated.state, "1"),
+        ["Show One: The Series"]
+    );
+}
+
 #[tokio::test]
 async fn a_download_with_no_tool_is_refused_before_any_source_is_asked() {
     let kitsu = kitsu().await;
@@ -267,4 +377,77 @@ async fn a_download_no_source_holds_is_unavailable_and_files_nothing() {
     );
     assert!(!log.exists(), "no transfer was started");
     assert_eq!(std::fs::read_dir(dest.path()).expect("dest").count(), 0);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_show_0_19_downloaded_but_never_played_keeps_its_folder() {
+    // The source the released versions played from serves it, under
+    // its own title for the show; no history row names it.
+    let kitsu = kitsu().await;
+    let listing_only = Holding {
+        sites: [Vec::new(), Vec::new()],
+        listing: vec![1, 2],
+    };
+    let seated =
+        crate::api::play_routes::tests::seated_titled(&kitsu, true, &listing_only, "Show 1 (TV)");
+    let (bin, dest) = (
+        tempfile::tempdir().expect("bin"),
+        tempfile::tempdir().expect("dest"),
+    );
+    let folder = dest.path().join("Show 1 (TV)");
+    std::fs::create_dir(&folder).expect("0.19.x's folder");
+    std::fs::write(folder.join("Show 1 (TV) Episode 1.mp4"), b"video").expect("ep 1");
+    stage_tool(bin.path(), &bin.path().join("calls.log"));
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Show 1", "episode": "2", "mode": "sub", "kitsu_id": "1", "locale": "",
+        "download_dir": dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    let done = download_with_tools(
+        &seated.state,
+        on(&seated.state),
+        &args,
+        &bin.path().display().to_string(),
+        |_| {},
+    )
+    .await
+    .expect("the episode downloads");
+    assert_eq!(done.dest_dir, folder.to_string_lossy());
+    assert!(folder.join("Show 1 (TV) Episode 2.mp4").exists());
+    assert!(!dest.path().join("Show 1").exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_show_0_19_filed_under_one_of_its_catalogue_titles_keeps_its_folder() {
+    // A source asked by number serves it, which knows no title for the
+    // show. 0.19.x's folder is named for one of the titles the page
+    // passes, made file-safe as 0.19.x made it.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let (bin, dest) = (
+        tempfile::tempdir().expect("bin"),
+        tempfile::tempdir().expect("dest"),
+    );
+    let folder = released_tree(dest.path());
+    stage_tool(bin.path(), &bin.path().join("calls.log"));
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Show 1", "alt_titles": ["Show One: The Series"], "episode": "2",
+        "mode": "sub", "kitsu_id": "1", "locale": "",
+        "download_dir": dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    let done = download_with_tools(
+        &seated.state,
+        on(&seated.state),
+        &args,
+        &bin.path().display().to_string(),
+        |_| {},
+    )
+    .await
+    .expect("the episode downloads");
+    assert_eq!(done.dest_dir, folder.to_string_lossy());
+    assert!(folder.join("Show One - The Series Episode 2.mp4").exists());
+    assert!(!dest.path().join("Show 1").exists());
 }

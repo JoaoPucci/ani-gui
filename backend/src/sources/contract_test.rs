@@ -67,6 +67,7 @@ fn served(languages: &[&str]) -> Served {
         },
         length_secs: Some(1420.5),
         audio_languages: Vec::new(),
+        filed_as: None,
     }
 }
 

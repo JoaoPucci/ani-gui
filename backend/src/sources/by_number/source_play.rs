@@ -49,6 +49,7 @@ impl ByNumber {
                     stream,
                     length_secs: None,
                     audio_languages: Vec::new(),
+                    filed_as: None,
                 })
             }
             Ok(None) => {

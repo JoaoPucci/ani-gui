@@ -25,6 +25,7 @@ use crate::error::{AniError, Result};
 use crate::offer::plan::{range_after_first, Copies};
 use crate::offer::SourcesOn;
 use crate::scraper::provider::StreamSource;
+use crate::sources::contract::FiledAs;
 
 use super::play_sources::{copy_named, Request};
 
@@ -100,7 +101,13 @@ where
         if i == 0 {
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
-        let place = place_for(&dest, &released, &resolved.show.title, episode);
+        let place = place_among(
+            &dest,
+            resolved.played.served.filed_as.as_ref(),
+            &released,
+            &resolved.show.title,
+            episode,
+        );
         drop(visits.visit(&place.dir));
         let stream = resolved.played.served.stream;
         let source = StreamSource {
@@ -159,6 +166,20 @@ pub(crate) fn place_for(
             (place.dir != chosen && place.dir.is_dir()) || holds_episode(&place.dir, &place.stem)
         })
         .unwrap_or_else(|| episode_place(chosen, title, episode, None))
+}
+
+/// Where episode `episode` of a show goes in `chosen`: beside what the
+/// released versions filed as `filed`, when that is there; as
+/// [`place_for`] gives otherwise.
+pub(crate) fn place_among(
+    chosen: &Path,
+    filed: Option<&FiledAs>,
+    released: &[String],
+    title: &str,
+    episode: &str,
+) -> EpisodePlace {
+    let _ = filed;
+    place_for(chosen, released, title, episode)
 }
 
 #[cfg(test)]

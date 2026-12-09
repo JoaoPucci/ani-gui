@@ -116,6 +116,7 @@ fn answered(
                 },
                 length_secs: length.map(|l| -l),
                 audio_languages: Vec::new(),
+                filed_as: None,
             }),
             Answer::Fail(error) => Err(error),
             Answer::After(wait, then) => {
