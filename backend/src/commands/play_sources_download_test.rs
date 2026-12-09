@@ -210,6 +210,21 @@ fn an_episode_a_released_title_filed_under_its_former_number_is_found_under_it()
 }
 
 #[test]
+fn an_episode_asked_by_its_own_number_is_found_where_a_released_title_filed_its_former_one() {
+    // Asked as 12.5, the recap was numbered 24.5 by the earlier version
+    // that filed it under a title of the released history's.
+    let chosen = tempfile::tempdir().expect("dir");
+    let folder = chosen.path().join("Old Show");
+    std::fs::create_dir(&folder).expect("the old folder");
+    std::fs::write(folder.join("Old Show Episode 24.5.mp4"), b"video").expect("the recap");
+    let released = ["Old Show".to_string()];
+    let recap = filed("12.5", Some("24.5"));
+    let place = place_among(chosen.path(), Some(&recap), &released, "Show 1", "12.5");
+    assert_eq!(place.dir, folder);
+    assert_eq!(place.stem, "Old Show Episode 24.5");
+}
+
+#[test]
 fn a_filing_title_with_nothing_under_it_is_not_taken() {
     let chosen = tempfile::tempdir().expect("dir");
     let place = place_among(chosen.path(), Some(&filed("3", None)), &[], "Show 1", "3");
