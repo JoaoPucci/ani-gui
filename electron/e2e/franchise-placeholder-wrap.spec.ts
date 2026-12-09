@@ -34,8 +34,9 @@
  * In every case the top bar's search field keeps its box too. Opened
  * from a show's page, the trail beside it says "Anime" while the page
  * is read and names the show once it lands, and the field gave the
- * longer trail room by narrowing. Opened from Home (below), the trail
- * keeps "Anime" as the page lands.
+ * longer trail room by narrowing. Opened from Home (below), it says
+ * "Anime" while the page is read and, once it lands, the show the
+ * franchise's answer says the page was opened from, in that place.
  *
  * Each case about a wrap first says that the line it is about did
  * wrap there, so a run that wrapped nothing fails by name instead of

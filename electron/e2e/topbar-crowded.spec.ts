@@ -52,10 +52,11 @@
  * The walk sees both shapes: one row at the largest window, two at the
  * smallest, on the player.
  *
- * Then the other pages with a trail (a show's page opened from a
- * search, its franchise page, Search, Settings, the account page and
- * Home), at the smallest window, at 1152 and at 1280 wide, with the
- * same row, and how many rows each takes there.
+ * Then, in the launches at episode 1024, the other pages with a
+ * trail (a show's page opened from a search, its franchise page,
+ * Search, Settings, the account page and Home), at the smallest
+ * window, at 1152 and at 1280 wide, with the same row, and how many
+ * rows each takes there.
  *
  * And a page landing moves no item of the bar. While a show's page or
  * a franchise page reads its show, the trail holds the title's place
@@ -64,6 +65,14 @@
  * narrowed by the title's length as the title arrived. At a window
  * where the trail keeps to the bar's row (1280) and at one where it has
  * its own (the smallest).
+ *
+ * And, in the same launches, a page reached without the window
+ * changing folds as the window folds it: the player and the franchise
+ * page reached from a show opened from a search, whose trail names the
+ * search on the way, and Search reached from the franchise page, which
+ * folds further at 1152 wide. Each is read as it arrives and again
+ * after the window changes by a pixel and back, at the smallest
+ * window, at 1152 and at 1280 wide.
  *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
@@ -1039,7 +1048,10 @@ for (const l of LAUNCHES) {
 			// is read, then read again after the window changes by a pixel
 			// and back, which settles the bar afresh.
 			// The show opened from the search, at the page of its episodes
-			// that lists the one the history is at (twelve to a page).
+			// that lists the one the history is at: twelve to a page, the
+			// show's page's UI_PAGE_SIZE (routes/anime/[id]/+page.svelte).
+			// Its trail names the search, which the next page's names too
+			// until the layout has reset it.
 			const fromSearch = async () => {
 				await follow(page, `/search?q=frieren`);
 				await expect(page.locator(`a[href$="/anime/${show.id}"]`).first()).toBeVisible({
@@ -1047,6 +1059,12 @@ for (const l of LAUNCHES) {
 				});
 				await follow(page, `/anime/${show.id}?page=${Math.ceil(l.episode / 12)}`);
 				await expect(page.locator('.crumbs li.yields')).toHaveText(TITLE, { timeout: 20_000 });
+				await expect(
+					page.locator('.crumbs').getByText(message(l.locale, 'breadcrumb', 'search'), {
+						exact: true
+					}),
+					`${l.locale}, ${face}: the show's trail names the search it was opened from`
+				).toBeVisible();
 			};
 			const franchise = async () => {
 				await follow(page, `/anime/${show.id}/franchise`);
@@ -1073,12 +1091,16 @@ for (const l of LAUNCHES) {
 				['the franchise page, from a show opened from a search', fromSearch, franchise],
 				['Search, from the franchise page', franchise, () => follow(page, '/search?q=frieren')]
 			];
+			// Arrivals from a page that folds further than the one arrived
+			// at: at least one, so the check gives steps back somewhere.
+			let fromFurther = 0;
 			for (const [width, height] of [SMALLEST, [1152, 720], [1280, 800]] as const) {
 				await sizeViewport(page, width, height);
 				for (const [name, before, go] of arrivals) {
 					const at = `${l.locale}, ${face}, ${name}, ${width}×${height}`;
 					await before();
 					await rest(page, height);
+					const left = (await readBar(page))!;
 					await go();
 					await rest(page, height);
 					const arrived = (await readBar(page))!;
@@ -1090,8 +1112,13 @@ for (const l of LAUNCHES) {
 						`${arrived.fold}|${arrived.rows}`,
 						`${at}: the page arrived at folds as the window folds it`
 					).toBe(`${settled.fold}|${settled.rows}`);
+					if (FOLD_ORDER_OF(left.fold) > FOLD_ORDER_OF(settled.fold)) fromFurther += 1;
 				}
 			}
+			expect(
+				fromFurther,
+				`${l.locale}, ${face}: an arrival from a page folded further`
+			).toBeGreaterThan(0);
 		});
 	});
 }

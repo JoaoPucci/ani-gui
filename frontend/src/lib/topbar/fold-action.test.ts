@@ -205,8 +205,7 @@ describe('the fold action — when it settles', () => {
 		FakeMutation.all[0].fire([{ target: title.firstChild! } as unknown as MutationRecord]);
 		flush();
 		expect(bar.dataset.rows).toBe('2');
-		// Svelte hands the action its parameters again as the address's
-		// query changes: the same page and minimum settle nothing.
+		// Parameters handed again unchanged settle nothing.
 		action.update({ minRem: 6, page: '/play/1' });
 		expect(bar.dataset.rows).toBe('2');
 		action.destroy();
@@ -241,6 +240,21 @@ describe('the fold action — when it settles', () => {
 		mutations.fire([{ target: title.firstChild! } as unknown as MutationRecord]);
 		flush();
 		expect(bar.dataset.rows).toBe('2');
+		action.destroy();
+	});
+
+	it('gives steps back where the page arrives while a change in the row waits to settle', () => {
+		const bar = makeBar();
+		let room = 20;
+		const { deps, flush } = harness(() => fits({ titleRoom: room }));
+		const action = foldRow(bar, { minRem: 6, page: '/anime/1' }, deps);
+		expect(bar.dataset.rows).toBe('2');
+		room = 200;
+		const title = bar.querySelector('.yields span')!;
+		FakeMutation.all[0].fire([{ target: title.firstChild! } as unknown as MutationRecord]);
+		action.update({ minRem: 6, page: '/play/1' });
+		flush();
+		expect(bar.dataset.rows).toBe('1');
 		action.destroy();
 	});
 
