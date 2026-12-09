@@ -126,9 +126,11 @@ export function isOffer(answer: AvailabilityResponse | ShowOffer): answer is Sho
  * An offer names no provider, and its count is never an approximate
  * one. Its copies are listed only when at least two are of a kind in
  * `kinds`, the ones the pages have a name for: a picker with one
- * entry picks nothing. What an offer says beyond that (how far the
- * show is known to go, what is withheld, Continue's episode) is not
- * read here.
+ * entry picks nothing. Of what it withholds, the last episode is
+ * read (`heldUpto`), so the pages keep drawing, dimmed, the episodes
+ * that exist and cannot be played now. What an offer says beyond
+ * that (how far the show is known to go, why each run is withheld,
+ * Continue's episode) is not read here.
  */
 export function asAvailability(
 	answer: AvailabilityResponse | ShowOffer,
@@ -145,6 +147,12 @@ export function asAvailability(
 		episode_count_approximate: false,
 		provider: null,
 		...(answer.unsettled ? { unsettled: answer.unsettled } : {}),
-		...(versions.length > 1 ? { versions } : {})
+		...(versions.length > 1 ? { versions } : {}),
+		heldUpto: lastWithheld(answer.withheld)
 	};
+}
+
+/** The last episode of `withheld`'s runs, `null` with none. */
+function lastWithheld(withheld: readonly OfferWithheld[]): number | null {
+	return withheld.reduce<number | null>((last, run) => Math.max(last ?? run.to, run.to), null);
 }

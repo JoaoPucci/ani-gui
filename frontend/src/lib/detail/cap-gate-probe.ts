@@ -128,7 +128,9 @@ export function capGateAnswerFrom(r: PageAvailability): CapGateAnswer | null {
 		extraEpisodes: r.extra_episodes ?? [],
 		versions: r.versions ?? [],
 		// Present only when true, as every answer before refusals reads.
-		...(refusedByName(r) ? { refused: true } : {})
+		...(refusedByName(r) ? { refused: true } : {}),
+		// Present only when the answer says it: an offer does.
+		...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {})
 	};
 }
 
@@ -200,7 +202,9 @@ function refreshFrom(answer: CapGateAnswer): CapGateRefresh {
 		...(answer.refused === true ? { refused: true } : {}),
 		count: answer.approximate ? null : (answer.count ?? 0),
 		extraEpisodes: answer.approximate ? null : answer.extraEpisodes,
-		versions: answer.approximate ? null : answer.versions
+		versions: answer.approximate ? null : answer.versions,
+		// The episodes held back go with the count they lie past.
+		...(answer.heldUpto !== undefined && !answer.approximate ? { heldUpto: answer.heldUpto } : {})
 	};
 }
 

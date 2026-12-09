@@ -102,6 +102,8 @@ export function createAvailabilityWriteback(currentContext: () => string): Avail
 					patch.count = answer.count;
 					patch.extraEpisodes = answer.extraEpisodes;
 					patch.versions = answer.versions;
+					// Held back by the answer that counted: owned with the count.
+					if (answer.heldUpto !== undefined) patch.heldUpto = answer.heldUpto;
 				}
 				return patch;
 			};
@@ -115,6 +117,7 @@ export function createAvailabilityWriteback(currentContext: () => string): Avail
 				patch.count = refresh.count;
 				patch.extraEpisodes = refresh.extraEpisodes;
 				patch.versions = refresh.versions;
+				if (refresh.heldUpto !== undefined) patch.heldUpto = refresh.heldUpto;
 			}
 			return patch;
 		}

@@ -48,10 +48,13 @@ export function displayCap(
  * How far the episode strip draws once the episodes an answer holds
  * back are counted: `cap` as {@link displayCap} gives it, and
  * `heldUpto`, the last episode that exists and cannot be played now.
+ * Those are drawn, dimmed past the playable count, however short the
+ * strip would otherwise stop: a source that did not answer a check
+ * again takes nothing it held out of the grid.
  */
 export function heldCap(cap: number | null, heldUpto: number | null): number | null {
-	void heldUpto;
-	return cap;
+	if (heldUpto === null) return cap;
+	return cap === null ? heldUpto : Math.max(cap, heldUpto);
 }
 
 /**

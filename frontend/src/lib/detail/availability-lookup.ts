@@ -95,7 +95,10 @@ export function startAvailabilityLookup(
 			count: r.episode_count,
 			extraEpisodes: r.extra_episodes,
 			versions: r.versions ?? [],
-			...(refusedByName(r) ? { refused: true } : {})
+			...(refusedByName(r) ? { refused: true } : {}),
+			// An offer says how far the episodes it holds back go; the
+			// released answer says nothing of it, and writes nothing.
+			...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {})
 		});
 		if (patch.available !== undefined) deps.setListed(patch.available);
 		deps.apply(patch);

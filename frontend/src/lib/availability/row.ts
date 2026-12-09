@@ -96,6 +96,7 @@ export function mergeRow(
 	}
 	if (patch.count !== undefined) next.count = patch.count;
 	if (patch.extraEpisodes !== undefined) next.extraEpisodes = patch.extraEpisodes;
+	if (patch.heldUpto !== undefined) next.heldUpto = patch.heldUpto;
 	return next;
 }
 
