@@ -29,6 +29,10 @@ export interface BreadcrumbSegment {
 	 *  text, non-clickable). The last segment in a trail must always
 	 *  be `href`-less. */
 	href?: string;
+	/** The show's title, or the word that stands in for it while the
+	 *  show is read ("Anime"). Not read yet: the label that gives way is
+	 *  the widest (yieldingSegment). */
+	show?: boolean;
 }
 
 export const breadcrumb = writable<BreadcrumbSegment[]>([]);
@@ -39,7 +43,10 @@ export const breadcrumb = writable<BreadcrumbSegment[]>([]);
  *  episode number) name themselves through `pageTrail.name`
  *  ($lib/page-trail), before or after that reset. Labels resolve through
  *  Paraglide so the trail re-renders in the active locale. */
-export function defaultTrailFor(routeId: string | null): BreadcrumbSegment[] {
+export function defaultTrailFor(routeId: string | null, path?: string): BreadcrumbSegment[] {
+	// The address the navigation landed on. Not read yet: every trail
+	// here is the route's alone.
+	void path;
 	if (!routeId || routeId === '/') {
 		return [{ label: m.breadcrumb_home() }];
 	}

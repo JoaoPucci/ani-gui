@@ -34,7 +34,12 @@ export function keepDrawnBand(
  * opened from (a link back to it), where the page lists it, then
  * "Franchise".
  */
-export function franchiseTrail(page: Pick<FranchiseWire, 'opened_from'>): BreadcrumbSegment[] {
+export function franchiseTrail(
+	page: Pick<FranchiseWire, 'opened_from'>,
+	showHref?: string
+): BreadcrumbSegment[] {
+	// The show's page the franchise page was opened at. Not read yet.
+	void showHref;
 	const from = page.opened_from;
 	return [
 		{ label: m.breadcrumb_home(), href: '/' },
