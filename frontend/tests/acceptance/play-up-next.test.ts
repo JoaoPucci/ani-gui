@@ -1373,6 +1373,27 @@ describe('watch route — auto-play waiting for where the episode goes', () => {
 		expect(switchesSince(streamsBefore).filter((u) => u.includes('episode=6'))).toEqual([]);
 	});
 
+	it('starts nothing once the viewer sought back into the episode during the wait', async () => {
+		// Auto-play waits at the end; the viewer seeks back into the
+		// episode, watching it again. Its answer landing after finds the
+		// episode no longer at its end: episode 6 does not start.
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['5.125']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		video.currentTime = 600;
+		video.dispatchEvent(new Event('seeking'));
+		await new Promise((r) => setTimeout(r, 0));
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore)).toEqual([]);
+	});
+
 	it('starts nothing once the viewer asked about a held-back episode during the wait', async () => {
 		// Auto-play waits at episode 7's end; the viewer clicks episode
 		// 10, aired but past what the source has, which asks again and
