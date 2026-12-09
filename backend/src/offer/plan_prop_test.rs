@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use super::tests::{ask, show, views};
 use super::*;
 use crate::sources::registry::ORDER;
-use crate::sources::Filing;
+use crate::sources::{CopyServed, Filing};
 
 const NOW: u64 = 10_000_000;
 
