@@ -1475,10 +1475,13 @@
 	 */
 	const navigationClaims = createNavigationClaims();
 	beforeNavigate((nav) => navigationClaims.started(nav));
-	/** The player's steps that wait, and the switches that pass them
-	 *  over: a step holds the page while the visit and the episode are
-	 *  the same, the page is still here, no navigation away started and
-	 *  no other step or switch started since ($lib/navigation/held). */
+	/** The player's steps that wait, and the viewer's actions that pass
+	 *  them over (a switch to another episode or show, a recheck, a
+	 *  hand-off): a step holds the page while the visit and the episode
+	 *  are the same, the page is still here, no navigation away started
+	 *  and no other step or action started since ($lib/navigation/held).
+	 *  A recovery the player starts by itself is not the viewer's, and
+	 *  passes over nothing. */
 	const actions = pageActions({
 		visit: () => visit,
 		gone: () => gone,
@@ -1601,6 +1604,7 @@
 			isBusy: () => switchBusy,
 			hold: (caption) => {
 				switchBusy = true;
+				actions.started();
 				switchProgress = caption;
 			},
 			heldCaption: () => switchProgress,
@@ -1634,6 +1638,7 @@
 	function onRecheckEpisode(n: number) {
 		if (switchBusy) return;
 		switchBusy = true;
+		actions.started();
 		// Set, not cleared. `switchToEpisode` leaves its last caption
 		// behind — its finally only resets `switchBusy` — so without
 		// this the block raised for a provider lookup would read as a
@@ -2839,7 +2844,6 @@
 		// so Continue stays on it even if its stream never attaches.
 		markStarted(owner.showId, targetEp, undefined, row);
 		switchesStarted += 1;
-		actions.started();
 		switchBusy = true;
 		switchTarget = targetEp;
 		switchProgress = null;
@@ -2976,7 +2980,10 @@
 			busy: () => switchBusy,
 			setBusy: (busy) => {
 				switchBusy = busy;
-				if (busy) switchProgress = null;
+				if (busy) {
+					switchProgress = null;
+					actions.started();
+				}
 			},
 			playback: () => ({
 				at: videoEl?.currentTime ?? currentTime,
@@ -3205,6 +3212,7 @@
 			const step = around?.previous;
 			if (!step?.open) return;
 			comeBackWith();
+			actions.started();
 			void switchToEpisode(step.episode);
 		});
 	}
@@ -3214,6 +3222,7 @@
 			const step = around?.next;
 			if (!step?.open || !nextOpen) return;
 			comeBackWith();
+			actions.started();
 			void switchToEpisode(step.episode);
 		});
 	}
@@ -3222,6 +3231,7 @@
 		if (n === null) return;
 		if (n === episodeNum) return; // already playing
 		comeBackWith();
+		actions.started();
 		void switchToEpisode(n);
 	}
 
@@ -3254,7 +3264,9 @@
 				next: around?.next,
 				stepOpen: nextOpen
 			});
-			if (decision.advance) void switchToEpisode(decision.target);
+			if (!decision.advance) return;
+			actions.started();
+			void switchToEpisode(decision.target);
 		});
 	}
 
@@ -3419,6 +3431,8 @@
 	async function onOpenExternal() {
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
+		// A step still waiting for where the episode goes yields to it.
+		actions.started();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
@@ -3498,6 +3512,8 @@
 	async function onSyncplay() {
 		const title = detail?.canonical_title;
 		if (!title || !config) return;
+		// A step still waiting for where the episode goes yields to it.
+		actions.started();
 		// The show, audio and episode this launch is for, read once: a
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
