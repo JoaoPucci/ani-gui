@@ -39,6 +39,7 @@ pub mod episodes;
 mod filing;
 mod identity;
 mod page_fact;
+pub mod placing;
 pub mod witness;
 
 pub use budget::BUDGET;
