@@ -1153,8 +1153,8 @@ async fn a_play_cut_while_the_page_stalls_is_cut_at_the_site() {
     );
 }
 
-/// A page hianime listed for a copy, at an address of megaplay's that
-/// names no MyAnimeList number.
+/// A page another catalogue listed for a copy, at an address of
+/// megaplay's that names no MyAnimeList number.
 const MEGAPLAY_COPY: &str = "https://megaplay.buzz/stream/s-2/5001/sub";
 
 #[test]
