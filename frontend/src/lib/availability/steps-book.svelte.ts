@@ -62,13 +62,18 @@ export class StepsBook {
 			return;
 		}
 		// Asked and answered before: taken at once.
-		const known = recall(this.#kept, entries);
-		if (known) {
-			this.#answer = { key, seq, steps: known };
-			this.#failed = false;
-			return;
-		}
+		if (this.#takeKept()) return;
 		this.#start();
+	}
+
+	/** Draw the place held now from the answers kept, when every one of
+	 *  its asks was answered before; whether it was. */
+	#takeKept(): boolean {
+		const known = recall(this.#kept, this.#asks);
+		if (!known) return false;
+		this.#answer = { key: this.#wanted, seq: this.#seq, steps: known };
+		this.#failed = false;
+		return true;
 	}
 
 	#start(): void {
@@ -77,6 +82,8 @@ export class StepsBook {
 
 	async #send(): Promise<void> {
 		while (this.#answer?.key !== this.#wanted) {
+			// An answer that landed for an older place may answer this one.
+			if (this.#takeKept()) break;
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
 			// Nobody to ask about is answered in the same turn.
