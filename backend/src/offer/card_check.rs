@@ -1,0 +1,113 @@
+//! A card's check: the sources asked in their order, each for its own
+//! "carried" fact, until one has the show.
+
+use std::sync::Arc;
+
+use super::{verdict, Said, Verdict};
+use crate::app::AppState;
+use crate::commands::availability::AvailabilityArgs;
+use crate::foundation::witness::Witness;
+use crate::foundation::{placing, Ask, Show};
+use crate::offer::merge::Standing;
+use crate::offer::standing::{self, Seated};
+use crate::offer::SourcesOn;
+use crate::sources::{Audio, Cx, Filing, RequestClass, ShowQuery, SiteAccess};
+
+/// The verdict on the show `args` names, in the audio it names, from
+/// the sources switched on: where the show is asked for by number is
+/// read as a card reads it ([`placing::for_card`]), and each source
+/// asked by number is asked at its site's pace for cards.
+///
+/// Nobody waits on a card, so everything the check sends counts as
+/// background with AniList's gate, whichever route asked it.
+pub async fn check(state: &Arc<AppState>, on: SourcesOn, args: &AvailabilityArgs) -> Verdict {
+    crate::meta::anilist_gate::in_background(async {
+        let seated = standing::seated_for_cards(state, on);
+        let show = placed(state, on, args).await;
+        traverse(&show.query, audio_of(args), &seated).await
+    })
+    .await
+}
+
+/// The audio `args` asks about: `dub` when it says so, else `sub`,
+/// as the released check reads it.
+fn audio_of(args: &AvailabilityArgs) -> Audio {
+    Audio::for_mode(&args.mode)
+        .filter(|audio| *audio == Audio::Dub)
+        .unwrap_or(Audio::Sub)
+}
+
+/// The show `args` names, placed for a card, with what the card was
+/// handed where nothing was read.
+async fn placed(state: &Arc<AppState>, on: SourcesOn, args: &AvailabilityArgs) -> Show {
+    let ask = Ask {
+        kitsu_id: args.kitsu_id.as_deref().unwrap_or_default(),
+        title: &args.title,
+        aliases: &args.alt_titles,
+        episode: None,
+    };
+    let show = if ask.kitsu_id.is_empty() {
+        // Nothing to read: only a source with a list of its own can
+        // be asked about it.
+        let unread = Show::unread(&ask);
+        Show {
+            query: ShowQuery {
+                filing: Filing::NoEntry,
+                ..unread.query
+            },
+            ..unread
+        }
+    } else {
+        let cx = Cx {
+            class: RequestClass::CardCheck,
+            site: SiteAccess::Open,
+        };
+        let witnesses = standing::card_witnesses(state, on);
+        let witnesses: Vec<&dyn Witness> = witnesses.iter().map(AsRef::as_ref).collect();
+        placing::for_card(state, on, &ask, &cx, &witnesses).await
+    };
+    handed(show, args)
+}
+
+/// `show` with what the card was handed where nothing was read of it.
+fn handed(mut show: Show, args: &AvailabilityArgs) -> Show {
+    let query = &mut show.query;
+    query.year = query.year.or(args.year);
+    query.subtype = query.subtype.take().or_else(|| args.subtype.clone());
+    query.status = query.status.take().or_else(|| args.status.clone());
+    query.episode_count = query.episode_count.or(args.episode_count);
+    show
+}
+
+/// The verdict on `show` in `audio` from the sources `seated`, asked
+/// in their order: a source that can be asked is asked, answering
+/// from what it kept where that settles it; one that cannot is read
+/// for what it kept. The first yes ends it.
+pub(crate) async fn traverse(show: &ShowQuery, audio: Audio, seated: &[Seated]) -> Verdict {
+    let mut said = Vec::new();
+    for seat in seated
+        .iter()
+        .filter(|seat| seat.source.descriptor().addressing.addresses(show))
+    {
+        let usable = seat.standing == Standing::Usable;
+        let cx = Cx {
+            class: RequestClass::CardCheck,
+            site: if usable {
+                SiteAccess::Open
+            } else {
+                SiteAccess::Closed
+            },
+        };
+        let answer = seat.source.carries(&cx, show, audio).await;
+        let one = Said::of(&answer, usable);
+        said.push(one);
+        if one == Said::Yes {
+            break;
+        }
+    }
+    verdict(&said)
+}
+
+#[cfg(test)]
+#[path = "card_check_test.rs"]
+mod tests;

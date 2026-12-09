@@ -69,7 +69,7 @@ pub(crate) struct Fake {
     /// What it has kept, in each audio.
     kept: Mutex<[Option<Says>; 2]>,
     put: Mutex<Vec<Put>>,
-    shown: Mutex<Option<ShowQuery>>,
+    pub(crate) shown: Mutex<Option<ShowQuery>>,
     /// Held shut while a test wants the site's answer to stay out.
     gate: tokio::sync::Semaphore,
 }
@@ -116,17 +116,17 @@ impl Fake {
         self.gate.acquire_many(OPEN_WIDE).await.expect("the gate")
     }
 
-    fn keeping(self: Arc<Self>, audio: Audio, says: Says) -> Arc<Self> {
+    pub(crate) fn keeping(self: Arc<Self>, audio: Audio, says: Says) -> Arc<Self> {
         self.kept.lock().expect("kept")[slot(audio)] = Some(says);
         self
     }
 
-    fn put(&self) -> Vec<Put> {
+    pub(crate) fn put(&self) -> Vec<Put> {
         self.put.lock().expect("put").clone()
     }
 
     /// The sites asked, in the audio the test's questions are in.
-    fn sites(&self) -> Vec<SiteAccess> {
+    pub(crate) fn sites(&self) -> Vec<SiteAccess> {
         self.put()
             .into_iter()
             .filter(|(_, _, audio)| *audio == Audio::Sub)
@@ -869,8 +869,9 @@ fn batch(ids: &[&str]) -> AvailabilityBatchArgs {
 #[tokio::test]
 async fn the_batch_lists_what_is_kept_and_asks_no_site() {
     let state = state_switched(NOWHERE, true);
+    let on = crate::offer::mode::on_in(&state).await;
     let listed = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::Reach(9));
-    let got = kept_verdicts_of(&state, &batch(&["7", "", "8"]), &[seat(&listed)]).await;
+    let got = kept_verdicts_of(&state, on, &batch(&["7", "", "8"]), &[seat(&listed)]).await;
     // Every show reads the same kept answer here: the source built
     // for the test keeps one per audio, whatever the show.
     assert_eq!(got.cached.get("7"), Some(&true));
@@ -882,16 +883,16 @@ async fn the_batch_lists_what_is_kept_and_asks_no_site() {
         .all(|(class, site, _)| { *site == Closed && *class == RequestClass::CardCheck }));
 
     let unread = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::Unread);
-    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&unread)]).await;
+    let got = kept_verdicts_of(&state, on, &batch(&["7"]), &[seat(&unread)]).await;
     assert_eq!(got.cached.get("7"), Some(&true));
     assert_eq!(got.playable_episode_counts.get("7"), None);
 
     let denied = Fake::listing(Says::Reach(12)).keeping(Audio::Sub, Says::NotCarried);
-    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&denied)]).await;
+    let got = kept_verdicts_of(&state, on, &batch(&["7"]), &[seat(&denied)]).await;
     assert_eq!(got.cached.get("7"), Some(&false));
 
     let nothing = Fake::listing(Says::Reach(12));
-    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&nothing)]).await;
+    let got = kept_verdicts_of(&state, on, &batch(&["7"]), &[seat(&nothing)]).await;
     assert!(got.cached.is_empty());
     assert_eq!(nothing.sites(), [Closed]);
 }
@@ -899,16 +900,30 @@ async fn the_batch_lists_what_is_kept_and_asks_no_site() {
 #[tokio::test]
 async fn the_batch_never_says_no_while_a_source_asked_by_number_is_unread() {
     let state = state_switched(NOWHERE, true);
+    let on = crate::offer::mode::on_in(&state).await;
     let numbered = Fake::numbered(0, Says::Reach(12)).keeping(Audio::Sub, Says::Reach(12));
     let denied = Fake::listing(Says::NotCarried).keeping(Audio::Sub, Says::NotCarried);
-    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&numbered), seat(&denied)]).await;
+    let got = kept_verdicts_of(
+        &state,
+        on,
+        &batch(&["7"]),
+        &[seat(&numbered), seat(&denied)],
+    )
+    .await;
     // The source built here answers from what it kept whatever it is
-    // shown. A real one asked by number is shown no number by the
-    // batch and answers nothing, which is the case below.
+    // shown. A real one asked by number is shown the number and the
+    // filing the app has kept, and answers nothing where neither is
+    // kept, which is the case below.
     assert_eq!(got.cached.get("7"), Some(&true));
 
     let numbered = Fake::numbered(0, Says::Reach(12));
-    let got = kept_verdicts_of(&state, &batch(&["7"]), &[seat(&numbered), seat(&denied)]).await;
+    let got = kept_verdicts_of(
+        &state,
+        on,
+        &batch(&["7"]),
+        &[seat(&numbered), seat(&denied)],
+    )
+    .await;
     assert_eq!(got.cached.get("7"), None);
     let shown = numbered.shown.lock().expect("shown").clone().expect("put");
     assert_eq!((shown.mal_id, shown.filing), (None, Filing::Unread));

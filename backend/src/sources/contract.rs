@@ -76,8 +76,13 @@ pub enum RequestClass {
 impl RequestClass {
     /// Whether the app paces the request behind what a viewer waits
     /// on: a card's check, and a play the app prepares. Such a request
-    /// running out of time says nothing of the source, since the app's
-    /// own pacing may have held it.
+    /// running out of time on a clock that also ran while the app held
+    /// it (a play's budget, the gate of a source with a list of its
+    /// own) says nothing of the source, since the app's own pacing may
+    /// have held it. A card's
+    /// request to a source asked by number is cut by its site's pacer
+    /// only once sent ([`crate::sources::by_number::pacer`]), and that
+    /// cut is the site not answering.
     #[must_use]
     pub const fn paced(self) -> bool {
         matches!(self, Self::CardCheck | Self::Preparing)

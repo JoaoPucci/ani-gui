@@ -68,9 +68,11 @@ pub fn client_for<'a>(
 /// bundled directory then PATH. `None` for a source with a list of
 /// its own, and when no curl binary resolves.
 ///
-/// No gate stands in front of the transport yet: pacing a site asked
-/// by number is for the pacers ([`crate::sources::by_number::site`]
-/// is where one goes). A test build asks the site a test stood in
+/// No gate stands in front of the transport: a card's requests go
+/// through its site's pacer for cards, which the registry wraps
+/// around these pages ([`crate::sources::by_number::pacer`]), and a
+/// play, a show page's check and the walk of how far a source goes
+/// ask the site directly. A test build asks the site a test stood in
 /// for the source, and builds none where it stood none in.
 #[must_use]
 pub fn pages_for(

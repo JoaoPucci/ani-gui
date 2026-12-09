@@ -100,3 +100,7 @@ mod by_number_tests;
 #[cfg(test)]
 #[path = "availability_steps_test.rs"]
 mod steps_tests;
+
+#[cfg(test)]
+#[path = "availability_warm_sources_test.rs"]
+mod warm_sources_tests;

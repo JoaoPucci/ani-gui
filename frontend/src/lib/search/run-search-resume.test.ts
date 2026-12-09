@@ -176,6 +176,22 @@ describe('resume, with results still fresh', () => {
 		expect(h.reached).toEqual([true]);
 	});
 
+	it('hands the results it brings back, their audio and the run to onRestored', async () => {
+		const saved = await savedSearch();
+		const onRestored = vi.fn<NonNullable<SearchRunnerDeps['onRestored']>>();
+		const h = harness({ onRestored });
+		const runner = createSearchRunner(h.deps);
+		await runner.resume(saved, { now: saved.capturedAt + 60_000, reload: false });
+
+		expect(onRestored).toHaveBeenCalledTimes(1);
+		const [hits, mode, signal] = onRestored.mock.calls[0];
+		expect(hits.map((x) => x.id)).toEqual(saved.results!.hits.map((x) => x.id));
+		expect(mode).toBe('sub');
+		expect(signal.aborted).toBe(false);
+		runner.stop();
+		expect(signal.aborted).toBe(true);
+	});
+
 	it('goes on from the page after the saved ones, skipping shows already seen', async () => {
 		const saved = await savedSearch();
 		const searchPage = vi.fn<NonNullable<SearchRunnerDeps['searchPage']>>(async () => ({

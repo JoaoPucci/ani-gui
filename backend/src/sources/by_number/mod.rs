@@ -1,6 +1,7 @@
 //! Sources asked by MyAnimeList number.
 
 pub mod kept;
+pub mod pacer;
 pub mod reach;
 pub mod site;
 mod source;

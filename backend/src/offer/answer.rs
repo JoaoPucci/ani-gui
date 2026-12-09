@@ -5,10 +5,12 @@
 //! source that is switched on what it holds, and hands what they said
 //! to [`super::merge::merge`]. It decides only who is asked, and how:
 //!
-//! - **Kept facts first.** A check nobody waits on (a card's, in the
-//!   background) and the batch read ([`kept_verdicts`]) ask no site
-//!   and read no catalogue: every source answers from what it has
-//!   kept. A check a viewer
+//! - **Kept facts first.** The batch read ([`kept_verdicts`]) asks
+//!   no site and reads the catalogue only as far as it is kept: every
+//!   source answers from what it has kept. A check nobody waits on (a
+//!   card's, in the background) asks the sources in turn first
+//!   ([`super::card::check`]), at their pace for cards, and its answer
+//!   is then read the same way and told the card's verdict. A check a viewer
 //!   waits on asks a site only where what is kept does not settle the
 //!   question. A viewer's ask to check again is the exception: what
 //!   is kept is the claim being questioned, and every source that can
@@ -33,13 +35,15 @@
 
 use std::sync::Arc;
 
+use super::card::{self, Said, Verdict};
 use super::merge::{self, Asked, ShowOffer};
 use super::standing::{self, Seated};
 use super::SourcesOn;
 use crate::app::AppState;
 use crate::commands::availability::{AvailabilityBatchArgs, AvailabilityBatchResponse};
-use crate::foundation::{Ask, Show};
-use crate::sources::{Audio, Ceiling, RequestClass};
+use crate::foundation::{placing, Ask, Show};
+use crate::offer::merge::Standing;
+use crate::sources::{Audio, Ceiling, Cx, RequestClass, SiteAccess};
 
 #[path = "answer_order.rs"]
 mod order;
@@ -81,9 +85,20 @@ pub(crate) async fn answer(
 /// is switched on. A reading left running behind the answer notes
 /// its ticket on the read being served.
 pub async fn offer(state: &Arc<AppState>, on: SourcesOn, asked: &Question) -> ShowOffer {
+    // A card's check asks the sources in turn first, and its answer is
+    // then read from what they kept, told the card's verdict.
+    let verdict = if asked.class() == RequestClass::CardCheck {
+        Some(card::check(state, on, &asked.released).await)
+    } else {
+        None
+    };
     let seated = standing::seated(state, on);
     let show = show_asked(state, on, asked).await;
-    answer(state, asked, &show, &seated).await
+    let offer = answer(state, asked, &show, &seated).await;
+    match verdict {
+        Some(verdict) => card::told(offer, verdict),
+        None => offer,
+    }
 }
 
 /// The batch read's answer in the video sources' mode, from what the
@@ -91,23 +106,31 @@ pub async fn offer(state: &Arc<AppState>, on: SourcesOn, asked: &Question) -> Sh
 /// catalogue. A show is listed only when what is kept is a verdict,
 /// and counted only when it can be played and a count is kept.
 ///
-/// A source asked by tracker number is not read here: its facts are
-/// kept by the number the catalogue gives the show, and the batch
-/// asks the catalogue nothing. It counts as not having answered, so
-/// while one is switched on a show is never listed as unplayable on
-/// the word of the others alone.
+/// A source asked by tracker number keeps its facts by the number the
+/// catalogue gives the show and the show's filing on that entry, which
+/// the batch reads as the app has kept them
+/// ([`crate::foundation::placing::kept`]). Each source is read for its
+/// kept "carried" fact as a card's check reads it, and the show is
+/// listed on the card's verdict ([`super::card::verdict`]): playable
+/// when one source kept it as carried and can be asked, not playable
+/// only when every source that can address the show kept that it is
+/// not, and not listed otherwise. Where the show's number or filing
+/// is not kept, a source asked by number has not answered, so the show
+/// is not listed as unplayable on the word of the others alone; a show
+/// kept as having no number is one such a source cannot address.
 pub async fn kept_verdicts(
     state: &Arc<AppState>,
     on: SourcesOn,
     args: &AvailabilityBatchArgs,
 ) -> AvailabilityBatchResponse {
-    let seated = standing::seated(state, on);
-    kept_verdicts_of(state, args, &seated).await
+    let seated = standing::seated_for_cards(state, on);
+    kept_verdicts_of(state, on, args, &seated).await
 }
 
 /// [`kept_verdicts`] of the sources `seated`.
 pub(crate) async fn kept_verdicts_of(
     state: &Arc<AppState>,
+    on: SourcesOn,
     args: &AvailabilityBatchArgs,
     seated: &[Seated],
 ) -> AvailabilityBatchResponse {
@@ -119,32 +142,72 @@ pub(crate) async fn kept_verdicts_of(
         playable_episode_counts: std::collections::HashMap::new(),
     };
     for id in args.kitsu_ids.iter().filter(|id| !id.is_empty()) {
-        let show = Show::unread(&Ask {
-            kitsu_id: id,
-            title: "",
-            aliases: &[],
-            episode: None,
-        });
-        let reading = Reading {
+        let show = placing::kept(
             state,
-            show: &show,
-            audio,
-            class: RequestClass::CardCheck,
-        };
-        let views = reading.kept(seated).await;
-        // A show read unread: the catalogue says nothing of how far it goes.
-        let uncounted = Asked {
-            ceiling: Ceiling::Unknown,
-        };
-        let Some(kept) = merge::merge(&uncounted, &views).as_other() else {
-            continue;
-        };
-        answer.cached.insert(id.clone(), kept.available);
-        if let Some(count) = kept.count {
-            answer.playable_episode_counts.insert(id.clone(), count);
+            on,
+            &Ask {
+                kitsu_id: id,
+                title: "",
+                aliases: &[],
+                episode: None,
+            },
+        );
+        match kept_verdict(&show, audio, seated).await {
+            Verdict::NotKnown => {}
+            Verdict::No => {
+                answer.cached.insert(id.clone(), false);
+            }
+            Verdict::Yes => {
+                answer.cached.insert(id.clone(), true);
+                if let Some(count) = kept_count(state, &show, audio, seated).await {
+                    answer.playable_episode_counts.insert(id.clone(), count);
+                }
+            }
         }
     }
     answer
+}
+
+/// How far `show` can be played in `audio`, from what the sources
+/// `seated` have kept, with no site asked. `None` when none kept it.
+async fn kept_count(
+    state: &Arc<AppState>,
+    show: &Show,
+    audio: Audio,
+    seated: &[Seated],
+) -> Option<u32> {
+    let reading = Reading {
+        state,
+        show,
+        audio,
+        class: RequestClass::CardCheck,
+    };
+    let views = reading.kept(seated).await;
+    // A show read unread: the catalogue says nothing of how far it goes.
+    let uncounted = Asked {
+        ceiling: Ceiling::Unknown,
+    };
+    merge::merge(&uncounted, &views)
+        .as_other()
+        .and_then(|kept| kept.count)
+}
+
+/// The verdict on `show` in `audio` from what the sources `seated`
+/// have kept, with no site asked.
+async fn kept_verdict(show: &Show, audio: Audio, seated: &[Seated]) -> Verdict {
+    let cx = Cx {
+        class: RequestClass::CardCheck,
+        site: SiteAccess::Closed,
+    };
+    let mut said = Vec::new();
+    for seat in seated
+        .iter()
+        .filter(|seat| seat.source.descriptor().addressing.addresses(&show.query))
+    {
+        let answer = seat.source.carries(&cx, &show.query, audio).await;
+        said.push(Said::of(&answer, seat.standing == Standing::Usable));
+    }
+    card::verdict(&said)
 }
 
 #[cfg(test)]

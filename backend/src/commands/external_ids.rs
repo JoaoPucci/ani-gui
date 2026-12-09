@@ -104,6 +104,12 @@ fn remember(pool: &SqlitePool, key: &str, mappings: &KitsuMappings) {
     }
 }
 
+/// The ids Kitsu maps `kitsu_id` to, from the show's live mappings
+/// row; `None` when there is none to read. Asks nothing.
+pub(crate) fn kept_external_ids(pool: &SqlitePool, kitsu_id: &str) -> Option<ExternalIds> {
+    cached(pool, &external_ids_key(kitsu_id))
+}
+
 /// Whether Kitsu has a cover for `kitsu_id`, from the show's live
 /// mappings row; `None` when there is none to read. Asks nothing.
 pub(crate) fn kitsu_has_cover(pool: &SqlitePool, kitsu_id: &str) -> Option<bool> {

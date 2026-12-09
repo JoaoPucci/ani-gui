@@ -31,7 +31,10 @@ pub mod megaplay;
 #[path = "zokoanime/mod.rs"]
 pub mod zokoanime;
 
+pub mod cards;
 pub mod clients;
+
+pub use cards::{card_source, card_witness};
 pub mod trusts;
 
 /// A video source's stable id.
@@ -201,3 +204,7 @@ mod tests;
 #[cfg(test)]
 #[path = "registry_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "registry/card_test.rs"]
+mod card_tests;

@@ -16,8 +16,8 @@
 //! read on each call so a change applies to the next question. Down
 //! is the source's health ([`crate::sources::health`]): a source due a
 //! trial is seated as usable, so the next thing a viewer does that
-//! asks it is its trial. A card's check asks no source by number, so
-//! it runs no trial.
+//! asks it is its trial. A card's check never runs one: it seats a
+//! source due a trial as not usable ([`seated_for_cards`]).
 
 use std::sync::Arc;
 
@@ -28,6 +28,9 @@ use crate::foundation::witness::Witness;
 use crate::sources::health;
 use crate::sources::switches::switches;
 use crate::sources::{registry, Source, SourceId};
+
+/// How the registry builds a source, or a witness, for one use.
+type Builder<T> = fn(SourceId, &Arc<AppState>) -> Option<T>;
 
 /// A source the offer asks, with whether it can be asked now.
 #[derive(Clone)]
@@ -44,10 +47,21 @@ pub struct Seated {
 /// of them is seated still ([`crate::sources::switches::Switches::buildable`]).
 #[must_use]
 pub fn seated(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Seated> {
+    seated_by(state, registry::source, false)
+}
+
+/// The sources switched on, each built by `build`, seated usable
+/// when they can be asked now, a trial due counting as that unless
+/// `no_trial`.
+fn seated_by(
+    state: &Arc<AppState>,
+    build: Builder<Box<dyn Source>>,
+    no_trial: bool,
+) -> Vec<Seated> {
     let now = crate::sources::facts::now();
     let mut built: Vec<(SourceId, Box<dyn Source>)> = registry::ORDER
         .iter()
-        .filter_map(|id| registry::source(*id, state).map(|source| (*id, source)))
+        .filter_map(|id| build(*id, state).map(|source| (*id, source)))
         .collect();
     let on = switches(&switched_off(state)).buildable(|id| built.iter().any(|(b, _)| *b == id));
     built.retain(|(id, _)| on.contains(id));
@@ -55,9 +69,25 @@ pub fn seated(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Seated> {
         .into_iter()
         .map(|(id, source)| Seated {
             source: Arc::from(source),
-            standing: standing_of(state, id, now),
+            standing: standing_of(state, id, now, no_trial),
         })
         .collect()
+}
+
+/// The sources a card's check asks, as [`seated`] seats them for
+/// anything else, but each asked by number through its site's pace
+/// for cards ([`registry::card_source`]), and a source due a trial
+/// seated as not usable: a card's check runs no trial.
+#[must_use]
+pub fn seated_for_cards(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Seated> {
+    seated_by(state, registry::card_source, true)
+}
+
+/// The witnesses a card's check asks for a shared entry's total, as
+/// [`witnesses`] lists them, each at its site's pace for cards.
+#[must_use]
+pub fn card_witnesses(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Arc<dyn Witness>> {
+    witnesses_by(state, registry::card_witness, true)
 }
 
 /// The sources a play asks ([`super::run`]): those [`seated`] seats,
@@ -85,11 +115,21 @@ pub fn seats(state: &Arc<AppState>, on: SourcesOn) -> Vec<super::run::Seat> {
 /// in the order they are asked in.
 #[must_use]
 pub fn witnesses(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Arc<dyn Witness>> {
+    witnesses_by(state, registry::witness, false)
+}
+
+/// The witnesses switched on and usable, each built by `build`, a
+/// trial due counting as usable unless `no_trial`.
+fn witnesses_by(
+    state: &Arc<AppState>,
+    build: Builder<Arc<dyn Witness>>,
+    no_trial: bool,
+) -> Vec<Arc<dyn Witness>> {
     let now = crate::sources::facts::now();
     let on = switches(&switched_off(state)).buildable(|id| registry::source(id, state).is_some());
     on.into_iter()
-        .filter(|id| standing_of(state, *id, now) == Standing::Usable)
-        .filter_map(|id| registry::witness(id, state))
+        .filter(|id| standing_of(state, *id, now, no_trial) == Standing::Usable)
+        .filter_map(|id| build(id, state))
         .collect()
 }
 
@@ -100,11 +140,13 @@ fn switched_off(state: &AppState) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether the switched-on source `id` can be asked at `now`.
-fn standing_of(state: &AppState, id: SourceId, now: u64) -> Standing {
+/// Whether the switched-on source `id` can be asked at `now`: a
+/// source due a trial can, unless `no_trial`.
+fn standing_of(state: &AppState, id: SourceId, now: u64, no_trial: bool) -> Standing {
     match health::standing(false, health::kept(&state.cache_pool, id), now) {
-        health::Standing::Usable | health::Standing::TrialDue => Standing::Usable,
-        health::Standing::Unusable => Standing::Unusable,
+        health::Standing::Usable => Standing::Usable,
+        health::Standing::TrialDue if !no_trial => Standing::Usable,
+        health::Standing::TrialDue | health::Standing::Unusable => Standing::Unusable,
     }
 }
 
