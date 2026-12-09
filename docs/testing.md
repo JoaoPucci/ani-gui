@@ -78,9 +78,10 @@ cd backend && cargo test --test proptests
 # ... and as CI's Unix legs run it, under a temporary directory whose
 # name a shell, a TOML string or a printf format reads specially
 cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace
-# ... and as CI runs it, offline: every request headed off this machine
-# goes to a proxy that refuses it and records it, and the run fails if
-# there was one, even with every test green. Under cargo test, add
+# ... and as CI runs it, offline: every request that honours the proxy
+# variables goes to a proxy that refuses it and records it, and the run
+# fails if one headed off this machine, even with every test green.
+# tools/offline-run/src/lib.rs says what goes around it. Add
 # `-- --test-threads=1` to see each request beside the test that sent it
 cd backend && cargo fetch --locked && CARGO_NET_OFFLINE=true cargo run --manifest-path ../tools/offline-run/Cargo.toml -- cargo test --workspace --all-features
 

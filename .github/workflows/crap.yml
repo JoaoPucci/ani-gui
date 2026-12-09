@@ -129,9 +129,10 @@ jobs:
         name: Generate Rust lcov
         # Offline: every outside request goes to a proxy whose name
         # never resolves, while the loopback mocks the tests stand up
-        # are reached directly. rust.yml's `test` job runs the same
-        # tests under tools/offline-run, which also fails a run that
-        # tried to leave; see there. Through the script, which pins
+        # are reached directly; the names are lowercase only, as the
+        # build step of rust.yml's `test` job says. That job runs the
+        # same tests under tools/offline-run, which also fails a run
+        # that tried to leave; see there. Through the script, which pins
         # proptest's seed so the coverage, and so the CRAP score, is
         # the same on every run.
         env:

@@ -5,11 +5,13 @@
 # fails the run.
 #
 # Refusing the network is not enough on its own. A test that tolerates
-# a failed read passes whether the read is refused or answered, so it
-# can reach a real host on every run with every run green; three
-# AniList cases and the download and handoff tests did until the run
-# recorded what it refused. The guard turns a refused request into a
-# failed run, and this check keeps the guard in the workflow.
+# a failed read passes whether the read is refused or answered, so a
+# test can send a request off the machine on every run with every run
+# green, refused on CI and answered wherever there is a network. The
+# account route tests and the download, handoff and play tests did
+# until the run recorded what it refused. The guard turns a refused
+# request into a failed run, and this check keeps the guard in the
+# workflow.
 #
 # The rule is syntactic, per the AGENTS.md rule on how these checks may
 # read source: rust.yml has a line that is exactly the one running the

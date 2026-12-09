@@ -172,8 +172,9 @@ jobs:
       - if: needs.filter.outputs.relevant == 'true'
         name: Test the offline guard
         # The tool the suite runs under below, checked before it is
-        # trusted to report what the suite sent. It has no dependencies
-        # to fetch.
+        # trusted to report what the suite sent. The tool itself has no
+        # dependencies; its tests' one (proptest) is fetched here, while
+        # the network is still on.
         run: cargo test --locked --manifest-path tools/offline-run/Cargo.toml
       - if: needs.filter.outputs.relevant == 'true'
         name: Build the tests before TMPDIR changes
@@ -183,9 +184,13 @@ jobs:
         # clang, which cannot make its temporary files under that name
         # on macOS, so a run that has to rebuild it from scratch (any
         # change to Cargo.lock) failed before a single test ran. The
-        # build here uses the same flags and offline environment as
-        # the test step, so that step finds everything built and
-        # compiles nothing.
+        # build here uses the same flags as the test step, so that step
+        # finds everything built and compiles nothing. The proxy
+        # variables differ, and no build script reruns on them: here
+        # they keep a build script off the network, and in the test
+        # step the offline guard sets its own. They are lowercase only:
+        # an env map's keys are case-insensitive, and curl reads
+        # `http_proxy` in no other form, where reqwest reads either.
         env:
           RUSTFLAGS: ${{ matrix.os == 'windows-latest' && '-D warnings -C target-feature=+crt-static' || '-D warnings' }}
           http_proxy: http://proxy.invalid:9
@@ -234,12 +239,13 @@ jobs:
         # tests' own mocks answer. The run fails when anything was
         # recorded, even with every test green, and lists each request.
         # Refusing alone left a gap: a test that tolerates a failed read
-        # passes whether the read is refused or answered, so it could
-        # reach a real host on every run with the run green, and three
-        # AniList cases and the download and handoff tests did.
-        # Recording the request closes it: a test that reaches a real
-        # host fails on every run, whether or not its own assertions
-        # notice.
+        # passes whether the read is refused or answered, so a test
+        # could send a request off the machine on every run with the
+        # run green. Here the request was refused; on a machine with a
+        # network it went out, to graphql.anilist.co among others. The
+        # account route tests and the download, handoff and play tests
+        # did. Recording the request closes the gap: a test that sends
+        # one fails the run, whether or not its own assertions notice.
         #
         # The proxy listens, so it refuses at once on every OS, where a
         # closed loopback port costs Windows a second or two per
@@ -248,8 +254,8 @@ jobs:
         # a process given an environment of its own, goes around the
         # proxy and the guard does not see it; the documentation of
         # tools/offline-run/src/lib.rs says what it sees. cargo is told
-        # not to look for crates: the step before fetched every one,
-        # and the guard has none to fetch.
+        # not to look for crates: an earlier step fetched every one, and
+        # another built the guard.
         env:
           RUSTFLAGS: ${{ matrix.os == 'windows-latest' && '-D warnings -C target-feature=+crt-static' || '-D warnings' }}
           CARGO_NET_OFFLINE: 'true'
@@ -476,10 +482,11 @@ jobs:
         name: Generate lcov
         # Offline: every outside request goes to a proxy whose name
         # never resolves, while the loopback mocks the tests stand up
-        # are reached directly. The `test` job runs the same tests under
-        # tools/offline-run, which also fails a run that tried to leave;
-        # see there. Through the script, which pins proptest's seed so
-        # the coverage is the same on every run.
+        # are reached directly; the names are lowercase only, as the
+        # `test` job's build step says. The `test` job runs the same
+        # tests under tools/offline-run, which also fails a run that
+        # tried to leave; see there. Through the script, which pins
+        # proptest's seed so the coverage is the same on every run.
         env:
           http_proxy: http://proxy.invalid:9
           https_proxy: http://proxy.invalid:9

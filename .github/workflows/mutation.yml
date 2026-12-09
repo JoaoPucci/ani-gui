@@ -28,9 +28,10 @@ jobs:
         working-directory: backend
         # Offline: every outside request goes to a proxy whose name
         # never resolves, while the loopback mocks the tests stand up
-        # are reached directly. rust.yml's `test` job runs the same
-        # tests under tools/offline-run, which also fails a run that
-        # tried to leave; see there.
+        # are reached directly; the names are lowercase only, as the
+        # build step of rust.yml's `test` job says. That job runs the
+        # same tests under tools/offline-run, which also fails a run
+        # that tried to leave; see there.
         env:
           http_proxy: http://proxy.invalid:9
           https_proxy: http://proxy.invalid:9
