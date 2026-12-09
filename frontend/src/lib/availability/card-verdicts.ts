@@ -20,13 +20,21 @@ export interface CardVerdicts extends Readable<Verdicts> {
 }
 
 export function createCardVerdicts(): CardVerdicts {
-	const { subscribe } = writable<Verdicts>({});
-	return { subscribe, record: () => {} };
+	const { subscribe, update } = writable<Verdicts>({});
+	// What is known of one audio says nothing of the other's.
+	let answeredFor: 'sub' | 'dub' | null = null;
+	return {
+		subscribe,
+		record(mode, verdicts) {
+			const same = answeredFor === mode;
+			answeredFor = mode;
+			update((known) => ({ ...(same ? known : {}), ...verdicts }));
+		}
+	};
 }
 
 /** A card's verdict as an attribute: `yes`, `no`, or nothing. */
 export function verdictAttr(verdicts: Verdicts, id: string): 'yes' | 'no' | undefined {
-	void verdicts;
-	void id;
-	return undefined;
+	if (!(id in verdicts)) return undefined;
+	return verdicts[id] ? 'yes' : 'no';
 }

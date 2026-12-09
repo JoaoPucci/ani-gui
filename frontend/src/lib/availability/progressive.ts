@@ -20,14 +20,16 @@ import { availabilityVerdict } from './verdict';
 
 /** Inline probe pool: drains `uncached` with capped concurrency,
  *  writing each verdict into `cached`. `onVerdict` fires after
- *  every settled probe, success or failure. */
+ *  every settled probe, success or failure. `asCard` asks each as a
+ *  card's check rather than one a viewer waits on. */
 async function probeInline<T extends KitsuAnimeRef>(
 	uncached: T[],
 	mode: 'sub' | 'dub',
 	cached: Record<string, boolean>,
 	concurrency: number,
 	signal: AbortSignal,
-	onVerdict?: () => void
+	onVerdict?: () => void,
+	asCard = false
 ): Promise<void> {
 	const queue = uncached.slice();
 	const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
@@ -46,11 +48,15 @@ async function probeInline<T extends KitsuAnimeRef>(
 						year: yearFromKitsuRef(item) ?? undefined,
 						kitsu_id: item.id,
 						subtype: item.subtype ?? undefined,
-						status: item.status ?? undefined
+						status: item.status ?? undefined,
 						// Interactive, unlike the rail fills: the user is
 						// actively waiting on these results, and the gate's
 						// paced background slots would turn a cold ~20-hit
-						// search into a ~20-second wait.
+						// search into a ~20-second wait. In the video
+						// sources' mode the page waits on nothing, and the
+						// check is a card's: the backend asks each source at
+						// its pace for cards.
+						...(asCard ? { background: true } : {})
 					},
 					{ signal }
 				);
@@ -154,6 +160,37 @@ export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
 	concurrency = 4,
 	run?: AbortSignal
 ): Promise<void> {
-	void onVerdicts;
-	return filterAvailableProgressive(items, mode, emit, undefined, concurrency, run);
+	if (items.length === 0) {
+		emit(items);
+		return;
+	}
+	let cached: Record<string, boolean> = {};
+	try {
+		const r = await availabilityBatch(
+			items.map((i) => i.id),
+			mode,
+			{ signal: run }
+		);
+		cached = r.cached;
+	} catch {
+		// A run that ended has nobody to show the list to.
+		if (!run?.aborted) emit(items);
+		return;
+	}
+	onVerdicts({ ...cached });
+	emit(items);
+	const unknown = items.filter((i) => !(i.id in cached));
+	if (unknown.length === 0) return;
+	// Taken once, when the page asks: every check this pool sends
+	// belongs to the page that started it.
+	const signal = run ?? probeScope.signal();
+	await probeInline(
+		unknown,
+		mode,
+		cached,
+		concurrency,
+		signal,
+		() => onVerdicts({ ...cached }),
+		true
+	);
 }
