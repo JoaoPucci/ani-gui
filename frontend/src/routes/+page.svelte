@@ -387,7 +387,7 @@
 			if (ep && ep.id === episodeId && !ep.thumbnail?.original) ep.thumbnail = { ...thumbnail };
 		},
 		leftPartWay,
-		steps: askSteps
+		steps: (asks) => askSteps(asks, { signal: pageReads.signal })
 	});
 
 	// A card's row, read again for each answer that can put it right —
@@ -1202,6 +1202,7 @@
 	// part-way ($lib/availability/steps-book.svelte): the episode the
 	// card names, and the one its pill opens the picker at.
 	const cardSteps = new StepsBook(askSteps);
+	onDestroy(() => cardSteps.end());
 	// A kept position a row's re-read moved: whether an episode was left
 	// part-way is read from the positions, which are not reactive.
 	let positionsMoved = $state(0);
@@ -1239,7 +1240,7 @@
 	beforeNavigate((nav) => navigationClaims.started(nav));
 	onDestroy(() => navigationClaims.left());
 	const startResume = makeStartResume({
-		steps: askSteps,
+		steps: (asks) => askSteps(asks, { signal: pageReads.signal }),
 		claimNavigation: () => navigationClaims.claim(),
 		since: () => relink.since(),
 		leftPartWay,

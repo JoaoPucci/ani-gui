@@ -1579,6 +1579,7 @@
 	 *  into an unaired episode. The same answer as the home Continue
 	 *  card's for the same row and cap. */
 	const pageSteps = new StepsBook(askSteps);
+	onDestroy(() => pageSteps.end());
 	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
 		return {

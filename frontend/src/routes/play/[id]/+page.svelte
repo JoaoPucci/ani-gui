@@ -1853,6 +1853,7 @@
 	// latest answer; a step taken waits for the one for the episode
 	// playing now.
 	const playerSteps = new StepsBook(askSteps);
+	onDestroy(() => playerSteps.end());
 	$effect(() => {
 		playerSteps.update({ player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum) });
 	});

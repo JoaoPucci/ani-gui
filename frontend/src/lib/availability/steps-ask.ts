@@ -10,34 +10,51 @@
  * changes or the viewer acts.
  */
 
-import { availabilitySteps } from '$lib/api';
+import { availabilitySteps, type ReadOptions } from '$lib/api';
 import type { Steps, StepsAsk } from './steps';
 
-type Reader = (asks: StepsAsk[]) => Promise<Steps[]>;
+/** A steps reader, handed the signal of the page asking: once it is
+ *  aborted, the page has gone, and nothing more is asked for it. */
+export type StepsReader = (asks: StepsAsk[], opts?: ReadOptions) => Promise<Steps[]>;
+type Reader = StepsReader;
 
 /** The waits before each further ask, in milliseconds. */
 export const ASKED_AGAIN_AFTER: readonly number[] = [250, 1000, 4000];
 
-/** `read`, asked again after a failure. */
+/** `read`, asked again after a failure, until the signal it is
+ *  handed is aborted. */
 export function askedAgain(
 	read: Reader,
 	waits: readonly number[] = ASKED_AGAIN_AFTER,
-	sleep: (ms: number) => Promise<void> = wait
+	sleep: (ms: number, signal?: AbortSignal) => Promise<void> = wait
 ): Reader {
-	return async (asks) => {
+	return async (asks, opts = {}) => {
 		for (let tried = 0; ; tried += 1) {
 			try {
-				return await read(asks);
+				return await read(asks, opts);
 			} catch (failure) {
 				if (tried >= waits.length) throw failure;
-				await sleep(waits[tried]);
+				opts.signal?.throwIfAborted();
+				await sleep(waits[tried], opts.signal);
+				opts.signal?.throwIfAborted();
 			}
 		}
 	};
 }
 
-function wait(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
+/** `ms` on the clock, cut short by `signal` being aborted. */
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(resolve, ms);
+		signal?.addEventListener(
+			'abort',
+			() => {
+				clearTimeout(timer);
+				reject(signal.reason);
+			},
+			{ once: true }
+		);
+	});
 }
 
 /** The steps route, asked again after a failure. */

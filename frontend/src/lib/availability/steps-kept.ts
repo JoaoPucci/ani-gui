@@ -6,8 +6,9 @@
  */
 
 import type { Steps, StepsAsk } from './steps';
+import type { StepsReader } from './steps-ask';
 
-export type Reader = (asks: StepsAsk[]) => Promise<Steps[]>;
+export type Reader = StepsReader;
 
 /** One ask per viewer, under the page's own key for the viewer. */
 export type Asks = [string, StepsAsk][];
@@ -49,8 +50,9 @@ export function byViewer(asks: Asks, steps: Steps[]): Record<string, Steps> {
 /** What `reader` answers to `asks`: one answer per ask, or nothing
  *  when it failed, answered some other number, or answered with no
  *  list at all — a backend of another version, say. */
-export function askAll(reader: Reader, asks: Asks): Promise<Steps[] | null> {
-	return reader(asks.map(([, ask]) => ask)).then(
+export function askAll(reader: Reader, asks: Asks, signal?: AbortSignal): Promise<Steps[] | null> {
+	const questions = asks.map(([, ask]) => ask);
+	return (signal ? reader(questions, { signal }) : reader(questions)).then(
 		(steps) => (Array.isArray(steps) && steps.length === asks.length ? steps : null),
 		() => null
 	);

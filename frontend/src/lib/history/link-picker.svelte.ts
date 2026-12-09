@@ -119,6 +119,7 @@ export class LinkPicker {
 	/** The page went: the reads of the arrival still out are cancelled. */
 	endReads(): void {
 		this.#reads.end();
+		this.episodes.end();
 	}
 
 	/** Pick a show, or go back to the list (null). */

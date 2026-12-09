@@ -38,6 +38,9 @@ export class StepsBook {
 	#out: Promise<void> | null = null;
 	#failed = false;
 	#waiters: (() => void)[] = [];
+	// Aborted as the page goes: its questions are dropped, and nothing
+	// more is asked or drawn.
+	#ended = new AbortController();
 
 	constructor(ask: Reader) {
 		this.#ask = ask;
@@ -46,6 +49,7 @@ export class StepsBook {
 
 	/** What the page holds now: one ask per viewer, by key. */
 	update(asks: Record<string, StepsAsk>): void {
+		if (this.#ended.signal.aborted) return;
 		const entries = Object.entries(asks);
 		const key = JSON.stringify(entries);
 		if (key === this.#wanted) return;
@@ -76,7 +80,9 @@ export class StepsBook {
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
 			// Nobody to ask about is answered in the same turn.
-			const steps = entries.length === 0 ? [] : await askAll(this.#ask, entries);
+			const steps =
+				entries.length === 0 ? [] : await askAll(this.#ask, entries, this.#ended.signal);
+			if (this.#ended.signal.aborted) break;
 			if (steps) keepAll(this.#kept, entries, steps);
 			// Drawn, asked for again, or settled, as $lib/availability/
 			// steps-landing has it: an answer for a place since left asks
@@ -96,6 +102,12 @@ export class StepsBook {
 		}
 		this.#out = null;
 		for (const done of this.#waiters.splice(0)) done();
+	}
+
+	/** The page has gone: the question out is dropped, and nothing more
+	 *  is asked or drawn. */
+	end(): void {
+		this.#ended.abort();
 	}
 
 	/** The steps drawn for the viewer `id`: the latest answer's, which

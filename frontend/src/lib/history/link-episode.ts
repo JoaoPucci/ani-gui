@@ -48,6 +48,11 @@ export class OfferEpisode {
 		return episode === undefined ? '' : String(episode);
 	}
 
+	/** The page has gone: nothing more is asked. */
+	end(): void {
+		this.#steps.end();
+	}
+
 	/** {@link now}: at once when it is answered — the reads after it
 	 *  start in the same turn, as they always did — else once it is;
 	 *  `null` when the backend could not be asked. */
