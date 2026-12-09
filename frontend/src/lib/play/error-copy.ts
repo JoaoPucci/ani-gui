@@ -102,8 +102,7 @@ function isLookupFailure(e: unknown): boolean {
  *  might have the episode could not be asked or did not answer, so it
  *  cannot be played right now (the key's own sentence, read before
  *  the episode verdict, so neither the episode nor the other audio is
- *  named);
- *  episode_unavailable → the show
+ *  named); episode_unavailable → the show
  *  is there and this episode is not, suggesting the other audio only
  *  when `ctx.otherAudio` is true; stream_server_failed → the show
  *  is there and its video server did not serve the episode (the

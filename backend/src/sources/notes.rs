@@ -19,7 +19,8 @@
 //! the file was found to be the wrong one ([`note_bad`], which answers
 //! for [`BAD_SECS`]; it drops the noted length, so the file is measured
 //! again when it is judged afresh). Each is a field
-//! of the one row, and writing one keeps the others.
+//! of the one row, and writing one keeps the others, but for the
+//! length a wrong file's note drops.
 //!
 //! The kinds still to come (a dub verdict, an episode inside the
 //! previous one's file) are fields still to be added to [`Notes`]. A
