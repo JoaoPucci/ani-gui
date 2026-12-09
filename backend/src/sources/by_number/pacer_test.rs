@@ -11,6 +11,8 @@ use super::*;
 /// request reached it and how many were in flight at once.
 struct Site {
     after: Option<Duration>,
+    /// What the site's stream measures, in seconds.
+    measures: Option<f64>,
     reached: Mutex<Vec<(u32, Instant)>>,
     in_flight: AtomicUsize,
     most_at_once: AtomicUsize,
@@ -20,6 +22,7 @@ impl Site {
     fn answering_after(after: Duration) -> Arc<Self> {
         Arc::new(Self {
             after: Some(after),
+            measures: None,
             reached: Mutex::new(Vec::new()),
             in_flight: AtomicUsize::new(0),
             most_at_once: AtomicUsize::new(0),
@@ -68,6 +71,10 @@ impl Pages for Site {
     ) -> Result<Option<ResolvedStream>, Staged> {
         self.answer(episode).await;
         Ok(None)
+    }
+
+    async fn length(&self, _stream: &ResolvedStream) -> Option<f64> {
+        self.measures
     }
 }
 
@@ -200,4 +207,118 @@ async fn a_concurrent_caller_tells_a_held_request_from_a_silent_site() {
     assert!(matches!(next, Ok(Err(AniError::Timeout))), "{next:?}");
     let reached: Vec<u32> = site.reached().iter().map(|(episode, _)| *episode).collect();
     assert_eq!(reached, [1, 3]);
+}
+
+fn stream() -> ResolvedStream {
+    ResolvedStream {
+        url: "https://cdn.invalid/1/1/master.m3u8".to_string(),
+        referer: None,
+        subtitles: Vec::new(),
+    }
+}
+
+/// A request with a deadline of its own, a play's, waits its turn as
+/// any other; once sent it is cut at the earlier of its deadline and
+/// the budget, which is the site's silence.
+#[tokio::test(start_paused = true)]
+async fn a_request_with_a_deadline_is_cut_at_its_deadline_or_its_budget_whichever_comes_first() {
+    let site = Site::silent();
+    let pages = paced(&site);
+
+    let started = Instant::now();
+    let soon = started + Duration::from_secs(2);
+    let answer = bounded(pages.has_by(1, 1, Audio::Sub, soon)).await;
+    assert!(matches!(answer, Err(AniError::Timeout)), "{answer:?}");
+    assert_eq!(Instant::now(), soon);
+
+    let started = Instant::now();
+    let late = started + CARD_BUDGET * 2;
+    let resolved = bounded(pages.resolve_by(1, 2, Audio::Sub, "best", late)).await;
+    assert!(
+        matches!(
+            resolved,
+            Err(Staged {
+                stage: Stage::Page,
+                error: AniError::Timeout
+            })
+        ),
+        "{resolved:?}"
+    );
+    assert_eq!(started.elapsed(), CARD_BUDGET);
+    assert_eq!(site.reached().len(), 2);
+}
+
+/// A request whose deadline passes while it waits its turn never
+/// reached the site: it is the app's own hold, which counts against no
+/// source, and it gives up no turn of the requests behind it.
+#[tokio::test(start_paused = true)]
+async fn a_request_whose_deadline_passes_while_it_waits_its_turn_is_held_not_the_sites_silence() {
+    let site = Site::answering_after(Duration::from_secs(3));
+    let pages = paced(&site);
+    let first = {
+        let pages = Arc::clone(&pages);
+        tokio::spawn(async move { pages.has(1, 1, Audio::Sub).await })
+    };
+    tokio::task::yield_now().await;
+
+    let by = Instant::now() + Duration::from_secs(1);
+    let held = bounded(pages.has_by(1, 2, Audio::Sub, by)).await;
+    assert!(matches!(held, Err(AniError::GateRefused)), "{held:?}");
+    let by = Instant::now() + Duration::from_secs(1);
+    let held = bounded(pages.resolve_by(1, 3, Audio::Sub, "best", by)).await;
+    assert!(
+        matches!(
+            held,
+            Err(Staged {
+                stage: Stage::Page,
+                error: AniError::GateRefused
+            })
+        ),
+        "{held:?}"
+    );
+
+    assert!(matches!(first.await.expect("joined"), Ok(true)));
+    // Neither held request reached the site, and the next is sent in
+    // its turn: a second after the first started.
+    let next = bounded(pages.has(1, 4, Audio::Sub)).await;
+    assert!(matches!(next, Ok(true)), "{next:?}");
+    let reached: Vec<u32> = site.reached().iter().map(|(episode, _)| *episode).collect();
+    assert_eq!(reached, [1, 4]);
+}
+
+/// A deadline that cannot be met by the time the site's spacing lets
+/// the request go is held at once, without waiting out the spacing.
+#[tokio::test(start_paused = true)]
+async fn a_request_that_could_only_start_past_its_deadline_is_held_at_once() {
+    let site = Site::answering_after(Duration::from_millis(10));
+    let pages = paced(&site);
+    bounded(pages.has(1, 1, Audio::Sub))
+        .await
+        .expect("answered");
+    let asked = Instant::now();
+    let by = asked + Duration::from_millis(500);
+    let held = bounded(pages.has_by(1, 2, Audio::Sub, by)).await;
+    assert!(matches!(held, Err(AniError::GateRefused)), "{held:?}");
+    assert_eq!(Instant::now(), asked);
+    assert_eq!(site.reached().len(), 1);
+}
+
+/// A stream's length is read from the stream's own host, not the
+/// site's pages: the inner pages measure it, and it waits for no turn.
+#[tokio::test(start_paused = true)]
+async fn a_streams_length_is_the_inner_pages_measure_and_waits_for_no_turn() {
+    let site = Arc::new(Site {
+        measures: Some(1440.5),
+        ..Arc::into_inner(Site::silent()).expect("one owner")
+    });
+    let pages = paced(&site);
+    let busy = {
+        let pages = Arc::clone(&pages);
+        tokio::spawn(async move { pages.has(1, 1, Audio::Sub).await })
+    };
+    tokio::task::yield_now().await;
+    let asked = Instant::now();
+    assert_eq!(pages.length(&stream()).await, Some(1440.5));
+    assert_eq!(Instant::now(), asked);
+    busy.abort();
 }
