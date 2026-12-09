@@ -31,9 +31,11 @@
  *     button and the placeholder cannot know of, at the smallest
  *     window and a desktop size.
  *
- * In every case the top bar's search field keeps its box too: the
- * trail beside it names the show once the page lands, and the field
- * gave it room by narrowing.
+ * In every case the top bar's search field keeps its box too. Opened
+ * from a show's page, the trail beside it says "Anime" while the page
+ * is read and names the show once it lands, and the field gave the
+ * longer trail room by narrowing. Opened from Home (below), the trail
+ * keeps "Anime" as the page lands.
  *
  * Each case about a wrap first says that the line it is about did
  * wrap there, so a run that wrapped nothing fails by name instead of
@@ -521,9 +523,13 @@ test('opened with nothing naming the franchise yet, the placeholder draws no wor
 				)
 				.toBe(true);
 			const landed = await parts(page, '.franchise:not([aria-busy])');
-			expect({ band: landed.band, poster: landed.poster }, `at ${width}x${height}`).toEqual({
+			expect(
+				{ band: landed.band, poster: landed.poster, search: landed.search },
+				`at ${width}x${height}`
+			).toEqual({
 				band: waiting.band,
-				poster: waiting.poster
+				poster: waiting.poster,
+				search: waiting.search
 			});
 			await page.goBack();
 			await expect(drawnPage(page)).toHaveCount(0);

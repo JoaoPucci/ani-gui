@@ -61,7 +61,8 @@ describe('defaultTrailFor', () => {
 			{ label: m.breadcrumb_anime(), href: '/anime/42', show: true },
 			{ label: m.watchorder_franchise_eyebrow() }
 		]);
-		// The trail the page lands with, one word longer.
+		// The trail the page lands with: the same segments, each with the
+		// same fields.
 		expect(trail.map((seg) => Object.keys(seg).sort())).toEqual(
 			franchiseTrail({ opened_from: { id: '42', title: 'A title' } }).map((seg) =>
 				Object.keys(seg).sort()

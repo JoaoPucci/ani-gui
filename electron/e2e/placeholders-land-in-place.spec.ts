@@ -27,11 +27,13 @@
  *   - The player while the show and its episodes are read: the row
  *     naming what plays is as tall before the show's poster arrives as
  *     after, so the episode list under it stays.
- *   - The top bar's search field, in every case: the trail beside it
- *     names the page once the page's read lands, and is longer for it.
- *     The field gave it room by narrowing, its leading edge (the icon,
- *     the placeholder's words) moving across the bar, at the smallest
- *     window for any title.
+ *   - The top bar's search field, in every case, keeps its box. On the
+ *     show's page and the player the trail beside it says "Anime"
+ *     while the show is read and names the show once it lands, and
+ *     the field gave the longer trail room by narrowing, its leading
+ *     edge (the icon, the placeholder's words) moving across the bar,
+ *     at the smallest window. In the other cases the show has been
+ *     read already and the trail does not change.
  *
  * A case that moved only under a condition first says it holds (the
  * buttons wrapped, the masthead's words outgrew the poster, the page
