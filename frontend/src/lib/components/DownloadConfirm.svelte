@@ -60,9 +60,11 @@
 
 	// The opening ranges asked, counted: only the latest one asked
 	// seeds the inputs. The inputs reach Range only by asking, so a
-	// dialog closed and opened again drops what it asked before. Not
-	// state: nothing draws it.
+	// dialog closed and opened again drops what it asked before, and
+	// typing in them counts too, so what the viewer typed is kept even
+	// when it is what they held. Not state: nothing draws it.
 	let seedAsks = 0;
+	const typed = () => (seedAsks += 1);
 
 	/** Seed Range's inputs with the range the backend opens one on for
 	 *  `max` ($lib/download/default-range), while the modal is still in
@@ -351,6 +353,7 @@
 							min="1"
 							max={rangeMax}
 							bind:value={startEp}
+							oninput={typed}
 							aria-label={m.download_range_from_aria_label()}
 							aria-invalid={startInvalid}
 						/>
@@ -362,6 +365,7 @@
 							min={Math.floor(startEp)}
 							max={rangeMax}
 							bind:value={endEp}
+							oninput={typed}
 							aria-label={m.download_range_to_aria_label()}
 							aria-invalid={endInvalid}
 						/>
