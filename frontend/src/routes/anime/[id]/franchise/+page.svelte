@@ -67,7 +67,7 @@
 	// The topbar names the show the page was opened from, once the
 	// franchise has been read.
 	$effect(() => {
-		if (model) pageTrail.name(page.url.pathname, franchiseTrail(model));
+		if (model) pageTrail.name(page.url.pathname, franchiseTrail(model, `/anime/${page.params.id}`));
 	});
 </script>
 

@@ -34,6 +34,13 @@ describe('the trail a page names for itself', () => {
 		expect(get(store)).toEqual(title);
 	});
 
+	it("holds the default for the address landed on: a franchise page's links to its show", () => {
+		const { store, trail } = keeper();
+		trail.reset('/anime/7/franchise', '/anime/[id]/franchise');
+		expect(get(store)[1]).toEqual({ label: m.breadcrumb_anime(), href: '/anime/7', show: true });
+		expect(get(store)).toEqual(defaultTrailFor('/anime/[id]/franchise', '/anime/7/franchise'));
+	});
+
 	it('survives a navigation that changes only the query, as the episode pager does', () => {
 		const { store, trail } = keeper();
 		trail.reset('/anime/1', '/anime/[id]');

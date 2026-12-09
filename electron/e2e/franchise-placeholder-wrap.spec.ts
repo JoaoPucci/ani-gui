@@ -31,6 +31,13 @@
  *     button and the placeholder cannot know of, at the smallest
  *     window and a desktop size.
  *
+ * In every case the top bar's search field keeps its box too. Opened
+ * from a show's page, the trail beside it says "Anime" while the page
+ * is read and names the show once it lands, and the field gave the
+ * longer trail room by narrowing. Opened from Home (below), it says
+ * "Anime" while the page is read and, once it lands, the show the
+ * franchise's answer says the page was opened from, in that place.
+ *
  * Each case about a wrap first says that the line it is about did
  * wrap there, so a run that wrapped nothing fails by name instead of
  * passing without having tested anything.
@@ -293,7 +300,13 @@ function parts(page: Page, root: string) {
 			heading: line('.main-story .section-eyebrow'),
 			// Its place: the page lists its own number of rows.
 			list: box('.story-list') && { x: box('.story-list')!.x, y: box('.story-list')!.y },
-			row: line('.story-row')
+			row: line('.story-row'),
+			// The top bar's search field, which the trail beside it, named
+			// once the page lands, must not move.
+			search: (() => {
+				const r = document.querySelector('.topbar-search')!.getBoundingClientRect();
+				return { x: half(r.x), y: half(r.y), w: half(r.width), h: half(r.height) };
+			})()
 		};
 	}, root);
 }
@@ -511,9 +524,13 @@ test('opened with nothing naming the franchise yet, the placeholder draws no wor
 				)
 				.toBe(true);
 			const landed = await parts(page, '.franchise:not([aria-busy])');
-			expect({ band: landed.band, poster: landed.poster }, `at ${width}x${height}`).toEqual({
+			expect(
+				{ band: landed.band, poster: landed.poster, search: landed.search },
+				`at ${width}x${height}`
+			).toEqual({
 				band: waiting.band,
-				poster: waiting.poster
+				poster: waiting.poster,
+				search: waiting.search
 			});
 			await page.goBack();
 			await expect(drawnPage(page)).toHaveCount(0);
