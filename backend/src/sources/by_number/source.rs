@@ -121,6 +121,28 @@ impl Source for ByNumber {
         self.descriptor
     }
 
+    /// Numbered from the show's place on its MyAnimeList entry, where
+    /// [`Self::resolve`] keeps them; none for an episode with no place.
+    fn spot(
+        &self,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+    ) -> Option<crate::sources::notes::Spot> {
+        let (entry, _) = at(show, episode).ok()?;
+        Some(crate::sources::notes::Spot {
+            source: self.descriptor.id,
+            kitsu_id: show.kitsu_id.clone(),
+            audio,
+            at: place(show, entry).named(),
+            episode,
+        })
+    }
+
+    async fn measure(&self, _cx: &Cx, served: &Served) -> Option<f64> {
+        self.pages.length(&served.stream).await
+    }
+
     async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError> {
         let (entry, first) = at(show, 1)?;
         let scope = self.scope(show, audio);

@@ -48,8 +48,9 @@ pub trait Pages: Send + Sync {
         audio: Audio,
         by: tokio::time::Instant,
     ) -> Result<bool, AniError> {
-        let _ = by;
-        self.has(entry, episode, audio).await
+        tokio::time::timeout_at(by, self.has(entry, episode, audio))
+            .await
+            .unwrap_or(Err(AniError::Timeout))
     }
 
     /// [`Self::resolve`], cut at `by`: a cut is the site not answering
@@ -62,8 +63,12 @@ pub trait Pages: Send + Sync {
         quality: &str,
         by: tokio::time::Instant,
     ) -> Result<Option<ResolvedStream>, Staged> {
-        let _ = by;
-        self.resolve(entry, episode, audio, quality).await
+        tokio::time::timeout_at(by, self.resolve(entry, episode, audio, quality))
+            .await
+            .unwrap_or(Err(Staged {
+                stage: Stage::Page,
+                error: AniError::Timeout,
+            }))
     }
 
     /// How long `stream` plays, in seconds, measured from its playlist
@@ -97,6 +102,50 @@ impl<F: Fetch> Pages for DirectClient<F> {
             stage,
             error: held(error, awaiting),
         })
+    }
+
+    /// Cut at `by`; a cut while the request waits on the app's own
+    /// gate is the gate's refusal, not the site's silence ([`held`]).
+    async fn has_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        by: tokio::time::Instant,
+    ) -> Result<bool, AniError> {
+        let answer = tokio::time::timeout_at(by, Self::has(self, entry, episode, audio.mode()))
+            .await
+            .unwrap_or(Err(AniError::Timeout));
+        admitted(answer, self.transport().awaiting_admission())
+    }
+
+    /// Cut at `by`, as [`Self::has_by`] is.
+    async fn resolve_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        quality: &str,
+        by: tokio::time::Instant,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        let answer = tokio::time::timeout_at(
+            by,
+            self.resolve_staged(entry, episode, audio.mode(), quality),
+        )
+        .await
+        .unwrap_or(Err(Staged {
+            stage: Stage::Page,
+            error: AniError::Timeout,
+        }));
+        let awaiting = self.transport().awaiting_admission();
+        answer.map_err(|Staged { stage, error }| Staged {
+            stage,
+            error: held(error, awaiting),
+        })
+    }
+
+    async fn length(&self, stream: &ResolvedStream) -> Option<f64> {
+        self.measured(stream).await
     }
 }
 
