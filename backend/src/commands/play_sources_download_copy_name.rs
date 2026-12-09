@@ -67,15 +67,33 @@ pub(super) fn in_order<'n>(
     filed: Option<&ListedRow>,
     chosen: &Path,
 ) -> Vec<&'n String> {
-    let _ = chosen;
-    in_order_by(names, filed, |_: &str, _: &str| false)
+    in_order_by(names, filed, |a: &str, b: &str| {
+        one_folder(&chosen.join(a), &chosen.join(b))
+    })
 }
 
 /// Whether `a` and `b` are one folder on the filesystem that holds
-/// them.
+/// them: both are there, and are the same folder. One that ignores
+/// case finds a folder under a name differing only in case, and a link
+/// is another name for the folder it leads to.
+#[cfg(unix)]
 pub(super) fn one_folder(a: &Path, b: &Path) -> bool {
-    let _ = (a, b);
-    false
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(a), Ok(b)) => a.is_dir() && b.is_dir() && a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+/// [`one_folder`] on Windows, whose standard library gives no folder's
+/// identity: the path the system resolves each to, its letters in the
+/// case the folder was made with.
+#[cfg(windows)]
+pub(super) fn one_folder(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(ra), Ok(rb)) => ra == rb && ra.is_dir(),
+        _ => false,
+    }
 }
 
 /// [`in_order`], `same` saying whether the folders two names give are
@@ -85,19 +103,28 @@ pub(super) fn in_order_by<'n>(
     filed: Option<&ListedRow>,
     same: impl Fn(&str, &str) -> bool,
 ) -> Vec<&'n String> {
-    let _ = &same;
     let mut ordered: Vec<&String> = Vec::with_capacity(names.len());
     let uncensored = filed.and_then(|row| row.copy) == Some(VersionKind::Uncensored);
     for name in names {
         let at = ordered
             .iter()
             .position(|earlier| {
-                uncensored && tagged(name) && !tagged(earlier) && folder(earlier) == folder(name)
+                uncensored
+                    && tagged(name)
+                    && !tagged(earlier)
+                    && one_by_name_or_on_disk(earlier, name, &same)
             })
             .unwrap_or(ordered.len());
         ordered.insert(at, name);
     }
     ordered
+}
+
+/// Whether `a` and `b` give one folder: by their text, or as `same`
+/// answers of the folders they give.
+fn one_by_name_or_on_disk(a: &str, b: &str, same: impl Fn(&str, &str) -> bool) -> bool {
+    let (a, b) = (folder(a), folder(b));
+    a == b || same(&a, &b)
 }
 
 /// The show folder `name` gives: its text without the tag, file-safe
