@@ -58,17 +58,30 @@ fn seated_holding(
     [Arc<StoodIn>; 2],
     Arc<TableProvider>,
 ) {
-    let walk = registry::legacy_walk();
-    let table = Arc::new(
-        TableProvider::one_show(
-            "Show 1",
-            ("show-1-7", "Show 1"),
-            &[(7001, 1), (7002, 2)],
-            &[7001, 7002],
-            "https://cdn.invalid/show-1/master.m3u8",
-        )
-        .answering_as(walk[0]),
+    let table = TableProvider::one_show(
+        "Show 1",
+        ("show-1-7", "Show 1"),
+        &[(7001, 1), (7002, 2)],
+        &[7001, 7002],
+        "https://cdn.invalid/show-1/master.m3u8",
     );
+    seated_with(kitsu, on, off, held, table)
+}
+
+/// As [`seated_holding`], the listing source's site `table`.
+pub(super) fn seated_with(
+    kitsu: &MockServer,
+    on: bool,
+    off: &[SourceId],
+    held: &[u32],
+    table: TableProvider,
+) -> (
+    Scratch<Arc<AppState>>,
+    [Arc<StoodIn>; 2],
+    Arc<TableProvider>,
+) {
+    let walk = registry::legacy_walk();
+    let table = Arc::new(table.answering_as(walk[0]));
     let sites = [
         Arc::new(StoodIn::holding(1, held.iter().copied())),
         Arc::new(StoodIn::holding(1, held.iter().copied())),
@@ -366,7 +379,7 @@ async fn with_the_switch_off_a_cards_check_asks_no_source_by_number_and_keeps_no
 }
 
 /// What the warm queue is handed for show 1.
-fn warmed() -> Vec<crate::commands::availability::AvailabilityArgs> {
+pub(super) fn warmed() -> Vec<crate::commands::availability::AvailabilityArgs> {
     vec![serde_json::from_str(ASKED).expect("the question")]
 }
 
