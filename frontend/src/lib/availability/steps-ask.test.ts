@@ -48,6 +48,22 @@ describe('askedAgain', () => {
 		expect(sleep.mock.calls).toEqual([[5], [10]]);
 	});
 
+	it('waits out each wait on the clock when no sleep is handed in', async () => {
+		vi.useFakeTimers();
+		try {
+			const read = failing(1);
+			const asked = askedAgain(read, [300])(asks);
+			await vi.advanceTimersByTimeAsync(299);
+			expect(read).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(1);
+			const steps = await asked;
+			expect(steps[0].resume.episode).toBe(6);
+			expect(read).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('waits a few seconds in all before it gives up', () => {
 		const total = ASKED_AGAIN_AFTER.reduce((a, b) => a + b, 0);
 		expect(total).toBeGreaterThanOrEqual(1000);

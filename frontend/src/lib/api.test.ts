@@ -4,6 +4,7 @@ import { readPosition, savePosition } from './play/watch-position';
 import { getLocale } from '$lib/paraglide/runtime';
 import type { RefillEnded } from './refill/refill-waiter';
 import type { PageAvailability, ShowOffer } from './availability/offer';
+import type { OtherAudio, Steps, StepsAnswers, StepsAsk } from './availability/steps';
 import {
 	externalPlayerCommandAfterKindChange,
 	externalPlayerStandard,
@@ -17,6 +18,8 @@ import {
 	aniskipGet,
 	appInfo,
 	availabilityBatch,
+	availabilityOtherAudio,
+	availabilitySteps,
 	availabilityWarm,
 	continueWarm,
 	checkAvailability,
@@ -2014,6 +2017,34 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 		expect(JSON.parse(init?.body as string)).toEqual({ items });
 		expect(got).toBeUndefined();
 	});
+
+	it('availabilitySteps POSTs the asks to /api/availability/steps and reads the answers out', async () => {
+		const answer: Steps = {
+			resume: { episode: 6 },
+			download: { from: 6, to: 12 }
+		};
+		const fetchMock = mockFetchOnce<StepsAnswers>({ steps: [answer] });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const asks: StepsAsk[] = [{ cap: 12, last_watched: 5 }];
+		const got = await availabilitySteps(asks);
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/availability/steps`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toEqual({ asks });
+		expect(got).toEqual([answer]);
+	});
+
+	it('availabilityOtherAudio POSTs the ask to /api/availability/other-audio', async () => {
+		const fetchMock = mockFetchOnce<OtherAudio>({ show: true, episode: null });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const ask = { kitsu_id: '7', mode: 'sub', episode: 3 };
+		const got = await availabilityOtherAudio(ask);
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/availability/other-audio`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toEqual(ask);
+		expect(got).toEqual({ show: true, episode: null });
+	});
 });
 
 describe('continueWarm', () => {
@@ -2769,7 +2800,12 @@ describe('reads a page can cancel', () => {
 			'kitsuGuessRuledOut',
 			(signal) => kitsuGuessRuledOut('Frieren', 1, [], 'show-1', true, { signal })
 		],
-		['availabilityBatch', (signal) => availabilityBatch(['7'], 'sub', { signal })]
+		['availabilityBatch', (signal) => availabilityBatch(['7'], 'sub', { signal })],
+		['availabilitySteps', (signal) => availabilitySteps([], { signal })],
+		[
+			'availabilityOtherAudio',
+			(signal) => availabilityOtherAudio({ kitsu_id: '7', mode: 'sub' }, { signal })
+		]
 	];
 
 	it.each(reads)('%s hands its signal to the request', async (_name, read) => {
