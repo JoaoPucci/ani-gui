@@ -21,6 +21,15 @@
  * and not the requests behind it. The batch reads what is kept in both
  * states. Nothing here reaches a real site in either.
  *
+ * The plays branch too: the embedded player's play, the next episode
+ * it prepares (a prefetch), and a download. Off, each is the released
+ * one: it goes to its site, is refused, and says it could not reach
+ * it. On, each goes through the video sources' plan: the catalogue
+ * and every source are refused alike, so nothing is served while a
+ * source could not be asked, and each says the episode cannot be
+ * played right now. Which sources were asked, and what is written,
+ * is held in the backend's route tests (`api/play_routes_test.rs`).
+ *
  * An entry point that gains a branch adds its behaviour in each state
  * to this file with the change that gives it one.
  *
@@ -68,12 +77,43 @@ interface Checked {
 	batch: unknown;
 }
 
+/** What a play, a prefetch and a download answered: the two plays'
+ *  status and body, and the download's last event. */
+interface Played {
+	play: { status: number; answer: Record<string, unknown> | null };
+	prefetch: { status: number; answer: Record<string, unknown> | null };
+	download: { event: string | null; answer: Record<string, unknown> | null };
+}
+
+/** A show nothing is kept of, by its Kitsu entry. */
+const PLAY = {
+	title: 'A Show No Site Lists',
+	episode: '1',
+	mode: 'sub',
+	kitsu_id: '1',
+	episode_count: 12
+};
+
+/** The last event of an event stream's text, and its data. */
+function lastEvent(text: string): { event: string | null; answer: Record<string, unknown> | null } {
+	const blocks = text.split('\n\n').filter((block) => block.trim() !== '');
+	const last = blocks.at(-1) ?? '';
+	const field = (name: string) =>
+		last
+			.split('\n')
+			.find((line) => line.startsWith(`${name}:`))
+			?.slice(name.length + 1)
+			.trim() ?? null;
+	const data = field('data');
+	return { event: field('event'), answer: data === null ? null : asObject(data) };
+}
+
 /** Launch the app with the flags file `file` returns for the profile's
  *  directory (or none), read what the window was opened with, and ask
  *  the backend the check a card makes for a show, then the batch. */
 async function launchWith(
 	file: (dir: string) => string | null
-): Promise<{ origin: unknown; flags: unknown; checked: Checked }> {
+): Promise<{ origin: unknown; flags: unknown; checked: Checked; played: Played }> {
 	const { dir, env } = scratchProfile();
 	const named = file(dir);
 	const app = await launchPackagedApp(
@@ -106,6 +146,21 @@ async function launchWith(
 		});
 		const text = await check.text();
 		const batch = await post('/api/availability/batch', { kitsu_ids: ['1'], mode: 'sub' });
+		const answered = async (response: Response) => ({
+			status: response.status,
+			answer: asObject(await response.text())
+		});
+		const play = await answered(await post('/api/play', PLAY));
+		const prefetch = await answered(
+			await post('/api/play', { ...PLAY, episode: '2', prefetch: true })
+		);
+		const query = new URLSearchParams({
+			...Object.fromEntries(Object.entries(PLAY).map(([k, v]) => [k, String(v)])),
+			download_dir: path.join(dir, 'downloads')
+		});
+		const download = await fetch(`${bridge.apiBase}/api/download/stream?${query}`, {
+			headers: { 'x-ani-gui-internal-secret': bridge.secret ?? '' }
+		});
 		return {
 			origin: bridge.origin,
 			flags: bridge.flags,
@@ -113,7 +168,8 @@ async function launchWith(
 				status: check.status,
 				answer: asObject(text),
 				batch: await batch.json()
-			}
+			},
+			played: { play, prefetch, download: lastEvent(await download.text()) }
 		};
 	} finally {
 		await stopApp(app);
@@ -160,22 +216,43 @@ function expectOffer(checked: Checked) {
 	expect(checked.batch).toEqual(NOTHING_KEPT);
 }
 
+/** The released plays answered: each went to its site, was refused,
+ *  and says it could not reach it. */
+function expectReleasedPlays(played: Played) {
+	const unreachable = { key: 'error.network.unreachable', kind: 'network' };
+	expect(played.play).toEqual({ status: 503, answer: unreachable });
+	expect(played.prefetch).toEqual({ status: 503, answer: unreachable });
+	expect(played.download).toEqual({ event: 'error', answer: unreachable });
+}
+
+/** The video sources' plays answered: nothing served while a source
+ *  could not be asked, so the episode cannot be played right now. */
+function expectSourcesPlays(played: Played) {
+	const notNow = { key: 'error.play.not_playable_now', kind: 'not_playable_now' };
+	expect(played.play).toEqual({ status: 503, answer: notNow });
+	expect(played.prefetch).toEqual({ status: 503, answer: notNow });
+	expect(played.download).toEqual({ event: 'error', answer: notNow });
+}
+
 const turnOn = (signer: Signer) => (dir: string) => writeFlagsFile(dir, { [FLAG]: true }, signer);
 
 test('video_sources off: no flags file named, the default', async () => {
 	const launch = await launchWith(() => null);
 	expect(launch).toMatchObject({ origin: 'test', flags: { [FLAG]: false } });
 	expectReleased(launch.checked);
+	expectReleasedPlays(launch.played);
 });
 
 test('video_sources off: a file turns it on, but nobody signed it', async () => {
 	const launch = await launchWith(turnOn('unsigned'));
 	expect(launch).toMatchObject({ origin: 'test', flags: { [FLAG]: false } });
 	expectReleased(launch.checked);
+	expectReleasedPlays(launch.played);
 });
 
 test('video_sources on: a file turns it on, signed by the test-run key', async () => {
 	const launch = await launchWith(turnOn('test-run key'));
 	expect(launch).toMatchObject({ origin: 'test', flags: { [FLAG]: true } });
 	expectOffer(launch.checked);
+	expectSourcesPlays(launch.played);
 });
