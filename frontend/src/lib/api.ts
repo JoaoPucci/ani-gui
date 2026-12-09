@@ -23,6 +23,14 @@ import { probeLimiter } from '$lib/availability/probe-limiter';
 import { probeScope } from '$lib/availability/probe-scope';
 import { checkOffered } from '$lib/availability/offered-check';
 import type { PageAvailability, ShowOffer } from '$lib/availability/offer';
+import type {
+	OtherAudio,
+	OtherAudioAsk,
+	Steps,
+	StepsAnswers,
+	StepsAsk,
+	StepsAsks
+} from '$lib/availability/steps';
 import {
 	REFILL_HEADER,
 	RefillWaiter,
@@ -1559,6 +1567,25 @@ export function availabilityBatch(
 	return postJson<AvailabilityBatchResponse>('/api/availability/batch', body, {
 		signal: opts.signal
 	});
+}
+
+/** Where each viewer asked about goes from where they stand, one
+ *  answer per ask in order ($lib/availability/steps-book). The same in
+ *  either way the app finds video, and it asks no provider. */
+export function availabilitySteps(asks: StepsAsk[], opts: ReadOptions = {}): Promise<Steps[]> {
+	const body: StepsAsks = { asks };
+	return postJson<StepsAnswers>('/api/availability/steps', body, { signal: opts.signal }).then(
+		(answers) => answers.steps
+	);
+}
+
+/** What is known of the other audio of a show and an episode, read
+ *  from what the check kept, asking no provider. */
+export function availabilityOtherAudio(
+	ask: OtherAudioAsk,
+	opts: ReadOptions = {}
+): Promise<OtherAudio> {
+	return postJson<OtherAudio>('/api/availability/other-audio', ask, { signal: opts.signal });
 }
 
 /** Hands the backend a Continue strip's recorded Kitsu ids, in strip
