@@ -164,6 +164,54 @@ async fn an_answer_that_settles_nothing_records_nothing() {
 }
 
 #[tokio::test]
+async fn a_survey_with_nothing_to_record_leaves_the_walks_claim_to_the_next_caller() {
+    // A dead listing, held until a second caller waits on the same
+    // walk.
+    let (hold, gate) = crate::held::gate();
+    let table = Arc::new(
+        TableProvider::new()
+            .answering_as(ASKED_AS)
+            .search_default(vec![crate::scraper::provider::BrowseHit {
+                slug: "a-show-7".to_string(),
+                title: "A Show".to_string(),
+                kind: None,
+                jname: None,
+            }])
+            .holding(hold),
+    );
+    let state = state(&table);
+    let surveying = {
+        let state = Arc::clone(&state);
+        tokio::spawn(async move { surveyed(&state, &OPEN).await })
+    };
+    gate.asked().await;
+    let joining = {
+        let state = Arc::clone(&state);
+        let asked = question(&OPEN, &show(), Audio::Sub, Ceiling::Count(2));
+        tokio::spawn(async move {
+            crate::commands::availability_flight::check_shared_claiming(&state, asked).await
+        })
+    };
+    let flights = state.availability_refreshes.flights.clone();
+    let row = crate::commands::availability::cache_key("7", Audio::Sub.mode());
+    crate::held::until("the second caller waits on the survey's walk", || {
+        flights.waiting(&row) == Some(2)
+    })
+    .await;
+    gate.release();
+
+    let said = surveying.await.expect("the survey returns");
+    assert!(matches!(said, Err(SourceError::Inconclusive)), "{said:?}");
+    let joined = joining.await.expect("the lookup returns");
+    // The survey has returned: had it taken the claim, it would be
+    // taken now.
+    assert!(
+        joined.claim.take(),
+        "the survey took a claim it had no use for"
+    );
+}
+
+#[tokio::test]
 async fn a_survey_answered_from_what_was_kept_records_nothing() {
     let table = site();
     let state = state(&table);

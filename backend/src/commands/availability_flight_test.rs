@@ -170,8 +170,8 @@ async fn a_claim_the_first_caller_leaves_untaken_is_the_next_ones() {
     .await;
     gate.release();
 
-    // Whichever is woken first has nothing to record, and leaves the
-    // claim where it is.
+    // The flight takes no claim for its callers: neither has taken
+    // it, so it is there for whichever takes it first.
     let a = first.await.expect("joins");
     let b = second.await.expect("joins");
     assert!(b.claim.take(), "the claim was left for the next caller");
