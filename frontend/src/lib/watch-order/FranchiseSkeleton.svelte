@@ -24,8 +24,8 @@
   placeholder flashed for those would be noise. The beat is the
   app-wide `.after-beat` (`tokens.css`), a transition delay that
   reduced motion keeps while it takes the pulse off. It is not a rule
-  of this component's own: this stylesheet can land after the
-  component is drawn, and the beat has to hold from the first frame.
+  of this component's own: the beat has to hold from the first frame,
+  and never depends on when this stylesheet applies.
 -->
 <script lang="ts">
 	import FranchiseFrame from './FranchiseFrame.svelte';
