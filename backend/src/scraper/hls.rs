@@ -22,6 +22,10 @@ pub use fetch::PlaylistFetch;
 mod duration;
 pub use duration::{measured, media_duration};
 
+#[path = "hls_layout.rs"]
+mod layout;
+pub use layout::{at_fraction, from_sync, lowest_common, same_layout, segments, Segment};
+
 /// One variant row of a master playlist: the stream's vertical
 /// resolution and its URI, as the script's `anidb_m3u8` carves them
 /// out of `#EXT-X-STREAM-INF` stanzas.
