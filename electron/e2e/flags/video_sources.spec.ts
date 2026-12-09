@@ -14,12 +14,15 @@
  * released one: it goes to its site for a show nothing is kept of,
  * and a test launch reaches no host beyond this machine (launch.ts),
  * so it answers its own "could not reach" error. On, it answers the
- * sources' offer, and a check nobody waits on is answered from what
- * is kept: on a fresh profile that is nothing, said as such. That it
- * asks no site is held where a site can be watched, in the backend's
- * route tests (`api/availability_test.rs`): this file sees the answer
- * and not the requests behind it. The batch reads what is kept in both
- * states. Nothing here reaches a real site in either.
+ * sources' offer, told the card's verdict: a card's check asks the
+ * sources in turn, and this one names no Kitsu entry, so only the
+ * source with a list of its own can be asked; a test launch reaches
+ * no host, so nothing is known, said as such. Which sources a card's
+ * check asks, and in what order, is held where a site can be watched,
+ * in the backend's route tests (`api/availability_by_number_test.rs`):
+ * this file sees the answer and not the requests behind it. The batch
+ * reads what is kept in both states. Nothing here reaches a real site
+ * in either.
  *
  * An entry point that gains a branch adds its behaviour in each state
  * to this file with the change that gives it one.
@@ -143,8 +146,8 @@ function expectReleased(checked: Checked) {
 	expect(checked.batch).toEqual(NOTHING_KEPT);
 }
 
-/** The sources' offer answered, from what is kept: nothing, which is
- *  no verdict. It names no source. */
+/** The sources' offer answered: nothing could be asked, which is no
+ *  verdict. It names no source. */
 function expectOffer(checked: Checked) {
 	expect(checked.status).toBe(200);
 	expect(checked.answer).toMatchObject({
