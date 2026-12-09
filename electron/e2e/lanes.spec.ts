@@ -55,7 +55,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { appWindow, launchPackagedApp, packagedBinary, stopDeadApp } from './launch';
+import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } from './launch';
 import { REPLAY_CONFIG, metadataDb, replayKey, replayRow, seedReplay } from '../lib/e2e-replay.cjs';
 
 /** How many requests each held lane is given — more than Chromium's
@@ -325,7 +325,7 @@ test('requests held on the probe, resolve, download, image and franchise lanes d
 		await page.evaluate(() =>
 			(window as unknown as { __stopHeld?: AbortController }).__stopHeld?.abort()
 		);
-		await app.close();
+		await stopApp(app);
 		silent.close();
 		media.close();
 	}
