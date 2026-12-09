@@ -52,6 +52,11 @@ fn a_row_episode_reads_as_the_history_reads_it() {
     assert_eq!(row_episode("7.5.3"), Some(7.5));
     assert_eq!(row_episode("  12 extra"), Some(12.0));
     assert_eq!(row_episode("6."), Some(6.0));
+    // `\s`: a byte-order mark and the wide spaces lead a number, a
+    // next-line control does not.
+    assert_eq!(row_episode("\u{feff}7"), Some(7.0));
+    assert_eq!(row_episode("\u{a0}\u{3000}7"), Some(7.0));
+    assert_eq!(row_episode("\u{85}7"), None);
 }
 
 /// The renderer's `parseHistoryEpisode`, `/^\s*(\d+(?:\.\d+)?)/`, by

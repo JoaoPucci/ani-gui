@@ -87,6 +87,15 @@ fn a_history_row_is_read_by_the_episode_it_starts_with() {
 }
 
 #[test]
+fn a_history_row_skips_the_space_the_renderers_reading_skips() {
+    // `\s`: a byte-order mark and the wide spaces lead a number, a
+    // next-line control does not.
+    assert_eq!(history_episode("\u{feff}7"), Some(7.0));
+    assert_eq!(history_episode("\u{a0}\u{3000}7"), Some(7.0));
+    assert_eq!(history_episode("\u{85}7"), None);
+}
+
+#[test]
 fn the_row_a_continue_card_reads_gives_the_episode_it_plays() {
     let card = |row: &str, left: bool| resume(history_episode(row), Some(12), left);
     assert_eq!(card("7.5", true), 7.5);
