@@ -17,8 +17,9 @@
 //! asked and whether each can be, [`answer`] decides who is asked
 //! what, [`merge`] unites what they said into one answer, and
 //! [`resume`] works out what follows from where the viewer stands.
-//! The availability check and its batch branch on the mode to reach
-//! it. No play, download, hand-off or playable check branches yet:
+//! The availability check, its batch and the warm of a list's cards
+//! branch on the mode to reach it. No play, download, hand-off or
+//! playable check branches yet:
 //! each runs the released way whatever the switch says, and gains
 //! its branch with the work that gives the new mode something to do
 //! there.

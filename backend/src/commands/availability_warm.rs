@@ -12,9 +12,14 @@
 //! - The queue holds at most [`WARM_QUEUE_MAX`] rows. One past that is
 //!   left out and logged. It is uncached still, so a list showing it
 //!   after the renderer's retry window hands it in again.
-//! - The worker's walk goes through [`check_shared`], so a lookup of
-//!   the row the warm is walking joins it, and the warm joins a
-//!   lookup's walk of the row it comes to.
+//! - On the released path the worker's walk goes through
+//!   [`check_shared`], so a lookup of the row the warm is walking
+//!   joins it, and the warm joins a lookup's walk of the row it comes
+//!   to. In the video sources' mode each row is a card's check
+//!   ([`crate::offer::card::check`]): only the source with a list of
+//!   its own walks through [`check_shared`] there, and the sources
+//!   asked by number are asked at their pace for cards, joining no
+//!   lookup's walk.
 //! - The worker starts when the queue gains an item and nobody is
 //!   working it, and stops when it is empty; it keeps no state alive
 //!   once the queue is drained.

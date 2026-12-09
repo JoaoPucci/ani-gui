@@ -53,8 +53,9 @@ impl Reading<'_> {
         Facts::of(&answer)
     }
 
-    /// Whether a viewer waits on this reading: a card's check does
-    /// not, and asks no site.
+    /// Whether a viewer waits on this reading: a card's does not, and
+    /// is read from what is kept, asking no site (the card's own check
+    /// asked first, [`crate::offer::card::check`]).
     pub(super) fn waited_on(&self) -> bool {
         self.class != RequestClass::CardCheck
     }
