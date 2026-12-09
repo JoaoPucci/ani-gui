@@ -136,13 +136,8 @@ impl Source for ListingSource {
         providers::gate_of(&self.state, self.provider).has_heard()
     }
 
-    async fn measure(&self, _cx: &Cx, served: &Served) -> Option<f64> {
-        let client = providers::client_for(
-            &self.state,
-            self.provider,
-            crate::scraper::gate::ScrapePriority::Interactive,
-        )
-        .ok()?;
+    async fn measure(&self, cx: &Cx, served: &Served) -> Option<f64> {
+        let client = providers::client_for(&self.state, self.provider, priority(cx.class)).ok()?;
         crate::scraper::hls::measured(
             &*client,
             &served.stream.url,
