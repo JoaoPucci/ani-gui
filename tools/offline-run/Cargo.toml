@@ -8,5 +8,9 @@ license = "GPL-3.0"
 publish = false
 
 # The standard library only: the tool runs where the network is already
-# refused, and has nothing to fetch there.
+# refused, and has nothing to fetch there. Its tests run before the
+# network is refused, so they may have dependencies.
 [dependencies]
+
+[dev-dependencies]
+proptest = "1.5"
