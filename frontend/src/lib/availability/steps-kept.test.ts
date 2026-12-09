@@ -1,0 +1,79 @@
+// The answers a steps reader gave, kept by ask for every book it
+// serves, and the one question a book asks of it.
+
+import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
+import type { Steps, StepsAsk } from './steps';
+import { askAll, byViewer, keepAll, keptBy, recall, type Asks } from './steps-kept';
+import { fakeSteps } from '../../test/steps-fake';
+
+const watched = (last: number): StepsAsk => ({ cap: 12, last_watched: last });
+const asks = (...lasts: number[]): Asks => lasts.map((last, i) => [`v${i}`, watched(last)]);
+
+describe('keptBy', () => {
+	it('keeps one set of answers per reader, for every book it serves', () => {
+		const reader = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const other = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		expect(keptBy(reader)).toBe(keptBy(reader));
+		expect(keptBy(other)).not.toBe(keptBy(reader));
+	});
+});
+
+describe('keepAll / recall', () => {
+	it('recalls the answers kept for every ask, by viewer', () => {
+		const kept = new Map<string, Steps>();
+		const held = asks(5, 7);
+		keepAll(kept, held, fakeSteps(held.map(([, ask]) => ask)));
+		const known = recall(kept, [
+			['b', watched(7)],
+			['a', watched(5)]
+		]);
+		expect(known?.a.resume.episode).toBe(6);
+		expect(known?.b.resume.episode).toBe(8);
+	});
+
+	it('recalls nothing when any ask was not answered before', () => {
+		const kept = new Map<string, Steps>();
+		const held = asks(5);
+		keepAll(kept, held, fakeSteps([watched(5)]));
+		expect(recall(kept, asks(5, 9))).toBeUndefined();
+	});
+
+	it('keeps the latest five hundred asks, the oldest leaving first', () => {
+		fc.assert(
+			fc.property(fc.array(fc.integer({ min: 1, max: 700 }), { maxLength: 900 }), (lasts) => {
+				const kept = new Map<string, Steps>();
+				for (const last of lasts) keepAll(kept, asks(last), fakeSteps([watched(last)]));
+				const distinct = [...new Set([...lasts].reverse())];
+				expect(kept.size).toBe(Math.min(distinct.length, 500));
+				// The latest asked are the ones kept.
+				for (const last of distinct.slice(0, 500)) {
+					expect(recall(kept, asks(last))?.v0).toEqual(fakeSteps([watched(last)])[0]);
+				}
+			}),
+			{ numRuns: 30 }
+		);
+	});
+});
+
+describe('byViewer', () => {
+	it('names each answer by the viewer it was asked for', () => {
+		const steps = fakeSteps([watched(1), watched(2)]);
+		expect(byViewer(asks(1, 2), steps)).toEqual({ v0: steps[0], v1: steps[1] });
+	});
+});
+
+describe('askAll', () => {
+	it('answers one answer per ask, in order', async () => {
+		const reader = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const got = await askAll(reader, asks(3, 4));
+		expect(reader).toHaveBeenCalledWith([watched(3), watched(4)]);
+		expect(got?.map((s) => s.resume.episode)).toEqual([4, 5]);
+	});
+
+	it('answers nothing when the reader fails or answers some other number', async () => {
+		expect(await askAll(async () => Promise.reject(new Error('down')), asks(3))).toBeNull();
+		expect(await askAll(async () => [], asks(3))).toBeNull();
+		expect(await askAll(async () => null as unknown as Steps[], asks(3))).toBeNull();
+	});
+});

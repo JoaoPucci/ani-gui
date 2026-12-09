@@ -99,7 +99,7 @@ export class LinkSession extends LinkPicker {
 		if (arrival !== this.#arrival) return false;
 		// The episode the offer's card plays on, answered before the offer
 		// shows, so it is never drawn without one.
-		await this.askSteps(found.offer);
+		await this.episodes.ask(found.offer);
 		if (arrival !== this.#arrival) return false;
 		this.offer = found.offer;
 		this.unread = found.unread;

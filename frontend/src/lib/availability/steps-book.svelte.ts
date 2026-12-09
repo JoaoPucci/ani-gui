@@ -23,25 +23,8 @@
  */
 
 import type { Steps, StepsAsk } from './steps';
-
-type Reader = (asks: StepsAsk[]) => Promise<Steps[]>;
-
-/** The answers each reader gave, by ask; the oldest leave first. */
-const answered = new WeakMap<Reader, Map<string, Steps>>();
-const KEPT = 500;
-
-function keptBy(reader: Reader): Map<string, Steps> {
-	let kept = answered.get(reader);
-	if (!kept) answered.set(reader, (kept = new Map()));
-	return kept;
-}
-
-function keep(kept: Map<string, Steps>, ask: StepsAsk, steps: Steps): void {
-	const key = JSON.stringify(ask);
-	kept.delete(key);
-	kept.set(key, steps);
-	if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
-}
+import { askAll, byViewer, keepAll, keptBy, recall, type Asks, type Reader } from './steps-kept';
+import { landed } from './steps-landing';
 
 export class StepsBook {
 	#ask: Reader;
@@ -51,7 +34,7 @@ export class StepsBook {
 	// Each place the page held, numbered in order: an answer is drawn
 	// only over one for an older place.
 	#seq = 0;
-	#asks: [string, StepsAsk][] = [];
+	#asks: Asks = [];
 	#out: Promise<void> | null = null;
 	#failed = false;
 	#waiters: (() => void)[] = [];
@@ -75,9 +58,9 @@ export class StepsBook {
 			return;
 		}
 		// Asked and answered before: taken at once.
-		const known = entries.map(([id, ask]) => [id, this.#kept.get(JSON.stringify(ask))] as const);
-		if (known.every(([, steps]) => steps !== undefined)) {
-			this.#answer = { key, seq, steps: Object.fromEntries(known) as Record<string, Steps> };
+		const known = recall(this.#kept, entries);
+		if (known) {
+			this.#answer = { key, seq, steps: known };
 			this.#failed = false;
 			return;
 		}
@@ -90,36 +73,26 @@ export class StepsBook {
 
 	async #send(): Promise<void> {
 		while (this.#answer?.key !== this.#wanted) {
-			const key = this.#wanted;
-			const seq = this.#seq;
+			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
-			const steps =
-				entries.length === 0
-					? []
-					: await this.#ask(entries.map(([, ask]) => ask)).catch(() => null);
-			const whole = steps !== null && steps.length === entries.length;
-			if (whole) entries.forEach(([, ask], i) => keep(this.#kept, ask, steps[i]));
-			// Answered at once meanwhile: this answer is for an older place.
-			if (this.#answer?.key === this.#wanted) break;
-			// The page moved on meanwhile: what it holds now is asked
-			// for, whatever became of this ask.
-			const current = key === this.#wanted;
-			if (!whole) {
-				if (current) {
-					this.#failed = true;
-					break;
-				}
-				continue;
+			// Nobody to ask about is answered in the same turn.
+			const steps = entries.length === 0 ? [] : await askAll(this.#ask, entries);
+			if (steps) keepAll(this.#kept, entries, steps);
+			// Drawn, asked for again, or settled, as $lib/availability/
+			// steps-landing has it: an answer for a place since left asks
+			// for the place held now, and none is drawn over a newer one.
+			const then = landed({
+				asked,
+				whole: steps !== null,
+				wanted: { key: this.#wanted, seq: this.#seq },
+				drawn: this.#answer
+			});
+			if (then.then === 'stop') break;
+			this.#failed = then.then === 'failed';
+			if (then.then === 'failed') break;
+			if (then.then === 'draw') {
+				this.#answer = { key: asked.key, seq: then.seq, steps: byViewer(entries, steps!) };
 			}
-			this.#failed = false;
-			// Taken at once meanwhile for a newer place, which is out:
-			// drawn over by its own answer only.
-			if (!current && (this.#answer?.seq ?? 0) > seq) continue;
-			this.#answer = {
-				key,
-				seq: current ? this.#seq : seq,
-				steps: Object.fromEntries(entries.map(([id], i) => [id, steps[i]]))
-			};
 		}
 		this.#out = null;
 		for (const done of this.#waiters.splice(0)) done();

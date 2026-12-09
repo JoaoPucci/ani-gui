@@ -1,0 +1,66 @@
+// The episode a link offer's card plays on: the one the surface named,
+// else the one the backend answers a Continue click on the card plays.
+// Where that click goes is the backend's rule (offer/steps.rs, its own
+// tests); the fake answers as it does.
+
+import { describe, expect, it, vi } from 'vitest';
+import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
+import { OfferEpisode } from './link-episode';
+import type { LinkOffer } from './link-offer';
+import { fakeSteps } from '../../test/steps-fake';
+
+const CARD: HistoryEntry = { id: 'listing:frieren-1', title: 'Frieren', ep_no: '4' };
+const offer = (count: number | null): LinkOffer => ({
+	entry: CARD,
+	current: { id: '7', canonical_title: 'Frieren', episode_count: count } as KitsuAnimeRef
+});
+
+describe('OfferEpisode', () => {
+	it('asks with the guessed show count and the row episode, and reads the answer', async () => {
+		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const episode = new OfferEpisode(ask);
+		expect(episode.label(null)).toBe('');
+		await episode.ask(offer(28));
+		expect(ask).toHaveBeenCalledWith([{ cap: 28, last_watched: 4 }]);
+		expect(episode.now(null)).toBe(5);
+		expect(episode.label(null)).toBe('5');
+		expect(episode.number(null)).toBe(5);
+	});
+
+	it('takes the episode the surface named over the answer', async () => {
+		const episode = new OfferEpisode(async (a) => fakeSteps(a));
+		await episode.ask(offer(28));
+		expect(episode.now(9)).toBe(9);
+		expect(episode.label(9)).toBe('9');
+		expect(episode.number(9)).toBe(9);
+	});
+
+	it('settles at once with no offer, asking nothing', async () => {
+		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const episode = new OfferEpisode(ask);
+		await episode.ask(null);
+		expect(ask).not.toHaveBeenCalled();
+		expect(episode.now(null)).toBeUndefined();
+	});
+
+	it('answers the episode once it is answered, and null when it cannot be', async () => {
+		let answer: () => void = () => {};
+		const ask = vi.fn(
+			(a: StepsAsk[]) =>
+				new Promise<Steps[]>((resolve) => {
+					answer = () => resolve(fakeSteps(a));
+				})
+		);
+		const episode = new OfferEpisode(ask);
+		void episode.ask(offer(28));
+		const later = episode.number(null);
+		expect(later).toBeInstanceOf(Promise);
+		answer();
+		await expect(later).resolves.toBe(5);
+
+		const down = new OfferEpisode(() => Promise.reject(new Error('sidecar gone')));
+		void down.ask(offer(28));
+		await expect(down.number(null)).resolves.toBeNull();
+	});
+});
