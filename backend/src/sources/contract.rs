@@ -18,7 +18,7 @@
 //! do not yet.
 
 use crate::error::AniError;
-use crate::scraper::provider::ResolvedStream;
+pub use crate::scraper::provider::{ResolvedStream, SubtitleTrack};
 
 use super::numbering::{EpisodeFacts, Filing};
 use super::Descriptor;
@@ -238,7 +238,7 @@ impl Captions {
     /// last picked on the show when one was, else the app's. A viewer
     /// who wants no language lacks nothing.
     #[must_use]
-    pub fn found_in(&self, tracks: &[crate::scraper::provider::SubtitleTrack]) -> bool {
+    pub fn found_in(&self, tracks: &[SubtitleTrack]) -> bool {
         crate::scraper::track_preference::has_wanted(tracks, self.wanted())
     }
 
@@ -246,9 +246,9 @@ impl Captions {
     /// keeps them (BCP 47 tags).
     #[must_use]
     pub fn found_among(&self, languages: &[String]) -> bool {
-        let tracks: Vec<crate::scraper::provider::SubtitleTrack> = languages
+        let tracks: Vec<SubtitleTrack> = languages
             .iter()
-            .map(|lang| crate::scraper::provider::SubtitleTrack {
+            .map(|lang| SubtitleTrack {
                 lang: lang.clone(),
                 label: String::new(),
                 default: false,
@@ -399,6 +399,15 @@ pub trait Source: Send + Sync {
             at: String::new(),
             episode,
         })
+    }
+
+    /// The length of `served`'s file in seconds, measured from its
+    /// playlist: a request or two to whatever serves the stream. `None`
+    /// when it cannot be read. A source that measured the file as it
+    /// resolved it answers with that, asking nothing.
+    async fn measure(&self, cx: &Cx, served: &Served) -> Option<f64> {
+        let _ = cx;
+        served.length_secs
     }
 
     /// Whether the source's site has answered since the app started.

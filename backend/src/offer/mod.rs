@@ -30,6 +30,7 @@ pub mod merge;
 pub mod mode;
 pub mod plan;
 pub mod resume;
+pub mod run;
 pub mod standing;
 
 pub use mode::{Mode, SourcesOn};
