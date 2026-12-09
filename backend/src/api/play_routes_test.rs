@@ -34,10 +34,15 @@ const MASTER: &str = "https://cdn.invalid/show-1/master.m3u8";
 /// MyAnimeList's entry 1. No episode pages, so no play has a length
 /// to check.
 pub(crate) async fn kitsu() -> MockServer {
+    kitsu_titled(&json!({ "en_jp": "Show 1" })).await
+}
+
+/// [`kitsu`], with entry 1 giving the show the titles `titles`.
+pub(crate) async fn kitsu_titled(titles: &Value) -> MockServer {
     let server = MockServer::start().await;
     let entry = json!({
         "data": { "id": "1", "type": "anime", "attributes": {
-            "canonicalTitle": "Show 1", "titles": { "en_jp": "Show 1" }, "abbreviatedTitles": [],
+            "canonicalTitle": "Show 1", "titles": titles, "abbreviatedTitles": [],
             "slug": "show-1", "synopsis": "", "startDate": "1998-04-03", "endDate": "1998-04-10",
             "episodeCount": 2, "subtype": "TV", "status": "finished",
             "posterImage": null, "coverImage": null }},

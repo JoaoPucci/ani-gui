@@ -422,9 +422,12 @@ async fn a_show_0_19_downloaded_but_never_played_keeps_its_folder() {
 #[tokio::test]
 async fn a_show_0_19_filed_under_one_of_its_catalogue_titles_keeps_its_folder() {
     // A source asked by number serves it, which knows no title for the
-    // show. 0.19.x's folder is named for one of the titles the page
-    // passes, made file-safe as 0.19.x made it.
-    let kitsu = kitsu().await;
+    // show. 0.19.x's folder is named for one of the titles Kitsu's
+    // entry gives the show, made file-safe as 0.19.x made it.
+    let kitsu = crate::api::play_routes::tests::kitsu_titled(
+        &serde_json::json!({ "en_jp": "Show 1", "en": "Show One: The Series" }),
+    )
+    .await;
     let seated = seated(&kitsu, true, &Holding::everything());
     let (bin, dest) = (
         tempfile::tempdir().expect("bin"),
@@ -433,7 +436,7 @@ async fn a_show_0_19_filed_under_one_of_its_catalogue_titles_keeps_its_folder() 
     let folder = released_tree(dest.path());
     stage_tool(bin.path(), &bin.path().join("calls.log"));
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
-        "title": "Show 1", "alt_titles": ["Show One: The Series"], "episode": "2",
+        "title": "Show 1", "episode": "2",
         "mode": "sub", "kitsu_id": "1", "locale": "",
         "download_dir": dest.path().to_string_lossy(),
     }))
@@ -449,5 +452,98 @@ async fn a_show_0_19_filed_under_one_of_its_catalogue_titles_keeps_its_folder() 
     .expect("the episode downloads");
     assert_eq!(done.dest_dir, folder.to_string_lossy());
     assert!(folder.join("Show One - The Series Episode 2.mp4").exists());
+    assert!(!dest.path().join("Show 1").exists());
+}
+
+/// One download of `episode` of show 1 into `dest` with the tool in
+/// `bin`, the page passing `alt_titles` beside the catalogue title.
+#[cfg(unix)]
+async fn download_one(
+    seated: &crate::api::play_routes::tests::Seated,
+    bin: &Path,
+    dest: &Path,
+    episode: &str,
+    alt_titles: &[&str],
+) -> DownloadResponse {
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Show 1", "alt_titles": alt_titles, "episode": episode,
+        "mode": "sub", "kitsu_id": "1", "locale": "",
+        "download_dir": dest.to_string_lossy(),
+    }))
+    .expect("args");
+    download_with_tools(
+        &seated.state,
+        on(&seated.state),
+        &args,
+        &bin.display().to_string(),
+        |_| {},
+    )
+    .await
+    .expect("the episode downloads")
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_short_name_the_page_searches_by_does_not_pick_a_folder() {
+    // The page passes Kitsu's short names too, for the search; one can
+    // be another show's name. Only the entry's own titles name a folder.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let (bin, dest) = (
+        tempfile::tempdir().expect("bin"),
+        tempfile::tempdir().expect("dest"),
+    );
+    let other = released_tree(dest.path());
+    stage_tool(bin.path(), &bin.path().join("calls.log"));
+    let done = download_one(
+        &seated,
+        bin.path(),
+        dest.path(),
+        "2",
+        &["Show One: The Series"],
+    )
+    .await;
+    assert_eq!(done.dest_dir, dest.path().join("Show 1").to_string_lossy());
+    assert!(!other.join("Show One - The Series Episode 2.mp4").exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_found_once_keeps_the_show_when_a_source_asked_by_number_serves_it() {
+    // Episode 2 is served by the source the released versions played
+    // from, which names 0.19.x's folder. Episode 1, served later by a
+    // source asked by number, goes to the same folder.
+    let kitsu = kitsu().await;
+    let holding = Holding {
+        sites: [vec![1], vec![1]],
+        listing: vec![1, 2],
+    };
+    let seated =
+        crate::api::play_routes::tests::seated_titled(&kitsu, true, &holding, "Show 1 (TV)");
+    let (bin, dest) = (
+        tempfile::tempdir().expect("bin"),
+        tempfile::tempdir().expect("dest"),
+    );
+    let folder = dest.path().join("Show 1 (TV)");
+    std::fs::create_dir(&folder).expect("0.19.x's folder");
+    std::fs::write(folder.join("Show 1 (TV) Episode 5.mp4"), b"video").expect("ep 5");
+    let log = bin.path().join("calls.log");
+    stage_tool(bin.path(), &log);
+    let served = [
+        ("2", "https://cdn.invalid/show-1/master.m3u8"),
+        ("1", "https://cdn.invalid/1/1/master.m3u8"),
+    ];
+    for (episode, url) in served {
+        let done = download_one(&seated, bin.path(), dest.path(), episode, &[]).await;
+        let calls = std::fs::read_to_string(&log).expect("the tool ran");
+        assert!(
+            calls.lines().last().is_some_and(|l| l.contains(url)),
+            "{calls}"
+        );
+        assert_eq!(done.dest_dir, folder.to_string_lossy(), "{episode}");
+        assert!(folder
+            .join(format!("Show 1 (TV) Episode {episode}.mp4"))
+            .exists());
+    }
     assert!(!dest.path().join("Show 1").exists());
 }
