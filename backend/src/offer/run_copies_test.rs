@@ -177,6 +177,30 @@ async fn another_copy_taken_for_a_play_naming_none_is_not_judged_by_the_numbered
     assert_eq!(counts, crate::sources::counts::LengthCounts::default());
 }
 
+#[tokio::test]
+async fn a_far_file_is_not_judged_by_another_copy_a_play_naming_none_was_served() {
+    // The first source's numbered file is far from Kitsu's length. The
+    // source with a list of its own lacks the standard copy's episode
+    // and serves the uncensored one: no measure of the numbered file.
+    let (pool, log) = (pool(), log());
+    let seats = vec![
+        Fake::new(by_number(0), serve(Some(FAR)), &log).seat(),
+        Fake::new(by_number(1), Answer::Fail(SourceError::NoSuchEpisode), &log).seat(),
+        Fake::new(listing(), in_copy("uncensored"), &log).seat(),
+    ];
+    let played = played(&pool, &seats, &ask("3"), Copies::FallBack)
+        .await
+        .expect("served");
+    assert_eq!(played.source, by_number(0));
+    let now = crate::sources::facts::now();
+    assert!(!notes::read(&pool, &numbered_spot(by_number(0), 3)).bad(now));
+    let counts = crate::sources::counts::kept(&pool, by_number(0));
+    assert_eq!(
+        (counts.far_alone, counts.far_confirmed, counts.far_lost),
+        (1, 0, 0)
+    );
+}
+
 /// The sources asked by number having nothing for the episode, and the
 /// source with a list of its own answering an ask for a named copy with
 /// `named`.
