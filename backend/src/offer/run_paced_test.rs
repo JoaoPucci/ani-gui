@@ -50,22 +50,20 @@ async fn a_prepared_play_gives_its_source_no_first_answer_window() {
 
 #[tokio::test(start_paused = true)]
 async fn a_prepared_play_cut_past_its_budget_counts_nothing_against_the_source() {
+    // The source whose requests the app paces: hianime's, behind its
+    // gate. Held past its budget, it is cut, and nothing is recorded.
     let (pool, log) = (pool(), log());
-    let [first, second] = of(Addressing::ByTrackerNumber)[..] else {
-        panic!("two sources asked by number");
+    let listing = of(Addressing::ByOwnListing)[0];
+    let seats = vec![Fake::new(listing, Answer::Hang, &log).seat()];
+    let show = ShowQuery {
+        episodes: Vec::new(),
+        ..show()
     };
-    let seats = vec![
-        Fake::new(first, Answer::Hang, &log).seat(),
-        Fake::new(second, serve(Some(1_440.0)), &log).seat(),
-    ];
-    let show = show();
-    let played = run(&pool, &seats, &prepared(&show, &ask("3")), &mut |_| {})
-        .await
-        .expect("served");
-    assert_eq!(played.source, second);
+    let played = run(&pool, &seats, &prepared(&show, &ask("3")), &mut |_| {}).await;
+    assert_eq!(played, Err(Unserved::NotNow));
     assert!(
-        !matches!(health::kept(&pool, first), health::Health::Down { .. }),
+        !matches!(health::kept(&pool, listing), health::Health::Down { .. }),
         "{:?}",
-        health::kept(&pool, first)
+        health::kept(&pool, listing)
     );
 }
