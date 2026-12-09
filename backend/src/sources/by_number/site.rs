@@ -9,7 +9,7 @@
 //! requests of a walk included, is a [`Pages`] wrapping another.
 
 use crate::error::AniError;
-use crate::scraper::direct::{DirectClient, Staged};
+use crate::scraper::direct::{DirectClient, Stage, Staged};
 use crate::scraper::fetch::Fetch;
 use crate::scraper::provider::ResolvedStream;
 use crate::sources::Audio;
@@ -38,6 +38,41 @@ pub trait Pages: Send + Sync {
         audio: Audio,
         quality: &str,
     ) -> Result<Option<ResolvedStream>, Staged>;
+
+    /// [`Self::has`], cut at `by`: a cut is the site not answering,
+    /// [`AniError::Timeout`].
+    async fn has_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        by: tokio::time::Instant,
+    ) -> Result<bool, AniError> {
+        let _ = by;
+        self.has(entry, episode, audio).await
+    }
+
+    /// [`Self::resolve`], cut at `by`: a cut is the site not answering
+    /// its page, [`AniError::Timeout`] at [`Stage::Page`].
+    async fn resolve_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        quality: &str,
+        by: tokio::time::Instant,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        let _ = by;
+        self.resolve(entry, episode, audio, quality).await
+    }
+
+    /// How long `stream` plays, in seconds, measured from its playlist
+    /// ([`crate::scraper::hls::measured`]). `None` when it cannot be
+    /// read.
+    async fn length(&self, stream: &ResolvedStream) -> Option<f64> {
+        let _ = stream;
+        None
+    }
 }
 
 #[async_trait::async_trait]

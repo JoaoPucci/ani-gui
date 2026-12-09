@@ -200,6 +200,10 @@ fn cap(show: &ShowQuery, ceiling: Ceiling) -> Option<u32> {
 mod tests;
 
 #[cfg(test)]
+#[path = "source_budget_test.rs"]
+mod budget_tests;
+
+#[cfg(test)]
 #[path = "source_resolve_test.rs"]
 mod resolve_tests;
 
