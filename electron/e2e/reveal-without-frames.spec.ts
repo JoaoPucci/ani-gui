@@ -15,9 +15,12 @@
  * tools/headless-wayland.sh's GNOME Shell session, where a hidden window
  * under `--disable-gpu` really gets no frames: there the first test
  * fails without the wake, and asserts that the wake is what opened the
- * window. CI runs on Xvfb, where X11 keeps hidden windows ticking with
- * or without a GPU: there it checks only that a launch without GPU
- * acceleration opens, and cannot see the Wayland defect.
+ * window. Not every launch there needs it: in some, the page's rendered
+ * word arrives before the wake is due, and nothing is woken. The test
+ * then launches again, WAKE_ATTEMPTS launches in all at most. CI runs
+ * on Xvfb, where X11 keeps hidden windows ticking with or without a
+ * GPU: there it checks only that a launch without GPU acceleration
+ * opens, and cannot see the Wayland defect.
  *
  * Maximized, too, is checked differently on each (openedMaximized): the
  * compositor grants the reveal's maximize on Wayland; Xvfb has no window
@@ -121,22 +124,54 @@ async function bootDone(app: ElectronApplication) {
 	return revealRecord(app);
 }
 
+/** How many launches the first test makes, at most, to find one whose
+ *  hidden window needed the wake. */
+const WAKE_ATTEMPTS = 5;
+
+/**
+ * On Wayland under `--disable-gpu`, not every launch's hidden window
+ * needs the wake: in some, the page's rendered word arrives before the
+ * wake is due. frameWake does not wake a window whose rendered word came
+ * within FRAME_WAKE_MS (1.5 s) of its mounted one (lib/app-window.cjs).
+ * So a record that is mounted, rendered and not woken means the page
+ * drew by itself inside that bound. It proves nothing about the wake
+ * either way. Such a launch is checked for exactly that, and the app is
+ * launched again. The test fails if any launch did not draw, and if
+ * none of WAKE_ATTEMPTS launches needed the wake, since then nothing has
+ * shown that the wake opens a window that gets no frames.
+ */
 test('without GPU acceleration the window still opens: the boot completes and the splash hands over', async () => {
-	const { tmp, env } = profileEnv();
-	const app = await launchPackagedApp(env, { profile: tmp, switches: ['--disable-gpu'] });
-	try {
-		const r = await bootDone(app);
-		expect(r.ready).toEqual({ rendered: true, gaveUp: false, beforeReveal: true });
-		expect(r.windows).toEqual([{ splash: false, visible: true }]);
-		openedMaximized(r);
-		// On Wayland the hidden window got no frames: the wake is what let
-		// its page render. Xvfb keeps hidden windows ticking (see above).
-		if (expectedPlatform(process.env) === 'wayland') {
-			expect(r.wake).toEqual({ mounted: true, woken: true });
+	const wayland = expectedPlatform(process.env) === 'wayland';
+	const attempts = wayland ? WAKE_ATTEMPTS : 1;
+	test.setTimeout(attempts * 30_000);
+	for (let attempt = 1; attempt <= attempts; attempt += 1) {
+		const { tmp, env } = profileEnv();
+		const app = await launchPackagedApp(env, { profile: tmp, switches: ['--disable-gpu'] });
+		try {
+			const r = await bootDone(app);
+			expect(r.ready).toEqual({ rendered: true, gaveUp: false, beforeReveal: true });
+			expect(r.windows).toEqual([{ splash: false, visible: true }]);
+			openedMaximized(r);
+			// Xvfb keeps hidden windows ticking (see above): there is no wake
+			// to look for.
+			if (!wayland) return;
+			expect(r.wake, 'this build records the wake').not.toBeNull();
+			expect(r.wake?.mounted, 'the page said it mounted').toBe(true);
+			// The hidden window got no frames, and the wake is what let its
+			// page render.
+			if (r.wake?.woken) return;
+			// The page drew by itself before the wake was due (the rendered
+			// word, checked above, came first).
+			console.log(
+				`reveal-without-frames: launch ${attempt} drew its first page before the wake was due; launching again`
+			);
+		} finally {
+			await stopApp(app);
 		}
-	} finally {
-		await stopApp(app);
 	}
+	throw new Error(
+		`none of ${WAKE_ATTEMPTS} launches needed the wake: each hidden window drew its first page by itself, so nothing showed the wake opening one that gets no frames`
+	);
 });
 
 /** Whether Chromium composites on the GPU in this run: only then does

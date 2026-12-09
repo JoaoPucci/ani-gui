@@ -145,11 +145,8 @@ for (const [i, locale] of LOCALES.entries()) {
       const page = await appWindow(app);
       await page.emulateMedia({ reducedMotion: "reduce" });
 
-      // The launch's own first page. The window is handed over as soon
-      // as it exists, which can be before its first page has loaded: a
-      // read that lands on that navigation is thrown out with the
-      // page's context, and is no answer either way.
-      await page.waitForURL((u) => u.protocol !== "about:");
+      // The launch's own first page, which appWindow hands over only
+      // once it has loaded and its router listens.
       await expect
         .poll(() => said(page).catch(() => null))
         .toEqual({ lang: locale, dir: "ltr" });
