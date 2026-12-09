@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use super::class::{Class, United};
 use super::facts::Facts;
 use super::told::Unsettled;
-use super::view::Standing;
+use super::view::{SourceView, Standing};
 use crate::offer::resume::Span;
 
 impl United<'_> {
@@ -68,7 +68,7 @@ impl United<'_> {
     /// when it is one: every source denied the show, each on an
     /// answer of its own.
     pub(super) fn unsettled(&self) -> Option<Unsettled> {
-        let denied = !self.views.is_empty() && self.views.iter().all(|view| view.facts.denies());
+        let denied = !self.views.is_empty() && self.views.iter().all(SourceView::denies);
         if !denied {
             return Some(Unsettled::Unanswered);
         }

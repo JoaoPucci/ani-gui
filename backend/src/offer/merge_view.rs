@@ -10,6 +10,10 @@ pub enum Standing {
     Usable,
     /// It cannot. What it holds exists, and cannot be played now.
     Unusable,
+    /// It was asked for this answer and did not answer. What it kept
+    /// from before exists and cannot be played now, and it may hold
+    /// more than that. Its silence denies nothing.
+    Silent,
 }
 
 /// One source, as the merge sees it.
@@ -31,11 +35,26 @@ impl SourceView {
         self.facts.held().filter(|_| self.standing == standing)
     }
 
+    /// What is held, when the source has anything of the show and
+    /// what it holds cannot be played now.
+    pub(super) fn held_back(&self) -> Option<&Holdings> {
+        self.facts
+            .held()
+            .filter(|_| self.standing != Standing::Usable)
+    }
+
+    /// Whether the source says the show is not on it: a source that
+    /// did not answer says nothing, whatever it kept.
+    pub(super) fn denies(&self) -> bool {
+        self.standing != Standing::Silent && self.facts.denies()
+    }
+
     /// Whether the source may hold more than it says and cannot be
     /// asked: it did not answer, or it cannot be asked and never read
     /// how far it goes.
     pub(super) fn silent(&self) -> bool {
-        self.facts == Facts::Unknown
+        self.standing == Standing::Silent
+            || self.facts == Facts::Unknown
             || self
                 .held(Standing::Unusable)
                 .is_some_and(|held| held.reach.is_none())

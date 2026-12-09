@@ -38,13 +38,18 @@ impl<'v> United<'v> {
 
     /// What an episode comes to, given whether a source `has` it.
     /// The first of these that is true: a source that can be asked
-    /// has it; one that cannot be asked has it; a source may yet say
+    /// has it; one that cannot be asked, or did not answer, has it; a source may yet say
     /// it has it; a source that may have it cannot be asked; every
     /// source answered and none has it.
     pub(super) fn class(&self, has: impl Fn(&Holdings) -> bool) -> Class {
         if self.held(Standing::Usable).any(&has) {
             Class::Playable
-        } else if self.held(Standing::Unusable).any(&has) {
+        } else if self
+            .views
+            .iter()
+            .filter_map(SourceView::held_back)
+            .any(&has)
+        {
             Class::Held(Reason::SourceUnreachable)
         } else if self.views.is_empty() || self.views.iter().any(SourceView::open) {
             Class::Open

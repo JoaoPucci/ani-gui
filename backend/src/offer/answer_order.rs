@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::reading::{far_enough, settles, Reading};
 use crate::commands::held_fill;
-use crate::offer::merge::{self, Facts, SourceView};
+use crate::offer::merge::{self, Facts, SourceView, Standing};
 use crate::offer::standing::Seated;
 use crate::sources::{Addressing, Cx, SiteAccess};
 
@@ -28,6 +28,9 @@ impl Reading<'_> {
     async fn by_number(&self, seat: &Seated, before: &[SourceView]) -> SourceView {
         let again = !self.class.kept_answers();
         let live = self.may_ask(seat) && (again || !far_enough(before, self.show.ceiling));
+        if live && again {
+            return self.rechecked(seat).await;
+        }
         let site = if live {
             SiteAccess::Open
         } else {
@@ -36,6 +39,27 @@ impl Reading<'_> {
         SourceView {
             standing: seat.standing,
             facts: self.said(seat, site).await,
+            pending: false,
+        }
+    }
+
+    /// What `seat` says on a viewer's ask to check again, its site
+    /// asked before the answer goes out. A site that does not answer,
+    /// or answers and settles nothing, leaves the source silent: it
+    /// is read for what it kept, which exists and cannot be played
+    /// now, and nothing it kept is offered or taken for a verdict.
+    async fn rechecked(&self, seat: &Seated) -> SourceView {
+        let facts = self.said(seat, SiteAccess::Open).await;
+        if facts != Facts::Unknown {
+            return SourceView {
+                standing: seat.standing,
+                facts,
+                pending: false,
+            };
+        }
+        SourceView {
+            standing: Standing::Silent,
+            facts: self.said(seat, SiteAccess::Closed).await,
             pending: false,
         }
     }
@@ -51,7 +75,7 @@ impl Reading<'_> {
             // A viewer asked to check again and waits on exactly
             // this: what is kept is passed by and the site is asked
             // before the answer goes out.
-            return view(self.said(seat, SiteAccess::Open).await, false);
+            return self.rechecked(seat).await;
         }
         let kept = self.said(seat, SiteAccess::Closed).await;
         if settles(&kept) || !may_ask {
