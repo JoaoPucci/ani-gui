@@ -4,8 +4,10 @@
 // them (offer/steps.rs), and so is the renderer's fake of its route,
 // which the renderer's tests answer through.
 
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import vectors from '../../../../tests/fixtures/steps/vectors.json';
 import type { Steps, StepsAsk } from './steps';
 import { fakeStep } from '../../test/steps-fake';
 
@@ -15,7 +17,15 @@ interface Vector {
 	steps: Steps;
 }
 
-const all = vectors as Vector[];
+const all: Vector[] = JSON.parse(
+	readFileSync(
+		path.resolve(
+			path.dirname(fileURLToPath(import.meta.url)),
+			'../../../../tests/fixtures/steps/vectors.json'
+		),
+		'utf8'
+	)
+);
 
 describe('the steps vectors', () => {
 	it('are all there', () => {
