@@ -12,9 +12,10 @@
 //! asked now, and what it says. It arrives without a name. The merge
 //! cannot tell a source that is down from any other that cannot be
 //! asked, and a source that is switched off is not among the views
-//! at all. A source asked for this answer whose site did not answer
-//! arrives [`Standing::Silent`], with what it kept from before: that
-//! is withheld, and may not be all it holds. So no field of the
+//! at all. A source asked for this answer whose site did not answer,
+//! and on a check again one that cannot be asked whose kept facts
+//! hold the show, arrives [`Standing::Silent`], with what it kept
+//! from before: that is withheld, and may not be all it holds. So no field of the
 //! answer, and no reason in it, names a source. A copy's key is the
 //! one thing a source wrote that is passed on: the address the source
 //! that lists the copy gave it, unread here, for a play to hand back.

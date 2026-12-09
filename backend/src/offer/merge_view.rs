@@ -10,9 +10,11 @@ pub enum Standing {
     Usable,
     /// It cannot. What it holds exists, and cannot be played now.
     Unusable,
-    /// It was asked for this answer and did not answer. What it kept
-    /// from before exists and cannot be played now, and it may hold
-    /// more than that. Its silence denies nothing.
+    /// It was asked for this answer and did not answer, or, on a
+    /// viewer's ask to check again, it cannot be asked and what it
+    /// kept holds the show. What it kept from before exists and
+    /// cannot be played now, and it may hold more than that. Its
+    /// silence denies nothing.
     Silent,
 }
 
