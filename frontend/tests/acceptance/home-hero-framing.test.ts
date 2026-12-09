@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, tick, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
@@ -346,6 +346,39 @@ describe('the home hero moving on to its next show', () => {
 		// The left show's banner arrives last.
 		loaded(leaving, 1000, 1000);
 		await tick();
+		expect(arriving.style.getPropertyValue('--ratio')).toBe('4');
+	});
+
+	// The hero fades the left show out over the next one, so its image
+	// stays on the page a moment, still listening for its load. One that
+	// loads in that moment is measured for the show it was drawn for,
+	// not for the show on screen by then.
+	it('lays the next show out by its own image, when the last one loads as it fades out', async () => {
+		server.use(
+			...homeHandlers({}, [
+				http.get(`${API_BASE}/api/kitsu/trending-anilist`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([featured(), next])
+				)
+			])
+		);
+		store('pillar', 'anilist');
+		app = mount(HomePage, { target });
+		await vi.waitFor(() => expect(imageOf(BANNER)).not.toBeNull(), { timeout: 3000 });
+		const leaving = imageOf(BANNER)!;
+		await vi.waitFor(() => expect(dot('Trigun')).not.toBeNull());
+
+		dot('Trigun')!.click();
+		flushSync();
+		const arriving = imageOf(NEXT_BANNER)!;
+		expect(arriving).not.toBeNull();
+		loaded(arriving, 1600, 400);
+		flushSync();
+		expect(arriving.style.getPropertyValue('--ratio')).toBe('4');
+
+		// Still on the page, fading out, when its banner arrives.
+		expect(leaving.isConnected).toBe(true);
+		loaded(leaving, 1000, 1000);
+		flushSync();
 		expect(arriving.style.getPropertyValue('--ratio')).toBe('4');
 	});
 });
