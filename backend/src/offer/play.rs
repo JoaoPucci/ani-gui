@@ -66,8 +66,17 @@ pub async fn resolve(
     wanted: &Wanted<'_>,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Resolved, AniError> {
-    let _ = (state, on, wanted, on_still);
-    Err(AniError::NotPlayableNow)
+    let show = show_for(state, on, wanted).await;
+    let seats = super::standing::seats(state, on);
+    played(
+        &state.cache_pool,
+        show,
+        &seats,
+        &wanted.ask,
+        wanted.copies,
+        on_still,
+    )
+    .await
 }
 
 /// [`resolve`] over `seats` for `show`: the plan run, and its outcome

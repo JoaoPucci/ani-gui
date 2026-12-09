@@ -129,8 +129,17 @@ where
 /// Kitsu entry `kitsu`: the names its downloads of the show were
 /// filed under.
 fn released_titles(state: &AppState, kitsu: &str) -> Vec<String> {
-    let _ = (state, kitsu);
-    Vec::new()
+    crate::history::read_all(&state.history_path)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|row| crate::history::neutral::kitsu_of(&row.id).is_none())
+        .filter(|row| {
+            row.kitsu_id
+                .as_deref()
+                .is_some_and(|k| crate::history::same_kitsu_id(k, kitsu))
+        })
+        .map(|row| row.title)
+        .collect()
 }
 
 /// Where episode `episode` of a show goes in `chosen`: beside what a
@@ -143,8 +152,13 @@ pub(crate) fn place_for(
     title: &str,
     episode: &str,
 ) -> EpisodePlace {
-    let _ = released;
-    episode_place(chosen, title, episode, None)
+    released
+        .iter()
+        .map(|old| episode_place(chosen, old, episode, None))
+        .find(|place| {
+            (place.dir != chosen && place.dir.is_dir()) || holds_episode(&place.dir, &place.stem)
+        })
+        .unwrap_or_else(|| episode_place(chosen, title, episode, None))
 }
 
 #[cfg(test)]

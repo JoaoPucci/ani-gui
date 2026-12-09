@@ -26,14 +26,52 @@ pub(crate) fn write_resolved(
     asked: Asked<'_>,
     card: Option<&str>,
 ) {
-    let _ = (state, watch, asked, card);
+    let Some(kitsu) = crate::history::neutral::kitsu_of(&watch.show_id) else {
+        return;
+    };
+    let entry = row(watch, kitsu, None);
+    let wrote = crate::history::guard::hold(&state.history_path, |held| {
+        if held.overtaken_since(asked, &watch.show_id) {
+            return Ok(());
+        }
+        held.upsert_resolved(entry)?;
+        held.played_from(&watch.show_id, Some(kitsu));
+        crate::commands::guessed_from::record(state, card, &watch.show_id);
+        Ok::<_, crate::error::AniError>(())
+    });
+    if let Err(e) = wrote {
+        tracing::warn!(show_id = %watch.show_id, error = ?e, "history write failed after a play in the video sources");
+    }
 }
 
 /// Record a watch of a neutral row: the row with the moment, then the
 /// watched-at stamp beside it, unless the show was removed or watched
 /// since `requested`. A failed write is logged and swallowed.
 pub(crate) fn record_watch(state: &AppState, watch: &Watch, requested: Epoch, card: Option<&str>) {
-    let _ = (state, watch, requested, card);
+    let Some(kitsu) = crate::history::neutral::kitsu_of(&watch.show_id) else {
+        return;
+    };
+    let now = super::play_native_record::now_ms();
+    let entry = row(watch, kitsu, Some(now));
+    let asked = Asked {
+        begun: requested,
+        page: Some(kitsu),
+    };
+    let recorded = crate::history::guard::hold(&state.history_path, |held| {
+        if held.overtaken_since(asked, &watch.show_id) {
+            return Ok(());
+        }
+        held.upsert(entry)?;
+        held.played_from(&watch.show_id, Some(kitsu));
+        if let Err(e) = crate::commands::kitsu::watched_at_put(state, &watch.show_id, now) {
+            tracing::warn!(show_id = %watch.show_id, error = ?e, "watched-at stamp write failed");
+        }
+        crate::commands::guessed_from::record(state, card, &watch.show_id);
+        Ok::<_, crate::error::AniError>(())
+    });
+    if let Err(e) = recorded {
+        tracing::warn!(show_id = %watch.show_id, error = ?e, "history write failed; the watch is not stamped");
+    }
 }
 
 fn row(watch: &Watch, kitsu: &str, watched_at: Option<i64>) -> HistoryEntry {

@@ -82,7 +82,7 @@ pub(crate) fn record_fresh_watch(
 }
 
 /// The wall clock's moment, in milliseconds since the epoch.
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -192,6 +192,12 @@ pub(crate) async fn record_watch_requested_at(
     card: Option<&str>,
 ) {
     if watch.show_id.is_empty() {
+        return;
+    }
+    // A row keyed by its Kitsu entry is that entry's: nothing to guard
+    // or map ([`super::play_sources_record`]).
+    if crate::history::neutral::kitsu_of(&watch.show_id).is_some() {
+        super::play_sources_record::record_watch(state, watch, requested, card);
         return;
     }
     // Only a Kitsu id is one: anything else the page sent is no id, and

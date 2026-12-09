@@ -120,8 +120,9 @@ impl<'a> Request<'a> {
 /// it under: none for the standard one, which the episode's number
 /// plays.
 pub(crate) fn copy_named(version: Option<VersionKind>) -> Option<String> {
-    let _ = version;
-    None
+    version
+        .filter(|v| *v != VersionKind::Standard)
+        .map(|v| v.as_str().to_string())
 }
 
 /// The watch a play served for the Kitsu entry `kitsu` describes: the
@@ -219,8 +220,7 @@ where
 /// The version that played: the one asked for when its copy served,
 /// none when the numbered copy served in its place.
 pub(crate) fn played_version(asked: Option<VersionKind>, which: Which) -> Option<VersionKind> {
-    let _ = which;
-    asked
+    asked.filter(|_| which == Which::AsAsked)
 }
 
 #[cfg(test)]
