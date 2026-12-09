@@ -4,8 +4,8 @@ name: 'e2e (Playwright + Electron)'
 # Electron app, then drives the packaged binary via `_electron.launch()`
 # under Xvfb.
 #
-# Four jobs, built in parallel: two packages, a Windows backend, and
-# the Electron helper tests on Windows.
+# Four jobs, run in parallel: two package builds, a Windows backend
+# build, and the Electron helper tests on Windows.
 #
 #   - `e2e` drives the e2e package (`pnpm run package:e2e`): the
 #     release's Linux package except that its backend is built with the

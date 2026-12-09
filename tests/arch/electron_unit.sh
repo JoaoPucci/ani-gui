@@ -13,10 +13,12 @@
 # Read from .github/workflows/e2e.yml through PyYAML, a real parser.
 # The workflow runs on every pull request: its `pull_request` trigger
 # takes no `paths`, `paths-ignore`, `branches`, `branches-ignore` or
-# `types`, and it sets no `defaults`. For each of `ubuntu-latest` and
-# `windows-latest`, some job of that workflow whose `runs-on` is exactly
-# that runner, whose `needs` is the filter job alone, with no job-level
-# `if`, `continue-on-error` or `defaults`, has:
+# `types`, and it sets no `defaults`. Its `filter` job has no `if` and
+# no `needs`, since a skipped filter skips every job that needs it. For
+# each of `ubuntu-latest` and `windows-latest`, some job of that
+# workflow whose `runs-on` is exactly that runner, whose `needs` is the
+# filter job alone, with no job-level `if`, `continue-on-error` or
+# `defaults`, has:
 #
 #   - a step that calls ./.github/actions/pnpm-install, and after it
 #   - a step whose `run` is exactly `pnpm test`, with
@@ -99,6 +101,9 @@ def runs_suite(job):
 bad = []
 if not every_pull_request():
     bad.append('e2e.yml: the workflow does not run on every pull request')
+flt = jobs.get('filter')
+if not isinstance(flt, dict) or 'if' in flt or 'needs' in flt:
+    bad.append('e2e.yml: the filter job is missing or can be skipped (an `if` or a `needs`), which skips every job that needs it')
 if 'defaults' in workflow:
     bad.append('e2e.yml: the workflow sets `defaults`, which can change the shell the suite runs in')
 for runner in ('ubuntu-latest', 'windows-latest'):
