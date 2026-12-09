@@ -151,6 +151,25 @@ with `appWindow` before setting any route, sets `refuseUnstubbed`
 first because when every route is set while the window is still being
 attached, none of them reaches it.
 
+`appWindow` hands the window over only once the app's router is
+listening for link clicks. SvelteKit starts its router only after a
+document's first navigation has finished. A link clicked before then
+is the browser's to follow, and the browser loads the page from
+scratch, which replaces the document and everything a spec had put on
+it. The app's document marks the moment: the root layout sets
+`data-router-ready` on `<html>` in a task queued from the first
+navigation's `afterNavigate`, which runs after the router has started
+(`frontend/src/lib/router-ready.ts`). Nothing in the app reads the
+mark. The page `appWindow` returns waits for it in `goto`, `reload`,
+`goBack` and `goForward` as well, whenever the document they leave it
+on is the app's, since each of them can load a document from scratch
+and resolves before the router starts. A document the app loads by
+itself is not waited for: a locale change reloads the page, and so
+does a spec's `location.assign`. A spec that follows a link right after
+one of those waits for the mark itself. `router-ready.spec.ts` follows
+a link at the earliest moment each path allows and checks that the
+document survived.
+
 A stub answers through `answer` in `electron/e2e/stubs.ts`, never in
 place inside Playwright. `answer` holds what the stub says at a local
 stub server (`electron/lib/e2e-stub-server.cjs`) and sends the request
@@ -177,6 +196,21 @@ and, for a launch through Playwright's driver, the page's own
 `pageerror` events too. The guard's `test` then fails a test on any
 such line it did not declare with `expectViolation`. An error the
 renderer catches and logs itself is not one of them.
+
+The helper reads the app's stdout and stderr from the moment the app is
+spawned, for the guard and for the record a failing test reports of
+what each app said and how it ended. Playwright's driver hands the
+app's process over only once its launch has resolved, and the launch
+waits until every page the app has open has finished attaching. A boot that
+stalls holds the launch for as long as it stalls, two minutes on CI
+before the boot's own deadline failed it, and everything the app wrote
+meanwhile used to go unread, including the line saying why the boot
+failed. The driver runs in the test's own process and spawns the app
+through Node's `child_process.spawn`, so the helper replaces that
+function and starts reading the streams as the spawn returns. If a
+later Playwright starts the app some other way, the spawn goes unseen
+and the app is read from the moment its launch resolved. The record
+says so, and `app-output.spec.ts` fails.
 
 A spec that plays a stream starts it as a viewer does, by clicking the
 home page's Continue card (`electron/e2e/real-play.ts`), and the play
