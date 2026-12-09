@@ -467,7 +467,16 @@ export async function splashWindow(app: ElectronApplication, timeoutMs = 30_000)
  *  closes while it is checked is the splash going away. An app that
  *  has exited — a failed boot, a crash — has no window to come, and
  *  the wait fails at once, saying how the app ended, rather than at
- *  its bound. */
+ *  its bound.
+ *
+ *  The window is handed over once its page's router is listening for
+ *  link clicks (routerListening), and so is every document a spec
+ *  loads in it later through `goto`, `reload`, `goBack` or
+ *  `goForward`: each of those resolves only once the document it
+ *  leaves the window on has a listening router, when that document is
+ *  the app's. A link a spec follows at once then moves within the
+ *  app's document, as a reader's click does, instead of loading the
+ *  page from scratch and replacing the document under the spec. */
 export async function appWindow(app: ElectronApplication, timeoutMs = 60_000): Promise<Page> {
 	const deadline = Date.now() + timeoutMs;
 	for (;;) {
@@ -476,10 +485,83 @@ export async function appWindow(app: ElectronApplication, timeoutMs = 60_000): P
 		for (const page of app.windows()) {
 			if (page.isClosed()) continue;
 			const splash = await isSplash(app, page).catch(() => true);
-			if (!splash) return page;
+			if (splash) continue;
+			waitForRouterOnLoads(app, page);
+			await routerListening(app, page, { deadline, forFirstPage: true });
+			return page;
 		}
 		if (Date.now() > deadline) throw new Error(`no app window within ${timeoutMs} ms`);
 		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+}
+
+/** The mark the app's document carries once its router listens for
+ *  link clicks (frontend/src/lib/router-ready.ts). */
+const ROUTER_READY_ATTRIBUTE = 'data-router-ready';
+
+/** How long a document a spec loaded gets for its router to start: far
+ *  above the second or so it takes, and under a test's own timeout, so
+ *  a router that never starts is reported as that. */
+const ROUTER_WAIT_MS = 20_000;
+
+/** Whether `url` is one of the app's own pages, which the router runs. */
+function isAppPage(url: string): boolean {
+	return url.startsWith('app://');
+}
+
+/** Resolve once the document `page` shows has a router listening for
+ *  link clicks: the app's document carries the mark ($lib/router-ready).
+ *  A document that is not the app's has no router to wait for — unless
+ *  this is the window's first page (`forFirstPage`), which is the app's
+ *  once it has committed, so the wait goes on through the empty
+ *  document before it. An app that ends, or a window that closes,
+ *  fails the wait at once. */
+async function routerListening(
+	app: ElectronApplication,
+	page: Page,
+	{ deadline, forFirstPage = false }: { deadline: number; forFirstPage?: boolean }
+): Promise<void> {
+	for (;;) {
+		const ended = endOf(app);
+		if (ended) throw new Error(`no router: the app ${ended}`);
+		if (page.isClosed()) throw new Error("no router: the app's window closed");
+		const url = page.url();
+		if (!isAppPage(url) && !forFirstPage) return;
+		if (isAppPage(url)) {
+			// A document being replaced answers with an error: asked again.
+			const listening = await page
+				.evaluate((name) => document.documentElement.hasAttribute(name), ROUTER_READY_ATTRIBUTE)
+				.catch(() => false);
+			if (listening) return;
+		}
+		if (Date.now() > deadline) {
+			throw new Error(`the app's router was not listening for link clicks in time (${url})`);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+}
+
+/** The pages whose loads already wait for the router. */
+const waitingOnLoads = new WeakSet<Page>();
+
+/** Make `page`'s `goto`, `reload`, `goBack` and `goForward` resolve only
+ *  once the document they leave it on has a listening router, when
+ *  that document is the app's (routerListening). Each of them can load
+ *  a document from scratch, and resolves at its load event or its
+ *  DOMContentLoaded, either of which can come before the router starts.
+ *  One that stays within the document finds the mark already there. */
+function waitForRouterOnLoads(app: ElectronApplication, page: Page): void {
+	if (waitingOnLoads.has(page)) return;
+	waitingOnLoads.add(page);
+	for (const name of ['goto', 'reload', 'goBack', 'goForward'] as const) {
+		const load = (page[name] as (...args: unknown[]) => Promise<unknown>).bind(page);
+		(page as unknown as Record<typeof name, (...args: unknown[]) => Promise<unknown>>)[name] = async (
+			...args: unknown[]
+		) => {
+			const result = await load(...args);
+			await routerListening(app, page, { deadline: Date.now() + ROUTER_WAIT_MS });
+			return result;
+		};
 	}
 }
 
