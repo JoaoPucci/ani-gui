@@ -1,6 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import { EPISODES_KITSU_PAGE_SIZE } from './resolve';
 import { continueEpisode } from '$lib/play/next-episode';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 
 export interface ContinueRowReadyDeps {
 	/** Snapshot of the current history list, keyed by entry id. The
@@ -42,6 +43,8 @@ export interface ContinueRowReadyDeps {
 	 *  kept — the card then shows that episode, which its click plays.
 	 *  Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
+	/** Not yet read. */
+	steps?: (asks: StepsAsk[]) => Promise<Steps[]>;
 }
 
 /**

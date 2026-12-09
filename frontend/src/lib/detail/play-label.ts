@@ -86,10 +86,12 @@ export type PlayLabelState =
 export function computePlayLabel(args: {
 	isSingleVideo: boolean;
 	resumeEntry: { ep_no: string } | null | undefined;
-	defaultEpisode: number;
+	defaultEpisode: number | null;
 	leftPartWay?: boolean;
 }): PlayLabelState {
-	const { isSingleVideo, resumeEntry, defaultEpisode, leftPartWay = false } = args;
+	const { isSingleVideo, resumeEntry, leftPartWay = false } = args;
+	// Not yet: an unanswered episode reads as episode 1.
+	const defaultEpisode = args.defaultEpisode ?? 1;
 	if (isSingleVideo) {
 		if (!resumeEntry) return { kind: 'watch' };
 		return leftPartWay ? { kind: 'continue' } : { kind: 'watch_again' };
@@ -100,4 +102,9 @@ export function computePlayLabel(args: {
 		return { kind: 'replay', episode: defaultEpisode };
 	}
 	return { kind: 'resume', episode: defaultEpisode };
+}
+
+/** Not yet. */
+export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
+	return () => ({ kind: 'episode_one' });
 }

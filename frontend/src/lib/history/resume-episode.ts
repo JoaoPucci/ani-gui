@@ -48,6 +48,18 @@
 
 import { pickNextEpisode } from '$lib/play/next-episode';
 
+/** Not yet. */
+export async function resolveResumeCap(
+	playableCount: number | null,
+	kitsuCount: number | null,
+	fetchCount: () => Promise<{ count: number | null; approximate: boolean }>,
+	readCap?: () => { count: number | null; approximate: boolean } | null,
+	playableCountApproximate = false
+): Promise<{ cap: number | null; count: number | null; approximate: boolean }> {
+	void [playableCount, kitsuCount, fetchCount, readCap, playableCountApproximate];
+	return Promise.resolve({ cap: null, count: null, approximate: false });
+}
+
 export async function resolveResumeEpisode(
 	lastWatched: number | null,
 	playableCount: number | null,

@@ -28,6 +28,8 @@ import type {
 } from '../lib/api';
 import { parseHistoryEpisode } from '../lib/play/episode-number';
 import { parseCour } from '../lib/history/resolve';
+import type { Steps, StepsAsk } from '../lib/availability/steps';
+import { askFakeSteps } from './steps-fake';
 
 /** The episode a switch opens the pick at, for its own row at `own`
  *  (commands/switch_episode.rs `switch_episode`): Continue's episode
@@ -212,10 +214,13 @@ export function ruleDeps(search: (query: string, opts?: ReadOptions) => Promise<
 	candidates: (r: CandidatesRequest, opts?: ReadOptions) => Promise<LinkCandidate[]>;
 	verdict: (r: VerdictRequest) => Promise<LinkVerdict>;
 	group: (r: LinkGroupRequest) => Promise<string[]>;
+	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 } {
 	return {
 		candidates: (r, opts) => candidates(r, search, opts),
 		verdict: async (r) => verdict(r),
-		group: async (r) => groupMembers(r.card, r.show, r.saved, r.rows)
+		group: async (r) => groupMembers(r.card, r.show, r.saved, r.rows),
+		// Where a card's Continue goes (offer/steps.rs), as its fake answers.
+		steps: askFakeSteps
 	};
 }

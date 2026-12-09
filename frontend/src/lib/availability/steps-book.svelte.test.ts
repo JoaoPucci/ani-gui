@@ -130,4 +130,73 @@ describe('StepsBook', () => {
 		book.update({ a: watched(5) });
 		expect(await book.when('a')).toBeUndefined();
 	});
+
+	it('answers at once what the same reader answered before, in any book', async () => {
+		// Where a viewer goes is the backend's answer to the ask alone, so
+		// a page come back to draws in its final look at once.
+		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
+		const first = new StepsBook(ask);
+		first.update({ a: watched(5), b: watched(12) });
+		await first.settled();
+		const again = new StepsBook(ask);
+		again.update({ x: watched(12), y: watched(5) });
+		expect(again.now('x')?.resume.episode).toBe(12);
+		expect(again.now('y')?.resume.episode).toBe(6);
+		expect(ask).toHaveBeenCalledTimes(1);
+	});
+
+	it('asks for a page holding anything not answered before', async () => {
+		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
+		const first = new StepsBook(ask);
+		first.update({ a: watched(5) });
+		await first.settled();
+		const again = new StepsBook(ask);
+		again.update({ a: watched(5), b: watched(6) });
+		expect(again.now('a')).toBeUndefined();
+		await again.settled();
+		expect(again.now('b')?.resume.episode).toBe(7);
+		expect(ask).toHaveBeenCalledTimes(2);
+	});
+
+	it("takes no answer from another reader's", async () => {
+		const first = new StepsBook((a) => Promise.resolve(fakeSteps(a)));
+		first.update({ a: watched(5) });
+		await first.settled();
+		const { ask } = gated();
+		const other = new StepsBook(ask);
+		other.update({ a: watched(5) });
+		expect(other.now('a')).toBeUndefined();
+		expect(ask).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps an answer taken at once when an older question answers after it', async () => {
+		const { ask, asks } = gated();
+		const seed = new StepsBook(ask);
+		seed.update({ a: watched(5) });
+		asks[0].answer(true);
+		await seed.settled();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(9) });
+		book.update({ a: watched(5) });
+		expect(book.now('a')?.resume.episode).toBe(6);
+		asks[1].answer(true);
+		await book.settled();
+		expect(book.now('a')?.resume.episode).toBe(6);
+	});
+
+	it('draws for a viewer what its reader answered for the place it reads as now', async () => {
+		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
+		const first = new StepsBook(ask);
+		first.update({ a: watched(5) });
+		await first.settled();
+		const book = new StepsBook(ask);
+		expect(book.draw('a', watched(5))?.resume.episode).toBe(6);
+		expect(book.draw('a', watched(6))).toBeUndefined();
+		book.update({ a: watched(6) });
+		await book.settled();
+		// Not answered for the place it reads as now: the latest answer.
+		expect(book.draw('a', watched(8))?.resume.episode).toBe(7);
+		const other = new StepsBook((a) => Promise.resolve(fakeSteps(a)));
+		expect(other.draw('a', watched(5))).toBeUndefined();
+	});
 });

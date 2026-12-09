@@ -21,6 +21,7 @@ import {
 	type LinkOffer
 } from './link-offer';
 import { groupMembers } from '../../test/link-rules-fake';
+import { askFakeSteps } from '../../test/steps-fake';
 
 const ref = (id: string) => ({ id, canonical_title: `Show ${id}` }) as KitsuAnimeRef;
 
@@ -40,6 +41,7 @@ const FOUND: LinkCandidate[] = [{ ref: ref(GUESS), current: true, warnings: ['ep
 /** Every row guessed as the special, Gintama as itself. */
 function deps(over: Partial<LinkDeps> = {}): LinkDeps {
 	return {
+		steps: askFakeSteps,
 		history: async () => [CARD, HIDDEN, PLAYED, OTHER],
 		resolve: async (e) =>
 			e.kitsu_id

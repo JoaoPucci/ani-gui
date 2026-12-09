@@ -11,6 +11,7 @@ import { notePick, __resetHiddenRowsForTests } from './guess-slip';
 import { surfaceOfferRead } from './picked-offer';
 import { notePlayed, __resetGuessPlaysForTests } from './guess-plays';
 import { verdict } from '../../test/link-rules-fake';
+import { askFakeSteps } from '../../test/steps-fake';
 
 const ref = (id: string) => ({ id, canonical_title: `Show ${id}` }) as KitsuAnimeRef;
 const CARD: HistoryEntry = { id: 'hianime:black-clover-949', title: 'Black Clover', ep_no: '1' };
@@ -18,6 +19,7 @@ const picked = { ...CARD, kitsu_id: '4013' };
 
 function d(over: Partial<LinkDeps> = {}): LinkDeps {
 	return {
+		steps: askFakeSteps,
 		history: async () => [picked],
 		resolve: async (e) => ({ match: e.kitsu_id ? ref(e.kitsu_id) : null, trusted: !!e.kitsu_id }),
 		candidates: async () => [],

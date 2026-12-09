@@ -74,6 +74,12 @@ export class StepsBook {
 		return this.#answer?.steps[id];
 	}
 
+	/** Not yet. */
+	draw(id: string, ask: StepsAsk): Steps | undefined {
+		void [id, ask];
+		return undefined;
+	}
+
 	/** The steps for the viewer `id` as the page holds it now, or
 	 *  nothing while that answer is out or after it failed. */
 	now(id: string): Steps | undefined {
