@@ -64,7 +64,7 @@ line_of() {
     sed 's/^[[:space:]]*//' "$WORKFLOW" | grep -nxF -- "$1" | sed -n '1s/:.*//p'
 }
 
-test_line=$(line_of 'run: cargo run --locked --quiet --manifest-path ../tools/offline-run/Cargo.toml -- cargo test --workspace --all-features')
+test_line=$(line_of 'run: ../tools/offline-run/target/debug/offline-run cargo test --workspace --all-features')
 if [ -z "$test_line" ]; then
     printf 'arch/hostile_tmpdir FAIL: %s has no cargo test line to come before\n' "$WORKFLOW" >&2
     failed=1

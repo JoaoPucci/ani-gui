@@ -36,7 +36,7 @@ REPO_ROOT="${ARCH_REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$REPO_ROOT"
 
 WORKFLOW=.github/workflows/rust.yml
-RUN='run: cargo run --locked --quiet --manifest-path ../tools/offline-run/Cargo.toml -- cargo test --workspace --all-features'
+RUN='run: ../tools/offline-run/target/debug/offline-run cargo test --workspace --all-features'
 
 failed=0
 fail() {
