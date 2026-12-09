@@ -134,6 +134,7 @@ pub async fn run_since(
         seats,
         asked,
         answers: vec![None; steps.len()],
+        unnoted: vec![false; steps.len()],
         steps,
         // No source seated is no source that said no.
         not_now: plan.skipped_unusable() || seats.is_empty(),
@@ -173,6 +174,9 @@ struct Walk<'a, 'f> {
     /// What each step answered, once it was asked: the file, or
     /// nothing.
     answers: Vec<Option<Option<Served>>>,
+    /// The steps whose file came in a copy the plan has no step for,
+    /// taken by a play naming none: no notes describe it.
+    unnoted: Vec<bool>,
     not_now: bool,
     now: u64,
     watch: Watch<'f>,
@@ -191,7 +195,7 @@ impl Walk<'_, '_> {
     /// of a numbered episode: what the source's notes describe.
     fn numbered(&self, i: usize) -> Option<u32> {
         let ask = self.asked.ask;
-        if self.steps[i].which == Which::AsAsked && ask.version.is_some() {
+        if self.unnoted[i] || (self.steps[i].which == Which::AsAsked && ask.version.is_some()) {
             return None;
         }
         ask.number()

@@ -5,7 +5,7 @@
 use super::super::plan::{taken, Which};
 use super::Walk;
 use crate::sources::notes;
-use crate::sources::{EpisodeAsk, Served};
+use crate::sources::{CopyServed, EpisodeAsk, Served};
 
 impl Walk<'_, '_> {
     /// What step `i` makes of `served`, its answer to `ask`. A file in a
@@ -15,7 +15,8 @@ impl Walk<'_, '_> {
     /// noted it has nothing for or the wrong file of. A file taken as
     /// another copy than its step asked for is that copy's answer: its
     /// notes, its length check and the subtitles it carries are that
-    /// copy's.
+    /// copy's. A file in a copy no step asks for, which a play naming
+    /// none takes, is noted nowhere.
     pub(super) fn answered(
         &mut self,
         i: usize,
@@ -33,6 +34,7 @@ impl Walk<'_, '_> {
             }
             self.steps[i].which = took;
         }
+        self.unnoted[i] = copy == CopyServed::Other;
         if let Some(spot) = self.spot(i) {
             let languages = served
                 .subtitle_languages()
