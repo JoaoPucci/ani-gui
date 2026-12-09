@@ -24,7 +24,7 @@ import { API_BASE, server } from './setup';
 import { answerResponse, type ScenarioInputs } from './watch-order-answers';
 import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
-import { availabilityAnswer, episodeAnswer } from '../answers';
+import { availabilityAnswer, episodeAnswer, sessionAnswer, wire } from '../answers';
 import { watchPageFetches } from './page-fetches';
 import { forgetNavigationListeners, startNavigation } from './navigation';
 import { recordMotion, setReducedMotion } from './motion';
@@ -52,6 +52,7 @@ import {
 	type AiringStatus,
 	type AvailabilityResponse,
 	type Config,
+	type CreateSessionResponse,
 	type Franchise,
 	type KitsuAnimeRef,
 	type KitsuEpisode,
@@ -1476,6 +1477,93 @@ describe('watch route — auto-play waiting for where the episode goes', () => {
 		await playToEnd(video);
 		releaseSteps();
 		await until(() => switchesSince(streamsBefore).length > 0, 'the next episode asked for');
+	});
+});
+
+// A step the viewer takes while where the episode goes is still out
+// waits for the answer. The episode ending meanwhile is no choice of
+// the viewer's: whether auto-play then goes on or not, the step the
+// viewer took is the one taken once the answer lands.
+describe('watch route — a step the viewer took waiting as the episode ends', () => {
+	const stepButton = (label: string) =>
+		target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+	const prevButton = () => stepButton(m.play_episode_nav_previous_aria_label());
+	const nextButton = () => stepButton(m.play_episode_nav_next_aria_label());
+	const enabled = (b: HTMLButtonElement | null) => b !== null && !b.disabled;
+
+	/** Opens episode 5 and steps on to 6, where the backend then holds
+	 *  every question until the returned release is called: the
+	 *  buttons still draw the answer from 5, and a step taken waits. */
+	async function onSixAnswerOut(options: { autoPlayNext: boolean; extra: string }) {
+		const { video } = await openEpisode({
+			episode: 5,
+			autoPlayNext: options.autoPlayNext,
+			franchise: null,
+			extras: [options.extra]
+		});
+		await until(() => enabled(nextButton()), 'the Next button');
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const asked = (await request.json()) as StepsAsks;
+				await gate;
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(asked.asks) });
+			})
+		);
+		const streamsBefore = SilentEventSource.opened.length;
+		nextButton()!.click();
+		// The switch's stream answers with episode 6's session, and the
+		// page lands on it.
+		const toSix = () =>
+			SilentEventSource.streams
+				.slice(streamsBefore)
+				.find(
+					(s) =>
+						s.url.includes('/api/play/stream') &&
+						s.url.includes('episode=6') &&
+						!s.url.includes('prefetch=1')
+				);
+		await until(() => toSix() !== undefined, "episode 6's stream");
+		toSix()!.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 'session-6',
+					media_url: `${API_BASE}/s/session-6/file.mp4`,
+					media_kind: 'mp4'
+				})
+			)
+		);
+		await switchTo(video, 6, 'session-6');
+		await until(() => enabled(prevButton()) && enabled(nextButton()), 'the buttons on episode 6');
+		return { video, release };
+	}
+
+	it('takes the step once the answer lands, though the episode ended with auto-play off', async () => {
+		const { video, release } = await onSixAnswerOut({ autoPlayNext: false, extra: '6.25' });
+		const streamsBefore = SilentEventSource.opened.length;
+		nextButton()!.click();
+		await playToEnd(video);
+		release();
+		await until(
+			() => switchesSince(streamsBefore).some((u) => u.includes('episode=7')),
+			'episode 7 asked for'
+		);
+	});
+
+	it("takes the step back, not auto-play's, though the episode ended with auto-play on", async () => {
+		const { video, release } = await onSixAnswerOut({ autoPlayNext: true, extra: '6.5' });
+		const streamsBefore = SilentEventSource.opened.length;
+		prevButton()!.click();
+		await playToEnd(video);
+		release();
+		await until(
+			() => switchesSince(streamsBefore).some((u) => u.includes('episode=5')),
+			'episode 5 asked for'
+		);
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore).filter((u) => u.includes('episode=7'))).toEqual([]);
 	});
 });
 
