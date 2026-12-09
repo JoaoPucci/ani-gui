@@ -203,6 +203,29 @@ describe('detail route — a Play click waiting for where it goes', () => {
 		expect(target.querySelector('[role="dialog"]')).toBeNull();
 	});
 
+	it('starts nothing once the viewer started another play during the wait', async () => {
+		// Play waits; the viewer picks episode 3 from the list meanwhile,
+		// which plays at once. Play's answer landing after is the viewer's
+		// earlier click, passed over by the later one.
+		const show = serve(27);
+		app = mount(DetailPage, { target });
+		const tile = (n: number) =>
+			target.querySelector<HTMLButtonElement>(`[data-ep-num="${n}"] button.ep-tile`);
+		await until(
+			() => playButton() !== null && tile(3) !== null && show.asked() > 0,
+			'the Play button and the episode list'
+		);
+		playButton()!.click();
+		tile(3)!.click();
+		await until(() => show.plays.length > 0, "the picked episode's play");
+		show.release();
+		await new Promise((r) => setTimeout(r, 100));
+		await tick();
+		expect(show.plays).toEqual(['3']);
+		expect(started()).toBe(false);
+		expect(vi.mocked(goto).mock.calls.length).toBeLessThanOrEqual(1);
+	});
+
 	it('plays once the answer lands while the viewer stays', async () => {
 		const show = serve(23);
 		app = mount(DetailPage, { target });
