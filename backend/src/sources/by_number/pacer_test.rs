@@ -408,3 +408,31 @@ async fn a_request_held_for_its_turn_takes_no_turn_from_the_next() {
     );
     assert_eq!(reached[1].1, started + CARD_SPACING);
 }
+
+/// A request whose turn came in time, but which woke from waiting for
+/// it only past its deadline (a loaded machine oversleeping), is held:
+/// it is never sent with no time left.
+#[tokio::test(start_paused = true)]
+async fn a_request_that_wakes_for_its_turn_past_its_deadline_is_held() {
+    let site = Site::answering_after(Duration::from_millis(10));
+    let pages = paced(&site);
+    let started = Instant::now();
+    bounded(pages.has(1, 1, Audio::Sub))
+        .await
+        .expect("answered");
+    let waiting = {
+        let pages = Arc::clone(&pages);
+        tokio::spawn(async move {
+            pages
+                .has_by(1, 2, Audio::Sub, started + Duration::from_millis(1500))
+                .await
+        })
+    };
+    // Let it take the lock and sleep until its turn, a second after
+    // the first; then wake it only past its deadline.
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_secs(2)).await;
+    let held = waiting.await.expect("joined");
+    assert!(matches!(held, Err(AniError::GateRefused)), "{held:?}");
+    assert_eq!(site.reached().len(), 1);
+}
