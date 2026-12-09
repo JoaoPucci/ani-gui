@@ -284,8 +284,8 @@ describe('detail route — the range a download opens on', () => {
 		await openDetailDownload();
 		dialogButton(m.download_mode_range())!.click();
 		flushSync();
-		// The ask is out before the viewer types, so its answer is one the
-		// backend sends after the typing.
+		// The ask is out before the viewer types, and the backend answers
+		// it after the typing: an answer the dialog no longer takes.
 		await until(() => asked.length === 1, 'the opening range to be asked');
 		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
 		typeInto(dialogInput(m.download_range_from_aria_label())!, '2');
@@ -393,6 +393,28 @@ describe('detail route — the opening range asked no more', () => {
 		await until(() => seen.asked > 0, 'the opening range to be asked');
 		dialogButton(m.download_button_cancel())!.click();
 		flushSync();
+		await askedNoMore(seen);
+	});
+
+	it('once the dialog left Range', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		dialogButton(m.download_mode_all())!.click();
+		flushSync();
+		await askedNoMore(seen);
+	});
+
+	it('once the viewer typed in the range', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
+		typeInto(dialogInput(m.download_range_from_aria_label())!, '2');
 		await askedNoMore(seen);
 	});
 
