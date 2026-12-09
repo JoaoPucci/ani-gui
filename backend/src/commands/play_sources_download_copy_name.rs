@@ -59,6 +59,34 @@ pub(super) fn in_copy(name: &str, filed: Option<&ListedRow>, twice: bool) -> Str
 /// gives another folder keeps its place, so the folder found first
 /// stays the show's.
 pub(super) fn in_order<'n>(names: &'n [String], filed: Option<&ListedRow>) -> Vec<&'n String> {
+    in_order_by(names, filed, FolderCase::HERE)
+}
+
+/// How a filesystem tells two folder names apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum FolderCase {
+    /// Every difference counts.
+    Exact,
+    /// Letters that differ only in case name one folder.
+    Folded,
+}
+
+impl FolderCase {
+    /// The rule of the platform the app runs on.
+    pub(super) const HERE: Self = if cfg!(windows) {
+        Self::Folded
+    } else {
+        Self::Exact
+    };
+}
+
+/// [`in_order`], folders told apart by `case`.
+pub(super) fn in_order_by<'n>(
+    names: &'n [String],
+    filed: Option<&ListedRow>,
+    case: FolderCase,
+) -> Vec<&'n String> {
+    let _ = case;
     let mut ordered: Vec<&String> = Vec::with_capacity(names.len());
     let uncensored = filed.and_then(|row| row.copy) == Some(VersionKind::Uncensored);
     for name in names {
@@ -85,6 +113,10 @@ pub(super) fn folder(name: &str) -> String {
 fn tagged(name: &str) -> bool {
     version_of(name).1 == VersionKind::Uncensored
 }
+
+#[cfg(test)]
+#[path = "play_sources_download_copy_name_test.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "play_sources_download_copy_name_prop_test.rs"]

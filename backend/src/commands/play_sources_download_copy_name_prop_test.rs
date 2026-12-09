@@ -88,3 +88,71 @@ proptest! {
         }
     }
 }
+
+/// A name of one of two shows, in one of three cases, with or without
+/// the uncensored copy's tag.
+fn cased_name() -> impl Strategy<Value = String> {
+    (
+        prop::sample::select(vec![
+            "Old Show",
+            "OLD SHOW",
+            "old show",
+            "Kept Show",
+            "KEPT SHOW",
+        ]),
+        prop::sample::select(vec!["", " (Uncensored)", " [UNCENSORED]"]),
+    )
+        .prop_map(|(title, tag)| format!("{title}{tag}"))
+}
+
+/// The folder `name` gives, as a filesystem following `case` tells
+/// folders apart. The names are ASCII, so lowering is the case's fold.
+fn folder_as(name: &str, case: FolderCase) -> String {
+    match case {
+        FolderCase::Exact => folder(name),
+        FolderCase::Folded => folder(name).to_lowercase(),
+    }
+}
+
+proptest! {
+    #[test]
+    fn the_order_looked_under_tells_folders_apart_by_the_platforms_rule(
+        names in prop::collection::vec(cased_name(), 1..6),
+        copy in copy(),
+        folded in any::<bool>(),
+    ) {
+        let case = if folded { FolderCase::Folded } else { FolderCase::Exact };
+        let filed = copy.map(row);
+        let ordered = in_order_by(&names, filed.as_ref(), case);
+        let mut sorted: Vec<&String> = ordered.clone();
+        sorted.sort();
+        let mut given: Vec<&String> = names.iter().collect();
+        given.sort();
+        prop_assert_eq!(sorted, given);
+        let seen = |list: &[&String]| {
+            let mut seen: Vec<String> = Vec::new();
+            for name in list {
+                let given = folder_as(name, case);
+                if !seen.contains(&given) {
+                    seen.push(given);
+                }
+            }
+            seen
+        };
+        prop_assert_eq!(seen(&ordered), seen(&names.iter().collect::<Vec<_>>()));
+        if copy == Some(Some(VersionKind::Uncensored)) {
+            for (i, early) in ordered.iter().enumerate() {
+                for late in &ordered[i + 1..] {
+                    prop_assert!(
+                        folder_as(early, case) != folder_as(late, case)
+                            || tagged(early)
+                            || !tagged(late),
+                        "{:?} before {:?}", early, late
+                    );
+                }
+            }
+        } else {
+            prop_assert_eq!(ordered, names.iter().collect::<Vec<_>>());
+        }
+    }
+}
