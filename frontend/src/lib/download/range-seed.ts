@@ -10,10 +10,9 @@
  * even the value an input already held, is the viewer's choice, and a
  * dialog closed and opened again asks afresh. A failed ask leaves the
  * inputs as they are. Each ask is handed a signal of its own, aborted
- * once a later ask replaces it or the dialog goes (`drop`), so a
- * failed one is not asked again for a dialog that has gone. Typing
- * leaves it out: its answer is not written, and the dialog is still
- * there.
+ * once its answer can no longer be written: a later ask replaces it,
+ * the viewer types, or the dialog closes or goes (`drop`). So a failed
+ * one is not asked again for an answer nothing would take.
  */
 
 import { rangeOnEnter } from './default-range';
@@ -26,16 +25,16 @@ export interface RangeSeedDeps {
 	/** Write `range` into the inputs. */
 	apply: (range: Range) => void;
 	/** The opening range for a count, or null when it cannot be asked
-	 *  or `signal` was aborted. */
+	 *  or `signal` was aborted before it was answered. */
 	open?: (max: number | null, signal: AbortSignal) => Promise<Range | null>;
 }
 
 export interface RangeSeed {
 	/** Ask for the opening range for `max`, dropping any still out. */
 	ask(max: number | null): void;
-	/** The viewer typed in the inputs: the answer still out is dropped. */
+	/** The viewer typed in the inputs: the ask still out is aborted. */
 	typed(): void;
-	/** The dialog closed, or went: the answer still out is dropped. */
+	/** The dialog closed, or went: the ask still out is aborted. */
 	drop(): void;
 }
 
@@ -62,9 +61,7 @@ export function rangeSeed({
 				if (mine === latest && range && inRange()) apply(range);
 			});
 		},
-		typed() {
-			latest += 1;
-		},
+		typed: drop,
 		drop
 	};
 }

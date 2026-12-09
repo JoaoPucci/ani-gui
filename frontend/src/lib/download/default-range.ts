@@ -12,8 +12,8 @@ export const RANGE_FALLBACK_CAP = 10;
  * count is known, else 1 to the fallback end. Range exists for
  * multi-episode picks, so it never opens on the clicked episode alone
  * (13..13 on the last episode of a 13-episode show). `null` when the
- * backend could not be asked, or `signal` was aborted: the inputs keep
- * what they hold.
+ * backend could not be asked, or `signal` was aborted before it
+ * answered: the inputs keep what they hold.
  */
 export async function rangeOnEnter(
 	maxEpisode: number | null,
