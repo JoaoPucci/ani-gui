@@ -268,4 +268,20 @@ describe('playPageWarmTargets — from a fractional extra', () => {
 			})
 		).toEqual([8]);
 	});
+
+	it('warms the extra auto-play goes on to when another is listed beside it', () => {
+		// Auto-play steps from 12.1 to the 12.2 listed beside it
+		// ($lib/play/auto-play-next): the warm is for that one, not 13.
+		expect(
+			playPageWarmTargets({
+				cacheResolutions: false,
+				visible: [11, 12, 12.1, 12.2, 13],
+				currentEpisode: 12.1,
+				extras: ['12.1', '12.2'],
+				airing: aired(13),
+				playableCount: 13,
+				listed: true
+			})
+		).toEqual([12.2]);
+	});
 });

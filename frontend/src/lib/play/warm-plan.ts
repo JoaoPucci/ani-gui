@@ -57,6 +57,8 @@ export function playPageWarmTargets(
 	input: WarmDerivationInput & {
 		visible: readonly (number | null)[];
 		currentEpisode: number;
+		/** The fractional extras the provider lists, as it tags them. */
+		extras?: readonly string[];
 	}
 ): number[] {
 	if (input.listed !== true) return [];
