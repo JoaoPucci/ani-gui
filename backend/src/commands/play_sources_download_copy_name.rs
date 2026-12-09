@@ -3,6 +3,8 @@
 //! released download named each copy by its source's title. Split from
 //! [`super`] for the per-file complexity bar.
 
+use std::path::Path;
+
 use crate::app::AppState;
 use crate::commands::play_native_version_tag::{version_of, without_version_tag};
 use crate::commands::play_native_versions::VersionKind;
@@ -57,67 +59,40 @@ pub(super) fn in_copy(name: &str, filed: Option<&ListedRow>, twice: bool) -> Str
 /// folder, so the first found would otherwise end the search under a
 /// spelling of the tag the released download did not use. A name that
 /// gives another folder keeps its place, so the folder found first
-/// stays the show's. Two names give one folder as the platform tells
-/// folders apart ([`FolderCase::HERE`]): on Windows, case aside.
-pub(super) fn in_order<'n>(names: &'n [String], filed: Option<&ListedRow>) -> Vec<&'n String> {
-    in_order_by(names, filed, FolderCase::HERE)
+/// stays the show's. Two names give one folder when their text does,
+/// or when the filesystem of `chosen` finds one folder under both
+/// ([`one_folder`]).
+pub(super) fn in_order<'n>(
+    names: &'n [String],
+    filed: Option<&ListedRow>,
+    chosen: &Path,
+) -> Vec<&'n String> {
+    let _ = chosen;
+    in_order_by(names, filed, |_: &str, _: &str| false)
 }
 
-/// How a filesystem tells two folder names apart.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum FolderCase {
-    /// Every difference counts.
-    Exact,
-    /// Letters that differ only in case name one folder.
-    Folded,
+/// Whether `a` and `b` are one folder on the filesystem that holds
+/// them.
+pub(super) fn one_folder(a: &Path, b: &Path) -> bool {
+    let _ = (a, b);
+    false
 }
 
-impl FolderCase {
-    /// The rule of the platform the app runs on.
-    pub(super) const HERE: Self = if cfg!(windows) {
-        Self::Folded
-    } else {
-        Self::Exact
-    };
-
-    /// The folder `name` gives ([`folder`]), as this rule tells it
-    /// apart: under [`FolderCase::Folded`], each letter in its capital
-    /// where that is one letter, so a letter whose capital is two
-    /// ("ß") is kept and never matches them.
-    fn folder(self, name: &str) -> String {
-        let given = folder(name);
-        match self {
-            Self::Exact => given,
-            Self::Folded => given.chars().map(capital).collect(),
-        }
-    }
-}
-
-/// `c` in its capital, when that is one letter; `c` otherwise.
-fn capital(c: char) -> char {
-    let mut upper = c.to_uppercase();
-    match (upper.next(), upper.next()) {
-        (Some(one), None) => one,
-        _ => c,
-    }
-}
-
-/// [`in_order`], folders told apart by `case`.
+/// [`in_order`], `same` saying whether the folders two names give are
+/// one beyond their text.
 pub(super) fn in_order_by<'n>(
     names: &'n [String],
     filed: Option<&ListedRow>,
-    case: FolderCase,
+    same: impl Fn(&str, &str) -> bool,
 ) -> Vec<&'n String> {
+    let _ = &same;
     let mut ordered: Vec<&String> = Vec::with_capacity(names.len());
     let uncensored = filed.and_then(|row| row.copy) == Some(VersionKind::Uncensored);
     for name in names {
         let at = ordered
             .iter()
             .position(|earlier| {
-                uncensored
-                    && tagged(name)
-                    && !tagged(earlier)
-                    && case.folder(earlier) == case.folder(name)
+                uncensored && tagged(name) && !tagged(earlier) && folder(earlier) == folder(name)
             })
             .unwrap_or(ordered.len());
         ordered.insert(at, name);

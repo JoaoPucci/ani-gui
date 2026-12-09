@@ -177,7 +177,7 @@ fn filed_place(
     });
     by_source
         .into_iter()
-        .chain(in_order(released, filed).into_iter().map(|old| {
+        .chain(in_order(released, filed, chosen).into_iter().map(|old| {
             let named = in_copy(old, filed, twice);
             let place = episode_place(chosen, &named, &served, former.as_deref());
             (old.clone(), place)

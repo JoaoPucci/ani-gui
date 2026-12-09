@@ -65,7 +65,7 @@ proptest! {
         copy in copy(),
     ) {
         let filed = copy.map(row);
-        let ordered = in_order(&names, filed.as_ref());
+        let ordered = in_order_by(&names, filed.as_ref(), |_: &str, _: &str| false);
         let mut sorted: Vec<&String> = ordered.clone();
         sorted.sort();
         let mut given: Vec<&String> = names.iter().collect();
@@ -105,25 +105,27 @@ fn cased_name() -> impl Strategy<Value = String> {
         .prop_map(|(title, tag)| format!("{title}{tag}"))
 }
 
-/// The folder `name` gives, as a filesystem following `case` tells
-/// folders apart. The names are ASCII, so lowering is the case's fold.
-fn folder_as(name: &str, case: FolderCase) -> String {
-    match case {
-        FolderCase::Exact => folder(name),
-        FolderCase::Folded => folder(name).to_lowercase(),
+/// The folder `name` gives, as a filesystem that ignores case (for
+/// ASCII names) or one that counts it tells folders apart.
+fn folder_as(name: &str, folded: bool) -> String {
+    if folded {
+        folder(name).to_lowercase()
+    } else {
+        folder(name)
     }
 }
 
 proptest! {
     #[test]
-    fn the_order_looked_under_tells_folders_apart_by_the_platforms_rule(
+    fn the_order_looked_under_tells_folders_apart_as_the_filesystem_does(
         names in prop::collection::vec(cased_name(), 1..6),
         copy in copy(),
         folded in any::<bool>(),
     ) {
-        let case = if folded { FolderCase::Folded } else { FolderCase::Exact };
         let filed = copy.map(row);
-        let ordered = in_order_by(&names, filed.as_ref(), case);
+        let ordered = in_order_by(&names, filed.as_ref(), |a: &str, b: &str| {
+            folded && a.eq_ignore_ascii_case(b)
+        });
         let mut sorted: Vec<&String> = ordered.clone();
         sorted.sort();
         let mut given: Vec<&String> = names.iter().collect();
@@ -132,7 +134,7 @@ proptest! {
         let seen = |list: &[&String]| {
             let mut seen: Vec<String> = Vec::new();
             for name in list {
-                let given = folder_as(name, case);
+                let given = folder_as(name, folded);
                 if !seen.contains(&given) {
                     seen.push(given);
                 }
@@ -144,7 +146,7 @@ proptest! {
             for (i, early) in ordered.iter().enumerate() {
                 for late in &ordered[i + 1..] {
                     prop_assert!(
-                        folder_as(early, case) != folder_as(late, case)
+                        folder_as(early, folded) != folder_as(late, folded)
                             || tagged(early)
                             || !tagged(late),
                         "{:?} before {:?}", early, late
