@@ -46,8 +46,19 @@ export function verdictFor(episode: number, answer: CapGateAnswer | null): CapGa
 	// until the strip hears about it every tile between
 	// the two caps stays enabled on a number that is no
 	// longer true.
+	// An episode held back because the source that had it did not
+	// answer was not read for: saying it is still not there would
+	// claim the catalogue was.
+	if (unreached(episode, answer)) return { kind: 'failed', refresh };
 	if (beyondPlayable(episode, refresh.count)) return { kind: 'still-gated', refresh };
 	return { kind: 'cleared', count: refresh.count, refresh };
+}
+
+/** Whether `answer` holds `episode` back because a source that may
+ *  have it did not answer. */
+function unreached(episode: number, answer: CapGateAnswer): boolean {
+	const n = Math.floor(episode);
+	return (answer.unreachable ?? []).some((run) => run.from <= n && n <= run.to);
 }
 
 /**

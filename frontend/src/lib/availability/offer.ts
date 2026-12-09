@@ -130,11 +130,14 @@ export function isOffer(answer: AvailabilityResponse | ShowOffer): answer is Sho
  * An offer names no provider, and its count is never an approximate
  * one. Its copies are listed only when at least two are of a kind in
  * `kinds`, the ones the pages have a name for: a picker with one
- * entry picks nothing. Of what it withholds, the last episode is
- * read (`heldUpto`), so the pages keep drawing, dimmed, the episodes
- * that exist and cannot be played now. What an offer says beyond
- * that (how far the show is known to go, why each run is withheld,
- * Continue's episode) is not read here.
+ * entry picks nothing. Of what it withholds, the runs a source that
+ * could not be asked or did not answer holds are read (`unreachable`),
+ * and with a count stated, the last of their episodes (`heldUpto`), so
+ * the pages keep drawing them, dimmed. With no count nothing on a page
+ * is gated, and an episode drawn past what is known would read as
+ * playable. What an offer says beyond that (how far the show is known
+ * to go, the runs it withholds for other reasons, Continue's episode)
+ * is not read here.
  */
 export function asAvailability(
 	answer: AvailabilityResponse | ShowOffer,
@@ -152,11 +155,20 @@ export function asAvailability(
 		provider: null,
 		...(answer.unsettled ? { unsettled: answer.unsettled } : {}),
 		...(versions.length > 1 ? { versions } : {}),
-		heldUpto: lastWithheld(answer.withheld)
+		heldUpto: answer.episode_count === null ? null : lastOf(unreachable(answer.withheld)),
+		unreachable: unreachable(answer.withheld)
 	};
 }
 
-/** The last episode of `withheld`'s runs, `null` with none. */
-function lastWithheld(withheld: readonly OfferWithheld[]): number | null {
-	return withheld.reduce<number | null>((last, run) => Math.max(last ?? run.to, run.to), null);
+/** The runs of `withheld` held back because a source that holds them,
+ *  or may, could not be asked or did not answer. */
+function unreachable(withheld: readonly OfferWithheld[]): OfferSpan[] {
+	return withheld
+		.filter((run) => run.reason === 'source_unreachable')
+		.map(({ from, to }) => ({ from, to }));
+}
+
+/** The last episode of `runs`, `null` with none. */
+function lastOf(runs: readonly OfferSpan[]): number | null {
+	return runs.reduce<number | null>((last, run) => Math.max(last ?? run.to, run.to), null);
 }

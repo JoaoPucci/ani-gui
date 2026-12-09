@@ -134,7 +134,8 @@ export function capGateAnswerFrom(r: PageAvailability): CapGateAnswer | null {
 		// Present only when true, as every answer before refusals reads.
 		...(refusedByName(r) ? { refused: true } : {}),
 		// Present only when the answer says it: an offer does.
-		...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {})
+		...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {}),
+		...(r.unreachable !== undefined ? { unreachable: r.unreachable } : {})
 	};
 }
 
