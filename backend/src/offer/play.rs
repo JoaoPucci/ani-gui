@@ -42,7 +42,9 @@ pub struct Wanted<'a> {
     pub episode_count: Option<u32>,
     /// The episode, its audio and copy, and the viewer's captions.
     pub ask: EpisodeAsk,
-    /// Whether a named copy falls back to the numbered one.
+    /// The copies the play takes: whether a named copy falls back to
+    /// the numbered one, and whether the numbered copy may be served in
+    /// another.
     pub copies: Copies,
     /// What the play is for: a viewer waiting on it, or the app
     /// preparing it.

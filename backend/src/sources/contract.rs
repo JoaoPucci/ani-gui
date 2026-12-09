@@ -362,7 +362,7 @@ pub enum CopyServed {
     /// one of a show listed once, or the standard copy of a show listed
     /// in several.
     Numbered,
-    /// Another copy, served in place of the numbered one.
+    /// Another copy: neither the one named nor the numbered one.
     Other,
 }
 

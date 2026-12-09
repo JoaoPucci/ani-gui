@@ -58,7 +58,9 @@ pub struct Asked<'a> {
     pub ask: &'a EpisodeAsk,
     /// Who asks.
     pub cx: Cx,
-    /// Whether a named copy falls back to the numbered one.
+    /// The copies the play takes: whether a named copy falls back to
+    /// the numbered one, and whether the numbered copy may be served in
+    /// another.
     pub copies: Copies,
 }
 
