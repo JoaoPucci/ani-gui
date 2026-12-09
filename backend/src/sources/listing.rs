@@ -331,3 +331,7 @@ mod budget_tests;
 #[cfg(test)]
 #[path = "listing_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "listing_copies_test.rs"]
+mod copies_tests;

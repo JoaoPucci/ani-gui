@@ -129,6 +129,12 @@ pub(super) fn kind_named(label: &str) -> Option<VersionKind> {
         .find(|kind| kind.as_str() == label)
 }
 
+/// Whether the copy `played` answers an ask for the copy `asked`
+/// names. Every copy does, for now.
+pub(super) fn the_copy_asked(_asked: Option<&str>, _played: Option<VersionKind>) -> bool {
+    true
+}
+
 /// What a failed resolve comes to.
 pub(super) fn failure(failed: NativeError) -> SourceError {
     match failed.error {
