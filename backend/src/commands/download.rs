@@ -45,9 +45,10 @@ use resume::resumed_partials;
 mod scratch;
 use scratch::*;
 
-/// A download's line while a play in the video sources is still
-/// working past its watchdog: it names no source.
-pub(crate) const STILL_LOOKING: &str = "Still looking...";
+/// A download's report while a play in the video sources is still
+/// working past its watchdog, among the other `status.download.` lines
+/// the dock reads: it names no source.
+pub(crate) const STILL_LOOKING: &str = "status.download.still_looking";
 #[path = "download_tool_end.rs"]
 mod tool_end;
 use tool_end::ToolRun;

@@ -84,7 +84,8 @@ const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'abandoned_claim',
 	'claim_pending',
 	'repackage_retry',
-	'retry_ffmpeg'
+	'retry_ffmpeg',
+	'still_looking'
 ];
 
 /** The reports that explain an ended download — the last thing the
