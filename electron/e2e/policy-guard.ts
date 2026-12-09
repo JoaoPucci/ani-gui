@@ -205,6 +205,12 @@ export function recordAppOutput(
 	});
 }
 
+/** The record of each app launched so far in the current test, as its
+ *  report would show it (app-output.spec.ts reads what they hold). */
+export function appOutputs(): string[] {
+	return outputs.map((record) => record.text());
+}
+
 export const test = base.extend<{ policyGuard: void; appOutput: void }>({
 	// A test that did not end as expected carries, in its report, what
 	// each app it launched said and how that app ended: the main
