@@ -117,6 +117,8 @@
 	let navDepth = 0;
 	// The address of the page behind this one, when the layout knows it.
 	let navOrigin = $state<string | null>(null);
+	// The page whose trail the layout last reset, for the top bar's fold.
+	let trailPath = $state('');
 
 	// Availability probes the page just left asked are aborted now
 	// that the next page is up ($lib/availability/probe-scope).
@@ -153,6 +155,10 @@
 		// rendered, so a page that stayed mounted, or whose data landed
 		// first, has named itself by now ($lib/page-trail).
 		pageTrail.reset(page.url.pathname, page.route?.id ?? null);
+		// The fold hears of the page now that its trail is reset: what
+		// the trail drew on the way here gives way to it
+		// ($lib/topbar/fold-action).
+		trailPath = page.url.pathname;
 	});
 
 	// Sign-in notices: one pinned `warning` toast per provider whose
@@ -598,7 +604,7 @@
 		<!-- When the row runs short of room it gives way in a set order
 		     until the show's title in the trail has its minimum, and last
 		     the trail moves to a row of its own ($lib/topbar/fold). -->
-		<header class="topbar" use:foldRow={{ minRem: TITLE_MIN_REM, page: page.url.pathname }}>
+		<header class="topbar" use:foldRow={{ minRem: TITLE_MIN_REM, page: trailPath }}>
 			<!-- The bar's width, as the fold reads it: spans the bar, and is
 			     no taller than nothing, so the fold never resizes it. -->
 			<span class="topbar-measure" aria-hidden="true"></span>

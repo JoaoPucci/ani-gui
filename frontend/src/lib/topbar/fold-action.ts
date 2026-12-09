@@ -11,12 +11,12 @@
  * between two paints: a step that is tried and dropped is never drawn.
  *
  * It gives steps back (`kept` in `./fold`) only where the row may have
- * room for good: the bar's width changed, or the trail changed on
- * another page than the one it last settled the trail for. Anything
- * else may take another step but gives none back: a download's speed,
- * the update badge or the account's chip coming and going, and the
- * player's trail naming the next episode in place. The page does not
- * move by a row under a show while it plays.
+ * room for good: the bar's width changed, or another page has its
+ * trail. Anything else may take another step but gives none back: a
+ * download's speed, the update badge or the account's chip coming and
+ * going, a trail drawn on the way to a page, and the player's trail
+ * naming the next episode in place. The page does not move by a row
+ * under a show while it plays.
  *
  * What it watches is chosen so the fold does not change it. The bar's
  * width is read off a sentinel that spans the bar and is no taller than
@@ -36,8 +36,9 @@ import { readRow } from './row-reading';
 export interface FoldParams {
 	/** The title's minimum, in rem. */
 	minRem: number;
-	/** The page the bar is on (its path): a trail changing on another
-	 *  page may give steps back, one changing in place may not. */
+	/** The page the bar is on (its path), handed over once the layout
+	 *  has reset the trail for it: another page settles the bar with
+	 *  steps given back, a trail changing in place does not. */
 	page?: string;
 }
 
@@ -76,8 +77,6 @@ function defaults(): Required<FoldDeps> {
 export function foldRow(bar: HTMLElement, initial: FoldParams, given: FoldDeps = defaults()) {
 	const deps = { ...defaults(), ...given };
 	let params = initial;
-	// The page whose trail the bar last settled with steps given back.
-	let trailPage = initial.page;
 	let queued = false;
 	// Whether the settle queued may give steps back (`kept`).
 	let mayUnfold = false;
@@ -121,11 +120,7 @@ export function foldRow(bar: HTMLElement, initial: FoldParams, given: FoldDeps =
 
 	const mutations = deps.Mutation
 		? new deps.Mutation((records) => {
-				const change = heard(records);
-				if (!change.row) return;
-				const elsewhere = change.trail && params.page !== trailPage;
-				if (elsewhere) trailPage = params.page;
-				schedule(elsewhere);
+				if (heard(records).row) schedule(false);
 			})
 		: null;
 	mutations?.observe(bar, {
@@ -139,12 +134,15 @@ export function foldRow(bar: HTMLElement, initial: FoldParams, given: FoldDeps =
 
 	return {
 		update(next: FoldParams) {
-			// Svelte calls this whenever what the parameters read changes,
-			// the address's query included (the player's next episode):
-			// only a new minimum or a new page settles.
+			// Svelte calls this whenever what the parameters read changes:
+			// only a new minimum or a new page settles. A new page arrives
+			// in the update that writes its trail, so its settle waits for
+			// that update to be done.
 			if (next.minRem === params.minRem && next.page === params.page) return;
+			const elsewhere = next.page !== params.page;
 			params = next;
-			run();
+			if (elsewhere) schedule(true);
+			else run();
 		},
 		destroy() {
 			gone = true;
