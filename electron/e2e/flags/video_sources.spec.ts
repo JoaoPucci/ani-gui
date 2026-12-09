@@ -126,7 +126,9 @@ function lastEvent(text: string): { event: string | null; answer: Record<string,
 
 /** Launch the app with the flags file `file` returns for the profile's
  *  directory (or none), read what the window was opened with, and ask
- *  the backend the check a card makes for a show, then the batch. */
+ *  the backend the check a card makes for a show, then the batch and
+ *  the other audio; then play an episode, prepare the next and
+ *  download one. */
 async function launchWith(
 	file: (dir: string) => string | null
 ): Promise<{ origin: unknown; flags: unknown; checked: Checked; played: Played }> {

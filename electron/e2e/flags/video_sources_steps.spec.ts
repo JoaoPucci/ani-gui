@@ -14,10 +14,9 @@
  * The steps route is the backend's own in every spec (stubs.ts lets it
  * through). Everything else the pages ask is stubbed as in
  * real-play.ts. On the show page, the show's check is answered in the
- * shape the backend gives in each state, and on, the offer's own
- * `resume` names episode 1, as the backend answers a check that names
- * no place: the page does not read it, so its Continue button still
- * says 6. The player's test answers the check as real-play.ts does, in
+ * shape the backend gives in each state; the offer says nothing of
+ * where the viewer goes, so the Continue button is the steps route's
+ * alone. The player's test answers the check as real-play.ts does, in
  * the released shape in both states: what the player asks the steps
  * route with is the count and extras, which both shapes carry alike.
  *
@@ -76,8 +75,7 @@ async function launch(on: boolean): Promise<{ app: ElectronApplication; page: Pa
 }
 
 /** The show's check as the backend answers it in each state: off, the
- *  released answer; on, the sources' offer, whose `resume` is the
- *  backend's for a check that names no place. */
+ *  released answer; on, the sources' offer. */
 function checked(on: boolean) {
 	const released = { available: true, episode_count: 12, extra_episodes: [] };
 	if (!on) return released;
@@ -86,9 +84,6 @@ function checked(on: boolean) {
 		known_upto: 12,
 		also_playable: [],
 		withheld: [],
-		resume: { episode: 1 },
-		download: { from: 1, to: 12 },
-		other_audio: { show: null, episode: null },
 		pending: false,
 		revision: 'r12'
 	};
