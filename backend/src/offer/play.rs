@@ -70,9 +70,10 @@ pub async fn resolve(
     let mut since = run::Since::now();
     let seats = super::standing::seats(state, on);
     // The catalogue's read comes first, and counts toward the
-    // watchdog: past it, the page hears of the first source that can
+    // watchdog: past it, `on_still` hears of the first source that can
     // be asked. The plan, read only once the show is known, may pass
-    // that source over; the page then hears of the one it asks.
+    // that source over; `on_still` then hears of the one it asks. What
+    // the page is shown of it names no site.
     let first = seats
         .iter()
         .find(|seat| seat.usable)

@@ -672,8 +672,9 @@ async fn post_play(
 
 /// SSE variant of `/api/play`. Same resolution chain, but the body is
 /// a `text/event-stream` that emits a `progress` event for every
-/// [`ProgressLine`] the resolve reports — `Searching`, `Matched` and
-/// `LinksFetched`, each serialized as it arrives — then a
+/// [`ProgressLine`] the resolve reports — `Searching`, `Matched`,
+/// `LinksFetched` and the video sources' `StillWorking`, each
+/// serialized as it arrives — then a
 /// final `done` event with the resolved CreateSessionResponse. Errors
 /// are sent as a single `error` event before the stream closes.
 ///

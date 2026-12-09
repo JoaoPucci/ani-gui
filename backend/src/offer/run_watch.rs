@@ -6,12 +6,12 @@ use super::WATCHDOG;
 use crate::sources::SourceId;
 
 /// When a play began, as its watchdog counts: the moment it is due,
-/// and whether the page has been told.
+/// and whether `on_still` has been told.
 #[derive(Debug)]
 pub struct Since {
     pub(super) due: tokio::time::Instant,
-    /// The source the page was told of before the plan ran, if it
-    /// was: the plan's first step does not tell the page of it again.
+    /// The source `on_still` was told of before the plan ran, if it
+    /// was: the plan's first step does not tell it of that one again.
     pub(super) told: Option<Option<SourceId>>,
 }
 
@@ -26,7 +26,7 @@ impl Since {
     }
 }
 
-/// `work`, done before any source is asked, with the page told of
+/// `work`, done before any source is asked, with `on_still` told of
 /// `first` if the watchdog comes due meanwhile.
 pub async fn before<F: std::future::Future>(
     work: F,
@@ -56,7 +56,7 @@ pub async fn before<F: std::future::Future>(
 pub(super) struct Watch<'f> {
     pub(super) due: tokio::time::Instant,
     pub(super) told: bool,
-    /// The source the page was last told of before the plan ran.
+    /// The source `on_still` was last told of before the plan ran.
     pub(super) last: Option<SourceId>,
     pub(super) on_still: &'f mut (dyn FnMut(SourceId) + Send),
 }
@@ -69,7 +69,7 @@ impl Watch<'_> {
         }
     }
 
-    /// `work`, done for `id`, with the page told if the watchdog comes
+    /// `work`, done for `id`, with `on_still` told if the watchdog comes
     /// due meanwhile.
     pub(super) async fn over<F: std::future::Future>(
         &mut self,

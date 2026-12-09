@@ -1141,9 +1141,9 @@ export type PlayProgress =
 /** Streaming variant of {@link play}: opens an SSE connection so the
  *  caller hears resolution progress as it happens. `onProgress`
  *  receives every {@link PlayProgress} variant — `searching`,
- *  `matched` and `links_fetched` — in whatever order the resolve
- *  emits them, so a caller that renders only one of the three goes
- *  quiet for the stages it ignores. Resolves with the same
+ *  `matched`, `links_fetched` and the video sources' `still_working`
+ *  — in whatever order the resolve emits them, so a caller that
+ *  renders only some of them goes quiet for the stages it ignores. Resolves with the same
  *  `CreateSessionResponse` `play()` returns; rejects on server-side
  *  errors or when the stream closes without a `done` event.
  *
