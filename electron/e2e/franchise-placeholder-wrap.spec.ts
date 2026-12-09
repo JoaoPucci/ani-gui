@@ -31,6 +31,10 @@
  *     button and the placeholder cannot know of, at the smallest
  *     window and a desktop size.
  *
+ * In every case the top bar's search field keeps its box too: the
+ * trail beside it names the show once the page lands, and the field
+ * gave it room by narrowing.
+ *
  * Each case about a wrap first says that the line it is about did
  * wrap there, so a run that wrapped nothing fails by name instead of
  * passing without having tested anything.
@@ -293,7 +297,13 @@ function parts(page: Page, root: string) {
 			heading: line('.main-story .section-eyebrow'),
 			// Its place: the page lists its own number of rows.
 			list: box('.story-list') && { x: box('.story-list')!.x, y: box('.story-list')!.y },
-			row: line('.story-row')
+			row: line('.story-row'),
+			// The top bar's search field, which the trail beside it, named
+			// once the page lands, must not move.
+			search: (() => {
+				const r = document.querySelector('.topbar-search')!.getBoundingClientRect();
+				return { x: half(r.x), y: half(r.y), w: half(r.width), h: half(r.height) };
+			})()
 		};
 	}, root);
 }

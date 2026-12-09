@@ -27,6 +27,11 @@
  *   - The player while the show and its episodes are read: the row
  *     naming what plays is as tall before the show's poster arrives as
  *     after, so the episode list under it stays.
+ *   - The top bar's search field, in every case: the trail beside it
+ *     names the page once the page's read lands, and is longer for it.
+ *     The field gave it room by narrowing, its leading edge (the icon,
+ *     the placeholder's words) moving across the bar, at the smallest
+ *     window for any title.
  *
  * A case that moved only under a condition first says it holds (the
  * buttons wrapped, the masthead's words outgrew the poster, the page
@@ -38,7 +43,8 @@
  * Each case holds the read, marks where everything on the page stands
  * from the placeholder's top down, lets the read through and asserts
  * that nothing still on the page moved, naming what did and by how
- * much. A placeholder is replaced, not moved: what it drew is not
+ * much, then that the search field kept its box. A placeholder is
+ * replaced, not moved: what it drew is not
  * compared, except the band and the poster's frame on a show's page,
  * which stand in for the page's own and are compared by place.
  *
@@ -351,6 +357,17 @@ function moved(page: Page) {
 	});
 }
 
+/** The top bar's search field's box. The trail beside it is the
+ *  page's to change, by naming itself once its read lands; the field
+ *  is not, and must not move when it does. */
+function searchBox(page: Page) {
+	return page.evaluate(() => {
+		const half = (n: number) => Math.round(n * 2) / 2;
+		const r = document.querySelector('.topbar-search')!.getBoundingClientRect();
+		return { x: half(r.x), y: half(r.y), w: half(r.width), h: half(r.height) };
+	});
+}
+
 /** The band's and the poster frame's boxes on a show's page. */
 function frame(page: Page) {
 	return page.evaluate(() => {
@@ -526,6 +543,7 @@ for (const c of CASES) {
 						expect(edge, 'the placeholder draws no edge').toBe('rgba(0, 0, 0, 0)');
 				}
 				expect(await mark(page, c.from ?? c.waiting)).toBeGreaterThan(0);
+				const search = await searchBox(page);
 				held.release();
 				await page.locator(c.landed).first().waitFor();
 				await page.waitForTimeout(300);
@@ -545,6 +563,7 @@ for (const c of CASES) {
 					);
 				}
 				expect(await moved(page), `at ${width}x${height}`).toEqual([]);
+				expect(await searchBox(page), `the search field at ${width}x${height}`).toEqual(search);
 				if (before) expect(await frame(page), `at ${width}x${height}`).toEqual(before);
 			}
 		} finally {
