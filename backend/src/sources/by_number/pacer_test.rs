@@ -322,3 +322,89 @@ async fn a_streams_length_is_the_inner_pages_measure_and_waits_for_no_turn() {
     assert_eq!(Instant::now(), asked);
     busy.abort();
 }
+
+/// A turn that comes only at the deadline is past it: the request is
+/// held, never sent with no time left to answer.
+#[tokio::test(start_paused = true)]
+async fn a_request_whose_turn_comes_only_at_its_deadline_is_held() {
+    let site = Site::answering_after(Duration::from_secs(3));
+    let pages = paced(&site);
+    let started = Instant::now();
+    let first = {
+        let pages = Arc::clone(&pages);
+        tokio::spawn(async move { pages.has(1, 1, Audio::Sub).await })
+    };
+    tokio::task::yield_now().await;
+    let held = bounded(pages.has_by(1, 2, Audio::Sub, started + Duration::from_secs(3))).await;
+    assert!(matches!(held, Err(AniError::GateRefused)), "{held:?}");
+    assert!(matches!(first.await.expect("joined"), Ok(true)));
+    let reached: Vec<u32> = site.reached().iter().map(|(episode, _)| *episode).collect();
+    assert_eq!(reached, [1]);
+}
+
+/// A request asked with its deadline already passed is held, even with
+/// no request before it.
+#[tokio::test(start_paused = true)]
+async fn a_request_asked_past_its_deadline_is_held() {
+    let site = Site::answering_after(Duration::from_millis(10));
+    let pages = paced(&site);
+    let held = bounded(pages.has_by(1, 1, Audio::Sub, Instant::now())).await;
+    assert!(matches!(held, Err(AniError::GateRefused)), "{held:?}");
+    let held = bounded(pages.resolve_by(1, 2, Audio::Sub, "best", Instant::now())).await;
+    assert!(
+        matches!(
+            held,
+            Err(Staged {
+                stage: Stage::Page,
+                error: AniError::GateRefused
+            })
+        ),
+        "{held:?}"
+    );
+    assert!(site.reached().is_empty());
+}
+
+/// A request with a deadline its turn comes before waits out the
+/// spacing and is then sent, and answered.
+#[tokio::test(start_paused = true)]
+async fn a_request_with_a_deadline_waits_out_its_spacing_and_is_then_sent() {
+    let site = Site::answering_after(Duration::from_millis(10));
+    let pages = paced(&site);
+    let started = Instant::now();
+    bounded(pages.has(1, 1, Audio::Sub))
+        .await
+        .expect("answered");
+    let answer =
+        bounded(pages.has_by(1, 2, Audio::Sub, started + Duration::from_millis(1500))).await;
+    assert!(matches!(answer, Ok(true)), "{answer:?}");
+    let reached = site.reached();
+    assert_eq!(reached.len(), 2);
+    assert_eq!(reached[1].1, started + CARD_SPACING);
+}
+
+/// A request held because its turn would come after its deadline takes
+/// no turn: the next is sent a spacing after the last one sent.
+#[tokio::test(start_paused = true)]
+async fn a_request_held_for_its_turn_takes_no_turn_from_the_next() {
+    let site = Site::answering_after(Duration::from_millis(10));
+    let pages = paced(&site);
+    let started = Instant::now();
+    bounded(pages.has(1, 1, Audio::Sub))
+        .await
+        .expect("answered");
+    tokio::time::sleep_until(started + Duration::from_millis(600)).await;
+    let held = bounded(pages.has_by(1, 2, Audio::Sub, started + Duration::from_millis(900))).await;
+    assert!(matches!(held, Err(AniError::GateRefused)), "{held:?}");
+    bounded(pages.has(1, 3, Audio::Sub))
+        .await
+        .expect("answered");
+    let reached = site.reached();
+    assert_eq!(
+        reached
+            .iter()
+            .map(|(episode, _)| *episode)
+            .collect::<Vec<_>>(),
+        [1, 3]
+    );
+    assert_eq!(reached[1].1, started + CARD_SPACING);
+}
