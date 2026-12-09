@@ -17,10 +17,16 @@ use crate::sources::{Audio, Cx, Filing, RequestClass, ShowQuery, SiteAccess};
 /// the sources switched on: where the show is asked for by number is
 /// read as a card reads it ([`placing::for_card`]), and each source
 /// asked by number is asked at its site's pace for cards.
+///
+/// Nobody waits on a card, so everything the check sends counts as
+/// background with AniList's gate, whichever route asked it.
 pub async fn check(state: &Arc<AppState>, on: SourcesOn, args: &AvailabilityArgs) -> Verdict {
-    let seated = standing::seated_for_cards(state, on);
-    let show = placed(state, on, args).await;
-    traverse(&show.query, audio_of(args), &seated).await
+    crate::meta::anilist_gate::in_background(async {
+        let seated = standing::seated_for_cards(state, on);
+        let show = placed(state, on, args).await;
+        traverse(&show.query, audio_of(args), &seated).await
+    })
+    .await
 }
 
 /// The audio `args` asks about: `dub` when it says so, else `sub`,
