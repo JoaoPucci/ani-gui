@@ -32,7 +32,8 @@ fn url(copy: VersionKind, episode: u32) -> String {
 /// A state with the switch `on` or off whose listing source lists show
 /// 1 twice, the plain copy and the uncensored one, two episodes each:
 /// every episode streams, except episode 2 of the copy `lacks`. The
-/// sources asked by number hold nothing.
+/// sources asked by number hold nothing, and AniList records no media
+/// for MyAnimeList's entry 1.
 fn two_copies(
     kitsu: &wiremock::MockServer,
     on: bool,
@@ -85,7 +86,17 @@ fn two_copies_lacking(
     {
         providers = providers.with_site(*id, Arc::new(StoodIn::holding(1, [])));
     }
-    state_providing(&kitsu.uri(), decided(on), providers)
+    let state = state_providing(&kitsu.uri(), decided(on), providers);
+    // AniList's answer for the entry, kept, so reading where the show
+    // is filed asks nothing past the stubs.
+    crate::cache::meta_cache_put(
+        &state.cache_pool,
+        &format!("{}1", crate::cache::families::ANILIST_MEDIA_RECORDING_MAL),
+        "",
+        3600,
+    )
+    .expect("seed AniList's media for the entry");
+    state
 }
 
 /// What a range download of episodes 1 and 2 naming `version` came to
