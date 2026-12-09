@@ -9,7 +9,7 @@ use crate::sources::by_number::kept;
 use crate::sources::by_number::reach::Reach;
 use crate::sources::facts::ShowScope;
 use crate::sources::health::{self, Outcome};
-use crate::sources::{notes, ShowQuery, SourceError, Survey};
+use crate::sources::{notes, RequestClass, ShowQuery, SourceError, Survey};
 
 impl ByNumber {
     /// `answer`, from one request to the site, as the source gives
@@ -98,21 +98,29 @@ pub(super) const fn reaching(reach: Option<u32>) -> Survey {
     }
 }
 
-/// What the kept facts say where no request may be made: "not
-/// carried" while it stands; how far, while the reach vouches for it;
-/// that the show is there, while anything says so; and nothing
-/// settled otherwise.
+/// What the kept facts say where no request may be made, for a
+/// request of `class`: "not carried" while it stands; how far, while
+/// the reach vouches for it; that the show is there, while anything
+/// says so; and nothing settled otherwise.
+///
+/// A viewer's ask to check again is told how far the source was seen,
+/// however long ago. It reaches a source closed to it only when the
+/// source cannot be asked or its site has just failed the ask, and
+/// what it is told then is read for what exists and cannot be played
+/// now, never for what plays.
 pub(super) fn from_kept(
     reach: Option<Reach>,
     carried: Option<bool>,
     cap: Option<u32>,
     now: u64,
+    class: RequestClass,
 ) -> Result<Survey, SourceError> {
     if carried == Some(false) {
         return Err(SourceError::NotCarried);
     }
+    let seen = |reach: Reach| class == RequestClass::Recheck && reach.through > 0;
     match reach {
-        Some(reach) if reach.vouches(cap, now) => Ok(reaching(Some(reach.through))),
+        Some(reach) if reach.vouches(cap, now) || seen(reach) => Ok(reaching(Some(reach.through))),
         Some(reach) if reach.through > 0 => Ok(reaching(None)),
         _ if carried == Some(true) => Ok(reaching(None)),
         _ => Err(SourceError::Inconclusive),
