@@ -208,7 +208,7 @@ fn a_named_copy_is_answered_by_that_copy_alone() {
         (Some("remastered"), Some(Uncensored), false),
     ] {
         assert_eq!(
-            super::row::the_copy_asked(asked, played),
+            super::answer::the_copy_asked(asked, played),
             answers,
             "{asked:?} answered by {played:?}"
         );

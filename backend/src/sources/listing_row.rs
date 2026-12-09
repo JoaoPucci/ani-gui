@@ -21,28 +21,6 @@ pub(super) const fn priority(class: RequestClass) -> ScrapePriority {
     }
 }
 
-/// The row `native` resolved the episode asked as `requested` to: the
-/// show's title on this source, the episode as the released play
-/// records it, the number an earlier version gave it, and whether it
-/// sits past a count no reading reached. The first three are the names
-/// the released download files it by
-/// ([`crate::commands::download_place::episode_place`]).
-pub(super) fn listed_row(
-    native: &crate::commands::play_native_resolve::NativeResolved,
-    requested: &str,
-) -> crate::sources::contract::ListedRow {
-    crate::sources::contract::ListedRow {
-        title: native.title.clone(),
-        episode: crate::commands::play_native_record::matched_episode(native, requested),
-        former: crate::commands::play_native_merge::former_number(native),
-        unverified: crate::commands::play_native_appended::past_an_unread_count(
-            native.unread_past,
-            native.resolved_slot,
-        ),
-        copy: native.version,
-    }
-}
-
 /// The Kitsu entry `show` is, when it names one. The released check
 /// and resolve keep what they learn by it, and keep nothing for a
 /// show that names none.
@@ -133,14 +111,6 @@ pub(super) fn kind_named(label: &str) -> Option<VersionKind> {
     [VersionKind::Standard, VersionKind::Uncensored]
         .into_iter()
         .find(|kind| kind.as_str() == label)
-}
-
-/// Whether the copy `played` answers an ask for the copy `asked`
-/// names: any copy answers an ask naming none, and only the copy named
-/// answers one that names it. The released resolve moves on to another
-/// copy when the one asked dead-ends, and serves that one in its place.
-pub(super) fn the_copy_asked(asked: Option<&str>, played: Option<VersionKind>) -> bool {
-    asked.is_none_or(|label| played.is_some_and(|kind| kind.as_str() == label))
 }
 
 /// What a failed resolve comes to.

@@ -49,16 +49,16 @@ use crate::commands::availability::{self, ResolveVerdict, RowAtStart};
 use crate::commands::play_native_resolve::NativeResolveRequest;
 use crate::commands::play_native_versions::VersionKind;
 use crate::commands::providers::{self, ResolveAttempt};
-use crate::scraper::provider::{ProviderId, ResolvedStream};
+use crate::scraper::provider::ProviderId;
 use crate::sources::health::{Failure, Outcome};
 
 #[path = "listing_row.rs"]
 mod row;
 
-use row::{
-    entry, failure, first_answer_within, kind_named, listed_row, priority, question, read,
-    the_copy_asked, unanswered,
-};
+#[path = "listing_answer.rs"]
+mod answer;
+
+use row::{entry, failure, first_answer_within, kind_named, priority, question, read, unanswered};
 
 /// A source with a list of shows of its own, asked through the
 /// released resolver's provider `provider`.
@@ -270,22 +270,7 @@ impl Source for ListingSource {
                 )
                 .await;
                 self.told(None);
-                // Another copy served in place of the one named: the
-                // copy named does not have the episode.
-                if !the_copy_asked(ask.version.as_deref(), served.version) {
-                    return Err(SourceError::NoSuchEpisode);
-                }
-                let listed = listed_row(&served, &ask.episode);
-                Ok(Served {
-                    stream: ResolvedStream {
-                        url: served.master_url,
-                        referer: served.referer,
-                        subtitles: served.subtitles,
-                    },
-                    length_secs: None,
-                    audio_languages: Vec::new(),
-                    listed: Some(listed),
-                })
+                answer::served(served, ask)
             }
             Err(failed) => {
                 if failed.clean_miss {
@@ -299,16 +284,8 @@ impl Source for ListingSource {
                     .await;
                 }
                 let failed = failure(failed);
-                match &failed {
-                    // A paced request out of time may never have left
-                    // the app's own pacing.
-                    SourceError::Unreachable(crate::error::AniError::Timeout)
-                        if cx.class.paced() => {}
-                    SourceError::Unreachable(error) => {
-                        self.told(crate::sources::health::failure_of(error));
-                    }
-                    SourceError::Inconclusive => {}
-                    _ => self.told(None),
+                if let Some(told) = answer::told(cx, &failed) {
+                    self.told(told);
                 }
                 Err(failed)
             }

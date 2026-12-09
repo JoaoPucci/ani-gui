@@ -4,6 +4,9 @@
 use proptest::prelude::*;
 
 use super::*;
+use crate::offer::plan::Which;
+use crate::offer::play::Resolved;
+use crate::sources::Served;
 
 fn request(caption: Option<&'static str>, mode: &'static str) -> Request<'static> {
     Request {

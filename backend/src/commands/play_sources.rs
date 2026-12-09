@@ -17,19 +17,17 @@ use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::commands::play::PlayArgs;
-use crate::commands::play_native_record::Watch;
 use crate::commands::play_native_versions::VersionKind;
-use crate::commands::play_resolution_cache::CachedResolution;
 use crate::commands::progress::ProgressLine;
 use crate::commands::session::{
     create_session_with_kind, CreateSessionArgs, CreateSessionResponse,
 };
 use crate::error::Result;
-use crate::offer::plan::{Copies, Which};
-use crate::offer::play::{Resolved, Wanted};
+use crate::offer::plan::Copies;
+use crate::offer::play::Wanted;
 use crate::offer::{Mode, SourcesOn};
 use crate::proxy::MediaKind;
-use crate::sources::{Audio, Budget, Captions, EpisodeAsk, RequestClass, Served, SourceId};
+use crate::sources::{Audio, Budget, Captions, EpisodeAsk, RequestClass, SourceId};
 
 /// The video sources' mode, when it takes a play naming `kitsu_id`,
 /// asked from a guessed card or not: the switch is on, the play names
@@ -135,24 +133,6 @@ pub(crate) fn copy_named(version: Option<VersionKind>) -> Option<String> {
         .map(|v| v.as_str().to_string())
 }
 
-/// The watch a play served for the Kitsu entry `kitsu` describes: the
-/// neutral key, the catalogue's title, and the episode served: the row
-/// a source with a list of its own matched, which a request by the
-/// number an earlier version gave it names by another, or the
-/// `episode` asked of a source asked by number.
-pub(crate) fn watch_of(kitsu: &str, resolved: &Resolved, episode: &str) -> Watch {
-    Watch {
-        show_id: crate::history::neutral::key(kitsu),
-        title: resolved.show.title.clone(),
-        ep_no: resolved
-            .played
-            .served
-            .listed
-            .as_ref()
-            .map_or_else(|| episode.trim().to_string(), |row| row.episode.clone()),
-    }
-}
-
 /// The page told the play is still working, on the progress path the
 /// released play reports its searches on.
 pub(crate) fn told_still_working<F: FnMut(ProgressLine) + Send>(
@@ -227,84 +207,9 @@ where
     ))
 }
 
-/// The key the row a play keeps is read back under: the play's own,
-/// unless the episode `watch` served is one the request named by
-/// another number. The renderer marks the episode served watched, so
-/// the row is kept under that episode's key, with the copy the play
-/// named, as the released play keeps it.
-pub(crate) fn kept_key(args: &PlayArgs, watch: &Watch) -> String {
-    if super::play_native_episode::tag_matches(&watch.ep_no, args.episode.trim()) {
-        return args.resolution_key();
-    }
-    crate::commands::play_resolution_cache::cache_key_for_version(
-        &args.title,
-        &args.mode,
-        &watch.ep_no,
-        args.year,
-        args.episode_count,
-        args.subtype.as_deref(),
-        args.version,
-    )
-}
-
-/// The row mark-watched reads `watch` back from, for the stream
-/// `served` in the copy `version`.
-pub(crate) fn kept_row(
-    watch: &Watch,
-    served: &Served,
-    version: Option<VersionKind>,
-) -> CachedResolution {
-    let stream = &served.stream;
-    CachedResolution {
-        upstream_url: stream.url.clone(),
-        referer: stream.referer.clone().unwrap_or_default(),
-        media_kind: MediaKind::Hls,
-        show_id: watch.show_id.clone(),
-        show_title: watch.title.clone(),
-        resolved_slot: None,
-        played: Some(watch.ep_no.clone()),
-        former_episode: served.listed.as_ref().and_then(|row| row.former.clone()),
-        episode_unverified: served.listed.as_ref().is_some_and(|row| row.unverified),
-        subtitles: stream.subtitles.clone(),
-        kitsu_id: None,
-        versions: Vec::new(),
-        version,
-    }
-}
-
-/// The session `session`, telling the player what played: `watch`'s
-/// episode, the number an earlier version gave it and whether it could
-/// be verified, as `served` read them, in the copy `version`.
-pub(crate) fn answered(
-    session: CreateSessionResponse,
-    watch: Watch,
-    served: &Served,
-    version: Option<VersionKind>,
-) -> CreateSessionResponse {
-    CreateSessionResponse {
-        episode: Some(watch.ep_no),
-        former_episode: served.listed.as_ref().and_then(|row| row.former.clone()),
-        episode_unverified: served.listed.as_ref().is_some_and(|row| row.unverified),
-        version,
-        ..session
-    }
-}
-
-/// The version that played: the copy the source names as the one that
-/// served, when the show is listed in several; otherwise the one asked
-/// for when its copy served, none when the numbered copy served in its
-/// place.
-pub(crate) fn played_version(
-    asked: Option<VersionKind>,
-    played: &crate::offer::run::Played,
-) -> Option<VersionKind> {
-    played
-        .served
-        .listed
-        .as_ref()
-        .and_then(|row| row.copy)
-        .or_else(|| asked.filter(|_| played.which == Which::AsAsked))
-}
+#[path = "play_sources_kept.rs"]
+mod kept;
+pub(crate) use kept::{answered, kept_key, kept_row, played_version, watch_of};
 
 #[cfg(test)]
 #[path = "play_sources_test.rs"]
