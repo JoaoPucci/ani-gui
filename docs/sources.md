@@ -64,7 +64,7 @@ Some of these reads can reach AniList. The number does, for a show Kitsu maps to
 
 A read that takes one of Kitsu's answers also fetches the images that answer names by an address that expires, as it does when the show's page makes it, and whether or not the answer is then kept. That happens apart from the read and does not hold it up. A kept row is the page's too, and its pictures would not load later otherwise.
 
-**The check makes this read, and no play does yet.** In the video sources' mode a check of a show that names its Kitsu entry reads the show this way (`offer::answer`), with no episode asked for, so no page of episodes is fetched for it.
+**The check and every play make this read.** In the video sources' mode a check of a show that names its Kitsu entry reads the show this way (`offer::answer`), with no episode asked for, so no page of episodes is fetched for it. A play that goes through the sources ([A play](#a-play)) reads it with its episode (`offer::play`), so the page of Kitsu's episodes that holds the episode is fetched when it is not kept yet.
 
 ## The sources
 
