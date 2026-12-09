@@ -19,16 +19,37 @@ pub struct Segment {
 /// is not a number or an address that does not join.
 #[must_use]
 pub fn segments(playlist: &str, served_from: &str) -> Option<Vec<Segment>> {
-    let _ = (playlist, served_from);
-    None
+    if !super::is_hls_playlist(playlist) {
+        return None;
+    }
+    let base = url::Url::parse(served_from).ok()?;
+    let mut listed = Vec::new();
+    let mut lines = playlist.lines().map(str::trim);
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.strip_prefix("#EXTINF:") else {
+            continue;
+        };
+        let secs: f64 = rest.split(',').next()?.trim().parse().ok()?;
+        if !secs.is_finite() || secs < 0.0 {
+            return None;
+        }
+        let uri = lines
+            .by_ref()
+            .find(|l| !l.is_empty() && !l.starts_with('#'))?;
+        let url = base.join(uri).ok()?.to_string();
+        listed.push(Segment { secs, url });
+    }
+    (!listed.is_empty()).then_some(listed)
 }
 
 /// Whether `a` and `b` are cut alike: as many segments, each as long
 /// as the other's at its place.
 #[must_use]
 pub fn same_layout(a: &[Segment], b: &[Segment]) -> bool {
-    let _ = (a, b);
-    false
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| x.secs.to_bits() == y.secs.to_bits())
 }
 
 /// The index of the segment of `segments` playing `num`/`den` of the
@@ -36,8 +57,19 @@ pub fn same_layout(a: &[Segment], b: &[Segment]) -> bool {
 /// a fraction past the whole.
 #[must_use]
 pub fn at_fraction(segments: &[Segment], num: u32, den: u32) -> Option<usize> {
-    let _ = (segments, num, den);
-    None
+    if segments.is_empty() || den == 0 || num > den {
+        return None;
+    }
+    let total: f64 = segments.iter().map(|s| s.secs).sum();
+    let moment = total * f64::from(num) / f64::from(den);
+    let mut start = 0.0;
+    for (i, segment) in segments.iter().enumerate() {
+        if moment < start + segment.secs {
+            return Some(i);
+        }
+        start += segment.secs;
+    }
+    Some(segments.len() - 1)
 }
 
 /// The renditions of masters `a`, served from `a_from`, and `b`,
@@ -46,8 +78,22 @@ pub fn at_fraction(segments: &[Segment], num: u32, den: u32) -> Option<usize> {
 /// height, or a rendition's address does not join.
 #[must_use]
 pub fn lowest_common(a: &str, a_from: &str, b: &str, b_from: &str) -> Option<(String, String)> {
-    let _ = (a, a_from, b, b_from);
-    None
+    let theirs = super::parse_master_variants(b);
+    // Highest first: the last height `a` shares with `b` is the lowest.
+    let (mine, other) = super::parse_master_variants(a)
+        .into_iter()
+        .rev()
+        .find_map(|v| {
+            let other = theirs.iter().rev().find(|w| w.height == v.height)?;
+            Some((v.url, other.url.clone()))
+        })?;
+    let joined = |from: &str, uri: &str| {
+        url::Url::parse(from)
+            .and_then(|base| base.join(uri))
+            .ok()
+            .map(|u| u.to_string())
+    };
+    Some((joined(a_from, &mine)?, joined(b_from, &other)?))
 }
 
 /// `segment` from its first transport-stream sync byte: the first
@@ -57,8 +103,19 @@ pub fn lowest_common(a: &str, a_from: &str, b: &str, b_from: &str) -> Option<(St
 /// byte is itself.
 #[must_use]
 pub fn from_sync(segment: &[u8]) -> &[u8] {
-    segment
+    const PACKET: usize = 188;
+    let begins = |at: usize| {
+        (at..segment.len())
+            .step_by(PACKET)
+            .all(|next| segment[next] == SYNC)
+    };
+    (0..segment.len())
+        .find(|&at| begins(at))
+        .map_or(segment, |at| &segment[at..])
 }
+
+/// The byte every transport-stream packet begins with.
+const SYNC: u8 = 0x47;
 
 #[cfg(test)]
 #[path = "hls_layout_test.rs"]
