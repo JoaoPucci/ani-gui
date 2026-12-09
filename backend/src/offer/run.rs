@@ -21,9 +21,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::plan::{Copies, Which};
+use super::plan::{plan, Copies, Step, View, Which};
 use crate::cache::SqlitePool;
-use crate::sources::{Cx, EpisodeAsk, Served, ShowQuery, Source, SourceId};
+use crate::sources::health::{self, Failure, Outcome};
+use crate::sources::notes::{self, Spot};
+use crate::sources::{Cx, EpisodeAsk, Served, ShowQuery, Source, SourceError, SourceId};
 
 /// How long a play runs with nothing served before the page is told it
 /// is still working.
@@ -91,9 +93,209 @@ pub async fn run(
     asked: &Asked<'_>,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Played, Unserved> {
-    let _ = (pool, seats, asked, on_still);
-    Err(Unserved::Unavailable)
+    let now = crate::sources::facts::now();
+    let views: Vec<View> = seats
+        .iter()
+        .map(|seat| View {
+            id: seat.source.descriptor().id,
+            addressing: seat.source.descriptor().addressing,
+            usable: seat.usable,
+            notes: asked
+                .ask
+                .number()
+                .and_then(|n| seat.source.spot(asked.show, asked.ask.audio, n))
+                .map(|spot| notes::read(pool, &spot))
+                .unwrap_or_default(),
+        })
+        .collect();
+    let plan = plan(asked.ask, asked.show, &views, now, asked.copies);
+    let steps: Vec<Step> = plan.asked().copied().collect();
+    let mut walk = Walk {
+        pool,
+        seats,
+        asked,
+        answers: vec![None; steps.len()],
+        steps,
+        not_now: plan.skipped_unusable(),
+        now,
+        watch: Watch {
+            due: tokio::time::Instant::now() + WATCHDOG,
+            told: false,
+            on_still,
+        },
+    };
+    for i in 0..walk.steps.len() {
+        if let Some(served) = walk.served(i).await {
+            let (i, served) = walk.length_checked(i, served).await;
+            let (i, served) = walk.captions_checked(i, served).await;
+            return Ok(Played {
+                source: walk.steps[i].source,
+                which: walk.steps[i].which,
+                served,
+            });
+        }
+    }
+    Err(if walk.not_now {
+        Unserved::NotNow
+    } else {
+        Unserved::Unavailable
+    })
 }
+
+/// One play's walk down its plan: the steps asked, what each answered,
+/// and whether anything said "not now".
+struct Walk<'a, 'f> {
+    pool: &'a SqlitePool,
+    seats: &'a [Seat],
+    asked: &'a Asked<'a>,
+    steps: Vec<Step>,
+    /// What each step answered, once it was asked: the file, or
+    /// nothing.
+    answers: Vec<Option<Option<Served>>>,
+    not_now: bool,
+    now: u64,
+    watch: Watch<'f>,
+}
+
+impl Walk<'_, '_> {
+    fn seat(&self, i: usize) -> &Seat {
+        let id = self.steps[i].source;
+        self.seats
+            .iter()
+            .find(|seat| seat.source.descriptor().id == id)
+            .expect("a plan's step is a seated source")
+    }
+
+    /// The episode's number, when step `i` asks for the numbered copy
+    /// of a numbered episode: what the source's notes describe.
+    fn numbered(&self, i: usize) -> Option<u32> {
+        let ask = self.asked.ask;
+        if self.steps[i].which == Which::AsAsked && ask.version.is_some() {
+            return None;
+        }
+        ask.number()
+    }
+
+    /// Where step `i`'s source keeps its notes of the file it is asked
+    /// for, when it keeps any.
+    fn spot(&self, i: usize) -> Option<Spot> {
+        let number = self.numbered(i)?;
+        self.seat(i)
+            .source
+            .spot(self.asked.show, self.asked.ask.audio, number)
+    }
+
+    /// What step `i` answers: asked once, with its budget, and noted.
+    async fn served(&mut self, i: usize) -> Option<Served> {
+        if let Some(answer) = &self.answers[i] {
+            return answer.clone();
+        }
+        let answer = self.ask(i).await;
+        self.answers[i] = Some(answer.clone());
+        answer
+    }
+
+    async fn ask(&mut self, i: usize) -> Option<Served> {
+        let seat = self.seat(i).clone();
+        let id = self.steps[i].source;
+        let descriptor = seat.source.descriptor();
+        let budget = super::plan::budget(
+            descriptor.addressing,
+            seat.source.heard_this_launch(),
+            seat.trial_due,
+        );
+        let ask = EpisodeAsk {
+            version: match self.steps[i].which {
+                Which::AsAsked => self.asked.ask.version.clone(),
+                Which::Default => None,
+            },
+            budget,
+            ..self.asked.ask.clone()
+        };
+        self.watch.asking(id);
+        let resolving = seat.source.resolve(&self.asked.cx, self.asked.show, &ask);
+        let answer = self
+            .watch
+            .over(id, tokio::time::timeout(budget.total + GRACE, resolving))
+            .await;
+        let spot = self.spot(i);
+        match answer {
+            Ok(Ok(served)) => {
+                if let Some(spot) = &spot {
+                    let languages = served
+                        .subtitle_languages()
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect();
+                    notes::note_subtitles(self.pool, spot, languages, self.now);
+                }
+                Some(served)
+            }
+            Ok(Err(error)) => {
+                self.failed(spot.as_ref(), &error);
+                None
+            }
+            Err(_) => {
+                tracing::debug!(source = id.label(), "sources: cut past its budget");
+                health::record(self.pool, id, Outcome::Failed(Failure::AtOnce), self.now);
+                self.not_now = true;
+                None
+            }
+        }
+    }
+
+    /// What a source's failure at `spot` comes to: "not there" noted,
+    /// or the play made "not now".
+    fn failed(&mut self, spot: Option<&Spot>, error: &SourceError) {
+        match error {
+            SourceError::NoSuchEpisode | SourceError::NotCarried | SourceError::NothingNamed => {
+                if let Some(spot) = spot {
+                    notes::note_not_there_spot(self.pool, spot, self.now);
+                }
+            }
+            SourceError::Unreachable(_) | SourceError::Inconclusive => self.not_now = true,
+        }
+    }
+}
+
+/// The watchdog: tells the page, once a play has run [`WATCHDOG`] with
+/// nothing served, which source it is asking, and again at each source
+/// asked after.
+struct Watch<'f> {
+    due: tokio::time::Instant,
+    told: bool,
+    on_still: &'f mut (dyn FnMut(SourceId) + Send),
+}
+
+impl Watch<'_> {
+    /// A source is about to be asked.
+    fn asking(&mut self, id: SourceId) {
+        if self.told {
+            (self.on_still)(id);
+        }
+    }
+
+    /// `work`, done for `id`, with the page told if the watchdog comes
+    /// due meanwhile.
+    async fn over<F: std::future::Future>(&mut self, id: SourceId, work: F) -> F::Output {
+        tokio::pin!(work);
+        loop {
+            tokio::select! {
+                out = &mut work => return out,
+                () = tokio::time::sleep_until(self.due), if !self.told => {
+                    self.told = true;
+                    (self.on_still)(id);
+                }
+            }
+        }
+    }
+}
+
+#[path = "run_length.rs"]
+mod length;
+
+#[path = "run_captions.rs"]
+mod captions;
 
 #[cfg(test)]
 #[path = "run_fake_test.rs"]
