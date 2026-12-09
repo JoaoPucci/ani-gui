@@ -30,7 +30,6 @@ use std::sync::Arc;
 use crate::cache::SqlitePool;
 use crate::foundation::witness::Witness;
 use crate::sources::by_number::kept;
-use crate::sources::by_number::reach::Reach;
 use crate::sources::by_number::site::Pages;
 use crate::sources::facts::{self, ShowScope};
 use crate::sources::{
@@ -42,6 +41,8 @@ use crate::sources::{
 mod play;
 #[path = "source_survey.rs"]
 mod survey;
+#[cfg(test)]
+use survey::within;
 #[path = "source_told.rs"]
 mod told;
 
@@ -121,6 +122,28 @@ impl Source for ByNumber {
         self.descriptor
     }
 
+    /// Numbered from the show's place on its MyAnimeList entry, where
+    /// [`Self::resolve`] keeps them; none for an episode with no place.
+    fn spot(
+        &self,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+    ) -> Option<crate::sources::notes::Spot> {
+        let (entry, _) = at(show, episode).ok()?;
+        Some(crate::sources::notes::Spot {
+            source: self.descriptor.id,
+            kitsu_id: show.kitsu_id.clone(),
+            audio,
+            at: place(show, entry).named(),
+            episode,
+        })
+    }
+
+    async fn measure(&self, _cx: &Cx, served: &Served) -> Option<f64> {
+        self.pages.length(&served.stream).await
+    }
+
     async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError> {
         let (entry, first) = at(show, 1)?;
         let scope = self.scope(show, audio);
@@ -172,19 +195,6 @@ impl Witness for ByNumber {
     }
 }
 
-/// `reach` read no further than the show's part of a shared entry:
-/// where the show starts on it is what the facts are kept by, and how
-/// many of its episodes are the show's can change under a kept reach.
-fn within(show: &ShowQuery, reach: Reach) -> Reach {
-    match show.filing {
-        Filing::Shared { count, .. } => Reach {
-            through: reach.through.min(count),
-            ..reach
-        },
-        _ => reach,
-    }
-}
-
 /// The part of a shared entry that is the show's bounds how far a
 /// walk asks; a ceiling bounds it otherwise.
 fn cap(show: &ShowQuery, ceiling: Ceiling) -> Option<u32> {
@@ -198,6 +208,10 @@ fn cap(show: &ShowQuery, ceiling: Ceiling) -> Option<u32> {
 #[cfg(test)]
 #[path = "source_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "source_budget_test.rs"]
+mod budget_tests;
 
 #[cfg(test)]
 #[path = "source_resolve_test.rs"]

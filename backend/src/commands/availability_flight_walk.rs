@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::{AvailabilityFlights, Flight, Slot, Table};
+use super::{AvailabilityFlights, Claim, Flight, Slot, Table};
 use crate::app::AppState;
 use crate::commands::availability::{check_availability, AvailabilityArgs};
 
@@ -45,7 +45,9 @@ pub(super) async fn walk(
     out.done = true;
     let finished = out.flights.table().take(&out.key, id);
     if let Some(flight) = finished {
-        flight.slot.send_replace(Slot::Answered(got));
+        flight
+            .slot
+            .send_replace(Slot::Answered(got, Claim::default()));
     }
 }
 

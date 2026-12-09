@@ -47,6 +47,9 @@ pub mod legacy_script;
 pub mod logging;
 pub mod meta;
 pub mod offer;
+#[cfg(test)]
+#[path = "offline_test.rs"]
+pub(crate) mod offline;
 pub mod onboarding;
 pub mod parent_watch;
 pub mod provider_set;

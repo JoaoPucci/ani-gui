@@ -35,9 +35,11 @@ impl ByNumber {
         if cx.site == SiteAccess::Closed {
             return Err(SourceError::Inconclusive);
         }
+        // The page, and the question a "no" leads to, share the budget.
+        let by = tokio::time::Instant::now() + ask.budget.total;
         let answer = self
             .pages
-            .resolve(entry, episode, ask.audio, &ask.quality)
+            .resolve_by(entry, episode, ask.audio, &ask.quality, by)
             .await;
         match answer {
             Ok(Some(stream)) => {
@@ -47,6 +49,7 @@ impl ByNumber {
                     stream,
                     length_secs: None,
                     audio_languages: Vec::new(),
+                    listed: None,
                 })
             }
             Ok(None) => {
@@ -58,7 +61,7 @@ impl ByNumber {
                     number,
                     self.now(),
                 );
-                self.read_no(cx, show, &scope, entry, number).await
+                self.read_no(cx, show, &scope, entry, number, by).await
             }
             Err(Staged {
                 stage: Stage::Page,
@@ -93,6 +96,7 @@ impl ByNumber {
         scope: &ShowScope<'_>,
         entry: u32,
         number: u32,
+        by: tokio::time::Instant,
     ) -> Result<Served, SourceError> {
         if number == 1 {
             self.learned_first(scope, show, entry, false);
@@ -104,7 +108,7 @@ impl ByNumber {
             Some(carried) => carried,
             None => {
                 let (_, first) = at(show, 1)?;
-                let has = self.heard(self.pages.has(entry, first, scope.audio).await)?;
+                let has = self.heard(self.pages.has_by(entry, first, scope.audio, by).await)?;
                 self.learned_first(scope, show, entry, has);
                 has
             }

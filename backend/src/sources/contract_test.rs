@@ -22,6 +22,8 @@ fn ask(episode: &str) -> EpisodeAsk {
         audio: Audio::Sub,
         quality: "best".to_string(),
         version: None,
+        captions: crate::sources::contract::Captions::default(),
+        budget: crate::sources::contract::Budget::default(),
     }
 }
 
@@ -65,6 +67,7 @@ fn served(languages: &[&str]) -> Served {
         },
         length_secs: Some(1420.5),
         audio_languages: Vec::new(),
+        listed: None,
     }
 }
 
@@ -175,6 +178,7 @@ fn a_viewers_ask_to_check_again_is_the_one_request_kept_facts_do_not_answer() {
     assert!(!RequestClass::Recheck.kept_answers());
     for class in [
         RequestClass::ViewerPlay,
+        RequestClass::Preparing,
         RequestClass::ShowPage,
         RequestClass::CardCheck,
     ] {

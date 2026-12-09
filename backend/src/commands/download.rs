@@ -44,6 +44,11 @@ use resume::resumed_partials;
 #[path = "download_scratch.rs"]
 mod scratch;
 use scratch::*;
+
+/// A download's report while a play in the video sources is still
+/// working past its watchdog, among the other `status.download.` lines
+/// the dock reads: it names no source.
+pub(crate) const STILL_LOOKING: &str = "status.download.still_looking";
 #[path = "download_tool_end.rs"]
 mod tool_end;
 use tool_end::ToolRun;
@@ -310,6 +315,7 @@ where
             crate::commands::progress::ProgressLine::Matched { title } => {
                 format!("Matched {title}")
             }
+            crate::commands::progress::ProgressLine::StillWorking => STILL_LOOKING.to_string(),
         };
         on_progress(DownloadProgress { line: text });
     };
@@ -403,43 +409,14 @@ where
         referer: resolved.referer,
         subtitles: resolved.subtitles,
     };
-    // The sidecars are fetched beside the transfer, while their
-    // signed URLs are as fresh as the stream's. The transfer yields
-    // to playback the proxy is serving.
-    let is_live = || {
-        state
-            .sessions
-            .playback_live(super::download_pacing::PLAYBACK_LIVE_WINDOW)
-    };
-    // The relay opens the first time a paced run asks for it and
-    // closes when the transfer is done with it.
-    let download_relay = DownloadRelay::new(state, &source);
-    let relay = || download_relay.url();
-    let pacing = super::download_pacing::Pacing::new(
-        &is_live,
-        super::download_pacing::PACING_POLL,
-        &super::download_pacing::PACED_LANE,
-    )
-    .woken_by(state.sessions.media_noted())
-    .charged_to(&state.host_budget)
-    .with_relay(&relay);
-    super::download_transfer::transfer_with_sidecars(
-        &state.proxy_http,
-        &state.host_budget,
+    super::download_episode_transfer::transfer_episode(
+        state,
         &source,
-        &place.dir,
-        &place.stem,
-        Some(quality),
+        &place,
+        quality,
         path_env,
-        std::time::Duration::from_secs(60 * 60),
-        &mut |line| {
-            super::download_tool_output::log_progress_line(line);
-            on_progress(DownloadProgress {
-                line: line.to_string(),
-            });
-        },
-        &pacing,
         &args.mode,
+        &mut on_progress,
     )
     .await?;
 
@@ -452,7 +429,7 @@ where
 /// Errors when neither path is available (no XDG, no HOME, no
 /// override) — that case is unreachable from the GUI, which always
 /// passes a value from the modal.
-fn resolve_dest(args: &DownloadArgs) -> Result<PathBuf> {
+pub(crate) fn resolve_dest(args: &DownloadArgs) -> Result<PathBuf> {
     if let Some(s) = args.download_dir.as_deref().filter(|s| !s.is_empty()) {
         return Ok(PathBuf::from(s));
     }
@@ -1974,7 +1951,7 @@ where
 /// the spawned tool itself sees as PATH, so a bundled yt-dlp finds
 /// the ffmpeg beside it — on Windows, the one the installer downloads
 /// into that directory — for its own repackaging.
-fn tool_search_path(state: &AppState, path_env: &str) -> String {
+pub(crate) fn tool_search_path(state: &AppState, path_env: &str) -> String {
     match &state.bundled_bin {
         Some(dir) => std::env::join_paths(
             std::iter::once(dir.clone()).chain(std::env::split_paths(path_env)),
@@ -2011,7 +1988,7 @@ fn find_tool(path_env: &str, name: &str, suffixes: &[&str]) -> Option<std::path:
 /// at the moment it would spawn. Both need the same answer to the same
 /// question, and a second hand-written pair of `find_tool` calls is how
 /// they would drift apart.
-fn a_download_tool_exists(path_env: &str) -> bool {
+pub(crate) fn a_download_tool_exists(path_env: &str) -> bool {
     let suffixes = crate::scraper::fetch::EXE_SUFFIXES;
     find_tool(path_env, "yt-dlp", suffixes).is_some()
         || find_tool(path_env, "ffmpeg", suffixes).is_some()

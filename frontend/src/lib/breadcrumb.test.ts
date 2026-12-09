@@ -8,6 +8,7 @@ import {
 } from './breadcrumb';
 import fc from 'fast-check';
 import { m } from '$lib/paraglide/messages';
+import { franchiseTrail } from '$lib/watch-order/franchise-page';
 
 describe('defaultTrailFor', () => {
 	it('returns a single Home segment on the home route', () => {
@@ -32,7 +33,6 @@ describe('defaultTrailFor', () => {
 			['/settings', m.breadcrumb_settings()],
 			['/diagnostics', m.breadcrumb_diagnostics()],
 			['/about', m.breadcrumb_about()],
-			['/anime/[id]', m.breadcrumb_anime()],
 			['/play/[id]', m.breadcrumb_watching()]
 		];
 		for (const [route, label] of cases) {
@@ -40,6 +40,41 @@ describe('defaultTrailFor', () => {
 			expect(trail[0]).toEqual({ label: m.breadcrumb_home(), href: '/' });
 			expect(trail[1]).toEqual({ label });
 		}
+	});
+
+	it("holds a show page's title in its place while the show is read", () => {
+		// The word stands in for the title, and is the label that gives
+		// way: the top bar keeps it the title's room from the start, so
+		// the title landing in its place moves nothing.
+		const trail = defaultTrailFor('/anime/[id]', '/anime/42');
+		expect(trail).toEqual([
+			{ label: m.breadcrumb_home(), href: '/' },
+			{ label: m.breadcrumb_anime(), show: true }
+		]);
+		expect(yieldingSegment(trail)).toBe(1);
+	});
+
+	it("holds a franchise page's whole trail while it is read: the show it was opened from, linked, then the page", () => {
+		const trail = defaultTrailFor('/anime/[id]/franchise', '/anime/42/franchise');
+		expect(trail).toEqual([
+			{ label: m.breadcrumb_home(), href: '/' },
+			{ label: m.breadcrumb_anime(), href: '/anime/42', show: true },
+			{ label: m.watchorder_franchise_eyebrow() }
+		]);
+		// The trail the page lands with: the same segments, each with the
+		// same fields.
+		expect(trail.map((seg) => Object.keys(seg).sort())).toEqual(
+			franchiseTrail({ opened_from: { id: '42', title: 'A title' } }).map((seg) =>
+				Object.keys(seg).sort()
+			)
+		);
+	});
+
+	it("holds a franchise page's title unlinked where it is given no address", () => {
+		expect(defaultTrailFor('/anime/[id]/franchise')[1]).toEqual({
+			label: m.breadcrumb_anime(),
+			show: true
+		});
 	});
 
 	it('falls back to a bare Home parent for unknown routes', () => {
@@ -146,6 +181,36 @@ describe('yieldingSegment', () => {
 			yieldingSegment([home, { label: 'Search', href: '/search?q=jojo' }, { label: title }])
 		).toBe(2);
 		expect(yieldingSegment([home, { label: title, href: '/anime/1' }, { label: 'EP 3' }])).toBe(1);
+	});
+
+	it("gives way with the show's title even where another label is longer, as the episode's can be", () => {
+		const show = { label: 'K', href: '/anime/1', show: true };
+		expect(yieldingSegment([home, show, { label: 'Ep 1024' }])).toBe(1);
+		// While the show is read, the word standing in for its title.
+		expect(
+			yieldingSegment([
+				home,
+				{ label: 'Anime', href: '/anime/1', show: true },
+				{ label: 'Ep 1024' }
+			])
+		).toBe(1);
+	});
+
+	it('property: gives way with the last show title of a trail that has one, and the widest label of one that has none', () => {
+		fc.assert(
+			fc.property(
+				fc.array(fc.record({ label: fc.string({ unit: 'grapheme' }), show: fc.boolean() }), {
+					minLength: 1,
+					maxLength: 6
+				}),
+				(trail) => {
+					const shows = trail.map((seg, i) => (seg.show ? i : -1)).filter((i) => i !== -1);
+					const i = yieldingSegment(trail);
+					if (shows.length > 0) expect(i).toBe(shows.at(-1));
+					else expect(i).toBe(yieldingSegment(trail.map(({ label }) => ({ label }))));
+				}
+			)
+		);
 	});
 
 	it('takes the last of equally long labels, and nothing from an empty trail', () => {

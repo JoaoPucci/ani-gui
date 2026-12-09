@@ -1065,3 +1065,90 @@ async fn zokoanimes_card_at_its_own_numbered_address_is_its_absence() {
         Err(AniError::ParseFailed { .. })
     ));
 }
+
+#[tokio::test]
+async fn a_stream_is_measured_through_the_hosts_walk_from_its_smallest_rendition() {
+    // A master and its one rendition, asked with the stream's referer:
+    // the file's length is the sum of the rendition's segments.
+    let master = "https://cdn.invalid/1/master.m3u8";
+    let rendition = "https://cdn.invalid/1/low.m3u8";
+    // Listed smallest first, so the order read is the resolution's.
+    let listed = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=1920x1080\nhigh.m3u8\n";
+    let media = "#EXTM3U\n#EXTINF:600.0,\na.ts\n#EXTINF:840.5,\nb.ts\n#EXT-X-ENDLIST\n";
+    let c = megaplay_client(Hosts::new().page(master, listed).page(rendition, media));
+    let stream = crate::scraper::provider::ResolvedStream {
+        url: master.into(),
+        referer: Some("https://megaplay.buzz/".into()),
+        subtitles: Vec::new(),
+    };
+    assert_eq!(c.measured(&stream).await, Some(1_440.5));
+    assert!(
+        !c.transport()
+            .asked()
+            .iter()
+            .any(|url| url.ends_with("high.m3u8")),
+        "the larger rendition is not fetched"
+    );
+    assert_eq!(
+        c.transport().referer_of(rendition).as_deref(),
+        Some("https://megaplay.buzz/")
+    );
+}
+
+#[tokio::test]
+async fn a_stream_that_cannot_be_read_has_no_length() {
+    let c = megaplay_client(Hosts::new());
+    let stream = crate::scraper::provider::ResolvedStream {
+        url: "https://cdn.invalid/gone/master.m3u8".into(),
+        referer: None,
+        subtitles: Vec::new(),
+    };
+    assert_eq!(c.measured(&stream).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_cut_while_the_stream_stalls_is_cut_at_the_stream_not_the_site() {
+    // The site served its player page and its sources: it answered. A
+    // master the CDN holds open past the play's deadline is the
+    // stream's failure, which says nothing of whether the site
+    // answers.
+    let master = "https://cdn.example/bebop/master.m3u8";
+    let c = megaplay_client(
+        Hosts::new()
+            .page(&megaplay(1, "dub"), megaplay_player())
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .stalling(master),
+    );
+    let by = tokio::time::Instant::now() + std::time::Duration::from_secs(6);
+    let played = c
+        .resolve_staged_by(MAL, 1, "dub", crate::scraper::hls::MASTER, by)
+        .await;
+    let Err(staged) = played else {
+        panic!("answered {played:?}");
+    };
+    assert_eq!(staged.stage, Stage::Stream);
+    assert!(
+        matches!(staged.error, AniError::Timeout),
+        "{:?}",
+        staged.error
+    );
+    assert!(c.transport().asked().contains(&master.to_string()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_cut_while_the_page_stalls_is_cut_at_the_site() {
+    let c = megaplay_client(Hosts::new().stalling(&megaplay(1, "dub")));
+    let by = tokio::time::Instant::now() + std::time::Duration::from_secs(6);
+    let played = c
+        .resolve_staged_by(MAL, 1, "dub", crate::scraper::hls::MASTER, by)
+        .await;
+    let Err(staged) = played else {
+        panic!("answered {played:?}");
+    };
+    assert_eq!(staged.stage, Stage::Page);
+    assert!(
+        matches!(staged.error, AniError::Timeout),
+        "{:?}",
+        staged.error
+    );
+}

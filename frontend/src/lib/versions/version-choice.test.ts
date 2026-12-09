@@ -7,6 +7,7 @@ import {
 	rememberChoice,
 	selectedVersion,
 	storedChoice,
+	unnamedCopy,
 	versionsToOffer,
 	versionsInMode,
 	type ChoiceStorage
@@ -202,6 +203,78 @@ describe('the version selected for a show', () => {
 	it('is the first listed when the show has neither the remembered kind nor an uncensored one', () => {
 		const twoStandards: VersionInfo[] = [standard, { kind: 'standard', show_key: 'hianime:x' }];
 		expect(selectedVersion(twoStandards, 'uncensored')).toBe('standard');
+	});
+});
+
+describe('the copy a request naming none plays', () => {
+	it('is the uncensored one with the video sources switched off, as released', () => {
+		expect(unnamedCopy(undefined)).toBe('uncensored');
+		expect(unnamedCopy({})).toBe('uncensored');
+		expect(unnamedCopy({ aniGui: { flags: {} } })).toBe('uncensored');
+		expect(unnamedCopy({ aniGui: { flags: { video_sources: false } } })).toBe('uncensored');
+	});
+
+	it("is the copy the episode's number plays, the standard one, with them switched on", () => {
+		expect(unnamedCopy({ aniGui: { flags: { video_sources: true } } })).toBe('standard');
+	});
+});
+
+describe('the version selected for a show, with the video sources switched on', () => {
+	it('is the standard one when nothing is remembered, wherever it is listed', () => {
+		expect(selectedVersion([uncensored, standard], undefined, 'standard')).toBe('standard');
+		expect(selectedVersion([standard, uncensored], undefined, 'standard')).toBe('standard');
+	});
+
+	it('is the remembered one when the show carries it', () => {
+		expect(selectedVersion([uncensored, standard], 'uncensored', 'standard')).toBe('uncensored');
+	});
+
+	it('is the first listed when the show has neither the remembered kind nor a standard one', () => {
+		const twoUncensored: VersionInfo[] = [
+			uncensored,
+			{ kind: 'uncensored', show_key: 'hianime:y' }
+		];
+		expect(selectedVersion(twoUncensored, 'standard', 'standard')).toBe('uncensored');
+	});
+});
+
+describe('applying a choice, with the video sources switched on', () => {
+	const ON = { aniGui: { flags: { video_sources: true } } };
+
+	it('remembers a choice of the uncensored copy and names it from then on', () => {
+		// A play through the sources naming no version plays the copy the
+		// episode's number plays: forgetting this choice would play the
+		// other.
+		const { storage } = memory();
+		expect(applyChoice('42', 'uncensored', storage, ON)).toBe('uncensored');
+		expect(storedChoice('42', storage)).toBe('uncensored');
+	});
+
+	it('remembers a choice of the standard copy too, and names it from then on', () => {
+		// A play from a guessed Continue card takes the released path,
+		// where naming none plays the uncensored copy: a choice of the
+		// standard one is named, so every path plays it.
+		const { storage } = memory();
+		applyChoice('42', 'uncensored', storage, ON);
+		applyChoice('7', 'uncensored', storage, ON);
+		expect(applyChoice('42', 'standard', storage, ON)).toBe('standard');
+		expect(storedChoice('42', storage)).toBe('standard');
+		expect(storedChoice('7', storage)).toBe('uncensored');
+	});
+
+	it("reads the switch from the window's launch flags when the caller does not name it", () => {
+		const g = globalThis as { window?: unknown };
+		const before = g.window;
+		g.window = ON;
+		try {
+			const { storage } = memory();
+			expect(applyChoice('42', 'uncensored', storage)).toBe('uncensored');
+			expect(applyChoice('42', 'standard', storage)).toBe('standard');
+			expect(selectedVersion([uncensored, standard], undefined)).toBe('standard');
+		} finally {
+			if (before === undefined) delete g.window;
+			else g.window = before;
+		}
 	});
 });
 

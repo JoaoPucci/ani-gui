@@ -90,6 +90,26 @@ pub fn card_witnesses(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Arc<dyn Witn
     witnesses_by(state, registry::card_witness, true)
 }
 
+/// The sources a play asks ([`super::run`]): those [`seated`] seats,
+/// each with whether it can be asked now and whether it is down and
+/// due a trial, which gives its first answer a shorter window.
+#[must_use]
+pub fn seats(state: &Arc<AppState>, on: SourcesOn) -> Vec<super::run::Seat> {
+    let now = crate::sources::facts::now();
+    seated(state, on)
+        .into_iter()
+        .map(|seated| {
+            let id = seated.source.descriptor().id;
+            super::run::Seat {
+                usable: seated.standing == Standing::Usable,
+                trial_due: health::standing(false, health::kept(&state.cache_pool, id), now)
+                    == health::Standing::TrialDue,
+                source: seated.source,
+            }
+        })
+        .collect()
+}
+
 /// The sources asked by number that can witness how many episodes a
 /// MyAnimeList entry holds: seated as [`seated`] seats them, usable,
 /// in the order they are asked in.

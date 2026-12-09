@@ -222,7 +222,7 @@
 	// of one pick" in docs/title-resolution.md), as the availability
 	// answer names them; and the version remembered for the show,
 	// which every play and download request names. Nothing remembered
-	// leaves the backend's default, the uncensored copy.
+	// leaves the backend's default (`unnamedCopy`).
 	let showVersions = $state<VersionInfo[]>([]);
 	let versionChoice = $state<VersionKind | undefined>(undefined);
 	// The mode the versions were answered in: what they say of each
@@ -1311,7 +1311,7 @@
 				// this navigation has run yet or not.
 				pageTrail.name(page.url.pathname, [
 					{ label: m.breadcrumb_home(), href: '/' },
-					{ label: d.canonical_title ?? m.breadcrumb_anime() }
+					{ label: d.canonical_title ?? m.breadcrumb_anime(), show: true }
 				]);
 				const seed = (d.canonical_title ?? '').split(/\s+/).slice(0, 2).join(' ').trim();
 				if (seed.length >= 2) {

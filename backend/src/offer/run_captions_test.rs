@@ -1,0 +1,181 @@
+//! The subtitle rule of a play (section 4.6): the first source plays
+//! unless it lacks the viewer's language and the next source has it.
+
+use std::sync::{Arc, Mutex};
+
+use super::fake::{ask, asked, log, pool, serve, show, Answer, Fake, Log, PLAY};
+use super::*;
+use crate::sources::notes;
+use crate::sources::registry::ORDER;
+use crate::sources::{Captions, SourceError};
+
+const NEAR: f64 = 24.0 * 60.0;
+const FAR: f64 = 85.0 * 60.0;
+
+fn langs(length: f64, langs: &[&'static str]) -> Answer {
+    Answer::Serve {
+        length: Some(length),
+        langs: langs.to_vec(),
+    }
+}
+
+fn spot_of(id: SourceId) -> notes::Spot {
+    notes::Spot {
+        source: id,
+        kitsu_id: "7".into(),
+        audio: crate::sources::Audio::Sub,
+        at: String::new(),
+        episode: 1,
+    }
+}
+
+fn seats(log: &Arc<Mutex<Log>>, answers: [Answer; 3]) -> Vec<Seat> {
+    ORDER
+        .iter()
+        .zip(answers)
+        .map(|(id, answer)| Fake::new(*id, answer, log).seat())
+        .collect()
+}
+
+/// A play of episode 1 by a viewer whose app runs in Brazilian
+/// Portuguese.
+async fn play(pool: &SqlitePool, seats: &[Seat]) -> Played {
+    let show = show();
+    let ask = EpisodeAsk {
+        captions: Captions {
+            remembered: None,
+            locale: "pt-BR".into(),
+        },
+        ..ask("1")
+    };
+    let asked = Asked {
+        show: &show,
+        ask: &ask,
+        cx: PLAY,
+        copies: Copies::FallBack,
+    };
+    run(pool, seats, &asked, &mut |_| {}).await.expect("served")
+}
+
+#[tokio::test]
+async fn a_file_with_the_viewers_language_plays_and_nobody_else_is_asked() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [
+            langs(NEAR, &["en", "pt-BR"]),
+            langs(NEAR, &["pt-BR"]),
+            serve(None),
+        ],
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
+    assert_eq!(asked(&log), vec![ORDER[0]]);
+}
+
+#[tokio::test]
+async fn the_next_source_with_the_language_plays_its_video_and_subtitles_together() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [
+            langs(NEAR, &["en"]),
+            langs(NEAR, &["en", "pt-BR"]),
+            serve(None),
+        ],
+    );
+    let played = play(&pool, &seats).await;
+    assert_eq!(played.source, ORDER[1]);
+    assert_eq!(played.served.subtitle_languages(), vec!["en", "pt-BR"]);
+    let now = crate::sources::facts::now();
+    assert_eq!(
+        notes::read(&pool, &spot_of(ORDER[1])).subtitles(now),
+        Some(&["en".to_string(), "pt-BR".to_string()][..]),
+        "its list is kept as an episode note"
+    );
+}
+
+#[tokio::test]
+async fn a_next_source_without_the_language_leaves_the_first_playing() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["es"]), serve(None)],
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
+    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1]]);
+}
+
+#[tokio::test]
+async fn a_next_source_noted_without_the_language_is_not_asked() {
+    let (pool, log) = (pool(), log());
+    notes::note_subtitles(
+        &pool,
+        &spot_of(ORDER[1]),
+        vec!["es".into()],
+        crate::sources::facts::now(),
+    );
+    let seats = seats(
+        &log,
+        [langs(NEAR, &["en"]), langs(NEAR, &["pt-BR"]), serve(None)],
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
+    assert_eq!(asked(&log), vec![ORDER[0]]);
+}
+
+#[tokio::test]
+async fn the_source_with_a_list_is_never_asked_for_subtitles() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [
+            Answer::Fail(SourceError::NoSuchEpisode),
+            langs(NEAR, &["en"]),
+            langs(NEAR, &["pt-BR"]),
+        ],
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[1]);
+    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1]]);
+}
+
+#[tokio::test]
+async fn the_next_source_plays_only_under_its_own_length_check() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [langs(NEAR, &["en"]), langs(FAR, &["pt-BR"]), serve(None)],
+    );
+    assert_eq!(play(&pool, &seats).await.source, ORDER[0]);
+}
+
+#[tokio::test]
+async fn a_file_that_won_the_length_check_is_held_to_the_subtitle_rule_after_it() {
+    // The first file is far, the second near and lacking the language,
+    // the third is the source with a list: the second plays.
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [
+            langs(FAR, &["pt-BR"]),
+            langs(NEAR, &["en"]),
+            langs(NEAR, &["pt-BR"]),
+        ],
+    );
+    let played = play(&pool, &seats).await;
+    assert_eq!(played.source, ORDER[1]);
+    assert_eq!(asked(&log), vec![ORDER[0], ORDER[1]]);
+}
+
+#[tokio::test]
+async fn every_list_a_play_was_served_is_noted() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(
+        &log,
+        [langs(NEAR, &["en", "pt-BR"]), serve(None), serve(None)],
+    );
+    play(&pool, &seats).await;
+    let now = crate::sources::facts::now();
+    assert_eq!(
+        notes::read(&pool, &spot_of(ORDER[0])).subtitles(now),
+        Some(&["en".to_string(), "pt-BR".to_string()][..])
+    );
+}

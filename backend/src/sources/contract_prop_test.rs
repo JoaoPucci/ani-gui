@@ -38,6 +38,8 @@ proptest! {
             audio: Audio::Sub,
             quality: "best".to_string(),
             version: None,
+            captions: crate::sources::contract::Captions::default(),
+            budget: crate::sources::contract::Budget::default(),
         };
         prop_assert_eq!(ask.number(), Some(number));
     }
@@ -53,6 +55,8 @@ proptest! {
             audio: Audio::Dub,
             quality: "best".to_string(),
             version: None,
+            captions: crate::sources::contract::Captions::default(),
+            budget: crate::sources::contract::Budget::default(),
         };
         let digits_alone = !label.is_empty() && label.bytes().all(|b| b.is_ascii_digit());
         if !digits_alone {
@@ -86,6 +90,7 @@ proptest! {
             },
             length_secs: None,
             audio_languages: Vec::new(),
+            listed: None,
         };
         let mut expected: Vec<&str> = Vec::new();
         for lang in &listed {
@@ -105,5 +110,41 @@ proptest! {
         let survey = Survey { reach, extras: extras.clone(), versions: Vec::new() };
         let empty = reach == Some(0) && extras.is_empty();
         prop_assert_eq!(survey.holds_anything(), !empty);
+    }
+}
+
+fn languages() -> impl Strategy<Value = Vec<String>> {
+    prop::collection::vec(
+        prop::sample::select(vec!["en", "es-419", "pt-BR", "ru", "ja", "", "x"])
+            .prop_map(str::to_string),
+        0..5,
+    )
+}
+
+proptest! {
+    /// A noted list that holds the language the viewer picked has it,
+    /// wherever it is listed; one that holds nothing lacks any
+    /// language the viewer wants.
+    #[test]
+    fn a_noted_list_has_the_picked_language_wherever_it_is(
+        picked in "(en|pt-BR|ja)",
+        locale in "(en|ru|es-419|)",
+        others in languages(),
+        at in 0usize..5,
+    ) {
+        let captions = Captions { remembered: Some(picked.clone()), locale };
+        let mut languages = others;
+        languages.insert(at.min(languages.len()), picked);
+        prop_assert!(captions.found_among(&languages));
+        prop_assert!(!captions.found_among(&[]));
+    }
+
+    /// Subtitles switched off name no language: the app's language is
+    /// the one wanted, as when nothing was picked.
+    #[test]
+    fn off_is_no_language_picked(locale in "(en|ru|es-419|)", languages in languages()) {
+        let off = Captions { remembered: Some("off".into()), locale: locale.clone() };
+        let none = Captions { remembered: None, locale };
+        prop_assert_eq!(off.found_among(&languages), none.found_among(&languages));
     }
 }

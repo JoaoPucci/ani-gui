@@ -108,6 +108,31 @@ pub fn most_wanted_within(
     (kept, dropped)
 }
 
+/// Whether `tracks` hold the language `wanted` names: the remembered
+/// choice when there is one, else the locale's language. A track the
+/// player would start on only because it is marked default, or only
+/// because it is English, is not the wanted language. A `wanted` that
+/// names no language finds it everywhere.
+#[must_use]
+pub fn has_wanted(tracks: &[SubtitleTrack], wanted: Wanted<'_>) -> bool {
+    let remembered = wanted.remembered.and_then(parse_tag);
+    let user = parse_tag(wanted.locale);
+    // A rank below the default's names the remembered language (0 to
+    // 2) or the locale's (3 to 5).
+    let wanted_rank = match (&remembered, &user) {
+        (Some(_), _) => 0..=2,
+        (None, Some(_)) => 3..=5,
+        (None, None) => return true,
+    };
+    tracks
+        .iter()
+        .any(|t| wanted_rank.contains(&rank(t, remembered.as_ref(), user.as_ref())))
+}
+
 #[cfg(test)]
 #[path = "track_preference_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "track_preference_prop_test.rs"]
+mod prop_tests;

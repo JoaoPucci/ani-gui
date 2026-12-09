@@ -9,7 +9,7 @@
 //! requests of a walk included, is a [`Pages`] wrapping another.
 
 use crate::error::AniError;
-use crate::scraper::direct::{DirectClient, Staged};
+use crate::scraper::direct::{DirectClient, Stage, Staged};
 use crate::scraper::fetch::Fetch;
 use crate::scraper::provider::ResolvedStream;
 use crate::sources::Audio;
@@ -38,6 +38,46 @@ pub trait Pages: Send + Sync {
         audio: Audio,
         quality: &str,
     ) -> Result<Option<ResolvedStream>, Staged>;
+
+    /// [`Self::has`], cut at `by`: a cut is the site not answering,
+    /// [`AniError::Timeout`].
+    async fn has_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        by: tokio::time::Instant,
+    ) -> Result<bool, AniError> {
+        tokio::time::timeout_at(by, self.has(entry, episode, audio))
+            .await
+            .unwrap_or(Err(AniError::Timeout))
+    }
+
+    /// [`Self::resolve`], cut at `by`: a cut is the site not answering
+    /// its page, [`AniError::Timeout`] at [`Stage::Page`].
+    async fn resolve_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        quality: &str,
+        by: tokio::time::Instant,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        tokio::time::timeout_at(by, self.resolve(entry, episode, audio, quality))
+            .await
+            .unwrap_or(Err(Staged {
+                stage: Stage::Page,
+                error: AniError::Timeout,
+            }))
+    }
+
+    /// How long `stream` plays, in seconds, measured from its playlist
+    /// ([`crate::scraper::hls::measured`]). `None` when it cannot be
+    /// read.
+    async fn length(&self, stream: &ResolvedStream) -> Option<f64> {
+        let _ = stream;
+        None
+    }
 }
 
 #[async_trait::async_trait]
@@ -62,6 +102,44 @@ impl<F: Fetch> Pages for DirectClient<F> {
             stage,
             error: held(error, awaiting),
         })
+    }
+
+    /// Cut at `by`; a cut while the request waits on the app's own
+    /// gate is the gate's refusal, not the site's silence ([`held`]).
+    async fn has_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        by: tokio::time::Instant,
+    ) -> Result<bool, AniError> {
+        let answer = tokio::time::timeout_at(by, Self::has(self, entry, episode, audio.mode()))
+            .await
+            .unwrap_or(Err(AniError::Timeout));
+        admitted(answer, self.transport().awaiting_admission())
+    }
+
+    /// Cut at `by`, as [`Self::has_by`] is.
+    async fn resolve_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        quality: &str,
+        by: tokio::time::Instant,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        let answer = self
+            .resolve_staged_by(entry, episode, audio.mode(), quality, by)
+            .await;
+        let awaiting = self.transport().awaiting_admission();
+        answer.map_err(|Staged { stage, error }| Staged {
+            stage,
+            error: held(error, awaiting),
+        })
+    }
+
+    async fn length(&self, stream: &ResolvedStream) -> Option<f64> {
+        self.measured(stream).await
     }
 }
 

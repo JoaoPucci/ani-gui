@@ -31,14 +31,23 @@ export function keepDrawnBand(
 
 /**
  * The topbar trail for the franchise page: Home, the show it was
- * opened from (a link back to it), where the page lists it, then
- * "Franchise".
+ * opened from (a link back to it), then "Franchise". Where the page
+ * does not list the show, the word that stood in for it while the page
+ * was read stays, linked back to `showHref`, the page it was opened
+ * at: the title's place is held either way, so the page landing leaves
+ * the top bar as it was.
  */
-export function franchiseTrail(page: Pick<FranchiseWire, 'opened_from'>): BreadcrumbSegment[] {
+export function franchiseTrail(
+	page: Pick<FranchiseWire, 'opened_from'>,
+	showHref?: string
+): BreadcrumbSegment[] {
 	const from = page.opened_from;
+	const show = from
+		? { label: from.title, href: `/anime/${from.id}` }
+		: { label: m.breadcrumb_anime(), ...(showHref ? { href: showHref } : {}) };
 	return [
 		{ label: m.breadcrumb_home(), href: '/' },
-		...(from ? [{ label: from.title, href: `/anime/${from.id}` }] : []),
+		{ ...show, show: true },
 		{ label: m.watchorder_franchise_eyebrow() }
 	];
 }

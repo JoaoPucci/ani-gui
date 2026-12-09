@@ -68,12 +68,14 @@ fn bearer_from_headers_accepts_extra_whitespace_after_scheme() {
 // These exercise the handler bodies through the real axum router so
 // the lines they touch get attributed to `api/account.rs` by lcov. The
 // upstream-network calls (`account::me` → AniList GraphQL) can't reach
-// anything in tests; we either:
+// anything in tests: the state's clients are offline
+// (`crate::offline`), so the call fails at once on this machine, as it
+// does for a user with no network. We either:
 //
 //   - pin paths that bail BEFORE the upstream call (missing/bad
 //     bearer, unknown provider slug, malformed JSON), or
-//   - exercise paths whose explicit InvalidToken branch fires when
-//     the upstream call returns an error (the delete fallback gate).
+//   - exercise the paths an offline owner lookup takes (the cached
+//     read's and the disconnect's fallback, and its secret gate).
 //
 // Coverage for the `account.rs` ratchet: the security gate on the
 // disconnect fallback landed without test cover for the handler body,
@@ -95,9 +97,9 @@ fn test_state(td: &TempDir) -> Arc<AppState> {
     Arc::new(AppState {
         secret: AppSecret::random(),
         sessions: SessionTable::new(),
-        proxy_http: reqwest::Client::new(),
+        proxy_http: crate::offline::client(),
         host_budget: crate::proxy::host_budget::HostBudget::fresh(),
-        meta_http: reqwest::Client::new(),
+        meta_http: crate::offline::client(),
         proxy_origin: ProxyOrigin::new("127.0.0.1", 12_345),
         bundled_bin: None,
         legacy_sweep: crate::legacy_script::SweepReport::default(),
@@ -105,7 +107,7 @@ fn test_state(td: &TempDir) -> Arc<AppState> {
         providers: crate::provider_set::ProviderSet::for_tests(),
         image_cache_dir: td.path().join("images"),
         cache_pool: crate::cache::open_in_memory().expect("in-mem pool"),
-        kitsu: KitsuClient::new(reqwest::Client::new()),
+        kitsu: KitsuClient::new(crate::offline::client()),
         config_path: td.path().join("config.toml"),
         state_dir: td.path().join("state"),
         internal_secret: InternalSecret::from_hex_for_test("dead").unwrap(),
@@ -122,9 +124,9 @@ fn test_state_with_kitsu(td: &TempDir, kitsu_uri: &str) -> Arc<AppState> {
     Arc::new(AppState {
         secret: AppSecret::random(),
         sessions: SessionTable::new(),
-        proxy_http: reqwest::Client::new(),
+        proxy_http: crate::offline::client(),
         host_budget: crate::proxy::host_budget::HostBudget::fresh(),
-        meta_http: reqwest::Client::new(),
+        meta_http: crate::offline::client(),
         proxy_origin: ProxyOrigin::new("127.0.0.1", 12_345),
         bundled_bin: None,
         legacy_sweep: crate::legacy_script::SweepReport::default(),
@@ -132,7 +134,7 @@ fn test_state_with_kitsu(td: &TempDir, kitsu_uri: &str) -> Arc<AppState> {
         providers: crate::provider_set::ProviderSet::for_tests(),
         image_cache_dir: td.path().join("images"),
         cache_pool: crate::cache::open_in_memory().expect("in-mem pool"),
-        kitsu: KitsuClient::with_base(reqwest::Client::new(), kitsu_uri),
+        kitsu: KitsuClient::with_base(crate::offline::client(), kitsu_uri),
         config_path: td.path().join("config.toml"),
         state_dir: td.path().join("state"),
         internal_secret: InternalSecret::from_hex_for_test("dead").unwrap(),

@@ -254,7 +254,7 @@ test("a watcher that fails to spawn is logged", () => {
 // The watcher's shell itself, run for real against a stand-in gdbus.
 // It is Linux's only (the module listens for nothing elsewhere), and
 // the death signal setpriv sets is Linux's own.
-const linuxOnly = { skip: process.platform !== "linux" };
+const linuxOnly = { skip: process.platform !== "linux" && "the session watcher is a Linux shell over gdbus" };
 
 function fakeGdbusDir(script) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "session-watch-"));

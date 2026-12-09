@@ -17,13 +17,14 @@
  *
  * The breadcrumb. The topbar holds the trail (Home · the show · the
  * episode), the search pill and the window's buttons. The trail is the
- * one that gives way, by its longest label, the show's title; the
- * search pill was meant to give way first, down to its narrowest, but
- * a text field is twenty characters wide whatever it says, so its
- * narrowest was 350px and more, and at 960 wide the title was left
- * "Fr…" in Russian, whose other labels are the longest. Now an idle,
- * empty field is as wide as its placeholder, and the title has the
- * rest.
+ * one that gives way, by the show's title; the title keeps six rem of
+ * the row, or all of itself where that is less, and when the row runs
+ * short of that, the rest of the row gives way first, and last the
+ * trail moves to a row of its own ($lib/topbar/fold). A text field is
+ * twenty characters wide whatever it says, and at 960 wide that once
+ * left the title "Fr…" in Russian, whose other labels are the longest.
+ * The pill is as wide as the window says now, and never narrower than
+ * its placeholder.
  *
  * Layout is the subject, so this runs in the packaged app's Chromium,
  * in each locale the app ships (read from the frontend's inlang
@@ -58,14 +59,13 @@
  *   - the search field's placeholder is whole;
  *   - the trail, the search pill and what follows them sit in that
  *     order without overlapping, inside the window, and the page does
- *     not scroll sideways.
+ *     not scroll sideways; where the trail has a row of its own, it is
+ *     under the rest, and clear of it.
  *
- * The search pill in use, at the smallest window, at one where the
- * pill's floor is the widest thing about it, and at one with room:
- *   - focused, it is never narrower than 22rem, the least it was
- *     before, or than a narrow window can spare (100vw less 44rem), so
- *     the results under it have their room, the trail's labels theirs
- *     and the title its own;
+ * The search pill in use, at the smallest window, at one between it
+ * and a desktop's, and at one with room:
+ *   - focused, it is as wide as idle: a query being typed does not
+ *     resize it, and the title keeps its room beside it;
  *   - left holding a query, short or longer than any field, the title
  *     keeps the same room as beside an empty one, and the pill is as
  *     wide for the long query as for the short;
@@ -86,14 +86,11 @@
  * among those); where the words show, taking it out changes the
  * picture, so the comparison can tell.
  *
- * What it does not see: a row that holds more than the trail, the
- * search pill and the window's buttons. An update badge, a download's
- * button and a signed-in account's chip each sit between the pill and
- * the buttons when there is one, and each takes room from the title
- * that is not measured here. Nor a face wider than the stand-in. At
- * the smallest window that row leaves the title no room:
- * docs/deferred-work.md, "A crowded top bar leaves the show's title no
- * room at the smallest window".
+ * The row walked here is a signed-out reader's: the trail, the search
+ * pill and the window's buttons. The most crowded row the bar holds,
+ * with an update badge, a download's button and a signed-in account's
+ * chip between the pill and the buttons, and in DejaVu, is walked by
+ * topbar-crowded.spec.ts.
  *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
@@ -187,15 +184,8 @@ const WINDOWS = [
  *  longer than that. */
 const TITLE_ROOM_REM = 6;
 
-/** The search pill's width while focused, in rem, and what a window
- *  keeps back from it where it is too narrow for that (`.topbar-search`
- *  in the layout: `min(22rem, 100vw - 44rem)`). */
-const SEARCH_IN_USE_REM = 22;
-const SEARCH_WINDOW_REST_REM = 44;
-
-/** A walked window with 44rem and 22rem to spare, where an idle pill
- *  is narrower than 22rem: the focused pill is its floor there. */
-const IN_USE_FLOOR = [1060, 744] as const;
+/** A walked window between the smallest and a desktop's. */
+const BETWEEN = [1060, 744] as const;
 
 /** A query longer than any field the walk meets. */
 const LONG_QUERY = "frieren beyond journey's end season two";
@@ -564,7 +554,13 @@ function readTopbar(page: Page) {
   return page.evaluate(() => {
     const box = (el: Element) => {
       const r = el.getBoundingClientRect();
-      return { left: r.left, right: r.right, width: r.width };
+      return {
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: r.bottom,
+        width: r.width,
+      };
     };
     const bar = document.querySelector(".topbar");
     const crumbs = bar?.querySelector(".crumbs");
@@ -620,6 +616,9 @@ function readTopbar(page: Page) {
       ),
       bar: box(bar),
       crumbs: box(crumbs),
+      // The labels' extent: where the trail has a row of its own, its
+      // box spans the row.
+      trail: box(crumbs.querySelector("ol") ?? crumbs),
       labels,
       search: box(search),
       field: {
@@ -670,12 +669,31 @@ function expectTitleRoom(bar: Topbar, at: string) {
 }
 
 /** The trail, the search pill and what follows it in that order,
- *  apart, inside the window, and the page not scrolling sideways. */
+ *  apart, inside the window, and the page not scrolling sideways. The
+ *  trail before the pill on one row, or under everything on a row of
+ *  its own. */
 function expectApart(bar: Topbar, at: string, width: number) {
-  expect(
-    bar.crumbs.right,
-    `${at}: the trail ends before the search pill`,
-  ).toBeLessThanOrEqual(bar.search.left + 0.5);
+  if (bar.crumbs.top >= bar.search.bottom - 0.5) {
+    expect(
+      bar.trail.right,
+      `${at}: the trail, on its own row, ends inside the window`,
+    ).toBeLessThanOrEqual(width + 0.5);
+    for (const [i, item] of bar.after.entries()) {
+      // The window's buttons reach past the first row's foot.
+      const clear =
+        bar.trail.top >= item.bottom - 0.5 ||
+        bar.trail.right <= item.left + 0.5;
+      expect(
+        clear,
+        `${at}: the trail, on its own row, is clear of item ${i + 1} after the search pill`,
+      ).toBe(true);
+    }
+  } else {
+    expect(
+      bar.crumbs.right,
+      `${at}: the trail ends before the search pill`,
+    ).toBeLessThanOrEqual(bar.search.left + 0.5);
+  }
   let edge = bar.search.right;
   expect(
     bar.after.length,
@@ -1052,7 +1070,7 @@ for (const locale of LOCALES) {
       const field = page.locator(".topbar-search input");
       for (const [width, height] of [
         SMALLEST,
-        IN_USE_FLOOR,
+        BETWEEN,
         [1280, 800],
       ] as const) {
         const at = `${locale}, ${width}×${height}`;
@@ -1061,31 +1079,16 @@ for (const locale of LOCALES) {
         await page.mouse.move(2, height - 2);
         await settle(page);
         const idle = (await readTopbar(page))!;
-        const room = Math.min(
-          SEARCH_IN_USE_REM * idle.rem,
-          width - SEARCH_WINDOW_REST_REM * idle.rem,
-        );
 
-        // Focused: its floor, and the trail still in order beside it,
-        // the title with its room, in each face.
+        // Focused: as wide as idle, and the trail still in order beside
+        // it, the title with its room, in each face.
         await field.focus();
         await settle(page);
         const focused = (await readTopbar(page))!;
         expect(
-          Math.abs(focused.search.width - Math.max(room, idle.search.width)),
-          `${at}: focused, the pill is ${focused.search.width.toFixed(1)}px wide`,
-        ).toBeLessThan(1);
-        if (width === IN_USE_FLOOR[0]) {
-          // Here the floor is what holds the pill: idle it is narrower.
-          expect(
-            idle.search.width,
-            `${at}: idle, the pill is narrower than its focused floor`,
-          ).toBeLessThan(SEARCH_IN_USE_REM * idle.rem - 1);
-          expect(
-            Math.abs(focused.search.width - SEARCH_IN_USE_REM * idle.rem),
-            `${at}: focused, the pill is ${SEARCH_IN_USE_REM}rem wide`,
-          ).toBeLessThan(1);
-        }
+          Math.abs(focused.search.width - idle.search.width),
+          `${at}: focused, the pill is ${focused.search.width.toFixed(1)}px wide, idle ${idle.search.width.toFixed(1)}px`,
+        ).toBeLessThan(0.5);
         expectLabels(focused, `${at}, focused`);
         expectApart(focused, `${at}, focused`, width);
         expectTitleRoom(focused, `${at}, focused`);

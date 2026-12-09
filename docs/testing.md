@@ -78,12 +78,25 @@ cd backend && cargo test --test proptests
 # ... and as CI's Unix legs run it, under a temporary directory whose
 # name a shell, a TOML string or a printf format reads specially
 cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace
+# ... and as CI runs it, offline: every request that honours the proxy
+# variables goes to a proxy that refuses it and records it, and the run
+# fails if one headed off this machine, even with every test green.
+# tools/offline-run/src/lib.rs says what goes around it. Add
+# `-- --test-threads=1` to see each request beside the test that sent it.
+# The guard is run as its binary: `cargo run` would hand the suite its
+# package variables, and cargo rebuilds crates whose build scripts watch
+# them, ring among them
+cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features
 
 # Frontend
 cd frontend && pnpm test
 cd frontend && pnpm test:acceptance
 
-# Architectural invariants (always fast; ci_caches.sh, and the bats
+# Electron main-process helpers (node:test over electron/lib/*.test.cjs)
+cd electron && pnpm test
+
+# Architectural invariants (always fast; ci_caches.sh, flag_overrides.sh,
+# test_run_key.sh and electron_unit.sh, and the bats
 # workflow-certification self-test, parse CI config with PyYAML —
 # python3-yaml on Debian/Ubuntu — and fail without it)
 bash tests/arch/run-all.sh
@@ -151,6 +164,26 @@ with `appWindow` before setting any route, sets `refuseUnstubbed`
 first because when every route is set while the window is still being
 attached, none of them reaches it.
 
+`appWindow` hands the window over only once the app's router is
+listening for link clicks. SvelteKit starts its router only after a
+document's first navigation has finished. A link clicked before then
+is the browser's to follow, and the browser loads the page from
+scratch, which replaces the document and everything a spec had put on
+it. The app's document marks the moment: the root layout's
+`afterNavigate`, on the first navigation, queues a task that sets
+`data-router-ready` on `<html>`. The callback itself runs just before
+the router starts, and the task just after
+(`frontend/src/lib/router-ready.ts`). Nothing in the app reads the
+mark. The page `appWindow` returns waits for it in `goto`, `reload`,
+`goBack` and `goForward` as well, whenever the document they leave it
+on is the app's, since each of them can load a document from scratch
+and resolves before the router starts. A document the app loads by
+itself is not waited for: a locale change reloads the page, and so
+does a spec's `location.assign` or `window.location.href`. Before
+following a link after one of those, a spec calls `routerReady` from
+the same helper. `router-ready.spec.ts` follows a link at the earliest
+moment each path allows and checks that the document survived.
+
 A stub answers through `answer` in `electron/e2e/stubs.ts`, never in
 place inside Playwright. `answer` holds what the stub says at a local
 stub server (`electron/lib/e2e-stub-server.cjs`) and sends the request
@@ -177,6 +210,21 @@ and, for a launch through Playwright's driver, the page's own
 `pageerror` events too. The guard's `test` then fails a test on any
 such line it did not declare with `expectViolation`. An error the
 renderer catches and logs itself is not one of them.
+
+The helper reads the app's stdout and stderr from the moment the app is
+spawned, for the guard and for the record a failing test reports of
+what each app said and how it ended. Playwright's driver hands the
+app's process over only once its launch has resolved, and the launch
+waits until every page the app has open has finished attaching. A boot that
+stalls holds the launch for as long as it stalls, two minutes on CI
+before the boot's own deadline failed it, and everything the app wrote
+meanwhile used to go unread, including the line saying why the boot
+failed. The driver runs in the test's own process and spawns the app
+through Node's `child_process.spawn`, so the helper replaces that
+function and starts reading the streams as the spawn returns. If a
+later Playwright starts the app some other way, the spawn goes unseen
+and the app is read from the moment its launch resolved. The record
+says so, and `app-output.spec.ts` fails.
 
 A spec that plays a stream starts it as a viewer does, by clicking the
 home page's Continue card (`electron/e2e/real-play.ts`), and the play
@@ -287,6 +335,26 @@ catches the usual spellings of such a selection (the selecting tools,
 the parent-pid field's name, listings of `/proc`); its header lists
 what it cannot see.
 
+The suite's `test` (`electron/e2e/policy-guard.ts`) holds every spec
+to the `stopApp` rule. A test that ends with an app it launched
+through `launchPackagedApp` never handed to `stopApp` fails. If the
+app is still running then — left running, or the app of a test that
+timed out before its own stop had run — its teardown stops it, through
+`stopApp`; an app that had already ended some other way, such as
+Playwright's own `app.close()`, is reported and nothing is signalled.
+`app.close()` waits for the app to quit with no bound of its own, does
+not kill what the app left in its group and says nothing of a crash as
+it quits. A spec may still call `app.close()` to watch the app quit by
+itself (`keyring-unresponsive.spec.ts`), as long as `stopApp` follows.
+The teardown also waits for any stop still under way, such as one the
+cold-launch retry stopped waiting for, so the next test does not start
+beside it. `stop-app-guard.spec.ts` runs the guard's check. The guard
+runs the specs rather than reading them: whether a `.close()` ends the
+app depends on what its receiver is, which a `grep` cannot tell. It
+does not see `spawnPackagedApp`'s children, which
+`terminal-closed.spec.ts` stops itself, nor an app launched in a
+`beforeAll`, outside any test; no spec launches one there.
+
 CI runs the same suite on X11, under Xvfb (`xvfb-run`): GitHub's
 runners have no Wayland. Wayland behaviour is covered by local runs
 only. The launch helper accepts Xvfb only on a GitHub Actions runner
@@ -331,12 +399,15 @@ animation frames, and the app's window is made hidden and revealed once
 its page has drawn two of them. `reveal-without-frames.spec.ts` launches
 the app with `--disable-gpu` (the launch helper's `switches`) and checks
 that the boot completes and the splash hands over to the window. In the
-headless GNOME Shell session the hidden window really gets no frames,
+headless GNOME Shell session the hidden window usually gets no frames,
 so the spec fails there if nothing maps the window, and it also checks
-that the wake mapped it (`electron/lib/app-window.cjs`). On CI's Xvfb,
-X11 keeps hidden windows ticking with or without a GPU, so the same
-spec passes there whether the wake works or not: CI cannot see this
-defect, and only the local run of the packaged suite covers it.
+that the wake mapped it (`electron/lib/app-window.cjs`). Not every
+launch there needs the wake: in some, the page's rendered word arrives
+before the wake is due. The spec then launches the app again, five
+launches in all at most, and fails if none of them needed the wake. On
+CI's Xvfb, X11 keeps hidden windows ticking with or without a GPU, so
+the same spec passes there whether the wake works or not: CI cannot see
+this defect, and only the local run of the packaged suite covers it.
 
 One process is not launched by the helper: the app the splash's Restart
 starts again (`splash-stuck.spec.ts`). It is outside the test's process
@@ -376,15 +447,33 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | Workflow | Triggers | Gating |
 |---|---|---|
 | `bash.yml` | PR touches `tests/bash/**`, `tests/arch/**`, a script the suites execute, a workflow, or a composite action under `.github/actions/` | yes |
-| `rust.yml` | PR touches `backend/**`, `tests/fixtures/**`, `rust-toolchain.toml`, `tests/picker-oracle/fixtures-golden.json`, `tests/picker-oracle/cases/**`, `tests/tracker-map-oracle/fixtures-golden.json`, `tools/hostile-tmpdir.sh`, `tools/rust-lcov.sh`, `.github/actions/apt-install/` or the workflow — decided by `tools/rust-workflow-filter.sh`, which `tests/bash/arch/rust_workflow_filter.bats` runs | yes |
+| `rust.yml` | PR touches `backend/**`, `tests/fixtures/**`, `rust-toolchain.toml`, `tests/picker-oracle/fixtures-golden.json`, `tests/picker-oracle/cases/**`, `tests/tracker-map-oracle/fixtures-golden.json`, `tools/hostile-tmpdir.sh`, `tools/rust-lcov.sh`, `tools/offline-run/**`, `.github/actions/apt-install/` or the workflow — decided by `tools/rust-workflow-filter.sh`, which `tests/bash/arch/rust_workflow_filter.bats` runs | yes |
 | `rust.yml`, job `picker oracle agreement` | PR touches `backend/**`, `tests/fixtures/hianime/picker/**`, `tests/picker-oracle/**`, `docs/title-resolution.md`, `tools/alongside.sh` or the workflow — the same script | yes |
 | `rust.yml`, job `picker oracle fuzz` | the same changes as `picker oracle agreement`; draws 20000 pools from the run number as its seed and prints the seed | yes |
 | `rust.yml`, job `episode map oracle agreement` | PR touches `backend/**`, `tests/fixtures/tracker-map/**`, `tests/tracker-map-oracle/**`, `docs/title-resolution.md` or the workflow — the same script | yes |
 | `frontend.yml` | PR touches `frontend/**` | yes |
+| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and report a no-op otherwise | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; the release-shaped package and Windows backend jobs report without being required checks |
 | `arch.yml` | always | yes |
 | `mutation.yml` | nightly cron + manual dispatch | no (informational) |
 | `release-gate.yml` | every PR; the gate on stale trust evidence (`tools/trust-evidence-gate.sh`, which `tests/bash/arch/trust_evidence_gate.bats` runs) runs only when the PR changes the version in `electron/package.json`, as a release or a hotfix does — decided by `tools/release-filter.sh`, which `tests/bash/arch/release_filter.bats` runs, from the PR's own changes since it branched | its `release gate (trust evidence)` job always reports, passing when the gate passed or was not needed; whether it is required is the repository's ruleset |
 | `packages.yml` | every PR; the builds run only when the PR touches `electron/package.json`, `electron/build-resources/**`, `electron/scripts/fetch-{windows,linux}-deps.mjs`, `electron/scripts/repack-appimage.mjs`, `electron/lib/{dep-staging,linux-launcher,appimage-tree,sandbox-probe}.cjs`, an `electron/electron-builder.*` config, an `.npmrc` (root or `electron/`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `backend/.cargo/**`, `rust-toolchain.toml`, `.github/actions/{pnpm,apt}-install/`, its filter, `tools/package-shape.sh`, `tools/appimage-catalog-check.sh` or the workflow — decided by `tools/packages-filter.sh`, which `tests/bash/arch/packages_filter.bats` runs, from the PR's own changes since it branched; also started by hand | yes, its `packages-build` job, which passes when the builds and the AppImage start-up check passed or were not needed |
+
+### The Electron helper tests in CI
+
+The main process's helper tests (`pnpm test` in `electron/`, node:test
+over `electron/lib/*.test.cjs`) run twice in `e2e.yml`: as a step of
+the `Playwright + _electron` job on `ubuntu-latest`, and as the job
+`Electron helper tests (windows-latest)`. Much of the main process
+branches on the platform it runs on, and the Windows job is what runs
+those branches under Windows' own path module, file system and process
+model. A case whose subject is Linux's alone (for instance the
+AppImage, its launcher and its tree's file modes, the `.deb` scripts,
+the session watcher, process groups read from `/proc`, a POSIX shell)
+skips there through node:test's `skip`, giving its reason, so the
+run's report lists what it did not run and why; every other case runs
+on both.
+`tests/arch/electron_unit.sh` holds that both jobs run the suite. Both
+are required checks.
 
 ### Packages built in CI
 
@@ -630,6 +719,7 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | A release is checked for stale trust evidence: `release-gate.yml` runs the filter and the gate on every pull request, `packages.yml` runs the gate before a release run started by hand builds anything, and the committed trust listing passes the gate on the day its newest trusted line was measured | `tests/arch/release_gate.sh` (PyYAML over the two workflows, each step's command compared whole; runs the gate) |
 | The video sources' rollout switch is named only in the file that reads it (`backend/src/offer/mode.rs` and the `mode_*.rs` files beside it), the list of declared flags and the flag matrix; no other file under `backend/src` but a test spells its name | `tests/arch/rollout_switch.sh` (fixed strings) |
 | The Electron main process opens with the warm-up of Node's lazy `performance` global (`electron/lib/warm-globals.cjs`), before anything can load fetch | `tests/arch/main_warm_up.sh` (grep); `electron/lib/warm-globals.test.cjs` runs the race the warm-up closes |
+| The Electron helper tests run on Linux and on Windows: a `windows-latest` job and an `ubuntu-latest` job of `e2e.yml` each install the workspace and run `pnpm test` in `electron/` with no condition beyond the workflow's filter | `tests/arch/electron_unit.sh` (PyYAML) |
 | Every target a backend log call names with a string is one the default log keeps | `backend/src/logging_test.rs` (a `cargo test` that reads `target: "…"` as text and puts each to the subscriber the binary installs) |
 
 ## Mutation testing (deferred)

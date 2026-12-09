@@ -12,13 +12,12 @@
 //! [`ShowQuery`] carries what the catalogue reads for a show
 //! ([`crate::sources::numbering`]). [`Survey`], [`EpisodeAsk`] and
 //! [`Served`] are the contract's first shape: they carry what it
-//! needs to be written against and tested. One source implements it
-//! so far, the one with a list of its own
-//! ([`crate::sources::listing`]); the sources asked by tracker number
-//! do not yet.
+//! needs to be written against and tested. Every source implements
+//! it: those asked by tracker number ([`crate::sources::by_number`])
+//! and the one with a list of its own ([`crate::sources::listing`]).
 
 use crate::error::AniError;
-use crate::scraper::provider::ResolvedStream;
+pub use crate::scraper::provider::{ResolvedStream, SubtitleTrack};
 
 use super::numbering::{EpisodeFacts, Filing};
 use super::Descriptor;
@@ -58,9 +57,11 @@ impl Audio {
 /// check never queues ahead of a viewer waiting on a play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RequestClass {
-    /// A viewer pressed play, or the player is preparing what plays
-    /// next.
+    /// A viewer pressed play.
     ViewerPlay,
+    /// The app is preparing a play nobody waits on yet: the episode
+    /// the player plays next, or one a page warms ahead of a click.
+    Preparing,
     /// A show's page is being drawn.
     ShowPage,
     /// A card on a list of shows is being checked for whether the
@@ -73,6 +74,15 @@ pub enum RequestClass {
 }
 
 impl RequestClass {
+    /// Whether the app paces the request behind what a viewer waits
+    /// on: a card's check, and a play the app prepares. Such a request
+    /// running out of time says nothing of the source, since the app's
+    /// own pacing may have held it.
+    #[must_use]
+    pub const fn paced(self) -> bool {
+        matches!(self, Self::CardCheck | Self::Preparing)
+    }
+
     /// Whether what a source has kept may answer the request. Only a
     /// viewer's ask to check again is refused it.
     #[must_use]
@@ -214,6 +224,79 @@ pub struct EpisodeAsk {
     /// The copy asked for, by the label its source lists it under.
     /// `None` asks for the copy the episode's number plays.
     pub version: Option<String>,
+    /// The subtitles the viewer wants, which a source orders its
+    /// tracks by.
+    pub captions: Captions,
+    /// How long the source has to answer.
+    pub budget: Budget,
+}
+
+/// The subtitles a viewer wants of an episode: the language last
+/// picked on the show, if one was, and the language the app runs in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Captions {
+    /// The language last picked on the show (a BCP 47 tag), if one
+    /// was. Never `off`: that is a choice about showing, not about
+    /// which language.
+    pub remembered: Option<String>,
+    /// The language the app runs in (a BCP 47 tag). Empty names none.
+    pub locale: String,
+}
+
+impl Captions {
+    /// Whether `tracks` hold the language the viewer wants: the one
+    /// last picked on the show when one was, else the app's. A viewer
+    /// who wants no language lacks nothing.
+    #[must_use]
+    pub fn found_in(&self, tracks: &[SubtitleTrack]) -> bool {
+        crate::scraper::track_preference::has_wanted(tracks, self.wanted())
+    }
+
+    /// [`Self::found_in`] over a list of languages as a source's note
+    /// keeps them (BCP 47 tags).
+    #[must_use]
+    pub fn found_among(&self, languages: &[String]) -> bool {
+        let tracks: Vec<SubtitleTrack> = languages
+            .iter()
+            .map(|lang| SubtitleTrack {
+                lang: lang.clone(),
+                label: String::new(),
+                default: false,
+                url: String::new(),
+            })
+            .collect();
+        self.found_in(&tracks)
+    }
+
+    fn wanted(&self) -> crate::scraper::track_preference::Wanted<'_> {
+        crate::scraper::track_preference::Wanted {
+            remembered: self.remembered.as_deref().filter(|c| *c != "off"),
+            locale: &self.locale,
+        }
+    }
+}
+
+/// How long a source has to answer one question: a first answer from
+/// its site within `first_answer`, when that is set, and the whole
+/// answer within `total`, both from when the question is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Budget {
+    /// How long the site has to answer at all. `None` leaves it the
+    /// whole of [`Self::total`].
+    pub first_answer: Option<std::time::Duration>,
+    /// How long the whole answer may take.
+    pub total: std::time::Duration,
+}
+
+impl Default for Budget {
+    /// A minute and no separate first answer: as long as the released
+    /// resolve is given.
+    fn default() -> Self {
+        Self {
+            first_answer: None,
+            total: std::time::Duration::from_secs(60),
+        }
+    }
 }
 
 impl EpisodeAsk {
@@ -241,6 +324,67 @@ pub struct Served {
     /// The languages of the file's separate audio tracks, in its
     /// order. Empty when the file carries its audio in one track.
     pub audio_languages: Vec<String>,
+    /// The row of its own list the source served, from a source with
+    /// a list of its own. `None` from a source asked by number, which
+    /// serves the number asked.
+    pub listed: Option<ListedRow>,
+}
+
+/// The row of its own list a source served: the episode a play
+/// records, which a request by the number an earlier version gave it
+/// names by another, and the names the released versions filed its
+/// download under, which only the source they played from knows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedRow {
+    /// The show's title on the source.
+    pub title: String,
+    /// The episode's number, in the entry's numbering.
+    pub episode: String,
+    /// The number an earlier version gave the episode, when it gave
+    /// another: what a position kept from then is under.
+    pub former: Option<String>,
+    /// Whether the episode is a row past a count of the show no reading
+    /// reached: an appended extra or a whole episode, unknown which.
+    /// The renderer writes no tracker progress for it.
+    pub unverified: bool,
+    /// The copy that served, when the show is listed in several.
+    pub copy: Option<crate::commands::play_native_versions::VersionKind>,
+}
+
+#[path = "contract_copy.rs"]
+mod copy;
+pub use copy::CopyServed;
+
+#[cfg(test)]
+impl Served {
+    /// The file at `url` a test's stand-in source serves, measuring
+    /// `length_secs`, with a subtitle track for each `(language, url)`
+    /// of `subtitles`: built here, so a caller's tests need nothing of
+    /// the resolver's to stand a source in.
+    pub(crate) fn stood_in(
+        url: String,
+        length_secs: Option<f64>,
+        subtitles: Vec<(String, String)>,
+    ) -> Self {
+        Self {
+            stream: ResolvedStream {
+                url,
+                referer: None,
+                subtitles: subtitles
+                    .into_iter()
+                    .map(|(lang, url)| SubtitleTrack {
+                        lang,
+                        label: String::new(),
+                        default: false,
+                        url,
+                    })
+                    .collect(),
+            },
+            length_secs,
+            audio_languages: Vec::new(),
+            listed: None,
+        }
+    }
 }
 
 impl Served {
@@ -314,6 +458,36 @@ pub trait Source: Send + Sync {
     /// What the source says about itself.
     fn descriptor(&self) -> &'static Descriptor;
 
+    /// Where the source keeps its notes of the show's `episode` in
+    /// `audio` ([`super::notes`]): numbered as the show is, unless the
+    /// source numbers the show from a place of its own. `None` when the
+    /// source keeps no notes of that episode.
+    fn spot(&self, show: &ShowQuery, audio: Audio, episode: u32) -> Option<super::notes::Spot> {
+        Some(super::notes::Spot {
+            source: self.descriptor().id,
+            kitsu_id: show.kitsu_id.clone(),
+            audio,
+            at: String::new(),
+            episode,
+        })
+    }
+
+    /// The length of `served`'s file in seconds, measured from its
+    /// playlist: a request or two to whatever serves the stream. `None`
+    /// when it cannot be read. A source that measured the file as it
+    /// resolved it answers with that, asking nothing.
+    async fn measure(&self, cx: &Cx, served: &Served) -> Option<f64> {
+        let _ = cx;
+        served.length_secs
+    }
+
+    /// Whether the source's site has answered since the app started.
+    /// A source asked a first time gets less time to give its first
+    /// answer than one already heard.
+    fn heard_this_launch(&self) -> bool {
+        true
+    }
+
     /// Whether the source holds the show in `audio` at all: the
     /// question a card on a list of shows is checked with.
     ///
@@ -360,3 +534,7 @@ mod tests;
 #[cfg(test)]
 #[path = "contract_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "contract_captions_test.rs"]
+mod captions_tests;

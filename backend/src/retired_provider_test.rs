@@ -880,3 +880,39 @@ fn a_sweep_with_nothing_to_do_logs_nothing() {
         "{lines:#?}"
     );
 }
+
+/// A row the video sources wrote is keyed by its Kitsu entry
+/// (`kitsu:<id>`) and names no provider; it is no retired provider's.
+/// A walked provider's later row for the same show does not supersede
+/// it as it would a retired row: the sweep leaves both rows, their
+/// stamps and their episodes as they are.
+#[test]
+fn a_row_keyed_by_its_kitsu_entry_is_no_retired_providers() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_in(dir.path());
+    let neutral = HistoryEntry {
+        own_number: true,
+        ..entry(
+            "12",
+            "kitsu:46474",
+            "Frieren",
+            Some(1_792_400_000_000),
+            Some("46474"),
+        )
+    };
+    let walked = entry(
+        "13",
+        "test-a:frieren-18542",
+        "Frieren",
+        Some(1_792_499_281_363),
+        Some("46474"),
+    );
+    write_atomic(&state.history_path, &[neutral.clone(), walked.clone()]).expect("history");
+    put(&state, "watched-at:v1:kitsu:46474", "1792400000000");
+
+    let report = sweep(&state);
+
+    assert!(report.is_empty(), "{report:?}");
+    assert_eq!(read_all(&state.history_path).unwrap(), [neutral, walked]);
+    assert!(present(&state, "watched-at:v1:kitsu:46474"));
+}

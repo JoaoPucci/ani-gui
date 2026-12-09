@@ -185,6 +185,7 @@
 	"status_claim_pending": "Otra descarga está publicando {path} y aún no termina. Inténtalo de nuevo en un momento.",
 	"status_repackage_retry": "yt-dlp no pudo reempaquetar el stream. Reintentando con ffmpeg.",
 	"status_retry_ffmpeg": "yt-dlp falló. Reintentando con ffmpeg.",
+	"status_still_looking": "Seguimos buscando el episodio…",
 	"range_error_not_a_number": "Ingresa los dos números de episodio.",
 	"range_error_below_one": "Los episodios empiezan en 1.",
 	"range_error_start_over_max": "El primer episodio no puede pasar de {max}, el último disponible.",

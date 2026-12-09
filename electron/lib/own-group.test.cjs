@@ -12,7 +12,7 @@ const fc = require('fast-check');
 
 const { groupEmpty, statFields, stopOwnGroup } = require('./own-group.cjs');
 
-const linuxOnly = { skip: process.platform !== 'linux' };
+const linuxOnly = { skip: process.platform !== 'linux' && 'the stop reads the group from /proc, which is Linux only' };
 const SH = '/bin/sh';
 const shExe = () => fs.realpathSync(SH);
 

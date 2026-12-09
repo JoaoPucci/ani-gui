@@ -512,43 +512,6 @@ starting it, and delete it when you find it done.
 
 ## Interface
 
-- **A crowded top bar leaves the show's title no room at the smallest
-  window.** The top bar (`frontend/src/routes/+layout.svelte`) is one
-  row: the trail (on the player's page Home · the show's title · the
-  episode, with Search before the title when the show was opened from
-  a search), the search pill, then an update badge, the download dock
-  and a signed-in account's chip when there is one, then the window's
-  buttons. How the trail and the pill share the row was measured for
-  the row a signed-out viewer has with no update waiting and no
-  download: there the title is the one label that gives way, and it is
-  owed 6rem. Even that row falls a little short of it while the field
-  is focused, beside a three- or four-digit episode, in a face wider
-  than the one measured (5.9rem and 5.3rem), because the focused
-  pill's floor is sized to leave 6rem in the measured face only. Once
-  the pill is at its narrowest, as it is at 960 wide, each badge, dock
-  or chip takes its width out of the trail's, and no order says what
-  gives way to it. Measured at 960 wide with a chip carrying a long
-  name and an update badge, the title has no room at all and the pill
-  covers the trail's other labels: the idle pill's start covers the
-  episode's label, and the focused pill cuts Home. At 1280×800 the
-  same row left the title 215px to 236px by locale. This is a design
-  choice, not a measurement: a fixed minimum for the title, and an
-  order in which the other items give way (the chip's name, the
-  dock's speed readout, the update badge, the dock's button, the
-  search pill, the trail's Home), held against every locale, the
-  longest account name, an update and a download at once. Showing the
-  chip's picture alone was considered and does not by itself guarantee
-  the title its room.
-
-- **GNOME's newer Reduced Motion preference does not reach the renderer.**
-  On GNOME 50.1 with Electron 33, the accessibility preference was
-  `reduce` while the older global animation switch remained enabled;
-  Electron still reported `prefers-reduced-motion: no-preference`.
-  The app's motion honours that media query, so on such a system it
-  still plays. What Electron reported matched the older switch, not the
-  new preference. The preference could be read another way and handed
-  to the renderer, or a later Electron may expose it to the query.
-
 - **Small text over a thumbnail can fall below WCAG AA on a bright
   frame.** The "EP" key and number set over an episode thumbnail (the
   show page's tiles, the Continue cards) rely on a bottom scrim that
