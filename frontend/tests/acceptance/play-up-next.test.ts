@@ -208,6 +208,9 @@ interface Options {
 	franchise?: ReturnType<typeof franchise> | null | 'held';
 	/** How many episodes the source lists and has aired: Kitsu's 12 unless set. */
 	sourceEpisodes?: number;
+	/** How many episodes the schedule says aired; the source's count
+	 *  when not named. */
+	aired?: number;
 	/** Fractional extras the source lists ("12.5"). */
 	extras?: string[];
 	/** Held: where the episode playing goes is not answered until the
@@ -320,7 +323,7 @@ async function openEpisode(options: Options = {}) {
 		})),
 		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
 			HttpResponse.json<AiringStatus>({
-				aired: options.sourceEpisodes ?? EPISODES,
+				aired: options.aired ?? options.sourceEpisodes ?? EPISODES,
 				next_episode: null,
 				next_airing_at: null,
 				upcoming: []
@@ -1345,7 +1348,7 @@ describe('watch route — auto-play waiting for where the episode goes', () => {
 			autoPlayNext: true,
 			franchise: null,
 			steps: 'held',
-			extras: ['5.5']
+			extras: ['5.25']
 		});
 		const streamsBefore = SilentEventSource.opened.length;
 		await playToEnd(video);
@@ -1368,6 +1371,35 @@ describe('watch route — auto-play waiting for where the episode goes', () => {
 		releaseSteps();
 		await new Promise((r) => setTimeout(r, 100));
 		expect(switchesSince(streamsBefore).filter((u) => u.includes('episode=6'))).toEqual([]);
+	});
+
+	it('starts nothing once the viewer asked about a held-back episode during the wait', async () => {
+		// Auto-play waits at episode 7's end; the viewer clicks episode
+		// 10, aired but past what the source has, which asks again and
+		// finds it still held back. Auto-play's answer landing after is
+		// passed over by that click: episode 8 does not start.
+		const { video, fetches, releaseSteps } = await openEpisode({
+			episode: 7,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['7.75'],
+			sourceEpisodes: 8,
+			aired: EPISODES
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		const held = () => target.querySelector<HTMLButtonElement>('li[data-ep-num="10"] button');
+		await until(() => held() !== null && !held()!.disabled, "episode 10's card");
+		const recheck = () =>
+			fetches.read.filter((f) => f.method === 'POST' && f.path === '/api/availability').length;
+		const before = recheck();
+		held()!.click();
+		await until(() => recheck() > before, 'the check asked again');
+		await until(() => !held()!.disabled, 'the check to settle');
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore).filter((u) => u.includes('episode=8'))).toEqual([]);
 	});
 
 	it('goes on to the next episode once the answer lands while the viewer stays', async () => {
