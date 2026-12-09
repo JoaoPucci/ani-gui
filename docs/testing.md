@@ -322,6 +322,26 @@ catches the usual spellings of such a selection (the selecting tools,
 the parent-pid field's name, listings of `/proc`); its header lists
 what it cannot see.
 
+The suite's `test` (`electron/e2e/policy-guard.ts`) holds every spec
+to the `stopApp` rule. A test that ends with an app it launched
+through `launchPackagedApp` never handed to `stopApp` fails. If the
+app is still running then — left running, or the app of a test that
+timed out before its own stop had run — its teardown stops it, through
+`stopApp`; an app that had already ended some other way, such as
+Playwright's own `app.close()`, is reported and nothing is signalled.
+`app.close()` waits for the app to quit with no bound of its own, does
+not kill what the app left in its group and says nothing of a crash as
+it quits. A spec may still call `app.close()` to watch the app quit by
+itself (`keyring-unresponsive.spec.ts`), as long as `stopApp` follows.
+The teardown also waits for any stop still under way, such as one the
+cold-launch retry stopped waiting for, so the next test does not start
+beside it. `stop-app-guard.spec.ts` runs the guard's check. The guard
+runs the specs rather than reading them: whether a `.close()` ends the
+app depends on what its receiver is, which a `grep` cannot tell. It
+does not see `spawnPackagedApp`'s children, which
+`terminal-closed.spec.ts` stops itself, nor an app launched in a
+`beforeAll`, outside any test; no spec launches one there.
+
 CI runs the same suite on X11, under Xvfb (`xvfb-run`): GitHub's
 runners have no Wayland. Wayland behaviour is covered by local runs
 only. The launch helper accepts Xvfb only on a GitHub Actions runner

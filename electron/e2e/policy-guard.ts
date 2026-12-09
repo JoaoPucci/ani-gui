@@ -48,6 +48,9 @@
  * `pageerror` ("Uncaught TypeError: …"). A pattern given to
  * `expectViolation` should match the message both carry, not a prefix
  * only one has.
+ *
+ * The same `test` fails a test that never hands an app it launched to
+ * the launch helper's stopApp (the stopsItsApps fixture below).
  */
 import { test as base, expect, type ElectronApplication } from '@playwright/test';
 import type { ChildProcess } from 'node:child_process';
@@ -244,7 +247,61 @@ export function appOutputs(): string[] {
 	return outputs.map((record) => record.text());
 }
 
-export const test = base.extend<{ policyGuard: void; appOutput: void }>({
+/** An app the shared launch helper started in the current test: what to
+ *  call it in a report, the stop stopApp is running or ran for it (none
+ *  until stopApp is asked), whether its process is still running, and
+ *  stopApp for it (./launch.ts). */
+export interface Launch {
+	readonly name: string;
+	stopping(): Promise<void> | undefined;
+	running(): boolean;
+	stop(): Promise<void>;
+}
+
+/** The launches of the current test, in the order they were made. */
+const launches: Launch[] = [];
+
+/** Count `launch` in the current test, which then has to stop it
+ *  through stopApp before it ends (stopsItsApps below). The launch
+ *  helper calls this for every app its launch hands over. */
+export function recordLaunch(launch: Launch): void {
+	launches.push(launch);
+}
+
+/** Stop, through stopApp, every app launched so far in the current test
+ *  that stopApp was never asked to stop, wait out every stop already
+ *  under way, and forget every launch so far. Resolves with one line
+ *  per app stopApp was never asked to stop, saying whether it was still
+ *  running, and so was stopped now, or had already ended some other
+ *  way, and what the stop said if it failed: none, when the test handed
+ *  all its apps to stopApp itself. A stop already under way — one the
+ *  cold-launch retry gave up waiting for (lib/cold-launch.cjs), or a
+ *  timed-out test's own — is waited for, so no test starts beside the
+ *  last one's apps; how it ends is its caller's to report. The
+ *  stopsItsApps fixture's own check, and what its spec calls
+ *  (stop-app-guard.spec.ts; tests/arch/e2e_policy_guard.sh keeps it
+ *  to those two). */
+export async function stopUnstoppedLaunches(): Promise<string[]> {
+	const all = launches.splice(0);
+	await Promise.allSettled(all.map((launch) => launch.stopping()));
+	const left = all.filter((launch) => !launch.stopping());
+	const lines: string[] = [];
+	for (const launch of left) {
+		const line = launch.running()
+			? `${launch.name}: still running, stopped through stopApp now`
+			: `${launch.name}: ended without stopApp`;
+		try {
+			await launch.stop();
+			lines.push(line);
+		} catch (err) {
+			const why = err instanceof Error ? err.message : String(err);
+			lines.push(`${line}; stopApp: ${why}`);
+		}
+	}
+	return lines;
+}
+
+export const test = base.extend<{ policyGuard: void; appOutput: void; stopsItsApps: void }>({
 	// A test that did not end as expected carries, in its report, what
 	// each app it launched said and how that app ended: the main
 	// process's record of the boot, the backend's log, an exit code or
@@ -280,6 +337,70 @@ export const test = base.extend<{ policyGuard: void; appOutput: void }>({
 			expect(
 				lines,
 				`content security policy violations or uncaught renderer errors:\n${lines.join('\n')}`
+			).toEqual([]);
+		},
+		{ auto: true }
+	],
+	// Every app a test launches through the shared helper ends through
+	// stopApp (./launch.ts) before the test does. What that stop does and
+	// Playwright's own `app.close()` does not:
+	//
+	//   - it is bounded wherever it may signal. `close` asks the app to
+	//     quit and waits for its process with no bound of its own: an app
+	//     that does not quit holds the test until its timeout, and goes
+	//     on running. (stopApp ends with that same `close` too, which
+	//     waits without a bound only when the stop refused to signal a
+	//     process it could not show was the app.)
+	//   - what the app leaves in its process group when it exits is
+	//     killed in the turn its exit is reported (lib/own-group.cjs).
+	//     `close` waits for the process and the pipes Playwright reads; a
+	//     helper in the group that holds neither is not waited for.
+	//   - an app that ends by a signal the stop did not send crashed as it
+	//     quit, or was ended from outside it, and the stop throws. `close`
+	//     reports nothing about how the app ended.
+	//
+	// The backend stops itself once the app's end of its stdin closes,
+	// however the app ends; an app that goes on running keeps it running.
+	//
+	// A test that ends here with a launch stopApp was never asked to stop
+	// fails, and the app, if it is still running, is stopped then,
+	// through stopApp. One that has already ended is only reported: its
+	// group can no longer be shown to be the app's, so nothing it left
+	// there is signalled. That includes the app of a test that timed out
+	// before its own stop had run: it used to run on until Playwright
+	// retired the worker, which asks it to quit and kills its group if it
+	// does not. A test that passed with an app it never stopped would,
+	// with the suite on one worker, take it into every later test that
+	// worker ran, and one that ended its app with `close` could do the
+	// same with a helper left in the app's group.
+	//
+	// A spec may still call `app.close()` to watch the app quit by
+	// itself, as keyring-unresponsive.spec.ts does to see its keyring
+	// helper go with it, as long as stopApp follows.
+	//
+	// Run, not read: whether a spec's `x.close()` ends the app depends on
+	// what `x` is — the app under any name it is given, its context,
+	// whose close quits it as well — and a stub server's `close()` is
+	// spelled the same way (AGENTS.md §2). What this does not see: the
+	// children of spawnPackagedApp, which terminal-closed.spec.ts stops
+	// itself (docs/testing.md); a launch that never handed its app over,
+	// which Playwright's launch ends on its own failure; and an app
+	// launched outside any test, in a beforeAll, which a test's fixture
+	// does not run for, and whose launch is forgotten when the next test
+	// starts. No spec launches one there.
+	//
+	// Declared after policyGuard, so torn down before it: what an app
+	// says as it is stopped here is still read by the policy guard, and
+	// a test failed here still has its apps' output in its report.
+	stopsItsApps: [
+		// eslint-disable-next-line no-empty-pattern
+		async ({}, use) => {
+			launches.length = 0;
+			await use();
+			const lines = await stopUnstoppedLaunches();
+			expect(
+				lines,
+				`apps this test launched and did not stop through stopApp (e2e/launch.ts):\n${lines.join('\n')}`
 			).toEqual([]);
 		},
 		{ auto: true }

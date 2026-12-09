@@ -70,7 +70,7 @@ test('a wait for a window on an app that has exited fails at once, saying the ap
 		// Stopped whether or not its window came, so a launch whose wait
 		// throws here leaves nothing running. (One whose window never
 		// comes hits the test's own timeout first, and is stopped by the
-		// worker's teardown.)
+		// test's teardown, policy-guard.ts's stopsItsApps.)
 		await stopApp(app);
 	}
 

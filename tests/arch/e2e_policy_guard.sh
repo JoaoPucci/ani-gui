@@ -20,6 +20,14 @@
 # and `test` from Playwright, would pass this check. None does; this
 # check would not notice one. Specs outside electron/e2e/ are not
 # scanned.
+#
+# The same guard's `test` fails a test that never hands an app it
+# launched to stopApp (stopsItsApps). Its check, stopUnstoppedLaunches,
+# forgets every launch it is handed, so a spec that called it and
+# dropped the answer would pass any app it left behind. A second
+# syntactic constraint: the name appears under electron/ in the guard
+# and in the guard's own spec, stop-app-guard.spec.ts, and nowhere else,
+# comments included.
 
 set -eu
 
@@ -44,6 +52,17 @@ for spec in $specs; do
         failed=1
     fi
 done
+
+others=$(grep -rlF \
+    --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=dist-e2e \
+    --exclude-dir=playwright-report --exclude-dir=test-results \
+    'stopUnstoppedLaunches' electron |
+    grep -vxF -e "$GUARD" -e 'electron/e2e/stop-app-guard.spec.ts' || true)
+if [ -n "$others" ]; then
+    printf 'arch/e2e_policy_guard FAIL: the stop guard'\''s check is called outside %s and its spec;\n' "$GUARD" >&2
+    printf 'a spec stops its apps through stopApp, and the guard checks after every test:\n%s\n' "$others" >&2
+    failed=1
+fi
 
 if [ "$found" = 0 ]; then
     printf 'arch/e2e_policy_guard FAIL: no spec under electron/e2e/ to check\n' >&2
