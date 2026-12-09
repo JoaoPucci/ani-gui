@@ -55,7 +55,8 @@ use crate::sources::health::{Failure, Outcome};
 mod row;
 
 use row::{
-    entry, failure, filed_as, first_answer_within, kind_named, priority, question, read, unanswered,
+    entry, failure, filed_as, first_answer_within, kind_named, priority, question, read,
+    the_copy_asked, unanswered,
 };
 
 /// A source with a list of shows of its own, asked through the
@@ -265,6 +266,11 @@ impl Source for ListingSource {
                 )
                 .await;
                 self.told(None);
+                // Another copy served in place of the one named: the
+                // copy named does not have the episode.
+                if !the_copy_asked(ask.version.as_deref(), served.version) {
+                    return Err(SourceError::NoSuchEpisode);
+                }
                 let filed = filed_as(&served, &ask.episode);
                 Ok(Served {
                     stream: ResolvedStream {

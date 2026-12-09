@@ -130,9 +130,11 @@ pub(super) fn kind_named(label: &str) -> Option<VersionKind> {
 }
 
 /// Whether the copy `played` answers an ask for the copy `asked`
-/// names. Every copy does, for now.
-pub(super) fn the_copy_asked(_asked: Option<&str>, _played: Option<VersionKind>) -> bool {
-    true
+/// names: any copy answers an ask naming none, and only the copy named
+/// answers one that names it. The released resolve moves on to another
+/// copy when the one asked dead-ends, and serves that one in its place.
+pub(super) fn the_copy_asked(asked: Option<&str>, played: Option<VersionKind>) -> bool {
+    asked.is_none_or(|label| played.is_some_and(|kind| kind.as_str() == label))
 }
 
 /// What a failed resolve comes to.
