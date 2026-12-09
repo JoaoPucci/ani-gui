@@ -19,6 +19,15 @@
 //! each request's cut is read from its own state, never from a flag
 //! another request shares.
 //!
+//! A request with a deadline of the caller's own, a play's, waits its
+//! turn as any other. When the deadline passes while it waits, or its
+//! turn could only come after it, it is held
+//! ([`AniError::GateRefused`]): the app's own hold, which counts against
+//! no source ([`crate::sources::health::failure_of`]). Once sent it is
+//! cut at the earlier of its deadline and the budget, as the site's
+//! silence. A stream's length is read from the stream's own host, not
+//! the site's pages, and waits for no turn.
+//!
 //! Each site has a pacer of its own ([`crate::provider_set::ProviderSet::pacer`]),
 //! and only a card's check asks through it ([`Paced`]). A play, a
 //! show's page and the walk of how far a source goes ask the site
@@ -86,6 +95,35 @@ impl Pacer {
             .await
             .unwrap_or_else(|_| Err(cut()))
     }
+
+    /// `request` given the moment it is to be cut, sent in its turn and
+    /// cut at the earlier of the caller's deadline `by` and the budget.
+    /// A turn that would come only after `by`, or a wait for it that
+    /// outlasts `by`, is `held()`: the request reached no site, and it
+    /// takes no turn from the requests behind it.
+    async fn paced_by<T, E, F>(
+        &self,
+        by: Instant,
+        request: impl FnOnce(Instant) -> F,
+        held: impl FnOnce() -> E,
+    ) -> Result<T, E>
+    where
+        F: Future<Output = Result<T, E>>,
+    {
+        let Ok(mut last) = tokio::time::timeout_at(by, self.turn.lock()).await else {
+            return Err(held());
+        };
+        if let Some(started) = *last {
+            let turn = started + self.spacing;
+            if turn >= by {
+                return Err(held());
+            }
+            tokio::time::sleep_until(turn).await;
+        }
+        let now = Instant::now();
+        *last = Some(now);
+        request(by.min(now + self.budget)).await
+    }
 }
 
 /// A site's pages, asked at its pacer's pace.
@@ -125,6 +163,48 @@ impl Pages for Paced {
                 }
             })
             .await
+    }
+
+    async fn has_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        by: Instant,
+    ) -> Result<bool, AniError> {
+        self.pacer
+            .paced_by(
+                by,
+                |cut| self.inner.has_by(entry, episode, audio, cut),
+                || AniError::GateRefused,
+            )
+            .await
+    }
+
+    async fn resolve_by(
+        &self,
+        entry: u32,
+        episode: u32,
+        audio: Audio,
+        quality: &str,
+        by: Instant,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        self.pacer
+            .paced_by(
+                by,
+                |cut| self.inner.resolve_by(entry, episode, audio, quality, cut),
+                || Staged {
+                    stage: Stage::Page,
+                    error: AniError::GateRefused,
+                },
+            )
+            .await
+    }
+
+    /// Read from the stream's own host, not the site's pages, so it
+    /// waits for no turn.
+    async fn length(&self, stream: &ResolvedStream) -> Option<f64> {
+        self.inner.length(stream).await
     }
 }
 
