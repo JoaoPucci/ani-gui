@@ -2997,14 +2997,19 @@
 	function pickSwitchEffects(req: SwitchRequest, here: () => boolean): SwitchShowDeps {
 		const pickId = req.to.id;
 		return {
-			resolve: (args) =>
-				getOrFire(
+			resolve: (args) => {
+				// Where the player the switch opens goes from its episode,
+				// asked now, so it names its steps as it opens
+				// ($lib/play/player-steps).
+				void warmPlayerSteps(playerStepsAsk(null, [], Number(args.episode)));
+				return getOrFire(
 					makeKey(pickId, Number(args.episode), req.mode, req.version, undefined, args.caption),
 					(emit, signal) => playStream(args, emit, signal),
 					(p) => {
 						switchProgress = progressLabel(p);
 					}
-				),
+				);
+			},
 			record: (args, session, episode) =>
 				void recordPlayed(
 					{
