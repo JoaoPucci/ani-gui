@@ -11,7 +11,8 @@
 
 use async_trait::async_trait;
 
-use super::{EpisodeAsk, Served, ShowQuery};
+use super::{Audio, EpisodeAsk, Served, ShowQuery};
+use crate::sources::KeptPlayable;
 
 /// What a source remembers of the shows its list taught it.
 #[async_trait]
@@ -25,4 +26,8 @@ pub trait Memory: Send + Sync {
     /// request to its own site. `None` when nothing remembered serves
     /// it, or the memory may not be read.
     async fn serve(&self, show: &ShowQuery, ask: &EpisodeAsk) -> Option<Served>;
+
+    /// What of `show` in `audio` the memory can serve, asking its own
+    /// site nothing ([`crate::sources::Source::kept_playable`]).
+    fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> KeptPlayable;
 }

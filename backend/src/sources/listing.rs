@@ -157,6 +157,15 @@ impl Source for ListingSource {
         self.descriptor
     }
 
+    /// What it remembers it can play without its site, when it
+    /// remembers anything.
+    fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> crate::sources::KeptPlayable {
+        self.memory
+            .as_ref()
+            .map(|memory| memory.kept_playable(show, audio))
+            .unwrap_or_default()
+    }
+
     /// Its gate's word: any response from its site since the app
     /// started.
     fn heard_this_launch(&self) -> bool {

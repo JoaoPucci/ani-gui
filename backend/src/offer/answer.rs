@@ -72,12 +72,22 @@ pub(crate) async fn answer(
         class: asked.class(),
     };
     let views = reading.asked(seated).await;
-    merge::merge(
+    let offer = merge::merge(
         &Asked {
             ceiling: show.ceiling,
         },
         &views,
-    )
+    );
+    // A source that cannot be asked now may still play some of what it
+    // holds from what it remembers; that much stays offered.
+    let kept: Vec<_> = seated
+        .iter()
+        .filter(|seat| reading.addresses(seat))
+        .zip(&views)
+        .filter(|(_, view)| view.standing != Standing::Usable)
+        .map(|(seat, _)| seat.source.kept_playable(&show.query, audio))
+        .collect();
+    merge::with_kept(offer, &kept)
 }
 
 /// The check's answer in the video sources' mode: what of the show
