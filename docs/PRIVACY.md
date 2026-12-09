@@ -162,8 +162,9 @@ ani-gui keeps the following on your computer only:
   in the app's local browser storage (under your OS user-data
   directory), keyed by the show's Kitsu id, at most 500 shows for each
   kind of choice, the least recently chosen dropped first. Choosing
-  the version that plays when nothing is chosen forgets the version
-  choice for that show. These are preferences for
+  the uncensored version, which is what plays when nothing is chosen,
+  forgets the version choice for that show; with the `video_sources`
+  rollout switch on, which ships off, every version choice is kept. These are preferences for
   the show rather than history, so clearing your watch history or
   removing the show from Continue Watching leaves them; otherwise they
   stay until newer choices push them out.
