@@ -1,9 +1,9 @@
 // A click that waits for an answer acts on it only while it still
 // holds the page.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { pageActions, whileHeld } from './held';
+import { actWhenHeld, pageActions, whileHeld } from './held';
 
 describe('whileHeld', () => {
 	it('hands back what is known at once, in the same turn, held or not', () => {
@@ -98,5 +98,43 @@ describe('pageActions', () => {
 				});
 			})
 		);
+	});
+});
+
+describe('actWhenHeld', () => {
+	it('acts on what is known at once, in the same turn, taking no click', () => {
+		const act = vi.fn();
+		const click = vi.fn(() => () => false);
+		actWhenHeld(7, () => Promise.resolve(8), click, act);
+		expect(act).toHaveBeenCalledWith(7);
+		expect(click).not.toHaveBeenCalled();
+	});
+
+	it('acts on what lands, an answer of nothing included, while the click holds', async () => {
+		const act = vi.fn();
+		actWhenHeld<number>(
+			undefined,
+			() => Promise.resolve(undefined),
+			() => () => true,
+			act
+		);
+		expect(act).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(act).toHaveBeenCalledWith(undefined));
+	});
+
+	it('acts on nothing once the click no longer holds when the answer lands', async () => {
+		let held = true;
+		const act = vi.fn();
+		let land!: (v: number) => void;
+		actWhenHeld<number>(
+			undefined,
+			() => new Promise((r) => (land = r)),
+			() => () => held,
+			act
+		);
+		held = false;
+		land(8);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(act).not.toHaveBeenCalled();
 	});
 });

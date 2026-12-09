@@ -123,6 +123,7 @@
 	import { clearBackgroundForShow, clearForShow, getOrFire, makeKey } from '$lib/play/play-cache';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
+	import { actWhenHeld, pageActions } from '$lib/navigation/held';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { createPlayerVideo, placePlayerVideo, releasePlayerVideo } from '$lib/play/player-video';
@@ -1474,6 +1475,16 @@
 	 */
 	const navigationClaims = createNavigationClaims();
 	beforeNavigate((nav) => navigationClaims.started(nav));
+	/** The player's steps that wait, and the switches that pass them
+	 *  over: a step holds the page while the visit and the episode are
+	 *  the same, the page is still here, no navigation away started and
+	 *  no other step or switch started since ($lib/navigation/held). */
+	const actions = pageActions({
+		visit: () => visit,
+		gone: () => gone,
+		claim: () => navigationClaims.claim(),
+		place: () => episodeNum
+	});
 	/**
 	 * Write back what the re-ask learned about the show.
 	 *
@@ -2828,6 +2839,7 @@
 		// so Continue stays on it even if its stream never attaches.
 		markStarted(owner.showId, targetEp, undefined, row);
 		switchesStarted += 1;
+		actions.started();
 		switchBusy = true;
 		switchTarget = targetEp;
 		switchProgress = null;
@@ -3178,19 +3190,14 @@
 
 	/** Act on the steps from the episode playing: at once when the
 	 *  answer for it is in, else once it is, while the step still holds
-	 *  the page — the same visit and episode, the page still here, and
-	 *  no navigation away started since ($lib/navigation/claims).
-	 *  Without an answer, `around` is absent. */
+	 *  the page (`actions`). Without an answer, `around` is absent. */
 	function withSteps(act: (around: StepsAround | undefined) => void) {
-		const now = playerSteps.now('player');
-		if (now) return act(now.around);
-		const at = episodeNum;
-		const atVisit = visit;
-		const here = navigationClaims.claim();
-		const holds = () => episodeNum === at && visit === atVisit && !gone && here();
-		void playerSteps.when('player').then((s) => {
-			if (holds()) act(s?.around);
-		});
+		actWhenHeld(
+			playerSteps.now('player'),
+			() => playerSteps.when('player'),
+			() => actions.click(),
+			(steps) => act(steps?.around)
+		);
 	}
 	function onPrev() {
 		if (!hasPrev) return;

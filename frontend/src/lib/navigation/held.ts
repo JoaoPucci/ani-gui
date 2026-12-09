@@ -60,3 +60,19 @@ export function pageActions(page: PageHold): PageActions {
 		}
 	};
 }
+
+/** Act on `known` at once, in this turn. Without it, a click made now
+ *  (`click`, from {@link pageActions}) acts on what `later` answers,
+ *  only while that click still holds the page. */
+export function actWhenHeld<T>(
+	known: T | undefined,
+	later: () => Promise<T | undefined>,
+	click: () => () => boolean,
+	act: (value: T | undefined) => void
+): void {
+	if (known !== undefined) return act(known);
+	const holds = click();
+	void later().then((value) => {
+		if (holds()) act(value);
+	});
+}
