@@ -180,7 +180,9 @@ fn can_address(addressing: Addressing, numbered: bool, ask: &EpisodeAsk, show: &
 
 /// How the rest of a range asks, from the copy its first episode was
 /// served in: the copy named, kept for every episode, or the numbered
-/// copy, asked for with no copy named. One copy for the whole range.
+/// copy, asked for with no copy named. A source serving the numbered
+/// copy may serve an episode it has nothing for from another copy; a
+/// copy named is served by that copy alone.
 #[must_use]
 pub fn range_after_first(named: Option<&str>, first: Which) -> (Option<String>, Copies) {
     match (named, first) {

@@ -9,8 +9,9 @@
 //! ([`super::play_sources_record`]). Its resolution row is written
 //! under the key of the episode it served ([`kept_key`]), as the
 //! released play writes its own, so the renderer's mark-watched finds
-//! the watch; a play in the video sources never replays a kept row. A guessed card's play, and a
-//! play with no Kitsu entry, stay on the released path.
+//! the watch; a play in the video sources never replays a kept row. A
+//! guessed card's play, and a play with no Kitsu entry, stay on the
+//! released path.
 
 use std::sync::Arc;
 

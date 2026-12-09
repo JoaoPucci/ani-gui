@@ -4,8 +4,10 @@
 //! transfers it ([`super::download_episode_transfer`]).
 //!
 //! A range asks every episode after the first for the copy the first
-//! was served in ([`crate::offer::plan::range_after_first`]), so one
-//! folder never mixes two copies.
+//! was served in ([`crate::offer::plan::range_after_first`]): a named
+//! copy is kept for every episode, and the range ends at one it does
+//! not have; the numbered copy takes an episode it has nothing for
+//! from the copy that has it.
 //!
 //! The files are named by the Kitsu entry, as the history is: its
 //! catalogue title, and the episode in the app's own numbering. A

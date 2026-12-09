@@ -7,8 +7,10 @@
 //! says it does not have the episode is noted as not having it, and the
 //! plan moves on. A source that did not answer is recorded in its own
 //! health by the source itself; one the executor had to cut is recorded
-//! here, as a site that did not answer. A refusal by the app's own gate
-//! is never recorded.
+//! here, as a site that did not answer, unless the request is paced
+//! ([`crate::sources::RequestClass::paced`]): the app's own pacing may
+//! have spent its budget. A refusal by the app's own gate is never
+//! recorded.
 //!
 //! The file served first is checked against Kitsu's length for the
 //! episode ([`super::length_check`]), and then against the subtitles
