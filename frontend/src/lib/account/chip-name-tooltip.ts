@@ -12,6 +12,8 @@
  * name's box, again whenever that box changes (folding it away takes
  * its box to nothing) and once the chip holds a new name.
  */
+import { isCut } from '$lib/cut-tooltip';
+
 type ResizeObserverLike = { observe(el: Element): void; disconnect(): void };
 
 /** What watching the name needs from the page, injectable so the
@@ -22,22 +24,44 @@ export interface ChipTooltipDeps {
 	later?: (read: () => void) => void;
 }
 
-/** Whether `name` shows less than it holds: until the tooltip
- *  arrives, only a chip with no name part. */
+/** Whether `name` shows less than it holds: not drawn, or cut. */
 export function nameHidden(name: HTMLElement | null): boolean {
-	return name === null;
+	if (!name || name.getClientRects().length === 0) return true;
+	return isCut(name.scrollWidth, name.clientWidth);
 }
 
-/** Svelte action on the chip's button. Until the tooltip arrives, it
- *  does nothing. */
-export function chipNameTooltip(button: HTMLElement, label: string, deps: ChipTooltipDeps = {}) {
-	void button;
-	void label;
-	void deps;
+/**
+ * Svelte action on the chip's button: keeps `title` on it equal to
+ * `label` while its `.account-chip-name` shows less than the whole
+ * name, and off it while the name shows whole.
+ */
+export function chipNameTooltip(
+	button: HTMLElement,
+	label: string,
+	deps: ChipTooltipDeps = { Observer: globalThis.ResizeObserver }
+) {
+	let text = label;
+	let gone = false;
+	const later = deps.later ?? ((read: () => void) => queueMicrotask(read));
+	const name = () => button.querySelector<HTMLElement>('.account-chip-name');
+	const sync = () => {
+		if (nameHidden(name())) button.setAttribute('title', text);
+		else button.removeAttribute('title');
+	};
+	const observer = deps.Observer ? new deps.Observer(sync) : null;
+	const watched = name();
+	if (watched) observer?.observe(watched);
+	sync();
 	return {
 		update(next: string) {
-			void next;
+			text = next;
+			later(() => {
+				if (!gone) sync();
+			});
 		},
-		destroy() {}
+		destroy() {
+			gone = true;
+			observer?.disconnect();
+		}
 	};
 }
