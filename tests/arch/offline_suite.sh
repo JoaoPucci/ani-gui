@@ -48,7 +48,13 @@ if [ ! -f tools/offline-run/Cargo.toml ]; then
     fail 'tools/offline-run is missing'
 fi
 
-if ! sed 's/^[[:space:]]*//' "$WORKFLOW" | grep -qxF -- "$RUN"; then
+# Counted rather than matched with -q: grep -q exits at the first match
+# and can leave sed writing into a closed pipe, and what sed then does
+# depends on timing and on how the shell was started. A check whose
+# output changes from run to run reads as one the environment redirects
+# (tests/bash/arch/invocation.bats).
+found=$(sed 's/^[[:space:]]*//' "$WORKFLOW" | grep -cxF -- "$RUN" || true)
+if [ "$found" -eq 0 ]; then
     fail "$WORKFLOW does not run the backend's tests under tools/offline-run (no line $RUN)"
 fi
 
