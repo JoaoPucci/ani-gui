@@ -133,18 +133,25 @@ fn new_place(chosen: &Path, filed: Option<&ListedRow>, title: &str, episode: &st
     episode_place(chosen, &in_copy(title, filed), &episode, former.as_deref())
 }
 
-/// `name` as a file of the copy `filed` was served in is named, when
-/// its source lists the show in several: with the copy's tag for the
-/// uncensored copy, without one for the standard, as the released
-/// download names each copy by its source's title. The folder is the
-/// name without the tag either way ([`episode_place`]).
+/// `name` as a file of the copy `filed` was served in is named: with
+/// the copy's tag for the uncensored copy, as written when `name`
+/// carries one already, else "(Uncensored)"; without one for the
+/// standard copy, and for a file a source asked by number serves, which
+/// is the numbered copy. A row of a show its source lists once keeps
+/// `name` as it is. The folder is the name without the tag either way
+/// ([`episode_place`]).
 fn in_copy(name: &str, filed: Option<&ListedRow>) -> String {
-    use crate::commands::play_native_version_tag::without_version_tag;
+    use crate::commands::play_native_version_tag::{version_of, without_version_tag};
     use crate::commands::play_native_versions::VersionKind;
-    match filed.and_then(|row| row.copy) {
-        None => name.to_string(),
-        Some(VersionKind::Standard) => without_version_tag(name),
-        Some(VersionKind::Uncensored) => format!("{} (Uncensored)", without_version_tag(name)),
+    match filed.map(|row| row.copy) {
+        Some(None) => name.to_string(),
+        Some(Some(VersionKind::Uncensored)) if version_of(name).1 == VersionKind::Uncensored => {
+            name.to_string()
+        }
+        Some(Some(VersionKind::Uncensored)) => {
+            format!("{} (Uncensored)", without_version_tag(name))
+        }
+        None | Some(Some(VersionKind::Standard)) => without_version_tag(name),
     }
 }
 
