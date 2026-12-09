@@ -34,7 +34,10 @@ pub(super) fn filed_as(
         title: native.title.clone(),
         episode: crate::commands::play_native_record::matched_episode(native, requested),
         former: crate::commands::play_native_merge::former_number(native),
-        unverified: false,
+        unverified: crate::commands::play_native_appended::past_an_unread_count(
+            native.unread_past,
+            native.resolved_slot,
+        ),
     }
 }
 

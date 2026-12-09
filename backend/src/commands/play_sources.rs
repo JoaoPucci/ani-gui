@@ -7,9 +7,9 @@
 //! A play the video sources serve is recorded under its Kitsu entry
 //! ([`crate::history::neutral`]), titled by the catalogue
 //! ([`super::play_sources_record`]). Its resolution row is written
-//! under the play's own key, as the released play writes its own, so
-//! the renderer's mark-watched finds the watch; a play in the video
-//! sources never replays a kept row. A guessed card's play, and a
+//! under the key of the episode it served ([`kept_key`]), as the
+//! released play writes its own, so the renderer's mark-watched finds
+//! the watch; a play in the video sources never replays a kept row. A guessed card's play, and a
 //! play with no Kitsu entry, stay on the released path.
 
 use std::sync::Arc;
@@ -126,12 +126,20 @@ pub(crate) fn copy_named(version: Option<VersionKind>) -> Option<String> {
 }
 
 /// The watch a play served for the Kitsu entry `kitsu` describes: the
-/// neutral key, the catalogue's title, the episode asked.
+/// neutral key, the catalogue's title, and the episode served: the row
+/// a source with a list of its own matched, which a request by the
+/// number an earlier version gave it names by another, or the
+/// `episode` asked of a source asked by number.
 pub(crate) fn watch_of(kitsu: &str, resolved: &Resolved, episode: &str) -> Watch {
     Watch {
         show_id: crate::history::neutral::key(kitsu),
         title: resolved.show.title.clone(),
-        ep_no: episode.trim().to_string(),
+        ep_no: resolved
+            .played
+            .served
+            .filed_as
+            .as_ref()
+            .map_or_else(|| episode.trim().to_string(), |row| row.episode.clone()),
     }
 }
 
@@ -209,9 +217,24 @@ where
     ))
 }
 
-/// The key the row a play keeps is read back under: the play's own.
-pub(crate) fn kept_key(args: &PlayArgs, _watch: &Watch) -> String {
-    args.resolution_key()
+/// The key the row a play keeps is read back under: the play's own,
+/// unless the episode `watch` served is one the request named by
+/// another number. The renderer marks the episode served watched, so
+/// the row is kept under that episode's key, with the copy the play
+/// named, as the released play keeps it.
+pub(crate) fn kept_key(args: &PlayArgs, watch: &Watch) -> String {
+    if super::play_native_episode::tag_matches(&watch.ep_no, args.episode.trim()) {
+        return args.resolution_key();
+    }
+    crate::commands::play_resolution_cache::cache_key_for_version(
+        &args.title,
+        &args.mode,
+        &watch.ep_no,
+        args.year,
+        args.episode_count,
+        args.subtype.as_deref(),
+        args.version,
+    )
 }
 
 /// The row mark-watched reads `watch` back from, for the stream
@@ -230,8 +253,8 @@ pub(crate) fn kept_row(
         show_title: watch.title.clone(),
         resolved_slot: None,
         played: Some(watch.ep_no.clone()),
-        former_episode: None,
-        episode_unverified: false,
+        former_episode: served.filed_as.as_ref().and_then(|row| row.former.clone()),
+        episode_unverified: served.filed_as.as_ref().is_some_and(|row| row.unverified),
         subtitles: stream.subtitles.clone(),
         kitsu_id: None,
         versions: Vec::new(),
@@ -240,15 +263,18 @@ pub(crate) fn kept_row(
 }
 
 /// The session `session`, telling the player what played: `watch`'s
-/// episode, from `served`, in the copy `version`.
+/// episode, the number an earlier version gave it and whether it could
+/// be verified, as `served` read them, in the copy `version`.
 pub(crate) fn answered(
     session: CreateSessionResponse,
     watch: Watch,
-    _served: &Served,
+    served: &Served,
     version: Option<VersionKind>,
 ) -> CreateSessionResponse {
     CreateSessionResponse {
         episode: Some(watch.ep_no),
+        former_episode: served.filed_as.as_ref().and_then(|row| row.former.clone()),
+        episode_unverified: served.filed_as.as_ref().is_some_and(|row| row.unverified),
         version,
         ..session
     }
