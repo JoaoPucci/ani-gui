@@ -24,6 +24,7 @@
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { primaryAccountStore } from '$lib/account/primary-store.svelte';
 	import { focusFirstItem, onMenuKey } from '$lib/menu/menu-dom';
+	import { chipNameTooltip } from '$lib/account/chip-name-tooltip';
 	import { m } from '$lib/paraglide/messages';
 
 	// Chosen lead provider lives in a shared store seeded from
@@ -128,6 +129,7 @@
 			aria-expanded={open}
 			aria-controls="account-chip-pop"
 			aria-label={m.account_chip_aria_label({ username: descriptor.username })}
+			use:chipNameTooltip={m.account_chip_aria_label({ username: descriptor.username })}
 			onclick={() => (open = !open)}
 		>
 			<span class="account-chip-avatar" aria-hidden="true">
@@ -248,6 +250,30 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	/* Where the top bar runs short of room for the show's title, the
+	   chip gives up the account's name and keeps its picture
+	   ($lib/topbar/fold, `chip`). The name stays the button's own, and
+	   its tooltip (`chipNameTooltip`). Folded, the picture is the
+	   button: larger, in a rounded square, without the pill around it.
+	   A warning keeps the pill's edge: the edge is what says it from
+	   across the bar. */
+	:global(.topbar[data-fold~='chip']) .account-chip-name {
+		display: none;
+	}
+	:global(.topbar[data-fold~='chip']) .account-chip-trigger {
+		padding: 2px;
+		border-radius: var(--radius-card);
+	}
+	:global(.topbar[data-fold~='chip']) .account-chip-trigger:not(.warn) {
+		border-color: transparent;
+	}
+	:global(.topbar[data-fold~='chip']) .account-chip-avatar {
+		inline-size: 2rem;
+		block-size: 2rem;
+		/* Concentric with the button's corner: inset by its padding and
+		   its edge. */
+		border-radius: calc(var(--radius-card) - 3px);
 	}
 	@media (max-width: 720px) {
 		.account-chip-name {

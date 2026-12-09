@@ -29,17 +29,32 @@ export interface BreadcrumbSegment {
 	 *  text, non-clickable). The last segment in a trail must always
 	 *  be `href`-less. */
 	href?: string;
+	/** The show's title, or the word that stands in for it while the
+	 *  show is read ("Anime"). This is the label that gives way when the
+	 *  top bar runs short, and the bar keeps it its room whatever it
+	 *  says yet ($lib/topbar/fold), so the title landing in its place
+	 *  moves nothing. */
+	show?: boolean;
 }
 
 export const breadcrumb = writable<BreadcrumbSegment[]>([]);
 
-/** Build the default trail from a route id alone. Used by the layout
- *  on every navigation so a page with no breadcrumb hook still shows
- *  something meaningful. Routes with richer labels (anime title,
- *  episode number) name themselves through `pageTrail.name`
+/** Build the default trail from a route id, and the address the
+ *  navigation landed on where the trail links to the page's show. Used
+ *  by the layout on every navigation so a page with no breadcrumb hook
+ *  still shows something meaningful. Routes with richer labels (anime
+ *  title, episode number) name themselves through `pageTrail.name`
  *  ($lib/page-trail), before or after that reset. Labels resolve through
- *  Paraglide so the trail re-renders in the active locale. */
-export function defaultTrailFor(routeId: string | null): BreadcrumbSegment[] {
+ *  Paraglide so the trail re-renders in the active locale.
+ *
+ *  A page that names itself with a show's title holds the title's place
+ *  from the start, and every other label it will name: the trail it
+ *  lands with has the same labels, the title in the place "Anime"
+ *  held, and the top bar has nothing to settle again when it does.
+ *  The player is the exception: it names its whole trail, the episode
+ *  with it, as it mounts, before the layout's reset (`pageTrail`), and
+ *  the trail here is its fallback only. */
+export function defaultTrailFor(routeId: string | null, path?: string): BreadcrumbSegment[] {
 	if (!routeId || routeId === '/') {
 		return [{ label: m.breadcrumb_home() }];
 	}
@@ -49,7 +64,17 @@ export function defaultTrailFor(routeId: string | null): BreadcrumbSegment[] {
 	if (routeId.startsWith('/settings')) return [home, { label: m.breadcrumb_settings() }];
 	if (routeId.startsWith('/diagnostics')) return [home, { label: m.breadcrumb_diagnostics() }];
 	if (routeId.startsWith('/about')) return [home, { label: m.breadcrumb_about() }];
-	if (routeId.startsWith('/anime')) return [home, { label: m.breadcrumb_anime() }];
+	if (routeId === '/anime/[id]/franchise') {
+		// The franchise page names the show it was opened from, linked,
+		// then itself (`franchiseTrail`, $lib/watch-order/franchise-page).
+		const show = path?.replace(/\/franchise\/?$/, '');
+		return [
+			home,
+			{ label: m.breadcrumb_anime(), ...(show ? { href: show } : {}), show: true },
+			{ label: m.watchorder_franchise_eyebrow() }
+		];
+	}
+	if (routeId.startsWith('/anime')) return [home, { label: m.breadcrumb_anime(), show: true }];
 	if (routeId.startsWith('/play')) return [home, { label: m.breadcrumb_watching() }];
 	return [home];
 }
@@ -96,11 +121,15 @@ export function labelCells(label: string): number {
 }
 
 /** The segment that gives way when the topbar runs short of room: the
- *  one whose label is widest (labelCells) — in practice the show's
- *  title — so the short ones (Home, Search, the episode) stay readable
- *  while it ellipsises. Of equally wide labels, the last, nearest the
- *  page. -1 for an empty trail. */
+ *  show's title where the trail has one (`show`), whatever it says yet,
+ *  so the word standing in for it while the show is read holds the
+ *  place the title takes, and the other labels (Home, Search, the
+ *  episode) stay readable while it ellipsises. Otherwise the one whose
+ *  label is widest (labelCells). Of two, the last, nearest the page.
+ *  -1 for an empty trail. */
 export function yieldingSegment(trail: BreadcrumbSegment[]): number {
+	const show = trail.findLastIndex((seg) => seg.show === true);
+	if (show !== -1) return show;
 	let at = -1;
 	let widest = -1;
 	trail.forEach((seg, i) => {
