@@ -211,6 +211,29 @@ describe('StepsBook', () => {
 		expect(book.now('a')?.resume.episode).toBe(8);
 	});
 
+	it('takes an answer that is not a list of answers for a failed one, and asks again when acted on', async () => {
+		// A backend answering in some other shape (one from another
+		// version, say) must not leave the question out for good, which
+		// would leave every action waiting on it waiting forever, nor
+		// have what it sent taken for answers.
+		const answers: unknown[] = [undefined, 'x'];
+		const ask = vi.fn(async (a: StepsAsk[]) =>
+			answers.length > 0 ? (answers.shift() as Steps[]) : fakeSteps(a)
+		);
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		const settled = await Promise.race([
+			book.settled().then(() => true),
+			new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 200))
+		]);
+		expect(settled).toBe(true);
+		expect(book.now('a')).toBeUndefined();
+		// A string as long as the asks is no list of answers either.
+		expect(await book.when('a')).toBeUndefined();
+		expect(await book.when('a')).toMatchObject({ resume: { episode: 6 } });
+		expect(ask).toHaveBeenCalledTimes(3);
+	});
+
 	it('asks for a place the page moved to while a failed ask was out', async () => {
 		const { ask, asks } = gated();
 		const book = new StepsBook(ask);
