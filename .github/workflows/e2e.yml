@@ -415,3 +415,42 @@ jobs:
             echo "the Windows release backend has the Debug page's flag overrides" >&2
             exit 1
           fi
+
+  electron-unit-windows:
+    needs: filter
+    name: Electron helper tests (windows-latest)
+    # The same helper tests the e2e job runs (`pnpm test` in electron/,
+    # node --test over electron/lib/*.test.cjs), on Windows. Much of the
+    # main process branches on the platform it runs on (paths, spawning
+    # the backend, the keyring, the child environment, the single-
+    # instance lock, window geometry), and a test that runs only on
+    # Linux executes none of the Windows branches with Windows' own
+    # path module, file system and process model. A test with no
+    # meaning off Linux (an AppImage, a .deb, a POSIX signal) skips
+    # itself through node:test's `skip`, with its reason, so the run's
+    # report says what was not run here.
+    runs-on: windows-latest
+    steps:
+      - if: needs.filter.outputs.relevant != 'true'
+        run: 'echo "Not required: no backend / frontend / electron changes in this PR"'
+      - if: needs.filter.outputs.relevant == 'true'
+        uses: actions/checkout@v4
+
+      - if: needs.filter.outputs.relevant == 'true'
+        uses: pnpm/action-setup@v4
+      - if: needs.filter.outputs.relevant == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - if: needs.filter.outputs.relevant == 'true'
+        name: pnpm install (workspace)
+        uses: ./.github/actions/pnpm-install
+        with:
+          working-directory: .
+          args: --frozen-lockfile
+
+      - if: needs.filter.outputs.relevant == 'true'
+        name: Electron build and launch helpers (node --test)
+        working-directory: electron
+        run: pnpm test
