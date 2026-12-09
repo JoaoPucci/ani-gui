@@ -47,10 +47,11 @@ export function byViewer(asks: Asks, steps: Steps[]): Record<string, Steps> {
 }
 
 /** What `reader` answers to `asks`: one answer per ask, or nothing
- *  when it failed or answered some other number. */
+ *  when it failed, answered some other number, or answered with no
+ *  list at all — a backend of another version, say. */
 export function askAll(reader: Reader, asks: Asks): Promise<Steps[] | null> {
 	return reader(asks.map(([, ask]) => ask)).then(
-		(steps) => (steps !== null && steps.length === asks.length ? steps : null),
+		(steps) => (Array.isArray(steps) && steps.length === asks.length ? steps : null),
 		() => null
 	);
 }

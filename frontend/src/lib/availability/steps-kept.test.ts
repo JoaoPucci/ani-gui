@@ -75,5 +75,7 @@ describe('askAll', () => {
 		expect(await askAll(async () => Promise.reject(new Error('down')), asks(3))).toBeNull();
 		expect(await askAll(async () => [], asks(3))).toBeNull();
 		expect(await askAll(async () => null as unknown as Steps[], asks(3))).toBeNull();
+		expect(await askAll(async () => undefined as unknown as Steps[], asks(3))).toBeNull();
+		expect(await askAll(async () => 'x' as unknown as Steps[], asks(3))).toBeNull();
 	});
 });
