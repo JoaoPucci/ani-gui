@@ -43,6 +43,7 @@ import {
 	cardLinesAnswer,
 	launchPackagedApp,
 	packagedBinary,
+	stopApp,
 	stopDeadApp
 } from './launch';
 import { answer } from './stubs';
@@ -351,7 +352,7 @@ test('Continue card shows last+1 and clicking it plays that episode', async () =
 		expect(playArgs.title).toBe(continueKitsuMatch.canonical_title);
 		expect(playArgs.mode).toBe('sub');
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -382,7 +383,7 @@ test('Rate-limited play surfaces the busy-source copy with the advertised wait',
 		// right for any number in every locale.
 		await expect(page.getByText(/about 9 s\b/i)).toBeVisible();
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -400,7 +401,7 @@ test('Continue card at the announced cap shows the same episode (replay)', async
 		// stream wouldn't have anyway.
 		await expect(card).toContainText('12');
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -417,7 +418,7 @@ test('Continue row whose match is unresolvable renders as a /search fallback lin
 		await expect(fallback).toBeVisible({ timeout: 10_000 });
 		await expect(fallback).toHaveAttribute('href', /\/search/);
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -486,7 +487,7 @@ test('Episode click takes over a started background prefetch instead of waiting 
 		// reaches the player page instead of spinning on the overlay.
 		await page.waitForURL(/\/play\//, { timeout: 10_000 });
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -526,7 +527,7 @@ test('Continue card during the availability-probe window is not a /search link',
 		const card = strip.getByRole('button').first();
 		await expect(card).toBeVisible({ timeout: 10_000 });
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -551,7 +552,7 @@ async function continueCardHeight(opts: StubOptions, selector: string): Promise<
 		await expect(card).toBeVisible({ timeout: 10_000 });
 		return (await card.boundingBox())?.height ?? 0;
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 }
 

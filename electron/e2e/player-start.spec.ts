@@ -21,7 +21,7 @@ import http from "node:http";
 import type net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { appWindow, launchPackagedApp, packagedBinary } from "./launch";
+import { appWindow, launchPackagedApp, packagedBinary, stopApp } from "./launch";
 import { continueKitsuEpisode6, continueKitsuMatch } from "./fixtures/kitsu";
 import { playFromContinue, routeRealPlay, writeReplayConfig } from "./real-play";
 
@@ -165,7 +165,7 @@ test("a stream on its way reads Pause with the loading indicator on, until its f
       page.locator(".pc-buttons-row .pc-btn").first(),
     ).toHaveAttribute("aria-label", "Pause");
   } finally {
-    await app.close();
+    await stopApp(app);
     media.close();
   }
 });
@@ -336,7 +336,7 @@ for (const locale of ["en", "pt-BR", "es-419", "ru"]) {
       });
       expect(onTop).toBe(true);
     } finally {
-      await app.close();
+      await stopApp(app);
       media.close();
     }
   });
@@ -442,7 +442,7 @@ test("the loader waits its beat when the player's stylesheet applies after the v
     expect(early.length).toBeGreaterThan(1);
     expect(early.filter((f) => f.shown > 0)).toEqual([]);
   } finally {
-    await app.close();
+    await stopApp(app);
     media.close();
   }
 });
