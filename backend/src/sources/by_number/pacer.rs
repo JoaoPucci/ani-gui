@@ -75,9 +75,16 @@ impl Pacer {
         request: impl Future<Output = Result<T, E>>,
         cut: impl FnOnce() -> E,
     ) -> Result<T, E> {
-        let _ = (&self.turn, self.spacing, self.budget);
-        let _ = cut;
-        request.await
+        // Held through the request: the next waits for this one to
+        // end, and for its spacing, in the order they asked.
+        let mut last = self.turn.lock().await;
+        if let Some(started) = *last {
+            tokio::time::sleep_until(started + self.spacing).await;
+        }
+        *last = Some(Instant::now());
+        tokio::time::timeout(self.budget, request)
+            .await
+            .unwrap_or_else(|_| Err(cut()))
     }
 }
 
