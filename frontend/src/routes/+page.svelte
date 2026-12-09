@@ -1870,9 +1870,12 @@
 							// The line the pill was drawn for: an answer that
 							// names another acts on none.
 							const drawn = line;
+							// Claimed now: a navigation away started while the
+							// card is read opens nothing ($lib/navigation/claims).
+							const here = navigationClaims.claim();
 							void Promise.all([cardLines.settled(), cardSteps.when(entry.id)]).then(
 								([, steps]) => {
-									if (steps)
+									if (steps && here())
 										openCardLink(cardLines.clickLineOf(entry.id, drawn), id, steps.resume.episode);
 								}
 							);
