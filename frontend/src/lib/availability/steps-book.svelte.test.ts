@@ -269,6 +269,21 @@ describe('StepsBook', () => {
 		expect(ask).toHaveBeenCalledTimes(1);
 	});
 
+	it('asks nothing once ended, even to settle after a failure', async () => {
+		// A reader that does not heed the signal is asked no more either.
+		const ask = vi.fn(async (): Promise<Steps[]> => {
+			throw new Error('down');
+		});
+		const book = new StepsBook(ask);
+		book.update({ a: watched(3) });
+		await book.settled();
+		expect(ask).toHaveBeenCalledTimes(1);
+		book.end();
+		await book.settled();
+		expect(await book.when('a')).toBeUndefined();
+		expect(ask).toHaveBeenCalledTimes(1);
+	});
+
 	it('asks for a place the page moved to while a failed ask was out', async () => {
 		const { ask, asks } = gated();
 		const book = new StepsBook(ask);

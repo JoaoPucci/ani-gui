@@ -100,6 +100,32 @@ describe('askedAgain', () => {
 		}
 	});
 
+	it('leaves nothing listening on its signal once a wait on the clock is over', async () => {
+		vi.useFakeTimers();
+		try {
+			const left = new AbortController();
+			const listening = new Set<unknown>();
+			const signal = left.signal;
+			const add = signal.addEventListener.bind(signal);
+			const remove = signal.removeEventListener.bind(signal);
+			vi.spyOn(signal, 'addEventListener').mockImplementation((type, fn, opts) => {
+				listening.add(fn);
+				add(type, fn, opts);
+			});
+			vi.spyOn(signal, 'removeEventListener').mockImplementation((type, fn, opts) => {
+				listening.delete(fn);
+				remove(type, fn, opts);
+			});
+			const read = failing(2);
+			const asked = askedAgain(read, [10, 20])(asks, { signal });
+			await vi.advanceTimersByTimeAsync(40);
+			await asked;
+			expect(listening.size).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('waits a few seconds in all before it gives up', () => {
 		const total = ASKED_AGAIN_AFTER.reduce((a, b) => a + b, 0);
 		expect(total).toBeGreaterThanOrEqual(1000);
