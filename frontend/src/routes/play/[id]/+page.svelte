@@ -3169,14 +3169,19 @@
 	}
 
 	/** Act on the steps from the episode playing: at once when the
-	 *  answer for it is in, else once it is, unless the page moved to
-	 *  another episode meanwhile. Without an answer, `around` is absent. */
+	 *  answer for it is in, else once it is, while the step still holds
+	 *  the page — the same visit and episode, the page still here, and
+	 *  no navigation away started since ($lib/navigation/claims).
+	 *  Without an answer, `around` is absent. */
 	function withSteps(act: (around: StepsAround | undefined) => void) {
 		const now = playerSteps.now('player');
 		if (now) return act(now.around);
 		const at = episodeNum;
+		const atVisit = visit;
+		const here = navigationClaims.claim();
+		const holds = () => episodeNum === at && visit === atVisit && !gone && here();
 		void playerSteps.when('player').then((s) => {
-			if (episodeNum === at) act(s?.around);
+			if (holds()) act(s?.around);
 		});
 	}
 	function onPrev() {
