@@ -93,7 +93,13 @@ impl<F: Fetch> Fetch for GatedFetch<'_, F> {
         }
         *self.last_attempt_at.lock().expect("attempt stamp lock") =
             Some(tokio::time::Instant::now());
-        self.inner.fetch(req).await
+        let response = self.inner.fetch(req).await;
+        // Any response at all is the provider heard, whatever its
+        // status says of the request.
+        if let (Some(gate), Ok(_)) = (self.gate, &response) {
+            gate.note_heard(tokio::time::Instant::now());
+        }
+        response
     }
 }
 

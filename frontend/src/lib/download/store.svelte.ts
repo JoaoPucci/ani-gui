@@ -53,12 +53,13 @@ export interface DownloadItem {
 	 *  backend's own `status.download.*` reports rather than tool
 	 *  output. The backend sends stable keys — the sentence lives in
 	 *  the message bundles — and the dock renders the translation.
-	 *  Cleared when a later raw line supersedes the report. */
+	 *  Cleared when a later raw line supersedes the report, and for
+	 *  the still-looking report by the first rate report too. */
 	progressStatus: ProgressStatus | null;
 	/** The download's speed in bytes a second, from the backend's
 	 *  latest `status.download.rate` report; null until the first. A
-	 *  rate report updates this alone — the progress line the dock
-	 *  shows stays as it was. */
+	 *  rate report leaves the progress line the dock shows as it was,
+	 *  but for the still-looking report, which it ends. */
 	speed: number | null;
 }
 
@@ -76,14 +77,16 @@ export type ProgressStatusKey =
 	| 'abandoned_claim'
 	| 'claim_pending'
 	| 'repackage_retry'
-	| 'retry_ffmpeg';
+	| 'retry_ffmpeg'
+	| 'still_looking';
 
 const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'already_here',
 	'abandoned_claim',
 	'claim_pending',
 	'repackage_retry',
-	'retry_ffmpeg'
+	'retry_ffmpeg',
+	'still_looking'
 ];
 
 /** The reports that explain an ended download — the last thing the
@@ -101,6 +104,7 @@ export function terminalReport(status: ProgressStatus | null): ProgressStatus | 
 			return status;
 		case 'repackage_retry':
 		case 'retry_ffmpeg':
+		case 'still_looking':
 			return null;
 	}
 }
@@ -199,10 +203,19 @@ class DownloadStore {
 
 	setProgress(id: string, line: string) {
 		// The backend's speed report, once a second while a tool runs:
-		// it updates the speed alone, and the line the dock shows stays.
+		// it updates the speed, and the line the dock shows stays, but
+		// for the still-looking report below.
 		const speed = parseRateReport(line);
 		if (speed !== null) {
-			this.items = this.items.map((i) => (i.id === id ? { ...i, speed } : i));
+			// A transfer under way ends the video sources' still-looking
+			// line: nothing else replaces it before the download ends.
+			this.items = this.items.map((i) =>
+				i.id !== id
+					? i
+					: i.progressStatus?.key === 'still_looking'
+						? { ...i, speed, progress: null, progressStatus: null }
+						: { ...i, speed }
+			);
 			return;
 		}
 		// A range download emits `Playing episode N` before it resolves each

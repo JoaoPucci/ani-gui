@@ -63,3 +63,56 @@ async fn a_play_cut_off_while_the_gate_held_it_is_the_gates_as_a_check_is() {
         Ok(answer) => panic!("answered {answer:?}"),
     }
 }
+
+/// A transport nothing ever answers, whose gate holds every request
+/// (`awaiting`) or let every one through.
+struct Silent {
+    awaiting: bool,
+}
+
+#[async_trait::async_trait]
+impl crate::scraper::fetch::Fetch for Silent {
+    async fn fetch(
+        &self,
+        _req: &crate::scraper::fetch::FetchRequest,
+    ) -> crate::error::Result<crate::scraper::fetch::FetchResponse> {
+        std::future::pending().await
+    }
+
+    fn awaiting_admission(&self) -> bool {
+        self.awaiting
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_cut_at_its_deadline_is_the_sites_silence_unless_the_gate_held_it() {
+    use crate::scraper::direct::{DirectClient, Stage};
+    use crate::sources::registry::{clients::direct_site, ORDER};
+    let site = direct_site(ORDER[0]).expect("asked by number");
+    for (awaiting, gates) in [(true, true), (false, false)] {
+        let pages = DirectClient::new(Silent { awaiting }, site);
+        let by = tokio::time::Instant::now() + std::time::Duration::from_secs(6);
+        let has = Pages::has_by(&pages, 1, 1, Audio::Sub, by).await;
+        let played =
+            Pages::resolve_by(&pages, 1, 1, Audio::Sub, crate::scraper::hls::MASTER, by).await;
+        let Err(staged) = played else {
+            panic!("answered {played:?}");
+        };
+        assert_eq!(staged.stage, Stage::Page);
+        if gates {
+            assert!(matches!(has, Err(AniError::GateRefused)), "{has:?}");
+            assert!(
+                matches!(staged.error, AniError::GateRefused),
+                "{:?}",
+                staged.error
+            );
+        } else {
+            assert!(matches!(has, Err(AniError::Timeout)), "{has:?}");
+            assert!(
+                matches!(staged.error, AniError::Timeout),
+                "{:?}",
+                staged.error
+            );
+        }
+    }
+}

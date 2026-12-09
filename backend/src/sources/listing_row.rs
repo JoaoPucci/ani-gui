@@ -11,13 +11,13 @@ use crate::scraper::provider::ProviderId;
 use crate::sources::{Audio, Ceiling, Cx, RequestClass, ShowQuery, SourceError, Survey, Version};
 
 /// The priority the resolver's gate gives a request of `class`: a
-/// card's check is paced behind everything a viewer waits on.
+/// card's check and a play the app prepares are paced behind
+/// everything a viewer waits on ([`RequestClass::paced`]).
 pub(super) const fn priority(class: RequestClass) -> ScrapePriority {
-    match class {
-        RequestClass::CardCheck => ScrapePriority::Background,
-        RequestClass::ViewerPlay | RequestClass::ShowPage | RequestClass::Recheck => {
-            ScrapePriority::Interactive
-        }
+    if class.paced() {
+        ScrapePriority::Background
+    } else {
+        ScrapePriority::Interactive
     }
 }
 
@@ -160,5 +160,44 @@ pub(super) fn unanswered(error: AniError) -> SourceError {
         SourceError::Unreachable(error)
     } else {
         SourceError::Inconclusive
+    }
+}
+
+/// `work`, unless `first` is set and by then nothing was `heard`: then
+/// `None`, and `work` is dropped.
+pub(super) async fn first_answer_within<F: std::future::Future>(
+    work: F,
+    first: Option<std::time::Duration>,
+    heard: impl Fn() -> bool,
+) -> Option<F::Output> {
+    let Some(first) = first else {
+        return Some(work.await);
+    };
+    tokio::pin!(work);
+    tokio::select! {
+        out = &mut work => return Some(out),
+        () = tokio::time::sleep(first) => {}
+    }
+    if !heard() {
+        return None;
+    }
+    Some(work.await)
+}
+
+/// What the viewer wants of a listing's subtitles: the choice picked
+/// on the show and the app's language from the ask, the language
+/// `configured` (`config.toml`'s) when the ask names none.
+#[must_use]
+pub(super) fn wanted<'a>(
+    captions: &'a crate::sources::Captions,
+    configured: &'a str,
+) -> crate::scraper::track_preference::Wanted<'a> {
+    crate::scraper::track_preference::Wanted {
+        remembered: captions.remembered.as_deref().filter(|c| *c != "off"),
+        locale: if captions.locale.is_empty() {
+            configured
+        } else {
+            &captions.locale
+        },
     }
 }

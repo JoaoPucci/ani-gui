@@ -1029,8 +1029,13 @@ export interface PlayArgs {
 	 *  provider's browse-card badges. Kitsu can return null. */
 	subtype?: string | null;
 	/** Which version of the show to play when its pick has several.
-	 *  Absent plays the backend's default, the uncensored one; a
-	 *  version the pick lacks plays the pick. The backend keys its
+	 *  Absent plays the backend's default: the uncensored one, except
+	 *  that with the video sources switched on a play they take plays
+	 *  the copy the episode's number plays, the standard one where a
+	 *  show has both. A guessed Continue card's play and a play naming
+	 *  no Kitsu entry take the released path even then
+	 *  (`$lib/versions/version-choice.ts`). A version the pick lacks
+	 *  plays the pick. The backend keys its
 	 *  resolution cache on it, so a stamp or an eviction names the
 	 *  version its play named. */
 	version?: VersionKind;
@@ -1135,14 +1140,15 @@ export function markWatched(args: PlayArgs): Promise<void> {
 export type PlayProgress =
 	| { kind: 'searching'; provider: string }
 	| { kind: 'matched'; title: string }
-	| { kind: 'links_fetched'; provider: string };
+	| { kind: 'links_fetched'; provider: string }
+	| { kind: 'still_working' };
 
 /** Streaming variant of {@link play}: opens an SSE connection so the
  *  caller hears resolution progress as it happens. `onProgress`
  *  receives every {@link PlayProgress} variant — `searching`,
- *  `matched` and `links_fetched` — in whatever order the resolve
- *  emits them, so a caller that renders only one of the three goes
- *  quiet for the stages it ignores. Resolves with the same
+ *  `matched`, `links_fetched` and the video sources' `still_working`
+ *  — in whatever order the resolve emits them, so a caller that
+ *  renders only some of them goes quiet for the stages it ignores. Resolves with the same
  *  `CreateSessionResponse` `play()` returns; rejects on server-side
  *  errors or when the stream closes without a `done` event.
  *

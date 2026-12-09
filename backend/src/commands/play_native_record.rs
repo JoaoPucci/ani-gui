@@ -81,14 +81,6 @@ pub(crate) fn record_fresh_watch(
     });
 }
 
-/// The wall clock's moment, in milliseconds since the epoch.
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
 /// Stamp the watch's moment in the cache, beside the show's history
 /// row — the same moment the row itself carries
 /// ([`record_watch_requested_at`]).
@@ -194,6 +186,12 @@ pub(crate) async fn record_watch_requested_at(
     if watch.show_id.is_empty() {
         return;
     }
+    // A row keyed by its Kitsu entry is that entry's: nothing to guard
+    // or map ([`super::play_sources_record`]).
+    if crate::history::neutral::kitsu_of(&watch.show_id).is_some() {
+        super::play_sources_record::record_watch(state, watch, requested, card);
+        return;
+    }
     // Only a Kitsu id is one: anything else the page sent is no id, and
     // reaches neither the row nor the mapping and its played mark.
     let given = kitsu_id.and_then(crate::history::kitsu_id_in);
@@ -201,7 +199,7 @@ pub(crate) async fn record_watch_requested_at(
     // The watch's moment travels with the row, in the same write, so
     // the recency the resume and the strip rank by is not left to a
     // store the row was not written to; the cache's copy follows.
-    let now = now_ms();
+    let now = crate::history::now_ms();
     let entry = crate::history::HistoryEntry {
         ep_no: watch.ep_no.clone(),
         id: watch.show_id.clone(),

@@ -80,6 +80,16 @@ pub enum AniError {
     #[error("episode unavailable")]
     EpisodeUnavailable,
 
+    /// Nothing served the episode, and a source that might have did
+    /// not answer, answered nothing that settles it, or could not be
+    /// asked: the episode cannot be played right now, which says
+    /// nothing of whether it exists. The video sources' verdict for a
+    /// play no source served ([`crate::offer::run`]). Distinct from
+    /// [`Self::EpisodeUnavailable`], every source asked saying it does
+    /// not have the episode.
+    #[error("episode not playable right now")]
+    NotPlayableNow,
+
     /// The show was found and its stream server did not serve the
     /// episode: a host the episode's chain asked — the provider's own
     /// listing of the episode's servers, a server's embed host, the
@@ -361,6 +371,7 @@ impl AniError {
             Self::TransferTimeout => crate::i18n::keys::DOWNLOAD_TRANSFER_TIMEOUT,
             Self::NoResults | Self::RefusedByName => "error.search.no_results",
             Self::EpisodeUnavailable => crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE,
+            Self::NotPlayableNow => crate::i18n::keys::PLAY_NOT_PLAYABLE_NOW,
             Self::StreamServerFailed { .. } => crate::i18n::keys::PLAY_STREAM_SERVER_FAILED,
             Self::ParseFailed { .. } => "error.scraper.parse_failed",
             Self::FfmpegMissing => crate::i18n::keys::DOWNLOAD_FFMPEG_MISSING,
@@ -461,6 +472,8 @@ impl AniError {
     pub fn http_status_code(&self) -> u16 {
         match self {
             Self::NoResults | Self::RefusedByName | Self::EpisodeUnavailable => 404,
+            // A state that passes: asked again later, it may serve.
+            Self::NotPlayableNow => 503,
             Self::InvalidToken | Self::RefreshRejected => 401,
             // A rate-limit passes through verbatim so the frontend can tell it
             // apart from a generic bad gateway and tell the user to retry.

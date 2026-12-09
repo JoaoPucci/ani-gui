@@ -25,6 +25,8 @@ export function reportText(s: ProgressStatus): string {
 			return m.download_status_repackage_retry();
 		case 'retry_ffmpeg':
 			return m.download_status_retry_ffmpeg();
+		case 'still_looking':
+			return m.download_status_still_looking();
 	}
 }
 

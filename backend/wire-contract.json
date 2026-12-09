@@ -161,6 +161,10 @@
       "kind": "episode_unavailable"
     },
     {
+      "key": "error.play.not_playable_now",
+      "kind": "not_playable_now"
+    },
+    {
       "host": "zokoanime.video",
       "key": "error.play.stream_server_failed",
       "kind": "stream_server_failed",
@@ -2563,6 +2567,14 @@
       "min": {
         "kind": "searching",
         "provider": "hianime"
+      }
+    },
+    "ProgressLine.still_working": {
+      "full": {
+        "kind": "still_working"
+      },
+      "min": {
+        "kind": "still_working"
       }
     },
     "ProgressView.none": {

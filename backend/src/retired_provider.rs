@@ -103,11 +103,14 @@ impl RetiredSweepReport {
 }
 
 /// Whether `id` names a provider the state's provider set knows: one
-/// that is not retired, whether or not the walk is asking it.
+/// that is not retired, whether or not the walk is asking it. A key
+/// named by its Kitsu entry ([`crate::history::neutral`]) names no
+/// provider and is never retired.
 pub(crate) fn known(state: &AppState, id: &str) -> bool {
-    ShowKey::parse(id)
-        .provider
-        .is_some_and(|p| state.providers.known().contains(&p))
+    crate::history::neutral::kitsu_of(id).is_some()
+        || ShowKey::parse(id)
+            .provider
+            .is_some_and(|p| state.providers.known().contains(&p))
 }
 
 /// Run the sweep. Never fails the caller. Every store it reads — the

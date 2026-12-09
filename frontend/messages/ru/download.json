@@ -201,6 +201,7 @@
 	"status_claim_pending": "Другая загрузка ещё записывает {path}. Попробуйте снова чуть позже.",
 	"status_repackage_retry": "yt-dlp не смог переупаковать поток. Повторная попытка через ffmpeg.",
 	"status_retry_ffmpeg": "yt-dlp завершился с ошибкой. Повторная попытка через ffmpeg.",
+	"status_still_looking": "Всё ещё ищем эпизод…",
 	"range_error_not_a_number": "Укажите оба номера эпизодов.",
 	"range_error_below_one": "Нумерация эпизодов начинается с 1.",
 	"range_error_start_over_max": "Первый эпизод не может быть позже {max}, последнего доступного.",

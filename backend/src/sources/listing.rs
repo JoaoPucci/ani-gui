@@ -46,14 +46,21 @@ use super::{
 };
 use crate::app::AppState;
 use crate::commands::availability::{self, ResolveVerdict, RowAtStart};
-use crate::commands::play_native_resolve::{NativeResolveRequest, RESOLVE_DEADLINE};
+use crate::commands::play_native_resolve::NativeResolveRequest;
+use crate::commands::play_native_versions::VersionKind;
 use crate::commands::providers::{self, ResolveAttempt};
-use crate::scraper::provider::{ProviderId, ResolvedStream};
+use crate::scraper::provider::ProviderId;
+use crate::sources::health::{Failure, Outcome};
 
 #[path = "listing_row.rs"]
 mod row;
 
-use row::{entry, failure, kind_named, priority, question, read, unanswered};
+#[path = "listing_answer.rs"]
+mod answer;
+
+use row::{
+    entry, failure, first_answer_within, kind_named, priority, question, read, unanswered, wanted,
+};
 
 /// A source with a list of shows of its own, asked through the
 /// released resolver's provider `provider`.
@@ -76,6 +83,18 @@ impl ListingSource {
             descriptor,
             provider,
         }
+    }
+
+    /// Record in the source's health that its site answered (`None`)
+    /// or failed as `failed` says.
+    fn told(&self, failed: Option<Failure>) {
+        let outcome = failed.map_or(Outcome::Answered, Outcome::Failed);
+        crate::sources::health::record(
+            &self.state.cache_pool,
+            self.descriptor.id,
+            outcome,
+            crate::sources::facts::now(),
+        );
     }
 
     /// The source's kept row for `show` in `audio`, read as what the
@@ -113,6 +132,24 @@ impl Source for ListingSource {
         self.descriptor
     }
 
+    /// Its gate's word: any response from its site since the app
+    /// started.
+    fn heard_this_launch(&self) -> bool {
+        providers::gate_of(&self.state, self.provider).has_heard()
+    }
+
+    async fn measure(&self, cx: &Cx, served: &Served) -> Option<f64> {
+        let client = providers::client_for(&self.state, self.provider, priority(cx.class)).ok()?;
+        crate::scraper::hls::measured(
+            &*client,
+            &served.stream.url,
+            served.stream.referer.as_deref(),
+        )
+        .await
+        .ok()
+        .flatten()
+    }
+
     async fn carries(&self, cx: &Cx, show: &ShowQuery, audio: Audio) -> Result<bool, SourceError> {
         match self.survey(cx, show, audio, Ceiling::Unknown).await {
             Ok(survey) => Ok(survey.holds_anything()),
@@ -131,11 +168,24 @@ impl Source for ListingSource {
         if cx.site == SiteAccess::Closed {
             return self.kept(show, audio, cx.class);
         }
+        // What the site's answer comes to is recorded in the source's
+        // health as a play's is, at most once for the walk however
+        // many surveys and lookups waited on it.
         let asked = question(cx, show, audio, ceiling);
-        match crate::commands::availability_flight::check_shared(&self.state, asked).await {
+        let asked_at = tokio::time::Instant::now();
+        let walked =
+            crate::commands::availability_flight::check_shared_claiming(&self.state, asked).await;
+        let said = match walked.answer {
             Ok(answer) => read(&answer, self.provider),
             Err(error) => Err(unanswered(error)),
+        };
+        let heard = providers::gate_of(&self.state, self.provider).heard_since(asked_at);
+        // The claim is taken only with something to record, so a
+        // caller with nothing leaves it to the next.
+        if let Some(told) = answer::surveyed(cx, &said, heard).filter(|_| walked.claim.take()) {
+            self.told(told);
         }
+        said
     }
 
     async fn resolve(
@@ -165,14 +215,16 @@ impl Source for ListingSource {
             episode: &ask.episode,
             mode,
             quality: &ask.quality,
-            wanted: crate::scraper::track_preference::Wanted {
-                remembered: None,
-                locale: &locale,
-            },
+            wanted: wanted(&ask.captions, &locale),
             expected_count: show.episode_count,
             year: show.year,
             subtype: show.subtype.as_deref(),
-            version: ask.version.as_deref().and_then(kind_named),
+            // No copy named is the numbered copy, the standard one:
+            // the released resolve's own default is the uncensored.
+            version: ask
+                .version
+                .as_deref()
+                .map_or(Some(VersionKind::Standard), kind_named),
             stamps_beside: Some(&state.history_path),
             tail: tail
                 .as_ref()
@@ -180,30 +232,56 @@ impl Source for ListingSource {
             heard: Some(&recorder),
         };
         let at_start = RowAtStart::read(state, kitsu_id, mode).await;
+        // The request a stamp put right below serves: a show removed
+        // from history since this resolve began is not stamped. The
+        // released play's guard begins with the request; this one
+        // begins after the catalogue read and any source asked before
+        // this one. A removal in between is missed, and the numbering
+        // it took is written back as the next play of the show would
+        // write it, from the same listing.
+        let asked = crate::history::guard::Asked::now(&state.history_path, kitsu_id);
         let mut attempt = ResolveAttempt {
             request,
             on_progress: &mut |_| {},
             answered_by: None,
         };
         let priority = priority(cx.class);
+        let gate = providers::gate_of(state, self.provider);
+        let asked_at = tokio::time::Instant::now();
         // This source's provider alone: another source's stream is
         // not this one's to serve.
-        let walked = providers::with_failover(
+        let walking = providers::with_failover(
             std::slice::from_ref(&self.provider),
             at_start.remembered().filter(|p| *p == self.provider),
             priority,
-            RESOLVE_DEADLINE,
-            providers::PRIMARY_ATTEMPT_BUDGET,
+            ask.budget.total,
+            ask.budget.total,
             |provider| providers::client_for(state, provider, priority),
             |provider| providers::gate_of(state, provider),
             &mut attempt,
-        )
-        .await;
+        );
+        let Some(walked) = first_answer_within(walking, ask.budget.first_answer, || {
+            gate.heard_since(asked_at)
+        })
+        .await
+        else {
+            // The site sent nothing in its first-answer window. A
+            // paced request may not have been sent at all.
+            if !cx.class.paced() {
+                self.told(Some(Failure::AtOnce));
+            }
+            return Err(SourceError::Unreachable(crate::error::AniError::Timeout));
+        };
         // What the resolve learned of the show is kept as the check
         // keeps it, so the row stays this source's freshest word.
         match walked {
             Ok(attempted) => {
                 let served = attempted.value;
+                // As the released resolve does: a stamp an earlier
+                // version wrote by a row's former tag is put right from
+                // the listing paid for, before the row a check would
+                // take instead of fetching the listing.
+                crate::commands::play_native_record::stamp_numbering(state, &served, asked);
                 availability::stamp_after_native(
                     state,
                     kitsu_id,
@@ -219,15 +297,8 @@ impl Source for ListingSource {
                     .with_count_unread(served.unread_past.is_some()),
                 )
                 .await;
-                Ok(Served {
-                    stream: ResolvedStream {
-                        url: served.master_url,
-                        referer: served.referer,
-                        subtitles: served.subtitles,
-                    },
-                    length_secs: None,
-                    audio_languages: Vec::new(),
-                })
+                self.told(None);
+                Ok(answer::served(served, ask))
             }
             Err(failed) => {
                 if failed.clean_miss {
@@ -240,7 +311,11 @@ impl Source for ListingSource {
                     )
                     .await;
                 }
-                Err(failure(failed))
+                let failed = failure(failed);
+                if let Some(told) = answer::told(cx, &failed) {
+                    self.told(told);
+                }
+                Err(failed)
             }
         }
     }
@@ -251,5 +326,21 @@ impl Source for ListingSource {
 mod tests;
 
 #[cfg(test)]
+#[path = "listing_budget_test.rs"]
+mod budget_tests;
+
+#[cfg(test)]
+#[path = "listing_health_test.rs"]
+mod health_tests;
+
+#[cfg(test)]
 #[path = "listing_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "listing_copies_test.rs"]
+mod copies_tests;
+
+#[cfg(test)]
+#[path = "listing_numbering_test.rs"]
+mod numbering_tests;
