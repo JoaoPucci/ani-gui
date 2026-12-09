@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::app::AppState;
 use crate::commands::download_place::{episode_place, holds_episode, EpisodePlace};
-use crate::sources::contract::FiledAs;
+use crate::sources::contract::ListedRow;
 
 /// Where a download's episodes go in the chosen folder, one after
 /// another: beside what a released version filed, under the names
@@ -38,7 +38,7 @@ impl<'a> Filing<'a> {
     /// `title`. A name found is kept, and asked first from then on.
     pub(super) fn place(
         &mut self,
-        filed: Option<&FiledAs>,
+        filed: Option<&ListedRow>,
         title: &str,
         episode: &str,
     ) -> EpisodePlace {
@@ -96,7 +96,7 @@ pub(super) fn place_for(
 /// [`place_for`] gives otherwise.
 pub(super) fn place_among(
     chosen: &Path,
-    filed: Option<&FiledAs>,
+    filed: Option<&ListedRow>,
     released: &[String],
     title: &str,
     episode: &str,
@@ -112,7 +112,7 @@ pub(super) fn place_among(
 /// first, then each of `released`. `None` when nothing is there.
 fn filed_place(
     chosen: &Path,
-    filed: Option<&FiledAs>,
+    filed: Option<&ListedRow>,
     released: &[String],
     episode: &str,
 ) -> Option<(String, EpisodePlace)> {

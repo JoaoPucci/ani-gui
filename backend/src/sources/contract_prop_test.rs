@@ -90,7 +90,7 @@ proptest! {
             },
             length_secs: None,
             audio_languages: Vec::new(),
-            filed_as: None,
+            listed: None,
         };
         let mut expected: Vec<&str> = Vec::new();
         for lang in &listed {

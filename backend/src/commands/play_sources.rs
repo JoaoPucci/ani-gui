@@ -137,7 +137,7 @@ pub(crate) fn watch_of(kitsu: &str, resolved: &Resolved, episode: &str) -> Watch
         ep_no: resolved
             .played
             .served
-            .filed_as
+            .listed
             .as_ref()
             .map_or_else(|| episode.trim().to_string(), |row| row.episode.clone()),
     }
@@ -253,8 +253,8 @@ pub(crate) fn kept_row(
         show_title: watch.title.clone(),
         resolved_slot: None,
         played: Some(watch.ep_no.clone()),
-        former_episode: served.filed_as.as_ref().and_then(|row| row.former.clone()),
-        episode_unverified: served.filed_as.as_ref().is_some_and(|row| row.unverified),
+        former_episode: served.listed.as_ref().and_then(|row| row.former.clone()),
+        episode_unverified: served.listed.as_ref().is_some_and(|row| row.unverified),
         subtitles: stream.subtitles.clone(),
         kitsu_id: None,
         versions: Vec::new(),
@@ -273,8 +273,8 @@ pub(crate) fn answered(
 ) -> CreateSessionResponse {
     CreateSessionResponse {
         episode: Some(watch.ep_no),
-        former_episode: served.filed_as.as_ref().and_then(|row| row.former.clone()),
-        episode_unverified: served.filed_as.as_ref().is_some_and(|row| row.unverified),
+        former_episode: served.listed.as_ref().and_then(|row| row.former.clone()),
+        episode_unverified: served.listed.as_ref().is_some_and(|row| row.unverified),
         version,
         ..session
     }

@@ -121,7 +121,7 @@ fn listed(row: &str, former: Option<&str>, unverified: bool) -> Resolved {
                 },
                 length_secs: None,
                 audio_languages: Vec::new(),
-                filed_as: Some(crate::sources::contract::FiledAs {
+                listed: Some(crate::sources::contract::ListedRow {
                     title: "Show One".into(),
                     episode: row.into(),
                     former: former.map(Into::into),
@@ -198,7 +198,7 @@ fn a_play_asked_by_the_rows_own_number_keeps_its_row_under_its_own_key() {
 #[test]
 fn a_source_asked_by_number_serves_the_number_asked() {
     let mut resolved = listed("3", None, false);
-    resolved.played.served.filed_as = None;
+    resolved.played.served.listed = None;
     let watch = watch_of("1", &resolved, " 3 ");
     assert_eq!(watch.ep_no, "3");
     let row = kept_row(&watch, &resolved.played.served, None);

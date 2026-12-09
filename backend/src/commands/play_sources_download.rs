@@ -103,7 +103,7 @@ where
         if i == 0 {
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
-        let filed = resolved.played.served.filed_as.as_ref();
+        let filed = resolved.played.served.listed.as_ref();
         let place = filing.place(filed, &resolved.show.title, episode);
         drop(visits.visit(&place.dir));
         let stream = resolved.played.served.stream;
@@ -133,7 +133,7 @@ where
 mod filing;
 
 #[cfg(test)]
-use crate::sources::contract::FiledAs;
+use crate::sources::contract::ListedRow;
 use filing::Filing;
 #[cfg(test)]
 use filing::{kept_name_key, place_among, place_for, released_titles};

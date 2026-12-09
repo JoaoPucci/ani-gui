@@ -21,16 +21,17 @@ pub(super) const fn priority(class: RequestClass) -> ScrapePriority {
     }
 }
 
-/// How the released versions named the download of the episode asked
-/// as `requested`, which `native` resolved: under the show's title on
-/// this source, the episode they played it as, and the number an
-/// earlier version gave it — the names the released download files it
-/// by ([`crate::commands::download_place::episode_place`]).
-pub(super) fn filed_as(
+/// The row `native` resolved the episode asked as `requested` to: the
+/// show's title on this source, the episode as the released play
+/// records it, the number an earlier version gave it, and whether it
+/// sits past a count no reading reached. The first three are the names
+/// the released download files it by
+/// ([`crate::commands::download_place::episode_place`]).
+pub(super) fn listed_row(
     native: &crate::commands::play_native_resolve::NativeResolved,
     requested: &str,
-) -> crate::sources::contract::FiledAs {
-    crate::sources::contract::FiledAs {
+) -> crate::sources::contract::ListedRow {
+    crate::sources::contract::ListedRow {
         title: native.title.clone(),
         episode: crate::commands::play_native_record::matched_episode(native, requested),
         former: crate::commands::play_native_merge::former_number(native),

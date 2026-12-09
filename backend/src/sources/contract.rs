@@ -314,27 +314,28 @@ pub struct Served {
     /// The languages of the file's separate audio tracks, in its
     /// order. Empty when the file carries its audio in one track.
     pub audio_languages: Vec<String>,
-    /// The names the released versions gave this episode's download,
-    /// when the source is the one they played from: only that source
-    /// knows the show's title there, and the number an earlier version
-    /// gave the episode. `None` from any other source.
-    pub filed_as: Option<FiledAs>,
+    /// The row of its own list the source served, from a source with
+    /// a list of its own. `None` from a source asked by number, which
+    /// serves the number asked.
+    pub listed: Option<ListedRow>,
 }
 
-/// How the released versions named an episode's download: the show's
-/// title on the source they played from, the episode's number, and
-/// the number an earlier version gave it where that differs.
+/// The row of its own list a source served: the episode a play
+/// records, which a request by the number an earlier version gave it
+/// names by another, and the names the released versions filed its
+/// download under, which only the source they played from knows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FiledAs {
+pub struct ListedRow {
     /// The show's title on the source.
     pub title: String,
     /// The episode's number, in the entry's numbering.
     pub episode: String,
     /// The number an earlier version gave the episode, when it gave
-    /// another.
+    /// another: what a position kept from then is under.
     pub former: Option<String>,
     /// Whether the episode is a row past a count of the show no reading
-    /// reached.
+    /// reached: an appended extra or a whole episode, unknown which.
+    /// The renderer writes no tracker progress for it.
     pub unverified: bool,
 }
 

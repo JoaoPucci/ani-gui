@@ -123,8 +123,8 @@ fn released_tree(chosen: &Path) -> std::path::PathBuf {
     folder
 }
 
-fn filed(episode: &str, former: Option<&str>) -> FiledAs {
-    FiledAs {
+fn filed(episode: &str, former: Option<&str>) -> ListedRow {
+    ListedRow {
         title: "Show One: The Series".into(),
         episode: episode.into(),
         former: former.map(Into::into),

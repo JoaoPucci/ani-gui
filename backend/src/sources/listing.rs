@@ -55,7 +55,7 @@ use crate::sources::health::{Failure, Outcome};
 mod row;
 
 use row::{
-    entry, failure, filed_as, first_answer_within, kind_named, priority, question, read,
+    entry, failure, first_answer_within, kind_named, listed_row, priority, question, read,
     the_copy_asked, unanswered,
 };
 
@@ -271,7 +271,7 @@ impl Source for ListingSource {
                 if !the_copy_asked(ask.version.as_deref(), served.version) {
                     return Err(SourceError::NoSuchEpisode);
                 }
-                let filed = filed_as(&served, &ask.episode);
+                let listed = listed_row(&served, &ask.episode);
                 Ok(Served {
                     stream: ResolvedStream {
                         url: served.master_url,
@@ -280,7 +280,7 @@ impl Source for ListingSource {
                     },
                     length_secs: None,
                     audio_languages: Vec::new(),
-                    filed_as: Some(filed),
+                    listed: Some(listed),
                 })
             }
             Err(failed) => {

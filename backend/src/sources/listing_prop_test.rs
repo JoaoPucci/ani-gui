@@ -295,7 +295,7 @@ proptest! {
             unread_past,
             heard: None,
         };
-        let filed = super::row::filed_as(&native, &slot.to_string());
+        let filed = super::row::listed_row(&native, &slot.to_string());
         prop_assert_eq!(filed.unverified, unread_past.is_some_and(|count| slot > count));
         prop_assert_eq!(filed.episode, slot.to_string());
     }
