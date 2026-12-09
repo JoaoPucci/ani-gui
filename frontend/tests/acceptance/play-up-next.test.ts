@@ -1402,9 +1402,11 @@ describe('watch route — the steps buttons across a switch', () => {
 describe('watch route — the questions about where the player goes', () => {
 	it('are asked no more once the player went', async () => {
 		let asked = 0;
+		let firstAt: number | undefined;
 		server.use(
 			http.post(`${API_BASE}/api/availability/steps`, () => {
 				asked += 1;
+				firstAt ??= Date.now();
 				return new HttpResponse(null, { status: 503 });
 			})
 		);
@@ -1415,6 +1417,9 @@ describe('watch route — the questions about where the player goes', () => {
 		unmount(app!);
 		app = null;
 		const atLeave = asked;
+		// Left while the second wait (1.25 s after the first failure) is
+		// still running, so a question asked after it would be seen.
+		expect(Date.now() - firstAt!).toBeLessThan(1250);
 		// Past the first two waits before a question is asked again.
 		await new Promise((r) => setTimeout(r, 1400));
 		expect(asked).toBe(atLeave);
