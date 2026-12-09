@@ -21,7 +21,7 @@ export function trailAfterReset(
 	path: string,
 	routeId: string | null
 ): BreadcrumbSegment[] {
-	return own !== null && own.path === path ? own.trail : defaultTrailFor(routeId);
+	return own !== null && own.path === path ? own.trail : defaultTrailFor(routeId, path);
 }
 
 /** Who writes the trail: a page naming itself, and the layout

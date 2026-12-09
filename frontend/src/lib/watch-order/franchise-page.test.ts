@@ -6,36 +6,51 @@ import type { WatchOrderAnswer } from './loader';
 
 describe('franchiseTrail', () => {
 	it('reads Home, the show it was opened from, then Franchise', () => {
+		// The show is the trail's title: the label that gives way, and
+		// the one the top bar keeps its room for ($lib/breadcrumb).
 		expect(
 			franchiseTrail({
 				opened_from: { id: '41410', title: "JoJo's Bizarre Adventure: Golden Wind" }
 			})
 		).toEqual([
 			{ label: 'Home', href: '/' },
-			{ label: "JoJo's Bizarre Adventure: Golden Wind", href: '/anime/41410' },
+			{ label: "JoJo's Bizarre Adventure: Golden Wind", href: '/anime/41410', show: true },
 			{ label: 'Franchise' }
 		]);
 	});
 
-	it('reads Home, then Franchise, where the page does not list the show', () => {
-		expect(franchiseTrail({ opened_from: null })).toEqual([
+	it('keeps the word standing in for the show, linked back to it, where the page does not list the show', () => {
+		// The trail the page opened with (defaultTrailFor): the page
+		// landing then leaves the top bar as it was, the title's place
+		// still held.
+		expect(franchiseTrail({ opened_from: null }, '/anime/41410')).toEqual([
 			{ label: 'Home', href: '/' },
+			{ label: 'Anime', href: '/anime/41410', show: true },
 			{ label: 'Franchise' }
 		]);
 	});
 
-	it('always ends on Franchise, with the show between Home and it when the page lists it', () => {
+	it('leaves the stand-in unlinked where it is given no page to link back to', () => {
+		expect(franchiseTrail({ opened_from: null })[1]).toEqual({ label: 'Anime', show: true });
+	});
+
+	it('always ends on Franchise, with the show, or the word standing in for it, between Home and it', () => {
 		fc.assert(
 			fc.property(
 				fc.option(fc.record({ id: fc.stringMatching(/^\d{1,5}$/), title: fc.string() }), {
 					nil: null
 				}),
-				(from) => {
-					const trail = franchiseTrail({ opened_from: from });
+				fc.stringMatching(/^\d{1,5}$/),
+				(from, id) => {
+					const trail = franchiseTrail({ opened_from: from }, `/anime/${id}`);
 					expect(trail[0]).toEqual({ label: 'Home', href: '/' });
 					expect(trail.at(-1)).toEqual({ label: 'Franchise' });
-					expect(trail).toHaveLength(from ? 3 : 2);
-					if (from) expect(trail[1]).toEqual({ label: from.title, href: `/anime/${from.id}` });
+					expect(trail).toHaveLength(3);
+					expect(trail[1]).toEqual(
+						from
+							? { label: from.title, href: `/anime/${from.id}`, show: true }
+							: { label: 'Anime', href: `/anime/${id}`, show: true }
+					);
 				}
 			)
 		);
