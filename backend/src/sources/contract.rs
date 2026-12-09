@@ -333,6 +333,9 @@ pub struct FiledAs {
     /// The number an earlier version gave the episode, when it gave
     /// another.
     pub former: Option<String>,
+    /// Whether the episode is a row past a count of the show no reading
+    /// reached.
+    pub unverified: bool,
 }
 
 impl Served {

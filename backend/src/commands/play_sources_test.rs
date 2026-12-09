@@ -91,3 +91,132 @@ fn the_page_is_told_the_play_is_still_working_and_never_which_site() {
         assert_eq!(still_downloading(id), "status.download.still_looking");
     }
 }
+
+/// What the listing source served, asked for `requested`: the row it
+/// matched, as the entry numbers it (`row`), the number an earlier
+/// version gave that row (`former`), and whether it sits past a count
+/// no reading reached (`unverified`).
+fn listed(row: &str, former: Option<&str>, unverified: bool) -> Resolved {
+    Resolved {
+        show: crate::sources::ShowQuery {
+            kitsu_id: "1".into(),
+            title: "Show 1".into(),
+            aliases: Vec::new(),
+            mal_id: None,
+            episode_count: Some(24),
+            year: None,
+            subtype: None,
+            status: None,
+            filing: crate::sources::Filing::Unread,
+            episodes: Vec::new(),
+        },
+        played: crate::offer::run::Played {
+            source: crate::sources::registry::ORDER[0],
+            which: Which::AsAsked,
+            served: Served {
+                stream: crate::sources::ResolvedStream {
+                    url: "https://cdn.invalid/master.m3u8".into(),
+                    referer: None,
+                    subtitles: Vec::new(),
+                },
+                length_secs: None,
+                audio_languages: Vec::new(),
+                filed_as: Some(crate::sources::contract::FiledAs {
+                    title: "Show One".into(),
+                    episode: row.into(),
+                    former: former.map(Into::into),
+                    unverified,
+                }),
+            },
+        },
+    }
+}
+
+fn play_args(episode: &str) -> PlayArgs {
+    serde_json::from_value(serde_json::json!({
+        "title": "Show 1",
+        "episode": episode,
+        "mode": "sub",
+        "kitsu_id": "1",
+    }))
+    .expect("play args")
+}
+
+fn bare_session() -> CreateSessionResponse {
+    CreateSessionResponse {
+        session_id: "s".into(),
+        media_url: "http://127.0.0.1/s/x".into(),
+        media_kind: MediaKind::Hls,
+        cache_hit: false,
+        subtitles: Vec::new(),
+        versions: Vec::new(),
+        version: None,
+        episode: None,
+        former_episode: None,
+        episode_unverified: false,
+        own_listing: false,
+        line_kept: false,
+    }
+}
+
+#[test]
+fn a_play_asked_by_a_rows_former_number_records_the_row_it_served() {
+    // A recap an earlier version called 24.5 is 12.5 now: the watch,
+    // the row mark-watched reads, and the session all name 12.5, and
+    // the session names 24.5 as the number the episode had, which a
+    // position kept from then is under.
+    let resolved = listed("12.5", Some("24.5"), false);
+    let watch = watch_of("1", &resolved, "24.5");
+    assert_eq!(watch.ep_no, "12.5");
+
+    let row = kept_row(&watch, &resolved.played.served, None);
+    assert_eq!(row.played.as_deref(), Some("12.5"));
+    assert_eq!(row.former_episode.as_deref(), Some("24.5"));
+
+    let session = answered(bare_session(), watch.clone(), &resolved.played.served, None);
+    assert_eq!(session.episode.as_deref(), Some("12.5"));
+    assert_eq!(session.former_episode.as_deref(), Some("24.5"));
+
+    // The renderer marks the episode the session played watched, so
+    // the row is kept under that episode's key.
+    assert_eq!(
+        kept_key(&play_args("24.5"), &watch),
+        play_args("12.5").resolution_key()
+    );
+}
+
+#[test]
+fn a_play_asked_by_the_rows_own_number_keeps_its_row_under_its_own_key() {
+    let resolved = listed("41", None, false);
+    let watch = watch_of("1", &resolved, "41.0");
+    assert_eq!(
+        kept_key(&play_args("41.0"), &watch),
+        play_args("41.0").resolution_key()
+    );
+}
+
+#[test]
+fn a_source_asked_by_number_serves_the_number_asked() {
+    let mut resolved = listed("3", None, false);
+    resolved.played.served.filed_as = None;
+    let watch = watch_of("1", &resolved, " 3 ");
+    assert_eq!(watch.ep_no, "3");
+    let row = kept_row(&watch, &resolved.played.served, None);
+    assert_eq!(row.former_episode, None);
+    assert!(!row.episode_unverified);
+    let session = answered(bare_session(), watch, &resolved.played.served, None);
+    assert_eq!(session.former_episode, None);
+    assert!(!session.episode_unverified);
+}
+
+#[test]
+fn a_row_past_a_count_no_reading_reached_is_unverified_in_the_row_and_the_session() {
+    // An appended extra or a whole episode, unknown which: the
+    // renderer writes no tracker progress for it.
+    let resolved = listed("25", None, true);
+    let watch = watch_of("1", &resolved, "25");
+    let row = kept_row(&watch, &resolved.played.served, None);
+    assert!(row.episode_unverified);
+    let session = answered(bare_session(), watch, &resolved.played.served, None);
+    assert!(session.episode_unverified);
+}

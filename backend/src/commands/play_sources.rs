@@ -28,7 +28,7 @@ use crate::offer::plan::{Copies, Which};
 use crate::offer::play::{Resolved, Wanted};
 use crate::offer::{Mode, SourcesOn};
 use crate::proxy::MediaKind;
-use crate::sources::{Audio, Budget, Captions, EpisodeAsk, SourceId};
+use crate::sources::{Audio, Budget, Captions, EpisodeAsk, Served, SourceId};
 
 /// The video sources' mode, when it takes a play naming `kitsu_id`,
 /// asked from a guessed card or not: the switch is on, the play names
@@ -188,27 +188,12 @@ where
     }
     let version = played_version(args.version, resolved.played.which);
     let stream = &resolved.played.served.stream;
-    // The row mark-watched reads the watch back from, under the play's
-    // own key.
+    // The row mark-watched reads the watch back from.
     crate::commands::play_resolution_cache::store(
         state,
         asked,
-        &args.resolution_key(),
-        &CachedResolution {
-            upstream_url: stream.url.clone(),
-            referer: stream.referer.clone().unwrap_or_default(),
-            media_kind: MediaKind::Hls,
-            show_id: watch.show_id.clone(),
-            show_title: watch.title.clone(),
-            resolved_slot: None,
-            played: Some(watch.ep_no.clone()),
-            former_episode: None,
-            episode_unverified: false,
-            subtitles: stream.subtitles.clone(),
-            kitsu_id: None,
-            versions: Vec::new(),
-            version,
-        },
+        &kept_key(args, &watch),
+        &kept_row(&watch, &resolved.played.served, version),
     );
     let session = CreateSessionArgs {
         audio: crate::scraper::audio_track::Wanted::for_mode(&args.mode),
@@ -216,11 +201,57 @@ where
         referer: stream.referer.clone().unwrap_or_default(),
         subtitles: stream.subtitles.clone(),
     };
-    Ok(CreateSessionResponse {
+    Ok(answered(
+        create_session_with_kind(state, &session, MediaKind::Hls)?,
+        watch,
+        &resolved.played.served,
+        version,
+    ))
+}
+
+/// The key the row a play keeps is read back under: the play's own.
+pub(crate) fn kept_key(args: &PlayArgs, _watch: &Watch) -> String {
+    args.resolution_key()
+}
+
+/// The row mark-watched reads `watch` back from, for the stream
+/// `served` in the copy `version`.
+pub(crate) fn kept_row(
+    watch: &Watch,
+    served: &Served,
+    version: Option<VersionKind>,
+) -> CachedResolution {
+    let stream = &served.stream;
+    CachedResolution {
+        upstream_url: stream.url.clone(),
+        referer: stream.referer.clone().unwrap_or_default(),
+        media_kind: MediaKind::Hls,
+        show_id: watch.show_id.clone(),
+        show_title: watch.title.clone(),
+        resolved_slot: None,
+        played: Some(watch.ep_no.clone()),
+        former_episode: None,
+        episode_unverified: false,
+        subtitles: stream.subtitles.clone(),
+        kitsu_id: None,
+        versions: Vec::new(),
+        version,
+    }
+}
+
+/// The session `session`, telling the player what played: `watch`'s
+/// episode, from `served`, in the copy `version`.
+pub(crate) fn answered(
+    session: CreateSessionResponse,
+    watch: Watch,
+    _served: &Served,
+    version: Option<VersionKind>,
+) -> CreateSessionResponse {
+    CreateSessionResponse {
         episode: Some(watch.ep_no),
         version,
-        ..create_session_with_kind(state, &session, MediaKind::Hls)?
-    })
+        ..session
+    }
 }
 
 /// The version that played: the one asked for when its copy served,

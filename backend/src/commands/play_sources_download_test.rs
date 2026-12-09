@@ -128,6 +128,7 @@ fn filed(episode: &str, former: Option<&str>) -> FiledAs {
         title: "Show One: The Series".into(),
         episode: episode.into(),
         former: former.map(Into::into),
+        unverified: false,
     }
 }
 

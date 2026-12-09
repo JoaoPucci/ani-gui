@@ -266,3 +266,37 @@ proptest! {
         prop_assert_eq!(read.remembered, remembered.as_deref().filter(|c| *c != "off"));
     }
 }
+
+proptest! {
+    /// A row past a count of the show no reading reached is served as
+    /// unverified: an appended extra or a whole episode, unknown which.
+    #[test]
+    fn a_row_past_a_count_no_reading_reached_is_served_unverified(
+        unread_past in proptest::option::of(0u32..50),
+        slot in 0u32..60,
+    ) {
+        let native = crate::commands::play_native_resolve::NativeResolved {
+            slug: "show-1".into(),
+            title: "Show 1".into(),
+            master_url: "https://cdn.invalid/master.m3u8".into(),
+            episode_cap: None,
+            numbering_offset: 0,
+            extra_tags: Vec::new(),
+            resolved_slot: slot,
+            resolved_tag: None,
+            referer: None,
+            subtitles: Vec::new(),
+            provider: ProviderId::TestA,
+            versions: Vec::new(),
+            version: None,
+            former_tags: Vec::new(),
+            other_copies: Vec::new(),
+            listing: Vec::new(),
+            unread_past,
+            heard: None,
+        };
+        let filed = super::row::filed_as(&native, &slot.to_string());
+        prop_assert_eq!(filed.unverified, unread_past.is_some_and(|count| slot > count));
+        prop_assert_eq!(filed.episode, slot.to_string());
+    }
+}
