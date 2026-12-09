@@ -6,8 +6,9 @@
 //! the file is about as long as the episode it was asked for
 //! ([`Trusts::length`]). For each, a source is either checked or
 //! trusted, and either way the choice carries the measurement it rests
-//! on ([`Evidence`]). This module is the declaration; the checks that
-//! will read it are not built yet.
+//! on ([`Evidence`]). This module is the declaration. The dub check
+//! reads [`Trusts::dub_same_as_sub`] ([`crate::sources::dub`]); the
+//! length check runs on every source's files whatever it declares.
 //!
 //! Nobody is trusted by omission. [`Trusts`] has no `Default` and is
 //! not `Clone`, so a declaration writes every field, and

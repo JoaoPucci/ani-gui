@@ -22,10 +22,13 @@
 //! of the one row, and writing one keeps the others, but for the
 //! length a wrong file's note drops.
 //!
-//! The kinds still to come (a dub verdict, an episode inside the
-//! previous one's file) are fields still to be added to [`Notes`]. A
-//! field read with a default takes them without a new family, so none
-//! is declared before it has a writer.
+//! A file served for a dub that holds no dub is noted as a wrong file
+//! is, under the dub ([`crate::sources::dub`]); what the dub check
+//! found of each file is kept apart, per file
+//! ([`crate::sources::dub::kept`]). The kind still to come (an episode
+//! inside the previous one's file) is a field still to be added to
+//! [`Notes`]. A field read with a default takes it without a new
+//! family, so none is declared before it has a writer.
 
 use serde::{Deserialize, Serialize};
 
