@@ -54,7 +54,9 @@ use crate::sources::health::{Failure, Outcome};
 #[path = "listing_row.rs"]
 mod row;
 
-use row::{entry, failure, first_answer_within, kind_named, priority, question, read, unanswered};
+use row::{
+    entry, failure, filed_as, first_answer_within, kind_named, priority, question, read, unanswered,
+};
 
 /// A source with a list of shows of its own, asked through the
 /// released resolver's provider `provider`.
@@ -245,6 +247,7 @@ impl Source for ListingSource {
                 )
                 .await;
                 self.told(None);
+                let filed = filed_as(&served, &ask.episode);
                 Ok(Served {
                     stream: ResolvedStream {
                         url: served.master_url,
@@ -253,7 +256,7 @@ impl Source for ListingSource {
                     },
                     length_secs: None,
                     audio_languages: Vec::new(),
-                    filed_as: None,
+                    filed_as: Some(filed),
                 })
             }
             Err(failed) => {

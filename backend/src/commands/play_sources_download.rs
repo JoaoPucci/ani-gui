@@ -79,7 +79,14 @@ where
         Some((first, last)) => (first..=last).map(|n| n.to_string()).collect(),
         None => vec![args.episode.trim().to_string()],
     };
-    let released = released_titles(state, kitsu);
+    // What the released versions may have filed the show under: their
+    // rows' titles, then the catalogue's titles as the page gives them.
+    let mut released = released_titles(state, kitsu);
+    released.extend(
+        std::iter::once(&args.title)
+            .chain(&args.alt_titles)
+            .cloned(),
+    );
     super::download::sweep_lock_leftovers(&dest).await;
     let mut visits = super::download::OldScratchVisits::default();
     drop(visits.visit(&dest));
@@ -132,18 +139,20 @@ where
     })
 }
 
-/// The titles of the rows a released version wrote that record the
-/// Kitsu entry `kitsu`: the names its downloads of the show were
-/// filed under.
+/// The titles of the rows a released version wrote that name the
+/// Kitsu entry `kitsu`, as the released app reads a row's entry
+/// ([`crate::commands::history_claim::row_identity`]): the one it
+/// records, or its show's mapping for a row from before rows recorded
+/// one. They are the names its downloads of the show were filed under.
 fn released_titles(state: &AppState, kitsu: &str) -> Vec<String> {
+    let gone = crate::commands::history_claim::id_gone(state, kitsu).unwrap_or(false);
     crate::history::read_all(&state.history_path)
         .unwrap_or_default()
         .into_iter()
         .filter(|row| crate::history::neutral::kitsu_of(&row.id).is_none())
         .filter(|row| {
-            row.kitsu_id
-                .as_deref()
-                .is_some_and(|k| crate::history::same_kitsu_id(k, kitsu))
+            crate::commands::history_claim::row_identity(state, row)
+                .is_ok_and(|identity| identity.names(kitsu, gone))
         })
         .map(|row| row.title)
         .collect()
@@ -162,9 +171,7 @@ pub(crate) fn place_for(
     released
         .iter()
         .map(|old| episode_place(chosen, old, episode, None))
-        .find(|place| {
-            (place.dir != chosen && place.dir.is_dir()) || holds_episode(&place.dir, &place.stem)
-        })
+        .find(|place| filed_there(chosen, place))
         .unwrap_or_else(|| episode_place(chosen, title, episode, None))
 }
 
@@ -178,8 +185,16 @@ pub(crate) fn place_among(
     title: &str,
     episode: &str,
 ) -> EpisodePlace {
-    let _ = filed;
-    place_for(chosen, released, title, episode)
+    filed
+        .map(|f| episode_place(chosen, &f.title, &f.episode, f.former.as_deref()))
+        .filter(|place| filed_there(chosen, place))
+        .unwrap_or_else(|| place_for(chosen, released, title, episode))
+}
+
+/// Whether a released version filed anything at `place`: the show's
+/// folder is there, or the episode's file is.
+fn filed_there(chosen: &Path, place: &EpisodePlace) -> bool {
+    (place.dir != chosen && place.dir.is_dir()) || holds_episode(&place.dir, &place.stem)
 }
 
 #[cfg(test)]

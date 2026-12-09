@@ -21,6 +21,22 @@ pub(super) const fn priority(class: RequestClass) -> ScrapePriority {
     }
 }
 
+/// How the released versions named the download of the episode asked
+/// as `requested`, which `native` resolved: under the show's title on
+/// this source, the episode they played it as, and the number an
+/// earlier version gave it — the names the released download files it
+/// by ([`crate::commands::download_place::episode_place`]).
+pub(super) fn filed_as(
+    native: &crate::commands::play_native_resolve::NativeResolved,
+    requested: &str,
+) -> crate::sources::contract::FiledAs {
+    crate::sources::contract::FiledAs {
+        title: native.title.clone(),
+        episode: crate::commands::play_native_record::matched_episode(native, requested),
+        former: crate::commands::play_native_merge::former_number(native),
+    }
+}
+
 /// The Kitsu entry `show` is, when it names one. The released check
 /// and resolve keep what they learn by it, and keep nothing for a
 /// show that names none.
