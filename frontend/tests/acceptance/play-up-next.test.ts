@@ -1630,6 +1630,52 @@ describe('watch route — the steps buttons across a switch', () => {
 });
 
 describe('watch route — the questions about where the player goes', () => {
+	it('are asked again by themselves once the first has failed for good, and the buttons come back', async () => {
+		// The backend is out of reach for the player's first question and
+		// every wait it is asked again after, then comes back. Nothing on
+		// the page changes and the viewer cannot click a step that is not
+		// drawn: the player asks again by itself.
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			let asked = 0;
+			let down = true;
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					asked += 1;
+					if (down) return new HttpResponse(null, { status: 503 });
+					return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+				})
+			);
+			// An episode no other case here opens, and an extra none lists:
+			// answers are kept for the session, and a kept one is drawn
+			// without asking.
+			await openEpisode({ episode: 8, extras: ['8.875'], franchise: null });
+			// Past the waits each question is asked again after (a few
+			// seconds in all, the longest four), until none has been
+			// asked for longer than that: every one failed.
+			let quiet = 0;
+			for (let seen = asked, i = 0; quiet < 4_500 && i < 400; i++) {
+				await vi.advanceTimersByTimeAsync(250);
+				quiet = asked === seen ? quiet + 250 : 0;
+				seen = asked;
+			}
+			expect(asked).toBeGreaterThanOrEqual(4);
+			const next = () =>
+				target.querySelector<HTMLButtonElement>(
+					`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
+				);
+			expect(next()?.disabled).toBe(true);
+			down = false;
+			for (let i = 0; i < 60 && next()?.disabled !== false; i++)
+				await vi.advanceTimersByTimeAsync(5_000);
+			expect(next()?.disabled).toBe(false);
+			expect(next()?.textContent ?? '').toContain(m.play_episode_nav_next_label({ episode: '9' }));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('are asked no more once the player went', async () => {
 		let asked = 0;
 		let firstAt: number | undefined;
