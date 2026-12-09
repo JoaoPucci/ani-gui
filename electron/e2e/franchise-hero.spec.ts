@@ -45,6 +45,7 @@ import {
 	cardLinesAnswer,
 	launchPackagedApp,
 	packagedBinary,
+	stopApp,
 	stopDeadApp
 } from './launch';
 import { answer } from './stubs';
@@ -507,7 +508,7 @@ test('the franchise page draws the band the show page draws, at every framing an
 			}
 		}
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -724,7 +725,7 @@ test('the franchise page’s masthead stays readable over a white banner', async
 			}
 		}
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -787,6 +788,6 @@ test('under reduced motion the franchise page’s band neither arrives scaled no
 		// Chromium writes the offsets back with their units.
 		expect(before).toMatch(/^translate3d\(0(px)?, 0px, 0(px)?\)/);
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });

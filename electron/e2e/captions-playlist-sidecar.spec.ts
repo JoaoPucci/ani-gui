@@ -28,7 +28,7 @@ import http from 'node:http';
 import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { appWindow, launchPackagedApp, packagedBinary } from './launch';
+import { appWindow, launchPackagedApp, packagedBinary, stopApp } from './launch';
 import { playFromContinue, routeRealPlay, writeReplayConfig, type ReplayStream } from './real-play';
 
 const videoDir = path.join(__dirname, 'fixtures', 'captions');
@@ -274,7 +274,7 @@ for (const [order, holds] of [
 				.toEqual([expect.stringMatching(/^English at /)]);
 			await showsThroughout(page, ['sidecar English'], 3_000);
 		} finally {
-			await app.close();
+			await stopApp(app);
 			media.close();
 		}
 	});
@@ -341,7 +341,7 @@ test("each kind picked from the captions menu shows alone with its cues, through
 			.toEqual([expect.stringMatching(/^Playlist English at /)]);
 		await showsThroughout(page, ['playlist English'], 2_000);
 	} finally {
-		await app.close();
+		await stopApp(app);
 		media.close();
 	}
 });
@@ -395,7 +395,7 @@ for (const [to, showsThen] of [
 			await expect.poll(() => painted(page), { timeout: 5_000 }).toEqual(['Playlist English at 6']);
 		} finally {
 			release();
-			await app.close();
+			await stopApp(app);
 			media.close();
 		}
 	});

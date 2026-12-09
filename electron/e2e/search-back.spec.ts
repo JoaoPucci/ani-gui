@@ -28,6 +28,7 @@ import {
 	cardLinesAnswer,
 	launchPackagedApp,
 	packagedBinary,
+	stopApp,
 	stopDeadApp
 } from './launch';
 import { answer } from './stubs';
@@ -220,7 +221,7 @@ test('the back button returns to the search as it was left', async () => {
 		await expect(page).toHaveURL(/\/search\?q=frieren/);
 		await expectRestored(page, top, asked, askedBefore);
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -239,7 +240,7 @@ test('the topbar chevron names the search and returns to it as it was left', asy
 		await expect(page).toHaveURL(/\/search\?q=frieren/);
 		await expectRestored(page, top, asked, askedBefore);
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -273,6 +274,6 @@ test('a show picked again from the topbar search keeps its title in the breadcru
 		await expect(current).toHaveText('Show 1');
 		await expect(crumbs.getByRole('link', { name: 'Search', exact: true })).toBeVisible();
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });

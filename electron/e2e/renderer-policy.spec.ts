@@ -27,7 +27,7 @@ import http from 'node:http';
 import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { appWindow, launchPackagedApp, packagedBinary, remountFirstPage, stopDeadApp } from './launch';
+import { appWindow, launchPackagedApp, packagedBinary, remountFirstPage, stopApp, stopDeadApp } from './launch';
 import { expect, guardPolicy, test, type PolicyGuard } from './policy-guard';
 import {
 	appInfo,
@@ -192,7 +192,7 @@ test('both halves of the policy reach the document on every load', async () => {
 			)
 			.toBe('absolute');
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
 
@@ -311,7 +311,7 @@ test('the policy refuses what the app never does', async () => {
 			].sort()
 		);
 	} finally {
-		await app.close();
+		await stopApp(app);
 		trap.close();
 	}
 });
@@ -428,7 +428,7 @@ test('a play through the stream proxy plays, with its sidecar subtitles, under t
 			)
 			.toEqual({ cues: ['A cue from the sidecar track'], trackStates: [2] });
 	} finally {
-		await app.close();
+		await stopApp(app);
 		media.close();
 	}
 });
@@ -468,7 +468,7 @@ test('a play through the stream proxy plays, with its playlist subtitles, under 
 		const lane = `${lanes.stream}/s/${sid}/`;
 		expect(renditions.map((r) => r.url.startsWith(lane) && r.status === 200)).toEqual([true, true]);
 	} finally {
-		await app.close();
+		await stopApp(app);
 		media.close();
 	}
 });
@@ -495,7 +495,7 @@ test('an MP4 play goes straight from the stream lane, under the policy', async (
 		expect(file?.src).toBe(`${lanes.stream}/s/${sid}/file.mp4`);
 		expect(file?.error).toBeNull();
 	} finally {
-		await app.close();
+		await stopApp(app);
 		media.close();
 	}
 });
@@ -560,6 +560,6 @@ test('the loader animates under the policy', async () => {
 			)
 			.not.toBe(first);
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
