@@ -36,6 +36,12 @@ export interface PageActions {
 	 *  navigation away started since, and no other click or action since,
 	 *  so the viewer's later choice is the one acted on. */
 	click(): () => boolean;
+	/** An action the page takes on its own that waits for an answer
+	 *  (auto-play at an episode's end): whether it may still act. It
+	 *  holds as a click does, but passes over nothing: a click still
+	 *  waiting stays the viewer's choice, and once the viewer clicks or
+	 *  starts anything, the page's own action is passed over. */
+	automatic(): () => boolean;
 }
 
 export function pageActions(page: PageHold): PageActions {
@@ -47,18 +53,25 @@ export function pageActions(page: PageHold): PageActions {
 			latest += 1;
 		},
 		click() {
-			const mine = ++latest;
-			const visit = page.visit();
-			const place = page.place?.();
-			const here = page.claim();
-			return () =>
-				latest === mine &&
-				page.visit() === visit &&
-				page.place?.() === place &&
-				!page.gone() &&
-				here();
+			return holding(++latest);
+		},
+		automatic() {
+			return holding(latest);
 		}
 	};
+
+	/** Whether an action made when the count stood at `mine` holds. */
+	function holding(mine: number): () => boolean {
+		const visit = page.visit();
+		const place = page.place?.();
+		const here = page.claim();
+		return () =>
+			latest === mine &&
+			page.visit() === visit &&
+			page.place?.() === place &&
+			!page.gone() &&
+			here();
+	}
 }
 
 /** Act on `known` at once, in this turn. Without it, a click made now

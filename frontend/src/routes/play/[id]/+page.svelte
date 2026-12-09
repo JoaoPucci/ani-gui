@@ -3197,12 +3197,16 @@
 
 	/** Act on the steps from the episode playing: at once when the
 	 *  answer for it is in, else once it is, while the step still holds
-	 *  the page (`actions`). Without an answer, `around` is absent. */
-	function withSteps(act: (around: StepsAround | undefined) => void) {
+	 *  the page (`actions`): a viewer's click, unless the page acts on
+	 *  its own (`hold`). Without an answer, `around` is absent. */
+	function withSteps(
+		act: (around: StepsAround | undefined) => void,
+		hold: () => () => boolean = () => actions.click()
+	) {
 		actWhenHeld(
 			playerSteps.now('player'),
 			() => playerSteps.when('player'),
-			() => actions.click(),
+			hold,
 			(steps) => act(steps?.around)
 		);
 	}
@@ -3255,7 +3259,10 @@
 
 	/** Wired to <video onended>. Consults the pure decision function
 	 *  with the current toggle + episode position; if the answer is
-	 *  "advance," reuses the prev/next switchToEpisode pipeline. */
+	 *  "advance," reuses the prev/next switchToEpisode pipeline. The
+	 *  episode ending is no choice of the viewer's: while it waits for
+	 *  the answer, a step the viewer took that still waits stays theirs,
+	 *  and one they take since passes it over. */
 	function onVideoEnded() {
 		withSteps((around) => {
 			const decision = decideAutoPlayNext({
@@ -3268,7 +3275,7 @@
 			if (!decision.advance) return;
 			actions.started();
 			void switchToEpisode(decision.target);
-		});
+		}, actions.automatic);
 	}
 
 	// Hand the currently-playing episode off to the user's mpv (or

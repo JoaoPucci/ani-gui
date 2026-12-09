@@ -101,6 +101,67 @@ describe('pageActions', () => {
 	});
 });
 
+describe('pageActions — the page acting on its own', () => {
+	const open = () => {
+		const state = { visit: 1, gone: false };
+		const actions = pageActions({
+			visit: () => state.visit,
+			gone: () => state.gone,
+			claim: () => () => true
+		});
+		return { state, actions };
+	};
+
+	it('holds while nothing happened since, and lets go as a click does', () => {
+		const { state, actions } = open();
+		const own = actions.automatic();
+		expect(own()).toBe(true);
+		state.visit = 2;
+		expect(own()).toBe(false);
+	});
+
+	it('passes over no click still waiting', () => {
+		const { actions } = open();
+		const viewer = actions.click();
+		actions.automatic();
+		expect(viewer()).toBe(true);
+	});
+
+	it('is passed over by any click or action since', () => {
+		for (const later of [
+			(a: ReturnType<typeof open>['actions']) => a.click(),
+			(a: ReturnType<typeof open>['actions']) => a.started()
+		]) {
+			const { actions } = open();
+			const own = actions.automatic();
+			later(actions);
+			expect(own()).toBe(false);
+		}
+	});
+
+	it("leaves every click's hold as it was, whenever the page acts on its own", () => {
+		fc.assert(
+			fc.property(
+				fc.array(fc.constantFrom('click', 'started', 'automatic'), { maxLength: 12 }),
+				(steps) => {
+					const { actions } = open();
+					const clicks: (() => boolean)[] = [];
+					for (const step of steps) {
+						if (step === 'click') clicks.push(actions.click());
+						else if (step === 'started') actions.started();
+						else actions.automatic();
+					}
+					const viewers = steps.filter((s) => s !== 'automatic');
+					const lastIsClick = viewers[viewers.length - 1] === 'click';
+					clicks.forEach((holds, i) => {
+						expect(holds()).toBe(lastIsClick && i === clicks.length - 1);
+					});
+				}
+			)
+		);
+	});
+});
+
 describe('actWhenHeld', () => {
 	it('acts on what is known at once, in the same turn, taking no click', () => {
 		const act = vi.fn();
