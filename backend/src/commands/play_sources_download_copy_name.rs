@@ -81,3 +81,7 @@ pub(super) fn in_order<'n>(names: &'n [String], filed: Option<&ListedRow>) -> Ve
 fn tagged(name: &str) -> bool {
     version_of(name).1 == VersionKind::Uncensored
 }
+
+#[cfg(test)]
+#[path = "play_sources_download_copy_name_prop_test.rs"]
+mod prop_tests;
