@@ -77,6 +77,7 @@ export class StepsBook {
 	}
 
 	#start(): void {
+		if (this.#ended.signal.aborted) return;
 		if (!this.#out && this.#answer?.key !== this.#wanted) this.#out = this.#send();
 	}
 

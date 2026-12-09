@@ -42,18 +42,20 @@ export function askedAgain(
 	};
 }
 
-/** `ms` on the clock, cut short by `signal` being aborted. */
+/** `ms` on the clock, cut short by `signal` being aborted. Nothing
+ *  is left listening on `signal` once it is over. */
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
-		const timer = setTimeout(resolve, ms);
-		signal?.addEventListener(
-			'abort',
-			() => {
-				clearTimeout(timer);
-				reject(signal.reason);
-			},
-			{ once: true }
-		);
+		if (signal?.aborted) return reject(signal.reason);
+		const stop = () => {
+			clearTimeout(timer);
+			reject(signal?.reason);
+		};
+		const timer = setTimeout(() => {
+			signal?.removeEventListener('abort', stop);
+			resolve();
+		}, ms);
+		signal?.addEventListener('abort', stop, { once: true });
 	});
 }
 
