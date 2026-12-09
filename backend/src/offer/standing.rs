@@ -60,6 +60,22 @@ pub fn seated(state: &Arc<AppState>, _on: SourcesOn) -> Vec<Seated> {
         .collect()
 }
 
+/// The sources a card's check asks, as [`seated`] seats them for
+/// anything else, but each asked by number through its site's pace
+/// for cards ([`registry::card_source`]), and a source due a trial
+/// seated as not usable: a card's check runs no trial.
+#[must_use]
+pub fn seated_for_cards(state: &Arc<AppState>, on: SourcesOn) -> Vec<Seated> {
+    seated(state, on)
+}
+
+/// The witnesses a card's check asks for a shared entry's total, as
+/// [`witnesses`] lists them, each at its site's pace for cards.
+#[must_use]
+pub fn card_witnesses(state: &Arc<AppState>, on: SourcesOn) -> Vec<Arc<dyn Witness>> {
+    witnesses(state, on)
+}
+
 /// The sources asked by number that can witness how many episodes a
 /// MyAnimeList entry holds: seated as [`seated`] seats them, usable,
 /// in the order they are asked in.

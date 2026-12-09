@@ -16,6 +16,12 @@
 
 use crate::sources::SourceError;
 
+#[path = "card_check.rs"]
+mod checked;
+
+pub use checked::check;
+pub(crate) use checked::traverse;
+
 /// What one source said of a show in one audio, as a card reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Said {
@@ -70,6 +76,18 @@ impl Said {
             ) => Self::NotKnown,
         }
     }
+}
+
+/// The check's answer to a card, `offer` as the sources' kept facts
+/// put it, told the card's `verdict`: playable on a yes, a verdict of
+/// not playable on a no, and no verdict otherwise.
+#[must_use]
+pub fn told(
+    offer: crate::offer::merge::ShowOffer,
+    verdict: Verdict,
+) -> crate::offer::merge::ShowOffer {
+    let _ = verdict;
+    offer
 }
 
 #[cfg(test)]

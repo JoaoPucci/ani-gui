@@ -251,17 +251,17 @@ async fn with_the_switch_on_the_check_answers_what_the_sources_offer() {
     let (state, table) = state(&kitsu, true);
     let app = test_router(Arc::clone(&state));
 
-    // A card's check asks no site: nothing is kept yet, so nothing
-    // is known.
+    // A card's check asks the sources in turn: here only the list,
+    // which has the show.
     let card = answered(
         &app,
         "/api/availability",
         &with(&json!({ "background": true })),
     )
     .await;
-    assert_eq!(card["available"], false);
-    assert_eq!(card["unsettled"], "unanswered");
-    assert_eq!(table.asked(), []);
+    assert_eq!(card["available"], true);
+    assert!(card.get("unsettled").is_none(), "{card}");
+    assert!(!table.asked().is_empty(), "the card's check asked nobody");
 
     let told_first = told(send(&app, "/api/availability", ASKED).await).await;
     assert_eq!(told_first.status, StatusCode::OK);

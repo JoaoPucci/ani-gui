@@ -119,12 +119,13 @@ pub async fn kept_verdicts(
     args: &AvailabilityBatchArgs,
 ) -> AvailabilityBatchResponse {
     let seated = standing::seated(state, on);
-    kept_verdicts_of(state, args, &seated).await
+    kept_verdicts_of(state, on, args, &seated).await
 }
 
 /// [`kept_verdicts`] of the sources `seated`.
 pub(crate) async fn kept_verdicts_of(
     state: &Arc<AppState>,
+    _on: SourcesOn,
     args: &AvailabilityBatchArgs,
     seated: &[Seated],
 ) -> AvailabilityBatchResponse {
