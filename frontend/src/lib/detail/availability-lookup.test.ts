@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { startAvailabilityLookup, type AvailabilityLookupDeps } from './availability-lookup';
-import type { AvailabilityPatch } from './availability-writeback';
+import type { AvailabilityAnswer, AvailabilityPatch } from './availability-writeback';
 import type { AvailabilityResponse, VersionInfo } from '$lib/api';
+import type { PageAvailability } from '$lib/availability/offer';
 
 const SUBJECT = {
 	title: 'Ongoing Show',
@@ -22,7 +23,7 @@ const answer = (over: Partial<AvailabilityResponse> = {}): AvailabilityResponse 
 });
 
 /** A lookup whose response the test releases by hand. */
-function harness(respond?: () => Promise<AvailabilityResponse>) {
+function harness(respond?: () => Promise<PageAvailability>) {
 	const applied: AvailabilityPatch[] = [];
 	const resolved: boolean[] = [];
 	const listed: (boolean | null)[] = [];
@@ -423,6 +424,22 @@ describe("startAvailabilityLookup — the show's versions", () => {
 		h.landings[0](answer({ available: false, episode_count: null, unsettled: 'unanswered' }));
 		expect(h.applied).toHaveLength(1);
 		expect(h.listed).toEqual([null, true]);
+	});
+
+	it('hands the writeback how far the held-back episodes go, when the answer says', async () => {
+		const h = harness(() => Promise.resolve({ ...answer({ episode_count: 8 }), heldUpto: 12 }));
+		const answers: AvailabilityAnswer[] = [];
+		h.deps.begin = () => (a) => {
+			answers.push(a);
+			return {};
+		};
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		// A landing read as the released answer says nothing of it.
+		h.landings[0](answer({ episode_count: 12 }));
+
+		expect(answers.map((a) => a.heldUpto)).toEqual([12, undefined]);
+		expect('heldUpto' in answers[1]).toBe(false);
 	});
 
 	it('writes nothing from a landing once the lookup was cancelled', async () => {

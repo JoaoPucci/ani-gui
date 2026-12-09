@@ -53,6 +53,20 @@ describe('mergeRow — a patch writes only the fields it carries', () => {
 		expect(rowFor(row, SUB).refused).toBe(false);
 	});
 
+	it('keeps how far the episodes held back go, with the answer that said it', () => {
+		expect(UNKNOWN_ROW.heldUpto).toBeNull();
+		let row = mergeRow(null, SUB, { available: true, count: 8, heldUpto: 12 });
+		expect(rowFor(row, SUB)).toMatchObject({ count: 8, heldUpto: 12 });
+		// A patch that says nothing of it keeps it.
+		row = mergeRow(row, SUB, { available: true });
+		expect(rowFor(row, SUB).heldUpto).toBe(12);
+		// An answer that holds nothing back clears it.
+		row = mergeRow(row, SUB, { count: 12, heldUpto: null });
+		expect(rowFor(row, SUB).heldUpto).toBeNull();
+		// Another audio starts from nothing known.
+		expect(rowFor(row, audioKey('42', 'dub')).heldUpto).toBeNull();
+	});
+
 	it('writes nothing before the show is known', () => {
 		const row = mergeRow(null, SUB, { available: true });
 		expect(mergeRow(row, null, { available: false })).toBe(row);

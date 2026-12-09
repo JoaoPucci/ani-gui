@@ -44,8 +44,28 @@ describe('asAvailability', () => {
 			episode_count: 8,
 			extra_episodes: ['7.5'],
 			episode_count_approximate: false,
-			provider: null
+			provider: null,
+			heldUpto: 10
 		});
+	});
+
+	it('says how far the episodes an offer withholds go, so the page keeps them drawn', () => {
+		// Episodes that exist and cannot be played now stay in the
+		// grid, dimmed: the last of them is as far as the grid goes,
+		// whatever the count of those that play.
+		const withheld = offer({
+			episode_count: 8,
+			withheld: [
+				{ from: 9, to: 9, reason: 'not_hosted_yet' },
+				{ from: 11, to: 12, reason: 'source_unreachable' }
+			]
+		});
+		expect(asAvailability(withheld, VERSION_KINDS).heldUpto).toBe(12);
+		// An offer that withholds nothing says so, so an earlier answer's
+		// held episodes are not kept drawn past what this one knows.
+		expect(asAvailability(offer({ withheld: [] }), VERSION_KINDS).heldUpto).toBeNull();
+		// The released answer says nothing of it.
+		expect('heldUpto' in asAvailability(released, VERSION_KINDS)).toBe(false);
 	});
 
 	it('keeps why an offer settled nothing', () => {

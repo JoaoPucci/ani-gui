@@ -411,6 +411,22 @@ describe('createCapGateProbe', () => {
 		expect(refreshes).toEqual([{ available: true, count: 12, extraEpisodes: [], versions: two }]);
 	});
 
+	it('hands back how far the held-back episodes go, with the count', async () => {
+		const d = deferredProbe();
+		const { gate, refreshes } = harness(d.probe);
+
+		gate.request(10);
+		// One source answered eight, and another that held twelve did
+		// not answer: nine to twelve exist and cannot be played now,
+		// and the strip keeps them drawn.
+		d.release(8, false, { heldUpto: 12 });
+		await flush();
+
+		expect(refreshes).toEqual([
+			{ available: true, count: 8, extraEpisodes: [], versions: [], heldUpto: 12 }
+		]);
+	});
+
 	it('withholds count and extras from an unconfirmed answer, but keeps the verdict', async () => {
 		const d = deferredProbe();
 		const { gate, failedRefreshes } = harness(d.probe);
@@ -583,6 +599,19 @@ describe('capGateAnswerFrom', () => {
 				versions: two
 			})?.versions
 		).toEqual(two);
+	});
+
+	it('reads how far the held-back episodes go, when the answer says', () => {
+		const read = {
+			available: true,
+			episode_count: 8,
+			extra_episodes: [],
+			episode_count_approximate: false,
+			provider: null
+		};
+		expect(capGateAnswerFrom({ ...read, heldUpto: 12 })?.heldUpto).toBe(12);
+		expect(capGateAnswerFrom({ ...read, heldUpto: null })?.heldUpto).toBeNull();
+		expect(capGateAnswerFrom(read)).not.toHaveProperty('heldUpto');
 	});
 
 	it('reads an unsettled answer as no answer at all', () => {
