@@ -253,11 +253,17 @@ impl ProviderSet {
         &self,
         id: crate::sources::SourceId,
     ) -> Arc<crate::sources::by_number::pacer::Pacer> {
-        let _ = id;
-        Arc::new(crate::sources::by_number::pacer::Pacer::new(
-            self.pacers.spacing,
-            self.pacers.budget,
-        ))
+        let mut made = self
+            .pacers
+            .made
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(made.entry(id).or_insert_with(|| {
+            Arc::new(crate::sources::by_number::pacer::Pacer::new(
+                self.pacers.spacing,
+                self.pacers.budget,
+            ))
+        }))
     }
 
     /// Cards' checks paced `spacing` apart, each given `budget`, in

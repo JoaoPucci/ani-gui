@@ -144,14 +144,36 @@ pub fn witness(id: SourceId, state: &Arc<AppState>) -> Option<Arc<dyn Witness>> 
 /// gate.
 #[must_use]
 pub fn card_source(id: SourceId, state: &Arc<AppState>) -> Option<Box<dyn Source>> {
-    source(id, state)
+    match id.descriptor().addressing {
+        super::Addressing::ByOwnListing => source(id, state),
+        super::Addressing::ByTrackerNumber => {
+            paced(id, state).map(|source| Box::new(source) as Box<dyn Source>)
+        }
+    }
 }
 
 /// The source `id` as a witness for a card's check, paced as
 /// [`card_source`] paces it. `None` for one with a list of its own.
 #[must_use]
 pub fn card_witness(id: SourceId, state: &Arc<AppState>) -> Option<Arc<dyn Witness>> {
-    witness(id, state)
+    paced(id, state).map(|source| Arc::new(source) as Arc<dyn Witness>)
+}
+
+/// The source `id`, asked by tracker number, reading its site's pages
+/// at the site's pace for cards.
+fn paced(id: SourceId, state: &Arc<AppState>) -> Option<ByNumber> {
+    if id.descriptor().addressing != super::Addressing::ByTrackerNumber {
+        return None;
+    }
+    let pages = super::by_number::pacer::Paced::new(
+        clients::pages_for(state, id)?,
+        state.providers.pacer(id),
+    );
+    Some(ByNumber::new(
+        id.descriptor(),
+        Arc::new(pages),
+        state.cache_pool.clone(),
+    ))
 }
 
 /// The source `id`, asked by tracker number, when it is one.
