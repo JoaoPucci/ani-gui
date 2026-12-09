@@ -48,3 +48,20 @@ export function landed({ asked, whole, wanted, drawn }: Landing): Landed {
 	if ((drawn?.seq ?? 0) > asked.seq) return { then: 'again' };
 	return { then: 'draw', seq: asked.seq };
 }
+
+/** What a book knows when something asks it to ask: whether it has
+ *  ended, whether a question is out, and the place drawn and the place
+ *  held, by key. */
+export interface Asking {
+	ended: boolean;
+	out: boolean;
+	drawn: string | undefined;
+	wanted: string;
+}
+
+/** Whether a question goes out now: never once the book ended, never
+ *  beside one already out (that one asks for the place held when it
+ *  lands), and only when the place held is not the one drawn. */
+export function asksNow({ ended, out, drawn, wanted }: Asking): boolean {
+	return !ended && !out && drawn !== wanted;
+}

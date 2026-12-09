@@ -24,7 +24,7 @@
 
 import type { Steps, StepsAsk } from './steps';
 import { askAll, byViewer, keepAll, keptBy, recall, type Asks, type Reader } from './steps-kept';
-import { landed } from './steps-landing';
+import { asksNow, landed } from './steps-landing';
 
 export class StepsBook {
 	#ask: Reader;
@@ -77,8 +77,13 @@ export class StepsBook {
 	}
 
 	#start(): void {
-		if (this.#ended.signal.aborted) return;
-		if (!this.#out && this.#answer?.key !== this.#wanted) this.#out = this.#send();
+		const asking = {
+			ended: this.#ended.signal.aborted,
+			out: this.#out !== null,
+			drawn: this.#answer?.key,
+			wanted: this.#wanted
+		};
+		if (asksNow(asking)) this.#out = this.#send();
 	}
 
 	async #send(): Promise<void> {
@@ -87,11 +92,9 @@ export class StepsBook {
 			if (this.#takeKept()) break;
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
-			// Nobody to ask about is answered in the same turn.
-			const steps =
-				entries.length === 0 ? [] : await askAll(this.#ask, entries, this.#ended.signal);
+			const steps = await askAll(this.#ask, entries, this.#ended.signal);
 			if (this.#ended.signal.aborted) break;
-			if (steps) keepAll(this.#kept, entries, steps);
+			keepAll(this.#kept, entries, steps);
 			// Drawn, asked for again, or settled, as $lib/availability/
 			// steps-landing has it: an answer for a place since left asks
 			// for the place held now, and none is drawn over a newer one.

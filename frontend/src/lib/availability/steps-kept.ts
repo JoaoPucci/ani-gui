@@ -25,7 +25,9 @@ export function keptBy(reader: Reader): Map<string, Steps> {
 }
 
 /** Keep the answer to each of `asks`, `steps` in their order. */
-export function keepAll(kept: Map<string, Steps>, asks: Asks, steps: Steps[]): void {
+export function keepAll(kept: Map<string, Steps>, asks: Asks, steps: Steps[] | null): void {
+	// A failed answer keeps nothing.
+	if (!steps) return;
 	asks.forEach(([, ask], i) => {
 		const key = JSON.stringify(ask);
 		kept.delete(key);
@@ -51,6 +53,8 @@ export function byViewer(asks: Asks, steps: Steps[]): Record<string, Steps> {
  *  when it failed, answered some other number, or answered with no
  *  list at all — a backend of another version, say. */
 export function askAll(reader: Reader, asks: Asks, signal?: AbortSignal): Promise<Steps[] | null> {
+	// Nobody to ask about is answered asking nobody.
+	if (asks.length === 0) return Promise.resolve([]);
 	const questions = asks.map(([, ask]) => ask);
 	return (signal ? reader(questions, { signal }) : reader(questions)).then(
 		(steps) => (Array.isArray(steps) && steps.length === asks.length ? steps : null),

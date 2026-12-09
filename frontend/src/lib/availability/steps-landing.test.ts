@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { landed, type Landing, type Place } from './steps-landing';
+import { asksNow, landed, type Landing, type Place } from './steps-landing';
 
 const place = (key: string, seq: number): Place => ({ key, seq });
 
@@ -91,6 +91,34 @@ describe('landed', () => {
 				),
 				(at) => {
 					expect(landed(at)).toEqual({ then: 'draw', seq: at.wanted.seq });
+				}
+			)
+		);
+	});
+});
+
+describe('asksNow', () => {
+	it('asks for a place not drawn, with nothing out, while the book lasts', () => {
+		expect(asksNow({ ended: false, out: false, drawn: 'a', wanted: 'b' })).toBe(true);
+		expect(asksNow({ ended: false, out: false, drawn: undefined, wanted: 'b' })).toBe(true);
+		expect(asksNow({ ended: false, out: false, drawn: 'b', wanted: 'b' })).toBe(false);
+		expect(asksNow({ ended: false, out: true, drawn: 'a', wanted: 'b' })).toBe(false);
+		expect(asksNow({ ended: true, out: false, drawn: 'a', wanted: 'b' })).toBe(false);
+	});
+
+	it('asks exactly when the book lasts, nothing is out and the place held is not drawn', () => {
+		const key = fc.constantFrom('a', 'b', 'c');
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.boolean(),
+				fc.option(key, { nil: undefined }),
+				key,
+				(ended, out, drawn, wanted) => {
+					const asks = asksNow({ ended, out, drawn, wanted });
+					expect(asks).toBe(!ended && !out && drawn !== wanted);
+					// An ended book, or one with a question out, never asks.
+					if (ended || out) expect(asks).toBe(false);
 				}
 			)
 		);

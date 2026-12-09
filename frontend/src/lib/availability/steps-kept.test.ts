@@ -79,3 +79,17 @@ describe('askAll', () => {
 		expect(await askAll(async () => 'x' as unknown as Steps[], asks(3))).toBeNull();
 	});
 });
+
+describe('askAll and keepAll, with nothing to ask or nothing answered', () => {
+	it('answers nobody asked about asking nobody', async () => {
+		const reader = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		expect(await askAll(reader, [])).toEqual([]);
+		expect(reader).not.toHaveBeenCalled();
+	});
+
+	it('keeps nothing of a failed answer', () => {
+		const kept = new Map<string, Steps>();
+		keepAll(kept, [['a', { cap: 12, last_watched: 3 }]], null);
+		expect(kept.size).toBe(0);
+	});
+});
