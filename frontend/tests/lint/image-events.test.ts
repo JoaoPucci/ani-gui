@@ -63,6 +63,8 @@ describe('image events', () => {
 		['an onerror handler', `<img src={url} alt="" onerror={() => note(url)} />`],
 		['an onload handler', `<img src={url} alt="" onload={() => note(url)} />`],
 		['a shorthand onerror', `<img src={url} alt="" {onerror} />`],
+		['a shorthand onerrorcapture', `<img src={url} alt="" {onerrorcapture} />`],
+		['a shorthand onloadcapture', `<img src={url} alt="" {onloadcapture} />`],
 		['an onerrorcapture handler', `<img src={url} alt="" onerrorcapture={() => note(url)} />`],
 		['an onloadcapture handler', `<img src={url} alt="" onloadcapture={() => note(url)} />`],
 		['an on:error directive', `<img src={url} alt="" on:error={() => note(url)} />`],
