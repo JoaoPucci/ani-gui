@@ -50,12 +50,14 @@ export function selectedVersion(
 	return kinds[0];
 }
 
-/** The copy a request naming no version plays: the uncensored one,
- *  as released; with the video sources switched on, the copy the
- *  episode's number plays, which is the standard one where a show has
- *  both (docs/sources.md, "A play"). The switch is read from the
- *  window's launch flags, as the backend reads the same flags once
- *  per launch, so the two agree. */
+/** The copy a play from a show's page naming no version plays, and
+ *  so the one the page shows selected with nothing chosen: the
+ *  uncensored one, as released; with the video sources switched on,
+ *  the copy the episode's number plays, which is the standard one
+ *  where a show has both (docs/sources.md, "A play"). The switch is
+ *  read from the window's launch flags, the ones the backend decided
+ *  for the launch, except in a window that opened before the backend
+ *  answered for them, which reads every flag as off. */
 export function unnamedCopy(win: Parameters<typeof flagOn>[1] = globalThis.window): VersionKind {
 	return flagOn('video_sources', win) ? 'standard' : 'uncensored';
 }
