@@ -282,8 +282,14 @@ describe('detail route — the range a download opens on', () => {
 	it('keeps a range typed before the opening range lands', async () => {
 		const asked = holdOpeningRanges();
 		await openDetailDownload();
-		await chooseRange('2', '5');
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		// The ask is out before the viewer types, so its answer is one the
+		// backend sends after the typing.
 		await until(() => asked.length === 1, 'the opening range to be asked');
+		await until(() => dialogInput(m.download_range_from_aria_label()) !== null, 'the range inputs');
+		typeInto(dialogInput(m.download_range_from_aria_label())!, '2');
+		typeInto(dialogInput(m.download_range_to_aria_label())!, '5');
 		asked[0]({ from: 1, to: EPISODES });
 		await new Promise((r) => setTimeout(r, 50));
 		flushSync();
@@ -313,8 +319,8 @@ describe('detail route — the range a download opens on', () => {
 			// The dialog opens Range on the episode it was opened for, which
 			// the opening range below is not.
 			expect(rangeInputs()).toEqual(['1', '1']);
-			for (const label of labels) typeInto(dialogInput(label)!, '1');
 			await until(() => asked.length === 1, 'the opening range to be asked');
+			for (const label of labels) typeInto(dialogInput(label)!, '1');
 			asked[0]({ from: 1, to: EPISODES });
 			await new Promise((r) => setTimeout(r, 50));
 			flushSync();

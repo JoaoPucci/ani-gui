@@ -67,6 +67,16 @@ describe('rangeSeed', () => {
 		expect(apply).not.toHaveBeenCalled();
 	});
 
+	it('aborts the ask still out once the viewer types: its answer could never be written', async () => {
+		const { open } = held();
+		const seed = rangeSeed({ inRange: () => true, apply: vi.fn(), open });
+		seed.ask(12);
+		const signal = open.mock.calls[0][1];
+		expect(signal?.aborted).toBe(false);
+		seed.typed();
+		expect(signal?.aborted).toBe(true);
+	});
+
 	it('writes no answer to an ask a later one replaced', async () => {
 		const { open, out } = held();
 		const apply = vi.fn();
