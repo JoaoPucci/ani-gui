@@ -1289,7 +1289,8 @@ const ERROR_SPEC = {
 	refused_by: '?string',
 	binary: '?string',
 	stage: '?string',
-	host: '?string|null'
+	host: '?string|null',
+	sub_served: '?boolean'
 } satisfies Spec<AniErrorPayload>;
 
 /** The error kinds the renderer compares an error's `kind` against,
@@ -1301,6 +1302,7 @@ const ERROR_KINDS_NAMED = [
 	'gate_refused',
 	'io',
 	'network',
+	'no_dub',
 	'no_results',
 	'parse_failed',
 	'player_spawn_failed',

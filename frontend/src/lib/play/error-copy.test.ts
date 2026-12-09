@@ -583,3 +583,21 @@ describe('describePlayFailure — an episode that cannot be played right now', (
 		expect(msg).not.toBe(m.play_play_failure_generic());
 	});
 });
+
+describe('describePlayFailure — an episode with no dub', () => {
+	it("says the key's own sentence, whatever the other audio", () => {
+		// Every file served as the dub was the original audio: the
+		// episode is there, in subtitles, and has no dub. Neither the
+		// missing-episode copy nor a retry fits.
+		for (const sub_served of [true, false]) {
+			const e = { kind: 'no_dub', key: 'error.play.no_dub', sub_served };
+			for (const otherAudio of [true, false, null]) {
+				const msg = describePlayFailure(e, { otherAudio });
+				expect(msg).toBe(describeError(e));
+				expect(msg).not.toBe(m.play_play_failure_generic());
+				expect(msg).not.toBe(m.play_play_failure_episode_unavailable());
+				expect(msg).not.toBe(m.play_play_failure_episode_unavailable_try_other_audio());
+			}
+		}
+	});
+});
