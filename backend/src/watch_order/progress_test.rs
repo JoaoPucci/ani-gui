@@ -7,10 +7,11 @@ use proptest::prelude::*;
 use super::by_start::sort_by_start;
 use super::entry::{is_unaired, progress_of, progress_share, year_of, ProgressView};
 use super::fixtures::{entry, run, run_with_progress, runs};
-use super::progress::{history_episode, progress_from_history};
+use super::progress::progress_from_history;
 use super::run::name_id;
 use super::strategies::{entries_arb, links_arb};
 use super::{EntryProgress, HistoryRow, Progress, RunLink, WatchEntry};
+use crate::offer::resume::history_episode;
 
 const TODAY: &str = "2026-11-02";
 

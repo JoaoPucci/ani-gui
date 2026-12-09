@@ -68,7 +68,7 @@ describe('extraOnPage', () => {
 });
 
 describe('parseHistoryEpisode', () => {
-	it("reads the vectors the backend's `row_episode` is held to (switch_episode_test.rs)", () => {
+	it("reads the vectors the backend's `history_episode` is held to (offer/resume_test.rs)", () => {
 		const vectors: [string, number | null][] = [
 			['6', 6],
 			['7.5', 7.5],
@@ -79,7 +79,10 @@ describe('parseHistoryEpisode', () => {
 			['.5', null],
 			['7.5.3', 7.5],
 			['  12 extra', 12],
-			['6.', 6]
+			['6.', 6],
+			['\u{feff}7', 7],
+			['\u{a0}\u{3000}7', 7],
+			['\u{85}7', null]
 		];
 		for (const [raw, want] of vectors) expect(parseHistoryEpisode(raw)).toBe(want);
 	});

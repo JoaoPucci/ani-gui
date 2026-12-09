@@ -24,7 +24,7 @@ mod number;
 #[path = "resume_steps.rs"]
 mod steps;
 
-pub use number::{extra_numbers, history_episode, named_episode};
+pub use number::{extra_numbers, history_episode};
 use number::{names_an_episode, whole};
 pub use steps::{next_episode, previous_episode, step_allowed};
 
@@ -51,25 +51,43 @@ pub fn resume(last_watched: Option<f64>, cap: Option<u32>, left_part_way: bool) 
     }
 }
 
-/// The steps offered around an episode.
+/// One step from the episode playing.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Step {
+    /// The episode the step goes to. Named even where the step is
+    /// closed, as the player names it on a button it disables: zero
+    /// before episode 1.
+    pub episode: f64,
+    /// Whether the step may be taken.
+    pub open: bool,
+}
+
+/// The steps either side of the episode playing.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Around {
-    /// The episode a step back plays. `None` at the first episode.
-    pub previous: Option<f64>,
-    /// The episode a step forward plays. `None` when it would pass
-    /// the cap and land on no listed extra.
-    pub next: Option<f64>,
+    /// The step back.
+    pub previous: Step,
+    /// The step forward.
+    pub next: Step,
 }
 
 /// The steps the player offers around `playing`, among `extras` and
-/// up to `cap`.
+/// up to `cap`: back to the episode before, open when that is an
+/// episode; on to the one after, open when it stays among what can be
+/// played.
 #[must_use]
 pub fn around(playing: f64, cap: Option<u32>, extras: &[f64]) -> Around {
     let previous = previous_episode(playing, extras);
     let next = next_episode(playing, extras);
     Around {
-        previous: (previous >= 1.0).then_some(previous),
-        next: step_allowed(next, cap, extras).then_some(next),
+        previous: Step {
+            episode: previous,
+            open: previous >= 1.0,
+        },
+        next: Step {
+            episode: next,
+            open: step_allowed(next, cap, extras),
+        },
     }
 }
 

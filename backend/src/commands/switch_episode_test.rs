@@ -40,50 +40,6 @@ fn an_extra_goes_on_to_the_whole_episode_above_it() {
 }
 
 #[test]
-fn a_row_episode_reads_as_the_history_reads_it() {
-    assert_eq!(row_episode("6"), Some(6.0));
-    assert_eq!(row_episode("7.5"), Some(7.5));
-    assert_eq!(row_episode("1-12"), Some(1.0));
-    assert_eq!(row_episode(""), None);
-    assert_eq!(row_episode("0"), None);
-    assert_eq!(row_episode("x"), None);
-    // As the renderer's `parseHistoryEpisode` reads them.
-    assert_eq!(row_episode(".5"), None);
-    assert_eq!(row_episode("7.5.3"), Some(7.5));
-    assert_eq!(row_episode("  12 extra"), Some(12.0));
-    assert_eq!(row_episode("6."), Some(6.0));
-    // `\s`: a byte-order mark and the wide spaces lead a number, a
-    // next-line control does not.
-    assert_eq!(row_episode("\u{feff}7"), Some(7.0));
-    assert_eq!(row_episode("\u{a0}\u{3000}7"), Some(7.0));
-    assert_eq!(row_episode("\u{85}7"), None);
-}
-
-/// The renderer's `parseHistoryEpisode`, `/^\s*(\d+(?:\.\d+)?)/`, by
-/// hand: the leading digits, then a dot and digits when both follow.
-/// Written apart from `row_episode`, it is no independent oracle: what
-/// holds both to the renderer is the fixed cases above, which
-/// `episode-number.test.ts` runs through `parseHistoryEpisode` too.
-fn parse_history_episode(raw: &str) -> Option<f64> {
-    let t = raw.trim_start();
-    let whole: String = t.chars().take_while(char::is_ascii_digit).collect();
-    if whole.is_empty() {
-        return None;
-    }
-    let rest = &t[whole.len()..];
-    let frac: String = rest
-        .strip_prefix('.')
-        .map(|r| r.chars().take_while(char::is_ascii_digit).collect())
-        .unwrap_or_default();
-    let text = if frac.is_empty() {
-        whole
-    } else {
-        format!("{whole}.{frac}")
-    };
-    text.parse::<f64>().ok().filter(|n| *n > 0.0)
-}
-
-#[test]
 fn the_answer_and_request_speak_the_renderers_wire() {
     let args: SwitchArgs = serde_json::from_value(serde_json::json!({
         "pick": "8063", "card": "hianime:jojo-diu-1388", "episode": 2
@@ -102,14 +58,6 @@ fn the_answer_and_request_speak_the_renderers_wire() {
 }
 
 proptest! {
-    /// A row's episode reads exactly as the renderer reads it.
-    #[test]
-    fn a_row_episode_reads_as_the_renderer_reads_it(
-        raw in "[ ]{0,2}[0-9]{0,3}(\\.[0-9]{0,2}){0,2}[-a-z ]{0,3}",
-    ) {
-        prop_assert_eq!(row_episode(&raw), parse_history_episode(&raw));
-    }
-
     /// The rule over fractions and any cap: never behind the card's
     /// episode, never behind the pick's own, and exactly Continue's.
     #[test]

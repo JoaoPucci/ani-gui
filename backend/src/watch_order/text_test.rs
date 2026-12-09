@@ -7,7 +7,7 @@ use proptest::prelude::*;
 
 use super::by_start::{by_start, sort_by_start};
 use super::fixtures::{entry, ids};
-use super::progress::history_episode;
+use crate::offer::resume::history_episode;
 
 #[test]
 fn a_rows_episode_skips_the_whitespace_javascript_skips_and_no_other() {

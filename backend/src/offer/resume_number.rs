@@ -37,11 +37,11 @@ pub fn history_episode(raw: &str) -> Option<f64> {
 }
 
 /// The episode `raw` names when the whole of it is one number past
-/// zero: a play address's label, a listed extra's tag. The renderer
-/// reads both this way (`parseEpisodeNumber`), for the plain decimal
-/// numbers the app writes.
+/// zero: a listed extra's tag. The renderer reads it this way
+/// (`parseEpisodeNumber`), for the plain decimal numbers the app
+/// writes.
 #[must_use]
-pub fn named_episode(raw: &str) -> Option<f64> {
+pub(super) fn named_episode(raw: &str) -> Option<f64> {
     raw.trim()
         .parse::<f64>()
         .ok()

@@ -20,6 +20,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::resume::{self, OtherAudio, Span};
+pub use super::resume::{Around, Step};
 use crate::commands::availability::{AvailabilityBatchArgs, AvailabilityBatchResponse};
 
 /// What a page holds of a show, and where its viewer stands in it.
@@ -57,26 +58,6 @@ pub struct Resume {
     pub episode: f64,
 }
 
-/// One step from the episode playing.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct Step {
-    /// The episode the step goes to. Named even where the step is
-    /// closed, as the player names it on a button it disables: zero
-    /// before episode 1.
-    pub episode: f64,
-    /// Whether the step may be taken.
-    pub open: bool,
-}
-
-/// The steps either side of the episode playing.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct Around {
-    /// The step back.
-    pub previous: Step,
-    /// The step forward.
-    pub next: Step,
-}
-
 /// Where the viewer goes from where they stand.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Steps {
@@ -98,26 +79,10 @@ pub fn steps(ask: &Ask) -> Steps {
         resume: Resume {
             episode: resume::resume(ask.last_watched, ask.cap, ask.left_part_way),
         },
-        around: ask.playing.map(|playing| around(playing, ask.cap, &extras)),
+        around: ask
+            .playing
+            .map(|playing| resume::around(playing, ask.cap, &extras)),
         download: resume::download(ask.download_max),
-    }
-}
-
-/// The steps either side of `playing`, among `extras` and up to
-/// `cap`: back to the episode before, open when that is an episode;
-/// on to the one after, open when it stays among what can be played.
-fn around(playing: f64, cap: Option<u32>, extras: &[f64]) -> Around {
-    let previous = resume::previous_episode(playing, extras);
-    let next = resume::next_episode(playing, extras);
-    Around {
-        previous: Step {
-            episode: previous,
-            open: previous >= 1.0,
-        },
-        next: Step {
-            episode: next,
-            open: resume::step_allowed(next, cap, extras),
-        },
     }
 }
 

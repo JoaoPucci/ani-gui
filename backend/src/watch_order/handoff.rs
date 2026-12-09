@@ -11,9 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::progress::history_episode;
 use super::up_next::{drawn_run, is_finale, up_next_for, FinaleSelf, UpNext};
 use super::{Franchise, WatchEntry, WatchOrder};
+use crate::offer::resume::history_episode;
 
 /// A Continue card moved on: the entry played through, and the one after.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

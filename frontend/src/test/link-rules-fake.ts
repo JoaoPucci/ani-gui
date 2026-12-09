@@ -46,7 +46,7 @@ export function switchEpisode(
 	return opened > episode ? opened : null;
 }
 
-/** A row's episode as the history reads it (`row_episode`). */
+/** A row's episode as the history reads it (offer/resume.rs `history_episode`). */
 export const rowEpisode = (epNo: string): number | null => parseHistoryEpisode(epNo);
 
 export function verdict(r: VerdictRequest): LinkVerdict {

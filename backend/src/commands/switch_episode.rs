@@ -56,15 +56,6 @@ pub struct SwitchEpisode {
     pub episode: Option<f64>,
 }
 
-/// The episode a row's `ep_no` names, as the history reads it (the
-/// renderer's `parseHistoryEpisode`): its leading number, a fraction
-/// included when a dot and digits follow (`7.5`, the first of a range
-/// `1-12`), `None` for no positive episode.
-#[must_use]
-pub fn row_episode(ep_no: &str) -> Option<f64> {
-    crate::offer::resume::history_episode(ep_no)
-}
-
 /// The episode Continue opens for a show last watched at `own`: the
 /// app's Continue rule, as the pages read it.
 fn resume(own: f64, cap: Option<u32>, part_way: &[f64]) -> f64 {
@@ -95,7 +86,7 @@ pub fn plan(state: &AppState, args: &SwitchArgs) -> Result<SwitchEpisode> {
     let own = crate::commands::history::history_by_kitsu_except(state, kitsu_id, |row| {
         crate::commands::history_link::card_listing(&args.card, row)
     })?;
-    let own = own.and_then(|r| row_episode(&r.ep_no));
+    let own = own.and_then(|r| crate::offer::resume::history_episode(&r.ep_no));
     Ok(SwitchEpisode {
         episode: switch_episode(args.episode, own, args.episode_count, &args.part_way),
     })

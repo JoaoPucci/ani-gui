@@ -132,10 +132,11 @@ pub(crate) async fn kept_verdicts_of(
             class: RequestClass::CardCheck,
         };
         let views = reading.kept(seated).await;
-        let unplaced = Asked {
+        // A show read unread: the catalogue says nothing of how far it goes.
+        let uncounted = Asked {
             ceiling: Ceiling::Unknown,
         };
-        let Some(kept) = merge::merge(&unplaced, &views).as_other() else {
+        let Some(kept) = merge::merge(&uncounted, &views).as_other() else {
             continue;
         };
         answer.cached.insert(id.clone(), kept.available);

@@ -81,7 +81,12 @@ fn a_history_row_is_read_by_the_episode_it_starts_with() {
     assert_eq!(history_episode("  3"), Some(3.0));
     assert_eq!(history_episode("7.5.1"), Some(7.5));
     assert_eq!(history_episode("7."), Some(7.0));
-    for none in ["abc", "0", "", "-3", ".5", "0.0", "x7"] {
+    assert_eq!(history_episode("  12 extra"), Some(12.0));
+    // The vectors `episode-number.test.ts` holds the renderer to.
+    assert_eq!(history_episode("6"), Some(6.0));
+    assert_eq!(history_episode("7.5.3"), Some(7.5));
+    assert_eq!(history_episode("6."), Some(6.0));
+    for none in ["abc", "0", "", "-3", ".5", "0.0", "x7", "x"] {
         assert_eq!(history_episode(none), None, "{none:?}");
     }
 }
@@ -147,29 +152,48 @@ fn listed_tags_are_read_as_numbers() {
     assert_eq!(extra_numbers(&tags), [12.1, 12.2]);
 }
 
+/// The episode a step goes to, when it may be taken.
+fn offered(step: Step) -> Option<f64> {
+    step.open.then_some(step.episode)
+}
+
 #[test]
 fn around_an_episode_are_the_steps_the_player_offers() {
     // Mid-show: both ways.
+    let mid = around(5.0, Some(12), &[]);
     assert_eq!(
-        around(5.0, Some(12), &[]),
-        Around {
-            previous: Some(4.0),
-            next: Some(6.0)
+        (offered(mid.previous), offered(mid.next)),
+        (Some(4.0), Some(6.0))
+    );
+    // The first episode has none before it, the last none after; each
+    // is named all the same, as the player names a button it disables.
+    assert_eq!(
+        around(1.0, Some(12), &[]).previous,
+        Step {
+            episode: 0.0,
+            open: false
         }
     );
-    // The first episode has none before it, the last none after.
-    assert_eq!(around(1.0, Some(12), &[]).previous, None);
-    assert_eq!(around(12.0, Some(12), &[]).next, None);
+    assert_eq!(
+        around(12.0, Some(12), &[]).next,
+        Step {
+            episode: 13.0,
+            open: false
+        }
+    );
     // Through the run of extras, and stopping at its end.
-    assert_eq!(around(12.0, Some(12), &SATSURIKU).next, None);
-    assert_eq!(around(12.1, Some(12), &SATSURIKU).next, Some(12.2));
-    assert_eq!(around(12.4, Some(12), &SATSURIKU).next, None);
-    assert_eq!(around(12.1, Some(12), &SATSURIKU).previous, Some(12.0));
+    assert_eq!(offered(around(12.0, Some(12), &SATSURIKU).next), None);
+    assert_eq!(offered(around(12.1, Some(12), &SATSURIKU).next), Some(12.2));
+    assert_eq!(offered(around(12.4, Some(12), &SATSURIKU).next), None);
+    assert_eq!(
+        offered(around(12.1, Some(12), &SATSURIKU).previous),
+        Some(12.0)
+    );
     // With no cap the next step is offered.
-    assert_eq!(around(40.0, None, &[]).next, Some(41.0));
+    assert_eq!(offered(around(40.0, None, &[]).next), Some(41.0));
     // A recap before episode 1 has nothing before it.
-    assert_eq!(around(0.5, Some(12), &[0.5]).previous, None);
-    assert_eq!(around(0.5, Some(12), &[0.5]).next, Some(1.0));
+    assert_eq!(offered(around(0.5, Some(12), &[0.5]).previous), None);
+    assert_eq!(offered(around(0.5, Some(12), &[0.5]).next), Some(1.0));
 }
 
 #[test]
