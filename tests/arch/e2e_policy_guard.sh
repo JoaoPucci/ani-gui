@@ -27,7 +27,10 @@
 # dropped the answer would pass any app it left behind. A second
 # syntactic constraint: the name appears under electron/ in the guard
 # and in the guard's own spec, stop-app-guard.spec.ts, and nowhere else,
-# comments included.
+# comments included. Not scanned: node_modules and the build and report
+# trees (dist, dist-e2e, playwright-report, test-results, where a failed
+# run's report quotes the guard). Not seen: the check handed on under
+# another name from inside the guard itself.
 
 set -eu
 
@@ -59,7 +62,7 @@ others=$(grep -rlF \
     'stopUnstoppedLaunches' electron |
     grep -vxF -e "$GUARD" -e 'electron/e2e/stop-app-guard.spec.ts' || true)
 if [ -n "$others" ]; then
-    printf 'arch/e2e_policy_guard FAIL: the stop guard'\''s check is called outside %s and its spec;\n' "$GUARD" >&2
+    printf 'arch/e2e_policy_guard FAIL: the stop guard'\''s check is named outside %s and its spec;\n' "$GUARD" >&2
     printf 'a spec stops its apps through stopApp, and the guard checks after every test:\n%s\n' "$others" >&2
     failed=1
 fi

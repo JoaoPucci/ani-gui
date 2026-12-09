@@ -283,7 +283,6 @@ export function recordLaunch(launch: Launch): void {
  *  to those two). */
 export async function stopUnstoppedLaunches(): Promise<string[]> {
 	const all = launches.splice(0);
-	await Promise.allSettled(all.map((launch) => launch.stopping()));
 	const left = all.filter((launch) => !launch.stopping());
 	const lines: string[] = [];
 	for (const launch of left) {
@@ -298,6 +297,9 @@ export async function stopUnstoppedLaunches(): Promise<string[]> {
 			lines.push(`${line}; stopApp: ${why}`);
 		}
 	}
+	// Every stop is under way by now, a late one a test started while
+	// the stops above ran included.
+	await Promise.allSettled(all.map((launch) => launch.stopping()));
 	return lines;
 }
 
@@ -349,8 +351,7 @@ export const test = base.extend<{ policyGuard: void; appOutput: void; stopsItsAp
 	//     quit and waits for its process with no bound of its own: an app
 	//     that does not quit holds the test until its timeout, and goes
 	//     on running. (stopApp ends with that same `close` too, which
-	//     waits without a bound only when the stop refused to signal a
-	//     process it could not show was the app.)
+	//     waits without a bound only when the stop itself failed.)
 	//   - what the app leaves in its process group when it exits is
 	//     killed in the turn its exit is reported (lib/own-group.cjs).
 	//     `close` waits for the process and the pipes Playwright reads; a
