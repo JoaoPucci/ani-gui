@@ -69,7 +69,6 @@
 		type MediaKind,
 		type SkipInterval,
 		type UpNextView,
-		availabilitySteps,
 		historySwitchEpisode
 	} from '$lib/api';
 	import { airingPending, epAirState, formatAirDate } from '$lib/detail/episode-airing';
@@ -178,6 +177,7 @@
 		wholeEpisodeCount
 	} from '$lib/play/episode-number';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
+	import { askSteps } from '$lib/availability/steps-ask';
 	import type { StepsAround } from '$lib/availability/steps';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
@@ -1851,7 +1851,7 @@
 	// ceiling, and whether each step is open. The buttons draw the
 	// latest answer; a step taken waits for the one for the episode
 	// playing now.
-	const playerSteps = new StepsBook(availabilitySteps);
+	const playerSteps = new StepsBook(askSteps);
 	$effect(() => {
 		playerSteps.update({
 			player: { cap: totalEpisodes, extras: extraEpisodes, playing: episodeNum }

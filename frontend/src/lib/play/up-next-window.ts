@@ -48,6 +48,7 @@ export interface UpNextState {
 export function upNextShown(state: UpNextState): boolean {
 	return (
 		state.card &&
+		state.stepsAnswered &&
 		!state.hasNext &&
 		!state.resumeHolding &&
 		!state.dismissed &&

@@ -44,7 +44,7 @@ export interface ContinueRowReadyDeps {
 	 *  Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
 	/** Where Continue goes from where the viewer stands, as the backend
-	 *  answers it ($lib/api `availabilitySteps`). */
+	 *  answers it ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 }
 
@@ -110,9 +110,11 @@ export function makeContinueRowReadyHandler(
 	// The target each row's card shows, once its request settled: a
 	// refill applies only to the card still showing its target.
 	const shown = new Map<string, string>();
-	// The fires, numbered; each row's latest one answered so far.
+	// The fires, numbered; each row's latest one answered so far, a
+	// failure included: an answer to an older fire, landing after it,
+	// is for the row as it no longer reads.
 	let calls = 0;
-	const applied = new Map<string, number>();
+	const answered = new Map<string, number>();
 	return (entryId, match, playableCount) => {
 		deps.setMatch(entryId, match);
 		if (typeof playableCount === 'number') {
@@ -136,8 +138,9 @@ export function makeContinueRowReadyHandler(
 				() => undefined
 			)
 			.then((nextEpisode) => {
-				if (nextEpisode === undefined || (applied.get(entryId) ?? 0) > call) return;
-				applied.set(entryId, call);
+				if ((answered.get(entryId) ?? 0) > call) return;
+				answered.set(entryId, call);
+				if (nextEpisode === undefined) return;
 				fetchFor(entryId, match, nextEpisode);
 			});
 	};

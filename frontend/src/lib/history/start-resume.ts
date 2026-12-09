@@ -130,7 +130,7 @@ export interface StartResumeDeps {
 	 *  kept. Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
 	/** Where Continue goes from where the viewer stands, as the backend
-	 *  answers it ($lib/api `availabilitySteps`). */
+	 *  answers it ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 	/** Marks `episode` of `kitsuId` started — before the resolve, which
 	 *  records the watch. Omitted, nothing is marked. A local position

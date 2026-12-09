@@ -88,8 +88,7 @@
 		type HistoryEntry,
 		type KitsuAnimeRef,
 		type RailView,
-		type KitsuEpisode,
-		availabilitySteps
+		type KitsuEpisode
 	} from '$lib/api';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { bearerRefusedFor, freshBearerFor } from '$lib/account/fresh-bearer';
@@ -183,8 +182,9 @@
 	import { createCardRelink } from '$lib/history/card-relink';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo } from '$lib/detail/play-label';
-	import { continueAsk, continueAsks } from '$lib/history/continue-ask';
+	import { continueAsk, continueAsks, drawnMatch } from '$lib/history/continue-ask';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
+	import { askSteps } from '$lib/availability/steps-ask';
 	import {
 		clearRowPositions,
 		clearShowPositions,
@@ -386,7 +386,7 @@
 			if (ep && ep.id === episodeId && !ep.thumbnail?.original) ep.thumbnail = { ...thumbnail };
 		},
 		leftPartWay,
-		steps: availabilitySteps
+		steps: askSteps
 	});
 
 	// A card's row, read again for each answer that can put it right —
@@ -1200,7 +1200,7 @@
 	// row, the cap the card draws with and whether its episode was left
 	// part-way ($lib/availability/steps-book.svelte): the episode the
 	// card names, and the one its pill opens the picker at.
-	const cardSteps = new StepsBook(availabilitySteps);
+	const cardSteps = new StepsBook(askSteps);
 	// A kept position a row's re-read moved: whether an episode was left
 	// part-way is read from the positions, which are not reactive.
 	let positionsMoved = $state(0);
@@ -1238,7 +1238,7 @@
 	beforeNavigate((nav) => navigationClaims.started(nav));
 	onDestroy(() => navigationClaims.left());
 	const startResume = makeStartResume({
-		steps: availabilitySteps,
+		steps: askSteps,
 		claimNavigation: () => navigationClaims.claim(),
 		since: () => relink.since(),
 		leftPartWay,
@@ -1744,17 +1744,19 @@
 			<!-- The episode wait is per offered episode, armed as the card
 			     first offers it. -->
 			{@const capKey = `${entry.id}|${offered}`}
+			<!-- Until the backend answers where a matched card goes, the card
+			     reads as it does before its match lands, its text and its look
+			     alike ($lib/history/continue-ask drawnMatch). -->
+			{@const drawn = drawnMatch(match, Boolean(resumable) && nextEpisode === null)}
 			{@const card = lookBook.look(entry.id, lookKey(entry), {
-				match,
+				match: drawn,
 				episode: ep,
 				episodeFor: historyEpisodeFor[entry.id],
 				offered,
 				capReached:
 					offered !== null && capTimers.arm(capKey, match?.id) && capReached[capKey] === true,
-				// Until the backend answers where a matched card goes, the card
-				// reads as it does before its match lands.
 				text:
-					match === undefined || (resumable && nextEpisode === null)
+					drawn === undefined
 						? null
 						: cardText(
 								offeredEpisode(ep, offered, historyEpisodeFor[entry.id]),

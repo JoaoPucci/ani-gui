@@ -12,7 +12,8 @@
  * answer to what the page holds now (`when`), asking for it again when
  * the last one failed, and acts on nothing when that fails too. One
  * question is out at a time; places that change meanwhile are asked
- * once it answers. A failed answer leaves the last one drawn.
+ * once it answers. A failed answer leaves the last one drawn, and an
+ * answer for a place older than the one drawn is kept but not drawn.
  *
  * An answer is the backend's to the ask alone, so the answers a reader
  * gave are kept for it, and a page asking only what that reader has
@@ -44,8 +45,11 @@ function keep(kept: Map<string, Steps>, ask: StepsAsk, steps: Steps): void {
 export class StepsBook {
 	#ask: Reader;
 	#kept: Map<string, Steps>;
-	#answer = $state<{ key: string; steps: Record<string, Steps> } | null>(null);
+	#answer = $state<{ key: string; seq: number; steps: Record<string, Steps> } | null>(null);
 	#wanted = $state('');
+	// Each place the page held, numbered in order: an answer is drawn
+	// only over one for an older place.
+	#seq = 0;
 	#asks: [string, StepsAsk][] = [];
 	#out: Promise<void> | null = null;
 	#failed = false;
@@ -62,16 +66,17 @@ export class StepsBook {
 		const key = JSON.stringify(entries);
 		if (key === this.#wanted) return;
 		this.#wanted = key;
+		const seq = ++this.#seq;
 		this.#asks = entries;
 		// Nobody to ask about is answered at once, asking nobody.
 		if (entries.length === 0) {
-			if (!this.#out) this.#answer = { key, steps: {} };
+			if (!this.#out) this.#answer = { key, seq, steps: {} };
 			return;
 		}
 		// Asked and answered before: taken at once.
 		const known = entries.map(([id, ask]) => [id, this.#kept.get(JSON.stringify(ask))] as const);
 		if (known.every(([, steps]) => steps !== undefined)) {
-			this.#answer = { key, steps: Object.fromEntries(known) as Record<string, Steps> };
+			this.#answer = { key, seq, steps: Object.fromEntries(known) as Record<string, Steps> };
 			this.#failed = false;
 			return;
 		}
@@ -85,6 +90,7 @@ export class StepsBook {
 	async #send(): Promise<void> {
 		while (this.#answer?.key !== this.#wanted) {
 			const key = this.#wanted;
+			const seq = this.#seq;
 			const entries = this.#asks;
 			const steps =
 				entries.length === 0
@@ -96,8 +102,12 @@ export class StepsBook {
 			if (this.#answer?.key === this.#wanted) break;
 			this.#failed = !whole;
 			if (!whole) break;
+			// Taken at once meanwhile for a newer place, which is out:
+			// drawn over by its own answer only.
+			if ((this.#answer?.seq ?? 0) > seq) continue;
 			this.#answer = {
 				key,
+				seq,
 				steps: Object.fromEntries(entries.map(([id], i) => [id, steps[i]]))
 			};
 		}

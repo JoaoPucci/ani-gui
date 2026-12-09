@@ -55,8 +55,7 @@
 		type KitsuAnimeRef,
 		type KitsuEpisode,
 		type VersionInfo,
-		type VersionKind,
-		availabilitySteps
+		type VersionKind
 	} from '$lib/api';
 	import { ctaState } from '$lib/detail/cta-state';
 	import {
@@ -133,6 +132,7 @@
 	import { isMusicSubtype } from '$lib/history/resolve';
 	import { audioKey, mergeRow, rowFor, type AvailabilityRow } from '$lib/availability/row';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
+	import { askSteps } from '$lib/availability/steps-ask';
 	import type { StepsAsk } from '$lib/availability/steps';
 	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
@@ -1576,7 +1576,7 @@
 	 *  episodes gets Replay of the last aired one instead of Continue
 	 *  into an unaired episode. The same answer as the home Continue
 	 *  card's for the same row and cap. */
-	const pageSteps = new StepsBook(availabilitySteps);
+	const pageSteps = new StepsBook(askSteps);
 	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
 		return {

@@ -56,6 +56,5 @@ export function drawnMatch<M>(
 	match: M | null | undefined,
 	awaiting: boolean
 ): M | null | undefined {
-	void awaiting;
-	return match;
+	return awaiting ? undefined : match;
 }

@@ -53,7 +53,7 @@ export interface LinkDeps {
 	/** The rows a link from a card would write ($lib/api `historyLinkGroup`). */
 	group: (request: LinkGroupRequest) => Promise<string[]>;
 	/** Where a card's Continue goes, as the backend answers it
-	 *  ($lib/api `availabilitySteps`). */
+	 *  ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 }
 

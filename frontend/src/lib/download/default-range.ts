@@ -1,4 +1,4 @@
-import { availabilitySteps } from '$lib/api';
+import { askSteps } from '$lib/availability/steps-ask';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 
 /** The most a download asks for when the count is unknown: where the
@@ -17,7 +17,7 @@ export const RANGE_FALLBACK_CAP = 10;
  */
 export async function rangeOnEnter(
 	maxEpisode: number | null,
-	ask: (asks: StepsAsk[]) => Promise<Steps[]> = availabilitySteps
+	ask: (asks: StepsAsk[]) => Promise<Steps[]> = askSteps
 ): Promise<{ start: number; end: number } | null> {
 	try {
 		const [steps] = await ask([{ download_max: maxEpisode }]);
@@ -34,7 +34,5 @@ type Range = { start: number; end: number };
  *  lands: `seed`, unless the inputs no longer hold what they held
  *  when it was asked (`asked`), since the viewer typed meanwhile. */
 export function seedOver(asked: Range, now: Range, seed: Range): Range | null {
-	void asked;
-	void now;
-	return seed;
+	return asked.start === now.start && asked.end === now.end ? seed : null;
 }
