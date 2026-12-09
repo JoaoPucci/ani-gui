@@ -12,9 +12,10 @@
 //! [`AniError::EpisodeUnavailable`] when every source asked said it
 //! does not have the episode.
 //!
-//! hianime's remembered addresses (the plug point a later part fills)
-//! are read inside its own source, behind [`crate::sources::Source`]:
-//! nothing here changes when they arrive.
+//! A source with a list of its own may come to remember a show's
+//! address there (the plug point a later part fills). It is read
+//! inside that source, behind [`crate::sources::Source`]:
+//! nothing here changes when it arrives.
 
 use std::sync::Arc;
 

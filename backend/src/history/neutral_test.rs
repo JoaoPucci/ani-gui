@@ -14,8 +14,12 @@ fn a_kitsu_entry_is_keyed_by_its_id() {
 fn keys_a_released_version_wrote_are_not_neutral() {
     // A labelled provider key, a bare id from before labels, and a
     // slug, as 0.19.x writes them.
+    let labelled = format!(
+        "{}:frieren-18542",
+        crate::sources::registry::legacy_walk()[0].label()
+    );
     for id in [
-        "hianime:frieren-18542",
+        labelled.as_str(),
         "naruto-shippuden-3687",
         "ReooPAxPMsHM4KPMY",
         "",
