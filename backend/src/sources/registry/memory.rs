@@ -31,3 +31,41 @@ pub fn learn(state: &AppState, on: SourcesOn, kitsu_id: &str, picked: &Picked<'_
         Some(SourceId::Megaplay | SourceId::Zokoanime) | None => {}
     }
 }
+
+/// What a test of a source's memory stands in for the sites asked by
+/// number, so the test names none of them.
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::sync::Arc;
+
+    use crate::provider_set::ProviderSet;
+    use crate::sources::by_number::site::Pages;
+    use crate::sources::registry::{clients, ORDER};
+    use crate::sources::SourceId;
+
+    /// The sources asked by number, in the order sources are asked in.
+    fn numbered() -> Vec<SourceId> {
+        ORDER
+            .iter()
+            .copied()
+            .filter(|id| clients::direct_site(*id).is_some())
+            .collect()
+    }
+
+    /// `path` on the own host of the `n`th source asked by number.
+    ///
+    /// # Panics
+    /// When there is no `n`th such source.
+    pub(crate) fn page_on(n: usize, path: &str) -> String {
+        let site = clients::direct_site(numbered()[n]).expect("asked by number");
+        format!("{}/{path}", site.base())
+    }
+
+    /// `providers` with `pages` stood in for every source asked by
+    /// number.
+    pub(crate) fn standing_in(providers: ProviderSet, pages: &Arc<dyn Pages>) -> ProviderSet {
+        numbered()
+            .into_iter()
+            .fold(providers, |set, id| set.with_site(id, Arc::clone(pages)))
+    }
+}
