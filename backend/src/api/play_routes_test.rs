@@ -276,6 +276,7 @@ fn of_the_sources(rows: &[String]) -> Vec<&String> {
         crate::cache::families::SOURCE_NOTE,
         crate::cache::families::SOURCE_COUNT,
         crate::cache::families::SOURCE_HEALTH,
+        crate::cache::families::DOWNLOAD_FILED,
     ];
     rows.iter()
         .filter(|key| ours.iter().any(|p| key.starts_with(p)) || key.contains("kitsu:1"))
