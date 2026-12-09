@@ -105,7 +105,7 @@ impl Pacer {
 
     /// `request` given the moment it is to be cut, sent in its turn and
     /// cut at the earlier of the caller's deadline `by` and the budget.
-    /// A turn that would come only after `by`, or a wait for it that
+    /// A turn that would come at or after `by`, or a wait for it that
     /// outlasts `by`, is `held()`: the request reached no site, and it
     /// takes no turn from the requests behind it.
     async fn paced_by<T, E, F>(
@@ -128,6 +128,10 @@ impl Pacer {
         }
         tokio::time::sleep_until(turn).await;
         let now = Instant::now();
+        // A wake that oversleeps past the deadline leaves no time.
+        if now >= by {
+            return Err(held());
+        }
         *last = Some(now);
         request(by.min(now + self.budget)).await
     }
