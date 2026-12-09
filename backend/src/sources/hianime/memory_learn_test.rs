@@ -43,8 +43,9 @@ fn server(url: &str) -> ServerEmbed {
 }
 
 /// hianime listing a show of three episodes with a recap tagged `2.5`
-/// between its second and third, at rows 1 to 4. The third episode's
-/// rows name the numbered address by its listing row.
+/// between its second and third, at rows 1 to 4. The check samples the
+/// first episode's rows; the third episode's rows name the numbered
+/// address by its listing row.
 fn site() -> Arc<TableProvider> {
     Arc::new(
         TableProvider::new()
@@ -69,6 +70,7 @@ fn site() -> Arc<TableProvider> {
             )
             .mode(314, "sub", true)
             .stream(311, "sub", MASTER)
+            .stream(314, "sub", MASTER)
             .mode(311, "sub", true)
             .rows(311, vec![server("https://host.invalid/stream/mal/9/1/sub")])
             .rows(314, vec![server("https://host.invalid/stream/mal/9/4/sub")]),
@@ -108,8 +110,12 @@ fn show() -> ShowQuery {
 }
 
 fn first_episode() -> EpisodeAsk {
+    episode("1")
+}
+
+fn episode(number: &str) -> EpisodeAsk {
     EpisodeAsk {
-        episode: "1".to_string(),
+        episode: number.to_string(),
         audio: Audio::Sub,
         quality: "best".to_string(),
         version: None,
@@ -153,11 +159,39 @@ async fn the_check_teaches_the_listing_and_the_rows_it_sampled() {
         .map(|e| (e.label.as_str(), e.slot, e.appended))
         .collect();
     assert_eq!(extras, [("2.5", 3, false)]);
-    // The sampled row of the episode after the recap names it by its
-    // listing row: the numbered address counts the recap.
-    assert_eq!(kept.alignment, memory::Alignment::Misaligned);
+    // The check sampled the first episode's rows, which say nothing of
+    // how the numbered address counts past the recap.
+    assert_eq!(
+        kept.alignment,
+        memory::Alignment::Unconfirmed {
+            recap: "2.5".to_string(),
+            after: "3".to_string(),
+            slot: 4,
+        }
+    );
     assert_eq!(kept.base.as_deref(), Some(KEY));
-    let third = memory::episode(&state.cache_pool, KITSU, KEY, "3").expect("rows kept");
+    let first = memory::episode(&state.cache_pool, KITSU, KEY, "1").expect("rows kept");
+    assert_eq!(first.slot, 1);
+}
+
+#[tokio::test]
+async fn the_rows_read_for_the_episode_after_the_recap_settle_the_numbering_for_nothing() {
+    let (on_table, off_table) = (site(), site());
+    let (on, off) = (state(&on_table, true), state(&off_table, false));
+    for state in [&on, &off] {
+        check_availability(state, &args()).await.expect("checked");
+        let hianime = registry::source(SourceId::Hianime, state).expect("hianime");
+        hianime
+            .resolve(&OPEN, &show(), &episode("3"))
+            .await
+            .expect("played");
+    }
+    assert_eq!(on_table.asked(), off_table.asked());
+    let kept = memory::listing(&on.cache_pool, KITSU).expect("kept");
+    // Its rows name the numbered address by the episode's listing row:
+    // the numbered address counts the recap as an episode.
+    assert_eq!(kept.alignment, memory::Alignment::Misaligned);
+    let third = memory::episode(&on.cache_pool, KITSU, KEY, "3").expect("rows kept");
     assert_eq!(third.slot, 4);
 }
 
