@@ -216,10 +216,13 @@ impl Walk<'_, '_> {
         let seat = self.seat(i).clone();
         let id = self.steps[i].source;
         let descriptor = seat.source.descriptor();
-        let budget = super::plan::budget(
-            descriptor.addressing,
-            seat.source.heard_this_launch(),
-            seat.trial_due,
+        let budget = paced(
+            self.asked.cx,
+            super::plan::budget(
+                descriptor.addressing,
+                seat.source.heard_this_launch(),
+                seat.trial_due,
+            ),
         );
         let ask = EpisodeAsk {
             version: match self.steps[i].which {
@@ -254,7 +257,11 @@ impl Walk<'_, '_> {
             }
             Err(_) => {
                 tracing::debug!(source = id.label(), "sources: cut past its budget");
-                health::record(self.pool, id, Outcome::Failed(Failure::AtOnce), self.now);
+                // A paced request may have spent its budget held by the
+                // app's own pacing.
+                if !self.asked.cx.class.paced() {
+                    health::record(self.pool, id, Outcome::Failed(Failure::AtOnce), self.now);
+                }
                 self.not_now = true;
                 None
             }
@@ -272,6 +279,20 @@ impl Walk<'_, '_> {
             }
             SourceError::Unreachable(_) | SourceError::Inconclusive => self.not_now = true,
         }
+    }
+}
+
+/// `budget` for a request from `cx`: a paced one, which nobody waits
+/// on and which the app's own pacing may hold, has no first-answer
+/// window.
+fn paced(cx: Cx, budget: crate::sources::Budget) -> crate::sources::Budget {
+    if cx.class.paced() {
+        crate::sources::Budget {
+            first_answer: None,
+            ..budget
+        }
+    } else {
+        budget
     }
 }
 

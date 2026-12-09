@@ -79,7 +79,13 @@ impl<'a> Request<'a> {
             caption: args.caption.as_deref(),
             locale,
             quality: crate::scraper::hls::MASTER,
-            class: RequestClass::ViewerPlay,
+            // The player's next episode, or an episode a page warms
+            // ahead of a click: nobody waits on them yet.
+            class: if args.prefetch {
+                RequestClass::Preparing
+            } else {
+                RequestClass::ViewerPlay
+            },
         }
     }
 

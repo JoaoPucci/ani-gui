@@ -61,7 +61,7 @@ pub enum RequestClass {
     /// A viewer pressed play.
     ViewerPlay,
     /// The app is preparing a play nobody waits on yet: the episode
-    /// the player plays next, or the one a show's page warms.
+    /// the player plays next, or one a page warms ahead of a click.
     Preparing,
     /// A show's page is being drawn.
     ShowPage,
@@ -75,6 +75,15 @@ pub enum RequestClass {
 }
 
 impl RequestClass {
+    /// Whether the app paces the request behind what a viewer waits
+    /// on: a card's check, and a play the app prepares. Such a request
+    /// running out of time says nothing of the source, since the app's
+    /// own pacing may have held it.
+    #[must_use]
+    pub const fn paced(self) -> bool {
+        matches!(self, Self::CardCheck | Self::Preparing)
+    }
+
     /// Whether what a source has kept may answer the request. Only a
     /// viewer's ask to check again is refused it.
     #[must_use]

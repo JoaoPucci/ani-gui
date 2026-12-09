@@ -247,8 +247,11 @@ impl Source for ListingSource {
         })
         .await
         else {
-            // The site sent nothing in its first-answer window.
-            self.told(Some(Failure::AtOnce));
+            // The site sent nothing in its first-answer window. A
+            // paced request may not have been sent at all.
+            if !cx.class.paced() {
+                self.told(Some(Failure::AtOnce));
+            }
             return Err(SourceError::Unreachable(crate::error::AniError::Timeout));
         };
         // What the resolve learned of the show is kept as the check
@@ -302,6 +305,10 @@ impl Source for ListingSource {
                 }
                 let failed = failure(failed);
                 match &failed {
+                    // A paced request out of time may never have left
+                    // the app's own pacing.
+                    SourceError::Unreachable(crate::error::AniError::Timeout)
+                        if cx.class.paced() => {}
                     SourceError::Unreachable(error) => {
                         self.told(crate::sources::health::failure_of(error));
                     }

@@ -11,14 +11,13 @@ use crate::scraper::provider::ProviderId;
 use crate::sources::{Audio, Ceiling, Cx, RequestClass, ShowQuery, SourceError, Survey, Version};
 
 /// The priority the resolver's gate gives a request of `class`: a
-/// card's check is paced behind everything a viewer waits on.
+/// card's check and a play the app prepares are paced behind
+/// everything a viewer waits on ([`RequestClass::paced`]).
 pub(super) const fn priority(class: RequestClass) -> ScrapePriority {
-    match class {
-        RequestClass::CardCheck => ScrapePriority::Background,
-        RequestClass::ViewerPlay
-        | RequestClass::Preparing
-        | RequestClass::ShowPage
-        | RequestClass::Recheck => ScrapePriority::Interactive,
+    if class.paced() {
+        ScrapePriority::Background
+    } else {
+        ScrapePriority::Interactive
     }
 }
 
