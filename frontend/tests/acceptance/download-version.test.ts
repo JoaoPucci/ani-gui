@@ -292,6 +292,38 @@ describe('detail route — the range a download opens on', () => {
 		expect(dl.searchParams.get('episode')).toBe('2-5');
 	});
 
+	it.each([
+		['From', [m.download_range_from_aria_label()]],
+		['To', [m.download_range_to_aria_label()]],
+		['From and To', [m.download_range_from_aria_label(), m.download_range_to_aria_label()]]
+	])(
+		'keeps %s typed before the opening range lands, though it is what the input held',
+		async (_typed, labels) => {
+			// Typing over a value with the same value is still the viewer's
+			// choice: a quick "1" typed before the answer lands must not
+			// turn into the backend's opening range.
+			const asked = holdOpeningRanges();
+			await openDetailDownload();
+			dialogButton(m.download_mode_range())!.click();
+			flushSync();
+			await until(
+				() => dialogInput(m.download_range_from_aria_label()) !== null,
+				'the range inputs'
+			);
+			// The dialog opens Range on the episode it was opened for, which
+			// the opening range below is not.
+			expect(rangeInputs()).toEqual(['1', '1']);
+			for (const label of labels) typeInto(dialogInput(label)!, '1');
+			await until(() => asked.length === 1, 'the opening range to be asked');
+			asked[0]({ from: 1, to: EPISODES });
+			await new Promise((r) => setTimeout(r, 50));
+			flushSync();
+			expect(rangeInputs()).toEqual(['1', '1']);
+			const dl = await confirmDownload();
+			expect(dl.searchParams.get('episode')).toBe('1');
+		}
+	);
+
 	it('takes no opening range asked for before the dialog was closed and opened again', async () => {
 		const asked = holdOpeningRanges();
 		await openDetailDownload();
