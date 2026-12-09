@@ -118,9 +118,32 @@ async fn a_copy_named_that_lacks_the_episode_does_not_have_it_though_another_cop
 
 #[tokio::test]
 async fn an_ask_naming_no_copy_is_served_from_the_one_its_number_plays() {
+    // The released resolve plays the uncensored copy of a show that
+    // has both when no copy is named. An ask naming none asks for the
+    // numbered copy, the standard one.
+    assert_eq!(served(&two_copies(true), None).await, Ok(PLAIN.to_string()));
     assert_eq!(
         served(&two_copies(false), None).await,
         Ok(PLAIN.to_string())
+    );
+    // When the numbered copy has nothing for the episode, the copy
+    // that has it serves, as it does on the released path.
+    let only_uncensored = Arc::new(
+        TableProvider::new()
+            .search_default(vec![
+                card("the-show-1", "The Show"),
+                card("the-show-2", "The Show (Uncensored)"),
+            ])
+            .listing(1, listing_of(1, 3))
+            .listing(2, listing_of(2, 3))
+            .year(1, Some(YEAR))
+            .year(2, Some(YEAR))
+            .stream_from(1002, "sub", Answer::fails(|| AniError::NoResults))
+            .stream(2002, "sub", UNCENSORED),
+    );
+    assert_eq!(
+        served(&only_uncensored, None).await,
+        Ok(UNCENSORED.to_string())
     );
 }
 
