@@ -205,18 +205,15 @@ fn signal(name: &str, pid: u32) {
 }
 
 /// The master the download reads for its audio, served on loopback:
-/// on a stream host's name the read would leave this machine.
-struct Master {
-    /// Declared before the runtime it was started on, so it is dropped
-    /// first.
-    server: wiremock::MockServer,
-    _runtime: tokio::runtime::Runtime,
-}
+/// on a stream host's name the read would leave this machine. wiremock
+/// runs the server on a thread of its own, so the runtime that starts
+/// it is not kept.
+struct Master(wiremock::MockServer);
 
 impl Master {
     fn serve() -> Self {
         let runtime = tokio::runtime::Runtime::new().expect("runtime");
-        let server = runtime.block_on(async {
+        Self(runtime.block_on(async {
             let server = wiremock::MockServer::start().await;
             wiremock::Mock::given(wiremock::matchers::method("GET"))
                 .and(wiremock::matchers::path("/op/master.m3u8"))
@@ -224,15 +221,11 @@ impl Master {
                 .mount(&server)
                 .await;
             server
-        });
-        Self {
-            server,
-            _runtime: runtime,
-        }
+        }))
     }
 
     fn url(&self) -> String {
-        format!("{}/op/master.m3u8", self.server.uri())
+        format!("{}/op/master.m3u8", self.0.uri())
     }
 }
 
