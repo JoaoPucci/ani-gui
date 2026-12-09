@@ -428,7 +428,8 @@ jobs:
     # path module, file system and process model. A test with no
     # meaning off Linux (an AppImage, a .deb, a POSIX signal) skips
     # itself through node:test's `skip`, with its reason, so the run's
-    # report says what was not run here.
+    # report says what was not run here. tests/arch/electron_unit.sh
+    # holds that this job and the e2e job's step both run the suite.
     runs-on: windows-latest
     steps:
       - if: needs.filter.outputs.relevant != 'true'
