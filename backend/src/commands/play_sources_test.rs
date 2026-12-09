@@ -85,7 +85,7 @@ proptest! {
 fn the_page_is_told_the_play_is_still_working_and_never_which_site() {
     for &id in crate::sources::registry::ORDER {
         let mut lines = Vec::new();
-        told_searching(&mut |line| lines.push(line))(id);
+        told_still_working(&mut |line| lines.push(line))(id);
         assert_eq!(lines, [ProgressLine::StillWorking], "{id:?}");
         let download = still_downloading(id);
         assert!(!download.contains(id.label()), "{download}");

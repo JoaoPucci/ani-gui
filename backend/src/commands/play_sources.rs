@@ -137,7 +137,7 @@ pub(crate) fn watch_of(kitsu: &str, resolved: &Resolved, episode: &str) -> Watch
 
 /// The page told the play is still working, on the progress path the
 /// released play reports its searches on.
-pub(crate) fn told_searching<F: FnMut(ProgressLine) + Send>(
+pub(crate) fn told_still_working<F: FnMut(ProgressLine) + Send>(
     on_progress: &mut F,
 ) -> impl FnMut(SourceId) + Send + '_ {
     move |_: SourceId| on_progress(ProgressLine::StillWorking)
@@ -175,9 +175,13 @@ where
     let locale = args.locale.clone().unwrap_or(cfg.locale);
     let request = Request::of_play(args, kitsu, &locale);
     let wanted = request.wanted(&args.episode, copy_named(args.version), Copies::FallBack);
-    let resolved =
-        crate::offer::play::resolve(state, on, &wanted, &mut told_searching(&mut on_progress))
-            .await?;
+    let resolved = crate::offer::play::resolve(
+        state,
+        on,
+        &wanted,
+        &mut told_still_working(&mut on_progress),
+    )
+    .await?;
     let watch = watch_of(kitsu, &resolved, &args.episode);
     if args.writes_history() {
         super::play_sources_record::write_resolved(state, &watch, asked, args.card());

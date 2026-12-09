@@ -49,9 +49,10 @@ pub async fn before<F: std::future::Future>(
     work.await
 }
 
-/// The watchdog: tells the page, once a play has run [`WATCHDOG`] with
-/// nothing served, which source it is asking, and again at each source
-/// asked after.
+/// The watchdog: tells `on_still`, once a play has run [`WATCHDOG`]
+/// with nothing served, which source it is asking, and again at each
+/// source asked after. What the page is shown of it is the caller's,
+/// and names no site.
 pub(super) struct Watch<'f> {
     pub(super) due: tokio::time::Instant,
     pub(super) told: bool,
