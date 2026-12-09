@@ -16,9 +16,9 @@ hianime	4	backend/src/api/history_key_year_test.rs
 hianime	30	backend/src/api/kitsu_map_test.rs
 hianime	5	backend/src/api/link_rules_test.rs
 hianime	2	backend/src/api/mark_watched_guess_test.rs
-hianime	8	backend/src/api/mod.rs
+hianime	5	backend/src/api/mod.rs
 hianime	4	backend/src/api/switch_episode_test.rs
-hianime	5	backend/src/api/title_match_year_test.rs
+hianime	2	backend/src/api/title_match_year_test.rs
 hianime	15	backend/src/api/wire_contract_test.rs
 hianime	4	backend/src/cache/families_test.rs
 hianime	1	backend/src/cache/reclaim_test.rs

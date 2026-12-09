@@ -1302,26 +1302,31 @@ describe('kitsuTopRated', () => {
 });
 
 describe('kitsuTitleMatchGet', () => {
-	it('GETs /api/title-match with title + cour as query params', async () => {
+	it('GETs /api/title-match with title, cour and the row the title is from', async () => {
 		const fetchMock = mockFetchOnce<string | null>('kitsu-id-42');
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		const got = await kitsuTitleMatchGet('Stone Ocean Part 2', 2, 'hianime');
+		const got = await kitsuTitleMatchGet('Stone Ocean Part 2', 2, 'listing:stone-ocean-2');
 		const { url } = lastCall(fetchMock);
 		// URLSearchParams emits `+` for spaces in `application/x-www-form-urlencoded`.
-		expect(url).toBe(`${BASE}/api/title-match?title=Stone+Ocean+Part+2&cour=2&provider=hianime`);
+		// Whose title it is the backend reads from the row's key.
+		expect(url).toBe(
+			`${BASE}/api/title-match?title=Stone+Ocean+Part+2&cour=2&show_id=listing%3Astone-ocean-2`
+		);
 		expect(got).toBe('kitsu-id-42');
 	});
 
-	it('asks without a provider for a row whose key names none', async () => {
+	it('names the row whatever its key, one that names no source included', async () => {
 		const fetchMock = mockFetchOnce<string | null>(null);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchGet('Stone Ocean Part 2', 2, null);
-		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/title-match?title=Stone+Ocean+Part+2&cour=2`);
+		await kitsuTitleMatchGet('Stone Ocean Part 2', 2, 'stone-ocean-2');
+		expect(lastCall(fetchMock).url).toBe(
+			`${BASE}/api/title-match?title=Stone+Ocean+Part+2&cour=2&show_id=stone-ocean-2`
+		);
 	});
 
 	it('returns null on cache miss', async () => {
 		globalThis.fetch = mockFetchOnce<string | null>(null) as unknown as typeof fetch;
-		const got = await kitsuTitleMatchGet('Whatever', 1, 'hianime');
+		const got = await kitsuTitleMatchGet('Whatever', 1, 'listing:whatever-1');
 		expect(got).toBeNull();
 	});
 });
@@ -1330,7 +1335,7 @@ describe('the title match of a row that names a year', () => {
 	it('asks for the guess its year keyed', async () => {
 		const fetchMock = mockFetchOnce<string | null>('7730');
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchGet("JoJo's Bizarre Adventure", 1, 'hianime', 2000);
+		await kitsuTitleMatchGet("JoJo's Bizarre Adventure", 1, 'listing:jojo-2000', 2000);
 		const url = new URL(lastCall(fetchMock).url);
 		expect(url.searchParams.get('year')).toBe('2000');
 	});
@@ -1338,12 +1343,12 @@ describe('the title match of a row that names a year', () => {
 	it('stores the guess under its year', async () => {
 		const fetchMock = mockFetchEmpty(204);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchPut("JoJo's Bizarre Adventure", 1, '7730', 'hianime', 2000);
+		await kitsuTitleMatchPut("JoJo's Bizarre Adventure", 1, '7730', 'listing:jojo-2000', 2000);
 		expect(JSON.parse(lastCall(fetchMock).init?.body as string)).toEqual({
 			title: "JoJo's Bizarre Adventure",
 			cour: 1,
 			kitsu_id: '7730',
-			provider: 'hianime',
+			show_id: 'listing:jojo-2000',
 			year: 2000
 		});
 	});
@@ -1351,7 +1356,7 @@ describe('the title match of a row that names a year', () => {
 	it('names no year for a row that names none', async () => {
 		const fetchMock = mockFetchOnce<string | null>(null);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchGet('Demon Slayer', 1, 'hianime', null);
+		await kitsuTitleMatchGet('Demon Slayer', 1, 'listing:demon-slayer-1', null);
 		expect(new URL(lastCall(fetchMock).url).searchParams.has('year')).toBe(false);
 	});
 });
@@ -1360,7 +1365,7 @@ describe('kitsuTitleMatchPut', () => {
 	it('PUTs the JSON body the backend expects (kitsu_id snake_case)', async () => {
 		const fetchMock = mockFetchEmpty(204);
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
-		await kitsuTitleMatchPut('Demon Slayer', 1, 'kitsu-x', 'hianime');
+		await kitsuTitleMatchPut('Demon Slayer', 1, 'kitsu-x', 'listing:demon-slayer-1');
 		const { url, init } = lastCall(fetchMock);
 		expect(url).toBe(`${BASE}/api/title-match`);
 		expect(init?.method).toBe('PUT');
@@ -1369,7 +1374,7 @@ describe('kitsuTitleMatchPut', () => {
 			title: 'Demon Slayer',
 			cour: 1,
 			kitsu_id: 'kitsu-x',
-			provider: 'hianime'
+			show_id: 'listing:demon-slayer-1'
 		});
 	});
 });

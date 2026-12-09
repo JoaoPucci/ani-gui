@@ -1380,7 +1380,7 @@ mod tests {
         .expect("seed row");
     }
 
-    async fn put_title_match(router: &Router, body: &'static str) -> StatusCode {
+    async fn put_title_match(router: &Router, body: &str) -> StatusCode {
         router
             .clone()
             .oneshot(
@@ -1388,7 +1388,7 @@ mod tests {
                     .method("PUT")
                     .uri("/api/title-match")
                     .header("content-type", "application/json")
-                    .body(Body::from(body))
+                    .body(Body::from(body.to_owned()))
                     .expect("req"),
             )
             .await
@@ -1417,12 +1417,14 @@ mod tests {
     /// the user can remove the row before it does: with no row
     /// searching that title, the request is answered and nothing is
     /// stored — a row stored then would bring back what the removal
-    /// took. The row's provider is part of what it searches.
+    /// took. The row's source is part of what it searches, and the
+    /// renderer names the row the title is from, whose key says it.
     #[tokio::test]
     async fn a_title_match_for_a_title_no_history_row_carries_is_not_stored() {
+        const ROW: &str = "hianime:naruto-20";
         let td = TempDir::new().expect("tempdir");
         let state = test_app_state(&td);
-        list_row(&state, "hianime:naruto-20", "Naruto");
+        list_row(&state, ROW, "Naruto");
         let router = test_router(Arc::new(state));
 
         let unlisted = r#"{"title":"Stone Ocean Part 2","cour":2,"kitsu_id":"46010"}"#;
@@ -1435,7 +1437,7 @@ mod tests {
             "null"
         );
 
-        // The row is hianime's; a request without a provider names none.
+        // The row names its source; a request naming no row names none.
         let other_provider = r#"{"title":"Naruto","cour":1,"kitsu_id":"11"}"#;
         assert_eq!(
             put_title_match(&router, other_provider).await,
@@ -1446,13 +1448,17 @@ mod tests {
             "null"
         );
 
-        let listed = r#"{"title":"Naruto","cour":1,"kitsu_id":"11","provider":"hianime"}"#;
+        let listed = serde_json::json!({
+            "title": "Naruto", "cour": 1, "kitsu_id": "11", "show_id": ROW,
+        })
+        .to_string();
         assert_eq!(
-            put_title_match(&router, listed).await,
+            put_title_match(&router, &listed).await,
             StatusCode::NO_CONTENT
         );
+        let row = url::form_urlencoded::byte_serialize(ROW.as_bytes()).collect::<String>();
         assert_eq!(
-            get_title_match(&router, "title=Naruto&cour=1&provider=hianime").await,
+            get_title_match(&router, &format!("title=Naruto&cour=1&show_id={row}")).await,
             "\"11\""
         );
     }

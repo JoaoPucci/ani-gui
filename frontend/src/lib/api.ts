@@ -2538,13 +2538,13 @@ export function kitsuEpisodes(
 export function kitsuTitleMatchGet(
 	title: string,
 	cour: number,
-	provider: StreamProvider | null,
+	showId: string | null,
 	year: number | null = null,
 	opts: ReadOptions = {}
 ): Promise<string | null> {
 	const qs = new URLSearchParams({ title, cour: String(cour) });
-	// A history row whose key names no provider asks without one.
-	if (provider !== null) qs.set('provider', provider);
+	// Not yet: still sent as before.
+	if (showId !== null) qs.set('provider', showId);
 	// A row that names a year keeps its guess apart from a row titled
 	// alike that names another.
 	if (year !== null) qs.set('year', String(year));
@@ -2556,7 +2556,7 @@ export interface TitleMatchBody {
 	title: string;
 	cour: number;
 	kitsu_id: string;
-	provider: StreamProvider | null;
+	provider: string | null;
 	year?: number;
 }
 
@@ -2571,10 +2571,11 @@ export function kitsuTitleMatchPut(
 	title: string,
 	cour: number,
 	kitsuId: string,
-	provider: StreamProvider | null,
+	showId: string | null,
 	year: number | null = null
 ): Promise<void> {
-	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, provider };
+	// Not yet: still sent as before.
+	const body: TitleMatchBody = { title, cour, kitsu_id: kitsuId, provider: showId };
 	if (year !== null) body.year = year;
 	return putJson<void>('/api/title-match', body);
 }

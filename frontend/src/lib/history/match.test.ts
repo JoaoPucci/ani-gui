@@ -304,12 +304,12 @@ describe('resolveKitsuMatch', () => {
 			preliminary.searchTitle,
 			preliminary.cour,
 			'fresh-id',
-			null,
+			preliminary.allmangaShowId,
 			null
 		);
 	});
 
-	it('asks and writes the title-match cache for the provider the history id names', async () => {
+	it('asks and writes the title-match cache for the row the title is from', async () => {
 		const preliminary = resolveHistoryEntry(
 			{ id: 'hianime:demon-slayer-9', ep_no: '5', title: 'Demon Slayer (26 episodes)' },
 			null
@@ -319,17 +319,18 @@ describe('resolveKitsuMatch', () => {
 
 		const got = await resolveKitsuMatch(preliminary);
 		expect(got?.id).toBe('fresh-id');
+		// Asked and written for the row the title is from.
 		expect(mockedGetMatch).toHaveBeenCalledWith(
 			preliminary.searchTitle,
 			preliminary.cour,
-			'hianime',
+			preliminary.allmangaShowId,
 			null
 		);
 		expect(mockedPutMatch).toHaveBeenCalledWith(
 			preliminary.searchTitle,
 			preliminary.cour,
 			'fresh-id',
-			'hianime',
+			preliminary.allmangaShowId,
 			null
 		);
 	});
@@ -352,12 +353,17 @@ describe('resolveKitsuMatch', () => {
 		]);
 
 		await resolveKitsuMatch(preliminary);
-		expect(mockedGetMatch).toHaveBeenCalledWith("JoJo's Bizarre Adventure", 1, 'hianime', 2000);
+		expect(mockedGetMatch).toHaveBeenCalledWith(
+			"JoJo's Bizarre Adventure",
+			1,
+			preliminary.allmangaShowId,
+			2000
+		);
 		expect(mockedPutMatch).toHaveBeenCalledWith(
 			"JoJo's Bizarre Adventure",
 			1,
 			'7730',
-			'hianime',
+			preliminary.allmangaShowId,
 			2000
 		);
 	});
@@ -437,7 +443,12 @@ describe('resolveKitsuMatch', () => {
 		mockedSearch.mockResolvedValue([]);
 
 		await resolveKitsuMatch(preliminary);
-		expect(mockedGetMatch).toHaveBeenCalledWith(preliminary.searchTitle, 2, null, null);
+		expect(mockedGetMatch).toHaveBeenCalledWith(
+			preliminary.searchTitle,
+			2,
+			preliminary.allmangaShowId,
+			null
+		);
 	});
 
 	it('multi-cour entry: tries slug-fetch first and skips search when slug hits', async () => {
@@ -1128,7 +1139,13 @@ describe('the hits a row rules out', () => {
 
 		expect(got?.id).toBe('42765');
 		expect(mockedResolveAllmanga).toHaveBeenCalledWith('hianime:jujutsu-kaisen-237', true);
-		expect(mockedPutMatch).toHaveBeenCalledWith('Jujutsu Kaisen (TV)', 1, '42765', 'hianime', null);
+		expect(mockedPutMatch).toHaveBeenCalledWith(
+			'Jujutsu Kaisen (TV)',
+			1,
+			'42765',
+			jjk().allmangaShowId,
+			null
+		);
 	});
 
 	it('picks among the hits the row leaves', async () => {
