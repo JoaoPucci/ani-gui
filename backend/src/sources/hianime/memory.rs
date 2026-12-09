@@ -50,8 +50,8 @@ pub use super::memory_listing::{Alignment, Copy, Episode, Extra, Listing, Row};
 /// switched off. Unreachable is not off: a source that is down keeps
 /// its memory and plays from it.
 #[must_use]
-pub const fn memory_usable(_off: bool) -> bool {
-    true
+pub const fn memory_usable(off: bool) -> bool {
+    !off
 }
 
 /// How long a row is kept: for good. A row past this would outlive
@@ -102,55 +102,118 @@ fn get<T: serde::de::DeserializeOwned>(pool: &SqlitePool, key: &str) -> Option<T
         .and_then(|body| serde_json::from_str(&body).ok())
 }
 
-/// Keep what `picked` taught. Not written yet.
-pub fn learn(_pool: &SqlitePool, _on: SourcesOn, _kitsu_id: &str, _picked: &Picked<'_>) {}
+/// Keep what `picked`, a read of hianime's listing for the Kitsu entry
+/// `kitsu_id`, taught: the listing in place of the one kept, and the
+/// rows of each episode it read rows for in place of that episode's.
+pub fn learn(pool: &SqlitePool, _on: SourcesOn, kitsu_id: &str, picked: &Picked<'_>) {
+    if kitsu_id.is_empty() || picked.copies.is_empty() {
+        return;
+    }
+    let _held = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let before = listing(pool, kitsu_id);
+    let mut listing = Listing::read(picked).replacing(before.as_ref());
+    for (key, label, episode) in episodes_read(picked) {
+        let at = rows_key(kitsu_id, &key, &label);
+        if episode.rows.is_empty() {
+            let _ = meta_cache_delete(pool, &at);
+            continue;
+        }
+        listing.taught(&key, &label, &episode);
+        put(pool, &at, &episode);
+    }
+    put(pool, &listing_key(kitsu_id), &listing);
+}
 
-/// What hianime's listing of the Kitsu entry `kitsu_id` taught. Not
-/// written yet.
+/// What hianime's listing of the Kitsu entry `kitsu_id` taught.
 #[must_use]
-pub fn listing(_pool: &SqlitePool, _kitsu_id: &str) -> Option<Listing> {
-    None
+pub fn listing(pool: &SqlitePool, kitsu_id: &str) -> Option<Listing> {
+    get(pool, &listing_key(kitsu_id))
 }
 
-/// The rows remembered for copy `key`'s episode `episode`. Not written yet.
+/// The rows remembered for copy `key`'s episode `episode`.
 #[must_use]
-pub fn episode(_pool: &SqlitePool, _kitsu_id: &str, _key: &str, _episode: &str) -> Option<Episode> {
-    None
+pub fn episode(pool: &SqlitePool, kitsu_id: &str, key: &str, episode: &str) -> Option<Episode> {
+    get(pool, &rows_key(kitsu_id, key, episode))
 }
 
-/// Every episode of copy `key` rows are remembered for. Not written yet.
+/// Every episode of copy `key` rows are remembered for, by label.
 #[must_use]
-pub fn episodes(_pool: &SqlitePool, _kitsu_id: &str, _key: &str) -> Vec<(String, Episode)> {
-    Vec::new()
+pub fn episodes(pool: &SqlitePool, kitsu_id: &str, key: &str) -> Vec<(String, Episode)> {
+    let prefix = format!("{}{key}|", rows_prefix(kitsu_id));
+    meta_cache_entries_prefix(pool, &prefix)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(at, body)| {
+            let label = at.strip_prefix(&prefix)?.to_string();
+            serde_json::from_str(&body).ok().map(|e| (label, e))
+        })
+        .collect()
 }
 
-/// Drop rows that answered gone. Not written yet.
-pub fn forget_rows(
-    _pool: &SqlitePool,
-    _kitsu_id: &str,
-    _key: &str,
-    _episode: &str,
-    _gone: &[String],
-) {
+/// Drop the rows of copy `key`'s episode `episode` whose page is one
+/// of `gone`: each answered that it is gone. The episode goes when no
+/// row is left.
+pub fn forget_rows(pool: &SqlitePool, kitsu_id: &str, key: &str, episode: &str, gone: &[String]) {
+    if gone.is_empty() {
+        return;
+    }
+    let _held = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = rows_key(kitsu_id, key, episode);
+    let Some(mut kept) = get::<Episode>(pool, &at) else {
+        return;
+    };
+    kept.rows.retain(|row| !gone.contains(&row.embed_url));
+    if kept.rows.is_empty() {
+        let _ = meta_cache_delete(pool, &at);
+    } else {
+        put(pool, &at, &kept);
+    }
 }
 
-/// Drop an extra whose address is gone. Not written yet.
-pub fn forget_extra(_pool: &SqlitePool, _kitsu_id: &str, _key: &str, _label: &str) {}
+/// Drop the extra `label` from copy `key`: the address it was played
+/// at answered that it is gone. The next listing read lists it again
+/// if hianime still does.
+pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, label: &str) {
+    let _held = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(mut kept) = listing(pool, kitsu_id) else {
+        return;
+    };
+    for copy in kept.copies.iter_mut().filter(|copy| copy.key == key) {
+        copy.extras.retain(|extra| extra.label != label);
+    }
+    put(pool, &listing_key(kitsu_id), &kept);
+}
 
-/// Forget a show. Not written yet.
+/// Forget everything kept of the Kitsu entry `kitsu_id`: its show's
+/// history row went.
 ///
 /// # Errors
-/// None yet.
-pub fn forget(_pool: &SqlitePool, _kitsu_id: &str) -> crate::error::Result<()> {
-    Ok(())
+/// Cache write failures.
+pub fn forget(pool: &SqlitePool, kitsu_id: &str) -> crate::error::Result<()> {
+    let _held = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    meta_cache_delete_prefix(pool, &rows_prefix(kitsu_id))?;
+    meta_cache_delete(pool, &listing_key(kitsu_id))
 }
 
-/// Forget every show. Not written yet.
+/// Forget everything kept of every show: the history was cleared.
 ///
 /// # Errors
-/// None yet.
-pub fn forget_all(_pool: &SqlitePool) -> crate::error::Result<()> {
-    Ok(())
+/// Cache write failures.
+pub fn forget_all(pool: &SqlitePool) -> crate::error::Result<()> {
+    let _held = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let own = |family: &str| format!("{family}{}:", label());
+    meta_cache_delete_prefix(pool, &own(crate::cache::families::SOURCE_MEMORY_ROWS))?;
+    meta_cache_delete_prefix(pool, &own(crate::cache::families::SOURCE_MEMORY))
 }
 
 #[cfg(test)]

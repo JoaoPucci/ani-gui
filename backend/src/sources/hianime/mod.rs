@@ -25,7 +25,7 @@ use crate::sources::listing::ListingSource;
 use crate::sources::{Addressing, Brings, Descriptor, SourceId};
 
 pub mod memory;
-mod memory_listing;
+pub mod memory_listing;
 pub mod trusts;
 
 /// What hianime says about itself.

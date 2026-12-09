@@ -6,6 +6,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::commands::listing_picked::Picked;
+use crate::commands::play_native_numbering::{numbering_offset, per_entry_fraction};
+use crate::commands::play_native_versions::VersionKind;
 use crate::scraper::embed_hosts::servers::ServerEmbed;
 use crate::scraper::provider::EpisodeRef;
 
@@ -122,63 +124,283 @@ pub struct Episode {
     pub rows: Vec<Row>,
 }
 
-/// The label `row` is numbered by in the app. Not written yet.
+/// The label `row` is numbered by in the app, in a listing whose
+/// numbering is shifted by `offset`: a fractional tag shifted into the
+/// entry's numbering, a whole number less the shift.
 #[must_use]
-pub fn label_of(_row: &EpisodeRef, _offset: u32) -> String {
-    String::new()
+pub fn label_of(row: &EpisodeRef, offset: u32) -> String {
+    match row.number2.as_deref() {
+        Some(tag) => match whole(tag) {
+            Some(n) => n.saturating_sub(offset).to_string(),
+            None => per_entry_fraction(tag, offset),
+        },
+        None => row.number.saturating_sub(offset).to_string(),
+    }
+}
+
+/// The whole number a tag names, `None` for a fractional one.
+fn whole(tag: &str) -> Option<u32> {
+    if let Ok(n) = tag.parse::<u32>() {
+        return Some(n);
+    }
+    let value = tag.parse::<f64>().ok()?;
+    (value.is_finite() && value.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&value))
+        .then_some(value as u32)
+}
+
+/// Whether `row` is an extra: a row whose tag names no whole number.
+fn is_extra(row: &EpisodeRef) -> bool {
+    row.number2
+        .as_deref()
+        .is_some_and(|tag| whole(tag).is_none())
+}
+
+/// The extras of `episodes`, each with its row and whether it sits
+/// after every whole episode. A listing left unread past Kitsu's count
+/// names none: nothing told its extras from its episodes.
+fn extras_of(episodes: &[EpisodeRef], unread_past: bool) -> Vec<Extra> {
+    if unread_past {
+        return Vec::new();
+    }
+    let offset = numbering_offset(episodes);
+    let last_whole = episodes
+        .iter()
+        .filter(|row| !is_extra(row))
+        .map(|row| row.number)
+        .max()
+        .unwrap_or(0);
+    episodes
+        .iter()
+        .filter(|row| is_extra(row))
+        .map(|row| Extra {
+            label: label_of(row, offset),
+            slot: row.number,
+            appended: row.number > last_whole,
+        })
+        .collect()
+}
+
+/// The point that leaves a listing's numbering unconfirmed: its first
+/// extra before a whole episode, and the whole episode right after it.
+fn unconfirmed(episodes: &[EpisodeRef], extras: &[Extra]) -> Alignment {
+    let offset = numbering_offset(episodes);
+    let Some(recap) = extras.iter().find(|extra| !extra.appended) else {
+        return Alignment::Plain;
+    };
+    episodes
+        .iter()
+        .filter(|row| !is_extra(row) && row.number > recap.slot)
+        .min_by_key(|row| row.number)
+        .map_or(Alignment::Plain, |after| Alignment::Unconfirmed {
+            recap: recap.label.clone(),
+            after: label_of(after, offset),
+            slot: after.number,
+        })
 }
 
 impl Listing {
-    /// The listing `picked` read. Not written yet.
+    /// The listing `picked` read, with nothing its rows taught yet.
     #[must_use]
-    pub fn read(_picked: &Picked<'_>) -> Self {
-        Self::default()
+    pub fn read(picked: &Picked<'_>) -> Self {
+        let copies: Vec<Copy> = picked
+            .copies
+            .iter()
+            .map(|copy| Copy {
+                label: copy.kind.map(|kind| kind.as_str().to_string()),
+                key: copy.key.clone(),
+                extras: extras_of(copy.episodes, picked.unread_past),
+            })
+            .collect();
+        let numbered = picked
+            .copies
+            .iter()
+            .zip(&copies)
+            .find(|(read, _)| read.kind.is_none_or(|kind| kind == VersionKind::Standard));
+        let alignment = numbered.map_or(Alignment::Plain, |(read, copy)| {
+            unconfirmed(read.episodes, &copy.extras)
+        });
+        Self {
+            title: picked.title.to_string(),
+            copies,
+            base: None,
+            carries: Vec::new(),
+            alignment,
+        }
     }
 
-    /// This listing, read again, in place of `before`. Not written yet.
+    /// This listing, read again, in place of `before`: the listing's
+    /// own facts are this read's, and what rows taught of a copy still
+    /// listed under the same key is kept, as is a settled numbering
+    /// past the same extra.
     #[must_use]
-    pub fn replacing(self, _before: Option<&Self>) -> Self {
-        Self::default()
+    pub fn replacing(self, before: Option<&Self>) -> Self {
+        let Some(before) = before else {
+            return self;
+        };
+        let listed = |key: &String| self.copies.iter().any(|copy| copy.key == *key);
+        let settled = matches!(before.alignment, Alignment::Aligned | Alignment::Misaligned)
+            && before.unconfirmed_point() == self.unconfirmed_point();
+        Self {
+            base: before.base.clone().filter(listed),
+            carries: before
+                .carries
+                .iter()
+                .filter(|(key, _)| listed(key))
+                .cloned()
+                .collect(),
+            alignment: if settled {
+                before.alignment.clone()
+            } else {
+                self.alignment.clone()
+            },
+            ..self
+        }
     }
 
-    /// The numbered copy. Not written yet.
+    /// Where the numbering was or is unconfirmed: the recap's label
+    /// and the episode after it. Kept beside a settled answer so a
+    /// listing read again past the same recap keeps the answer.
+    fn unconfirmed_point(&self) -> Option<(String, String)> {
+        let numbered = self.numbered()?;
+        let recap = numbered.extras.iter().find(|extra| !extra.appended)?;
+        Some((recap.label.clone(), numbered.key.clone()))
+    }
+
+    /// The numbered copy: the only one of a show listed once, else the
+    /// standard copy.
     #[must_use]
     pub fn numbered(&self) -> Option<&Copy> {
-        None
+        if let [only] = self.copies.as_slice() {
+            return Some(only);
+        }
+        self.copies
+            .iter()
+            .find(|copy| copy.label.as_deref() == Some(VersionKind::Standard.as_str()))
     }
 
-    /// The copy `label` names. Not written yet.
+    /// The copy `label` names, the numbered one for `None`.
     #[must_use]
-    pub fn copy(&self, _label: Option<&str>) -> Option<&Copy> {
-        None
+    pub fn copy(&self, label: Option<&str>) -> Option<&Copy> {
+        match label {
+            None => self.numbered(),
+            Some(label) => self
+                .copies
+                .iter()
+                .find(|copy| copy.label.as_deref() == Some(label))
+                .or_else(|| self.numbered().filter(|_| self.copies.len() == 1)),
+        }
     }
 
-    /// What `episode` teaches. Not written yet.
-    pub fn taught(&mut self, _key: &str, _label: &str, _episode: &Episode) {}
+    /// What `episode`, read for copy `key` and numbered `label` by the
+    /// app, teaches: the copy the numbered address plays, the audio
+    /// modes the copy carries, and how the numbered address counts past
+    /// an extra when `episode` is the one right after it.
+    pub fn taught(&mut self, key: &str, label: &str, episode: &Episode) {
+        if episode
+            .rows
+            .iter()
+            .any(|row| numbered(&row.embed_url).is_some())
+        {
+            self.base = Some(key.to_string());
+        }
+        for row in &episode.rows {
+            let carried = (key.to_string(), row.mode.clone());
+            if !self.carries.contains(&carried) {
+                self.carries.push(carried);
+            }
+        }
+        if let Alignment::Unconfirmed { after, slot, .. } = &self.alignment {
+            if after == label && episode.slot == *slot {
+                if let Some(settled) = settle(label, *slot, &episode.rows) {
+                    self.alignment = settled;
+                }
+            }
+        }
+    }
 
-    /// Whether copy `key` has a remembered row in `mode`. Not written yet.
+    /// Whether copy `key` has a remembered row in `mode`.
     #[must_use]
-    pub fn carries(&self, _key: &str, _mode: &str) -> bool {
-        false
+    pub fn carries(&self, key: &str, mode: &str) -> bool {
+        self.carries.iter().any(|(k, m)| k == key && m == mode)
     }
 }
 
-/// The episodes `picked` read rows for. Not written yet.
-#[must_use]
-pub fn episodes_read(_picked: &Picked<'_>) -> Vec<(String, String, Episode)> {
-    Vec::new()
+/// How the numbered address counts past an extra, from the rows read
+/// for the whole episode `label` right after it, at listing row
+/// `slot`: by the episode's own number, by its row, or neither.
+fn settle(label: &str, slot: u32, rows: &[Row]) -> Option<Alignment> {
+    let own: u32 = label.parse().ok()?;
+    rows.iter()
+        .filter_map(|row| numbered(&row.embed_url))
+        .find_map(|(_, episode)| {
+            if episode == own && own != slot {
+                Some(Alignment::Aligned)
+            } else if episode == slot && own != slot {
+                Some(Alignment::Misaligned)
+            } else {
+                None
+            }
+        })
 }
 
-/// The entry and episode a numbered address names. Not written yet.
+/// The episodes `picked` read rows for, each as (copy key, the app's
+/// label, the episode's row and rows). Rows read for an episode no
+/// copy lists are not hianime's word about this show, and are left.
 #[must_use]
-pub fn numbered(_url: &str) -> Option<(u32, u32)> {
-    None
+pub fn episodes_read(picked: &Picked<'_>) -> Vec<(String, String, Episode)> {
+    let mut read = Vec::new();
+    for (id, rows) in &picked.rows {
+        for copy in &picked.copies {
+            let Some(row) = copy.episodes.iter().find(|row| row.id == *id) else {
+                continue;
+            };
+            let offset = numbering_offset(copy.episodes);
+            read.push((
+                copy.key.clone(),
+                label_of(row, offset),
+                Episode {
+                    slot: row.number,
+                    rows: rows.iter().map(Row::from).collect(),
+                },
+            ));
+        }
+    }
+    read
 }
 
-/// `url` naming episode `to`. Not written yet.
+/// The MyAnimeList entry and episode a numbered address names: a page
+/// at `/stream/mal/<entry>/<episode>/<mode>` on any host.
 #[must_use]
-pub fn renumbered(_url: &str, _from: u32, _to: u32) -> Option<String> {
-    None
+pub fn numbered(url: &str) -> Option<(u32, u32)> {
+    let parsed = url::Url::parse(url).ok()?;
+    let segments: Vec<&str> = parsed.path_segments()?.collect();
+    match segments.as_slice() {
+        ["stream", "mal", entry, episode, _mode] => {
+            Some((entry.parse().ok()?, episode.parse().ok()?))
+        }
+        _ => None,
+    }
+}
+
+/// `url`, a numbered address naming episode `from`, naming episode
+/// `to` instead; `None` for any other address.
+#[must_use]
+pub fn renumbered(url: &str, from: u32, to: u32) -> Option<String> {
+    let (_, episode) = numbered(url).filter(|(_, episode)| *episode == from)?;
+    let mut parsed = url::Url::parse(url).ok()?;
+    let segments: Vec<String> = parsed
+        .path_segments()?
+        .enumerate()
+        .map(|(i, segment)| {
+            if i == 3 && segment == episode.to_string() {
+                to.to_string()
+            } else {
+                segment.to_string()
+            }
+        })
+        .collect();
+    parsed.set_path(&segments.join("/"));
+    Some(parsed.to_string())
 }
 
 #[cfg(test)]
