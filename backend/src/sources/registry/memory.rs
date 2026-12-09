@@ -6,7 +6,9 @@
 //! ([`crate::commands::listing_tags::ListingSink::picked`]); this
 //! names the source behind the provider, which keeps them in a memory
 //! of its own. A provider with no source behind it, or a source that
-//! keeps nothing, keeps nothing.
+//! keeps nothing, keeps nothing. What a source remembers is played at
+//! the addresses it remembers, through the pages of the site asked by
+//! number that serves each ([`pages_at`]).
 
 use crate::app::AppState;
 use crate::commands::listing_picked::Picked;
@@ -30,6 +32,23 @@ pub fn learn(state: &AppState, on: SourcesOn, kitsu_id: &str, picked: &Picked<'_
         Some(SourceId::Hianime) => hianime::memory::learn(&state.cache_pool, on, kitsu_id, picked),
         Some(SourceId::Megaplay | SourceId::Zokoanime) | None => {}
     }
+}
+
+/// The pages of the site asked by number whose own host serves `url`,
+/// to play an address a source with a list of its own remembers.
+/// `None` for an address on no such site's host, or a site that cannot
+/// be built.
+#[must_use]
+pub fn pages_at(
+    state: &AppState,
+    url: &str,
+) -> Option<std::sync::Arc<dyn crate::sources::by_number::site::Pages>> {
+    let site = crate::scraper::direct::DirectSite::of_page(url)?;
+    let id = ORDER
+        .iter()
+        .copied()
+        .find(|id| super::clients::direct_site(*id) == Some(site))?;
+    super::clients::pages_for(state, id)
 }
 
 /// What a test of a source's memory stands in for the sites asked by

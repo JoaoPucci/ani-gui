@@ -26,6 +26,7 @@ use crate::sources::{Addressing, Brings, Descriptor, SourceId};
 
 pub mod memory;
 pub mod memory_listing;
+pub mod memory_play;
 pub mod trusts;
 
 /// What hianime says about itself.
@@ -50,6 +51,7 @@ pub static DESCRIPTOR: Descriptor = Descriptor {
 #[must_use]
 pub fn source(state: &Arc<AppState>) -> ListingSource {
     ListingSource::new(Arc::clone(state), &DESCRIPTOR, ProviderId::Hianime)
+        .with_memory(Arc::new(memory_play::Remembered::new(Arc::clone(state))))
 }
 
 #[cfg(test)]

@@ -21,9 +21,11 @@
 //! Not allowed to contact its site ([`SiteAccess::Closed`]), the
 //! source answers from the kept row and makes no request. With no row
 //! it answers [`SourceError::Inconclusive`]: nothing was asked, so
-//! nothing is said of it. One episode asked for that way has no
-//! answer yet: the addresses a source remembers are not kept, and
-//! [`ListingSource::resolve`] marks where they will be read.
+//! nothing is said of it. One episode asked for that way is served
+//! from what the source remembers ([`Memory`]), when it remembers
+//! anything that serves it, and is otherwise inconclusive too. With
+//! the site open, the memory is asked first for what only the
+//! source's list knows of.
 //!
 //! Nothing here names a source. The registry says which sources are
 //! asked this way and through which provider.
@@ -58,6 +60,10 @@ mod row;
 #[path = "listing_answer.rs"]
 mod answer;
 
+#[path = "listing_memory.rs"]
+mod memory;
+pub use memory::Memory;
+
 use row::{
     entry, failure, first_answer_within, kind_named, priority, question, read, unanswered, wanted,
 };
@@ -68,6 +74,9 @@ pub struct ListingSource {
     state: Arc<AppState>,
     descriptor: &'static Descriptor,
     provider: ProviderId,
+    /// What the source remembers of the shows its list taught it, when
+    /// it remembers anything ([`Self::with_memory`]).
+    memory: Option<Arc<dyn Memory>>,
 }
 
 impl ListingSource {
@@ -82,7 +91,23 @@ impl ListingSource {
             state,
             descriptor,
             provider,
+            memory: None,
         }
+    }
+
+    /// This source, serving from `memory` what it remembers: all it is
+    /// asked with its site closed, and asked first with the site open
+    /// for what only its list knows of ([`Memory::first`]).
+    #[must_use]
+    pub fn with_memory(mut self, memory: Arc<dyn Memory>) -> Self {
+        self.memory = Some(memory);
+        self
+    }
+
+    /// `ask` of `show`, served from what the source remembers, when it
+    /// remembers something that serves it.
+    async fn remembered(&self, show: &ShowQuery, ask: &EpisodeAsk) -> Option<Served> {
+        self.memory.as_ref()?.serve(show, ask).await
     }
 
     /// Record in the source's health that its site answered (`None`)
@@ -195,11 +220,21 @@ impl Source for ListingSource {
         ask: &EpisodeAsk,
     ) -> Result<Served, SourceError> {
         if cx.site == SiteAccess::Closed {
-            // Where the addresses this source remembers will be read:
-            // an episode played before is served from them with the
-            // site down. Until they are kept there is nothing to
-            // answer from.
-            return Err(SourceError::Inconclusive);
+            // With the site closed, what the source remembers is all
+            // there is to serve from; nothing remembered says nothing.
+            return self
+                .remembered(show, ask)
+                .await
+                .ok_or(SourceError::Inconclusive);
+        }
+        if self
+            .memory
+            .as_ref()
+            .is_some_and(|memory| memory.first(show, ask))
+        {
+            if let Some(served) = self.remembered(show, ask).await {
+                return Ok(served);
+            }
         }
         let state: &AppState = &self.state;
         let mode = ask.audio.mode();

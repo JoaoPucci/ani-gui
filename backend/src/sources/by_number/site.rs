@@ -156,6 +156,15 @@ impl<F: Fetch> Pages for DirectClient<F> {
         })
     }
 
+    async fn resolve_at(&self, url: &str, quality: &str) -> Result<Option<ResolvedStream>, Staged> {
+        let answer = self.resolve_at_staged(url, quality).await;
+        let awaiting = self.transport().awaiting_admission();
+        answer.map_err(|Staged { stage, error }| Staged {
+            stage,
+            error: held(error, awaiting),
+        })
+    }
+
     async fn length(&self, stream: &ResolvedStream) -> Option<f64> {
         self.measured(stream).await
     }
