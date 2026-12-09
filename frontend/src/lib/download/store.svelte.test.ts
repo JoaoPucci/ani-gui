@@ -240,6 +240,10 @@ describe('parseProgressStatus', () => {
 			key: 'repackage_retry',
 			path: null
 		});
+		expect(parseProgressStatus('status.download.still_looking')).toEqual({
+			key: 'still_looking',
+			path: null
+		});
 		expect(parseProgressStatus('status.download.retry_ffmpeg')).toEqual({
 			key: 'retry_ffmpeg',
 			path: null
@@ -297,6 +301,8 @@ describe('terminalReport', () => {
 		// "retrying" as a finished row's explanation would be false.
 		expect(terminalReport({ key: 'repackage_retry', path: null })).toBeNull();
 		expect(terminalReport({ key: 'retry_ffmpeg', path: null })).toBeNull();
+		// The video sources' watchdog line says nothing of how a download ended.
+		expect(terminalReport({ key: 'still_looking', path: null })).toBeNull();
 		expect(terminalReport(null)).toBeNull();
 	});
 });

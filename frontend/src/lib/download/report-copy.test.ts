@@ -45,6 +45,9 @@ describe('reportText', () => {
 			m.download_status_repackage_retry()
 		);
 		expect(reportText({ key: 'retry_ffmpeg', path: null })).toBe(m.download_status_retry_ffmpeg());
+		expect(reportText({ key: 'still_looking', path: null })).toBe(
+			m.download_status_still_looking()
+		);
 	});
 });
 

@@ -76,7 +76,8 @@ export type ProgressStatusKey =
 	| 'abandoned_claim'
 	| 'claim_pending'
 	| 'repackage_retry'
-	| 'retry_ffmpeg';
+	| 'retry_ffmpeg'
+	| 'still_looking';
 
 const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'already_here',
@@ -101,6 +102,7 @@ export function terminalReport(status: ProgressStatus | null): ProgressStatus | 
 			return status;
 		case 'repackage_retry':
 		case 'retry_ffmpeg':
+		case 'still_looking':
 			return null;
 	}
 }
