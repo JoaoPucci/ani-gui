@@ -62,12 +62,21 @@ impl Drop for Worker {
 }
 
 /// Probe one item, unless its row is already one the readers serve,
-/// then pace.
+/// then pace. In the video sources' mode, check it as a card.
 async fn warm_one(state: &Arc<AppState>, mut args: AvailabilityArgs) {
     let mode = if args.mode == "dub" { "dub" } else { "sub" };
     let Some(id) = args.kitsu_id.clone().filter(|id| !id.is_empty()) else {
         return;
     };
+    // In the video sources' mode the row is checked as a card is: the
+    // sources in turn, each answering from what it kept where that
+    // settles it, and each site asked at its pace for cards, so the
+    // worker adds no pause of its own.
+    if let crate::offer::Mode::Sources(on) = crate::offer::mode::of(state).await {
+        args.background = true;
+        crate::offer::card::check(state, on, &args).await;
+        return;
+    }
     // Skip entries whose fresh row the readers would serve — the same
     // rule the probe and the batch read apply, so a negative row
     // nobody stands behind is a miss here as it is there.
