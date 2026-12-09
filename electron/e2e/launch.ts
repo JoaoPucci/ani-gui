@@ -42,7 +42,7 @@ import { launchRefusal } from '../lib/e2e-display.cjs';
 import { isClosedTargetError } from '../lib/cold-launch.cjs';
 import { appEnv } from '../lib/e2e-launch-env.cjs';
 import { stopOwnGroup } from '../lib/own-group.cjs';
-import { guardOutput, guardPolicy, guardSpawned, recordAppOutput } from './policy-guard';
+import { guardOutput, guardPolicy, guardSpawned, recordAppOutput, recordLaunch } from './policy-guard';
 import { answer } from './stubs';
 
 /** The e2e package (`pnpm run package:e2e`, lib/e2e-package.cjs):
@@ -272,6 +272,14 @@ export async function launchPackagedApp(
 		if (profile) removeAfterExit(profile);
 	});
 	launched.set(app, { child: app.process(), exe });
+	// Every launch ends through stopApp by the end of its test, or the
+	// test fails and its teardown stops the app (policy-guard.ts).
+	recordLaunch({
+		name: `app pid ${app.process().pid ?? '?'}`,
+		stopping: () => stops.get(app),
+		running: () => endOf(app) === null,
+		stop: () => stopApp(app)
+	});
 	// Kept for the report of a test that fails (policy-guard.ts appOutput),
 	// from the app's spawn on (readSpawnsFromTheStart). An app whose
 	// spawn was not seen is read from now, and its record says so.
@@ -392,14 +400,35 @@ const launched = new WeakMap<ElectronApplication, { child: ChildProcess; exe: st
  *
  *  The backend is not in that group. It stops itself once the app's end
  *  of its stdin closes (lib/backend-spawn.cjs), and nothing here
- *  signals it. */
-export async function stopApp(
+ *  signals it.
+ *
+ *  An app is stopped once: a later call, from the spec or from the
+ *  teardown of a test that timed out while the spec was still running
+ *  (policy-guard.ts), settles with the first. Two stops at once would
+ *  each count only the signals it sent itself, and the one that sent
+ *  none would report the other's SIGTERM as a kill from outside. */
+export function stopApp(
 	app: ElectronApplication,
 	{ termMs = 5000, killMs = 5000 }: { termMs?: number; killMs?: number } = {}
 ): Promise<void> {
 	const record = launched.get(app);
-	if (!record) throw new Error('stopApp: not an app launchPackagedApp started');
-	const { child, exe } = record;
+	if (!record) return Promise.reject(new Error('stopApp: not an app launchPackagedApp started'));
+	let stop = stops.get(app);
+	if (!stop) {
+		stop = stopOnce(app, record, { termMs, killMs });
+		stops.set(app, stop);
+	}
+	return stop;
+}
+
+/** The stop of each app stopApp has been asked to stop. */
+const stops = new WeakMap<ElectronApplication, Promise<void>>();
+
+async function stopOnce(
+	app: ElectronApplication,
+	{ child, exe }: { child: ChildProcess; exe: string },
+	{ termMs, killMs }: { termMs: number; killMs: number }
+): Promise<void> {
 	try {
 		await stopOwnGroup(child, { exe, termMs, killMs });
 	} finally {

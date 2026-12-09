@@ -35,6 +35,7 @@ import {
 	cardLinesAnswer,
 	launchPackagedApp,
 	packagedBinary,
+	stopApp,
 	stopDeadApp
 } from './launch';
 import { answer } from './stubs';
@@ -195,6 +196,6 @@ test('a banner and a poster that failed are asked for again when the page is ret
 		expect(asked(BANNER)).toBe(2);
 		expect(asked(POSTER)).toBeGreaterThan(posterAsks);
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });

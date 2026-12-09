@@ -32,7 +32,7 @@ import http from "node:http";
 import type net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { appWindow, launchPackagedApp, packagedBinary } from "./launch";
+import { appWindow, launchPackagedApp, packagedBinary, stopApp } from "./launch";
 import {
   CONTINUE_EPISODE,
   playFromContinue,
@@ -219,7 +219,7 @@ test("an mp4 handed to the external player is let go of, and comes back where it
       .toBeGreaterThan((left as number) - 1);
     await expect.poll(async () => (await video(page))?.paused).toBe(false);
   } finally {
-    await app.close();
+    await stopApp(app);
     host.close();
   }
 });

@@ -35,7 +35,7 @@ import http from 'node:http';
 import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { appWindow, launchPackagedApp, packagedBinary } from './launch';
+import { appWindow, launchPackagedApp, packagedBinary, stopApp } from './launch';
 import { playFromContinue, routeRealPlay, writeReplayConfig, type ReplayStream } from './real-play';
 
 const mediaDir = path.join(__dirname, 'fixtures', 'captions');
@@ -310,7 +310,7 @@ test('handed off before its playlist is in, the sidecar tracks join after the re
 		await showsCue(page, 'English');
 	} finally {
 		media.release();
-		await app.close();
+		await stopApp(app);
 		media.close();
 	}
 });
@@ -345,7 +345,7 @@ test('after two handoffs in a row before the playlist is in, each sidecar track 
 		await showsCue(page, 'Français');
 	} finally {
 		media.release();
-		await app.close();
+		await stopApp(app);
 		media.close();
 	}
 });
@@ -396,7 +396,7 @@ test("with Chromium's controls, no handoff changes the remembered choice, and th
 			.toEqual([expect.stringMatching(/^Français at /)]);
 	} finally {
 		media.release();
-		await app.close();
+		await stopApp(app);
 		media.close();
 	}
 });

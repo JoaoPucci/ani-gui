@@ -51,6 +51,7 @@ import {
 	cardLinesAnswer,
 	launchPackagedApp,
 	packagedBinary,
+	stopApp,
 	stopDeadApp
 } from './launch';
 import { answer } from './stubs';
@@ -374,6 +375,6 @@ test('the show page does not scroll sideways while it opens or once it has', asy
 				.toBeGreaterThanOrEqual(Math.min(6 * title.rem, title.whole) - 0.5);
 		}
 	} finally {
-		await app.close();
+		await stopApp(app);
 	}
 });
