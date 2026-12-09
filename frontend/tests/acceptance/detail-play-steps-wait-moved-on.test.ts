@@ -1,0 +1,213 @@
+// Acceptance: a Play click that waits for where it goes acts on nothing
+// once the viewer has moved on.
+//
+// Play asks the backend which episode it goes to (`POST
+// /api/availability/steps`). When that answer is not in yet, the click
+// waits for it. The viewer can move on meanwhile, or the page can go:
+// the click must then start no play, mark no episode started and
+// navigate nowhere.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, tick, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams } from './page-state.svelte';
+import { appConfig, kitsuRef } from './home-handlers';
+import { forgetNavigationListeners, startNavigation } from './navigation';
+import { fakeSteps } from '../../src/test/steps-fake';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import { goto } from '$app/navigation';
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { readPosition } from '../../src/lib/play/watch-position';
+import { m } from '../../src/lib/paraglide/messages';
+
+import type {
+	AvailabilityResponse,
+	Config,
+	CreateSessionResponse,
+	HistoryRowByKitsu,
+	KitsuAnimeRef,
+	KitsuEpisode
+} from '../../src/lib/api';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import { availabilityAnswer, sessionAnswer } from '../answers';
+
+const KITSU_ID = '43';
+const TITLE = 'Waiting Show';
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
+	window.localStorage.clear();
+	vi.mocked(goto).mockClear();
+	forgetNavigationListeners();
+	setParams({ id: KITSU_ID });
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	target.remove();
+});
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
+}
+
+const playButton = () =>
+	Array.from(target.querySelectorAll('button')).find((b) =>
+		(b.textContent ?? '').includes(m.detail_play_button_episode_one())
+	) ?? null;
+
+function kitsuEpisodes(count: number): KitsuEpisode[] {
+	return Array.from({ length: count }, (_, i) => ({
+		id: `ep-${i + 1}`,
+		number: i + 1,
+		relative_number: i + 1,
+		canonical_title: `Episode ${i + 1}`,
+		synopsis: null,
+		thumbnail: null,
+		length: 24,
+		airdate: '2019-01-01',
+		season_number: null
+	}));
+}
+
+/** Serves a show of `count` episodes whose steps answers wait for the
+ *  case to release them; records the plays the page starts (not its
+ *  warms). The count is the case's own, so no answer kept from another
+ *  case answers its page at once. */
+function serve(count: number) {
+	const plays: string[] = [];
+	let release!: () => void;
+	const held = new Promise<void>((r) => (release = r));
+	let asked = 0;
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, count), status: 'finished' })
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+			HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(count))
+		),
+		http.get(`${API_BASE}/api/history/by-kitsu/:id`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>(null)
+		),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.post(`${API_BASE}/api/availability`, () =>
+			HttpResponse.json<AvailabilityResponse>(
+				availabilityAnswer({
+					available: true,
+					episode_count: count,
+					extra_episodes: [],
+					episode_count_approximate: false
+				})
+			)
+		),
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			asked += 1;
+			await held;
+			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+		}),
+		http.post(`${API_BASE}/api/play`, async ({ request }) => {
+			const body = (await request.json()) as { episode?: string; prefetch?: boolean };
+			if (!body.prefetch) plays.push(body.episode ?? '');
+			return HttpResponse.json<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: `session-${body.episode}`,
+					media_url: `${API_BASE}/s/session-${body.episode}/master.m3u8`,
+					media_kind: 'hls'
+				})
+			);
+		}),
+		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
+	);
+	return { plays, release, asked: () => asked };
+}
+
+/** Whether episode 1 was marked started (watch-position `markStarted`). */
+const started = () => readPosition(KITSU_ID, 1) !== null;
+
+describe('detail route — a Play click waiting for where it goes', () => {
+	it('starts nothing once a navigation away started during the wait', async () => {
+		const show = serve(21);
+		app = mount(DetailPage, { target });
+		await until(() => playButton() !== null && show.asked() > 0, 'the Play button');
+		playButton()!.click();
+		startNavigation();
+		show.release();
+		await new Promise((r) => setTimeout(r, 100));
+		await tick();
+		expect(show.plays).toEqual([]);
+		expect(started()).toBe(false);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('starts nothing once the page went during the wait', async () => {
+		const show = serve(22);
+		app = mount(DetailPage, { target });
+		await until(() => playButton() !== null && show.asked() > 0, 'the Play button');
+		playButton()!.click();
+		unmount(app);
+		app = null;
+		show.release();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(show.plays).toEqual([]);
+		expect(started()).toBe(false);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('opens no download dialog once a navigation away started during the wait', async () => {
+		const show = serve(24);
+		app = mount(DetailPage, { target });
+		const download = () =>
+			Array.from(target.querySelectorAll('button')).find((b) =>
+				(b.textContent ?? '').includes(m.detail_download_button())
+			) ?? null;
+		await until(() => download() !== null && show.asked() > 0, 'the Download button');
+		download()!.click();
+		startNavigation();
+		show.release();
+		await new Promise((r) => setTimeout(r, 100));
+		await tick();
+		expect(target.querySelector('[role="dialog"]')).toBeNull();
+	});
+
+	it('plays once the answer lands while the viewer stays', async () => {
+		const show = serve(23);
+		app = mount(DetailPage, { target });
+		await until(() => playButton() !== null && show.asked() > 0, 'the Play button');
+		playButton()!.click();
+		show.release();
+		await until(() => show.plays.length > 0, 'the play');
+		expect(show.plays).toEqual(['1']);
+		expect(started()).toBe(true);
+	});
+});
