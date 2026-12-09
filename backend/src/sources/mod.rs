@@ -20,14 +20,18 @@
 //! the files that named a source before the rule, which only
 //! shrinks, and says in its header what it does not cover.
 //!
-//! One source implements [`Source`] so far: the one with a list of
-//! its own, through [`listing`], an adapter over the released check
-//! and resolver that names no source. The availability check asks
-//! through it when the rollout switch is on ([`crate::offer`]). The
-//! resolver's walks for a play or a download go through
+//! Every source implements [`Source`]: those asked by tracker number
+//! through [`by_number`], and the one with a list of its own through
+//! [`listing`], an adapter over the released check and resolver that
+//! names no source. With the rollout switch on, the availability
+//! check asks through them, and so do a play, an episode the player
+//! prepares next or a page warms ahead of a click, a download, the
+//! external player and Syncplay when they name a Kitsu entry and are
+//! not a guessed Continue card's
+//! ([`crate::offer`]). With the switch off, and for those other plays
+//! with it on, the resolver's walks go through
 //! [`crate::scraper::provider::Provider`] and
-//! [`crate::provider_set::ProviderSet`] as before, and what plays is
-//! unchanged in either state of the switch.
+//! [`crate::provider_set::ProviderSet`] as the released app's do.
 
 pub mod by_number;
 pub mod contract;
