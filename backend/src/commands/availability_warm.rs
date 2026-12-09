@@ -17,7 +17,10 @@
 //!   joins it, and the warm joins a lookup's walk of the row it comes
 //!   to. In the video sources' mode each row is a card's check
 //!   ([`crate::offer::card::check`]): only the source with a list of
-//!   its own walks through [`check_shared`] there, and the sources
+//!   its own walks a shared walk there, through
+//!   [`crate::commands::availability_flight::check_shared_claiming`],
+//!   which records what the walk came to in that source's health once
+//!   however many waited on it, and the sources
 //!   asked by number are asked at their pace for cards, joining no
 //!   lookup's walk.
 //! - The worker starts when the queue gains an item and nobody is

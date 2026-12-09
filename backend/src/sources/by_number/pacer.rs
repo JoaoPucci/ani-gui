@@ -9,19 +9,26 @@
 //! in the order they were asked. A request is given [`CARD_BUDGET`]
 //! from when it starts, and one that has not answered by then is the
 //! site not answering ([`AniError::Timeout`]), which counts against
-//! it.
+//! it. A request that carries a deadline of its own is cut by the
+//! inner pages' deadline-taking ask ([`Pages::has_by`]), which reads a
+//! request the transport's own gate still held as that gate's refusal;
+//! no transport of a source asked by number has such a gate
+//! ([`crate::sources::registry::clients::pages_for`]).
 //!
 //! A request waiting its turn has not reached the site, and nothing
-//! here ever cuts it: it waits until its turn, or until whoever asked
-//! stops waiting and drops it, which leaves nothing said of the site
+//! here cuts it but a deadline of its own (below): it waits until its
+//! turn, or until whoever asked stops waiting and drops it, which leaves nothing said of the site
 //! and nothing kept. So a request cut by its budget is always one the
 //! site was sent, whatever other requests are waiting at that moment:
 //! each request's cut is read from its own state, never from a flag
 //! another request shares.
 //!
-//! A request with a deadline of the caller's own, a play's, waits its
-//! turn as any other. When the deadline passes while it waits, or its
-//! turn could only come after it, it is held
+//! [`Pages`] lets a caller hand a request a deadline of its own, as a
+//! play does; a card's check hands none, so no caller does this
+//! today, and it is here so that paced pages answer the whole
+//! contract. Such a request waits its turn as any other. When its
+//! deadline passes while it waits, or its turn could only come at or
+//! after it, it is held
 //! ([`AniError::GateRefused`]): the app's own hold, which counts against
 //! no source ([`crate::sources::health::failure_of`]). Once sent it is
 //! cut at the earlier of its deadline and the budget, as the site's
