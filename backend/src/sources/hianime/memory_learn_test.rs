@@ -17,7 +17,7 @@ use crate::scraper::table_provider::{Asked, TableProvider};
 use crate::scratch::Scratch;
 use crate::sources::{
     registry, Audio, Budget, Captions, Cx, EpisodeAsk, Filing, RequestClass, ShowQuery, SiteAccess,
-    Source, SourceId,
+    SourceId,
 };
 
 const KITSU: &str = "558";

@@ -208,7 +208,7 @@ impl Source for ListingSource {
             .locale;
         let kitsu_id = entry(show);
         let tail = crate::commands::kitsu_tail::KitsuTail::for_entry(state, kitsu_id);
-        let recorder = crate::commands::listing_tags::Recorder::new(state);
+        let recorder = crate::commands::listing_tags::Recorder::new(state).learning_for(kitsu_id);
         let request = NativeResolveRequest {
             title: &show.title,
             alt_titles: &show.aliases,

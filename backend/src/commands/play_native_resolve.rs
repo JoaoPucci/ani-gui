@@ -311,6 +311,15 @@ where
                             req.wanted,
                         )
                         .await;
+                        // What the walk read is handed on whole, the
+                        // rows of the episode it resolved included.
+                        if let Some(sink) = req.heard {
+                            sink.picked(&crate::commands::listing_picked::Picked::of(
+                                client.id(),
+                                &picked,
+                                client.take_heard_servers(),
+                            ));
+                        }
                         let (versions, version) =
                             crate::commands::play_native_versions::named_versions(
                                 client.id(),

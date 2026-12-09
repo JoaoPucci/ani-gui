@@ -115,6 +115,13 @@ pub trait ListingSink: Send + Sync + std::fmt::Debug {
         episodes: &[crate::scraper::provider::EpisodeRef],
         heard: Hearing,
     );
+
+    /// `picked`, everything one walk's pick read of a show with the
+    /// server rows its client read on the way, is at hand. A sink that
+    /// keeps none of it does nothing, which is the default.
+    fn picked(&self, picked: &super::listing_picked::Picked<'_>) {
+        let _ = picked;
+    }
 }
 
 /// The sink that records each listing a walk picks ([`record_listing`]),
@@ -123,6 +130,9 @@ pub trait ListingSink: Send + Sync + std::fmt::Debug {
 pub(crate) struct Recorder<'s> {
     state: &'s AppState,
     heard: std::sync::Mutex<std::collections::HashMap<String, Hearing>>,
+    /// The Kitsu entry what a pick reads is kept for, in the video
+    /// sources' mode alone ([`Self::learning_for`]).
+    learning: Option<(crate::offer::SourcesOn, String)>,
 }
 
 impl<'s> Recorder<'s> {
@@ -131,7 +141,24 @@ impl<'s> Recorder<'s> {
         Self {
             state,
             heard: std::sync::Mutex::default(),
+            learning: None,
         }
+    }
+
+    /// This recorder, handing what each pick reads of the Kitsu entry
+    /// `kitsu_id` to the source that read it, to keep
+    /// ([`crate::sources::registry::memory::learn`]) — when the launch
+    /// runs the video sources. With the switch off, or with no entry,
+    /// nothing is handed on.
+    pub(crate) fn learning_for(mut self, kitsu_id: Option<&str>) -> Self {
+        let on = match crate::offer::mode::mode(&self.state.flags.current()) {
+            crate::offer::Mode::Sources(on) => Some(on),
+            crate::offer::Mode::Legacy => None,
+        };
+        self.learning = on
+            .zip(kitsu_id.filter(|id| !id.is_empty()))
+            .map(|(on, id)| (on, id.to_string()));
+        self
     }
 
     /// When the last listing of `show_key` this recorder took was heard.
@@ -162,6 +189,12 @@ impl ListingSink for Recorder<'_> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(show_key.to_string(), heard);
         record_listing(self.state, show_key, episodes, heard);
+    }
+
+    fn picked(&self, picked: &super::listing_picked::Picked<'_>) {
+        if let Some((on, kitsu_id)) = &self.learning {
+            crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked);
+        }
     }
 }
 
