@@ -633,7 +633,10 @@ test("a backend that never answers for its flags holds the window back no longer
   const booted = bootApp({
     spawnBackend: async () => ({ apiBase: "http://127.0.0.1:1" }),
     fetchFlags: (backend) =>
-      waitForLaunchFlags(backend.apiBase, { fetch: () => new Promise(() => {}) }),
+      waitForLaunchFlags(backend.apiBase, {
+        fetch: () => new Promise(() => {}),
+        logError: (line) => events.push(line),
+      }),
     createWindow: async (_backend, flags) => events.push(`window:${JSON.stringify(flags)}`),
     stopBackend: () => events.push("stop"),
     exit: (code) => events.push(`exit:${code}`),
@@ -645,7 +648,11 @@ test("a backend that never answers for its flags holds the window back no longer
   assert.deepEqual(events, []);
   t.mock.timers.tick(1);
   await booted;
-  assert.deepEqual(events, ["window:null"]);
+  // The give-up says why, then the window opens without flags.
+  assert.deepEqual(events, [
+    `[main] the launch's flags: no answer within ${FLAGS_WAIT_MS} ms; the window opens with every flag at its default`,
+    "window:null",
+  ]);
 });
 
 test("a quit asked for while the flags were awaited opens no window", async () => {

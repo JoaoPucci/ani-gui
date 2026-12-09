@@ -298,6 +298,7 @@ test("a reader that answers after the deadline is not acted on", { timeout: 5000
 
 test("an appendSwitch that throws is no answer, not a failed launch", async () => {
   const { exec } = fakeExec(PORTAL_REDUCE);
+  const lines = [];
   const result = await applyReducedMotion({
     platform: "linux",
     exec,
@@ -306,8 +307,10 @@ test("an appendSwitch that throws is no answer, not a failed launch", async () =
     },
     timeoutMs: 200,
     clock: fakeClock(),
+    logError: (line) => lines.push(line),
   });
   assert.equal(result, false);
+  assert.equal(lines.length, 1);
 });
 
 test("readers run without DISPLAY, so a missing session bus is not autolaunched", async () => {
@@ -471,4 +474,164 @@ test("execText kills a command that outlives its timeout", { timeout: 5000 }, as
     execText(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { timeoutMs: 100 }),
     (err) => err.killed === true && err.signal === "SIGKILL",
   );
+});
+
+// What a launch logs. A desktop without the portal, busctl, gdbus or
+// gsettings is routine, and so is a reader that answers with an error
+// or not at all: none of those is said. A reader whose spawn fails other
+// than with ENOENT (usually one that exists and cannot be started), and
+// a switch that cannot be appended, are real failures, and each says
+// so once. The fallback is the same either way.
+
+/** An error shaped like execFile's when the spawn itself fails. */
+const spawnError = (cmd, code) =>
+  Object.assign(new Error(`spawn ${cmd} ${code}`), { code, syscall: `spawn ${cmd}`, errno: -1 });
+
+async function applyLogged(outcomes, { appendSwitch } = {}) {
+  const { exec, calls } = fakeExec(outcomes);
+  const lines = [];
+  const appended = [];
+  const result = await applyReducedMotion({
+    platform: "linux",
+    exec,
+    appendSwitch: appendSwitch ?? ((name) => appended.push(name)),
+    timeoutMs: 200,
+    clock: fakeClock(),
+    logError: (...parts) => lines.push(parts.map(String).join(" ")),
+  });
+  return { result, appended, calls, lines };
+}
+
+test("a desktop without the portal or gsettings says nothing", async () => {
+  const { result, lines } = await applyLogged({
+    busctl: spawnError("busctl", "ENOENT"),
+    gdbus: spawnError("gdbus", "ENOENT"),
+    gsettings: spawnError("gsettings", "ENOENT"),
+  });
+  assert.equal(result, false);
+  assert.deepEqual(lines, []);
+});
+
+test("a reader that runs and fails, or runs out of time, says nothing", async () => {
+  const exited = Object.assign(new Error("Command failed: busctl"), { code: 1, killed: false, signal: null });
+  const killed = Object.assign(new Error("Command failed: gdbus"), { code: null, killed: true, signal: "SIGKILL" });
+  const { result, lines } = await applyLogged({ busctl: exited, gdbus: killed, gsettings: "'no-preference'\n" });
+  assert.equal(result, false);
+  assert.deepEqual(lines, []);
+});
+
+test("a reader whose spawn fails other than with ENOENT says why once, and the read goes on", async () => {
+  const { result, appended, calls, lines } = await applyLogged({
+    busctl: spawnError("busctl", "EACCES"),
+    gdbus: "(<uint32 1>,)\n",
+  });
+  assert.equal(result, true);
+  assert.deepEqual(appended, [REDUCED_MOTION_SWITCH]);
+  assert.deepEqual(
+    calls.map((c) => c.cmd),
+    ["busctl", "gdbus"],
+  );
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /busctl/);
+  assert.match(lines[0], /EACCES/);
+});
+
+test("each reader whose spawn fails other than with ENOENT is said once, and nothing is forced", async () => {
+  const { result, lines } = await applyLogged({
+    busctl: spawnError("busctl", "EAGAIN"),
+    gdbus: spawnError("gdbus", "EAGAIN"),
+    gsettings: spawnError("gsettings", "EAGAIN"),
+  });
+  assert.equal(result, false);
+  assert.equal(lines.length, 3);
+  for (const [i, cmd] of ["busctl", "gdbus", "gsettings"].entries()) assert.match(lines[i], new RegExp(cmd));
+});
+
+test("a switch that cannot be appended says why once, and is still no answer", async () => {
+  const { result, lines } = await applyLogged(PORTAL_REDUCE, {
+    appendSwitch: () => {
+      throw new Error("switch refused");
+    },
+  });
+  assert.equal(result, false);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /switch refused/);
+});
+
+test("a logger that throws changes no outcome", async () => {
+  const throwing = () => {
+    throw new Error("log closed");
+  };
+  const reader = await applyReducedMotion({
+    platform: "linux",
+    exec: fakeExec({ busctl: spawnError("busctl", "EACCES"), gdbus: "v u 1\n" }).exec,
+    appendSwitch: () => {},
+    timeoutMs: 200,
+    clock: fakeClock(),
+    logError: throwing,
+  });
+  assert.equal(reader, true);
+  const append = await applyReducedMotion({
+    platform: "linux",
+    exec: fakeExec(PORTAL_REDUCE).exec,
+    appendSwitch: () => {
+      throw new Error("switch refused");
+    },
+    timeoutMs: 200,
+    clock: fakeClock(),
+    logError: throwing,
+  });
+  assert.equal(append, false);
+});
+
+// Real spawns, so the line rests on what execFile actually rejects
+// with rather than on a fake's guess at it. Neither command is a
+// desktop reader: one is a file that is not executable, the other does
+// not exist. POSIX file modes only: the readers run on Linux alone.
+test(
+  "through execText, a command that cannot be executed is said and a missing one is not",
+  { timeout: 5000, skip: process.platform === "win32" && "file modes are POSIX" },
+  async (t) => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-reduced-motion-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const notExecutable = path.join(dir, "busctl");
+  fs.writeFileSync(notExecutable, "#!/bin/sh\necho 'v u 1'\n", { mode: 0o644 });
+  const lines = [];
+  const answer = await readReducedMotion({
+    platform: "linux",
+    exec: (cmd, args, options) =>
+      execText(cmd === "busctl" ? notExecutable : "ani-gui-no-such-command", args, options),
+    timeoutMs: 4000,
+    logError: (...parts) => lines.push(parts.map(String).join(" ")),
+  });
+  assert.equal(answer, null);
+  assert.equal(lines.length, 1, lines.join("\n"));
+  assert.match(lines[0], /busctl/);
+  assert.match(lines[0], /EACCES/);
+  },
+);
+
+// A failure whose value cannot be turned into text loses its line and
+// nothing else: the next reader is still asked, and a refused switch is
+// still no answer rather than a rejection.
+test("a failure that cannot be printed changes no outcome", async () => {
+  const unprintable = Object.assign(new Error("spawn busctl"), {
+    syscall: "spawn busctl",
+    code: Object.create(null),
+  });
+  const { result, calls } = await applyLogged({ busctl: unprintable, gdbus: "v u 1\n" });
+  assert.equal(result, true);
+  assert.deepEqual(
+    calls.map((c) => c.cmd),
+    ["busctl", "gdbus"],
+  );
+  const refused = await applyLogged(PORTAL_REDUCE, {
+    appendSwitch: () => {
+      throw Object.create(null);
+    },
+  });
+  assert.equal(refused.result, false);
 });

@@ -27,9 +27,8 @@
  *     none of the page's words does.
  *   - Its fills pulse, and under reduced motion they hold still while
  *     the placeholder still arrives after the same beat.
- *   - The beat holds when the page's own stylesheet lands after the
- *     placeholder is drawn, which a first opening can do (see
- *     `holdNewStylesheets`).
+ *   - The beat holds when the page's own stylesheet applies after the
+ *     placeholder is drawn (see `holdNewStylesheets`).
  *
  * Every API request is stubbed; nothing leaves the machine.
  */
@@ -248,15 +247,16 @@ async function frames(page: Page) {
  * Keeps the rules of every stylesheet the document is given from here
  * on from applying for `ms`, and counts them on the window.
  *
- * A route can be drawn before its stylesheet applies. The build's
- * loader waits for a stylesheet it adds itself, and returns at once
- * for one whose link is already in the document from another load of
- * the same route, loaded or not. Seen in this app without any help: on
- * about one first opening of the franchise page in ten, the last of
- * the document's stylesheet links had no sheet yet when the
- * placeholder was inserted. A sheet held back here is that case made
- * to happen every time: the link loads, so the route is drawn, and its
- * rules apply only later.
+ * The beat must not depend on when the page's own stylesheet applies.
+ * A route is drawn only once its stylesheets have loaded
+ * (route-stylesheet.spec.ts), and it was not always so: the build's
+ * loader once answered the router's second ask for a route's code
+ * before the stylesheet the first ask inserted had loaded, and on
+ * about one first opening of the franchise page in ten the last of the
+ * document's stylesheet links had no sheet yet when the placeholder
+ * was inserted. A sheet held back here is a stylesheet applying late,
+ * made to happen every time: the link loads, so the route is drawn,
+ * and its rules apply only later.
  */
 async function holdNewStylesheets(page: Page, ms: number) {
 	await page.evaluate((wait) => {
@@ -467,7 +467,7 @@ test('an answer that lands inside the beat never shows the placeholder', async (
 });
 
 for (const motion of ['no-preference', 'reduce'] as const) {
-	test(`the beat holds when the page's stylesheet lands after the placeholder is drawn (motion: ${motion})`, async () => {
+	test(`the beat holds when the page's stylesheet applies after the placeholder is drawn (motion: ${motion})`, async () => {
 		test.setTimeout(120_000);
 		const held = new Held();
 		const { app, page } = await launch(held);
@@ -475,7 +475,8 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 			await page.emulateMedia({ reducedMotion: motion });
 			await resize(app, page, 1280, 800);
 			// The app's first opening of the page: its stylesheet is not in
-			// the document yet, and lands 150 ms after it is asked for.
+			// the document yet, and its rules apply 150 ms after its link
+			// is inserted.
 			await holdNewStylesheets(page, 150);
 			held.hold();
 			await followSampling(page, `/anime/${show.id}/franchise`);

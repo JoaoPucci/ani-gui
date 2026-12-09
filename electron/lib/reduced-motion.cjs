@@ -128,14 +128,42 @@ function readerEnv(env) {
   return rest;
 }
 
+/**
+ * Whether `err` is execFile's spawn failure for anything but ENOENT:
+ * usually a reader that exists and could not be started. A missing
+ * command, a non-zero exit and a timeout are a desktop's routine
+ * answers and are not. The split is execFile's own: a missing command
+ * reports EACCES when a directory on PATH cannot be searched, and a
+ * script whose interpreter is missing reports ENOENT.
+ */
+function cannotStart(err) {
+  return typeof err?.syscall === "string" && err.syscall.startsWith("spawn") && err.code !== "ENOENT";
+}
+
+/**
+ * Build a line with `line()` and write it through `logError`, both
+ * inside a try: a logger that throws, or a failure that cannot be
+ * printed, loses only the line.
+ */
+function say(logError, line) {
+  try {
+    logError(line());
+  } catch {
+    // The line is lost; the launch goes on as it would have.
+  }
+}
+
 /** Run `reader` within what is left of the budget; `null` on failure. */
-async function ask(reader, parse, { exec, deadline, env, clock }) {
+async function ask(reader, parse, { exec, deadline, env, clock, logError }) {
   const remaining = deadline - clock.now();
   // Also the guard against a zero timeout, which execFile reads as none.
   if (remaining <= 0) return null;
   try {
     return parse(await exec(reader.cmd, reader.args, { timeoutMs: remaining, env }));
-  } catch {
+  } catch (err) {
+    if (cannotStart(err)) {
+      say(logError, () => `[main] reduced motion: ${reader.cmd} could not be started (${err.code}); read as no answer`);
+    }
     return null;
   }
 }
@@ -159,6 +187,7 @@ function readReducedMotion({
   timeoutMs = READ_TIMEOUT_MS,
   env = process.env,
   clock = SYSTEM_CLOCK,
+  logError = console.error,
 }) {
   if (platform !== "linux") return Promise.resolve(null);
   const deadline = clock.now() + timeoutMs;
@@ -166,16 +195,20 @@ function readReducedMotion({
   const expiry = new Promise((resolve) => {
     timer = clock.setTimeout(() => resolve(null), timeoutMs);
   });
-  const read = readChain({ exec, deadline, env: readerEnv(env), clock }).catch(() => null);
+  const read = readChain({ exec, deadline, env: readerEnv(env), clock, logError }).catch(() => null);
   return Promise.race([read, expiry]).finally(() => clock.clearTimeout(timer));
 }
 
 /**
  * Read the preference and, when it is "reduce", append Chromium's
  * switch. Resolves whether the switch was appended, and never rejects:
- * a switch that cannot be appended is the same as no answer. Must run
- * before the first window is created: a window takes the value it
- * opens with.
+ * a switch that cannot be appended is the same as no answer, and says
+ * why through `logError`, as does a reader whose spawn fails other
+ * than with ENOENT. Nothing else is said: a desktop with no portal or
+ * no gsettings, or a reader that exits non-zero or runs out of time,
+ * is routine, and Chromium's own reading applies as it always did.
+ * Must run before the first window is created: a window takes the
+ * value it opens with.
  */
 async function applyReducedMotion({
   platform,
@@ -184,13 +217,19 @@ async function applyReducedMotion({
   timeoutMs = READ_TIMEOUT_MS,
   env = process.env,
   clock = SYSTEM_CLOCK,
+  logError = console.error,
 }) {
-  const answer = await readReducedMotion({ platform, exec, timeoutMs, env, clock });
+  const answer = await readReducedMotion({ platform, exec, timeoutMs, env, clock, logError });
   if (!forcesReducedMotion(answer)) return false;
   try {
     appendSwitch(REDUCED_MOTION_SWITCH);
     return true;
-  } catch {
+  } catch (err) {
+    say(
+      logError,
+      () =>
+        `[main] reduced motion: the desktop asks for it, but Chromium's switch could not be appended (${err?.message ?? err}); Chromium's own reading applies`,
+    );
     return false;
   }
 }
