@@ -310,3 +310,7 @@ mod prop_tests;
 #[cfg(test)]
 #[path = "listing_copies_test.rs"]
 mod copies_tests;
+
+#[cfg(test)]
+#[path = "listing_numbering_test.rs"]
+mod numbering_tests;
