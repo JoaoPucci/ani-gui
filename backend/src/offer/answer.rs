@@ -123,11 +123,18 @@ pub async fn offer(state: &Arc<AppState>, on: SourcesOn, asked: &Question) -> Sh
 /// catalogue. A show is listed only when what is kept is a verdict,
 /// and counted only when it can be played and a count is kept.
 ///
-/// A source asked by tracker number is not read here: its facts are
-/// kept by the number the catalogue gives the show, and the batch
-/// asks the catalogue nothing. It counts as not having answered, so
-/// while one is switched on a show is never listed as unplayable on
-/// the word of the others alone.
+/// A source asked by tracker number keeps its facts by the number the
+/// catalogue gives the show and the show's filing on that entry, which
+/// the batch reads as the app has kept them
+/// ([`crate::foundation::placing::kept`]). Each source is read for its
+/// kept "carried" fact as a card's check reads it, and the show is
+/// listed on the card's verdict ([`super::card::verdict`]): playable
+/// when one source kept it as carried and can be asked, not playable
+/// only when every source that can address the show kept that it is
+/// not, and not listed otherwise. Where the show's number or filing
+/// is not kept, a source asked by number has not answered, so the show
+/// is not listed as unplayable on the word of the others alone; a show
+/// kept as having no number is one such a source cannot address.
 pub async fn kept_verdicts(
     state: &Arc<AppState>,
     on: SourcesOn,
