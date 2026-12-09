@@ -151,6 +151,26 @@ with `appWindow` before setting any route, sets `refuseUnstubbed`
 first because when every route is set while the window is still being
 attached, none of them reaches it.
 
+`appWindow` hands the window over only once the app's router is
+listening for link clicks. SvelteKit starts its router only after a
+document's first navigation has finished. A link clicked before then
+is the browser's to follow, and the browser loads the page from
+scratch, which replaces the document and everything a spec had put on
+it. The app's document marks the moment: the root layout's
+`afterNavigate`, on the first navigation, queues a task that sets
+`data-router-ready` on `<html>`. The callback itself runs just before
+the router starts, and the task just after
+(`frontend/src/lib/router-ready.ts`). Nothing in the app reads the
+mark. The page `appWindow` returns waits for it in `goto`, `reload`,
+`goBack` and `goForward` as well, whenever the document they leave it
+on is the app's, since each of them can load a document from scratch
+and resolves before the router starts. A document the app loads by
+itself is not waited for: a locale change reloads the page, and so
+does a spec's `location.assign` or `window.location.href`. Before
+following a link after one of those, a spec calls `routerReady` from
+the same helper. `router-ready.spec.ts` follows a link at the earliest
+moment each path allows and checks that the document survived.
+
 A stub answers through `answer` in `electron/e2e/stubs.ts`, never in
 place inside Playwright. `answer` holds what the stub says at a local
 stub server (`electron/lib/e2e-stub-server.cjs`) and sends the request
@@ -177,6 +197,21 @@ and, for a launch through Playwright's driver, the page's own
 `pageerror` events too. The guard's `test` then fails a test on any
 such line it did not declare with `expectViolation`. An error the
 renderer catches and logs itself is not one of them.
+
+The helper reads the app's stdout and stderr from the moment the app is
+spawned, for the guard and for the record a failing test reports of
+what each app said and how it ended. Playwright's driver hands the
+app's process over only once its launch has resolved, and the launch
+waits until every page the app has open has finished attaching. A boot that
+stalls holds the launch for as long as it stalls, two minutes on CI
+before the boot's own deadline failed it, and everything the app wrote
+meanwhile used to go unread, including the line saying why the boot
+failed. The driver runs in the test's own process and spawns the app
+through Node's `child_process.spawn`, so the helper replaces that
+function and starts reading the streams as the spawn returns. If a
+later Playwright starts the app some other way, the spawn goes unseen
+and the app is read from the moment its launch resolved. The record
+says so, and `app-output.spec.ts` fails.
 
 A spec that plays a stream starts it as a viewer does, by clicking the
 home page's Continue card (`electron/e2e/real-play.ts`), and the play
@@ -331,12 +366,15 @@ animation frames, and the app's window is made hidden and revealed once
 its page has drawn two of them. `reveal-without-frames.spec.ts` launches
 the app with `--disable-gpu` (the launch helper's `switches`) and checks
 that the boot completes and the splash hands over to the window. In the
-headless GNOME Shell session the hidden window really gets no frames,
+headless GNOME Shell session the hidden window usually gets no frames,
 so the spec fails there if nothing maps the window, and it also checks
-that the wake mapped it (`electron/lib/app-window.cjs`). On CI's Xvfb,
-X11 keeps hidden windows ticking with or without a GPU, so the same
-spec passes there whether the wake works or not: CI cannot see this
-defect, and only the local run of the packaged suite covers it.
+that the wake mapped it (`electron/lib/app-window.cjs`). Not every
+launch there needs the wake: in some, the page's rendered word arrives
+before the wake is due. The spec then launches the app again, five
+launches in all at most, and fails if none of them needed the wake. On
+CI's Xvfb, X11 keeps hidden windows ticking with or without a GPU, so
+the same spec passes there whether the wake works or not: CI cannot see
+this defect, and only the local run of the packaged suite covers it.
 
 One process is not launched by the helper: the app the splash's Restart
 starts again (`splash-stuck.spec.ts`). It is outside the test's process
