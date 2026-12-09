@@ -83,12 +83,19 @@ export class StepsBook {
 			drawn: this.#answer?.key,
 			wanted: this.#wanted
 		};
-		if (asksNow(asking)) this.#out = this.#send();
+		if (!asksNow(asking)) return;
+		// An answer kept since is taken here, before any question goes
+		// out: taken by the send itself, it would settle the send in this
+		// turn, before the send is recorded as out, and leave it out for
+		// good.
+		if (this.#takeKept()) return;
+		this.#out = this.#send();
 	}
 
 	async #send(): Promise<void> {
 		while (this.#answer?.key !== this.#wanted) {
-			// An answer that landed for an older place may answer this one.
+			// An answer that landed for an older place may answer this one
+			// (the first time round, #start has looked already).
 			if (this.#takeKept()) break;
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
