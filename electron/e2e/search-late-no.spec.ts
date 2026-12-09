@@ -12,9 +12,11 @@
  * one: show 2 is left out before the first paint and show 3 is removed
  * when its "no" lands.
  *
- * The search, availability, image and settings requests are stubbed on
- * the page, so the backend is asked none of them and nothing reaches a
- * site. The switch is read from a flags file, as on a real launch:
+ * The search, the availability check, its batch, the warm Home hands
+ * its rows to, the images, the settings, the history and Home's rows
+ * are stubbed on the page, so the backend is asked none of them. What
+ * else a page asks goes to the backend, which a test launch lets reach
+ * no host. The switch is read from a flags file, as on a real launch:
  * signed by the test-run key to turn it on, none to leave it off.
  *
  * Pre-condition: `pnpm run package:e2e` has produced
@@ -26,7 +28,7 @@ import { withColdLaunchRetry } from '../lib/cold-launch.cjs';
 import fs, { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { appInfo, emptyHistory, topRated, trending } from './fixtures/kitsu';
+import { appInfo, defaultSettings, emptyHistory, topRated, trending } from './fixtures/kitsu';
 import { writeFlagsFile } from './flags-file';
 import {
 	appWindow,
@@ -83,6 +85,8 @@ const checked = (available: boolean) =>
 interface Held {
 	release: () => void;
 	asked: Promise<void>;
+	/** Every show whose check was asked, in order. */
+	checked: string[];
 }
 
 async function launchOnce(on: boolean, held: Held, onLaunch: (app: ElectronApplication) => void) {
@@ -106,10 +110,13 @@ async function launchOnce(on: boolean, held: Held, onLaunch: (app: ElectronAppli
 	let live: Promise<void> = Promise.resolve();
 	let asked: () => void = () => {};
 	held.asked = new Promise<void>((resolve) => (asked = resolve));
+	held.checked = [];
 	const released = new Promise<void>((resolve) => (held.release = resolve));
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
 		if (p.endsWith('/api/app-info')) return answer(r, json(appInfo));
+		if (p.endsWith('/api/settings')) return answer(r, json(defaultSettings));
+		if (p.endsWith('/api/availability/warm')) return answer(r, { status: 202 });
 		if (p.endsWith('/api/history')) return answer(r, json(emptyHistory));
 		if (p.endsWith('/api/history/card-lines')) {
 			return answer(r, json(cardLinesAnswer(r.request().postDataJSON())));
@@ -128,6 +135,7 @@ async function launchOnce(on: boolean, held: Held, onLaunch: (app: ElectronAppli
 		}
 		if (p.endsWith('/api/availability')) {
 			const { kitsu_id } = r.request().postDataJSON() as { kitsu_id: string };
+			held.checked.push(kitsu_id);
 			if (kitsu_id === '3') {
 				asked();
 				await released;
@@ -191,12 +199,13 @@ async function search(page: Page) {
 }
 
 test('video_sources on: no card moves when a late no arrives', async () => {
-	const held = { release: () => {}, asked: Promise.resolve() } as Held;
+	const held: Held = { release: () => {}, asked: Promise.resolve(), checked: [] };
 	const { app, page } = await launch(true, held);
 	try {
 		await search(page);
 		await expect(page.locator('li.card')).toHaveCount(4);
-		// The kept "no" is on the first paint, in its place.
+		// The kept "no" is in its place, from the batch: its show is
+		// never checked.
 		await expect(card(page, '2')).toHaveAttribute('data-verdict', 'no');
 		await held.asked;
 		await expect(card(page, '1')).toHaveAttribute('data-verdict', 'yes');
@@ -209,6 +218,7 @@ test('video_sources on: no card moves when a late no arrives', async () => {
 		await expect(card(page, '3')).toHaveAttribute('data-verdict', 'no');
 		await expect(page.locator('li.card')).toHaveCount(4);
 		expect(await placed(page)).toEqual(before);
+		expect(held.checked).not.toContain('2');
 	} finally {
 		held.release();
 		await stopApp(app);
@@ -216,7 +226,7 @@ test('video_sources on: no card moves when a late no arrives', async () => {
 });
 
 test('video_sources off: the released page leaves the kept no out and removes the late one', async () => {
-	const held = { release: () => {}, asked: Promise.resolve() } as Held;
+	const held: Held = { release: () => {}, asked: Promise.resolve(), checked: [] };
 	const { app, page } = await launch(false, held);
 	try {
 		await search(page);
