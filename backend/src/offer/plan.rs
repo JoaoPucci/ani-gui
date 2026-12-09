@@ -182,9 +182,18 @@ fn can_address(addressing: Addressing, numbered: bool, ask: &EpisodeAsk, show: &
 /// `copy` as, from a step asking for `which` copy, `named` when it asks
 /// for a copy the ask names: `None` when the play does not take it.
 #[must_use]
+///
+/// An answer in the copy its step asked for is taken as asked. The
+/// numbered copy served for a named one is the default copy the play
+/// falls to, taken at once, unless the play keeps to the named copy.
+/// Another copy is no answer to a named ask, and an answer to an ask
+/// naming none.
 pub fn taken(which: Which, named: bool, copies: Copies, copy: CopyServed) -> Option<Which> {
-    let _ = (named, copies, copy);
-    Some(which)
+    match copy {
+        CopyServed::Numbered if named => (copies != Copies::KeepNamed).then_some(Which::Default),
+        CopyServed::Named | CopyServed::Numbered => Some(which),
+        CopyServed::Other => (!named).then_some(which),
+    }
 }
 
 /// How the rest of a range asks, from the copy its first episode was

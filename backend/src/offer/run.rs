@@ -240,20 +240,10 @@ impl Walk<'_, '_> {
             .watch
             .over(id, tokio::time::timeout(budget.total + GRACE, resolving))
             .await;
-        let spot = self.spot(i);
         match answer {
-            Ok(Ok(served)) => {
-                if let Some(spot) = &spot {
-                    let languages = served
-                        .subtitle_languages()
-                        .into_iter()
-                        .map(str::to_owned)
-                        .collect();
-                    notes::note_subtitles(self.pool, spot, languages, self.now);
-                }
-                Some(served)
-            }
+            Ok(Ok(served)) => self.answered(i, &ask, served),
             Ok(Err(error)) => {
+                let spot = self.spot(i);
                 self.failed(spot.as_ref(), &error);
                 None
             }
@@ -305,6 +295,9 @@ pub use watch::{before, Since};
 
 #[path = "run_length.rs"]
 mod length;
+
+#[path = "run_copies.rs"]
+mod copies;
 
 #[path = "run_captions.rs"]
 mod captions;

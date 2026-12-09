@@ -272,7 +272,7 @@ impl Source for ListingSource {
                 )
                 .await;
                 self.told(None);
-                answer::served(served, ask)
+                Ok(answer::served(served, ask))
             }
             Err(failed) => {
                 if failed.clean_miss {

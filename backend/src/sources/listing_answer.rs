@@ -1,23 +1,21 @@
 //! What a resolve of the released resolver comes to as this source's
-//! answer: the row it served, held to the copy the ask named, and what
-//! a failure tells the source's health.
+//! answer: the row it served, the copy it was served in named on it,
+//! and what a failure tells the source's health.
 
 use crate::commands::play_native_resolve::NativeResolved;
-use crate::commands::play_native_versions::VersionKind;
 use crate::error::AniError;
 use crate::scraper::provider::ResolvedStream;
 use crate::sources::health::Failure;
 use crate::sources::{Cx, EpisodeAsk, Served, SourceError};
 
 /// What `native`, resolved for `ask`, serves: its stream and the row it
-/// matched, unless another copy served in place of the one named, which
-/// the copy named does not have.
-pub(super) fn served(native: NativeResolved, ask: &EpisodeAsk) -> Result<Served, SourceError> {
-    if !the_copy_asked(ask.version.as_deref(), native.version) {
-        return Err(SourceError::NoSuchEpisode);
-    }
+/// matched, which names the copy that served. The released resolve
+/// moves on to another copy when the one asked dead-ends, and serves
+/// that one in its place: whether the play takes it is the plan's to
+/// say ([`crate::offer::plan::taken`]).
+pub(super) fn served(native: NativeResolved, ask: &EpisodeAsk) -> Served {
     let listed = listed_row(&native, &ask.episode);
-    Ok(Served {
+    Served {
         stream: ResolvedStream {
             url: native.master_url,
             referer: native.referer,
@@ -26,7 +24,7 @@ pub(super) fn served(native: NativeResolved, ask: &EpisodeAsk) -> Result<Served,
         length_secs: None,
         audio_languages: Vec::new(),
         listed: Some(listed),
-    })
+    }
 }
 
 /// What the failure `failed` of a request from `cx` tells the source's
@@ -62,12 +60,4 @@ pub(super) fn listed_row(
         ),
         copy: native.version,
     }
-}
-
-/// Whether the copy `played` answers an ask for the copy `asked`
-/// names: any copy answers an ask naming none, and only the copy named
-/// answers one that names it. The released resolve moves on to another
-/// copy when the one asked dead-ends, and serves that one in its place.
-pub(super) fn the_copy_asked(asked: Option<&str>, played: Option<VersionKind>) -> bool {
-    asked.is_none_or(|label| played.is_some_and(|kind| kind.as_str() == label))
 }
