@@ -57,7 +57,8 @@ pub(super) fn in_copy(name: &str, filed: Option<&ListedRow>, twice: bool) -> Str
 /// folder, so the first found would otherwise end the search under a
 /// spelling of the tag the released download did not use. A name that
 /// gives another folder keeps its place, so the folder found first
-/// stays the show's.
+/// stays the show's. Two names give one folder as the platform tells
+/// folders apart ([`FolderCase::HERE`]): on Windows, case aside.
 pub(super) fn in_order<'n>(names: &'n [String], filed: Option<&ListedRow>) -> Vec<&'n String> {
     in_order_by(names, filed, FolderCase::HERE)
 }
@@ -78,6 +79,27 @@ impl FolderCase {
     } else {
         Self::Exact
     };
+
+    /// The folder `name` gives ([`folder`]), as this rule tells it
+    /// apart: under [`FolderCase::Folded`], each letter in its capital
+    /// where that is one letter, so a letter whose capital is two
+    /// ("ß") is kept and never matches them.
+    fn folder(self, name: &str) -> String {
+        let given = folder(name);
+        match self {
+            Self::Exact => given,
+            Self::Folded => given.chars().map(capital).collect(),
+        }
+    }
+}
+
+/// `c` in its capital, when that is one letter; `c` otherwise.
+fn capital(c: char) -> char {
+    let mut upper = c.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(one), None) => one,
+        _ => c,
+    }
 }
 
 /// [`in_order`], folders told apart by `case`.
@@ -86,14 +108,16 @@ pub(super) fn in_order_by<'n>(
     filed: Option<&ListedRow>,
     case: FolderCase,
 ) -> Vec<&'n String> {
-    let _ = case;
     let mut ordered: Vec<&String> = Vec::with_capacity(names.len());
     let uncensored = filed.and_then(|row| row.copy) == Some(VersionKind::Uncensored);
     for name in names {
         let at = ordered
             .iter()
             .position(|earlier| {
-                uncensored && tagged(name) && !tagged(earlier) && folder(earlier) == folder(name)
+                uncensored
+                    && tagged(name)
+                    && !tagged(earlier)
+                    && case.folder(earlier) == case.folder(name)
             })
             .unwrap_or(ordered.len());
         ordered.insert(at, name);
