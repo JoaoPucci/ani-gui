@@ -76,6 +76,15 @@ fn ask(version: Option<&str>) -> EpisodeAsk {
 }
 
 async fn served(table: &Arc<TableProvider>, version: Option<&str>) -> Result<String, String> {
+    served_with_copy(table, version).await.map(|(url, _)| url)
+}
+
+/// The stream served for an ask naming `version`, and the copy the
+/// source says served it.
+async fn served_with_copy(
+    table: &Arc<TableProvider>,
+    version: Option<&str>,
+) -> Result<(String, Option<VersionKind>), String> {
     let state = state_providing(
         NOWHERE,
         decided(true),
@@ -92,8 +101,43 @@ async fn served(table: &Arc<TableProvider>, version: Option<&str>) -> Result<Str
     source
         .resolve(&cx, &show(), &ask(version))
         .await
-        .map(|served| served.stream.url)
+        .map(|served| {
+            let copy = served.listed.and_then(|row| row.copy);
+            (served.stream.url, copy)
+        })
         .map_err(|failed| format!("{failed:?}"))
+}
+
+#[tokio::test]
+async fn the_source_names_the_copy_that_served() {
+    assert_eq!(
+        served_with_copy(&two_copies(true), None).await,
+        Ok((PLAIN.to_string(), Some(VersionKind::Standard)))
+    );
+    assert_eq!(
+        served_with_copy(&two_copies(true), Some("uncensored")).await,
+        Ok((UNCENSORED.to_string(), Some(VersionKind::Uncensored)))
+    );
+    // The standard copy has nothing for the episode, and the copy that
+    // has it serves an ask naming none: it is named as the one that
+    // served.
+    let only_uncensored = Arc::new(
+        TableProvider::new()
+            .search_default(vec![
+                card("the-show-1", "The Show"),
+                card("the-show-2", "The Show (Uncensored)"),
+            ])
+            .listing(1, listing_of(1, 3))
+            .listing(2, listing_of(2, 3))
+            .year(1, Some(YEAR))
+            .year(2, Some(YEAR))
+            .stream_from(1002, "sub", Answer::fails(|| AniError::NoResults))
+            .stream(2002, "sub", UNCENSORED),
+    );
+    assert_eq!(
+        served_with_copy(&only_uncensored, None).await,
+        Ok((UNCENSORED.to_string(), Some(VersionKind::Uncensored)))
+    );
 }
 
 #[tokio::test]

@@ -129,6 +129,7 @@ fn filed(episode: &str, former: Option<&str>) -> ListedRow {
         episode: episode.into(),
         former: former.map(Into::into),
         unverified: false,
+        copy: None,
     }
 }
 

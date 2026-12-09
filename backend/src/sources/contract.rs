@@ -348,6 +348,8 @@ pub struct ListedRow {
     /// reached: an appended extra or a whole episode, unknown which.
     /// The renderer writes no tracker progress for it.
     pub unverified: bool,
+    /// The copy that served, when the show is listed in several.
+    pub copy: Option<crate::commands::play_native_versions::VersionKind>,
 }
 
 #[cfg(test)]

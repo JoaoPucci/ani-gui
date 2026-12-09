@@ -65,13 +65,24 @@ proptest! {
     }
 
     #[test]
-    fn the_version_said_to_have_played_is_the_asked_one_only_when_its_copy_served(
+    fn the_version_said_to_have_played_is_the_copy_that_served(
         asked in proptest::option::of(prop_oneof![Just(VersionKind::Standard), Just(VersionKind::Uncensored)]),
         as_asked in any::<bool>(),
+        listed in any::<bool>(),
+        copy in proptest::option::of(prop_oneof![Just(VersionKind::Standard), Just(VersionKind::Uncensored)]),
     ) {
-        let which = if as_asked { Which::AsAsked } else { Which::Default };
-        let said = played_version(asked, which);
-        prop_assert_eq!(said, if as_asked { asked } else { None });
+        let mut played = listed_row_served("3", None, false).played;
+        played.which = if as_asked { Which::AsAsked } else { Which::Default };
+        match played.served.listed.as_mut() {
+            Some(row) if listed => row.copy = copy,
+            _ => played.served.listed = None,
+        }
+        let said = played_version(asked, &played);
+        // The source names the copy that served when the show has
+        // several: that is the one played, whatever was asked.
+        let named = played.served.listed.as_ref().and_then(|row| row.copy);
+        let expected = named.or(if as_asked { asked } else { None });
+        prop_assert_eq!(said, expected);
     }
 
     #[test]
@@ -98,6 +109,10 @@ fn the_page_is_told_the_play_is_still_working_and_never_which_site() {
 /// version gave that row (`former`), and whether it sits past a count
 /// no reading reached (`unverified`).
 fn listed(row: &str, former: Option<&str>, unverified: bool) -> Resolved {
+    listed_row_served(row, former, unverified)
+}
+
+fn listed_row_served(row: &str, former: Option<&str>, unverified: bool) -> Resolved {
     Resolved {
         show: crate::sources::ShowQuery {
             kitsu_id: "1".into(),
@@ -127,6 +142,7 @@ fn listed(row: &str, former: Option<&str>, unverified: bool) -> Resolved {
                     episode: row.into(),
                     former: former.map(Into::into),
                     unverified,
+                    copy: None,
                 }),
             },
         },

@@ -203,7 +203,7 @@ where
     if args.writes_history() {
         super::play_sources_record::write_resolved(state, &watch, asked, args.card());
     }
-    let version = played_version(args.version, resolved.played.which);
+    let version = played_version(args.version, &resolved.played);
     let stream = &resolved.played.served.stream;
     // The row mark-watched reads the watch back from.
     crate::commands::play_resolution_cache::store(
@@ -291,8 +291,11 @@ pub(crate) fn answered(
 
 /// The version that played: the one asked for when its copy served,
 /// none when the numbered copy served in its place.
-pub(crate) fn played_version(asked: Option<VersionKind>, which: Which) -> Option<VersionKind> {
-    asked.filter(|_| which == Which::AsAsked)
+pub(crate) fn played_version(
+    asked: Option<VersionKind>,
+    played: &crate::offer::run::Played,
+) -> Option<VersionKind> {
+    asked.filter(|_| played.which == Which::AsAsked)
 }
 
 #[cfg(test)]
