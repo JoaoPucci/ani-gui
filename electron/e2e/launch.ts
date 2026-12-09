@@ -33,14 +33,16 @@ import {
 	type ElectronApplication,
 	type Page
 } from '@playwright/test';
-import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
+import { type ChildProcess, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import { launchRefusal } from '../lib/e2e-display.cjs';
+import { isClosedTargetError } from '../lib/cold-launch.cjs';
 import { appEnv } from '../lib/e2e-launch-env.cjs';
 import { stopOwnGroup } from '../lib/own-group.cjs';
-import { guardOutput, guardPolicy, recordAppOutput } from './policy-guard';
+import { guardOutput, guardPolicy, guardSpawned, recordAppOutput } from './policy-guard';
 import { answer } from './stubs';
 
 /** The e2e package (`pnpm run package:e2e`, lib/e2e-package.cjs):
@@ -88,6 +90,60 @@ async function refusingProxy(): Promise<{ origin: string; seen: string[]; close:
 	const { port } = server.address() as net.AddressInfo;
 	return { origin: `http://127.0.0.1:${port}`, seen, close: () => server.close() };
 }
+
+/** Node's child_process module itself, not a copy of its exports: the
+ *  object whose `spawn` Playwright's driver calls, in this process, to
+ *  start the app. */
+const childProcess = createRequire(__filename)('node:child_process') as typeof import('node:child_process');
+
+/** The packaged binaries a launch is under way for, each with how many
+ *  launches of it are. */
+const launching = new Map<string, number>();
+
+/** The processes whose output is read from their spawn. Kept by the
+ *  process itself, not its pid, so a launch that never resolved leaves
+ *  nothing a later app given the same pid could be mistaken for. */
+const readFromSpawn = new WeakSet<ChildProcess>();
+
+/** `spawn` as Node has it, for spawnPackagedApp, which reads its own
+ *  child from the spawn already and must not be read a second time
+ *  while a launch of the same binary is under way. */
+const unwrappedSpawn = childProcess.spawn;
+
+/**
+ * Read the output of every app a launch here starts from the moment it
+ * is spawned. Playwright's driver hands the app's process over only
+ * once its launch has resolved, and the launch waits for every page the
+ * app has to finish attaching; a boot that stalls holds it for as long
+ * as it stalls (on CI, two minutes), and whatever the app wrote
+ * meanwhile, its main process's account of a failed boot included,
+ * went unread. So the driver's own spawn of a packaged binary a launch
+ * here is waiting on is seen as it returns, and the child's stdout and
+ * stderr are read before a byte of either can have been delivered: by
+ * the record a failing test reports (recordAppOutput) and by the
+ * policy guard (guardSpawned).
+ *
+ * The driver runs in this process and calls `spawn` off the module
+ * object, so replacing it there reaches its call. A later Playwright
+ * that starts the app some other way leaves the spawn unseen: the
+ * launch then reads the app from the moment it resolved, as before,
+ * and says so in the record and the guard (`readsFrom`), and
+ * app-output.spec.ts fails.
+ */
+function readSpawnsFromTheStart(): void {
+	if (readingSpawns) return;
+	readingSpawns = true;
+	childProcess.spawn = function (this: unknown, ...args: unknown[]) {
+		const child = (unwrappedSpawn as (...a: unknown[]) => ChildProcess).apply(this, args);
+		if (typeof args[0] === 'string' && launching.has(args[0])) {
+			recordAppOutput(child);
+			guardSpawned(child);
+			readFromSpawn.add(child);
+		}
+		return child;
+	} as typeof unwrappedSpawn;
+}
+let readingSpawns = false;
 
 /** Removes the scratch directory `dir`, that path alone. A failure is
  *  reported, never thrown: it would surface in whatever test is running
@@ -186,6 +242,8 @@ export async function launchPackagedApp(
 	// refused (outboundAttempts). Set after the spec's environment, so
 	// no spec can lift it.
 	const proxy = await refusingProxy();
+	readSpawnsFromTheStart();
+	launching.set(binary, (launching.get(binary) ?? 0) + 1);
 	let app: ElectronApplication;
 	try {
 		app = await _electron.launch({
@@ -204,16 +262,24 @@ export async function launchPackagedApp(
 		proxy.close();
 		if (profile) removeScratch(profile);
 		throw err;
+	} finally {
+		const left = (launching.get(binary) ?? 1) - 1;
+		if (left > 0) launching.set(binary, left);
+		else launching.delete(binary);
 	}
 	app.process().once('exit', () => {
 		proxy.close();
 		if (profile) removeAfterExit(profile);
 	});
 	launched.set(app, { child: app.process(), exe });
-	// Kept for the report of a test that fails (policy-guard.ts appOutput).
-	// Playwright's driver hands the process over once the launch has
-	// resolved: what the app wrote before then is not seen.
-	recordAppOutput(app.process(), { since: 'its output from the moment the launch resolved' });
+	// Kept for the report of a test that fails (policy-guard.ts appOutput),
+	// from the app's spawn on (readSpawnsFromTheStart). An app whose
+	// spawn was not seen is read from now, and its record says so.
+	if (!readFromSpawn.has(app.process())) {
+		recordAppOutput(app.process(), {
+			since: 'its output from the moment the launch resolved: its spawn was not seen'
+		});
+	}
 	refused.set(app, proxy.seen);
 	guardPolicy(app);
 	return app;
@@ -257,7 +323,7 @@ export async function spawnPackagedApp(
 	const command = [...via, packagedBinary, ...testLaunchSwitches];
 	let child: ChildProcess;
 	try {
-		child = spawn(command[0], command.slice(1), {
+		child = unwrappedSpawn(command[0], command.slice(1), {
 			env: appEnv(env, { proxyOrigin: proxy.origin }),
 			stdio,
 			detached: true
@@ -406,7 +472,16 @@ export async function splashWindow(app: ElectronApplication, timeoutMs = 30_000)
  *  closes while it is checked is the splash going away. An app that
  *  has exited — a failed boot, a crash — has no window to come, and
  *  the wait fails at once, saying how the app ended, rather than at
- *  its bound. */
+ *  its bound.
+ *
+ *  The window is handed over once its page's router is listening for
+ *  link clicks (routerListening), and so is every document a spec
+ *  loads in it later through `goto`, `reload`, `goBack` or
+ *  `goForward`: each of those resolves only once the document it
+ *  leaves the window on has a listening router, when that document is
+ *  the app's. A link a spec follows at once then moves within the
+ *  app's document, as a reader's click does, instead of loading the
+ *  page from scratch and replacing the document under the spec. */
 export async function appWindow(app: ElectronApplication, timeoutMs = 60_000): Promise<Page> {
 	const deadline = Date.now() + timeoutMs;
 	for (;;) {
@@ -415,10 +490,102 @@ export async function appWindow(app: ElectronApplication, timeoutMs = 60_000): P
 		for (const page of app.windows()) {
 			if (page.isClosed()) continue;
 			const splash = await isSplash(app, page).catch(() => true);
-			if (!splash) return page;
+			if (splash) continue;
+			waitForRouterOnLoads(app, page);
+			await routerListening(app, page, { deadline, firstPage: { timeoutMs } });
+			return page;
 		}
 		if (Date.now() > deadline) throw new Error(`no app window within ${timeoutMs} ms`);
 		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+}
+
+/** The mark the app's document carries once its router listens for
+ *  link clicks (frontend/src/lib/router-ready.ts). */
+const ROUTER_READY_ATTRIBUTE = 'data-router-ready';
+
+/** How long a document a spec loaded gets for its router to start, far
+ *  above the second or so it takes. A test whose own timeout comes
+ *  first ends at that timeout instead. */
+const ROUTER_WAIT_MS = 20_000;
+
+/** Whether `url` is one of the app's own pages, which the router runs. */
+function isAppPage(url: string): boolean {
+	return url.startsWith('app://');
+}
+
+/** Resolve once the document `page` shows has a router listening for
+ *  link clicks: the app's document carries the mark ($lib/router-ready).
+ *  A document that is not the app's has no router to wait for — unless
+ *  this is the window's first page (`firstPage`, for appWindow, whose
+ *  bound it names), which is the app's once it has committed, so the
+ *  wait goes on through the empty document before it.
+ *
+ *  An app that ends fails the wait at once, saying how it ended. A
+ *  window that closes fails it with Playwright's own closed-target
+ *  error, which the cold-launch retry recognises (lib/cold-launch.cjs)
+ *  as it did when a spec's next call met the closed window. Any other
+ *  error is a document being replaced, and the mark is asked for again. */
+async function routerListening(
+	app: ElectronApplication,
+	page: Page,
+	{ deadline, firstPage }: { deadline: number; firstPage?: { timeoutMs: number } }
+): Promise<void> {
+	const ask = () =>
+		page
+			.evaluate((name) => document.documentElement.hasAttribute(name), ROUTER_READY_ATTRIBUTE)
+			.catch((err: unknown) => {
+				if (isClosedTargetError(err)) throw err;
+				return false;
+			});
+	for (;;) {
+		const ended = endOf(app);
+		if (ended) throw new Error(`${firstPage ? 'no app window' : 'no router'}: the app ${ended}`);
+		// A closed page throws the closed-target error from here.
+		if (page.isClosed()) await ask();
+		const url = page.url();
+		if (!isAppPage(url) && !firstPage) return;
+		if (isAppPage(url) && (await ask())) return;
+		if (Date.now() > deadline) {
+			throw new Error(
+				!isAppPage(url) && firstPage
+					? `no app page within ${firstPage.timeoutMs} ms: the app's window is still on ${url || 'no document'}`
+					: `the app's router was not listening for link clicks within ${firstPage ? `${firstPage.timeoutMs} ms of the launch's window wait` : `${ROUTER_WAIT_MS} ms`} (${url})`
+			);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+}
+
+/** Resolve once the app's document in `page` has a listening router, for
+ *  a spec that loads a document some way the page's own loads do not
+ *  cover: the app reloading itself (a locale change), or a
+ *  `location.assign`. Bounded by ROUTER_WAIT_MS. */
+export function routerReady(app: ElectronApplication, page: Page): Promise<void> {
+	return routerListening(app, page, { deadline: Date.now() + ROUTER_WAIT_MS });
+}
+
+/** The pages whose loads already wait for the router. */
+const waitingOnLoads = new WeakSet<Page>();
+
+/** Make `page`'s `goto`, `reload`, `goBack` and `goForward` resolve only
+ *  once the document they leave it on has a listening router, when
+ *  that document is the app's (routerListening). Each of them can load
+ *  a document from scratch, and resolves at its load event or its
+ *  DOMContentLoaded, either of which can come before the router starts.
+ *  One that stays within the document finds the mark already there. */
+function waitForRouterOnLoads(app: ElectronApplication, page: Page): void {
+	if (waitingOnLoads.has(page)) return;
+	waitingOnLoads.add(page);
+	for (const name of ['goto', 'reload', 'goBack', 'goForward'] as const) {
+		const load = (page[name] as (...args: unknown[]) => Promise<unknown>).bind(page);
+		(page as unknown as Record<typeof name, (...args: unknown[]) => Promise<unknown>>)[name] = async (
+			...args: unknown[]
+		) => {
+			const result = await load(...args);
+			await routerListening(app, page, { deadline: Date.now() + ROUTER_WAIT_MS });
+			return result;
+		};
 	}
 }
 
