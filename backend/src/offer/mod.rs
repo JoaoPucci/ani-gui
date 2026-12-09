@@ -16,7 +16,8 @@
 //! far" is put together here: [`standing`] says which sources are
 //! asked and whether each can be, [`answer`] decides who is asked
 //! what, [`merge`] unites what they said into one answer, and
-//! [`resume`] works out what follows from where the viewer stands.
+//! [`resume`] holds the rules for what follows from where the viewer
+//! stands, which [`steps`] answers the pages with in both ways.
 //! The availability check and its batch branch on the mode to reach
 //! it. No play, download, hand-off or playable check branches yet:
 //! each runs the released way whatever the switch says, and gains
@@ -29,6 +30,7 @@ pub mod merge;
 pub mod mode;
 pub mod resume;
 pub mod standing;
+pub mod steps;
 
 pub use mode::{Mode, SourcesOn};
 

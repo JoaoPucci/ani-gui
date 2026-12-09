@@ -71,3 +71,7 @@ mod tests;
 #[cfg(test)]
 #[path = "availability_by_number_test.rs"]
 mod by_number_tests;
+
+#[cfg(test)]
+#[path = "availability_steps_test.rs"]
+mod steps_tests;
