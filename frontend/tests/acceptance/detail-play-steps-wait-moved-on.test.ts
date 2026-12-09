@@ -45,6 +45,8 @@ import type {
 	KitsuEpisode
 } from '../../src/lib/api';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
+import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
+import { askSteps } from '../../src/lib/availability/steps-ask';
 import { availabilityAnswer, sessionAnswer } from '../answers';
 
 const KITSU_ID = '43';
@@ -209,5 +211,23 @@ describe('detail route — a Play click waiting for where it goes', () => {
 		await until(() => show.plays.length > 0, 'the play');
 		expect(show.plays).toEqual(['1']);
 		expect(started()).toBe(true);
+	});
+
+	it('has where the player goes from the episode it opens on answered as it opens', async () => {
+		// The player draws its Previous and Next buttons from that answer:
+		// a player asking its first question then is answered at once, as
+		// it always drew them at once.
+		const show = serve(25);
+		app = mount(DetailPage, { target });
+		await until(() => playButton() !== null && show.asked() > 0, 'the Play button');
+		show.release();
+		playButton()!.click();
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		// `draw` reads what is kept, asking nothing.
+		await until(
+			() =>
+				new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: 1 }) !== undefined,
+			'the answer for the player to be in'
+		);
 	});
 });

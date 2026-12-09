@@ -59,6 +59,19 @@ import type {
 	KitsuAnimeRef
 } from '../../src/lib/api';
 import { sessionAnswer, wire } from '../answers';
+import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
+import { askSteps } from '../../src/lib/availability/steps-ask';
+
+/** Whether the player's first question for `episode` is answered at
+ *  once: what its opener asked is kept for the reader the player asks
+ *  through. */
+function answeredAtOnce(episode: number): boolean {
+	// `draw` reads what is kept, asking nothing.
+	return (
+		new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: episode }) !==
+		undefined
+	);
+}
 type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
 	static instances: FakeEventSource[] = [];
@@ -224,6 +237,19 @@ describe('a Continue click whose session lands after the viewer moved on', () =>
 
 		stream.dispatch('done', SESSION);
 		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+	});
+
+	it('has where the player goes from the episode it opens on answered as it opens', async () => {
+		// The player draws its Previous and Next buttons from that answer:
+		// a player asking its first question then is answered at once, as
+		// it always drew them at once.
+		app = mount(HomePage, { target });
+		const stream = await clickAndHoldTheSession();
+		stream.dispatch('done', SESSION);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		const url = new URL(String(vi.mocked(goto).mock.calls[0][0]), 'http://app');
+		const episode = Number(url.searchParams.get('episode'));
+		await until(() => answeredAtOnce(episode), 'the answer for the player to be in');
 	});
 });
 

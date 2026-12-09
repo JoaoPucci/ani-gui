@@ -18,7 +18,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { answerResponse, type ScenarioInputs } from './watch-order-answers';
@@ -59,6 +59,8 @@ import {
 	type SkipInterval
 } from '../../src/lib/api';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
+import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
+import { askSteps } from '../../src/lib/availability/steps-ask';
 import { fakeSteps } from '../../src/test/steps-fake';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
@@ -1332,5 +1334,50 @@ describe('watch route — auto-play waiting for where the episode goes', () => {
 		await playToEnd(video);
 		releaseSteps();
 		await until(() => switchesSince(streamsBefore).length > 0, 'the next episode asked for');
+	});
+});
+
+// The steps buttons name where the viewer goes from the episode
+// playing. A switch to another episode names the new one's at once, as
+// the player always did, rather than the last episode's until the
+// backend answers for the new one.
+describe('watch route — the steps buttons across a switch', () => {
+	const nextButton = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
+		);
+
+	it('name the episode opened on at once when its opener asked for them', async () => {
+		// What the page that opened the player asks before it opens it:
+		// the player's own first question, with nothing yet known of the
+		// show's count or extras.
+		const opener = new StepsBook(askSteps);
+		opener.update({ player: { cap: null, extras: [], playing: 7 } });
+		await opener.settled();
+		const { releaseSteps } = await openEpisode({ episode: 7, franchise: null, steps: 'held' });
+		expect(nextButton()?.textContent ?? '').toContain(
+			m.play_episode_nav_next_label({ episode: '8' })
+		);
+		releaseSteps();
+	});
+
+	it('name the episode switched to’s steps as it lands', async () => {
+		const { video } = await openEpisode({ episode: 5, franchise: null });
+		await until(
+			() =>
+				(nextButton()?.textContent ?? '').includes(m.play_episode_nav_next_label({ episode: '6' })),
+			'the Next button naming episode 6'
+		);
+		nextButton()!.click();
+		await new Promise((r) => setTimeout(r, 100));
+		// From here on the backend answers no new question.
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, () => new Promise<Response>(() => {}))
+		);
+		await switchTo(video, 6, 'session-6');
+		await tick();
+		expect(nextButton()?.textContent ?? '').toContain(
+			m.play_episode_nav_next_label({ episode: '7' })
+		);
 	});
 });
