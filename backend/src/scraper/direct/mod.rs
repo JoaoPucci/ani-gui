@@ -83,11 +83,22 @@ impl DirectSite {
 
     /// The site whose page `url` is: the one whose own host serves
     /// it, a megaplay mirror counting as megaplay's. `None` for a page
-    /// on any other host. Not written yet.
+    /// on any other host.
     #[must_use]
     pub fn of_page(url: &str) -> Option<Self> {
-        let _ = url;
-        None
+        let host = |url: &str| {
+            url::Url::parse(url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+        };
+        let served = host(url)?;
+        [Self::Megaplay, Self::Zokoanime]
+            .into_iter()
+            .find(|site| host(site.base()).as_deref() == Some(served.as_str()))
+            .or_else(|| {
+                crate::scraper::embed_hosts::servers::megaplay_host(&served)
+                    .then_some(Self::Megaplay)
+            })
     }
 
     /// The reader of the site's not-found card (see the module docs
@@ -252,28 +263,43 @@ impl<F: Fetch> DirectClient<F> {
     }
 
     /// The stream the page at `url`, an address on this site's own
-    /// host, plays at `quality`. Not written yet.
+    /// host, plays at `quality`, or `None` when the page says the
+    /// address is gone: the site's card, or a 404 or 410 status. The
+    /// page is read and its stream resolved as [`Self::resolve`] reads
+    /// the site's numbered page, so an address another catalogue
+    /// listed for the site plays the way the site's own does.
     ///
     /// # Errors
-    /// None yet.
+    /// As [`Self::resolve`]; and [`AniError::ParseFailed`] for an
+    /// address on a host other than the site's own, for which nothing
+    /// is asked.
     pub async fn resolve_at(&self, url: &str, quality: &str) -> Result<Option<ResolvedStream>> {
         self.resolve_at_staged(url, quality)
             .await
             .map_err(|failed| failed.error)
     }
 
-    /// [`Self::resolve_at`], with the stage a failure came from. Not
-    /// written yet.
+    /// [`Self::resolve_at`], with the stage a failure came from.
     ///
     /// # Errors
-    /// None yet.
+    /// As [`Self::resolve_at`], each with its [`Stage`].
     pub async fn resolve_at_staged(
         &self,
         url: &str,
         quality: &str,
     ) -> std::result::Result<Option<ResolvedStream>, Staged> {
-        let _ = (url, quality);
-        Ok(None)
+        if !self.own(url) {
+            return Err(Staged {
+                stage: Stage::Page,
+                error: AniError::ParseFailed {
+                    detail: format!("{}: {url} is not on the site's own host", self.site.name()),
+                },
+            });
+        }
+        let Some(player) = self.player_at(url).await? else {
+            return Ok(None);
+        };
+        self.streamed(player, quality).await.map(Some)
     }
 
     /// The failure for a page at `url` that is neither a player nor
