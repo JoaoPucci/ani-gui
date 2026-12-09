@@ -76,3 +76,19 @@ export function actWhenHeld<T>(
 		if (holds()) act(value);
 	});
 }
+
+/** A click made now (`actions.click`) that acts on `known`: at once, in
+ *  this turn, when it is known; else once it lands, only while the
+ *  click still holds the page. The click counts either way, so a click
+ *  made before it and still waiting is passed over. */
+export function clickActsOn<T>(
+	actions: PageActions,
+	known: T | Promise<T>,
+	act: (value: T) => void
+): void | Promise<void> {
+	const holds = actions.click();
+	if (!(known instanceof Promise)) return act(known);
+	return known.then((value) => {
+		if (holds()) act(value);
+	});
+}

@@ -113,7 +113,7 @@
 	} from '$lib/play/play-cache';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
-	import { pageActions, whileHeld } from '$lib/navigation/held';
+	import { clickActsOn, pageActions, whileHeld } from '$lib/navigation/held';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { detailWarmTargets } from '$lib/play/warm-plan';
@@ -1797,13 +1797,13 @@
 
 	/** Open the change-show picker, naming the episode Play goes to when
 	 *  the offer is for the page's own resume row. */
-	async function startLinkPicker() {
+	function startLinkPicker() {
+		// The episode the row's own entry would play, asked for first
+		// when it is not in yet ($lib/navigation/held).
 		const own = resumeEntry?.id === linkSession.offer?.entry.id;
-		const holds = actions.click();
-		const known = own ? defaultEpisode() : null;
-		const episode = known instanceof Promise ? await known : known;
-		if (!holds()) return;
-		void linkSession.start(episode ?? undefined);
+		return clickActsOn(actions, own ? defaultEpisode() : null, (episode) => {
+			void linkSession.start(episode ?? undefined);
+		});
 	}
 
 	async function onPlay() {
