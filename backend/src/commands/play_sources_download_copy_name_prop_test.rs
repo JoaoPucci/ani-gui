@@ -1,6 +1,7 @@
 //! Properties of a copy's naming: whatever the names and the copy, a
-//! name keeps its folder, and the order looked under keeps the folder
-//! found first.
+//! name keeps its folder, and the order looked under keeps the order
+//! the folders are found in, looking under a folder's tagged names
+//! first for the uncensored copy.
 
 use proptest::prelude::*;
 
@@ -8,7 +9,12 @@ use super::*;
 
 fn name() -> impl Strategy<Value = String> {
     (
-        prop::sample::select(vec!["Old Show", "Kept Show", "Show 1"]),
+        prop::sample::select(vec![
+            "Old Show",
+            "Kept Show",
+            "Old Show: Part",
+            "Old Show - Part",
+        ]),
         prop::sample::select(vec!["", " (Uncensored)", " [Uncensored]", " (TV)"]),
     )
         .prop_map(|(title, tag)| format!("{title}{tag}"))
@@ -33,6 +39,18 @@ fn row(copy: Option<VersionKind>) -> ListedRow {
     }
 }
 
+/// The folders `names` give, in the order each is first given.
+fn first_seen(names: &[&String]) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    for name in names {
+        let given = folder(name);
+        if !seen.contains(&given) {
+            seen.push(given);
+        }
+    }
+    seen
+}
+
 proptest! {
     #[test]
     fn a_name_keeps_its_folder(name in name(), copy in copy(), twice in any::<bool>()) {
@@ -53,8 +71,19 @@ proptest! {
         let mut given: Vec<&String> = names.iter().collect();
         given.sort();
         prop_assert_eq!(sorted, given);
-        prop_assert_eq!(without_version_tag(ordered[0]), without_version_tag(&names[0]));
-        if copy != Some(Some(VersionKind::Uncensored)) {
+        prop_assert_eq!(first_seen(&ordered), first_seen(&names.iter().collect::<Vec<_>>()));
+        if copy == Some(Some(VersionKind::Uncensored)) {
+            // Within a folder, every tagged name is looked under before
+            // any untagged one.
+            for (i, early) in ordered.iter().enumerate() {
+                for late in &ordered[i + 1..] {
+                    prop_assert!(
+                        folder(early) != folder(late) || tagged(early) || !tagged(late),
+                        "{:?} before {:?}", early, late
+                    );
+                }
+            }
+        } else {
             prop_assert_eq!(ordered, names.iter().collect::<Vec<_>>());
         }
     }
