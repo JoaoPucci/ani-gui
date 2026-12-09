@@ -15,15 +15,15 @@ pub const PREFIX: &str = "kitsu:";
 /// The neutral key for the Kitsu entry `kitsu_id`.
 #[must_use]
 pub fn key(kitsu_id: &str) -> String {
-    let _ = kitsu_id;
-    String::new()
+    format!("{PREFIX}{kitsu_id}")
 }
 
 /// The Kitsu id a neutral key names, or none for any other key.
 #[must_use]
 pub fn kitsu_of(id: &str) -> Option<&str> {
-    let _ = id;
-    None
+    // Exactly the digits: a padded id is no key this module made.
+    id.strip_prefix(PREFIX)
+        .filter(|rest| super::kitsu_id_in(rest) == Some(*rest))
 }
 
 #[cfg(test)]
