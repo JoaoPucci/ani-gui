@@ -3210,23 +3210,26 @@
 			(steps) => act(steps?.around)
 		);
 	}
+	// A step the viewer took is their word on what comes next, even when
+	// the answer it waited for leaves it nowhere to go: it counts as
+	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
 		if (!hasPrev) return;
 		withSteps((around) => {
+			actions.started();
 			const step = around?.previous;
 			if (!step?.open) return;
 			comeBackWith();
-			actions.started();
 			void switchToEpisode(step.episode);
 		});
 	}
 	function onNext() {
 		if (!nextOpen) return;
 		withSteps((around) => {
+			actions.started();
 			const step = around?.next;
 			if (!step?.open || !nextOpen) return;
 			comeBackWith();
-			actions.started();
 			void switchToEpisode(step.episode);
 		});
 	}
