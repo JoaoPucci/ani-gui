@@ -540,3 +540,15 @@ async fn a_page_told_of_a_source_the_plan_passes_over_hears_of_the_one_it_asks()
     .expect("served");
     assert_eq!(told, vec![listing(), by_number(0)]);
 }
+
+#[tokio::test]
+async fn with_no_source_seated_the_episode_cannot_be_played_now() {
+    // No source could be seated: nobody said the episode is not there,
+    // so it is "not now", as any other source that cannot be asked.
+    let pool = pool();
+    let show = show();
+    assert_eq!(
+        run(&pool, &[], &asked_of(&show, &ask("3")), &mut |_| {}).await,
+        Err(Unserved::NotNow)
+    );
+}

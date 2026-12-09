@@ -91,7 +91,7 @@ pub async fn resolve(
 
 /// [`resolve`] over `seats` for `show`, for a play that began at
 /// `since`: the plan run, and its outcome as the play's.
-async fn played_since(
+pub(crate) async fn played_since(
     pool: &SqlitePool,
     show: ShowQuery,
     seats: &[Seat],

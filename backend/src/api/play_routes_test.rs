@@ -728,3 +728,30 @@ async fn with_the_switch_on_a_download_that_fails_ends_its_stream_with_one_error
     assert_eq!(std::fs::read_dir(dest.path()).expect("dest").count(), 0);
     assert_eq!(history(&seated.state), []);
 }
+
+#[tokio::test]
+async fn with_the_switch_on_a_play_with_no_source_seated_cannot_be_played_now() {
+    // Built by hand: every source the plan could ask is left out, which
+    // a shipped build never does. The answer is the 503 any source that
+    // cannot be asked gives.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let show = crate::offer::run::fake::show();
+    let ask = crate::offer::run::fake::ask("1");
+    let refused = crate::offer::play::played_since(
+        &seated.state.cache_pool,
+        show,
+        &[],
+        (&ask, crate::offer::plan::Copies::FallBack),
+        crate::offer::run::Since::now(),
+        &mut |_| {},
+    )
+    .await;
+    let error = refused.expect_err("nothing seated");
+    assert!(
+        matches!(error, crate::error::AniError::NotPlayableNow),
+        "{error:?}"
+    );
+    let response = axum::response::IntoResponse::into_response(error);
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+}
