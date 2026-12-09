@@ -9,7 +9,11 @@
  * Range and the viewer has typed nothing since it was asked: typing,
  * even the value an input already held, is the viewer's choice, and a
  * dialog closed and opened again asks afresh. A failed ask leaves the
- * inputs as they are.
+ * inputs as they are. Each ask is handed a signal of its own, aborted
+ * once a later ask replaces it or the dialog goes (`drop`), so a
+ * failed one is not asked again for a dialog that has gone. Typing
+ * leaves it out: its answer is not written, and the dialog is still
+ * there.
  */
 
 import { rangeOnEnter } from './default-range';
@@ -21,8 +25,9 @@ export interface RangeSeedDeps {
 	inRange: () => boolean;
 	/** Write `range` into the inputs. */
 	apply: (range: Range) => void;
-	/** The opening range for a count, or null when it cannot be asked. */
-	open?: (max: number | null) => Promise<Range | null>;
+	/** The opening range for a count, or null when it cannot be asked
+	 *  or `signal` was aborted. */
+	open?: (max: number | null, signal: AbortSignal) => Promise<Range | null>;
 }
 
 export interface RangeSeed {
@@ -30,21 +35,36 @@ export interface RangeSeed {
 	ask(max: number | null): void;
 	/** The viewer typed in the inputs: the answer still out is dropped. */
 	typed(): void;
+	/** The dialog closed, or went: the answer still out is dropped. */
+	drop(): void;
 }
 
-export function rangeSeed({ inRange, apply, open = rangeOnEnter }: RangeSeedDeps): RangeSeed {
+export function rangeSeed({
+	inRange,
+	apply,
+	open = (max, signal) => rangeOnEnter(max, undefined, signal)
+}: RangeSeedDeps): RangeSeed {
 	// The asks and the typing, counted: an answer is written only while
 	// nothing came after its ask. Not state: nothing draws it.
 	let latest = 0;
+	// The ask still out's signal.
+	let out = new AbortController();
+	const drop = () => {
+		latest += 1;
+		out.abort();
+	};
 	return {
 		ask(max) {
-			const mine = ++latest;
-			void open(max).then((range) => {
+			drop();
+			out = new AbortController();
+			const mine = latest;
+			void open(max, out.signal).then((range) => {
 				if (mine === latest && range && inRange()) apply(range);
 			});
 		},
 		typed() {
 			latest += 1;
-		}
+		},
+		drop
 	};
 }

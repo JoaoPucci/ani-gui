@@ -10,6 +10,7 @@
   is editable inline before confirming.
 -->
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { startDownload } from '$lib/download/start';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
@@ -105,8 +106,12 @@
 			// seed with the backend's opening range so the user lands
 			// on a useful default rather than clicked-ep..clicked-ep.
 			if (desiredMode === 'range') seed.ask(maxEpisode);
+		} else {
+			// Closed: an opening range still out answers to nothing.
+			seed.drop();
 		}
 	});
+	onDestroy(() => seed.drop());
 
 	const episodeArg = $derived.by(() => {
 		if (mode === 'this') return args ? args.episode : '1';

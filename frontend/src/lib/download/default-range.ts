@@ -1,5 +1,4 @@
-import { askSteps } from '$lib/availability/steps-ask';
-import type { Steps, StepsAsk } from '$lib/availability/steps';
+import { askSteps, type StepsReader } from '$lib/availability/steps-ask';
 
 /** The most a download asks for when the count is unknown: where the
  *  backend opens one (`DOWNLOAD_FALLBACK_END`, held by the wire
@@ -13,14 +12,17 @@ export const RANGE_FALLBACK_CAP = 10;
  * count is known, else 1 to the fallback end. Range exists for
  * multi-episode picks, so it never opens on the clicked episode alone
  * (13..13 on the last episode of a 13-episode show). `null` when the
- * backend could not be asked: the inputs keep what they hold.
+ * backend could not be asked, or `signal` was aborted: the inputs keep
+ * what they hold.
  */
 export async function rangeOnEnter(
 	maxEpisode: number | null,
-	ask: (asks: StepsAsk[]) => Promise<Steps[]> = askSteps
+	ask: StepsReader = askSteps,
+	signal?: AbortSignal
 ): Promise<{ start: number; end: number } | null> {
+	const question = [{ download_max: maxEpisode }];
 	try {
-		const [steps] = await ask([{ download_max: maxEpisode }]);
+		const [steps] = await (signal ? ask(question, { signal }) : ask(question));
 		if (!steps) return null;
 		return { start: steps.download.from, end: steps.download.to };
 	} catch {
