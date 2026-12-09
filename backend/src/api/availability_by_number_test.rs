@@ -364,3 +364,45 @@ async fn with_the_switch_off_a_cards_check_asks_no_source_by_number_and_keeps_no
         );
     }
 }
+
+/// What the warm queue is handed for show 1.
+fn warmed() -> Vec<crate::commands::availability::AvailabilityArgs> {
+    vec![serde_json::from_str(ASKED).expect("the question")]
+}
+
+#[tokio::test]
+async fn the_warm_checks_each_row_as_a_card_does() {
+    let kitsu = kitsu().await;
+    let (state, [first, second], table) = seated(&kitsu, true, &[]);
+    crate::commands::availability::warm(Arc::clone(&state), warmed()).await;
+    assert_eq!(first.asked(), vec![(1, 1)]);
+    assert!(second.asked().is_empty());
+    assert_eq!(table.asked(), []);
+    let app = test_router(Arc::clone(&state));
+    let batch = answered(&app, "/api/availability/batch", BATCH).await;
+    assert_eq!(batch["cached"], json!({ "1": true }));
+    // A row the sources already settled is asked of nobody again.
+    crate::commands::availability::warm(Arc::clone(&state), warmed()).await;
+    assert_eq!(first.asked(), vec![(1, 1)]);
+}
+
+#[tokio::test]
+async fn with_the_switch_off_the_warm_is_the_released_warm() {
+    let kitsu = kitsu().await;
+    let (state, [first, second], table) = seated(&kitsu, false, &[]);
+    crate::commands::availability::warm(Arc::clone(&state), warmed()).await;
+    assert!(first.asked().is_empty() && second.asked().is_empty());
+    assert!(
+        !table.asked().is_empty(),
+        "the released warm asked its site"
+    );
+    let kept = rows(&state);
+    let key = crate::commands::availability::cache_key("1", "sub");
+    assert!(kept.contains(&key), "{kept:?}");
+    for family in ["source-carried:", "source-reach:", "foundation:"] {
+        assert!(
+            kept.iter().all(|key| !key.starts_with(family)),
+            "{family}: {kept:?}"
+        );
+    }
+}
