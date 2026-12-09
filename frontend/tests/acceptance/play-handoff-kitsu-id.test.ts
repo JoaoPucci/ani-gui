@@ -312,17 +312,24 @@ describe('play route — a session opened from a guess records no Kitsu id', () 
 			})
 		);
 		app = mount(PlayPage, { target });
-		await until(() => FakeEventSource.instances.length > 0, 'the initial play stream');
-		FakeEventSource.instances[0].dispatch(
-			'done',
-			wire<CreateSessionResponse>(
-				sessionAnswer({
-					session_id: 'session-1',
-					media_url: `${API_BASE}/s/session-1/file.mp4`,
-					media_kind: 'mp4'
-				})
-			)
-		);
+		await until(() => FakeEventSource.instances.length > 0, 'the first stream');
+		// The page is settled on session 1 by its URL below. The stream it
+		// opens first is the background warm of episode 4: answering it
+		// would hand the Next click a fulfilled warm to reuse, and the
+		// click would open no stream of its own, which is what this
+		// scenario reads. Only a stream the page plays from is answered.
+		FakeEventSource.instances
+			.find((s) => !new URL(s.url).searchParams.has('prefetch'))
+			?.dispatch(
+				'done',
+				wire<CreateSessionResponse>(
+					sessionAnswer({
+						session_id: 'session-1',
+						media_url: `${API_BASE}/s/session-1/file.mp4`,
+						media_kind: 'mp4'
+					})
+				)
+			);
 		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '3', kind: 'mp4', ...flag });
 		const next = () =>
 			target.querySelector(

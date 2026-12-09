@@ -213,6 +213,7 @@ import type {
 } from './account/api';
 import type { SetEntryBody } from './account/entry-api';
 import { WATCH_LATER_BRIDGE_MAX_IDS } from './account/watch-later-loader';
+import { RANGE_FALLBACK_CAP } from './download/default-range';
 import { SECRET_HEADER } from './backend/secret';
 import { LANES } from './backend/lanes';
 import { REFILL_HEADER } from './refill/refill';
@@ -1378,6 +1379,10 @@ describe('the renderer holds the backend wire contract', () => {
 
 	it('the Watch Later bridge cap is the backend cap', () => {
 		expect(WATCH_LATER_BRIDGE_MAX_IDS).toBe(CONTRACT.constants.WATCH_LATER_BRIDGE_MAX_IDS);
+	});
+
+	it("a download's range ends where the backend opens one whose count is unknown", () => {
+		expect(RANGE_FALLBACK_CAP).toBe(CONTRACT.constants.DOWNLOAD_FALLBACK_END);
 	});
 
 	it('the secret and refill headers are the backend names, and the secret has no query name', () => {

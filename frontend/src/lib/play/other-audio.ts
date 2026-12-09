@@ -13,7 +13,8 @@
  * of a cached answer is "unknown", and unknown claims nothing.
  */
 
-import { availabilityBatch } from '$lib/api';
+import { availabilityOtherAudio, type ReadOptions } from '$lib/api';
+import type { OtherAudio as OtherAudioAnswer, OtherAudioAsk } from '$lib/availability/steps';
 import {
 	describePlayFailure,
 	isEpisodeUnavailable,
@@ -30,7 +31,8 @@ export interface OtherAudioQuery {
 	episode: number | null;
 }
 
-type Batch = typeof availabilityBatch;
+/** The backend's read of the other audio ($lib/api `availabilityOtherAudio`). */
+export type OtherAudioRead = (ask: OtherAudioAsk, opts?: ReadOptions) => Promise<OtherAudioAnswer>;
 
 /** How long a failure surface waits on the cache before showing its
  *  message without the answer. The lookup is a local read, so this
@@ -59,24 +61,18 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
 	});
 }
 
-/** The other audio's cached row for `kitsuId`: whether it is
- *  available and its count, if any. `null` when there is no id, no
- *  row, or the lookup failed or stalled. */
+/** Not yet. */
 async function readOtherAudioRow(
 	kitsuId: string | null | undefined,
 	mode: string,
-	batch: Batch
+	read: OtherAudioRead
 ): Promise<{ available: boolean; count: number | null } | null> {
-	if (!kitsuId) return null;
-	try {
-		const res = await withTimeout(batch([kitsuId], otherAudioMode(mode)), LOOKUP_TIMEOUT_MS);
-		const available = res?.cached?.[kitsuId];
-		if (typeof available !== 'boolean') return null;
-		const count = res?.playable_episode_counts?.[kitsuId];
-		return { available, count: typeof count === 'number' ? count : null };
-	} catch {
-		return null;
-	}
+	void kitsuId;
+	void mode;
+	void read;
+	void withTimeout;
+	void LOOKUP_TIMEOUT_MS;
+	return null;
 }
 
 /** The cache's answer for the other audio of `q`'s show and
@@ -91,9 +87,9 @@ async function readOtherAudioRow(
  *  or stalled. */
 export async function lookupOtherAudio(
 	q: OtherAudioQuery,
-	batch: Batch = availabilityBatch
+	read: OtherAudioRead = availabilityOtherAudio
 ): Promise<OtherAudio> {
-	const row = await readOtherAudioRow(q.kitsuId, q.mode, batch);
+	const row = await readOtherAudioRow(q.kitsuId, q.mode, read);
 	if (row === null) return null;
 	if (!row.available) return false;
 	if (row.count === null || q.episode === null) return null;
@@ -112,9 +108,9 @@ export async function lookupOtherAudio(
  *  lookup included. */
 export async function lookupOtherAudioShow(
 	q: { kitsuId: string | null | undefined; mode: string },
-	batch: Batch = availabilityBatch
+	read: OtherAudioRead = availabilityOtherAudio
 ): Promise<OtherAudio> {
-	const row = await readOtherAudioRow(q.kitsuId, q.mode, batch);
+	const row = await readOtherAudioRow(q.kitsuId, q.mode, read);
 	if (row === null) return null;
 	if (!row.available) return false;
 	return row.count === 0 ? null : true;
@@ -126,9 +122,9 @@ export async function lookupOtherAudioShow(
 export function otherAudioForFailure(
 	e: unknown,
 	q: OtherAudioQuery,
-	batch: Batch = availabilityBatch
+	read: OtherAudioRead = availabilityOtherAudio
 ): Promise<OtherAudio> {
-	return isEpisodeUnavailable(e) ? lookupOtherAudio(q, batch) : Promise.resolve(null);
+	return isEpisodeUnavailable(e) ? lookupOtherAudio(q, read) : Promise.resolve(null);
 }
 
 /** The failure copy for a play surface, with the other audio's
@@ -138,8 +134,8 @@ export async function describePlayFailureFromCache(
 	e: unknown,
 	q: OtherAudioQuery,
 	opts: Omit<PlayFailureContext, 'otherAudio'> = {},
-	batch: Batch = availabilityBatch
+	read: OtherAudioRead = availabilityOtherAudio
 ): Promise<string> {
-	const otherAudio = await otherAudioForFailure(e, q, batch);
+	const otherAudio = await otherAudioForFailure(e, q, read);
 	return describePlayFailure(e, { ...opts, otherAudio });
 }

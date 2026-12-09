@@ -13,11 +13,14 @@
  * derivation.
  */
 import { nextEpisode, stepAllowed } from './episode-number';
+import type { Step } from '$lib/availability/steps';
 
 export interface AutoPlayInput {
 	enabled: boolean;
-	episodeNum: number;
-	totalEpisodes: number | null;
+	/** Not yet read. */
+	next?: Step | null;
+	episodeNum?: number;
+	totalEpisodes?: number | null;
 	/** The fractional extras the provider lists. */
 	extras?: readonly number[];
 	/** The episode was handed to another player. */
@@ -30,8 +33,8 @@ export type AutoPlayDecision = { advance: true; target: number } | { advance: fa
 
 export function decideAutoPlayNext({
 	enabled,
-	episodeNum,
-	totalEpisodes,
+	episodeNum = 0,
+	totalEpisodes = null,
 	extras = [],
 	handedOff = false,
 	stepOpen = true

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { extraNumbers, nextEpisode, previousEpisode, stepAllowed } from './episode-number';
 import { decideAutoPlayNext } from './auto-play-next';
+import { fakeStep } from '../../test/steps-fake';
 
 // Satsuriku no Tenshi's four web-only episodes follow its twelve as
 // the extras 12.1 to 12.4, and they are the story's ending: stepping
@@ -40,8 +41,12 @@ describe('stepping among the extras beside one episode', () => {
 	});
 
 	it('auto-plays through the run and stops at its end', () => {
-		const at = (episodeNum: number) =>
-			decideAutoPlayNext({ enabled: true, episodeNum, totalEpisodes: 12, extras: SATSURIKU });
+		// The step is the backend's (offer/steps.rs), answered by its fake.
+		const at = (playing: number) =>
+			decideAutoPlayNext({
+				enabled: true,
+				next: fakeStep({ playing, cap: 12, extras: SATSURIKU.map(String) }).around?.next
+			});
 		expect(at(12.1)).toEqual({ advance: true, target: 12.2 });
 		expect(at(12.3)).toEqual({ advance: true, target: 12.4 });
 		expect(at(12.4)).toEqual({ advance: false });

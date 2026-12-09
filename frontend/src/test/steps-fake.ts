@@ -10,7 +10,7 @@
 // - `fakeOtherAudio`: offer/steps.rs `OtherAudioAsk::answer` over the
 //   batch read's answer, with offer/resume.rs `other_audio`.
 
-import type { AvailabilityBatchResponse } from '../lib/api';
+import type { AvailabilityBatchResponse, ReadOptions } from '../lib/api';
 import type { OtherAudio, OtherAudioAsk, Step, Steps, StepsAsk } from '../lib/availability/steps';
 
 const DOWNLOAD_FALLBACK_END = 10;
@@ -82,15 +82,30 @@ export function otherAudioBatch(ask: OtherAudioAsk): { kitsu_ids: string[]; mode
 /** What `kept`, the other audio's batch answer, says of the show and
  *  the episode `ask` names (`OtherAudioAsk::answer`). */
 export function fakeOtherAudio(ask: OtherAudioAsk, kept: AvailabilityBatchResponse): OtherAudio {
-	const available = ask.kitsu_id ? kept.cached?.[ask.kitsu_id] : undefined;
+	const available = ask.kitsu_id ? kept?.cached?.[ask.kitsu_id] : undefined;
 	if (typeof available !== 'boolean') return { show: null, episode: null };
 	if (!available) return { show: false, episode: false };
-	const count = kept.playable_episode_counts?.[ask.kitsu_id];
+	const count = kept?.playable_episode_counts?.[ask.kitsu_id];
 	const counted = typeof count === 'number' ? count : null;
 	const episode = ask.episode ?? null;
 	return {
 		show: counted === 0 ? null : true,
 		episode:
 			counted === null || episode === null || !Number.isInteger(episode) ? null : episode <= counted
+	};
+}
+
+/** The other-audio route over a batch read: what the backend answers
+ *  when its batch read answers as `batch` does. `batch` is handed the
+ *  read's options only when the route was. */
+export function otherAudioThrough(
+	batch: (ids: string[], mode: string, opts?: ReadOptions) => Promise<AvailabilityBatchResponse>
+): (ask: OtherAudioAsk, opts?: ReadOptions) => Promise<OtherAudio> {
+	return async (ask, opts) => {
+		const read = otherAudioBatch(ask);
+		const kept = await (opts === undefined
+			? batch(read.kitsu_ids, read.mode)
+			: batch(read.kitsu_ids, read.mode, opts));
+		return fakeOtherAudio(ask, kept);
 	};
 }

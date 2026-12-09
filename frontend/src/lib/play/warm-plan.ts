@@ -56,7 +56,9 @@ interface WarmDerivationInput {
 export function playPageWarmTargets(
 	input: WarmDerivationInput & {
 		visible: readonly (number | null)[];
-		currentEpisode: number;
+		/** Not yet read. */
+		next?: number | null;
+		currentEpisode?: number;
 		/** The fractional extras the provider lists, as it tags them. */
 		extras?: readonly string[];
 	}
@@ -65,7 +67,7 @@ export function playPageWarmTargets(
 	const warmable = (n: number) =>
 		!epAirState(n, input.airing).unaired && !beyondPlayable(n, input.playableCount);
 	const candidates = input.visible.filter((n): n is number => n !== null && warmable(n));
-	const next = nextEpisode(input.currentEpisode, extraNumbers(input.extras ?? []));
+	const next = nextEpisode(input.currentEpisode ?? 0, extraNumbers(input.extras ?? []));
 	return planWarm({
 		cacheResolutions: input.cacheResolutions,
 		candidates,

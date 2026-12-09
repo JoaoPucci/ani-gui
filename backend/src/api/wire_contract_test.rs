@@ -178,7 +178,10 @@ fn contract() -> Value {
         "requests": requests(),
         "enums": enums(),
         "errors": errors(),
-        "constants": { "WATCH_LATER_BRIDGE_MAX_IDS": WATCH_LATER_BRIDGE_MAX_IDS },
+        "constants": {
+            "WATCH_LATER_BRIDGE_MAX_IDS": WATCH_LATER_BRIDGE_MAX_IDS,
+            "DOWNLOAD_FALLBACK_END": crate::offer::resume::DOWNLOAD_FALLBACK_END,
+        },
         "names": {
             "INTERNAL_SECRET_HEADER": INTERNAL_SECRET_HEADER.as_str(),
             "REFILL_HEADER": REFILL_HEADER,

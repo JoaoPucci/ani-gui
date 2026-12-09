@@ -1,7 +1,15 @@
+// Whether the player goes on by itself when an episode ends. Where it
+// goes on to, and whether that step is open, is the backend's answer
+// (offer/steps.rs, held to the shared vectors with these cases); these
+// tests take it from the fake of that route.
 import { describe, expect, it } from 'vitest';
-import { decideAutoPlayNext } from './auto-play-next';
 import fc from 'fast-check';
-import { nextEpisode, stepAllowed } from './episode-number';
+import { decideAutoPlayNext } from './auto-play-next';
+import { fakeStep } from '../../test/steps-fake';
+
+/** The step on from `playing`, as the backend answers it. */
+const next = (playing: number, cap: number | null, extras: string[] = []) =>
+	fakeStep({ playing, cap, extras }).around!.next;
 
 describe('decideAutoPlayNext', () => {
 	it('does not advance when the toggle is disabled', () => {
@@ -9,76 +17,46 @@ describe('decideAutoPlayNext', () => {
 		// even mid-series. Otherwise a config-load race could let the
 		// `ended` handler fire before settings arrive and silently start
 		// auto-advancing under the user.
-		expect(decideAutoPlayNext({ enabled: false, episodeNum: 1, totalEpisodes: 12 })).toEqual({
+		expect(decideAutoPlayNext({ enabled: false, next: next(1, 12) })).toEqual({
 			advance: false
 		});
 	});
 
-	it('advances to ep+1 when enabled and not at the last episode', () => {
-		expect(decideAutoPlayNext({ enabled: true, episodeNum: 5, totalEpisodes: 12 })).toEqual({
+	it('advances to the step on when enabled and it is open', () => {
+		expect(decideAutoPlayNext({ enabled: true, next: next(5, 12) })).toEqual({
 			advance: true,
 			target: 6
 		});
 	});
 
 	it('does not advance past the last known episode', () => {
-		// End of series. Previously the explicit range-play feature
-		// would just run out of range; the toggle relies on episode
-		// count to stop the chain.
-		expect(decideAutoPlayNext({ enabled: true, episodeNum: 12, totalEpisodes: 12 })).toEqual({
+		expect(decideAutoPlayNext({ enabled: true, next: next(12, 12) })).toEqual({
 			advance: false
 		});
 	});
 
-	it('does not advance if the current episode is past total (defensive)', () => {
-		// Shouldn't happen, but a stale URL or off-by-one shouldn't
-		// produce ever-incrementing requests.
-		expect(decideAutoPlayNext({ enabled: true, episodeNum: 13, totalEpisodes: 12 })).toEqual({
-			advance: false
-		});
-	});
-
-	it('advances when totalEpisodes is unknown — let upstream stop the chain', () => {
-		// Kitsu's episode_count is sometimes null for sequels/specials.
-		// We don't gate the chain on it; the existing prev/next buttons
-		// use the same "advance if total is unknown" policy
-		// (hasNext = totalEpisodes === null || episodeNum < totalEpisodes).
-		// When the upstream eventually 404s, the existing playFailure
-		// overlay surfaces the error.
-		expect(decideAutoPlayNext({ enabled: true, episodeNum: 99, totalEpisodes: null })).toEqual({
+	it('advances when the count is unknown — let upstream stop the chain', () => {
+		expect(decideAutoPlayNext({ enabled: true, next: next(99, null) })).toEqual({
 			advance: true,
 			target: 100
 		});
 	});
 
-	it('disabled wins over end-of-series — both produce no-advance', () => {
-		// Sanity check: the disabled branch short-circuits, so the
-		// total-episodes check isn't evaluated. Two paths to the same
-		// outcome; assert both reach it.
-		expect(decideAutoPlayNext({ enabled: false, episodeNum: 12, totalEpisodes: 12 })).toEqual({
-			advance: false
-		});
+	it('does not advance without an answer for the episode playing', () => {
+		// The backend could not be asked: the player stays where it is
+		// rather than guess at a step.
+		expect(decideAutoPlayNext({ enabled: true, next: null })).toEqual({ advance: false });
+		expect(decideAutoPlayNext({ enabled: true, next: undefined })).toEqual({ advance: false });
 	});
-});
 
-describe('decideAutoPlayNext — from a fractional extra', () => {
-	it('advances from a recap to the whole episode after it', () => {
-		expect(decideAutoPlayNext({ enabled: true, episodeNum: 7.5, totalEpisodes: 12 })).toEqual({
+	it('goes where the step goes, an extra listed beside the one playing included', () => {
+		expect(decideAutoPlayNext({ enabled: true, next: next(12.1, 12, ['12.1', '12.2']) })).toEqual({
+			advance: true,
+			target: 12.2
+		});
+		expect(decideAutoPlayNext({ enabled: true, next: next(7.5, 12) })).toEqual({
 			advance: true,
 			target: 8
-		});
-	});
-
-	it('advances from a recap just below the last episode to it', () => {
-		expect(decideAutoPlayNext({ enabled: true, episodeNum: 11.5, totalEpisodes: 12 })).toEqual({
-			advance: true,
-			target: 12
-		});
-	});
-
-	it('stops after a recap past the last episode', () => {
-		expect(decideAutoPlayNext({ enabled: true, episodeNum: 12.5, totalEpisodes: 12 })).toEqual({
-			advance: false
 		});
 	});
 });
@@ -91,21 +69,15 @@ describe('decideAutoPlayNext — where the player has no next step', () => {
 		fc.assert(
 			fc.property(
 				fc.oneof(
-					fc.integer({ min: 1, max: 30 }),
+					fc.integer({ min: 0, max: 30 }),
 					fc.integer({ min: 2, max: 60 }).map((n) => n / 2)
 				),
-				fc.oneof(fc.integer({ min: 1, max: 30 }), fc.constant(null)),
-				fc.uniqueArray(
-					fc.integer({ min: 1, max: 60 }).map((n) => n + 0.5),
-					{ maxLength: 3 }
-				),
 				fc.boolean(),
-				(episodeNum, totalEpisodes, extras, enabled) => {
-					const step = nextEpisode(episodeNum, extras);
-					if (stepAllowed(step, totalEpisodes, extras)) return;
-					expect(decideAutoPlayNext({ enabled, episodeNum, totalEpisodes, extras })).toEqual({
-						advance: false
-					});
+				fc.boolean(),
+				(episode, enabled, stepOpen) => {
+					expect(decideAutoPlayNext({ enabled, next: { episode, open: false }, stepOpen })).toEqual(
+						{ advance: false }
+					);
 				}
 			)
 		);
@@ -114,12 +86,13 @@ describe('decideAutoPlayNext — where the player has no next step', () => {
 
 describe('decideAutoPlayNext — an episode handed to another player', () => {
 	it('never advances the embedded player on its own', () => {
-		expect(
-			decideAutoPlayNext({ enabled: true, episodeNum: 1, totalEpisodes: 12, handedOff: true })
-		).toEqual({ advance: false });
-		expect(
-			decideAutoPlayNext({ enabled: true, episodeNum: 1, totalEpisodes: 12, handedOff: false })
-		).toEqual({ advance: true, target: 2 });
+		expect(decideAutoPlayNext({ enabled: true, next: next(1, 12), handedOff: true })).toEqual({
+			advance: false
+		});
+		expect(decideAutoPlayNext({ enabled: true, next: next(1, 12), handedOff: false })).toEqual({
+			advance: true,
+			target: 2
+		});
 	});
 });
 
@@ -127,11 +100,12 @@ describe('decideAutoPlayNext — a step the player has closed', () => {
 	it('does not advance where the next-episode step is closed, whatever the counts allow', () => {
 		// A page whose id moved to a 12-episode show, still counting the
 		// 24 of the show it opened on, at the finale this show's franchise found.
-		expect(
-			decideAutoPlayNext({ enabled: true, episodeNum: 12, totalEpisodes: 24, stepOpen: false })
-		).toEqual({ advance: false });
-		expect(
-			decideAutoPlayNext({ enabled: true, episodeNum: 12, totalEpisodes: 24, stepOpen: true })
-		).toEqual({ advance: true, target: 13 });
+		expect(decideAutoPlayNext({ enabled: true, next: next(12, 24), stepOpen: false })).toEqual({
+			advance: false
+		});
+		expect(decideAutoPlayNext({ enabled: true, next: next(12, 24), stepOpen: true })).toEqual({
+			advance: true,
+			target: 13
+		});
 	});
 });

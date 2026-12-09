@@ -47,13 +47,26 @@ const aired = (n: number): AiringStatus => ({
 });
 
 describe('playPageWarmTargets', () => {
+	it('warms nothing narrow without an answer for the step on', () => {
+		expect(
+			playPageWarmTargets({
+				cacheResolutions: false,
+				visible: [1, 2, 3],
+				next: null,
+				airing: aired(12),
+				playableCount: 12,
+				listed: true
+			})
+		).toEqual([]);
+	});
+
 	it('a show the probe found absent, or could not ask about, warms nothing', () => {
 		for (const listed of [false, null] as const) {
 			expect(
 				playPageWarmTargets({
 					cacheResolutions: true,
 					visible: [1, 2, 3, 4, 5],
-					currentEpisode: 2,
+					next: 3,
 					airing: aired(12),
 					playableCount: null,
 					listed
@@ -63,7 +76,7 @@ describe('playPageWarmTargets', () => {
 				playPageWarmTargets({
 					cacheResolutions: false,
 					visible: [1, 2, 3, 4, 5],
-					currentEpisode: 2,
+					next: 3,
 					airing: aired(12),
 					playableCount: null,
 					listed
@@ -76,7 +89,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2, 3, 4, 5],
-				currentEpisode: 1,
+				next: 2,
 				airing: aired(12),
 				playableCount: 12,
 				listed: true
@@ -91,7 +104,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2, 3, 4, 5],
-				currentEpisode: 5,
+				next: 6,
 				airing: aired(12),
 				playableCount: 12,
 				listed: true
@@ -104,7 +117,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2, 3],
-				currentEpisode: 3,
+				next: 4,
 				airing: aired(3),
 				playableCount: 12,
 				listed: true
@@ -114,7 +127,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2, 3],
-				currentEpisode: 3,
+				next: 4,
 				airing: aired(12),
 				playableCount: 3,
 				listed: true
@@ -129,7 +142,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: true,
 				visible: [1, 2, null, 4, 5],
-				currentEpisode: 1,
+				next: 2,
 				airing: aired(4),
 				playableCount: 3,
 				listed: true
@@ -142,7 +155,7 @@ describe('playPageWarmTargets', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [1, 2],
-				currentEpisode: 2,
+				next: 3,
 				airing: null,
 				playableCount: 12,
 				listed: true
@@ -261,7 +274,7 @@ describe('playPageWarmTargets — from a fractional extra', () => {
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [6, 7, 7.5, 8, 9],
-				currentEpisode: 7.5,
+				next: 8,
 				airing: aired(12),
 				playableCount: 12,
 				listed: true
@@ -272,12 +285,12 @@ describe('playPageWarmTargets — from a fractional extra', () => {
 	it('warms the extra auto-play goes on to when another is listed beside it', () => {
 		// Auto-play steps from 12.1 to the 12.2 listed beside it
 		// ($lib/play/auto-play-next): the warm is for that one, not 13.
+		// The step is the backend's answer (offer/steps.rs).
 		expect(
 			playPageWarmTargets({
 				cacheResolutions: false,
 				visible: [11, 12, 12.1, 12.2, 13],
-				currentEpisode: 12.1,
-				extras: ['12.1', '12.2'],
+				next: 12.2,
 				airing: aired(13),
 				playableCount: 13,
 				listed: true

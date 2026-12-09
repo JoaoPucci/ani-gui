@@ -47,14 +47,12 @@
  * the Reload is what recovers.
  */
 
-import { availabilityBatch } from '$lib/api';
+import { availabilityOtherAudio } from '$lib/api';
 import { asksOtherAudio } from '$lib/detail/unavailable-copy';
 import { m } from '$lib/paraglide/messages';
 import type { OtherAudio } from './error-copy';
-import { lookupOtherAudio, lookupOtherAudioShow } from './other-audio';
+import { lookupOtherAudio, lookupOtherAudioShow, type OtherAudioRead } from './other-audio';
 import { beginVisit } from '$lib/navigation/visit';
-
-type Batch = typeof availabilityBatch;
 
 /** Why a play cannot reach the episode. */
 export type DeadEnd = 'delisted' | 'unaired' | 'beyond-playable';
@@ -124,17 +122,17 @@ export function watchDeadEndOtherAudio(
 	end: DeadEnd,
 	q: DeadEndQuery,
 	onAnswer: (answer: OtherAudio) => void,
-	batch: Batch = availabilityBatch
+	read: OtherAudioRead = availabilityOtherAudio
 ): () => void {
 	// Cancelling ends the lookup's visit: its request is cancelled too,
 	// and an answer it still gives is dropped.
 	const reads = beginVisit();
-	const ownBatch: Batch = (ids, mode) => batch(ids, mode, { signal: reads.signal });
+	const own: OtherAudioRead = (ask) => read(ask, { signal: reads.signal });
 	let ask: Promise<OtherAudio> | null = null;
 	if (end === 'delisted' && asksOtherAudio({ unavailable: true, ...q })) {
-		ask = lookupOtherAudioShow(q, ownBatch);
+		ask = lookupOtherAudioShow(q, own);
 	} else if (end === 'beyond-playable') {
-		ask = lookupOtherAudio(q, ownBatch);
+		ask = lookupOtherAudio(q, own);
 	}
 	if (ask) void reads.keep(ask).then(onAnswer);
 	return reads.end;

@@ -1,21 +1,19 @@
-/**
- * Pick the default From/To values when the user enters the Download
- * confirm modal's Range mode. Range exists for multi-episode picks;
- * single-episode is what "This" already covers, so defaulting Range
- * to clicked-ep..clicked-ep (e.g. 13..13 on the last episode of a
- * 13-episode show) is a dead-end UX — the user has to retype both
- * fields to get to anything useful.
- *
- * Behaviour:
- *   - maxEpisode known → start=1, end=maxEpisode (full season; user
- *     can narrow either bound from there)
- *   - maxEpisode unknown → start=1, end=rangeFallbackCap (so a stray
- *     200 in the To input can't kick off a runaway loop; matches
- *     DownloadConfirm's existing rangeMax fallback)
- *   - maxEpisode === 1 → start=1, end=1 (single-episode show; Range
- *     and This collapse to the same arg, but Range still renders
- *     consistently)
- */
+import type { Steps, StepsAsk } from '$lib/availability/steps';
+
+/** The most a download asks for when the count is unknown. */
+export const RANGE_FALLBACK_CAP = 10;
+
+/** Not yet. */
+export async function rangeOnEnter(
+	maxEpisode: number | null,
+	ask: (asks: StepsAsk[]) => Promise<Steps[]>
+): Promise<{ start: number; end: number } | null> {
+	void maxEpisode;
+	void ask;
+	return Promise.resolve(null);
+}
+
+/** The renderer's own rule, still in use until the pages read the backend's. */
 export function defaultRangeOnEnter(
 	maxEpisode: number | null,
 	rangeFallbackCap: number

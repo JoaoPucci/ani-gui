@@ -1,35 +1,26 @@
-import { describe, expect, it } from 'vitest';
-import { defaultRangeOnEnter } from './default-range';
+// The range a download's Range mode opens on is the backend's answer
+// (offer/steps.rs `download`, held to the shared vectors with the
+// cases this file used to hold); the modal asks for it with how far a
+// download may go.
+import { describe, expect, it, vi } from 'vitest';
+import { RANGE_FALLBACK_CAP, rangeOnEnter } from './default-range';
+import { askFakeSteps } from '../../test/steps-fake';
 
-describe('defaultRangeOnEnter', () => {
-	it('returns 1..maxEpisode when episode count is known', () => {
-		// On a 13-episode show, clicking Range should default to the
-		// full season — that's the most-likely intent and lets the user
-		// narrow either bound from a sensible starting point. The
-		// pre-fix bug defaulted to clicked-ep..clicked-ep (13..13 on
-		// episode 13), which forced the user to retype both fields.
-		expect(defaultRangeOnEnter(13, 10)).toEqual({ start: 1, end: 13 });
+describe('rangeOnEnter', () => {
+	it('asks how far a download may go, and opens on the answer', async () => {
+		const ask = vi.fn(askFakeSteps);
+		expect(await rangeOnEnter(13, ask)).toEqual({ start: 1, end: 13 });
+		expect(ask).toHaveBeenCalledWith([{ download_max: 13 }]);
 	});
 
-	it('returns 1..rangeFallbackCap when episode count is unknown', () => {
-		// Currently-airing shows or OVAs sometimes lack a known count
-		// (Kitsu hasn't indexed them or didn't announce). The cap is
-		// the same fallback DownloadConfirm uses for rangeMax — keeps
-		// a stray 200 in the To input from kicking off a runaway loop.
-		expect(defaultRangeOnEnter(null, 10)).toEqual({ start: 1, end: 10 });
+	it('asks with no bound when the count is unknown', async () => {
+		const ask = vi.fn(askFakeSteps);
+		expect(await rangeOnEnter(null, ask)).toEqual({ start: 1, end: RANGE_FALLBACK_CAP });
+		expect(ask).toHaveBeenCalledWith([{ download_max: null }]);
 	});
 
-	it('returns 1..1 for a single-episode show', () => {
-		// Range and This collapse to the same episode arg here, but
-		// Range should still render with a sane value rather than 0..0
-		// or empty.
-		expect(defaultRangeOnEnter(1, 10)).toEqual({ start: 1, end: 1 });
-	});
-
-	it('respects the cap value passed in', () => {
-		// Belt-and-braces: the helper should not hardcode the fallback;
-		// the caller decides. Passing a different cap should propagate
-		// to the end value when maxEpisode is null.
-		expect(defaultRangeOnEnter(null, 25)).toEqual({ start: 1, end: 25 });
+	it('opens on nothing when the backend cannot be asked', async () => {
+		expect(await rangeOnEnter(13, () => Promise.reject(new Error('down')))).toBeNull();
+		expect(await rangeOnEnter(13, () => Promise.resolve([]))).toBeNull();
 	});
 });

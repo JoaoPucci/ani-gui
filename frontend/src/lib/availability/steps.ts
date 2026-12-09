@@ -24,7 +24,7 @@ export interface StepsAsk {
 	/** The cap the page draws with; absent or `null` is no bound. */
 	cap?: number | null;
 	/** The extras the check listed, as it wrote them. */
-	extras?: string[];
+	extras?: readonly string[];
 	/** The last episode the viewer's history names, as the page reads
 	 *  the row. */
 	last_watched?: number | null;

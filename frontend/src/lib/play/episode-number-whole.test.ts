@@ -16,6 +16,7 @@ import {
 	wholeEpisodeCount
 } from './episode-number';
 import { decideAutoPlayNext } from './auto-play-next';
+import { fakeStep } from '../../test/steps-fake';
 import { pickNextEpisode, pickResumeEpisode } from './next-episode';
 import { StripPager } from './strip-pager';
 
@@ -62,7 +63,8 @@ describe('a whole episode steps as it did', () => {
 	it('auto-play-next goes on by one and stops at the last episode', () => {
 		fc.assert(
 			fc.property(whole, fc.option(whole, { nil: null }), (n, total) => {
-				const got = decideAutoPlayNext({ enabled: true, episodeNum: n, totalEpisodes: total });
+				const next = fakeStep({ playing: n, cap: total }).around?.next;
+				const got = decideAutoPlayNext({ enabled: true, next });
 				const before =
 					total !== null && n >= total ? { advance: false } : { advance: true, target: n + 1 };
 				expect(got).toEqual(before);
