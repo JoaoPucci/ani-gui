@@ -1029,8 +1029,11 @@ export interface PlayArgs {
 	 *  provider's browse-card badges. Kitsu can return null. */
 	subtype?: string | null;
 	/** Which version of the show to play when its pick has several.
-	 *  Absent plays the backend's default, the uncensored one; a
-	 *  version the pick lacks plays the pick. The backend keys its
+	 *  Absent plays the backend's default: the uncensored one, or with
+	 *  the video sources switched on the copy the episode's number
+	 *  plays, the standard one where a show has both
+	 *  (`unnamedCopy` in `$lib/versions/version-offer.ts`). A version
+	 *  the pick lacks plays the pick. The backend keys its
 	 *  resolution cache on it, so a stamp or an eviction names the
 	 *  version its play named. */
 	version?: VersionKind;

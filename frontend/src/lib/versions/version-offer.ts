@@ -36,22 +36,26 @@ export function versionsToOffer(versions: VersionInfo[] | null | undefined): Ver
 }
 
 /** The version shown as selected: the remembered one when the show
- *  carries it, else the uncensored one — the one a request naming
- *  none plays — else the first. Nothing when nothing is offered. */
+ *  carries it, else `unnamed`, the one a request naming none plays
+ *  ({@link unnamedCopy}), else the first. Nothing when nothing is
+ *  offered. */
 export function selectedVersion(
 	offered: VersionInfo[],
 	stored: VersionKind | undefined,
 	unnamed: VersionKind = unnamedCopy()
 ): VersionKind | undefined {
-	void unnamed;
 	const kinds = offered.map((v) => v.kind);
 	if (stored && kinds.includes(stored)) return stored;
-	if (kinds.includes('uncensored')) return 'uncensored';
+	if (kinds.includes(unnamed)) return unnamed;
 	return kinds[0];
 }
 
-/** The copy a request naming no version plays. */
+/** The copy a request naming no version plays: the uncensored one,
+ *  as released; with the video sources switched on, the copy the
+ *  episode's number plays, which is the standard one where a show has
+ *  both (docs/sources.md, "A play"). The switch is read from the
+ *  window's launch flags, as the backend reads the same flags once
+ *  per launch, so the two agree. */
 export function unnamedCopy(win: Parameters<typeof flagOn>[1] = globalThis.window): VersionKind {
-	void win;
-	return 'uncensored';
+	return flagOn('video_sources', win) ? 'standard' : 'uncensored';
 }

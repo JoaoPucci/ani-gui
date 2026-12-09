@@ -7,8 +7,9 @@
  * of one pick. The renderer remembers the version chosen per show,
  * keyed by its Kitsu id, and names it on every request that plays or
  * downloads the show. A request naming none plays the backend's
- * default, the uncensored copy, so nothing is stored until a choice
- * is made.
+ * default ({@link unnamedCopy}): the uncensored copy, or with the
+ * video sources switched on the copy the episode's number plays. So
+ * nothing is stored until a choice is made.
  *
  * The choices live in local storage beside the kept watch positions
  * (`$lib/play/watch-position-storage.ts`), with the same tolerances:
@@ -79,9 +80,9 @@ export function rememberChoice(
 
 /**
  * Apply the viewer's choice of `kind` for the show, and answer the
- * version requests for it name from now on. The default — the
- * uncensored copy, which a request naming none plays — is applied by
- * forgetting the choice, so requests go back to naming none rather
+ * version requests for it name from now on. The default — `unnamed`,
+ * the copy a request naming none plays — is applied by forgetting the
+ * choice, so requests go back to naming none rather
  * than caching the same listing under a second key. The answer is
  * what the storage holds afterwards: the play page reads the choice
  * from there, and a page playing a choice the storage refused would
@@ -93,8 +94,7 @@ export function applyChoice(
 	storage: ChoiceStorage | null = defaultStorage(),
 	unnamed: VersionKind = unnamedCopy()
 ): VersionKind | undefined {
-	void unnamed;
-	if (kind === 'uncensored') forgetChoice(kitsuId, storage);
+	if (kind === unnamed) forgetChoice(kitsuId, storage);
 	else rememberChoice(kitsuId, kind, storage);
 	return storedChoice(kitsuId, storage);
 }
