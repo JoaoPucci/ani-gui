@@ -50,8 +50,9 @@ async fn a_prepared_play_gives_its_source_no_first_answer_window() {
 
 #[tokio::test(start_paused = true)]
 async fn a_prepared_play_cut_past_its_budget_counts_nothing_against_the_source() {
-    // The source whose requests the app paces: hianime's, behind its
-    // gate. Held past its budget, it is cut, and nothing is recorded.
+    // The source whose requests the app paces: the one with a list of
+    // its own, behind its provider's gate. Held past its budget, it is
+    // cut, and nothing is recorded.
     let (pool, log) = (pool(), log());
     let listing = of(Addressing::ByOwnListing)[0];
     let seats = vec![Fake::new(listing, Answer::Hang, &log).seat()];

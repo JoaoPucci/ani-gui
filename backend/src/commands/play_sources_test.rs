@@ -65,27 +65,6 @@ proptest! {
     }
 
     #[test]
-    fn the_version_said_to_have_played_is_the_copy_that_served(
-        asked in proptest::option::of(prop_oneof![Just(VersionKind::Standard), Just(VersionKind::Uncensored)]),
-        as_asked in any::<bool>(),
-        listed in any::<bool>(),
-        copy in proptest::option::of(prop_oneof![Just(VersionKind::Standard), Just(VersionKind::Uncensored)]),
-    ) {
-        let mut played = listed_row_served("3", None, false).played;
-        played.which = if as_asked { Which::AsAsked } else { Which::Default };
-        match played.served.listed.as_mut() {
-            Some(row) if listed => row.copy = copy,
-            _ => played.served.listed = None,
-        }
-        let said = played_version(asked, &played);
-        // The source names the copy that served when the show has
-        // several: that is the one played, whatever was asked.
-        let named = played.served.listed.as_ref().and_then(|row| row.copy);
-        let expected = named.or(if as_asked { asked } else { None });
-        prop_assert_eq!(said, expected);
-    }
-
-    #[test]
     fn any_mode_but_dub_asks_the_subtitled_audio(mode in "[a-z]{0,5}") {
         let mode: &'static str = Box::leak(mode.into_boxed_str());
         let wanted = request(None, mode).wanted("1", None, Copies::FallBack);
@@ -248,5 +227,56 @@ fn a_prefetch_is_a_play_the_app_prepares_and_a_play_is_a_viewers() {
         args.prefetch = prefetch;
         let wanted = Request::of_play(&args, "1", "en").wanted("3", None, Copies::FallBack);
         assert_eq!(wanted.class, class, "prefetch {prefetch}");
+    }
+}
+
+#[test]
+fn the_version_said_to_have_played_is_the_copy_that_served() {
+    use VersionKind::{Standard, Uncensored};
+    for (asked, which, listed, said) in [
+        // The source names the copy that served: that one, whatever
+        // was asked.
+        (
+            None,
+            Which::AsAsked,
+            Some(Some(Uncensored)),
+            Some(Uncensored),
+        ),
+        (
+            Some(Standard),
+            Which::AsAsked,
+            Some(Some(Uncensored)),
+            Some(Uncensored),
+        ),
+        (None, Which::AsAsked, Some(Some(Standard)), Some(Standard)),
+        (
+            Some(Uncensored),
+            Which::Default,
+            Some(Some(Standard)),
+            Some(Standard),
+        ),
+        // A show listed once, or a source asked by number: the copy
+        // asked when its step served, none when the numbered copy did.
+        (Some(Standard), Which::AsAsked, None, Some(Standard)),
+        (
+            Some(Uncensored),
+            Which::AsAsked,
+            Some(None),
+            Some(Uncensored),
+        ),
+        (Some(Uncensored), Which::Default, None, None),
+        (None, Which::Default, Some(None), None),
+    ] {
+        let mut played = listed_row_served("3", None, false).played;
+        played.which = which;
+        match listed {
+            Some(copy) => played.served.listed.as_mut().expect("listed").copy = copy,
+            None => played.served.listed = None,
+        }
+        assert_eq!(
+            played_version(asked, &played),
+            said,
+            "{asked:?} {which:?} {listed:?}"
+        );
     }
 }
