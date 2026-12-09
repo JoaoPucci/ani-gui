@@ -33,7 +33,7 @@
 use std::time::Duration;
 
 use crate::sources::notes::Notes;
-use crate::sources::{Addressing, Budget, EpisodeAsk, ShowQuery, SourceId};
+use crate::sources::{Addressing, Budget, EpisodeAsk, ShowQuery, SiteAccess, SourceId};
 
 /// What the plan is told of one source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +97,12 @@ impl Plan {
         self.steps.iter().filter(|step| step.skip.is_none())
     }
 
+    /// The steps a play walks, in order, each with whether its source
+    /// may ask its site. Not written yet.
+    pub fn walked(&self) -> impl Iterator<Item = (&Step, SiteAccess)> {
+        self.asked().map(|step| (step, SiteAccess::Open))
+    }
+
     /// Whether a source that could have answered was skipped because
     /// it cannot be asked now.
     #[must_use]
@@ -109,6 +115,10 @@ impl Plan {
 
 #[path = "plan_copies.rs"]
 mod copies;
+
+#[cfg(test)]
+#[path = "plan_walked_prop_test.rs"]
+mod walked_prop_tests;
 pub use copies::{range_after_first, taken, Copies};
 
 /// The plan for `ask` of `show`, over the sources `views` names, at

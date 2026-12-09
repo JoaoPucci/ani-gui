@@ -325,6 +325,10 @@ pub(crate) mod fake;
 mod tests;
 
 #[cfg(test)]
+#[path = "run_closed_test.rs"]
+mod closed_tests;
+
+#[cfg(test)]
 #[path = "run_length_test.rs"]
 mod length_tests;
 
