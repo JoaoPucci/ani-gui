@@ -180,6 +180,36 @@ fn an_episode_an_earlier_version_left_flat_is_found_by_the_filing_title() {
 }
 
 #[test]
+fn a_new_episode_asked_by_its_former_number_is_named_for_the_one_served() {
+    // Asked as 24.5, the recap is the entry's 12.5: a new file says so,
+    // so a later download of 12.5 finds it rather than making another.
+    let chosen = tempfile::tempdir().expect("dir");
+    let recap = filed("12.5", Some("24.5"));
+    let place = place_among(chosen.path(), Some(&recap), &[], "Show 1", "24.5");
+    assert_eq!(place.dir, chosen.path().join("Show 1"));
+    assert_eq!(place.stem, "Show 1 Episode 12.5");
+    // Under a released title too, where nothing of it is filed yet.
+    std::fs::create_dir(chosen.path().join("Old Show")).expect("the old folder");
+    let released = ["Old Show".to_string()];
+    let place = place_among(chosen.path(), Some(&recap), &released, "Show 1", "24.5");
+    assert_eq!(place.dir, chosen.path().join("Old Show"));
+    assert_eq!(place.stem, "Old Show Episode 12.5");
+}
+
+#[test]
+fn an_episode_a_released_title_filed_under_its_former_number_is_found_under_it() {
+    let chosen = tempfile::tempdir().expect("dir");
+    let folder = chosen.path().join("Old Show");
+    std::fs::create_dir(&folder).expect("the old folder");
+    std::fs::write(folder.join("Old Show Episode 24.5.mp4"), b"video").expect("the recap");
+    let released = ["Old Show".to_string()];
+    let recap = filed("12.5", Some("24.5"));
+    let place = place_among(chosen.path(), Some(&recap), &released, "Show 1", "24.5");
+    assert_eq!(place.dir, folder);
+    assert_eq!(place.stem, "Old Show Episode 24.5");
+}
+
+#[test]
 fn a_filing_title_with_nothing_under_it_is_not_taken() {
     let chosen = tempfile::tempdir().expect("dir");
     let place = place_among(chosen.path(), Some(&filed("3", None)), &[], "Show 1", "3");
