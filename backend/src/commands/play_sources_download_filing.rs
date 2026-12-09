@@ -1,6 +1,8 @@
 //! Where a download in the video sources files each episode: beside
 //! what a released version filed, found by the names tied to the show
-//! ([`Filing`]). Split from [`super`] for the per-file complexity bar.
+//! ([`Filing`]), or, where none of them names a folder or the episode's
+//! file, under the catalogue's title. Split from [`super`] for the
+//! per-file complexity bar.
 
 use std::path::Path;
 
