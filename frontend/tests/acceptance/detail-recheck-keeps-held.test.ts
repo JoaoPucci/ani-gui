@@ -32,6 +32,7 @@ import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { availabilityAnswer } from '../answers';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
 
 import type {
 	AiringStatus,
@@ -64,6 +65,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
 	if (app) unmount(app);
 	app = null;
 	target.remove();
@@ -173,6 +175,12 @@ describe('episodes that cannot be played now, on a show with no count', () => {
 		await afterRead();
 		for (const n of range(PLAYS + 1, KEPT)) expect(heldBack(n), `episode ${n}`).toBe(true);
 		expect(tile(KEPT + 1)).toBeNull();
+		// The page says it could not check the episode, not that the
+		// episode is still not there: the source that had it did not
+		// answer.
+		const said = toastStore.items.map((t) => t.message);
+		expect(said).toContain(m.detail_ep_recheck_failed());
+		expect(said).not.toContain(m.detail_ep_recheck_still_gated());
 	});
 
 	it('with the switch off, are drawn as the released answer has them', async () => {

@@ -427,6 +427,26 @@ describe('createCapGateProbe', () => {
 		]);
 	});
 
+	it('says it could not check an episode a source that did not answer may hold', async () => {
+		const d = deferredProbe();
+		const { gate, failed, failedRefreshes, stillGated } = harness(d.probe);
+
+		gate.request(10);
+		gate.request(13);
+		// Eight play; nine to twelve are held back because the source
+		// that had them did not answer. Whether ten is there was not
+		// established, and saying "still not in the catalogue" would
+		// claim it was. Thirteen is past anything known: still gated.
+		d.release(8, false, { heldUpto: 12, unreachable: [{ from: 9, to: 12 }] });
+		await flush();
+
+		expect(failed).toEqual([10]);
+		expect(failedRefreshes).toEqual([
+			{ available: true, count: 8, extraEpisodes: [], versions: [], heldUpto: 12 }
+		]);
+		expect(stillGated).toEqual([13]);
+	});
+
 	it('withholds count and extras from an unconfirmed answer, but keeps the verdict', async () => {
 		const d = deferredProbe();
 		const { gate, failedRefreshes } = harness(d.probe);
@@ -610,6 +630,10 @@ describe('capGateAnswerFrom', () => {
 			provider: null
 		};
 		expect(capGateAnswerFrom({ ...read, heldUpto: 12 })?.heldUpto).toBe(12);
+		expect(capGateAnswerFrom({ ...read, unreachable: [{ from: 9, to: 12 }] })?.unreachable).toEqual(
+			[{ from: 9, to: 12 }]
+		);
+		expect(capGateAnswerFrom(read)).not.toHaveProperty('unreachable');
 		expect(capGateAnswerFrom({ ...read, heldUpto: null })?.heldUpto).toBeNull();
 		expect(capGateAnswerFrom(read)).not.toHaveProperty('heldUpto');
 	});

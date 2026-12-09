@@ -45,14 +45,15 @@ describe('asAvailability', () => {
 			extra_episodes: ['7.5'],
 			episode_count_approximate: false,
 			provider: null,
-			heldUpto: 10
+			heldUpto: null,
+			unreachable: []
 		});
 	});
 
-	it('says how far the episodes an offer withholds go, so the page keeps them drawn', () => {
-		// Episodes that exist and cannot be played now stay in the
-		// grid, dimmed: the last of them is as far as the grid goes,
-		// whatever the count of those that play.
+	it('says how far the episodes a silent source held go, so the page keeps them drawn', () => {
+		// Episodes a source that did not answer held stay in the grid,
+		// dimmed: the last of them is as far as the grid goes, whatever
+		// the count of those that play.
 		const withheld = offer({
 			episode_count: 8,
 			withheld: [
@@ -61,11 +62,43 @@ describe('asAvailability', () => {
 			]
 		});
 		expect(asAvailability(withheld, VERSION_KINDS).heldUpto).toBe(12);
+		// Episodes withheld for any other reason are drawn as they always
+		// were: an ordinary load draws no further than it did.
+		const notYet = offer({
+			episode_count: 8,
+			withheld: [
+				{ from: 9, to: 10, reason: 'source_unreachable' },
+				{ from: 11, to: 12, reason: 'not_hosted_yet' }
+			]
+		});
+		expect(asAvailability(notYet, VERSION_KINDS).heldUpto).toBe(10);
 		// An offer that withholds nothing says so, so an earlier answer's
 		// held episodes are not kept drawn past what this one knows.
 		expect(asAvailability(offer({ withheld: [] }), VERSION_KINDS).heldUpto).toBeNull();
 		// The released answer says nothing of it.
 		expect('heldUpto' in asAvailability(released, VERSION_KINDS)).toBe(false);
+	});
+
+	it('draws nothing held back past a count it does not have', () => {
+		// With no count nothing on the page is gated: episodes drawn
+		// past it would read as playable, and be warmed as such.
+		const uncounted = offer({
+			episode_count: null,
+			withheld: [{ from: 1, to: 12, reason: 'source_unreachable' }]
+		});
+		expect(asAvailability(uncounted, VERSION_KINDS).heldUpto).toBeNull();
+	});
+
+	it('says which runs it holds back because a source did not answer', () => {
+		const withheld = offer({
+			withheld: [
+				{ from: 9, to: 9, reason: 'not_hosted_yet' },
+				{ from: 11, to: 12, reason: 'source_unreachable' }
+			]
+		});
+		expect(asAvailability(withheld, VERSION_KINDS).unreachable).toEqual([{ from: 11, to: 12 }]);
+		expect(asAvailability(offer({ withheld: [] }), VERSION_KINDS).unreachable).toEqual([]);
+		expect('unreachable' in asAvailability(released, VERSION_KINDS)).toBe(false);
 	});
 
 	it('keeps why an offer settled nothing', () => {
