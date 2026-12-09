@@ -61,5 +61,9 @@ mod tests;
 mod memory_learn_tests;
 
 #[cfg(test)]
+#[path = "memory_play_test.rs"]
+mod memory_play_tests;
+
+#[cfg(test)]
 #[path = "released_rows_test.rs"]
 mod released_rows_tests;

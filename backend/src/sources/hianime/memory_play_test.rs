@@ -1,0 +1,383 @@
+//! What hianime taught plays without hianime: a remembered copy or
+//! extra is played at the address its rows named, through megaplay's
+//! and zokoanime's own readers, with no request to hianime's site. An
+//! address that answers gone is forgotten; one that fails otherwise
+//! is kept.
+
+use std::sync::{Arc, Mutex};
+
+use super::memory;
+use crate::app::AppState;
+use crate::commands::listing_picked::{CopyRead, Picked};
+use crate::commands::play_native_versions::VersionKind;
+use crate::error::AniError;
+use crate::offer::mode::{decided, on_in};
+use crate::offer::testing::{state_providing, NOWHERE};
+use crate::provider_set::ProviderSet;
+use crate::scraper::direct::{Stage, Staged};
+use crate::scraper::embed_hosts::servers::ServerEmbed;
+use crate::scraper::provider::{EpisodeRef, ProviderId, ResolvedStream};
+use crate::scraper::table_provider::TableProvider;
+use crate::scratch::Scratch;
+use crate::sources::by_number::site::Pages;
+use crate::sources::{
+    registry, Audio, Budget, Captions, Cx, EpisodeAsk, Filing, RequestClass, ShowQuery, SiteAccess,
+    SourceError, SourceId,
+};
+
+const KITSU: &str = "4471";
+const STANDARD: &str = "hianime:a-show-1";
+const UNCENSORED: &str = "hianime:a-show-uncensored-2";
+/// The standard copy's first episode, at the numbered address.
+const NUMBERED_1: &str = "https://zokoanime.video/stream/mal/9/1/sub";
+/// The appended recap at row 13, at the numbered address by its row.
+const NUMBERED_13: &str = "https://zokoanime.video/stream/mal/9/13/sub";
+/// The uncensored copy's first episode, at megaplay's own address.
+const COPY_1: &str = "https://megaplay.buzz/stream/s-2/5001/sub";
+
+/// What a stood-in site answers for one address.
+#[derive(Clone, Copy)]
+enum Says {
+    Plays,
+    Gone,
+    Fails,
+}
+
+/// megaplay and zokoanime, stood in by address, logging what they were
+/// asked.
+#[derive(Default)]
+struct Addresses {
+    says: Vec<(String, Says)>,
+    asked: Mutex<Vec<String>>,
+}
+
+impl Addresses {
+    fn says(mut self, url: &str, says: Says) -> Self {
+        self.says.push((url.to_string(), says));
+        self
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().expect("log").clone()
+    }
+}
+
+fn master_of(url: &str) -> String {
+    format!("{url}/master.m3u8")
+}
+
+#[async_trait::async_trait]
+impl Pages for Addresses {
+    async fn has(&self, _: u32, _: u32, _: Audio) -> Result<bool, AniError> {
+        panic!("a remembered play asks no numbered question")
+    }
+
+    async fn resolve(
+        &self,
+        _: u32,
+        _: u32,
+        _: Audio,
+        _: &str,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        panic!("a remembered play asks no numbered question")
+    }
+
+    async fn resolve_at(
+        &self,
+        url: &str,
+        _quality: &str,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        self.asked.lock().expect("log").push(url.to_string());
+        match self.says.iter().find(|(at, _)| at == url).map(|(_, s)| *s) {
+            Some(Says::Plays) => Ok(Some(ResolvedStream {
+                url: master_of(url),
+                referer: None,
+                subtitles: Vec::new(),
+            })),
+            Some(Says::Gone) => Ok(None),
+            Some(Says::Fails) => Err(Staged {
+                stage: Stage::Page,
+                error: AniError::Upstream { status: 503 },
+            }),
+            None => Err(Staged {
+                stage: Stage::Page,
+                error: AniError::Network,
+            }),
+        }
+    }
+}
+
+struct Stood {
+    state: Scratch<Arc<AppState>>,
+    hianime: Arc<TableProvider>,
+    sites: Arc<Addresses>,
+}
+
+/// hianime stood in by a table that answers nothing, and both numbered
+/// hosts by `sites`, with the switch on.
+fn stood(sites: Addresses) -> Stood {
+    let hianime = Arc::new(TableProvider::new().answering_as(ProviderId::Hianime));
+    let sites = Arc::new(sites);
+    let state = state_providing(
+        NOWHERE,
+        decided(true),
+        ProviderSet::listing(vec![ProviderId::Hianime])
+            .with_stub(Arc::clone(&hianime))
+            .with_site(SourceId::Megaplay, Arc::clone(&sites) as Arc<dyn Pages>)
+            .with_site(SourceId::Zokoanime, Arc::clone(&sites) as Arc<dyn Pages>),
+    );
+    Stood {
+        state,
+        hianime,
+        sites,
+    }
+}
+
+fn row(id: u64, number: u32, tag: Option<&str>) -> EpisodeRef {
+    EpisodeRef {
+        id,
+        number,
+        number2: tag.map(str::to_string),
+        former_tag: None,
+        title: None,
+    }
+}
+
+/// Twelve episodes, ids `base` + row.
+fn twelve(base: u64) -> Vec<EpisodeRef> {
+    (1..=12)
+        .map(|n| row(base + u64::from(n), n, None))
+        .collect()
+}
+
+/// Twelve episodes with a recap tagged `6.5` at row 7, the episodes
+/// after it one row later than their number.
+fn recap_mid_season() -> Vec<EpisodeRef> {
+    let mut rows: Vec<EpisodeRef> = (1..=6).map(|n| row(100 + u64::from(n), n, None)).collect();
+    rows.push(row(107, 7, Some("6.5")));
+    rows.extend((7..=12).map(|n| row(101 + u64::from(n), n + 1, Some(&n.to_string()))));
+    rows
+}
+
+fn server(url: &str) -> ServerEmbed {
+    ServerEmbed {
+        mode: "sub".to_string(),
+        name: "HD-1".to_string(),
+        embed_url: url.to_string(),
+    }
+}
+
+/// What a check taught: two copies of twelve episodes and an appended
+/// `12.5`, with the rows of each copy's first episode.
+async fn taught(state: &Arc<AppState>, standard: &[EpisodeRef]) {
+    let uncensored = twelve(200);
+    memory::learn(
+        &state.cache_pool,
+        on_in(state).await,
+        KITSU,
+        &Picked {
+            provider: ProviderId::Hianime,
+            title: "A Show",
+            copies: vec![
+                CopyRead {
+                    kind: Some(VersionKind::Standard),
+                    key: STANDARD.to_string(),
+                    episodes: standard,
+                },
+                CopyRead {
+                    kind: Some(VersionKind::Uncensored),
+                    key: UNCENSORED.to_string(),
+                    episodes: &uncensored,
+                },
+            ],
+            unread_past: false,
+            rows: vec![(101, vec![server(NUMBERED_1)]), (201, vec![server(COPY_1)])],
+        },
+    );
+}
+
+async fn taught_with_an_appended_recap(state: &Arc<AppState>) {
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught(state, &standard).await;
+}
+
+fn show() -> ShowQuery {
+    ShowQuery {
+        kitsu_id: KITSU.to_string(),
+        title: "A Show".to_string(),
+        aliases: Vec::new(),
+        mal_id: Some(9),
+        episode_count: Some(12),
+        year: None,
+        subtype: None,
+        status: None,
+        filing: Filing::Unread,
+        episodes: Vec::new(),
+    }
+}
+
+fn ask(episode: &str, version: Option<&str>) -> EpisodeAsk {
+    EpisodeAsk {
+        episode: episode.to_string(),
+        audio: Audio::Sub,
+        quality: "best".to_string(),
+        version: version.map(str::to_string),
+        captions: Captions::default(),
+        budget: Budget::default(),
+    }
+}
+
+const CLOSED: Cx = Cx {
+    class: RequestClass::ViewerPlay,
+    site: SiteAccess::Closed,
+};
+
+const OPEN: Cx = Cx {
+    class: RequestClass::ViewerPlay,
+    site: SiteAccess::Open,
+};
+
+async fn played(
+    stood: &Stood,
+    cx: &Cx,
+    episode: &str,
+    version: Option<&str>,
+) -> Result<crate::sources::Served, SourceError> {
+    registry::source(SourceId::Hianime, &stood.state)
+        .expect("hianime")
+        .resolve(cx, &show(), &ask(episode, version))
+        .await
+}
+
+#[tokio::test]
+async fn a_remembered_copy_plays_with_hianime_closed_and_asks_hianime_nothing() {
+    let stood = stood(Addresses::default().says(COPY_1, Says::Plays));
+    taught_with_an_appended_recap(&stood.state).await;
+    let served = played(&stood, &CLOSED, "1", Some("uncensored"))
+        .await
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(COPY_1));
+    let listed = served.listed.expect("the row hianime listed");
+    assert_eq!(listed.title, "A Show");
+    assert_eq!(listed.episode, "1");
+    assert_eq!(listed.copy, Some(VersionKind::Uncensored));
+    assert!(
+        stood.hianime.asked().is_empty(),
+        "{:?}",
+        stood.hianime.asked()
+    );
+    assert_eq!(stood.sites.asked(), [COPY_1]);
+}
+
+#[tokio::test]
+async fn an_appended_extra_plays_at_the_numbered_address_by_its_row() {
+    let stood = stood(Addresses::default().says(NUMBERED_13, Says::Plays));
+    taught_with_an_appended_recap(&stood.state).await;
+    let served = played(&stood, &CLOSED, "12.5", None)
+        .await
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(NUMBERED_13));
+    assert_eq!(served.listed.expect("listed").episode, "12.5");
+    assert!(stood.hianime.asked().is_empty());
+    assert_eq!(stood.sites.asked(), [NUMBERED_13]);
+}
+
+#[tokio::test]
+async fn an_extra_listed_mid_season_is_not_guessed_while_the_numbering_is_unconfirmed() {
+    let stood = stood(Addresses::default().says(NUMBERED_13, Says::Plays));
+    taught(&stood.state, &recap_mid_season()).await;
+    let failed = played(&stood, &CLOSED, "6.5", None).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert!(stood.sites.asked().is_empty());
+}
+
+#[tokio::test]
+async fn an_address_that_answers_gone_is_forgotten() {
+    let stood = stood(Addresses::default().says(COPY_1, Says::Gone));
+    taught_with_an_appended_recap(&stood.state).await;
+    let failed = played(&stood, &CLOSED, "1", Some("uncensored")).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert_eq!(
+        memory::episode(&stood.state.cache_pool, KITSU, UNCENSORED, "1"),
+        None
+    );
+    // An extra whose guessed address is gone leaves the listing.
+    let stood = self::stood(Addresses::default().says(NUMBERED_13, Says::Gone));
+    taught_with_an_appended_recap(&stood.state).await;
+    let failed = played(&stood, &CLOSED, "12.5", None).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    let kept = memory::listing(&stood.state.cache_pool, KITSU).expect("kept");
+    assert!(kept.copy(None).expect("numbered").extras.is_empty());
+}
+
+#[tokio::test]
+async fn an_address_that_fails_otherwise_is_kept() {
+    // A server error, and a site that does not answer at all.
+    for sites in [
+        Addresses::default().says(COPY_1, Says::Fails),
+        Addresses::default(),
+    ] {
+        let stood = stood(sites);
+        taught_with_an_appended_recap(&stood.state).await;
+        let failed = played(&stood, &CLOSED, "1", Some("uncensored")).await;
+        assert!(
+            matches!(failed, Err(SourceError::Inconclusive)),
+            "{failed:?}"
+        );
+        assert!(memory::episode(&stood.state.cache_pool, KITSU, UNCENSORED, "1").is_some());
+    }
+}
+
+#[tokio::test]
+async fn with_nothing_remembered_a_closed_play_asks_nobody() {
+    let stood = stood(Addresses::default().says(COPY_1, Says::Plays));
+    let failed = played(&stood, &CLOSED, "1", Some("uncensored")).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert!(stood.sites.asked().is_empty());
+    assert!(stood.hianime.asked().is_empty());
+}
+
+#[tokio::test]
+async fn switched_off_what_hianime_taught_is_hidden() {
+    let stood = stood(Addresses::default().says(COPY_1, Says::Plays));
+    taught_with_an_appended_recap(&stood.state).await;
+    let mut config = crate::config::read_config(&stood.state.config_path).unwrap_or_default();
+    config.sources_off = vec!["hianime".to_string()];
+    crate::config::write_config(&stood.state.config_path, &config).expect("written");
+    let failed = played(&stood, &CLOSED, "1", Some("uncensored")).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert!(stood.sites.asked().is_empty());
+    // Hidden, not forgotten.
+    assert!(memory::listing(&stood.state.cache_pool, KITSU).is_some());
+}
+
+#[tokio::test]
+async fn an_extra_is_played_from_memory_before_hianime_is_asked() {
+    let stood = stood(Addresses::default().says(NUMBERED_13, Says::Plays));
+    taught_with_an_appended_recap(&stood.state).await;
+    let served = played(&stood, &OPEN, "12.5", None)
+        .await
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(NUMBERED_13));
+    assert!(
+        stood.hianime.asked().is_empty(),
+        "{:?}",
+        stood.hianime.asked()
+    );
+}

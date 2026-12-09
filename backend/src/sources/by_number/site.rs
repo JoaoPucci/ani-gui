@@ -71,6 +71,24 @@ pub trait Pages: Send + Sync {
             }))
     }
 
+    /// The stream the site's page at `url`, an address another
+    /// catalogue listed for this site, plays at `quality`, or `None`
+    /// when the page says the address is gone. A site that reads no
+    /// such address refuses it, which is the default.
+    ///
+    /// # Errors
+    /// Whatever kept the stream from being had, with the stage it
+    /// failed at.
+    async fn resolve_at(&self, url: &str, quality: &str) -> Result<Option<ResolvedStream>, Staged> {
+        let _ = quality;
+        Err(Staged {
+            stage: Stage::Page,
+            error: AniError::ParseFailed {
+                detail: format!("no reader for the address {url}"),
+            },
+        })
+    }
+
     /// How long `stream` plays, in seconds, measured from its playlist
     /// ([`crate::scraper::hls::measured`]). `None` when it cannot be
     /// read.
