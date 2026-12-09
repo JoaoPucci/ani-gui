@@ -290,3 +290,49 @@ async fn no_dub_answers_its_own_error() {
         "{answered:?}"
     );
 }
+
+#[tokio::test]
+async fn the_length_check_never_trades_a_dub_for_a_file_that_holds_none() {
+    // The first source's dub is far from Kitsu's length; the next
+    // source's file is near it, and is its sub served as a dub. The
+    // length check asks the next file, and the dub check passes it
+    // over: the far dub plays, and is not noted as the wrong file.
+    let (pool, log) = (pool(), log());
+    let files = Arc::new(
+        Files::default()
+            .text(&url_of(trusted(), "1"), THREE_TRACKS)
+            .copied(checked(), COPIED_SUB),
+    );
+    let far = super::fake::serve(Some(85.0 * 60.0));
+    let near = super::fake::serve(Some(24.5 * 60.0));
+    let seats = seats(&log, &files, [far, near, none()]);
+    let played = play(&pool, &seats, &dub_ask()).await.expect("served");
+    assert_eq!(played.source, trusted());
+    assert!(
+        !noted_bad(&pool, trusted()),
+        "the dub is not the wrong file"
+    );
+    assert!(noted_bad(&pool, checked()), "the fake is");
+}
+
+#[tokio::test]
+async fn the_subtitle_check_never_trades_a_dub_for_a_file_that_holds_none() {
+    // The first source's dub lacks the subtitles the viewer wants; the
+    // next source's file has them, and is its sub served as a dub. The
+    // dub plays without them.
+    let (pool, log) = (pool(), log());
+    let files = Arc::new(
+        Files::default()
+            .text(&url_of(trusted(), "1"), THREE_TRACKS)
+            .copied(checked(), COPIED_SUB),
+    );
+    let near = Some(24.5 * 60.0);
+    let bare = Answer::Serve {
+        length: near,
+        langs: Vec::new(),
+    };
+    let seats = seats(&log, &files, [bare, super::fake::serve(near), none()]);
+    let played = play(&pool, &seats, &dub_ask()).await.expect("served");
+    assert_eq!(played.source, trusted());
+    assert!(noted_bad(&pool, checked()));
+}
