@@ -1894,6 +1894,7 @@
 		upNextShownFor({
 			card: upNextCard !== null,
 			hasNext: nextOpen,
+			stepsAnswered: playerSteps.now('player') !== undefined,
 			resumeHolding,
 			dismissed: upNextDismissed,
 			videoFullscreen,

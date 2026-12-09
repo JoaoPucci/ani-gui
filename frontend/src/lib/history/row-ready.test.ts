@@ -470,6 +470,32 @@ describe("makeContinueRowReadyHandler — the episode is the backend's", () => {
 		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
 		expect(spy.calls.setEpisode.at(-1)).toEqual(['h1', expect.objectContaining({ number: 12 })]);
 	});
+
+	it("drops an answer for the row that lands after a later one's failed", async () => {
+		const entry = makeEntry('h1', '12', 'Show');
+		const spy = makeSpy([entry], (_k, page) => Promise.resolve([makeKitsuEpisode(page * 12)]));
+		const pending: ((episode: number | null) => void)[] = [];
+		const steps = (asks: StepsAsk[]) =>
+			new Promise<Steps[]>((resolve, reject) =>
+				pending.push((episode) =>
+					episode === null
+						? reject(new Error('sidecar gone'))
+						: resolve(asks.map(() => ({ resume: { episode }, download: { from: 1, to: 10 } })))
+				)
+			);
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, steps });
+		handle('h1', makeMatch('k1', 24), null);
+		handle('h1', makeMatch('k1', 24), 12);
+		// The refinement's ask fails, then the release's answer (13)
+		// straggles in: it is for a row as it no longer reads, and the
+		// card is left as it is.
+		pending[1](null);
+		await flush();
+		pending[0](13);
+		await flush();
+		expect(spy.fetchKitsuEpisodes).not.toHaveBeenCalled();
+		expect(spy.calls.setEpisode).toEqual([]);
+	});
 });
 
 describe('makeContinueRowReadyHandler — an episode left part-way', () => {

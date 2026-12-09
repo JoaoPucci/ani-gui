@@ -184,6 +184,33 @@ describe('StepsBook', () => {
 		expect(book.now('a')?.resume.episode).toBe(6);
 	});
 
+	it('draws no older answer over one taken at once, while a newer place is out', async () => {
+		const { ask, asks } = gated();
+		const seed = new StepsBook(ask);
+		seed.update({ a: watched(5) });
+		asks[0].answer(true);
+		await seed.settled();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(9) });
+		// Answered before: taken at once, though the ask for 9 is out.
+		book.update({ a: watched(5) });
+		expect(book.of('a')?.resume.episode).toBe(6);
+		// A place nobody answered yet: asked once the ask out answers.
+		book.update({ a: watched(7) });
+		asks[1].answer(true);
+		await Promise.resolve();
+		await Promise.resolve();
+		// The answer for 9 is older than the one drawn: it is kept for
+		// its place, and not drawn.
+		expect(book.of('a')?.resume.episode).toBe(6);
+		expect(book.draw('a', watched(9))?.resume.episode).toBe(10);
+		await vi.waitFor(() => expect(asks).toHaveLength(3));
+		asks[2].answer(true);
+		await book.settled();
+		expect(book.of('a')?.resume.episode).toBe(8);
+		expect(book.now('a')?.resume.episode).toBe(8);
+	});
+
 	it('draws for a viewer what its reader answered for the place it reads as now', async () => {
 		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
 		const first = new StepsBook(ask);

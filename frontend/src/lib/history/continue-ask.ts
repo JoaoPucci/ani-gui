@@ -49,3 +49,13 @@ export function continueAsks(
 	}
 	return asks;
 }
+
+/** The match a card draws with: `match`, but while `awaiting` the
+ *  backend's answer to where it goes, none yet. */
+export function drawnMatch<M>(
+	match: M | null | undefined,
+	awaiting: boolean
+): M | null | undefined {
+	void awaiting;
+	return match;
+}

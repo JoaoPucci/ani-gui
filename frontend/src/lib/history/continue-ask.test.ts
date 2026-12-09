@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
-import { continueAsk, continueAsks } from './continue-ask';
+import { continueAsk, continueAsks, drawnMatch } from './continue-ask';
 
 const row = (id: string, ep_no: string): HistoryEntry => ({ id, ep_no, title: id });
 const show = (id: string, episode_count: number | null) => ({ id, episode_count }) as KitsuAnimeRef;
@@ -55,5 +55,23 @@ describe('continueAsks', () => {
 		expect(continueAsks([row('a', '5')], { a: show('ka', null) }, {}, () => false)).toEqual({
 			a: { cap: null, last_watched: 5, left_part_way: false }
 		});
+	});
+});
+
+describe('drawnMatch', () => {
+	// A card draws as it did before its match landed until the backend
+	// answers where it goes: no episode is offered yet, and a look
+	// remembered from an earlier visit is neither drawn over nor
+	// forgotten for it.
+	it('draws a card awaiting its answer as one whose match is not in', () => {
+		const match = show('k', 12);
+		expect(drawnMatch(match, true)).toBeUndefined();
+	});
+
+	it('draws a card with its match once answered, or with none', () => {
+		const match = show('k', 12);
+		expect(drawnMatch(match, false)).toBe(match);
+		expect(drawnMatch(null, false)).toBeNull();
+		expect(drawnMatch(undefined, false)).toBeUndefined();
 	});
 });

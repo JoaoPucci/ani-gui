@@ -33,6 +33,9 @@ export interface UpNextState {
 	/** The player's own next-episode step is open (`stepOpen`): not the
 	 *  entry's end. */
 	readonly hasNext: boolean;
+	/** The backend has answered where the episode playing goes: until
+	 *  it has, the step reads closed, and the entry's end is not known. */
+	readonly stepsAnswered: boolean;
 	readonly resumeHolding: boolean;
 	readonly dismissed: boolean;
 	/** The <video> itself is fullscreen: nothing else on the page is drawn. */

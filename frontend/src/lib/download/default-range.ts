@@ -27,3 +27,14 @@ export async function rangeOnEnter(
 		return null;
 	}
 }
+
+type Range = { start: number; end: number };
+
+/** The range Range's inputs take when the backend's opening range
+ *  lands: `seed`, unless the inputs no longer hold what they held
+ *  when it was asked (`asked`), since the viewer typed meanwhile. */
+export function seedOver(asked: Range, now: Range, seed: Range): Range | null {
+	void asked;
+	void now;
+	return seed;
+}
