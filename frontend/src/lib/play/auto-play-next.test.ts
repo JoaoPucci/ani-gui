@@ -109,3 +109,38 @@ describe('decideAutoPlayNext — a step the player has closed', () => {
 		});
 	});
 });
+
+describe('decideAutoPlayNext — an episode no longer at its end', () => {
+	it('advances only while the episode is still at its end', () => {
+		expect(decideAutoPlayNext({ enabled: true, next: next(5, 12), atEnd: false })).toEqual({
+			advance: false
+		});
+		expect(decideAutoPlayNext({ enabled: true, next: next(5, 12), atEnd: true })).toEqual({
+			advance: true,
+			target: 6
+		});
+	});
+
+	it('never advances an episode the viewer went back into, whatever else holds', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 30 }),
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				(episode, enabled, open, handedOff, stepOpen) => {
+					expect(
+						decideAutoPlayNext({
+							enabled,
+							next: { episode, open },
+							handedOff,
+							stepOpen,
+							atEnd: false
+						})
+					).toEqual({ advance: false });
+				}
+			)
+		);
+	});
+});

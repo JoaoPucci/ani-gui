@@ -3262,7 +3262,8 @@
 				enabled: autoPlayNext,
 				handedOff: handoff.handedOff,
 				next: around?.next,
-				stepOpen: nextOpen
+				stepOpen: nextOpen,
+				atEnd: videoEnded
 			});
 			if (!decision.advance) return;
 			actions.started();
