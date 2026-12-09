@@ -1,0 +1,91 @@
+/**
+ * Where a viewer goes from where they stand in a show, and what is
+ * known of the other audio, as the backend answers them
+ * (`POST /api/availability/steps` and `/api/availability/other-audio`,
+ * `backend/src/offer/steps.rs`).
+ *
+ * The pages hand over what they hold of a show (the cap they draw
+ * with, the extras the check listed, how far a download may go) and
+ * where the viewer stands (the last episode watched, whether it was
+ * left part-way, the episode playing). The backend answers Continue's
+ * episode, the steps either side of the episode playing and the range
+ * a download opens on, the same way whichever way the app finds
+ * video. The pages work none of it out themselves.
+ *
+ * The types here are held to the backend's by `$lib/wire-contract.test.ts`.
+ */
+
+import type { OfferSpan } from './offer';
+
+/** What a page holds of a show, and where its viewer stands in it.
+ *  Every field may be left out: an ask that says nothing is a viewer
+ *  with no history on a page that plays nothing. */
+export interface StepsAsk {
+	/** The cap the page draws with; absent or `null` is no bound. */
+	cap?: number | null;
+	/** The extras the check listed, as it wrote them. */
+	extras?: string[];
+	/** The last episode the viewer's history names, as the page reads
+	 *  the row. */
+	last_watched?: number | null;
+	/** Whether that episode was left part-way, its position kept. */
+	left_part_way?: boolean;
+	/** The episode playing, on a page that plays one. */
+	playing?: number | null;
+	/** How far a download may go, as the page counts it. */
+	download_max?: number | null;
+}
+
+/** A body of `POST /api/availability/steps`. */
+export interface StepsAsks {
+	asks: StepsAsk[];
+}
+
+/** One step from the episode playing: where it goes, named even
+ *  where it is closed (zero before episode 1), and whether it may be
+ *  taken. */
+export interface Step {
+	episode: number;
+	open: boolean;
+}
+
+/** The steps either side of the episode playing. */
+export interface StepsAround {
+	previous: Step;
+	next: Step;
+}
+
+/** The episode Continue plays. */
+export interface StepsResume {
+	episode: number;
+}
+
+/** Where the viewer goes from where they stand. */
+export interface Steps {
+	resume: StepsResume;
+	/** Present when the ask named an episode playing. */
+	around?: StepsAround;
+	/** The range a download opens on. */
+	download: OfferSpan;
+}
+
+/** The answer of `POST /api/availability/steps`: one per ask, in the
+ *  asks' order. */
+export interface StepsAnswers {
+	steps: Steps[];
+}
+
+/** A body of `POST /api/availability/other-audio`: the show, the
+ *  audio it plays in, and the episode asked about, when one is. */
+export interface OtherAudioAsk {
+	kitsu_id: string;
+	mode: string;
+	episode?: number | null;
+}
+
+/** What is known of the other audio: whether the show has it, and
+ *  whether the episode asked about does. `null` is "not known". */
+export interface OtherAudio {
+	show: boolean | null;
+	episode: boolean | null;
+}

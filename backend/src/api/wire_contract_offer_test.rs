@@ -1,7 +1,9 @@
 //! The offer's share of the wire contract (`crate::offer`): what the
 //! check answers in the video sources' mode, what its question says
 //! of the viewer beside the released question, and the names its
-//! answer carries. Split from `wire_contract_test.rs` like the
+//! answer carries; and the two reads a page makes beside the check in
+//! either mode, where its viewer goes and what is known of the other
+//! audio. Split from `wire_contract_test.rs` like the
 //! routes are from `api/mod.rs`.
 //!
 //! The released question (`AvailabilityArgs`) is read here too, and
@@ -14,6 +16,9 @@ use super::{request, response, some};
 use crate::offer::answer::Viewer;
 use crate::offer::merge::{OfferedVersion, Reason, Resume, ShowOffer, Unsettled, Withheld};
 use crate::offer::resume::{Around, OtherAudio, Span};
+use crate::offer::steps::{
+    self, Answers, Ask, Asks, OtherAudioAsk, Resume as StepsResume, Step, Steps,
+};
 
 fn version(full: bool) -> OfferedVersion {
     OfferedVersion {
@@ -80,10 +85,55 @@ fn offer(full: bool) -> ShowOffer {
     }
 }
 
+const STEP: Step = Step {
+    episode: 13.0,
+    open: false,
+};
+
+fn steps_around() -> steps::Around {
+    steps::Around {
+        previous: Step {
+            episode: 11.5,
+            open: true,
+        },
+        next: STEP,
+    }
+}
+
+fn steps_of(full: bool) -> Steps {
+    Steps {
+        resume: StepsResume { episode: 12.5 },
+        around: some(full, steps_around()),
+        download: Span { from: 1, to: 12 },
+    }
+}
+
+fn answers(full: bool) -> Answers {
+    Answers {
+        steps: if full {
+            vec![steps_of(true)]
+        } else {
+            Vec::new()
+        },
+    }
+}
+
 pub(super) fn responses(out: &mut Map<String, Value>) {
     let mut put = |name: &str, v: Value| {
         out.insert(name.to_owned(), v);
     };
+    put("StepsAnswers", response(&answers(true), &answers(false)));
+    put("Steps", response(&steps_of(true), &steps_of(false)));
+    put(
+        "StepsResume",
+        response(&steps_of(true).resume, &steps_of(false).resume),
+    );
+    put("StepsAround", response(&steps_around(), &steps_around()));
+    put("Step", response(&STEP, &STEP));
+    put(
+        "OtherAudio",
+        response(&other_audio(true), &other_audio(false)),
+    );
     put("ShowOffer", response(&offer(true), &offer(false)));
     put("OfferVersion", response(&version(true), &version(false)));
     put("OfferSpan", response(&SPAN, &SPAN));
@@ -98,6 +148,12 @@ pub(super) fn responses(out: &mut Map<String, Value>) {
 
 pub(super) fn requests(out: &mut Map<String, Value>) {
     out.insert("OfferViewerArgs".into(), request::<Viewer>(&json!({})));
+    out.insert("StepsAsks".into(), request::<Asks>(&json!({ "asks": [] })));
+    out.insert("StepsAsk".into(), request::<Ask>(&json!({})));
+    out.insert(
+        "OtherAudioAsk".into(),
+        request::<OtherAudioAsk>(&json!({ "kitsu_id": "46474", "mode": "sub" })),
+    );
 }
 
 pub(super) fn enums(out: &mut Map<String, Value>) {

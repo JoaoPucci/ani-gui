@@ -181,6 +181,17 @@ import {
 	type OfferWithheld,
 	type ShowOffer
 } from './availability/offer';
+import type {
+	OtherAudio,
+	OtherAudioAsk,
+	Step,
+	Steps,
+	StepsAnswers,
+	StepsAround,
+	StepsAsk,
+	StepsAsks,
+	StepsResume
+} from './availability/steps';
 import type { StreamProvider } from './history/show-key';
 import type { ReleaseInfo } from './update/release-parse';
 import type {
@@ -790,6 +801,12 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		show: 'boolean|null',
 		episode: 'boolean|null'
 	} satisfies Spec<OfferOtherAudio>,
+	StepsAnswers: { steps: 'object[]' } satisfies Spec<StepsAnswers>,
+	Steps: { resume: 'object', around: '?object', download: 'object' } satisfies Spec<Steps>,
+	StepsResume: { episode: 'number' } satisfies Spec<StepsResume>,
+	StepsAround: { previous: 'object', next: 'object' } satisfies Spec<StepsAround>,
+	Step: { episode: 'number', open: 'boolean' } satisfies Spec<Step>,
+	OtherAudio: { show: 'boolean|null', episode: 'boolean|null' } satisfies Spec<OtherAudio>,
 	Ended: {
 		ticket: 'number',
 		landed: 'boolean'
@@ -995,6 +1012,24 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			left_part_way: 'optional',
 			playing: 'optional'
 		} satisfies BodySpec<OfferViewerArgs>
+	},
+	StepsAsks: { spec: { asks: 'required' } satisfies BodySpec<StepsAsks> },
+	StepsAsk: {
+		spec: {
+			cap: 'optional',
+			extras: 'optional',
+			last_watched: 'optional',
+			left_part_way: 'optional',
+			playing: 'optional',
+			download_max: 'optional'
+		} satisfies BodySpec<StepsAsk>
+	},
+	OtherAudioAsk: {
+		spec: {
+			kitsu_id: 'required',
+			mode: 'required',
+			episode: 'optional'
+		} satisfies BodySpec<OtherAudioAsk>
 	},
 	AvailabilityWarmArgs: {
 		spec: { items: 'required' } satisfies BodySpec<AvailabilityWarmBody>

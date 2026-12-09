@@ -1,0 +1,133 @@
+// Where each viewer a page shows goes, as the backend answers it: the
+// page draws the latest answer, and an action waits for the answer to
+// what the page holds now, asking again after a failed one. The rules
+// themselves are the backend's (offer/steps.rs, its own tests).
+
+import { describe, expect, it, vi } from 'vitest';
+import type { Steps, StepsAsk } from './steps';
+import { StepsBook } from './steps-book.svelte';
+import { fakeSteps } from '../../test/steps-fake';
+
+/** An ask the test answers by hand, in any order. */
+function gated() {
+	const asks: { asks: StepsAsk[]; answer: (ok: boolean) => void }[] = [];
+	const ask = vi.fn(
+		(a: StepsAsk[]) =>
+			new Promise<Steps[]>((resolve, reject) => {
+				asks.push({
+					asks: a,
+					answer: (ok) => (ok ? resolve(fakeSteps(a)) : reject(new Error('down')))
+				});
+			})
+	);
+	return { ask, asks };
+}
+
+const watched = (last: number): StepsAsk => ({ cap: 12, last_watched: last });
+
+describe('StepsBook', () => {
+	it('draws nothing for a viewer until the backend answers, then its answer', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		expect(book.of('a')).toBeUndefined();
+		expect(asks[0].asks).toEqual([watched(5)]);
+		asks[0].answer(true);
+		await book.settled();
+		expect(book.of('a')?.resume.episode).toBe(6);
+		expect(book.now('a')?.resume.episode).toBe(6);
+	});
+
+	it('asks once for what did not change', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		asks[0].answer(true);
+		await book.settled();
+		book.update({ a: watched(5) });
+		expect(ask).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps drawing the last answer while one for a changed place is out, and acts only on the new one', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		asks[0].answer(true);
+		await book.settled();
+		book.update({ a: watched(6) });
+		expect(book.of('a')?.resume.episode).toBe(6);
+		expect(book.now('a')).toBeUndefined();
+		const acted = book.when('a');
+		asks[1].answer(true);
+		expect((await acted)?.resume.episode).toBe(7);
+		expect(book.of('a')?.resume.episode).toBe(7);
+	});
+
+	it('asks once for places that changed while an answer was out, with the latest', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		book.update({ a: watched(6) });
+		book.update({ a: watched(7) });
+		expect(ask).toHaveBeenCalledTimes(1);
+		asks[0].answer(true);
+		await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+		expect(asks[1].asks).toEqual([watched(7)]);
+		asks[1].answer(true);
+		await book.settled();
+		expect(book.now('a')?.resume.episode).toBe(8);
+	});
+
+	it('answers each of several viewers by its own key', async () => {
+		const book = new StepsBook((a) => Promise.resolve(fakeSteps(a)));
+		book.update({ a: watched(5), b: { cap: 3, last_watched: 3 }, c: {} });
+		await book.settled();
+		expect(book.now('a')?.resume.episode).toBe(6);
+		expect(book.now('b')?.resume.episode).toBe(3);
+		expect(book.now('c')?.resume.episode).toBe(1);
+		expect(book.now('d')).toBeUndefined();
+	});
+
+	it('asks nothing for a page that holds nobody', async () => {
+		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
+		const book = new StepsBook(ask);
+		book.update({});
+		await book.settled();
+		expect(ask).not.toHaveBeenCalled();
+		expect(book.now('a')).toBeUndefined();
+	});
+
+	it('leaves the last answer drawn when an ask fails, and asks again when an action waits', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		asks[0].answer(true);
+		await book.settled();
+		book.update({ a: watched(6) });
+		asks[1].answer(false);
+		await book.settled();
+		expect(book.of('a')?.resume.episode).toBe(6);
+		expect(book.now('a')).toBeUndefined();
+		const acted = book.when('a');
+		expect(ask).toHaveBeenCalledTimes(3);
+		asks[2].answer(true);
+		expect((await acted)?.resume.episode).toBe(7);
+	});
+
+	it('acts on nothing when the ask an action waited for fails again', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		asks[0].answer(false);
+		await book.settled();
+		const acted = book.when('a');
+		asks[1].answer(false);
+		expect(await acted).toBeUndefined();
+	});
+
+	it('takes an answer that does not answer every ask as a failed one', async () => {
+		const book = new StepsBook(() => Promise.resolve([]));
+		book.update({ a: watched(5) });
+		expect(await book.when('a')).toBeUndefined();
+	});
+});
