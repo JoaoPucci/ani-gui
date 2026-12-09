@@ -28,7 +28,9 @@
 //! be the wrong one, or when it cannot be asked now (switched off
 //! sources are never handed to the plan; one that is down and not due
 //! a trial is). Why each was skipped is kept, since what a play says
-//! when nothing is served depends on it.
+//! when nothing is served depends on it. A source with a list of its
+//! own skipped as unusable is still walked, with its site closed
+//! ([`Plan::walked`]): what it remembers may serve without its site.
 
 use std::time::Duration;
 
@@ -98,9 +100,20 @@ impl Plan {
     }
 
     /// The steps a play walks, in order, each with whether its source
-    /// may ask its site. Not written yet.
+    /// may ask its site: every step asked, open, and every step a
+    /// source with a list of its own was skipped for as unusable,
+    /// closed. Such a source may serve from what it remembers without
+    /// its site.
     pub fn walked(&self) -> impl Iterator<Item = (&Step, SiteAccess)> {
-        self.asked().map(|step| (step, SiteAccess::Open))
+        self.steps.iter().filter_map(|step| match step.skip {
+            None => Some((step, SiteAccess::Open)),
+            Some(Skip::Unusable)
+                if step.source.descriptor().addressing == Addressing::ByOwnListing =>
+            {
+                Some((step, SiteAccess::Closed))
+            }
+            Some(_) => None,
+        })
     }
 
     /// Whether a source that could have answered was skipped because
