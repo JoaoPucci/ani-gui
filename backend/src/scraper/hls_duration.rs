@@ -28,8 +28,9 @@ pub fn media_duration(playlist: &str) -> Option<f64> {
 
 /// How long the stream at `url` plays, in seconds: the media playlist
 /// there summed, or, when `url` is a master, the sum of one of its
-/// renditions — the lowest in bandwidth, the smallest to fetch, since
-/// every rendition of a master plays the same length. One request for
+/// renditions — the lowest in resolution, the smallest to fetch, since
+/// every rendition of a master plays the same length. A master whose
+/// rows name no resolution names no rendition to read. One request for
 /// a media playlist, two for a master. `None` when what answers names
 /// no length ([`media_duration`]).
 ///
@@ -40,8 +41,25 @@ pub async fn measured<P: super::PlaylistFetch + ?Sized>(
     url: &str,
     referer: Option<&str>,
 ) -> crate::error::Result<Option<f64>> {
-    let _ = (playlists, url, referer);
-    Ok(None)
+    let (body, served_from) = playlists.fetch_playlist_at(url, referer).await?;
+    if let Some(length) = media_duration(&body) {
+        return Ok(Some(length));
+    }
+    if !super::is_hls_playlist(&body) {
+        return Ok(None);
+    }
+    // Highest resolution first: the last is the smallest.
+    let Some(smallest) = super::parse_master_variants(&body).into_iter().last() else {
+        return Ok(None);
+    };
+    let Ok(rendition) = url::Url::parse(&served_from).and_then(|base| base.join(&smallest.url))
+    else {
+        return Ok(None);
+    };
+    let body = playlists
+        .fetch_playlist(rendition.as_str(), referer)
+        .await?;
+    Ok(media_duration(&body))
 }
 
 #[cfg(test)]
