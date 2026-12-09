@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
 	failedHeroImages,
 	heroImageRatios,
+	measureHeroImage,
 	naturalRatio,
 	noteHeroImageFailed,
 	noteHeroImageSize,
@@ -217,5 +218,26 @@ describe('noteHeroImageSize', () => {
 		noteHeroImageSize(STRIP, 0, 400);
 		expect(heroImageRatios.get(WHOLE)).toBeCloseTo(1920 / 1080);
 		expect(heroImageRatios.has(STRIP)).toBe(false);
+	});
+});
+
+describe('measureHeroImage', () => {
+	afterEach(() => heroImageRatios.clear());
+	const DRAWN = '/api/image?url=https%3A%2F%2Fk%2Fbanner.jpg';
+	/** An image element that has decoded at `width` by `height`. */
+	const decoded = (width: number, height: number) =>
+		Object.assign(new EventTarget(), { naturalWidth: width, naturalHeight: height });
+
+	it('measures an image as it loads, under the address it was drawn from', () => {
+		const img = decoded(1600, 400);
+		measureHeroImage(img as unknown as HTMLImageElement, DRAWN);
+		img.dispatchEvent(new Event('load'));
+		expect(heroImageRatios.get(DRAWN)).toBe(4);
+	});
+	it('measures nothing once the image is taken down', () => {
+		const img = decoded(1600, 400);
+		measureHeroImage(img as unknown as HTMLImageElement, DRAWN).destroy();
+		img.dispatchEvent(new Event('load'));
+		expect(heroImageRatios.has(DRAWN)).toBe(false);
 	});
 });
