@@ -52,6 +52,7 @@ pub struct ByNumber {
     pages: Arc<dyn Pages>,
     pool: SqlitePool,
     clock: fn() -> u64,
+    files: Option<Arc<dyn crate::sources::dub::StreamFiles>>,
 }
 
 impl ByNumber {
@@ -64,6 +65,17 @@ impl ByNumber {
             pages,
             pool,
             clock: facts::now,
+            files: None,
+        }
+    }
+
+    /// The source, handing the dub check `files` to read its streams
+    /// through ([`Source::files`]).
+    #[must_use]
+    pub fn with_files(self, files: Arc<dyn crate::sources::dub::StreamFiles>) -> Self {
+        Self {
+            files: Some(files),
+            ..self
         }
     }
 
@@ -120,6 +132,10 @@ const fn kept_answers(cx: &Cx) -> bool {
 impl Source for ByNumber {
     fn descriptor(&self) -> &'static Descriptor {
         self.descriptor
+    }
+
+    fn files(&self) -> Option<Arc<dyn crate::sources::dub::StreamFiles>> {
+        self.files.clone()
     }
 
     /// Numbered from the show's place on its MyAnimeList entry, where

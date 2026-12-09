@@ -132,6 +132,12 @@ impl Source for ListingSource {
         self.descriptor
     }
 
+    /// The proxy's own reader of streams: the way the player reads the
+    /// files this source serves.
+    fn files(&self) -> Option<Arc<dyn crate::sources::dub::StreamFiles>> {
+        Some(Arc::new(crate::sources::dub::ProxyFiles::of(&self.state)))
+    }
+
     /// Its gate's word: any response from its site since the app
     /// started.
     fn heard_this_launch(&self) -> bool {

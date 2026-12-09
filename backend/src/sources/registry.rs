@@ -146,11 +146,8 @@ fn by_number(id: SourceId, state: &Arc<AppState>) -> Option<ByNumber> {
         return None;
     }
     let pages = clients::pages_for(state, id)?;
-    Some(ByNumber::new(
-        id.descriptor(),
-        pages,
-        state.cache_pool.clone(),
-    ))
+    let files = Arc::new(super::dub::ProxyFiles::of(state));
+    Some(ByNumber::new(id.descriptor(), pages, state.cache_pool.clone()).with_files(files))
 }
 
 /// The providers the resolver's walks ask, in order: the

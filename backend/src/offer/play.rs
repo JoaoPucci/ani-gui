@@ -64,8 +64,8 @@ pub struct Resolved {
 /// once the play has run [`run::WATCHDOG`] with nothing served.
 ///
 /// # Errors
-/// [`AniError::NotPlayableNow`] or [`AniError::EpisodeUnavailable`]
-/// when nothing served the episode.
+/// [`AniError::NotPlayableNow`], [`AniError::EpisodeUnavailable`] or,
+/// for a dub, [`AniError::NoDub`] when nothing served the episode.
 pub async fn resolve(
     state: &Arc<AppState>,
     on: SourcesOn,
@@ -117,7 +117,8 @@ pub(crate) async fn played_since(
     match run::run_since(pool, seats, &asked, since, on_still).await {
         Ok(played) => Ok(Resolved { show, played }),
         Err(Unserved::NotNow) => Err(AniError::NotPlayableNow),
-        Err(Unserved::Unavailable | Unserved::NoDub { .. }) => Err(AniError::EpisodeUnavailable),
+        Err(Unserved::Unavailable) => Err(AniError::EpisodeUnavailable),
+        Err(Unserved::NoDub { sub_served }) => Err(AniError::NoDub { sub_served }),
     }
 }
 

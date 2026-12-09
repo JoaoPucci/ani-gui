@@ -112,7 +112,8 @@ pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
     let file = judging.file(served);
     match kept::read(judging.pool, &file) {
         Some(Kept::Real) => return Judged::Plays,
-        Some(Kept::SameAsSub) => return Judged::NotADub { sub_served: false },
+        // The file was found to be the source's sub: the sub is served.
+        Some(Kept::SameAsSub) => return Judged::NotADub { sub_served: true },
         Some(Kept::Unchecked) if trusted => return Judged::Plays,
         Some(Kept::Unchecked) | None => {}
     }

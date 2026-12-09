@@ -96,8 +96,8 @@ fn spot_key(spot: &Spot) -> String {
 /// for that note reads to say there is no dub
 /// ([`crate::sources::notes::note_bad`]).
 pub fn mark_no_dub(pool: &SqlitePool, spot: &Spot, sub_served: bool) {
-    let _ = sub_served;
-    if meta_cache_put(pool, &spot_key(spot), "true", KEPT_SECS).is_err() {
+    let body = if sub_served { SUB_SERVED } else { NO_SUB_SEEN };
+    if meta_cache_put(pool, &spot_key(spot), body, KEPT_SECS).is_err() {
         tracing::debug!(
             source = spot.source.label(),
             "sources: a no-dub mark not kept"
@@ -113,5 +113,10 @@ pub fn no_dub(pool: &SqlitePool, spot: &Spot) -> Option<bool> {
     meta_cache_get(pool, &spot_key(spot))
         .ok()
         .flatten()
-        .map(|_| false)
+        .map(|body| body == SUB_SERVED)
 }
+
+/// A no-dub mark's body when the file was the source's sub.
+const SUB_SERVED: &str = "sub_served";
+/// A no-dub mark's body when no sub was seen.
+const NO_SUB_SEEN: &str = "no_sub_seen";
