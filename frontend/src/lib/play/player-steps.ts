@@ -25,12 +25,13 @@ export function playerStepsAsk(
 }
 
 /** Ask `ask` now, so a player asking it later is answered at once;
- *  settles once it is answered, or failed. */
+ *  settles once it is answered, or failed. The question is not asked
+ *  again after that: the player's own book asks it again if it must. */
 export function warmPlayerSteps(
 	ask: StepsAsk,
 	read: (asks: StepsAsk[]) => Promise<Steps[]> = askSteps
 ): Promise<void> {
 	const book = new StepsBook(read);
 	book.update({ player: ask });
-	return book.settled();
+	return book.settled().finally(() => book.end());
 }

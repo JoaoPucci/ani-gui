@@ -10,7 +10,10 @@
  * for a changed place is out, the last one, so a label does not blink
  * whenever the history row is read again. An action waits for the
  * answer to what the page holds now (`when`), asking for it again when
- * the last one failed, and acts on nothing when that fails too. One
+ * the last one failed, and acts on nothing when that fails too; a
+ * question that failed is asked again by itself after a longer pause
+ * ($lib/availability/steps-later), so a page drawing nothing for it
+ * does not stay that way while the viewer has nothing to act on. One
  * question is out at a time; places that change meanwhile are asked
  * once it answers, or fails. A failed answer leaves the last one drawn,
  * and an answer for a place older than the one drawn is kept but not
@@ -25,6 +28,7 @@
 import type { Steps, StepsAsk } from './steps';
 import { askAll, byViewer, keepAll, keptBy, recall, type Asks, type Reader } from './steps-kept';
 import { asksNow, landed } from './steps-landing';
+import { AskedLater } from './steps-later';
 
 export class StepsBook {
 	#ask: Reader;
@@ -41,6 +45,8 @@ export class StepsBook {
 	// Aborted as the page goes: its questions are dropped, and nothing
 	// more is asked or drawn.
 	#ended = new AbortController();
+	// A question that failed for good, asked again by itself.
+	#later = new AskedLater(this.settled.bind(this), this.#ended.signal);
 
 	constructor(ask: Reader) {
 		this.#ask = ask;
@@ -73,6 +79,7 @@ export class StepsBook {
 		if (!known) return false;
 		this.#answer = { key: this.#wanted, seq: this.#seq, steps: known };
 		this.#failed = false;
+		this.#later.settled(false);
 		return true;
 	}
 
@@ -120,6 +127,7 @@ export class StepsBook {
 		}
 		this.#out = null;
 		for (const done of this.#waiters.splice(0)) done();
+		this.#later.settled(this.#failed);
 	}
 
 	/** The page has gone: the question out is dropped, and nothing more

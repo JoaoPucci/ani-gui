@@ -307,6 +307,73 @@ describe('StepsBook', () => {
 		expect(ask).toHaveBeenCalledTimes(1);
 	});
 
+	it('asks again by itself after a pause once an ask failed, and draws what it answers', async () => {
+		vi.useFakeTimers();
+		try {
+			const { ask, asks } = gated();
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			asks[0].answer(false);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.of('a')).toBeUndefined();
+			await vi.advanceTimersByTimeAsync(4_999);
+			expect(asks).toHaveLength(1);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(asks).toHaveLength(2);
+			asks[1].answer(true);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.of('a')?.resume.episode).toBe(6);
+			// Answered: nothing more is asked.
+			await vi.advanceTimersByTimeAsync(120_000);
+			expect(asks).toHaveLength(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('pauses from the first again once a place is drawn from what was kept', async () => {
+		vi.useFakeTimers();
+		try {
+			const { ask, asks } = gated();
+			const book = new StepsBook(ask);
+			book.update({ a: watched(3) });
+			asks[0].answer(true);
+			await vi.advanceTimersByTimeAsync(0);
+			book.update({ a: watched(4) });
+			asks[1].answer(false);
+			await vi.advanceTimersByTimeAsync(5_000);
+			asks[2].answer(false);
+			await vi.advanceTimersByTimeAsync(0);
+			// Pausing fifteen seconds now; the page goes back to a kept place.
+			book.update({ a: watched(3) });
+			await vi.advanceTimersByTimeAsync(15_000);
+			book.update({ a: watched(9) });
+			asks[asks.length - 1].answer(false);
+			await vi.advanceTimersByTimeAsync(0);
+			const before = asks.length;
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(asks.length).toBe(before + 1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('asks nothing by itself once ended after a failed ask', async () => {
+		vi.useFakeTimers();
+		try {
+			const { ask, asks } = gated();
+			const book = new StepsBook(ask);
+			book.update({ a: watched(7) });
+			asks[0].answer(false);
+			await vi.advanceTimersByTimeAsync(0);
+			book.end();
+			await vi.advanceTimersByTimeAsync(120_000);
+			expect(asks).toHaveLength(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('asks for a place the page moved to while a failed ask was out', async () => {
 		const { ask, asks } = gated();
 		const book = new StepsBook(ask);

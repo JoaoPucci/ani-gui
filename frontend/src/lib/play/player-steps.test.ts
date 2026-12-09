@@ -25,6 +25,19 @@ describe('warmPlayerSteps', () => {
 		expect(read).toHaveBeenCalledTimes(1);
 	});
 
+	it('asks nothing more once it failed: the player asks again if it must', async () => {
+		vi.useFakeTimers();
+		try {
+			const read = vi.fn(() => Promise.reject(new Error('down')));
+			await warmPlayerSteps(playerStepsAsk(null, [], 4), read);
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(read).toHaveBeenCalledTimes(1);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('settles when the backend cannot be asked', async () => {
 		await expect(
 			warmPlayerSteps(playerStepsAsk(null, [], 4), () => Promise.reject(new Error('down')))
