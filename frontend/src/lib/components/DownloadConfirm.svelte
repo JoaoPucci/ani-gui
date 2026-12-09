@@ -13,7 +13,7 @@
 	import { startDownload } from '$lib/download/start';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
-	import { RANGE_FALLBACK_CAP, rangeOnEnter, seedOver } from '$lib/download/default-range';
+	import { RANGE_FALLBACK_CAP, rangeOnEnter } from '$lib/download/default-range';
 	import { rangeError as rangeErrorFor } from '$lib/download/range-error';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
@@ -69,20 +69,15 @@
 	/** Seed Range's inputs with the range the backend opens one on for
 	 *  `max` ($lib/download/default-range), while the modal is still in
 	 *  Range and the viewer has typed nothing in them meanwhile; a
-	 *  failed ask leaves them as they are. `asked` is what they hold
-	 *  now, handed in: read here, inside the opening effect, it would
-	 *  make every edit re-run that effect. */
-	function seedRange(max: number | null, asked: { start: number; end: number }) {
+	 *  failed ask leaves them as they are. */
+	function seedRange(max: number | null) {
 		const mine = ++seedAsks;
 		void rangeOnEnter(max).then((r) => {
-			// Asked by a dialog since closed, or before a later ask.
-			if (mine !== seedAsks) return;
-			const seed =
-				r && mode === 'range' ? seedOver(asked, { start: startEp, end: endEp }, r) : null;
-			if (seed) {
-				startEp = seed.start;
-				endEp = seed.end;
-			}
+			// Asked by a dialog since closed, or before a later ask, or
+			// typed over since.
+			if (mine !== seedAsks || !r || mode !== 'range') return;
+			startEp = r.start;
+			endEp = r.end;
 		});
 	}
 
@@ -122,7 +117,7 @@
 			// Starting directly in Range (detail page, count unknown):
 			// seed with the backend's opening range so the user lands
 			// on a useful default rather than clicked-ep..clicked-ep.
-			if (desiredMode === 'range') seedRange(maxEpisode, { start: initStart, end: initEnd });
+			if (desiredMode === 'range') seedRange(maxEpisode);
 		}
 	});
 
@@ -265,7 +260,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') seedRange(maxEpisode, { start: startEp, end: endEp });
+								if (mode !== 'range') seedRange(maxEpisode);
 								mode = 'range';
 							}}
 						>
@@ -334,7 +329,7 @@
 								// last episode of a 13-episode show). Re-clicks
 								// while already in Range are a no-op for the
 								// inputs — don't blow away mid-edit values.
-								if (mode !== 'range') seedRange(maxEpisode, { start: startEp, end: endEp });
+								if (mode !== 'range') seedRange(maxEpisode);
 								mode = 'range';
 							}}
 						>
