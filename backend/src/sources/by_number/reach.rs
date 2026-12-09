@@ -64,8 +64,8 @@ impl Reach {
     }
 
     /// Whether the reach vouches for how far the source goes where
-    /// nobody may ask it (a card check, the cached batch, a site
-    /// closed to requests): it covers the count, or a walk ended
+    /// nobody may ask it (the answer a card's check is told its verdict
+    /// in, the cached batch, a site closed to requests): it covers the count, or a walk ended
     /// within the hour. An older "not there" says nothing of now.
     #[must_use]
     pub fn vouches(self, count: Option<u32>, now: u64) -> bool {

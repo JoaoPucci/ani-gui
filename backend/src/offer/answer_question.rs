@@ -91,7 +91,9 @@ pub(super) const fn other(audio: Audio) -> Audio {
 /// page was handed where the catalogue read nothing: a read that did
 /// not answer leaves the show found by the page's own title, year,
 /// kind, count and status, as the released check finds it. A check nobody
-/// waits on reads no catalogue at all, and is found that way.
+/// waits on reads only what the catalogue has kept
+/// ([`crate::foundation::placing::kept`]), and is found that way past
+/// it.
 pub(super) async fn show_asked(state: &Arc<AppState>, on: SourcesOn, asked: &Question) -> Show {
     let args = &asked.released;
     let ask = Ask {

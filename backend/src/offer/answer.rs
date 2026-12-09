@@ -5,10 +5,12 @@
 //! source that is switched on what it holds, and hands what they said
 //! to [`super::merge::merge`]. It decides only who is asked, and how:
 //!
-//! - **Kept facts first.** A check nobody waits on (a card's, in the
-//!   background) and the batch read ([`kept_verdicts`]) ask no site
-//!   and read no catalogue: every source answers from what it has
-//!   kept. A check a viewer
+//! - **Kept facts first.** The batch read ([`kept_verdicts`]) asks
+//!   no site and reads the catalogue only as far as it is kept: every
+//!   source answers from what it has kept. A check nobody waits on (a
+//!   card's, in the background) asks the sources in turn first
+//!   ([`super::card::check`]), at their pace for cards, and its answer
+//!   is then read the same way and told the card's verdict. A check a viewer
 //!   waits on asks a site only where what is kept does not settle the
 //!   question. A viewer's ask to check again is the exception: what
 //!   is kept is the claim being questioned, and every source that can
