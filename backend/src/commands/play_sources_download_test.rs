@@ -241,6 +241,37 @@ fn each_copy_of_an_episode_gets_a_file_of_its_own_under_a_name_not_the_sources()
 }
 
 #[test]
+fn a_name_tagged_for_the_uncensored_copy_names_a_file_a_source_asked_by_number_serves_without_the_tag(
+) {
+    // 0.19.x played the uncensored copy by default, so its rows and the
+    // names kept from them often carry the tag. A source asked by number
+    // serves the numbered copy, which is not the uncensored one.
+    let chosen = tempfile::tempdir().expect("dir");
+    std::fs::create_dir(chosen.path().join("Old Show")).expect("the old folder");
+    let tagged = ["Old Show (Uncensored)".to_string()];
+    let place = place_among(chosen.path(), None, &tagged, "Show 1", "3");
+    assert_eq!(place.dir, chosen.path().join("Old Show"));
+    assert_eq!(place.stem, "Old Show Episode 3");
+}
+
+#[test]
+fn a_name_tagged_as_the_released_version_tagged_it_finds_the_uncensored_file_it_filed() {
+    // hianime also tags a copy "[Uncensored]", and the released download
+    // named the file by hianime's title as written.
+    use crate::commands::play_native_versions::VersionKind;
+    let chosen = tempfile::tempdir().expect("dir");
+    let folder = chosen.path().join("Old Show");
+    std::fs::create_dir(&folder).expect("the old folder");
+    std::fs::write(folder.join("Old Show [Uncensored] Episode 3.mp4"), b"video")
+        .expect("the uncensored episode");
+    let released = ["Old Show [Uncensored]".to_string()];
+    let uncensored = in_copy(VersionKind::Uncensored);
+    let place = place_among(chosen.path(), Some(&uncensored), &released, "Show 1", "3");
+    assert_eq!(place.dir, folder);
+    assert_eq!(place.stem, "Old Show [Uncensored] Episode 3");
+}
+
+#[test]
 fn an_episode_a_released_title_filed_under_its_former_number_is_found_under_it() {
     let chosen = tempfile::tempdir().expect("dir");
     let folder = chosen.path().join("Old Show");
