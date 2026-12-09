@@ -192,8 +192,9 @@ export function removeAfterExit(dir: string): void {
  *  the app has exited, and again once its backend has had time to stop,
  *  or at once if the launch never starts. A worker killed before its
  *  app exits leaves the profile behind. Every launch is guarded: a
- *  content security policy violation or an uncaught renderer error the
- *  test did not declare fails it (./policy-guard.ts).
+ *  content security policy violation, an uncaught renderer error or a
+ *  stale Svelte read the test did not declare fails it
+ *  (./policy-guard.ts).
  *
  *  `flagsFile` is the test run's flags file (`ANI_GUI_TEST_FLAGS_FILE`,
  *  which flags-file.ts writes) and the only way to name one: a value in
