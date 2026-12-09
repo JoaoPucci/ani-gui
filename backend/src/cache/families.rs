@@ -203,8 +203,9 @@ pub(crate) const SOURCE_NOTE: &str = "source-note:v1:";
 /// video sources' mode.
 pub(crate) const SOURCE_COUNT: &str = "source-count:v1:";
 /// The name a download in the video sources found a show filed under
-/// by a released version, per Kitsu entry, so the show's later
-/// episodes keep its folder. Written only in the video sources' mode.
+/// by a released version, per Kitsu entry and download folder, so the
+/// show's later episodes keep its folder. Written only in the video
+/// sources' mode.
 pub(crate) const DOWNLOAD_FILED: &str = "download-filed:v1:";
 
 /// The reverse mappings, at the version this build reads.

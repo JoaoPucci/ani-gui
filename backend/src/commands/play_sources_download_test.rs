@@ -505,7 +505,7 @@ async fn download_one(
 #[tokio::test]
 async fn a_short_name_the_page_searches_by_does_not_pick_a_folder() {
     // The page passes Kitsu's short names too, for the search; one can
-    // be another show's name. Only the entry's own titles name a folder.
+    // be another show's name. Only the names tied to the entry name a folder.
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());
     let (bin, dest) = (
