@@ -113,7 +113,7 @@
 	} from '$lib/play/play-cache';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
-	import { whileHeld } from '$lib/navigation/held';
+	import { pageActions, whileHeld } from '$lib/navigation/held';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { detailWarmTargets } from '$lib/play/warm-plan';
@@ -335,6 +335,15 @@
 	 */
 	const navigationClaims = createNavigationClaims();
 	beforeNavigate((nav) => navigationClaims.started(nav));
+	/** The page's clicks that wait, and the actions that pass them over:
+	 *  a click holds the page while the visit is the same, the page is
+	 *  still here, no navigation away started and no other click or
+	 *  action started since ($lib/navigation/held). */
+	const actions = pageActions({
+		visit: () => visit,
+		gone: () => gone,
+		claim: () => navigationClaims.claim()
+	});
 	/**
 	 * Write back what the re-ask learned about the show.
 	 *
@@ -458,6 +467,7 @@
 			isBusy: () => actionBusy,
 			hold: (caption) => {
 				actionBusy = true;
+				actions.started();
 				actionProgress = caption;
 			},
 			heldCaption: () => actionProgress,
@@ -489,6 +499,7 @@
 	function onRecheckEpisode(n: number) {
 		if (actionBusy) return;
 		actionBusy = true;
+		actions.started();
 		actionProgress = m.detail_ep_recheck_busy();
 		capGate.request(n);
 	}
@@ -1653,6 +1664,8 @@
 		}
 		const mode = audio;
 		const version = versionChoice;
+		// A click still waiting for where it goes yields to this play.
+		actions.started();
 		// Where the player goes from the episode, asked now, so it names
 		// its steps as it opens ($lib/play/player-steps).
 		void warmPlayerSteps(playerStepsAsk(null, [], ep));
@@ -1786,19 +1799,11 @@
 	 *  the offer is for the page's own resume row. */
 	async function startLinkPicker() {
 		const own = resumeEntry?.id === linkSession.offer?.entry.id;
-		const holds = clickHolds();
+		const holds = actions.click();
 		const known = own ? defaultEpisode() : null;
 		const episode = known instanceof Promise ? await known : known;
 		if (!holds()) return;
 		void linkSession.start(episode ?? undefined);
-	}
-
-	/** Whether a click made now still holds the page: the same visit,
-	 *  the page still here, and no navigation away started since. */
-	function clickHolds(): () => boolean {
-		const atVisit = visit;
-		const here = navigationClaims.claim();
-		return () => visit === atVisit && !gone && here();
 	}
 
 	async function onPlay() {
@@ -1807,7 +1812,7 @@
 		if (nothingAiredYet || airingIsPending) return;
 		// The episode may be asked for first: the click acts on its
 		// answer only while it still holds the page.
-		const known = whileHeld(defaultEpisode(), clickHolds());
+		const known = whileHeld(defaultEpisode(), actions.click());
 		const episode = known instanceof Promise ? await known : known;
 		if (episode === null || nothingAiredYet || airingIsPending) return;
 		void startPlay(episode);
@@ -1830,7 +1835,7 @@
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (!detail || nothingAiredYet || airingIsPending) return;
-		const known = whileHeld(defaultEpisode(), clickHolds());
+		const known = whileHeld(defaultEpisode(), actions.click());
 		const episode = known instanceof Promise ? await known : known;
 		if (episode === null || !detail || nothingAiredYet || airingIsPending) return;
 		const mode = audio;

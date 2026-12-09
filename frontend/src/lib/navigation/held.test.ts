@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { whileHeld } from './held';
+import { pageActions, whileHeld } from './held';
 
 describe('whileHeld', () => {
 	it('hands back what is known at once, in the same turn, held or not', () => {
@@ -29,6 +29,73 @@ describe('whileHeld', () => {
 				const landed = whileHeld(Promise.resolve(value), () => held);
 				held = after;
 				expect(await landed).toBe(after ? value : null);
+			})
+		);
+	});
+});
+
+describe('pageActions', () => {
+	function page() {
+		const state = { visit: 1, gone: false, place: 5 as unknown, epoch: 0 };
+		const actions = pageActions({
+			visit: () => state.visit,
+			gone: () => state.gone,
+			place: () => state.place,
+			claim: () => {
+				const at = state.epoch;
+				return () => state.epoch === at;
+			}
+		});
+		return { state, actions };
+	}
+
+	it('holds a click while nothing happened since', () => {
+		const { actions } = page();
+		expect(actions.click()()).toBe(true);
+	});
+
+	it('lets a click go once the visit, the place or the page changed, or a navigation started', () => {
+		for (const change of [
+			(s: ReturnType<typeof page>['state']) => (s.visit = 2),
+			(s: ReturnType<typeof page>['state']) => (s.place = 6),
+			(s: ReturnType<typeof page>['state']) => (s.gone = true),
+			(s: ReturnType<typeof page>['state']) => (s.epoch = 1)
+		]) {
+			const { state, actions } = page();
+			const holds = actions.click();
+			change(state);
+			expect(holds()).toBe(false);
+		}
+	});
+
+	it('lets a click go once a later click was made or an action started', () => {
+		const { actions } = page();
+		const first = actions.click();
+		const second = actions.click();
+		expect(first()).toBe(false);
+		expect(second()).toBe(true);
+		actions.started();
+		expect(second()).toBe(false);
+	});
+
+	it('reads no place for a page that names none', () => {
+		const actions = pageActions({ visit: () => 1, gone: () => false, claim: () => () => true });
+		expect(actions.click()()).toBe(true);
+	});
+
+	it('holds only the latest of any run of clicks and actions, while nothing else changed', () => {
+		fc.assert(
+			fc.property(fc.array(fc.boolean(), { minLength: 1, maxLength: 12 }), (steps) => {
+				const { actions } = page();
+				const clicks: (() => boolean)[] = [];
+				for (const isClick of steps) {
+					if (isClick) clicks.push(actions.click());
+					else actions.started();
+				}
+				const lastIsClick = steps[steps.length - 1];
+				clicks.forEach((holds, i) => {
+					expect(holds()).toBe(lastIsClick && i === clicks.length - 1);
+				});
 			})
 		);
 	});

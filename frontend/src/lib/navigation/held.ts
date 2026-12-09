@@ -2,7 +2,9 @@
  * What an action waits for, kept only while the action still holds the
  * page ($lib/navigation/claims): a click that waits for an answer and
  * then acts must not act once the viewer has moved on or the page has
- * gone. Known at once, it is the click's in its own turn, as before.
+ * gone, or once the viewer started something else since
+ * (`pageActions`). Known at once, it is the click's in its own turn, as
+ * before.
  */
 
 /** `known` at once; else once it lands, while `holds()` still says the
@@ -10,4 +12,51 @@
 export function whileHeld<T>(known: T | Promise<T>, holds: () => boolean): T | Promise<T | null> {
 	if (!(known instanceof Promise)) return known;
 	return known.then((value) => (holds() ? value : null));
+}
+
+/** What a page reads to tell whether a click still holds it. */
+export interface PageHold {
+	/** The page's visit: another show, or the same one come back to. */
+	visit: () => unknown;
+	/** Whether the page has gone. */
+	gone: () => boolean;
+	/** A navigation claim taken now ($lib/navigation/claims). */
+	claim: () => () => boolean;
+	/** Where on the page the click was made, when that matters (the
+	 *  player's episode): a click made at another place holds nothing. */
+	place?: () => unknown;
+}
+
+export interface PageActions {
+	/** An action started now, not from a click that waits: a click still
+	 *  waiting is passed over by it. */
+	started(): void;
+	/** A click made now that waits for an answer: whether it still holds
+	 *  the page — the same visit and place, the page still here, no
+	 *  navigation away started since, and no other click or action since,
+	 *  so the viewer's later choice is the one acted on. */
+	click(): () => boolean;
+}
+
+export function pageActions(page: PageHold): PageActions {
+	// Clicks and actions, counted in order: a click holds only while it
+	// is the latest.
+	let latest = 0;
+	return {
+		started() {
+			latest += 1;
+		},
+		click() {
+			const mine = ++latest;
+			const visit = page.visit();
+			const place = page.place?.();
+			const here = page.claim();
+			return () =>
+				latest === mine &&
+				page.visit() === visit &&
+				page.place?.() === place &&
+				!page.gone() &&
+				here();
+		}
+	};
 }
