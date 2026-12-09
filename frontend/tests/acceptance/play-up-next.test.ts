@@ -26,6 +26,7 @@ import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
 import { availabilityAnswer, episodeAnswer } from '../answers';
 import { watchPageFetches } from './page-fetches';
+import { forgetNavigationListeners, startNavigation } from './navigation';
 import { recordMotion, setReducedMotion } from './motion';
 import { playerVideo, playerVideoInSlot } from './player-video';
 import { m } from '../../src/lib/paraglide/messages';
@@ -1270,5 +1271,66 @@ describe("the Up next card's read", () => {
 		unmount(app!);
 		app = null;
 		await until(() => fetches.failed.some(upNextRead), 'the Up next read cancelled', 2000);
+	});
+});
+
+// Auto-play at an episode's end waits for where the episode playing
+// goes when the backend has not said yet. A viewer who leaves the
+// player meanwhile, or a page that goes, must not have the next
+// episode started when the answer lands.
+/** The plays the viewer's own steps started since `from`, without the
+ *  warms of the episode next. */
+const switchesSince = (from: number) => playsSince(from).filter((u) => !u.includes('prefetch=1'));
+
+describe('watch route — auto-play waiting for where the episode goes', () => {
+	beforeEach(() => forgetNavigationListeners());
+
+	it('starts nothing once a navigation away started during the wait', async () => {
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['2.5']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		startNavigation();
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore)).toEqual([]);
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+	});
+
+	it('starts nothing once the page went during the wait', async () => {
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['3.5']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		unmount(app!);
+		app = null;
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore)).toEqual([]);
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+	});
+
+	it('goes on to the next episode once the answer lands while the viewer stays', async () => {
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['4.5']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		releaseSteps();
+		await until(() => switchesSince(streamsBefore).length > 0, 'the next episode asked for');
 	});
 });
