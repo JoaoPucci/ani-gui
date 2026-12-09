@@ -289,13 +289,20 @@ pub(crate) fn answered(
     }
 }
 
-/// The version that played: the one asked for when its copy served,
-/// none when the numbered copy served in its place.
+/// The version that played: the copy the source names as the one that
+/// served, when the show is listed in several; otherwise the one asked
+/// for when its copy served, none when the numbered copy served in its
+/// place.
 pub(crate) fn played_version(
     asked: Option<VersionKind>,
     played: &crate::offer::run::Played,
 ) -> Option<VersionKind> {
-    asked.filter(|_| played.which == Which::AsAsked)
+    played
+        .served
+        .listed
+        .as_ref()
+        .and_then(|row| row.copy)
+        .or_else(|| asked.filter(|_| played.which == Which::AsAsked))
 }
 
 #[cfg(test)]

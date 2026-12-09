@@ -39,7 +39,7 @@ pub(super) fn listed_row(
             native.unread_past,
             native.resolved_slot,
         ),
-        copy: None,
+        copy: native.version,
     }
 }
 
