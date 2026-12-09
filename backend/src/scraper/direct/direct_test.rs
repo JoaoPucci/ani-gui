@@ -1065,3 +1065,34 @@ async fn zokoanimes_card_at_its_own_numbered_address_is_its_absence() {
         Err(AniError::ParseFailed { .. })
     ));
 }
+
+#[tokio::test]
+async fn a_stream_is_measured_through_the_hosts_walk_from_its_smallest_rendition() {
+    // A master and its one rendition, asked with the stream's referer:
+    // the file's length is the sum of the rendition's segments.
+    let master = "https://cdn.invalid/1/master.m3u8";
+    let rendition = "https://cdn.invalid/1/v.m3u8";
+    let media = "#EXTM3U\n#EXTINF:600.0,\na.ts\n#EXTINF:840.5,\nb.ts\n#EXT-X-ENDLIST\n";
+    let c = megaplay_client(Hosts::new().page(master, MASTER).page(rendition, media));
+    let stream = crate::scraper::provider::ResolvedStream {
+        url: master.into(),
+        referer: Some("https://megaplay.buzz/".into()),
+        subtitles: Vec::new(),
+    };
+    assert_eq!(c.measured(&stream).await, Some(1_440.5));
+    assert_eq!(
+        c.transport().referer_of(rendition).as_deref(),
+        Some("https://megaplay.buzz/")
+    );
+}
+
+#[tokio::test]
+async fn a_stream_that_cannot_be_read_has_no_length() {
+    let c = megaplay_client(Hosts::new());
+    let stream = crate::scraper::provider::ResolvedStream {
+        url: "https://cdn.invalid/gone/master.m3u8".into(),
+        referer: None,
+        subtitles: Vec::new(),
+    };
+    assert_eq!(c.measured(&stream).await, None);
+}

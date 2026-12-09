@@ -699,3 +699,31 @@ async fn with_the_switch_on_a_slow_catalogue_read_still_tells_the_page_it_is_wor
     assert!(ended.is_some(), "{}", told.body);
     assert!(still.is_some() && still < ended, "{}", told.body);
 }
+
+#[tokio::test]
+async fn with_the_switch_on_a_download_nothing_serves_ends_its_stream_with_an_error() {
+    // Whichever comes first on this machine, no download tool or no
+    // source holding the episode, the stream ends with one error event
+    // and nothing is filed.
+    let kitsu = kitsu().await;
+    let nothing = Holding {
+        sites: [Vec::new(), Vec::new()],
+        listing: Vec::new(),
+    };
+    let seated = seated(&kitsu, true, &nothing);
+    let app = test_router(Arc::clone(&seated.state));
+    let dest = tempfile::tempdir().expect("dest");
+    let download = with(&json!({ "download_dir": dest.path().to_string_lossy() }));
+    let uri = format!("/api/download/stream?{}", query_of(&download));
+    let told = told(send(&app, "GET", &uri, None).await).await;
+    assert_eq!(told.status, StatusCode::OK);
+    assert_eq!(
+        told.body.matches("event: error").count(),
+        1,
+        "{}",
+        told.body
+    );
+    assert!(!told.body.contains("event: done"), "{}", told.body);
+    assert_eq!(std::fs::read_dir(dest.path()).expect("dest").count(), 0);
+    assert_eq!(history(&seated.state), []);
+}
