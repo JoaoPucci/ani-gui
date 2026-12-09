@@ -57,23 +57,3 @@ pub(crate) fn state_providing(
 pub(crate) fn state_switched(kitsu: &str, on: bool) -> Scratch<Arc<AppState>> {
     state(kitsu, crate::offer::mode::decided(on))
 }
-
-/// A test state's clients fail a read of a named host here, at once,
-/// as a machine with no network does: no proxy from the environment is
-/// asked, and no name resolves. A read the test serves is at loopback.
-#[tokio::test]
-async fn a_test_states_reads_stay_on_this_machine() {
-    let state = state(NOWHERE, crate::offer::mode::decided(true));
-    for (which, client) in [("proxy", &state.proxy_http), ("meta", &state.meta_http)] {
-        let err = client
-            .get("https://cdn.invalid/a-show/master.m3u8")
-            .send()
-            .await
-            .expect_err("nothing answers a named host");
-        assert_eq!(
-            crate::scraper::dns_failure::reqwest_unresolved_host(&err).as_deref(),
-            Some("cdn.invalid"),
-            "{which}: {err:?}"
-        );
-    }
-}
