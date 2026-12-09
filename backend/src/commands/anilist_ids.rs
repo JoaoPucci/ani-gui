@@ -54,6 +54,13 @@ fn cached_id(pool: &SqlitePool, key: &str) -> Option<Option<u32>> {
     }
 }
 
+/// AniList's kept answer for the MyAnimeList number of its media
+/// `media_id`, as [`mal_id_for_media_id`] keeps it: `Some(None)` when
+/// AniList records none, `None` when nothing is kept. Asks nothing.
+pub(crate) fn kept_mal_id_for_media_id(pool: &SqlitePool, media_id: u32) -> Option<Option<u32>> {
+    cached_id(pool, &mal_id_key(media_id))
+}
+
 /// Record an answer AniList gave. Best-effort: a failed write costs
 /// one more AniList request.
 fn remember_id(pool: &SqlitePool, key: &str, id: Option<u32>) {

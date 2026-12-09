@@ -20,18 +20,41 @@ use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::offer::SourcesOn;
-use crate::sources::{Cx, Filing};
+use crate::sources::{Cx, Filing, ShowQuery};
 
+use super::identity::{self, Number};
 use super::witness::Witness;
-use super::{Ask, Show};
+use super::{entry, filing, Ask, Show};
 
 /// Where the show `ask` names is asked for by number, as the app
 /// has kept it. Asks nobody. A number or a filing not kept is
 /// [`Filing::Unread`].
 #[must_use]
 pub fn kept(state: &AppState, _on: SourcesOn, ask: &Ask<'_>) -> Show {
-    let _ = state;
-    Show::unread(ask)
+    let pool = &state.cache_pool;
+    let (mal_id, filing) = match identity::kept(pool, ask.kitsu_id) {
+        Number::Entry(mal) => (
+            Some(mal),
+            filing::kept(pool, ask.kitsu_id, mal).unwrap_or(Filing::Unread),
+        ),
+        Number::None => (None, Filing::NoEntry),
+        Number::Unread => (None, Filing::Unread),
+    };
+    placed(ask, mal_id, filing)
+}
+
+/// The show `ask` names, on MyAnimeList entry `mal_id` filed as
+/// `filing`, and nothing else read of it.
+fn placed(ask: &Ask<'_>, mal_id: Option<u32>, filing: Filing) -> Show {
+    let unread = Show::unread(ask);
+    Show {
+        query: ShowQuery {
+            mal_id,
+            filing,
+            ..unread.query
+        },
+        ..unread
+    }
 }
 
 /// Where the show `ask` names is asked for by number, read for a
@@ -58,6 +81,33 @@ pub(crate) async fn for_card_asking(
     witnesses: &[&dyn Witness],
     anilist: Option<&str>,
 ) -> Show {
-    let _ = (state, on, cx, witnesses, anilist, Filing::Unread);
-    Show::unread(ask)
+    let read = async {
+        let mal = match identity::number(state, ask.kitsu_id, anilist).await {
+            Number::Entry(mal) => mal,
+            Number::None => return placed(ask, None, Filing::NoEntry),
+            Number::Unread => return Show::unread(ask),
+        };
+        if let Some(filing) = filing::kept(&state.cache_pool, ask.kitsu_id, mal) {
+            return placed(ask, Some(mal), filing);
+        }
+        // The filing is read as the full read reads it, from Kitsu's
+        // entry for the show.
+        let Some(ours) = entry::entry(state, on, ask.kitsu_id, anilist).await else {
+            return placed(ask, Some(mal), Filing::Unread);
+        };
+        let reading = filing::Reading {
+            state,
+            cx,
+            witnesses,
+            anilist,
+        };
+        placed(
+            ask,
+            Some(mal),
+            filing::filing(&reading, on, &ours, mal).await,
+        )
+    };
+    tokio::time::timeout(super::BUDGET, read)
+        .await
+        .unwrap_or_else(|_| Show::unread(ask))
 }

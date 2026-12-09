@@ -17,6 +17,25 @@ pub(super) enum Number {
     Unread,
 }
 
+/// The MyAnimeList number of Kitsu's `kitsu_id` as [`number`] has
+/// kept it, asking nobody: [`Number::Unread`] where a row it would
+/// read is not kept.
+pub(super) fn kept(pool: &crate::cache::SqlitePool, kitsu_id: &str) -> Number {
+    let Some(ids) = crate::commands::external_ids::kept_external_ids(pool, kitsu_id) else {
+        return Number::Unread;
+    };
+    let through_anilist = match (ids.mal, ids.anilist) {
+        (Some(mal), _) => return Number::Entry(mal),
+        (None, None) => return Number::None,
+        (None, Some(media)) => crate::commands::anilist_ids::kept_mal_id_for_media_id(pool, media),
+    };
+    match through_anilist {
+        Some(Some(mal)) => Number::Entry(mal),
+        Some(None) => Number::None,
+        None => Number::Unread,
+    }
+}
+
 /// The MyAnimeList number of Kitsu's `kitsu_id`: Kitsu's own mapping
 /// first, and AniList's record for the AniList media Kitsu maps the
 /// show to only where Kitsu gives no MyAnimeList number. The same
