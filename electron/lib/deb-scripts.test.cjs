@@ -32,7 +32,8 @@ const PROFILE = "etc/apparmor.d/ani-gui";
 
 // The scripts are Debian maintainer scripts, run here under /bin/sh;
 // on any other platform there is nothing to run them on.
-const test = (name, fn) => nodeTest(name, { skip: process.platform !== "linux" }, fn);
+const test = (name, fn) =>
+  nodeTest(name, { skip: process.platform !== "linux" && "Debian maintainer scripts run under /bin/sh, on Linux" }, fn);
 
 // Running a script that does not honour DPKG_ROOT would reach the
 // real /opt and /usr/local/bin. Refuse before running it.
