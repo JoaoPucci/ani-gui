@@ -693,6 +693,21 @@ async fn a_source_that_cannot_be_asked_is_read_on_a_check_again_as_one_that_did_
     )
     .await;
     assert_eq!(offer.withheld, withheld(&[(9, 24, Reason::NotHostedYet)]));
+    // So does one that holds nothing: when every source says the show
+    // is not on it, that is the answer.
+    for kept in [Says::NotCarried, Says::Reach(0)] {
+        let refusing = Fake::numbered(0, Says::NotCarried);
+        let empty = Fake::listing(Says::Down).keeping(Audio::Sub, kept);
+        let offer = answer(
+            &state,
+            &again(),
+            &show(Ceiling::Count(24)),
+            &[seat(&refusing), down(&empty)],
+        )
+        .await;
+        assert!(!offer.available, "{kept:?}");
+        assert_eq!(offer.unsettled, None, "{kept:?}");
+    }
 }
 
 #[tokio::test]
