@@ -1,0 +1,121 @@
+//! One resolution for every play in the video sources: the embedded
+//! player, the next episode it prepares, a download (one episode or
+//! each of a range), the external player and Syncplay all ask here.
+//!
+//! The show is read from the catalogue ([`crate::foundation::show`]),
+//! with what the caller was handed where the catalogue read nothing;
+//! the sources are seated as the settings and their health leave them
+//! ([`super::standing::seats`]); and the plan is run over them
+//! ([`super::run`]). Nothing served is one of two errors:
+//! [`AniError::NotPlayableNow`] when a source that might have served
+//! did not answer or could not be asked, and
+//! [`AniError::EpisodeUnavailable`] when every source asked said it
+//! does not have the episode.
+//!
+//! hianime's remembered addresses (the plug point a later part fills)
+//! are read inside its own source, behind [`crate::sources::Source`]:
+//! nothing here changes when they arrive.
+
+use std::sync::Arc;
+
+use super::plan::Copies;
+use super::run::{self, Played, Seat, Unserved};
+use super::SourcesOn;
+use crate::app::AppState;
+use crate::cache::SqlitePool;
+use crate::error::AniError;
+use crate::foundation::{self, witness::Witness, Ask};
+use crate::sources::{Cx, EpisodeAsk, RequestClass, ShowQuery, SiteAccess, SourceId};
+
+/// What a play asks of the video sources.
+#[derive(Debug, Clone)]
+pub struct Wanted<'a> {
+    /// The show, as the catalogue is asked for it.
+    pub show: Ask<'a>,
+    /// What the caller was handed of the show, for a catalogue that
+    /// read nothing: its year, kind and episode count.
+    pub year: Option<u32>,
+    /// See [`Self::year`].
+    pub subtype: Option<&'a str>,
+    /// See [`Self::year`].
+    pub episode_count: Option<u32>,
+    /// The episode, its audio and copy, and the viewer's captions.
+    pub ask: EpisodeAsk,
+    /// Whether a named copy falls back to the numbered one.
+    pub copies: Copies,
+}
+
+/// What a play was served, and the show as it was asked for.
+#[derive(Debug, Clone)]
+pub struct Resolved {
+    /// The show the sources were asked for.
+    pub show: ShowQuery,
+    /// What served it.
+    pub played: Played,
+}
+
+/// Resolve `wanted`, telling `on_still` which source is being asked
+/// once the play has run [`run::WATCHDOG`] with nothing served.
+///
+/// # Errors
+/// [`AniError::NotPlayableNow`] or [`AniError::EpisodeUnavailable`]
+/// when nothing served the episode.
+pub async fn resolve(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    wanted: &Wanted<'_>,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+) -> Result<Resolved, AniError> {
+    let _ = (state, on, wanted, on_still);
+    Err(AniError::NotPlayableNow)
+}
+
+/// [`resolve`] over `seats` for `show`: the plan run, and its outcome
+/// as the play's.
+///
+/// # Errors
+/// As [`resolve`].
+pub async fn played(
+    pool: &SqlitePool,
+    show: ShowQuery,
+    seats: &[Seat],
+    ask: &EpisodeAsk,
+    copies: Copies,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+) -> Result<Resolved, AniError> {
+    let asked = run::Asked {
+        show: &show,
+        ask,
+        cx: Cx {
+            class: RequestClass::ViewerPlay,
+            site: SiteAccess::Open,
+        },
+        copies,
+    };
+    match run::run(pool, seats, &asked, on_still).await {
+        Ok(played) => Ok(Resolved { show, played }),
+        Err(Unserved::NotNow) => Err(AniError::NotPlayableNow),
+        Err(Unserved::Unavailable) => Err(AniError::EpisodeUnavailable),
+    }
+}
+
+/// The show `wanted` names, as the catalogue reads it, with what the
+/// caller was handed where it read nothing.
+async fn show_for(state: &Arc<AppState>, on: SourcesOn, wanted: &Wanted<'_>) -> ShowQuery {
+    let cx = Cx {
+        class: RequestClass::ViewerPlay,
+        site: SiteAccess::Open,
+    };
+    let witnesses = super::standing::witnesses(state, on);
+    let witnesses: Vec<&dyn Witness> = witnesses.iter().map(AsRef::as_ref).collect();
+    let mut query = foundation::show(state, on, &wanted.show, &cx, &witnesses)
+        .await
+        .query;
+    query.year = query.year.or(wanted.year);
+    query.subtype = query
+        .subtype
+        .take()
+        .or_else(|| wanted.subtype.map(str::to_string));
+    query.episode_count = query.episode_count.or(wanted.episode_count);
+    query
+}

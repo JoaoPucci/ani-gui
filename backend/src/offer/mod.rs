@@ -29,6 +29,7 @@ pub mod length_check;
 pub mod merge;
 pub mod mode;
 pub mod plan;
+pub mod play;
 pub mod resume;
 pub mod run;
 pub mod standing;
