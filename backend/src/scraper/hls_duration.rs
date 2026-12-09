@@ -26,6 +26,24 @@ pub fn media_duration(playlist: &str) -> Option<f64> {
     (segments > 0).then_some(total)
 }
 
+/// How long the stream at `url` plays, in seconds: the media playlist
+/// there summed, or, when `url` is a master, the sum of one of its
+/// renditions — the lowest in bandwidth, the smallest to fetch, since
+/// every rendition of a master plays the same length. One request for
+/// a media playlist, two for a master. `None` when what answers names
+/// no length ([`media_duration`]).
+///
+/// # Errors
+/// The fetcher's, for either request.
+pub async fn measured<P: super::PlaylistFetch + ?Sized>(
+    playlists: &P,
+    url: &str,
+    referer: Option<&str>,
+) -> crate::error::Result<Option<f64>> {
+    let _ = (playlists, url, referer);
+    Ok(None)
+}
+
 #[cfg(test)]
 #[path = "hls_duration_test.rs"]
 mod tests;

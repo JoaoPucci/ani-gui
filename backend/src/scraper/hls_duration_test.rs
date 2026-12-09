@@ -48,3 +48,107 @@ fn a_segment_whose_length_is_no_number_leaves_the_playlist_unread() {
 fn a_playlist_with_no_segment_has_no_length() {
     assert_eq!(media_duration("#EXTM3U\n#EXT-X-ENDLIST\n"), None);
 }
+
+/// Playlists by URL, and the URLs asked, in order.
+#[derive(Default)]
+struct Served {
+    bodies: std::collections::HashMap<String, String>,
+    asked: std::sync::Mutex<Vec<(String, Option<String>)>>,
+}
+
+impl Served {
+    fn with(mut self, url: &str, body: &str) -> Self {
+        self.bodies.insert(url.into(), body.into());
+        self
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked
+            .lock()
+            .expect("the log")
+            .iter()
+            .map(|(url, _)| url.clone())
+            .collect()
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::scraper::hls::PlaylistFetch for Served {
+    async fn fetch_playlist(
+        &self,
+        url: &str,
+        referer: Option<&str>,
+    ) -> crate::error::Result<String> {
+        self.fetch_playlist_at(url, referer)
+            .await
+            .map(|(body, _)| body)
+    }
+
+    async fn fetch_playlist_at(
+        &self,
+        url: &str,
+        referer: Option<&str>,
+    ) -> crate::error::Result<(String, String)> {
+        self.asked
+            .lock()
+            .expect("the log")
+            .push((url.into(), referer.map(str::to_owned)));
+        self.bodies
+            .get(url)
+            .map(|body| (body.clone(), url.to_string()))
+            .ok_or(crate::error::AniError::Network)
+    }
+}
+
+const MASTER: &str = "https://cdn.test/show/master.m3u8";
+const TWO_RENDITIONS: &str = "#EXTM3U\n\
+    #EXT-X-STREAM-INF:BANDWIDTH=5300000,RESOLUTION=1920x1080\n1080/index.m3u8\n\
+    #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\n360/index.m3u8\n";
+const MEDIA: &str = "#EXTM3U\n#EXTINF:10,\na.ts\n#EXTINF:4.5,\nb.ts\n#EXT-X-ENDLIST\n";
+
+#[tokio::test]
+async fn a_masters_length_is_read_from_its_smallest_rendition() {
+    let served = Served::default()
+        .with(MASTER, TWO_RENDITIONS)
+        .with("https://cdn.test/show/360/index.m3u8", MEDIA);
+    let length = measured(&served, MASTER, Some("https://site.test/"))
+        .await
+        .expect("read");
+    assert_eq!(length, Some(14.5));
+    assert_eq!(
+        served.asked(),
+        vec![
+            MASTER.to_string(),
+            "https://cdn.test/show/360/index.m3u8".to_string()
+        ]
+    );
+    assert!(served
+        .asked
+        .lock()
+        .expect("the log")
+        .iter()
+        .all(|(_, referer)| referer.as_deref() == Some("https://site.test/")));
+}
+
+#[tokio::test]
+async fn a_media_playlist_is_read_in_one_request() {
+    let served = Served::default().with(MASTER, MEDIA);
+    assert_eq!(
+        measured(&served, MASTER, None).await.expect("read"),
+        Some(14.5)
+    );
+    assert_eq!(served.asked().len(), 1);
+}
+
+#[tokio::test]
+async fn a_rendition_that_fails_is_the_fetchers_error() {
+    let served = Served::default().with(MASTER, TWO_RENDITIONS);
+    assert!(measured(&served, MASTER, None).await.is_err());
+}
+
+#[tokio::test]
+async fn a_page_names_no_length_and_asks_nothing_more() {
+    let served = Served::default().with(MASTER, "<html></html>");
+    assert_eq!(measured(&served, MASTER, None).await.expect("read"), None);
+    assert_eq!(served.asked().len(), 1);
+}

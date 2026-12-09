@@ -20,7 +20,7 @@ pub use fetch::PlaylistFetch;
 
 #[path = "hls_duration.rs"]
 mod duration;
-pub use duration::media_duration;
+pub use duration::{measured, media_duration};
 
 /// One variant row of a master playlist: the stream's vertical
 /// resolution and its URI, as the script's `anidb_m3u8` carves them
