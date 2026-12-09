@@ -224,8 +224,8 @@ impl Source for ListingSource {
         // released play's guard begins with the request; this one
         // begins after the catalogue read and any source asked before
         // this one. A removal in between is missed, and the numbering
-        // it took is written back for a key with no row left, which
-        // nothing reads, and which a later play would write the same.
+        // it took is written back as the next play of the show would
+        // write it, from the same listing.
         let asked = crate::history::guard::Asked::now(&state.history_path, kitsu_id);
         let mut attempt = ResolveAttempt {
             request,
