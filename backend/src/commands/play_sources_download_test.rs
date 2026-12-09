@@ -566,3 +566,21 @@ async fn a_folder_found_once_keeps_the_show_when_a_source_asked_by_number_serves
     }
     assert!(!dest.path().join("Show 1").exists());
 }
+
+#[tokio::test]
+async fn the_rest_of_a_range_keeps_the_folder_its_first_episode_found() {
+    // Episode 1 is served by the source that names 0.19.x's folder,
+    // episode 2 by one that names none. With nothing kept between them
+    // (a play that names no Kitsu entry keeps nothing), the range's own
+    // filing keeps the folder.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let chosen = tempfile::tempdir().expect("dir");
+    let folder = released_tree(chosen.path());
+    let mut filing = Filing::new(&seated.state, "", chosen.path());
+    let first = filing.place(Some(&filed("1", None)), "Show 1", "1");
+    assert_eq!(first.dir, folder);
+    let second = filing.place(None, "Show 1", "2");
+    assert_eq!(second.dir, folder);
+    assert_eq!(second.stem, "Show One - The Series Episode 2");
+}
