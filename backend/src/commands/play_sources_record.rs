@@ -51,7 +51,7 @@ pub(crate) fn record_watch(state: &AppState, watch: &Watch, requested: Epoch, ca
     let Some(kitsu) = crate::history::neutral::kitsu_of(&watch.show_id) else {
         return;
     };
-    let now = super::play_native_record::now_ms();
+    let now = crate::history::now_ms();
     let entry = row(watch, kitsu, Some(now));
     let asked = Asked {
         begun: requested,

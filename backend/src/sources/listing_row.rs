@@ -162,3 +162,24 @@ pub(super) fn unanswered(error: AniError) -> SourceError {
         SourceError::Inconclusive
     }
 }
+
+/// `work`, unless `first` is set and by then nothing was `heard`: then
+/// `None`, and `work` is dropped.
+pub(super) async fn first_answer_within<F: std::future::Future>(
+    work: F,
+    first: Option<std::time::Duration>,
+    heard: impl Fn() -> bool,
+) -> Option<F::Output> {
+    let Some(first) = first else {
+        return Some(work.await);
+    };
+    tokio::pin!(work);
+    tokio::select! {
+        out = &mut work => return Some(out),
+        () = tokio::time::sleep(first) => {}
+    }
+    if !heard() {
+        return None;
+    }
+    Some(work.await)
+}

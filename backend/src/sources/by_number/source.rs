@@ -30,7 +30,6 @@ use std::sync::Arc;
 use crate::cache::SqlitePool;
 use crate::foundation::witness::Witness;
 use crate::sources::by_number::kept;
-use crate::sources::by_number::reach::Reach;
 use crate::sources::by_number::site::Pages;
 use crate::sources::facts::{self, ShowScope};
 use crate::sources::{
@@ -42,6 +41,8 @@ use crate::sources::{
 mod play;
 #[path = "source_survey.rs"]
 mod survey;
+#[cfg(test)]
+use survey::within;
 #[path = "source_told.rs"]
 mod told;
 
@@ -191,19 +192,6 @@ impl Witness for ByNumber {
             return Err(SourceError::Inconclusive);
         }
         self.heard(self.pages.has(entry, episode, Audio::Sub).await)
-    }
-}
-
-/// `reach` read no further than the show's part of a shared entry:
-/// where the show starts on it is what the facts are kept by, and how
-/// many of its episodes are the show's can change under a kept reach.
-fn within(show: &ShowQuery, reach: Reach) -> Reach {
-    match show.filing {
-        Filing::Shared { count, .. } => Reach {
-            through: reach.through.min(count),
-            ..reach
-        },
-        _ => reach,
     }
 }
 

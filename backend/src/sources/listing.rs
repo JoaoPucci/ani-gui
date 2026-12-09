@@ -54,7 +54,7 @@ use crate::sources::health::{Failure, Outcome};
 #[path = "listing_row.rs"]
 mod row;
 
-use row::{entry, failure, kind_named, priority, question, read, unanswered};
+use row::{entry, failure, first_answer_within, kind_named, priority, question, read, unanswered};
 
 /// A source with a list of shows of its own, asked through the
 /// released resolver's provider `provider`.
@@ -278,27 +278,6 @@ impl Source for ListingSource {
             }
         }
     }
-}
-
-/// `work`, unless `first` is set and by then nothing was `heard`: then
-/// `None`, and `work` is dropped.
-async fn first_answer_within<F: std::future::Future>(
-    work: F,
-    first: Option<std::time::Duration>,
-    heard: impl Fn() -> bool,
-) -> Option<F::Output> {
-    let Some(first) = first else {
-        return Some(work.await);
-    };
-    tokio::pin!(work);
-    tokio::select! {
-        out = &mut work => return Some(out),
-        () = tokio::time::sleep(first) => {}
-    }
-    if !heard() {
-        return None;
-    }
-    Some(work.await)
 }
 
 /// What the viewer wants of a listing's subtitles: the choice picked

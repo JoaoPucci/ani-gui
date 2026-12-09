@@ -1,0 +1,89 @@
+//! The watchdog of a play (see [`super::WATCHDOG`]): split from the
+//! walk so each file stays inside the complexity ratchet's per-file
+//! bar.
+
+use super::WATCHDOG;
+use crate::sources::SourceId;
+
+/// When a play began, as its watchdog counts: the moment it is due,
+/// and whether the page has been told.
+#[derive(Debug)]
+pub struct Since {
+    pub(super) due: tokio::time::Instant,
+    /// The source the page was told of before the plan ran, until the
+    /// plan asks it: the page is not told of it twice in a row.
+    pub(super) told: Option<Option<SourceId>>,
+}
+
+impl Since {
+    /// A play beginning now.
+    #[must_use]
+    pub fn now() -> Self {
+        Self {
+            due: tokio::time::Instant::now() + WATCHDOG,
+            told: None,
+        }
+    }
+}
+
+/// `work`, done before any source is asked, with the page told of
+/// `first` if the watchdog comes due meanwhile.
+pub async fn before<F: std::future::Future>(
+    work: F,
+    since: &mut Since,
+    first: Option<SourceId>,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+) -> F::Output {
+    if since.told.is_some() {
+        return work.await;
+    }
+    tokio::pin!(work);
+    tokio::select! {
+        out = &mut work => return out,
+        () = tokio::time::sleep_until(since.due) => {}
+    }
+    if let Some(id) = first {
+        on_still(id);
+    }
+    since.told = Some(first);
+    work.await
+}
+
+/// The watchdog: tells the page, once a play has run [`WATCHDOG`] with
+/// nothing served, which source it is asking, and again at each source
+/// asked after.
+pub(super) struct Watch<'f> {
+    pub(super) due: tokio::time::Instant,
+    pub(super) told: bool,
+    /// The source the page was last told of before the plan ran.
+    pub(super) last: Option<SourceId>,
+    pub(super) on_still: &'f mut (dyn FnMut(SourceId) + Send),
+}
+
+impl Watch<'_> {
+    /// A source is about to be asked.
+    pub(super) fn asking(&mut self, id: SourceId) {
+        if self.told && self.last.take() != Some(id) {
+            (self.on_still)(id);
+        }
+    }
+
+    /// `work`, done for `id`, with the page told if the watchdog comes
+    /// due meanwhile.
+    pub(super) async fn over<F: std::future::Future>(
+        &mut self,
+        id: SourceId,
+        work: F,
+    ) -> F::Output {
+        tokio::pin!(work);
+        loop {
+            tokio::select! {
+                out = &mut work => return out,
+                () = tokio::time::sleep_until(self.due), if !self.told => {
+                    self.told = true;
+                    (self.on_still)(id);
+                }
+            }
+        }
+    }
+}
