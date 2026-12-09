@@ -2,7 +2,9 @@
 //! download itself, one episode and a range.
 
 use super::*;
-use crate::api::play_routes::tests::{history, kitsu, seated, Holding};
+#[cfg(unix)]
+use crate::api::play_routes::tests::history;
+use crate::api::play_routes::tests::{kitsu, seated, Holding};
 use crate::offer::Mode;
 
 fn on(state: &AppState) -> SourcesOn {
