@@ -261,3 +261,52 @@ async fn a_cards_check_counts_as_background_wherever_it_is_asked() {
         [crate::meta::anilist_gate::Class::Background]
     );
 }
+
+#[test]
+fn what_the_card_was_handed_fills_only_what_was_not_read() {
+    let ask = crate::foundation::Ask {
+        kitsu_id: "1",
+        title: "Show 1",
+        aliases: &[],
+        episode: None,
+    };
+    let mut args = card(1);
+    args.year = Some(2019);
+    args.subtype = Some("TV".to_string());
+    args.status = Some("current".to_string());
+    args.episode_count = Some(24);
+
+    // Nothing read: the card's own word on each reaches the sources,
+    // the status among them, which sets how long hianime keeps a row.
+    let unread = handed(crate::foundation::Show::unread(&ask), &args).query;
+    assert_eq!(unread.year, Some(2019));
+    assert_eq!(unread.subtype.as_deref(), Some("TV"));
+    assert_eq!(unread.status.as_deref(), Some("current"));
+    assert_eq!(unread.episode_count, Some(24));
+
+    // What was read stands.
+    let mut read = crate::foundation::Show::unread(&ask);
+    read.query.year = Some(2001);
+    read.query.subtype = Some("movie".to_string());
+    read.query.status = Some("finished".to_string());
+    read.query.episode_count = Some(1);
+    let read = handed(read, &args).query;
+    assert_eq!(read.year, Some(2001));
+    assert_eq!(read.subtype.as_deref(), Some("movie"));
+    assert_eq!(read.status.as_deref(), Some("finished"));
+    assert_eq!(read.episode_count, Some(1));
+}
+
+#[test]
+fn a_card_asks_the_dub_only_when_it_says_dub() {
+    for (mode, audio) in [
+        ("dub", Audio::Dub),
+        ("sub", Audio::Sub),
+        ("", Audio::Sub),
+        ("DUB", Audio::Sub),
+    ] {
+        let mut args = card(1);
+        args.mode = mode.to_string();
+        assert_eq!(audio_of(&args), audio, "{mode:?}");
+    }
+}

@@ -13,6 +13,81 @@ fn sources() -> impl Strategy<Value = Vec<Said>> {
     proptest::collection::vec(said(), 0..6)
 }
 
+fn verdicts() -> impl Strategy<Value = Verdict> {
+    prop_oneof![
+        Just(Verdict::Yes),
+        Just(Verdict::No),
+        Just(Verdict::NotKnown)
+    ]
+}
+
+/// Any of a source's answers to "do you carry the show".
+fn answer() -> impl Strategy<Value = Result<bool, SourceError>> {
+    prop_oneof![
+        any::<bool>().prop_map(Ok),
+        Just(Err(SourceError::NotCarried)),
+        Just(Err(SourceError::NothingNamed)),
+        Just(Err(SourceError::Inconclusive)),
+        Just(Err(SourceError::NoSuchEpisode)),
+        Just(Err(SourceError::Unreachable(
+            crate::error::AniError::Network
+        ))),
+        Just(Err(SourceError::Unreachable(
+            crate::error::AniError::Timeout
+        ))),
+        Just(Err(SourceError::Unreachable(
+            crate::error::AniError::GateRefused
+        ))),
+    ]
+}
+
+/// The kept answer of one source, whatever it kept and however it
+/// stands, as the check reads it before a card is told its verdict.
+fn kept_offer() -> impl Strategy<Value = crate::offer::merge::ShowOffer> {
+    use crate::offer::merge::{merge, Asked, Facts, Holdings, Place, SourceView, Standing};
+    let facts = prop_oneof![
+        Just(Facts::Unknown),
+        Just(Facts::NotCarried),
+        (proptest::option::of(1u32..30)).prop_map(|reach| Facts::Carried(Holdings {
+            reach,
+            absent: Vec::new(),
+            extras: Vec::new(),
+            versions: Vec::new(),
+        })),
+    ];
+    let standing = prop_oneof![
+        Just(Standing::Usable),
+        Just(Standing::Unusable),
+        Just(Standing::Silent),
+    ];
+    (
+        proptest::collection::vec((standing, facts), 0..3),
+        proptest::option::of(1u32..30),
+    )
+        .prop_map(|(views, count)| {
+            let views: Vec<SourceView> = views
+                .into_iter()
+                .map(|(standing, facts)| SourceView {
+                    standing,
+                    facts,
+                    pending: false,
+                })
+                .collect();
+            merge(
+                &Asked {
+                    place: Place::default(),
+                    kitsu_count: count,
+                    ceiling: count.map_or(
+                        crate::sources::Ceiling::Unknown,
+                        crate::sources::Ceiling::Count,
+                    ),
+                    other_audio: None,
+                },
+                &views,
+            )
+        })
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
@@ -71,5 +146,46 @@ proptest! {
             }),
         };
         prop_assert_ne!(Said::of(&answer, false), Said::Yes);
+    }
+
+    /// A source that can be asked says yes exactly when it answered
+    /// that it carries the show, no exactly when it answered that it
+    /// does not (or its list names nothing for it), and otherwise
+    /// says nothing either way.
+    #[test]
+    fn a_source_that_can_be_asked_says_what_it_answered(answer in answer()) {
+        let expected = match &answer {
+            Ok(true) => Said::Yes,
+            Ok(false) | Err(SourceError::NotCarried | SourceError::NothingNamed) => Said::No,
+            Err(_) => Said::NotKnown,
+        };
+        prop_assert_eq!(Said::of(&answer, true), expected);
+    }
+
+    /// A card is told its verdict whatever was kept: playable only on
+    /// a yes, and unsettled only when nothing is known.
+    #[test]
+    fn a_card_is_told_exactly_its_verdict(kept in kept_offer(), verdict in verdicts()) {
+        let told = told(kept, verdict);
+        prop_assert_eq!(told.available, verdict == Verdict::Yes);
+        prop_assert_eq!(
+            told.unsettled.is_some(),
+            verdict == Verdict::NotKnown
+        );
+    }
+
+    /// Telling a card its verdict changes nothing else of the answer,
+    /// marks a change as a change, and told twice is told once.
+    #[test]
+    fn telling_a_card_its_verdict_touches_only_the_verdict(kept in kept_offer(), verdict in verdicts()) {
+        let told_once = told(kept.clone(), verdict);
+        prop_assert_eq!(told(told_once.clone(), verdict), told_once.clone());
+        let changed = (kept.available, kept.unsettled) != (told_once.available, told_once.unsettled);
+        prop_assert_eq!(told_once.revision != kept.revision, changed);
+        let mut put_back = told_once;
+        put_back.available = kept.available;
+        put_back.unsettled = kept.unsettled;
+        put_back.revision = kept.revision.clone();
+        prop_assert_eq!(put_back, kept);
     }
 }
