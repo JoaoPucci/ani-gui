@@ -1,28 +1,31 @@
 // Acceptance: the topbar leaves the show's title its room.
 //
 // The topbar's row holds the breadcrumb (Home · the show · the
-// episode), the search pill and the window's buttons. When the row
-// runs short the search pill gives way first, down to its narrowest,
-// and the breadcrumb takes whatever shortfall is left, by its longest
-// label: the show's title, which ellipsises.
+// episode), the search pill, an update badge, the download dock and a
+// signed-in account's chip when there are any, and the window's
+// buttons. The show's title is owed six rem of it, whatever its length
+// (another label that gives way, six rem or all of itself where less).
+// When the row runs short, the rest of it gives
+// way in a set order until the title has that ($lib/topbar/fold, whose
+// own tests hold the order and the arithmetic): the gaps narrow, the
+// search's key hint goes, the account's chip shows its picture alone,
+// and last the trail moves to a row of its own under the rest.
 //
-// The pill's narrowest was its content's, and a text field is twenty
-// characters wide whatever it says: 350px and more of a 960px window,
-// which left the title "Fr…" in Russian. Now the field is sized by its
-// content, so an idle, empty pill is as wide as its placeholder needs.
-// Focused, the pill keeps the room it had, for the query and for the
-// results under it, or what a narrow window can spare. Left holding a
-// query, as it is on every page reached from a search, it asks for
-// twelve characters of it and no more.
+// The search pill is the window's width to say and nothing else's: it
+// was sized from the trail beside it before, so a page landing, which
+// names the show in the trail, narrowed it under the reader's eyes.
+// Now it is as wide idle as focused or holding a query, and never
+// narrower than its placeholder's words.
 //
-// The mounted cases read what the components render: the pill marks
-// itself as holding a query, which is what that rule hangs on,
-// and a label carries its whole text as a tooltip while it is cut.
-// happy-dom has no layout, so how the row shares its width is held as
-// syntactic constraints on the two style blocks, read with postcss and
-// Svelte's parser as tests/lint does. Whether the title really keeps
-// its room, in every locale and at every window, is measured in the
-// packaged app (electron/e2e/small-window-labels.spec.ts).
+// The mounted cases read what the components render: the bar carries
+// the fold's words, the pill marks itself as holding a query, and a
+// label carries its whole text as a tooltip while it is cut. happy-dom
+// has no layout, so how the row shares its width is held as syntactic
+// constraints on the style blocks, read with postcss and Svelte's
+// parser as tests/lint does. Whether the title really keeps its room,
+// in every locale, face and window, with every item the row can hold,
+// is measured in the packaged app (electron/e2e/topbar-crowded.spec.ts,
+// and small-window-labels.spec.ts for the row a signed-out reader has).
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -71,6 +74,7 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 import type { BreadcrumbSegment } from '../../src/lib/breadcrumb';
 import type { Config, KitsuAnimeRef } from '../../src/lib/api';
 import { errorAnswer } from '../answers';
+import { m } from '../../src/lib/paraglide/messages';
 
 const TITLE = "Frieren: Beyond Journey's End";
 
@@ -218,6 +222,33 @@ describe('the topbar — the label that gives way', () => {
 	});
 });
 
+describe('the topbar — the fold, mounted', () => {
+	it('carries the steps it took and its rows on the bar, beside the sentinel it reads the width by', async () => {
+		sessionHistory.install('/');
+		try {
+			const children = createRawSnippet(() => ({ render: () => '<div></div>' }));
+			mounted = mount(Layout, { target, props: { children } });
+			for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5));
+			const bar = target.querySelector<HTMLElement>('header.topbar')!;
+			// Nothing is laid out here, so nothing is short: no step, one row.
+			expect(bar.dataset.fold).toBe('');
+			expect(bar.dataset.rows).toBe('1');
+			const measure = bar.querySelector('.topbar-measure');
+			expect(measure?.getAttribute('aria-hidden')).toBe('true');
+			// The placeholder's words, under the field, for the pill's width.
+			const field = bar.querySelector<HTMLInputElement>('.topbar-search input')!;
+			const sizer = bar.querySelector('.topbar-search-sizer')!;
+			expect(sizer.textContent).toBe(field.placeholder);
+			expect([m.app_search_placeholder(), m.app_search_refine_placeholder()]).toContain(
+				field.placeholder
+			);
+			expect(sizer.getAttribute('aria-hidden')).toBe('true');
+		} finally {
+			sessionHistory.uninstall();
+		}
+	});
+});
+
 describe('the topbar — the search pill holding a query', () => {
 	it('marks itself as holding a query while it holds one, and not after', async () => {
 		sessionHistory.install('/');
@@ -289,51 +320,67 @@ const rem = (value: string | undefined) => {
 describe('the topbar — how the row shares its width', () => {
 	const LAYOUT = sheetOf('src/routes/+layout.svelte');
 	const CRUMBS = sheetOf('src/lib/components/Breadcrumb.svelte');
+	const CHIP = sheetOf('src/lib/components/AccountChip.svelte');
+	const TOKENS = postcss.parse(
+		readFileSync(resolve(process.cwd(), 'src/lib/design/tokens.css'), 'utf8')
+	);
 
-	it('grows the search pill from its narrowest and never shrinks it', () => {
+	it('holds the search pill at the width the window gives it, whatever the trail beside it says', () => {
 		const pill = rule(LAYOUT, '.topbar-search');
-		expect(pill.flex).toBe('1 0 0');
-		// Its narrowest is its content's: no width of its own written here.
-		expect(pill['min-inline-size']).toBeUndefined();
-		expect(pill['inline-size']).toBeUndefined();
-		expect(rem(pill['max-inline-size'])).toBeGreaterThan(0);
+		// 22rem, the room the focused pill always had; under 66rem of
+		// window what is left past 44rem; from 90rem of window growing
+		// with it, to 32rem at 100rem. Neither grown into the row's spare
+		// room nor shrunk to make the trail's.
+		expect(pill['--search-basis']).toBe(
+			'min(calc(100vw - 44rem), clamp(22rem, calc(100vw - 68rem), 32rem))'
+		);
+		expect(pill.flex).toBe('0 0 var(--search-basis)');
+		expect(pill['margin-inline-start']).toBe('auto');
+		// No width of its own past that: its automatic minimum, its
+		// placeholder's words, is the one floor under it.
+		for (const prop of ['min-inline-size', 'inline-size', 'max-inline-size', 'flex-grow']) {
+			expect(pill[prop], prop).toBeUndefined();
+		}
 	});
 
-	it('sizes the idle field by what it holds, so the pill’s narrowest is its placeholder’s', () => {
-		const field = rule(LAYOUT, '.topbar-search input');
-		expect(field['field-sizing']).toBe('content');
-		// It takes the pill's spare room, and may be narrower than its
-		// words when the pill is.
-		expect(field.flex).toBe('1');
-		expect(field['min-inline-size']).toBe('0');
-		// Words wider than the field end in an ellipsis.
-		expect(field['text-overflow']).toBe('ellipsis');
-	});
-
-	it('gives the focused pill the room it had, or what a narrow window can spare', () => {
-		const focused = rule(LAYOUT, '.topbar-search:focus-within');
-		// 22rem is the 350px the pill never went under before. Under 66rem
-		// of window the floor comes down, so the trail's labels keep theirs
-		// and the title its six rem, beside a three-digit episode too.
-		expect(focused['min-inline-size']).toBe('min(22rem, calc(100vw - 44rem))');
-		expect(22).toBeLessThanOrEqual(rem(rule(LAYOUT, '.topbar-search')['max-inline-size']));
-	});
-
-	it('asks the row for twelve characters of a query the field is left holding, and no more', () => {
-		// Not the whole query: a page reached from a search still holds
-		// it, and sized by it the pill would take the title's room back.
-		const left = rule(LAYOUT, '.topbar-search-filled:not(:focus-within) input');
-		expect(left).toEqual({ 'inline-size': '0', 'min-inline-size': '12ch' });
-		// Holding a query is not by itself a reason to be wide.
+	it('keeps the pill as wide focused, and holding a query, as idle', () => {
+		const SIZING = /^(min-|max-)?inline-size$|^flex(-basis|-grow|-shrink)?$|^field-sizing$/;
 		for (const node of LAYOUT.nodes) {
 			if (node.type !== 'rule') continue;
-			const sets = node.nodes.some((d) => d.type === 'decl' && d.prop === 'min-inline-size');
-			if (!sets) continue;
-			expect(
-				node.selectors.filter((sel) => /^\.topbar-search-filled\s*$/.test(sel)),
-				node.selector
-			).toEqual([]);
+			const sizes = node.nodes.some((d) => d.type === 'decl' && SIZING.test(d.prop));
+			if (!sizes) continue;
+			const states = node.selectors.filter((sel) =>
+				/topbar-search(:focus-within|-filled)|:focus/.test(sel)
+			);
+			expect(states, node.selector).toEqual([]);
 		}
+	});
+
+	it('is never narrower than its placeholder: the words lie under the field, drawn nowhere', () => {
+		const field = rule(LAYOUT, '.topbar-search-field');
+		expect(field.display).toBe('grid');
+		expect(rule(LAYOUT, '.topbar-search-field > *')['grid-area']).toBe('1 / 1');
+		const sizer = rule(LAYOUT, '.topbar-search-sizer');
+		expect(sizer.visibility).toBe('hidden');
+		expect(sizer['white-space']).toBe('nowrap');
+		expect(sizer['block-size']).toBe('0');
+		// A box that clips would count for no width in the cell's least.
+		expect(sizer.overflow).toBeUndefined();
+		// The placeholder's own face and weight.
+		expect(sizer['font-family']).toBe('var(--font-body)');
+		expect(sizer['font-size']).toBe('var(--type-body)');
+		expect(sizer['font-weight']).toBe('400');
+		const input = rule(LAYOUT, '.topbar-search input');
+		expect(input['inline-size']).toBe('100%');
+		expect(input['min-inline-size']).toBe('0');
+		expect(input['text-overflow']).toBe('ellipsis');
+		// Sized by its content, the field held the pill as wide as what it
+		// held, and the title gave the room back.
+		expect(input['field-sizing']).toBeUndefined();
+	});
+
+	it('lets only the trail give way by shrinking: every other item holds or folds in its turn', () => {
+		expect(rule(LAYOUT, '.topbar > :global(:not(.crumbs))')['flex-shrink']).toBe('0');
 	});
 
 	it('lets the trail give way, by one label, which ellipsises on one line', () => {
@@ -347,5 +394,81 @@ describe('the topbar — how the row shares its width', () => {
 		expect(text.overflow).toBe('hidden');
 		expect(text['text-overflow']).toBe('ellipsis');
 		expect(text['white-space']).toBe('nowrap');
+	});
+
+	it('draws each step of the fold: the gaps, the key hint, the chip, the second row', () => {
+		expect(rule(LAYOUT, ":global(.topbar[data-fold~='gap'])").gap).toBe('var(--space-3)');
+		// The hint goes, and its room goes to the row, not to the field.
+		expect(rule(LAYOUT, ":global(.topbar[data-fold~='hint']) .topbar-search-hint").display).toBe(
+			'none'
+		);
+		expect(rule(LAYOUT, ":global(.topbar[data-fold~='hint']) .topbar-search")['flex-basis']).toBe(
+			'calc(var(--search-basis) - var(--search-hint-room))'
+		);
+		expect(rule(LAYOUT, '.topbar-search')['--search-hint-room']).toBe(
+			'calc(1.5rem + var(--space-3))'
+		);
+		expect(rule(LAYOUT, '.topbar-search-hint')['min-inline-size']).toBe('1.5rem');
+		expect(rule(LAYOUT, '.topbar-search').gap).toBe('var(--space-3)');
+		// The chip keeps its picture and gives up the name.
+		expect(rule(CHIP, ":global(.topbar[data-fold~='chip']) .account-chip-name").display).toBe(
+			'none'
+		);
+		// The trail on its own row, last as drawn and first as read.
+		const two = rule(LAYOUT, ":global(.topbar[data-fold~='tworows'])");
+		expect(two['flex-wrap']).toBe('wrap');
+		const trail = rule(LAYOUT, ":global(.topbar[data-fold~='tworows'] > .crumbs)");
+		expect(trail.order).toBe('10');
+		// The pill takes all the first row's room the trail left, from the
+		// bar's leading edge, where the trail under it starts.
+		const pill = rule(LAYOUT, ":global(.topbar[data-fold~='tworows']) .topbar-search");
+		expect(pill['flex-grow']).toBe('1');
+		expect(pill['max-inline-size']).toBeUndefined();
+		expect(trail.flex).toBe('1 0 100%');
+		// On its own row the title is cut by the row's end alone, not by
+		// the cap that keeps it off the pill on a shared row.
+		expect(
+			rule(
+				CRUMBS,
+				":global(.topbar[data-fold~='tworows']) li a",
+				":global(.topbar[data-fold~='tworows']) li.current span"
+			)['max-inline-size']
+		).toBe('none');
+	});
+
+	it('says the results are being read where the key hint said it, in the icon once the hint is folded', () => {
+		const glyph = rule(
+			LAYOUT,
+			":global(.topbar[data-fold~='hint']) .topbar-search-reading .topbar-search-icon > :global(*)"
+		);
+		expect(glyph.visibility).toBe('hidden');
+		const busy = rule(
+			LAYOUT,
+			":global(.topbar[data-fold~='hint']) .topbar-search-reading .topbar-search-icon::after"
+		);
+		expect(busy.content).toBe("'…'");
+	});
+
+	it('lays the page out under a bar of two rows as under one, by the second row’s height', () => {
+		const two = rule(LAYOUT, ":global(html:has(.topbar[data-rows='2']))")['--topbar-row-two'];
+		// The row gap, and the trail's height (its block padding and its
+		// back chevron's box, the tallest thing in it) less its pull back
+		// into the bar's padding. The packaged app measures the same
+		// (electron/e2e/topbar-crowded.spec.ts).
+		const space = (v: string) => ({ 'var(--space-2)': 0.5, 'var(--space-4)': 1 })[v] ?? rem(v);
+		const [padTop, , padBottom] = rule(CRUMBS, '.crumbs').padding.split(' ');
+		const trailHeight = rem(padTop) + rem(padBottom) + rem(rule(CRUMBS, '.up')['block-size']);
+		const gap = space(rule(LAYOUT, ":global(.topbar[data-fold~='tworows'])")['row-gap']);
+		const pull = rule(LAYOUT, ":global(.topbar[data-fold~='tworows'] > .crumbs)")[
+			'margin-block-end'
+		];
+		expect(pull).toBe('calc(-1 * var(--space-2))');
+		expect(rem(two)).toBeCloseTo(gap + trailHeight - 0.5, 5);
+		expect(rule(LAYOUT, '.shell')['--topbar-h']).toBe('calc(4.5rem + var(--topbar-row-two, 0rem))');
+		const html = TOKENS.nodes.find((n): n is Rule => n.type === 'rule' && n.selector === 'html');
+		const padding = html?.nodes.find(
+			(d) => d.type === 'decl' && d.prop === 'scroll-padding-block'
+		) as postcss.Declaration | undefined;
+		expect(padding?.value).toBe('calc(6.5rem + var(--topbar-row-two, 0rem)) var(--space-3)');
 	});
 });
