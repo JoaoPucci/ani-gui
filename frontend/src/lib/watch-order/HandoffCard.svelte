@@ -14,7 +14,7 @@
 	import { resolve } from '$app/paths';
 	import { imageProxyUrl, type Handoff } from '$lib/api';
 	import { accentFor } from '$lib/design/accent';
-	import { failedImages, firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
+	import { failedImages, firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import { m } from '$lib/paraglide/messages';
 
 	let { handoff }: { handoff: Handoff } = $props();
@@ -38,7 +38,7 @@
 				alt=""
 				loading="lazy"
 				decoding="async"
-				onerror={() => art && noteImageFailed(art)}
+				use:recordImageFailure={art}
 			/>{/if}
 		<span class="tag" aria-hidden="true">
 			<span class="tag-word">{m.watchorder_handoff_next()}</span>

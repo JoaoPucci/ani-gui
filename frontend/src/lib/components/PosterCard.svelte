@@ -7,7 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { imageProxyUrl, type KitsuAnimeRef } from '$lib/api';
 	import { accentFor } from '$lib/design/accent';
-	import { firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
+	import { firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import { m } from '$lib/paraglide/messages';
 
 	interface Props {
@@ -40,13 +40,7 @@
 <a class="poster-card" style="--accent: {accent};" href={resolve('/anime/[id]', { id: anime.id })}>
 	<span class="poster">
 		{#if poster}
-			<img
-				src={poster}
-				alt=""
-				loading="lazy"
-				decoding="async"
-				onerror={() => art && noteImageFailed(art)}
-			/>
+			<img src={poster} alt="" loading="lazy" decoding="async" use:recordImageFailure={art} />
 		{:else}
 			<span class="poster-placeholder" aria-hidden="true">
 				<span class="poster-placeholder-title">{anime.canonical_title}</span>

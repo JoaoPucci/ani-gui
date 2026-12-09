@@ -45,6 +45,8 @@
  */
 import { SvelteSet } from 'svelte/reactivity';
 
+import { imageEventAction } from './image-events';
+
 /** Addresses that failed to load on this visit. */
 export const failedImages = new SvelteSet<string>();
 
@@ -53,6 +55,13 @@ export const failedImages = new SvelteSet<string>();
 export function noteImageFailed(url: string): void {
 	failedImages.add(url);
 }
+
+/** Svelte action: records the address an image was drawn from when
+ *  the image fails to load it, while the image is on the page
+ *  (`use:recordImageFailure={address}`). An image that fails after it
+ *  was taken down records nothing: by then the app may be on its next
+ *  visit, which the failure is not part of (./image-events). */
+export const recordImageFailure = imageEventAction<string>('error', noteImageFailed);
 
 /** A new visit begins: nothing has failed on it yet. */
 export function beginImageVisit(): void {

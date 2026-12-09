@@ -12,6 +12,7 @@
 -->
 <script lang="ts">
 	import { imageProxyUrl } from '$lib/api';
+	import { imageEventAction } from '$lib/images/image-events';
 	import { reducedMotion } from '$lib/motion/reduced-motion.svelte';
 	import { numeral } from './meta';
 	import { CARD_INLINE_REM, FAN_RADIUS_REM, fanBox, fanPoses, type StackCard } from './stack-fan';
@@ -30,6 +31,11 @@
 	const rest = $derived(reducedMotion.current ? open : fanPoses(cards.length, 'rest'));
 	// A poster that fails to load is drawn as a blank frame, not an empty card.
 	let broken: Record<string, boolean> = $state({});
+	// Under the entry the image was drawn for ($lib/images/image-events).
+	const markBroken = imageEventAction<string>(
+		'error',
+		(id) => (broken = { ...broken, [id]: true })
+	);
 	const showsPoster = (c: StackCard) =>
 		c.kind === 'poster' && !broken[c.entry.id] && imageProxyUrl(c.entry.poster) !== null;
 </script>
@@ -58,7 +64,7 @@
 					alt=""
 					loading="lazy"
 					decoding="async"
-					onerror={() => (broken = { ...broken, [card.entry.id]: true })}
+					use:markBroken={card.entry.id}
 				/>
 			{:else if card.kind === 'blank' && i === cards.length - 1 && total !== null}
 				<span class="blank-count" data-testid="fan-count">{numeral(total)}</span>
