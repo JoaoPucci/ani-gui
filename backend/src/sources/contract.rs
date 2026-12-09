@@ -486,6 +486,15 @@ pub trait Source: Send + Sync {
         served.length_secs
     }
 
+    /// Where the dub check reads the playlists and segments of the
+    /// files this source serves ([`super::dub::StreamFiles`]). `None`
+    /// reads nothing: a file served for a dub that says nothing of its
+    /// audio then plays unjudged, as one whose check could not finish
+    /// does.
+    fn files(&self) -> Option<std::sync::Arc<dyn super::dub::StreamFiles>> {
+        None
+    }
+
     /// Whether the source's site has answered since the app started.
     /// A source asked a first time gets less time to give its first
     /// answer than one already heard.

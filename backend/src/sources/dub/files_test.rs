@@ -1,0 +1,100 @@
+//! The production reader of the dub check against a stream host a
+//! test serves on this machine.
+
+use super::*;
+use crate::sources::{RequestClass, SiteAccess};
+use wiremock::matchers::{header, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+/// The reader over a client built as the proxy's is, which follows
+/// redirects itself, hop by hop, keeping the referer. Every address
+/// here is a loopback one, never looked up.
+fn reader() -> ProxyFiles {
+    ProxyFiles::new(
+        crate::proxy::upstream::build_client().expect("a client"),
+        crate::proxy::host_budget::HostBudget::fresh(),
+    )
+}
+
+fn cx(class: RequestClass) -> Cx {
+    Cx {
+        class,
+        site: SiteAccess::Open,
+    }
+}
+
+#[tokio::test]
+async fn a_playlist_is_read_with_its_referer_beside_where_it_landed() {
+    let host = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/old/master.m3u8"))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", "/new/master.m3u8"))
+        .mount(&host)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/new/master.m3u8"))
+        .and(header("referer", "https://site.invalid/"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("#EXTM3U\n"))
+        .mount(&host)
+        .await;
+    for class in [RequestClass::ViewerPlay, RequestClass::Preparing] {
+        let (body, from) = reader()
+            .text(
+                &cx(class),
+                &format!("{}/old/master.m3u8", host.uri()),
+                Some("https://site.invalid/"),
+            )
+            .await
+            .expect("read");
+        assert_eq!(body, "#EXTM3U\n");
+        assert_eq!(from, format!("{}/new/master.m3u8", host.uri()));
+    }
+}
+
+#[tokio::test]
+async fn a_segment_is_read_whole_as_bytes() {
+    let host = MockServer::start().await;
+    let bytes: Vec<u8> = (0..=255u8).cycle().take(4096).collect();
+    Mock::given(method("GET"))
+        .and(path("/seg.ts.jpg"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(bytes.clone()))
+        .mount(&host)
+        .await;
+    let got = reader()
+        .bytes(
+            &cx(RequestClass::ViewerPlay),
+            &format!("{}/seg.ts.jpg", host.uri()),
+            None,
+        )
+        .await
+        .expect("read");
+    assert_eq!(got, bytes, "no byte lost to a text decoding");
+}
+
+#[tokio::test]
+async fn a_refusal_or_a_segment_past_the_cap_is_a_failure() {
+    let host = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/gone.m3u8"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&host)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/huge.ts"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0x47; SEGMENT_CAP + 1]))
+        .mount(&host)
+        .await;
+    let reader = reader();
+    let class = cx(RequestClass::ViewerPlay);
+    assert!(matches!(
+        reader
+            .text(&class, &format!("{}/gone.m3u8", host.uri()), None)
+            .await,
+        Err(AniError::Upstream { status: 404 })
+    ));
+    assert!(reader
+        .bytes(&class, &format!("{}/huge.ts", host.uri()), None)
+        .await
+        .is_err());
+    assert!(reader.text(&class, "not a url", None).await.is_err());
+}
