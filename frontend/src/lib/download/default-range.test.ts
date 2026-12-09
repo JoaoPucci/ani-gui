@@ -4,6 +4,7 @@
 // download may go.
 import { describe, expect, it, vi } from 'vitest';
 import { RANGE_FALLBACK_CAP, rangeOnEnter } from './default-range';
+import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { askFakeSteps } from '../../test/steps-fake';
 
 describe('rangeOnEnter', () => {
@@ -17,6 +18,20 @@ describe('rangeOnEnter', () => {
 		const ask = vi.fn(askFakeSteps);
 		expect(await rangeOnEnter(null, ask)).toEqual({ start: 1, end: RANGE_FALLBACK_CAP });
 		expect(ask).toHaveBeenCalledWith([{ download_max: null }]);
+	});
+
+	it("hands the dialog's signal to the reader", async () => {
+		const ask = vi.fn<(asks: StepsAsk[], opts?: { signal?: AbortSignal }) => Promise<Steps[]>>(
+			(asks) => askFakeSteps(asks)
+		);
+		const dialog = new AbortController();
+		const open = rangeOnEnter as (
+			max: number | null,
+			ask: (asks: StepsAsk[], opts?: { signal?: AbortSignal }) => Promise<Steps[]>,
+			signal?: AbortSignal
+		) => ReturnType<typeof rangeOnEnter>;
+		await open(13, ask, dialog.signal);
+		expect(ask.mock.calls[0][1]).toEqual({ signal: dialog.signal });
 	});
 
 	it('opens on nothing when the backend cannot be asked', async () => {

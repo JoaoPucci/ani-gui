@@ -9,7 +9,7 @@ import { rangeSeed, type Range } from './range-seed';
 /** An opener whose answers the case lands by hand, in any order. */
 function held() {
 	const out: ((range: Range | null) => void)[] = [];
-	const open = vi.fn<(max: number | null) => Promise<Range | null>>(
+	const open = vi.fn<(max: number | null, signal?: AbortSignal) => Promise<Range | null>>(
 		() => new Promise((resolve) => out.push(resolve))
 	);
 	return { open, out };
@@ -23,7 +23,7 @@ describe('rangeSeed', () => {
 		const apply = vi.fn();
 		const seed = rangeSeed({ inRange: () => true, apply, open });
 		seed.ask(12);
-		expect(open).toHaveBeenCalledWith(12);
+		expect(open.mock.calls[0][0]).toBe(12);
 		out[0]({ start: 1, end: 12 });
 		await settle();
 		expect(apply).toHaveBeenCalledWith({ start: 1, end: 12 });
@@ -43,6 +43,26 @@ describe('rangeSeed', () => {
 		inRange = true;
 		seed.ask(12);
 		out[2](null);
+		await settle();
+		expect(apply).not.toHaveBeenCalled();
+	});
+
+	it('hands each ask a signal, aborted once the ask is replaced or dropped', async () => {
+		const { open, out } = held();
+		const apply = vi.fn();
+		const seed = rangeSeed({ inRange: () => true, apply, open });
+		const signal = (i: number) => open.mock.calls[i][1];
+		seed.ask(12);
+		expect(signal(0)?.aborted).toBe(false);
+		seed.ask(13);
+		expect(signal(0)?.aborted).toBe(true);
+		seed.ask(14);
+		expect(signal(1)?.aborted).toBe(true);
+		expect(signal(2)?.aborted).toBe(false);
+		// The dialog closed, or went: the ask out is dropped.
+		(seed as typeof seed & { drop?: () => void }).drop?.();
+		expect(signal(2)?.aborted).toBe(true);
+		out[2]({ start: 1, end: 14 });
 		await settle();
 		expect(apply).not.toHaveBeenCalled();
 	});

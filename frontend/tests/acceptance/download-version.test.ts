@@ -350,6 +350,58 @@ describe('detail route — the range a download opens on', () => {
 	});
 });
 
+describe('detail route — the opening range asked no more', () => {
+	/** The dialog's opening-range questions fail, counted; the page's
+	 *  own steps questions are answered. */
+	function failOpeningRanges() {
+		const seen = { asked: 0, firstAt: undefined as number | undefined };
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				if (!body.asks.some((ask) => 'download_max' in ask)) {
+					return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+				}
+				seen.asked += 1;
+				seen.firstAt ??= Date.now();
+				return new HttpResponse(null, { status: 503 });
+			})
+		);
+		return seen;
+	}
+
+	/** Once the dialog or the page went: left while the second wait
+	 *  (1.25 s after the first failure) still runs, and nothing asked in
+	 *  the window after it. */
+	async function askedNoMore(seen: { asked: number; firstAt?: number }) {
+		const atLeave = seen.asked;
+		expect(Date.now() - seen.firstAt!).toBeLessThan(1250);
+		await new Promise((r) => setTimeout(r, 1400));
+		expect(seen.asked).toBe(atLeave);
+	}
+
+	it('once the dialog closed', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		dialogButton(m.download_button_cancel())!.click();
+		flushSync();
+		await askedNoMore(seen);
+	});
+
+	it('once the page went', async () => {
+		const seen = failOpeningRanges();
+		await openDetailDownload();
+		dialogButton(m.download_mode_range())!.click();
+		flushSync();
+		await until(() => seen.asked > 0, 'the opening range to be asked');
+		unmount(app!);
+		app = null;
+		await askedNoMore(seen);
+	});
+});
+
 describe('detail route — a download names the remembered version', () => {
 	it('names it on a download of the whole show', async () => {
 		applyChoice(KITSU_ID, 'standard');
