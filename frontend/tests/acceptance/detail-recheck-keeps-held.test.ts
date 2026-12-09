@@ -91,7 +91,7 @@ function offer(): ShowOffer {
 
 /** A backend that answers every check with `answer`, recording each
  *  check's question. */
-function useBackend(answer: () => ShowOffer | AvailabilityResponse) {
+function useBackend(answer: () => ShowOffer | AvailabilityResponse, listed = PLAYS) {
 	const checks: { bypass_cache?: boolean }[] = [];
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
@@ -117,7 +117,7 @@ function useBackend(answer: () => ShowOffer | AvailabilityResponse) {
 		),
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
 			const p = new URL(request.url).searchParams.get('page') ?? '1';
-			return HttpResponse.json<KitsuEpisode[]>(p === '1' ? episodes() : []);
+			return HttpResponse.json<KitsuEpisode[]>(p === '1' ? episodes(listed) : []);
 		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
@@ -128,9 +128,9 @@ function useBackend(answer: () => ShowOffer | AvailabilityResponse) {
 	return checks;
 }
 
-/** The catalogue's episodes: only those that play. */
-function episodes(): KitsuEpisode[] {
-	return Array.from({ length: PLAYS }, (_, i) => i + 1).map((n) => ({
+/** The catalogue's first `listed` episodes. */
+function episodes(listed: number): KitsuEpisode[] {
+	return Array.from({ length: listed }, (_, i) => i + 1).map((n) => ({
 		id: `ep-${n}`,
 		number: n,
 		relative_number: n,
@@ -178,20 +178,24 @@ describe('episodes that cannot be played now, on a show with no count', () => {
 	it('with the switch off, are drawn as the released answer has them', async () => {
 		// The released answer says nothing of episodes held back: the
 		// page draws what it always drew, up to the playable count.
-		useBackend(() =>
-			availabilityAnswer({
-				available: true,
-				episode_count: PLAYS,
-				extra_episodes: [],
-				episode_count_approximate: false
-			})
+		useBackend(
+			() =>
+				availabilityAnswer({
+					available: true,
+					episode_count: PLAYS,
+					extra_episodes: [],
+					episode_count_approximate: false
+				}),
+			// The catalogue lists two episodes past those that play: they
+			// are drawn held back once the answer is read, and nothing
+			// past them is.
+			PLAYS + 2
 		);
 		app = mount(DetailPage, { target });
 
-		await vi.waitFor(() => expect(tile(PLAYS)).not.toBeNull(), { timeout: 5000 });
-		await vi.waitFor(() => expect(tile(1)?.getAttribute('title') ?? null).toBeNull(), {
-			timeout: 5000
-		});
-		for (const n of range(PLAYS + 1, KEPT)) expect(tile(n), `episode ${n}`).toBeNull();
+		await vi.waitFor(() => expect(heldBack(PLAYS + 2)).toBe(true), { timeout: 5000 });
+		expect(heldBack(PLAYS + 1)).toBe(true);
+		expect(heldBack(PLAYS)).toBe(false);
+		for (const n of range(PLAYS + 3, KEPT)) expect(tile(n), `episode ${n}`).toBeNull();
 	});
 });
