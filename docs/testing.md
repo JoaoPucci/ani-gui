@@ -166,10 +166,10 @@ mark. The page `appWindow` returns waits for it in `goto`, `reload`,
 on is the app's, since each of them can load a document from scratch
 and resolves before the router starts. A document the app loads by
 itself is not waited for: a locale change reloads the page, and so
-does a spec's `location.assign`. A spec that follows a link right after
-one of those waits with `routerReady` from the same helper first. `router-ready.spec.ts` follows
-a link at the earliest moment each path allows and checks that the
-document survived.
+does a spec's `location.assign` or `window.location.href`. Before
+following a link after one of those, a spec calls `routerReady` from
+the same helper. `router-ready.spec.ts` follows a link at the earliest
+moment each path allows and checks that the document survived.
 
 A stub answers through `answer` in `electron/e2e/stubs.ts`, never in
 place inside Playwright. `answer` holds what the stub says at a local
