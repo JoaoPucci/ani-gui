@@ -86,7 +86,8 @@ cd frontend && pnpm test:acceptance
 # Electron main-process helpers (node:test over electron/lib/*.test.cjs)
 cd electron && pnpm test
 
-# Architectural invariants (always fast; ci_caches.sh, and the bats
+# Architectural invariants (always fast; ci_caches.sh, flag_overrides.sh,
+# test_run_key.sh and electron_unit.sh, and the bats
 # workflow-certification self-test, parse CI config with PyYAML —
 # python3-yaml on Debian/Ubuntu — and fail without it)
 bash tests/arch/run-all.sh
@@ -397,11 +398,12 @@ the `Playwright + _electron` job on `ubuntu-latest`, and as the job
 `Electron helper tests (windows-latest)`. Much of the main process
 branches on the platform it runs on, and the Windows job is what runs
 those branches under Windows' own path module, file system and process
-model. A case whose subject is Linux's alone (the AppImage, its
-launcher and its tree's file modes, the `.deb` scripts, the session
-watcher, process groups read from `/proc`, a POSIX shell) skips there
-through node:test's `skip`, giving its reason, so the run's report
-lists what it did not run and why; every other case runs on both.
+model. A case whose subject is Linux's alone (for instance the
+AppImage, its launcher and its tree's file modes, the `.deb` scripts,
+the session watcher, process groups read from `/proc`, a POSIX shell)
+skips there through node:test's `skip`, giving its reason, so the
+run's report lists what it did not run and why; every other case runs
+on both.
 `tests/arch/electron_unit.sh` holds that both jobs run the suite. The
 Windows job is not a required check, so a red run there does not by
 itself block a merge.
