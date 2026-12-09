@@ -360,6 +360,10 @@ pub struct ListedRow {
 mod copy;
 pub use copy::CopyServed;
 
+#[path = "contract_kept.rs"]
+mod kept;
+pub use kept::KeptPlayable;
+
 #[cfg(test)]
 impl Served {
     /// The file at `url` a test's stand-in source serves, measuring
@@ -491,6 +495,15 @@ pub trait Source: Send + Sync {
     /// answer than one already heard.
     fn heard_this_launch(&self) -> bool {
         true
+    }
+
+    /// What the source can play of `show` in `audio` from what it
+    /// remembers, asking its site nothing: what a page still offers of
+    /// it while it cannot be asked. A source that remembers nothing it
+    /// can play that way answers nothing, which is the default.
+    fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> KeptPlayable {
+        let _ = (show, audio);
+        KeptPlayable::default()
     }
 
     /// Whether the source holds the show in `audio` at all: the

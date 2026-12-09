@@ -213,3 +213,7 @@ async fn kept_verdict(show: &Show, audio: Audio, seated: &[Seated]) -> Verdict {
 #[cfg(test)]
 #[path = "answer_test.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "answer_kept_test.rs"]
+mod kept_tests;

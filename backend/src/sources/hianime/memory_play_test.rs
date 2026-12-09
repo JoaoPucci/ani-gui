@@ -395,3 +395,53 @@ async fn an_extra_is_played_from_memory_before_hianime_is_asked() {
         stood.hianime.asked()
     );
 }
+
+fn kept(stood: &Stood) -> crate::sources::KeptPlayable {
+    registry::source(SourceId::Hianime, &stood.state)
+        .expect("hianime")
+        .kept_playable(&show(), Audio::Sub)
+}
+
+#[tokio::test]
+async fn what_can_be_played_from_memory_is_said_without_asking_anybody() {
+    let stood = stood(Addresses::default());
+    taught_with_an_appended_recap(&stood.state).await;
+    let kept = kept(&stood);
+    assert_eq!(kept.extras, ["12.5"]);
+    let copies: Vec<(&str, &str, Option<bool>)> = kept
+        .versions
+        .iter()
+        .map(|v| (v.label.as_str(), v.key.as_str(), v.in_audio))
+        .collect();
+    assert_eq!(
+        copies,
+        [
+            ("standard", STANDARD, Some(true)),
+            ("uncensored", UNCENSORED, Some(true)),
+        ]
+    );
+    assert!(stood.sites.asked().is_empty());
+    assert!(stood.hianime.asked().is_empty());
+    // Nothing remembered in the other audio plays in it.
+    let dub = registry::source(SourceId::Hianime, &stood.state)
+        .expect("hianime")
+        .kept_playable(&show(), Audio::Dub);
+    assert_eq!(dub, crate::sources::KeptPlayable::default());
+}
+
+#[tokio::test]
+async fn an_extra_that_cannot_be_played_from_memory_is_not_said() {
+    let stood = stood(Addresses::default());
+    taught(&stood.state, &recap_mid_season()).await;
+    assert!(kept(&stood).extras.is_empty());
+}
+
+#[tokio::test]
+async fn switched_off_nothing_is_said() {
+    let stood = stood(Addresses::default());
+    taught_with_an_appended_recap(&stood.state).await;
+    let mut config = crate::config::read_config(&stood.state.config_path).unwrap_or_default();
+    config.sources_off = vec!["hianime".to_string()];
+    crate::config::write_config(&stood.state.config_path, &config).expect("written");
+    assert_eq!(kept(&stood), crate::sources::KeptPlayable::default());
+}
