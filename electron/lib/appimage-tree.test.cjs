@@ -20,10 +20,11 @@ const { openTreeToAll } = require('./appimage-tree.cjs');
 const mode = (p) => fs.lstatSync(p).mode & 0o777;
 
 // The cases that read a file's mode back. Windows keeps no POSIX modes
-// (every file reads back 0o666 or 0o444, whatever chmod set), and the
-// tree is only ever prepared on Linux, where the AppImage is packed.
+// (chmod keeps only the write bit, so a mode reads back 0o666 or
+// 0o444), and the tree is only ever prepared on Linux, where the
+// AppImage is packed.
 const posixModes = {
-	skip: process.platform === 'win32' && 'Windows keeps no POSIX file modes, and the AppImage tree is packed on Linux',
+	skip: process.platform === 'win32' && 'Windows keeps no POSIX file modes, and the AppImage tree is prepared on Linux',
 };
 
 /** A tree shaped like an extract: closed directories, an executable,
