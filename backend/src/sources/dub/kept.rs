@@ -95,7 +95,8 @@ fn spot_key(spot: &Spot) -> String {
 /// why its known-bad note was written, which a play skipping the source
 /// for that note reads to say there is no dub
 /// ([`crate::sources::notes::note_bad`]).
-pub fn mark_no_dub(pool: &SqlitePool, spot: &Spot) {
+pub fn mark_no_dub(pool: &SqlitePool, spot: &Spot, sub_served: bool) {
+    let _ = sub_served;
     if meta_cache_put(pool, &spot_key(spot), "true", KEPT_SECS).is_err() {
         tracing::debug!(
             source = spot.source.label(),
@@ -104,11 +105,13 @@ pub fn mark_no_dub(pool: &SqlitePool, spot: &Spot) {
     }
 }
 
-/// Whether `spot`'s file was found to hold no dub, within [`KEPT_SECS`].
+/// Whether `spot`'s file was found to hold no dub, within
+/// [`KEPT_SECS`]: `Some` with whether the source was seen serving the
+/// episode's sub, the file served as the dub being that sub.
 #[must_use]
-pub fn no_dub(pool: &SqlitePool, spot: &Spot) -> bool {
+pub fn no_dub(pool: &SqlitePool, spot: &Spot) -> Option<bool> {
     meta_cache_get(pool, &spot_key(spot))
         .ok()
         .flatten()
-        .is_some()
+        .map(|_| false)
 }

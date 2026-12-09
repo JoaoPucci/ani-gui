@@ -117,7 +117,7 @@ pub(crate) async fn played_since(
     match run::run_since(pool, seats, &asked, since, on_still).await {
         Ok(played) => Ok(Resolved { show, played }),
         Err(Unserved::NotNow) => Err(AniError::NotPlayableNow),
-        Err(Unserved::Unavailable) => Err(AniError::EpisodeUnavailable),
+        Err(Unserved::Unavailable | Unserved::NoDub { .. }) => Err(AniError::EpisodeUnavailable),
     }
 }
 

@@ -84,6 +84,14 @@ pub enum Unserved {
     NotNow,
     /// Every source that could be asked said it does not have it.
     Unavailable,
+    /// A dub was asked, and every file served as one held the original
+    /// audio, while every other source that could be asked said it
+    /// does not have the episode. `sub_served` says whether a source
+    /// was seen serving the episode's sub.
+    NoDub {
+        /// Whether a source was seen serving the episode's sub.
+        sub_served: bool,
+    },
 }
 
 /// Run the plan for `asked` over `seats`, telling `on_still` which
@@ -331,3 +339,7 @@ mod length_tests;
 #[cfg(test)]
 #[path = "run_captions_test.rs"]
 mod captions_tests;
+
+#[cfg(test)]
+#[path = "run_dub_test.rs"]
+mod dub_tests;

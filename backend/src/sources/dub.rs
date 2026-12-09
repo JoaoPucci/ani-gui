@@ -164,7 +164,7 @@ impl Judging<'_> {
     fn no_dub(&self, sub_served: bool) -> Judged {
         if let Some(spot) = self.spot {
             crate::sources::notes::note_bad(self.pool, spot, self.now);
-            kept::mark_no_dub(self.pool, spot);
+            kept::mark_no_dub(self.pool, spot, sub_served);
         }
         Judged::NotADub { sub_served }
     }

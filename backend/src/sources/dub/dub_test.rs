@@ -234,7 +234,7 @@ fn kept_of(pool: &SqlitePool, id: SourceId) -> Option<Kept> {
 fn noted_no_dub(pool: &SqlitePool, id: SourceId) -> bool {
     let bad = crate::sources::notes::read(pool, &spot(id)).bad(NOW);
     let marked = kept::no_dub(pool, &spot(id));
-    assert_eq!(bad, marked, "the note and the mark go together");
+    assert_eq!(bad, marked.is_some(), "the note and the mark go together");
     bad
 }
 
@@ -344,6 +344,11 @@ async fn a_dub_whose_tracks_are_all_japanese_is_no_dub_from_any_source() {
             noted_no_dub(&pool, source.id),
             "noted where the plan reads it"
         );
+        assert_eq!(
+            kept::no_dub(&pool, &spot(source.id)),
+            Some(false),
+            "no sub was seen"
+        );
     }
 }
 
@@ -410,11 +415,13 @@ async fn a_silent_dub_the_same_as_its_sub_at_a_third_and_two_thirds_is_no_dub() 
     assert_eq!(segments, 4, "two positions read");
     assert_eq!(kept_of(&pool, source.id), Some(Kept::SameAsSub));
     assert!(noted_no_dub(&pool, source.id));
-    // Asked again, the kept verdict answers.
+    assert_eq!(kept::no_dub(&pool, &spot(source.id)), Some(true));
+    // Asked again, the kept verdict answers: the file it found was the
+    // source's sub, so the sub was served.
     let before = host.asked().len();
     assert_eq!(
         judged(&pool, &source).await,
-        Judged::NotADub { sub_served: false }
+        Judged::NotADub { sub_served: true }
     );
     assert_eq!(host.asked().len(), before);
     assert_eq!(source.asked().len(), 1);
