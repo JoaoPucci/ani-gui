@@ -366,12 +366,15 @@ animation frames, and the app's window is made hidden and revealed once
 its page has drawn two of them. `reveal-without-frames.spec.ts` launches
 the app with `--disable-gpu` (the launch helper's `switches`) and checks
 that the boot completes and the splash hands over to the window. In the
-headless GNOME Shell session the hidden window really gets no frames,
+headless GNOME Shell session the hidden window usually gets no frames,
 so the spec fails there if nothing maps the window, and it also checks
-that the wake mapped it (`electron/lib/app-window.cjs`). On CI's Xvfb,
-X11 keeps hidden windows ticking with or without a GPU, so the same
-spec passes there whether the wake works or not: CI cannot see this
-defect, and only the local run of the packaged suite covers it.
+that the wake mapped it (`electron/lib/app-window.cjs`). Not every
+launch there needs the wake: in some, the page's rendered word arrives
+before the wake is due. The spec then launches the app again, five
+launches in all at most, and fails if none of them needed the wake. On
+CI's Xvfb, X11 keeps hidden windows ticking with or without a GPU, so
+the same spec passes there whether the wake works or not: CI cannot see
+this defect, and only the local run of the packaged suite covers it.
 
 One process is not launched by the helper: the app the splash's Restart
 starts again (`splash-stuck.spec.ts`). It is outside the test's process
