@@ -1030,6 +1030,68 @@ for (const l of LAUNCHES) {
 					expectGuarantee(landed, at, null);
 				}
 			}
+
+			// A page arrived at folds as the window folds it, with nothing
+			// else changing: the steps the page before took, and those a
+			// trail drawn on the way took, are given back once the page has
+			// its own. On the way to the player from a show opened from a
+			// search, the trail names the search for a moment. Each arrival
+			// is read, then read again after the window changes by a pixel
+			// and back, which settles the bar afresh.
+			// The show opened from the search, at the page of its episodes
+			// that lists the one the history is at (twelve to a page).
+			const fromSearch = async () => {
+				await follow(page, `/search?q=frieren`);
+				await expect(page.locator(`a[href$="/anime/${show.id}"]`).first()).toBeVisible({
+					timeout: 20_000
+				});
+				await follow(page, `/anime/${show.id}?page=${Math.ceil(l.episode / 12)}`);
+				await expect(page.locator('.crumbs li.yields')).toHaveText(TITLE, { timeout: 20_000 });
+			};
+			const franchise = async () => {
+				await follow(page, `/anime/${show.id}/franchise`);
+				await expect(page.locator('.crumbs li.yields')).toHaveText(TITLE, { timeout: 20_000 });
+			};
+			const arrivals: [string, () => Promise<void>, () => Promise<void>][] = [
+				[
+					'the player, from a show opened from a search',
+					fromSearch,
+					async () => {
+						// The episode the history is at, from the show's list.
+						const tile = page.locator('main button.ep-tile', {
+							has: page.locator('.ep-frame-num-val', { hasText: String(l.episode) })
+						});
+						await expect(tile).toBeVisible({ timeout: 20_000 });
+						await tile.click();
+						await page.waitForURL(/\/play\//, { timeout: 30_000 });
+						await expect(page.locator('.now-playing .np-show')).toHaveText(TITLE, {
+							timeout: 30_000
+						});
+						await page.evaluate(() => document.querySelector('video')?.pause());
+					}
+				],
+				['the franchise page, from a show opened from a search', fromSearch, franchise],
+				['Search, from the franchise page', franchise, () => follow(page, '/search?q=frieren')]
+			];
+			for (const [width, height] of [SMALLEST, [1152, 720], [1280, 800]] as const) {
+				await sizeViewport(page, width, height);
+				for (const [name, before, go] of arrivals) {
+					const at = `${l.locale}, ${face}, ${name}, ${width}×${height}`;
+					await before();
+					await rest(page, height);
+					await go();
+					await rest(page, height);
+					const arrived = (await readBar(page))!;
+					await sizeViewport(page, width + 1, height);
+					await sizeViewport(page, width, height);
+					await rest(page, height);
+					const settled = (await readBar(page))!;
+					expect(
+						`${arrived.fold}|${arrived.rows}`,
+						`${at}: the page arrived at folds as the window folds it`
+					).toBe(`${settled.fold}|${settled.rows}`);
+				}
+			}
 		});
 	});
 }

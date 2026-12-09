@@ -174,7 +174,7 @@ describe('the fold action — when it settles', () => {
 		action.destroy();
 	});
 
-	it('gives no step back for a change beside the trail alone, and gives them back for another page’s trail', () => {
+	it('gives no step back for a change beside the trail alone, and gives them back once another page has its trail', () => {
 		const bar = makeBar();
 		let room = 20;
 		const { deps, flush } = harness(() => fits({ titleRoom: room }));
@@ -187,8 +187,9 @@ describe('the fold action — when it settles', () => {
 		mutations.fire([{ target: bar.querySelector('.winctl')! } as unknown as MutationRecord]);
 		flush();
 		expect(bar.dataset.fold).toBe(FOLD_ORDER.join(' '));
-		// The next page's trail: the row has the room for good.
+		// The next page, with its trail: the row has the room for good.
 		action.update({ minRem: 6, page: '/anime/1' });
+		flush();
 		expect(bar.dataset.fold).toBe('');
 		expect(bar.dataset.rows).toBe('1');
 		action.destroy();
@@ -211,24 +212,33 @@ describe('the fold action — when it settles', () => {
 		action.destroy();
 	});
 
-	it('gives steps back for the trail of a page it came to before the page said so', () => {
-		// The layout's trail can land before the action hears of the new
-		// page, or after it: either way the new page's trail may give
-		// steps back, once.
+	it('gives no step back for a trail drawn on the way to a page, and gives them back once the page has its own', () => {
+		// On its way to a page the trail can change more than once: the
+		// page names itself as it mounts, against what the layout knew of
+		// the page before (where a search it came from is still named),
+		// and the layout then resets it. The page is handed to the action
+		// once that is done, in the same update the reset's trail is
+		// written in: it settles after that update, not in it.
 		const bar = makeBar();
 		let room = 20;
 		const { deps, flush } = harness(() => fits({ titleRoom: room }));
-		const action = foldRow(bar, { minRem: 6, page: '/play/1' }, deps);
-		action.update({ minRem: 6, page: '/settings' });
+		const action = foldRow(bar, { minRem: 6, page: '/anime/1' }, deps);
+		expect(bar.dataset.rows).toBe('2');
 		room = 200;
 		const title = bar.querySelector('.yields span')!;
-		FakeMutation.all[0].fire([{ target: title.firstChild! } as unknown as MutationRecord]);
+		const mutations = FakeMutation.all[0];
+		mutations.fire([{ target: title.firstChild! } as unknown as MutationRecord]);
+		flush();
+		expect(bar.dataset.rows).toBe('2');
+		action.update({ minRem: 6, page: '/play/1' });
+		expect(bar.dataset.rows).toBe('2');
 		flush();
 		expect(bar.dataset.rows).toBe('1');
+		// Settled, the page's own trail changing gives nothing back.
 		room = 20;
 		FakeResize.all[0].fire();
 		room = 200;
-		FakeMutation.all[0].fire([{ target: title.firstChild! } as unknown as MutationRecord]);
+		mutations.fire([{ target: title.firstChild! } as unknown as MutationRecord]);
 		flush();
 		expect(bar.dataset.rows).toBe('2');
 		action.destroy();
