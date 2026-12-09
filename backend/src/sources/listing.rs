@@ -47,6 +47,7 @@ use super::{
 use crate::app::AppState;
 use crate::commands::availability::{self, ResolveVerdict, RowAtStart};
 use crate::commands::play_native_resolve::NativeResolveRequest;
+use crate::commands::play_native_versions::VersionKind;
 use crate::commands::providers::{self, ResolveAttempt};
 use crate::scraper::provider::{ProviderId, ResolvedStream};
 use crate::sources::health::{Failure, Outcome};
@@ -208,7 +209,12 @@ impl Source for ListingSource {
             expected_count: show.episode_count,
             year: show.year,
             subtype: show.subtype.as_deref(),
-            version: ask.version.as_deref().and_then(kind_named),
+            // No copy named is the numbered copy, the standard one:
+            // the released resolve's own default is the uncensored.
+            version: ask
+                .version
+                .as_deref()
+                .map_or(Some(VersionKind::Standard), kind_named),
             stamps_beside: Some(&state.history_path),
             tail: tail
                 .as_ref()
