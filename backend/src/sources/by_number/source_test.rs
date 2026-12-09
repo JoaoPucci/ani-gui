@@ -402,8 +402,12 @@ async fn a_check_again_closed_to_the_site_is_told_how_far_the_source_was_seen() 
         );
     }
     assert_eq!(site.requests(), asked);
-    // A "not carried" that still stands is said as it is.
-    kept::keep_not_carried(&pool, &scope(), ENTRY, T0 + 30 * REASK_SECS);
+    // A "not carried" that still stands, for a show the source was
+    // never seen with, is said as it is: a "no" is never kept over a
+    // reach.
+    let unseen = crate::cache::open_in_memory().expect("in-memory cache");
+    let s = source(&site, &unseen);
+    kept::keep_not_carried(&unseen, &scope(), ENTRY, T0 + 30 * REASK_SECS);
     let denied = s
         .survey(&recheck, &airing, Audio::Sub, Ceiling::Unknown)
         .await;
