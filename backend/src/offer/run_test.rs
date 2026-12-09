@@ -401,3 +401,110 @@ async fn once_told_the_page_hears_of_each_source_asked_after() {
     .expect("served");
     assert_eq!(told, vec![by_number(0), by_number(1), listing()]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_wait_before_any_source_is_asked_counts_toward_the_watchdog() {
+    // The catalogue's read comes first and has ten seconds of its own:
+    // a play that spends six of them there has shown nothing for six
+    // seconds, and the page is told before any source is asked, of the
+    // source that will be asked first.
+    let mut since = Since::now();
+    let mut told = Vec::new();
+    before(
+        tokio::time::sleep(Duration::from_secs(6)),
+        &mut since,
+        Some(by_number(0)),
+        &mut |id| told.push(id),
+    )
+    .await;
+    assert_eq!(told, vec![by_number(0)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quick_wait_before_any_source_is_asked_says_nothing() {
+    let mut since = Since::now();
+    let mut told = Vec::new();
+    before(
+        tokio::time::sleep(Duration::from_secs(4)),
+        &mut since,
+        Some(by_number(0)),
+        &mut |id| told.push(id),
+    )
+    .await;
+    assert!(told.is_empty(), "{told:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_watchdog_runs_from_the_plays_start_not_from_the_first_source() {
+    // Four seconds before the plan runs, then a source that takes two:
+    // six seconds with nothing served, told once.
+    let (pool, log) = (pool(), log());
+    let seats = three(
+        &log,
+        [
+            Answer::After(Duration::from_secs(2), Box::new(serve(Some(1_440.0)))),
+            serve(None),
+            serve(None),
+        ],
+    );
+    let show = show();
+    let mut since = Since::now();
+    let mut told = Vec::new();
+    before(
+        tokio::time::sleep(Duration::from_secs(4)),
+        &mut since,
+        Some(by_number(0)),
+        &mut |id| told.push(id),
+    )
+    .await;
+    run_since(
+        &pool,
+        &seats,
+        &asked_of(&show, &ask("3")),
+        since,
+        &mut |id| told.push(id),
+    )
+    .await
+    .expect("served");
+    assert_eq!(told, vec![by_number(0)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_page_told_before_the_plan_hears_of_the_first_source_once() {
+    // Told during the catalogue's read of the source asked first, the
+    // page is not told of it again as it is asked, and hears of each
+    // source after it.
+    let (pool, log) = (pool(), log());
+    let seats = three(
+        &log,
+        [
+            Answer::Fail(SourceError::NoSuchEpisode),
+            serve(None),
+            serve(None),
+        ],
+    );
+    // No length from Kitsu, so the file served plays as it is.
+    let show = ShowQuery {
+        episodes: Vec::new(),
+        ..show()
+    };
+    let mut since = Since::now();
+    let mut told = Vec::new();
+    before(
+        tokio::time::sleep(Duration::from_secs(6)),
+        &mut since,
+        Some(by_number(0)),
+        &mut |id| told.push(id),
+    )
+    .await;
+    run_since(
+        &pool,
+        &seats,
+        &asked_of(&show, &ask("3")),
+        since,
+        &mut |id| told.push(id),
+    )
+    .await
+    .expect("served");
+    assert_eq!(told, vec![by_number(0), by_number(1)]);
+}

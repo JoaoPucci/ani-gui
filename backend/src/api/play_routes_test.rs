@@ -674,3 +674,28 @@ async fn with_the_switch_on_a_player_that_does_not_start_records_no_watch() {
     }
     assert_eq!(history(&seated.state), []);
 }
+
+#[tokio::test(start_paused = true)]
+async fn with_the_switch_on_a_slow_catalogue_read_still_tells_the_page_it_is_working() {
+    // Kitsu does not answer: the catalogue's read takes its whole ten
+    // seconds before any source is asked. The page has shown nothing
+    // for five of them, and is told the play is still working before
+    // the play ends.
+    let kitsu = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(600)))
+        .mount(&kitsu)
+        .await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let uri = format!("/api/play/stream?{}", query_of(&with(&json!({}))));
+    let told = told(send(&app, "GET", &uri, None).await).await;
+    assert_eq!(told.status, StatusCode::OK);
+    let still = told.body.find("searching");
+    let ended = told
+        .body
+        .find("event: done")
+        .or_else(|| told.body.find("event: error"));
+    assert!(ended.is_some(), "{}", told.body);
+    assert!(still.is_some() && still < ended, "{}", told.body);
+}

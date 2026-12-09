@@ -81,8 +81,8 @@ fn subtitle_languages_answer_for_a_week() {
 #[test]
 fn each_kind_is_kept_beside_the_others() {
     let pool = pool();
-    note_length(&pool, &spot(), 1_400.0);
     note_bad(&pool, &spot(), AT);
+    note_length(&pool, &spot(), 1_400.0);
     note_subtitles(&pool, &spot(), vec!["en".into()], AT);
     note_not_there_spot(&pool, &spot(), AT + 5);
     let notes = read(&pool, &spot());
@@ -106,8 +106,8 @@ fn a_spot_is_the_row_a_source_numbering_from_a_place_keeps() {
 fn not_there_keeps_what_else_was_noted() {
     let pool = pool();
     let scope = ShowScope::new(ORDER[0], "7", Audio::Sub);
-    note_length(&pool, &spot(), 1_400.0);
     note_bad(&pool, &spot(), AT);
+    note_length(&pool, &spot(), 1_400.0);
     note_not_there_at(&pool, &scope, "m12f1", 3, AT + 1);
     let notes = read(&pool, &spot());
     assert_eq!(notes.length_secs, Some(1_400));
@@ -154,4 +154,17 @@ fn spots_apart_keep_apart() {
     ] {
         assert!(!read(&pool, &other).bad(AT), "{other:?}");
     }
+}
+
+#[test]
+fn a_file_found_wrong_forgets_its_length_so_it_is_judged_afresh_by_a_new_one() {
+    // Once the thirty days are up the file is judged as if never seen:
+    // a site that replaced it is measured again, not read by the
+    // length that condemned it.
+    let pool = pool();
+    note_length(&pool, &spot(), 2_880.0);
+    note_bad(&pool, &spot(), AT);
+    let notes = read(&pool, &spot());
+    assert!(notes.bad(AT));
+    assert_eq!(notes.length(), None);
 }

@@ -142,6 +142,50 @@ pub async fn run(
     })
 }
 
+/// When a play began, as its watchdog counts: the moment it is due,
+/// and whether the page has been told.
+#[derive(Debug)]
+pub struct Since {
+    due: tokio::time::Instant,
+}
+
+impl Since {
+    /// A play beginning now.
+    #[must_use]
+    pub fn now() -> Self {
+        Self {
+            due: tokio::time::Instant::now() + WATCHDOG,
+        }
+    }
+}
+
+/// `work`, done before any source is asked, with the page told of
+/// `first` if the watchdog comes due meanwhile.
+pub async fn before<F: std::future::Future>(
+    work: F,
+    since: &mut Since,
+    first: Option<SourceId>,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+) -> F::Output {
+    let _ = (since, first, on_still);
+    work.await
+}
+
+/// [`run`], for a play that began at `since`.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_since(
+    pool: &SqlitePool,
+    seats: &[Seat],
+    asked: &Asked<'_>,
+    since: Since,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+) -> Result<Played, Unserved> {
+    let _ = since;
+    run(pool, seats, asked, on_still).await
+}
+
 /// One play's walk down its plan: the steps asked, what each answered,
 /// and whether anything said "not now".
 struct Walk<'a, 'f> {
