@@ -134,6 +134,20 @@ describe('filterAvailableInPlace (search, the video sources mode)', () => {
 		expect(apiMock.checkAvailability).toHaveBeenCalledTimes(1);
 	});
 
+	it('hands over nothing when its run ends while the kept verdicts are read', async () => {
+		const run = new AbortController();
+		apiMock.availabilityBatch.mockImplementationOnce(async () => {
+			run.abort();
+			return { cached: { a: false }, playable_episode_counts: {} };
+		});
+		const emit = vi.fn();
+		const onVerdicts = vi.fn();
+		await filterAvailableInPlace([ref('a'), ref('b')], 'sub', emit, onVerdicts, 1, run.signal);
+		expect(onVerdicts).not.toHaveBeenCalled();
+		expect(emit).not.toHaveBeenCalled();
+		expect(apiMock.checkAvailability).not.toHaveBeenCalled();
+	});
+
 	it('hands over no verdict once the run has ended', async () => {
 		apiMock.availabilityBatch.mockResolvedValueOnce({ cached: {}, playable_episode_counts: {} });
 		const run = new AbortController();
