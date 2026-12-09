@@ -12,15 +12,14 @@
  *     sampled, and no frame inside the beat shows it.
  *   - An answer that lands inside the beat never shows it at all: the
  *     page is drawn with no placeholder painted on any frame.
- *   - Its band, its poster, each line of its heading and its first
- *     row stand where the page's then stand, to the pixel, at the
- *     smallest window the app opens and at a common desktop size, for
- *     a page whose name and note each fit one line: the frame the page
- *     lands in is the one that was waiting. The placeholder holds one
- *     line for each, and cannot know how either will wrap. The app
- *     bundles no fonts, so how wide a line of text is depends on the
- *     machine: the answer here carries the shorter of the two notes,
- *     which fits one line at 960 wide in a wide system font too.
+ *   - Opened from a show's page, whose answer named the franchise,
+ *     its band, its poster, each line of its heading and its first row
+ *     stand where the page's then stand, to the pixel, at the smallest
+ *     window the app opens and at a common desktop size: the frame the
+ *     page lands in is the one that was waiting. Here the name and the
+ *     note each fit one line, and every line is compared;
+ *     `franchise-placeholder-wrap.spec.ts` runs the cases where they
+ *     wrap, and the one where nothing has named the franchise yet.
  *   - Its band is the band a show's page draws while the show loads
  *     ($lib/hero/HeroBand), behind the rail and the topbar as the
  *     page's is, and none of its heading's lines stands over it, as
@@ -56,18 +55,35 @@ test.beforeAll(() => {
 	}
 });
 
-/** The backend's recorded franchise page answer (tests/fixtures/watch-order/scenarios). */
-function franchiseAnswer(): unknown {
+/** A case's answer the backend recorded (tests/fixtures/watch-order/scenarios). */
+function scenarioAnswer(file: string, name: string): Record<string, unknown> {
 	const scenario = JSON.parse(
 		fs.readFileSync(
-			path.resolve(__dirname, '../../tests/fixtures/watch-order/scenarios/franchise-page.json'),
+			path.resolve(__dirname, '../../tests/fixtures/watch-order/scenarios', `${file}.json`),
 			'utf8'
 		)
-	) as { cases: { name: string; answer: unknown }[] };
-	const name = 'shows the name the franchise read gives and counts what it lists';
+	) as { cases: { name: string; answer: Record<string, unknown> }[] };
 	const found = scenario.cases.find((c) => c.name.includes(name));
-	if (!found) throw new Error(`no case "${name}" in franchise-page.json`);
+	if (!found) throw new Error(`no case "${name}" in ${file}.json`);
 	return found.answer;
+}
+
+/** The franchise page's answer. */
+function franchiseAnswer(): unknown {
+	return scenarioAnswer(
+		'franchise-page',
+		'shows the name the franchise read gives and counts what it lists'
+	);
+}
+
+/** The show page's answer: a link to the franchise, named as its page
+ *  is, read in the order the page's answer is (below). */
+function showAnswer(): unknown {
+	const a = scenarioAnswer(
+		'detail-watch-order-strip',
+		'links to the franchise page from a show that is its main story alone'
+	) as { link: { stack: Record<string, unknown> } };
+	return { ...a, order: 'released', link: { ...a.link, stack: { ...a.link.stack, name: 'Saga' } } };
 }
 
 const show = { ...topRated[0], id: '42', canonical_title: 'Saga: Second Arc' };
@@ -119,6 +135,8 @@ async function launchOnce(held: Held, onLaunch: (app: ElectronApplication) => vo
 		if (p === '/api/app-info') return j(appInfo);
 		if (p === '/api/settings') return j(defaultSettings);
 		if (p.startsWith('/api/image')) return answer(r, { status: 503 });
+		if (p === `/api/watch-order/${show.id}/show`) return j(showAnswer());
+		if (p === `/api/kitsu/franchise/${show.id}/first-hop`) return j({ signal: 'link' });
 		if (p === `/api/watch-order/${show.id}/franchise`) {
 			held.asked += 1;
 			await held.wait();
@@ -277,6 +295,28 @@ async function holdNewStylesheets(page: Page, ms: number) {
 }
 
 const skeleton = (page: Page) => page.locator('.franchise[aria-busy="true"]');
+
+/** The masthead's lines as the placeholder draws them: the eyebrow, the
+ *  name, the button and the note, each where its words begin. */
+const LINES = [
+	'.masthead-text .eyebrow-key',
+	'.masthead-text .title .words',
+	'.masthead-text .btn',
+	'.masthead-text .order-note > .words:first-child'
+].join(', ');
+
+/** Opens the show's page and waits for its link to the franchise: its
+ *  answer has then named the franchise and the order it was read in. */
+async function openShowPage(page: Page) {
+	await page.evaluate((to) => {
+		const a = document.createElement('a');
+		a.href = to;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+	}, `/anime/${show.id}`);
+	await page.locator(`main a[href="/anime/${show.id}/franchise"]`).first().waitFor();
+}
 const drawnPage = (page: Page) => page.locator('.franchise:not([aria-busy])');
 
 /** The frame inside `root`: the boxes of the band and the poster,
@@ -328,6 +368,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 			await page.emulateMedia({ reducedMotion: motion });
 			for (const [width, height] of SIZES) {
 				await resize(app, page, width, height);
+				await openShowPage(page);
 				await page.evaluate(() => window.scrollTo(0, 0));
 				held.hold();
 				const before = held.asked;
@@ -367,20 +408,20 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 				// text will. And none stands over the band, as none of the
 				// page's words does: the band's fill is the bars' own
 				// colour, and a bar over it would not show.
-				const drawn = await skeleton(page).evaluate((el) => {
+				const drawn = await skeleton(page).evaluate((el, lines) => {
 					const half = (n: number) => Math.round(n * 2) / 2;
 					const boxes = (s: string) =>
 						[...el.querySelectorAll(s)].map((b) => b.getBoundingClientRect());
 					const left = (s: string) => boxes(s).map((b) => half(b.x));
 					return {
 						text: left('.masthead-text')[0],
-						lines: left('.masthead-text .bar, .masthead-text .btn'),
-						tops: boxes('.masthead-text .bar, .masthead-text .btn').map((b) => half(b.y)),
+						lines: left(lines),
+						tops: boxes(lines).map((b) => half(b.y)),
 						foot: half(boxes('.hero')[0].bottom),
 						list: left('.story-list')[0],
 						heading: left('.main-story .section-eyebrow .bar')[0]
 					};
-				});
+				}, LINES);
 				expect(drawn.lines).toEqual([drawn.text, drawn.text, drawn.text, drawn.text]);
 				expect(drawn.heading).toBe(drawn.list);
 				expect
@@ -406,14 +447,14 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 					expect(measured, `the page has its ${part}`).not.toBeNull();
 				}
 				expect(waiting.view, 'the window is the size the case names').toEqual([width, height]);
-				// The placeholder holds one line for each line of the
-				// heading. Text that wrapped here would fail the comparison
-				// under it for a reason that is the fixture's, not the
-				// frame's, so that is said first and by name.
+				// The placeholder sets the heading's own words: each of its
+				// lines is as tall as the page's. Said first and by name, so
+				// a line that wrapped differently reads as that.
 				for (const part of ['eyebrow', 'title', 'note'] as const) {
-					expect(landed[part]!.h, `the page's ${part} takes one line at ${width}x${height}`).toBe(
-						waiting[part]!.h
-					);
+					expect(
+						landed[part]!.h,
+						`the page's ${part} is as tall as the placeholder's at ${width}x${height}`
+					).toBe(waiting[part]!.h);
 				}
 				expect(waiting, `at ${width}x${height}`).toEqual(landed);
 
@@ -424,7 +465,8 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 				expect(early.filter((f) => (f.shown ?? 0) > 0)).toEqual([]);
 				expect(seen.some((f) => f.shown === 1)).toBe(true);
 
-				// Back to Home, where the press was made, for the next size.
+				// Back to the show's page, where the press was made, for the
+				// next size.
 				await page.goBack();
 				await expect(drawnPage(page)).toHaveCount(0);
 			}

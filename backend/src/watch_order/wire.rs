@@ -84,13 +84,18 @@ impl Reading<'_> {
 pub struct Stack {
     /// The main-story entry it is fronted by.
     pub front: String,
+    /// The franchise's name: the page the stack opens is titled with it,
+    /// and its placeholder sets it, wrapped as the page will wrap it,
+    /// while the page's answer is read.
+    pub name: String,
     /// Its counts and posters.
     pub summary: FranchiseSummary,
 }
 
-fn stack_of(run: &WatchRun, front: &str) -> Stack {
+fn stack_of(run: &WatchRun, front: &str, name: &str) -> Stack {
     Stack {
         front: front.to_string(),
+        name: name.to_string(),
         summary: franchise_summary(run, front),
     }
 }
@@ -184,7 +189,7 @@ pub fn show_view(
                 entry: read.entry(&w.entry),
                 episode: w.episode,
             }),
-            stack: stack_of(&p.main_run, &p.front),
+            stack: stack_of(&p.main_run, &p.front, &franchise.name),
             similar_hidden: p.similar_hidden.into_iter().collect(),
         }
     });
@@ -192,7 +197,7 @@ pub fn show_view(
         None
     } else {
         franchise_link_only(franchise, id).map(|l| LinkWire {
-            stack: stack_of(&l.run, &l.front),
+            stack: stack_of(&l.run, &l.front, &franchise.name),
             complete: l.complete,
             similar_hidden: l.similar_hidden.into_iter().collect(),
         })

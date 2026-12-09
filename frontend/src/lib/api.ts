@@ -2186,6 +2186,10 @@ export interface FranchiseSummary {
 export interface WatchOrderStack {
 	/** The main-story entry it is fronted by. */
 	front: string;
+	/** The franchise's name, which the page the stack opens is titled
+	 *  with: its placeholder sets it while the page's answer is read
+	 *  ($lib/watch-order/franchise-preview). */
+	name: string;
 	summary: FranchiseSummary;
 }
 

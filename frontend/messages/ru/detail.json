@@ -1,6 +1,7 @@
 {
 	"action_notice_key": "Примечание",
 	"actions_aria_label": "Действия с тайтлом",
+	"actions_loading_aria_label": "Загрузка",
 	"audio_group_aria_label": "Озвучка",
 	"audio_group_label": "Озвучка",
 	"audio_note_show": "Для этого тайтла",

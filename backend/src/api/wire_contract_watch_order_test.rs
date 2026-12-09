@@ -74,6 +74,7 @@ fn summary(full: bool) -> FranchiseSummary {
 fn stack(full: bool) -> Stack {
     Stack {
         front: "7158".into(),
+        name: "JoJo's Bizarre Adventure".into(),
         summary: summary(full),
     }
 }
