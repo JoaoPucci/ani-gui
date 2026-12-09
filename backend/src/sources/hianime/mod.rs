@@ -57,5 +57,9 @@ pub fn source(state: &Arc<AppState>) -> ListingSource {
 mod tests;
 
 #[cfg(test)]
+#[path = "memory_learn_test.rs"]
+mod memory_learn_tests;
+
+#[cfg(test)]
 #[path = "released_rows_test.rs"]
 mod released_rows_tests;

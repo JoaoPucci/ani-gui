@@ -1,0 +1,210 @@
+//! hianime's memory is learned from reads hianime makes anyway: the
+//! check's listing and the rows it samples, a play's listing and the
+//! rows of the episode it plays. Learning asks nothing more, and with
+//! the rollout switch off nothing is kept.
+
+use std::sync::Arc;
+
+use super::memory;
+use crate::app::AppState;
+use crate::commands::availability::{check_availability, AvailabilityArgs};
+use crate::offer::mode::decided;
+use crate::offer::testing::{state_providing, NOWHERE};
+use crate::provider_set::ProviderSet;
+use crate::scraper::embed_hosts::servers::ServerEmbed;
+use crate::scraper::provider::{BrowseHit, EpisodeRef, ProviderId};
+use crate::scraper::table_provider::{Asked, TableProvider};
+use crate::scratch::Scratch;
+use crate::sources::{
+    registry, Audio, Budget, Captions, Cx, EpisodeAsk, Filing, RequestClass, ShowQuery, SiteAccess,
+    Source, SourceId,
+};
+
+const KITSU: &str = "558";
+const KEY: &str = "hianime:recap-show-31";
+const MASTER: &str = "https://cdn.invalid/recap-show/master.m3u8";
+
+fn row(id: u64, number: u32, tag: Option<&str>) -> EpisodeRef {
+    EpisodeRef {
+        id,
+        number,
+        number2: tag.map(str::to_string),
+        former_tag: None,
+        title: None,
+    }
+}
+
+fn server(url: &str) -> ServerEmbed {
+    ServerEmbed {
+        mode: "sub".to_string(),
+        name: "HD-1".to_string(),
+        embed_url: url.to_string(),
+    }
+}
+
+/// hianime listing a show of three episodes with a recap tagged `2.5`
+/// between its second and third, at rows 1 to 4. The third episode's
+/// rows name the numbered address by its listing row.
+fn site() -> Arc<TableProvider> {
+    Arc::new(
+        TableProvider::new()
+            .answering_as(ProviderId::Hianime)
+            .hits(
+                "Recap Show",
+                vec![BrowseHit {
+                    slug: "recap-show-31".to_string(),
+                    title: "Recap Show".to_string(),
+                    kind: None,
+                    jname: None,
+                }],
+            )
+            .listing(
+                31,
+                vec![
+                    row(311, 1, None),
+                    row(312, 2, None),
+                    row(313, 3, Some("2.5")),
+                    row(314, 4, Some("3")),
+                ],
+            )
+            .mode(314, "sub", true)
+            .stream(311, "sub", MASTER)
+            .mode(311, "sub", true)
+            .rows(311, vec![server("https://host.invalid/stream/mal/9/1/sub")])
+            .rows(314, vec![server("https://host.invalid/stream/mal/9/4/sub")]),
+    )
+}
+
+fn state(table: &Arc<TableProvider>, on: bool) -> Scratch<Arc<AppState>> {
+    state_providing(
+        NOWHERE,
+        decided(on),
+        ProviderSet::listing(vec![ProviderId::Hianime]).with_stub(Arc::clone(table)),
+    )
+}
+
+fn args() -> AvailabilityArgs {
+    serde_json::from_value(serde_json::json!({
+        "title": "Recap Show",
+        "mode": "sub",
+        "kitsu_id": KITSU,
+    }))
+    .expect("args")
+}
+
+fn show() -> ShowQuery {
+    ShowQuery {
+        kitsu_id: KITSU.to_string(),
+        title: "Recap Show".to_string(),
+        aliases: Vec::new(),
+        mal_id: None,
+        episode_count: Some(3),
+        year: None,
+        subtype: None,
+        status: None,
+        filing: Filing::Unread,
+        episodes: Vec::new(),
+    }
+}
+
+fn first_episode() -> EpisodeAsk {
+    EpisodeAsk {
+        episode: "1".to_string(),
+        audio: Audio::Sub,
+        quality: "best".to_string(),
+        version: None,
+        captions: Captions::default(),
+        budget: Budget::default(),
+    }
+}
+
+const OPEN: Cx = Cx {
+    class: RequestClass::ViewerPlay,
+    site: SiteAccess::Open,
+};
+
+fn kept_rows(state: &AppState) -> usize {
+    [
+        crate::cache::families::SOURCE_MEMORY,
+        crate::cache::families::SOURCE_MEMORY_ROWS,
+    ]
+    .iter()
+    .map(|family| {
+        crate::cache::meta_cache_entries_prefix(&state.cache_pool, family)
+            .expect("read")
+            .len()
+    })
+    .sum()
+}
+
+#[tokio::test]
+async fn the_check_teaches_the_listing_and_the_rows_it_sampled() {
+    let table = site();
+    let state = state(&table, true);
+    let answer = check_availability(&state, &args()).await.expect("checked");
+    assert!(answer.available);
+    let kept = memory::listing(&state.cache_pool, KITSU).expect("the listing is kept");
+    assert_eq!(kept.title, "Recap Show");
+    assert_eq!(kept.copies.len(), 1);
+    assert_eq!(kept.copies[0].key, KEY);
+    let extras: Vec<(&str, u32, bool)> = kept.copies[0]
+        .extras
+        .iter()
+        .map(|e| (e.label.as_str(), e.slot, e.appended))
+        .collect();
+    assert_eq!(extras, [("2.5", 3, false)]);
+    // The sampled row of the episode after the recap names it by its
+    // listing row: the numbered address counts the recap.
+    assert_eq!(kept.alignment, memory::Alignment::Misaligned);
+    assert_eq!(kept.base.as_deref(), Some(KEY));
+    let third = memory::episode(&state.cache_pool, KITSU, KEY, "3").expect("rows kept");
+    assert_eq!(third.slot, 4);
+}
+
+#[tokio::test]
+async fn learning_asks_hianime_nothing_more_than_the_check_does() {
+    let (on_table, off_table) = (site(), site());
+    let (on, off) = (state(&on_table, true), state(&off_table, false));
+    let said_on = check_availability(&on, &args()).await.expect("checked");
+    let said_off = check_availability(&off, &args()).await.expect("checked");
+    assert_eq!(on_table.asked(), off_table.asked());
+    assert_eq!(said_on.extra_episodes, said_off.extra_episodes);
+    assert!(
+        kept_rows(&on) > 0,
+        "the switch on keeps what the check read"
+    );
+}
+
+#[tokio::test]
+async fn with_the_switch_off_nothing_is_kept() {
+    let table = site();
+    let state = state(&table, false);
+    check_availability(&state, &args()).await.expect("checked");
+    assert_eq!(kept_rows(&state), 0);
+}
+
+#[tokio::test]
+async fn a_play_teaches_the_rows_of_the_episode_it_played_for_nothing() {
+    let (on_table, off_table) = (site(), site());
+    let (on, off) = (state(&on_table, true), state(&off_table, false));
+    for state in [&on, &off] {
+        let hianime = registry::source(SourceId::Hianime, state).expect("hianime");
+        hianime
+            .resolve(&OPEN, &show(), &first_episode())
+            .await
+            .expect("played");
+    }
+    assert_eq!(on_table.asked(), off_table.asked());
+    assert!(on_table
+        .asked()
+        .iter()
+        .any(|asked| matches!(asked, Asked::Master(311, _))));
+    let first = memory::episode(&on.cache_pool, KITSU, KEY, "1").expect("the played rows");
+    assert_eq!(first.slot, 1);
+    assert_eq!(
+        first.rows[0].embed_url,
+        "https://host.invalid/stream/mal/9/1/sub"
+    );
+    assert!(memory::listing(&on.cache_pool, KITSU).is_some());
+    assert_eq!(kept_rows(&off), 0);
+}

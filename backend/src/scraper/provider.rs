@@ -373,6 +373,17 @@ pub trait Provider: Send + Sync {
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         let _ = deadline;
     }
+
+    /// The server rows this client read since it was last asked, each
+    /// under the provider's id of the episode it read them for, handed
+    /// over once: what a walk read on its way, for a sink to keep
+    /// without asking again. A provider whose episodes list no servers
+    /// reads none, which is the default.
+    fn take_heard_servers(
+        &self,
+    ) -> Vec<(u64, Vec<crate::scraper::embed_hosts::servers::ServerEmbed>)> {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

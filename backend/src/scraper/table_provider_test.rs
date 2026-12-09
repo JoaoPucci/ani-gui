@@ -22,6 +22,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::error::{AniError, Result};
+use crate::scraper::embed_hosts::servers::ServerEmbed;
 use crate::scraper::gate::{ScrapePriority, ScraperGate};
 use crate::scraper::provider::{
     slug_numeric_id, BrowseHit, EntryPage, EpisodeRef, Provider, ProviderId, StreamSource,
@@ -136,6 +137,8 @@ pub(crate) struct TableProvider {
     genres: HashMap<Show, Answer<Vec<String>>>,
     genres_default: Answer<Vec<String>>,
     ratings: HashMap<Show, Answer<Option<String>>>,
+    servers: HashMap<u64, Vec<ServerEmbed>>,
+    heard_servers: Mutex<Vec<(u64, Vec<ServerEmbed>)>>,
     log: Mutex<Vec<(Asked, tokio::time::Instant)>>,
     stamp: Option<tokio::time::Instant>,
     stalls: bool,
@@ -171,6 +174,8 @@ impl TableProvider {
             genres: HashMap::new(),
             genres_default: Answer::Ok(vec![LISTED_GENRE.to_string()]),
             ratings: HashMap::new(),
+            servers: HashMap::new(),
+            heard_servers: Mutex::new(Vec::new()),
             log: Mutex::new(Vec::new()),
             stamp: None,
             stalls: false,
@@ -358,6 +363,25 @@ impl TableProvider {
         self
     }
 
+    /// The server rows `episode` lists: read, as a client listing
+    /// servers reads them, by every question about the episode's
+    /// modes or stream, and handed over by
+    /// [`Provider::take_heard_servers`].
+    pub(crate) fn rows(mut self, episode: u64, rows: Vec<ServerEmbed>) -> Self {
+        self.servers.insert(episode, rows);
+        self
+    }
+
+    /// `episode`'s rows were read, when the table lists any.
+    fn read_rows(&self, episode: u64) {
+        if let Some(rows) = self.servers.get(&episode) {
+            self.heard_servers
+                .lock()
+                .expect("rows")
+                .push((episode, rows.clone()));
+        }
+    }
+
     /// What `show`'s detail page names as its premiere year.
     pub(crate) fn year(
         mut self,
@@ -513,6 +537,7 @@ impl Provider for TableProvider {
 
     async fn has_mode(&self, episode_id: u64, mode: &str) -> Result<bool> {
         self.note(Asked::Mode(episode_id, mode.to_string())).await;
+        self.read_rows(episode_id);
         self.modes
             .get(&(episode_id, mode.to_string()))
             .unwrap_or(&self.modes_default)
@@ -521,6 +546,7 @@ impl Provider for TableProvider {
 
     async fn master_playlist_url(&self, episode_id: u64, mode: &str) -> Result<StreamSource> {
         self.note(Asked::Master(episode_id, mode.to_string())).await;
+        self.read_rows(episode_id);
         self.streams
             .get(&(episode_id, mode.to_string()))
             .unwrap_or(&self.streams_default)
@@ -551,6 +577,10 @@ impl Provider for TableProvider {
 
     fn last_attempt_at(&self) -> Option<tokio::time::Instant> {
         self.stamp
+    }
+
+    fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
+        std::mem::take(&mut *self.heard_servers.lock().expect("rows"))
     }
 }
 
@@ -653,6 +683,10 @@ impl<P: Provider> Provider for Gated<'_, P> {
     fn last_attempt_at(&self) -> Option<tokio::time::Instant> {
         *self.last_attempt_at.lock().expect("stamp")
     }
+
+    fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
+        self.inner.take_heard_servers()
+    }
 }
 
 #[async_trait::async_trait]
@@ -713,6 +747,10 @@ impl<P: Provider + ?Sized> Provider for &P {
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         (**self).bound_attempt(deadline);
     }
+
+    fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
+        (**self).take_heard_servers()
+    }
 }
 
 #[async_trait::async_trait]
@@ -772,5 +810,9 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
 
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         (**self).bound_attempt(deadline);
+    }
+
+    fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
+        (**self).take_heard_servers()
     }
 }
