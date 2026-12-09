@@ -81,6 +81,15 @@ impl DirectSite {
         }
     }
 
+    /// The site whose page `url` is: the one whose own host serves
+    /// it, a megaplay mirror counting as megaplay's. `None` for a page
+    /// on any other host. Not written yet.
+    #[must_use]
+    pub fn of_page(url: &str) -> Option<Self> {
+        let _ = url;
+        None
+    }
+
     /// The reader of the site's not-found card (see the module docs
     /// for what each card is recorded for). Each site has its own, and
     /// a client reads its own site's alone.
@@ -242,6 +251,31 @@ impl<F: Fetch> DirectClient<F> {
         self.streamed(player, quality).await.map(Some)
     }
 
+    /// The stream the page at `url`, an address on this site's own
+    /// host, plays at `quality`. Not written yet.
+    ///
+    /// # Errors
+    /// None yet.
+    pub async fn resolve_at(&self, url: &str, quality: &str) -> Result<Option<ResolvedStream>> {
+        self.resolve_at_staged(url, quality)
+            .await
+            .map_err(|failed| failed.error)
+    }
+
+    /// [`Self::resolve_at`], with the stage a failure came from. Not
+    /// written yet.
+    ///
+    /// # Errors
+    /// None yet.
+    pub async fn resolve_at_staged(
+        &self,
+        url: &str,
+        quality: &str,
+    ) -> std::result::Result<Option<ResolvedStream>, Staged> {
+        let _ = (url, quality);
+        Ok(None)
+    }
+
     /// The failure for a page at `url` that is neither a player nor
     /// the site's card.
     fn unread(&self, url: &str) -> AniError {
@@ -257,3 +291,7 @@ impl<F: Fetch> DirectClient<F> {
 #[cfg(test)]
 #[path = "direct_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "site_prop_test.rs"]
+mod site_prop_tests;
