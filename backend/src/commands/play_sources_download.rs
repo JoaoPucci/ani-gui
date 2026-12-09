@@ -82,9 +82,7 @@ where
         Some((first, last)) => (first..=last).map(|n| n.to_string()).collect(),
         None => vec![args.episode.trim().to_string()],
     };
-    // What the released versions may have filed the show under, read
-    // once the first episode's resolve has read Kitsu's entry.
-    let mut released: Option<Vec<String>> = None;
+    let mut filing = Filing::new(state, kitsu, &dest);
     super::download::sweep_lock_leftovers(&dest).await;
     let mut visits = super::download::OldScratchVisits::default();
     drop(visits.visit(&dest));
@@ -106,23 +104,8 @@ where
         if i == 0 {
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
-        let names = released.get_or_insert_with(|| filing_names(state, kitsu, &dest));
-        let found = filed_place(
-            &dest,
-            resolved.played.served.filed_as.as_ref(),
-            names,
-            episode,
-        );
-        let place = match found {
-            Some((name, place)) => {
-                keep_name(state, kitsu, &dest, &name, &resolved.show.title);
-                // The rest of a range keeps the folder found.
-                names.retain(|n| n != &name);
-                names.insert(0, name);
-                place
-            }
-            None => episode_place(&dest, &resolved.show.title, episode, None),
-        };
+        let filed = resolved.played.served.filed_as.as_ref();
+        let place = filing.place(filed, &resolved.show.title, episode);
         drop(visits.visit(&place.dir));
         let stream = resolved.played.served.stream;
         let source = StreamSource {
@@ -145,6 +128,48 @@ where
     Ok(DownloadResponse {
         dest_dir: reveal.folder().to_string_lossy().into_owned(),
     })
+}
+
+/// Where a download's episodes go in the chosen folder, one after
+/// another: beside what a released version filed, under the names
+/// tied to the show, the one found first for the rest.
+pub(crate) struct Filing<'a> {
+    state: &'a AppState,
+    kitsu: &'a str,
+    chosen: &'a Path,
+    names: Vec<String>,
+}
+
+impl<'a> Filing<'a> {
+    /// The filing of show `kitsu` in `chosen`, with the names
+    /// [`filing_names`] gives.
+    pub(crate) fn new(state: &'a AppState, kitsu: &'a str, chosen: &'a Path) -> Self {
+        Self {
+            state,
+            kitsu,
+            chosen,
+            names: filing_names(state, kitsu, chosen),
+        }
+    }
+
+    /// Where episode `episode` goes, `filed` as its source names it:
+    /// beside what a released version filed, or under the catalogue's
+    /// `title`. A name found is kept, and asked first from then on.
+    pub(crate) fn place(
+        &mut self,
+        filed: Option<&FiledAs>,
+        title: &str,
+        episode: &str,
+    ) -> EpisodePlace {
+        let Some((name, place)) = filed_place(self.chosen, filed, &self.names, episode) else {
+            return episode_place(self.chosen, title, episode, None);
+        };
+        keep_name(self.state, self.kitsu, self.chosen, &name, title);
+        // The rest of a range keeps the folder found.
+        self.names.retain(|n| n != &name);
+        self.names.insert(0, name);
+        place
+    }
 }
 
 /// The titles of the rows a released version wrote that name the
