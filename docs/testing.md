@@ -78,6 +78,15 @@ cd backend && cargo test --test proptests
 # ... and as CI's Unix legs run it, under a temporary directory whose
 # name a shell, a TOML string or a printf format reads specially
 cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace
+# ... and as CI runs it, offline: every request that honours the proxy
+# variables goes to a proxy that refuses it and records it, and the run
+# fails if one headed off this machine, even with every test green.
+# tools/offline-run/src/lib.rs says what goes around it. Add
+# `-- --test-threads=1` to see each request beside the test that sent it.
+# The guard is run as its binary: `cargo run` would hand the suite its
+# package variables, and cargo rebuilds crates whose build scripts watch
+# them, ring among them
+cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features
 
 # Frontend
 cd frontend && pnpm test
@@ -438,7 +447,7 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | Workflow | Triggers | Gating |
 |---|---|---|
 | `bash.yml` | PR touches `tests/bash/**`, `tests/arch/**`, a script the suites execute, a workflow, or a composite action under `.github/actions/` | yes |
-| `rust.yml` | PR touches `backend/**`, `tests/fixtures/**`, `rust-toolchain.toml`, `tests/picker-oracle/fixtures-golden.json`, `tests/picker-oracle/cases/**`, `tests/tracker-map-oracle/fixtures-golden.json`, `tools/hostile-tmpdir.sh`, `tools/rust-lcov.sh`, `.github/actions/apt-install/` or the workflow — decided by `tools/rust-workflow-filter.sh`, which `tests/bash/arch/rust_workflow_filter.bats` runs | yes |
+| `rust.yml` | PR touches `backend/**`, `tests/fixtures/**`, `rust-toolchain.toml`, `tests/picker-oracle/fixtures-golden.json`, `tests/picker-oracle/cases/**`, `tests/tracker-map-oracle/fixtures-golden.json`, `tools/hostile-tmpdir.sh`, `tools/rust-lcov.sh`, `tools/offline-run/**`, `.github/actions/apt-install/` or the workflow — decided by `tools/rust-workflow-filter.sh`, which `tests/bash/arch/rust_workflow_filter.bats` runs | yes |
 | `rust.yml`, job `picker oracle agreement` | PR touches `backend/**`, `tests/fixtures/hianime/picker/**`, `tests/picker-oracle/**`, `docs/title-resolution.md`, `tools/alongside.sh` or the workflow — the same script | yes |
 | `rust.yml`, job `picker oracle fuzz` | the same changes as `picker oracle agreement`; draws 20000 pools from the run number as its seed and prints the seed | yes |
 | `rust.yml`, job `episode map oracle agreement` | PR touches `backend/**`, `tests/fixtures/tracker-map/**`, `tests/tracker-map-oracle/**`, `docs/title-resolution.md` or the workflow — the same script | yes |

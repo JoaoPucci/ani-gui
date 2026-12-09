@@ -126,6 +126,15 @@ outputs() { printf 'relevant=%s\npicker=%s\ntracker_map=%s' "$1" "$2" "$3"; }
     [ "$output" = "$(outputs true false false)" ]
 }
 
+@test "the offline guard selects the Rust pipeline only" {
+    # The test job runs the suite under tools/offline-run and its own
+    # tests, so a change touching only the tool has to run that job.
+    head=$(change tools/offline-run/src/lib.rs)
+    run filter pull_request "$base" "$head"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(outputs true false false)" ]
+}
+
 @test "the coverage script selects the Rust pipeline only" {
     # The coverage job runs tools/rust-lcov.sh, so a change touching
     # only the script has to run the job that exercises it.
