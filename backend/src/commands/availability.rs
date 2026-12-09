@@ -1771,7 +1771,7 @@ pub struct AvailabilityWarmArgs {
 
 #[path = "availability_kept.rs"]
 mod kept;
-pub(crate) use kept::kept_row;
+pub(crate) use kept::{kept_row, seen_row};
 
 #[cfg(test)]
 #[path = "availability_backed_test.rs"]
