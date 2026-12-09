@@ -3,11 +3,13 @@
 //! ([`crate::offer::play`]) and transferred as the released download
 //! transfers it ([`super::download_episode_transfer`]).
 //!
-//! A range asks every episode after the first for the copy the first
-//! was served in ([`crate::offer::plan::range_after_first`]): a named
-//! copy is kept for every episode, and the range ends at one it does
-//! not have; the numbered copy takes an episode it has nothing for
-//! from the copy that has it.
+//! A range is one copy throughout. Its first episode is asked for in
+//! the copy named, falling back to the numbered copy, and never served
+//! in another; every episode after it is asked for in the copy the
+//! first was served in ([`crate::offer::plan::range_after_first`]).
+//! The range ends at an episode that copy does not have, with
+//! [`AniError::EpisodeUnavailable`], as a released range ends at an
+//! episode it cannot get.
 //!
 //! The files are named by the Kitsu entry, as the history is: its
 //! catalogue title, and the episode in the app's own numbering. A
@@ -89,7 +91,14 @@ where
     let mut visits = super::download::OldScratchVisits::default();
     drop(visits.visit(&dest));
     let mut reveal = RevealFolder::new(&dest);
-    let (mut version, mut copies) = (copy_named(args.version), Copies::FallBack);
+    // A range is one copy throughout: its first episode in the copy
+    // named, or the numbered copy it falls back to.
+    let first_copies = if range.is_some() {
+        Copies::KeepNumbered
+    } else {
+        Copies::FallBack
+    };
+    let (mut version, mut copies) = (copy_named(args.version), first_copies);
     for (i, episode) in episodes.iter().enumerate() {
         if range.is_some() {
             on_progress(DownloadProgress {
