@@ -105,6 +105,13 @@ describe('the search surfaces, by the rollout switch', () => {
 		expect(apiMock.checkAvailability).not.toHaveBeenCalled();
 	});
 
+	it('forgets a live result whose verdict is no longer kept', async () => {
+		const verdicts = createCardVerdicts();
+		verdicts.record('sub', { x: true, other: true });
+		await liveResultsFilter(true, verdicts)([finished('kept'), finished('x')], 'sub');
+		expect(get(verdicts)).toEqual({ kept: false, other: true });
+	});
+
 	it('shows every live result when the kept verdicts cannot be read, unless the search moved on', async () => {
 		apiMock.availabilityBatch.mockRejectedValueOnce(new Error('down'));
 		const verdicts = createCardVerdicts();
