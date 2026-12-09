@@ -33,8 +33,22 @@ pub enum Declared {
 /// a master playlist declare nothing: [`Declared::Silent`].
 #[must_use]
 pub fn dub_declared(master: &[u8]) -> Declared {
-    let _ = (master, AlternativeMediaType::Audio);
-    Declared::Silent
+    let Ok(parsed) = m3u8_rs::parse_master_playlist_res(master) else {
+        return Declared::Silent;
+    };
+    let mut audio = parsed
+        .alternatives
+        .iter()
+        .filter(|a| a.media_type == AlternativeMediaType::Audio)
+        .peekable();
+    if audio.peek().is_none() {
+        return Declared::Silent;
+    }
+    if audio.all(|a| super::spoken(a).as_deref() == Some("ja")) {
+        Declared::No
+    } else {
+        Declared::Yes
+    }
 }
 
 #[cfg(test)]

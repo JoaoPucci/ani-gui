@@ -26,6 +26,10 @@
 //! master's flags, which the proxy serves to the built-in player, and
 //! [`hint`] names the chosen rendition's language for a tool that
 //! reads the upstream master itself and takes the language as a flag.
+//!
+//! Before either, [`dub_declared`] reads what a dub file's master says
+//! of its audio at all: a track to start on, tracks all in Japanese,
+//! or nothing, its audio riding in its variants.
 
 use m3u8_rs::{AlternativeMedia, AlternativeMediaType};
 
