@@ -19,7 +19,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::resume::Span;
+use super::resume::{self, OtherAudio, Span};
+use crate::commands::availability::{AvailabilityBatchArgs, AvailabilityBatchResponse};
 
 /// What a page holds of a show, and where its viewer stands in it.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -91,11 +92,98 @@ pub struct Steps {
 
 /// Where the viewer `ask` describes goes from where they stand.
 #[must_use]
-pub fn steps(_ask: &Ask) -> Steps {
+pub fn steps(ask: &Ask) -> Steps {
+    let extras = resume::extra_numbers(&ask.extras);
     Steps {
-        resume: Resume { episode: 0.0 },
-        around: None,
-        download: Span { from: 0, to: 0 },
+        resume: Resume {
+            episode: resume::resume(ask.last_watched, ask.cap, ask.left_part_way),
+        },
+        around: ask.playing.map(|playing| around(playing, ask.cap, &extras)),
+        download: resume::download(ask.download_max),
+    }
+}
+
+/// The steps either side of `playing`, among `extras` and up to
+/// `cap`: back to the episode before, open when that is an episode;
+/// on to the one after, open when it stays among what can be played.
+fn around(playing: f64, cap: Option<u32>, extras: &[f64]) -> Around {
+    let previous = resume::previous_episode(playing, extras);
+    let next = resume::next_episode(playing, extras);
+    Around {
+        previous: Step {
+            episode: previous,
+            open: previous >= 1.0,
+        },
+        next: Step {
+            episode: next,
+            open: resume::step_allowed(next, cap, extras),
+        },
+    }
+}
+
+/// What a page asks of where its viewers go: one ask per show, or
+/// per place in one.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Asks {
+    /// The asks, answered in their order.
+    pub asks: Vec<Ask>,
+}
+
+/// One answer per ask, in the asks' order.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Answers {
+    /// The answers.
+    pub steps: Vec<Steps>,
+}
+
+/// [`steps`] for every ask of `asks`.
+#[must_use]
+pub fn answers(asks: &Asks) -> Answers {
+    Answers {
+        steps: asks.asks.iter().map(steps).collect(),
+    }
+}
+
+/// What a page asks of the other audio: the show, the audio it plays
+/// in, and the episode it is about, when it is about one.
+#[derive(Debug, Clone, Deserialize)]
+pub struct OtherAudioAsk {
+    /// The show's Kitsu id, read as the batch reads one: a value
+    /// that is not an id names no show, and claims nothing.
+    #[serde(deserialize_with = "crate::kitsu_id::deserialize_optional")]
+    pub kitsu_id: Option<String>,
+    /// The audio played: `dub`, or anything else for the sub, as the
+    /// play reads it.
+    pub mode: String,
+    /// The episode asked about. `None` for none, as a range download
+    /// names none.
+    #[serde(default)]
+    pub episode: Option<f64>,
+}
+
+impl OtherAudioAsk {
+    /// The batch read of the other audio of the show asked about:
+    /// what is kept, asking nobody.
+    #[must_use]
+    pub fn batch(&self) -> AvailabilityBatchArgs {
+        let other = if self.mode == "dub" { "sub" } else { "dub" };
+        AvailabilityBatchArgs {
+            kitsu_ids: self.kitsu_id.iter().cloned().collect(),
+            mode: other.to_owned(),
+        }
+    }
+
+    /// What `kept`, the batch read's answer, says of the other audio
+    /// of the show and the episode asked about.
+    #[must_use]
+    pub fn answer(&self, kept: &AvailabilityBatchResponse) -> OtherAudio {
+        let other = self.kitsu_id.as_ref().and_then(|id| {
+            kept.cached.get(id).map(|available| resume::Other {
+                available: *available,
+                count: kept.playable_episode_counts.get(id).copied(),
+            })
+        });
+        resume::other_audio(other, self.episode)
     }
 }
 

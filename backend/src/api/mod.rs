@@ -171,6 +171,11 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/image", get(get_image))
         .route("/api/availability", post(availability::check))
         .route("/api/availability/batch", post(availability::batch))
+        .route("/api/availability/steps", post(availability::steps))
+        .route(
+            "/api/availability/other-audio",
+            post(availability::other_audio),
+        )
         .route("/api/availability/warm", post(post_availability_warm))
         .route("/api/play", post(post_play))
         .route("/api/play/stream", get(get_play_stream))
