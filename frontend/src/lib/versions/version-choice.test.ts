@@ -239,30 +239,37 @@ describe('the version selected for a show, with the video sources switched on', 
 });
 
 describe('applying a choice, with the video sources switched on', () => {
+	const ON = { aniGui: { flags: { video_sources: true } } };
+
 	it('remembers a choice of the uncensored copy and names it from then on', () => {
-		// A request naming no version plays the copy the episode's
-		// number plays: forgetting this choice would play the other.
+		// A play through the sources naming no version plays the copy the
+		// episode's number plays: forgetting this choice would play the
+		// other.
 		const { storage } = memory();
-		expect(applyChoice('42', 'uncensored', storage, 'standard')).toBe('uncensored');
+		expect(applyChoice('42', 'uncensored', storage, ON)).toBe('uncensored');
 		expect(storedChoice('42', storage)).toBe('uncensored');
 	});
 
-	it('forgets the choice when the standard copy is chosen, so requests name none again', () => {
+	it('remembers a choice of the standard copy too, and names it from then on', () => {
+		// A play from a guessed Continue card takes the released path,
+		// where naming none plays the uncensored copy: a choice of the
+		// standard one is named, so every path plays it.
 		const { storage } = memory();
-		applyChoice('42', 'uncensored', storage, 'standard');
-		applyChoice('7', 'uncensored', storage, 'standard');
-		expect(applyChoice('42', 'standard', storage, 'standard')).toBeUndefined();
-		expect(storedChoice('42', storage)).toBeUndefined();
+		applyChoice('42', 'uncensored', storage, ON);
+		applyChoice('7', 'uncensored', storage, ON);
+		expect(applyChoice('42', 'standard', storage, ON)).toBe('standard');
+		expect(storedChoice('42', storage)).toBe('standard');
 		expect(storedChoice('7', storage)).toBe('uncensored');
 	});
 
-	it("reads the switch from the window's launch flags when the caller does not name the copy", () => {
+	it("reads the switch from the window's launch flags when the caller does not name it", () => {
 		const g = globalThis as { window?: unknown };
 		const before = g.window;
-		g.window = { aniGui: { flags: { video_sources: true } } };
+		g.window = ON;
 		try {
 			const { storage } = memory();
 			expect(applyChoice('42', 'uncensored', storage)).toBe('uncensored');
+			expect(applyChoice('42', 'standard', storage)).toBe('standard');
 			expect(selectedVersion([uncensored, standard], undefined)).toBe('standard');
 		} finally {
 			if (before === undefined) delete g.window;

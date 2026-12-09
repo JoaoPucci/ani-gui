@@ -446,9 +446,10 @@ describe('detail route — the versions of a show listed twice, with the video s
 	// With the switch on, a request naming no version plays the copy
 	// the episode's number plays, the standard one where a show has
 	// both (docs/sources.md, "A play"). So the page shows Standard
-	// selected until another is chosen, and a choice of Uncensored is
-	// written down and named on every request, as a choice of Standard
-	// is with the switch off.
+	// selected until another is chosen. A choice of either version is
+	// written down and named on every request: a guessed Continue
+	// card's play takes the released path, where naming none plays the
+	// uncensored copy.
 	type Bridge = { aniGui?: Record<string, unknown> };
 	let bridge: Record<string, unknown> | undefined;
 	beforeEach(() => {
@@ -513,7 +514,9 @@ describe('detail route — the versions of a show listed twice, with the video s
 		expect(checked(m.detail_version_uncensored())).toBe('true');
 	});
 
-	it('goes back to naming no version when Standard is chosen again', async () => {
+	it('names Standard when it is chosen again, so a play the released path takes plays it too', async () => {
+		// A guessed Continue card's play takes the released path, where
+		// naming no version plays the uncensored copy.
 		useShowHandlers(TWO_VERSIONS);
 		app = mount(DetailPage, { target });
 		await until(() => versionGroup() !== null, 'the version choice');
@@ -527,6 +530,6 @@ describe('detail route — the versions of a show listed twice, with the video s
 		await until(() => playAction() !== null, 'the play action');
 		playAction()!.click();
 		await until(() => clickStreams().length > 0, 'the click to resolve the episode');
-		expect(new URL(clickStreams()[0].url).searchParams.has('version')).toBe(false);
+		expect(versionOf(clickStreams()[0])).toBe('standard');
 	});
 });

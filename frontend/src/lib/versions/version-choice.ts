@@ -92,9 +92,9 @@ export function applyChoice(
 	kitsuId: string,
 	kind: VersionKind,
 	storage: ChoiceStorage | null = defaultStorage(),
-	unnamed: VersionKind = unnamedCopy()
+	win: Parameters<typeof unnamedCopy>[0] = globalThis.window
 ): VersionKind | undefined {
-	if (kind === unnamed) forgetChoice(kitsuId, storage);
+	if (kind === unnamedCopy(win)) forgetChoice(kitsuId, storage);
 	else rememberChoice(kitsuId, kind, storage);
 	return storedChoice(kitsuId, storage);
 }
