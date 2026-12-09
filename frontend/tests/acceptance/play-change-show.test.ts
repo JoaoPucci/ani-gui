@@ -824,9 +824,9 @@ describe('switching to the pick', () => {
 	it('has where the player goes from the episode the pick opens on answered as it opens', async () => {
 		// The pick's own row is at episode 10, watched through: the
 		// switch opens 11, which no other case here opens, so no answer
-		// kept from another case is the one found. The player the switch opens draws its Previous and Next
-		// buttons from that answer, so it is in by then, as they always
-		// drew at once.
+		// kept from another case is the one found. The player the switch
+		// opens draws its Previous and Next buttons from that answer, so
+		// it is in by then, as they always drew at once.
 		backend.rows = [
 			...backend.rows,
 			{ ep_no: '10', id: PICK_OWN, title: RIGHT_TITLE, kitsu_id: RIGHT }
