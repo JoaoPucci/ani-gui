@@ -10,6 +10,13 @@ use crate::app::AppState;
 use crate::commands::download_place::{episode_place, holds_episode, EpisodePlace};
 use crate::sources::contract::ListedRow;
 
+#[path = "play_sources_download_kept_name.rs"]
+mod kept;
+
+#[cfg(test)]
+pub(super) use kept::kept_name_key;
+use kept::{keep_name, kept_name};
+
 /// Where a download's episodes go in the chosen folder, one after
 /// another: beside what a released version filed, under the names
 /// tied to the show, the one found first for the rest.
@@ -160,46 +167,6 @@ fn filing_names(state: &AppState, kitsu: &str, chosen: &Path) -> Vec<String> {
     let mut names: Vec<String> = kept_name(state, kitsu, chosen).into_iter().collect();
     names.extend(released_titles(state, kitsu));
     names
-}
-
-/// How long the name a download found is kept: a year, renewed by
-/// each download that finds it.
-const KEPT_NAME_SECS: u64 = 365 * 24 * 60 * 60;
-
-/// The key the name kept for show `kitsu` in `chosen` lives under: the
-/// folder as the filesystem resolves it, so one folder written two
-/// ways (a trailing separator, a `.`, a link, another case on Windows)
-/// is one key. As written, tidied, when it cannot be resolved.
-pub(super) fn kept_name_key(kitsu: &str, chosen: &Path) -> String {
-    let folder = std::fs::canonicalize(chosen)
-        .unwrap_or_else(|_| chosen.components().collect::<std::path::PathBuf>());
-    format!(
-        "{}{kitsu}:{}",
-        crate::cache::families::DOWNLOAD_FILED,
-        folder.display()
-    )
-}
-
-/// The name an earlier download found the show `kitsu` filed under in
-/// `chosen`.
-fn kept_name(state: &AppState, kitsu: &str, chosen: &Path) -> Option<String> {
-    crate::cache::meta_cache_get(&state.cache_pool, &kept_name_key(kitsu, chosen))
-        .ok()
-        .flatten()
-}
-
-/// Keep `name` as the one the show `kitsu` is filed under in
-/// `chosen`, unless it is the catalogue's `title`, which every
-/// download files under anyway.
-fn keep_name(state: &AppState, kitsu: &str, chosen: &Path, name: &str, title: &str) {
-    if kitsu.is_empty() || name == title {
-        return;
-    }
-    let key = kept_name_key(kitsu, chosen);
-    if let Err(error) = crate::cache::meta_cache_put(&state.cache_pool, &key, name, KEPT_NAME_SECS)
-    {
-        tracing::debug!(?error, "download: the folder's name was not kept");
-    }
 }
 
 /// Whether a released version filed anything at `place`: the show's
