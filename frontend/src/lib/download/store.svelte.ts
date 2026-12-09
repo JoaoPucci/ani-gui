@@ -53,12 +53,13 @@ export interface DownloadItem {
 	 *  backend's own `status.download.*` reports rather than tool
 	 *  output. The backend sends stable keys — the sentence lives in
 	 *  the message bundles — and the dock renders the translation.
-	 *  Cleared when a later raw line supersedes the report. */
+	 *  Cleared when a later raw line supersedes the report, and for
+	 *  the still-looking report by the first rate report too. */
 	progressStatus: ProgressStatus | null;
 	/** The download's speed in bytes a second, from the backend's
 	 *  latest `status.download.rate` report; null until the first. A
-	 *  rate report updates this alone — the progress line the dock
-	 *  shows stays as it was. */
+	 *  rate report leaves the progress line the dock shows as it was,
+	 *  but for the still-looking report, which it ends. */
 	speed: number | null;
 }
 
@@ -202,7 +203,8 @@ class DownloadStore {
 
 	setProgress(id: string, line: string) {
 		// The backend's speed report, once a second while a tool runs:
-		// it updates the speed alone, and the line the dock shows stays.
+		// it updates the speed, and the line the dock shows stays, but
+		// for the still-looking report below.
 		const speed = parseRateReport(line);
 		if (speed !== null) {
 			// A transfer under way ends the video sources' still-looking

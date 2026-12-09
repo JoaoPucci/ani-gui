@@ -10,13 +10,14 @@
 //! The files are named by the Kitsu entry, as the history is: its
 //! catalogue title, and the episode in the app's own numbering. A
 //! show a released version already downloaded keeps its place, found
-//! by the names that version gave it (`filed_place`): the show's title
-//! on the source it played from, which only that source tells; the
-//! name an earlier download found; the titles of the released history
-//! rows naming the entry; the titles Kitsu's entry gives the show.
-//! Where one of them names a folder or the episode's file already in
-//! the chosen directory, the episode goes beside them under it, and
-//! the name is kept for the show's later episodes.
+//! by the names that version gave it ([`Filing`]): the show's title on
+//! the source it played from, which only that source tells; the name
+//! an earlier download found in the same folder; the titles of the
+//! released history rows naming the entry. Only names tied to the
+//! entry: a title of Kitsu's can be another show's name. Where one of
+//! them names a folder or the episode's file already in the chosen
+//! directory, the episode goes beside them under it, and the name is
+//! kept for the show's later episodes in that directory.
 
 use std::path::Path;
 use std::sync::Arc;
