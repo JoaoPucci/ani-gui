@@ -1394,6 +1394,47 @@ describe('watch route — auto-play waiting for where the episode goes', () => {
 		expect(switchesSince(streamsBefore)).toEqual([]);
 	});
 
+	it('starts nothing once the viewer played the episode again from its end during the wait', async () => {
+		// Playing an ended episode again seeks it to its start.
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['5.375']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		video.currentTime = 0;
+		video.dispatchEvent(new Event('seeking'));
+		await new Promise((r) => setTimeout(r, 0));
+		releaseSteps();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(switchesSince(streamsBefore)).toEqual([]);
+	});
+
+	it('goes on once the answer lands while the episode stays at its end, through what the element reports there', async () => {
+		// The element keeps its ended state at its end, and says so on
+		// every report after `ended`: the step still goes on.
+		const { video, releaseSteps } = await openEpisode({
+			episode: 5,
+			autoPlayNext: true,
+			franchise: null,
+			steps: 'held',
+			extras: ['5.625']
+		});
+		const streamsBefore = SilentEventSource.opened.length;
+		await playToEnd(video);
+		Object.defineProperty(video, 'ended', { configurable: true, get: () => true });
+		video.dispatchEvent(new Event('timeupdate'));
+		await new Promise((r) => setTimeout(r, 0));
+		releaseSteps();
+		await until(
+			() => switchesSince(streamsBefore).some((u) => u.includes('episode=6')),
+			'the next episode asked for'
+		);
+	});
+
 	it('starts nothing once the viewer asked about a held-back episode during the wait', async () => {
 		// Auto-play waits at episode 7's end; the viewer clicks episode
 		// 10, aired but past what the source has, which asks again and
