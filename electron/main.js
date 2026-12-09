@@ -17,7 +17,14 @@
 
 "use strict";
 
-// First, before anything can write to them: a stdout or stderr that has
+// Before anything else: Node's lazy `performance` global, loaded whole
+// through its getter, so that no read of it can pin it part-loaded and
+// leave it undefined — which would break every fetch and the app://
+// protocol for the session (lib/warm-globals.cjs;
+// tests/arch/main_warm_up.sh keeps it first).
+require("./lib/warm-globals.cjs").warmGlobals();
+
+// Next, before anything can write to them: a stdout or stderr that has
 // gone away — the terminal the app was started from closed, a pipe's
 // reader exited — must not take the app down with it
 // (lib/stdio-guard.cjs).
@@ -25,9 +32,10 @@ require("./lib/stdio-guard.cjs").guardStdio(process);
 
 // The AppImage's sandbox probe (lib/sandbox-probe.cjs): a run started
 // only to learn that Chromium's sandbox came up, which it has by the
-// time this file runs. Answered before anything but that guard, so a
-// probe never reaches the single-instance claim, the backend, a window
-// or the profile; its one write goes through the guard.
+// time this file runs. Answered before anything but the warm-up and
+// that guard, so a probe never reaches the single-instance claim, the
+// backend, a window or the profile; its one write goes through the
+// guard.
 if (
   require("./lib/sandbox-probe.cjs").answerSandboxProbe(process.argv, process.stdout, (code) =>
     process.exit(code),
@@ -102,6 +110,7 @@ const {
 const {
   grantedSizeRecorder,
   initialSize,
+  onceLogger,
   readGeometry,
   remember,
   writeGeometry,
@@ -561,6 +570,9 @@ let bootFailed = false;
 /** Where the window's remembered maximized size lives: beside the
  *  app's other per-user state, under this profile's userData. */
 const geometryFile = () => path.join(app.getPath("userData"), "window-geometry.json");
+/** Why the remembered size could not be used, said once per launch:
+ *  the file is read again for each size the reveal records. */
+const logGeometry = onceLogger(console.error);
 
 async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   // The page this window loads is policed against this backend's lanes.
@@ -578,7 +590,7 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   // that lets the user un-maximize back to a sensible default and lets
   // a snap shortcut work.
   const display = screen.getPrimaryDisplay();
-  const { width: workW, height: workH } = initialSize(readGeometry(geometryFile(), fs), display);
+  const { width: workW, height: workH } = initialSize(readGeometry(geometryFile(), fs, logGeometry), display);
   // Made hidden on the app's own dark background (lib/app-window.cjs),
   // so nothing white shows before the page paints. Frameless: the
   // renderer draws its own titlebar and window controls, which keeps
@@ -726,7 +738,7 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   // maximized window moved by keyboard, could be on any monitor.
   const granted = grantedSizeRecorder({
     save: (size) => {
-      const stored = readGeometry(geometryFile(), fs);
+      const stored = readGeometry(geometryFile(), fs, logGeometry);
       const next = remember(stored, display, size);
       if (next !== stored) writeGeometry(geometryFile(), next, fs);
     },
@@ -1292,6 +1304,9 @@ app.whenReady().then(() => {
     appendSwitch: (name) => app.commandLine.appendSwitch(name),
     // GSettings applies per-desktop overrides: read as the user's desktop.
     env: envs.forProgram(),
+    // Only a reader that cannot be started, or a switch that cannot be
+    // appended, is said; a desktop without the portal is routine.
+    logError: console.error,
   });
   return bootApp({
     spawnBackend: async () => {
@@ -1320,7 +1335,11 @@ app.whenReady().then(() => {
     // two-second cap; the window opens with them, so the renderer has
     // them before its first page (lib/launch-flags.cjs).
     fetchFlags: (backend) =>
-      waitForLaunchFlags(backend.apiBase, { fetch, secret: backend.internalSecret }),
+      waitForLaunchFlags(backend.apiBase, {
+        fetch,
+        secret: backend.internalSecret,
+        logError: console.error,
+      }),
     // The backend's handshake and the flags' decision, each lighting a
     // stretch of the splash's rail as it lands.
     stepDone: (step) => {

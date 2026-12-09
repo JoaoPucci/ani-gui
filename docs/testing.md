@@ -620,6 +620,7 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | No hardcoded English in `.svelte` files or `.ts` modules under `frontend/src/` (must go through `m.<key>()`) | custom ESLint rule `no-hardcoded-strings`, `i18n-ignore` escape |
 | Crate dependency direction (`cache` doesn't depend on `reqwest`, etc.) | `tests/arch/dep_direction.sh` (grep) |
 | Only the backend's test harness names the test-only profile root (`ANI_GUI_TEST_PROFILE_ROOT`) | `tests/arch/test_profile_root.sh` (grep) |
+| The Electron main process opens with the warm-up of Node's lazy `performance` global (`electron/lib/warm-globals.cjs`), before anything can load fetch | `tests/arch/main_warm_up.sh` (grep); `electron/lib/warm-globals.test.cjs` runs the race the warm-up closes |
 | Every target a backend log call names with a string is one the default log keeps | `backend/src/logging_test.rs` (a `cargo test` that reads `target: "…"` as text and puts each to the subscriber the binary installs) |
 
 ## Mutation testing (deferred)

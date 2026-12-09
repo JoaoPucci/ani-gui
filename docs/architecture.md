@@ -568,11 +568,16 @@ three-second limit below.
    the app's window with them, so the preload puts them on
    `window.aniGui.flags` before the first page renders. The main process
    waits at most four seconds for that answer, and opens the window
-   without flags if none comes. The renderer then runs on every flag's
-   default while the backend may have decided otherwise, for the whole
-   session. The preload marks that case with `window.aniGui.flagsOrigin`
-   set to null, so a renderer consumer that must agree with the backend
-   can ask `GET /api/flags` itself.
+   without flags if none comes. Whichever way it comes to open the
+   window without flags (no answer within the four seconds, an error
+   status, an answer that is not a flags answer, a request that fails or
+   an answer it cannot read, the last two with their error), it logs
+   why, once, before the window opens; a log that cannot be written
+   loses that line and nothing else. The renderer then runs on every
+   flag's default while the backend may have decided otherwise, for the
+   whole session. The preload marks that case with
+   `window.aniGui.flagsOrigin` set to null, so a renderer consumer that
+   must agree with the backend can ask `GET /api/flags` itself.
 4. The splash is on screen first and alone. The app's window, like the
    splash, is made on the app's own dark background (`--ink-000`), so
    nothing white shows before a stylesheet loads. It loads and paints
@@ -621,9 +626,12 @@ three-second limit below.
    hidden window is made at the size the desktop granted the window when
    a launch last revealed it maximized on the same display (by id, size
    and scale), kept in `window-geometry.json` under the app's user data,
-   else at the work area. On Wayland, which reports no work area until a
-   window is on screen, that remembered size is what lets the window
-   appear at its final size. The first launch on a display, or one after
+   else at the work area. A missing file is a first launch and says
+   nothing; one that cannot be read or is not a JSON object logs why,
+   once a launch, and the window opens at the work area as on a first
+   launch. On Wayland, which reports no work area until a window is on
+   screen, that remembered size is what lets the window appear at its
+   final size. The first launch on a display, or one after
    the display's size or scale changes, paints at the full screen; one
    after its top bar changes paints at the old remembered size. Either
    takes a one-time correction from the compositor as it appears.
@@ -1036,7 +1044,7 @@ User-editable settings live in `$XDG_CONFIG_HOME/ani-gui/config.toml`. The Setti
 The renderer's animations key off `prefers-reduced-motion`, through CSS media queries and `matchMedia` checks. What sets that media query depends on the platform:
 
 - **Windows.** Chromium reads the system's animation setting itself (Settings › Accessibility › Visual effects › Animation effects).
-- **Linux.** Chromium reads only GTK's `gtk-enable-animations`, which follows GNOME's global `org.gnome.desktop.interface enable-animations`. GNOME's Reduced Motion switch (Settings › Accessibility › Seeing) writes a different key, `org.gnome.desktop.a11y.interface reduced-motion`, which Chromium never sees. So at launch the main process reads it itself: the desktop portal's `org.freedesktop.appearance reduced-motion` through `busctl`, asked again through `gdbus` when `busctl` gives no answer, and that gsettings key when the portal cannot answer. When the answer is `reduce` it appends Chromium's `--force-prefers-reduced-motion` switch before the first window opens. Any other outcome — no preference, no portal, no GNOME, a failed or slow read — appends nothing, and Chromium's own reading of `enable-animations` stays in effect. The read is bounded at half a second and runs beside the backend's start; a change to the setting takes effect on the next launch (`electron/lib/reduced-motion.cjs`).
+- **Linux.** Chromium reads only GTK's `gtk-enable-animations`, which follows GNOME's global `org.gnome.desktop.interface enable-animations`. GNOME's Reduced Motion switch (Settings › Accessibility › Seeing) writes a different key, `org.gnome.desktop.a11y.interface reduced-motion`, which Chromium never sees. So at launch the main process reads it itself: the desktop portal's `org.freedesktop.appearance reduced-motion` through `busctl`, asked again through `gdbus` when `busctl` gives no answer, and that gsettings key when the portal cannot answer. When the answer is `reduce` it appends Chromium's `--force-prefers-reduced-motion` switch before the first window opens. Any other outcome — no preference, no portal, no GNOME, a failed or slow read — appends nothing, and Chromium's own reading of `enable-animations` stays in effect. A reader whose start fails with ENOENT (a missing command), exits non-zero or runs out of time is not logged, since a desktop without the portal or gsettings is routine. A reader whose start fails any other way, and a switch that cannot be appended, each log a line. That is usually a reader that exists and cannot be executed; a missing command also reports EACCES, and is logged, when a directory on `PATH` cannot be searched. The read is bounded at half a second and runs beside the backend's start; a change to the setting takes effect on the next launch (`electron/lib/reduced-motion.cjs`).
 
 ## Saved sign-ins and the OS keyring
 
@@ -1049,7 +1057,7 @@ So on Linux the main process never calls `safeStorage`. It starts the app's own 
 Chromium on Linux sandboxes its renderers in one of two ways, and picks the first that works. The namespace sandbox needs nothing installed and works wherever unprivileged user namespaces are allowed. The setuid sandbox needs a `chrome-sandbox` helper owned by root with the SUID bit. When neither works, Chromium aborts the start rather than run unsandboxed, unless it is started with `--no-sandbox`. That choice is made before `main.js` runs, so the flag has to be on the command line the binary is started with.
 
 - **The `.deb`.** Its post-install script (`electron/build-resources/deb-after-install.sh`) prepares both sandboxes. It writes an AppArmor profile, `/etc/apparmor.d/ani-gui`, that grants user namespaces to the installed `/opt/ani-gui/ani-gui.bin` and confines nothing else, with the same rules as Ubuntu 24.04's own profiles for Chrome, VS Code and Obsidian (Ubuntu 25.10 and later add `@{exec_path} mr,`, a variable AppArmor 4.0 and 4.1 do not define). It loads the profile where AppArmor is active, so on Ubuntu 23.10 and later the namespace sandbox starts too. The profile is written only where AppArmor knows the `userns` rule (ABI 4.0), and a failed load never fails the install. The script also makes the installed `chrome-sandbox` SUID root, so a host with no user namespaces at all still starts sandboxed, in the setuid sandbox. Removing the package unloads and deletes the profile (`deb-after-remove.sh`). The package also carries the same profile, never loaded, at `/opt/ani-gui/resources/apparmor-profile` (`electron/build-resources/apparmor-profile`): electron-builder puts one there in every `.deb`, its own for the launcher script unless it is given ours.
-- **The AppImage.** It runs from a read-only FUSE mount, which cannot carry the SUID bit, so only the namespace sandbox can work. Whether it does depends on the host. On Ubuntu 23.10 and later, AppArmor grants user namespaces per program, and no rule covers an AppImage's mount path. So the image's `AppRun` asks the app's own binary: it starts the binary once with `--ani-gui-sandbox-probe`, and `main.js` answers that first thing and exits. An answer means the sandbox came up, and the app is started normally. No answer within ten seconds (an abort, any other exit, a hang) and the app is started with `--no-sandbox`, with one line on stderr saying so. A `--no-sandbox` the user passes skips the probe. So does a Restart from the splash's stuck state after a launch that fell back: the restart keeps the `--no-sandbox` it ran with (`electron/lib/relaunch.cjs`), and the new launch starts without the sandbox, unprobed, as the one it replaces did. The repack writes this into `AppRun` and drops the `--no-sandbox` electron-builder puts in the image's desktop entry (`electron/lib/appimage-tree.cjs`, `electron/lib/sandbox-probe.cjs`). Interrupting the launch while the probe runs (Ctrl-C, SIGTERM, or closing the terminal) starts nothing. The probe costs one extra start of the binary, as far as `main.js`, on every launch it runs for.
+- **The AppImage.** It runs from a read-only FUSE mount, which cannot carry the SUID bit, so only the namespace sandbox can work. Whether it does depends on the host. On Ubuntu 23.10 and later, AppArmor grants user namespaces per program, and no rule covers an AppImage's mount path. So the image's `AppRun` asks the app's own binary: it starts the binary once with `--ani-gui-sandbox-probe`, and `main.js` answers that before anything else but its warm-up and its guard on stdout and stderr, and exits. An answer means the sandbox came up, and the app is started normally. No answer within ten seconds (an abort, any other exit, a hang) and the app is started with `--no-sandbox`, with one line on stderr saying so. A `--no-sandbox` the user passes skips the probe. So does a Restart from the splash's stuck state after a launch that fell back: the restart keeps the `--no-sandbox` it ran with (`electron/lib/relaunch.cjs`), and the new launch starts without the sandbox, unprobed, as the one it replaces did. The repack writes this into `AppRun` and drops the `--no-sandbox` electron-builder puts in the image's desktop entry (`electron/lib/appimage-tree.cjs`, `electron/lib/sandbox-probe.cjs`). Interrupting the launch while the probe runs (Ctrl-C, SIGTERM, or closing the terminal) starts nothing. The probe costs one extra start of the binary, as far as `main.js`, on every launch it runs for.
 - **The keyring helper** (see above) is started with `--no-sandbox` in both Linux packages. It opens no window and loads no web content.
 
 Windows keeps Chromium's own sandbox, which needs none of this.
