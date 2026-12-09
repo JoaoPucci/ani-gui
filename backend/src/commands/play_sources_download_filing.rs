@@ -49,7 +49,7 @@ impl<'a> Filing<'a> {
             .names
             .get_or_insert_with(|| filing_names(state, kitsu, chosen));
         let Some((name, place)) = filed_place(chosen, filed, names, episode) else {
-            return episode_place(chosen, title, episode, None);
+            return new_place(chosen, filed, title, episode);
         };
         keep_name(state, kitsu, chosen, &name, title);
         // The rest of a range keeps the folder found.
@@ -104,31 +104,50 @@ pub(super) fn place_among(
     episode: &str,
 ) -> EpisodePlace {
     filed_place(chosen, filed, released, episode).map_or_else(
-        || episode_place(chosen, title, episode, None),
+        || new_place(chosen, filed, title, episode),
         |(_, place)| place,
     )
 }
 
+/// The episode a download of `episode` names its file for, `filed` as
+/// its source names it: the one served, and the number an earlier
+/// version gave it, under which a file of it is looked for first.
+fn served(filed: Option<&ListedRow>, episode: &str) -> (String, Option<String>) {
+    filed.map_or_else(
+        || (episode.to_string(), None),
+        |row| (row.episode.clone(), row.former.clone()),
+    )
+}
+
+/// Where episode `episode` goes under the catalogue's `title`, named for
+/// the episode served.
+fn new_place(chosen: &Path, filed: Option<&ListedRow>, title: &str, episode: &str) -> EpisodePlace {
+    let (episode, former) = served(filed, episode);
+    episode_place(chosen, title, &episode, former.as_deref())
+}
+
 /// The name a released version filed episode `episode` of a show
 /// under in `chosen`, and the place beside what it filed: `filed`
-/// first, then each of `released`. `None` when nothing is there.
+/// first, then each of `released`. `None` when nothing is there. The
+/// place is named for the episode served, after any file under the
+/// number an earlier version gave it.
 fn filed_place(
     chosen: &Path,
     filed: Option<&ListedRow>,
     released: &[String],
     episode: &str,
 ) -> Option<(String, EpisodePlace)> {
+    let (served, former) = served(filed, episode);
     let by_source = filed.map(|f| {
-        let place = episode_place(chosen, &f.title, &f.episode, f.former.as_deref());
+        let place = episode_place(chosen, &f.title, &served, former.as_deref());
         (f.title.clone(), place)
     });
     by_source
         .into_iter()
-        .chain(
-            released
-                .iter()
-                .map(|old| (old.clone(), episode_place(chosen, old, episode, None))),
-        )
+        .chain(released.iter().map(|old| {
+            let place = episode_place(chosen, old, &served, former.as_deref());
+            (old.clone(), place)
+        }))
         .find(|(_, place)| filed_there(chosen, place))
 }
 
