@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { failedHeroImages, noteHeroImageFailed } from '$lib/hero/framing';
+import { failedHeroImages, recordHeroImageFailure } from '$lib/hero/framing';
 import {
 	beginImageVisit,
 	failedImages,
@@ -138,7 +138,9 @@ describe('a navigation', () => {
 describe('the record the frames share', () => {
 	it('is the one the hero bands keep', () => {
 		expect(failedHeroImages).toBe(failedImages);
-		noteHeroImageFailed(COVER);
+		const band = new EventTarget();
+		recordHeroImageFailure(band as unknown as HTMLImageElement, COVER);
+		band.dispatchEvent(new Event('error'));
 		expect(firstUnfailed([COVER, POSTER])).toBe(POSTER);
 		noteImageFailed(POSTER);
 		expect(failedHeroImages.has(POSTER)).toBe(true);

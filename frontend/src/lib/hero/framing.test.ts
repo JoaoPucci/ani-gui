@@ -4,9 +4,9 @@ import {
 	heroImageRatios,
 	measureHeroImage,
 	naturalRatio,
-	noteHeroImageFailed,
 	noteHeroImageSize,
 	pickHeroImage,
+	recordHeroImageFailure,
 	type HeroImageInput
 } from './framing';
 import type { HeroPrefs } from './prefs';
@@ -160,9 +160,11 @@ describe('pickHeroImage — after a failed load', () => {
 
 describe('failedHeroImages', () => {
 	afterEach(() => failedHeroImages.clear());
-	it('remembers what noteHeroImageFailed was told', () => {
+	it('remembers an image a hero drew that failed', () => {
 		expect(failedHeroImages.has(banner)).toBe(false);
-		noteHeroImageFailed(banner);
+		const img = new EventTarget();
+		recordHeroImageFailure(img as unknown as HTMLImageElement, banner);
+		img.dispatchEvent(new Event('error'));
 		expect(failedHeroImages.has(banner)).toBe(true);
 	});
 });

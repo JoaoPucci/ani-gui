@@ -66,7 +66,6 @@ const POSTER_ORDER: Record<'home' | 'detail', readonly Slot[]> = {
  *  well. */
 export {
 	failedImages as failedHeroImages,
-	noteImageFailed as noteHeroImageFailed,
 	recordImageFailure as recordHeroImageFailure
 } from '$lib/images/failed-images';
 
