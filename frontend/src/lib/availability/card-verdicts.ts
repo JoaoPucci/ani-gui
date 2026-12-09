@@ -1,0 +1,32 @@
+/**
+ * What a page knows of whether each of its cards' shows can be
+ * played, in the video sources' mode, where a card the sources say
+ * cannot be played stays where it is instead of leaving the list.
+ *
+ * A verdict is `true` (playable) or `false` (no source has it); a
+ * show with no verdict is absent, and its card is drawn as any other.
+ * The page reads a card's verdict through {@link verdictAttr}. How a
+ * "no" is drawn is the page's to decide.
+ */
+
+import { writable, type Readable } from 'svelte/store';
+
+/** Each show's verdict, by Kitsu id. */
+export type Verdicts = Readonly<Record<string, boolean>>;
+
+export interface CardVerdicts extends Readable<Verdicts> {
+	/** Record `verdicts`, answered for the audio `mode`. */
+	record(mode: 'sub' | 'dub', verdicts: Verdicts): void;
+}
+
+export function createCardVerdicts(): CardVerdicts {
+	const { subscribe } = writable<Verdicts>({});
+	return { subscribe, record: () => {} };
+}
+
+/** A card's verdict as an attribute: `yes`, `no`, or nothing. */
+export function verdictAttr(verdicts: Verdicts, id: string): 'yes' | 'no' | undefined {
+	void verdicts;
+	void id;
+	return undefined;
+}

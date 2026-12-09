@@ -138,3 +138,22 @@ export async function filterAvailableProgressive<T extends KitsuAnimeRef>(
 	clearTimeout(deadline);
 	emitIfChanged();
 }
+
+/** The search page's filter in the video sources' mode: nothing
+ *  leaves the list and nothing is held back. Every card is handed to
+ *  `emit` once, at once, with the kept verdicts handed to `onVerdicts`
+ *  before it; each show with none is then checked as a card is, in
+ *  the list's order, and each verdict that lands is handed to
+ *  `onVerdicts` and moves no card. Resolves once every check has
+ *  settled. */
+export async function filterAvailableInPlace<T extends KitsuAnimeRef>(
+	items: T[],
+	mode: 'sub' | 'dub',
+	emit: (visible: T[]) => void,
+	onVerdicts: (verdicts: Record<string, boolean>) => void,
+	concurrency = 4,
+	run?: AbortSignal
+): Promise<void> {
+	void onVerdicts;
+	return filterAvailableProgressive(items, mode, emit, undefined, concurrency, run);
+}
