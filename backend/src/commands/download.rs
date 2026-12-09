@@ -423,7 +423,7 @@ where
 /// Errors when neither path is available (no XDG, no HOME, no
 /// override) — that case is unreachable from the GUI, which always
 /// passes a value from the modal.
-fn resolve_dest(args: &DownloadArgs) -> Result<PathBuf> {
+pub(crate) fn resolve_dest(args: &DownloadArgs) -> Result<PathBuf> {
     if let Some(s) = args.download_dir.as_deref().filter(|s| !s.is_empty()) {
         return Ok(PathBuf::from(s));
     }
@@ -1945,7 +1945,7 @@ where
 /// the spawned tool itself sees as PATH, so a bundled yt-dlp finds
 /// the ffmpeg beside it — on Windows, the one the installer downloads
 /// into that directory — for its own repackaging.
-fn tool_search_path(state: &AppState, path_env: &str) -> String {
+pub(crate) fn tool_search_path(state: &AppState, path_env: &str) -> String {
     match &state.bundled_bin {
         Some(dir) => std::env::join_paths(
             std::iter::once(dir.clone()).chain(std::env::split_paths(path_env)),
@@ -1982,7 +1982,7 @@ fn find_tool(path_env: &str, name: &str, suffixes: &[&str]) -> Option<std::path:
 /// at the moment it would spawn. Both need the same answer to the same
 /// question, and a second hand-written pair of `find_tool` calls is how
 /// they would drift apart.
-fn a_download_tool_exists(path_env: &str) -> bool {
+pub(crate) fn a_download_tool_exists(path_env: &str) -> bool {
     let suffixes = crate::scraper::fetch::EXE_SUFFIXES;
     find_tool(path_env, "yt-dlp", suffixes).is_some()
         || find_tool(path_env, "ffmpeg", suffixes).is_some()
