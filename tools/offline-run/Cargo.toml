@@ -1,0 +1,16 @@
+[package]
+name = "offline-run"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+description = "Runs a command whose every outside request goes to a proxy that refuses and records it, and fails the run if one was made"
+license = "GPL-3.0"
+publish = false
+
+# The standard library only: the tool runs where the network is already
+# refused, and has nothing to fetch there. Its tests run before the
+# network is refused, so they may have dependencies.
+[dependencies]
+
+[dev-dependencies]
+proptest = "1.5"

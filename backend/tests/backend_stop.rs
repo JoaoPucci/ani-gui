@@ -36,14 +36,17 @@ use std::time::{Duration, Instant};
 /// (whose genres an undated pick reads), the episode list, the server
 /// list, the embed page carrying the player's payload, and the master
 /// — in the `<body>\n<status> <url>` shape the real one prints.
-/// The URL is curl's operand, the last argument.
-fn transport() -> String {
+/// The URL is curl's operand, the last argument. The payload names
+/// `master`, which the download also reads itself, past the transport,
+/// for the audio its tool starts on.
+fn transport(master: &str) -> String {
     use base64::Engine as _;
     let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
     let embed = "https://stand-in.invalid/stream/1/1001/sub";
     // The embed page's payload, XOR'd under the site's key and
     // base64'd, as the site's own pages carry it.
-    let payload = br#"{"src":"https://stand-in.invalid/op/master.m3u8","subtitles":[]}"#;
+    let payload = serde_json::json!({ "src": master, "subtitles": [] }).to_string();
+    let payload = payload.as_bytes();
     let key = b"otaku-embed-v1";
     let xored: Vec<u8> = payload
         .iter()
@@ -201,12 +204,39 @@ fn signal(name: &str, pid: u32) {
     assert!(sent.success(), "kill {name} {pid}");
 }
 
+/// The master the download reads for its audio, served on loopback:
+/// on a stream host's name the read would leave this machine. wiremock
+/// runs the server on a thread of its own, so the runtime that starts
+/// it is not kept.
+struct Master(wiremock::MockServer);
+
+impl Master {
+    fn serve() -> Self {
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        Self(runtime.block_on(async {
+            let server = wiremock::MockServer::start().await;
+            wiremock::Mock::given(wiremock::matchers::method("GET"))
+                .and(wiremock::matchers::path("/op/master.m3u8"))
+                .respond_with(wiremock::ResponseTemplate::new(200).set_body_string("#EXTM3U\n"))
+                .mount(&server)
+                .await;
+            server
+        }))
+    }
+
+    fn url(&self) -> String {
+        format!("{}/op/master.m3u8", self.0.uri())
+    }
+}
+
 /// A backend with a download running, up to the point where the tool
 /// and its helper are both alive.
 struct Downloading {
     /// Holds the stand-ins and everything the backend writes; kept
     /// for as long as the download is.
     _dir: tempfile::TempDir,
+    /// Serves the master for as long as the download may read it.
+    _master: Master,
     backend: common::Backend,
     /// The backend's output, until a test stops reading it.
     output: Option<std::io::BufReader<std::process::ChildStdout>>,
@@ -248,7 +278,8 @@ fn start_a_download() -> Downloading {
     }
     let bin = root.join("bin");
     std::fs::create_dir(&bin).expect("mkdir bin");
-    stage(&bin.join("curl_firefox135"), &transport());
+    let master = Master::serve();
+    stage(&bin.join("curl_firefox135"), &transport(&master.url()));
     stage(&bin.join("yt-dlp"), TOOL);
 
     // Standard error is a pipe nobody reads, like standard output
@@ -289,6 +320,7 @@ fn start_a_download() -> Downloading {
     assert!(alive(tool) && alive(helper), "the tool and its helper run");
     Downloading {
         _dir: dir,
+        _master: master,
         backend,
         output: Some(output),
         _stream: stream,
