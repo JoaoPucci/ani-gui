@@ -232,3 +232,39 @@ async fn a_download_of_a_show_a_released_version_filed_goes_beside_it() {
     assert!(folder.join("Show One (TV) Episode 2.mp4").exists());
     assert!(!dest.path().join("Show 1").exists());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_download_no_source_holds_is_unavailable_and_files_nothing() {
+    let kitsu = kitsu().await;
+    let nothing = Holding {
+        sites: [Vec::new(), Vec::new()],
+        listing: Vec::new(),
+    };
+    let seated = seated(&kitsu, true, &nothing);
+    let (bin, dest) = (
+        tempfile::tempdir().expect("bin"),
+        tempfile::tempdir().expect("dest"),
+    );
+    let log = bin.path().join("calls.log");
+    stage_tool(bin.path(), &log);
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Show 1", "episode": "1", "mode": "sub", "kitsu_id": "1", "locale": "",
+        "download_dir": dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    let failed = download_with_tools(
+        &seated.state,
+        on(&seated.state),
+        &args,
+        &bin.path().display().to_string(),
+        |_| {},
+    )
+    .await;
+    assert!(
+        matches!(failed, Err(AniError::EpisodeUnavailable)),
+        "{failed:?}"
+    );
+    assert!(!log.exists(), "no transfer was started");
+    assert_eq!(std::fs::read_dir(dest.path()).expect("dest").count(), 0);
+}

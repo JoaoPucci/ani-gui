@@ -508,3 +508,35 @@ async fn a_page_told_before_the_plan_hears_of_the_first_source_once() {
     .expect("served");
     assert_eq!(told, vec![by_number(0), by_number(1)]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_page_told_of_a_source_the_plan_passes_over_hears_of_the_one_it_asks() {
+    // Before the show is read, the source the page is told of is a
+    // guess: the first that can be asked. When the plan starts
+    // elsewhere, the page hears of the source it does ask.
+    let (pool, log) = (pool(), log());
+    let seats = three(&log, [serve(None), serve(None), serve(None)]);
+    let show = ShowQuery {
+        episodes: Vec::new(),
+        ..show()
+    };
+    let mut since = Since::now();
+    let mut told = Vec::new();
+    before(
+        tokio::time::sleep(Duration::from_secs(6)),
+        &mut since,
+        Some(listing()),
+        &mut |id| told.push(id),
+    )
+    .await;
+    run_since(
+        &pool,
+        &seats,
+        &asked_of(&show, &ask("3")),
+        since,
+        &mut |id| told.push(id),
+    )
+    .await
+    .expect("served");
+    assert_eq!(told, vec![listing(), by_number(0)]);
+}

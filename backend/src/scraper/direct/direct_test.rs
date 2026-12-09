@@ -1071,15 +1071,24 @@ async fn a_stream_is_measured_through_the_hosts_walk_from_its_smallest_rendition
     // A master and its one rendition, asked with the stream's referer:
     // the file's length is the sum of the rendition's segments.
     let master = "https://cdn.invalid/1/master.m3u8";
-    let rendition = "https://cdn.invalid/1/v.m3u8";
+    let rendition = "https://cdn.invalid/1/low.m3u8";
+    // Listed smallest first, so the order read is the resolution's.
+    let listed = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=1920x1080\nhigh.m3u8\n";
     let media = "#EXTM3U\n#EXTINF:600.0,\na.ts\n#EXTINF:840.5,\nb.ts\n#EXT-X-ENDLIST\n";
-    let c = megaplay_client(Hosts::new().page(master, MASTER).page(rendition, media));
+    let c = megaplay_client(Hosts::new().page(master, listed).page(rendition, media));
     let stream = crate::scraper::provider::ResolvedStream {
         url: master.into(),
         referer: Some("https://megaplay.buzz/".into()),
         subtitles: Vec::new(),
     };
     assert_eq!(c.measured(&stream).await, Some(1_440.5));
+    assert!(
+        !c.transport()
+            .asked()
+            .iter()
+            .any(|url| url.ends_with("high.m3u8")),
+        "the larger rendition is not fetched"
+    );
     assert_eq!(
         c.transport().referer_of(rendition).as_deref(),
         Some("https://megaplay.buzz/")

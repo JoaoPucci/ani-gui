@@ -701,10 +701,11 @@ async fn with_the_switch_on_a_slow_catalogue_read_still_tells_the_page_it_is_wor
 }
 
 #[tokio::test]
-async fn with_the_switch_on_a_download_nothing_serves_ends_its_stream_with_an_error() {
-    // Whichever comes first on this machine, no download tool or no
-    // source holding the episode, the stream ends with one error event
-    // and nothing is filed.
+async fn with_the_switch_on_a_download_that_fails_ends_its_stream_with_one_error() {
+    // The route reads this machine's PATH, so what fails first depends
+    // on it: no download tool, or no source holding the episode (held
+    // below the route, with a tool staged). Either way the stream ends
+    // with one error event and nothing is filed.
     let kitsu = kitsu().await;
     let nothing = Holding {
         sites: [Vec::new(), Vec::new()],

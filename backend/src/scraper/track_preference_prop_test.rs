@@ -106,16 +106,18 @@ proptest! {
         prop_assert!(has_wanted(&all, wanted));
     }
 
-    /// Whether a track is marked default, and what it is labelled,
-    /// says nothing of its language.
+    /// Whether a track is marked default says nothing of its language.
     #[test]
-    fn a_default_mark_or_a_label_finds_no_language(
+    fn a_default_mark_finds_no_language(
         tracks in tracks(),
         remembered in prop::option::of(tag()),
         locale in tag(),
     ) {
         let wanted = Wanted { remembered: remembered.as_deref(), locale: &locale };
-        let bare: Vec<SubtitleTrack> = tracks.iter().map(|t| of(&t.lang)).collect();
+        let bare: Vec<SubtitleTrack> = tracks
+            .iter()
+            .map(|t| SubtitleTrack { default: !t.default, ..t.clone() })
+            .collect();
         prop_assert_eq!(has_wanted(&tracks, wanted), has_wanted(&bare, wanted));
     }
 }
