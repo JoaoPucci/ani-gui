@@ -37,7 +37,9 @@
 		type Config,
 		type KitsuAnimeRef
 	} from '$lib/api';
-	import { filterAvailableCacheOnly } from '$lib/availability/filter';
+	import { liveResultsFilter } from '$lib/availability/surface-filters';
+	import { createCardVerdicts, verdictAttr } from '$lib/availability/card-verdicts';
+	import { flagOn } from '$lib/flags';
 	import { secretHeaders } from '$lib/backend/secret';
 	import AccountChip from '$lib/components/AccountChip.svelte';
 	import WindowControls from '$lib/components/WindowControls.svelte';
@@ -235,6 +237,10 @@
 	// so the constants live next to the helpers that consume them.
 
 	let liveResults = $state<KitsuAnimeRef[] | null>(null);
+	// In the video sources' mode the live results keep every hit, each
+	// carrying its kept verdict as `data-verdict`.
+	const liveVerdicts = createCardVerdicts();
+	const liveFilter = liveResultsFilter(flagOn('video_sources'), liveVerdicts);
 	let liveBusy = $state(false);
 	let liveError = $state(false);
 	let dropdownOpen = $state(false);
@@ -316,8 +322,7 @@
 		// than LIVE_MAX_HITS rows when filtering trims hits; over-fetching
 		// to backfill is deliberately not done — the dropdown is a
 		// quick-jump, not a complete listing.
-		filter: (hits, signal) =>
-			filterAvailableCacheOnly(hits, config?.mode === 'dub' ? 'dub' : 'sub', { signal }),
+		filter: (hits, signal) => liveFilter(hits, config?.mode === 'dub' ? 'dub' : 'sub', signal),
 		currentQuery: () => topbarQuery.trim(),
 		changed: (view) => {
 			liveResults = view.results;
@@ -651,6 +656,7 @@
 								<a
 									class="topbar-hit"
 									class:selected={i === selectedIdx}
+									data-verdict={verdictAttr($liveVerdicts, hit.id)}
 									href={resolve('/anime/[id]', { id: hit.id })}
 									role="option"
 									aria-selected={i === selectedIdx}
