@@ -489,6 +489,29 @@ async fn a_reading_behind_the_answer_that_settles_nothing_ends_its_ticket_unland
 }
 
 #[tokio::test]
+async fn a_page_read_after_a_reading_that_settled_nothing_is_answered_at_once_ahead_of_one_more() {
+    let state = state_switched(NOWHERE, true);
+    let numbered = Fake::numbered(0, Says::Reach(8));
+    let listed = Fake::listing(Says::Down);
+    let seated = [seat(&numbered), seat(&listed)];
+    for read in 1..=2 {
+        // The page is answered with what can be played, ahead of the
+        // listing: it waits on nothing, whatever became of the
+        // reading the read before it started.
+        let (offer, tickets) =
+            collect(answer(&state, &page(), &show(Ceiling::Unknown), &seated)).await;
+        assert_eq!(offer.episode_count, Some(8), "read {read}");
+        assert!(offer.pending, "read {read}");
+        let ended = wait_any(&tickets, std::time::Duration::from_secs(20)).await;
+        assert_eq!(ended, [(tickets[0], false)], "read {read}");
+    }
+    // Each read asked the listing's site once, behind its answer, and
+    // nothing asks it between reads: what restarts the reading is a
+    // page being read, as the released check asked its site on each.
+    assert_eq!(listed.sites(), [Closed, Open, Closed, Open]);
+}
+
+#[tokio::test]
 async fn a_viewers_ask_to_check_again_asks_every_source_that_can_be_asked() {
     let state = state_switched(NOWHERE, true);
     let first = Fake::numbered(0, Says::Reach(8)).keeping(Audio::Sub, Says::Reach(8));
