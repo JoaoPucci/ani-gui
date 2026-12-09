@@ -2718,6 +2718,7 @@
 			cacheResolutions: config.cache_resolutions,
 			visible: episodes.map((ep) => ep.number ?? ep.relative_number ?? null),
 			currentEpisode: episodeNum,
+			extras: extraEpisodes,
 			airing,
 			playableCount: playableEpisodeCount,
 			listed: warmListed
