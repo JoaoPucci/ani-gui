@@ -145,6 +145,29 @@ describe('StepsBook', () => {
 		expect(ask).toHaveBeenCalledTimes(1);
 	});
 
+	it('settles an action on an answer another book took after its own ask failed', async () => {
+		// The failed book finds the answer kept as it asks again, in the
+		// same turn: the wait it starts must still settle.
+		const { ask, asks } = gated();
+		const failed = new StepsBook(ask);
+		failed.update({ a: watched(9) });
+		asks[0].answer(false);
+		await failed.settled();
+		expect(failed.now('a')).toBeUndefined();
+		const other = new StepsBook(ask);
+		other.update({ a: watched(9) });
+		asks[1].answer(true);
+		await other.settled();
+		const hung = Symbol('hung');
+		const acted = await Promise.race([
+			failed.when('a'),
+			new Promise((r) => setTimeout(() => r(hung), 200))
+		]);
+		expect(acted).not.toBe(hung);
+		expect((acted as Steps | undefined)?.resume.episode).toBe(10);
+		expect(ask).toHaveBeenCalledTimes(2);
+	});
+
 	it('asks for a page holding anything not answered before', async () => {
 		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
 		const first = new StepsBook(ask);
