@@ -40,10 +40,11 @@ changed=$(git diff --name-only --no-renames "$base" "$head")
 # the picker oracle's hand-written pools (the threaded-walk test walks
 # them), the e2e specs' replay row (the cache test holds it to what the
 # cache reads), the tool that makes the temporary directory the tests
-# run under, the script the coverage job runs, the workflow itself, and
-# the cached apt install the test and coverage jobs call.
+# run under, the offline guard the tests run under, the script the
+# coverage job runs, the workflow itself, and the cached apt install
+# the test and coverage jobs call.
 if printf '%s\n' "$changed" |
-    grep -qE '^(backend/|tests/fixtures/|electron/e2e/fixtures/replay-row\.json$|rust-toolchain\.toml$|tests/(picker|tracker-map)-oracle/fixtures-golden\.json$|tests/picker-oracle/cases/|tools/hostile-tmpdir\.sh$|tools/rust-lcov\.sh$|\.github/workflows/rust\.yml$|\.github/actions/apt-install/)'; then
+    grep -qE '^(backend/|tests/fixtures/|electron/e2e/fixtures/replay-row\.json$|rust-toolchain\.toml$|tests/(picker|tracker-map)-oracle/fixtures-golden\.json$|tests/picker-oracle/cases/|tools/hostile-tmpdir\.sh$|tools/offline-run/|tools/rust-lcov\.sh$|\.github/workflows/rust\.yml$|\.github/actions/apt-install/)'; then
     echo 'relevant=true'
 else
     echo 'relevant=false'

@@ -22,8 +22,9 @@
 # rule on how these checks may read source. Leading whitespace aside,
 # rust.yml either has a line that is exactly the one running the tool
 # and a line that is exactly the one handing its output on as TMPDIR,
-# both above the line that runs `cargo test`, or it does not. A line
-# commented out is not one of them.
+# both above the line that runs `cargo test` (under tools/offline-run,
+# which tests/arch/offline_suite.sh holds the workflow to), or it does
+# not. A line commented out is not one of them.
 #
 # Deliberately not covered, and said so:
 #   - whether those lines sit in the test job rather than another one,
@@ -63,7 +64,7 @@ line_of() {
     sed 's/^[[:space:]]*//' "$WORKFLOW" | grep -nxF -- "$1" | sed -n '1s/:.*//p'
 }
 
-test_line=$(line_of 'run: cargo test --workspace --all-features')
+test_line=$(line_of 'run: cargo run --locked --quiet --manifest-path ../tools/offline-run/Cargo.toml -- cargo test --workspace --all-features')
 if [ -z "$test_line" ]; then
     printf 'arch/hostile_tmpdir FAIL: %s has no cargo test line to come before\n' "$WORKFLOW" >&2
     failed=1

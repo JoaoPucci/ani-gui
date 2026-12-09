@@ -127,9 +127,13 @@ jobs:
           cargo fetch --locked
       - if: needs.filter.outputs.relevant == 'true'
         name: Generate Rust lcov
-        # Offline, as rust.yml's `test` job runs; see there. Through
-        # the script, which pins proptest's seed so the coverage, and so
-        # the CRAP score, is the same on every run.
+        # Offline: every outside request goes to a proxy whose name
+        # never resolves, while the loopback mocks the tests stand up
+        # are reached directly. rust.yml's `test` job runs the same
+        # tests under tools/offline-run, which also fails a run that
+        # tried to leave; see there. Through the script, which pins
+        # proptest's seed so the coverage, and so the CRAP score, is
+        # the same on every run.
         env:
           http_proxy: http://proxy.invalid:9
           https_proxy: http://proxy.invalid:9

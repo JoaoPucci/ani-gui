@@ -59,6 +59,9 @@ jobs:
         name: cargo fmt --check
         working-directory: backend
         run: cargo fmt --all --check
+      - if: needs.filter.outputs.relevant == 'true'
+        name: cargo fmt --check, the offline guard
+        run: cargo fmt --check --manifest-path tools/offline-run/Cargo.toml
 
   clippy:
     needs: filter
@@ -89,6 +92,9 @@ jobs:
         # feature) and compiles code the run above does not.
         working-directory: backend
         run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      - if: needs.filter.outputs.relevant == 'true'
+        name: cargo clippy, the offline guard
+        run: cargo clippy --locked --all-targets --manifest-path tools/offline-run/Cargo.toml -- -D warnings
       - if: needs.filter.outputs.relevant == 'true'
         name: cargo test, the flags as a release builds them
         # The flags' tests and the API's without the overrides, here in
@@ -164,6 +170,12 @@ jobs:
         working-directory: backend
         run: cargo fetch --locked
       - if: needs.filter.outputs.relevant == 'true'
+        name: Test the offline guard
+        # The tool the suite runs under below, checked before it is
+        # trusted to report what the suite sent. It has no dependencies
+        # to fetch.
+        run: cargo test --locked --manifest-path tools/offline-run/Cargo.toml
+      - if: needs.filter.outputs.relevant == 'true'
         name: Build the tests before TMPDIR changes
         working-directory: backend
         # The tests run under the hostile TMPDIR the next step sets;
@@ -182,6 +194,16 @@ jobs:
           no_proxy: 127.0.0.1,localhost,::1
           CARGO_NET_OFFLINE: 'true'
         run: cargo test --workspace --all-features --no-run
+      - if: needs.filter.outputs.relevant == 'true'
+        name: Build the offline guard before TMPDIR changes
+        # The tool the test step runs the suite under, built here for
+        # the reason the step above builds the tests: with the test
+        # step's flags, so that step finds it built and links nothing.
+        working-directory: backend
+        env:
+          RUSTFLAGS: ${{ matrix.os == 'windows-latest' && '-D warnings -C target-feature=+crt-static' || '-D warnings' }}
+          CARGO_NET_OFFLINE: 'true'
+        run: cargo build --locked --manifest-path ../tools/offline-run/Cargo.toml
       - if: needs.filter.outputs.relevant == 'true' && runner.os != 'Windows'
         name: Point TMPDIR at a directory a shell reads specially
         # Nearly every path the backend tests stage comes from the
@@ -205,30 +227,33 @@ jobs:
         # it here; the crt-static assertion in app.rs goes red in any
         # environment that loses the flag again.
         #
-        # The run is offline. Every outside request goes to a proxy whose
-        # name never resolves, while the loopback mocks the tests stand
-        # up are reached directly, so a test that reaches a real host
-        # fails on every run rather than passing until that host
-        # answers differently: an AniList case once passed while
-        # graphql.anilist.co answered it and failed the day that host
-        # sent a 429 of its own. A name under `.invalid` fails at once
-        # on every OS, where a refused loopback port costs Windows a
-        # second or two per connection. reqwest (no client opts out of
-        # the environment's proxy) and the curl the transport spawns
-        # both honour these. So do cargo and rustup: the step before
-        # fetched every crate, cargo is told not to look, and the
-        # toolchain the run uses was installed before it. The names are
-        # lowercase only: an env map's keys are case-insensitive, and
-        # every reader here takes the lowercase form — curl reads
-        # `http_proxy` in no other — where reqwest reads either.
+        # The run is offline, and a request that tries to leave it fails
+        # the run. tools/offline-run sets the proxy variables, in both
+        # cases, to a proxy of its own on loopback that refuses every
+        # request and records it, and lets loopback through, where the
+        # tests' own mocks answer. The run fails when anything was
+        # recorded, even with every test green, and lists each request.
+        # Refusing alone left a gap: a test that tolerates a failed read
+        # passes whether the read is refused or answered, so it could
+        # reach a real host on every run with the run green, and three
+        # AniList cases and the download and handoff tests did.
+        # Recording the request closes it: a test that reaches a real
+        # host fails on every run, whether or not its own assertions
+        # notice.
+        #
+        # The proxy listens, so it refuses at once on every OS, where a
+        # closed loopback port costs Windows a second or two per
+        # connection. reqwest and the curl the transport spawns both
+        # honour these variables. A client built with `no_proxy()`, or
+        # a process given an environment of its own, goes around the
+        # proxy and the guard does not see it; the documentation of
+        # tools/offline-run/src/lib.rs says what it sees. cargo is told
+        # not to look for crates: the step before fetched every one,
+        # and the guard has none to fetch.
         env:
           RUSTFLAGS: ${{ matrix.os == 'windows-latest' && '-D warnings -C target-feature=+crt-static' || '-D warnings' }}
-          http_proxy: http://proxy.invalid:9
-          https_proxy: http://proxy.invalid:9
-          all_proxy: http://proxy.invalid:9
-          no_proxy: 127.0.0.1,localhost,::1
           CARGO_NET_OFFLINE: 'true'
-        run: cargo test --workspace --all-features
+        run: cargo run --locked --quiet --manifest-path ../tools/offline-run/Cargo.toml -- cargo test --workspace --all-features
 
   picker-oracle:
     needs: filter
@@ -449,9 +474,12 @@ jobs:
           cargo fetch --locked
       - if: needs.filter.outputs.relevant == 'true'
         name: Generate lcov
-        # Offline, as the `test` job's run is; see there. Through the
-        # script, which pins proptest's seed so the coverage is the same
-        # on every run.
+        # Offline: every outside request goes to a proxy whose name
+        # never resolves, while the loopback mocks the tests stand up
+        # are reached directly. The `test` job runs the same tests under
+        # tools/offline-run, which also fails a run that tried to leave;
+        # see there. Through the script, which pins proptest's seed so
+        # the coverage is the same on every run.
         env:
           http_proxy: http://proxy.invalid:9
           https_proxy: http://proxy.invalid:9

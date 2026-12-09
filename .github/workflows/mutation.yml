@@ -26,7 +26,11 @@ jobs:
         run: cargo fetch --locked
       - name: Run cargo-mutants on scoped modules
         working-directory: backend
-        # Offline, as rust.yml's `test` job runs; see there.
+        # Offline: every outside request goes to a proxy whose name
+        # never resolves, while the loopback mocks the tests stand up
+        # are reached directly. rust.yml's `test` job runs the same
+        # tests under tools/offline-run, which also fails a run that
+        # tried to leave; see there.
         env:
           http_proxy: http://proxy.invalid:9
           https_proxy: http://proxy.invalid:9
