@@ -205,7 +205,15 @@ class DownloadStore {
 		// it updates the speed alone, and the line the dock shows stays.
 		const speed = parseRateReport(line);
 		if (speed !== null) {
-			this.items = this.items.map((i) => (i.id === id ? { ...i, speed } : i));
+			// A transfer under way ends the video sources' still-looking
+			// line: nothing else replaces it before the download ends.
+			this.items = this.items.map((i) =>
+				i.id !== id
+					? i
+					: i.progressStatus?.key === 'still_looking'
+						? { ...i, speed, progress: null, progressStatus: null }
+						: { ...i, speed }
+			);
 			return;
 		}
 		// A range download emits `Playing episode N` before it resolves each
