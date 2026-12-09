@@ -33,6 +33,7 @@ fn class() -> impl Strategy<Value = RequestClass> {
         Just(RequestClass::CardCheck),
         Just(RequestClass::Recheck),
         Just(RequestClass::ViewerPlay),
+        Just(RequestClass::Preparing),
     ]
 }
 

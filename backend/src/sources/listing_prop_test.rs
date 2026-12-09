@@ -89,6 +89,7 @@ proptest! {
 fn class() -> impl Strategy<Value = RequestClass> {
     prop_oneof![
         Just(RequestClass::ViewerPlay),
+        Just(RequestClass::Preparing),
         Just(RequestClass::ShowPage),
         Just(RequestClass::CardCheck),
         Just(RequestClass::Recheck),
@@ -202,7 +203,7 @@ proptest! {
         prop_assert_eq!(asked.episode_count, show.episode_count);
         prop_assert_eq!(asked.year, show.year);
         prop_assert_eq!(&asked.subtype, &show.subtype);
-        prop_assert_eq!(asked.background, class == RequestClass::CardCheck);
+        prop_assert_eq!(asked.background, class.paced());
         prop_assert_eq!(asked.bypass_cache, class == RequestClass::Recheck);
         prop_assert_eq!(asked.kitsu_id.is_none(), show.kitsu_id.is_empty());
         prop_assert!(asked.kitsu_id.is_none() || asked.kitsu_id.as_deref() == Some(show.kitsu_id.as_str()));

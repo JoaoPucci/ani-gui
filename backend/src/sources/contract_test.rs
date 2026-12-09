@@ -178,6 +178,7 @@ fn a_viewers_ask_to_check_again_is_the_one_request_kept_facts_do_not_answer() {
     assert!(!RequestClass::Recheck.kept_answers());
     for class in [
         RequestClass::ViewerPlay,
+        RequestClass::Preparing,
         RequestClass::ShowPage,
         RequestClass::CardCheck,
     ] {

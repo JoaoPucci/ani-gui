@@ -4,8 +4,6 @@
 
 use std::sync::Arc;
 
-use proptest::prelude::*;
-
 use super::*;
 use crate::commands::play_native_versions::VersionKind;
 use crate::error::AniError;
@@ -191,31 +189,28 @@ async fn an_ask_naming_no_copy_is_served_from_the_one_its_number_plays() {
     );
 }
 
-fn kind() -> impl Strategy<Value = Option<VersionKind>> {
-    prop_oneof![
-        Just(None),
-        Just(Some(VersionKind::Standard)),
-        Just(Some(VersionKind::Uncensored)),
-    ]
-}
-
-proptest! {
-    #[test]
-    fn a_named_copy_is_answered_by_that_copy_alone(
-        asked in proptest::option::of(prop_oneof![
-            Just("uncensored".to_string()),
-            Just("standard".to_string()),
-            "[a-z]{1,12}",
-        ]),
-        played in kind(),
-    ) {
-        let served_it = super::row::the_copy_asked(asked.as_deref(), played);
-        match &asked {
-            None => prop_assert!(served_it, "an ask naming none takes any copy"),
-            Some(label) => prop_assert_eq!(
-                served_it,
-                played.is_some_and(|kind| kind.as_str() == label)
-            ),
-        }
+#[test]
+fn a_named_copy_is_answered_by_that_copy_alone() {
+    use VersionKind::{Standard, Uncensored};
+    for (asked, played, answers) in [
+        // An ask naming no copy takes whichever copy served.
+        (None, None, true),
+        (None, Some(Standard), true),
+        (None, Some(Uncensored), true),
+        // A named copy is answered by that copy only.
+        (Some("uncensored"), Some(Uncensored), true),
+        (Some("uncensored"), Some(Standard), false),
+        // A show listed once has no named copy to serve.
+        (Some("uncensored"), None, false),
+        (Some("standard"), Some(Standard), true),
+        (Some("standard"), Some(Uncensored), false),
+        // A label no copy carries is answered by none.
+        (Some("remastered"), Some(Uncensored), false),
+    ] {
+        assert_eq!(
+            super::row::the_copy_asked(asked, played),
+            answers,
+            "{asked:?} answered by {played:?}"
+        );
     }
 }
