@@ -16,9 +16,10 @@
  *     that opens with "Uncaught" ("Uncaught (in promise)" for a
  *     rejection), which the main process relays as an error line
  *     (lib/console-message.cjs). This path sees the first load too,
- *     before Playwright has attached anything to the page. (It is
- *     attached once the launch resolves; the first page loads only
- *     after the backend's handshake, which comes later.)
+ *     before Playwright has attached anything to the page: it is read
+ *     from the moment the app is spawned (./launch.ts guardSpawned),
+ *     not from when Playwright's launch resolves, which can be minutes
+ *     later when a page is slow to attach.
  *   - a `securitypolicyviolation` listener installed on every later
  *     document, which reports through the console as well;
  *   - the page's console and its uncaught errors (`pageerror`, which
@@ -69,6 +70,10 @@ export interface PolicyGuard {
 	/** Excuse the reported lines matching `pattern` for the rest of the
 	 *  test. */
 	expectViolation(pattern: RegExp): void;
+	/** From when the app's output is read: its spawn, or — for a launch
+	 *  whose spawn the launch helper did not see — the moment the launch
+	 *  resolved, which misses what it wrote while it launched. */
+	readonly readsFrom: 'spawn' | 'launch';
 }
 
 const guards: { guard: PolicyGuard; declared: RegExp[] }[] = [];
@@ -77,12 +82,16 @@ const byApp = new WeakMap<ElectronApplication, PolicyGuard>();
 /** A guard for the rest of the current test, and the function that
  *  records a line in it when the line reports a violation or an
  *  uncaught error. */
-function newGuard(): { guard: PolicyGuard; note: (line: string) => void } {
+function newGuard(readsFrom: PolicyGuard['readsFrom']): {
+	guard: PolicyGuard;
+	note: (line: string) => void;
+} {
 	const seen: string[] = [];
 	const declared: RegExp[] = [];
 	const guard: PolicyGuard = {
 		seen,
-		expectViolation: (pattern) => declared.push(pattern)
+		expectViolation: (pattern) => declared.push(pattern),
+		readsFrom
 	};
 	guards.push({ guard, declared });
 	return {
@@ -114,19 +123,40 @@ function readLines(streams: (NodeJS.ReadableStream | null | undefined)[], note: 
  *  the stdout and stderr of an app Playwright's driver did not start —
  *  for the rest of the current test. */
 export function guardOutput(streams: (NodeJS.ReadableStream | null | undefined)[]): PolicyGuard {
-	const { guard, note } = newGuard();
+	const { guard, note } = newGuard('spawn');
 	readLines(streams, note);
 	return guard;
 }
 
+/** Guards made as their app was spawned, by pid, until guardPolicy
+ *  takes each up for the app Playwright's launch hands over. */
+const spawned = new Map<number, ReturnType<typeof newGuard>>();
+
+/** Start reading `child`'s output for violations and uncaught errors as
+ *  it is spawned, before Playwright's launch of it has resolved (the
+ *  launch helper calls this from the spawn itself, ./launch.ts). The
+ *  guard counts in the current test from now on, whether or not the
+ *  launch resolves; guardPolicy takes it up for the app. */
+export function guardSpawned(child: ChildProcess): void {
+	const made = newGuard('spawn');
+	readLines([child.stdout, child.stderr], made.note);
+	if (child.pid !== undefined) spawned.set(child.pid, made);
+}
+
 /** Listen for violations and uncaught errors on `app` for the rest of
- *  the current test; the same guard again for an app already guarded. */
+ *  the current test; the same guard again for an app already guarded.
+ *  The app's output is read by the guard made at its spawn
+ *  (guardSpawned) when there is one, and otherwise from now on. */
 export function guardPolicy(app: ElectronApplication): PolicyGuard {
 	const known = byApp.get(app);
 	if (known) return known;
-	const { guard, note } = newGuard();
 	const proc = app.process();
-	readLines([proc.stdout, proc.stderr], note);
+	const early = proc.pid === undefined ? undefined : spawned.get(proc.pid);
+	if (proc.pid !== undefined) spawned.delete(proc.pid);
+	// A guard made at the spawn is already reading the app's output; the
+	// page listeners below report into it too.
+	const { guard, note } = early ?? newGuard('launch');
+	if (!early) readLines([proc.stdout, proc.stderr], note);
 	void app
 		.context()
 		.addInitScript(() => {
@@ -241,9 +271,13 @@ export const test = base.extend<{ policyGuard: void; appOutput: void }>({
 		// eslint-disable-next-line no-empty-pattern
 		async ({}, use) => {
 			guards.length = 0;
+			// A guard left from an earlier test, for a launch that never
+			// resolved, must not be taken up by an app given its pid later.
+			spawned.clear();
 			await use();
 			const lines = [...new Set(undeclared())];
 			guards.length = 0;
+			spawned.clear();
 			expect(
 				lines,
 				`content security policy violations or uncaught renderer errors:\n${lines.join('\n')}`

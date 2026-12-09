@@ -35,12 +35,13 @@ import {
 } from '@playwright/test';
 import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import { launchRefusal } from '../lib/e2e-display.cjs';
 import { appEnv } from '../lib/e2e-launch-env.cjs';
 import { stopOwnGroup } from '../lib/own-group.cjs';
-import { guardOutput, guardPolicy, recordAppOutput } from './policy-guard';
+import { guardOutput, guardPolicy, guardSpawned, recordAppOutput } from './policy-guard';
 import { answer } from './stubs';
 
 /** The e2e package (`pnpm run package:e2e`, lib/e2e-package.cjs):
@@ -88,6 +89,55 @@ async function refusingProxy(): Promise<{ origin: string; seen: string[]; close:
 	const { port } = server.address() as net.AddressInfo;
 	return { origin: `http://127.0.0.1:${port}`, seen, close: () => server.close() };
 }
+
+/** Node's child_process module itself, not a copy of its exports: the
+ *  object whose `spawn` Playwright's driver calls, in this process, to
+ *  start the app. */
+const childProcess = createRequire(__filename)('node:child_process') as typeof import('node:child_process');
+
+/** The packaged binaries a launch is under way for, each with how many
+ *  launches of it are. */
+const launching = new Map<string, number>();
+
+/** The pids of apps whose output is read from their spawn, until their
+ *  launch has resolved and taken them up. */
+const readFromSpawn = new Set<number>();
+
+/**
+ * Read the output of every app a launch here starts from the moment it
+ * is spawned. Playwright's driver hands the app's process over only
+ * once its launch has resolved, and the launch waits for every page the
+ * app has to finish attaching; a boot that stalls holds it for as long
+ * as it stalls (on CI, two minutes), and whatever the app wrote
+ * meanwhile, its main process's account of a failed boot included,
+ * went unread. So the driver's own spawn of a packaged binary a launch
+ * here is waiting on is seen as it returns, and the child's stdout and
+ * stderr are read before a byte of either can have been delivered: by
+ * the record a failing test reports (recordAppOutput) and by the
+ * policy guard (guardSpawned).
+ *
+ * The driver runs in this process and calls `spawn` off the module
+ * object, so replacing it there reaches its call. A later Playwright
+ * that starts the app some other way leaves the spawn unseen: the
+ * launch then reads the app from the moment it resolved, as before,
+ * and says so in the record and the guard (`readsFrom`), and
+ * app-output.spec.ts fails.
+ */
+function readSpawnsFromTheStart(): void {
+	if (readingSpawns) return;
+	readingSpawns = true;
+	const spawn = childProcess.spawn;
+	childProcess.spawn = function (this: unknown, ...args: unknown[]) {
+		const child = (spawn as (...a: unknown[]) => ChildProcess).apply(this, args);
+		if (typeof args[0] === 'string' && launching.has(args[0])) {
+			recordAppOutput(child);
+			guardSpawned(child);
+			if (child.pid !== undefined) readFromSpawn.add(child.pid);
+		}
+		return child;
+	} as typeof spawn;
+}
+let readingSpawns = false;
 
 /** Removes the scratch directory `dir`, that path alone. A failure is
  *  reported, never thrown: it would surface in whatever test is running
@@ -186,6 +236,8 @@ export async function launchPackagedApp(
 	// refused (outboundAttempts). Set after the spec's environment, so
 	// no spec can lift it.
 	const proxy = await refusingProxy();
+	readSpawnsFromTheStart();
+	launching.set(binary, (launching.get(binary) ?? 0) + 1);
 	let app: ElectronApplication;
 	try {
 		app = await _electron.launch({
@@ -204,16 +256,25 @@ export async function launchPackagedApp(
 		proxy.close();
 		if (profile) removeScratch(profile);
 		throw err;
+	} finally {
+		const left = (launching.get(binary) ?? 1) - 1;
+		if (left > 0) launching.set(binary, left);
+		else launching.delete(binary);
 	}
 	app.process().once('exit', () => {
 		proxy.close();
 		if (profile) removeAfterExit(profile);
 	});
 	launched.set(app, { child: app.process(), exe });
-	// Kept for the report of a test that fails (policy-guard.ts appOutput).
-	// Playwright's driver hands the process over once the launch has
-	// resolved: what the app wrote before then is not seen.
-	recordAppOutput(app.process(), { since: 'its output from the moment the launch resolved' });
+	// Kept for the report of a test that fails (policy-guard.ts appOutput),
+	// from the app's spawn on (readSpawnsFromTheStart). An app whose
+	// spawn was not seen is read from now, and its record says so.
+	const pid = app.process().pid;
+	if (pid === undefined || !readFromSpawn.delete(pid)) {
+		recordAppOutput(app.process(), {
+			since: 'its output from the moment the launch resolved: its spawn was not seen'
+		});
+	}
 	refused.set(app, proxy.seen);
 	guardPolicy(app);
 	return app;
