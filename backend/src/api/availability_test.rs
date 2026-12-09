@@ -386,8 +386,8 @@ async fn a_check_again_the_site_does_not_answer_says_nobody_did_and_the_kept_row
         json!([{ "from": 1, "to": 2, "reason": "source_unreachable" }])
     );
 
-    // Its site answering again brings it up, and the row answers the
-    // next check as it did.
+    // An answer from its site, as a trial that answers records it,
+    // brings it up, and the row answers the next check as it did.
     let listing = registry::descriptors()
         .find(|d| d.addressing == crate::sources::Addressing::ByOwnListing)
         .expect("a source with a list of its own")

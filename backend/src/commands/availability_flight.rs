@@ -56,10 +56,11 @@
 //!
 //! - **Who claims what it came to.** One walk is one set of requests,
 //!   however many callers wait on it. A caller that records what the
-//!   requests came to asks through [`check_shared_claiming`], and the
-//!   first such caller to hear the walk's answer claims it: the
-//!   outcome is counted once. A lookup walking alone claims its own
-//!   walk, and a caller of [`check_shared`] claims nothing.
+//!   requests came to asks through [`check_shared_claiming`], and is
+//!   handed the walk's one claim: the first such caller with
+//!   something to record takes it, so the outcome is counted at most
+//!   once. A lookup walking alone has its walk's claim to itself, and
+//!   a caller of [`check_shared`] is handed none.
 //!
 //! The walk is the first caller's: its arguments, and the AniList
 //! class it was asked in — except that a walk started for interactive
@@ -149,14 +150,13 @@ pub async fn check_shared(
 pub struct Walked {
     /// What the walk came to.
     pub answer: Result<AvailabilityResponse>,
-    /// Whether this caller is the first of the walk's callers to claim
-    /// what it came to: one request's outcome, which those who record
-    /// it count once however many callers waited on it.
-    pub first: bool,
+    /// The walk's one claim on what it came to, shared by every caller
+    /// it answers.
+    pub claim: Claim,
 }
 
-/// As [`check_shared`], with whether this caller is the first to claim
-/// what the walk came to. A caller of [`check_shared`] claims nothing.
+/// As [`check_shared`], with the walk's claim on what it came to. A
+/// caller of [`check_shared`] is not handed it.
 ///
 /// # Panics
 /// When the walk this lookup waited on panicked.
@@ -166,20 +166,18 @@ pub async fn check_shared_claiming(state: &Arc<AppState>, args: AvailabilityArgs
         .flights
         .check(state, args)
         .await;
-    Walked {
-        answer,
-        first: claim.take(),
-    }
+    Walked { answer, claim }
 }
 
 /// What one walk came to, claimed once: shared by every caller the
-/// walk answers.
+/// walk answers, and taken by the first that records it.
 #[derive(Clone, Default)]
-struct Claim(Arc<AtomicBool>);
+pub struct Claim(Arc<AtomicBool>);
 
 impl Claim {
     /// Whether this is the first take.
-    fn take(&self) -> bool {
+    #[must_use]
+    pub fn take(&self) -> bool {
         !self.0.swap(true, Ordering::AcqRel)
     }
 }

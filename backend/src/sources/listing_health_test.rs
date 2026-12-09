@@ -138,6 +138,32 @@ async fn a_no_from_the_sites_list_is_an_answer_too() {
 }
 
 #[tokio::test]
+async fn an_answer_that_settles_nothing_records_nothing() {
+    // The site finds the show and lists nothing under it: a dead
+    // listing, which says nothing either way.
+    let table = Arc::new(
+        TableProvider::new()
+            .answering_as(ASKED_AS)
+            .search_default(vec![crate::scraper::provider::BrowseHit {
+                slug: "a-show-7".to_string(),
+                title: "A Show".to_string(),
+                kind: None,
+                jname: None,
+            }]),
+    );
+    let state = state(&table);
+    missed_once(&state);
+    let said = surveyed(&state, &OPEN).await;
+    assert!(matches!(said, Err(SourceError::Inconclusive)), "{said:?}");
+    assert!(!table.asked().is_empty(), "the site was never asked");
+    assert!(
+        matches!(kept(&state), Health::Up { misses: 1, .. }),
+        "{:?}",
+        kept(&state)
+    );
+}
+
+#[tokio::test]
 async fn a_survey_answered_from_what_was_kept_records_nothing() {
     let table = site();
     let state = state(&table);

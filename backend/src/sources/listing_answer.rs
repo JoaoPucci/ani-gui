@@ -6,7 +6,7 @@ use crate::commands::play_native_resolve::NativeResolved;
 use crate::error::AniError;
 use crate::scraper::provider::ResolvedStream;
 use crate::sources::health::Failure;
-use crate::sources::{Cx, EpisodeAsk, Served, SourceError};
+use crate::sources::{Cx, EpisodeAsk, Served, SourceError, Survey};
 
 /// What `native`, resolved for `ask`, serves: its stream and the row it
 /// matched, which names the copy that served. The released resolve
@@ -37,6 +37,24 @@ pub(super) fn told(cx: &Cx, failed: &SourceError) -> Option<Option<Failure>> {
         SourceError::Unreachable(error) => Some(crate::sources::health::failure_of(error)),
         SourceError::Inconclusive => None,
         _ => Some(None),
+    }
+}
+
+/// What a survey's answer `said`, to a request from `cx`, tells the
+/// source's health, `heard` saying whether its site sent anything since
+/// the survey asked: that its site answered (`Some(None)`), how it
+/// failed, or nothing. A failure of the site's is read as a play's
+/// ([`told`]). An answer that settles something is the site's only when
+/// it was heard: one read from what was kept asked the site nothing.
+/// An answer that settles nothing says nothing.
+pub(super) fn surveyed(
+    cx: &Cx,
+    said: &Result<Survey, SourceError>,
+    heard: bool,
+) -> Option<Option<Failure>> {
+    match said {
+        Err(failed @ SourceError::Unreachable(_)) => told(cx, failed),
+        _ => heard.then_some(None),
     }
 }
 

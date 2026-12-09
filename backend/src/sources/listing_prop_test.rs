@@ -301,3 +301,51 @@ proptest! {
         prop_assert_eq!(filed.episode, slot.to_string());
     }
 }
+
+fn site_error() -> impl Strategy<Value = crate::error::AniError> {
+    use crate::error::AniError;
+    prop_oneof![
+        Just(AniError::Network),
+        Just(AniError::Timeout),
+        Just(AniError::GateRefused),
+        Just(AniError::NoResults),
+        (400u16..600).prop_map(|status| AniError::Upstream { status }),
+        Just(AniError::RateLimited {
+            retry_after_secs: None,
+            refused_by: None,
+        }),
+    ]
+}
+
+/// What a survey can come to: the released check's answer read as the
+/// source's word, or its failure.
+fn survey_said() -> impl Strategy<Value = Result<Survey, SourceError>> {
+    prop_oneof![
+        answer().prop_map(|answer| read(&answer, ProviderId::TestA)),
+        site_error().prop_map(|error| Err(unanswered(error))),
+    ]
+}
+
+proptest! {
+    /// A survey's answer tells the source's health what a play's
+    /// would: an answer that settles nothing says nothing, a failure
+    /// of the site's is read as a play's whether or not anything was
+    /// heard, and any other answer is the site's only when it was
+    /// heard.
+    #[test]
+    fn a_survey_tells_the_sources_health_what_a_play_would(
+        said in survey_said(),
+        class in class(),
+        heard in any::<bool>(),
+    ) {
+        let cx = Cx { class, site: crate::sources::SiteAccess::Open };
+        let told = answer::surveyed(&cx, &said, heard);
+        match &said {
+            Err(SourceError::Inconclusive) => prop_assert_eq!(told, None),
+            Err(failed @ SourceError::Unreachable(_)) => {
+                prop_assert_eq!(told, answer::told(&cx, failed));
+            }
+            _ => prop_assert_eq!(told, heard.then_some(None)),
+        }
+    }
+}
