@@ -1591,6 +1591,8 @@ describe('watch route — a step the viewer took waiting as the episode ends', (
 		prevButton()!.click();
 		await playToEnd(video);
 		release();
+		// The answer from 1 is drawn: the step back is closed.
+		await until(() => prevButton()?.disabled === true, 'the answer from episode 1 drawn');
 		await new Promise((r) => setTimeout(r, 150));
 		expect(switchesSince(streamsBefore)).toEqual([]);
 	});
