@@ -334,6 +334,24 @@ fn the_uncensored_copy_keeps_to_the_folder_found_first_under_another_names_tag()
 }
 
 #[test]
+fn a_tagged_name_goes_first_among_names_giving_its_folder_however_they_are_spelled() {
+    // The two names differ only where the folder's file-safe spelling
+    // folds them: one folder, the uncensored file under the tagged one.
+    use crate::commands::play_native_versions::VersionKind;
+    let chosen = tempfile::tempdir().expect("dir");
+    let tagged = "Old Show: Part Two [Uncensored]";
+    let filed = crate::commands::download_place::episode_place(chosen.path(), tagged, "3", None);
+    std::fs::create_dir(&filed.dir).expect("the old folder");
+    std::fs::write(filed.dir.join(format!("{}.mp4", filed.stem)), b"video")
+        .expect("the uncensored episode");
+    let names = ["Old Show - Part Two".to_string(), tagged.to_string()];
+    let uncensored = in_copy(VersionKind::Uncensored);
+    let place = place_among(chosen.path(), Some(&uncensored), &names, "Show 1", "3");
+    assert_eq!(place.dir, filed.dir);
+    assert_eq!(place.stem, filed.stem);
+}
+
+#[test]
 fn a_show_listed_once_under_a_tagged_title_keeps_its_name_for_a_source_asked_by_number() {
     // hianime lists some shows once, under a tagged title only, and the
     // released download filed them by it. With nothing saying the show
