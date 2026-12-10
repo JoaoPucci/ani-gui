@@ -10,6 +10,9 @@
 import type { Steps, StepsAsk } from './steps';
 import type { StepsReader } from './steps-ask';
 
+/** A window and the launch flags it was opened with ($lib/flags). */
+type FlagsWindow = { aniGui?: { flags?: Readonly<Record<string, boolean>> } } | undefined;
+
 export type Reader = StepsReader;
 
 /** One ask per viewer, under the page's own key for the viewer. */
@@ -28,14 +31,29 @@ export function keptBy(reader: Reader): Map<string, Steps> {
 	return kept;
 }
 
+/** What the steps were read against: the answers kept are the
+ *  backend's to it. */
+export function factsRevision(): number {
+	return 0;
+}
+
+/** A play or a download asked the video sources, in the window `win`.
+ *  Nothing yet. */
+export function sourcesAsked(win: FlagsWindow = globalThis.window): void {
+	void win;
+}
+
 /** Keep the answer to each of `asks`, `steps` in their order, as of
- *  `now` (milliseconds). */
+ *  `now` (milliseconds), asked when the steps were read against
+ *  `asked` ({@link factsRevision}). */
 export function keepAll(
 	kept: Map<string, Steps>,
 	asks: Asks,
 	steps: Steps[] | null,
-	now: number = Date.now()
+	now: number = Date.now(),
+	asked: number = factsRevision()
 ): void {
+	void asked;
 	// A failed answer keeps nothing.
 	if (!steps) return;
 	asks.forEach(([, ask], i) => {
