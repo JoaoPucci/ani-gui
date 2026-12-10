@@ -11,8 +11,8 @@ use crate::scraper::hls::{
 use crate::sources::{Cx, Served};
 
 /// How many bytes a segment holding no transport stream, such as a
-/// fragmented-MP4 one, must hold for its bytes being the same as
-/// another's to say anything: a placeholder a host answers with in a
+/// fragmented-MP4 one, must hold for its bytes to say anything, like
+/// or unlike another's: a placeholder a host answers with in a
 /// segment's place is smaller. A choice, not a measurement: the
 /// measurement's segments at the lowest quality had a median of
 /// 0.64 MB.
@@ -82,15 +82,12 @@ pub(super) async fn compared(
         ) else {
             return Verdict::Unknown;
         };
-        // No bytes on either side is nothing read, not a likeness.
-        if a.is_empty() || b.is_empty() {
+        // A placeholder on either side, nothing read among them, is no
+        // segment to compare.
+        if placeholder(&a) || placeholder(&b) {
             return Verdict::Unknown;
         }
         let same = from_sync(&a) == from_sync(&b);
-        // The same placeholder on both sides is no stream alike.
-        if same && stream_start(&a).is_none() && a.len() < NO_STREAM_FLOOR {
-            return Verdict::Unknown;
-        }
         same_at.push(same);
         if !same {
             break;
@@ -145,4 +142,10 @@ async fn read(
         Some(range) => files.range(cx, &segment.url, referer, range).await,
         None => files.bytes(cx, &segment.url, referer).await,
     }
+}
+
+/// Whether `segment` is no segment to compare: holding no transport
+/// stream in fewer than [`NO_STREAM_FLOOR`] bytes, as nothing does.
+fn placeholder(segment: &[u8]) -> bool {
+    stream_start(segment).is_none() && segment.len() < NO_STREAM_FLOOR
 }
