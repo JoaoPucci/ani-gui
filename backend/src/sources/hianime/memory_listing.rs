@@ -23,13 +23,6 @@ pub struct Listing {
     /// The copies of the show, in hianime's order. One for a show
     /// listed once.
     pub copies: Vec<Copy>,
-    /// The copy the numbered address plays: the one whose rows name
-    /// it, once a read has shown it.
-    #[serde(default)]
-    pub base: Option<String>,
-    /// Each (copy key, audio mode) some remembered row of it carries.
-    #[serde(default)]
-    pub carries: Vec<(String, String)>,
     /// Whether the numbered address counts the show's episodes as
     /// Kitsu does past an extra listed mid-season.
     #[serde(default)]
@@ -265,8 +258,6 @@ impl Listing {
         Self {
             title: picked.title.to_string(),
             copies,
-            base: None,
-            carries: Vec::new(),
             alignment,
             unread_past: picked.unread_past,
             formers,
@@ -307,26 +298,16 @@ impl Listing {
         }
     }
 
-    /// This listing, read again, in place of `before`: the listing's
-    /// own facts are this read's, and what rows taught of a copy still
-    /// listed under the same key is kept, as is a settled numbering
-    /// past the same extra.
+    /// This listing, read again, in place of `before`: what this read
+    /// says, keeping only a settled numbering past the same extra.
     #[must_use]
     pub fn replacing(self, before: Option<&Self>) -> Self {
         let Some(before) = before else {
             return self;
         };
-        let listed = |key: &String| self.copies.iter().any(|copy| copy.key == *key);
         let settled = matches!(before.alignment, Alignment::Aligned | Alignment::Misaligned)
             && before.unconfirmed_point() == self.unconfirmed_point();
         Self {
-            base: before.base.clone().filter(listed),
-            carries: before
-                .carries
-                .iter()
-                .filter(|(key, _)| listed(key))
-                .cloned()
-                .collect(),
             alignment: if settled {
                 before.alignment.clone()
             } else {
@@ -372,23 +353,12 @@ impl Listing {
     }
 
     /// What `episode`, read for copy `key` and numbered `label` by the
-    /// app, teaches: the copy the numbered address plays, the audio
-    /// modes the copy carries, and how the numbered address counts past
-    /// an extra when `episode` is the one right after it.
+    /// app, teaches: how the numbered address counts past an extra when
+    /// `episode` is the one right after it.
     pub fn taught(&mut self, key: &str, label: &str, episode: &Episode) {
-        if episode
-            .rows
-            .iter()
-            .any(|row| numbered(&row.embed_url).is_some())
-        {
-            self.base = Some(key.to_string());
-        }
-        for row in &episode.rows {
-            let carried = (key.to_string(), row.mode.clone());
-            if !self.carries.contains(&carried) {
-                self.carries.push(carried);
-            }
-        }
+        // Only rows naming the numbered address settle anything, and
+        // those are the numbered copy's, so the copy is not asked.
+        let _ = key;
         if let Alignment::Unconfirmed { after, slot, .. } = &self.alignment {
             if after == label && episode.slot == *slot {
                 if let Some(settled) = settle(label, *slot, &episode.rows) {
@@ -396,12 +366,6 @@ impl Listing {
                 }
             }
         }
-    }
-
-    /// Whether copy `key` has a remembered row in `mode`.
-    #[must_use]
-    pub fn carries(&self, key: &str, mode: &str) -> bool {
-        self.carries.iter().any(|(k, m)| k == key && m == mode)
     }
 }
 

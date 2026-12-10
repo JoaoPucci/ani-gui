@@ -209,7 +209,7 @@ pub(crate) const SOURCE_COUNT: &str = "source-count:v1:";
 pub(crate) const DOWNLOAD_FILED: &str = "download-filed:v1:";
 /// What a video source with a list of its own remembers of a show's
 /// listing, per source and Kitsu entry: its copies, its extras and
-/// where each sits, which copy the numbered address plays. Kept with
+/// where each sits, and how its numbering counts past them. Kept with
 /// no time limit, written only by that source, and only in the video
 /// sources' mode.
 pub(crate) const SOURCE_MEMORY: &str = "source-memory:v1:";

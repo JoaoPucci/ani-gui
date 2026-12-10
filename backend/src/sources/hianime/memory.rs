@@ -9,9 +9,9 @@
 //! per Kitsu entry:
 //!
 //! - **the listing**: each copy's key and label, each extra's label
-//!   and row, which copy the numbered address plays, the audio modes
-//!   each copy's rows carry, and whether the numbered address counts
-//!   past an extra listed mid-season as Kitsu does
+//!   and row, whether the listing was read past Kitsu's count, the
+//!   number an earlier version gave a recap, and whether the numbered
+//!   address counts past an extra listed mid-season as Kitsu does
 //!   ([`super::memory_listing::Listing`]);
 //! - **an episode's rows**: the server rows hianime listed for one
 //!   episode of one copy, with the row the episode sits in.
@@ -24,8 +24,8 @@
 //! rollout switch off nothing is kept.
 //!
 //! **No time limit.** Nothing here expires. The listing is replaced
-//! whole each time hianime's listing of the show is read, keeping what
-//! rows taught of a copy still listed under the same key; an episode's
+//! each time hianime's listing of the show is read, keeping only a
+//! settled numbering past the same recap; an episode's
 //! rows are replaced when that episode's rows are read again. A row is
 //! dropped only when its own page answers that it is gone
 //! ([`forget_rows`]), never for a timeout, a server error or a site
