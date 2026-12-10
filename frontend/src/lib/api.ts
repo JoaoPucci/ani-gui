@@ -507,8 +507,8 @@ export interface CreateSessionResponse {
 	 *  what it found by the session (`GET /api/play/dub-check`,
 	 *  `dubCheckNow`), which answers `checking` until the player has
 	 *  been served the session and the check, if the sampler took the
-	 *  play, has finished; then `caught`, or `clean` for a play not
-	 *  taken. Absent for every other play. */
+	 *  play, has finished; then `caught`, or `clean` otherwise. Absent
+	 *  for every other play. */
 	dub_check?: boolean;
 	/** Where the quiet settle of a guessed card's play stands, with the
 	 *  video sources switched on ($lib/play/guess-hold.ts). Absent for
