@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Steps, StepsAsk } from './steps';
 import { StepsBook } from './steps-book.svelte';
+import { sourcesAsked } from './steps-kept';
 import { fakeSteps } from '../../test/steps-fake';
 
 /** An ask the test answers by hand, in any order. */
@@ -143,6 +144,36 @@ describe('StepsBook', () => {
 		expect(again.now('x')?.resume.episode).toBe(12);
 		expect(again.now('y')?.resume.episode).toBe(6);
 		expect(ask).toHaveBeenCalledTimes(1);
+	});
+
+	it('asks again, with the switch on, what it answered before a play asked the sources', async () => {
+		// A play may teach the backend a file holding two episodes,
+		// which moves the step back: an answer from before it is stale.
+		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
+		const first = new StepsBook(ask);
+		first.update({ a: watched(5) });
+		await first.settled();
+		sourcesAsked({ aniGui: { flags: { video_sources: true } } });
+		const again = new StepsBook(ask);
+		again.update({ a: watched(5) });
+		await again.settled();
+		expect(again.now('a')?.resume.episode).toBe(6);
+		expect(ask).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps no answer to a question out while a play asked the sources', async () => {
+		const { ask, asks } = gated();
+		const first = new StepsBook(ask);
+		first.update({ a: watched(5) });
+		sourcesAsked({ aniGui: { flags: { video_sources: true } } });
+		asks[0].answer(true);
+		await first.settled();
+		// Drawn, since it is the answer there is, but not kept.
+		expect(first.now('a')?.resume.episode).toBe(6);
+		const again = new StepsBook(ask);
+		again.update({ a: watched(5) });
+		expect(again.now('a')).toBeUndefined();
+		expect(ask).toHaveBeenCalledTimes(2);
 	});
 
 	it('settles an action on an answer another book took after its own ask failed', async () => {

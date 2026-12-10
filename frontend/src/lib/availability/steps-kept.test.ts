@@ -4,7 +4,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import type { Steps, StepsAsk } from './steps';
-import { askAll, byViewer, keepAll, keptBy, keptFor, recall, type Asks } from './steps-kept';
+import {
+	askAll,
+	byViewer,
+	factsRevision,
+	keepAll,
+	keptBy,
+	keptFor,
+	recall,
+	sourcesAsked,
+	type Asks
+} from './steps-kept';
 import { fakeSteps } from '../../test/steps-fake';
 
 const watched = (last: number): StepsAsk => ({ cap: 12, last_watched: last });
@@ -113,5 +123,40 @@ describe('an answer that says when to ask again', () => {
 		const held = asks(5);
 		keepAll(kept, held, fakeSteps([watched(5)]), 0);
 		expect(recall(kept, held, 10 * 24 * 3600 * 1000)?.v0.resume.episode).toBe(6);
+	});
+});
+
+describe('sourcesAsked', () => {
+	const on = { aniGui: { flags: { video_sources: true } } };
+	const off = { aniGui: { flags: {} } };
+
+	it('with the switch on, drops every answer kept before it, since what the sources keep may have changed', () => {
+		const kept = new Map<string, Steps>();
+		keepAll(kept, asks(5), fakeSteps([watched(5)]));
+		sourcesAsked(on);
+		expect(keptFor(kept, watched(5))).toBeUndefined();
+		expect(kept.size).toBe(0);
+		// An answer kept after it is held as any other.
+		keepAll(kept, asks(5), fakeSteps([watched(5)]));
+		expect(keptFor(kept, watched(5))?.resume.episode).toBe(6);
+	});
+
+	it('with the switch off, keeps them: nothing the steps read changes', () => {
+		const kept = new Map<string, Steps>();
+		keepAll(kept, asks(5), fakeSteps([watched(5)]));
+		sourcesAsked(off);
+		sourcesAsked(undefined);
+		expect(keptFor(kept, watched(5))?.resume.episode).toBe(6);
+	});
+
+	it('keeps no answer to a question asked before it, landing after', () => {
+		const kept = new Map<string, Steps>();
+		const asked = factsRevision();
+		sourcesAsked(on);
+		keepAll(kept, asks(5), fakeSteps([watched(5)]), Date.now(), asked);
+		expect(keptFor(kept, watched(5))).toBeUndefined();
+		const now = factsRevision();
+		keepAll(kept, asks(5), fakeSteps([watched(5)]), Date.now(), now);
+		expect(keptFor(kept, watched(5))?.resume.episode).toBe(6);
 	});
 });

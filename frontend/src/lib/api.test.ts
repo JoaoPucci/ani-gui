@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guessPlayed, notePlayed, __resetGuessPlaysForTests } from '$lib/history/guess-plays';
 import { guessSettleOf, __resetGuessSettlesForTests } from './play/guess-session';
 import { readPosition, savePosition } from './play/watch-position';
+import { keepAll, keptBy, keptFor } from './availability/steps-kept';
+import { fakeSteps } from '../test/steps-fake';
 import { getLocale } from '$lib/paraglide/runtime';
 import type { RefillEnded } from './refill/refill-waiter';
 import type { PageAvailability, ShowOffer } from './availability/offer';
@@ -536,6 +538,33 @@ describe('evictPlayCache', () => {
 	});
 });
 
+/** Whether a steps answer kept before a stream settles, `settle`
+ *  ending it served or failed, is still kept after, with the video
+ *  sources' switch `on`. */
+async function keptAcross(
+	on: boolean,
+	open: () => Promise<unknown>,
+	settle: (outcome: 'done' | 'error') => void,
+	outcome: 'done' | 'error'
+): Promise<boolean> {
+	const w = globalThis as unknown as { window?: unknown };
+	w.window = { aniGui: { flags: { video_sources: on } } };
+	try {
+		const reader = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const kept = keptBy(reader);
+		const ask: StepsAsk = { cap: 12, last_watched: 5 };
+		keepAll(kept, [['a', ask]], fakeSteps([ask]));
+		const promise = open().catch(() => undefined);
+		await Promise.resolve();
+		await Promise.resolve();
+		settle(outcome);
+		await promise;
+		return keptFor(kept, ask) !== undefined;
+	} finally {
+		delete w.window;
+	}
+}
+
 describe('playStream', () => {
 	// Minimal EventSource shim: enough surface area for `playStream` to
 	// register handlers and for tests to dispatch synthetic events. The
@@ -603,6 +632,21 @@ describe('playStream', () => {
 		);
 		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
 		await promise;
+	});
+
+	it('with the switch on, drops the steps answers kept once a play settles, served or not', async () => {
+		// What the sources keep may have changed: a file found holding
+		// two episodes, or one with nothing at an episode.
+		for (const outcome of ['done', 'error'] as const) {
+			const settle = (o: 'done' | 'error') => {
+				const es = FakeEventSource.instances.at(-1)!;
+				if (o === 'done') es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+				else es.dispatch('error', JSON.stringify({ key: 'error.play.episode_unavailable' }));
+			};
+			const open = () => playStream({ title: 'Gintama', episode: '1', mode: 'sub' }, vi.fn());
+			expect(await keptAcross(true, open, settle, outcome)).toBe(false);
+			expect(await keptAcross(false, open, settle, outcome)).toBe(true);
+		}
 	});
 
 	it('names the episode whose place Continue resumes, when it names one', async () => {
@@ -2536,6 +2580,20 @@ describe('downloadStream', () => {
 		expect(es.url).toContain('download_dir=%2Ftmp%2Fdl');
 		es.dispatch('done', wire<DownloadResponse>(donePayload()));
 		await promise;
+	});
+
+	it('with the switch on, drops the steps answers kept once a download settles, done or not', async () => {
+		// A download resolves through the sources as a play does.
+		for (const outcome of ['done', 'error'] as const) {
+			const settle = (o: 'done' | 'error') => {
+				const es = FakeEventSource.instances.at(-1)!;
+				if (o === 'done') es.dispatch('done', wire<DownloadResponse>(donePayload()));
+				else es.dispatch('error', JSON.stringify({ key: 'error.download.failed' }));
+			};
+			const open = () => downloadStream({ title: 'Gintama', episode: '1-2', mode: 'sub' }, vi.fn());
+			expect(await keptAcross(true, open, settle, outcome)).toBe(false);
+			expect(await keptAcross(false, open, settle, outcome)).toBe(true);
+		}
 	});
 
 	it('names the version to download in the query when one is set, and only then', async () => {
