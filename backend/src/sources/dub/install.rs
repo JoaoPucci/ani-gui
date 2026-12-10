@@ -128,45 +128,6 @@ pub fn path_in(state_dir: &Path) -> PathBuf {
     state_dir.join(FILE_NAME)
 }
 
-/// The record in `state_dir`; an install's that counted nothing when
-/// there is none to read.
-#[must_use]
-pub fn read(state_dir: &Path) -> Record {
-    match bytes_at(&path_in(state_dir)).map(|bytes| bytes.map(|b| serde_json::from_slice(&b))) {
-        Ok(None) => Record::default(),
-        Ok(Some(Ok(record))) => record,
-        Ok(Some(Err(_))) | Err(_) => {
-            tracing::warn!("sources: the dub self-check's record could not be read");
-            Record::default()
-        }
-    }
-}
-
-/// The bytes of the file at `path`, `None` when there is none.
-fn bytes_at(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
-/// The record at `path`, to be changed: none yet is an empty one. A
-/// record that does not parse is moved aside, to `.bad` beside it, and
-/// an empty one starts; a file that cannot be read is an error, so that
-/// nothing writes an empty record over what it could not read.
-fn loaded(path: &Path) -> std::io::Result<Record> {
-    let Some(bytes) = bytes_at(path)? else {
-        return Ok(Record::default());
-    };
-    if let Ok(record) = serde_json::from_slice(&bytes) {
-        return Ok(record);
-    }
-    tracing::warn!("sources: the dub self-check's record did not parse, and is kept aside");
-    std::fs::rename(path, path.with_extension("json.bad"))?;
-    Ok(Record::default())
-}
-
 /// Since when `id` is under the full check on this install, if it is.
 #[must_use]
 pub fn under_full_check(state_dir: &Path, id: SourceId) -> Option<u64> {
@@ -223,22 +184,10 @@ fn changed<T>(state_dir: &Path, id: SourceId, change: impl FnOnce(&mut Watched) 
     }
 }
 
-/// Write `record` to `path`: to a temporary file beside it, synced to
-/// disk, then renamed over it.
-fn save(path: &Path, record: &Record) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let bytes = serde_json::to_vec_pretty(record).map_err(std::io::Error::other)?;
-    let tmp = path.with_extension("json.tmp");
-    let mut file = std::fs::File::create(&tmp)?;
-    std::io::Write::write_all(&mut file, &bytes)?;
-    // On disk before the rename, so a power cut leaves either record
-    // whole, not an empty one.
-    file.sync_all()?;
-    drop(file);
-    std::fs::rename(&tmp, path)
-}
+#[path = "install_file.rs"]
+mod file;
+pub use file::read;
+use file::{loaded, save};
 
 #[path = "install_turn.rs"]
 mod turn;
