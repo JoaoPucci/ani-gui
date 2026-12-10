@@ -16,6 +16,15 @@ pub fn held_alone(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) -> bool 
     alone(pool, scope).contains(&first)
 }
 
+/// The last episode `scope`'s source's file for `first` holds, as far
+/// as a play can say: a join's last, kept. `alone` says the play found
+/// the file near Kitsu's length of `first`.
+#[must_use]
+pub fn reaches(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32, alone: bool) -> Option<u32> {
+    let _ = alone;
+    super::covers(pool, scope, first)
+}
+
 /// Keep that `scope`'s source's file for `first` holds `first` alone.
 pub fn note_alone(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) {
     change_alone(pool, scope, |firsts| {

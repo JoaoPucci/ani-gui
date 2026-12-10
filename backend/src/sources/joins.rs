@@ -110,7 +110,7 @@ pub fn forget(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) {
 #[path = "joins_alone.rs"]
 mod alone;
 use alone::change_alone;
-pub use alone::{held_alone, note_alone};
+pub use alone::{held_alone, note_alone, reaches};
 
 #[cfg(test)]
 #[path = "joins_test.rs"]

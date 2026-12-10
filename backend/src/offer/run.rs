@@ -82,6 +82,9 @@ pub struct Played {
     pub which: Which,
     /// The stream and what was read of the file.
     pub served: Served,
+    /// Whether the length check found the file near Kitsu's length of
+    /// the episode: a file that holds its episode alone.
+    pub alone: bool,
 }
 
 /// Why nothing was served.
@@ -175,6 +178,7 @@ pub async fn run_since(
                 source: walk.steps[i].source,
                 which: walk.steps[i].which,
                 served,
+                alone: false,
             });
         }
     }

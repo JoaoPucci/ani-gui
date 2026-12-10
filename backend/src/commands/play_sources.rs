@@ -254,7 +254,7 @@ fn covered(
 ) -> Option<u32> {
     let first = ask.number()?;
     let scope = crate::sources::facts::ShowScope::new(resolved.played.source, kitsu, ask.audio);
-    crate::sources::joins::covers(&state.cache_pool, &scope, first)
+    crate::sources::joins::reaches(&state.cache_pool, &scope, first, resolved.played.alone)
 }
 
 #[path = "play_sources_kept.rs"]
