@@ -843,3 +843,25 @@ async fn the_same_small_body_holding_no_stream_says_nothing() {
         Judged::NotADub { sub_served: true }
     );
 }
+
+#[tokio::test]
+async fn a_small_body_holding_no_stream_on_either_side_says_nothing() {
+    // A placeholder on one side against a stream, and two placeholders
+    // that differ (pages naming their own request): unlike, but nothing
+    // like a stream was compared to say so.
+    let page = |id: u8| [b"<html>expired ".as_slice(), &[id; 2000]].concat();
+    let mut one_side = alike((7, 7), (9, 9));
+    let mut differing = alike((7, 7), (9, 9));
+    for i in [3, 6] {
+        one_side = one_side.with(&segment_url("dub", i), Reply::Bytes(page(1)));
+        differing = differing
+            .with(&segment_url("sub", i), Reply::Bytes(page(1)))
+            .with(&segment_url("dub", i), Reply::Bytes(page(2)));
+    }
+    for (case, host) in [("one side", one_side), ("differing", differing)] {
+        let held = pool();
+        let source = Teller::new(false, &Arc::new(host));
+        assert_eq!(judged(&held, &source).await, Judged::Plays, "{case}");
+        assert_eq!(kept_of(&held, source.id), None, "{case}");
+    }
+}
