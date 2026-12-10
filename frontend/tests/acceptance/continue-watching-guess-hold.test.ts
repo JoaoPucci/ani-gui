@@ -299,7 +299,8 @@ describe('with the video sources switched on', () => {
 
 		endRead(true);
 		await until(() => recordedAsShow().length > 0, 'the episode recorded as the show');
-		expect(recordedAsShow()[0]).toMatchObject({ guess_row: CARD, episode: '1' });
+		// The episode the card played, as Home recorded it.
+		expect(recordedAsShow()[0]).toMatchObject({ guess_row: CARD, episode: stamps[0].episode });
 		await until(() => trackerWrites().length === TRACKERS.length, 'the trackers written');
 		await until(() => slipState() === 'gone', 'the slip withdrawn');
 	});
