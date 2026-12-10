@@ -156,6 +156,9 @@ async fn a_far_file_loses_to_a_near_one_and_is_noted_as_the_wrong_file() {
     assert!(bad(&pool, ORDER[0]));
     assert!(!bad(&pool, ORDER[1]));
     assert_eq!(counts::kept(&pool, ORDER[0]).far_lost, 1);
+    // Measured near Kitsu's length, the file that won holds its episode
+    // alone, as the first one would have.
+    assert!(played.alone);
 }
 
 #[tokio::test]
