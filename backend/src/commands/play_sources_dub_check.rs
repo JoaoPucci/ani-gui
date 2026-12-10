@@ -20,14 +20,16 @@
 //! caught as the original audio. Nothing tells the page which source,
 //! check or site.
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::VecDeque;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
 use crate::app::AppState;
 use crate::commands::session::CreateSessionResponse;
-use crate::proxy::SessionId;
+use crate::proxy::{SessionId, SessionTable};
+use crate::sources::dub::install::{self, Found};
 use crate::sources::dub::Sample;
 
 /// How long a sampled play's playback has to start before its check is
@@ -74,37 +76,108 @@ pub(crate) fn told_sampled(
     answer: CreateSessionResponse,
     sample: Option<Sample>,
 ) -> CreateSessionResponse {
-    let _ = (state, sample);
-    answer
+    let Some(sample) = sample else {
+        return answer;
+    };
+    let Ok(session) = SessionId::parse(&answer.session_id) else {
+        return answer;
+    };
+    let tx = book().open(session);
+    tokio::spawn(run(Arc::clone(state), sample, Instant::now(), tx));
+    CreateSessionResponse {
+        dub_check: true,
+        ..answer
+    }
 }
 
 /// Where the dub check of `session` stands, waiting up to `wait` while
 /// it is still checking. A session no check runs for, or one forgotten,
 /// has nothing to tell.
 pub(crate) async fn told(session: &SessionId, wait: Duration) -> DubCheckState {
-    let _ = (session, wait);
-    DubCheckState::Clean
+    let Some(mut rx) = book().get(session) else {
+        return DubCheckState::Clean;
+    };
+    let finished = rx.wait_for(|state| *state != DubCheckState::Checking);
+    let told = match tokio::time::timeout(wait, finished).await {
+        Ok(Ok(state)) => *state,
+        // The check ended without telling: nothing to tell.
+        Ok(Err(_)) => DubCheckState::Clean,
+        Err(_) => DubCheckState::Checking,
+    };
+    told
+}
+
+/// The check of `sample`, answered at `answered`: once the player is
+/// served after it, and [`SETTLE`] later; told through `tx`.
+async fn run(
+    state: Arc<AppState>,
+    sample: Sample,
+    answered: Instant,
+    tx: tokio::sync::watch::Sender<DubCheckState>,
+) {
+    let told = if started(&state.sessions, answered).await {
+        tokio::time::sleep(SETTLE).await;
+        let found = sample
+            .check(&state.cache_pool, crate::sources::facts::now())
+            .await;
+        let told = state_of(&found);
+        let id = sample.source.descriptor().id;
+        install::record(&state.state_dir, id, found);
+        told
+    } else {
+        DubCheckState::Clean
+    };
+    let _ = tx.send(told);
+}
+
+/// Whether the proxy serves the player media after `answered`, within
+/// [`START_WAIT`]: the play's playback started.
+async fn started(sessions: &SessionTable, answered: Instant) -> bool {
+    let deadline = tokio::time::Instant::now() + START_WAIT;
+    loop {
+        let noted = sessions.media_noted().notified();
+        tokio::pin!(noted);
+        noted.as_mut().enable();
+        if sessions.playback_live(answered.elapsed()) {
+            return true;
+        }
+        if tokio::time::timeout_at(deadline, noted).await.is_err() {
+            return false;
+        }
+    }
 }
 
 /// What the page is told of a check that found `found`.
-const fn state_of(found: &crate::sources::dub::install::Found) -> DubCheckState {
-    let _ = found;
-    DubCheckState::Clean
+const fn state_of(found: &Found) -> DubCheckState {
+    match found {
+        Found::Hit(_) => DubCheckState::Caught,
+        Found::Clean | Found::Unknown => DubCheckState::Clean,
+    }
+}
+
+/// The book of every session's check on this run.
+fn book() -> std::sync::MutexGuard<'static, Book> {
+    static BOOK: LazyLock<Mutex<Book>> = LazyLock::new(Mutex::default);
+    BOOK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The sessions whose checks their pages may ask about, the newest
 /// last, each with where its check stands.
 #[derive(Default)]
 struct Book {
-    open: std::collections::VecDeque<(SessionId, tokio::sync::watch::Receiver<DubCheckState>)>,
+    open: VecDeque<(SessionId, tokio::sync::watch::Receiver<DubCheckState>)>,
 }
 
 impl Book {
     /// Open `session`'s check, still checking, forgetting the oldest
     /// past [`KEPT`]; the sender the check tells its finding through.
     fn open(&mut self, session: SessionId) -> tokio::sync::watch::Sender<DubCheckState> {
-        let (tx, _rx) = tokio::sync::watch::channel(DubCheckState::Checking);
-        let _ = session;
+        let (tx, rx) = tokio::sync::watch::channel(DubCheckState::Checking);
+        self.open.push_back((session, rx));
+        while self.open.len() > KEPT {
+            self.open.pop_front();
+        }
         tx
     }
 

@@ -174,7 +174,7 @@ where
     let locale = args.locale.clone().unwrap_or(cfg.locale);
     let request = Request::of_play(args, kitsu, &locale);
     let wanted = request.wanted(&args.episode, copy_named(args.version), Copies::FallBack);
-    let resolved = crate::offer::play::resolve(
+    let (resolved, sample) = crate::offer::play::resolve_sampling(
         state,
         on,
         &wanted,
@@ -200,11 +200,14 @@ where
         referer: stream.referer.clone().unwrap_or_default(),
         subtitles: stream.subtitles.clone(),
     };
-    Ok(answered(
+    let answer = answered(
         create_session_with_kind(state, &session, MediaKind::Hls)?,
         watch,
         &resolved.played.served,
         version,
+    );
+    Ok(super::play_sources_dub_check::told_sampled(
+        state, answer, sample,
     ))
 }
 

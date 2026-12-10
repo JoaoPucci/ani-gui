@@ -55,12 +55,15 @@ pub(super) struct DubCheckAsk {
 /// `/api/play/dub-check`: where the dub self-check of a play's session
 /// stands ([`crate::commands::play_sources_dub_check`]). A session no
 /// check runs for, with the switch on or off, has nothing to tell.
-pub(super) async fn dub_check(Query(ask): Query<DubCheckAsk>) -> Response {
-    let _ = ask.session;
-    Json(crate::commands::play_sources_dub_check::DubCheck {
-        state: crate::commands::play_sources_dub_check::DubCheckState::Clean,
-    })
-    .into_response()
+pub(super) async fn dub_check(
+    Query(ask): Query<DubCheckAsk>,
+) -> Result<Json<crate::commands::play_sources_dub_check::DubCheck>, AniError> {
+    use crate::commands::play_sources_dub_check::{told, DubCheck, ANSWER_WAIT};
+    let session =
+        crate::proxy::SessionId::parse(&ask.session).map_err(|_| AniError::InvalidRequestBody)?;
+    Ok(Json(DubCheck {
+        state: told(&session, ANSWER_WAIT).await,
+    }))
 }
 
 /// `/api/play/stream`.
