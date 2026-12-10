@@ -291,3 +291,40 @@ async fn what_the_memory_learns_puts_right_a_stamp_an_earlier_version_wrote_by_a
         Some((3, "2.5".to_string()))
     );
 }
+
+#[tokio::test]
+async fn a_show_removed_from_history_while_a_read_is_out_is_not_learned() {
+    // Removing the show forgets what hianime remembers of it; a read
+    // still out when the removal lands keeps none of it back.
+    let table = site();
+    let state = state(&table, true);
+    crate::history::upsert_and_write(
+        &state.history_path,
+        crate::history::HistoryEntry {
+            ep_no: "1".into(),
+            id: KEY.into(),
+            title: "Recap Show".into(),
+            watched_at: None,
+            kitsu_id: Some(KITSU.to_string()),
+            own_number: false,
+        },
+    )
+    .expect("a row");
+    let episodes = retagged_listing();
+    let recorder = crate::commands::listing_tags::Recorder::new(&state).learning_for(Some(KITSU));
+    assert!(crate::commands::history::history_delete(&state, KEY).expect("removed"));
+    use crate::commands::listing_tags::ListingSink;
+    recorder.picked(&crate::commands::listing_picked::Picked {
+        provider: ProviderId::Hianime,
+        copies: vec![crate::commands::listing_picked::CopyRead {
+            kind: None,
+            key: KEY.to_string(),
+            title: "Recap Show",
+            episodes: &episodes,
+            unread_past: false,
+        }],
+        unread_past: None,
+        rows: vec![(311, vec![server("https://host.invalid/stream/mal/9/1/sub")])],
+    });
+    assert_eq!(kept_rows(&state), 0);
+}
