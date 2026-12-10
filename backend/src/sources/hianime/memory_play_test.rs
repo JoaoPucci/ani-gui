@@ -175,9 +175,14 @@ fn twelve(base: u64) -> Vec<EpisodeRef> {
 /// Twelve episodes with a recap tagged `6.5` at row 7, the episodes
 /// after it one row later than their number.
 fn recap_mid_season() -> Vec<EpisodeRef> {
-    let mut rows: Vec<EpisodeRef> = (1..=6).map(|n| row(100 + u64::from(n), n, None)).collect();
-    rows.push(row(107, 7, Some("6.5")));
-    rows.extend((7..=12).map(|n| row(101 + u64::from(n), n + 1, Some(&n.to_string()))));
+    recap_mid_season_from(100)
+}
+
+/// [`recap_mid_season`], ids `base` + row.
+fn recap_mid_season_from(base: u64) -> Vec<EpisodeRef> {
+    let mut rows: Vec<EpisodeRef> = (1..=6).map(|n| row(base + u64::from(n), n, None)).collect();
+    rows.push(row(base + 7, 7, Some("6.5")));
+    rows.extend((7..=12).map(|n| row(base + 1 + u64::from(n), n + 1, Some(&n.to_string()))));
     rows
 }
 
@@ -217,7 +222,18 @@ async fn taught_with(
     rows: Vec<(u64, Vec<ServerEmbed>)>,
     unread_past: bool,
 ) {
-    let uncensored = twelve(200);
+    taught_copies(state, standard, &twelve(200), rows, unread_past).await;
+}
+
+/// What a read taught: the standard copy `standard` and the uncensored
+/// copy `uncensored`, as [`taught_with`].
+async fn taught_copies(
+    state: &Arc<AppState>,
+    standard: &[EpisodeRef],
+    uncensored: &[EpisodeRef],
+    rows: Vec<(u64, Vec<ServerEmbed>)>,
+    unread_past: bool,
+) {
     memory::learn(
         &state.cache_pool,
         on_in(state).await,
@@ -235,7 +251,7 @@ async fn taught_with(
                     kind: Some(VersionKind::Uncensored),
                     key: UNCENSORED.to_string(),
                     title: "A Show (Uncensored)",
-                    episodes: &uncensored,
+                    episodes: uncensored,
                 },
             ],
             unread_past,
@@ -597,6 +613,42 @@ async fn a_recap_mid_season_plays_by_its_row_once_the_numbering_counts_it() {
         .expect("served from memory");
     assert_eq!(served.stream.url, master_of(&at_its_row));
     assert!(stood.hianime.asked().is_empty());
+}
+
+#[tokio::test]
+async fn another_copys_extra_is_not_guessed_by_the_numbered_copys_numbering() {
+    // The standard copy's rows show its numbered address counting its
+    // recap as an episode. The uncensored copy lists a recap of its own
+    // at row 7, and its first episode names the numbered address by its
+    // row: nothing read says how that copy counts past its recap, so
+    // row 7 there may be its episode 7, and is not guessed.
+    let at_its_row = page_on(1, "stream/mal/9/7/sub");
+    let stood = stood(Addresses::default().says(&at_its_row, Says::Plays));
+    taught_copies(
+        &stood.state,
+        &recap_mid_season(),
+        &recap_mid_season_from(200),
+        vec![
+            (101, vec![server(&numbered_1())]),
+            seventh_naming(8),
+            (201, vec![server(&numbered_1())]),
+        ],
+        false,
+    )
+    .await;
+    let kept = memory::listing(&stood.state.cache_pool, KITSU).expect("kept");
+    assert_eq!(kept.alignment, memory::Alignment::Misaligned);
+    let failed = played(&stood, &CLOSED, "6.5", Some("uncensored")).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert!(stood.sites.asked().is_empty(), "{:?}", stood.sites.asked());
+    // The numbered copy's own recap is guessed as before.
+    let served = played(&stood, &CLOSED, "6.5", None)
+        .await
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(&at_its_row));
 }
 
 #[tokio::test]
