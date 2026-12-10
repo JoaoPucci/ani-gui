@@ -5,16 +5,23 @@ use std::path::Path;
 
 use super::{path_in, Record};
 
-/// The record in `state_dir`; an install's that counted nothing when
-/// there is none to read.
+/// The record in `state_dir`, for Diagnostics: an install's that
+/// counted nothing when there is none, or none can be read.
 #[must_use]
 pub fn read(state_dir: &Path) -> Record {
+    readable(state_dir).unwrap_or_default()
+}
+
+/// The record in `state_dir`, an install's that counted nothing when
+/// there is none; `None` when there is one that cannot be read or
+/// parsed (logged), whose hits cannot be known.
+pub(super) fn readable(state_dir: &Path) -> Option<Record> {
     match bytes_at(&path_in(state_dir)).map(|bytes| bytes.map(|b| serde_json::from_slice(&b))) {
-        Ok(None) => Record::default(),
-        Ok(Some(Ok(record))) => record,
+        Ok(None) => Some(Record::default()),
+        Ok(Some(Ok(record))) => Some(record),
         Ok(Some(Err(_))) | Err(_) => {
             tracing::warn!("sources: the dub self-check's record could not be read");
-            Record::default()
+            None
         }
     }
 }

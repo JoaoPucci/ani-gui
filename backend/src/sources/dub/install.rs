@@ -19,12 +19,16 @@
 //! offset live beside it so that clearing the cache does not restart
 //! the sampler either.
 //!
-//! **Reading it.** No file is an install that has counted nothing,
-//! and so is a file that cannot be read or parsed (logged): the next
-//! write replaces it. Writes go to a temporary file renamed over the
-//! record, so a write cut short leaves the old record whole, and one
-//! process-wide lock holds each read and write together, so two plays
-//! counted at once count twice. The play's own path never writes it:
+//! **Reading it.** No file is an install that has counted nothing. A
+//! file that cannot be read or parsed (logged) puts every source under
+//! the full check while it lasts ([`UNREADABLE_SINCE`]), since the hits
+//! it held cannot be known, and is never written over: one that does
+//! not parse is moved aside to `.bad` by the next write, which starts
+//! an empty record; one that cannot be read refuses every write. Writes
+//! go to a temporary file renamed over the record, so a write cut short
+//! leaves the old record whole, and one process-wide lock holds each
+//! read and write together, so two plays counted at once are both
+//! kept. The play's own path never writes it:
 //! a play is counted, and what its check found kept, from the check's
 //! task, on the blocking pool and in the order asked ([`counted`],
 //! [`recorded`]). Nothing in it leaves the machine.
@@ -128,22 +132,40 @@ pub fn path_in(state_dir: &Path) -> PathBuf {
     state_dir.join(FILE_NAME)
 }
 
-/// Since when `id` is under the full check on this install, if it is.
+/// What [`under_full_check`] answers for every source while the record
+/// cannot be read: under the full check, since a moment unknown. The
+/// hits it held cannot be known, so no source's trust is taken on it.
+pub const UNREADABLE_SINCE: u64 = 0;
+
+/// Since when `id` is under the full check on this install, if it is;
+/// [`UNREADABLE_SINCE`] while the record cannot be read.
 #[must_use]
 pub fn under_full_check(state_dir: &Path, id: SourceId) -> Option<u64> {
-    read(state_dir)
-        .sources
-        .get(id.label())
-        .and_then(|watched| watched.full_check_since)
+    readable(state_dir).map_or(Some(UNREADABLE_SINCE), |record| {
+        record
+            .sources
+            .get(id.label())
+            .and_then(|watched| watched.full_check_since)
+    })
 }
 
-/// Count a first dub play from `id` now, drawing the offset with
-/// `draw`, and say whether it is sampled. A count that cannot be kept
-/// samples nothing: a record that cannot be written would otherwise
-/// count every play as the first.
+/// Count a file's first watched play from `id` now, drawing the offset
+/// with `draw`, and say whether it is sampled. A count that cannot be
+/// kept samples nothing: a record that cannot be written would
+/// otherwise count every play as the first.
 #[must_use]
 pub fn count_drawing(state_dir: &Path, id: SourceId, draw: impl FnOnce() -> u64) -> bool {
-    changed(state_dir, id, |watched| watched.counted(draw)).unwrap_or(false)
+    count_kept_drawing(state_dir, id, draw).unwrap_or(false)
+}
+
+/// [`count_drawing`], `None` when the count could not be kept.
+#[must_use]
+pub fn count_kept_drawing(
+    state_dir: &Path,
+    id: SourceId,
+    draw: impl FnOnce() -> u64,
+) -> Option<bool> {
+    changed(state_dir, id, |watched| watched.counted(draw))
 }
 
 /// Keep what a sampled check of `id` found.
@@ -187,11 +209,13 @@ fn changed<T>(state_dir: &Path, id: SourceId, change: impl FnOnce(&mut Watched) 
 #[path = "install_file.rs"]
 mod file;
 pub use file::read;
-use file::{loaded, save};
+use file::{loaded, readable, save};
 
 #[path = "install_turn.rs"]
 mod turn;
-pub use turn::{counted, counted_drawing, recorded, under_full_check_in_turn};
+pub use turn::{
+    counted, counted_drawing, counted_kept_drawing, recorded, under_full_check_in_turn,
+};
 
 #[cfg(test)]
 #[path = "install_test.rs"]

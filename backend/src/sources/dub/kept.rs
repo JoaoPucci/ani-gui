@@ -110,6 +110,17 @@ pub fn mark_counted(pool: &SqlitePool, at: &FileKey<'_>) -> bool {
     !counted(pool, at) && meta_cache_put(pool, &counted_key(at), "", KEPT_SECS).is_ok()
 }
 
+/// Take the counted mark off the file at `at`: its count was not kept,
+/// so its next play watched is counted.
+pub fn unmark_counted(pool: &SqlitePool, at: &FileKey<'_>) {
+    if crate::cache::meta_cache_delete(pool, &counted_key(at)).is_err() {
+        tracing::debug!(
+            source = at.source.label(),
+            "sources: a counted mark not taken off"
+        );
+    }
+}
+
 /// Where the mark that `spot`'s file held no dub is kept: beside the
 /// verdicts, per source, show and episode as the source numbers it.
 fn spot_key(spot: &Spot) -> String {

@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{count_drawing, record, under_full_check, Found};
+use super::{count_kept_drawing, record, under_full_check, Found};
 use crate::sources::SourceId;
 
 /// [`under_full_check`](super::under_full_check), read off the
@@ -17,25 +17,37 @@ pub async fn under_full_check_in_turn(state_dir: PathBuf, id: SourceId) -> Optio
         .flatten()
 }
 
-/// Count a first dub play from `id`, and say whether it is sampled. The
-/// offset is drawn from the thread's random source. Written off the
-/// runtime's threads, after every change asked for before it
-/// ([`in_turn`]).
-pub async fn counted(state_dir: PathBuf, id: SourceId) -> bool {
-    counted_drawing(state_dir, id, rand::random::<u64>).await
+/// Count a file's first watched play from `id`, and say whether it is
+/// sampled; `None` when the count could not be kept. The offset is
+/// drawn from the thread's random source. Written off the runtime's
+/// threads, after every change asked for before it ([`in_turn`]).
+pub async fn counted(state_dir: PathBuf, id: SourceId) -> Option<bool> {
+    counted_kept_drawing(state_dir, id, rand::random::<u64>).await
 }
 
-/// [`counted`], drawing the offset with `draw`.
+/// [`counted`], drawing the offset with `draw`, and a count not kept
+/// read as not sampled.
 pub async fn counted_drawing(
     state_dir: PathBuf,
     id: SourceId,
     draw: impl FnOnce() -> u64 + Send + 'static,
 ) -> bool {
+    counted_kept_drawing(state_dir, id, draw)
+        .await
+        .unwrap_or(false)
+}
+
+/// [`counted`], drawing the offset with `draw`.
+pub async fn counted_kept_drawing(
+    state_dir: PathBuf,
+    id: SourceId,
+    draw: impl FnOnce() -> u64 + Send + 'static,
+) -> Option<bool> {
     in_turn(&state_dir.clone(), move || {
-        count_drawing(&state_dir, id, draw)
+        count_kept_drawing(&state_dir, id, draw)
     })
     .await
-    .unwrap_or(false)
+    .flatten()
 }
 
 /// Keep what a sampled check of `id` found, off the runtime's threads,

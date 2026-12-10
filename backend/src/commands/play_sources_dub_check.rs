@@ -121,7 +121,10 @@ pub(crate) async fn told(state: &AppState, session: &SessionId, wait: Duration) 
 }
 
 /// The check of `sample`, played in `session`: once the proxy serves
-/// the session's media, and [`SETTLE`] later; told through `tx`.
+/// the session's media, and [`SETTLE`] later; told through `tx`. A
+/// source caught since the play was answered has its file checked
+/// whatever the sampler says, and the play is not counted: the source
+/// is under the full check, and none of its plays counts.
 async fn run(
     state: Arc<AppState>,
     sample: Sample,
@@ -130,14 +133,17 @@ async fn run(
 ) {
     let id = sample.source.descriptor().id;
     let dir = state.state_dir.clone();
-    let told = if started(&state.sessions, &session).await
-        && first_counted(&state, &sample).await
-        && install::counted(dir.clone(), id).await
+    let told = if !started(&state.sessions, &session).await {
+        DubCheckState::Clean
+    } else if install::under_full_check_in_turn(dir.clone(), id)
+        .await
+        .is_some()
     {
         tokio::time::sleep(SETTLE).await;
-        let found = sample
-            .check(&state.cache_pool, crate::sources::facts::now())
-            .await;
+        state_of(&checked(&state, &sample).await)
+    } else if counted_now(&state, &sample).await {
+        tokio::time::sleep(SETTLE).await;
+        let found = checked(&state, &sample).await;
         let told = state_of(&found);
         install::recorded(dir, id, found).await;
         told
@@ -147,14 +153,34 @@ async fn run(
     let _ = tx.send(told);
 }
 
-/// Whether `sample`'s file is counted for the first time now: a file
-/// first played unchecked in a play nobody watched is counted on its
-/// first play watched, and never again. Kept off the runtime's threads.
-async fn first_counted(state: &AppState, sample: &Sample) -> bool {
-    let (pool, sample) = (state.cache_pool.clone(), sample.clone());
-    tokio::task::spawn_blocking(move || sample.first_counted(&pool))
+/// The full check of `sample`'s file, now.
+async fn checked(state: &AppState, sample: &Sample) -> Found {
+    sample
+        .check(&state.cache_pool, crate::sources::facts::now())
         .await
-        .unwrap_or(false)
+}
+
+/// Count `sample`'s play when its file was never counted, and say
+/// whether the sampler takes it. A file first played unchecked in a
+/// play nobody watched is counted on its first play watched, and not
+/// again while its mark lasts ([`crate::sources::dub::kept::KEPT_SECS`],
+/// and "Clear cache" removes it). A count the record could not keep
+/// takes the mark off again, so the file's next play is counted.
+async fn counted_now(state: &AppState, sample: &Sample) -> bool {
+    let (pool, marking) = (state.cache_pool.clone(), sample.clone());
+    let first = tokio::task::spawn_blocking(move || marking.first_counted(&pool))
+        .await
+        .unwrap_or(false);
+    if !first {
+        return false;
+    }
+    let id = sample.source.descriptor().id;
+    let counted = install::counted(state.state_dir.clone(), id).await;
+    if counted.is_none() {
+        let (pool, marked) = (state.cache_pool.clone(), sample.clone());
+        let _ = tokio::task::spawn_blocking(move || marked.uncount(&pool)).await;
+    }
+    counted.unwrap_or(false)
 }
 
 /// Whether the proxy serves media for `session` while it lives, within

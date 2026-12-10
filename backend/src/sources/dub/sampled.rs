@@ -99,6 +99,11 @@ impl Sample {
         kept::mark_counted(pool, &self.file())
     }
 
+    /// Take the file's counted mark off ([`kept::unmark_counted`]).
+    pub fn uncount(&self, pool: &SqlitePool) {
+        kept::unmark_counted(pool, &self.file());
+    }
+
     /// Where the file's verdict is kept.
     fn file(&self) -> FileKey<'_> {
         FileKey {
