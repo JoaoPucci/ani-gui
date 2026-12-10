@@ -742,3 +742,57 @@ async fn a_guessed_play_after_a_play_of_the_show_leaves_the_shows_watch_on_the_s
     assert_ne!(watched_at(&seated.state, "kitsu:1"), show_before);
     assert_eq!(watched_at(&seated.state, &card()), card_before);
 }
+
+#[tokio::test]
+async fn a_card_linked_while_its_play_resolved_is_answered_by_its_row_then() {
+    use crate::commands::play_sources_guess::Guess;
+    use crate::sources::registry::guess::Settle;
+
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    // The source remembers the row's listing: the play started settled,
+    // or a read it started landed while it resolved.
+    checked(&seated.state).await;
+    let row = card();
+    let guess = Guess::named(&row, "1");
+    assert_eq!(
+        guess.answered(&seated.state, Settle::Settled),
+        Settle::Settled
+    );
+    assert_eq!(
+        guess.answered(&seated.state, Settle::Settling(4)),
+        Settle::Settled
+    );
+
+    // The viewer linked the card to another show meanwhile: what the
+    // play started with settles nothing.
+    card_row(&seated.state, &card(), "Show 1", Some("99"));
+    assert_eq!(guess.answered(&seated.state, Settle::Settled), Settle::Ask);
+    assert_eq!(
+        guess.answered(&seated.state, Settle::Settling(4)),
+        Settle::Ask
+    );
+
+    // Linked to the guessed show, the guess stands.
+    card_row(&seated.state, &card(), "Show 1", Some("1"));
+    assert_eq!(
+        guess.answered(&seated.state, Settle::Settling(4)),
+        Settle::Settled
+    );
+}
+
+#[tokio::test]
+async fn a_card_whose_row_went_while_its_play_resolved_is_not_settled() {
+    use crate::commands::play_sources_guess::Guess;
+    use crate::sources::registry::guess::Settle;
+
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    checked(&seated.state).await;
+    let row = card();
+    assert_eq!(
+        Guess::named(&row, "1").answered(&seated.state, Settle::Settled),
+        Settle::Ask
+    );
+}

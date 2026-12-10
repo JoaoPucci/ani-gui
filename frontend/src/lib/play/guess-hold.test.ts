@@ -239,12 +239,25 @@ describe('a read that ends unlanded, and what is known then', () => {
 		expect(h.deps.settled).not.toHaveBeenCalled();
 	});
 
-	it('asks nothing of what is known when the read landed', async () => {
+	it('settles a read that landed only once what is known confirms it, the card row read then', async () => {
 		const h = knowing();
 		followSettle(reading, h.deps, new AbortController().signal);
 		await h.land(true);
-		expect(h.known).not.toHaveBeenCalled();
+		expect(h.known).toHaveBeenCalledOnce();
+		expect(h.changes).toEqual([]);
+		await h.tell(true);
 		expect(h.changes).toEqual(['settled']);
+		expect(h.deps.settled).toHaveBeenCalledOnce();
+	});
+
+	it('asks when a read landed but the card was linked to another show meanwhile', async () => {
+		const h = knowing();
+		followSettle(reading, h.deps, new AbortController().signal);
+		await h.land(true);
+		await h.tell(false);
+		expect(h.changes).toEqual(['asks']);
+		expect(h.deps.settled).not.toHaveBeenCalled();
+		expect(h.timing()).toBe(false);
 	});
 });
 

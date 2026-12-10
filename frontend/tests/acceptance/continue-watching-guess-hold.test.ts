@@ -92,8 +92,12 @@ let stamps: Record<string, unknown>[];
 let fetches: ReturnType<typeof watchPageFetches>;
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
-/** Answers the page's wait on the settle's ticket. */
+/** Answers the page's wait on the settle's ticket. A read that lands
+ *  taught the source the row's listing, so what is known then settles
+ *  the guess. */
 let endRead: (landed: boolean) => void;
+/** Answers the page's wait on the settle's ticket, and nothing else. */
+let landRead: (landed: boolean) => void;
 /** While set, the show's Kitsu detail answers once it resolves. */
 let detailHeld: Promise<void> | null = null;
 /** What the backend says is known of the guess once its read ended
@@ -157,7 +161,11 @@ const show = () => ({
 
 function serve() {
 	const read = new Promise<boolean>((resolve) => {
-		endRead = resolve;
+		landRead = resolve;
+		endRead = (landed) => {
+			if (landed) knownNow = { state: 'settled' };
+			resolve(landed);
+		};
 	});
 	server.use(
 		...homeHandlers({}, [
@@ -393,6 +401,19 @@ describe('with the video sources switched on', () => {
 		await until(() => trackerWrites().length === TRACKERS.length, 'the trackers written');
 		await until(() => slipState() === 'gone', 'the slip withdrawn');
 		expect(asks()).toBe(false);
+	});
+
+	it('a read that lands after the card was linked to another show records nothing and asks', async () => {
+		await playFromHome({ guess_settle: { state: 'settling', ticket: TICKET } });
+		// The card's row records another show now: what is known says
+		// nothing settles the guess.
+		knownNow = { state: 'ask' };
+		landRead(true);
+		await until(asks, 'the slip asking', HOLD_MS / 2);
+		expect(knownAsks).toEqual([{ guess_row: CARD, kitsu_id: GUESS }]);
+		await fetches.settled('nothing more to send');
+		expect(recordedAsShow()).toEqual([]);
+		expect(trackerWrites()).toEqual([]);
 	});
 
 	it('a late settle of an episode the session could not verify writes no tracker', async () => {
