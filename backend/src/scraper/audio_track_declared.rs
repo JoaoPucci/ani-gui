@@ -8,7 +8,8 @@
 //! declares itself: a rendition in a language other than Japanese is
 //! one the audio-track rule can start a dub play on
 //! ([`super::starting`]), and renditions all in Japanese are a file
-//! with no dub in it. The second kind says nothing, and only a
+//! with no dub in it. Renditions that say no language beside none in
+//! another leave it unclear. The second kind says nothing, and only a
 //! comparison with something else can tell what it holds.
 
 use m3u8_rs::AlternativeMediaType;
@@ -16,10 +17,9 @@ use m3u8_rs::AlternativeMediaType;
 /// What a master says of whether its file holds a dub.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Declared {
-    /// The file carries separate audio renditions, and not every one
-    /// of them is in Japanese: a dub play has a track to start on, or
-    /// one whose language is not said, which is taken at its word as
-    /// the playlist's choice is.
+    /// The file carries separate audio renditions, one of them in a
+    /// language known to be other than Japanese: a dub play has a track
+    /// to start on.
     Yes,
     /// The file carries separate audio renditions, none in a language
     /// known to be other than Japanese and not all known to be
@@ -49,10 +49,13 @@ pub fn dub_declared(master: &[u8]) -> Declared {
     if audio.peek().is_none() {
         return Declared::Silent;
     }
-    if audio.all(|a| super::spoken(a).as_deref() == Some("ja")) {
+    let spoken: Vec<Option<String>> = audio.map(super::spoken).collect();
+    if spoken.iter().all(|l| l.as_deref() == Some("ja")) {
         Declared::No
-    } else {
+    } else if spoken.iter().flatten().any(|l| l != "ja") {
         Declared::Yes
+    } else {
+        Declared::Unclear
     }
 }
 
