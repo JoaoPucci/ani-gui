@@ -72,8 +72,6 @@ export interface SettledRecord {
 	landed: (unverified: boolean, signal?: AbortSignal) => void;
 	/** Try a record still waiting, as what it waits on arrives. */
 	retry: () => void;
-	/** The session ended: a record still waiting is not made. */
-	drop: () => void;
 }
 
 export function createSettledRecord(record: (unverified: boolean) => boolean): SettledRecord {
@@ -99,9 +97,6 @@ export function createSettledRecord(record: (unverified: boolean) => boolean): S
 			current = signal;
 			retry();
 		},
-		retry,
-		drop: () => {
-			waiting = null;
-		}
+		retry
 	};
 }

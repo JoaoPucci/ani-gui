@@ -80,15 +80,6 @@ describe('createSettledRecord', () => {
 		expect(record.mock.calls).toEqual([[false], [false], [false]]);
 	});
 
-	it('records nothing once the session ended', () => {
-		const record = vi.fn(() => false);
-		const settled = createSettledRecord(record);
-		settled.landed(false);
-		settled.drop();
-		settled.retry();
-		expect(record).toHaveBeenCalledTimes(1);
-	});
-
 	it('records nothing once the session it landed in ends', () => {
 		const record = vi.fn(() => false);
 		const settled = createSettledRecord(record);
