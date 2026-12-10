@@ -133,7 +133,8 @@ pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
     let Ok(Ok((text, from))) = read.await else {
         return Judged::Plays;
     };
-    let declared = dub_declared(&as_read(&text, &from));
+    let text = as_read(&text, &from);
+    let declared = dub_declared(text.as_bytes());
     match (declared, trusted) {
         (Declared::Yes, _) => judging.kept(&file, Kept::Real),
         (Declared::Unclear, _) => Judged::Plays,
@@ -208,11 +209,15 @@ impl Judging<'_> {
     }
 }
 
-/// `text`, a master served from `from`, as the player reads it.
-fn as_read(text: &str, from: &str) -> Vec<u8> {
+/// `text`, a playlist served from `from`, as the player reads it: its
+/// variables substituted.
+fn as_read(text: &str, from: &str) -> String {
     url::Url::parse(from).map_or_else(
-        |_| text.as_bytes().to_vec(),
-        |url| crate::proxy::m3u8::as_the_player_reads(text.as_bytes(), &url),
+        |_| text.to_string(),
+        |url| {
+            let read = crate::proxy::m3u8::as_the_player_reads(text.as_bytes(), &url);
+            String::from_utf8_lossy(&read).into_owned()
+        },
     )
 }
 

@@ -25,8 +25,8 @@ pub fn decide(alike: bool, same_at: &[bool]) -> Verdict {
     }
 }
 
-/// One file's playlist as read: its text and where it was served from,
-/// with the referer its reads are asked with.
+/// One file's playlist as read: its text as the player reads it and
+/// where it was served from, with the referer its reads are asked with.
 pub(super) struct Read<'a> {
     pub text: String,
     pub from: String,
@@ -48,7 +48,7 @@ pub(super) async fn compared(
         return Verdict::Unknown;
     };
     let sub = Read {
-        text,
+        text: super::as_read(&text, &from),
         from,
         referer,
     };
@@ -100,6 +100,10 @@ async fn side_by_side(
                 files.text(cx, &b, dub.referer),
             );
             let ((a_text, a_from), (b_text, b_from)) = (a.ok()?, b.ok()?);
+            let (a_text, b_text) = (
+                super::as_read(&a_text, &a_from),
+                super::as_read(&b_text, &b_from),
+            );
             Some((segments(&a_text, &a_from)?, segments(&b_text, &b_from)?))
         }
         _ => None,
