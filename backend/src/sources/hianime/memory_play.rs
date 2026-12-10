@@ -85,6 +85,24 @@ impl Remembered {
         Readers::of(&self.state)
     }
 
+    /// Stamp `copy`'s numbering offset, for a copy with none yet, as
+    /// the released play stamps the copy it played: unless the show was
+    /// removed from history since `asked` began, the removal having
+    /// taken its numbering with the row
+    /// ([`crate::commands::play_native_record::stamp_numbering`]). The
+    /// stamps an earlier version wrote by a former tag were put right
+    /// when the listing was learned.
+    fn stamp_numbering(&self, copy: &memory::Copy, asked: crate::history::guard::Asked<'_>) {
+        let state = &self.state;
+        crate::history::guard::hold(&state.history_path, |held| {
+            if !held.removed_since(asked, &copy.key)
+                && !crate::commands::numbering_offset::has(state, &copy.key)
+            {
+                crate::commands::numbering_offset::put(state, &copy.key, copy.offset);
+            }
+        });
+    }
+
     /// Whether the viewer switched hianime off.
     fn off(&self) -> bool {
         let config = crate::config::read_config(&self.state.config_path).unwrap_or_default();
@@ -118,6 +136,7 @@ impl Memory for Remembered {
             return None;
         }
         let kitsu_id = Some(show.kitsu_id.as_str()).filter(|id| !id.is_empty())?;
+        let asked = crate::history::guard::Asked::now(&self.state.history_path, Some(kitsu_id));
         let listing = memory::listing(&self.state.cache_pool, kitsu_id)?;
         let copy = listing.copy(ask.version.as_deref())?;
         // Asked by the number an earlier version gave it, an episode is
@@ -135,6 +154,7 @@ impl Memory for Remembered {
                     .await?
             }
         };
+        self.stamp_numbering(copy, asked);
         // As the released play says: an episode past a count no
         // reading reached may be an extra, and is not verified.
         let unverified = copy.unread_past

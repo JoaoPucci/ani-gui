@@ -94,6 +94,7 @@ impl Listing {
                 key: copy.key.clone(),
                 title: copy.title.to_string(),
                 listed: listed_of(copy.episodes),
+                offset: numbering_offset(copy.episodes),
                 unread_past: copy.unread_past,
                 extras: extras_of(copy.episodes, copy.unread_past),
             })

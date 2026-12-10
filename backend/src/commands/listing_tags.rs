@@ -131,8 +131,13 @@ pub(crate) struct Recorder<'s> {
     state: &'s AppState,
     heard: std::sync::Mutex<std::collections::HashMap<String, Hearing>>,
     /// The Kitsu entry what a pick reads is kept for, in the video
-    /// sources' mode alone ([`Self::learning_for`]).
-    learning: Option<(crate::offer::SourcesOn, String)>,
+    /// sources' mode alone ([`Self::learning_for`]), with the moment
+    /// the walk began on the history.
+    learning: Option<(
+        crate::offer::SourcesOn,
+        String,
+        crate::history::guard::Epoch,
+    )>,
 }
 
 impl<'s> Recorder<'s> {
@@ -148,16 +153,21 @@ impl<'s> Recorder<'s> {
     /// This recorder, handing what each pick reads of the Kitsu entry
     /// `kitsu_id` to the source that read it, to keep
     /// ([`crate::sources::registry::memory::learn`]) — when the launch
-    /// runs the video sources. With the switch off, or with no entry,
-    /// nothing is handed on.
+    /// runs the video sources — and putting right from it the stamps an
+    /// earlier version wrote by a row's former tag. With the switch
+    /// off, or with no entry, nothing is handed on.
     pub(crate) fn learning_for(mut self, kitsu_id: Option<&str>) -> Self {
         let on = match crate::offer::mode::mode(&self.state.flags.current()) {
             crate::offer::Mode::Sources(on) => Some(on),
             crate::offer::Mode::Legacy => None,
         };
+        let history = &self.state.history_path;
         self.learning = on
             .zip(kitsu_id.filter(|id| !id.is_empty()))
-            .map(|(on, id)| (on, id.to_string()));
+            .map(|(on, id)| {
+                let begun = crate::history::guard::Asked::now(history, Some(id)).begun;
+                (on, id.to_string(), begun)
+            });
         self
     }
 
@@ -192,9 +202,35 @@ impl ListingSink for Recorder<'_> {
     }
 
     fn picked(&self, picked: &super::listing_picked::Picked<'_>) {
-        if let Some((on, kitsu_id)) = &self.learning {
-            crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked);
-        }
+        let Some((on, kitsu_id, begun)) = &self.learning else {
+            return;
+        };
+        crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked);
+        // What a source remembers it may play from without resolving
+        // anything, so a stamp an earlier version wrote with a row's
+        // former tag is put right from the listing as it is kept, as a
+        // resolve puts it right from the listing it resolved: a play
+        // from memory leaves none that listing would. A show removed
+        // from history since the walk began is not stamped, the removal
+        // having taken its numbering with the row
+        // ([`crate::commands::play_native_record::stamp_numbering`]).
+        let asked = crate::history::guard::Asked {
+            begun: *begun,
+            page: crate::history::kitsu_id_in(kitsu_id),
+        };
+        crate::history::guard::hold(&self.state.history_path, |held| {
+            for copy in &picked.copies {
+                if !held.removed_since(asked, &copy.key) {
+                    crate::commands::numbering_offset::retag_from_listing(
+                        self.state,
+                        &copy.key,
+                        copy.episodes,
+                        picked.unread_past,
+                        self.hearing(&copy.key),
+                    );
+                }
+            }
+        });
     }
 }
 

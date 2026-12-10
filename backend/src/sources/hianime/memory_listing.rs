@@ -74,6 +74,10 @@ pub struct Copy {
     /// the app numbers it by: what rows kept for an episode are read
     /// against ([`Copy::lists_at`]).
     pub listed: Vec<(u32, String)>,
+    /// How far the copy's listing numbers past the entry's own
+    /// numbering: the shift the released play stamps for the copy it
+    /// plays ([`crate::commands::play_native_numbering::numbering_offset`]).
+    pub offset: u32,
     /// Whether the copy's listing was left as it came past Kitsu's
     /// count, with nothing read to tell an extra there from an episode.
     pub unread_past: bool,
