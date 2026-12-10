@@ -58,7 +58,8 @@ export interface SessionDeps extends Omit<QuietDeps, 'settled'> {
  *  ({@link followSettle}). Once it lands the session is noted settled,
  *  with its record due until the player says it was made
  *  ({@link noteRecorded}): a player opened on it again before then asks
- *  for the record again, and after it, records nothing again. */
+ *  for the record again, once what is known still settles the guess
+ *  (`recordAgain`), and after it, records nothing again. */
 export function followSession(
 	sessionId: string,
 	deps: SessionDeps,
@@ -66,7 +67,7 @@ export function followSession(
 ): Quiet | undefined {
 	const noted = settles.get(sessionId);
 	if (!noted) return undefined;
-	if (noted.recordDue) deps.settled(noted.unverified);
+	if (noted.recordDue) recordAgain(noted.unverified, deps, signal);
 	return followSettle(
 		noted.settle,
 		{
@@ -81,6 +82,21 @@ export function followSession(
 			}
 		},
 		signal
+	);
+}
+
+/** Ask for a due record again, once what is known still settles the
+ *  guess: it reads the card's row as it stands now, which may have been
+ *  linked to another show since the settle landed. Failing, nothing is
+ *  known; omitted, the settle that landed stands. Not once `signal`
+ *  aborted. */
+function recordAgain(unverified: boolean, deps: SessionDeps, signal: AbortSignal): void {
+	if (!deps.known) return deps.settled(unverified);
+	void deps.known().then(
+		(still) => {
+			if (still && !signal.aborted) deps.settled(unverified);
+		},
+		() => {}
 	);
 }
 
