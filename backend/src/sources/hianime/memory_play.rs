@@ -142,7 +142,7 @@ impl Memory for Remembered {
             length_secs: None,
             audio_languages: Vec::new(),
             listed: Some(ListedRow {
-                title: listing.title.clone(),
+                title: copy.title.clone(),
                 episode: label.to_string(),
                 former: listing.former(&copy.key, label).map(str::to_string),
                 unverified,

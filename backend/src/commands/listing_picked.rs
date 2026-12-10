@@ -21,6 +21,9 @@ pub struct CopyRead<'a> {
     pub kind: Option<VersionKind>,
     /// The copy's show key on the provider.
     pub key: String,
+    /// The copy's title on the provider: the name the released play
+    /// files the copy's episodes under.
+    pub title: &'a str,
     /// The copy's listing, as the pick fitted it.
     pub episodes: &'a [EpisodeRef],
 }
@@ -30,8 +33,6 @@ pub struct CopyRead<'a> {
 pub struct Picked<'a> {
     /// The provider read.
     pub provider: ProviderId,
-    /// The show's title on the provider.
-    pub title: &'a str,
     /// Every copy's listing, in the provider's order.
     pub copies: Vec<CopyRead<'a>>,
     /// Whether rows past Kitsu's count were left as they came, with
@@ -56,6 +57,7 @@ impl<'a> Picked<'a> {
             vec![CopyRead {
                 kind: None,
                 key: key(&picked.hit.slug),
+                title: &picked.hit.title,
                 episodes: &picked.episodes,
             }]
         } else {
@@ -65,6 +67,7 @@ impl<'a> Picked<'a> {
                 .map(|version| CopyRead {
                     kind: Some(version.kind),
                     key: key(&version.hit.slug),
+                    title: &version.hit.title,
                     // The copy that plays carries the listing the pick
                     // fitted; the others carry their own, fitted alike.
                     episodes: if version.hit.slug == picked.hit.slug {
@@ -77,7 +80,6 @@ impl<'a> Picked<'a> {
         };
         Self {
             provider,
-            title: &picked.hit.title,
             copies,
             unread_past: picked.unread_past.is_some(),
             rows,

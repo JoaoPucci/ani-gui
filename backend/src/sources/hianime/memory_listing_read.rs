@@ -82,6 +82,7 @@ impl Listing {
             .map(|copy| Copy {
                 label: copy.kind.map(|kind| kind.as_str().to_string()),
                 key: copy.key.clone(),
+                title: copy.title.to_string(),
                 extras: extras_of(copy.episodes, picked.unread_past),
             })
             .collect();
@@ -104,7 +105,6 @@ impl Listing {
             })
             .collect();
         Self {
-            title: picked.title.to_string(),
             copies,
             alignment,
             unread_past: picked.unread_past,

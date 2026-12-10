@@ -38,9 +38,6 @@ use crate::scraper::provider::EpisodeRef;
 /// read, with what its rows have taught since.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listing {
-    /// The show's title on hianime: the name the released download
-    /// files a copy's episodes under.
-    pub title: String,
     /// The copies of the show, in hianime's order. One for a show
     /// listed once.
     pub copies: Vec<Copy>,
@@ -72,6 +69,9 @@ pub struct Copy {
     pub label: Option<String>,
     /// The copy's show key on hianime.
     pub key: String,
+    /// The copy's title on hianime: the name the released download
+    /// files the copy's episodes under.
+    pub title: String,
     /// What the copy lists beside whole episodes.
     pub extras: Vec<Extra>,
 }
