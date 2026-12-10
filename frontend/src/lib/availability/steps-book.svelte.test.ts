@@ -485,6 +485,35 @@ describe('StepsBook drawing an answer that says when to ask again', () => {
 		}
 	});
 
+	it('asks again for a place come back to whose answer lapsed while the page held another', async () => {
+		// The answer drawn lapses while the question for the place the
+		// page moved to keeps failing; back on the place drawn, the page
+		// asks for it again rather than go on drawing what lapsed.
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(3_000_000);
+			const ask = vi.fn((a: StepsAsk[]) =>
+				a[0].playing === 6
+					? Promise.reject(new Error('down'))
+					: Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 60 })))
+			);
+			const fives = () => ask.mock.calls.filter(([a]) => a[0].playing === 5).length;
+			const book = new StepsBook(ask);
+			book.update({ a: { cap: 12, playing: 5 } });
+			await book.settled();
+			book.update({ a: { cap: 12, playing: 6 } });
+			await vi.advanceTimersByTimeAsync(61_000);
+			expect(fives()).toBe(1);
+			book.update({ a: { cap: 12, playing: 5 } });
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(fives()).toBe(2);
+			expect(book.now('a')?.recheck_in).toBe(60);
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('asks nothing again once the page has gone', async () => {
 		vi.useFakeTimers();
 		try {
