@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlayQuery, coversOf } from './play-url';
+import { buildPlayQuery, coversOf, splitOf } from './play-url';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
@@ -105,5 +105,36 @@ describe('covers', () => {
 		}
 		expect(coversOf(params('covers=1'), 2)).toBeNull();
 		expect(coversOf(params('covers=3'), 1.5)).toBeNull();
+	});
+});
+
+describe('split', () => {
+	const params = (q: string) => new URLSearchParams(q.replace(/^\?/, ''));
+
+	it('carries where the later episode begins in a file that holds it', () => {
+		const q = buildPlayQuery(baseSession({ covers_to: 2, covers_split: 1500 }), 1);
+		expect(params(q).get('split')).toBe('1500');
+		expect(splitOf(params(q), 1)).toBe(1500);
+	});
+
+	it('carries nothing for a file of the episode alone, or a play that says nothing', () => {
+		for (const session of [
+			baseSession({ covers_to: 1, covers_split: 1500 }),
+			baseSession({ covers_to: 2 }),
+			baseSession()
+		]) {
+			const q = buildPlayQuery(session, 1);
+			expect(q).not.toContain('split');
+			expect(splitOf(params(q), 1)).toBeNull();
+		}
+	});
+
+	it('reads nothing that is not a point in a file that holds more', () => {
+		for (const raw of ['', 'x', '-3', '1.5e9x']) {
+			expect(splitOf(params(`covers=2&split=${raw}`), 1)).toBeNull();
+		}
+		expect(splitOf(params('split=1500'), 1)).toBeNull();
+		expect(splitOf(params('covers=1&split=1500'), 1)).toBeNull();
+		expect(splitOf(params('covers=2&split=1500.5'), 1)).toBe(1500.5);
 	});
 });

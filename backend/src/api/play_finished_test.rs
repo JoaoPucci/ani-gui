@@ -22,6 +22,10 @@ use crate::sources::Audio;
 
 const PLAY: &str = r#"{"title":"Show 1","episode":"1","mode":"sub","kitsu_id":"1","episode_count":2,"subtype":"TV","year":1998,"locale":""}"#;
 
+/// The finish of [`PLAY`]'s file, as the player asks it: with how far
+/// the file goes, as its session said.
+const FINISHED: &str = r#"{"title":"Show 1","episode":"1","mode":"sub","kitsu_id":"1","episode_count":2,"subtype":"TV","year":1998,"locale":"","covers":2}"#;
+
 const ONE_TWO: Join = Join {
     first: 1,
     last: 2,
@@ -71,7 +75,7 @@ async fn finishing_a_file_that_holds_the_next_episode_records_the_watch_at_it() 
     assert_eq!(started[0].ep_no, "1");
     assert_eq!(started[0].watched_at, None);
 
-    let (status, finished) = post(&app, "/api/play/finished", PLAY).await;
+    let (status, finished) = post(&app, "/api/play/finished", FINISHED).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(finished, json!({ "marked": 2 }));
     let rows = history(&seated.state);
@@ -145,4 +149,41 @@ async fn a_finish_with_nothing_to_record_from_names_nothing() {
     assert!(std::fs::read_to_string(&seated.state.history_path)
         .unwrap_or_default()
         .is_empty());
+}
+
+#[tokio::test]
+async fn finishing_a_file_whose_play_said_nothing_more_records_nothing_though_another_source_joins_it(
+) {
+    // Another source keeps 1 and 2 as one file; the file this play
+    // served is not that one, and its session said so.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    joins::record(
+        &seated.state.cache_pool,
+        &ShowScope::new(ORDER[1], "1", Audio::Sub),
+        ONE_TWO,
+    );
+    let app = test_router(Arc::clone(&seated.state));
+    let (_, played) = post(&app, "/api/play", PLAY).await;
+    assert!(played.get("covers_to").is_none(), "{played}");
+    let before = history(&seated.state);
+    let (status, finished) = post(&app, "/api/play/finished", PLAY).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finished, json!({ "marked": null }));
+    assert_eq!(history(&seated.state), before);
+}
+
+#[tokio::test]
+async fn finishing_records_only_the_last_episode_a_kept_file_of_the_episode_holds() {
+    // The player says its file goes to 3: no source keeps such a file.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    joined(&seated.state, Audio::Sub);
+    let app = test_router(Arc::clone(&seated.state));
+    let _ = post(&app, "/api/play", PLAY).await;
+    let before = history(&seated.state);
+    let three = FINISHED.replace(r#""covers":2"#, r#""covers":3"#);
+    let (_, finished) = post(&app, "/api/play/finished", &three).await;
+    assert_eq!(finished, json!({ "marked": null }));
+    assert_eq!(history(&seated.state), before);
 }

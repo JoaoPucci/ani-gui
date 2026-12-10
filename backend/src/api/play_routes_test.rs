@@ -335,6 +335,7 @@ async fn with_the_switch_off_every_route_is_the_released_handler_byte_for_byte()
         with(&json!({ "mode": "dub" })),
         with(&json!({ "kitsu_id": null })),
         with(&json!({ "guess_row": "show-1-7", "guess_id": "1" })),
+        with(&json!({ "place": "2" })),
     ];
     let mut asks: Vec<(&str, String, Option<String>)> = Vec::new();
     for play in &plays {
@@ -805,4 +806,70 @@ async fn with_the_switch_on_a_play_with_no_source_seated_cannot_be_played_now() 
     );
     let response = axum::response::IntoResponse::into_response(error);
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+}
+
+/// Gintama's first file as a source keeps it: episodes 1 and 2, 2
+/// beginning at 24:00.
+const ONE_TWO: crate::sources::joins::Join = crate::sources::joins::Join {
+    first: 1,
+    last: 2,
+    secs: 2_868,
+    split: 1_440,
+};
+
+fn scope_of(id: SourceId) -> crate::sources::facts::ShowScope<'static> {
+    crate::sources::facts::ShowScope::new(id, "1", crate::sources::Audio::Sub)
+}
+
+/// Continue resuming a place in episode 2 inside the file of 1 it
+/// expects, `place=2` beside the play of 1.
+async fn placed(seated: &Seated) -> Told {
+    let app = test_router(Arc::clone(&seated.state));
+    let uri = format!(
+        "/api/play/stream?{}",
+        query_of(&with(&json!({ "place": "2" })))
+    );
+    told(send(&app, "GET", &uri, None).await).await
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_is_played_there_when_the_file_served_holds_the_first_alone() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    // The source that serves 1 holds it alone; another keeps 1 and 2
+    // as one file, which is why Continue opened 1.
+    crate::sources::joins::note_alone(&seated.state.cache_pool, &scope_of(ORDER[0]), 1);
+    crate::sources::joins::record(&seated.state.cache_pool, &scope_of(ORDER[1]), ONE_TWO);
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"2""#), "{}", told.body);
+    assert!(!told.body.contains("covers_split"), "{}", told.body);
+    let rows = history(&seated.state);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].ep_no, "2");
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_opens_the_joined_file_served_saying_where_that_one_begins() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    crate::sources::joins::record(&seated.state.cache_pool, &scope_of(ORDER[0]), ONE_TWO);
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"1""#), "{}", told.body);
+    assert!(told.body.contains(r#""covers_to":2"#), "{}", told.body);
+    assert!(
+        told.body.contains(r#""covers_split":1440"#),
+        "{}",
+        told.body
+    );
+    assert_eq!(history(&seated.state)[0].ep_no, "1");
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_opens_a_file_its_play_cannot_say_of_as_asked() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"1""#), "{}", told.body);
+    assert!(!told.body.contains("covers_to"), "{}", told.body);
+    assert_eq!(history(&seated.state)[0].ep_no, "1");
 }

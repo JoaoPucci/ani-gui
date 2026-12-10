@@ -601,6 +601,16 @@ describe('playStream', () => {
 		await promise;
 	});
 
+	it('names the episode whose place Continue resumes, when it names one', async () => {
+		const promise = playStream({ title: 'Gintama', episode: '1', mode: 'sub', place: 2 }, vi.fn());
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		expect(new URL(es.url).searchParams.get('place')).toBe('2');
+		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await promise;
+	});
+
 	it('joins alt_titles with `\\n` for the SSE query (matches backend deserializer)', async () => {
 		// Backend's deserialize_alt_titles splits on `\n`. URLSearchParams
 		// percent-encodes the newline as %0A. Stone Ocean's full

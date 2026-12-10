@@ -483,6 +483,50 @@ describe("makeStartResume — the episode is the backend's", () => {
 		);
 	});
 
+	it("asks the file's play with the later episode whose place it opens", async () => {
+		// The place is in 2, inside the file of 1 Continue expects: the
+		// backend plays 2 instead when the file served holds 1 alone.
+		const steps = vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map(() => ({
+					resume: { episode: 1 },
+					resume_at: 1440,
+					download: { from: 1, to: 10 }
+				}))
+		);
+		const placed = makeHarness({
+			getPlayableCount: () => 12,
+			leftPartWay: (_k, ep) => ep === 2,
+			steps,
+			openInside: () => 2
+		});
+		await makeStartResume(placed.deps)(
+			makeEntry('h1', '2', 'Gintama'),
+			makeMatch('k1', 12),
+			12,
+			false
+		);
+		expect(placed.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 1, place: 2 }),
+			expect.any(Function)
+		);
+		for (const opened of [null, 1, true]) {
+			const plain = makeHarness({
+				getPlayableCount: () => 12,
+				leftPartWay: (_k, ep) => ep === 2,
+				steps,
+				openInside: () => opened
+			});
+			await makeStartResume(plain.deps)(
+				makeEntry('h1', '2', 'Gintama'),
+				makeMatch('k1', 12),
+				12,
+				false
+			);
+			expect(vi.mocked(plain.deps.resolvePlay).mock.calls[0][0]).not.toHaveProperty('place');
+		}
+	});
+
 	it('plays nothing, and frees the card, when the backend cannot be asked', async () => {
 		const h = makeHarness({
 			getPlayableCount: () => 12,

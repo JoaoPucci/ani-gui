@@ -10,6 +10,7 @@ import {
 	keptEpisodes,
 	markStarted,
 	movePosition,
+	readKept,
 	readPosition,
 	savePosition,
 	snapshotPositions,
@@ -350,6 +351,39 @@ describe("a removal's cleanup and a pick or write since", () => {
 		clearShowPositions('A', flaky, since);
 
 		expect(readPosition('A', 3, flaky)).toBeNull();
+	});
+});
+
+describe('a point kept in a file that holds the next episode too', () => {
+	const HOLDS = { last: 2, split: 1440 };
+
+	it('is read back with what the file held, and keeps a row beside it', () => {
+		const s = memory();
+		savePosition('7', 1, 1740, 2868, s, 'row-1', HOLDS);
+		expect(readKept('7', 1, s)).toEqual({ seconds: 1740, holds: HOLDS });
+		expect(readPosition('7', 1, s)).toBe(1740);
+		clearRowPositions(['row-1'], s);
+		expect(readKept('7', 1, s)).toBeNull();
+	});
+
+	it('loses what the file held once a file of the episode alone keeps a point', () => {
+		const s = memory();
+		savePosition('7', 1, 1740, 2868, s, null, HOLDS);
+		savePosition('7', 1, 600, 1440, s);
+		expect(readKept('7', 1, s)).toEqual({ seconds: 600 });
+	});
+
+	it('moves with its point to another number', () => {
+		const s = memory();
+		savePosition('7', 1, 1740, 2868, s, null, HOLDS);
+		movePosition('7', 1, 3, s);
+		expect(readKept('7', 3, s)).toEqual({ seconds: 1740, holds: HOLDS });
+	});
+
+	it('reads a stored point whose file note is not one as the point alone', () => {
+		const s = memory();
+		s.setItem('ani-gui.watch-positions', JSON.stringify([['7:1', 900, null, { last: 'x' }]]));
+		expect(readKept('7', 1, s)).toEqual({ seconds: 900 });
 	});
 });
 

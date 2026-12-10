@@ -25,7 +25,7 @@ describe('finishFile', () => {
 		const finished = vi.fn(async () => ({ marked: 2 }));
 		const syncTrackers = vi.fn(async () => {});
 		expect(await finishFile(file(), { finished, syncTrackers })).toBe(2);
-		expect(finished).toHaveBeenCalledWith(ARGS);
+		expect(finished).toHaveBeenCalledWith({ ...ARGS, covers: 2 });
 		expect(syncTrackers).toHaveBeenCalledWith('7', 2, 12, true);
 	});
 
