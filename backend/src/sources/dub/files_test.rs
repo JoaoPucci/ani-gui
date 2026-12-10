@@ -150,3 +150,28 @@ async fn a_host_that_answers_a_range_with_the_whole_has_the_range_taken_from_it(
     assert_eq!(read(1000, 1000).await.expect("read"), whole[1000..2000]);
     assert!(read(4000, 1000).await.is_err(), "past the end");
 }
+
+#[tokio::test]
+async fn a_range_of_no_bytes_is_asked_for_whole_and_reads_nothing() {
+    let host = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/all.ts"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0x47; 400]))
+        .mount(&host)
+        .await;
+    let got = reader()
+        .range(
+            &cx(RequestClass::ViewerPlay),
+            &format!("{}/all.ts", host.uri()),
+            None,
+            ByteRange { start: 0, len: 0 },
+        )
+        .await
+        .expect("read");
+    assert!(got.is_empty());
+    let asked = host.received_requests().await.expect("recorded");
+    assert!(
+        asked.iter().all(|r| !r.headers.contains_key("range")),
+        "no last byte to name"
+    );
+}
