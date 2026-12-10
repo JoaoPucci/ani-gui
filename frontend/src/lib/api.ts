@@ -1118,9 +1118,10 @@ export function play(args: PlayArgs): Promise<CreateSessionResponse> {
  *  twenty seconds while the check runs, so it goes on the resolve
  *  lane, beside the play it checks; `signal` cancels it. */
 export function dubCheckNow(session: string, opts: ReadOptions = {}): Promise<DubCheck> {
-	void session;
-	void opts;
-	return Promise.resolve({ state: 'clean' });
+	return getJson<DubCheck>(`/api/play/dub-check?session=${encodeURIComponent(session)}`, {
+		...opts,
+		lane: 'resolve'
+	});
 }
 
 /** Play an episode in the user's external media player (default mpv).

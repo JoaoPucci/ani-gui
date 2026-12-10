@@ -20,6 +20,8 @@
  */
 
 import type { DubCheck } from '$lib/api';
+import { m } from '$lib/paraglide/messages';
+import { isNoDub } from './failure-kind';
 
 /** Where the slip stands: not shown, the dub caught, the dub being
  *  looked for, a dub found and playing, or none found and the
@@ -45,30 +47,36 @@ export async function dubCheckFound(
 	read: DubCheckRead,
 	signal?: AbortSignal
 ): Promise<DubCheckFound> {
-	void session;
-	void read;
-	void signal;
+	for (let ask = 0; ask < MAX_ASKS; ask += 1) {
+		if (signal?.aborted) return 'clean';
+		let state: unknown;
+		try {
+			({ state } = await read(session, { signal }));
+		} catch {
+			return 'clean';
+		}
+		if (signal?.aborted) return 'clean';
+		if (state === 'caught') return 'caught';
+		if (state !== 'checking') return 'clean';
+	}
 	return 'clean';
 }
 
 /** The slip a finished check opens. */
 export function slipAfterCheck(found: DubCheckFound): DubSlip {
-	void found;
-	return 'hidden';
+	return found === 'caught' ? 'caught' : 'hidden';
 }
 
 /** Whether the slip shows now: it has something to say and the guess
  *  slip is not open. */
 export function dubSlipShown(slip: DubSlip, guessSlipOpen: boolean): boolean {
-	void slip;
-	void guessSlipOpen;
-	return false;
+	return slip !== 'hidden' && !guessSlipOpen;
 }
 
 /** The slip once the viewer closes it: gone, unless a look is under
  *  way, which keeps it until the look ends. */
 export function dismissed(slip: DubSlip): DubSlip {
-	return slip;
+	return slip === 'looking' ? 'looking' : 'hidden';
 }
 
 /** What the slip says: its sentence, and its button's label (`null`
@@ -81,8 +89,18 @@ export interface DubSlipCopy {
 
 /** The copy of `slip`; `null` when hidden. */
 export function dubSlipCopy(slip: DubSlip): DubSlipCopy | null {
-	void slip;
-	return null;
+	switch (slip) {
+		case 'hidden':
+			return null;
+		case 'caught':
+			return { text: m.play_dub_caught(), action: m.play_dub_caught_look(), busy: false };
+		case 'looking':
+			return { text: m.play_dub_caught(), action: m.play_dub_caught_looking(), busy: true };
+		case 'found':
+			return { text: m.play_dub_caught_found(), action: null, busy: false };
+		case 'not_found':
+			return { text: m.play_dub_caught_not_found(), action: null, busy: false };
+	}
 }
 
 /** What "Look for the dub" needs from the page: the moment on screen,
@@ -97,6 +115,17 @@ export interface LookForDub {
  *  none anywhere, the subtitled version there, not found; any other
  *  failure, back to the caught slip, the episode still playing. */
 export async function lookForDub(page: LookForDub): Promise<DubSlip> {
-	void page;
-	return 'caught';
+	const at = page.at();
+	try {
+		await page.play('dub', at);
+		return 'found';
+	} catch (e) {
+		if (!isNoDub(e)) return 'caught';
+	}
+	try {
+		await page.play('sub', at);
+		return 'not_found';
+	} catch {
+		return 'caught';
+	}
 }
