@@ -169,7 +169,6 @@ async fn the_check_teaches_the_listing_and_the_rows_it_sampled() {
             slot: 4,
         }
     );
-    assert_eq!(kept.base.as_deref(), Some(KEY));
     let first = memory::episode(&state.cache_pool, KITSU, KEY, "1").expect("rows kept");
     assert_eq!(first.slot, 1);
 }

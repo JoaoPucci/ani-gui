@@ -63,34 +63,30 @@ proptest! {
         prop_assert_eq!(label_of(&row, offset), number.saturating_sub(offset).to_string());
     }
 
-    /// A listing read again keeps nothing rows taught of a copy it no
-    /// longer lists, and keeps what they taught of every copy it still
-    /// lists under the same key.
+    /// A listing read again is what the read says: nothing the one
+    /// before held of its copies, its gone guesses or its earlier
+    /// numbers stays, short of a settled numbering past the same recap,
+    /// which an unsettled one before it does not have.
     #[test]
-    fn a_replaced_listing_keeps_only_what_it_still_lists(
+    fn a_replaced_listing_is_the_read(
         before_keys in proptest::collection::btree_set(0u8..6, 0..4),
         after_keys in proptest::collection::btree_set(0u8..6, 0..4),
-        base in proptest::option::of(0u8..6),
-        modes in proptest::collection::vec((0u8..6, mode()), 0..8),
+        gone in proptest::collection::vec((0u8..6, mode()), 0..8),
+        unread_past in any::<bool>(),
     ) {
         let key = |k: u8| format!("hianime:show-{k}");
         let before = Listing {
             copies: before_keys.iter().map(|k| copy(key(*k))).collect(),
-            base: base.map(key),
-            carries: modes.iter().map(|(k, m)| (key(*k), m.clone())).collect(),
+            gone: gone.iter().map(|(k, m)| (key(*k), "12.5".to_string(), m.clone())).collect(),
+            formers: gone.iter().map(|(k, _)| (key(*k), "12.5".to_string(), "24.5".to_string())).collect(),
+            unread_past,
             ..Listing::default()
         };
         let read = Listing {
             copies: after_keys.iter().map(|k| copy(key(*k))).collect(),
             ..Listing::default()
         };
-        let after = read.clone().replacing(Some(&before));
-        prop_assert_eq!(&after.copies, &read.copies);
-        let listed = |k: &String| after_keys.iter().any(|a| key(*a) == *k);
-        prop_assert_eq!(after.base.clone(), before.base.clone().filter(listed));
-        for (k, m) in &before.carries {
-            prop_assert_eq!(after.carries(k, m), listed(k));
-        }
+        prop_assert_eq!(read.clone().replacing(Some(&before)), read.clone());
         prop_assert_eq!(read.clone().replacing(None), read);
     }
 }

@@ -102,8 +102,6 @@ async fn a_read_keeps_the_listing_and_the_rows_of_each_episode_it_read() {
     assert_eq!(kept.title, "A Show");
     assert_eq!(kept.copies.len(), 2);
     assert_eq!(kept.copies[0].extras[0].label, "12.5");
-    assert_eq!(kept.base.as_deref(), Some(STANDARD));
-    assert!(kept.carries(UNCENSORED, "dub"));
     let copy = episode(&state.cache_pool, KITSU, UNCENSORED, "1").expect("rows");
     assert_eq!(copy.slot, 1);
     let urls: Vec<&str> = copy.rows.iter().map(|r| r.embed_url.as_str()).collect();
@@ -152,9 +150,6 @@ async fn a_read_of_the_listing_alone_leaves_the_rows_of_episodes_it_did_not_read
     learned(&state, vec![(201, vec![server("sub", COPY_1)])]).await;
     learned(&state, Vec::new()).await;
     assert!(episode(&state.cache_pool, KITSU, UNCENSORED, "1").is_some());
-    assert!(listing(&state.cache_pool, KITSU)
-        .expect("kept")
-        .carries(UNCENSORED, "sub"));
 }
 
 #[tokio::test]

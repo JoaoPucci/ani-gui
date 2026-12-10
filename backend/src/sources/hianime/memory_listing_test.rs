@@ -203,34 +203,7 @@ fn rows_of_another_episode_or_of_no_numbered_address_settle_nothing() {
 }
 
 #[test]
-fn rows_naming_the_numbered_address_say_which_copy_it_plays_and_what_it_carries() {
-    let (standard, uncensored) = (twelve(), twelve());
-    let mut listing = Listing::read(&twice(&standard, &uncensored));
-    listing.taught(
-        "hianime:a-show-uncensored-2",
-        "1",
-        &episode(1, &[server("sub", "https://host.invalid/stream/s-2/4411")]),
-    );
-    assert_eq!(listing.base, None);
-    assert!(listing.carries("hianime:a-show-uncensored-2", "sub"));
-    assert!(!listing.carries("hianime:a-show-uncensored-2", "dub"));
-    listing.taught(
-        "hianime:a-show-1",
-        "1",
-        &episode(
-            1,
-            &[
-                server("sub", "https://host.invalid/stream/mal/9/1/sub"),
-                server("dub", "https://host.invalid/stream/mal/9/1/dub"),
-            ],
-        ),
-    );
-    assert_eq!(listing.base.as_deref(), Some("hianime:a-show-1"));
-    assert!(listing.carries("hianime:a-show-1", "dub"));
-}
-
-#[test]
-fn a_listing_read_again_is_replaced_whole_and_keeps_what_rows_taught_of_its_copies() {
+fn a_listing_read_again_is_replaced_by_the_read() {
     let (standard, uncensored) = (twelve(), twelve());
     let mut before = Listing::read(&twice(&standard, &uncensored));
     before.taught(
@@ -258,9 +231,6 @@ fn a_listing_read_again_is_replaced_whole_and_keeps_what_rows_taught_of_its_copi
     });
     let after = read.clone().replacing(Some(&before));
     assert_eq!(after.copies, read.copies);
-    assert_eq!(after.base.as_deref(), Some("hianime:a-show-1"));
-    assert!(after.carries("hianime:a-show-1", "sub"));
-    assert!(!after.carries("hianime:a-show-uncensored-2", "sub"));
 }
 
 #[test]
