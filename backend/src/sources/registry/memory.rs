@@ -25,11 +25,19 @@ fn source_of(provider: ProviderId) -> Option<SourceId> {
         .find(|id| listing_provider(*id) == Some(provider))
 }
 
-/// Hand `picked`, read of the Kitsu entry `kitsu_id`, to the source
-/// whose provider read it.
-pub fn learn(state: &AppState, on: SourcesOn, kitsu_id: &str, picked: &Picked<'_>) {
+/// Hand `picked`, read of the Kitsu entry `kitsu_id` and heard as
+/// `heard` says, to the source whose provider read it.
+pub fn learn(
+    state: &AppState,
+    on: SourcesOn,
+    kitsu_id: &str,
+    picked: &Picked<'_>,
+    heard: Option<crate::commands::listing_tags::Hearing>,
+) {
     match source_of(picked.provider) {
-        Some(SourceId::Hianime) => hianime::memory::learn(&state.cache_pool, on, kitsu_id, picked),
+        Some(SourceId::Hianime) => {
+            hianime::memory::learn(&state.cache_pool, on, kitsu_id, picked, heard);
+        }
         Some(SourceId::Megaplay | SourceId::Zokoanime) | None => {}
     }
 }

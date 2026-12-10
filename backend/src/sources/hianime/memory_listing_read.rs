@@ -6,6 +6,7 @@
 use super::label::{is_extra, label_of, listed_of};
 use super::{Alignment, Copy, Episode, Extra, Listing, Row};
 use crate::commands::listing_picked::Picked;
+use crate::commands::listing_tags::Hearing;
 use crate::commands::numbering_offset::kitsu_ep_no;
 use crate::commands::play_native_merge::carries_tag;
 use crate::commands::play_native_numbering::numbering_offset;
@@ -112,7 +113,27 @@ impl Listing {
             alignment,
             formers,
             gone: Vec::new(),
+            heard: None,
         }
+    }
+
+    /// The listing to keep when this one, read as `heard` says, is read
+    /// over `before`, the one kept: `None` when it was heard wholly
+    /// before that one, which is the newer and stays
+    /// ([`Hearing::kept_over`]); otherwise this one, keeping a settled
+    /// numbering past the same recap ([`Self::replacing`]), with the
+    /// hearing to keep beside it.
+    #[must_use]
+    pub fn over(self, heard: Option<Hearing>, before: Option<&Self>) -> Option<Self> {
+        let stored = before.and_then(|kept| kept.heard);
+        let heard = match heard {
+            Some(new) => Some(new.kept_over(stored)?),
+            None => None,
+        };
+        Some(Self {
+            heard,
+            ..self.replacing(before)
+        })
     }
 }
 

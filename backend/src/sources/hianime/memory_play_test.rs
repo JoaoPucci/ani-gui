@@ -314,6 +314,7 @@ async fn taught_apart(
             unread_past: (standard_unread || uncensored_unread).then_some(12),
             rows,
         },
+        None,
     );
 }
 

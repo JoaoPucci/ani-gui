@@ -87,6 +87,7 @@ async fn learned(state: &Arc<AppState>, rows: Vec<(u64, Vec<ServerEmbed>)>) {
         on_in(state).await,
         KITSU,
         &picked(&standard, &uncensored, rows),
+        None,
     );
 }
 
@@ -211,6 +212,7 @@ async fn a_show_forgotten_takes_its_listing_and_rows_and_no_other_shows() {
             &uncensored,
             vec![(201, vec![server("sub", COPY_1)])],
         ),
+        None,
     );
     forget(&state.cache_pool, KITSU).expect("forgotten");
     assert_eq!(listing(&state.cache_pool, KITSU), None);
@@ -240,6 +242,7 @@ async fn a_read_with_no_entry_keeps_nothing() {
         on_in(&state).await,
         "",
         &picked(&standard, &uncensored, Vec::new()),
+        None,
     );
     let kept = crate::cache::meta_cache_entries_prefix(
         &state.cache_pool,

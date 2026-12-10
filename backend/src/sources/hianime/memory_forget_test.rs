@@ -46,6 +46,7 @@ async fn taught(state: &Arc<AppState>, kitsu_id: &str) {
                 }],
             )],
         },
+        None,
     );
 }
 

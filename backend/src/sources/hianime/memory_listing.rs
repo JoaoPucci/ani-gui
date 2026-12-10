@@ -57,6 +57,12 @@ pub struct Listing {
     /// next read of the listing.
     #[serde(default)]
     pub gone: Vec<(String, String, String)>,
+    /// When the listing was heard ([`crate::commands::listing_tags::Hearing`]):
+    /// a read heard wholly before it is older, and does not replace it
+    /// ([`Listing::over`]). `None` when that is not known: kept by an
+    /// earlier version, or read by a walk that recorded no hearing.
+    #[serde(default)]
+    pub heard: Option<crate::commands::listing_tags::Hearing>,
 }
 
 /// One copy of a show.

@@ -48,6 +48,7 @@
 use crate::cache::{meta_cache_delete, meta_cache_get, meta_cache_put};
 use crate::cache::{meta_cache_entries_prefix, SqlitePool};
 use crate::commands::listing_picked::Picked;
+use crate::commands::listing_tags::Hearing;
 use crate::offer::SourcesOn;
 
 use super::memory_listing::episodes_read;
@@ -110,9 +111,17 @@ fn get<T: serde::de::DeserializeOwned>(pool: &SqlitePool, key: &str) -> Option<T
 }
 
 /// Keep what `picked`, a read of hianime's listing for the Kitsu entry
-/// `kitsu_id`, taught: the listing in place of the one kept, and the
-/// rows of each episode it read rows for in place of that episode's.
-pub fn learn(pool: &SqlitePool, _on: SourcesOn, kitsu_id: &str, picked: &Picked<'_>) {
+/// `kitsu_id` heard as `heard` says, taught: the listing in place of
+/// the one kept, unless it was heard wholly before that one
+/// ([`Listing::over`]), and the rows of each episode it read rows for
+/// in place of that episode's.
+pub fn learn(
+    pool: &SqlitePool,
+    _on: SourcesOn,
+    kitsu_id: &str,
+    picked: &Picked<'_>,
+    heard: Option<Hearing>,
+) {
     if kitsu_id.is_empty() || picked.copies.is_empty() {
         return;
     }
@@ -120,7 +129,14 @@ pub fn learn(pool: &SqlitePool, _on: SourcesOn, kitsu_id: &str, picked: &Picked<
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let before = listing(pool, kitsu_id);
-    let mut listing = Listing::read(picked).replacing(before.as_ref());
+    // A listing heard wholly before the one kept is older: the one kept
+    // stays, and the rows read are kept, and taught, as ever. Rows are
+    // not ordered so: a walk reads them anywhere between asking for the
+    // listing and handing on its pick, so two walks' rows overlap.
+    let read = Listing::read(picked).over(heard, before.as_ref());
+    let Some(mut listing) = read.or(before) else {
+        return;
+    };
     for (key, label, episode) in episodes_read(picked) {
         let at = rows_key(kitsu_id, &key, &label);
         if episode.rows.is_empty() {
