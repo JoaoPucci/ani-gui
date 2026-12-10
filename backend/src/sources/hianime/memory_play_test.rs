@@ -752,6 +752,34 @@ async fn a_recap_an_earlier_version_numbered_otherwise_says_its_former_number() 
 }
 
 #[tokio::test]
+async fn a_recap_asked_by_the_number_an_earlier_version_gave_it_plays_as_it_is_listed_now() {
+    // A history row from an earlier version asks for the recap as
+    // 24.5, the number that version gave it; the listing calls it 12.5
+    // now. The released play finds a row by the tag it had when no row
+    // has the tag now, and so does the memory: from the recap's own
+    // rows, and guessed by its row.
+    let mut standard = twelve(100);
+    let mut recap = row(113, 13, Some("12.5"));
+    recap.former_tag = Some("24.5".to_string());
+    standard.push(recap);
+    for rows in [
+        vec![(113, vec![server(&numbered_13())])],
+        vec![(101, vec![server(&numbered_1())])],
+    ] {
+        let stood = stood(Addresses::default().says(&numbered_13(), Says::Plays));
+        taught_with(&stood.state, &standard, rows, false).await;
+        let served = played(&stood, &CLOSED, "24.5", None)
+            .await
+            .expect("served from memory");
+        assert_eq!(served.stream.url, master_of(&numbered_13()));
+        let listed = served.listed.expect("listed");
+        assert_eq!(listed.episode, "12.5");
+        assert_eq!(listed.former.as_deref(), Some("24.5"));
+        assert!(stood.hianime.asked().is_empty());
+    }
+}
+
+#[tokio::test]
 async fn an_extra_with_rows_in_another_audio_stays_when_its_guesses_are_gone() {
     let stood = stood(Addresses::default().says(&numbered_13(), Says::Gone));
     let mut standard = twelve(100);
