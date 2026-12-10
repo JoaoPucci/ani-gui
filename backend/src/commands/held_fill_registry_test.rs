@@ -327,3 +327,66 @@ proptest::proptest! {
         }
     }
 }
+
+#[test]
+fn joining_a_waiting_key_serves_its_ticket_again_and_issues_none() {
+    let mut r = Registry::default();
+    let t0 = now();
+    assert_eq!(
+        r.joined("work:1", t0),
+        None,
+        "nothing waits: nothing to join"
+    );
+    assert_eq!(r.pending("work:1"), None, "joining held nothing");
+    let (t, _) = r.hold("work:1", t0).expect("room");
+    r.release(t);
+    let later = t0 + ON_SCREEN_GRACE * 2;
+    assert!(!r.on_screen(t, later));
+    assert_eq!(r.joined("work:1", later), Some(t));
+    assert!(r.on_screen(t, later), "served to the read that joined it");
+    assert!(!r.on_screen(t, later + ON_SCREEN_GRACE), "no page waited");
+    r.end("work:1", t, true);
+    assert_eq!(
+        r.joined("work:1", later),
+        None,
+        "an ended key is not joined"
+    );
+}
+
+#[test]
+fn joining_never_takes_room_a_full_registry_lacks() {
+    let mut r = Registry::default();
+    for i in 0..MAX_PENDING {
+        r.hold(&format!("k:{i}"), now()).expect("room");
+    }
+    assert_eq!(r.joined("k:new", now()), None);
+    assert_eq!(r.joined("k:0", now()), r.pending("k:0"));
+    assert_eq!(r.hold("k:new", now()), None, "still full");
+}
+
+proptest::proptest! {
+    /// Joining answers what waits under the key and changes no key's
+    /// ticket: whatever is joined, every key waits on what it waited on,
+    /// and the next ticket issued is the one that would have been.
+    #[test]
+    fn joining_changes_no_ticket(
+        held in proptest::collection::vec(0u8..6, 0..12),
+        joins in proptest::collection::vec(0u8..8, 0..12),
+    ) {
+        let t0 = now();
+        let (mut joined_r, mut plain) = (Registry::default(), Registry::default());
+        for k in &held {
+            joined_r.hold(&format!("k:{k}"), t0);
+            plain.hold(&format!("k:{k}"), t0);
+        }
+        for k in &joins {
+            let key = format!("k:{k}");
+            proptest::prop_assert_eq!(joined_r.joined(&key, t0), plain.pending(&key));
+        }
+        for k in 0u8..8 {
+            let key = format!("k:{k}");
+            proptest::prop_assert_eq!(joined_r.pending(&key), plain.pending(&key));
+        }
+        proptest::prop_assert_eq!(joined_r.hold("k:fresh", t0), plain.hold("k:fresh", t0));
+    }
+}
