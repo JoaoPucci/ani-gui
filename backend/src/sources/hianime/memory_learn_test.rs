@@ -328,3 +328,57 @@ async fn a_show_removed_from_history_while_a_read_is_out_is_not_learned() {
     });
     assert_eq!(kept_rows(&state), 0);
 }
+
+#[tokio::test]
+async fn a_copy_removed_while_a_read_is_out_leaves_the_other_copies_stamps_put_right() {
+    // Two copies of one show in history, one removed while the read is
+    // out: the removed copy's numbering went with its row, but the copy
+    // still in history has its stamp put right from the listing as
+    // ever, not left for a later listing to repair.
+    const OTHER: &str = "hianime:recap-show-tv-32";
+    let table = site();
+    let state = state(&table, true);
+    for id in [KEY, OTHER] {
+        crate::history::upsert_and_write(
+            &state.history_path,
+            crate::history::HistoryEntry {
+                ep_no: "1".into(),
+                id: id.into(),
+                title: "Recap Show".into(),
+                watched_at: None,
+                kitsu_id: Some(KITSU.to_string()),
+                own_number: false,
+            },
+        )
+        .expect("a row");
+    }
+    crate::commands::numbering_offset::put_display(&state, OTHER, 0, 3, "5.5");
+    let episodes = retagged_listing();
+    let recorder = crate::commands::listing_tags::Recorder::new(&state).learning_for(Some(KITSU));
+    use crate::commands::listing_tags::ListingSink;
+    for id in [KEY, OTHER] {
+        recorder.heard(
+            id,
+            &episodes,
+            crate::commands::listing_tags::Begun::now().picked(),
+        );
+    }
+    assert!(crate::commands::history::history_delete(&state, KEY).expect("removed"));
+    let copy = |key: &str| crate::commands::listing_picked::CopyRead {
+        kind: None,
+        key: key.to_string(),
+        title: "Recap Show",
+        episodes: &episodes,
+        unread_past: false,
+    };
+    recorder.picked(&crate::commands::listing_picked::Picked {
+        provider: ProviderId::Hianime,
+        copies: vec![copy(KEY), copy(OTHER)],
+        unread_past: None,
+        rows: Vec::new(),
+    });
+    assert_eq!(
+        crate::commands::numbering_offset::display_stamp(&state, OTHER),
+        Some((3, "2.5".to_string()))
+    );
+}
