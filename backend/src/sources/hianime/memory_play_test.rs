@@ -60,6 +60,9 @@ enum Says {
 struct Addresses {
     says: Vec<(String, Says)>,
     asked: Mutex<Vec<String>>,
+    /// A history row removed while an address is asked, in the state
+    /// it is removed from.
+    removing: Mutex<Option<(std::sync::Weak<AppState>, String)>>,
 }
 
 impl Addresses {
@@ -110,6 +113,11 @@ impl Pages for Addresses {
         _quality: &str,
     ) -> Result<Option<ResolvedStream>, Staged> {
         self.asked.lock().expect("log").push(url.to_string());
+        let removing = self.removing.lock().expect("hook").take();
+        if let Some((state, row)) = removing {
+            let state = state.upgrade().expect("the state");
+            assert!(crate::commands::history::history_delete(&state, &row).expect("removed"));
+        }
         match self.says.iter().find(|(at, _)| at == url).map(|(_, s)| *s) {
             Some(Says::Plays) => Ok(Some(ResolvedStream {
                 url: master_of(url),
@@ -443,6 +451,35 @@ async fn a_copy_played_from_memory_stamps_its_numbering_as_the_released_play_doe
         crate::commands::numbering_offset::get(&stood.state, UNCENSORED),
         3
     );
+}
+
+#[tokio::test]
+async fn a_show_removed_from_history_while_its_play_from_memory_is_out_is_not_stamped() {
+    // The removal takes the show's numbering with its row; a play
+    // still out when it lands writes none of it back.
+    let stood = stood(Addresses::default().says(&copy_1(), Says::Plays));
+    taught_with_an_appended_recap(&stood.state).await;
+    crate::history::upsert_and_write(
+        &stood.state.history_path,
+        crate::history::HistoryEntry {
+            ep_no: "1".into(),
+            id: UNCENSORED.into(),
+            title: "A Show".into(),
+            watched_at: None,
+            kitsu_id: Some(KITSU.to_string()),
+            own_number: false,
+        },
+    )
+    .expect("a row from before");
+    *stood.sites.removing.lock().expect("hook") =
+        Some((Arc::downgrade(&stood.state), UNCENSORED.to_string()));
+    played(&stood, &CLOSED, "1", Some("uncensored"))
+        .await
+        .expect("served from memory");
+    assert!(!crate::commands::numbering_offset::has(
+        &stood.state,
+        UNCENSORED
+    ));
 }
 
 #[tokio::test]
