@@ -95,23 +95,9 @@ proptest! {
     }
 }
 
-fn alignment() -> impl Strategy<Value = Alignment> {
-    prop_oneof![
-        Just(Alignment::Plain),
-        Just(Alignment::Aligned),
-        Just(Alignment::Misaligned),
-        Just(Alignment::Unconfirmed {
-            recap: "6.5".to_string(),
-            after: "7".to_string(),
-            slot: 8,
-        }),
-    ]
-}
-
 /// A listing of whole episodes 1 to `n`, ids 100 + row, with a recap
-/// tagged after episode `at` when given, and an earlier version's
-/// number on the rows `former` picks.
-fn listing(n: u32, at: Option<u32>, former: &[bool]) -> Vec<EpisodeRef> {
+/// tagged after episode `at` when given.
+fn listing(n: u32, at: Option<u32>) -> Vec<EpisodeRef> {
     let mut rows = Vec::new();
     let mut slot = 0;
     for number in 1..=n {
@@ -134,32 +120,66 @@ fn listing(n: u32, at: Option<u32>, former: &[bool]) -> Vec<EpisodeRef> {
             });
         }
     }
-    for (row, former) in rows.iter_mut().zip(former) {
-        if *former {
-            row.former_tag = Some(format!("{}.5", row.number + 20));
-        }
-    }
     rows
 }
 
 proptest! {
-    /// An extra sits at the numbered address by its row exactly when
-    /// the numbering is known to count extras, or it is appended to a
-    /// listing with no extra before its last whole episode.
+    /// Read from a listing: with no recap before its last whole
+    /// episode, an appended extra is at its row. With one, no extra is
+    /// at its row until the rows of the episode after the recap are
+    /// read; then every extra is when they name that episode by its
+    /// row, and none is when they name it by its own number.
     #[test]
     fn an_extra_is_at_its_row_only_where_nothing_before_it_is_skipped(
-        alignment in alignment(),
-        appended in any::<bool>(),
-        slot in 1u32..40,
+        n in 2u32..20,
+        at in proptest::option::of(1u32..19),
+        by_row in any::<bool>(),
     ) {
-        let listing = Listing { alignment: alignment.clone(), ..Listing::default() };
-        let extra = Extra { label: "12.5".to_string(), slot, appended };
-        let expected = match alignment {
-            Alignment::Misaligned => true,
-            Alignment::Plain => appended,
-            Alignment::Aligned | Alignment::Unconfirmed { .. } => false,
+        let at = at.filter(|at| *at < n);
+        let mut episodes = listing(n, at);
+        let last = u32::try_from(episodes.len()).expect("short");
+        episodes.push(EpisodeRef {
+            id: 900,
+            number: last + 1,
+            number2: Some(format!("{n}.5")),
+            former_tag: None,
+            title: None,
+        });
+        let picked = Picked {
+            provider: crate::scraper::provider::ProviderId::Hianime,
+            title: "A Show",
+            copies: vec![crate::commands::listing_picked::CopyRead {
+                kind: None,
+                key: "hianime:a-1".to_string(),
+                episodes: &episodes,
+            }],
+            unread_past: false,
+            rows: Vec::new(),
         };
-        prop_assert_eq!(listing.by_its_row(&extra), expected);
+        let mut read = Listing::read(&picked);
+        let extras = read.copies[0].extras.clone();
+        let appended = extras.iter().find(|e| e.appended).expect("appended");
+        let Some(at) = at else {
+            prop_assert!(read.by_its_row(appended));
+            return Ok(());
+        };
+        for extra in &extras {
+            prop_assert!(!read.by_its_row(extra), "unconfirmed past {}.5", at);
+        }
+        // Episode at + 1 sits one row past its number.
+        let (own, slot) = (at + 1, at + 2);
+        let named = if by_row { slot } else { own };
+        read.taught("hianime:a-1", &own.to_string(), &Episode {
+            slot,
+            rows: vec![Row {
+                mode: "sub".to_string(),
+                name: "HD-1".to_string(),
+                embed_url: format!("https://a.invalid/stream/mal/9/{named}/sub"),
+            }],
+        });
+        for extra in &extras {
+            prop_assert_eq!(read.by_its_row(extra), by_row);
+        }
     }
 
     /// Rows that all name the episode after a recap by its own number
@@ -201,7 +221,7 @@ proptest! {
         at in proptest::option::of(1u32..20),
         ids in proptest::collection::vec(90u64..130, 0..6),
     ) {
-        let episodes = listing(n, at, &[]);
+        let episodes = listing(n, at);
         let picked = Picked {
             provider: crate::scraper::provider::ProviderId::Hianime,
             title: "A Show",
@@ -225,22 +245,34 @@ proptest! {
     }
 
     /// An earlier version's number is kept for the rows that had one,
-    /// under the label each has now, and never one a row carries now.
+    /// under the label each has now, unless a row carries that number
+    /// now: then what is kept under it may be that row's.
     #[test]
     fn an_earlier_number_is_kept_only_where_no_row_carries_it(
-        n in 1u32..20,
-        at in proptest::option::of(1u32..20),
-        former in proptest::collection::vec(any::<bool>(), 0..22),
+        n in 2u32..20,
+        at in 1u32..19,
+        former in proptest::collection::vec(proptest::option::of(any::<bool>()), 0..22),
     ) {
-        let episodes = listing(n, at, &former);
+        let at = at.min(n - 1);
+        let carried = format!("{at}.5");
+        let mut episodes = listing(n, Some(at));
+        for (row, former) in episodes.iter_mut().zip(&former) {
+            row.former_tag = former.map(|carried_now| {
+                if carried_now { carried.clone() } else { format!("{}.5", row.number + 20) }
+            });
+        }
         let extras = extras_of(&episodes, false);
+        prop_assert!(extras.iter().any(|extra| extra.label == carried));
         let formers = formers_of(&episodes, &extras);
-        let had: Vec<&EpisodeRef> = episodes.iter().filter(|e| e.former_tag.is_some()).collect();
-        prop_assert_eq!(formers.len(), had.len());
-        for ((label, number), row) in formers.iter().zip(had) {
+        let kept: Vec<&EpisodeRef> = episodes
+            .iter()
+            .filter(|e| e.former_tag.as_ref().is_some_and(|f| *f != carried))
+            .collect();
+        prop_assert_eq!(formers.len(), kept.len());
+        for ((label, number), row) in formers.iter().zip(kept) {
             prop_assert_eq!(label, &label_of(row, 0));
             prop_assert_eq!(Some(number.as_str()), row.former_tag.as_deref());
-            prop_assert!(!extras.iter().any(|extra| extra.label == *number));
+            prop_assert_ne!(number, &carried);
         }
     }
 }

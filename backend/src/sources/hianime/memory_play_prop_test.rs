@@ -96,25 +96,34 @@ proptest! {
         }
     }
 
-    /// The memory is asked first for a copy other than the standard
-    /// one, an extra, and an episode past the count; never for a whole
-    /// episode within the count of the numbered or standard copy, nor
-    /// past a count the catalogue does not know.
+    /// A whole episode within the count, asked of the numbered or the
+    /// standard copy, goes to hianime's site first, as does any whole
+    /// episode of a show whose count is unknown.
     #[test]
-    fn the_memory_is_asked_first_only_for_what_only_the_list_knows(
-        n in 1u32..60,
+    fn a_numbered_episode_within_the_count_goes_to_the_site_first(
         count in proptest::option::of(1u32..60),
-        fraction in any::<bool>(),
-        version in proptest::option::of(prop_oneof![
-            Just("standard".to_string()),
-            Just("uncensored".to_string()),
-        ]),
+        n in 1u32..60,
+        standard in any::<bool>(),
     ) {
-        let episode = if fraction { format!("{n}.5") } else { n.to_string() };
-        let named = version.as_deref().is_some_and(|v| v != "standard");
-        let first = asked_first(&show(count), &ask(episode, version));
-        let past = count.is_some_and(|count| n > count);
-        prop_assert_eq!(first, named || fraction || past);
+        let n = count.map_or(n, |count| n.min(count));
+        let version = standard.then(|| "standard".to_string());
+        prop_assert!(!asked_first(&show(count), &ask(n.to_string(), version)));
+    }
+
+    /// What only the list knows goes to the memory first: an extra, an
+    /// episode past a known count, and anything of another copy.
+    #[test]
+    fn what_only_the_list_knows_goes_to_the_memory_first(
+        count in 1u32..60,
+        n in 1u32..60,
+        past in 1u32..10,
+        version in proptest::option::of(Just("standard".to_string())),
+    ) {
+        let show = show(Some(count));
+        let extra = format!("{n}.5");
+        prop_assert!(asked_first(&show, &ask(extra, version.clone())));
+        prop_assert!(asked_first(&show, &ask((count + past).to_string(), version)));
+        prop_assert!(asked_first(&show, &ask(n.to_string(), Some("uncensored".to_string()))));
     }
 
     /// A copy's label names its kind, and nothing else names one.
