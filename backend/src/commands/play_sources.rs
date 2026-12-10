@@ -147,33 +147,11 @@ pub(crate) fn still_downloading(_: SourceId) -> String {
     super::download::STILL_LOOKING.to_string()
 }
 
-/// The embedded player's play of `args` in the video sources, for the
-/// Kitsu entry `kitsu`.
-///
-/// # Errors
-/// [`crate::error::AniError::NotPlayableNow`],
-/// [`crate::error::AniError::NoDub`] or
-/// [`crate::error::AniError::EpisodeUnavailable`] when nothing served
-/// it; what the session's creation fails with.
-pub async fn play<F>(
-    state: &Arc<AppState>,
-    on: SourcesOn,
-    args: &PlayArgs,
-    on_progress: F,
-) -> Result<CreateSessionResponse>
-where
-    F: FnMut(ProgressLine) + Send,
-{
-    played(state, on, args, on_progress)
-        .await
-        .map(|played| played.session)
-}
-
 /// A play's session, with the last episode the file played covers when
 /// the play can say ([`crate::sources::joins::reaches`]).
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Covered {
-    /// The session, as [`play`] answers it.
+    /// The session of the play.
     #[serde(flatten)]
     pub session: CreateSessionResponse,
     /// The last episode the file covers, when the play can say: a
@@ -189,10 +167,14 @@ pub struct Covered {
     pub covers_split: Option<u32>,
 }
 
-/// [`play`], with what the file played covers.
+/// The embedded player's play of `args` in the video sources, with
+/// what the file played covers.
 ///
 /// # Errors
-/// As [`play`].
+/// [`crate::error::AniError::NotPlayableNow`],
+/// [`crate::error::AniError::NoDub`] or
+/// [`crate::error::AniError::EpisodeUnavailable`] when nothing served
+/// it; what the session's creation fails with.
 pub async fn played<F>(
     state: &Arc<AppState>,
     on: SourcesOn,
@@ -210,7 +192,7 @@ where
 /// play to serve.
 ///
 /// # Errors
-/// As [`play`].
+/// As [`played`].
 pub async fn played_at<F>(
     state: &Arc<AppState>,
     on: SourcesOn,

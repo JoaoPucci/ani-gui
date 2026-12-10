@@ -62,3 +62,11 @@ export function holdsOf(episode: number, served: ServedFile): Holds | undefined 
 	if (covers === null || covers <= episode || split === null) return undefined;
 	return { last: covers, split };
 }
+
+/** The point kept for `from`, moved to `to`: a point in a file that
+ *  holds `to` too, past where `to` begins, is the place in `to` it is;
+ *  any other moves as it is. */
+export function movedTo(from: number, to: number, kept: KeptPoint): KeptPoint {
+	const place = placeAt(from, kept.seconds, kept.holds);
+	return place.episode === to ? { seconds: place.seconds } : kept;
+}
