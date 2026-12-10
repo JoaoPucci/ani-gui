@@ -160,7 +160,7 @@ fn packets(count: usize, fill: u8) -> Vec<u8> {
 
 #[test]
 fn a_segment_is_read_from_where_its_stream_begins() {
-    let stream = packets(3, 0x11);
+    let stream = packets(6, 0x11);
     let mut disguised = b"\x89PNG\r\n\x1a\n".to_vec();
     disguised.extend_from_slice(&stream);
     assert_eq!(from_sync(&disguised), &stream[..]);
@@ -169,7 +169,7 @@ fn a_segment_is_read_from_where_its_stream_begins() {
 
 #[test]
 fn a_sync_byte_the_packets_after_it_do_not_follow_is_passed_over() {
-    let stream = packets(3, 0x22);
+    let stream = packets(6, 0x22);
     let mut fronted = b"GIF89a".to_vec();
     fronted.extend_from_slice(&stream);
     assert_eq!(from_sync(&fronted), &stream[..], "G of GIF is 0x47");
@@ -221,4 +221,20 @@ fn the_stream_is_looked_for_only_near_the_front() {
     let mut bytes = vec![0x00; 70 * 1024];
     bytes.extend_from_slice(&packets(6, 0x22));
     assert_eq!(from_sync(&bytes), &bytes[..]);
+}
+
+#[test]
+fn a_lone_sync_byte_near_the_end_of_a_short_segment_is_no_start() {
+    // Past the segment's first byte, a start needs a full run of
+    // packets: one 0x47 with a packet's worth of bytes after it is
+    // not a stream.
+    for len in [1_000, 20_000, 60_000] {
+        let mut bytes = vec![0x11; len];
+        bytes[len - 200] = 0x47;
+        assert_eq!(from_sync(&bytes), &bytes[..], "{len}");
+    }
+    // A stream of fewer packets than a run is still read from the
+    // segment's first byte.
+    let short = packets(2, 0x22);
+    assert_eq!(from_sync(&short), &short[..]);
 }

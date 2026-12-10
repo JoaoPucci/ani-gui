@@ -70,7 +70,7 @@ proptest! {
     #[test]
     fn a_stream_behind_any_front_is_found(
         front in proptest::collection::vec(any::<u8>(), 0..64),
-        packets in 1usize..6, fill in any::<u8>(),
+        packets in 5usize..8, fill in any::<u8>(),
     ) {
         let mut stream = Vec::new();
         for _ in 0..packets {
@@ -95,8 +95,14 @@ proptest! {
         let found = from_sync(&bytes);
         prop_assert!(bytes.ends_with(found));
         prop_assert!(found.len() + 64 * 1024 >= bytes.len());
-        // A place in the last packet's worth of bytes is never a start.
-        prop_assert!(found.len() == bytes.len() || found.len() >= 188);
+        // Past the first byte, what is compared begins a full run of
+        // packets.
+        if found.len() != bytes.len() {
+            prop_assert!(found.len() >= 5 * 188);
+            for k in 0..5 {
+                prop_assert_eq!(found[k * 188], 0x47);
+            }
+        }
     }
 
     #[test]

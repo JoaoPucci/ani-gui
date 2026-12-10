@@ -257,10 +257,10 @@ fn segment_url(which: &str, i: usize) -> String {
 }
 
 /// A segment: a disguise `front` before transport-stream packets
-/// filled with `fill`.
+/// filled with `fill`, as many as make a stream's start behind it.
 fn segment(front: &[u8], fill: u8) -> Vec<u8> {
     let mut bytes = front.to_vec();
-    for _ in 0..4 {
+    for _ in 0..6 {
         bytes.push(0x47);
         bytes.extend(std::iter::repeat_n(fill, 187));
     }
