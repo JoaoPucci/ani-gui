@@ -65,6 +65,19 @@ fn another_language(language: Option<&str>, name: &str) -> bool {
     }
 }
 
+/// The renditions a variant plays: those in group `a`, which the
+/// master's one variant names, or every one when group `a` has none.
+fn played<'r>(
+    renditions: &'r [(bool, Option<&'static str>, &'static str)],
+) -> Vec<&'r (bool, Option<&'static str>, &'static str)> {
+    let in_a: Vec<_> = renditions.iter().filter(|(second, _, _)| !second).collect();
+    if in_a.is_empty() {
+        renditions.iter().collect()
+    } else {
+        in_a
+    }
+}
+
 proptest! {
     #[test]
     fn no_audio_rendition_is_silent(variants in 1usize..4) {
@@ -79,8 +92,9 @@ proptest! {
     fn the_answer_follows_the_languages_the_renditions_are_known_in(
         renditions in proptest::collection::vec(rendition(), 1..6)
     ) {
-        let all_japanese = renditions.iter().all(|(_, l, n)| japanese(*l, n));
-        let another = renditions.iter().any(|(_, l, n)| another_language(*l, n));
+        let played = played(&renditions);
+        let all_japanese = played.iter().all(|(_, l, n)| japanese(*l, n));
+        let another = played.iter().any(|(_, l, n)| another_language(*l, n));
         let declared = dub_declared(master(&renditions).as_bytes());
         let expected = match (all_japanese, another) {
             (true, _) => Declared::No,
@@ -98,8 +112,10 @@ proptest! {
         let alternatives = m3u8_rs::parse_master_playlist_res(text.as_bytes())
             .expect("a master")
             .alternatives;
+        // The group the variant plays.
         let starts = super::super::audio_groups(&alternatives)
             .iter()
+            .filter(|members| alternatives[members[0]].group_id == "a")
             .any(|members| super::super::starting_in(&alternatives, members, super::super::Wanted::Dubbed).is_some());
         if starts {
             prop_assert_eq!(dub_declared(text.as_bytes()), Declared::Yes);

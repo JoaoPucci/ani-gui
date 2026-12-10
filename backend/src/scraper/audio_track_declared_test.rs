@@ -105,3 +105,19 @@ fn what_is_not_a_master_declares_nothing() {
         assert_eq!(dub_declared(text.as_bytes()), Declared::Silent, "{what}");
     }
 }
+
+#[test]
+fn only_the_audio_groups_a_variant_plays_are_read() {
+    // A group no variant names is never played: an English track there
+    // gives a dub play nothing to start on.
+    let unused_english = "#EXTM3U\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Japanese\",LANGUAGE=\"ja\",URI=\"ja.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"b\",NAME=\"English\",LANGUAGE=\"en\",URI=\"en.m3u8\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360,AUDIO=\"a\"\nv.m3u8\n";
+    assert_eq!(dub_declared(unused_english.as_bytes()), Declared::No);
+    let unused_japanese = unused_english.replace("AUDIO=\"a\"", "AUDIO=\"b\"");
+    assert_eq!(dub_declared(unused_japanese.as_bytes()), Declared::Yes);
+    // Variants that name no group leave every rendition to be read.
+    let unnamed = unused_english.replace(",AUDIO=\"a\"", "");
+    assert_eq!(dub_declared(unnamed.as_bytes()), Declared::Yes);
+}
