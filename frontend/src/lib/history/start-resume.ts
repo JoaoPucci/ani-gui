@@ -22,6 +22,7 @@
  *   once the failure is worded.
  */
 
+import { askPlaceOf } from '$lib/play/opened-inside';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { resolveResumeCap } from './resume-episode';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
@@ -293,12 +294,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		// A place kept inside a file that holds several episodes opens
 		// that file where the episode begins: kept before the start mark,
 		// which keeps a place already there.
-		const opened = answered?.[0];
-		const place = opened ? deps.openInside?.(match.id, last, opened) : null;
-		// The play is asked with the later episode whose place it opens,
-		// which the backend plays instead when the file served holds
-		// `episode` alone.
-		if (typeof place === 'number' && place > episode) args.place = place;
+		askPlaceOf(args, episode, answered?.[0], (steps) => deps.openInside?.(match.id, last, steps));
 		deps.markStarted?.(match.id, episode, line);
 		try {
 			const session = await deps.resolvePlay(args, (label) => deps.onProgress(label));

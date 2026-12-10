@@ -42,3 +42,18 @@ export function openedInside(
 	savePosition(showId, place.episode, place.seconds, Number.NaN, storage);
 	return place.episode;
 }
+
+/** Keeps the place the answer `steps` opens, through `open`
+ *  ({@link openedInside}), and asks `args`' play with the later episode
+ *  whose place it opens, which the backend plays instead when the file
+ *  served holds `episode` alone. No answer, nothing. */
+export function askPlaceOf(
+	args: { place?: number },
+	episode: number,
+	steps: Steps | undefined,
+	open: (steps: Steps) => unknown
+): void {
+	if (steps === undefined) return;
+	const place = open(steps);
+	if (typeof place === 'number' && place > episode) args.place = place;
+}
