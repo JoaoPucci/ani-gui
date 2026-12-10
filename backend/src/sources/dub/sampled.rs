@@ -5,10 +5,12 @@
 
 use std::sync::Arc;
 
-use super::install::Found;
+use super::install::{Found, Hit};
+use super::kept::{self, FileKey, Kept};
+use super::{judge_trusting, Judged, Judging};
 use crate::cache::SqlitePool;
 use crate::sources::notes::Spot;
-use crate::sources::{EpisodeAsk, Served, ShowQuery, Source};
+use crate::sources::{Budget, Cx, EpisodeAsk, RequestClass, Served, ShowQuery, SiteAccess, Source};
 
 /// A play the self-check sampled: the source that served the file, the
 /// show and what the source was asked, where it keeps its notes of the
@@ -37,8 +39,48 @@ impl Sample {
     /// file found to be the sub is noted known-bad for the dub, as a
     /// checked source's is.
     pub async fn check(&self, pool: &SqlitePool, now: u64) -> Found {
-        let _ = (pool, now);
-        Found::Unknown
+        let ask = EpisodeAsk {
+            budget: Budget {
+                first_answer: None,
+                ..self.ask.budget
+            },
+            ..self.ask.clone()
+        };
+        let judging = Judging {
+            pool,
+            source: self.source.as_ref(),
+            cx: Cx {
+                class: RequestClass::Preparing,
+                site: SiteAccess::Open,
+            },
+            show: &self.show,
+            ask: &ask,
+            spot: self.spot.as_ref(),
+            now,
+        };
+        match judge_trusting(&judging, &self.served, false).await.judged {
+            Judged::NotADub { .. } => Found::Hit(Hit {
+                at: now,
+                kitsu_id: self.show.kitsu_id.clone(),
+                title: self.show.title.clone(),
+                episode: self.ask.episode.clone(),
+            }),
+            Judged::Plays if self.kept(pool) == Some(Kept::Real) => Found::Clean,
+            Judged::Plays => Found::Unknown,
+        }
+    }
+
+    /// What is kept of the sampled file now.
+    fn kept(&self, pool: &SqlitePool) -> Option<Kept> {
+        kept::read(
+            pool,
+            &FileKey {
+                source: self.source.descriptor().id,
+                kitsu_id: &self.show.kitsu_id,
+                episode: &self.ask.episode,
+                file: &self.served.stream.url,
+            },
+        )
     }
 }
 

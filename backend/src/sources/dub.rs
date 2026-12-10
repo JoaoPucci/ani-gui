@@ -135,47 +135,30 @@ pub struct Judgment {
 /// says: a source the self-check caught on this install is checked
 /// whatever its descriptor declares ([`install`]).
 pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: bool) -> Judgment {
-    let _ = trusted;
-    Judgment {
-        judged: judge(judging, served).await,
-        first_unchecked: false,
-    }
-}
-
-/// What a play does with `served`, a file served for a dub. See the
-/// module docs.
-pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
-    let trusted = judging
-        .source
-        .descriptor()
-        .trusts
-        .dub_same_as_sub
-        .is_trusted();
     let file = judging.file(served);
-    match kept::read(judging.pool, &file) {
-        Some(Kept::Real) => return Judged::Plays,
-        // The file was found to be the source's sub: the sub is served.
-        Some(Kept::SameAsSub) => return Judged::NotADub { sub_served: true },
-        Some(Kept::Unchecked) if trusted => return Judged::Plays,
-        Some(Kept::Unchecked) | None => {}
+    if let Some(judged) = kept_answer(kept::read(judging.pool, &file), trusted) {
+        return Judgment::of(judged);
     }
     let Some(files) = judging.source.files() else {
-        return Judged::Plays;
+        return Judgment::of(Judged::Plays);
     };
     let started = tokio::time::Instant::now();
     let referer = served.stream.referer.as_deref();
     let read = tokio::time::timeout(READS, files.text(&judging.cx, &served.stream.url, referer));
     let Ok(Ok((text, from))) = read.await else {
-        return Judged::Plays;
+        return Judgment::of(Judged::Plays);
     };
     let defines = defines(&text, &from);
     let text = as_read(&text, &from, &Variables::new());
     let declared = dub_declared(text.as_bytes());
     match (declared, trusted) {
-        (Declared::Yes, _) => judging.kept(&file, Kept::Real),
-        (Declared::Unclear, _) => Judged::Plays,
-        (Declared::No, _) => judging.no_dub(false),
-        (Declared::Silent, true) => judging.kept(&file, Kept::Unchecked),
+        (Declared::Yes, _) => Judgment::of(judging.kept(&file, Kept::Real)),
+        (Declared::Unclear, _) => Judgment::of(Judged::Plays),
+        (Declared::No, _) => Judgment::of(judging.no_dub(false)),
+        (Declared::Silent, true) => Judgment {
+            judged: judging.kept(&file, Kept::Unchecked),
+            first_unchecked: true,
+        },
         (Declared::Silent, false) => {
             let dub = compare::Read {
                 text,
@@ -185,7 +168,41 @@ pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
             };
             let left = READS.saturating_sub(started.elapsed());
             let copy = served.listed.as_ref().and_then(|row| row.copy);
-            judging.compared(&*files, &dub, &file, copy, left).await
+            Judgment::of(judging.compared(&*files, &dub, &file, copy, left).await)
+        }
+    }
+}
+
+/// What a play does with `served`, a file served for a dub, its source
+/// trusted or checked as its descriptor declares. See the module docs.
+pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
+    let trusted = judging
+        .source
+        .descriptor()
+        .trusts
+        .dub_same_as_sub
+        .is_trusted();
+    judge_trusting(judging, served, trusted).await.judged
+}
+
+/// What `kept`, the verdict kept of a file, answers for a source whose
+/// dub is `trusted` or checked: `None` when the file is to be read.
+const fn kept_answer(kept: Option<Kept>, trusted: bool) -> Option<Judged> {
+    match kept {
+        Some(Kept::Real) => Some(Judged::Plays),
+        // The file was found to be the source's sub: the sub is served.
+        Some(Kept::SameAsSub) => Some(Judged::NotADub { sub_served: true }),
+        Some(Kept::Unchecked) if trusted => Some(Judged::Plays),
+        Some(Kept::Unchecked) | None => None,
+    }
+}
+
+impl Judgment {
+    /// `judged`, of a file that is no first unchecked play.
+    const fn of(judged: Judged) -> Self {
+        Self {
+            judged,
+            first_unchecked: false,
         }
     }
 }
