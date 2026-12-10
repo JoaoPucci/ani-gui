@@ -63,6 +63,8 @@ struct Addresses {
     /// A history row removed while an address is asked, in the state
     /// it is removed from.
     removing: Mutex<Option<(std::sync::Weak<AppState>, String)>>,
+    /// The `Referer` each address was asked with.
+    referers: Mutex<Vec<String>>,
 }
 
 impl Addresses {
@@ -111,8 +113,13 @@ impl Pages for Addresses {
         &self,
         url: &str,
         _quality: &str,
+        listed_by: &str,
     ) -> Result<Option<ResolvedStream>, Staged> {
         self.asked.lock().expect("log").push(url.to_string());
+        self.referers
+            .lock()
+            .expect("log")
+            .push(listed_by.to_string());
         let removing = self.removing.lock().expect("hook").take();
         if let Some((state, row)) = removing {
             let state = state.upgrade().expect("the state");
@@ -146,15 +153,21 @@ struct Stood {
 /// hianime stood in by a table that answers nothing, and both numbered
 /// hosts by `sites`, with the switch on.
 fn stood(sites: Addresses) -> Stood {
+    stood_at(sites, None)
+}
+
+/// [`stood`], hianime's client pointed at `origin` when one is given.
+fn stood_at(sites: Addresses, origin: Option<&str>) -> Stood {
     let hianime = Arc::new(TableProvider::new().answering_as(ProviderId::Hianime));
     let sites = Arc::new(sites);
+    let mut set = ProviderSet::listing(vec![ProviderId::Hianime]).with_stub(Arc::clone(&hianime));
+    if let Some(origin) = origin {
+        set.set_origin(ProviderId::Hianime, origin);
+    }
     let state = state_providing(
         NOWHERE,
         decided(true),
-        standing_in(
-            ProviderSet::listing(vec![ProviderId::Hianime]).with_stub(Arc::clone(&hianime)),
-            &(Arc::clone(&sites) as Arc<dyn Pages>),
-        ),
+        standing_in(set, &(Arc::clone(&sites) as Arc<dyn Pages>)),
     );
     Stood {
         state,
@@ -480,6 +493,38 @@ async fn a_show_removed_from_history_while_its_play_from_memory_is_out_is_not_st
         &stood.state,
         UNCENSORED
     ));
+}
+
+#[tokio::test]
+async fn every_remembered_address_is_asked_as_hianimes_own_play_asks_its_rows() {
+    // The released play asks a page hianime's rows name with hianime's
+    // origin as `Referer`, the mirror's when one is set; so does the
+    // memory, for the rows it kept and for the addresses it guesses
+    // from them.
+    for (origin, referer) in [
+        (
+            Some("https://hianime.invalid"),
+            "https://hianime.invalid/".to_string(),
+        ),
+        (None, format!("{}/", crate::scraper::hianime::HIANIME_BASE)),
+    ] {
+        let stood = stood_at(
+            Addresses::default()
+                .says(&copy_1(), Says::Plays)
+                .says(&numbered_13(), Says::Plays),
+            origin,
+        );
+        taught_with_an_appended_recap(&stood.state).await;
+        played(&stood, &CLOSED, "1", Some("uncensored"))
+            .await
+            .expect("its own row");
+        played(&stood, &CLOSED, "12.5", None)
+            .await
+            .expect("guessed by its row");
+        assert_eq!(stood.sites.asked(), [copy_1(), numbered_13()]);
+        let referers = stood.sites.referers.lock().expect("log").clone();
+        assert_eq!(referers, [referer.clone(), referer], "{origin:?}");
+    }
 }
 
 #[tokio::test]

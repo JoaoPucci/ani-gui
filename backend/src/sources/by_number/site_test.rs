@@ -140,7 +140,11 @@ impl Pages for ByNumberOnly {
 #[tokio::test]
 async fn pages_that_read_no_remembered_address_refuse_it_and_measure_nothing() {
     let refused = ByNumberOnly
-        .resolve_at("https://host.invalid/e/1", "best")
+        .resolve_at(
+            "https://host.invalid/e/1",
+            "best",
+            "https://catalogue.invalid/",
+        )
         .await;
     match refused {
         Err(staged) => {
@@ -168,7 +172,14 @@ async fn a_remembered_address_cut_off_while_the_gate_held_it_is_the_gates() {
     let site = direct_site(ORDER[0]).expect("asked by number");
     let pages = DirectClient::new(Held, site);
     let url = format!("{}/stream/mal/1/1/sub", site.base());
-    match Pages::resolve_at(&pages, &url, crate::scraper::hls::MASTER).await {
+    match Pages::resolve_at(
+        &pages,
+        &url,
+        crate::scraper::hls::MASTER,
+        "https://catalogue.invalid/",
+    )
+    .await
+    {
         Err(staged) => {
             assert_eq!(staged.stage, Stage::Page);
             assert!(
