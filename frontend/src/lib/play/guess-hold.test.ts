@@ -7,7 +7,8 @@ import {
 	__resetGuessSettlesForTests,
 	followSession,
 	guessSettleOf,
-	noteGuessSettle
+	noteGuessSettle,
+	noteRecorded
 } from './guess-session';
 import { HOLD_MS, followSettle, type Quiet, type QuietDeps } from './guess-hold';
 
@@ -344,6 +345,7 @@ describe('following the session a play opened', () => {
 		const first = harness();
 		followSession('s-1', { ...first.deps, settled: vi.fn() }, new AbortController().signal);
 		await first.land(true);
+		noteRecorded('s-1');
 
 		const again = harness();
 		const settled = vi.fn();
@@ -353,6 +355,36 @@ describe('following the session a play opened', () => {
 		expect(again.asked).toEqual([]);
 		expect(settled).not.toHaveBeenCalled();
 		expect(guessSettleOf('s-1')).toEqual({ state: 'settled' });
+	});
+
+	it('a session whose settle landed but whose record was never made asks for it again', async () => {
+		noteGuessSettle({ session_id: 's-1', guess_settle: reading, episode_unverified: true });
+		const first = harness();
+		followSession('s-1', { ...first.deps, settled: vi.fn() }, new AbortController().signal);
+		await first.land(true);
+		// The player left before the record could be made.
+
+		const again = harness();
+		const settled = vi.fn();
+		expect(followSession('s-1', { ...again.deps, settled }, new AbortController().signal)).toBe(
+			'settled'
+		);
+		expect(again.asked).toEqual([]);
+		expect(settled).toHaveBeenCalledExactlyOnceWith(true);
+
+		// Once made, a player opened on it again asks for nothing.
+		noteRecorded('s-1');
+		const third = vi.fn();
+		followSession('s-1', { ...harness().deps, settled: third }, new AbortController().signal);
+		expect(third).not.toHaveBeenCalled();
+	});
+
+	it('a record noted made for a session that asked for none changes nothing', () => {
+		noteGuessSettle({ session_id: 's-1', guess_settle: reading });
+		noteRecorded('s-1');
+		noteRecorded('s-9');
+		expect(guessSettleOf('s-1')).toEqual(reading);
+		expect(guessSettleOf('s-9')).toBeUndefined();
 	});
 
 	it('a session whose read ended unsettled is followed again as it was', async () => {

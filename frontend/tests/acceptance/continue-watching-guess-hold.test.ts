@@ -394,6 +394,37 @@ describe('with the video sources switched on', () => {
 		expect(slipState()).toBe('gone');
 	});
 
+	it('a settle that landed before the show loaded is recorded when the viewer comes back to the session', async () => {
+		let loaded: () => void = () => {};
+		await playFromHome(
+			{ guess_settle: { state: 'settling', ticket: TICKET } },
+			{
+				beforePlayer: () => {
+					detailHeld = new Promise((resolve) => (loaded = resolve));
+					endRead(true);
+				},
+				opened: false
+			}
+		);
+		await until(
+			() => fetches.sent.some((f) => f.path === '/api/play/guess-settle'),
+			'the settle confirmed'
+		);
+		await new Promise((r) => setTimeout(r, 50));
+		// The viewer leaves before the show loaded: nothing was recorded.
+		unmount(app!);
+		app = null;
+		expect(recordedAsShow()).toEqual([]);
+		loaded();
+		detailHeld = null;
+
+		// Back on the same session, the record is made.
+		app = mount(PlayPage, { target });
+		await until(() => recordedAsShow().length > 0, 'the episode recorded as the show');
+		await until(() => trackerWrites().length === TRACKERS.length, 'the trackers written');
+		await until(() => slipState() === 'gone', 'the slip withdrawn');
+	});
+
 	it('a read the backend no longer remembers is settled by what is known, and records the show', async () => {
 		await playFromHome({ guess_settle: { state: 'settling', ticket: TICKET } });
 		knownNow = { state: 'settled' };

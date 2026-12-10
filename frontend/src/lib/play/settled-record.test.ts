@@ -62,6 +62,28 @@ describe('settledPlay', () => {
 });
 
 describe('createSettledRecord', () => {
+	it('says the record was made once it is, and not before', () => {
+		let ready = false;
+		const recorded = vi.fn();
+		const settled = createSettledRecord(() => ready);
+		settled.landed(false, new AbortController().signal, recorded);
+		expect(recorded).not.toHaveBeenCalled();
+		ready = true;
+		settled.retry();
+		settled.retry();
+		expect(recorded).toHaveBeenCalledOnce();
+	});
+
+	it('says nothing of a record its session left before it was made', () => {
+		const recorded = vi.fn();
+		const session = new AbortController();
+		const settled = createSettledRecord(() => false);
+		settled.landed(false, session.signal, recorded);
+		session.abort();
+		settled.retry();
+		expect(recorded).not.toHaveBeenCalled();
+	});
+
 	it('records at once when it can', () => {
 		const record = vi.fn(() => true);
 		createSettledRecord(record).landed(true);
