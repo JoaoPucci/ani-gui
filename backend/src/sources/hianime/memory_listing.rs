@@ -9,9 +9,16 @@ use crate::scraper::embed_hosts::servers::ServerEmbed;
 
 #[path = "memory_listing_read.rs"]
 mod read;
-pub use read::{episodes_read, label_of};
+pub use label::label_of;
+pub use read::episodes_read;
 #[cfg(test)]
 use read::{extras_of, formers_of};
+
+#[path = "memory_listing_label.rs"]
+mod label;
+
+#[path = "memory_listing_answer.rs"]
+mod answer;
 
 #[path = "memory_listing_settle.rs"]
 mod settle;

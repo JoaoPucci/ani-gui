@@ -2,43 +2,9 @@
 //! settles the numbering past a recap listed mid-season. Pure.
 
 use super::address::numbered;
-use super::{Alignment, Copy, Episode, Extra, Listing, Row};
-use crate::commands::play_native_versions::VersionKind;
+use super::{Alignment, Episode, Listing, Row};
 
 impl Listing {
-    /// Whether every guessed address of extra `label` of copy `key`
-    /// answered gone in `mode`.
-    #[must_use]
-    pub fn guesses_gone(&self, key: &str, label: &str, mode: &str) -> bool {
-        self.gone
-            .iter()
-            .any(|(k, l, m)| k == key && l == label && m == mode)
-    }
-
-    /// The number an earlier version gave episode `label` of copy
-    /// `key`, where it differs and no row carries it now.
-    #[must_use]
-    pub fn former(&self, key: &str, label: &str) -> Option<&str> {
-        self.formers
-            .iter()
-            .find(|(k, l, _)| k == key && l == label)
-            .map(|(_, _, former)| former.as_str())
-    }
-
-    /// Whether `extra` of the numbered copy sits at the numbered
-    /// address by its listing row: a numbering known to count extras
-    /// as episodes, or an extra appended to a listing that has no
-    /// extra before its last whole episode. Past an extra the numbered
-    /// address skips, or may skip, a row is not an address.
-    #[must_use]
-    pub fn by_its_row(&self, extra: &Extra) -> bool {
-        match self.alignment {
-            Alignment::Misaligned => true,
-            Alignment::Plain => extra.appended,
-            Alignment::Aligned | Alignment::Unconfirmed { .. } => false,
-        }
-    }
-
     /// This listing, read again, in place of `before`: what this read
     /// says, keeping only a settled numbering past the same extra.
     #[must_use]
@@ -66,31 +32,6 @@ impl Listing {
         let numbered = self.numbered()?;
         let recap = numbered.extras.iter().find(|extra| !extra.appended)?;
         Some((recap.label.clone(), numbered.key.clone()))
-    }
-
-    /// The numbered copy: the only one of a show listed once, else the
-    /// standard copy.
-    #[must_use]
-    pub fn numbered(&self) -> Option<&Copy> {
-        if let [only] = self.copies.as_slice() {
-            return Some(only);
-        }
-        self.copies
-            .iter()
-            .find(|copy| copy.label.as_deref() == Some(VersionKind::Standard.as_str()))
-    }
-
-    /// The copy `label` names, the numbered one for `None`.
-    #[must_use]
-    pub fn copy(&self, label: Option<&str>) -> Option<&Copy> {
-        match label {
-            None => self.numbered(),
-            Some(label) => self
-                .copies
-                .iter()
-                .find(|copy| copy.label.as_deref() == Some(label))
-                .or_else(|| self.numbered().filter(|_| self.copies.len() == 1)),
-        }
     }
 
     /// What `episode`, read for copy `key` and numbered `label` by the
