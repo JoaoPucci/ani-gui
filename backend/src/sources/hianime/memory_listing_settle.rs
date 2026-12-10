@@ -1,5 +1,5 @@
-//! What a remembered listing answers, and how what its rows teach
-//! settles the numbering past a recap listed mid-season. Pure.
+//! How a listing read again replaces the one kept, and how the rows
+//! read settle the numbering past a recap listed mid-season. Pure.
 
 use super::address::numbered;
 use super::{Alignment, Episode, Listing, Row};
