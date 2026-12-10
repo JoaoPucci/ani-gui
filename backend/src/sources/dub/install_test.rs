@@ -96,13 +96,62 @@ fn a_hit_puts_its_source_under_the_full_check_and_no_other() {
 }
 
 #[test]
-fn a_record_that_cannot_be_read_is_one_that_counted_nothing_and_is_replaced() {
+fn a_record_that_does_not_parse_is_kept_aside_and_a_new_one_started() {
     let dir = tempfile::tempdir().expect("dir");
     std::fs::write(path_in(dir.path()), b"{ not json").expect("seed");
     assert_eq!(read(dir.path()), Record::default());
     assert_eq!(under_full_check(dir.path(), ORDER[0]), None);
+    assert!(
+        !path_in(dir.path()).with_extension("json.bad").exists(),
+        "a read alone moves nothing"
+    );
     assert!(count_drawing(dir.path(), ORDER[0], || 0));
     assert_eq!(read(dir.path()).sources[ORDER[0].label()].seen, 1);
+    assert_eq!(
+        std::fs::read(path_in(dir.path()).with_extension("json.bad")).expect("kept aside"),
+        b"{ not json",
+        "what could not be parsed is kept, not written over"
+    );
+}
+
+/// A record the process may not read, a read error other than there
+/// being none, is never written over: a write would replace what was
+/// counted and found with a record that counted nothing. Unix only, as
+/// a file's mode is how the test denies the read; and a process that
+/// reads it anyway, run as root, cannot be denied, so it checks nothing
+/// there.
+#[cfg(unix)]
+#[test]
+fn a_record_that_cannot_be_read_is_never_written_over() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("dir");
+    let path = path_in(dir.path());
+    let mut kept = Record::default();
+    kept.sources.insert(
+        ORDER[0].label().to_string(),
+        Watched {
+            seen: 7,
+            offset: Some(3),
+            ..Watched::default()
+        },
+    );
+    let bytes = serde_json::to_vec(&kept).expect("record");
+    std::fs::write(&path, &bytes).expect("seed");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("deny");
+    if std::fs::read(&path).is_ok() {
+        return;
+    }
+    assert!(
+        !count_drawing(dir.path(), ORDER[0], || 0),
+        "nothing counted"
+    );
+    record(dir.path(), ORDER[0], Found::Clean);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("allow");
+    assert_eq!(
+        std::fs::read(&path).expect("the record"),
+        bytes,
+        "unchanged"
+    );
 }
 
 #[test]
