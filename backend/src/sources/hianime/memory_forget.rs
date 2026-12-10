@@ -100,3 +100,7 @@ pub fn forget_all(pool: &SqlitePool) -> crate::error::Result<()> {
     meta_cache_delete_prefix(pool, &own(crate::cache::families::SOURCE_MEMORY_ROWS))?;
     meta_cache_delete_prefix(pool, &own(crate::cache::families::SOURCE_MEMORY))
 }
+
+#[cfg(test)]
+#[path = "memory_forget_prop_test.rs"]
+mod prop_tests;
