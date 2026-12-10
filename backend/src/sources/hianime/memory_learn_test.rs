@@ -474,3 +474,51 @@ async fn a_listing_heard_before_the_one_kept_does_not_replace_it_past_an_overlap
     let kept = memory::listing(&state.cache_pool, KITSU).expect("kept");
     assert_eq!(kept.copies[0].listed.len(), 5, "{kept:?}");
 }
+
+#[tokio::test]
+async fn rows_read_with_a_listing_older_than_the_one_kept_leave_the_newer_rows() {
+    // A play reads a listing where episode 3 is row 3, with that row's
+    // servers, and finds no servers for episode 2. A check begun after
+    // the play's pick reads a recap inserted at row 3, so episode 3 is
+    // row 4, and reads the servers of both. The play learns last: its
+    // listing is older and is dropped, and so are its rows of an
+    // episode the kept listing gives another row, and its finding no
+    // servers for episode 2.
+    use crate::commands::listing_tags::{Begun, ListingSink, Recorder};
+    let table = site();
+    let state = state(&table, true);
+    let older = vec![row(301, 1, None), row(302, 2, None), row(303, 3, None)];
+    let newer = vec![
+        row(301, 1, None),
+        row(302, 2, None),
+        row(310, 3, Some("2.5")),
+        row(304, 4, Some("3")),
+    ];
+    let picked_with = |episodes, rows| crate::commands::listing_picked::Picked {
+        rows,
+        ..picked_of(episodes)
+    };
+    let play = Recorder::new(&state).learning_for(Some(KITSU));
+    let check = Recorder::new(&state).learning_for(Some(KITSU));
+    play.heard(KEY, &older, Begun::now().picked());
+    check.heard(KEY, &newer, Begun::now().picked());
+    check.picked(&picked_with(
+        &newer,
+        vec![
+            (304, vec![server("https://host.invalid/new/3")]),
+            (302, vec![server("https://host.invalid/new/2")]),
+        ],
+    ));
+    play.picked(&picked_with(
+        &older,
+        vec![
+            (303, vec![server("https://host.invalid/old/3")]),
+            (302, Vec::new()),
+        ],
+    ));
+    let third = memory::episode(&state.cache_pool, KITSU, KEY, "3").expect("episode 3");
+    assert_eq!(third.slot, 4, "{third:?}");
+    assert_eq!(third.rows[0].embed_url, "https://host.invalid/new/3");
+    let second = memory::episode(&state.cache_pool, KITSU, KEY, "2").expect("episode 2");
+    assert_eq!(second.rows[0].embed_url, "https://host.invalid/new/2");
+}
