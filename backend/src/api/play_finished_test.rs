@@ -129,3 +129,20 @@ async fn an_extra_or_a_play_naming_no_entry_records_nothing() {
         .unwrap_or_default()
         .is_empty());
 }
+
+#[tokio::test]
+async fn a_finish_with_nothing_to_record_from_names_nothing() {
+    // A source keeps the file as joined, but no play of it left the
+    // row a watch is recorded from: nothing is recorded, and the
+    // trackers are told nothing.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    joined(&seated.state, Audio::Sub);
+    let app = test_router(Arc::clone(&seated.state));
+    let (status, finished) = post(&app, "/api/play/finished", PLAY).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finished, json!({ "marked": null }));
+    assert!(std::fs::read_to_string(&seated.state.history_path)
+        .unwrap_or_default()
+        .is_empty());
+}

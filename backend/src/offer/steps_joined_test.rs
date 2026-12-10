@@ -187,3 +187,33 @@ fn only_the_step_on_stops_at_a_hole() {
         steps_across(&continuing, &[])
     );
 }
+
+#[test]
+fn the_file_playing_goes_where_its_play_said_over_another_sources_file() {
+    // Another source keeps 1 and 2 as one file; the one playing is
+    // asked for by 2 and holds 2 and 3.
+    let asked = ShowAsk {
+        covers: Some(3),
+        ..playing(2.0)
+    };
+    let around = around(&asked, &[ONE_TWO]);
+    assert_eq!(
+        around.next,
+        Step {
+            episode: 4.0,
+            open: true
+        }
+    );
+}
+
+#[test]
+fn an_answer_a_hole_closed_is_asked_again_within_the_minute() {
+    let stopped = stopped_at_hole(steps_across(&playing(1.0), &[]), |e| e == 2);
+    assert_eq!(stopped.recheck_in, Some(60));
+    let written = serde_json::to_value(stopped).expect("written");
+    assert_eq!(written["recheck_in"], 60);
+    let open = stopped_at_hole(steps_across(&playing(1.0), &[]), |_| false);
+    assert_eq!(open.recheck_in, None);
+    let plain = serde_json::to_value(open).expect("written");
+    assert!(plain.get("recheck_in").is_none(), "{plain}");
+}

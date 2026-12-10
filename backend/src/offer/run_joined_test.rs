@@ -285,3 +285,26 @@ async fn a_file_found_wrong_drops_the_join_kept_for_it() {
     };
     assert!(notes::read(&pool, &spot).bad(crate::sources::facts::now()));
 }
+
+#[tokio::test]
+async fn a_source_that_has_the_next_episode_is_asked_once_and_not_again() {
+    let (pool, log) = (pool(), log());
+    let sites = sites(&log, gintama_files(), Ok(true));
+    play_on(&pool, &sites.seats, &lasting(24), PLAY).await;
+    play_on(&pool, &sites.seats, &lasting(24), PLAY).await;
+    assert_eq!(
+        sites.asked_next(0),
+        vec![2],
+        "the file found holding its own episode alone is kept so"
+    );
+    assert!(kept(&pool, ORDER[0]).is_empty());
+}
+
+#[tokio::test]
+async fn a_source_that_could_not_say_is_asked_again_at_the_next_play() {
+    let (pool, log) = (pool(), log());
+    let sites = sites(&log, gintama_files(), Err(SourceError::Inconclusive));
+    play_on(&pool, &sites.seats, &lasting(24), PLAY).await;
+    play_on(&pool, &sites.seats, &lasting(24), PLAY).await;
+    assert_eq!(sites.asked_next(0), vec![2, 2], "nothing was learned");
+}

@@ -79,3 +79,26 @@ fn a_row_that_cannot_be_read_is_no_join() {
     crate::cache::meta_cache_put(&pool, &key, "not a list", 60).expect("written");
     assert!(kept(&pool, &SCOPE).is_empty());
 }
+
+#[test]
+fn a_file_found_holding_its_episode_alone_is_kept_for_that_file_and_scope() {
+    let pool = pool();
+    assert!(!held_alone(&pool, &SCOPE, 1));
+    note_alone(&pool, &SCOPE, 1);
+    note_alone(&pool, &SCOPE, 5);
+    assert!(held_alone(&pool, &SCOPE, 1));
+    assert!(held_alone(&pool, &SCOPE, 5));
+    assert!(!held_alone(&pool, &SCOPE, 2));
+    let other = ShowScope::new(ORDER[1], "7", Audio::Sub);
+    assert!(!held_alone(&pool, &other, 1));
+    assert!(kept(&pool, &SCOPE).is_empty(), "no join is made of it");
+}
+
+#[test]
+fn a_join_found_later_for_a_file_kept_alone_takes_its_place() {
+    let pool = pool();
+    note_alone(&pool, &SCOPE, 1);
+    record(&pool, &SCOPE, ONE_TWO);
+    assert!(!held_alone(&pool, &SCOPE, 1));
+    assert_eq!(kept(&pool, &SCOPE), vec![ONE_TWO]);
+}

@@ -71,15 +71,28 @@ proptest! {
     }
 
     /// The steps either side never land inside a joined file, and on
-    /// never steps back.
+    /// never steps back. The file playing goes as far as its play said,
+    /// over any other source's file that holds one of its episodes.
     #[test]
     fn the_steps_land_inside_no_file(asked in show_ask(), joins in joins()) {
-        let asked = ShowAsk { covers: None, ..asked };
         if let Some(around) = steps_across(&asked, &joins).steps.around {
             let playing = asked.ask.playing.unwrap_or_default();
-            prop_assert!(super::super::joined::inside(&joins, around.next.episode).is_none());
-            prop_assert!(super::super::joined::inside(&joins, around.previous.episode).is_none());
+            let covers = asked
+                .covers
+                .filter(|c| playing.fract() == 0.0 && playing >= 1.0 && f64::from(*c) > playing);
+            // The files the one playing does not hold an episode of.
+            let others: Vec<Join> = joins
+                .iter()
+                .copied()
+                .filter(|j| covers.is_none_or(|c| f64::from(j.last) < playing || c < j.first))
+                .collect();
+            prop_assert!(super::super::joined::inside(&others, around.next.episode).is_none());
             prop_assert!(around.next.episode > playing);
+            if let Some(c) = covers {
+                prop_assert!(around.next.episode > f64::from(c));
+            } else {
+                prop_assert!(super::super::joined::inside(&joins, around.previous.episode).is_none());
+            }
         }
     }
 
@@ -99,6 +112,9 @@ proptest! {
         prop_assert_eq!(stopped.steps.resume, answer.steps.resume);
         prop_assert_eq!(stopped.resume_at, answer.resume_at);
         prop_assert_eq!(stopped.steps.download, answer.steps.download);
+        let closed = answer.steps.around.is_some_and(|a| a.next.open)
+            && stopped.steps.around.is_some_and(|a| !a.next.open);
+        prop_assert_eq!(stopped.recheck_in, closed.then_some(60));
         if let (Some(was), Some(now)) = (answer.steps.around, stopped.steps.around) {
             prop_assert_eq!(was.previous, now.previous);
             prop_assert_eq!(was.next.episode, now.next.episode);
