@@ -3,8 +3,8 @@
 //!
 //! The sources asked by number play a show's episodes by number, but
 //! they cannot say which of their files is a recap listed as `12.5`,
-//! that a show has a second copy and where its episodes are, or which
-//! copy their numbered address plays. hianime's list says all three,
+//! that a show has a second copy, or where that copy's episodes are.
+//! hianime's list says all three,
 //! and its server rows point at those sites' own pages. So this keeps,
 //! per Kitsu entry:
 //!

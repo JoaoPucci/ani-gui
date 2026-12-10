@@ -354,11 +354,12 @@ impl Listing {
 
     /// What `episode`, read for copy `key` and numbered `label` by the
     /// app, teaches: how the numbered address counts past an extra when
-    /// `episode` is the one right after it.
+    /// `episode` is the numbered copy's one right after it.
     pub fn taught(&mut self, key: &str, label: &str, episode: &Episode) {
-        // Only rows naming the numbered address settle anything, and
-        // those are the numbered copy's, so the copy is not asked.
-        let _ = key;
+        // Only the numbered copy's rows say how its address counts.
+        if self.numbered().is_none_or(|copy| copy.key != key) {
+            return;
+        }
         if let Alignment::Unconfirmed { after, slot, .. } = &self.alignment {
             if after == label && episode.slot == *slot {
                 if let Some(settled) = settle(label, *slot, &episode.rows) {

@@ -196,7 +196,7 @@ With the switch on, a play that names a Kitsu entry and no guessed Continue card
 
 ## What hianime remembers
 
-megaplay and zokoanime play a show's episodes by number, but cannot say which of their files is a recap listed as 12.5, that a show has a second copy and where its episodes are, or which copy their numbered address plays. hianime's list says all three, and its server rows for an episode point at those sites' own pages. So hianime keeps what its list taught it (`backend/src/sources/hianime/memory.rs`), per Kitsu entry, in two cache families of its own:
+megaplay and zokoanime play a show's episodes by number, but cannot say which of their files is a recap listed as 12.5, that a show has a second copy, or where that copy's episodes are. hianime's list says all three, and its server rows for an episode point at those sites' own pages. So hianime keeps what its list taught it (`backend/src/sources/hianime/memory.rs`), per Kitsu entry, in two cache families of its own:
 
 - **the listing** (`source-memory:v1:`): each copy's key and label, each extra's label and listing row, whether the listing was read past Kitsu's count, the number an earlier version gave a recap, and whether the numbered address counts past an extra listed mid-season;
 - **an episode's rows** (`source-memory-rows:v1:`): the server rows hianime listed for one episode of one copy, with the episode's listing row.
