@@ -7,7 +7,9 @@
 //! asked. Its site closed to the request, the memory is all it is
 //! asked. Open, the memory is asked first for what only the source's
 //! list knows of: an extra, an episode past the catalogue's count, a
-//! copy other than the numbered one.
+//! copy other than the numbered one. It takes a third of the ask's
+//! budget at most, and the site is asked within the rest
+//! ([`super::own::left_after`]).
 
 use async_trait::async_trait;
 

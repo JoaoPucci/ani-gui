@@ -10,10 +10,11 @@
 //!
 //! - **the listing**: each copy's key, label and title, the episode
 //!   each row of its listing is, each extra's label and row, its
-//!   numbering shift, and whether its listing was read past Kitsu's
-//!   count; the number an earlier version gave a recap; and whether the
-//!   numbered copy's numbered address counts past an extra listed
-//!   mid-season as Kitsu does ([`super::memory_listing::Listing`]);
+//!   numbering shift, and the count past which its listing was left
+//!   unread, if it was; the number an earlier version gave a recap; and
+//!   how the numbered copy's numbered address counts past an extra
+//!   listed mid-season, on each host and in each audio a row showed it
+//!   for ([`super::memory_listing::Listing`]);
 //! - **an episode's rows**: the server rows hianime listed for one
 //!   episode of one copy, with the row the episode sits in. They are
 //!   played as that episode only while the copy's listing gives that
