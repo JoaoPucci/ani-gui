@@ -52,6 +52,8 @@ enum Says {
     Plays,
     Gone,
     Fails,
+    /// Never answers.
+    Hangs,
 }
 
 /// The sites asked by number, stood in by address, logging what they
@@ -132,6 +134,7 @@ impl Pages for Addresses {
                 subtitles: Vec::new(),
             })),
             Some(Says::Gone) => Ok(None),
+            Some(Says::Hangs) => std::future::pending().await,
             Some(Says::Fails) => Err(Staged {
                 stage: Stage::Page,
                 error: AniError::Upstream { status: 503 },
@@ -1224,4 +1227,26 @@ async fn nothing_is_offered_from_memory_where_no_site_can_be_built() {
         .expect("hianime")
         .kept_playable(&show(), Audio::Sub);
     assert_eq!(kept, crate::sources::KeptPlayable::default());
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_remembered_takes_no_more_than_its_share_of_an_open_asks_budget() {
+    // Asked first for an extra with its site open, the memory's address
+    // never answers. The site is still asked, and the whole ask ends
+    // within its budget, so no cut past it is laid at the site's door.
+    let stood = stood(Addresses::default().says(&numbered_13(), Says::Hangs));
+    taught_with_an_appended_recap(&stood.state).await;
+    let budget = Budget {
+        first_answer: None,
+        total: std::time::Duration::from_secs(21),
+    };
+    let ask = EpisodeAsk {
+        budget,
+        ..ask("12.5", None)
+    };
+    let source = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let answered = tokio::time::timeout(budget.total, source.resolve(&OPEN, &show(), &ask)).await;
+    assert!(answered.is_ok(), "ended within its budget");
+    assert_eq!(stood.sites.asked(), [numbered_13()]);
+    assert!(!stood.hianime.asked().is_empty(), "the site was asked");
 }
