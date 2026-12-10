@@ -228,6 +228,17 @@ pub fn kept(pool: &SqlitePool, id: SourceId) -> Health {
 /// requests that fail together count as two.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Whether a request cut past its budget says the source's site
+/// failed at once: only a request that may ask the site
+/// ([`crate::sources::SiteAccess::Open`]) and is not paced behind what
+/// a viewer waits on ([`crate::sources::RequestClass::paced`]). A
+/// paced request may have spent its budget held by the app's own
+/// pacing, and a closed one asked no site.
+#[must_use]
+pub const fn cut_is_failure(cx: crate::sources::Cx) -> bool {
+    !cx.class.paced() && matches!(cx.site, crate::sources::SiteAccess::Open)
+}
+
 /// Record `outcome` of a request to `id`'s site at `now`. Nothing is
 /// written when the record does not change.
 pub fn record(pool: &SqlitePool, id: SourceId, outcome: Outcome, now: u64) {

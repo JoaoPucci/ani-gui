@@ -289,9 +289,7 @@ impl Walk<'_, '_> {
             }
             Err(_) => {
                 tracing::debug!(source = id.label(), "sources: cut past its budget");
-                // A paced request may have spent its budget held by the
-                // app's own pacing, and a closed one asked no site.
-                if !self.asked.cx.class.paced() && cx.site == SiteAccess::Open {
+                if health::cut_is_failure(cx) {
                     health::record(self.pool, id, Outcome::Failed(Failure::AtOnce), self.now);
                 }
                 self.not_now = true;
