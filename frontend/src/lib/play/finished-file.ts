@@ -45,6 +45,19 @@ export interface FinishedFileDeps {
 	forget?: (showId: string, episode: number) => void;
 }
 
+/** Forget where each episode of `showId` after `episode`, up to
+ *  `covers`, was left: a file holding them was watched through, so they
+ *  are left part-way no more, and a place kept in one would open the
+ *  file again. */
+export function forgetHeld(
+	showId: string,
+	episode: number,
+	covers: number,
+	forget: (showId: string, episode: number) => void
+): void {
+	for (let ep = episode + 1; ep <= covers; ep++) forget(showId, ep);
+}
+
 /** Tell the backend `file` was watched to its end, when it holds more
  *  than its episode, and write the episode it recorded to the trackers.
  *  The episode recorded, or `null`; never rejects. */
@@ -53,9 +66,7 @@ export async function finishFile(
 	deps: FinishedFileDeps
 ): Promise<number | null> {
 	if (file.covers === null) return null;
-	// Watched through, the episodes it holds after its first are left
-	// part-way no more: a place kept in one would open the file again.
-	for (let ep = file.episode + 1; ep <= file.covers; ep++) deps.forget?.(file.showId, ep);
+	if (deps.forget) forgetHeld(file.showId, file.episode, file.covers, deps.forget);
 	// How far the file goes, as its session said: the backend records
 	// the watch by the file the play served, not by another source's.
 	const marked = await deps.finished({ ...file.args, covers: file.covers }).then(
