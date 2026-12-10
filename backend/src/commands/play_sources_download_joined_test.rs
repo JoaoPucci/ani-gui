@@ -89,3 +89,23 @@ async fn a_range_downloads_a_file_holding_two_episodes_once() {
     assert!(!calls.contains("/1/2/master.m3u8"), "{calls}");
     assert_eq!(seated.sites[0].asked(), vec![(1, 1)], "episode 2 not asked");
 }
+
+proptest::proptest! {
+    /// An episode is reported included exactly when the last file holds
+    /// it besides its own first episode, and the report names both.
+    #[test]
+    fn an_episode_is_included_exactly_when_the_last_file_holds_it_besides_its_first(
+        first in 0u32..50,
+        more in 0u32..4,
+        n in 0u32..60,
+    ) {
+        let last = first + more;
+        let report = included(Some((first, last)), &n.to_string());
+        if first < n && n <= last {
+            proptest::prop_assert_eq!(report, Some(format!("{INCLUDED} {n} {first}")));
+        } else {
+            proptest::prop_assert_eq!(report, None);
+        }
+        proptest::prop_assert_eq!(included(None, &n.to_string()), None);
+    }
+}

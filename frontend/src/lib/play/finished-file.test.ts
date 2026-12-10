@@ -3,7 +3,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { PlayArgs } from '$lib/api';
-import { finishFile, type FinishedFile } from './finished-file';
+import { finishFile, finishedFileOf, type FinishedFile, type PlayingFile } from './finished-file';
+import { kitsuRefAnswer } from '$lib/testing/wire-answers';
 
 const ARGS: PlayArgs = { title: 'Gintama', episode: '1', mode: 'sub', kitsu_id: '7' };
 
@@ -52,5 +53,54 @@ describe('finishFile', () => {
 		expect(quiet).not.toHaveBeenCalled();
 		const broken = vi.fn(() => Promise.reject(new Error('tracker down')));
 		expect(await finishFile(file(), { finished, syncTrackers: broken })).toBe(2);
+	});
+});
+
+describe('finishedFileOf', () => {
+	const show = kitsuRefAnswer({
+		canonical_title: 'Gintama',
+		episode_count: 201,
+		status: 'finished'
+	});
+	const playing = (over: Partial<PlayingFile> = {}): PlayingFile => ({
+		show,
+		showId: '7',
+		episode: 1,
+		covers: 2,
+		mode: 'sub',
+		as: { kitsuId: '7', recordAs: '7', mirrors: true },
+		fromGuess: false,
+		...over
+	});
+
+	it('names the play as a switch would, with what the trackers are told', () => {
+		const file = finishedFileOf(playing({ mode: 'dub', version: 'uncensored' }));
+		expect(file).toMatchObject({
+			args: { title: 'Gintama', episode: '1', mode: 'dub', kitsu_id: '7', version: 'uncensored' },
+			showId: '7',
+			covers: 2,
+			mirror: true,
+			seriesTotal: 201,
+			seriesFinished: true
+		});
+	});
+
+	it("writes nothing to the trackers for a guessed card's play, or one that does not mirror", () => {
+		expect(finishedFileOf(playing({ fromGuess: true }))?.mirror).toBe(false);
+		expect(finishedFileOf(playing({ as: { recordAs: '7', mirrors: false } }))?.mirror).toBe(false);
+	});
+
+	it('is nothing for a file of one episode, or before the show is read', () => {
+		expect(finishedFileOf(playing({ covers: null }))).toBeNull();
+		expect(finishedFileOf(playing({ show: null }))).toBeNull();
+		expect(finishedFileOf(playing({ show: { ...show, canonical_title: '' } }))).toBeNull();
+	});
+
+	it('counts a show still airing as not finished, and one with no count as unknown', () => {
+		const airing = finishedFileOf(
+			playing({ show: { ...show, status: 'current', episode_count: null } })
+		);
+		expect(airing?.seriesFinished).toBe(false);
+		expect(airing?.seriesTotal).toBeNull();
 	});
 });

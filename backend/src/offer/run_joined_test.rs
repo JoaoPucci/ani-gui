@@ -308,3 +308,29 @@ async fn a_source_that_could_not_say_is_asked_again_at_the_next_play() {
     play_on(&pool, &sites.seats, &lasting(24), PLAY).await;
     assert_eq!(sites.asked_next(0), vec![2, 2], "nothing was learned");
 }
+
+proptest::proptest! {
+    /// A join keeps its two episodes, the file's length to the nearest
+    /// second, and Kitsu's length of its first as where the next begins.
+    #[test]
+    fn a_join_keeps_the_measured_length_to_the_second(
+        first in 1u32..100,
+        secs in 0.0f64..20_000.0,
+        minutes in 1u32..200,
+    ) {
+        let made = super::joined::join(first, first + 1, secs, minutes);
+        proptest::prop_assert_eq!(made.first, first);
+        proptest::prop_assert_eq!(made.last, first + 1);
+        proptest::prop_assert!((f64::from(made.secs) - secs).abs() <= 0.5);
+        proptest::prop_assert_eq!(made.split, minutes * 60);
+    }
+
+    /// A length past what a second count holds is kept as the most it
+    /// holds, and a negative one as none.
+    #[test]
+    fn a_join_clamps_a_length_out_of_range(secs in proptest::prop_oneof![-1.0e12f64..0.0, 5.0e9f64..1.0e15]) {
+        let made = super::joined::join(1, 2, secs, 24);
+        let want = if secs < 0.0 { 0 } else { u32::MAX };
+        proptest::prop_assert_eq!(made.secs, want);
+    }
+}
