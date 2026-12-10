@@ -177,7 +177,7 @@ fn released(state: Arc<AppState>) -> Router {
 
 /// A play of show 1's first episode by a viewer who wants no
 /// subtitle language, so no other source is asked for one.
-pub(crate) const PLAY: &str = r#"{"title":"Show 1","episode":"1","mode":"sub","kitsu_id":"1","episode_count":2,"subtype":"TV","year":1998,"locale":""}"#;
+const PLAY: &str = r#"{"title":"Show 1","episode":"1","mode":"sub","kitsu_id":"1","episode_count":2,"subtype":"TV","year":1998,"locale":""}"#;
 
 pub(crate) fn with(extra: &Value) -> Value {
     let mut asked: Value = serde_json::from_str(PLAY).expect("the play");
@@ -187,7 +187,7 @@ pub(crate) fn with(extra: &Value) -> Value {
     asked
 }
 
-pub(crate) fn query_of(asked: &Value) -> String {
+fn query_of(asked: &Value) -> String {
     let pairs: Vec<(String, String)> = asked
         .as_object()
         .expect("an object")
@@ -223,7 +223,7 @@ pub(crate) async fn send(router: &Router, http: &str, uri: &str, body: Option<&s
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Told {
     pub(crate) status: StatusCode,
-    pub(crate) kind: Option<String>,
+    kind: Option<String>,
     pub(crate) body: String,
 }
 
@@ -273,7 +273,7 @@ fn unsessioned(body: &str) -> String {
     out
 }
 
-pub(crate) fn rows(state: &AppState) -> Vec<String> {
+fn rows(state: &AppState) -> Vec<String> {
     crate::cache::meta_cache_entries_prefix(&state.cache_pool, "")
         .expect("rows")
         .into_iter()
@@ -312,7 +312,7 @@ pub(crate) fn history(state: &AppState) -> Vec<crate::history::HistoryEntry> {
 
 /// A player the configuration names that is not there: a hand-off
 /// resolves, then fails to start it, the same way in both twins.
-pub(crate) fn no_player(state: &AppState) {
+fn no_player(state: &AppState) {
     let config = crate::config::Config {
         external_player: "/nonexistent/ani-gui-test-player".into(),
         syncplay_binary: "/nonexistent/ani-gui-test-syncplay".into(),

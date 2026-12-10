@@ -2750,3 +2750,6 @@ mod referer_prop_tests;
 #[cfg(test)]
 #[path = "play_referer_test.rs"]
 mod referer_tests;
+#[cfg(test)]
+#[path = "play_sources_kitsu_prop_test.rs"]
+mod sources_kitsu_prop_tests;

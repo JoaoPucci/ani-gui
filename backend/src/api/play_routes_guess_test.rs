@@ -190,6 +190,49 @@ async fn a_listing_the_settling_source_remembers_settles_the_guess_without_a_rea
         searched,
         "nothing read again"
     );
+    // A guess settled as the play answers is the show's: the resolve
+    // records it on the card's row.
+    assert_eq!(
+        the_row(&seated.state, &card()).kitsu_id.as_deref(),
+        Some("1")
+    );
+}
+
+/// Teach the settling source the listing it picks for show 1, as a
+/// card's check does.
+async fn checked(state: &AppState) {
+    let check: crate::commands::availability::AvailabilityArgs =
+        serde_json::from_value(json!({ "title": "Show 1", "mode": "sub", "kitsu_id": "1" }))
+            .expect("args");
+    crate::commands::availability::check_availability(state, &check)
+        .await
+        .expect("checked");
+}
+
+#[tokio::test]
+async fn a_card_whose_row_is_gone_asks_reads_nothing_and_records_nothing() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+
+    let answer = played(&app, &guessed(&card(), &json!({}))).await;
+    assert_eq!(answer["guess_settle"], json!({ "state": "ask" }));
+    assert_eq!(seated.table.asked(), []);
+    marked(&app, &guessed(&card(), &json!({}))).await;
+    assert_eq!(history(&seated.state), []);
+}
+
+#[tokio::test]
+async fn with_no_ticket_to_be_had_the_guess_asks_and_nothing_is_read() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    let _full = crate::commands::held_fill::work::none_to_be_had();
+    let answer = played(&app, &guessed(&card(), &json!({}))).await;
+    assert_eq!(answer["guess_settle"], json!({ "state": "ask" }));
+    assert_eq!(seated.table.asked(), []);
 }
 
 #[tokio::test]
@@ -358,5 +401,81 @@ async fn a_guessed_cards_external_play_records_its_watch_on_the_cards_own_row() 
     assert_eq!(rows_now[0].kitsu_id, None);
     assert_ne!(rows_now[0].watched_at, Some(1_792_400_000_000));
     // No read was started for a hand-off: nobody holds its slip.
+    assert_eq!(seated.table.asked(), []);
+}
+
+/// A stand-in hand-off binary at `dir`, writing what it is handed to
+/// the returned file.
+#[cfg(unix)]
+fn stub_binary(dir: &std::path::Path, name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let argv = dir.join(format!("{name}-argv"));
+    let binary = dir.join(name);
+    std::fs::write(
+        &binary,
+        format!(
+            "#!/bin/sh\n{}\n",
+            crate::stub_file::publish(&argv, "printf '%s\\n' \"$@\"")
+        ),
+    )
+    .expect("a binary");
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    (binary, argv)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_settled_guess_handed_to_the_external_player_records_the_show() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let dir = tempfile::tempdir().expect("dir");
+    let (player, argv) = stub_binary(dir.path(), "player");
+    let config = crate::config::Config {
+        external_player: player.display().to_string(),
+        ..crate::config::Config::default()
+    };
+    crate::config::write_config(&seated.state.config_path, &config).expect("settings");
+    card_row(&seated.state, &card(), "Show 1", None);
+    checked(&seated.state).await;
+    let app = test_router(Arc::clone(&seated.state));
+
+    let body = guessed(&card(), &json!({ "episode": "2" }));
+    let opened = send(&app, "POST", "/api/play/external", Some(&body)).await;
+    assert_eq!(opened.status(), StatusCode::ACCEPTED);
+    super::tests::handed(&argv).await;
+    let row = the_row(&seated.state, &card());
+    assert_eq!(row.ep_no, "2");
+    assert_eq!(row.kitsu_id.as_deref(), Some("1"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_guessed_cards_syncplay_records_its_watch_on_the_cards_own_row() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let dir = tempfile::tempdir().expect("dir");
+    let (binary, argv) = stub_binary(dir.path(), "syncplay");
+    let config = crate::config::Config {
+        syncplay_binary: binary.display().to_string(),
+        ..crate::config::Config::default()
+    };
+    crate::config::write_config(&seated.state.config_path, &config).expect("settings");
+    card_row(&seated.state, &card(), "The Row's Own Title", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    let body = guessed(&card(), &json!({ "episode": "2" }));
+    let opened = send(&app, "POST", "/api/play/syncplay", Some(&body)).await;
+    assert_eq!(opened.status(), StatusCode::ACCEPTED);
+    let handed = super::tests::handed(&argv).await;
+    assert!(
+        handed.contains("https://cdn.invalid/1/2/master.m3u8"),
+        "{handed}"
+    );
+    let rows_now = history(&seated.state);
+    assert_eq!(rows_now.len(), 1, "{rows_now:?}");
+    assert_eq!(rows_now[0].id, card());
+    assert_eq!(rows_now[0].ep_no, "2");
+    assert_eq!(rows_now[0].kitsu_id, None);
+    assert_ne!(rows_now[0].watched_at, Some(1_792_400_000_000));
     assert_eq!(seated.table.asked(), []);
 }
