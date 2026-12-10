@@ -447,3 +447,30 @@ async fn a_listing_heard_while_the_kept_one_was_heard_replaces_it() {
     let kept = memory::listing(&state.cache_pool, KITSU).expect("kept");
     assert_eq!(kept.copies[0].listed.len(), 4, "{kept:?}");
 }
+
+#[tokio::test]
+async fn a_listing_heard_before_the_one_kept_does_not_replace_it_past_an_overlap() {
+    // Two checks overlap: the second's listing is kept. A play heard
+    // wholly before that second check began, though it overlapped the
+    // first, learns last and does not put its older listing back.
+    use crate::commands::listing_tags::{Begun, ListingSink, Recorder};
+    let table = site();
+    let state = state(&table, true);
+    let older = retagged_listing();
+    let mut newer = retagged_listing();
+    newer.push(row(315, 5, Some("4")));
+    let play = Recorder::new(&state).learning_for(Some(KITSU));
+    let first = Recorder::new(&state).learning_for(Some(KITSU));
+    let second = Recorder::new(&state).learning_for(Some(KITSU));
+    let play_begun = Begun::now();
+    let first_begun = Begun::now();
+    play.heard(KEY, &older, play_begun.picked());
+    let second_begun = Begun::now();
+    first.heard(KEY, &older, first_begun.picked());
+    second.heard(KEY, &newer, second_begun.picked());
+    first.picked(&picked_of(&older));
+    second.picked(&picked_of(&newer));
+    play.picked(&picked_of(&older));
+    let kept = memory::listing(&state.cache_pool, KITSU).expect("kept");
+    assert_eq!(kept.copies[0].listed.len(), 5, "{kept:?}");
+}

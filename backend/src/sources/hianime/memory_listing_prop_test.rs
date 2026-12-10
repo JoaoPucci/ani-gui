@@ -429,9 +429,9 @@ fn hearing(run: u64, start: u64, len: u64) -> crate::commands::listing_tags::Hea
 
 proptest! {
     /// A listing read over the one kept replaces it unless it was heard
-    /// wholly before it, in the same run. What is kept is heard over
-    /// what each replaced: a read heard wholly before the one it
-    /// replaced is still heard before what is kept.
+    /// wholly before it, in the same run, and is kept with its own
+    /// hearing: what is kept is the read's listing, so it is that read
+    /// a later one is ordered against.
     #[test]
     fn a_listing_replaces_the_kept_one_unless_heard_wholly_before_it(
         stored in proptest::option::of((1u64..3, 0u64..50, 0u64..20)),
@@ -460,12 +460,7 @@ proptest! {
         if let Some(kept) = kept {
             prop_assert_eq!(&kept.copies, &read.copies);
             prop_assert_eq!(kept.heard.is_some(), new.is_some());
-            if let (Some(heard), Some(n)) = (kept.heard, new) {
-                prop_assert!(heard.start <= n.start && heard.at >= n.at);
-                if let Some(s) = stored.filter(|s| s.run == n.run && n.start < s.at) {
-                    prop_assert!(heard.start <= s.start && heard.at >= s.at);
-                }
-            }
+            prop_assert_eq!(kept.heard, new);
         }
         // Nothing kept: whatever is read is kept, with its hearing.
         let first = read.clone().over(new, None).expect("kept");
