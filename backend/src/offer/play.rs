@@ -6,10 +6,11 @@
 //! with what the caller was handed where the catalogue read nothing;
 //! the sources are seated as the settings and their health leave them
 //! ([`super::standing::seats`]); and the plan is run over them
-//! ([`super::run`]). Nothing served is one of two errors:
+//! ([`super::run`]). Nothing served is one of three errors:
 //! [`AniError::NotPlayableNow`] when a source that might have served
-//! did not answer or could not be asked, and
-//! [`AniError::EpisodeUnavailable`] when every source asked said it
+//! did not answer or could not be asked; for a dub,
+//! [`AniError::NoDub`] when a source's file was found to hold no dub;
+//! and [`AniError::EpisodeUnavailable`] when every source asked said it
 //! does not have the episode.
 //!
 //! A source with a list of its own may come to remember a show's

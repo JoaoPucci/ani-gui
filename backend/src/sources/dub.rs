@@ -6,27 +6,30 @@
 //! 1. A verdict kept for this source, episode and file answers at once
 //!    ([`kept`]).
 //! 2. Its master is read and asked what it declares
-//!    ([`crate::scraper::audio_track::dub_declared`]): a file with a
-//!    track a dub play can start on plays, and one whose tracks are all
-//!    Japanese is no dub.
+//!    ([`crate::scraper::audio_track::dub_declared`]), as the player
+//!    reads it: a file with a track a dub play can start on plays, one
+//!    whose tracks are all Japanese is no dub, and one whose tracks say
+//!    no language beside none in another plays and keeps nothing.
 //! 3. A file that says nothing of its audio plays at once from a
 //!    source whose dub is trusted ([`crate::sources::Trusts`]), and
 //!    from one whose dub is checked it is compared with the same
-//!    source's sub of the episode ([`compare`]): a different segment
+//!    source's sub of the episode (`compare`): a different segment
 //!    layout, or a different whole segment a third of the way in, is a
 //!    real dub; the same at a third and at two thirds is the sub's
 //!    audio served as a dub.
 //!
 //! A file that is no dub is noted known-bad where the source keeps its
 //! notes of the episode ([`crate::sources::notes::note_bad`]), with a
-//! mark saying why ([`kept::mark_no_dub`]), and the plan moves on. A comparison that could not be finished, a
-//! read that failed or ran out of time, plays and is checked again on
-//! the next play: nothing is kept of it.
+//! mark saying why ([`kept::mark_no_dub`]), and the plan moves on. A
+//! file in a copy the source keeps no notes of is passed over with
+//! nothing noted. A comparison that could not be finished, a read that
+//! failed or ran out of time, plays and is checked again on the next
+//! play: nothing is kept of it.
 //!
 //! What is read goes where a play's reads of the same file go. The
 //! same source's sub is asked of the source itself, with the play's
-//! request class and budget, so a failure of the source's site counts
-//! in its health by the source's own rules. The playlists and segments
+//! request class and budget and [`SUB_GRACE`] past it, so a failure of
+//! the source's site counts in its health by the source's own rules. The playlists and segments
 //! are read through [`StreamFiles`], which the source hands out
 //! ([`crate::sources::Source::files`]); a failure there is nobody's
 //! health.

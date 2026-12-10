@@ -26,7 +26,7 @@ pub trait StreamFiles: Send + Sync {
     ) -> Result<(String, String), AniError>;
 
     /// The segment at `url`, asked with `referer`, whole, up to
-    /// [`SEGMENT_CAP`].
+    /// `SEGMENT_CAP`.
     ///
     /// # Errors
     /// Whatever kept it from being read, a segment past the cap among
