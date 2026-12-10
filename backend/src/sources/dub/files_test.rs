@@ -175,3 +175,29 @@ async fn a_range_of_no_bytes_is_asked_for_whole_and_reads_nothing() {
         "no last byte to name"
     );
 }
+
+#[tokio::test]
+async fn a_range_answered_with_other_bytes_than_asked_is_a_failure() {
+    // A host that clips a range at its end, or answers with a range of
+    // its own: what came back is not the segment asked for.
+    for served in [500usize, 1500] {
+        let host = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/all.ts"))
+            .respond_with(ResponseTemplate::new(206).set_body_bytes(vec![0x47; served]))
+            .mount(&host)
+            .await;
+        let read = reader()
+            .range(
+                &cx(RequestClass::ViewerPlay),
+                &format!("{}/all.ts", host.uri()),
+                None,
+                ByteRange {
+                    start: 1000,
+                    len: 1000,
+                },
+            )
+            .await;
+        assert!(read.is_err(), "{served} bytes for 1000 asked");
+    }
+}
