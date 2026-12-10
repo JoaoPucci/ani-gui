@@ -80,13 +80,18 @@ export function createSettledRecord(record: (unverified: boolean) => boolean): S
 	let waiting: boolean | null = null;
 	// The session the waiting record landed in.
 	let current: AbortSignal | undefined;
+	// What is told once the waiting record is made.
+	let made: (() => void) | undefined;
 	const retry = () => {
-		if (waiting !== null && record(waiting)) waiting = null;
+		if (waiting === null || !record(waiting)) return;
+		waiting = null;
+		made?.();
 	};
 	return {
-		landed: (unverified, signal) => {
+		landed: (unverified, signal, recorded) => {
 			if (signal?.aborted) return;
 			waiting = unverified;
+			made = recorded;
 			signal?.addEventListener(
 				'abort',
 				() => {

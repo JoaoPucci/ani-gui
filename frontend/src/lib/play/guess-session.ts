@@ -10,11 +10,13 @@ import { followSettle, type Quiet, type QuietDeps } from './guess-hold';
 
 /** Sessions noted, the oldest let go past this many. */
 const KEPT = 64;
-/** A session's settle, and whether the episode it opened on is one it
- *  could not verify. */
+/** A session's settle, whether the episode it opened on is one it
+ *  could not verify, and, once it settled after its play answered,
+ *  whether the record that asks for is still to be made. */
 interface Noted {
 	settle: GuessSettle;
 	unverified: boolean;
+	recordDue?: boolean;
 }
 const settles = new Map<string, Noted>();
 
@@ -23,11 +25,16 @@ export function noteGuessSettle(
 	session: Pick<CreateSessionResponse, 'session_id' | 'guess_settle' | 'episode_unverified'>
 ): void {
 	if (!session.guess_settle) return;
-	settles.delete(session.session_id);
-	settles.set(session.session_id, {
+	keep(session.session_id, {
 		settle: session.guess_settle,
 		unverified: session.episode_unverified === true
 	});
+}
+
+/** Keep `noted` for `sessionId`, the latest, letting the oldest go. */
+function keep(sessionId: string, noted: Noted): void {
+	settles.delete(sessionId);
+	settles.set(sessionId, noted);
 	while (settles.size > KEPT) {
 		const oldest = settles.keys().next().value;
 		if (oldest === undefined) break;
@@ -49,7 +56,9 @@ export interface SessionDeps extends Omit<QuietDeps, 'settled'> {
 
 /** Follow the settle the session `sessionId` was opened with
  *  ({@link followSettle}). Once it lands the session is noted settled,
- *  so a player opened on it again records nothing again. */
+ *  with its record due until the player says it was made
+ *  ({@link noteRecorded}): a player opened on it again before then asks
+ *  for the record again, and after it, records nothing again. */
 export function followSession(
 	sessionId: string,
 	deps: SessionDeps,
@@ -57,15 +66,16 @@ export function followSession(
 ): Quiet | undefined {
 	const noted = settles.get(sessionId);
 	if (!noted) return undefined;
+	if (noted.recordDue) deps.settled(noted.unverified);
 	return followSettle(
 		noted.settle,
 		{
 			...deps,
 			settled: () => {
-				noteGuessSettle({
-					session_id: sessionId,
-					guess_settle: { state: 'settled' },
-					episode_unverified: noted.unverified
+				keep(sessionId, {
+					settle: { state: 'settled' },
+					unverified: noted.unverified,
+					recordDue: true
 				});
 				deps.settled(noted.unverified);
 			}
@@ -76,7 +86,8 @@ export function followSession(
 
 /** Note that the record the settle of `sessionId` asked for is made. */
 export function noteRecorded(sessionId: string): void {
-	void sessionId;
+	const noted = settles.get(sessionId);
+	if (noted) noted.recordDue = false;
 }
 
 /** Test seam: forget every noted settle. */
