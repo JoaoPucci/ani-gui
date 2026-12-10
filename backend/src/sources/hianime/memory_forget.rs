@@ -44,8 +44,9 @@ pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, label: &str) {
 }
 
 /// Note that every guessed address of extra `label` of copy `key`
-/// answered gone in `mode`: it is not guessed there again, nor offered
-/// there, until the listing is read again.
+/// answered gone in `mode`: it is not guessed there again, and is
+/// offered there only from rows of its own, until the listing is read
+/// again.
 pub fn forget_guesses(pool: &SqlitePool, kitsu_id: &str, key: &str, label: &str, mode: &str) {
     let _held = WRITE
         .lock()
