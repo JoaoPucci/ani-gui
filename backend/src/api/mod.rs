@@ -180,6 +180,7 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/availability/warm", post(post_availability_warm))
         .route("/api/play", post(play_routes::play))
         .route("/api/play/stream", get(play_routes::play_stream))
+        .route("/api/play/guess-settle", post(play_routes::guess_settle))
         .route("/api/download/stream", get(play_routes::download_stream))
         .route("/api/download/default-dir", get(get_download_default_dir))
         .route("/api/play/external", post(play_routes::external))
@@ -857,7 +858,7 @@ async fn post_play_mark_watched(
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
     let begun = crate::history::guard::epoch(&state.history_path);
-    let key = args.resolution_key();
+    let key = crate::commands::play_sources::marked_key(&state, &args).await;
     if let Ok(Some(cached)) = crate::commands::play_resolution_cache::get(&state.cache_pool, &key) {
         if !cached.show_id.is_empty() {
             // The row, the watched-at stamp and, when the frontend

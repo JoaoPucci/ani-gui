@@ -53,6 +53,9 @@ import { readFileSync } from 'node:fs';
 import {
 	MEDIA_KINDS,
 	VERSION_KINDS,
+	GUESS_SETTLE_STATES,
+	type GuessSettle,
+	type GuessSettleAsk,
 	type AiringStatus,
 	type AniErrorPayload,
 	type AppInfo,
@@ -447,8 +450,10 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		versions: '?object[]',
 		version: '?string',
 		own_listing: '?boolean',
-		line_kept: '?boolean'
+		line_kept: '?boolean',
+		guess_settle: '?object'
 	} satisfies Spec<CreateSessionResponse>,
+	GuessSettle: { state: 'string', ticket: '?number' } satisfies Spec<GuessSettle>,
 	SessionSubtitle: {
 		lang: 'string',
 		label: 'string',
@@ -955,6 +960,7 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			guess_row: 'optional',
 			card_row: 'optional',
 			guess_id: 'optional',
+			shown_id: 'optional',
 			caption: 'optional'
 		} satisfies BodySpec<PlayArgs>,
 		// Added to every play by `withUiLocale` in api.ts, not by the type.
@@ -1005,6 +1011,9 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			playing: 'optional',
 			download_max: 'optional'
 		} satisfies BodySpec<StepsAsk>
+	},
+	GuessSettleAsk: {
+		spec: { guess_row: 'required', kitsu_id: 'required' } satisfies BodySpec<GuessSettleAsk>
 	},
 	OtherAudioAsk: {
 		spec: {
@@ -1249,6 +1258,7 @@ const SEAMS = ['from', 'into'] as const;
 same<(typeof SEAMS)[number], Seam>(true);
 same<OfferWithheld['reason'], (typeof OFFER_WITHHELD_REASONS)[number]>(true);
 same<NonNullable<ShowOffer['unsettled']>, (typeof OFFER_UNSETTLED)[number]>(true);
+same<GuessSettle['state'], (typeof GUESS_SETTLE_STATES)[number]>(true);
 const OFFER_KINDS = ['guess', 'again'] as const;
 same<(typeof OFFER_KINDS)[number], NonNullable<LinkVerdict['offer']>>(true);
 
@@ -1275,7 +1285,8 @@ const ENUMS: Record<string, readonly string[]> = {
 	OnboardingSurface: ONBOARDING_SURFACES,
 	OnboardingMoment: ONBOARDING_MOMENTS,
 	OfferWithheldReason: OFFER_WITHHELD_REASONS,
-	OfferUnsettled: OFFER_UNSETTLED
+	OfferUnsettled: OFFER_UNSETTLED,
+	GuessSettleState: GUESS_SETTLE_STATES
 };
 
 // — The error envelope ——————————————————————————————————————————————

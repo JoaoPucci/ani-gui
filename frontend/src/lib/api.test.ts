@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guessPlayed, notePlayed, __resetGuessPlaysForTests } from '$lib/history/guess-plays';
+import { guessSettleOf, __resetGuessSettlesForTests } from './play/guess-session';
 import { readPosition, savePosition } from './play/watch-position';
 import { getLocale } from '$lib/paraglide/runtime';
 import type { RefillEnded } from './refill/refill-waiter';
@@ -91,6 +92,9 @@ import {
 	type DownloadProgress,
 	type DownloadResponse,
 	type HeroPick,
+	refillLanded,
+	guessSettleNow,
+	type GuessSettle,
 	type FlagOverridesView,
 	type HeroWalkView,
 	type KitsuAnimeRef,
@@ -785,6 +789,54 @@ describe('playStream', () => {
 		expect(new URL(es2.url).searchParams.has('card_row')).toBe(false);
 		es2.dispatch('done', wire<CreateSessionResponse>(donePayload()));
 		await plain;
+	});
+
+	it('names the show a linked guessed session plays on the SSE query when given, and only then', async () => {
+		const promise = playStream(
+			{
+				title: 'X',
+				episode: '1',
+				mode: 'sub',
+				guess_row: 'listing:x-1',
+				guess_id: '9999',
+				shown_id: '42'
+			},
+			() => {}
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		expect(new URL(es.url).searchParams.get('shown_id')).toBe('42');
+		expect(new URL(es.url).searchParams.get('guess_id')).toBe('9999');
+		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await promise;
+		const plain = playStream({ title: 'X', episode: '1', mode: 'sub' }, () => {});
+		await Promise.resolve();
+		await Promise.resolve();
+		const es2 = FakeEventSource.instances[1];
+		expect(new URL(es2.url).searchParams.has('shown_id')).toBe(false);
+		es2.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await plain;
+	});
+
+	it("notes the settle a guessed card's session answered with, for the player it opens", async () => {
+		__resetGuessSettlesForTests();
+		const promise = playStream(
+			{ title: 'X', episode: '1', mode: 'sub', guess_row: 'listing:x-1', guess_id: '42' },
+			() => {}
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		es.dispatch(
+			'done',
+			wire<CreateSessionResponse>({
+				...donePayload(),
+				guess_settle: { state: 'settling', ticket: 3 }
+			})
+		);
+		await promise;
+		expect(guessSettleOf('sid')).toEqual({ state: 'settling', ticket: 3 });
 	});
 
 	it('appends kitsu_id to the SSE query when provided', async () => {
@@ -1510,6 +1562,32 @@ describe('kitsuEpisodes', () => {
 		await new Promise((r) => setTimeout(r, 0));
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(onRefill).not.toHaveBeenCalled();
+	});
+});
+
+describe('guessSettleNow', () => {
+	it("POSTs the card's row and the streamed show, and reads the settle", async () => {
+		const fetchMock = mockFetchOnce<GuessSettle>({ state: 'settled' });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const known = await guessSettleNow({ guess_row: 'listing:show-1', kitsu_id: '1' });
+		expect(known).toEqual({ state: 'settled' });
+		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe(`${BASE}/api/play/guess-settle`);
+		expect(init.method).toBe('POST');
+		expect(JSON.parse(init.body as string)).toEqual({
+			guess_row: 'listing:show-1',
+			kitsu_id: '1'
+		});
+	});
+});
+
+describe('refillLanded', () => {
+	it('waits on the tickets through the shared refill wait, and says whether one landed', async () => {
+		const fetchMock = refillingFetch<never[]>([], [], true);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		await expect(refillLanded([7])).resolves.toBe(true);
+		const wait = fetchMock.mock.calls.find((c) => (c[0] as string).endsWith('/api/refills/wait'));
+		expect(JSON.parse(wait?.[1]?.body as string)).toEqual({ tickets: [7] });
 	});
 });
 

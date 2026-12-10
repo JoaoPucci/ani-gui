@@ -24,6 +24,7 @@ use crate::scraper::provider::ProviderId;
 use crate::sources::listing::ListingSource;
 use crate::sources::{Addressing, Brings, Descriptor, SourceId};
 
+pub mod guess_settle;
 pub mod memory;
 pub mod memory_listing;
 pub mod memory_play;

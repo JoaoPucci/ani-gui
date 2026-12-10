@@ -410,6 +410,7 @@ fn session(full: bool) -> CreateSessionResponse {
         episode_unverified: full,
         own_listing: full,
         line_kept: full,
+        guess_settle: some(full, offer::guess_settle(true)),
     }
 }
 

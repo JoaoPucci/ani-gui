@@ -138,6 +138,14 @@ pub struct PlayArgs {
     /// reads the same way.
     #[serde(default, deserialize_with = "crate::kitsu_id::deserialize_optional")]
     pub guess_id: Option<String>,
+    /// The Kitsu id of the show a guessed Continue card's session
+    /// plays, sent with [`Self::guess_row`] once another show was picked
+    /// for the card from that session while what plays stays the show
+    /// before: [`Self::guess_id`] then names the pick. Only the video
+    /// sources read it, for the show to stream; the released play reads
+    /// the title. `None` for every other play.
+    #[serde(default, deserialize_with = "crate::kitsu_id::deserialize_optional")]
+    pub shown_id: Option<String>,
     /// The history row of a Continue card that opened this play with no
     /// guess: a line the user named, or one a play recorded. Its play
     /// never replaces the show that line records
@@ -211,6 +219,20 @@ impl PlayArgs {
                 .as_deref()
                 .filter(|_| self.lands_on_guess_row(played))
         })
+    }
+
+    /// The Kitsu entry the video sources play for this request: the
+    /// page's ([`Self::kitsu_id`]), or for a guessed Continue card's
+    /// play the show its session streams ([`Self::shown_id`]), else its
+    /// guess ([`Self::guess_id`]). `None` when it names none.
+    #[must_use]
+    pub fn sources_kitsu_id(&self) -> Option<&str> {
+        let named = if self.guess_row.is_some() {
+            self.shown_id.as_deref().or(self.guess_id.as_deref())
+        } else {
+            self.kitsu_id.as_deref()
+        };
+        named.and_then(crate::history::kitsu_id_in)
     }
 
     /// What the viewer wants of a listing: the renderer's locale, or
@@ -780,6 +802,7 @@ pub(crate) mod tests {
                 guess_row: None,
                 card_row: None,
                 guess_id: None,
+                shown_id: None,
                 caption: None,
             };
             let got = scrape_priority(&args);
@@ -884,6 +907,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         let at_start = crate::commands::availability::RowAtStart::read(
@@ -959,6 +983,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         let at_start = crate::commands::availability::RowAtStart::read(
@@ -1023,6 +1048,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         for i in 0..crate::scraper::gate::FAILURE_THRESHOLD + 1 {
@@ -1086,6 +1112,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         }
     }
@@ -1368,6 +1395,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         write_history_on_cache_hit(
@@ -1686,6 +1714,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         }
     }
@@ -1841,6 +1870,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         let mut cached = cached_blank(
@@ -1891,6 +1921,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         let mut cached = cached_blank(
@@ -2473,6 +2504,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         let row = crate::commands::availability::cache_key("race-1", "sub");
@@ -2542,6 +2574,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         let at_start =
@@ -2598,6 +2631,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         let at_start =
@@ -2659,6 +2693,7 @@ pub(crate) mod tests {
             guess_row: None,
             card_row: None,
             guess_id: None,
+            shown_id: None,
             caption: None,
         };
         let at_start =
@@ -2715,3 +2750,6 @@ mod referer_prop_tests;
 #[cfg(test)]
 #[path = "play_referer_test.rs"]
 mod referer_tests;
+#[cfg(test)]
+#[path = "play_sources_kitsu_prop_test.rs"]
+mod sources_kitsu_prop_tests;

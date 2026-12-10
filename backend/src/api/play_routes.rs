@@ -1,9 +1,9 @@
 //! The play, download and hand-off routes in each mode. With the
 //! switch off each is its released handler, untouched; with it on, a
-//! play that names a Kitsu entry and no guessed card goes through the
-//! video sources ([`crate::commands::play_sources`]). Mark-watched is
-//! one route in both modes: the row it reads back names which writer
-//! records the watch.
+//! play that names a Kitsu entry, a guessed Continue card's included,
+//! goes through the video sources ([`crate::commands::play_sources`]).
+//! Mark-watched is one route in both modes: the row it reads back
+//! names which writer records the watch.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use crate::error::AniError;
 
 /// Whether the video sources take the play `args`.
 async fn takes_play(state: &AppState, args: &PlayArgs) -> Option<crate::offer::SourcesOn> {
-    taken(state, args.kitsu_id.as_deref(), args.guess_row.is_some()).await
+    taken(state, args.sources_kitsu_id()).await
 }
 
 /// `/api/play`.
@@ -43,6 +43,25 @@ pub(super) async fn play(
             .await
             .into_response(),
     }
+}
+
+/// `/api/play/guess-settle`: what is known now, with no request to any
+/// source, of a guessed card's guess, asked once the read its page
+/// followed ended, landed or not, and before a late record still due is
+/// made. With the switch off nothing is.
+pub(super) async fn guess_settle(
+    State(state): State<Arc<AppState>>,
+    Json(ask): Json<crate::sources::registry::guess::GuessSettleAsk>,
+) -> Json<crate::sources::registry::guess::GuessSettle> {
+    let kitsu = crate::history::kitsu_id_in(&ask.kitsu_id);
+    let settle = match (kitsu, taken(&state, kitsu).await) {
+        (Some(kitsu), Some(on)) => {
+            crate::commands::play_sources_guess::Guess::named(&ask.guess_row, kitsu)
+                .known_now(&state, on)
+        }
+        _ => crate::sources::registry::guess::Settle::Ask,
+    };
+    Json(settle.told())
 }
 
 /// `/api/play/stream`.
@@ -65,7 +84,7 @@ pub(super) async fn download_stream(
     State(state): State<Arc<AppState>>,
     Query(args): Query<DownloadArgs>,
 ) -> Response {
-    match taken(&state, args.kitsu_id.as_deref(), false).await {
+    match taken(&state, args.kitsu_id.as_deref()).await {
         Some(on) => streamed(move |progress: Progress<DownloadProgress>| async move {
             let path_env = std::env::var("PATH").unwrap_or_default();
             crate::commands::play_sources_download::download_with_tools(
@@ -156,3 +175,7 @@ where
 #[cfg(test)]
 #[path = "play_routes_test.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "play_routes_guess_test.rs"]
+mod guess_tests;

@@ -1,5 +1,5 @@
 //! A play in the video sources: the switch is on, and the play names
-//! a Kitsu entry and no guessed card ([`taken`]). The embedded
+//! a Kitsu entry ([`taken`]). The embedded
 //! player's play is here; downloads and the hand-offs are beside it
 //! ([`super::play_sources_download`], [`super::play_sources_handoff`]),
 //! and each resolves through the same plan ([`crate::offer::play`]).
@@ -10,8 +10,10 @@
 //! under the key of the episode it served ([`kept_key`]), as the
 //! released play writes its own, so the renderer's mark-watched finds
 //! the watch; a play in the video sources never replays a kept row. A
-//! guessed card's play, and a play with no Kitsu entry, stay on the
-//! released path.
+//! guessed Continue card's play streams its guess the same way, as a
+//! guess session recorded on the card's own row
+//! ([`super::play_sources_guess`]). A play with no Kitsu entry stays on
+//! the released path.
 
 use std::sync::Arc;
 
@@ -27,19 +29,16 @@ use crate::offer::plan::Copies;
 use crate::offer::play::Wanted;
 use crate::offer::{Mode, SourcesOn};
 use crate::proxy::MediaKind;
+use crate::sources::registry::guess::Settle;
 use crate::sources::{Audio, Budget, Captions, EpisodeAsk, RequestClass, SourceId};
 
-/// The video sources' mode, when it takes a play naming `kitsu_id`,
-/// asked from a guessed card or not: the switch is on, the play names
-/// a Kitsu entry, and no guessed card asked for it.
-pub(crate) async fn taken(
-    state: &AppState,
-    kitsu_id: Option<&str>,
-    guessed: bool,
-) -> Option<SourcesOn> {
-    if guessed || kitsu_id.and_then(crate::history::kitsu_id_in).is_none() {
-        return None;
-    }
+use super::play_sources_guess::Guess;
+
+/// The video sources' mode, when it takes a play naming `kitsu_id`:
+/// the switch is on and the play names a Kitsu entry
+/// ([`PlayArgs::sources_kitsu_id`] for a play's).
+pub(crate) async fn taken(state: &AppState, kitsu_id: Option<&str>) -> Option<SourcesOn> {
+    kitsu_id.and_then(crate::history::kitsu_id_in)?;
     match crate::offer::mode::of(state).await {
         Mode::Sources(on) => Some(on),
         Mode::Legacy => None,
@@ -164,12 +163,13 @@ pub async fn play<F>(
 where
     F: FnMut(ProgressLine) + Send,
 {
-    let kitsu = args
-        .kitsu_id
-        .as_deref()
-        .and_then(crate::history::kitsu_id_in)
-        .unwrap_or_default();
-    let asked = crate::history::guard::Asked::now(&state.history_path, Some(kitsu));
+    let kitsu = args.sources_kitsu_id().unwrap_or_default();
+    let guess = Guess::of(args, kitsu);
+    // A guessed card's play is no play of a page.
+    let page = guess.is_none().then_some(kitsu);
+    let asked = crate::history::guard::Asked::now(&state.history_path, page);
+    // The quiet settle starts with the play, and is never waited for.
+    let settle = guess.map(|g| g.settle(state, on, args, !args.prefetch));
     let cfg = crate::config::read_config(&state.config_path).unwrap_or_default();
     let locale = args.locale.clone().unwrap_or(cfg.locale);
     let request = Request::of_play(args, kitsu, &locale);
@@ -181,9 +181,13 @@ where
         &mut told_still_working(&mut on_progress),
     )
     .await?;
-    let watch = watch_of(kitsu, &resolved, &args.episode);
+    let watch = watch_for(state, (guess, kitsu), &resolved, &args.episode);
+    let settle = guess.zip(settle).map(|(g, s)| g.answered(state, s));
     if args.writes_history() {
-        super::play_sources_record::write_resolved(state, &watch, asked, args.card());
+        match guess {
+            Some(g) => g.write_resolved(state, &watch, asked, settle == Some(Settle::Settled)),
+            None => super::play_sources_record::write_resolved(state, &watch, asked, args.card()),
+        }
     }
     let version = played_version(args.version, &resolved.played);
     let stream = &resolved.played.served.stream;
@@ -200,17 +204,20 @@ where
         referer: stream.referer.clone().unwrap_or_default(),
         subtitles: stream.subtitles.clone(),
     };
-    Ok(answered(
+    let answer = answered(
         create_session_with_kind(state, &session, MediaKind::Hls)?,
         watch,
         &resolved.played.served,
         version,
-    ))
+    );
+    Ok(super::play_sources_guess::told(answer, settle))
 }
 
 #[path = "play_sources_kept.rs"]
 mod kept;
-pub(crate) use kept::{answered, kept_key, kept_row, played_version, watch_of};
+#[cfg(test)]
+use kept::watch_of;
+pub(crate) use kept::{answered, kept_key, kept_row, marked_key, played_version, watch_for};
 
 #[cfg(test)]
 #[path = "play_sources_test.rs"]

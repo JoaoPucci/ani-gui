@@ -85,6 +85,19 @@ describe('the slip', () => {
 		expect(s.slip).toBe('guess');
 	});
 
+	it("holds while a guessed play's quiet settle reads, and asks nothing once it settled", async () => {
+		const s = new InPlaceLinkSession(fake(true).deps);
+		await s.arrive(CARD.id, GUESS.id);
+		s.quiet = 'holding';
+		expect(s.slip).toBe('holding');
+		s.quiet = 'asks';
+		expect(s.slip).toBe('guess');
+		s.quiet = 'settled';
+		expect(s.slip).toBe('none');
+		// The way to change the show stays on the ⋯ entry.
+		expect(s.offer).not.toBeNull();
+	});
+
 	it('shows nothing for a session no guess opened, or a row that is no guess', async () => {
 		const s = new InPlaceLinkSession(fake().deps);
 		await s.arrive(null, GUESS.id);

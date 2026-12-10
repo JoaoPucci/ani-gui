@@ -28,7 +28,9 @@
  * here reaches a real site in either.
  *
  * The plays branch too: the embedded player's play, the next episode
- * it prepares (a prefetch), and a download. Off, each is the released
+ * it prepares (a prefetch), a download, and the play of a guessed (≈)
+ * Continue card, which names the card's history row and its guess in
+ * place of a Kitsu entry. Off, each is the released
  * one: it goes to its site, is refused, and says it could not reach
  * it. On, each goes through the video sources' plan: the catalogue
  * and every source are refused alike, so nothing is served while a
@@ -100,6 +102,7 @@ interface Checked {
 interface Played {
 	play: { status: number; answer: Record<string, unknown> | null };
 	prefetch: { status: number; answer: Record<string, unknown> | null };
+	guessed: { status: number; answer: Record<string, unknown> | null };
 	download: { event: string | null; answer: Record<string, unknown> | null };
 }
 
@@ -110,6 +113,17 @@ const PLAY = {
 	mode: 'sub',
 	kitsu_id: '1',
 	episode_count: 12
+};
+
+/** A guessed Continue card's play of the same show: the card's row and
+ *  its guess, and no Kitsu entry. */
+const GUESSED = {
+	title: PLAY.title,
+	episode: PLAY.episode,
+	mode: PLAY.mode,
+	episode_count: PLAY.episode_count,
+	guess_row: 'listing:a-show-no-site-lists-31',
+	guess_id: PLAY.kitsu_id
 };
 
 /** The last event of an event stream's text, and its data. */
@@ -179,6 +193,7 @@ async function launchWith(
 		const prefetch = await answered(
 			await post('/api/play', { ...PLAY, episode: '2', prefetch: true })
 		);
+		const guessed = await answered(await post('/api/play', GUESSED));
 		const query = new URLSearchParams({
 			...Object.fromEntries(Object.entries(PLAY).map(([k, v]) => [k, String(v)])),
 			download_dir: path.join(dir, 'downloads')
@@ -195,7 +210,7 @@ async function launchWith(
 				batch: await batch.json(),
 				otherAudio: await otherAudio.json()
 			},
-			played: { play, prefetch, download: lastEvent(await download.text()) }
+			played: { play, prefetch, guessed, download: lastEvent(await download.text()) }
 		};
 	} finally {
 		await stopApp(app);
@@ -253,6 +268,7 @@ function expectReleasedPlays(played: Played) {
 	const unreachable = { key: 'error.network.unreachable', kind: 'network' };
 	expect(played.play).toEqual({ status: 503, answer: unreachable });
 	expect(played.prefetch).toEqual({ status: 503, answer: unreachable });
+	expect(played.guessed).toEqual({ status: 503, answer: unreachable });
 	expect(played.download).toEqual({ event: 'error', answer: unreachable });
 }
 
@@ -262,6 +278,7 @@ function expectSourcesPlays(played: Played) {
 	const notNow = { key: 'error.play.not_playable_now', kind: 'not_playable_now' };
 	expect(played.play).toEqual({ status: 503, answer: notNow });
 	expect(played.prefetch).toEqual({ status: 503, answer: notNow });
+	expect(played.guessed).toEqual({ status: 503, answer: notNow });
 	expect(played.download).toEqual({ event: 'error', answer: notNow });
 }
 

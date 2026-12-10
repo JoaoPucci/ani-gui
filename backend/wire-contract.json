@@ -18,6 +18,11 @@
       "iina",
       "custom"
     ],
+    "GuessSettleState": [
+      "settling",
+      "settled",
+      "ask"
+    ],
     "HeroArt": [
       "banner",
       "cover",
@@ -434,6 +439,16 @@
         "pkce"
       ]
     },
+    "GuessSettleAsk": {
+      "accepts": [
+        "guess_row",
+        "kitsu_id"
+      ],
+      "requires": [
+        "guess_row",
+        "kitsu_id"
+      ]
+    },
     "HandoffMatch": {
       "accepts": [
         "episode_count",
@@ -568,6 +583,7 @@
         "mode",
         "prefetch",
         "record_later",
+        "shown_id",
         "subtype",
         "title",
         "version",
@@ -981,6 +997,10 @@
         "episode": "12.5",
         "episode_unverified": true,
         "former_episode": "24.5",
+        "guess_settle": {
+          "state": "settling",
+          "ticket": 41
+        },
         "line_kept": true,
         "media_kind": "hls",
         "media_url": "http://127.0.0.1:4100/s/3f1c/master.m3u8",
@@ -1603,6 +1623,15 @@
         "start": null,
         "total": null,
         "versions": []
+      }
+    },
+    "GuessSettle": {
+      "full": {
+        "state": "settling",
+        "ticket": 41
+      },
+      "min": {
+        "state": "settling"
       }
     },
     "Handoff": {

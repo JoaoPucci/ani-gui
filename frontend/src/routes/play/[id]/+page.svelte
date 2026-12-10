@@ -57,6 +57,8 @@
 		kitsuSearch,
 		markWatched,
 		playStream,
+		refillLanded,
+		guessSettleNow,
 		playExternal,
 		playSyncplay,
 		settingsGet,
@@ -104,6 +106,9 @@
 	import { captionOrder } from '$lib/play/caption-order';
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
+	import { followSession, noteRecorded } from '$lib/play/guess-session';
+	import { knownNow } from '$lib/play/guess-known';
+	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
 	import { followPlayed } from '$lib/play/played-episode';
@@ -331,6 +336,49 @@
 	const playingAs = $derived(
 		sessionShow({ id, guess: fromGuess, row: fromRow, linked: playLink.linked?.id ?? null })
 	);
+	// A guessed play's quiet settle ($lib/play/guess-hold): the slip's
+	// room held while it reads, its question withdrawn once the guess
+	// settled. A settle that lands after the play answered records the
+	// episode as the show and writes the trackers, as a settled play's
+	// own answer would have, once the show's detail has loaded
+	// ($lib/play/settled-record).
+	const settledRecord = createSettledRecord((unverified) => {
+		const play = settledPlay({
+			id,
+			show: detail,
+			episode: episodeNum,
+			mode: audio,
+			version: storedChoice(id),
+			caption: storedCaption(id),
+			as: playingAs,
+			guess: fromGuess,
+			unverified
+		});
+		if (play) void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers });
+		return play !== null;
+	});
+	$effect(() => {
+		const visitOfSession = new AbortController();
+		const session = sessionId;
+		const as = untrack(() => playingAs);
+		playLink.quiet = untrack(() =>
+			followSession(
+				session,
+				{
+					landed: refillLanded,
+					known: () => knownNow(as, guessSettleNow),
+					change: (quiet) => (playLink.quiet = quiet),
+					settled: (unverified) =>
+						settledRecord.landed(unverified, visitOfSession.signal, () => noteRecorded(session))
+				},
+				visitOfSession.signal
+			)
+		);
+		return () => visitOfSession.abort();
+	});
+	$effect(() => {
+		if (detail) untrack(() => settledRecord.retry());
+	});
 	$effect(() => {
 		if (playLink.open) return holdPlayback(untrack(() => videoEl));
 	});
@@ -2767,7 +2815,8 @@
 				kitsuId: playingAs.kitsuId,
 				guessRow: playingAs.guessRow,
 				cardRow: playingAs.cardRow,
-				guessId: playingAs.guessId
+				guessId: playingAs.guessId,
+				shownId: playingAs.shownId
 			});
 			void getOrFire(
 				makeKey(id, targetEp, mode, version, args.guess_row, args.caption, args.card_row),
@@ -2838,7 +2887,8 @@
 			cardRow: as.cardRow,
 			// The guess, apart from the page's id: the resolve records it on
 			// the card's row when the switch lands on that row's listing.
-			guessId: as.guessId
+			guessId: as.guessId,
+			shownId: as.shownId
 		});
 		// The resolve records the watch; mark the episode started first,
 		// so Continue stays on it even if its stream never attaches.
@@ -3481,6 +3531,7 @@
 							guessRow: as.guessRow,
 							cardRow: as.cardRow,
 							guessId: as.guessId,
+							shownId: as.shownId,
 							config: { mode },
 							detail,
 							version: storedChoice(id),
@@ -3557,6 +3608,7 @@
 							guessRow: as.guessRow,
 							cardRow: as.cardRow,
 							guessId: as.guessId,
+							shownId: as.shownId,
 							config: { mode },
 							detail,
 							version: storedChoice(id),

@@ -16,7 +16,9 @@ import { guessedId, guessRow, recordableId } from './play-origin';
  *  card's own listing, never the old guess, and the trackers hear
  *  nothing of a stream that is still the show before. A session a
  *  switch to a pick opened is no guess, and a show picked again from it
- *  goes out the same way, apart from its page. */
+ *  goes out the same way, apart from its page. While a pick stands
+ *  apart from what plays, the page's show is named too (`shownId`): the
+ *  video sources stream it. */
 export function sessionShow(o: {
 	id: string;
 	guess: boolean;
@@ -27,6 +29,7 @@ export function sessionShow(o: {
 	guessRow?: string;
 	cardRow?: string;
 	guessId?: string;
+	shownId?: string;
 	recordAs: string;
 	mirrors: boolean;
 } {
@@ -45,9 +48,13 @@ export function sessionShow(o: {
 	const show = o.linked ?? o.id;
 	const row = guessRow(true, o.row);
 	const id = guessedId(true, show);
+	// What plays is still the page's show while a pick stands apart from
+	// it: the video sources stream it by that id.
+	const shown = o.linked === null ? undefined : guessedId(true, o.id);
 	return {
 		...(row ? { guessRow: row } : {}),
 		...(id ? { guessId: id } : {}),
+		...(shown ? { shownId: shown } : {}),
 		recordAs: show,
 		mirrors: o.linked === null
 	};

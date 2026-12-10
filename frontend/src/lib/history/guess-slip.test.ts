@@ -23,7 +23,8 @@ const inputs = fc.record({
 	switched: fc.boolean(),
 	settled: fc.boolean(),
 	offered: fc.boolean(),
-	asking: fc.boolean()
+	asking: fc.boolean(),
+	quiet: fc.constantFrom(undefined, 'holding' as const, 'asks' as const, 'settled' as const)
 });
 
 describe('slipState', () => {
@@ -80,6 +81,42 @@ describe('slipState', () => {
 		fc.assert(
 			fc.property(inputs, (s: SlipInputs) => {
 				if (slipState(s) === 'guess') expect(s.offered && s.asking && s.settled).toBe(true);
+			})
+		);
+	});
+
+	it("holds its room while a guessed play's quiet settle reads, though the offer is decided", () => {
+		const base = { row: 'listing:a-1', aside: false, linked: false, switched: false };
+		const asks = { ...base, settled: true, offered: true, asking: true };
+		expect(slipState({ ...asks, quiet: 'holding' })).toBe('holding');
+		// Once the settle asks, or with none (the switch off), the slip is
+		// the released one.
+		expect(slipState({ ...asks, quiet: 'asks' })).toBe('guess');
+		expect(slipState(asks)).toBe('guess');
+		expect(
+			slipState({ ...base, settled: false, offered: false, asking: false, quiet: 'asks' })
+		).toBe('holding');
+	});
+
+	it('withdraws the question once the guess settled, late or not', () => {
+		const base = { row: 'listing:a-1', aside: false, linked: false, switched: false };
+		expect(
+			slipState({ ...base, settled: true, offered: true, asking: true, quiet: 'settled' })
+		).toBe('none');
+		expect(
+			slipState({ ...base, settled: false, offered: false, asking: false, quiet: 'settled' })
+		).toBe('none');
+	});
+
+	it('asks nothing while the settle reads or once it settled, and is the released slip otherwise', () => {
+		fc.assert(
+			fc.property(inputs, (s: SlipInputs) => {
+				const state = slipState(s);
+				if (s.quiet === 'holding' || s.quiet === 'settled') expect(state).not.toBe('guess');
+				if (s.quiet === undefined || s.quiet === 'asks')
+					expect(state).toBe(slipState({ ...s, quiet: undefined }));
+				// What the viewer did on the slip is said whatever the settle.
+				if (s.row !== null && !s.aside && s.linked) expect(state).toBe('linked');
 			})
 		);
 	});
