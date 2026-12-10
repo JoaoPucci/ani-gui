@@ -7,7 +7,7 @@
       "captured_at": "2026-12-06",
       "size": 781,
       "sha256": "7322781d7264e5102d977503fc1239e40ece9a1384350e611fda758af8d152d7",
-      "notes": "Three audio renditions in group \"aac\", Japanese (DEFAULT=YES), English and German, each tagged by LANGUAGE; the sub page served the same master. Read by the dub-declaration, layout and dub-check tests."
+      "notes": "Three audio renditions in group \"aac\", Japanese (DEFAULT=YES), English and German, each tagged by LANGUAGE; the sub page served the same master. Read by the dub-declaration, playlist-comparison and dub-check tests."
     },
     "seventeen_tracks.m3u8": {
       "source": "read from the fake-dub study's raw record of 2026-12-06 (one master per page, fetched by the study through the app's bundled impersonating curl with the page's origin as Referer, its text kept in the record) and written out unchanged: megaplay.buzz's master for the dub of a show's episode 10 sampled from the flag-compare study, served at 13:29 JST",
@@ -28,14 +28,14 @@
       "captured_at": "2026-12-06",
       "size": 258,
       "sha256": "1b75d85a7f07c688548911e5f5136bb7c8ded383e66ee25e9ef56a452e5ed4cb",
-      "notes": "One 1080p variant carrying its own audio and an I-frame stanza, no EXT-X-MEDIA: a file that says nothing of its audio's language. Read by the dub-declaration and layout tests."
+      "notes": "One 1080p variant carrying its own audio and an I-frame stanza, no EXT-X-MEDIA: a file that says nothing of its audio's language. Read by the dub-declaration and playlist-comparison tests."
     },
     "copied_sub_dub.m3u8": {
       "source": "read from the fake-dub study's raw record of 2026-12-06 (one master per page, fetched by the study through the app's bundled impersonating curl with the page's origin as Referer, its text kept in the record) and written out unchanged: zokoanime.video's master for the dub of JoJo's Bizarre Adventure (2012) episode 1, served at 12:32 JST",
       "captured_at": "2026-12-06",
       "size": 238,
       "sha256": "31d45a6d9d382605ccfe157ffefa73efac7fa0dd408648c8a87eeb11d5f3e8f4",
-      "notes": "Three variants (360p, 720p, 1080p) and no EXT-X-MEDIA. The study found this dub's audio byte-identical to the same site's sub of the episode at every position away from the start; the sub page's master was this same text at another address. Read by the dub-declaration, layout and dub-check tests."
+      "notes": "Three variants (360p, 720p, 1080p) and no EXT-X-MEDIA. The study found this dub's audio byte-identical to the same site's sub of the episode at every position away from the start; the sub page's master was this same text at another address. Read by the dub-declaration, playlist-comparison and dub-check tests."
     }
   }
 }

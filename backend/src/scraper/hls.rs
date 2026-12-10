@@ -24,7 +24,15 @@ pub use duration::{measured, media_duration};
 
 #[path = "hls_layout.rs"]
 mod layout;
-pub use layout::{at_fraction, from_sync, lowest_common, same_layout, segments, Segment};
+pub use layout::{at_fraction, same_layout, segments, Segment};
+
+#[path = "hls_lowest_common.rs"]
+mod lowest_common;
+pub use lowest_common::lowest_common;
+
+#[path = "hls_ts_start.rs"]
+mod ts_start;
+pub use ts_start::from_sync;
 
 /// One variant row of a master playlist: the stream's vertical
 /// resolution and its URI, as the script's `anidb_m3u8` carves them
