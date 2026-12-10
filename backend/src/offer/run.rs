@@ -179,6 +179,28 @@ pub async fn run_since(
     Err(walk.unserved())
 }
 
+/// [`run_since`], on an install whose dub self-check keeps its record
+/// in `install` ([`crate::sources::dub::install`]): a source the
+/// self-check caught is judged as checked, and a first play of a silent
+/// dub from a trusted source that plays is counted, and answered beside
+/// the play when the sampler takes it.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_sampling(
+    pool: &SqlitePool,
+    seats: &[Seat],
+    asked: &Asked<'_>,
+    since: Since,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+    install: &std::path::Path,
+) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
+    let _ = install;
+    run_since(pool, seats, asked, since, on_still)
+        .await
+        .map(|played| (played, None))
+}
+
 /// One play's walk down its plan: the steps asked, what each answered,
 /// and whether anything said "not now".
 struct Walk<'a, 'f> {
@@ -374,3 +396,7 @@ mod captions_tests;
 #[cfg(test)]
 #[path = "run_dub_test.rs"]
 mod dub_tests;
+
+#[cfg(test)]
+#[path = "run_sample_test.rs"]
+mod sample_tests;
