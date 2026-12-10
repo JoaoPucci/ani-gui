@@ -11,9 +11,10 @@
 //! the show, which the remembered listing is replaced by. Otherwise a
 //! viewer's play starts hianime's check of the show, as a viewer's ask
 //! to check again would (kept answers are no answer to it: they teach
-//! nothing), behind a ticket the page follows; the check teaches the
-//! memory, which then says. hianime switched off, or down, is asked
-//! nothing and settles nothing.
+//! nothing), behind a ticket the page follows; a warm, which starts no
+//! check, follows one already running. The check teaches the memory,
+//! which then says. hianime switched off, or down, is asked nothing and
+//! settles nothing.
 
 use std::sync::Arc;
 

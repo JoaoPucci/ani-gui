@@ -20,8 +20,10 @@
 
 import type { CreateSessionResponse, GuessSettle } from '$lib/api';
 
-/** How long the slip is held while the settle reads: the first-answer
- *  budget of the source that settles it. */
+/** How long the slip is held while the settle reads: an estimate, the
+ *  time a play gives the settling source for its first answer after the
+ *  app starts (the backend's `offer::plan::FIRST_ANSWER`). No timing of
+ *  its check of a show has been recorded. */
 export const HOLD_MS = 5000;
 
 /** Where the settle stands for the slip: its room held empty, asking,
