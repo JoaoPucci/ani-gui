@@ -1661,7 +1661,7 @@
 		}
 	});
 
-	async function startPlay(ep: number) {
+	async function startPlay(ep: number, place?: number) {
 		const title = playTitle();
 		if (!title) {
 			notify(m.detail_notify_no_title());
@@ -1712,8 +1712,8 @@
 			owner,
 			() =>
 				getOrFire(
-					makeKey(owner.showId, ep, mode, version, undefined, playArgs.caption),
-					(emit, signal) => playStream(playArgs, emit, signal),
+					makeKey(owner.showId, ep, mode, version, undefined, playArgs.caption, undefined, place),
+					(emit, signal) => playStream({ ...playArgs, place }, emit, signal),
 					(p) => {
 						actionProgress = progressLabel(p);
 					}
@@ -1822,11 +1822,13 @@
 		if (episode === null || nothingAiredYet || airingIsPending) return;
 		// A place kept inside a file that holds several episodes opens
 		// that file where the episode begins ($lib/play/opened-inside).
+		// The play is asked with the later episode whose place it opens.
 		const steps = pageSteps.now('page');
-		if (steps?.resume.episode === episode) {
-			openedInside(id, resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null, steps);
-		}
-		void startPlay(episode);
+		const place =
+			steps?.resume.episode === episode
+				? openedInside(id, resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null, steps)
+				: null;
+		void startPlay(episode, place ?? undefined);
 	}
 	// Download flow — opens DownloadConfirm modal. The dialog lets the
 	// user pick a folder (defaulting to the backend's download_dir
