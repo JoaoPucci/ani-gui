@@ -9,7 +9,8 @@ import type { CreateSessionResponse } from '$lib/api';
 /**
  * Compose the `?…` portion of a `/play/[id]` URL from a session
  * resolution + episode number. Always includes `session`, `episode`,
- * `kind`. Conditionally includes `cache_hit=1`.
+ * `kind`. Conditionally includes `cache_hit=1`, and `covers=<n>` when
+ * the played file holds the episodes after it up to `n`.
  */
 export function buildPlayQuery(session: CreateSessionResponse, episode: number): string {
 	const parts: string[] = [
@@ -20,6 +21,10 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 	if (session.cache_hit === true) {
 		parts.push('cache_hit=1');
 	}
+	const covers = session.covers_to;
+	if (typeof covers === 'number' && Number.isInteger(covers) && covers > episode) {
+		parts.push(`covers=${covers}`);
+	}
 	return `?${parts.join('&')}`;
 }
 
@@ -27,7 +32,8 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
  *  (`covers=` in the play's query): `null` when it holds only the
  *  episode, or the query says nothing that reads as more. */
 export function coversOf(params: URLSearchParams, episode: number): number | null {
-	void params;
-	void episode;
-	return null;
+	const raw = params.get('covers');
+	if (raw === null || !/^\d+$/.test(raw)) return null;
+	const covers = Number(raw);
+	return Number.isInteger(episode) && covers > episode ? covers : null;
 }

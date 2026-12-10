@@ -251,7 +251,9 @@ export function makeStartResume(deps: StartResumeDeps): (
 				{
 					cap: resolved.cap,
 					last_watched: last,
-					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false)
+					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
+					kitsu_id: match.id,
+					mode
 				}
 			])
 			.catch(() => null);
@@ -280,6 +282,11 @@ export function makeStartResume(deps: StartResumeDeps): (
 			deps.onBusy(null);
 			return;
 		}
+		// A place kept inside a file that holds several episodes opens
+		// that file where the episode begins: kept before the start mark,
+		// which keeps a place already there.
+		const opened = answered?.[0];
+		if (opened) deps.openInside?.(match.id, last, opened);
 		deps.markStarted?.(match.id, episode, line);
 		try {
 			const session = await deps.resolvePlay(args, (label) => deps.onProgress(label));

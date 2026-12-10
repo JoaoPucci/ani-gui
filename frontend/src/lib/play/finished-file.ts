@@ -45,7 +45,15 @@ export async function finishFile(
 	file: FinishedFile,
 	deps: FinishedFileDeps
 ): Promise<number | null> {
-	void file;
-	void deps;
-	return null;
+	if (file.covers === null) return null;
+	const marked = await deps.finished(file.args).then(
+		(answer) => answer.marked,
+		() => null
+	);
+	if (marked !== null && file.mirror) {
+		await deps
+			.syncTrackers(file.showId, marked, file.seriesTotal, file.seriesFinished)
+			.catch(() => {});
+	}
+	return marked;
 }

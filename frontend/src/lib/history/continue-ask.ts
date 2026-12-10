@@ -23,12 +23,15 @@ export function continueAsk(
 	modeOf?: (kitsuId: string) => string | null
 ): StepsAsk {
 	const last = parseHistoryEpisode(row.ep_no);
-	void modeOf;
-	return {
+	const ask: StepsAsk = {
 		cap,
 		last_watched: last,
-		left_part_way: last !== null && (leftPartWay?.(kitsuId, last) ?? false)
+		left_part_way: last !== null && (leftPartWay?.(kitsuId, last) ?? false),
+		kitsu_id: kitsuId
 	};
+	const mode = modeOf?.(kitsuId) ?? null;
+	if (mode !== null) ask.mode = mode;
+	return ask;
 }
 
 /** The asks for the Continue strip, by row id: one for each matched
@@ -41,7 +44,6 @@ export function continueAsks(
 	leftPartWay: (kitsuId: string, episode: number) => boolean,
 	modeOf?: (kitsuId: string) => string | null
 ): Record<string, StepsAsk> {
-	void modeOf;
 	const asks: Record<string, StepsAsk> = {};
 	for (const row of rows) {
 		const match = matches[row.id];
@@ -50,7 +52,8 @@ export function continueAsks(
 			row,
 			match.id,
 			counts[row.id] ?? match.episode_count ?? null,
-			leftPartWay
+			leftPartWay,
+			modeOf
 		);
 	}
 	return asks;

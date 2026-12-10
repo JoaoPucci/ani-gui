@@ -32,8 +32,12 @@ export function playerStepsAsk(
 	playing: number,
 	show?: PlayerShow
 ): StepsAsk {
-	void show;
-	return { cap, extras, playing };
+	const ask: StepsAsk = { cap, extras, playing };
+	if (!show) return ask;
+	ask.kitsu_id = show.kitsuId;
+	ask.mode = show.mode;
+	if (typeof show.covers === 'number') ask.covers = show.covers;
+	return ask;
 }
 
 /** Ask `ask` now, so a player asking it later is answered at once;

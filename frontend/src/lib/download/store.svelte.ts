@@ -88,7 +88,8 @@ const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'claim_pending',
 	'repackage_retry',
 	'retry_ffmpeg',
-	'still_looking'
+	'still_looking',
+	'included'
 ];
 
 /** The reports that explain an ended download — the last thing the
@@ -103,8 +104,10 @@ export function terminalReport(status: ProgressStatus | null): ProgressStatus | 
 		case 'already_here':
 		case 'abandoned_claim':
 		case 'claim_pending':
-			return status;
 		case 'included':
+			// A range that ends on an episode an earlier file holds ended
+			// by saying so.
+			return status;
 		case 'repackage_retry':
 		case 'retry_ffmpeg':
 		case 'still_looking':
@@ -132,8 +135,8 @@ export function parseProgressStatus(line: string): ProgressStatus | null {
  *  holds it: `status.download.included <episode> <first>`. Null for a
  *  report that does not read as two. */
 export function includedIn(s: ProgressStatus): { episode: string; first: string } | null {
-	void s;
-	return null;
+	const match = s.key === 'included' ? (s.path ?? '').match(/^(\S+) (\S+)$/) : null;
+	return match ? { episode: match[1], first: match[2] } : null;
 }
 
 /** The bytes a second a backend `status.download.rate N` report

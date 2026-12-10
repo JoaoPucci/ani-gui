@@ -136,7 +136,7 @@ export function makeContinueRowReadyHandler(
 		const cap = playableCount ?? match.episode_count ?? null;
 		const call = ++calls;
 		void deps
-			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay)])
+			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf)])
 			.then(
 				(answers) => answers[0]?.resume.episode,
 				() => undefined

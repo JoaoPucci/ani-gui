@@ -7,7 +7,7 @@
  */
 
 import type { Steps } from '$lib/availability/steps';
-import type { PositionStorage } from './watch-position';
+import { clearPosition, savePosition, type PositionStorage } from './watch-position';
 
 /** Keep where `steps` opens Continue's file for `showId`, when it
  *  opens inside it, moving the place kept for `last`, the episode the
@@ -18,9 +18,12 @@ export function openedInside(
 	steps: Pick<Steps, 'resume' | 'resume_at'> | undefined,
 	storage?: PositionStorage | null
 ): boolean {
-	void showId;
-	void last;
-	void steps;
-	void storage;
-	return false;
+	const at = steps?.resume_at;
+	if (steps === undefined || typeof at !== 'number' || !Number.isFinite(at) || at < 0) {
+		return false;
+	}
+	const episode = steps.resume.episode;
+	if (last !== null && last !== episode) clearPosition(showId, last, storage);
+	savePosition(showId, episode, at, Number.NaN, storage);
+	return true;
 }
