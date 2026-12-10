@@ -12,13 +12,13 @@
 import { recoveryResume } from '$lib/play/resume-after-recovery';
 import { holdForResume, noHold, resumeStartAt, type ResumeHold } from '$lib/play/resume-hold';
 import { stallMachine } from '$lib/play/stall-machine';
+import { episodeEnd } from '$lib/play/episode-end';
 import type { SourceScope } from '$lib/play/source-scope';
 import {
 	clearPosition,
 	isFinishedAt,
 	markStarted,
 	readPosition,
-	RESUME_MIN_S,
 	savePosition,
 	type PositionStorage
 } from './watch-position';
@@ -97,20 +97,12 @@ export function armSourceScopedListeners(input: {
 	// the end no longer judges. Playing again keeps it once more.
 	let ended = false;
 	let savedAt = Number.NEGATIVE_INFINITY;
-	// Told once: the end reached, by its last minutes or the stream's end.
-	let finished = false;
-	const finish = () => {
-		if (finished) return;
-		finished = true;
-		input.onFinished?.();
-	};
+	const end = episodeEnd(input.onFinished);
 	const save = () => {
 		if (!opened || ended) return;
 		savedAt = video.currentTime;
 		savePosition(showId, episode, video.currentTime, video.duration, positions, row);
-		if (video.currentTime >= RESUME_MIN_S && isFinishedAt(video.currentTime, video.duration)) {
-			finish();
-		}
+		end.saved(video.currentTime, video.duration);
 	};
 	const onMetadata = () => {
 		if (recovered !== null) seekTo(recovered);
@@ -171,7 +163,7 @@ export function armSourceScopedListeners(input: {
 	const onEnded = () => {
 		ended = true;
 		clearPosition(showId, episode, positions);
-		finish();
+		end.ended();
 	};
 	scope.add(() => {
 		save();

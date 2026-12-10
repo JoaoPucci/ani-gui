@@ -22,17 +22,11 @@
 //! With no joins and no hole, or the switch off, the answer is
 //! [`steps`]'s, field for field; with the switch off nothing is read.
 
-use std::sync::Arc;
-
 use serde::{Deserialize, Serialize};
 
 use super::joined::{inside, next_past, opened_at, previous_onto, together, Join};
 use super::resume::{extra_numbers, step_allowed, Around, Step};
 use super::steps::{steps, Ask, Steps};
-use super::Mode;
-use crate::app::AppState;
-use crate::sources::facts::ShowScope;
-use crate::sources::{joins, Audio};
 
 /// An ask, with the show it is about when the page names it.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -222,76 +216,9 @@ pub fn stopped_at_hole(mut answer: ShowSteps, hole: impl Fn(u32) -> bool) -> Sho
     answer
 }
 
-/// The audio `asked` plays in.
-fn audio_of(asked: &ShowAsk) -> Audio {
-    Audio::for_mode(asked.mode.as_deref().unwrap_or_default())
-        .filter(|audio| *audio == Audio::Dub)
-        .unwrap_or(Audio::Sub)
-}
-
-/// Whether every switched-on source still has nothing for `episode`
-/// of the show `asked` names, in its audio, as each noted it: a plain
-/// hole. Not one when a source was never asked, or none is on.
-fn hole(
-    state: &Arc<AppState>,
-    seated: &[super::standing::Seated],
-    asked: &ShowAsk,
-    episode: u32,
-) -> bool {
-    let Some(kitsu) = asked.kitsu_id.as_deref() else {
-        return false;
-    };
-    let now = crate::sources::facts::now();
-    !seated.is_empty()
-        && seated.iter().all(|seat| {
-            let scope = ShowScope::new(seat.source.descriptor().id, kitsu, audio_of(asked));
-            crate::sources::notes::not_there_anywhere(&state.cache_pool, &scope, episode, now)
-        })
-}
-
-/// The joined files the switched-on sources keep for the show `asked`
-/// names, in the audio it names. None for an ask naming no show.
-#[must_use]
-pub fn kept_for(
-    state: &Arc<AppState>,
-    seated: &[super::standing::Seated],
-    asked: &ShowAsk,
-) -> Vec<Join> {
-    let Some(kitsu) = asked.kitsu_id.as_deref() else {
-        return Vec::new();
-    };
-    let audio = audio_of(asked);
-    together(seated.iter().flat_map(|seat| {
-        let scope = ShowScope::new(seat.source.descriptor().id, kitsu, audio);
-        joins::kept(&state.cache_pool, &scope)
-    }))
-}
-
-/// The answer to `asks` in the launch's mode: across the joins kept in
-/// the video sources' mode, and [`steps`]'s alone otherwise, reading
-/// nothing.
-pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
-    let seated = match super::mode::of(state).await {
-        Mode::Sources(on) => Some(super::standing::seated(state, on)),
-        Mode::Legacy => None,
-    };
-    ShowAnswers {
-        steps: asks
-            .asks
-            .iter()
-            .map(|asked| match &seated {
-                Some(seated) => stopped_at_hole(
-                    steps_across(asked, &kept_for(state, seated, asked)),
-                    |episode| hole(state, seated, asked, episode),
-                ),
-                None => ShowSteps {
-                    steps: steps(&asked.ask),
-                    resume_at: None,
-                },
-            })
-            .collect(),
-    }
-}
+#[path = "steps_joined_read.rs"]
+mod read;
+pub use read::{answers, kept_for};
 
 #[cfg(test)]
 #[path = "steps_joined_test.rs"]
