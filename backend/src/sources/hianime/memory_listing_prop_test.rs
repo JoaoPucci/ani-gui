@@ -14,9 +14,8 @@ fn mode() -> impl Strategy<Value = String> {
 
 fn copy(key: String) -> Copy {
     Copy {
-        label: None,
         key,
-        extras: Vec::new(),
+        ..Copy::default()
     }
 }
 
@@ -143,10 +142,10 @@ proptest! {
         });
         let picked = Picked {
             provider: crate::scraper::provider::ProviderId::Hianime,
-            title: "A Show",
             copies: vec![crate::commands::listing_picked::CopyRead {
                 kind: None,
                 key: "hianime:a-1".to_string(),
+                title: "A Show",
                 episodes: &episodes,
             }],
             unread_past: false,
@@ -220,10 +219,10 @@ proptest! {
         let episodes = listing(n, at);
         let picked = Picked {
             provider: crate::scraper::provider::ProviderId::Hianime,
-            title: "A Show",
             copies: vec![crate::commands::listing_picked::CopyRead {
                 kind: None,
                 key: "hianime:a-1".to_string(),
+                title: "A Show",
                 episodes: &episodes,
             }],
             unread_past: false,

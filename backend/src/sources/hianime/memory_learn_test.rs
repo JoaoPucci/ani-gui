@@ -150,7 +150,7 @@ async fn the_check_teaches_the_listing_and_the_rows_it_sampled() {
     let answer = check_availability(&state, &args()).await.expect("checked");
     assert!(answer.available);
     let kept = memory::listing(&state.cache_pool, KITSU).expect("the listing is kept");
-    assert_eq!(kept.title, "Recap Show");
+    assert_eq!(kept.copies[0].title, "Recap Show");
     assert_eq!(kept.copies.len(), 1);
     assert_eq!(kept.copies[0].key, KEY);
     let extras: Vec<(&str, u32, bool)> = kept.copies[0]

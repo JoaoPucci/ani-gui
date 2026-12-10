@@ -224,16 +224,17 @@ async fn taught_with(
         KITSU,
         &Picked {
             provider: ProviderId::Hianime,
-            title: "A Show",
             copies: vec![
                 CopyRead {
                     kind: Some(VersionKind::Standard),
                     key: STANDARD.to_string(),
+                    title: "A Show",
                     episodes: standard,
                 },
                 CopyRead {
                     kind: Some(VersionKind::Uncensored),
                     key: UNCENSORED.to_string(),
+                    title: "A Show (Uncensored)",
                     episodes: &uncensored,
                 },
             ],
@@ -306,7 +307,7 @@ async fn a_remembered_copy_plays_with_hianime_closed_and_asks_hianime_nothing() 
         .expect("served from memory");
     assert_eq!(served.stream.url, master_of(&copy_1()));
     let listed = served.listed.expect("the row hianime listed");
-    assert_eq!(listed.title, "A Show");
+    assert_eq!(listed.title, "A Show (Uncensored)");
     assert_eq!(listed.episode, "1");
     assert_eq!(listed.copy, Some(VersionKind::Uncensored));
     assert!(
@@ -315,6 +316,29 @@ async fn a_remembered_copy_plays_with_hianime_closed_and_asks_hianime_nothing() 
         stood.hianime.asked()
     );
     assert_eq!(stood.sites.asked(), [copy_1()]);
+}
+
+#[tokio::test]
+async fn each_copy_is_served_under_its_own_title() {
+    // The released download files a copy's episodes under the title
+    // of the copy that plays: a standard episode never stands in for
+    // an uncensored one, whichever copy the last read picked.
+    let stood = stood(
+        Addresses::default()
+            .says(&copy_1(), Says::Plays)
+            .says(&numbered_1(), Says::Plays),
+    );
+    taught_with_an_appended_recap(&stood.state).await;
+    for (version, title) in [
+        (Some("uncensored"), "A Show (Uncensored)"),
+        (Some("standard"), "A Show"),
+        (None, "A Show"),
+    ] {
+        let served = played(&stood, &CLOSED, "1", version)
+            .await
+            .expect("served from memory");
+        assert_eq!(served.listed.expect("listed").title, title, "{version:?}");
+    }
 }
 
 #[tokio::test]

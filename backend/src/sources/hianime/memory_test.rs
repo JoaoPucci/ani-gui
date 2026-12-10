@@ -55,16 +55,17 @@ fn picked<'a>(
 ) -> Picked<'a> {
     Picked {
         provider: ProviderId::Hianime,
-        title: "A Show",
         copies: vec![
             CopyRead {
                 kind: Some(VersionKind::Standard),
                 key: STANDARD.to_string(),
+                title: "A Show",
                 episodes: standard,
             },
             CopyRead {
                 kind: Some(VersionKind::Uncensored),
                 key: UNCENSORED.to_string(),
+                title: "A Show",
                 episodes: uncensored,
             },
         ],
@@ -99,7 +100,7 @@ async fn a_read_keeps_the_listing_and_the_rows_of_each_episode_it_read() {
     )
     .await;
     let kept = listing(&state.cache_pool, KITSU).expect("kept");
-    assert_eq!(kept.title, "A Show");
+    assert_eq!(kept.copies[0].title, "A Show");
     assert_eq!(kept.copies.len(), 2);
     assert_eq!(kept.copies[0].extras[0].label, "12.5");
     let copy = episode(&state.cache_pool, KITSU, UNCENSORED, "1").expect("rows");

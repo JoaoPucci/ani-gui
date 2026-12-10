@@ -41,10 +41,10 @@ fn recap_mid_season() -> Vec<EpisodeRef> {
 fn once<'a>(episodes: &'a [EpisodeRef], rows: Vec<(u64, Vec<ServerEmbed>)>) -> Picked<'a> {
     Picked {
         provider: ProviderId::Hianime,
-        title: "A Show",
         copies: vec![CopyRead {
             kind: None,
             key: "hianime:a-show-1".to_string(),
+            title: "A Show",
             episodes,
         }],
         unread_past: false,
@@ -55,16 +55,17 @@ fn once<'a>(episodes: &'a [EpisodeRef], rows: Vec<(u64, Vec<ServerEmbed>)>) -> P
 fn twice<'a>(standard: &'a [EpisodeRef], uncensored: &'a [EpisodeRef]) -> Picked<'a> {
     Picked {
         provider: ProviderId::Hianime,
-        title: "A Show",
         copies: vec![
             CopyRead {
                 kind: Some(VersionKind::Standard),
                 key: "hianime:a-show-1".to_string(),
+                title: "A Show",
                 episodes: standard,
             },
             CopyRead {
                 kind: Some(VersionKind::Uncensored),
                 key: "hianime:a-show-uncensored-2".to_string(),
+                title: "A Show (Uncensored)",
                 episodes: uncensored,
             },
         ],
@@ -92,12 +93,12 @@ fn episode(slot: u32, rows: &[ServerEmbed]) -> Episode {
 fn a_show_listed_once_is_one_unlabelled_copy_with_its_appended_extra() {
     let episodes = twelve_and_a_recap();
     let listing = Listing::read(&once(&episodes, Vec::new()));
-    assert_eq!(listing.title, "A Show");
     assert_eq!(
         listing.copies,
         [Copy {
             label: None,
             key: "hianime:a-show-1".to_string(),
+            title: "A Show".to_string(),
             extras: vec![Extra {
                 label: "12.5".to_string(),
                 slot: 13,
@@ -132,6 +133,9 @@ fn two_copies_are_labelled_and_the_standard_one_is_numbered() {
         labels,
         [Some("standard".to_string()), Some("uncensored".to_string())]
     );
+    // Each copy keeps the title it is listed under.
+    let titles: Vec<_> = listing.copies.iter().map(|c| c.title.as_str()).collect();
+    assert_eq!(titles, ["A Show", "A Show (Uncensored)"]);
     assert_eq!(
         listing.numbered().map(|c| c.key.as_str()),
         Some("hianime:a-show-1")
@@ -225,6 +229,7 @@ fn a_listing_read_again_is_replaced_by_the_read() {
         copies: vec![CopyRead {
             kind: None,
             key: "hianime:a-show-1".to_string(),
+            title: "A Show",
             episodes: &episodes,
         }],
         ..once(&episodes, Vec::new())

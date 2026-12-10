@@ -84,3 +84,7 @@ impl<'a> Picked<'a> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "listing_picked_test.rs"]
+mod tests;

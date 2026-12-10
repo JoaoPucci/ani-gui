@@ -29,10 +29,10 @@ async fn taught(state: &Arc<AppState>, kitsu_id: &str) {
         kitsu_id,
         &Picked {
             provider: ProviderId::Hianime,
-            title: "A Show",
             copies: vec![CopyRead {
                 kind: None,
                 key: KEY.to_string(),
+                title: "A Show",
                 episodes: &episodes,
             }],
             unread_past: false,
