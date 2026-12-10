@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { failedHeroImages, noteHeroImageFailed } from '$lib/hero/framing';
+import { failedHeroImages, recordHeroImageFailure } from '$lib/hero/framing';
 import {
 	beginImageVisit,
 	failedImages,
 	firstUnfailed,
 	noteImageFailed,
-	noteImageNavigation
+	noteImageNavigation,
+	recordImageFailure
 } from './failed-images';
 
 const COVER = 'https://media.kitsu.app/anime/20/cover_image/large.jpg';
@@ -137,9 +138,33 @@ describe('a navigation', () => {
 describe('the record the frames share', () => {
 	it('is the one the hero bands keep', () => {
 		expect(failedHeroImages).toBe(failedImages);
-		noteHeroImageFailed(COVER);
+		const band = new EventTarget();
+		recordHeroImageFailure(band as unknown as HTMLImageElement, COVER);
+		band.dispatchEvent(new Event('error'));
 		expect(firstUnfailed([COVER, POSTER])).toBe(POSTER);
 		noteImageFailed(POSTER);
 		expect(failedHeroImages.has(POSTER)).toBe(true);
+	});
+});
+
+describe('recordImageFailure', () => {
+	const fail = (img: EventTarget) => img.dispatchEvent(new Event('error'));
+	const asImage = (img: EventTarget) => img as unknown as HTMLImageElement;
+
+	it('records the address an image was drawn from when it fails', () => {
+		const img = new EventTarget();
+		recordImageFailure(asImage(img), POSTER);
+		fail(img);
+		expect([...failedImages]).toEqual([POSTER]);
+	});
+
+	// The failure of an image already taken down belongs to the visit it
+	// was drawn in, which may have ended: it is not the next one's.
+	it('records nothing for an image that fails after it was taken down', () => {
+		const img = new EventTarget();
+		recordImageFailure(asImage(img), POSTER).destroy();
+		beginImageVisit();
+		fail(img);
+		expect([...failedImages]).toEqual([]);
 	});
 });

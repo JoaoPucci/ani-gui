@@ -11,7 +11,7 @@
 	import { page } from '$app/state';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
+	import { firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import {
 		imageProxyUrl,
 		kitsuSearchPage,
@@ -631,7 +631,7 @@
 									alt=""
 									loading="lazy"
 									decoding="async"
-									onerror={() => art && noteImageFailed(art)}
+									use:recordImageFailure={art}
 								/>
 								{#if posterHover && posterHover !== poster}
 									<img
@@ -640,7 +640,7 @@
 										alt=""
 										loading="lazy"
 										decoding="async"
-										onerror={() => artHover && noteImageFailed(artHover)}
+										use:recordImageFailure={artHover}
 									/>
 								{/if}
 							{:else}

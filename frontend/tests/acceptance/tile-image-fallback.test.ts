@@ -22,7 +22,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
@@ -44,7 +44,7 @@ import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import HandoffCard from '../../src/lib/watch-order/HandoffCard.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
-import { failedHeroImages, noteHeroImageFailed } from '../../src/lib/hero/framing';
+import { failedHeroImages, recordHeroImageFailure } from '../../src/lib/hero/framing';
 import { beginImageVisit } from '../../src/lib/images/failed-images';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { forgetNavigationListeners } from './navigation';
@@ -120,8 +120,12 @@ describe('the hand-off card', () => {
 		finished: entry('10', {}),
 		next: entry('20', art)
 	});
+	// Mounted as a page draws it, with its effects run: `mount` leaves
+	// them to a microtask, and a browser raises an image's `error` as a
+	// task, so no image fails before they have run.
 	const open = (art: Partial<FranchiseEntry>) => {
 		app = mount(HandoffCard, { target, props: { handoff: handoff(art) } });
+		flushSync();
 	};
 	const close = () => {
 		if (app) unmount(app);
@@ -155,7 +159,9 @@ describe('the hand-off card', () => {
 	});
 
 	it('passes over a cover a hero band saw fail', () => {
-		noteHeroImageFailed(COVER);
+		const band = document.createElement('img');
+		recordHeroImageFailure(band, COVER);
+		band.dispatchEvent(new Event('error'));
 		open({ cover: COVER, poster: POSTER });
 		expect(asked(image())).toBe(POSTER);
 	});

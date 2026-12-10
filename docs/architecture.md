@@ -119,7 +119,7 @@ In a packaged build the `app://` protocol handler adds the header to every respo
 
 In development the shell appends the header to the Vite dev server's main-frame responses, beside SvelteKit's own policy, and allows what Vite needs on top: inline `<style>` elements and its hot-reload WebSocket. A plain browser tab on the dev server, which no longer reaches the backend, would run under SvelteKit's half alone.
 
-Every Electron e2e test fails on a violation it did not declare (`electron/e2e/policy-guard.ts`), including ones on the first load, which the guard reads from the shell's relayed console. The same guard fails a test on an error the renderer did not catch.
+Every Electron e2e test fails on a violation it did not declare (`electron/e2e/policy-guard.ts`), including ones on the first load, which the guard reads from the shell's relayed console. The same guard fails a test on an error the renderer did not catch, and on Svelte's `derived_inert` warning: a page that read a `$derived` whose component, or a block in it, was already destroyed or on its way out, and was handed its last value.
 
 ## Data flow: searching and playing an episode
 

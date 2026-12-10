@@ -17,7 +17,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { imageProxyUrl, settingsGet, settingsPut, type Config } from '$lib/api';
 	import { accountStore } from '$lib/account/store.svelte';
-	import { firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
+	import { firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import { parsePrimaryProvider } from '$lib/account/chip-descriptor';
 	import { primaryAccountStore } from '$lib/account/primary-store.svelte';
 	import { applyPrimarySelection } from '$lib/account/set-primary';
@@ -239,7 +239,7 @@
 							alt=""
 							width="48"
 							height="48"
-							onerror={() => avatar && noteImageFailed(avatar)}
+							use:recordImageFailure={avatar}
 						/>
 					{/if}
 					<div class="user-meta">
