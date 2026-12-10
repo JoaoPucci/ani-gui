@@ -28,11 +28,15 @@
 //! be the wrong one, or when it cannot be asked now (switched off
 //! sources are never handed to the plan; one that is down and not due
 //! a trial is). Why each was skipped is kept, since what a play says
-//! when nothing is served depends on it.
+//! when nothing is served depends on it. A source with a list of its
+//! own skipped as unusable is still walked, with its site closed
+//! ([`Plan::walked`]): what it remembers may serve without its site.
 
 use std::time::Duration;
 
 use crate::sources::notes::Notes;
+#[cfg(test)]
+use crate::sources::SiteAccess;
 use crate::sources::{Addressing, Budget, EpisodeAsk, ShowQuery, SourceId};
 
 /// What the plan is told of one source.
@@ -109,6 +113,13 @@ impl Plan {
 
 #[path = "plan_copies.rs"]
 mod copies;
+
+#[path = "plan_walked.rs"]
+mod walked;
+
+#[cfg(test)]
+#[path = "plan_walked_prop_test.rs"]
+mod walked_prop_tests;
 pub use copies::{range_after_first, taken, Copies};
 
 /// The plan for `ask` of `show`, over the sources `views` names, at

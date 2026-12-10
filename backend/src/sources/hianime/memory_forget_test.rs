@@ -1,0 +1,93 @@
+//! What hianime remembers of a show goes with the show's history row,
+//! and all of it when the history is cleared.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use super::memory;
+use crate::app::AppState;
+use crate::commands::history_forget::{forget_all, forget_show};
+use crate::commands::listing_picked::{CopyRead, Picked};
+use crate::offer::mode::on_in;
+use crate::offer::testing::{state_switched, NOWHERE};
+use crate::scraper::embed_hosts::servers::ServerEmbed;
+use crate::scraper::provider::{EpisodeRef, ProviderId};
+
+const KEY: &str = "hianime:a-show-1";
+
+async fn taught(state: &Arc<AppState>, kitsu_id: &str) {
+    let episodes = [EpisodeRef {
+        id: 101,
+        number: 1,
+        number2: None,
+        former_tag: None,
+        title: None,
+    }];
+    memory::learn(
+        &state.cache_pool,
+        on_in(state).await,
+        kitsu_id,
+        &Picked {
+            provider: ProviderId::Hianime,
+            copies: vec![CopyRead {
+                kind: None,
+                key: KEY.to_string(),
+                title: "A Show",
+                episodes: &episodes,
+                unread_past: None,
+            }],
+            unread_past: None,
+            rows: vec![(
+                101,
+                vec![ServerEmbed {
+                    mode: "sub".to_string(),
+                    name: "HD-1".to_string(),
+                    embed_url: "https://host.invalid/stream/mal/9/1/sub".to_string(),
+                }],
+            )],
+        },
+        None,
+    );
+}
+
+fn remembers(state: &AppState, kitsu_id: &str) -> bool {
+    memory::listing(&state.cache_pool, kitsu_id).is_some()
+        || memory::episode(&state.cache_pool, kitsu_id, KEY, "1").is_some()
+}
+
+#[tokio::test]
+async fn a_show_removed_from_history_takes_what_hianime_remembers_of_it() {
+    let state = state_switched(NOWHERE, true);
+    taught(&state, "4471").await;
+    taught(&state, "9001").await;
+    forget_show(
+        &state,
+        "row-1",
+        "A Show",
+        Some("4471"),
+        &[],
+        &HashSet::new(),
+    )
+    .expect("forgotten");
+    assert!(!remembers(&state, "4471"));
+    assert!(remembers(&state, "9001"), "another show's memory stays");
+}
+
+#[tokio::test]
+async fn a_show_another_row_still_claims_keeps_what_hianime_remembers() {
+    let state = state_switched(NOWHERE, true);
+    taught(&state, "4471").await;
+    let claimed: HashSet<String> = std::iter::once("4471".to_string()).collect();
+    forget_show(&state, "row-1", "A Show", Some("4471"), &[], &claimed).expect("forgotten");
+    assert!(remembers(&state, "4471"));
+}
+
+#[tokio::test]
+async fn clearing_the_history_takes_everything_hianime_remembers() {
+    let state = state_switched(NOWHERE, true);
+    taught(&state, "4471").await;
+    taught(&state, "9001").await;
+    forget_all(&state).expect("cleared");
+    assert!(!remembers(&state, "4471"));
+    assert!(!remembers(&state, "9001"));
+}

@@ -23,7 +23,12 @@ impl Walk<'_, '_> {
         let judging = Judging {
             pool: self.pool,
             source: seat.source.as_ref(),
-            cx: self.asked.cx,
+            // The step's own: a source walked with its site closed is
+            // asked for its sub with its site closed too.
+            cx: crate::sources::Cx {
+                site: self.sites[i],
+                ..self.asked.cx
+            },
             show: self.asked.show,
             ask: &ask,
             spot: spot.as_ref(),

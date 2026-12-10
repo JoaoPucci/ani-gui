@@ -200,7 +200,7 @@ pub struct ResolvedEpisode {
 /// match the same identity. Two parses of numerically identical
 /// decimal strings round to the same f64, so equality is exact
 /// here; genuinely nonnumeric tags keep byte equality.
-pub(super) fn tag_matches(tag: &str, target: &str) -> bool {
+pub(crate) fn tag_matches(tag: &str, target: &str) -> bool {
     if tag == target {
         return true;
     }

@@ -1,6 +1,9 @@
 //! The executor of a play's plan ([`super::plan`]): asks each source in
 //! turn, notes what it learns, checks the file it is served, and says
-//! what the play gets.
+//! what the play gets. A source with a list of its own that cannot be
+//! asked now is put the ask with its site closed, in its place in the
+//! order ([`super::plan::Plan::walked`]), so what it remembers may
+//! serve.
 //!
 //! Each source is asked within its budget ([`super::plan::budget`]),
 //! with a second of grace before the executor cuts it. A source that
@@ -32,7 +35,9 @@ use super::plan::{plan, Copies, Step, View, Which};
 use crate::cache::SqlitePool;
 use crate::sources::health::{self, Failure, Outcome};
 use crate::sources::notes::{self, Spot};
-use crate::sources::{Cx, EpisodeAsk, Served, ShowQuery, Source, SourceError, SourceId};
+use crate::sources::{
+    Cx, EpisodeAsk, Served, ShowQuery, SiteAccess, Source, SourceError, SourceId,
+};
 
 /// How long a play runs with nothing served before the page is told it
 /// is still working.
@@ -140,7 +145,7 @@ pub async fn run_since(
         })
         .collect();
     let plan = plan(asked.ask, asked.show, &views, now, asked.copies);
-    let steps: Vec<Step> = plan.asked().copied().collect();
+    let (steps, sites) = plan.walked_apart();
     let mut walk = Walk {
         pool,
         seats,
@@ -148,6 +153,7 @@ pub async fn run_since(
         answers: vec![None; steps.len()],
         unnoted: vec![false; steps.len()],
         steps,
+        sites,
         // No source seated is no source that said no.
         not_now: plan.skipped_unusable() || seats.is_empty(),
         no_dub: dub::passed_over(pool, seats, asked, &plan),
@@ -182,6 +188,8 @@ struct Walk<'a, 'f> {
     seats: &'a [Seat],
     asked: &'a Asked<'a>,
     steps: Vec<Step>,
+    /// Whether each step's source may ask its site.
+    sites: Vec<SiteAccess>,
     /// What each step answered, once it was asked: the file, or
     /// nothing.
     answers: Vec<Option<Option<Served>>>,
@@ -269,7 +277,11 @@ impl Walk<'_, '_> {
         let ask = self.asking(i, &seat);
         let budget = ask.budget;
         self.watch.asking(id);
-        let resolving = seat.source.resolve(&self.asked.cx, self.asked.show, &ask);
+        let cx = Cx {
+            site: self.sites[i],
+            ..self.asked.cx
+        };
+        let resolving = seat.source.resolve(&cx, self.asked.show, &ask);
         let answer = self
             .watch
             .over(id, tokio::time::timeout(budget.total + GRACE, resolving))
@@ -283,9 +295,7 @@ impl Walk<'_, '_> {
             }
             Err(_) => {
                 tracing::debug!(source = id.label(), "sources: cut past its budget");
-                // A paced request may have spent its budget held by the
-                // app's own pacing.
-                if !self.asked.cx.class.paced() {
+                if health::cut_is_failure(cx) {
                     health::record(self.pool, id, Outcome::Failed(Failure::AtOnce), self.now);
                 }
                 self.not_now = true;
@@ -357,6 +367,10 @@ pub(crate) mod fake;
 #[cfg(test)]
 #[path = "run_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "run_closed_test.rs"]
+mod closed_tests;
 
 #[cfg(test)]
 #[path = "run_length_test.rs"]

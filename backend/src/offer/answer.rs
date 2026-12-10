@@ -91,7 +91,18 @@ pub(crate) async fn answer(
     .iter()
     .map(super::joined::Joined::from)
     .collect();
-    merge::remarked(offer)
+    let offer = merge::remarked(offer);
+    // A source that cannot be asked now, or was asked and did not
+    // answer, may still play some of what it holds from what it
+    // remembers; that much stays offered.
+    let kept: Vec<_> = seated
+        .iter()
+        .filter(|seat| reading.addresses(seat))
+        .zip(&views)
+        .filter(|(_, view)| view.standing != Standing::Usable)
+        .map(|(seat, _)| seat.source.kept_playable(&show.query, audio))
+        .collect();
+    merge::with_kept(offer, &kept)
 }
 
 /// The check's answer in the video sources' mode: what of the show
@@ -227,3 +238,7 @@ async fn kept_verdict(show: &Show, audio: Audio, seated: &[Seated]) -> Verdict {
 #[cfg(test)]
 #[path = "answer_test.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "answer_kept_test.rs"]
+mod kept_tests;

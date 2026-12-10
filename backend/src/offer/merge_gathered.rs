@@ -11,6 +11,30 @@ use super::told::Unsettled;
 use super::view::{SourceView, Standing};
 use crate::offer::resume::Span;
 
+/// `labels`, each once, in the order of their numbers. A label that
+/// names no number keeps its place after those that do.
+pub(super) fn ordered<'a>(labels: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+    let mut once: Vec<&String> = Vec::new();
+    for label in labels {
+        if !once.contains(&label) {
+            once.push(label);
+        }
+    }
+    let number = |label: &String| label.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+    once.sort_by(|a, b| {
+        match (number(a), number(b)) {
+            (Some(x), Some(y)) => x.total_cmp(&y),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        }
+        // Two labels of one number are told apart by their text,
+        // so the order the sources came in decides nothing.
+        .then_with(|| a.cmp(b))
+    });
+    once.into_iter().cloned().collect()
+}
+
 impl United<'_> {
     /// The whole episodes from 1 to `upto`, cut into runs of one
     /// class. What an episode comes to changes only after a source's
@@ -43,25 +67,7 @@ impl United<'_> {
     /// their numbers, each once. A label that names no number keeps
     /// its place after those that do.
     pub(super) fn extras(&self) -> Vec<String> {
-        let mut labels: Vec<&String> = Vec::new();
-        for label in self.held(Standing::Usable).flat_map(|held| &held.extras) {
-            if !labels.contains(&label) {
-                labels.push(label);
-            }
-        }
-        let number = |label: &String| label.trim().parse::<f64>().ok().filter(|n| n.is_finite());
-        labels.sort_by(|a, b| {
-            match (number(a), number(b)) {
-                (Some(x), Some(y)) => x.total_cmp(&y),
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (None, None) => Ordering::Equal,
-            }
-            // Two labels of one number are told apart by their text,
-            // so the order the sources came in decides nothing.
-            .then_with(|| a.cmp(b))
-        });
-        labels.into_iter().cloned().collect()
+        ordered(self.held(Standing::Usable).flat_map(|held| &held.extras))
     }
 
     /// Why an answer that offers nothing is no verdict, or `None`

@@ -1152,3 +1152,133 @@ async fn a_play_cut_while_the_page_stalls_is_cut_at_the_site() {
         staged.error
     );
 }
+
+/// A page another catalogue listed for a copy, at an address of
+/// megaplay's that names no MyAnimeList number.
+const MEGAPLAY_COPY: &str = "https://megaplay.buzz/stream/s-2/5001/sub";
+
+/// The `Referer` of the catalogue that listed a remembered address.
+const LISTED_BY: &str = "https://catalogue.invalid/";
+
+#[test]
+fn a_page_is_the_site_its_host_is() {
+    assert_eq!(
+        DirectSite::of_page(MEGAPLAY_COPY),
+        Some(DirectSite::Megaplay)
+    );
+    assert_eq!(
+        DirectSite::of_page("https://megaplay-2.buzz/stream/mal/1/1/sub"),
+        Some(DirectSite::Megaplay)
+    );
+    assert_eq!(
+        DirectSite::of_page(&zokoanime(1, "sub")),
+        Some(DirectSite::Zokoanime)
+    );
+    assert_eq!(
+        DirectSite::of_page("https://vidtube.site/embed/1/sub"),
+        None
+    );
+    assert_eq!(DirectSite::of_page("not a page"), None);
+}
+
+#[tokio::test]
+async fn a_remembered_address_is_asked_as_the_catalogue_that_listed_it_asks_it() {
+    // The catalogue's own play asks the page alone, without the network
+    // its listing named, with the catalogue's origin as `Referer`; the
+    // page's own requests go as the site's do.
+    let master = "https://cdn.example/copy/master.m3u8";
+    let m = megaplay_client(
+        Hosts::new()
+            .page(MEGAPLAY_COPY, megaplay_player())
+            .page(MEGAPLAY_SOURCES, megaplay_sources(master))
+            .page(master, MASTER),
+    );
+    let listed = format!("{MEGAPLAY_COPY}?network=cdn-3");
+    let stream = m
+        .resolve_at(&listed, crate::scraper::hls::MASTER, LISTED_BY)
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.url, master);
+    assert_eq!(stream.referer.as_deref(), Some("https://megaplay.buzz/"));
+    assert_eq!(
+        m.transport().referer_of(MEGAPLAY_COPY).as_deref(),
+        Some(LISTED_BY)
+    );
+    assert_eq!(m.transport().referer_of(&listed), None);
+    let zmaster = "https://zcdn.example/copy/master.m3u8";
+    let z = zokoanime_client(
+        Hosts::new()
+            .page(&zokoanime(13, "sub"), zokoanime_player(zmaster))
+            .page(zmaster, MASTER),
+    );
+    let stream = z
+        .resolve_at(
+            &zokoanime(13, "sub"),
+            crate::scraper::hls::MASTER,
+            LISTED_BY,
+        )
+        .await
+        .expect("answered")
+        .expect("served");
+    assert_eq!(stream.url, zmaster);
+}
+
+#[tokio::test]
+async fn a_remembered_address_answering_its_card_or_not_found_or_gone_is_gone() {
+    let m = megaplay_client(Hosts::new().page(MEGAPLAY_COPY, megaplay_card()));
+    let answer = m
+        .resolve_at(MEGAPLAY_COPY, crate::scraper::hls::MASTER, LISTED_BY)
+        .await
+        .expect("answered");
+    assert_eq!(answer, None);
+    let z = zokoanime_client(Hosts::new().page(&zokoanime(13, "sub"), zokoanime_card()));
+    let answer = z
+        .resolve_at(
+            &zokoanime(13, "sub"),
+            crate::scraper::hls::MASTER,
+            LISTED_BY,
+        )
+        .await
+        .expect("answered");
+    assert_eq!(answer, None);
+    for status in [404, 410] {
+        let m = megaplay_client(Hosts::new().status(MEGAPLAY_COPY, status));
+        let answer = m
+            .resolve_at(MEGAPLAY_COPY, crate::scraper::hls::MASTER, LISTED_BY)
+            .await
+            .expect("answered");
+        assert_eq!(answer, None, "{status}");
+    }
+}
+
+#[tokio::test]
+async fn a_remembered_address_that_fails_otherwise_is_not_gone() {
+    // A server error, a page the client does not read, a site that does
+    // not answer, and a stream the page named that is not served.
+    let cases = [
+        Hosts::new().status(MEGAPLAY_COPY, 503),
+        Hosts::new().page(MEGAPLAY_COPY, ODD),
+        Hosts::new(),
+        Hosts::new()
+            .page(MEGAPLAY_COPY, megaplay_player())
+            .status(MEGAPLAY_SOURCES, 404),
+    ];
+    for hosts in cases {
+        let m = megaplay_client(hosts);
+        let failed = m
+            .resolve_at_staged(MEGAPLAY_COPY, crate::scraper::hls::MASTER, LISTED_BY)
+            .await;
+        assert!(failed.is_err(), "{failed:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_address_on_another_sites_host_is_not_asked() {
+    let m = megaplay_client(Hosts::new().page(&zokoanime(1, "sub"), zokoanime_card()));
+    let failed = m
+        .resolve_at(&zokoanime(1, "sub"), crate::scraper::hls::MASTER, LISTED_BY)
+        .await;
+    assert!(failed.is_err(), "{failed:?}");
+    assert!(m.transport().asked().is_empty());
+}

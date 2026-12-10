@@ -24,7 +24,38 @@ fn health() -> impl Strategy<Value = Health> {
     ]
 }
 
+fn class() -> impl Strategy<Value = crate::sources::RequestClass> {
+    use crate::sources::RequestClass::{CardCheck, Preparing, Recheck, ShowPage, ViewerPlay};
+    prop_oneof![
+        Just(ViewerPlay),
+        Just(Preparing),
+        Just(ShowPage),
+        Just(CardCheck),
+        Just(Recheck)
+    ]
+}
+
+fn site() -> impl Strategy<Value = crate::sources::SiteAccess> {
+    prop_oneof![
+        Just(crate::sources::SiteAccess::Open),
+        Just(crate::sources::SiteAccess::Closed)
+    ]
+}
+
 proptest! {
+    /// A cut says the site failed only for a request sent to the site
+    /// and not paced behind what a viewer waits on: a closed request
+    /// asked no site, and a paced one may have waited on the app.
+    #[test]
+    fn a_cut_fails_only_an_unpaced_request_to_the_site(class in class(), site in site()) {
+        let cx = crate::sources::Cx { class, site };
+        if site == crate::sources::SiteAccess::Closed || class.paced() {
+            prop_assert!(!cut_is_failure(cx));
+        } else {
+            prop_assert!(cut_is_failure(cx));
+        }
+    }
+
     /// Switched off, a source is never asked, whatever it was.
     #[test]
     fn off_is_unusable(health in health(), now in any::<u64>()) {
