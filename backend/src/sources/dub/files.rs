@@ -6,6 +6,10 @@ use crate::error::AniError;
 use crate::scraper::hls::ByteRange;
 use crate::sources::Cx;
 
+#[path = "files_range.rs"]
+mod range_read;
+use range_read::{answered, asked, within, Answer};
+
 /// The most a segment may weigh for the check to read it: twice the
 /// largest the fake-dub study saw at the lowest quality (8.4 MB).
 pub const SEGMENT_CAP: usize = 16 * 1024 * 1024;
@@ -49,19 +53,6 @@ pub trait StreamFiles: Send + Sync {
     ) -> Result<Vec<u8>, AniError> {
         within(&self.bytes(cx, url, referer).await?, range)
     }
-}
-
-/// The bytes `range` names of `whole`, or the failure of a range past
-/// its end.
-fn within(whole: &[u8], range: ByteRange) -> Result<Vec<u8>, AniError> {
-    usize::try_from(range.start)
-        .ok()
-        .zip(usize::try_from(range.len).ok())
-        .and_then(|(start, len)| whole.get(start..start.checked_add(len)?))
-        .map(<[u8]>::to_vec)
-        .ok_or_else(|| AniError::ParseFailed {
-            detail: "a segment's range past what its address served".into(),
-        })
 }
 
 /// The production reader: the proxy's client and per-host budget, the
@@ -119,9 +110,7 @@ impl StreamFiles for ProxyFiles {
             .map(|(body, _)| body)
     }
 
-    /// Asked by a `Range` header, as the player asks; a host that
-    /// answers with the whole has the range taken from it, and one that
-    /// answers with other bytes than the range asked has failed.
+    /// Asked by a `Range` header, as the player asks ([`answered`]).
     async fn range(
         &self,
         cx: &Cx,
@@ -129,33 +118,23 @@ impl StreamFiles for ProxyFiles {
         referer: Option<&str>,
         range: ByteRange,
     ) -> Result<Vec<u8>, AniError> {
-        match self.read(cx, url, referer, Some(range)).await? {
-            (body, true) if u64::try_from(body.len()) == Ok(range.len) => Ok(body),
-            (_, true) => Err(AniError::ParseFailed {
-                detail: "a segment's range answered with other bytes".into(),
-            }),
-            (whole, false) => within(&whole, range),
-        }
+        let (body, answer) = self.read(cx, url, referer, Some(range)).await?;
+        answered(body, answer, range)
     }
 }
 
 impl ProxyFiles {
     /// What `url` serves, asked with `referer` and for `range` when one
-    /// is given, up to the cap, beside whether the host answered with
-    /// the range alone.
+    /// is given, up to the cap, beside how the host answered.
     async fn read(
         &self,
         cx: &Cx,
         url: &str,
         referer: Option<&str>,
         range: Option<ByteRange>,
-    ) -> Result<(Vec<u8>, bool), AniError> {
+    ) -> Result<(Vec<u8>, Answer), AniError> {
         let url = parsed(url)?;
-        // A range of no bytes names no last byte, and is asked whole.
-        let asked = range.and_then(|r| {
-            let last = r.start.checked_add(r.len.checked_sub(1)?)?;
-            Some(format!("bytes={}-{last}", r.start))
-        });
+        let asked = range.and_then(asked);
         let answer = crate::proxy::upstream::fetch_streaming(
             &self.client,
             &self.budget,
@@ -165,9 +144,9 @@ impl ProxyFiles {
             asked.as_deref(),
         )
         .await?;
-        let partial = answer.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+        let how = Answer::of(&answer);
         match crate::proxy::upstream::read_body_capped(answer, SEGMENT_CAP).await {
-            Ok(crate::proxy::upstream::CappedBody::Whole(body)) => Ok((body.to_vec(), partial)),
+            Ok(crate::proxy::upstream::CappedBody::Whole(body)) => Ok((body.to_vec(), how)),
             Ok(crate::proxy::upstream::CappedBody::Oversized) => Err(AniError::ParseFailed {
                 detail: "a segment past the dub check's cap".into(),
             }),
