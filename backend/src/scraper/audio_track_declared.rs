@@ -34,22 +34,38 @@ pub enum Declared {
     Silent,
 }
 
-/// What `master` declares of a dub ([`Declared`]). Bytes that are not
-/// a master playlist declare nothing: [`Declared::Silent`].
+/// What `master` declares of a dub ([`Declared`]), from the audio
+/// renditions in the groups its variants play, or from every one when
+/// they name none that has any. Bytes that are not a master playlist
+/// declare nothing: [`Declared::Silent`].
 #[must_use]
 pub fn dub_declared(master: &[u8]) -> Declared {
     let Ok(parsed) = m3u8_rs::parse_master_playlist_res(master) else {
         return Declared::Silent;
     };
-    let mut audio = parsed
+    let audio: Vec<_> = parsed
         .alternatives
         .iter()
         .filter(|a| a.media_type == AlternativeMediaType::Audio)
-        .peekable();
-    if audio.peek().is_none() {
+        .collect();
+    if audio.is_empty() {
         return Declared::Silent;
     }
-    let spoken: Vec<Option<String>> = audio.map(super::spoken).collect();
+    let played: Vec<_> = audio
+        .iter()
+        .filter(|a| {
+            parsed
+                .variants
+                .iter()
+                .any(|v| v.audio.as_deref() == Some(a.group_id.as_str()))
+        })
+        .collect();
+    let read = if played.is_empty() {
+        audio.iter().collect()
+    } else {
+        played
+    };
+    let spoken: Vec<Option<String>> = read.into_iter().map(|a| super::spoken(a)).collect();
     if spoken.iter().all(|l| l.as_deref() == Some("ja")) {
         Declared::No
     } else if spoken.iter().flatten().any(|l| l != "ja") {

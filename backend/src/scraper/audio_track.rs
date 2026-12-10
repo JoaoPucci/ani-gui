@@ -29,7 +29,8 @@
 //!
 //! Before either, [`dub_declared`] reads what a dub file's master says
 //! of its audio at all: a track to start on, tracks all in Japanese,
-//! or nothing, its audio riding in its variants.
+//! tracks that say no language beside none in another, or nothing, its
+//! audio riding in its variants.
 
 use m3u8_rs::{AlternativeMedia, AlternativeMediaType};
 
