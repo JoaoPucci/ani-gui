@@ -93,6 +93,8 @@ struct Teller {
     id: SourceId,
     sub: Result<String, SourceError>,
     host: Option<Arc<Host>>,
+    /// How long it takes to serve its sub.
+    takes: std::time::Duration,
     asked: Mutex<Vec<EpisodeAsk>>,
 }
 
@@ -102,6 +104,7 @@ impl Teller {
             id: source_whose_dub_is(trusted),
             sub: Ok(SUB_MASTER.into()),
             host: Some(Arc::clone(host)),
+            takes: std::time::Duration::ZERO,
             asked: Mutex::default(),
         }
     }
@@ -142,6 +145,7 @@ impl Source for Teller {
         ask: &EpisodeAsk,
     ) -> Result<Served, SourceError> {
         self.asked.lock().expect("log").push(ask.clone());
+        tokio::time::sleep(self.takes).await;
         self.sub
             .clone()
             .map(|url| Served::stood_in(url, None, Vec::new()))
@@ -582,4 +586,27 @@ fn verdicts_are_kept_per_source_show_episode_and_file() {
     for other in [other_file, other_episode, other_source] {
         assert_eq!(kept::read(&pool, &other), None, "{other:?}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_sub_has_the_plays_time_and_the_sources_own_second_past_it() {
+    // A source cuts itself at its budget and says why, recording its
+    // site's failure by its own rules; the check waits a second past
+    // that, as the walk waits for any answer, so the source's word is
+    // the one that counts. A sub served within that second is compared.
+    let on_time = pool();
+    let host = Arc::new(alike((7, 7), (9, 9)));
+    let mut source = Teller::new(false, &host);
+    source.takes = Budget::default().total + std::time::Duration::from_millis(500);
+    assert_eq!(
+        judged(&on_time, &source).await,
+        Judged::NotADub { sub_served: true }
+    );
+    // Past the second, the check stops waiting and says nothing.
+    let pool = pool();
+    let host = Arc::new(alike((7, 7), (9, 9)));
+    let mut late = Teller::new(false, &host);
+    late.takes = Budget::default().total + std::time::Duration::from_secs(2);
+    assert_eq!(judged(&pool, &late).await, Judged::Plays);
+    assert_eq!(kept_of(&pool, late.id), None);
 }
