@@ -75,10 +75,11 @@ impl<'a> Guess<'a> {
         })
     }
 
-    /// What is known now of the guess, with no request: the show the
-    /// card's row records, else what the settling source remembers.
-    /// Asked once a read the page followed ended unlanded, which is
-    /// also how a ticket the backend no longer remembers ends.
+    /// What is known now of the guess, with no request to any source:
+    /// the show the card's row records as it stands now, else what the
+    /// settling source remembers. Asked once a read the page followed
+    /// ended, landed or not (a ticket the backend no longer remembers
+    /// ends unlanded), and before a late record still due is made.
     pub(crate) fn known_now(&self, state: &Arc<AppState>, on: SourcesOn) -> Settle {
         self.by_row(state, || guess::remembered(state, on, self.row, self.kitsu))
     }

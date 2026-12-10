@@ -45,9 +45,10 @@ pub(super) async fn play(
     }
 }
 
-/// `/api/play/guess-settle`: what is known now, with no request, of a
-/// guessed card's guess once the read its page followed ended unlanded.
-/// With the switch off nothing is.
+/// `/api/play/guess-settle`: what is known now, with no request to any
+/// source, of a guessed card's guess, asked once the read its page
+/// followed ended, landed or not, and before a late record still due is
+/// made. With the switch off nothing is.
 pub(super) async fn guess_settle(
     State(state): State<Arc<AppState>>,
     Json(ask): Json<crate::sources::registry::guess::GuessSettleAsk>,

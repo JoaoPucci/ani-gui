@@ -33,9 +33,9 @@ pub struct GuessSettle {
 }
 
 /// What a page asks of a guessed card's settle once the read it
-/// followed ended unlanded: whether what is known now, with no
-/// request, settles the guess that the history row `guess_row` was
-/// written by the Kitsu entry `kitsu_id`.
+/// followed ended, landed or not: whether what is known now, with no
+/// request to any source, settles the guess that the history row
+/// `guess_row` was written by the Kitsu entry `kitsu_id`.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct GuessSettleAsk {
     /// The card's history row.
@@ -122,7 +122,7 @@ pub fn settle(
 }
 
 /// What the settling source knows now of the guess that the row `row`
-/// was written by the Kitsu entry `kitsu_id`, with no request: settled,
+/// was written by the Kitsu entry `kitsu_id`, with no request to it: settled,
 /// or nothing settles it. A source switched off knows nothing.
 #[must_use]
 pub fn remembered(

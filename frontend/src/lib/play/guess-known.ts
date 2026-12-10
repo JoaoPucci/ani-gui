@@ -1,7 +1,8 @@
 /**
  * What is known now of a guessed card's guess, asked once the read the
- * player followed ended unlanded — split from $lib/play/guess-hold.ts
- * for the per-file complexity bar.
+ * player followed ended, landed or not, and before a late record still
+ * due is made — split from $lib/play/guess-hold.ts for the per-file
+ * complexity bar.
  */
 
 import type { GuessSettle, GuessSettleAsk } from '$lib/api';

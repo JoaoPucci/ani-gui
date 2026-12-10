@@ -19,7 +19,8 @@
  * URL (`followSession`), both in $lib/play/guess-session.
  *
  * A ticket that ends, landed or not, is checked against what is known
- * then, with no request (`knownNow`, `$lib/play/guess-known`): the
+ * then, with no request to any source (`knownNow`,
+ * `$lib/play/guess-known`): the
  * card's row recording the streamed show, or, for a row that records
  * none, the source remembering the row's listing. The row is read as
  * it stands then, so a card the viewer linked to another show
@@ -52,7 +53,8 @@ export interface QuietDeps {
 	/** Whether what is known now settles the guess, asked once its read
 	 *  ended, landed or not: it reads the card's row as it stands then,
 	 *  and a ticket the backend no longer remembers ends unlanded.
-	 *  Failing, nothing is known; omitted, the read's landing decides. */
+	 *  Failing, nothing is known, so a landed read whose ask fails asks
+	 *  the viewer; omitted, the read's landing decides. */
 	known?: () => Promise<boolean>;
 	/** The settle moved to `quiet`. */
 	change: (quiet: Quiet) => void;

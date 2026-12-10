@@ -69,7 +69,8 @@ export function settledPlay(i: SettledInputs): SettledPlay | null {
 export interface SettledRecord {
 	/** The settle landed, for an episode `unverified` or not; the
 	 *  record still waiting is dropped once `signal` aborts, and
-	 *  `recorded` is called once it is made. */
+	 *  `recorded` is called once it is sent (`recordPlayed` reports no
+	 *  failure: a record sent is not sent again). */
 	landed: (unverified: boolean, signal?: AbortSignal, recorded?: () => void) => void;
 	/** Try a record still waiting, as what it waits on arrives. */
 	retry: () => void;

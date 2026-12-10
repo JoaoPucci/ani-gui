@@ -516,15 +516,15 @@ export const GUESS_SETTLE_STATES = ['settling', 'settled', 'ask'] as const;
 export type GuessSettleState = (typeof GUESS_SETTLE_STATES)[number];
 
 /** What the player asks of a guessed card's settle once the read it
- *  followed ended unlanded: the card's history row, and the Kitsu entry
- *  its session streams. */
+ *  followed ended, landed or not: the card's history row, and the Kitsu
+ *  entry its session streams. */
 export interface GuessSettleAsk {
 	guess_row: string;
 	kitsu_id: string;
 }
 
-/** Whether what is known now, with no request, settles the guess
- *  `ask` names. */
+/** Whether what is known now, with no request to any source, settles
+ *  the guess `ask` names. */
 export function guessSettleNow(ask: GuessSettleAsk): Promise<GuessSettle> {
 	return postJson<GuessSettle>('/api/play/guess-settle', ask);
 }
