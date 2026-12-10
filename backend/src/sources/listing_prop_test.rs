@@ -383,3 +383,26 @@ proptest! {
         prop_assert_eq!(left.episode, ask.episode);
     }
 }
+
+proptest! {
+    /// Asked within what the memory left, the site's running out of
+    /// time says nothing; every other failure, and any failure with
+    /// the whole budget, is read as a play's.
+    #[test]
+    fn running_out_of_what_the_memory_left_says_nothing(
+        error in site_error(),
+        class in class(),
+        shortened in any::<bool>(),
+    ) {
+        let cx = Cx { class, site: crate::sources::SiteAccess::Open };
+        let failed = SourceError::Unreachable(error);
+        let timed_out = matches!(failed, SourceError::Unreachable(crate::error::AniError::Timeout));
+        let told = answer::told_after(&cx, &failed, shortened);
+        if shortened && timed_out {
+            prop_assert_eq!(told, None);
+        } else {
+            prop_assert_eq!(told, answer::told(&cx, &failed));
+        }
+        prop_assert_eq!(answer::told_after(&cx, &failed, false), answer::told(&cx, &failed));
+    }
+}
