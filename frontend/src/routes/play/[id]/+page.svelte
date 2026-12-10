@@ -106,7 +106,7 @@
 	import { captionOrder } from '$lib/play/caption-order';
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
-	import { followSession } from '$lib/play/guess-session';
+	import { followSession, noteRecorded } from '$lib/play/guess-session';
 	import { knownNow } from '$lib/play/guess-known';
 	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
 	import { storedChoice } from '$lib/versions/version-choice';
@@ -368,7 +368,8 @@
 					landed: refillLanded,
 					known: () => knownNow(as, guessSettleNow),
 					change: (quiet) => (playLink.quiet = quiet),
-					settled: (unverified) => settledRecord.landed(unverified, visitOfSession.signal)
+					settled: (unverified) =>
+						settledRecord.landed(unverified, visitOfSession.signal, () => noteRecorded(session))
 				},
 				visitOfSession.signal
 			)

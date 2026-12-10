@@ -74,6 +74,11 @@ export function followSession(
 	);
 }
 
+/** Note that the record the settle of `sessionId` asked for is made. */
+export function noteRecorded(sessionId: string): void {
+	void sessionId;
+}
+
 /** Test seam: forget every noted settle. */
 export function __resetGuessSettlesForTests(): void {
 	settles.clear();
