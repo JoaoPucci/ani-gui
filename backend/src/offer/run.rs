@@ -129,6 +129,40 @@ pub async fn run_since(
     since: Since,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Played, Unserved> {
+    run_on(pool, seats, asked, since, on_still, None)
+        .await
+        .map(|(played, _)| played)
+}
+
+/// [`run_since`], on an install whose dub self-check keeps its record
+/// in `install` ([`crate::sources::dub::install`]): a source the
+/// self-check caught is judged as checked, and a first play of a silent
+/// dub from a trusted source that plays is counted, and answered beside
+/// the play when the sampler takes it.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_sampling(
+    pool: &SqlitePool,
+    seats: &[Seat],
+    asked: &Asked<'_>,
+    since: Since,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+    install: &std::path::Path,
+) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
+    run_on(pool, seats, asked, since, on_still, Some(install)).await
+}
+
+/// The walk of [`run_since`] and [`run_sampling`]: with `install`, the
+/// self-check's record is read and kept.
+async fn run_on(
+    pool: &SqlitePool,
+    seats: &[Seat],
+    asked: &Asked<'_>,
+    since: Since,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+    install: Option<&std::path::Path>,
+) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
     let now = crate::sources::facts::now();
     let views: Vec<View> = seats
         .iter()
@@ -152,12 +186,14 @@ pub async fn run_since(
         asked,
         answers: vec![None; steps.len()],
         unnoted: vec![false; steps.len()],
+        firsts: vec![false; steps.len()],
         steps,
         sites,
         // No source seated is no source that said no.
         not_now: plan.skipped_unusable() || seats.is_empty(),
         no_dub: dub::passed_over(pool, seats, asked, &plan),
         now,
+        install,
         watch: Watch {
             due: since.due,
             told: since.told.is_some(),
@@ -169,36 +205,18 @@ pub async fn run_since(
         if let Some(served) = walk.served(i).await {
             let (i, served) = walk.length_checked(i, served).await;
             let (i, served) = walk.captions_checked(i, served).await;
-            return Ok(Played {
-                source: walk.steps[i].source,
-                which: walk.steps[i].which,
-                served,
-            });
+            let sample = walk.sampled(i, &served);
+            return Ok((
+                Played {
+                    source: walk.steps[i].source,
+                    which: walk.steps[i].which,
+                    served,
+                },
+                sample,
+            ));
         }
     }
     Err(walk.unserved())
-}
-
-/// [`run_since`], on an install whose dub self-check keeps its record
-/// in `install` ([`crate::sources::dub::install`]): a source the
-/// self-check caught is judged as checked, and a first play of a silent
-/// dub from a trusted source that plays is counted, and answered beside
-/// the play when the sampler takes it.
-///
-/// # Errors
-/// As [`run`].
-pub async fn run_sampling(
-    pool: &SqlitePool,
-    seats: &[Seat],
-    asked: &Asked<'_>,
-    since: Since,
-    on_still: &mut (dyn FnMut(SourceId) + Send),
-    install: &std::path::Path,
-) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
-    let _ = install;
-    run_since(pool, seats, asked, since, on_still)
-        .await
-        .map(|played| (played, None))
 }
 
 /// One play's walk down its plan: the steps asked, what each answered,
@@ -222,6 +240,12 @@ struct Walk<'a, 'f> {
     /// the sub.
     no_dub: Option<bool>,
     now: u64,
+    /// Where the dub self-check keeps its record, for a play it may
+    /// sample.
+    install: Option<&'a std::path::Path>,
+    /// The steps whose file was a first unchecked play of a silent dub
+    /// ([`crate::sources::dub::Judgment::first_unchecked`]).
+    firsts: Vec<bool>,
     watch: Watch<'f>,
 }
 
@@ -364,6 +388,9 @@ mod captions;
 
 #[path = "run_dub.rs"]
 mod dub;
+
+#[path = "run_sample.rs"]
+mod sample;
 
 #[cfg(test)]
 #[path = "run_paced_test.rs"]

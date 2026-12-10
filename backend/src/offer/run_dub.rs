@@ -5,7 +5,7 @@
 use super::super::plan::{Plan, Skip, Which};
 use super::{Asked, Seat, Unserved, Walk};
 use crate::cache::SqlitePool;
-use crate::sources::dub::{judge, kept, Judged, Judging};
+use crate::sources::dub::{judge_trusting, kept, Judged, Judging};
 use crate::sources::{Audio, Served};
 
 impl Walk<'_, '_> {
@@ -35,7 +35,13 @@ impl Walk<'_, '_> {
             now: self.now,
         };
         let id = self.steps[i].source;
-        match self.watch.over(id, judge(&judging, &served)).await {
+        let trusted = self.trusts(&seat);
+        let judgment = self
+            .watch
+            .over(id, judge_trusting(&judging, &served, trusted))
+            .await;
+        self.firsts[i] = judgment.first_unchecked;
+        match judgment.judged {
             Judged::Plays => Some(served),
             Judged::NotADub { sub_served } => {
                 self.no_dub = Some(self.no_dub.unwrap_or(false) || sub_served);
