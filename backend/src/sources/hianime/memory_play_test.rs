@@ -69,6 +69,9 @@ struct Addresses {
     removing: Mutex<Option<(std::sync::Weak<AppState>, String)>>,
     /// The `Referer` each address was asked with.
     referers: Mutex<Vec<String>>,
+    /// A read of hianime's listing that lands while an address is
+    /// asked.
+    learning: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Addresses {
@@ -124,6 +127,10 @@ impl Pages for Addresses {
             .lock()
             .expect("log")
             .push(listed_by.to_string());
+        let learning = self.learning.lock().expect("hook").take();
+        if let Some(learn) = learning {
+            learn();
+        }
         let removing = self.removing.lock().expect("hook").take();
         if let Some((state, row)) = removing {
             let state = state.upgrade().expect("the state");
@@ -1385,4 +1392,86 @@ async fn a_site_out_of_its_budget_after_a_memory_that_took_next_to_nothing_is_co
         matches!(kept, crate::sources::health::Health::Down { .. }),
         "{kept:?}"
     );
+}
+
+/// A play from memory of the appended recap, guessed at its row 13
+/// with the rows of episode 1 `rows` remembered, while a newer read
+/// lists another extra before it, at row 13, so the recap sits at row
+/// 14. What is kept once the guess answered gone.
+async fn guessed_while_the_recap_moved(rows: Vec<ServerEmbed>) -> memory::Listing {
+    let stood = stood(Addresses::default().says(&numbered_13(), Says::Gone));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(&stood.state, &standard, vec![(101, rows)], false).await;
+    let on = on_in(&stood.state).await;
+    let state = Arc::downgrade(&stood.state);
+    *stood.sites.learning.lock().expect("hook") = Some(Box::new(move || {
+        let state = state.upgrade().expect("the state");
+        let mut standard = twelve(100);
+        standard.push(row(113, 13, Some("12.4")));
+        standard.push(row(114, 14, Some("12.5")));
+        let uncensored = twelve(200);
+        memory::learn(
+            &state.cache_pool,
+            on,
+            KITSU,
+            &Picked {
+                provider: ProviderId::Hianime,
+                copies: vec![
+                    CopyRead {
+                        kind: Some(VersionKind::Standard),
+                        key: STANDARD.to_string(),
+                        title: "A Show",
+                        episodes: &standard,
+                        unread_past: None,
+                    },
+                    CopyRead {
+                        kind: Some(VersionKind::Uncensored),
+                        key: UNCENSORED.to_string(),
+                        title: "A Show (Uncensored)",
+                        episodes: &uncensored,
+                        unread_past: None,
+                    },
+                ],
+                unread_past: None,
+                rows: Vec::new(),
+            },
+            None,
+        );
+    }));
+    let failed = played(&stood, &CLOSED, "12.5", None).await;
+    assert!(failed.is_err(), "{failed:?}");
+    assert_eq!(stood.sites.asked(), [numbered_13()]);
+    memory::listing(&stood.state.cache_pool, KITSU).expect("kept")
+}
+
+/// Whether `kept` lists the recap at row 14, and guesses it in every
+/// audio.
+fn recap_at_14_guessed(kept: &memory::Listing) -> bool {
+    let standard = kept.copy(None).expect("the standard copy");
+    let listed = standard
+        .extras
+        .iter()
+        .any(|extra| extra.label == "12.5" && extra.slot == 14);
+    listed && kept.gone.is_empty()
+}
+
+#[tokio::test]
+async fn an_extra_a_newer_listing_moved_is_not_forgotten_for_a_gone_guess_at_its_old_row() {
+    // The recap's guess at row 13 answered gone, and nothing else could
+    // play it: it would leave the listing. But a newer read moved it to
+    // row 14, which the gone guess says nothing of, and it stays.
+    let kept = guessed_while_the_recap_moved(vec![server(&numbered_1())]).await;
+    assert!(recap_at_14_guessed(&kept), "{kept:?}");
+}
+
+#[tokio::test]
+async fn an_extra_a_newer_listing_moved_is_still_guessed_in_the_audio_of_a_gone_guess() {
+    // As above, with a guess left in the dub: the recap would be no
+    // longer guessed in the sub. At row 14 it has not been guessed
+    // there, and still is.
+    let dub = page_on(1, "stream/mal/9/1/dub");
+    let kept =
+        guessed_while_the_recap_moved(vec![server(&numbered_1()), server_in(&dub, "dub")]).await;
+    assert!(recap_at_14_guessed(&kept), "{kept:?}");
 }
