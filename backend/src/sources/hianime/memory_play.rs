@@ -4,16 +4,24 @@
 //! with no request to hianime's site.
 //!
 //! An episode is played from its own remembered rows in the audio
-//! asked, in hianime's order. An extra with no rows of its own is
-//! played at the numbered address by its row, guessed from a
-//! remembered row of the same copy that names its own row: measured
-//! for an extra appended past the last whole episode, and taken for
-//! one listed mid-season only once a row read for the episode after it
-//! has shown the numbered address counts by row.
+//! asked, in hianime's order; a row on a host no site here reads is
+//! passed over, and offers nothing. An extra with no rows of its own
+//! is played at the numbered address by its row, guessed from a
+//! remembered row of the same copy that names its own row, where its
+//! row is its address ([`super::memory::Listing::by_its_row`]): an
+//! extra appended to a listing with no extra before its last whole
+//! episode, or any extra once a row read for the episode after one
+//! listed mid-season has shown the numbered address counts by row.
+//!
+//! What it serves is named as the released play names it: an episode
+//! past a count no reading reached as unverified, a recap by the
+//! number an earlier version gave it too. A stream it served is
+//! measured by the site whose address served it.
 //!
 //! An address that answers that it is gone is forgotten
 //! ([`super::memory::forget_rows`]); an extra whose guessed addresses
-//! all answer gone leaves the listing until hianime lists it again
+//! all answer gone, and that has no rows of its own in any audio,
+//! leaves the listing until hianime lists it again
 //! ([`super::memory::forget_extra`]). Any other failure keeps what is
 //! remembered. Nothing here is hianime's site answering, so nothing is
 //! recorded in its health.
@@ -22,7 +30,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use super::memory::{self, memory_usable, Alignment, Copy, Listing};
+use super::memory::{self, memory_usable, Copy, Listing};
 use super::memory_listing::{numbered, renumbered};
 use crate::app::AppState;
 use crate::commands::play_native_versions::VersionKind;
@@ -31,16 +39,36 @@ use crate::sources::contract::ListedRow;
 use crate::sources::listing::Memory;
 use crate::sources::{Audio, EpisodeAsk, KeptPlayable, Served, ShowQuery, Version};
 
+/// How many streams served from memory are kept to measure: the play
+/// measures the stream it was just served.
+const SERVED_KEPT: usize = 16;
+
 /// hianime's memory, as its listing source asks it.
 pub struct Remembered {
     state: Arc<AppState>,
+    /// The streams served from memory last, each with the address that
+    /// served it: measured by that address's site, not hianime's.
+    served: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
 }
 
 impl Remembered {
     /// The memory kept in `state`'s cache.
     #[must_use]
-    pub const fn new(state: Arc<AppState>) -> Self {
-        Self { state }
+    pub fn new(state: Arc<AppState>) -> Self {
+        Self {
+            state,
+            served: std::sync::Mutex::new(std::collections::VecDeque::new()),
+        }
+    }
+
+    /// Whether `url` is an address a site reads that can be asked here.
+    fn placed(&self, url: &str) -> bool {
+        crate::sources::registry::memory::pages_at(&self.state, url).is_some()
+    }
+
+    /// Whether `row` plays from memory in `mode`.
+    fn plays(&self, row: &memory::Row, mode: &str) -> bool {
+        row.mode == mode && self.placed(&row.embed_url)
     }
 
     /// Whether the viewer switched hianime off.
@@ -58,7 +86,12 @@ impl Remembered {
                 continue;
             };
             match pages.resolve_at(url, quality).await {
-                Ok(Some(stream)) => return (Some(stream), gone),
+                Ok(Some(stream)) => {
+                    let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
+                    served.push_front((stream.url.clone(), url.clone()));
+                    served.truncate(SERVED_KEPT);
+                    return (Some(stream), gone);
+                }
                 Ok(None) => gone.push(url.clone()),
                 Err(failed) => {
                     tracing::debug!(error = ?failed.error, "hianime memory: an address did not play");
@@ -102,7 +135,7 @@ impl Remembered {
         quality: &str,
     ) -> Option<ResolvedStream> {
         let extra = copy.extras.iter().find(|extra| extra.label == label)?;
-        if !(extra.appended || listing.alignment == Alignment::Misaligned) {
+        if !listing.by_its_row(extra) {
             return None;
         }
         let pool = &self.state.cache_pool;
@@ -115,7 +148,11 @@ impl Remembered {
             return None;
         }
         let (served, gone) = self.tried(&urls, quality).await;
-        if served.is_none() && gone.len() == urls.len() {
+        // Gone at every guess, and with no rows of its own in any
+        // audio, the extra is no longer where its row was.
+        let own_rows = memory::episode(pool, kitsu_id, &copy.key, label)
+            .is_some_and(|kept| !kept.rows.is_empty());
+        if served.is_none() && gone.len() == urls.len() && !own_rows {
             memory::forget_extra(pool, kitsu_id, &copy.key, label);
         }
         served
@@ -141,6 +178,21 @@ fn by_row(episodes: &[(String, memory::Episode)], mode: &str, slot: u32) -> Vec<
     urls
 }
 
+/// Whether `ask` of `show` is asked of the memory before hianime's
+/// site: a copy other than the standard one, an episode with no whole
+/// number (an extra), or one past the catalogue's count.
+fn asked_first(show: &ShowQuery, ask: &EpisodeAsk) -> bool {
+    let named = ask
+        .version
+        .as_deref()
+        .is_some_and(|label| label != VersionKind::Standard.as_str());
+    let past = match ask.number() {
+        None => true,
+        Some(n) => show.episode_count.is_some_and(|count| n > count),
+    };
+    named || past
+}
+
 /// The copy a label names.
 fn kind_of(label: Option<&str>) -> Option<VersionKind> {
     [VersionKind::Standard, VersionKind::Uncensored]
@@ -162,14 +214,15 @@ impl Remembered {
     ) -> bool {
         let pool = &self.state.cache_pool;
         let own = memory::episode(pool, kitsu_id, &copy.key, &extra.label)
-            .is_some_and(|kept| kept.rows.iter().any(|row| row.mode == mode));
-        let by_its_row = (extra.appended || listing.alignment == Alignment::Misaligned)
-            && !by_row(
+            .is_some_and(|kept| kept.rows.iter().any(|row| self.plays(row, mode)));
+        let by_its_row = listing.by_its_row(extra)
+            && by_row(
                 &memory::episodes(pool, kitsu_id, &copy.key),
                 mode,
                 extra.slot,
             )
-            .is_empty();
+            .iter()
+            .any(|url| self.placed(url));
         own || by_its_row
     }
 
@@ -177,7 +230,7 @@ impl Remembered {
     fn copy_playable(&self, kitsu_id: &str, copy: &Copy, mode: &str) -> bool {
         memory::episodes(&self.state.cache_pool, kitsu_id, &copy.key)
             .iter()
-            .any(|(_, episode)| episode.rows.iter().any(|row| row.mode == mode))
+            .any(|(_, episode)| episode.rows.iter().any(|row| self.plays(row, mode)))
     }
 }
 
@@ -213,7 +266,7 @@ impl Memory for Remembered {
                     Some(Version {
                         label: copy.label.clone()?,
                         key: copy.key.clone(),
-                        in_audio: listing.carries(&copy.key, mode).then_some(true),
+                        in_audio: self.copy_playable(kitsu_id, copy, mode).then_some(true),
                     })
                 })
                 .collect()
@@ -224,15 +277,18 @@ impl Memory for Remembered {
     }
 
     fn first(&self, show: &ShowQuery, ask: &EpisodeAsk) -> bool {
-        let named = ask
-            .version
-            .as_deref()
-            .is_some_and(|label| label != VersionKind::Standard.as_str());
-        let past = match ask.number() {
-            None => true,
-            Some(n) => show.episode_count.is_some_and(|count| n > count),
+        asked_first(show, ask)
+    }
+
+    async fn measure(&self, served: &Served) -> Option<Option<f64>> {
+        let page = {
+            let kept = self.served.lock().unwrap_or_else(|e| e.into_inner());
+            kept.iter()
+                .find(|(stream, _)| *stream == served.stream.url)
+                .map(|(_, page)| page.clone())?
         };
-        named || past
+        let pages = crate::sources::registry::memory::pages_at(&self.state, &page)?;
+        Some(pages.length(&served.stream).await)
     }
 
     async fn serve(&self, show: &ShowQuery, ask: &EpisodeAsk) -> Option<Served> {
@@ -254,6 +310,13 @@ impl Memory for Remembered {
                     .await?
             }
         };
+        // As the released play says: an episode past a count no
+        // reading reached may be an extra, and is not verified.
+        let unverified = listing.unread_past
+            && ask
+                .number()
+                .zip(show.episode_count)
+                .is_some_and(|(n, count)| n > count);
         Some(Served {
             stream,
             length_secs: None,
@@ -261,8 +324,8 @@ impl Memory for Remembered {
             listed: Some(ListedRow {
                 title: listing.title.clone(),
                 episode: label.to_string(),
-                former: None,
-                unverified: false,
+                former: listing.former(&copy.key, label).map(str::to_string),
+                unverified,
                 copy: kind_of(copy.label.as_deref()),
             }),
         })

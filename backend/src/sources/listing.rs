@@ -173,6 +173,12 @@ impl Source for ListingSource {
     }
 
     async fn measure(&self, cx: &Cx, served: &Served) -> Option<f64> {
+        // A stream its memory served is not its site's to measure.
+        if let Some(memory) = &self.memory {
+            if let Some(length) = memory.measure(served).await {
+                return length;
+            }
+        }
         let client = providers::client_for(&self.state, self.provider, priority(cx.class)).ok()?;
         crate::scraper::hls::measured(
             &*client,

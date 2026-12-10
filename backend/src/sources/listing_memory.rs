@@ -30,4 +30,10 @@ pub trait Memory: Send + Sync {
     /// What of `show` in `audio` the memory can serve, asking its own
     /// site nothing ([`crate::sources::Source::kept_playable`]).
     fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> KeptPlayable;
+
+    /// How long `served` plays, when the memory served it: measured by
+    /// the site whose address served it, not the source's own.
+    /// `None` for a stream the memory did not serve; `Some(None)` for
+    /// one it served whose length could not be read.
+    async fn measure(&self, served: &Served) -> Option<Option<f64>>;
 }

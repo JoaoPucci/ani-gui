@@ -6,6 +6,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::commands::listing_picked::Picked;
+use crate::commands::numbering_offset::kitsu_ep_no;
+use crate::commands::play_native_merge::carries_tag;
 use crate::commands::play_native_numbering::{numbering_offset, per_entry_fraction};
 use crate::commands::play_native_versions::VersionKind;
 use crate::scraper::embed_hosts::servers::ServerEmbed;
@@ -32,6 +34,15 @@ pub struct Listing {
     /// Kitsu does past an extra listed mid-season.
     #[serde(default)]
     pub alignment: Alignment,
+    /// Whether the listing was left as it came past Kitsu's count,
+    /// with nothing read to tell an extra there from an episode.
+    #[serde(default)]
+    pub unread_past: bool,
+    /// The number an earlier version gave an extra, where it differs
+    /// and no row carries it now: (copy key, the app's label, that
+    /// number), in the entry's numbering.
+    #[serde(default)]
+    pub formers: Vec<(String, String, String)>,
 }
 
 /// One copy of a show.
@@ -198,6 +209,23 @@ fn unconfirmed(episodes: &[EpisodeRef], extras: &[Extra]) -> Alignment {
         })
 }
 
+/// The numbers an earlier version gave the rows of `episodes` that
+/// carry `extras` now, each as (the app's label, that number): what the
+/// released play names as the row's former number
+/// ([`crate::commands::play_native_merge::former_number`]), but for one
+/// a row of the listing carries now.
+fn formers_of(episodes: &[EpisodeRef], extras: &[Extra]) -> Vec<(String, String)> {
+    let offset = numbering_offset(episodes);
+    let labels: Vec<String> = extras.iter().map(|extra| extra.label.clone()).collect();
+    episodes
+        .iter()
+        .filter_map(|row| {
+            let former = kitsu_ep_no(row.former_tag.as_deref()?, offset);
+            (!carries_tag(&labels, &former)).then(|| (label_of(row, offset), former))
+        })
+        .collect()
+}
+
 impl Listing {
     /// The listing `picked` read, with nothing its rows taught yet.
     #[must_use]
@@ -219,12 +247,48 @@ impl Listing {
         let alignment = numbered.map_or(Alignment::Plain, |(read, copy)| {
             unconfirmed(read.episodes, &copy.extras)
         });
+        let formers = picked
+            .copies
+            .iter()
+            .zip(&copies)
+            .flat_map(|(read, copy)| {
+                formers_of(read.episodes, &copy.extras)
+                    .into_iter()
+                    .map(|(label, former)| (copy.key.clone(), label, former))
+            })
+            .collect();
         Self {
             title: picked.title.to_string(),
             copies,
             base: None,
             carries: Vec::new(),
             alignment,
+            unread_past: picked.unread_past,
+            formers,
+        }
+    }
+
+    /// The number an earlier version gave episode `label` of copy
+    /// `key`, where it differs and no row carries it now.
+    #[must_use]
+    pub fn former(&self, key: &str, label: &str) -> Option<&str> {
+        self.formers
+            .iter()
+            .find(|(k, l, _)| k == key && l == label)
+            .map(|(_, _, former)| former.as_str())
+    }
+
+    /// Whether `extra` of the numbered copy sits at the numbered
+    /// address by its listing row: a numbering known to count extras
+    /// as episodes, or an extra appended to a listing that has no
+    /// extra before its last whole episode. Past an extra the numbered
+    /// address skips, or may skip, a row is not an address.
+    #[must_use]
+    pub fn by_its_row(&self, extra: &Extra) -> bool {
+        match self.alignment {
+            Alignment::Misaligned => true,
+            Alignment::Plain => extra.appended,
+            Alignment::Aligned | Alignment::Unconfirmed { .. } => false,
         }
     }
 
@@ -257,9 +321,10 @@ impl Listing {
         }
     }
 
-    /// Where the numbering was or is unconfirmed: the recap's label
-    /// and the episode after it. Kept beside a settled answer so a
-    /// listing read again past the same recap keeps the answer.
+    /// Where the numbering was or is unconfirmed: the label of the
+    /// first extra listed mid-season, and the numbered copy's key.
+    /// Kept beside a settled answer so a listing read again past the
+    /// same recap keeps the answer.
     fn unconfirmed_point(&self) -> Option<(String, String)> {
         let numbered = self.numbered()?;
         let recap = numbered.extras.iter().find(|extra| !extra.appended)?;
