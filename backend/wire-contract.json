@@ -439,6 +439,16 @@
         "pkce"
       ]
     },
+    "GuessSettleAsk": {
+      "accepts": [
+        "guess_row",
+        "kitsu_id"
+      ],
+      "requires": [
+        "guess_row",
+        "kitsu_id"
+      ]
+    },
     "HandoffMatch": {
       "accepts": [
         "episode_count",

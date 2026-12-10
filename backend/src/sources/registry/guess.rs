@@ -32,6 +32,18 @@ pub struct GuessSettle {
     pub ticket: Option<u64>,
 }
 
+/// What a page asks of a guessed card's settle once the read it
+/// followed ended unlanded: whether what is known now, with no
+/// request, settles the guess that the history row `guess_row` was
+/// written by the Kitsu entry `kitsu_id`.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct GuessSettleAsk {
+    /// The card's history row.
+    pub guess_row: String,
+    /// The Kitsu entry the card's session streams.
+    pub kitsu_id: String,
+}
+
 /// Where a guessed card's quiet settle stands, as the source that
 /// brings it says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -79,6 +79,10 @@ export interface QuietDeps {
 	/** Run `fn` once `ms` pass; returns what cancels it. Omitted, the
 	 *  wall clock's timer. */
 	after?: (ms: number, fn: () => void) => () => void;
+	/** Whether what is known now settles the guess, asked once its read
+	 *  ended unlanded: a ticket the backend no longer remembers ends so.
+	 *  Omitted, nothing is known. */
+	known?: () => Promise<boolean>;
 	/** The settle moved to `quiet`. */
 	change: (quiet: Quiet) => void;
 	/** The guess settled after its play answered: what the play recorded

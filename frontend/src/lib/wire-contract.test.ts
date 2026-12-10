@@ -55,6 +55,7 @@ import {
 	VERSION_KINDS,
 	GUESS_SETTLE_STATES,
 	type GuessSettle,
+	type GuessSettleAsk,
 	type AiringStatus,
 	type AniErrorPayload,
 	type AppInfo,
@@ -1010,6 +1011,9 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			playing: 'optional',
 			download_max: 'optional'
 		} satisfies BodySpec<StepsAsk>
+	},
+	GuessSettleAsk: {
+		spec: { guess_row: 'required', kitsu_id: 'required' } satisfies BodySpec<GuessSettleAsk>
 	},
 	OtherAudioAsk: {
 		spec: {

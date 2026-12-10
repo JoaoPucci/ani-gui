@@ -14,7 +14,7 @@ use crate::offer::resume::{OtherAudio, Span};
 use crate::offer::steps::{
     self, Answers, Ask, Asks, OtherAudioAsk, Resume as StepsResume, Step, Steps,
 };
-use crate::sources::registry::guess::{GuessSettle, SettleState};
+use crate::sources::registry::guess::{GuessSettle, GuessSettleAsk, SettleState};
 
 /// A guessed card's settle: still reading, with its ticket, or not.
 pub(super) fn guess_settle(full: bool) -> GuessSettle {
@@ -136,6 +136,12 @@ pub(super) fn requests(out: &mut Map<String, Value>) {
     out.insert(
         "OtherAudioAsk".into(),
         request::<OtherAudioAsk>(&json!({ "kitsu_id": "46474", "mode": "sub" })),
+    );
+    out.insert(
+        "GuessSettleAsk".into(),
+        request::<GuessSettleAsk>(&json!({
+            "guess_row": "hianime:frieren-18542", "kitsu_id": "46474"
+        })),
     );
 }
 
