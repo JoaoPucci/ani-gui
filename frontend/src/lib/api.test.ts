@@ -61,6 +61,7 @@ import {
 	onboardingSeen,
 	onboardingTips,
 	markWatched,
+	playFinished,
 	metaCacheClear,
 	play,
 	playExternal,
@@ -88,6 +89,7 @@ import {
 	type FirstHopAnswer,
 	type Config,
 	type CreateSessionResponse,
+	type PlayFinished,
 	type DownloadProgress,
 	type DownloadResponse,
 	type HeroPick,
@@ -491,6 +493,19 @@ describe('markWatched', () => {
 			episode: '150',
 			mode: 'sub'
 		});
+	});
+});
+
+describe('playFinished', () => {
+	it('POSTs the PlayArgs payload to /api/play/finished and answers what was marked', async () => {
+		const fetchMock = mockFetchOnce<PlayFinished>({ marked: 2 });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const answer = await playFinished({ title: 'Gintama', episode: '1', mode: 'sub' });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/play/finished`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toMatchObject({ title: 'Gintama', episode: '1' });
+		expect(answer).toEqual({ marked: 2 });
 	});
 });
 
