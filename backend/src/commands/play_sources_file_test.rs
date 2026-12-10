@@ -6,7 +6,15 @@ use crate::error::AniError;
 
 #[test]
 fn a_later_episode_nothing_has_leaves_the_file_served() {
-    assert!(nothing_has(&AniError::EpisodeUnavailable));
+    // No dub of it is as final as no stream of it: every source that
+    // could have been asked was, and none served a dub.
+    for error in [
+        AniError::EpisodeUnavailable,
+        AniError::NoDub { sub_served: true },
+        AniError::NoDub { sub_served: false },
+    ] {
+        assert!(nothing_has(&error), "{error:?}");
+    }
 }
 
 #[test]
