@@ -132,14 +132,17 @@ pub fn learn(
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let before = listing(pool, kitsu_id);
     // A listing heard wholly before the one kept is older: the one kept
-    // stays, and the rows read are kept, and taught, as ever. Rows are
-    // not ordered so: a walk reads them anywhere between asking for the
-    // listing and handing on its pick, so two walks' rows overlap.
+    // stays, and of the rows read only those of an episode it still
+    // gives their row are kept, and taught ([`Listing::takes_rows`]).
     let read = Listing::read(picked).over(heard, before.as_ref());
+    let current = read.is_some();
     let Some(mut listing) = read.or(before) else {
         return;
     };
     for (key, label, episode) in episodes_read(picked) {
+        if !listing.takes_rows(current, &key, &label, &episode) {
+            continue;
+        }
         let at = rows_key(kitsu_id, &key, &label);
         if episode.rows.is_empty() {
             let _ = meta_cache_delete(pool, &at);

@@ -1,7 +1,7 @@
 //! Which of two reads of a listing is kept: the newer, by when each
 //! was heard. Pure.
 
-use super::Listing;
+use super::{Episode, Listing};
 use crate::commands::listing_tags::Hearing;
 
 impl Listing {
@@ -22,5 +22,22 @@ impl Listing {
             heard,
             ..self.replacing(before)
         })
+    }
+
+    /// Whether rows read as `episode` for copy `key`'s episode `label`
+    /// are kept in this listing's memory, `current` when the read they
+    /// came with is the listing kept. A read older than the listing
+    /// kept ([`Self::over`]) gave each episode its row by its own,
+    /// older listing: its rows are kept only for an episode this
+    /// listing still gives that row, and finding none deletes nothing,
+    /// since it is older than what is kept.
+    #[must_use]
+    pub fn takes_rows(&self, current: bool, key: &str, label: &str, episode: &Episode) -> bool {
+        current
+            || (!episode.rows.is_empty()
+                && self
+                    .copies
+                    .iter()
+                    .any(|copy| copy.key == key && copy.lists_at(episode.slot, label)))
     }
 }
