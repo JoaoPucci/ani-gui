@@ -140,7 +140,7 @@ pub(super) fn requests(out: &mut Map<String, Value>) {
     out.insert(
         "GuessSettleAsk".into(),
         request::<GuessSettleAsk>(&json!({
-            "guess_row": "hianime:frieren-18542", "kitsu_id": "46474"
+            "guess_row": "row:frieren-18542", "kitsu_id": "46474"
         })),
     );
 }
