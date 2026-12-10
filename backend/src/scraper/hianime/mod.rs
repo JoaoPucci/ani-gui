@@ -51,6 +51,15 @@ const LABEL: &str = "hianime";
 /// is filtered per ISP.
 pub const HIANIME_BASE: &str = "https://hianime.fm";
 
+/// The `Referer` the pages hianime's server rows name are asked with:
+/// the origin of the site that sent the viewer, `origin` or the
+/// production one. A page played from what hianime listed, without
+/// hianime, is asked with it too.
+#[must_use]
+pub fn page_referer(origin: Option<&str>) -> String {
+    format!("{}/", origin.unwrap_or(HIANIME_BASE))
+}
+
 /// The hianime client: search, episode listing, and stream-URL
 /// resolution over any [`Fetch`]. The walks reach it through
 /// [`Provider`]. An episode's servers are walked on the embed hosts
@@ -74,7 +83,12 @@ impl<F: Fetch> HianimeClient<F> {
     pub fn with_base(fetch: F, base: &str) -> Self {
         Self {
             // The embed host checks that the site sent the viewer.
-            hosts: HostWalk::new(fetch, LABEL, format!("{base}/"), SERVER_ATTEMPT_BUDGET),
+            hosts: HostWalk::new(
+                fetch,
+                LABEL,
+                page_referer(Some(base)),
+                SERVER_ATTEMPT_BUDGET,
+            ),
             base: base.to_string(),
             heard: std::sync::Mutex::default(),
         }

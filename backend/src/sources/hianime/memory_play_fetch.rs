@@ -15,11 +15,17 @@ impl Remembered {
         quality: &str,
     ) -> (Option<ResolvedStream>, Vec<String>) {
         let mut gone = Vec::new();
+        // Asked as hianime's own play asks the pages its rows name.
+        let listed_by = crate::scraper::hianime::page_referer(
+            self.state
+                .providers
+                .origin(crate::scraper::provider::ProviderId::Hianime),
+        );
         for url in urls {
             let Some(pages) = crate::sources::registry::memory::pages_at(&self.state, url) else {
                 continue;
             };
-            match pages.resolve_at(url, quality).await {
+            match pages.resolve_at(url, quality, &listed_by).await {
                 Ok(Some(stream)) => {
                     let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
                     served.push_front((stream.url.clone(), url.clone()));

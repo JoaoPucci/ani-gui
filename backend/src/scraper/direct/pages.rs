@@ -72,14 +72,14 @@ impl<F: Fetch> DirectClient<F> {
         page_url(&self.base, mal, episode, mode)
     }
 
-    /// The site's page at `url`, asked with the site's origin as
-    /// `Referer`, or `None` when the request was answered with a 404
-    /// or 410 status — the site's absence, as its card is. Every other
-    /// failure of the fetch is handed on, a challenge page under
-    /// either of those statuses among them
-    /// ([`no_challenge_as_absence`]).
-    pub(super) async fn fetched(&self, url: &str) -> Result<Option<Page>> {
-        let req = FetchRequest::get(url).header("Referer", self.referer.clone());
+    /// The site's page at `url`, asked with `referer` as `Referer` —
+    /// the site's own origin for its numbered pages — or `None` when
+    /// the request was answered with a 404 or 410 status — the site's
+    /// absence, as its card is. Every other failure of the fetch is
+    /// handed on, a challenge page under either of those statuses
+    /// among them ([`no_challenge_as_absence`]).
+    pub(super) async fn fetched(&self, url: &str, referer: &str) -> Result<Option<Page>> {
+        let req = FetchRequest::get(url).header("Referer", referer.to_owned());
         let checked = |answer: &FetchResponse| {
             no_challenge_as_absence(answer)?;
             if matches!(answer.status, 404 | 410) && !self.own(&answer.url) {
@@ -101,7 +101,7 @@ impl<F: Fetch> DirectClient<F> {
     /// costs that and no more.
     async fn read(&self, url: &str) -> Result<PageSays> {
         let allowance = crate::scraper::embed_hosts::windows::chain_worth(self.server_budget, 1);
-        let fetched = tokio::time::timeout(allowance, self.fetched(url))
+        let fetched = tokio::time::timeout(allowance, self.fetched(url, &self.referer))
             .await
             .unwrap_or(Err(AniError::Timeout))?;
         match fetched {

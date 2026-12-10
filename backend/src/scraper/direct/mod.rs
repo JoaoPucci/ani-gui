@@ -17,8 +17,10 @@
 //!
 //! The two are separate sites and one client type: a [`DirectClient`]
 //! is built for one [`DirectSite`]. Of the two sites' addresses it
-//! asks for that site's alone, with that site's origin as `Referer`,
-//! and of the two cards it reads that site's alone. Which site is
+//! asks for that site's alone, with that site's origin as `Referer` —
+//! one another catalogue listed, as that catalogue asks it
+//! ([`DirectClient::resolve_at`]) — and of the two cards it reads that
+//! site's alone. Which site is
 //! asked first, and what follows when one has nothing, is its caller's
 //! to decide.
 //!
@@ -263,18 +265,26 @@ impl<F: Fetch> DirectClient<F> {
     }
 
     /// The stream the page at `url`, an address on this site's own
-    /// host, plays at `quality`, or `None` when the page says the
-    /// address is gone: the site's card, or a 404 or 410 status. The
-    /// page is read and its stream resolved as [`Self::resolve`] reads
-    /// the site's numbered page, so an address another catalogue
-    /// listed for the site plays the way the site's own does.
+    /// host that another catalogue listed, plays at `quality`, or
+    /// `None` when the page says the address is gone: the site's card,
+    /// or a 404 or 410 status. The page is asked as that catalogue's
+    /// own play asks it — the page alone, without a network its listing
+    /// named ([`crate::scraper::embed_hosts::servers::request_of`]),
+    /// with `listed_by`, the catalogue's origin, as `Referer` — and
+    /// read and its stream resolved as [`Self::resolve`] reads the
+    /// site's numbered page.
     ///
     /// # Errors
     /// As [`Self::resolve`]; and [`AniError::ParseFailed`] for an
     /// address on a host other than the site's own, for which nothing
     /// is asked.
-    pub async fn resolve_at(&self, url: &str, quality: &str) -> Result<Option<ResolvedStream>> {
-        self.resolve_at_staged(url, quality)
+    pub async fn resolve_at(
+        &self,
+        url: &str,
+        quality: &str,
+        listed_by: &str,
+    ) -> Result<Option<ResolvedStream>> {
+        self.resolve_at_staged(url, quality, listed_by)
             .await
             .map_err(|failed| failed.error)
     }
@@ -287,6 +297,7 @@ impl<F: Fetch> DirectClient<F> {
         &self,
         url: &str,
         quality: &str,
+        listed_by: &str,
     ) -> std::result::Result<Option<ResolvedStream>, Staged> {
         if !self.own(url) {
             return Err(Staged {
@@ -296,7 +307,8 @@ impl<F: Fetch> DirectClient<F> {
                 },
             });
         }
-        let Some(player) = self.player_at(url).await? else {
+        let page = crate::scraper::embed_hosts::servers::request_of(url);
+        let Some(player) = self.player_at(page, listed_by).await? else {
             return Ok(None);
         };
         self.streamed(player, quality).await.map(Some)

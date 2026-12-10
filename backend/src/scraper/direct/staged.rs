@@ -29,18 +29,22 @@ impl<F: Fetch> DirectClient<F> {
             stage: Stage::Page,
             error,
         })?;
-        self.player_at(&url).await
+        self.player_at(&url, &self.referer).await
     }
 
-    /// What the site's page at `url` says: the player page and what it
-    /// carries, or `None` for the site's absence. Every failure is at
-    /// [`Stage::Page`].
-    pub(super) async fn player_at(&self, url: &str) -> std::result::Result<Option<Player>, Staged> {
+    /// What the site's page at `url`, asked with `referer` as `Referer`,
+    /// says: the player page and what it carries, or `None` for the
+    /// site's absence. Every failure is at [`Stage::Page`].
+    pub(super) async fn player_at(
+        &self,
+        url: &str,
+        referer: &str,
+    ) -> std::result::Result<Option<Player>, Staged> {
         let at_page = |error| Staged {
             stage: Stage::Page,
             error,
         };
-        let Some(page) = self.fetched(url).await.map_err(at_page)? else {
+        let Some(page) = self.fetched(url, referer).await.map_err(at_page)? else {
             return Ok(None);
         };
         match self.said(&page).map_err(at_page)? {

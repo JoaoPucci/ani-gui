@@ -73,14 +73,21 @@ pub trait Pages: Send + Sync {
 
     /// The stream the site's page at `url`, an address another
     /// catalogue listed for this site, plays at `quality`, or `None`
-    /// when the page says the address is gone. A site that reads no
-    /// such address refuses it, which is the default.
+    /// when the page says the address is gone. The page is asked as
+    /// that catalogue's own play asks it, `listed_by` its `Referer`. A
+    /// site that reads no such address refuses it, which is the
+    /// default.
     ///
     /// # Errors
     /// Whatever kept the stream from being had, with the stage it
     /// failed at.
-    async fn resolve_at(&self, url: &str, quality: &str) -> Result<Option<ResolvedStream>, Staged> {
-        let _ = quality;
+    async fn resolve_at(
+        &self,
+        url: &str,
+        quality: &str,
+        listed_by: &str,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        let _ = (quality, listed_by);
         Err(Staged {
             stage: Stage::Page,
             error: AniError::ParseFailed {
@@ -156,8 +163,13 @@ impl<F: Fetch> Pages for DirectClient<F> {
         })
     }
 
-    async fn resolve_at(&self, url: &str, quality: &str) -> Result<Option<ResolvedStream>, Staged> {
-        let answer = self.resolve_at_staged(url, quality).await;
+    async fn resolve_at(
+        &self,
+        url: &str,
+        quality: &str,
+        listed_by: &str,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        let answer = self.resolve_at_staged(url, quality, listed_by).await;
         let awaiting = self.transport().awaiting_admission();
         answer.map_err(|Staged { stage, error }| Staged {
             stage,
