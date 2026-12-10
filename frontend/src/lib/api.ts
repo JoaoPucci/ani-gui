@@ -580,6 +580,10 @@ export interface AniErrorPayload {
 	 *  names. */
 	stage?: string;
 	host?: string | null;
+	/** Whether a source was seen serving the episode's sub, on an
+	 *  episode with no dub. `false` says the sub was not seen, not that
+	 *  it is missing. */
+	sub_served?: boolean;
 }
 
 /** Portrait poster URLs (5:7) at Kitsu's pre-rendered sizes. */

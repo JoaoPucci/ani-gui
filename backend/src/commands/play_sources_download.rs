@@ -9,7 +9,8 @@
 //! first was served in ([`crate::offer::plan::range_after_first`]).
 //! The range ends at an episode that copy does not have, with
 //! [`AniError::EpisodeUnavailable`], as a released range ends at an
-//! episode it cannot get.
+//! episode it cannot get; a dub range likewise ends at an episode with
+//! no dub, with [`AniError::NoDub`].
 //!
 //! The files are named by the Kitsu entry, as the history is: its
 //! catalogue title, and the episode in the app's own numbering. A

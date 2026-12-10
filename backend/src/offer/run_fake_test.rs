@@ -51,6 +51,7 @@ pub(crate) struct Fake {
     numbered: Answer,
     named: Option<Answer>,
     heard: bool,
+    files: Option<Arc<dyn crate::sources::dub::StreamFiles>>,
     log: Arc<Mutex<Log>>,
 }
 
@@ -61,6 +62,7 @@ impl Fake {
             numbered,
             named: None,
             heard: true,
+            files: None,
             log: Arc::clone(log),
         }
     }
@@ -77,6 +79,14 @@ impl Fake {
     pub(crate) fn unheard(self) -> Self {
         Self {
             heard: false,
+            ..self
+        }
+    }
+
+    /// Where the dub check reads the files it serves.
+    pub(crate) fn files(self, files: Arc<dyn crate::sources::dub::StreamFiles>) -> Self {
+        Self {
+            files: Some(files),
             ..self
         }
     }
@@ -148,6 +158,10 @@ impl Source for Fake {
 
     fn heard_this_launch(&self) -> bool {
         self.heard
+    }
+
+    fn files(&self) -> Option<Arc<dyn crate::sources::dub::StreamFiles>> {
+        self.files.clone()
     }
 
     async fn carries(&self, _: &Cx, _: &ShowQuery, _: Audio) -> Result<bool, SourceError> {

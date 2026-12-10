@@ -45,6 +45,8 @@ mod survey;
 use survey::within;
 #[path = "source_told.rs"]
 mod told;
+#[path = "source_with.rs"]
+mod with;
 
 /// A source asked by MyAnimeList number.
 pub struct ByNumber {
@@ -52,6 +54,7 @@ pub struct ByNumber {
     pages: Arc<dyn Pages>,
     pool: SqlitePool,
     clock: fn() -> u64,
+    files: Option<Arc<dyn crate::sources::dub::StreamFiles>>,
 }
 
 impl ByNumber {
@@ -64,14 +67,8 @@ impl ByNumber {
             pages,
             pool,
             clock: facts::now,
+            files: None,
         }
-    }
-
-    /// The source, reading the present moment from `clock` rather
-    /// than the wall clock.
-    #[must_use]
-    pub fn with_clock(self, clock: fn() -> u64) -> Self {
-        Self { clock, ..self }
     }
 
     fn now(&self) -> u64 {
@@ -120,6 +117,10 @@ const fn kept_answers(cx: &Cx) -> bool {
 impl Source for ByNumber {
     fn descriptor(&self) -> &'static Descriptor {
         self.descriptor
+    }
+
+    fn files(&self) -> Option<Arc<dyn crate::sources::dub::StreamFiles>> {
+        self.files.clone()
     }
 
     /// Numbered from the show's place on its MyAnimeList entry, where

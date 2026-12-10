@@ -323,6 +323,24 @@ fn an_episode_not_playable_right_now_is_its_own_verdict() {
     assert_eq!(json["kind"], "not_playable_now");
 }
 
+/// Every file served for a dub was the original audio: the episode
+/// has no dub. Its own key, so the page can offer the subtitled
+/// version rather than say the episode is missing; not found, since a
+/// retry finds the same files; whether a source served the sub rides
+/// along.
+#[test]
+fn an_episode_with_no_dub_is_its_own_verdict() {
+    for sub_served in [true, false] {
+        let e = AniError::NoDub { sub_served };
+        assert_eq!(e.http_status_code(), 404);
+        assert_eq!(e.key(), "error.play.no_dub");
+        assert!(!e.is_provider_block());
+        let json = serde_json::to_value(&e).expect("serializes");
+        assert_eq!(json["kind"], "no_dub");
+        assert_eq!(json["sub_served"], sub_served);
+    }
+}
+
 #[test]
 fn a_download_tool_that_exited_has_its_own_key() {
     // A download tool exiting non-zero answered with the parse-failure

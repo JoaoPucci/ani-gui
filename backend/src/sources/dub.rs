@@ -1,0 +1,268 @@
+//! Whether a file a source served for a dub holds a dub: the track rule
+//! carried through every source, and the same-source check.
+//!
+//! A dub play's file is judged once it is served ([`judge`]):
+//!
+//! 1. A verdict kept for this source, episode and file answers at once
+//!    ([`kept`]).
+//! 2. Its master is read and asked what it declares
+//!    ([`crate::scraper::audio_track::dub_declared`]), as the player
+//!    reads it: a file with a track a dub play can start on plays, one
+//!    whose tracks are all Japanese is no dub, and one whose tracks say
+//!    no language beside none in another plays and keeps nothing.
+//! 3. A file that says nothing of its audio plays at once from a
+//!    source whose dub is trusted ([`crate::sources::Trusts`]), and
+//!    from one whose dub is checked it is compared with the same
+//!    source's sub of the episode (`compare`): a different segment
+//!    layout, or a different whole segment a third of the way in, is a
+//!    real dub; the same at a third and at two thirds is the sub's
+//!    audio served as a dub.
+//!
+//! A file that is no dub is noted known-bad where the source keeps its
+//! notes of the episode ([`crate::sources::notes::note_bad`]), with a
+//! mark saying why ([`kept::mark_no_dub`]), and the plan moves on. A
+//! file in a copy the source keeps no notes of is passed over with
+//! nothing noted. A comparison that could not be finished, a read that
+//! failed or ran out of time, plays and is checked again on the next
+//! play: nothing is kept of it.
+//!
+//! What is read goes where a play's reads of the same file go. The
+//! same source's sub is asked of the source itself, with the play's
+//! request class and budget and [`SUB_GRACE`] past it, so a failure of
+//! the source's site counts in its health by the source's own rules.
+//! The playlists and segments are read through [`StreamFiles`], which
+//! the source hands out ([`crate::sources::Source::files`]); a failure
+//! there is nobody's health.
+
+use std::time::Duration;
+
+use crate::cache::SqlitePool;
+use crate::commands::play_native_versions::VersionKind;
+use crate::proxy::m3u8_define::Variables;
+use crate::scraper::audio_track::{dub_declared, Declared};
+use crate::sources::notes::Spot;
+use crate::sources::{Cx, EpisodeAsk, Served, ShowQuery, Source};
+
+#[path = "dub/compare.rs"]
+mod compare;
+#[path = "dub/files.rs"]
+mod files;
+#[path = "dub/kept.rs"]
+pub mod kept;
+
+pub use files::{ProxyFiles, StreamFiles};
+use kept::{FileKey, Kept};
+
+/// How long the check's reads of playlists and segments have,
+/// together, all but the wait for the same source's sub: the dub's
+/// master, a few small playlists and up to four segments. Out of time,
+/// the file plays and is checked again on its next play.
+pub const READS: Duration = Duration::from_secs(10);
+
+/// How long past its budget the source asked for its sub is left
+/// before the check stops waiting, as the walk leaves a source
+/// ([`crate::offer::run::GRACE`]): the source cuts itself at its budget
+/// and records its site's failure by its own rules, so its word comes
+/// first. The check's own cut records nothing.
+pub const SUB_GRACE: Duration = Duration::from_secs(1);
+
+/// What the same-source comparison found of a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// The file's audio is not the sub's: a dub.
+    Real,
+    /// The file is the same source's sub, served as a dub.
+    SameAsSub,
+    /// The comparison could not say.
+    Unknown,
+}
+
+/// What a play does with a file served for a dub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Judged {
+    /// It plays.
+    Plays,
+    /// It is no dub. `sub_served` says whether the source served its
+    /// sub of the episode while the file was judged.
+    NotADub {
+        /// Whether the source served its sub of the episode for the
+        /// comparison.
+        sub_served: bool,
+    },
+}
+
+/// What a file is judged with: the play's store, the source that
+/// served it and what that source was asked.
+pub struct Judging<'a> {
+    /// Where the verdicts and notes are kept.
+    pub pool: &'a SqlitePool,
+    /// The source that served the file.
+    pub source: &'a dyn Source,
+    /// Who asks.
+    pub cx: Cx,
+    /// The show.
+    pub show: &'a ShowQuery,
+    /// What the source was asked: the dub of one episode, with its
+    /// budget.
+    pub ask: &'a EpisodeAsk,
+    /// Where the source keeps its notes of the episode in the dub, when
+    /// it keeps any.
+    pub spot: Option<&'a Spot>,
+    /// The present moment, in seconds since 1970-01-01.
+    pub now: u64,
+}
+
+/// What a play does with `served`, a file served for a dub. See the
+/// module docs.
+pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
+    let trusted = judging
+        .source
+        .descriptor()
+        .trusts
+        .dub_same_as_sub
+        .is_trusted();
+    let file = judging.file(served);
+    match kept::read(judging.pool, &file) {
+        Some(Kept::Real) => return Judged::Plays,
+        // The file was found to be the source's sub: the sub is served.
+        Some(Kept::SameAsSub) => return Judged::NotADub { sub_served: true },
+        Some(Kept::Unchecked) if trusted => return Judged::Plays,
+        Some(Kept::Unchecked) | None => {}
+    }
+    let Some(files) = judging.source.files() else {
+        return Judged::Plays;
+    };
+    let started = tokio::time::Instant::now();
+    let referer = served.stream.referer.as_deref();
+    let read = tokio::time::timeout(READS, files.text(&judging.cx, &served.stream.url, referer));
+    let Ok(Ok((text, from))) = read.await else {
+        return Judged::Plays;
+    };
+    let defines = defines(&text, &from);
+    let text = as_read(&text, &from, &Variables::new());
+    let declared = dub_declared(text.as_bytes());
+    match (declared, trusted) {
+        (Declared::Yes, _) => judging.kept(&file, Kept::Real),
+        (Declared::Unclear, _) => Judged::Plays,
+        (Declared::No, _) => judging.no_dub(false),
+        (Declared::Silent, true) => judging.kept(&file, Kept::Unchecked),
+        (Declared::Silent, false) => {
+            let dub = compare::Read {
+                text,
+                from,
+                referer,
+                defines,
+            };
+            let left = READS.saturating_sub(started.elapsed());
+            let copy = served.listed.as_ref().and_then(|row| row.copy);
+            judging.compared(&*files, &dub, &file, copy, left).await
+        }
+    }
+}
+
+impl Judging<'_> {
+    /// Where the verdict of `served`, this play's file, is kept.
+    fn file<'s>(&'s self, served: &'s Served) -> FileKey<'s> {
+        FileKey {
+            source: self.source.descriptor().id,
+            kitsu_id: &self.show.kitsu_id,
+            episode: &self.ask.episode,
+            file: &served.stream.url,
+        }
+    }
+
+    /// Keep `found` of `file`, which plays.
+    fn kept(&self, file: &FileKey<'_>, found: Kept) -> Judged {
+        kept::keep(self.pool, file, found);
+        Judged::Plays
+    }
+
+    /// The file holds no dub: noted known-bad where the plan reads it,
+    /// with the mark saying why.
+    fn no_dub(&self, sub_served: bool) -> Judged {
+        if let Some(spot) = self.spot {
+            crate::sources::notes::note_bad(self.pool, spot, self.now);
+            kept::mark_no_dub(self.pool, spot, sub_served);
+        }
+        Judged::NotADub { sub_served }
+    }
+
+    /// The same-source comparison of the dub in hand, served in `copy`:
+    /// the source's sub in that copy asked within the play's budget,
+    /// then the reads within `left`. A sub served in another copy is
+    /// not the one to compare with.
+    async fn compared(
+        &self,
+        files: &dyn StreamFiles,
+        dub: &compare::Read<'_>,
+        file: &FileKey<'_>,
+        copy: Option<VersionKind>,
+        left: Duration,
+    ) -> Judged {
+        let ask = EpisodeAsk {
+            audio: crate::sources::Audio::Sub,
+            // The copy the dub was served in, which may not be the one
+            // asked: a play naming none can be served another.
+            version: copy
+                .map(|kind| kind.as_str().to_string())
+                .or_else(|| self.ask.version.clone()),
+            ..self.ask.clone()
+        };
+        let asking = self.source.resolve(&self.cx, self.show, &ask);
+        let cut = self.ask.budget.total + SUB_GRACE;
+        let Ok(Ok(sub)) = tokio::time::timeout(cut, asking).await else {
+            return Judged::Plays;
+        };
+        if numbered_or(sub.listed.as_ref().and_then(|row| row.copy)) != numbered_or(copy) {
+            return Judged::Plays;
+        }
+        let comparing = compare::compared(files, &self.cx, &sub, dub);
+        match tokio::time::timeout(left, comparing).await {
+            Ok(Verdict::Real) => self.kept(file, Kept::Real),
+            Ok(Verdict::SameAsSub) => {
+                kept::keep(self.pool, file, Kept::SameAsSub);
+                self.no_dub(true)
+            }
+            Ok(Verdict::Unknown) | Err(_) => Judged::Plays,
+        }
+    }
+}
+
+/// `copy`, a row's copy, with the standard copy and none, a show listed
+/// once, read alike as the numbered copy (`None`), as
+/// [`Served::copy_served`] reads them.
+fn numbered_or(copy: Option<VersionKind>) -> Option<VersionKind> {
+    copy.filter(|kind| *kind != VersionKind::Standard)
+}
+
+/// `text`, a playlist served from `from`, as the player reads it: its
+/// variables substituted, those it imports taken from `imported`, the
+/// definitions of the master that named it (none for a master, or a
+/// media playlist served in a master's place).
+fn as_read(text: &str, from: &str, imported: &Variables) -> String {
+    url::Url::parse(from).map_or_else(
+        |_| text.to_string(),
+        |url| {
+            let read =
+                crate::proxy::m3u8::as_the_player_reads_importing(text.as_bytes(), &url, imported);
+            String::from_utf8_lossy(&read).into_owned()
+        },
+    )
+}
+
+/// What `text`, a master served from `from`, defines for the media
+/// playlists it names to import, as the player keeps it.
+fn defines(text: &str, from: &str) -> Variables {
+    url::Url::parse(from).map_or_else(
+        |_| Variables::new(),
+        |url| crate::proxy::m3u8::master_variables(text.as_bytes(), &url),
+    )
+}
+
+#[cfg(test)]
+#[path = "dub/dub_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "dub/compare_prop_test.rs"]
+mod compare_prop_tests;

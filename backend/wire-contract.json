@@ -163,6 +163,11 @@
       "kind": "not_playable_now"
     },
     {
+      "key": "error.play.no_dub",
+      "kind": "no_dub",
+      "sub_served": true
+    },
+    {
       "host": "zokoanime.video",
       "key": "error.play.stream_server_failed",
       "kind": "stream_server_failed",

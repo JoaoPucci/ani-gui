@@ -276,6 +276,7 @@ fn of_the_sources(rows: &[String]) -> Vec<&String> {
         crate::cache::families::SOURCE_NOTE,
         crate::cache::families::SOURCE_COUNT,
         crate::cache::families::SOURCE_HEALTH,
+        crate::cache::families::SOURCE_DUB,
         crate::cache::families::DOWNLOAD_FILED,
     ];
     rows.iter()
@@ -330,6 +331,7 @@ async fn with_the_switch_off_every_route_is_the_released_handler_byte_for_byte()
         with(&json!({})),
         with(&json!({ "episode": "2", "prefetch": true })),
         with(&json!({ "episode": "3" })),
+        with(&json!({ "mode": "dub" })),
         with(&json!({ "kitsu_id": null })),
         with(&json!({ "guess_row": "show-1-7", "guess_id": "1" })),
     ];

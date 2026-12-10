@@ -202,6 +202,12 @@ pub(crate) const SOURCE_NOTE: &str = "source-note:v1:";
 /// counted for Diagnostics, one row per source. Written only in the
 /// video sources' mode.
 pub(crate) const SOURCE_COUNT: &str = "source-count:v1:";
+/// What the dub check found of a file a video source served for a
+/// dub, per source, show, episode and file: a dub, the source's sub
+/// served as a dub, or a file played unchecked from a source whose dub
+/// is trusted. Kept thirty days. Written only in the video sources'
+/// mode.
+pub(crate) const SOURCE_DUB: &str = "source-dub:v1:";
 /// The name a download in the video sources found a show filed under
 /// by a released version, per Kitsu entry and download folder, so the
 /// show's later episodes keep its folder. Written only in the video
@@ -283,6 +289,7 @@ pub fn live() -> Vec<Family> {
         SOURCE_CARRIED,
         SOURCE_NOTE,
         SOURCE_COUNT,
+        SOURCE_DUB,
         DOWNLOAD_FILED,
         LISTING_TAGS,
     ]

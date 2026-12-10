@@ -49,6 +49,7 @@ import { describeError } from './describe-error';
 
 export { describeRateLimit, describeSourceAnswer, describeSourceDown } from './source-answer';
 import { describeRateLimit, describeSourceAnswer, describeSourceDown } from './source-answer';
+import { isLookupFailure, isNoDub, isUnreadableAnswer } from './failure-kind';
 
 /** What the availability cache says about the other audio: `true`
  *  on evidence for the question asked, `false` when the other audio is
@@ -76,19 +77,6 @@ export function isEpisodeUnavailable(e: unknown): boolean {
 	return classifierText(e).includes('episode_unavailable');
 }
 
-/** Whether a play failure is the resolver failing to read an answer
- *  the source did send. Read from the kind alone: the detail is free
- *  text for the log and may contain any word. */
-function isUnreadableAnswer(e: unknown): boolean {
-	return typeof e === 'object' && e !== null && (e as { kind?: unknown }).kind === 'parse_failed';
-}
-
-/** Whether a play failure is a host whose name did not resolve. Read
- *  from the kind alone, like the unreadable answer. */
-function isLookupFailure(e: unknown): boolean {
-	return typeof e === 'object' && e !== null && (e as { kind?: unknown }).kind === 'dns_failed';
-}
-
 /** User-facing copy for a play-call failure. The message branches
  *  match (in order): rate_limited / upstream 429 → busy source (with
  *  the upstream's own retry hint when it sent one); upstream 5xx →
@@ -102,14 +90,15 @@ function isLookupFailure(e: unknown): boolean {
  *  might have the episode could not be asked or did not answer, so it
  *  cannot be played right now (the key's own sentence, read before
  *  the episode verdict, so neither the episode nor the other audio is
- *  named); episode_unavailable → the show
- *  is there and this episode is not, suggesting the other audio only
- *  when `ctx.otherAudio` is true; stream_server_failed → the show
- *  is there and its video server did not serve the episode (the
- *  key's own sentence, shared with every other surface); no_results →
- *  catalogue miss; scraper → upstream unhappy; timeout → slow
- *  upstream; network / gate_refused → connection trouble; default →
- *  generic retry. */
+ *  named); no_dub → every file served as the dub was the original
+ *  audio (the key's own sentence, by the kind alone);
+ *  episode_unavailable → the show is there and this episode is not,
+ *  suggesting the other audio only when `ctx.otherAudio` is true;
+ *  stream_server_failed → the show is there and its video server
+ *  did not serve the episode (the key's own sentence, shared with
+ *  every other surface); no_results → catalogue miss; scraper →
+ *  upstream unhappy; timeout → slow upstream; network / gate_refused
+ *  → connection trouble; default → generic retry. */
 export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string {
 	const rateLimited = describeRateLimit(e);
 	if (rateLimited !== null) return rateLimited;
@@ -129,6 +118,13 @@ export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string
 		// the host and the DNS or VPN settings, the same on every surface.
 		// Read before the connection branch below, which it would
 		// otherwise fall past to the generic copy.
+		return describeError(e);
+	}
+	if (isNoDub(e)) {
+		// The episode is there, in the original audio, and has no dub:
+		// the key's own sentence says so and points at the subtitles,
+		// the same on every surface. Neither a retry nor the missing-
+		// episode copy fits.
 		return describeError(e);
 	}
 	const raw = classifierText(e);

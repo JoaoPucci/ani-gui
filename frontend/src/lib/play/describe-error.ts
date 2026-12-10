@@ -71,6 +71,7 @@ const MESSAGE_BY_KEY: Readonly<Record<string, KeyedMessage>> = {
 	'error.network.unreachable': m.backend_error_network_unreachable,
 	'error.network.upstream': withStatus(m.backend_error_network_upstream),
 	'error.play.episode_unavailable': m.backend_error_play_episode_unavailable,
+	'error.play.no_dub': m.backend_error_play_no_dub,
 	'error.play.not_playable_now': m.backend_error_play_not_playable_now,
 	'error.play.stream_server_failed': m.backend_error_play_stream_server_failed,
 	'error.player.spawn_failed': withName('binary', m.backend_error_player_spawn_failed),

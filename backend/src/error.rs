@@ -90,6 +90,20 @@ pub enum AniError {
     #[error("episode not playable right now")]
     NotPlayableNow,
 
+    /// Every file served for a dub of the episode was found to hold
+    /// none, and no other source served a dub: the episode has no dub.
+    /// The video sources' verdict for a dub play
+    /// ([`crate::sources::dub`]). Distinct from
+    /// [`Self::EpisodeUnavailable`]: a source did serve something, in
+    /// the original audio.
+    #[error("no dub for this episode")]
+    NoDub {
+        /// Whether the play saw a source serve the episode's sub: a
+        /// file served as the dub was that source's own sub. `false`
+        /// says the sub was not seen, not that it is missing.
+        sub_served: bool,
+    },
+
     /// The show was found and its stream server did not serve the
     /// episode: a host the episode's chain asked — the provider's own
     /// listing of the episode's servers, a server's embed host, the
@@ -372,6 +386,7 @@ impl AniError {
             Self::NoResults | Self::RefusedByName => "error.search.no_results",
             Self::EpisodeUnavailable => crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE,
             Self::NotPlayableNow => crate::i18n::keys::PLAY_NOT_PLAYABLE_NOW,
+            Self::NoDub { .. } => crate::i18n::keys::PLAY_NO_DUB,
             Self::StreamServerFailed { .. } => crate::i18n::keys::PLAY_STREAM_SERVER_FAILED,
             Self::ParseFailed { .. } => "error.scraper.parse_failed",
             Self::FfmpegMissing => crate::i18n::keys::DOWNLOAD_FFMPEG_MISSING,
@@ -471,7 +486,10 @@ impl AniError {
     #[must_use]
     pub fn http_status_code(&self) -> u16 {
         match self {
-            Self::NoResults | Self::RefusedByName | Self::EpisodeUnavailable => 404,
+            Self::NoResults
+            | Self::RefusedByName
+            | Self::EpisodeUnavailable
+            | Self::NoDub { .. } => 404,
             // A state that passes: asked again later, it may serve.
             Self::NotPlayableNow => 503,
             Self::InvalidToken | Self::RefreshRejected => 401,
