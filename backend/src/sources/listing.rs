@@ -171,9 +171,11 @@ impl Source for ListingSource {
         show: &ShowQuery,
         ask: &EpisodeAsk,
     ) -> Result<Served, SourceError> {
+        let begun = tokio::time::Instant::now();
         if let Some(answer) = self.memory_answer(cx, show, ask).await {
             return answer;
         }
+        let ask = &own::left_after(ask, begun.elapsed());
         let state: &AppState = &self.state;
         let mode = ask.audio.mode();
         let locale = crate::config::read_config(&state.config_path)

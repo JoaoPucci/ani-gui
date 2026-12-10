@@ -11,6 +11,27 @@ use crate::sources::{
     Audio, Cx, Descriptor, EpisodeAsk, KeptPlayable, Served, ShowQuery, SiteAccess, SourceError,
 };
 
+/// What share of an open ask's budget what a source remembers may take
+/// before its site is asked: a third, which leaves the site two thirds,
+/// longer than the window it has to give a first answer.
+const MEMORY_SHARE: u32 = 3;
+
+/// `ask` with its budget less `spent`, what the memory took before the
+/// site is asked: the site's answer, its first answer included, is due
+/// within what is left, so the whole ask ends within its budget and a
+/// cut past it is the site's.
+#[must_use]
+pub(super) fn left_after(ask: &EpisodeAsk, spent: std::time::Duration) -> EpisodeAsk {
+    let total = ask.budget.total.saturating_sub(spent);
+    EpisodeAsk {
+        budget: crate::sources::Budget {
+            first_answer: ask.budget.first_answer.map(|first| first.min(total)),
+            total,
+        },
+        ..ask.clone()
+    }
+}
+
 impl ListingSource {
     /// The source `descriptor` describes, asked through `provider`.
     #[must_use]
@@ -74,7 +95,11 @@ impl ListingSource {
         }
         let first = self.memory.as_ref()?.first(show, ask);
         if first {
-            return self.remembered(show, ask).await.map(Ok);
+            // Its share of the budget at most, so the site asked after
+            // it still answers within the rest ([`left_after`]).
+            let share = ask.budget.total / MEMORY_SHARE;
+            let remembered = tokio::time::timeout(share, self.remembered(show, ask)).await;
+            return remembered.ok().flatten().map(Ok);
         }
         None
     }
