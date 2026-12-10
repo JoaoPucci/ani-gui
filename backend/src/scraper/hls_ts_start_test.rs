@@ -95,3 +95,18 @@ fn a_lone_sync_byte_near_the_end_of_a_short_segment_is_no_start() {
     let short = packets(2, 0x22);
     assert_eq!(from_sync(&short), &short[..]);
 }
+
+#[test]
+fn where_a_stream_begins_is_said_and_none_where_there_is_none() {
+    assert_eq!(
+        stream_start(&packets(1, 0)),
+        Some(0),
+        "one packet at the first byte"
+    );
+    assert_eq!(stream_start(&packets(6, 0)), Some(0));
+    let behind = [b"\x89PNG\r\n\x1a\n".as_slice(), &packets(6, 0)].concat();
+    assert_eq!(stream_start(&behind), Some(8));
+    let placeholder = [b"\x89PNG\r\n".as_slice(), &[0x11; 4000]].concat();
+    assert_eq!(stream_start(&placeholder), None);
+    assert_eq!(stream_start(&[]), None);
+}

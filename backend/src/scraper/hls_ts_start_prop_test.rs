@@ -41,4 +41,12 @@ proptest! {
             }
         }
     }
+
+    #[test]
+    fn what_is_compared_starts_where_the_stream_is_said_to(
+        bytes in proptest::collection::vec(any::<u8>(), 0..2000),
+    ) {
+        let said = stream_start(&bytes).map_or(&bytes[..], |at| &bytes[at..]);
+        prop_assert_eq!(from_sync(&bytes), said);
+    }
 }

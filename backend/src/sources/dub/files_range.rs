@@ -78,3 +78,7 @@ pub(super) fn within(whole: &[u8], range: ByteRange) -> Result<Vec<u8>, AniError
             detail: "a segment's range past what its address served".into(),
         })
 }
+
+#[cfg(test)]
+#[path = "files_range_test.rs"]
+mod tests;
