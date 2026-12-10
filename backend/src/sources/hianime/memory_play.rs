@@ -331,3 +331,7 @@ impl Memory for Remembered {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "memory_play_prop_test.rs"]
+mod prop_tests;

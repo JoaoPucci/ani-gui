@@ -1,0 +1,130 @@
+//! Properties of how hianime's memory guesses an address and decides
+//! what it is asked first.
+
+use proptest::prelude::*;
+
+use super::memory::{Episode, Row};
+use super::*;
+use crate::sources::{Audio, Budget, Captions, Filing};
+
+fn any_mode() -> impl Strategy<Value = String> {
+    prop_oneof![Just("sub".to_string()), Just("dub".to_string())]
+}
+
+/// A row of an episode at `slot`: a numbered address naming its own
+/// row, one naming another, or an address that names no number.
+fn row_at(slot: u32) -> impl Strategy<Value = Row> {
+    (0u8..3, 1u32..40, any_mode()).prop_map(move |(kind, other, mode)| {
+        let embed_url = match kind {
+            0 => format!("https://a.invalid/stream/mal/9/{slot}/{mode}"),
+            1 => format!("https://a.invalid/stream/mal/9/{other}/{mode}"),
+            _ => format!("https://b.invalid/e/{other}"),
+        };
+        Row {
+            mode,
+            name: "HD-1".to_string(),
+            embed_url,
+        }
+    })
+}
+
+fn remembered() -> impl Strategy<Value = Vec<(String, Episode)>> {
+    proptest::collection::vec(
+        (1u32..40).prop_flat_map(|slot| {
+            proptest::collection::vec(row_at(slot), 0..4)
+                .prop_map(move |rows| (slot.to_string(), Episode { slot, rows }))
+        }),
+        0..6,
+    )
+}
+
+fn show(count: Option<u32>) -> ShowQuery {
+    ShowQuery {
+        kitsu_id: "1".to_string(),
+        title: "A Show".to_string(),
+        aliases: Vec::new(),
+        mal_id: Some(9),
+        episode_count: count,
+        year: None,
+        subtype: None,
+        status: None,
+        filing: Filing::Unread,
+        episodes: Vec::new(),
+    }
+}
+
+fn ask(episode: String, version: Option<String>) -> EpisodeAsk {
+    EpisodeAsk {
+        episode,
+        audio: Audio::Sub,
+        quality: "best".to_string(),
+        version,
+        captions: Captions::default(),
+        budget: Budget::default(),
+    }
+}
+
+proptest! {
+    /// Every guess names the row asked for at the numbered address, in
+    /// the audio asked, once; each comes from a remembered row in that
+    /// audio that names its own episode's row; and with no such row
+    /// there is no guess.
+    #[test]
+    fn guesses_come_only_from_rows_naming_their_own_row(
+        episodes in remembered(),
+        mode in any_mode(),
+        slot in 1u32..40,
+    ) {
+        let urls = by_row(&episodes, &mode, slot);
+        let mut once = urls.clone();
+        once.dedup();
+        prop_assert_eq!(once.len(), urls.len());
+        let sources: Vec<&Row> = episodes
+            .iter()
+            .flat_map(|(_, episode)| {
+                episode.rows.iter().filter(move |row| {
+                    numbered(&row.embed_url).is_some_and(|(_, n)| n == episode.slot)
+                })
+            })
+            .filter(|row| row.mode == mode)
+            .collect();
+        prop_assert_eq!(urls.is_empty(), sources.is_empty());
+        for url in &urls {
+            prop_assert_eq!(numbered(url).map(|(_, n)| n), Some(slot));
+            let in_mode = format!("/{mode}");
+            prop_assert!(url.ends_with(&in_mode));
+        }
+    }
+
+    /// The memory is asked first for a copy other than the standard
+    /// one, an extra, and an episode past the count; never for a whole
+    /// episode within the count of the numbered or standard copy, nor
+    /// past a count the catalogue does not know.
+    #[test]
+    fn the_memory_is_asked_first_only_for_what_only_the_list_knows(
+        n in 1u32..60,
+        count in proptest::option::of(1u32..60),
+        fraction in any::<bool>(),
+        version in proptest::option::of(prop_oneof![
+            Just("standard".to_string()),
+            Just("uncensored".to_string()),
+        ]),
+    ) {
+        let episode = if fraction { format!("{n}.5") } else { n.to_string() };
+        let named = version.as_deref().is_some_and(|v| v != "standard");
+        let first = asked_first(&show(count), &ask(episode, version));
+        let past = count.is_some_and(|count| n > count);
+        prop_assert_eq!(first, named || fraction || past);
+    }
+
+    /// A copy's label names its kind, and nothing else names one.
+    #[test]
+    fn a_label_names_the_kind_it_spells(label in "[a-z]{0,12}") {
+        for kind in [VersionKind::Standard, VersionKind::Uncensored] {
+            prop_assert_eq!(kind_of(Some(kind.as_str())), Some(kind));
+        }
+        let named = kind_of(Some(&label));
+        prop_assert_eq!(named.map(VersionKind::as_str), named.map(|_| label.as_str()));
+        prop_assert_eq!(kind_of(None), None);
+    }
+}
