@@ -1599,3 +1599,45 @@ async fn an_extras_own_row_that_never_answers_leaves_time_for_its_guess() {
     assert_eq!(served.stream.url, master_of(&numbered_13()));
     assert_eq!(stood.sites.asked(), [own_13, numbered_13()]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_extras_own_row_keeps_the_time_a_guess_no_site_reads_would_have_had() {
+    // The appended recap's own row plays after fifteen seconds. Its
+    // only guess by its row is on a host no site here reads, so it is
+    // never asked: the own row is the last address, and has the whole
+    // budget, not a window that holds time back for that guess.
+    let own_13 = page_on(0, "stream/s-1/1013/sub");
+    let stood = stood(Addresses::default().says(
+        &own_13,
+        Says::PlaysAfter(std::time::Duration::from_secs(15)),
+    ));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![
+            (
+                101,
+                vec![server("https://elsewhere.invalid/stream/mal/9/1/sub")],
+            ),
+            (113, vec![server(&own_13)]),
+        ],
+        false,
+    )
+    .await;
+    let ask = EpisodeAsk {
+        budget: Budget {
+            first_answer: None,
+            total: std::time::Duration::from_secs(20),
+        },
+        ..ask("12.5", None)
+    };
+    let source = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let served = tokio::time::timeout(ask.budget.total, source.resolve(&CLOSED, &show(), &ask))
+        .await
+        .expect("within the budget")
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(&own_13));
+    assert_eq!(stood.sites.asked(), [own_13]);
+}
