@@ -186,7 +186,8 @@ async fn an_extra_whose_address_is_gone_leaves_the_listing_until_it_is_read_agai
     let state = on();
     learned(&state, Vec::new()).await;
     let pool = &state.cache_pool;
-    forget_extra(pool, KITSU, STANDARD, "12.5");
+    let recap = listing(pool, KITSU).expect("kept").copies[0].extras[0].clone();
+    forget_extra(pool, KITSU, STANDARD, &recap);
     let kept = listing(pool, KITSU).expect("kept");
     assert!(kept.copies[0].extras.is_empty());
     assert_eq!(kept.copies[1].extras.len(), 1, "another copy's extra stays");

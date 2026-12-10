@@ -105,9 +105,9 @@ impl Remembered {
                 counts,
             );
             if own_rows || elsewhere {
-                memory::forget_guesses(pool, kitsu_id, &copy.key, label, mode);
+                memory::forget_guesses(pool, kitsu_id, &copy.key, extra, mode);
             } else {
-                memory::forget_extra(pool, kitsu_id, &copy.key, label);
+                memory::forget_extra(pool, kitsu_id, &copy.key, extra);
             }
         }
         served

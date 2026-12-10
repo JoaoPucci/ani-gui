@@ -3,6 +3,7 @@
 //! a show, or of every show, when the history goes.
 
 use super::{get, label, listing, listing_key, put, rows_key, rows_prefix, Episode, WRITE};
+use super::{Extra, Listing};
 use crate::cache::{meta_cache_delete, meta_cache_delete_prefix, SqlitePool};
 /// Drop the rows of copy `key`'s episode `episode` whose page is one
 /// of `gone`: each answered that it is gone. The episode goes when no
@@ -26,39 +27,52 @@ pub fn forget_rows(pool: &SqlitePool, kitsu_id: &str, key: &str, episode: &str, 
     }
 }
 
-/// Drop the extra `label` from copy `key`: every address it could be
-/// played at answered that it is gone, with no rows of its own that
-/// play and no guess left to ask in any audio. The next listing read
-/// lists it again if hianime still does.
-pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, label: &str) {
+/// Drop `extra` from copy `key`: every address it could be played at
+/// answered that it is gone, with no rows of its own that play and no
+/// guess left to ask in any audio. The next listing read lists it
+/// again if hianime still does. A listing read since that lists it at
+/// another row was not guessed there, and keeps it ([`still_at`]).
+pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, extra: &Extra) {
     let _held = WRITE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(mut kept) = listing(pool, kitsu_id) else {
+    let Some(mut kept) = listing(pool, kitsu_id).filter(|kept| still_at(kept, key, extra)) else {
         return;
     };
     for copy in kept.copies.iter_mut().filter(|copy| copy.key == key) {
-        copy.extras.retain(|extra| extra.label != label);
+        copy.extras.retain(|listed| listed.label != extra.label);
     }
     put(pool, &listing_key(kitsu_id), &kept);
 }
 
-/// Note that every guessed address of extra `label` of copy `key`
-/// answered gone in `mode`: it is not guessed there again, and is
-/// offered there only from rows of its own, until the listing is read
-/// again.
-pub fn forget_guesses(pool: &SqlitePool, kitsu_id: &str, key: &str, label: &str, mode: &str) {
+/// Note that every guessed address of `extra` of copy `key` answered
+/// gone in `mode`: it is not guessed there again, and is offered there
+/// only from rows of its own, until the listing is read again. A
+/// listing read since that lists it at another row was not guessed
+/// there, and is left as it is ([`still_at`]).
+pub fn forget_guesses(pool: &SqlitePool, kitsu_id: &str, key: &str, extra: &Extra, mode: &str) {
     let _held = WRITE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(mut kept) = listing(pool, kitsu_id) else {
+    let Some(mut kept) = listing(pool, kitsu_id).filter(|kept| still_at(kept, key, extra)) else {
         return;
     };
-    if !kept.guesses_gone(key, label, mode) {
+    if !kept.guesses_gone(key, &extra.label, mode) {
         kept.gone
-            .push((key.to_string(), label.to_string(), mode.to_string()));
+            .push((key.to_string(), extra.label.clone(), mode.to_string()));
         put(pool, &listing_key(kitsu_id), &kept);
     }
+}
+
+/// Whether `kept` lists `extra` in copy `key` at the row it was
+/// guessed by: a guess answers for its row alone, and a listing read
+/// since the guess that moved the extra was not guessed at its row.
+fn still_at(kept: &Listing, key: &str, extra: &Extra) -> bool {
+    kept.copies
+        .iter()
+        .filter(|copy| copy.key == key)
+        .flat_map(|copy| &copy.extras)
+        .any(|listed| listed.label == extra.label && listed.slot == extra.slot)
 }
 
 /// Forget everything kept of the Kitsu entry `kitsu_id`: its show's
