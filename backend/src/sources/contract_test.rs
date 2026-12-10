@@ -185,3 +185,52 @@ fn a_viewers_ask_to_check_again_is_the_one_request_kept_facts_do_not_answer() {
         assert!(class.kept_answers(), "{class:?}");
     }
 }
+
+/// A source that answers only what every source must: the contract's
+/// defaults answer the rest.
+struct Plain;
+
+#[async_trait::async_trait]
+impl Source for Plain {
+    fn descriptor(&self) -> &'static Descriptor {
+        crate::sources::registry::ORDER[0].descriptor()
+    }
+
+    async fn carries(&self, _: &Cx, _: &ShowQuery, _: Audio) -> Result<bool, SourceError> {
+        Err(SourceError::Inconclusive)
+    }
+
+    async fn survey(
+        &self,
+        _: &Cx,
+        _: &ShowQuery,
+        _: Audio,
+        _: Ceiling,
+    ) -> Result<Survey, SourceError> {
+        Err(SourceError::Inconclusive)
+    }
+
+    async fn resolve(&self, _: &Cx, _: &ShowQuery, _: &EpisodeAsk) -> Result<Served, SourceError> {
+        Err(SourceError::Inconclusive)
+    }
+}
+
+#[tokio::test]
+async fn a_source_that_says_nothing_of_its_streams_reads_none_of_them() {
+    let cx = Cx {
+        class: RequestClass::ViewerPlay,
+        site: SiteAccess::Open,
+    };
+    assert_eq!(
+        Plain.measure(&cx, &served(&[])).await,
+        Some(1420.5),
+        "the length it served with, asking nothing"
+    );
+    let mut unmeasured = served(&[]);
+    unmeasured.length_secs = None;
+    assert_eq!(Plain.measure(&cx, &unmeasured).await, None);
+    assert!(
+        Plain.files().is_none(),
+        "no reader: a silent dub from it plays unjudged"
+    );
+}
