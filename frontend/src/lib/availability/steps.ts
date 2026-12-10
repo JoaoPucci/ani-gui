@@ -34,6 +34,14 @@ export interface StepsAsk {
 	playing?: number | null;
 	/** How far a download may go, as the page counts it. */
 	download_max?: number | null;
+	/** The show, so the video sources' mode can read the files it
+	 *  knows hold several episodes. */
+	kitsu_id?: string | null;
+	/** The audio the page plays in: `dub`, or anything else for the
+	 *  sub. */
+	mode?: string | null;
+	/** The last episode the file playing holds, as its play said. */
+	covers?: number | null;
 }
 
 /** A body of `POST /api/availability/steps`. */
@@ -67,6 +75,10 @@ export interface Steps {
 	around?: StepsAround;
 	/** The range a download opens on. */
 	download: OfferSpan;
+	/** Where in Continue's file to start, in seconds, when not where
+	 *  the viewer left it: a place kept inside a file that holds
+	 *  several episodes opens that file where the episode begins. */
+	resume_at?: number;
 }
 
 /** The answer of `POST /api/availability/steps`: one per ask, in the

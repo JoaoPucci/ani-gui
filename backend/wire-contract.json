@@ -655,10 +655,13 @@
     "StepsAsk": {
       "accepts": [
         "cap",
+        "covers",
         "download_max",
         "extras",
+        "kitsu_id",
         "last_watched",
         "left_part_way",
+        "mode",
         "playing"
       ],
       "requires": []
@@ -978,6 +981,7 @@
     "CreateSessionResponse": {
       "full": {
         "cache_hit": true,
+        "covers_to": 13,
         "episode": "12.5",
         "episode_unverified": true,
         "former_episode": "24.5",
@@ -2333,6 +2337,18 @@
         "kind": "unaired"
       }
     },
+    "OfferJoined": {
+      "full": {
+        "first": 1,
+        "last": 2,
+        "secs": 2868
+      },
+      "min": {
+        "first": 1,
+        "last": 2,
+        "secs": 2868
+      }
+    },
     "OfferSpan": {
       "full": {
         "from": 14,
@@ -2543,6 +2559,14 @@
       "min": {
         "episode": null,
         "show": null
+      }
+    },
+    "PlayFinished": {
+      "full": {
+        "marked": 2
+      },
+      "min": {
+        "marked": null
       }
     },
     "ProgressLine.links_fetched": {
@@ -2959,6 +2983,13 @@
         "extra_episodes": [
           "11.5"
         ],
+        "joined": [
+          {
+            "first": 1,
+            "last": 2,
+            "secs": 2868
+          }
+        ],
         "known_upto": 24,
         "pending": true,
         "revision": "9f3c1a0d5b7e2468",
@@ -3175,7 +3206,8 @@
         },
         "resume": {
           "episode": 12.5
-        }
+        },
+        "resume_at": 1440
       },
       "min": {
         "download": {
@@ -3207,7 +3239,8 @@
             },
             "resume": {
               "episode": 12.5
-            }
+            },
+            "resume_at": 1440
           }
         ]
       },

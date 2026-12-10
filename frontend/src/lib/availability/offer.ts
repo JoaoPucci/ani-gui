@@ -42,6 +42,14 @@ export interface OfferWithheld extends OfferSpan {
 	reason: OfferWithheldReason;
 }
 
+/** A file that holds several of the show's episodes, as a source
+ *  serves it: its first and last episode, and its length in seconds. */
+export interface OfferJoined {
+	first: number;
+	last: number;
+	secs: number;
+}
+
 /** One copy of a show. `kind` is the label its source lists it under. */
 export interface OfferVersion {
 	kind: string;
@@ -66,6 +74,9 @@ export interface ShowOffer {
 	/** Runs that play past a gap in the run from episode 1. */
 	also_playable: OfferSpan[];
 	withheld: OfferWithheld[];
+	/** The files known to hold several episodes; absent when none is.
+	 *  Known only once one has played. */
+	joined?: OfferJoined[];
 	/** True while a source is still being read: the answer carries a
 	 *  refill ticket, and the read made once it lands says more. */
 	pending: boolean;

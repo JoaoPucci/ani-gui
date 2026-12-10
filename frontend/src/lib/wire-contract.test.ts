@@ -106,6 +106,7 @@ import {
 	type HandoffMatch,
 	type LinkWire,
 	type NextWire,
+	type PlayFinished,
 	type PlayedRow,
 	type ProgressView,
 	type RailRequest,
@@ -172,6 +173,7 @@ import type { RefillEnded } from './refill/refill-waiter';
 import {
 	OFFER_UNSETTLED,
 	OFFER_WITHHELD_REASONS,
+	type OfferJoined,
 	type OfferSpan,
 	type OfferVersion,
 	type OfferWithheld,
@@ -447,8 +449,10 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		versions: '?object[]',
 		version: '?string',
 		own_listing: '?boolean',
-		line_kept: '?boolean'
+		line_kept: '?boolean',
+		covers_to: '?number'
 	} satisfies Spec<CreateSessionResponse>,
+	PlayFinished: { marked: 'number|null' } satisfies Spec<PlayFinished>,
 	SessionSubtitle: {
 		lang: 'string',
 		label: 'string',
@@ -776,6 +780,7 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		known_upto: 'number|null',
 		also_playable: 'object[]',
 		withheld: 'object[]',
+		joined: '?object[]',
 		pending: 'boolean',
 		revision: 'string'
 	} satisfies Spec<ShowOffer>,
@@ -785,13 +790,19 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		has_mode: '?boolean'
 	} satisfies Spec<OfferVersion>,
 	OfferSpan: { from: 'number', to: 'number' } satisfies Spec<OfferSpan>,
+	OfferJoined: { first: 'number', last: 'number', secs: 'number' } satisfies Spec<OfferJoined>,
 	OfferWithheld: {
 		from: 'number',
 		to: 'number',
 		reason: 'string'
 	} satisfies Spec<OfferWithheld>,
 	StepsAnswers: { steps: 'object[]' } satisfies Spec<StepsAnswers>,
-	Steps: { resume: 'object', around: '?object', download: 'object' } satisfies Spec<Steps>,
+	Steps: {
+		resume: 'object',
+		around: '?object',
+		download: 'object',
+		resume_at: '?number'
+	} satisfies Spec<Steps>,
 	StepsResume: { episode: 'number' } satisfies Spec<StepsResume>,
 	StepsAround: { previous: 'object', next: 'object' } satisfies Spec<StepsAround>,
 	Step: { episode: 'number', open: 'boolean' } satisfies Spec<Step>,
@@ -1003,7 +1014,10 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			last_watched: 'optional',
 			left_part_way: 'optional',
 			playing: 'optional',
-			download_max: 'optional'
+			download_max: 'optional',
+			kitsu_id: 'optional',
+			mode: 'optional',
+			covers: 'optional'
 		} satisfies BodySpec<StepsAsk>
 	},
 	OtherAudioAsk: {

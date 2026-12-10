@@ -159,8 +159,40 @@ pub async fn play<F>(
     state: &Arc<AppState>,
     on: SourcesOn,
     args: &PlayArgs,
-    mut on_progress: F,
+    on_progress: F,
 ) -> Result<CreateSessionResponse>
+where
+    F: FnMut(ProgressLine) + Send,
+{
+    played(state, on, args, on_progress)
+        .await
+        .map(|played| played.session)
+}
+
+/// A play's session, with the last episode the file played covers when
+/// it holds more than the episode ([`crate::sources::joins`]).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Covered {
+    /// The session, as [`play`] answers it.
+    #[serde(flatten)]
+    pub session: CreateSessionResponse,
+    /// The last episode the file covers, when it covers more than the
+    /// episode played: what the player steps past, and what finishing
+    /// it marks watched.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covers_to: Option<u32>,
+}
+
+/// [`play`], with what the file played covers.
+///
+/// # Errors
+/// As [`play`].
+pub async fn played<F>(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    args: &PlayArgs,
+    mut on_progress: F,
+) -> Result<Covered>
 where
     F: FnMut(ProgressLine) + Send,
 {
@@ -200,12 +232,29 @@ where
         referer: stream.referer.clone().unwrap_or_default(),
         subtitles: stream.subtitles.clone(),
     };
-    Ok(answered(
-        create_session_with_kind(state, &session, MediaKind::Hls)?,
-        watch,
-        &resolved.played.served,
-        version,
-    ))
+    let covers_to = covered(state, kitsu, &wanted.ask, &resolved);
+    Ok(Covered {
+        session: answered(
+            create_session_with_kind(state, &session, MediaKind::Hls)?,
+            watch,
+            &resolved.played.served,
+            version,
+        ),
+        covers_to,
+    })
+}
+
+/// The last episode the file `resolved` played covers, as the source
+/// that served it keeps it, when it covers more than the episode asked.
+fn covered(
+    state: &AppState,
+    kitsu: &str,
+    ask: &EpisodeAsk,
+    resolved: &crate::offer::play::Resolved,
+) -> Option<u32> {
+    let first = ask.number()?;
+    let scope = crate::sources::facts::ShowScope::new(resolved.played.source, kitsu, ask.audio);
+    crate::sources::joins::covers(&state.cache_pool, &scope, first)
 }
 
 #[path = "play_sources_kept.rs"]

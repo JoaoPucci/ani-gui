@@ -133,6 +133,7 @@ fn merged(asked: &Asked, views: &[SourceView]) -> ShowOffer {
             })
             .collect(),
         extra_episodes,
+        joined: Vec::new(),
         pending: views.iter().any(|view| view.pending),
         revision: String::new(),
     };

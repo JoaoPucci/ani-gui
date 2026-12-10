@@ -35,7 +35,7 @@ pub(super) async fn play(
     Json(args): Json<PlayArgs>,
 ) -> Response {
     match takes_play(&state, &args).await {
-        Some(on) => play_sources::play(&state, on, &args, |_| {})
+        Some(on) => play_sources::played(&state, on, &args, |_| {})
             .await
             .map(Json)
             .into_response(),
@@ -52,7 +52,7 @@ pub(super) async fn play_stream(
 ) -> Response {
     match takes_play(&state, &args).await {
         Some(on) => streamed(move |progress: Progress<ProgressLine>| async move {
-            play_sources::play(&state, on, &args, progress).await
+            play_sources::played(&state, on, &args, progress).await
         }),
         None => super::get_play_stream(State(state), Query(args))
             .await

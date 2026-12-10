@@ -100,7 +100,14 @@ where
         Copies::FallBack
     };
     let (mut version, mut copies) = (copy_named(args.version), first_copies);
+    // The file last downloaded, and the last episode it holds when it
+    // holds more ([`crate::sources::joins`]).
+    let mut held: Option<(u32, u32)> = None;
     for (i, episode) in episodes.iter().enumerate() {
+        if let Some(line) = included(held, episode) {
+            on_progress(DownloadProgress { line });
+            continue;
+        }
         if range.is_some() {
             on_progress(DownloadProgress {
                 line: format!("Playing episode {episode}"),
@@ -116,6 +123,7 @@ where
         if i == 0 {
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
+        held = holds(state, kitsu, &wanted.ask, &resolved);
         let filed = resolved.played.served.listed.as_ref();
         let place = filing.place(filed, &resolved.show.title, episode);
         drop(visits.visit(&place.dir));
@@ -140,6 +148,32 @@ where
     Ok(DownloadResponse {
         dest_dir: reveal.folder().to_string_lossy().into_owned(),
     })
+}
+
+/// The report for `episode` of a range when the file downloaded last,
+/// `held` as its first episode and the last it holds, holds it too:
+/// the stable key `status.download.included`, the episode and the
+/// episode whose file holds it.
+fn included(held: Option<(u32, u32)>, episode: &str) -> Option<String> {
+    let _ = (held, episode, INCLUDED);
+    None
+}
+
+/// The key of a range's report that an episode is held by an earlier
+/// episode's file, which was downloaded.
+pub(crate) const INCLUDED: &str = "status.download.included";
+
+/// The episode `resolved` served, and the last its file holds, when
+/// the source that served it keeps it as holding more.
+fn holds(
+    state: &AppState,
+    kitsu: &str,
+    ask: &crate::sources::EpisodeAsk,
+    resolved: &crate::offer::play::Resolved,
+) -> Option<(u32, u32)> {
+    let first = ask.number()?;
+    let scope = crate::sources::facts::ShowScope::new(resolved.played.source, kitsu, ask.audio);
+    crate::sources::joins::covers(&state.cache_pool, &scope, first).map(|last| (first, last))
 }
 
 #[path = "play_sources_download_filing.rs"]

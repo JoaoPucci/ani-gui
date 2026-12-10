@@ -495,6 +495,28 @@ pub trait Source: Send + Sync {
         None
     }
 
+    /// Whether the source has the show's whole episode `episode` in
+    /// `audio`, asked as a play asks (one page, within `within`), or
+    /// answered from what it kept: the question the check for a file
+    /// that holds two episodes asks of the second
+    /// ([`crate::offer::joined`]). A source that cannot say answers
+    /// [`SourceError::Inconclusive`], as every source does unless it
+    /// says otherwise.
+    ///
+    /// # Errors
+    /// As [`Self::carries`].
+    async fn has_episode(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+        within: std::time::Duration,
+    ) -> Result<bool, SourceError> {
+        let _ = (cx, show, audio, episode, within);
+        Err(SourceError::Inconclusive)
+    }
+
     /// Whether the source's site has answered since the app started.
     /// A source asked a first time gets less time to give its first
     /// answer than one already heard.

@@ -494,6 +494,18 @@ export interface CreateSessionResponse {
 	 *  line, which records another show: record no id, and write no
 	 *  tracker for it. */
 	line_kept?: boolean;
+	/** The last episode the played file holds, when it holds the
+	 *  episodes after the one played too: Next steps past them, and
+	 *  finishing the file marks the last watched. Only the video
+	 *  sources' mode says it. */
+	covers_to?: number;
+}
+
+/** The answer of `POST /api/play/finished`: the episode finishing a
+ *  file that holds several recorded as watched, the last of them, or
+ *  `null` when it recorded nothing. */
+export interface PlayFinished {
+	marked: number | null;
 }
 
 /** Which copy of a season a version is: the provider lists some

@@ -72,12 +72,26 @@ pub(crate) async fn answer(
         class: asked.class(),
     };
     let views = reading.asked(seated).await;
-    merge::merge(
+    let mut offer = merge::merge(
         &Asked {
             ceiling: show.ceiling,
         },
         &views,
-    )
+    );
+    // The files the switched-on sources keep as holding several
+    // episodes: what a play found, whatever each source's standing now.
+    offer.joined = super::joined::together(seated.iter().flat_map(|seat| {
+        let scope = crate::sources::facts::ShowScope::new(
+            seat.source.descriptor().id,
+            &show.query.kitsu_id,
+            audio,
+        );
+        crate::sources::joins::kept(&state.cache_pool, &scope)
+    }))
+    .iter()
+    .map(super::joined::Joined::from)
+    .collect();
+    merge::remarked(offer)
 }
 
 /// The check's answer in the video sources' mode: what of the show

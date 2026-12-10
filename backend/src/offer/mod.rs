@@ -32,6 +32,7 @@
 pub mod answer;
 pub mod card;
 pub mod catalogue;
+pub mod joined;
 pub mod length_check;
 pub mod merge;
 pub mod mode;
@@ -41,6 +42,7 @@ pub mod resume;
 pub mod run;
 pub mod standing;
 pub mod steps;
+pub mod steps_joined;
 
 pub use mode::{Mode, SourcesOn};
 

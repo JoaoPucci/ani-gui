@@ -228,7 +228,14 @@ fn responses() -> Value {
     );
     put(
         "CreateSessionResponse",
-        response(&session(true), &session(false)),
+        response(&covered(true), &covered(false)),
+    );
+    put(
+        "PlayFinished",
+        response(
+            &crate::api::play_finished::Finished { marked: Some(2) },
+            &crate::api::play_finished::Finished { marked: None },
+        ),
     );
     put("SessionSubtitle", response(&subtitle(), &subtitle()));
     put("VersionInfo", response(&version(true), &version(false)));
@@ -410,6 +417,15 @@ fn session(full: bool) -> CreateSessionResponse {
         episode_unverified: full,
         own_listing: full,
         line_kept: full,
+    }
+}
+
+/// A play's answer: the session, and in the video sources' mode the
+/// last episode its file covers when it holds more than one.
+fn covered(full: bool) -> crate::commands::play_sources::Covered {
+    crate::commands::play_sources::Covered {
+        session: session(full),
+        covers_to: some(full, 13),
     }
 }
 

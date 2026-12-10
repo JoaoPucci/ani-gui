@@ -36,6 +36,7 @@ pub mod gate;
 pub(crate) mod hero;
 mod link_rules;
 mod onboarding;
+mod play_finished;
 pub(crate) mod play_routes;
 mod refill;
 mod sse_abort;
@@ -186,6 +187,7 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/play/syncplay", post(play_routes::syncplay))
         .route("/api/play/cache/evict", post(post_play_cache_evict))
         .route("/api/play/mark-watched", post(post_play_mark_watched))
+        .route("/api/play/finished", post(play_finished::finished))
         .route(
             "/api/allmanga-kitsu-map/:show_id",
             get(get_allmanga_kitsu_map).delete(delete_allmanga_kitsu_map),
@@ -853,6 +855,15 @@ async fn post_play_mark_watched(
     State(state): State<Arc<AppState>>,
     Json(args): Json<play_inner::PlayArgs>,
 ) -> StatusCode {
+    record_marked(&state, &args, None).await;
+    StatusCode::NO_CONTENT
+}
+
+/// Mark-watched's recording of the play `args`, read back from its
+/// resolution row: the watch at the episode the click played, or at
+/// `last` once a file that holds several episodes has been watched to
+/// its end, the last of them ([`play_finished`]).
+async fn record_marked(state: &Arc<AppState>, args: &play_inner::PlayArgs, last: Option<&str>) {
     // The moment this watch is asked to be recorded, taken before the
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
@@ -883,18 +894,21 @@ async fn post_play_mark_watched(
             // The watch is the cached row's, built the way the handoffs
             // build theirs: the episode the click played, as the app
             // numbers it.
-            let watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
+            let mut watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
+            if let Some(last) = last {
+                watch.ep_no = last.to_string();
+            }
             // A guessed card's watch carries the guessed id only onto
             // that card's own listing: a resolve since the session's may
             // have landed elsewhere.
             // A card's session, guessed or not, never replaces a show the
             // row records: a link made since the session began stands.
             crate::commands::play_native_record::record_watch_requested_at(
-                &state,
+                state,
                 &watch,
                 crate::commands::guess_guard::guarded(
-                    &state,
-                    &args,
+                    state,
+                    args,
                     &cached.show_id,
                     args.recordable_kitsu_id(&cached.show_id),
                 ),
@@ -906,7 +920,6 @@ async fn post_play_mark_watched(
             .await;
         }
     }
-    StatusCode::NO_CONTENT
 }
 
 async fn get_allmanga_kitsu_map(

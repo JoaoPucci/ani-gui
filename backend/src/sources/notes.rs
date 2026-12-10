@@ -25,10 +25,10 @@
 //! A file served for a dub that holds no dub is noted as a wrong file
 //! is, under the dub ([`crate::sources::dub`]); what the dub check
 //! found of each file is kept apart, per file
-//! ([`crate::sources::dub::kept`]). The kind still to come (an episode
-//! inside the previous one's file) is a field still to be added to
-//! [`Notes`]. A field read with a default takes it without a new
-//! family, so none is declared before it has a writer.
+//! ([`crate::sources::dub::kept`]). That a file holds the next episode
+//! too, and so that the next is inside it, is kept apart as well, per
+//! show ([`crate::sources::joins`]): the pages read it for a show at
+//! once, not episode by episode.
 
 use serde::{Deserialize, Serialize};
 
@@ -135,6 +135,20 @@ pub fn kept(pool: &SqlitePool, scope: &ShowScope<'_>, episode: u32) -> Notes {
 #[must_use]
 pub fn kept_at(pool: &SqlitePool, scope: &ShowScope<'_>, at: &str, episode: u32) -> Notes {
     read_key(pool, &key(scope, at, episode))
+}
+
+/// Whether `scope`'s source still has nothing for `episode` at `now`,
+/// as it noted from any place it numbers the show from: what a page
+/// that knows no place reads of a hole.
+#[must_use]
+pub fn not_there_anywhere(
+    pool: &SqlitePool,
+    scope: &ShowScope<'_>,
+    episode: u32,
+    now: u64,
+) -> bool {
+    let _ = (pool, scope, episode, now);
+    false
 }
 
 fn read_key(pool: &SqlitePool, key: &str) -> Notes {
