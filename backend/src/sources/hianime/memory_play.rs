@@ -61,14 +61,14 @@ impl Remembered {
         }
     }
 
-    /// Whether `url` is an address a site reads that can be asked here.
-    fn placed(&self, url: &str) -> bool {
-        crate::sources::registry::memory::pages_at(&self.state, url).is_some()
+    /// Whether `url` is an address a site here reads.
+    fn placed(url: &str) -> bool {
+        crate::sources::registry::memory::read_here(url)
     }
 
     /// Whether `row` plays from memory in `mode`.
-    fn plays(&self, row: &memory::Row, mode: &str) -> bool {
-        row.mode == mode && self.placed(&row.embed_url)
+    fn plays(row: &memory::Row, mode: &str) -> bool {
+        row.mode == mode && Self::placed(&row.embed_url)
     }
 
     /// Whether the viewer switched hianime off.
@@ -214,7 +214,7 @@ impl Remembered {
     ) -> bool {
         let pool = &self.state.cache_pool;
         let own = memory::episode(pool, kitsu_id, &copy.key, &extra.label)
-            .is_some_and(|kept| kept.rows.iter().any(|row| self.plays(row, mode)));
+            .is_some_and(|kept| kept.rows.iter().any(|row| Self::plays(row, mode)));
         let by_its_row = listing.by_its_row(extra)
             && by_row(
                 &memory::episodes(pool, kitsu_id, &copy.key),
@@ -222,7 +222,7 @@ impl Remembered {
                 extra.slot,
             )
             .iter()
-            .any(|url| self.placed(url));
+            .any(|url| Self::placed(url));
         own || by_its_row
     }
 
@@ -230,7 +230,7 @@ impl Remembered {
     fn copy_playable(&self, kitsu_id: &str, copy: &Copy, mode: &str) -> bool {
         memory::episodes(&self.state.cache_pool, kitsu_id, &copy.key)
             .iter()
-            .any(|(_, episode)| episode.rows.iter().any(|row| self.plays(row, mode)))
+            .any(|(_, episode)| episode.rows.iter().any(|row| Self::plays(row, mode)))
     }
 }
 

@@ -55,6 +55,19 @@ pub fn forget_all(state: &AppState) -> crate::error::Result<()> {
     hianime::memory::forget_all(&state.cache_pool)
 }
 
+/// Whether `url` is on the own host of a site asked by number: an
+/// address [`pages_at`] finds pages for wherever that site can be
+/// built. Reads no file and builds nothing, for a question asked of
+/// every remembered row.
+#[must_use]
+pub fn read_here(url: &str) -> bool {
+    crate::scraper::direct::DirectSite::of_page(url).is_some_and(|site| {
+        ORDER
+            .iter()
+            .any(|id| super::clients::direct_site(*id) == Some(site))
+    })
+}
+
 /// The pages of the site asked by number whose own host serves `url`,
 /// to play an address a source with a list of its own remembers.
 /// `None` for an address on no such site's host, or a site that cannot
