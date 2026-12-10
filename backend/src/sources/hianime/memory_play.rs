@@ -172,9 +172,7 @@ impl Memory for Remembered {
             by: tokio::time::Instant::now() + ask.budget.total,
         };
         // Time is held back for the guesses that follow the rows.
-        let after = self
-            .guesses(&wanted, &listing, copy, label)
-            .map_or(0, |guesses| guesses.urls.len());
+        let after = self.guesses_asked(&wanted, &listing, copy, label);
         let stream = match self.own_rows(&wanted, copy, label, after).await {
             Some(stream) => stream,
             None => self.guessed(&wanted, &listing, copy, label).await?,

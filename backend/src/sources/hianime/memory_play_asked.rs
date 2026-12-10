@@ -91,4 +91,27 @@ impl Remembered {
             urls,
         })
     }
+
+    /// How many of the addresses extra `label` of `copy` is guessed at
+    /// ([`Self::guesses`]) a site here reads: those [`Self::tried`]
+    /// asks once the episode's own rows are asked. One on a host no
+    /// site reads is passed over, and is held no time.
+    pub(super) fn guesses_asked(
+        &self,
+        wanted: &Wanted<'_>,
+        listing: &Listing,
+        copy: &Copy,
+        label: &str,
+    ) -> usize {
+        self.guesses(wanted, listing, copy, label)
+            .map_or(0, |guesses| {
+                guesses
+                    .urls
+                    .iter()
+                    .filter(|url| {
+                        crate::sources::registry::memory::pages_at(&self.state, url).is_some()
+                    })
+                    .count()
+            })
+    }
 }
