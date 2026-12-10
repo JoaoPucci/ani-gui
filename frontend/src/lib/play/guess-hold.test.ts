@@ -379,6 +379,47 @@ describe('following the session a play opened', () => {
 		expect(third).not.toHaveBeenCalled();
 	});
 
+	it('a due record is asked for again only once what is known still settles the guess', async () => {
+		noteGuessSettle({ session_id: 's-1', guess_settle: reading });
+		const first = harness();
+		followSession('s-1', { ...first.deps, settled: vi.fn() }, new AbortController().signal);
+		await first.land(true);
+
+		// The card was linked to another show meanwhile: what is known
+		// settles nothing, and no record is asked for.
+		const linked = vi.fn();
+		followSession(
+			's-1',
+			{ ...harness().deps, known: async () => false, settled: linked },
+			new AbortController().signal
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(linked).not.toHaveBeenCalled();
+
+		// Still settled, the record is asked for; not once the page left.
+		const left = vi.fn();
+		const visit = new AbortController();
+		followSession(
+			's-1',
+			{ ...harness().deps, known: async () => true, settled: left },
+			visit.signal
+		);
+		visit.abort();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(left).not.toHaveBeenCalled();
+		const settled = vi.fn();
+		followSession(
+			's-1',
+			{ ...harness().deps, known: async () => true, settled },
+			new AbortController().signal
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(settled).toHaveBeenCalledExactlyOnceWith(false);
+	});
+
 	it('a record noted made for a session that asked for none changes nothing', () => {
 		noteGuessSettle({ session_id: 's-1', guess_settle: reading });
 		noteRecorded('s-1');

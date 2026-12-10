@@ -425,6 +425,39 @@ describe('with the video sources switched on', () => {
 		await until(() => slipState() === 'gone', 'the slip withdrawn');
 	});
 
+	it('a due record is not made when the viewer comes back after the card was linked to another show', async () => {
+		let loaded: () => void = () => {};
+		await playFromHome(
+			{ guess_settle: { state: 'settling', ticket: TICKET } },
+			{
+				beforePlayer: () => {
+					detailHeld = new Promise((resolve) => (loaded = resolve));
+					endRead(true);
+				},
+				opened: false
+			}
+		);
+		await until(
+			() => fetches.sent.some((f) => f.path === '/api/play/guess-settle'),
+			'the settle confirmed'
+		);
+		await new Promise((r) => setTimeout(r, 50));
+		unmount(app!);
+		app = null;
+		loaded();
+		detailHeld = null;
+		// Linked elsewhere meanwhile: the card's row records another show.
+		knownNow = { state: 'ask' };
+		knownAsks = [];
+
+		app = mount(PlayPage, { target });
+		await openedPlayer();
+		await until(() => knownAsks.length > 0, 'what is known asked again');
+		await fetches.settled('nothing more to send');
+		expect(recordedAsShow()).toEqual([]);
+		expect(trackerWrites()).toEqual([]);
+	});
+
 	it('a read the backend no longer remembers is settled by what is known, and records the show', async () => {
 		await playFromHome({ guess_settle: { state: 'settling', ticket: TICKET } });
 		knownNow = { state: 'settled' };
