@@ -11,8 +11,7 @@ pub const EVERY: u64 = 20;
 /// [`EVERY`]; an install drawn offset 0 samples its first play.
 #[must_use]
 pub const fn sampled(seen: u64, offset: u64) -> bool {
-    let _ = (seen, offset);
-    false
+    (seen % EVERY + offset % EVERY) % EVERY == 0
 }
 
 #[cfg(test)]
