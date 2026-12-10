@@ -133,7 +133,20 @@ export default ts.config(
 					selector: 'TemplateElement[value.raw=/prefers-reduced-motion/]',
 					message:
 						'Read the motion preference from reducedMotion in $lib/motion/reduced-motion.svelte.'
-				}
+				},
+				// An image's load or error can come after the image is taken
+				// down, and Svelte leaves a handler written on an <img> in
+				// place: it would run after its frame is gone.
+				// tests/lint/image-events.test.ts runs these over fixtures.
+				...[
+					'SvelteAttribute[key.name=/^on(load|error)(capture)?$/]',
+					'SvelteShorthandAttribute[key.name=/^on(load|error)(capture)?$/]',
+					"SvelteDirective[kind='EventHandler'][key.name.name=/^(load|error)$/]"
+				].map((attribute) => ({
+					selector: `SvelteElement[name.name='img'] > SvelteStartTag > ${attribute}`,
+					message:
+						"Report an image's load or error through an action from $lib/images/image-events, which stops when the image is taken down."
+				}))
 			]
 		}
 	},

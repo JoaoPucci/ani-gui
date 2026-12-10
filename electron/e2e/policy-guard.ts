@@ -1,6 +1,7 @@
 /**
  * Every e2e test fails on a content security policy violation it did
- * not declare, and on an error the renderer did not catch.
+ * not declare, on an error the renderer did not catch, and on a stale
+ * Svelte read.
  *
  * The renderer runs under a policy (electron/lib/renderer-csp.cjs and
  * the bundle's <meta>), and a violation is silent to the user: a
@@ -25,6 +26,16 @@
  *     document, which reports through the console as well;
  *   - the page's console and its uncaught errors (`pageerror`, which
  *     a refused `eval`'s EvalError reaches too).
+ *
+ * A stale read is Svelte's `derived_inert` warning: a page read a
+ * `$derived` whose component (or the block holding it) was already
+ * destroyed or on its way out, and was handed the value from before.
+ * Whatever it decided from that value went by a page that is no longer
+ * there. The packaged build writes only the warning's address
+ * (https://svelte.dev/e/derived_inert), which the main process relays
+ * as a `[renderer:warning]` line; a development build writes the
+ * warning's name and words on lines before the address. The address
+ * is matched, on whichever line it lands. No other Svelte warning is.
  *
  * Specs import `test` and `expect` from here instead of
  * '@playwright/test'; the shared launch helper (./launch.ts) guards
@@ -67,9 +78,13 @@ const VIOLATION =
  *  `pageerror` as watchPage below records it. */
 const UNCAUGHT = /\[(renderer:error|pageerror)\] Uncaught\b/;
 
+/** A line that reports a stale Svelte read (`derived_inert`), in a
+ *  packaged build's words or a development build's. */
+const STALE_READ = /svelte\.dev\/e\/derived_inert\b/;
+
 export interface PolicyGuard {
-	/** Every reported line, a violation or an uncaught error, declared
-	 *  or not. */
+	/** Every reported line, a violation, an uncaught error or a stale
+	 *  read, declared or not. */
 	readonly seen: string[];
 	/** Excuse the reported lines matching `pattern` for the rest of the
 	 *  test. */
@@ -84,8 +99,8 @@ const guards: { guard: PolicyGuard; declared: RegExp[] }[] = [];
 const byApp = new WeakMap<ElectronApplication, PolicyGuard>();
 
 /** A guard for the rest of the current test, and the function that
- *  records a line in it when the line reports a violation or an
- *  uncaught error. */
+ *  records a line in it when the line reports a violation, an uncaught
+ *  error or a stale read. */
 function newGuard(readsFrom: PolicyGuard['readsFrom']): {
 	guard: PolicyGuard;
 	note: (line: string) => void;
@@ -101,7 +116,9 @@ function newGuard(readsFrom: PolicyGuard['readsFrom']): {
 	return {
 		guard,
 		note: (line) => {
-			if (VIOLATION.test(line) || UNCAUGHT.test(line)) seen.push(line.trim());
+			if (VIOLATION.test(line) || UNCAUGHT.test(line) || STALE_READ.test(line)) {
+				seen.push(line.trim());
+			}
 		}
 	};
 }
@@ -123,9 +140,9 @@ function readLines(streams: (NodeJS.ReadableStream | null | undefined)[], note: 
 	}
 }
 
-/** Listen for violations and uncaught errors in what `streams` carry —
- *  the stdout and stderr of an app Playwright's driver did not start —
- *  for the rest of the current test. */
+/** Listen for violations, uncaught errors and stale reads in what
+ *  `streams` carry — the stdout and stderr of an app Playwright's
+ *  driver did not start — for the rest of the current test. */
 export function guardOutput(streams: (NodeJS.ReadableStream | null | undefined)[]): PolicyGuard {
 	const { guard, note } = newGuard('spawn');
 	readLines(streams, note);
@@ -138,21 +155,22 @@ export function guardOutput(streams: (NodeJS.ReadableStream | null | undefined)[
  *  can then never be taken up by a later app given the same pid. */
 const spawned = new WeakMap<ChildProcess, ReturnType<typeof newGuard>>();
 
-/** Start reading `child`'s output for violations and uncaught errors as
- *  it is spawned, before Playwright's launch of it has resolved (the
- *  launch helper calls this from the spawn itself, ./launch.ts). The
- *  guard counts in the current test from now on, whether or not the
- *  launch resolves; guardPolicy takes it up for the app. */
+/** Start reading `child`'s output for violations, uncaught errors and
+ *  stale reads as it is spawned, before Playwright's launch of it has
+ *  resolved (the launch helper calls this from the spawn itself,
+ *  ./launch.ts). The guard counts in the current test from now on,
+ *  whether or not the launch resolves; guardPolicy takes it up for the
+ *  app. */
 export function guardSpawned(child: ChildProcess): void {
 	const made = newGuard('spawn');
 	readLines([child.stdout, child.stderr], made.note);
 	spawned.set(child, made);
 }
 
-/** Listen for violations and uncaught errors on `app` for the rest of
- *  the current test; the same guard again for an app already guarded.
- *  The app's output is read by the guard made at its spawn
- *  (guardSpawned) when there is one, and otherwise from now on. */
+/** Listen for violations, uncaught errors and stale reads on `app` for
+ *  the rest of the current test; the same guard again for an app
+ *  already guarded. The app's output is read by the guard made at its
+ *  spawn (guardSpawned) when there is one, and otherwise from now on. */
 export function guardPolicy(app: ElectronApplication): PolicyGuard {
 	const known = byApp.get(app);
 	if (known) return known;
@@ -193,8 +211,8 @@ export function guardPolicy(app: ElectronApplication): PolicyGuard {
 	return guard;
 }
 
-/** Undeclared lines (violations and uncaught errors) reported so far,
- *  across every guarded app. */
+/** Undeclared lines (violations, uncaught errors and stale reads)
+ *  reported so far, across every guarded app. */
 function undeclared(): string[] {
 	return guards.flatMap(({ guard, declared }) =>
 		guard.seen.filter((line) => !declared.some((p) => p.test(line)))
@@ -338,7 +356,7 @@ export const test = base.extend<{ policyGuard: void; appOutput: void; stopsItsAp
 			guards.length = 0;
 			expect(
 				lines,
-				`content security policy violations or uncaught renderer errors:\n${lines.join('\n')}`
+				`content security policy violations, uncaught renderer errors or stale Svelte reads:\n${lines.join('\n')}`
 			).toEqual([]);
 		},
 		{ auto: true }

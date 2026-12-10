@@ -26,6 +26,7 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
 	import { fade } from '$lib/motion/transitions';
+	import { imageEventAction } from '$lib/images/image-events';
 	import { clock, episodeNumeral, type VeilMode } from '$lib/play/start-veil';
 	import type { StartLook } from '$lib/play/start-look';
 
@@ -52,6 +53,10 @@
 	let loaded = $state<string | null>(null);
 
 	const backdrop = $derived([still, poster].find((s) => s && !failed.includes(s)) ?? null);
+	// Each under the source the image was drawn from, which a veil fading
+	// out no longer updates ($lib/images/image-events).
+	const markLoaded = imageEventAction<string>('load', (src) => (loaded = src));
+	const markFailed = imageEventAction<string>('error', (src) => (failed = [...failed, src]));
 	// A cached image can finish before the load listener is in place.
 	const settled = (img: HTMLImageElement) => {
 		if (img.complete && img.naturalWidth > 0) loaded = img.getAttribute('src');
@@ -82,8 +87,8 @@
 						alt=""
 						class:poster={backdropIsPoster}
 						class:loaded={loaded === backdrop}
-						onload={() => (loaded = backdrop)}
-						onerror={() => backdrop && (failed = [...failed, backdrop])}
+						use:markLoaded={backdrop}
+						use:markFailed={backdrop}
 						{@attach settled}
 					/>
 				{/if}

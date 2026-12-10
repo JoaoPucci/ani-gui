@@ -147,11 +147,12 @@
 	import {
 		failedHeroImages,
 		naturalRatio,
-		noteHeroImageFailed,
 		pickHeroImage,
+		recordHeroImageFailure,
 		type HeroOrigin
 	} from '$lib/hero/framing';
 	import '$lib/hero/framing.css';
+	import { imageEventAction } from '$lib/images/image-events';
 	import { browserStorage, loadHeroPrefs, saveHeroPrefs, type HeroPrefs } from '$lib/hero/prefs';
 	import { NO_SPLIT, pickTrending, type TrendingSplit } from '$lib/hero/rotation';
 	import { HISTORY_WAIT_MS, homeRows, keepShown, type HomeRows } from '$lib/home/rows';
@@ -1333,13 +1334,14 @@
 	}
 
 	// Natural aspect ratio per show, once its hero image decodes — the
-	// never-crop framing sizes the image box from it.
+	// never-crop framing sizes the image box from it. Under the show the
+	// image was drawn for, which an image still loading as the hero moves
+	// on is not the one on screen ($lib/images/image-events).
 	let heroRatios = $state<Record<string, number>>({});
-	function onHeroLoad(id: string, e: Event) {
-		const img = e.currentTarget as HTMLImageElement;
+	const measureHero = imageEventAction<string>('load', (id, img) => {
 		const r = naturalRatio(img.naturalWidth, img.naturalHeight);
 		if (r !== null) heroRatios[id] = r;
-	}
+	});
 
 	function snippetOf(syn: string | null): string | null {
 		if (!syn) return null;
@@ -1463,8 +1465,8 @@
 						alt=""
 						style:transform={heroTransform(scrollY, hero.isCover)}
 						style:--ratio={heroRatios[featured.id]}
-						onload={(e) => onHeroLoad(featured.id, e)}
-						onerror={() => hero.raw && noteHeroImageFailed(hero.raw)}
+						use:measureHero={featured.id}
+						use:recordHeroImageFailure={hero.raw}
 					/>
 				{/if}
 				<div class="hero-scrim" aria-hidden="true"></div>
