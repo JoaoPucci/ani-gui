@@ -241,3 +241,53 @@ async fn a_play_teaches_the_rows_of_the_episode_it_played_for_nothing() {
     assert!(memory::listing(&on.cache_pool, KITSU).is_some());
     assert_eq!(kept_rows(&off), 0);
 }
+
+/// The recap at row 4 of [`site`]'s listing, which an earlier version
+/// tagged `5.5`.
+fn retagged_listing() -> Vec<EpisodeRef> {
+    let mut recap = row(313, 3, Some("2.5"));
+    recap.former_tag = Some("5.5".to_string());
+    vec![
+        row(311, 1, None),
+        row(312, 2, None),
+        recap,
+        row(314, 4, Some("3")),
+    ]
+}
+
+#[tokio::test]
+async fn what_the_memory_learns_puts_right_a_stamp_an_earlier_version_wrote_by_a_former_tag() {
+    // A history row from before rows recorded the app's own number
+    // reads through a stamp an earlier version wrote with the recap's
+    // former tag. The released play puts it right from the listing it
+    // resolved; a play the memory serves resolves none, so what the
+    // memory learns is stamped from as it is learned.
+    let table = site();
+    let state = state(&table, true);
+    crate::commands::numbering_offset::put_display(&state, KEY, 0, 3, "5.5");
+    let episodes = retagged_listing();
+    let recorder = crate::commands::listing_tags::Recorder::new(&state).learning_for(Some(KITSU));
+    use crate::commands::listing_tags::ListingSink;
+    recorder.heard(
+        KEY,
+        &episodes,
+        crate::commands::listing_tags::Begun::now().picked(),
+    );
+    recorder.picked(&crate::commands::listing_picked::Picked {
+        provider: ProviderId::Hianime,
+        copies: vec![crate::commands::listing_picked::CopyRead {
+            kind: None,
+            key: KEY.to_string(),
+            title: "Recap Show",
+            episodes: &episodes,
+            unread_past: false,
+        }],
+        unread_past: None,
+        rows: Vec::new(),
+    });
+    assert!(memory::listing(&state.cache_pool, KITSU).is_some());
+    assert_eq!(
+        crate::commands::numbering_offset::display_stamp(&state, KEY),
+        Some((3, "2.5".to_string()))
+    );
+}

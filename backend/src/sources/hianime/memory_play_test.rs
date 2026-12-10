@@ -402,6 +402,50 @@ async fn an_extra_listed_mid_season_is_not_guessed_while_the_numbering_is_unconf
 }
 
 #[tokio::test]
+async fn a_copy_played_from_memory_stamps_its_numbering_as_the_released_play_does() {
+    // The released play stamps the numbering of the copy it played,
+    // for a show with none yet: a history row from before rows
+    // recorded the app's own number reads through it. The uncensored
+    // copy here continues an earlier entry, its rows numbered 13 on.
+    let stood = stood(Addresses::default().says(&copy_1(), Says::Plays));
+    let continued: Vec<EpisodeRef> = (1..=12)
+        .map(|n| row(200 + u64::from(n), 12 + n, None))
+        .collect();
+    taught_copies(
+        &stood.state,
+        &twelve(100),
+        &continued,
+        vec![(201, vec![server(&copy_1())])],
+        false,
+    )
+    .await;
+    assert!(!crate::commands::numbering_offset::has(
+        &stood.state,
+        UNCENSORED
+    ));
+    played(&stood, &CLOSED, "1", Some("uncensored"))
+        .await
+        .expect("served from memory");
+    assert!(crate::commands::numbering_offset::has(
+        &stood.state,
+        UNCENSORED
+    ));
+    assert_eq!(
+        crate::commands::numbering_offset::get(&stood.state, UNCENSORED),
+        12
+    );
+    // A stamp already there is the one its rows were written under.
+    crate::commands::numbering_offset::put(&stood.state, UNCENSORED, 3);
+    played(&stood, &CLOSED, "1", Some("uncensored"))
+        .await
+        .expect("served from memory");
+    assert_eq!(
+        crate::commands::numbering_offset::get(&stood.state, UNCENSORED),
+        3
+    );
+}
+
+#[tokio::test]
 async fn an_address_that_answers_gone_is_forgotten() {
     let stood = stood(Addresses::default().says(&copy_1(), Says::Gone));
     taught_with_an_appended_recap(&stood.state).await;
