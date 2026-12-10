@@ -73,6 +73,9 @@ impl Addresses {
     }
 }
 
+/// How long every stream a stood-in site measures plays.
+const LENGTH: f64 = 1_420.0;
+
 fn master_of(url: &str) -> String {
     format!("{url}/master.m3u8")
 }
@@ -91,6 +94,14 @@ impl Pages for Addresses {
         _: &str,
     ) -> Result<Option<ResolvedStream>, Staged> {
         panic!("a remembered play asks no numbered question")
+    }
+
+    async fn length(&self, stream: &ResolvedStream) -> Option<f64> {
+        self.asked
+            .lock()
+            .expect("log")
+            .push(format!("length of {}", stream.url));
+        Some(LENGTH)
     }
 
     async fn resolve_at(
@@ -171,8 +182,12 @@ fn recap_mid_season() -> Vec<EpisodeRef> {
 }
 
 fn server(url: &str) -> ServerEmbed {
+    server_in(url, "sub")
+}
+
+fn server_in(url: &str, mode: &str) -> ServerEmbed {
     ServerEmbed {
-        mode: "sub".to_string(),
+        mode: mode.to_string(),
         name: "HD-1".to_string(),
         embed_url: url.to_string(),
     }
@@ -181,6 +196,27 @@ fn server(url: &str) -> ServerEmbed {
 /// What a check taught: two copies of twelve episodes and an appended
 /// `12.5`, with the rows of each copy's first episode.
 async fn taught(state: &Arc<AppState>, standard: &[EpisodeRef]) {
+    taught_with(
+        state,
+        standard,
+        vec![
+            (101, vec![server(&numbered_1())]),
+            (201, vec![server(&copy_1())]),
+        ],
+        false,
+    )
+    .await;
+}
+
+/// What a read taught: the standard copy `standard` and an uncensored
+/// copy of twelve episodes, with `rows` read, left unread past the
+/// count when `unread_past`.
+async fn taught_with(
+    state: &Arc<AppState>,
+    standard: &[EpisodeRef],
+    rows: Vec<(u64, Vec<ServerEmbed>)>,
+    unread_past: bool,
+) {
     let uncensored = twelve(200);
     memory::learn(
         &state.cache_pool,
@@ -201,11 +237,8 @@ async fn taught(state: &Arc<AppState>, standard: &[EpisodeRef]) {
                     episodes: &uncensored,
                 },
             ],
-            unread_past: false,
-            rows: vec![
-                (101, vec![server(&numbered_1())]),
-                (201, vec![server(&copy_1())]),
-            ],
+            unread_past,
+            rows,
         },
     );
 }
@@ -444,4 +477,187 @@ async fn switched_off_nothing_is_said() {
     config.sources_off = vec!["hianime".to_string()];
     crate::config::write_config(&stood.state.config_path, &config).expect("written");
     assert_eq!(kept(&stood), crate::sources::KeptPlayable::default());
+}
+
+/// A page on a host no source asked by number reads.
+const ELSEWHERE: &str = "https://elsewhere.invalid/e/5001";
+
+#[tokio::test]
+async fn rows_no_site_asked_by_number_reads_offer_nothing() {
+    let stood = stood(Addresses::default());
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![
+            (101, vec![server(&numbered_1())]),
+            (113, vec![server(ELSEWHERE)]),
+            (201, vec![server(ELSEWHERE)]),
+        ],
+        false,
+    )
+    .await;
+    let kept = kept(&stood);
+    // The recap plays at the numbered address by its row; the copy
+    // whose only rows are elsewhere does not play at all.
+    assert_eq!(kept.extras, ["12.5"]);
+    assert!(kept.versions.is_empty(), "{:?}", kept.versions);
+}
+
+#[tokio::test]
+async fn an_extra_whose_only_rows_are_elsewhere_is_not_said() {
+    let stood = stood(Addresses::default());
+    taught_with(
+        &stood.state,
+        &recap_mid_season(),
+        vec![(107, vec![server(ELSEWHERE)])],
+        false,
+    )
+    .await;
+    assert!(kept(&stood).extras.is_empty());
+}
+
+/// Twelve episodes with a recap at 6.5 between 6 and 7, and a recap
+/// appended at 12.5.
+fn recaps_mid_season_and_appended() -> Vec<EpisodeRef> {
+    let mut standard = recap_mid_season();
+    standard.push(row(114, 14, Some("12.5")));
+    standard
+}
+
+/// Episode 7, at row 8, read with a row naming the numbered address
+/// `numbered`.
+fn seventh_naming(numbered: u32) -> (u64, Vec<ServerEmbed>) {
+    (
+        108,
+        vec![server(&page_on(1, &format!("stream/mal/9/{numbered}/sub")))],
+    )
+}
+
+#[tokio::test]
+async fn an_appended_extra_is_not_guessed_by_its_row_past_a_numbering_that_skips_a_recap() {
+    for rows in [
+        // Nothing read past the recap yet.
+        vec![(101, vec![server(&numbered_1())])],
+        // The numbered address skips the recap: episode 7 at /7.
+        vec![(101, vec![server(&numbered_1())]), seventh_naming(7)],
+    ] {
+        let at_its_row = page_on(1, "stream/mal/9/14/sub");
+        let stood = stood(Addresses::default().says(&at_its_row, Says::Plays));
+        taught_with(&stood.state, &recaps_mid_season_and_appended(), rows, false).await;
+        let failed = played(&stood, &CLOSED, "12.5", None).await;
+        assert!(
+            matches!(failed, Err(SourceError::Inconclusive)),
+            "{failed:?}"
+        );
+        assert!(stood.sites.asked().is_empty(), "{:?}", stood.sites.asked());
+        assert!(kept(&stood).extras.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_recap_mid_season_plays_by_its_row_once_the_numbering_counts_it() {
+    let at_its_row = page_on(1, "stream/mal/9/7/sub");
+    let stood = stood(Addresses::default().says(&at_its_row, Says::Plays));
+    taught_with(
+        &stood.state,
+        &recap_mid_season(),
+        vec![(101, vec![server(&numbered_1())]), seventh_naming(8)],
+        false,
+    )
+    .await;
+    assert_eq!(kept(&stood).extras, ["6.5"]);
+    let served = played(&stood, &CLOSED, "6.5", None)
+        .await
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(&at_its_row));
+    assert!(stood.hianime.asked().is_empty());
+}
+
+#[tokio::test]
+async fn an_episode_past_a_count_no_reading_reached_plays_unverified() {
+    let thirteen = page_on(1, "stream/mal/9/13/sub");
+    let stood = stood(Addresses::default().says(&thirteen, Says::Plays));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, None));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![(113, vec![server(&thirteen)])],
+        true,
+    )
+    .await;
+    let served = played(&stood, &CLOSED, "13", None)
+        .await
+        .expect("served from memory");
+    let listed = served.listed.expect("listed");
+    assert_eq!(listed.episode, "13");
+    assert!(listed.unverified, "past a count no reading reached");
+    // Within the count it is the episode it says.
+    let one = played(&stood, &OPEN, "1", None).await;
+    assert!(one.is_err() || !one.expect("served").listed.expect("listed").unverified);
+}
+
+#[tokio::test]
+async fn a_recap_an_earlier_version_numbered_otherwise_says_its_former_number() {
+    let stood = stood(Addresses::default().says(&numbered_13(), Says::Plays));
+    let mut standard = twelve(100);
+    let mut recap = row(113, 13, Some("12.5"));
+    recap.former_tag = Some("24.5".to_string());
+    standard.push(recap);
+    taught(&stood.state, &standard).await;
+    let served = played(&stood, &CLOSED, "12.5", None)
+        .await
+        .expect("served from memory");
+    assert_eq!(
+        served.listed.expect("listed").former.as_deref(),
+        Some("24.5")
+    );
+}
+
+#[tokio::test]
+async fn an_extra_with_rows_in_another_audio_stays_when_its_guesses_are_gone() {
+    let stood = stood(Addresses::default().says(&numbered_13(), Says::Gone));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![
+            (101, vec![server(&numbered_1())]),
+            (
+                113,
+                vec![server_in(&page_on(1, "stream/mal/9/13/dub"), "dub")],
+            ),
+        ],
+        false,
+    )
+    .await;
+    let failed = played(&stood, &CLOSED, "12.5", None).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    let dub = registry::source(SourceId::Hianime, &stood.state)
+        .expect("hianime")
+        .kept_playable(&show(), Audio::Dub);
+    assert_eq!(dub.extras, ["12.5"]);
+}
+
+#[tokio::test]
+async fn a_stream_served_from_memory_is_measured_by_the_site_that_served_it() {
+    let stood = stood(Addresses::default().says(&copy_1(), Says::Plays));
+    taught_with_an_appended_recap(&stood.state).await;
+    let source = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let served = source
+        .resolve(&CLOSED, &show(), &ask("1", Some("uncensored")))
+        .await
+        .expect("served from memory");
+    assert_eq!(source.measure(&CLOSED, &served).await, Some(LENGTH));
+    assert_eq!(
+        stood.sites.asked(),
+        [copy_1(), format!("length of {}", master_of(&copy_1()))]
+    );
+    assert!(stood.hianime.asked().is_empty());
 }
