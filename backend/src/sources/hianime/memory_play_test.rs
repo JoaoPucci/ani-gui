@@ -673,6 +673,50 @@ async fn an_episode_past_a_count_no_reading_reached_plays_unverified() {
 }
 
 #[tokio::test]
+async fn rows_kept_under_a_label_the_listing_no_longer_gives_their_row_are_not_played() {
+    // Read past a count no reading reached, row 13 of each copy is
+    // episode 13, and its rows are kept under 13. Read again, row 13
+    // is a recap, 12.5: what was kept under 13 is the recap's, and no
+    // longer episode 13's, and the copy has no row it lists now.
+    let thirteen = page_on(1, "stream/mal/9/13/sub");
+    let copy_13 = page_on(0, "stream/s-2/5013/sub");
+    let stood = stood(
+        Addresses::default()
+            .says(&thirteen, Says::Plays)
+            .says(&copy_13, Says::Plays),
+    );
+    let (mut standard, mut uncensored) = (twelve(100), twelve(200));
+    standard.push(row(113, 13, None));
+    uncensored.push(row(213, 13, None));
+    taught_copies(
+        &stood.state,
+        &standard,
+        &uncensored,
+        vec![
+            (113, vec![server(&thirteen)]),
+            (213, vec![server(&copy_13)]),
+        ],
+        true,
+    )
+    .await;
+    standard[12] = row(113, 13, Some("12.5"));
+    uncensored[12] = row(213, 13, Some("12.5"));
+    taught_copies(&stood.state, &standard, &uncensored, Vec::new(), false).await;
+    for version in [None, Some("uncensored")] {
+        let failed = played(&stood, &CLOSED, "13", version).await;
+        assert!(
+            matches!(failed, Err(SourceError::Inconclusive)),
+            "{version:?}: {failed:?}"
+        );
+    }
+    assert!(stood.sites.asked().is_empty(), "{:?}", stood.sites.asked());
+    assert!(
+        kept(&stood).versions.is_empty(),
+        "no copy but the numbered one has a row it lists now"
+    );
+}
+
+#[tokio::test]
 async fn an_episode_within_the_count_plays_as_the_episode_it_is() {
     let stood = stood(Addresses::default().says(&numbered_1(), Says::Plays));
     let mut standard = twelve(100);
