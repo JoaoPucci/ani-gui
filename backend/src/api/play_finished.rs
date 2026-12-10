@@ -68,3 +68,7 @@ async fn marked(state: &Arc<AppState>, args: &PlayArgs) -> Option<u32> {
             crate::sources::joins::covers(&state.cache_pool, &scope, first)
         })
 }
+
+#[cfg(test)]
+#[path = "play_finished_test.rs"]
+mod tests;

@@ -130,3 +130,11 @@ pub fn together(joins: impl IntoIterator<Item = Join>) -> Vec<Join> {
     let _ = joins.into_iter().count();
     Vec::new()
 }
+
+#[cfg(test)]
+#[path = "joined_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "joined_prop_test.rs"]
+mod prop_tests;

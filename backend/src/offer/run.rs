@@ -360,3 +360,7 @@ mod captions_tests;
 #[cfg(test)]
 #[path = "run_dub_test.rs"]
 mod dub_tests;
+
+#[cfg(test)]
+#[path = "run_joined_test.rs"]
+mod joined_tests;

@@ -220,3 +220,11 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
             .collect(),
     }
 }
+
+#[cfg(test)]
+#[path = "steps_joined_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "steps_joined_prop_test.rs"]
+mod prop_tests;

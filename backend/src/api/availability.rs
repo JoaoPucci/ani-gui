@@ -111,3 +111,7 @@ mod steps_tests;
 #[cfg(test)]
 #[path = "availability_warm_sources_test.rs"]
 mod warm_sources_tests;
+
+#[cfg(test)]
+#[path = "availability_joined_test.rs"]
+mod joined_tests;

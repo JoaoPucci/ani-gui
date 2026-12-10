@@ -194,3 +194,7 @@ mod tests;
 #[cfg(all(test, unix))]
 #[path = "play_sources_download_copies_test.rs"]
 mod copies_tests;
+
+#[cfg(test)]
+#[path = "play_sources_download_joined_test.rs"]
+mod joined_tests;

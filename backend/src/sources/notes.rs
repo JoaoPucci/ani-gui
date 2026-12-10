@@ -248,3 +248,7 @@ mod spot_tests;
 #[cfg(test)]
 #[path = "notes_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "notes_anywhere_test.rs"]
+mod anywhere_tests;

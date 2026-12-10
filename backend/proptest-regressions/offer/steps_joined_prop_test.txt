@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3a277ed728591b15eb53c2a69ad57b2807ae2aefd550b50da8b262b8885d35db # shrinks to asked = ShowAsk { ask: Ask { cap: None, extras: [], last_watched: None, left_part_way: false, playing: Some(5.0), download_max: None }, kitsu_id: None, mode: None, covers: None }, joins = [], hole = 6

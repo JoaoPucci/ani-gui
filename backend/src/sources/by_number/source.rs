@@ -221,3 +221,7 @@ mod resolve_tests;
 #[cfg(test)]
 #[path = "source_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "source_has_test.rs"]
+mod has_tests;

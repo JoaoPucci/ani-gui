@@ -64,3 +64,7 @@ pub fn record(pool: &SqlitePool, scope: &ShowScope<'_>, join: Join) {
 pub fn forget(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) {
     let _ = (pool, scope, first);
 }
+
+#[cfg(test)]
+#[path = "joins_test.rs"]
+mod tests;

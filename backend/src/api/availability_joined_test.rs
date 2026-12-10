@@ -1,0 +1,167 @@
+//! A show whose first file holds its first two episodes, as a source
+//! asked by number keeps it: what the check tells the page of it, and
+//! where the steps route sends the viewer across it, in each mode.
+
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+
+use super::by_number_tests::seated_with;
+use super::tests::{answered, kitsu, rows, ASKED};
+use crate::api::test_router;
+use crate::app::AppState;
+use crate::scraper::table_provider::TableProvider;
+use crate::sources::facts::ShowScope;
+use crate::sources::joins::{self, Join};
+use crate::sources::registry::ORDER;
+use crate::sources::Audio;
+
+const STEPS: &str = "/api/availability/steps";
+
+fn seated(kitsu: &wiremock::MockServer, on: bool) -> crate::scratch::Scratch<Arc<AppState>> {
+    let table = TableProvider::one_show(
+        "Show 1",
+        ("show-1-7", "Show 1"),
+        &[(7001, 1), (7002, 2)],
+        &[7001, 7002],
+        "https://cdn.invalid/show-1/master.m3u8",
+    );
+    let (state, _, _) = seated_with(kitsu, on, &[], &[1, 2], table);
+    joins::record(
+        &state.cache_pool,
+        &ShowScope::new(ORDER[0], "1", Audio::Sub),
+        Join {
+            first: 1,
+            last: 2,
+            secs: 2_868,
+            split: 1_440,
+        },
+    );
+    state
+}
+
+/// The steps route's answers to a playing ask at 1, a Continue ask
+/// with episode 2 left part-way, and the first again with no show, or
+/// in the dub.
+async fn steps_of(state: &Arc<AppState>) -> Value {
+    let body = json!({ "asks": [
+        { "cap": 2, "playing": 1, "kitsu_id": "1", "mode": "sub" },
+        { "cap": 2, "last_watched": 2, "left_part_way": true, "kitsu_id": "1", "mode": "sub" },
+        { "cap": 2, "playing": 1 },
+        { "cap": 2, "playing": 1, "kitsu_id": "1", "mode": "dub" }
+    ]})
+    .to_string();
+    answered(&test_router(Arc::clone(state)), STEPS, &body).await["steps"].clone()
+}
+
+#[tokio::test]
+async fn the_check_tells_the_page_which_files_hold_two_episodes() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, true);
+    let answer = answered(&test_router(Arc::clone(&state)), "/api/availability", ASKED).await;
+    assert_eq!(
+        answer["joined"],
+        json!([{ "first": 1, "last": 2, "secs": 2868 }]),
+        "{answer}"
+    );
+}
+
+#[tokio::test]
+async fn with_the_switch_off_the_check_says_nothing_of_them() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, false);
+    let answer = answered(&test_router(Arc::clone(&state)), "/api/availability", ASKED).await;
+    assert!(answer.get("joined").is_none(), "{answer}");
+}
+
+#[tokio::test]
+async fn the_steps_go_past_the_file_and_continue_opens_it_where_two_begins() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, true);
+    let steps = steps_of(&state).await;
+    // Past the file: with a cap of 2, nothing after it is open.
+    assert_eq!(steps[0]["around"]["next"]["episode"].as_f64(), Some(3.0));
+    assert_eq!(steps[0]["around"]["next"]["open"], json!(false));
+    assert_eq!(steps[1]["resume"]["episode"].as_f64(), Some(1.0));
+    assert_eq!(steps[1]["resume_at"], json!(1440));
+    // No show named, or the other audio: the plain answer.
+    for plain in [&steps[2], &steps[3]] {
+        assert_eq!(plain["around"]["next"]["episode"].as_f64(), Some(2.0));
+        assert!(plain.get("resume_at").is_none());
+    }
+}
+
+/// Every source noting it has nothing for episode 2 of show 1, in the
+/// subtitled audio.
+fn holed(state: &AppState) {
+    for &id in ORDER {
+        crate::sources::notes::note_not_there_at(
+            &state.cache_pool,
+            &ShowScope::new(id, "1", Audio::Sub),
+            "m1",
+            2,
+            crate::sources::facts::now(),
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_hole_every_source_noted_stops_next_there() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, true);
+    joins::forget(
+        &state.cache_pool,
+        &ShowScope::new(ORDER[0], "1", Audio::Sub),
+        1,
+    );
+    let body =
+        json!({ "asks": [{ "cap": 2, "playing": 1, "kitsu_id": "1", "mode": "sub" }] }).to_string();
+    let router = test_router(Arc::clone(&state));
+    let open = answered(&router, STEPS, &body).await;
+    assert_eq!(
+        open["steps"][0]["around"]["next"],
+        json!({ "episode": 2.0, "open": true })
+    );
+    holed(&state);
+    let stopped = answered(&router, STEPS, &body).await;
+    assert_eq!(
+        stopped["steps"][0]["around"]["next"],
+        json!({ "episode": 2.0, "open": false })
+    );
+}
+
+#[tokio::test]
+async fn a_hole_one_source_has_not_noted_is_not_one() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, true);
+    joins::forget(
+        &state.cache_pool,
+        &ShowScope::new(ORDER[0], "1", Audio::Sub),
+        1,
+    );
+    holed(&state);
+    crate::sources::notes::note_there_at(
+        &state.cache_pool,
+        &ShowScope::new(ORDER[2], "1", Audio::Sub),
+        "m1",
+        2,
+    );
+    let body =
+        json!({ "asks": [{ "cap": 2, "playing": 1, "kitsu_id": "1", "mode": "sub" }] }).to_string();
+    let answer = answered(&test_router(Arc::clone(&state)), STEPS, &body).await;
+    assert_eq!(answer["steps"][0]["around"]["next"]["open"], json!(true));
+}
+
+#[tokio::test]
+async fn with_the_switch_off_the_steps_are_the_plain_steps_and_nothing_is_written() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, false);
+    holed(&state);
+    let before = rows(&state);
+    let steps = steps_of(&state).await;
+    assert_eq!(steps[0], steps[2], "the show's fields change nothing");
+    assert_eq!(steps[0]["around"]["next"]["episode"].as_f64(), Some(2.0));
+    assert_eq!(steps[1]["resume"]["episode"].as_f64(), Some(2.0));
+    assert!(steps[1].get("resume_at").is_none());
+    assert_eq!(rows(&state), before);
+}
