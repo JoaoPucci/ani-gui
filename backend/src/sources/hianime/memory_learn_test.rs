@@ -326,6 +326,7 @@ async fn a_show_removed_from_history_while_a_read_is_out_is_not_learned() {
         unread_past: None,
         rows: vec![(311, vec![server("https://host.invalid/stream/mal/9/1/sub")])],
     });
+    assert!(memory::listing(&state.cache_pool, KITSU).is_none());
     assert_eq!(kept_rows(&state), 0);
 }
 
