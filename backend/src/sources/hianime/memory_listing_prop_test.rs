@@ -417,3 +417,58 @@ proptest! {
         }
     }
 }
+
+/// A hearing of `run` from `start` to `start + len`.
+fn hearing(run: u64, start: u64, len: u64) -> crate::commands::listing_tags::Hearing {
+    crate::commands::listing_tags::Hearing {
+        run,
+        start,
+        at: start + len,
+    }
+}
+
+proptest! {
+    /// A listing read over the one kept replaces it unless it was heard
+    /// wholly before it, in the same run. What is kept is heard over
+    /// what each replaced: a read heard wholly before the one it
+    /// replaced is still heard before what is kept.
+    #[test]
+    fn a_listing_replaces_the_kept_one_unless_heard_wholly_before_it(
+        stored in proptest::option::of((1u64..3, 0u64..50, 0u64..20)),
+        new in proptest::option::of((1u64..3, 0u64..50, 0u64..20)),
+        before_keys in proptest::collection::btree_set(0u8..6, 1..4),
+        read_keys in proptest::collection::btree_set(0u8..6, 1..4),
+    ) {
+        let key = |k: u8| format!("hianime:show-{k}");
+        let stored = stored.map(|(run, start, len)| hearing(run, start, len));
+        let new = new.map(|(run, start, len)| hearing(run, start, len));
+        let before = Listing {
+            copies: before_keys.iter().map(|k| copy(key(*k))).collect(),
+            heard: stored,
+            ..Listing::default()
+        };
+        let read = Listing {
+            copies: read_keys.iter().map(|k| copy(key(*k))).collect(),
+            ..Listing::default()
+        };
+        let older = matches!(
+            (new, stored),
+            (Some(n), Some(s)) if n.run == s.run && n.at <= s.start && n.start < s.at
+        );
+        let kept = read.clone().over(new, Some(&before));
+        prop_assert_eq!(kept.is_none(), older);
+        if let Some(kept) = kept {
+            prop_assert_eq!(&kept.copies, &read.copies);
+            prop_assert_eq!(kept.heard.is_some(), new.is_some());
+            if let (Some(heard), Some(n)) = (kept.heard, new) {
+                prop_assert!(heard.start <= n.start && heard.at >= n.at);
+                if let Some(s) = stored.filter(|s| s.run == n.run && n.start < s.at) {
+                    prop_assert!(heard.start <= s.start && heard.at >= s.at);
+                }
+            }
+        }
+        // Nothing kept: whatever is read is kept, with its hearing.
+        let first = read.clone().over(new, None).expect("kept");
+        prop_assert_eq!(first.heard, new);
+    }
+}
