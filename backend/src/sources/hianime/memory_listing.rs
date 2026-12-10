@@ -22,6 +22,9 @@ mod answer;
 
 #[path = "memory_listing_settle.rs"]
 mod settle;
+
+#[path = "memory_listing_heard.rs"]
+mod heard;
 #[cfg(test)]
 use settle::settle;
 

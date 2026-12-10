@@ -224,12 +224,7 @@ impl ListingSink for Recorder<'_> {
                 .filter(|copy| !held.removed_since(asked, &copy.key))
                 .collect();
             if kept.len() == picked.copies.len() {
-                // When the pick was heard: every copy's listing was
-                // handed on with the one hearing, before the pick.
-                let heard = kept
-                    .iter()
-                    .filter_map(|copy| self.hearing(&copy.key))
-                    .reduce(Hearing::spanning);
+                let heard = self.heard_of(&kept);
                 crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked, heard);
             }
             // What a source remembers it may play from without resolving

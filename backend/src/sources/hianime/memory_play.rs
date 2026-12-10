@@ -57,6 +57,9 @@ use super::memory_listing::numbered;
 #[path = "memory_play_fetch.rs"]
 mod fetch;
 
+#[path = "memory_play_asked.rs"]
+mod asked;
+
 #[path = "memory_play_guess.rs"]
 mod guess;
 use guess::{asked_first, kind_of};
@@ -162,7 +165,7 @@ impl Memory for Remembered {
         // Its rows and its guesses, within the ask's budget: the whole
         // of it with the site closed, the memory's share with it open
         // ([`crate::sources::listing`]).
-        let wanted = fetch::Wanted {
+        let wanted = asked::Wanted {
             kitsu_id,
             mode,
             quality: &ask.quality,

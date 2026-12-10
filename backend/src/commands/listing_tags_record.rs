@@ -168,3 +168,19 @@ impl Hearing {
         }
     }
 }
+
+impl super::Recorder<'_> {
+    /// When the listings of `copies`, one pick's, were heard: every copy
+    /// of a pick is handed on with the one hearing, before the pick, so
+    /// this is that hearing; spanned over each copy's last, should they
+    /// differ. `None` when none of them was heard.
+    pub(crate) fn heard_of(
+        &self,
+        copies: &[&super::super::listing_picked::CopyRead<'_>],
+    ) -> Option<Hearing> {
+        copies
+            .iter()
+            .filter_map(|copy| self.hearing(&copy.key))
+            .reduce(Hearing::spanning)
+    }
+}
