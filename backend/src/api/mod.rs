@@ -180,6 +180,7 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/availability/warm", post(post_availability_warm))
         .route("/api/play", post(play_routes::play))
         .route("/api/play/stream", get(play_routes::play_stream))
+        .route("/api/play/guess-settle", post(play_routes::guess_settle))
         .route("/api/download/stream", get(play_routes::download_stream))
         .route("/api/download/default-dir", get(get_download_default_dir))
         .route("/api/play/external", post(play_routes::external))

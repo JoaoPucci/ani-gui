@@ -58,6 +58,7 @@
 		markWatched,
 		playStream,
 		refillLanded,
+		guessSettleNow,
 		playExternal,
 		playSyncplay,
 		settingsGet,
@@ -105,7 +106,7 @@
 	import { captionOrder } from '$lib/play/caption-order';
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
-	import { followSession } from '$lib/play/guess-hold';
+	import { followSession, knownNow } from '$lib/play/guess-hold';
 	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
@@ -358,11 +359,13 @@
 	$effect(() => {
 		const visitOfSession = new AbortController();
 		const session = sessionId;
+		const as = untrack(() => playingAs);
 		playLink.quiet = untrack(() =>
 			followSession(
 				session,
 				{
 					landed: refillLanded,
+					known: () => knownNow(as, guessSettleNow),
 					change: (quiet) => (playLink.quiet = quiet),
 					settled: (unverified) => settledRecord.landed(unverified, visitOfSession.signal)
 				},

@@ -45,6 +45,23 @@ pub(super) async fn play(
     }
 }
 
+/// `/api/play/guess-settle`: what is known now, with no request, of a
+/// guessed card's guess once the read its page followed ended unlanded.
+/// With the switch off nothing is.
+pub(super) async fn guess_settle(
+    State(state): State<Arc<AppState>>,
+    Json(ask): Json<crate::sources::registry::guess::GuessSettleAsk>,
+) -> Json<crate::sources::registry::guess::GuessSettle> {
+    let settle = match taken(&state, Some(&ask.kitsu_id)).await {
+        Some(on) => {
+            crate::commands::play_sources_guess::Guess::named(&ask.guess_row, &ask.kitsu_id)
+                .known_now(&state, on)
+        }
+        None => crate::sources::registry::guess::Settle::Ask,
+    };
+    Json(settle.told())
+}
+
 /// `/api/play/stream`.
 pub(super) async fn play_stream(
     State(state): State<Arc<AppState>>,

@@ -526,8 +526,7 @@ export interface GuessSettleAsk {
 /** Whether what is known now, with no request, settles the guess
  *  `ask` names. */
 export function guessSettleNow(ask: GuessSettleAsk): Promise<GuessSettle> {
-	void ask;
-	return Promise.resolve({ state: 'ask' });
+	return postJson<GuessSettle>('/api/play/guess-settle', ask);
 }
 
 /** A guessed card's quiet settle: its state, and while it reads, the

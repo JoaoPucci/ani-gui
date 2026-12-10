@@ -17,13 +17,12 @@
  * ({@link noteGuessSettle}), and the player follows it by the session
  * in its URL ({@link followSession}).
  *
- * A session a warm opened carries the ticket of the check it followed,
- * and may be followed only when the viewer moves to its episode. The
- * backend remembers how an ended ticket ended for a bounded number of
- * tickets (`REMEMBERED` in `backend/src/commands/held_fill_registry.rs`);
- * one followed after that many more have ended is told it did not
- * land, and the slip asks although the guess settled. The episode's
- * next play answers settled, from what the source then remembers.
+ * A ticket that ends unlanded is checked against what is known then,
+ * with no request ({@link knownNow}): the card's row recording the
+ * streamed show, or the source remembering the row's listing. Only
+ * when that says nothing does the slip ask. A ticket the backend no
+ * longer remembers ends so too: a warm's session may be followed long
+ * after the check it carries the ticket of.
  */
 
 import type { CreateSessionResponse, GuessSettle, GuessSettleAsk } from '$lib/api';
@@ -108,12 +107,21 @@ export function followSettle(
 	};
 	const stop = (deps.after ?? wallClock)(HOLD_MS, () => move('asks'));
 	signal.addEventListener('abort', stop, { once: true });
-	void deps.landed([settle.ticket], signal).then((landed) => {
-		stop();
-		if (signal.aborted) return;
-		if (!landed) return move('asks');
+	const settled = () => {
+		if (signal.aborted || quiet === 'settled') return;
 		move('settled');
 		deps.settled();
+	};
+	void deps.landed([settle.ticket], signal).then(async (landed) => {
+		if (signal.aborted) return stop();
+		if (landed) {
+			stop();
+			return settled();
+		}
+		const known = deps.known ? await deps.known() : false;
+		stop();
+		if (known) settled();
+		else move('asks');
 	});
 	return 'holding';
 }
@@ -154,13 +162,17 @@ export function followSession(
 /** Whether what is known now settles the guess the session `as`
  *  plays, asked through `query` (`guessSettleNow`): false for a
  *  session that names no card row or show, or when the ask fails. */
-export function knownNow(
+export async function knownNow(
 	as: { guessRow?: string; guessId?: string; shownId?: string },
 	query: (ask: GuessSettleAsk) => Promise<GuessSettle>
 ): Promise<boolean> {
-	void as;
-	void query;
-	return Promise.resolve(false);
+	const kitsuId = as.shownId ?? as.guessId;
+	if (as.guessRow === undefined || kitsuId === undefined) return false;
+	try {
+		return (await query({ guess_row: as.guessRow, kitsu_id: kitsuId })).state === 'settled';
+	} catch {
+		return false;
+	}
 }
 
 /** `fn` once `ms` pass on the wall clock, and what cancels it. */

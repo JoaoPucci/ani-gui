@@ -13,8 +13,10 @@
 //! to check again would (kept answers are no answer to it: they teach
 //! nothing), behind a ticket the page follows; a warm, which starts no
 //! check, follows one already running. The check teaches the memory,
-//! which then says. hianime switched off, or down, is asked nothing and
-//! settles nothing.
+//! which then says. hianime down, though switched on, is asked nothing:
+//! what it remembers still settles the guess, as a play is still served
+//! from it; else nothing does. Switched off, its memory is hidden
+//! ([`memory::memory_usable`]) and nothing settles the guess.
 
 use std::sync::Arc;
 
@@ -50,11 +52,11 @@ pub fn known(pool: &SqlitePool, kitsu_id: &str, row: &str) -> Option<Settle> {
 }
 
 /// What hianime says of the guess that `row` was written by `show`,
-/// asked in `audio`: nothing settles it while hianime is off or down;
-/// what it remembers, if it does; else the check of the show already
-/// running for it, or when `reads`, the check it starts now
-/// ([`read`]). A play that `reads` nothing (a warm) follows a running
-/// check, so the session it opens settles with it.
+/// asked in `audio`: nothing settles it while hianime is switched off;
+/// what it remembers, if it does; else, while it is down, nothing; else
+/// the check of the show already running for it, or when `reads`, the
+/// check it starts now ([`read`]). A play that `reads` nothing (a warm)
+/// follows a running check, so the session it opens settles with it.
 #[must_use]
 pub fn settle(
     state: &Arc<AppState>,
@@ -64,14 +66,14 @@ pub fn settle(
     audio: Audio,
     reads: bool,
 ) -> Settle {
-    let seat = crate::offer::standing::seats(state, on)
-        .into_iter()
-        .find(|seat| seat.source.descriptor().id == SourceId::Hianime);
-    let Some(seat) = seat.filter(|seat| seat.usable) else {
+    let Some(seat) = seat(state, on) else {
         return Settle::Ask;
     };
     if let Some(known) = known(&state.cache_pool, &show.kitsu_id, row) {
         return known;
+    }
+    if !seat.usable {
+        return Settle::Ask;
     }
     let name = work_name(row, show, audio);
     if !reads {
@@ -79,6 +81,24 @@ pub fn settle(
             .map_or(Settle::Ask, Settle::Settling);
     }
     read(state, seat.source, &name, row, show, audio)
+}
+
+/// What hianime remembers of the guess that `row` was written by the
+/// Kitsu entry `kitsu_id`, read with no request: settled when the
+/// listing it remembers for the show is the row's own, whether or not
+/// it is down; nothing while it is switched off.
+#[must_use]
+pub fn remembered(state: &Arc<AppState>, on: SourcesOn, row: &str, kitsu_id: &str) -> Settle {
+    seat(state, on)
+        .and_then(|_| known(&state.cache_pool, kitsu_id, row))
+        .unwrap_or(Settle::Ask)
+}
+
+/// hianime's seat in a play, while it is switched on.
+fn seat(state: &Arc<AppState>, on: SourcesOn) -> Option<crate::offer::run::Seat> {
+    crate::offer::standing::seats(state, on)
+        .into_iter()
+        .find(|seat| seat.source.descriptor().id == SourceId::Hianime)
 }
 
 /// The name a check of `show` in `audio` for the row `row` runs under.

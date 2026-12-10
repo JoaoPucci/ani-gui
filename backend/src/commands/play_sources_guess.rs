@@ -44,6 +44,12 @@ pub(crate) struct Guess<'a> {
 }
 
 impl<'a> Guess<'a> {
+    /// The guess that the card's row `row` was written by the Kitsu
+    /// entry `kitsu`.
+    pub(crate) const fn named(row: &'a str, kitsu: &'a str) -> Self {
+        Self { row, kitsu }
+    }
+
     /// The guess `args` asks for, streaming the Kitsu entry `kitsu`;
     /// `None` for a play no guessed card asked for.
     pub(crate) fn of(args: &'a PlayArgs, kitsu: &'a str) -> Option<Self> {
@@ -59,15 +65,32 @@ impl<'a> Guess<'a> {
         args: &PlayArgs,
         reads: bool,
     ) -> Settle {
-        match self.recorded(state) {
-            Some(None) => guess::settle(
+        self.by_row(state, || {
+            guess::settle(
                 state,
                 on,
                 self.row,
                 &shown(args, self.kitsu),
                 Audio::for_mode(&args.mode).unwrap_or(Audio::Sub),
                 reads,
-            ),
+            )
+        })
+    }
+
+    /// What is known now of the guess, with no request: the show the
+    /// card's row records, else what the settling source remembers.
+    /// Asked once a read the page followed ended unlanded, which is
+    /// also how a ticket the backend no longer remembers ends.
+    pub(crate) fn known_now(&self, state: &Arc<AppState>, on: SourcesOn) -> Settle {
+        self.by_row(state, || guess::remembered(state, on, self.row, self.kitsu))
+    }
+
+    /// Settled when the card's row records the streamed show, asked when
+    /// it records another or is gone, and `unrecorded` when it records
+    /// none.
+    fn by_row(&self, state: &AppState, unrecorded: impl FnOnce() -> Settle) -> Settle {
+        match self.recorded(state) {
+            Some(None) => unrecorded(),
             Some(Some(id)) if crate::history::same_kitsu_id(&id, self.kitsu) => Settle::Settled,
             Some(Some(_)) | None => Settle::Ask,
         }

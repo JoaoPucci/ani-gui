@@ -101,8 +101,9 @@ fn settler() -> Option<super::SourceId> {
 /// What the source that brings the settle says of the guess that the
 /// history row `row` was written by `show`, asked in `audio`: from what
 /// it knows, or, when `reads`, from a read it starts now and that the
-/// returned ticket follows. A source that is off or down says nothing
-/// settles it. With no such source, nothing does.
+/// returned ticket follows. A source switched off says nothing settles
+/// it; one down says only what it knows. With no such source, nothing
+/// does.
 #[must_use]
 pub fn settle(
     state: &std::sync::Arc<crate::app::AppState>,
@@ -115,6 +116,24 @@ pub fn settle(
     match settler() {
         Some(super::SourceId::Hianime) => {
             super::hianime::guess_settle::settle(state, on, row, show, audio, reads)
+        }
+        Some(super::SourceId::Megaplay | super::SourceId::Zokoanime) | None => Settle::Ask,
+    }
+}
+
+/// What the settling source knows now of the guess that the row `row`
+/// was written by the Kitsu entry `kitsu_id`, with no request: settled,
+/// or nothing settles it. A source switched off knows nothing.
+#[must_use]
+pub fn remembered(
+    state: &std::sync::Arc<crate::app::AppState>,
+    on: crate::offer::SourcesOn,
+    row: &str,
+    kitsu_id: &str,
+) -> Settle {
+    match settler() {
+        Some(super::SourceId::Hianime) => {
+            super::hianime::guess_settle::remembered(state, on, row, kitsu_id)
         }
         Some(super::SourceId::Megaplay | super::SourceId::Zokoanime) | None => Settle::Ask,
     }
