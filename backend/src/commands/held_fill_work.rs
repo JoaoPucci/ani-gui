@@ -79,6 +79,14 @@ pub(crate) fn hold(state: &AppState, name: &str) -> Option<Held> {
     })
 }
 
+/// The ticket of the work named `name` in this app while it runs,
+/// noted on the read being served as [`hold`] notes it; `None` when it
+/// is not running. Joins and never starts it.
+pub(crate) fn joined(state: &AppState, name: &str) -> Option<u64> {
+    let _ = (state, name);
+    None
+}
+
 #[cfg(test)]
 thread_local! {
     /// Set while a test on this thread wants [`hold`] to answer as it

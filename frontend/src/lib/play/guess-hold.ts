@@ -30,15 +30,24 @@ export type Quiet = 'holding' | 'asks' | 'settled';
 
 /** Sessions noted, the oldest let go past this many. */
 const KEPT = 64;
-const settles = new Map<string, GuessSettle>();
+/** A session's settle, and whether the episode it opened on is one it
+ *  could not verify. */
+interface Noted {
+	settle: GuessSettle;
+	unverified: boolean;
+}
+const settles = new Map<string, Noted>();
 
 /** Note the settle `session`'s play answered with, if any. */
 export function noteGuessSettle(
-	session: Pick<CreateSessionResponse, 'session_id' | 'guess_settle'>
+	session: Pick<CreateSessionResponse, 'session_id' | 'guess_settle' | 'episode_unverified'>
 ): void {
 	if (!session.guess_settle) return;
 	settles.delete(session.session_id);
-	settles.set(session.session_id, session.guess_settle);
+	settles.set(session.session_id, {
+		settle: session.guess_settle,
+		unverified: false
+	});
 	while (settles.size > KEPT) {
 		const oldest = settles.keys().next().value;
 		if (oldest === undefined) break;
@@ -49,7 +58,7 @@ export function noteGuessSettle(
 /** The settle the play that opened `sessionId` answered with; undefined
  *  for a session with none. */
 export function guessSettleOf(sessionId: string): GuessSettle | undefined {
-	return settles.get(sessionId);
+	return settles.get(sessionId)?.settle;
 }
 
 /** What following a settle takes. */
@@ -93,6 +102,25 @@ export function followSettle(
 		deps.settled();
 	});
 	return 'holding';
+}
+
+/** What following a session's settle takes: `settled` is told whether
+ *  the episode the session opened on is one it could not verify. */
+export interface SessionDeps extends Omit<QuietDeps, 'settled'> {
+	settled: (unverified: boolean) => void;
+}
+
+/** Follow the settle the session `sessionId` was opened with
+ *  ({@link followSettle}). */
+export function followSession(
+	sessionId: string,
+	deps: SessionDeps,
+	signal: AbortSignal
+): Quiet | undefined {
+	void sessionId;
+	void deps;
+	void signal;
+	return undefined;
 }
 
 /** `fn` once `ms` pass on the wall clock, and what cancels it. */

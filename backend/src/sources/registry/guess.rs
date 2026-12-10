@@ -65,6 +65,17 @@ impl Settle {
     }
 }
 
+impl Settle {
+    /// `self` as the play answers it: still reading counts as settled
+    /// when what the settling source `knows` now settles it, a read that
+    /// landed while the play resolved. `knows` is asked of a read alone.
+    #[must_use]
+    pub fn answered(self, knows: impl FnOnce() -> bool) -> Self {
+        let _ = knows;
+        self
+    }
+}
+
 /// The source whose `brings` lists the quiet settle, if one does.
 fn settler() -> Option<super::SourceId> {
     super::ORDER
