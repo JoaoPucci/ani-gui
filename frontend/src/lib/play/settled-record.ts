@@ -67,8 +67,9 @@ export function settledPlay(i: SettledInputs): SettledPlay | null {
 /** A late settle's record, made once `record` can make it: `record`
  *  answers whether it did. */
 export interface SettledRecord {
-	/** The settle landed, for an episode `unverified` or not. */
-	landed: (unverified: boolean) => void;
+	/** The settle landed, for an episode `unverified` or not; the
+	 *  record still waiting is dropped once `signal` aborts. */
+	landed: (unverified: boolean, signal?: AbortSignal) => void;
 	/** Try a record still waiting, as what it waits on arrives. */
 	retry: () => void;
 	/** The session ended: a record still waiting is not made. */
@@ -82,7 +83,8 @@ export function createSettledRecord(record: (unverified: boolean) => boolean): S
 		if (waiting !== null && record(waiting)) waiting = null;
 	};
 	return {
-		landed: (unverified) => {
+		landed: (unverified, signal) => {
+			void signal;
 			waiting = unverified;
 			retry();
 		},
