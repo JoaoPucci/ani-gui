@@ -93,17 +93,18 @@ fn episode(slot: u32, rows: &[ServerEmbed]) -> Episode {
 fn a_show_listed_once_is_one_unlabelled_copy_with_its_appended_extra() {
     let episodes = twelve_and_a_recap();
     let listing = Listing::read(&once(&episodes, Vec::new()));
+    let [copy] = listing.copies.as_slice() else {
+        panic!("one copy: {:?}", listing.copies);
+    };
+    assert_eq!(copy.label, None);
+    assert_eq!(copy.key, "hianime:a-show-1");
+    assert_eq!(copy.title, "A Show");
     assert_eq!(
-        listing.copies,
-        [Copy {
-            label: None,
-            key: "hianime:a-show-1".to_string(),
-            title: "A Show".to_string(),
-            extras: vec![Extra {
-                label: "12.5".to_string(),
-                slot: 13,
-                appended: true,
-            }],
+        copy.extras,
+        [Extra {
+            label: "12.5".to_string(),
+            slot: 13,
+            appended: true,
         }]
     );
     assert_eq!(listing.alignment, Alignment::Plain);
