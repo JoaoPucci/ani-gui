@@ -103,11 +103,15 @@ export function dubSlipCopy(slip: DubSlip): DubSlipCopy | null {
 	}
 }
 
-/** What "Look for the dub" needs from the page: the moment on screen,
- *  and a play of the episode in `mode` that resumes at `at` seconds,
- *  rejecting with the backend's error when it fails. */
+/** What "Look for the dub" needs from the page: the moment on screen;
+ *  a way to forget every session the page keeps warmed for the show
+ *  (`$lib/play/play-cache` `clearForShow`), since the one kept for this
+ *  episode in the dub is the caught file's; and a play of the episode
+ *  in `mode` that resumes at `at` seconds, rejecting with the
+ *  backend's error when it fails. */
 export interface LookForDub {
 	at(): number;
+	forget(): void;
 	play(mode: 'dub' | 'sub', at: number): Promise<void>;
 }
 

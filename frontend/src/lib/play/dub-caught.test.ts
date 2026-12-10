@@ -126,16 +126,29 @@ describe('lookForDub', () => {
 	 *  value rejects with it, `undefined` plays. */
 	function page(at: number, ...answers: unknown[]) {
 		const plays: Array<['dub' | 'sub', number]> = [];
+		const steps: string[] = [];
 		const deps: LookForDub = {
 			at: () => at,
+			forget: () => {
+				steps.push('forget');
+			},
 			play: async (mode, from) => {
 				plays.push([mode, from]);
+				steps.push(mode);
 				const answer = answers[plays.length - 1];
 				if (answer !== undefined) throw answer;
 			}
 		};
-		return { deps, plays };
+		return { deps, plays, steps };
 	}
+
+	it('forgets the sessions the page keeps for the show before asking again', async () => {
+		// A session kept for this episode in the dub is the caught file's:
+		// answered from the cache, the plan would never be asked again.
+		const { deps, steps } = page(30, { kind: 'no_dub' });
+		await lookForDub(deps);
+		expect(steps).toEqual(['forget', 'dub', 'sub']);
+	});
 
 	it('plays the dub again at the moment on screen', async () => {
 		const { deps, plays } = page(754.5);
