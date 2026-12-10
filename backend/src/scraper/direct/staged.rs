@@ -25,18 +25,32 @@ impl<F: Fetch> DirectClient<F> {
         episode: u32,
         mode: &str,
     ) -> std::result::Result<Option<Player>, Staged> {
+        let url = self.page(mal, episode, mode).map_err(|error| Staged {
+            stage: Stage::Page,
+            error,
+        })?;
+        self.player_at(&url, &self.referer).await
+    }
+
+    /// What the site's page at `url`, asked with `referer` as `Referer`,
+    /// says: the player page and what it carries, or `None` for the
+    /// site's absence. Every failure is at [`Stage::Page`].
+    pub(super) async fn player_at(
+        &self,
+        url: &str,
+        referer: &str,
+    ) -> std::result::Result<Option<Player>, Staged> {
         let at_page = |error| Staged {
             stage: Stage::Page,
             error,
         };
-        let url = self.page(mal, episode, mode).map_err(at_page)?;
-        let Some(page) = self.fetched(&url).await.map_err(at_page)? else {
+        let Some(page) = self.fetched(url, referer).await.map_err(at_page)? else {
             return Ok(None);
         };
         match self.said(&page).map_err(at_page)? {
             PageSays::Player => {}
             PageSays::Absent => return Ok(None),
-            PageSays::Unknown => return Err(at_page(self.unread(&url))),
+            PageSays::Unknown => return Err(at_page(self.unread(url))),
         }
         // A player page, so the reading below finds the payload or the
         // media it has already been seen to carry: a not-found from

@@ -43,6 +43,9 @@ pub(crate) fn serve(length: Option<f64>) -> Answer {
 pub(crate) struct Log {
     pub asked: Vec<(SourceId, EpisodeAsk)>,
     pub measured: Vec<SourceId>,
+    /// Whether each ask allowed the source its site, in the order
+    /// asked.
+    pub sites: Vec<(SourceId, SiteAccess)>,
 }
 
 /// A scripted source.
@@ -180,15 +183,15 @@ impl Source for Fake {
 
     async fn resolve(
         &self,
-        _: &Cx,
+        cx: &Cx,
         _: &ShowQuery,
         ask: &EpisodeAsk,
     ) -> Result<Served, SourceError> {
-        self.log
-            .lock()
-            .expect("the log")
-            .asked
-            .push((self.id, ask.clone()));
+        {
+            let mut log = self.log.lock().expect("the log");
+            log.asked.push((self.id, ask.clone()));
+            log.sites.push((self.id, cx.site));
+        }
         let answer = match (&ask.version, &self.named) {
             (Some(_), Some(named)) => named.clone(),
             _ => self.numbered.clone(),

@@ -38,7 +38,11 @@ impl Walk<'_, '_> {
         }
         let seat = self.seat(i).clone();
         let id = self.steps[i].source;
-        let measuring = seat.source.measure(&self.asked.cx, served);
+        let cx = crate::sources::Cx {
+            site: self.sites[i],
+            ..self.asked.cx
+        };
+        let measuring = seat.source.measure(&cx, served);
         let measured = self
             .watch
             .over(id, tokio::time::timeout(MEASURE, measuring))

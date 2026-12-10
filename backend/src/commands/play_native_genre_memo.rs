@@ -103,6 +103,11 @@ impl<P: Provider + ?Sized> Provider for Memo<'_, P> {
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         self.inner.bound_attempt(deadline);
     }
+    fn take_heard_servers(
+        &self,
+    ) -> Vec<(u64, Vec<crate::scraper::embed_hosts::servers::ServerEmbed>)> {
+        self.inner.take_heard_servers()
+    }
 }
 
 /// The failure a probe answered, again, when the memo keeps it: the

@@ -115,6 +115,13 @@ pub trait ListingSink: Send + Sync + std::fmt::Debug {
         episodes: &[crate::scraper::provider::EpisodeRef],
         heard: Hearing,
     );
+
+    /// `picked`, everything one walk's pick read of a show with the
+    /// server rows its client read on the way, is at hand. A sink that
+    /// keeps none of it does nothing, which is the default.
+    fn picked(&self, picked: &super::listing_picked::Picked<'_>) {
+        let _ = picked;
+    }
 }
 
 /// The sink that records each listing a walk picks ([`record_listing`]),
@@ -123,6 +130,14 @@ pub trait ListingSink: Send + Sync + std::fmt::Debug {
 pub(crate) struct Recorder<'s> {
     state: &'s AppState,
     heard: std::sync::Mutex<std::collections::HashMap<String, Hearing>>,
+    /// The Kitsu entry what a pick reads is kept for, in the video
+    /// sources' mode alone ([`Self::learning_for`]), with the moment
+    /// the walk began on the history.
+    learning: Option<(
+        crate::offer::SourcesOn,
+        String,
+        crate::history::guard::Epoch,
+    )>,
 }
 
 impl<'s> Recorder<'s> {
@@ -131,7 +146,29 @@ impl<'s> Recorder<'s> {
         Self {
             state,
             heard: std::sync::Mutex::default(),
+            learning: None,
         }
+    }
+
+    /// This recorder, handing what each pick reads of the Kitsu entry
+    /// `kitsu_id` to the source that read it, to keep
+    /// ([`crate::sources::registry::memory::learn`]) — when the launch
+    /// runs the video sources — and putting right from it the stamps an
+    /// earlier version wrote by a row's former tag. With the switch
+    /// off, or with no entry, nothing is handed on.
+    pub(crate) fn learning_for(mut self, kitsu_id: Option<&str>) -> Self {
+        let on = match crate::offer::mode::mode(&self.state.flags.current()) {
+            crate::offer::Mode::Sources(on) => Some(on),
+            crate::offer::Mode::Legacy => None,
+        };
+        let history = &self.state.history_path;
+        self.learning = on
+            .zip(kitsu_id.filter(|id| !id.is_empty()))
+            .map(|(on, id)| {
+                let begun = crate::history::guard::Asked::now(history, Some(id)).begun;
+                (on, id.to_string(), begun)
+            });
+        self
     }
 
     /// When the last listing of `show_key` this recorder took was heard.
@@ -162,6 +199,49 @@ impl ListingSink for Recorder<'_> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(show_key.to_string(), heard);
         record_listing(self.state, show_key, episodes, heard);
+    }
+
+    fn picked(&self, picked: &super::listing_picked::Picked<'_>) {
+        let Some((on, kitsu_id, begun)) = &self.learning else {
+            return;
+        };
+        let asked = crate::history::guard::Asked {
+            begun: *begun,
+            page: crate::history::kitsu_id_in(kitsu_id),
+        };
+        crate::history::guard::hold(&self.state.history_path, |held| {
+            // A show removed from history since the walk began took what
+            // was remembered of it, and its numbering, with its row
+            // ([`crate::commands::play_native_record::stamp_numbering`]):
+            // the walk writes none of it back. Decided under the lock
+            // the removal holds while it forgets. The memory is kept per
+            // Kitsu entry, so one removed copy keeps all of it from
+            // being learned; numbering is kept per copy, so only the
+            // removed copy's is left alone.
+            let kept: Vec<_> = picked
+                .copies
+                .iter()
+                .filter(|copy| !held.removed_since(asked, &copy.key))
+                .collect();
+            if kept.len() == picked.copies.len() {
+                let heard = self.heard_of(&kept);
+                crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked, heard);
+            }
+            // What a source remembers it may play from without resolving
+            // anything, so a stamp an earlier version wrote with a row's
+            // former tag is put right from the listing as it is kept, as
+            // a resolve puts it right from the listing it resolved: a
+            // play from memory leaves none that listing would.
+            for copy in kept {
+                crate::commands::numbering_offset::retag_from_listing(
+                    self.state,
+                    &copy.key,
+                    copy.episodes,
+                    picked.unread_past,
+                    self.hearing(&copy.key),
+                );
+            }
+        });
     }
 }
 

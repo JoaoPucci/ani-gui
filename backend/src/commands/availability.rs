@@ -1001,7 +1001,8 @@ pub async fn check_availability(
     // (the clean miss included) are health, weather is distress, a
     // gate refusal records nothing.
     let tail = super::kitsu_tail::KitsuTail::for_entry(state, args.kitsu_id.as_deref());
-    let recorder = crate::commands::listing_tags::Recorder::new(state);
+    let recorder =
+        crate::commands::listing_tags::Recorder::new(state).learning_for(args.kitsu_id.as_deref());
     let mut attempt = ProbeAttempt {
         args,
         mode,
@@ -1316,6 +1317,13 @@ async fn probe_show<P: crate::scraper::provider::Provider + ?Sized>(
     .map_err(fail)?;
     let (picked, present) =
         crate::commands::play_native_version_modes::version_for_mode(picked, &modes, present);
+    // What the probe read is handed on whole, the rows its mode
+    // questions read included: a sink keeps it without asking again.
+    heard.picked(&crate::commands::listing_picked::Picked::of(
+        client.id(),
+        &picked,
+        client.take_heard_servers(),
+    ));
     Ok((picked, present, modes))
 }
 

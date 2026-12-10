@@ -24,6 +24,9 @@ use crate::scraper::provider::ProviderId;
 use crate::sources::listing::ListingSource;
 use crate::sources::{Addressing, Brings, Descriptor, SourceId};
 
+pub mod memory;
+pub mod memory_listing;
+pub mod memory_play;
 pub mod trusts;
 
 /// What hianime says about itself.
@@ -48,11 +51,24 @@ pub static DESCRIPTOR: Descriptor = Descriptor {
 #[must_use]
 pub fn source(state: &Arc<AppState>) -> ListingSource {
     ListingSource::new(Arc::clone(state), &DESCRIPTOR, ProviderId::Hianime)
+        .with_memory(Arc::new(memory_play::Remembered::new(Arc::clone(state))))
 }
 
 #[cfg(test)]
 #[path = "descriptor_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "memory_learn_test.rs"]
+mod memory_learn_tests;
+
+#[cfg(test)]
+#[path = "memory_play_test.rs"]
+mod memory_play_tests;
+
+#[cfg(test)]
+#[path = "memory_forget_test.rs"]
+mod memory_forget_tests;
 
 #[cfg(test)]
 #[path = "released_rows_test.rs"]

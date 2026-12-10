@@ -32,6 +32,8 @@ mod class;
 mod facts;
 #[path = "merge_gathered.rs"]
 mod gathered;
+#[path = "merge_kept.rs"]
+mod kept;
 #[path = "merge_told.rs"]
 mod told;
 #[path = "merge_view.rs"]
@@ -39,6 +41,7 @@ mod view;
 
 use class::{Class, United};
 pub use facts::{Facts, Holdings};
+pub use kept::with_kept;
 use told::revision;
 pub use told::{OfferedVersion, Reason, ShowOffer, Unsettled, Withheld};
 pub use view::{anything_playable, reach_together, SourceView, Standing};

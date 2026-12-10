@@ -27,6 +27,9 @@
 //!   records, the ones its mapping and title match name, the pages
 //!   this process saw it played from — with the rows of the key that
 //!   carried the MAL id alone, which nothing reads any more;
+//! - what a video source with a list of its own remembers of the
+//!   show, found by every Kitsu id the show is known by that no
+//!   remaining row claims ([`crate::sources::registry::memory::forget`]);
 //! - the show's numbering offsets, in the file beside the history.
 //!   Clearing removes the offsets of the cleared rows' shows and of
 //!   the keys their pages resolved under, not those of shows never in
@@ -113,6 +116,7 @@ pub(crate) fn forget_show(
     kitsu_ids.retain(|k| !claimed.iter().any(|c| crate::history::same_kitsu_id(c, k)));
     super::history_forget_skips::forget_skip_times(state, &kitsu_ids)?;
     super::kitsu_gone::forget(state, &kitsu_ids)?;
+    crate::sources::registry::memory::forget(state, &kitsu_ids)?;
     Ok(kitsu_ids)
 }
 
@@ -155,7 +159,7 @@ pub(crate) fn forget_all(state: &AppState) -> Result<()> {
     for prefix in HISTORY_PREFIXES {
         meta_cache_delete_prefix(&state.cache_pool, prefix)?;
     }
-    Ok(())
+    crate::sources::registry::memory::forget_all(state)
 }
 
 /// Drop the numbering offsets of the keys in `removed`: the removed

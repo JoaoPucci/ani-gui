@@ -32,6 +32,7 @@ pub use detail::{
 pub use parse::{parse_search, slug_id};
 
 use crate::error::{AniError, Result};
+use crate::scraper::embed_hosts::servers::ServerEmbed;
 use crate::scraper::embed_hosts::walk::{HostWalk, Page, Site};
 use crate::scraper::embed_hosts::SERVER_ATTEMPT_BUDGET;
 use crate::scraper::fetch::{Fetch, FetchRequest};
@@ -50,6 +51,15 @@ const LABEL: &str = "hianime";
 /// is filtered per ISP.
 pub const HIANIME_BASE: &str = "https://hianime.fm";
 
+/// The `Referer` the pages hianime's server rows name are asked with:
+/// the origin of the site that sent the viewer, `origin` or the
+/// production one. A page played from what hianime listed, without
+/// hianime, is asked with it too.
+#[must_use]
+pub fn page_referer(origin: Option<&str>) -> String {
+    format!("{}/", origin.unwrap_or(HIANIME_BASE))
+}
+
 /// The hianime client: search, episode listing, and stream-URL
 /// resolution over any [`Fetch`]. The walks reach it through
 /// [`Provider`]. An episode's servers are walked on the embed hosts
@@ -57,6 +67,9 @@ pub const HIANIME_BASE: &str = "https://hianime.fm";
 pub struct HianimeClient<F> {
     hosts: HostWalk<F>,
     base: String,
+    /// The server rows read since a sink last took them
+    /// ([`Provider::take_heard_servers`]).
+    heard: std::sync::Mutex<Vec<(u64, Vec<ServerEmbed>)>>,
 }
 
 impl<F: Fetch> HianimeClient<F> {
@@ -70,8 +83,14 @@ impl<F: Fetch> HianimeClient<F> {
     pub fn with_base(fetch: F, base: &str) -> Self {
         Self {
             // The embed host checks that the site sent the viewer.
-            hosts: HostWalk::new(fetch, LABEL, format!("{base}/"), SERVER_ATTEMPT_BUDGET),
+            hosts: HostWalk::new(
+                fetch,
+                LABEL,
+                page_referer(Some(base)),
+                SERVER_ATTEMPT_BUDGET,
+            ),
             base: base.to_string(),
+            heard: std::sync::Mutex::default(),
         }
     }
 
@@ -127,7 +146,18 @@ impl<F: Fetch> HianimeClient<F> {
                 "/api/theme/episode/servers?episodeId={episode_id}"
             )))
             .await?;
-        parse_server_listing(&body)
+        let listing = parse_server_listing(&body)?;
+        // A listing read whole is the episode's rows as the site lists
+        // them now, kept for whoever takes them; one with a row the
+        // client could not read is not, since it would stand in for
+        // rows that are still listed.
+        if listing.unreadable_modes.is_empty() && !listing.unknown_modes {
+            self.heard
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push((episode_id, listing.servers.clone()));
+        }
+        Ok(listing)
     }
 }
 
@@ -246,6 +276,15 @@ impl<F: Fetch> Provider for HianimeClient<F> {
 
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         self.hosts.bound_attempt(deadline);
+    }
+
+    fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
+        std::mem::take(
+            &mut *self
+                .heard
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 }
 

@@ -349,3 +349,84 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    /// What is left after the memory's time is the budget less that
+    /// time, never more: the whole ask ends within its budget, and the
+    /// first answer is due no later than the whole.
+    #[test]
+    fn what_is_left_for_the_site_is_the_budget_less_the_memorys_time(
+        total in 0u64..120_000,
+        first in proptest::option::of(0u64..120_000),
+        spent in 0u64..200_000,
+    ) {
+        use std::time::Duration;
+        let ask = crate::sources::EpisodeAsk {
+            episode: "1".to_string(),
+            audio: crate::sources::Audio::Sub,
+            quality: "best".to_string(),
+            version: None,
+            captions: crate::sources::Captions::default(),
+            budget: crate::sources::Budget {
+                first_answer: first.map(Duration::from_millis),
+                total: Duration::from_millis(total),
+            },
+        };
+        let left = own::left_after(&ask, Duration::from_millis(spent));
+        prop_assert_eq!(left.budget.total, Duration::from_millis(total.saturating_sub(spent)));
+        prop_assert!(left.budget.total + Duration::from_millis(spent.min(total)) == ask.budget.total);
+        prop_assert_eq!(left.budget.first_answer.is_some(), first.is_some());
+        if let Some(first_left) = left.budget.first_answer {
+            prop_assert!(first_left <= left.budget.total);
+            prop_assert!(first_left <= ask.budget.first_answer.expect("given"));
+        }
+        prop_assert_eq!(left.episode, ask.episode);
+    }
+}
+
+proptest! {
+    /// Asked within what the memory left, the site's running out of
+    /// time says nothing; every other failure, and any failure with
+    /// the whole budget, is read as a play's.
+    #[test]
+    fn running_out_of_what_the_memory_left_says_nothing(
+        error in site_error(),
+        class in class(),
+        shortened in any::<bool>(),
+    ) {
+        let cx = Cx { class, site: crate::sources::SiteAccess::Open };
+        let failed = SourceError::Unreachable(error);
+        let timed_out = matches!(failed, SourceError::Unreachable(crate::error::AniError::Timeout));
+        let told = answer::told_after(&cx, &failed, shortened);
+        if shortened && timed_out {
+            prop_assert_eq!(told, None);
+        } else {
+            prop_assert_eq!(told, answer::told(&cx, &failed));
+        }
+        prop_assert_eq!(answer::told_after(&cx, &failed, false), answer::told(&cx, &failed));
+    }
+}
+
+proptest! {
+    /// The memory costs the site its answer only when it took a second
+    /// or more and the site then ran out all of what was left: a site
+    /// failing before then, or after a memory that took less, fails by
+    /// itself.
+    #[test]
+    fn the_memory_costs_the_site_only_a_budget_it_ran_out(
+        spent in 0u64..30_000,
+        walked in 0u64..30_000,
+        left in 0u64..30_000,
+    ) {
+        use std::time::Duration;
+        let cost = own::memory_cost_the_site(
+            Duration::from_millis(spent),
+            Duration::from_millis(walked),
+            Duration::from_millis(left),
+        );
+        prop_assert_eq!(cost, spent >= 1_000 && walked >= left);
+        if walked < left {
+            prop_assert!(!cost, "failed before its budget ran out");
+        }
+    }
+}

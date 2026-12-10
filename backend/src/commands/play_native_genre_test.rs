@@ -602,3 +602,23 @@ proptest! {
         prop_assert_eq!(genre_of(&page), expected);
     }
 }
+
+/// The pick's memo hands over the server rows its provider read, once,
+/// as the provider would: it keeps none of them.
+#[tokio::test]
+async fn the_memo_hands_over_the_rows_its_provider_read() {
+    use crate::scraper::embed_hosts::servers::ServerEmbed;
+    let row = ServerEmbed {
+        mode: "sub".to_string(),
+        name: "HD-1".to_string(),
+        embed_url: "https://host.invalid/e/1".to_string(),
+    };
+    let client = TableProvider::new()
+        .listing(1, listing_of(1, 3))
+        .rows(1001, vec![row.clone()]);
+    let memo = Memo::new(&client);
+    assert!(memo.take_heard_servers().is_empty());
+    let _ = memo.has_mode(1001, "sub").await;
+    assert_eq!(memo.take_heard_servers(), [(1001, vec![row])]);
+    assert!(memo.take_heard_servers().is_empty());
+}

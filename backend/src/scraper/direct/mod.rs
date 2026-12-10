@@ -17,8 +17,11 @@
 //!
 //! The two are separate sites and one client type: a [`DirectClient`]
 //! is built for one [`DirectSite`]. Of the two sites' addresses it
-//! asks for that site's alone, with that site's origin as `Referer`,
-//! and of the two cards it reads that site's alone. Which site is
+//! asks for that site's alone, and of the two cards it reads that
+//! site's alone. It asks the site's numbered pages with the site's
+//! origin as `Referer`. An address another catalogue listed is asked
+//! as that catalogue asks it, with the catalogue's origin as `Referer`
+//! ([`DirectClient::resolve_at`]). Which site is
 //! asked first, and what follows when one has nothing, is its caller's
 //! to decide.
 //!
@@ -79,6 +82,26 @@ impl DirectSite {
             Self::Megaplay => MEGAPLAY_BASE,
             Self::Zokoanime => ZOKOANIME_BASE,
         }
+    }
+
+    /// The site whose page `url` is: the one whose own host serves
+    /// it, a megaplay mirror counting as megaplay's. `None` for a page
+    /// on any other host.
+    #[must_use]
+    pub fn of_page(url: &str) -> Option<Self> {
+        let host = |url: &str| {
+            url::Url::parse(url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+        };
+        let served = host(url)?;
+        [Self::Megaplay, Self::Zokoanime]
+            .into_iter()
+            .find(|site| host(site.base()).as_deref() == Some(served.as_str()))
+            .or_else(|| {
+                crate::scraper::embed_hosts::servers::megaplay_host(&served)
+                    .then_some(Self::Megaplay)
+            })
     }
 
     /// The reader of the site's not-found card (see the module docs
@@ -242,6 +265,56 @@ impl<F: Fetch> DirectClient<F> {
         self.streamed(player, quality).await.map(Some)
     }
 
+    /// The stream the page at `url`, an address on this site's own
+    /// host that another catalogue listed, plays at `quality`, or
+    /// `None` when the page says the address is gone: the site's card,
+    /// or a 404 or 410 status. The page is asked as that catalogue's
+    /// own play asks it — the page alone, without a network its listing
+    /// named ([`crate::scraper::embed_hosts::servers::request_of`]),
+    /// with `listed_by`, the catalogue's origin, as `Referer` — and
+    /// read and its stream resolved as [`Self::resolve`] reads the
+    /// site's numbered page.
+    ///
+    /// # Errors
+    /// As [`Self::resolve`]; and [`AniError::ParseFailed`] for an
+    /// address on a host other than the site's own, for which nothing
+    /// is asked.
+    pub async fn resolve_at(
+        &self,
+        url: &str,
+        quality: &str,
+        listed_by: &str,
+    ) -> Result<Option<ResolvedStream>> {
+        self.resolve_at_staged(url, quality, listed_by)
+            .await
+            .map_err(|failed| failed.error)
+    }
+
+    /// [`Self::resolve_at`], with the stage a failure came from.
+    ///
+    /// # Errors
+    /// As [`Self::resolve_at`], each with its [`Stage`].
+    pub async fn resolve_at_staged(
+        &self,
+        url: &str,
+        quality: &str,
+        listed_by: &str,
+    ) -> std::result::Result<Option<ResolvedStream>, Staged> {
+        if !self.own(url) {
+            return Err(Staged {
+                stage: Stage::Page,
+                error: AniError::ParseFailed {
+                    detail: format!("{}: {url} is not on the site's own host", self.site.name()),
+                },
+            });
+        }
+        let page = crate::scraper::embed_hosts::servers::request_of(url);
+        let Some(player) = self.player_at(page, listed_by).await? else {
+            return Ok(None);
+        };
+        self.streamed(player, quality).await.map(Some)
+    }
+
     /// The failure for a page at `url` that is neither a player nor
     /// the site's card.
     fn unread(&self, url: &str) -> AniError {
@@ -257,3 +330,7 @@ impl<F: Fetch> DirectClient<F> {
 #[cfg(test)]
 #[path = "direct_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "site_prop_test.rs"]
+mod site_prop_tests;

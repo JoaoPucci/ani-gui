@@ -4498,3 +4498,29 @@ async fn a_host_that_did_not_resolve_outranks_a_server_the_gate_held() {
         "{err:?}"
     );
 }
+
+/// Every listing of servers the client reads whole is handed over
+/// once, under the episode it was read for, whatever asked for it.
+#[tokio::test]
+async fn the_rows_the_client_read_whole_are_handed_over_once() {
+    let c = client();
+    assert!(c.take_heard_servers().is_empty());
+    assert!(c.has_mode(21418, "sub").await.expect("read"));
+    assert!(!c.has_mode(21419, "sub").await.expect("read"));
+    let listed = parse_server_listing(SERVERS).expect("listing").servers;
+    assert_eq!(listed.len(), 3);
+    assert_eq!(
+        c.take_heard_servers(),
+        [(21418, listed), (21419, Vec::new())]
+    );
+    assert!(c.take_heard_servers().is_empty(), "handed over once");
+}
+
+/// A listing with a row the client could not read is not handed over:
+/// it would stand in for rows the site still lists.
+#[tokio::test]
+async fn a_listing_with_a_row_the_client_could_not_read_is_not_handed_over() {
+    let c = client();
+    let _ = c.has_mode(21429, "dub").await;
+    assert!(c.take_heard_servers().is_empty());
+}

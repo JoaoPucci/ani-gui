@@ -21,9 +21,11 @@
 //! Not allowed to contact its site ([`SiteAccess::Closed`]), the
 //! source answers from the kept row and makes no request. With no row
 //! it answers [`SourceError::Inconclusive`]: nothing was asked, so
-//! nothing is said of it. One episode asked for that way has no
-//! answer yet: the addresses a source remembers are not kept, and
-//! [`ListingSource::resolve`] marks where they will be read.
+//! nothing is said of it. One episode asked for that way is served
+//! from what the source remembers ([`Memory`]), when it remembers
+//! anything that serves it, and is otherwise inconclusive too. With
+//! the site open, the memory is asked first for what only the
+//! source's list knows of.
 //!
 //! Nothing here names a source. The registry says which sources are
 //! asked this way and through which provider.
@@ -50,7 +52,9 @@ use crate::commands::play_native_resolve::NativeResolveRequest;
 use crate::commands::play_native_versions::VersionKind;
 use crate::commands::providers::{self, ResolveAttempt};
 use crate::scraper::provider::ProviderId;
-use crate::sources::health::{Failure, Outcome};
+use crate::sources::health::Failure;
+#[cfg(test)]
+use crate::sources::RequestClass;
 
 #[path = "listing_row.rs"]
 mod row;
@@ -58,11 +62,15 @@ mod row;
 #[path = "listing_answer.rs"]
 mod answer;
 
+#[path = "listing_memory.rs"]
+mod memory;
+pub use memory::Memory;
+
+#[path = "listing_own.rs"]
+mod own;
+
 #[path = "listing_kept.rs"]
 mod kept;
-// The tests name the request class through this module.
-#[cfg(test)]
-use super::RequestClass;
 
 use row::{
     entry, failure, first_answer_within, kind_named, priority, question, read, unanswered, wanted,
@@ -74,40 +82,21 @@ pub struct ListingSource {
     state: Arc<AppState>,
     descriptor: &'static Descriptor,
     provider: ProviderId,
-}
-
-impl ListingSource {
-    /// The source `descriptor` describes, asked through `provider`.
-    #[must_use]
-    pub const fn new(
-        state: Arc<AppState>,
-        descriptor: &'static Descriptor,
-        provider: ProviderId,
-    ) -> Self {
-        Self {
-            state,
-            descriptor,
-            provider,
-        }
-    }
-
-    /// Record in the source's health that its site answered (`None`)
-    /// or failed as `failed` says.
-    fn told(&self, failed: Option<Failure>) {
-        let outcome = failed.map_or(Outcome::Answered, Outcome::Failed);
-        crate::sources::health::record(
-            &self.state.cache_pool,
-            self.descriptor.id,
-            outcome,
-            crate::sources::facts::now(),
-        );
-    }
+    /// What the source remembers of the shows its list taught it, when
+    /// it remembers anything ([`Self::with_memory`]).
+    memory: Option<Arc<dyn Memory>>,
 }
 
 #[async_trait]
 impl Source for ListingSource {
     fn descriptor(&self) -> &'static Descriptor {
         self.descriptor
+    }
+
+    /// What it remembers it can play without its site, when it
+    /// remembers anything.
+    fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> crate::sources::KeptPlayable {
+        self.kept_from_memory(show, audio)
     }
 
     /// The proxy's own reader of streams: the way the player reads the
@@ -123,6 +112,10 @@ impl Source for ListingSource {
     }
 
     async fn measure(&self, cx: &Cx, served: &Served) -> Option<f64> {
+        // A stream its memory served is not its site's to measure.
+        if let Some(length) = self.measured_from_memory(served).await {
+            return length;
+        }
         let client = providers::client_for(&self.state, self.provider, priority(cx.class)).ok()?;
         crate::scraper::hls::measured(
             &*client,
@@ -178,13 +171,19 @@ impl Source for ListingSource {
         show: &ShowQuery,
         ask: &EpisodeAsk,
     ) -> Result<Served, SourceError> {
-        if cx.site == SiteAccess::Closed {
-            // Where the addresses this source remembers will be read:
-            // an episode played before is served from them with the
-            // site down. Until they are kept there is nothing to
-            // answer from.
-            return Err(SourceError::Inconclusive);
+        let begun = tokio::time::Instant::now();
+        if let Some(answer) = self.memory_answer(cx, show, ask).await {
+            return answer;
         }
+        // What the memory took of the budget, asked first: the site has
+        // the rest, and running out of it after the memory took a
+        // material share says nothing of the site.
+        let spent = if self.memory_first(show, ask) {
+            begun.elapsed()
+        } else {
+            std::time::Duration::ZERO
+        };
+        let ask = &own::left_after(ask, spent);
         let state: &AppState = &self.state;
         let mode = ask.audio.mode();
         let locale = crate::config::read_config(&state.config_path)
@@ -192,7 +191,7 @@ impl Source for ListingSource {
             .locale;
         let kitsu_id = entry(show);
         let tail = crate::commands::kitsu_tail::KitsuTail::for_entry(state, kitsu_id);
-        let recorder = crate::commands::listing_tags::Recorder::new(state);
+        let recorder = crate::commands::listing_tags::Recorder::new(state).learning_for(kitsu_id);
         let request = NativeResolveRequest {
             title: &show.title,
             alt_titles: &show.aliases,
@@ -296,7 +295,8 @@ impl Source for ListingSource {
                     .await;
                 }
                 let failed = failure(failed);
-                if let Some(told) = answer::told(cx, &failed) {
+                let cost = own::memory_cost_the_site(spent, asked_at.elapsed(), ask.budget.total);
+                if let Some(told) = answer::told_after(cx, &failed, cost) {
                     self.told(told);
                 }
                 Err(failed)
