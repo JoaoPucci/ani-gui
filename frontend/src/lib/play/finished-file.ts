@@ -53,6 +53,9 @@ export async function finishFile(
 	deps: FinishedFileDeps
 ): Promise<number | null> {
 	if (file.covers === null) return null;
+	// Watched through, the episodes it holds after its first are left
+	// part-way no more: a place kept in one would open the file again.
+	for (let ep = file.episode + 1; ep <= file.covers; ep++) deps.forget?.(file.showId, ep);
 	// How far the file goes, as its session said: the backend records
 	// the watch by the file the play served, not by another source's.
 	const marked = await deps.finished({ ...file.args, covers: file.covers }).then(

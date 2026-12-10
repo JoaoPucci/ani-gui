@@ -244,18 +244,22 @@ where
     // Continue resuming a place in a later episode, inside the file it
     // expects this play to serve: a file of the episode asked for alone
     // does not hold the place, so the later episode is played instead,
-    // and nothing is written of this one. When it cannot be played, the
-    // file served is, as asked.
+    // and nothing is written of this one. When nothing has the later
+    // episode, the file served is played as asked; a play of it that
+    // fails otherwise fails as any play does, since it may be there.
     if let Some(later) = file::moved_to(&state.cache_pool, kitsu, &wanted.ask, &resolved, place) {
         let args = PlayArgs {
             episode: later.to_string(),
             ..args.clone()
         };
         match Box::pin(played_since(state, on, &args, None, asked, on_progress)).await {
-            Ok(covered) => return Ok(covered),
-            Err(error) => {
-                tracing::info!(%error, later, "the later episode is not played; the file served is")
+            Err(
+                error @ (crate::error::AniError::EpisodeUnavailable
+                | crate::error::AniError::NoDub { .. }),
+            ) => {
+                tracing::info!(%error, later, "nothing has the later episode; the file served is played");
             }
+            played => return played,
         }
     }
     let watch = watch_of(kitsu, &resolved, &args.episode);

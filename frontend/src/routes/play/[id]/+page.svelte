@@ -130,7 +130,7 @@
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { createPlayerVideo, placePlayerVideo, releasePlayerVideo } from '$lib/play/player-video';
 	import { createSourceScope } from '$lib/play/source-scope';
-	import { keptEpisodes, markStarted } from '$lib/play/watch-position';
+	import { clearPosition, keptEpisodes, markStarted } from '$lib/play/watch-position';
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
 	import { switchEpisodeAsk } from '$lib/play/switch-plan';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
@@ -1920,7 +1920,11 @@
 				fromGuess
 			});
 			if (file) {
-				void finishFile(file, { finished: playFinished, syncTrackers: syncWatchedToTrackers });
+				void finishFile(file, {
+					finished: playFinished,
+					syncTrackers: syncWatchedToTrackers,
+					forget: (showId, ep) => clearPosition(showId, ep)
+				});
 			}
 		};
 	}

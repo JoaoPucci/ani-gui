@@ -6,7 +6,7 @@
  * it; one left in its last minutes is finished and forgotten.
  */
 
-import { movedTo, type Holds, type KeptPoint } from './file-place';
+import type { Holds, KeptPoint } from './file-place';
 import { picks, writes } from './write-order';
 import {
 	defaultStorage,
@@ -102,8 +102,7 @@ export function movePosition(
 		store(storage, rest);
 		return false;
 	}
-	const [, at, row, kept] = moving;
-	const { seconds, holds } = movedTo(from, to, { seconds: at, holds: kept });
+	const [, seconds, row, holds] = moving;
 	if (store(storage, [...rest, entry(toKey, seconds, row, holds)])) {
 		writes.note(storage, toKey);
 		return true;
