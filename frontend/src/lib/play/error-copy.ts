@@ -94,12 +94,11 @@ export function isEpisodeUnavailable(e: unknown): boolean {
  *  audio (the key's own sentence, by the kind alone);
  *  episode_unavailable → the show is there and this episode is not,
  *  suggesting the other audio only when `ctx.otherAudio` is true;
- *  stream_server_failed → the show
- *  is there and its video server did not serve the episode (the
- *  key's own sentence, shared with every other surface); no_results →
- *  catalogue miss; scraper → upstream unhappy; timeout → slow
- *  upstream; network / gate_refused → connection trouble; default →
- *  generic retry. */
+ *  stream_server_failed → the show is there and its video server
+ *  did not serve the episode (the key's own sentence, shared with
+ *  every other surface); no_results → catalogue miss; scraper →
+ *  upstream unhappy; timeout → slow upstream; network / gate_refused
+ *  → connection trouble; default → generic retry. */
 export function describePlayFailure(e: unknown, ctx: PlayFailureContext): string {
 	const rateLimited = describeRateLimit(e);
 	if (rateLimited !== null) return rateLimited;
