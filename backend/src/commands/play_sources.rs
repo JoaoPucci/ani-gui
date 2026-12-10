@@ -245,8 +245,9 @@ where
     // expects this play to serve: a file of the episode asked for alone
     // does not hold the place, so the later episode is played instead,
     // and nothing is written of this one. When nothing has the later
-    // episode, the file served is played as asked; a play of it that
-    // fails otherwise fails as any play does, since it may be there.
+    // episode in the audio asked ([`file::nothing_has`]), the file
+    // served is played as asked; a play of it that fails otherwise
+    // fails as any play does, since it may be there.
     if let Some(later) = file::moved_to(&state.cache_pool, kitsu, &wanted.ask, &resolved, place) {
         let args = PlayArgs {
             episode: later.to_string(),
