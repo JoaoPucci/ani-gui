@@ -72,6 +72,10 @@ pub(super) async fn compared(
         ) else {
             return Verdict::Unknown;
         };
+        // No bytes on either side is nothing read, not a likeness.
+        if a.is_empty() || b.is_empty() {
+            return Verdict::Unknown;
+        }
         let same = from_sync(&a) == from_sync(&b);
         same_at.push(same);
         if !same {
