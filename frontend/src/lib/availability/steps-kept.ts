@@ -1,8 +1,10 @@
 /**
  * The answers each steps reader gave, kept by ask, for
- * $lib/availability/steps-book: an answer is the backend's to the ask
- * alone, so any book a reader serves can take one it gave before. Split
- * from the book for the per-file complexity bar.
+ * $lib/availability/steps-book: any book a reader serves can take one
+ * it gave before. An answer is the backend's to the ask and to what the
+ * backend keeps; with the video sources on, one that read something
+ * that lapses says when to ask again (`recheck_in`), and is held only
+ * until then. Split from the book for the per-file complexity bar.
  */
 
 import type { Steps, StepsAsk } from './steps';
@@ -15,6 +17,8 @@ export type Asks = [string, StepsAsk][];
 
 /** The answers each reader gave, by ask; the oldest leave first. */
 const answered = new WeakMap<Reader, Map<string, Steps>>();
+/** When an answer that said when to ask again lapses, in milliseconds. */
+const lapses = new WeakMap<Steps, number>();
 const KEPT = 500;
 
 /** The answers `reader` gave, kept for every book it serves. */
@@ -32,13 +36,14 @@ export function keepAll(
 	steps: Steps[] | null,
 	now: number = Date.now()
 ): void {
-	void now;
 	// A failed answer keeps nothing.
 	if (!steps) return;
 	asks.forEach(([, ask], i) => {
 		const key = JSON.stringify(ask);
 		kept.delete(key);
 		kept.set(key, steps[i]);
+		const recheck = steps[i]?.recheck_in;
+		if (typeof recheck === 'number') lapses.set(steps[i], now + recheck * 1000);
 		if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
 	});
 }
@@ -49,8 +54,15 @@ export function keptFor(
 	ask: StepsAsk,
 	now: number = Date.now()
 ): Steps | undefined {
-	void now;
-	return kept.get(JSON.stringify(ask));
+	const key = JSON.stringify(ask);
+	const steps = kept.get(key);
+	const lapse = steps && lapses.get(steps);
+	// An answer that said when to ask again is held only until then.
+	if (lapse !== undefined && lapse <= now) {
+		kept.delete(key);
+		return undefined;
+	}
+	return steps;
 }
 
 /** The kept answer to each of `asks` at `now`, by viewer, or nothing

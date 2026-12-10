@@ -10,8 +10,9 @@
 //! waits on the ticket and reads once more when it lands.
 //!
 //! Beside them, two reads a page makes over what it holds. Where a
-//! viewer goes from where they stand reads only what the page sends,
-//! the same in either mode. What is known of the other audio is the
+//! viewer goes from where they stand reads what the page sends, and in
+//! the video sources' mode what this machine keeps of the show's files
+//! and holes, asking no site. What is known of the other audio is the
 //! batch read of it, and so branches as the batch does.
 
 use std::future::Future;

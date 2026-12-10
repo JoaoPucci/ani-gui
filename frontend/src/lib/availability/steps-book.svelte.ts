@@ -19,10 +19,12 @@
  * and an answer for a place older than the one drawn is kept but not
  * drawn.
  *
- * An answer is the backend's to the ask alone, so the answers a reader
- * gave are kept for it, and a page asking only what that reader has
- * answered before is answered at once, by any book: a page come back
- * to draws in its final look at once.
+ * The answers a reader gave are kept for it, and a page asking only
+ * what that reader has answered before is answered at once, by any
+ * book: a page come back to draws in its final look at once. An answer
+ * that says when to ask again (one that read something that lapses,
+ * with the video sources on) is kept only until then
+ * ($lib/availability/steps-kept).
  */
 
 import type { Steps, StepsAsk } from './steps';

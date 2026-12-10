@@ -1,8 +1,8 @@
 /**
  * The steps route as the pages ask it ($lib/api `availabilitySteps`).
  *
- * The route answers from what the page asks, on this machine, and
- * reads nothing: a failure is the backend out of reach for a moment.
+ * The route answers from what the page asks, on this machine, asking
+ * no site: a failure is the backend out of reach for a moment.
  * So a failed question is asked again after each of a few short waits
  * before the failure is taken for the answer, a few seconds in all,
  * and a page does not sit on a card or a button it cannot draw. Past

@@ -126,7 +126,7 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { actWhenHeld, pageActions } from '$lib/navigation/held';
-	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
+	import { playerStepsAsk, stepsAudio, warmPlayerSteps } from '$lib/play/player-steps';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { createPlayerVideo, placePlayerVideo, releasePlayerVideo } from '$lib/play/player-video';
 	import { createSourceScope } from '$lib/play/source-scope';
@@ -392,6 +392,9 @@
 	let theaterMode = $state(false);
 	let similar = $state<KitsuAnimeRef[] | null>(null);
 	let config = $state<Config | null>(null);
+	// Whether the settings were read, or could not be: until then the
+	// Settings audio is not known.
+	let configRead = $state(false);
 	// The show's own Sub or Dub, read whenever the page turns to a show
 	// ($lib/play/audio-choice); a show never chosen on plays the
 	// Settings value, which is only the default.
@@ -1876,11 +1879,15 @@
 	// playing now.
 	const playerSteps = new StepsBook(askSteps);
 	onDestroy(() => playerSteps.end());
+	// The audio the question names: asked before the settings are read,
+	// it would name the sub for a viewer whose Settings say dub.
+	const stepsMode = $derived(stepsAudio(chosenAudio, switchedAudio, config, configRead));
 	$effect(() => {
+		if (stepsMode === null) return;
 		playerSteps.update({
 			player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum, {
 				kitsuId: id,
-				mode: audio,
+				mode: stepsMode,
 				covers: coversTo
 			})
 		});
@@ -2744,6 +2751,9 @@
 			})
 			.catch(() => {
 				config = null;
+			})
+			.finally(() => {
+				configRead = true;
 			});
 	});
 

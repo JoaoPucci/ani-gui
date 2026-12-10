@@ -9,8 +9,10 @@
  * where the viewer stands (the last episode watched, whether it was
  * left part-way, the episode playing). The backend answers Continue's
  * episode, the steps either side of the episode playing and the range
- * a download opens on, the same way whichever way the app finds
- * video. The pages work none of it out themselves.
+ * a download opens on. With the video sources off it answers from the
+ * ask alone; on, it also reads what this machine keeps of files that
+ * hold several episodes and of plain holes. The pages work none of it
+ * out themselves.
  *
  * The types here are held to the backend's by `$lib/wire-contract.test.ts`.
  */

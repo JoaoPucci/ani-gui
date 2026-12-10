@@ -62,6 +62,7 @@ export function stepsAudio(
 	config: { mode: string } | null,
 	configRead: boolean
 ): 'sub' | 'dub' | null {
-	void configRead;
-	return chosen ?? switched ?? playMode(config);
+	const own = chosen ?? switched;
+	if (own) return own;
+	return configRead ? playMode(config) : null;
 }
