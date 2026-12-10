@@ -156,6 +156,7 @@ fn bare_session() -> CreateSessionResponse {
         own_listing: false,
         line_kept: false,
         dub_check: false,
+        guess_settle: None,
     }
 }
 

@@ -120,6 +120,7 @@ fn play_args() -> PlayArgs {
         guess_row: None,
         card_row: None,
         guess_id: None,
+        shown_id: None,
         caption: None,
     }
 }

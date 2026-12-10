@@ -303,6 +303,17 @@ describe("playArgsFor — a guessed card's row", () => {
 		expect('kitsu_id' in args).toBe(false);
 		expect('guess_id' in playArgsFor(base)).toBe(false);
 	});
+
+	it('names the show a guessed session plays apart from its pick when given, and only then', () => {
+		const args = playArgsFor({
+			...base,
+			guessId: '9999',
+			shownId: '42',
+			guessRow: 'listing:show-1'
+		});
+		expect(args.shown_id).toBe('42');
+		expect('shown_id' in playArgsFor(base)).toBe(false);
+	});
 });
 
 describe('playedRecord', () => {

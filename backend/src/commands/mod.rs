@@ -157,6 +157,7 @@ pub mod play_resolution_cache;
 pub mod play_sources;
 pub(crate) mod play_sources_download;
 pub(crate) mod play_sources_dub_check;
+pub(crate) mod play_sources_guess;
 pub mod play_sources_handoff;
 mod play_sources_record;
 pub mod play_syncplay;

@@ -111,6 +111,12 @@ pub struct CreateSessionResponse {
     /// play, and for every play with the video sources switched off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dub_check: bool,
+    /// Where the quiet settle of a guessed Continue card's play stands
+    /// in the video sources ([`crate::sources::registry::guess`]).
+    /// `None` for every other play, and for every play with the switch
+    /// off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess_settle: Option<crate::sources::registry::guess::GuessSettle>,
 }
 
 /// The proxy URL a session's media is fetched at. The path segment
@@ -191,6 +197,7 @@ fn create_session_inner(
         own_listing: false,
         line_kept: false,
         dub_check: false,
+        guess_settle: None,
     })
 }
 
@@ -371,6 +378,7 @@ mod tests {
             own_listing: false,
             line_kept: false,
             dub_check: false,
+            guess_settle: None,
         };
         let s = serde_json::to_string(&r).unwrap();
         assert!(s.contains("\"session_id\":\"abc\""));

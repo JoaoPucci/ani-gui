@@ -411,6 +411,7 @@ fn session(full: bool) -> CreateSessionResponse {
         own_listing: full,
         line_kept: full,
         dub_check: full,
+        guess_settle: some(full, offer::guess_settle(true)),
     }
 }
 

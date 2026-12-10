@@ -39,6 +39,7 @@ import type { LinkDeps } from './link-offer';
 import { keptOnArrival, KeptPicks } from './kept-pick';
 import type { OfferSurface, SurfaceFind } from './picked-offer';
 import { playerNotify } from './link-notices';
+import type { Quiet } from '$lib/play/guess-hold';
 import { surface, type Surface } from './surface';
 import {
 	hideRow,
@@ -76,6 +77,10 @@ export class InPlaceLinkSession extends LinkSession {
 	/** The show a switch to a pick opened this session for, which the
 	 *  slip names once; null otherwise. */
 	switchedTitle = $state<string | null>(null);
+	/** Where the quiet settle of the session's guessed play stands
+	 *  ($lib/play/guess-hold.ts); undefined for a play that carries
+	 *  none. */
+	quiet = $state<Quiet | undefined>(undefined);
 
 	#row = $state<string | null>(null);
 	/** The pick an arrival's line keeps, read with its offer. */
@@ -120,7 +125,8 @@ export class InPlaceLinkSession extends LinkSession {
 			settled: this.settled,
 			offered: this.offer !== null,
 			asking: this.offer?.saved === undefined,
-			asks: this.#guess
+			asks: this.#guess,
+			quiet: this.quiet
 		});
 	}
 

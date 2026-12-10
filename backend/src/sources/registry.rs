@@ -33,6 +33,7 @@ pub mod zokoanime;
 
 pub mod cards;
 pub mod clients;
+pub mod guess;
 pub mod memory;
 
 pub use cards::{card_source, card_witness};

@@ -16,6 +16,15 @@ use crate::offer::resume::{OtherAudio, Span};
 use crate::offer::steps::{
     self, Answers, Ask, Asks, OtherAudioAsk, Resume as StepsResume, Step, Steps,
 };
+use crate::sources::registry::guess::{GuessSettle, GuessSettleAsk, SettleState};
+
+/// A guessed card's settle: still reading, with its ticket, or not.
+pub(super) fn guess_settle(full: bool) -> GuessSettle {
+    GuessSettle {
+        state: SettleState::Settling,
+        ticket: some(full, 41),
+    }
+}
 
 fn version(full: bool) -> OfferedVersion {
     OfferedVersion {
@@ -122,6 +131,10 @@ pub(super) fn responses(out: &mut Map<String, Value>) {
     put("OfferSpan", response(&SPAN, &SPAN));
     put("OfferWithheld", response(&WITHHELD, &WITHHELD));
     put("DubCheck", response(&DUB_CHECK, &DUB_CHECK));
+    put(
+        "GuessSettle",
+        response(&guess_settle(true), &guess_settle(false)),
+    );
 }
 
 pub(super) fn requests(out: &mut Map<String, Value>) {
@@ -130,6 +143,12 @@ pub(super) fn requests(out: &mut Map<String, Value>) {
     out.insert(
         "OtherAudioAsk".into(),
         request::<OtherAudioAsk>(&json!({ "kitsu_id": "46474", "mode": "sub" })),
+    );
+    out.insert(
+        "GuessSettleAsk".into(),
+        request::<GuessSettleAsk>(&json!({
+            "guess_row": "row:frieren-18542", "kitsu_id": "46474"
+        })),
     );
 }
 
@@ -145,5 +164,9 @@ pub(super) fn enums(out: &mut Map<String, Value>) {
     out.insert(
         "DubCheckState".into(),
         super::names(&units!(DubCheckState: Checking, Clean, Caught)),
+    );
+    out.insert(
+        "GuessSettleState".into(),
+        super::names(&units!(SettleState: Settling, Settled, Ask)),
     );
 }

@@ -211,6 +211,7 @@ fn a_session_answer_names_versions_only_when_there_are_several() {
         own_listing: false,
         line_kept: false,
         dub_check: false,
+        guess_settle: None,
     };
     let plain = serde_json::to_value(&resp).expect("json");
     assert!(plain.get("versions").is_none() && plain.get("version").is_none());
@@ -263,6 +264,7 @@ fn a_session_built_from_a_resolve_carries_its_versions() {
         own_listing: false,
         line_kept: false,
         dub_check: false,
+        guess_settle: None,
     };
     crate::commands::play::with_versions_of(&mut resp, &native.versions, native.version);
     assert_eq!(resp.versions, both_versions());
