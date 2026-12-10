@@ -24,7 +24,8 @@
  * book: a page come back to draws in its final look at once. An answer
  * that says when to ask again (one that read something that lapses,
  * with the video sources on) is kept only until then
- * ($lib/availability/steps-kept).
+ * ($lib/availability/steps-kept), and a book drawing it asks its
+ * question again then, drawing the old answer until the new one lands.
  */
 
 import type { Steps, StepsAsk } from './steps';
@@ -34,12 +35,16 @@ import {
 	keepAll,
 	keptBy,
 	keptFor,
+	lapseIn,
 	recall,
 	type Asks,
 	type Reader
 } from './steps-kept';
 import { asksNow, landed } from './steps-landing';
 import { AskedLater } from './steps-later';
+
+/** The key an answer drawn is held under once it lapsed: no place's. */
+const LAPSED = '\u0000lapsed';
 
 export class StepsBook {
 	#ask: Reader;
@@ -56,6 +61,9 @@ export class StepsBook {
 	// Aborted as the page goes: its questions are dropped, and nothing
 	// more is asked or drawn.
 	#ended = new AbortController();
+	// Set while the answer drawn says when to ask again: its question is
+	// then asked again ($lib/availability/steps-kept).
+	#lapse: ReturnType<typeof setTimeout> | undefined;
 	// A question that failed for good, asked again by itself.
 	#later = new AskedLater(this.settled.bind(this), this.#ended.signal);
 
@@ -89,6 +97,7 @@ export class StepsBook {
 		const known = recall(this.#kept, this.#asks);
 		if (!known) return false;
 		this.#answer = { key: this.#wanted, seq: this.#seq, steps: known };
+		this.#armLapse();
 		this.#failed = false;
 		this.#later.settled(false);
 		return true;
@@ -131,6 +140,7 @@ export class StepsBook {
 			if (then.then === 'failed') break;
 			if (then.then === 'draw') {
 				this.#answer = { key: asked.key, seq: then.seq, steps: byViewer(entries, steps!) };
+				this.#armLapse();
 			}
 			// An answer that landed for an older place may answer the one
 			// held now (before the first question, #start has looked).
@@ -141,10 +151,26 @@ export class StepsBook {
 		this.#later.settled(this.#failed);
 	}
 
+	/** Ask the question drawn again once its answer lapses, when it says
+	 *  it does. The answer stays drawn until the new one lands. */
+	#armLapse(): void {
+		clearTimeout(this.#lapse);
+		const drawn = this.#answer;
+		const secs = drawn ? lapseIn(drawn.steps) : null;
+		if (!drawn || secs === null || this.#ended.signal.aborted) return;
+		this.#lapse = setTimeout(() => {
+			if (this.#ended.signal.aborted || this.#answer !== drawn) return;
+			if (drawn.key !== this.#wanted) return;
+			this.#answer = { ...drawn, key: LAPSED };
+			this.#start();
+		}, secs * 1000);
+	}
+
 	/** The page has gone: the question out is dropped, and nothing more
 	 *  is asked or drawn. */
 	end(): void {
 		this.#ended.abort();
+		clearTimeout(this.#lapse);
 	}
 
 	/** The steps drawn for the viewer `id`: the latest answer's, which

@@ -94,3 +94,12 @@ export function askAll(reader: Reader, asks: Asks, signal?: AbortSignal): Promis
 		() => null
 	);
 }
+
+/** The soonest any of `steps` lapses, in seconds after it was given:
+ *  the least `recheck_in` among them, or `null` when none says. */
+export function lapseIn(steps: Record<string, Steps>): number | null {
+	const secs = Object.values(steps)
+		.map((one) => one.recheck_in)
+		.filter((n): n is number => typeof n === 'number');
+	return secs.length === 0 ? null : Math.min(...secs);
+}
