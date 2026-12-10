@@ -763,6 +763,64 @@ async fn a_recap_mid_season_plays_by_its_row_once_the_numbering_counts_it() {
 }
 
 #[tokio::test]
+async fn a_numbering_one_audio_shows_counting_a_recap_is_not_taken_for_another() {
+    // Episode 7, at row 8, names its sub address by its row and its dub
+    // address by its own number. The sub numbered address counts the
+    // recap as an episode; the dub one does not, so its address at the
+    // recap's row is episode 7 and is never guessed for the recap.
+    let sub_at_row = page_on(1, "stream/mal/9/7/sub");
+    let dub_seventh = page_on(1, "stream/mal/9/7/dub");
+    let stood = stood(
+        Addresses::default()
+            .says(&sub_at_row, Says::Plays)
+            .says(&dub_seventh, Says::Plays),
+    );
+    taught_with(
+        &stood.state,
+        &recap_mid_season(),
+        vec![
+            (
+                101,
+                vec![
+                    server(&numbered_1()),
+                    server_in(&page_on(1, "stream/mal/9/1/dub"), "dub"),
+                ],
+            ),
+            (
+                108,
+                vec![
+                    server(&page_on(1, "stream/mal/9/8/sub")),
+                    server_in(&dub_seventh, "dub"),
+                ],
+            ),
+        ],
+        false,
+    )
+    .await;
+    let source = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    assert_eq!(
+        source.kept_playable(&show(), Audio::Dub).extras,
+        Vec::<String>::new()
+    );
+    let dub = EpisodeAsk {
+        audio: Audio::Dub,
+        ..ask("6.5", None)
+    };
+    let failed = source.resolve(&CLOSED, &show(), &dub).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert!(!stood.sites.asked().contains(&dub_seventh));
+    // The sub address is guessed by its row as before.
+    assert_eq!(kept(&stood).extras, ["6.5"]);
+    let served = played(&stood, &CLOSED, "6.5", None)
+        .await
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(&sub_at_row));
+}
+
+#[tokio::test]
 async fn another_copys_extra_is_not_guessed_by_the_numbered_copys_numbering() {
     // The standard copy's rows show its numbered address counting its
     // recap as an episode. The uncensored copy lists a recap of its own
