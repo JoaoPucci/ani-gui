@@ -175,3 +175,30 @@ proptest! {
         prop_assert_eq!(kind_of(None), None);
     }
 }
+
+proptest! {
+    /// However many remembered addresses never answer, each is asked
+    /// within what the memory has left, and the last is still left a
+    /// share of it: no fewer than its even part of the memory's time or
+    /// of a whole chain's worth, whichever is less.
+    #[test]
+    fn addresses_that_never_answer_leave_the_last_its_share(
+        n in 1usize..8,
+        millis in 0u64..60_000,
+    ) {
+        use std::time::Duration;
+        use crate::scraper::embed_hosts::servers::chain_reserve;
+        use crate::scraper::embed_hosts::SERVER_ATTEMPT_BUDGET;
+        let total = Duration::from_millis(millis);
+        let caps = fetch::windows_for(n, total);
+        let mut left = total;
+        for i in 0..n - 1 {
+            let window = fetch::window(&caps, i, n, left);
+            prop_assert!(window <= left, "address {i}: {window:?} of {left:?}");
+            left -= window;
+        }
+        prop_assert_eq!(fetch::window(&caps, n - 1, n, left), left);
+        let share = total.min(chain_reserve(SERVER_ATTEMPT_BUDGET)) / u32::try_from(n).expect("few");
+        prop_assert!(left >= share, "the last has {left:?}, under {share:?}");
+    }
+}
