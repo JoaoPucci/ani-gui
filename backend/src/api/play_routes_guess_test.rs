@@ -173,12 +173,7 @@ async fn a_listing_the_settling_source_remembers_settles_the_guess_without_a_rea
     let seated = seated(&kitsu, true, &Holding::everything());
     card_row(&seated.state, &card(), "Show 1", None);
     // A card's check taught the source the listing it picks for show 1.
-    let check: crate::commands::availability::AvailabilityArgs =
-        serde_json::from_value(json!({ "title": "Show 1", "mode": "sub", "kitsu_id": "1" }))
-            .expect("args");
-    crate::commands::availability::check_availability(&seated.state, &check)
-        .await
-        .expect("checked");
+    checked(&seated.state).await;
     let searched = seated.table.searched().len();
     let app = test_router(Arc::clone(&seated.state));
 
