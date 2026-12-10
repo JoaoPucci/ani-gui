@@ -29,6 +29,17 @@ pub(super) struct Wanted<'a> {
     pub by: Instant,
 }
 
+/// Where an extra is guessed: the extra, the copy's remembered
+/// episodes, and the addresses guessed from them.
+pub(super) struct Guesses<'c> {
+    /// The extra guessed.
+    pub extra: &'c memory::Extra,
+    /// The copy's remembered episodes, by label.
+    pub episodes: Vec<(String, memory::Episode)>,
+    /// The addresses guessed.
+    pub urls: Vec<String>,
+}
+
 /// The window the address at `i` of `n` is asked in, with `remaining`
 /// left of the memory's time: as the native walk windows a show's
 /// servers ([`ServerCaps`]), every address but the last has its share
@@ -61,12 +72,15 @@ impl Remembered {
     /// The first of `urls` that plays at `quality` by `by`, with every
     /// one asked before it that answered gone. An address no site here
     /// reads is passed over; one cut off at its window ([`window`]) is
-    /// stepped over like one that failed, and kept.
+    /// stepped over like one that failed, and kept. `after` more
+    /// addresses may be asked once these are, and are windowed for
+    /// alike: the last of `urls` is then not the last address.
     pub(super) async fn tried(
         &self,
         urls: &[String],
         quality: &str,
         by: Instant,
+        after: usize,
     ) -> (Option<ResolvedStream>, Vec<String>) {
         let mut gone = Vec::new();
         // Asked as hianime's own play asks the pages its rows name.
@@ -82,9 +96,10 @@ impl Remembered {
             })
             .collect();
         let left = || by.saturating_duration_since(Instant::now());
-        let caps = windows_for(read.len(), left());
+        let n = read.len() + after;
+        let caps = windows_for(n, left());
         for (i, (url, pages)) in read.iter().enumerate() {
-            let within = window(&caps, i, read.len(), left());
+            let within = window(&caps, i, n, left());
             let answer = tokio::time::timeout(within, pages.resolve_at(url, quality, &listed_by))
                 .await
                 .unwrap_or(Err(Staged {
@@ -108,12 +123,14 @@ impl Remembered {
     }
 
     /// Episode `label` of `copy`, from its own remembered rows in
-    /// the mode `wanted`.
+    /// the mode `wanted`, holding back time for `after` addresses to
+    /// ask once they are ([`Self::tried`]).
     pub(super) async fn own_rows(
         &self,
         wanted: &Wanted<'_>,
         copy: &Copy,
         label: &str,
+        after: usize,
     ) -> Option<ResolvedStream> {
         let Wanted {
             kitsu_id,
@@ -129,9 +146,35 @@ impl Remembered {
             .filter(|row| row.mode == mode)
             .map(|row| row.embed_url.clone())
             .collect();
-        let (served, gone) = self.tried(&urls, quality, by).await;
+        let (served, gone) = self.tried(&urls, quality, by, after).await;
         memory::forget_rows(pool, kitsu_id, &copy.key, label, &gone);
         served
+    }
+
+    /// The addresses extra `label` of `copy` is guessed at by its row in
+    /// the mode `wanted`, with the extra and the copy's remembered
+    /// episodes they were guessed from: `None` when it is not guessed.
+    pub(super) fn guesses<'c>(
+        &self,
+        wanted: &Wanted<'_>,
+        listing: &Listing,
+        copy: &'c Copy,
+        label: &str,
+    ) -> Option<Guesses<'c>> {
+        let extra = copy.extras.iter().find(|extra| extra.label == label)?;
+        if !listing.guessed_by_its_row(&copy.key, extra)
+            || listing.guesses_gone(&copy.key, label, wanted.mode)
+        {
+            return None;
+        }
+        let episodes = memory::episodes(&self.state.cache_pool, wanted.kitsu_id, &copy.key);
+        let counts = |row: &memory::Row| listing.counts_by_row(row);
+        let urls = by_row(&episodes, wanted.mode, extra.slot, counts);
+        (!urls.is_empty()).then_some(Guesses {
+            extra,
+            episodes,
+            urls,
+        })
     }
 
     /// Extra `label` of `copy`, at the numbered address by its row.
@@ -148,20 +191,14 @@ impl Remembered {
             quality,
             by,
         } = *wanted;
-        let extra = copy.extras.iter().find(|extra| extra.label == label)?;
-        if !listing.guessed_by_its_row(&copy.key, extra)
-            || listing.guesses_gone(&copy.key, label, mode)
-        {
-            return None;
-        }
+        let Guesses {
+            extra,
+            episodes,
+            urls,
+        } = self.guesses(wanted, listing, copy, label)?;
         let pool = &self.state.cache_pool;
-        let episodes = memory::episodes(pool, kitsu_id, &copy.key);
         let counts = |row: &memory::Row| listing.counts_by_row(row);
-        let urls = by_row(&episodes, mode, extra.slot, counts);
-        if urls.is_empty() {
-            return None;
-        }
-        let (served, gone) = self.tried(&urls, quality, by).await;
+        let (served, gone) = self.tried(&urls, quality, by, 0).await;
         if served.is_none() && gone.len() == urls.len() {
             // Gone at every guess: with rows of its own that play, or a
             // guess still to ask in another audio, the extra stays for
