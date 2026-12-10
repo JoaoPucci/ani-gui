@@ -53,8 +53,8 @@ use kept::{FileKey, Kept};
 
 /// How long the check's reads of playlists and segments have,
 /// together, all but the wait for the same source's sub: the dub's
-/// master, a few small playlists and up to four segments. Out of time, the file plays and
-/// is checked again on its next play.
+/// master, a few small playlists and up to four segments. Out of time,
+/// the file plays and is checked again on its next play.
 pub const READS: Duration = Duration::from_secs(10);
 
 /// How long past its budget the source asked for its sub is left
