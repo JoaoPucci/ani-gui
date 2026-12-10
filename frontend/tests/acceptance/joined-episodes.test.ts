@@ -250,6 +250,8 @@ describe('the player across a file that holds two episodes', () => {
 	}
 
 	it('with the switch on, auto-play goes past the file and finishing it records its last episode', async () => {
+		// A place kept in 2, as Continue keeps one beside the file's.
+		savePosition(KITSU_ID, 2, 300, SPLIT);
 		const { video, finished, asked } = await openEpisodeOne(2);
 		const ask = asked.find((a) => a.playing === 1);
 		expect(ask).toMatchObject({ kitsu_id: KITSU_ID, mode: 'sub', covers: 2 });
@@ -258,6 +260,8 @@ describe('the player across a file that holds two episodes', () => {
 		expect(playsOf(2)).toEqual([]);
 		await until(() => finished.length > 0, 'the finished file told');
 		expect(finished[0]).toMatchObject({ episode: '1', kitsu_id: KITSU_ID, mode: 'sub' });
+		// Watched through, 2 is left part-way no more.
+		expect(readPosition(KITSU_ID, 2)).toBeNull();
 	});
 
 	it('with the switch on, a file its play found holding episode 1 alone goes on to episode 2', async () => {
@@ -359,8 +363,9 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 			seconds: SPLIT + 300,
 			holds: { last: 2, split: SPLIT }
 		});
-		// Kept nowhere else: the file holds it.
-		expect(readPosition(KITSU_ID, 2)).toBeNull();
+		// Kept under 2 too, for a play that fails or a file that does
+		// not hold it; the file's end forgets it.
+		expect(readPosition(KITSU_ID, 2)).toBe(300);
 		const query = new URLSearchParams(opened().split('?')[1] ?? '');
 		expect(query.get('episode')).toBe('1');
 		expect(query.get('covers')).toBe('2');
@@ -370,8 +375,10 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 
 	it('with the switch on, goes past the joined file once it was played to its end', async () => {
 		await continueFromTwo('joined');
-		// The player reaching the end of the file forgets its point.
+		// The player reaching the end of the file forgets its point, and
+		// the place kept in the 2 it holds (held by the player's case).
 		clearPosition(KITSU_ID, 1);
+		clearPosition(KITSU_ID, 2);
 		unmount(app!);
 		app = null;
 		vi.mocked(goto).mockClear();

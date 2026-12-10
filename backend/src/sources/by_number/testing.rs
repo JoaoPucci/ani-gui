@@ -17,6 +17,8 @@ pub(crate) struct StoodIn {
     asked: std::sync::Mutex<Vec<(u32, u32)>>,
     /// A history the site clears as its next resolve is out.
     clearing: std::sync::Mutex<Option<std::sync::Weak<crate::app::AppState>>>,
+    /// Episodes whose pages answer with a server error.
+    failing: std::sync::Mutex<Vec<u32>>,
 }
 
 impl StoodIn {
@@ -27,6 +29,15 @@ impl StoodIn {
             holding: Some((entry, episodes.into_iter().collect())),
             ..Self::default()
         }
+    }
+
+    /// Answers the pages of `episode` with a server error from now on.
+    pub(crate) fn failing_at(&self, episode: u32) {
+        self.failing.lock().expect("hook").push(episode);
+    }
+
+    fn fails(&self, episode: u32) -> bool {
+        self.failing.lock().expect("hook").contains(&episode)
     }
 
     /// Clears `state`'s history as the site's next resolve is out, as
@@ -51,6 +62,9 @@ impl StoodIn {
 #[async_trait::async_trait]
 impl Pages for StoodIn {
     async fn has(&self, entry: u32, episode: u32, _audio: Audio) -> Result<bool, AniError> {
+        if self.fails(episode) {
+            return Err(AniError::Upstream { status: 503 });
+        }
         Ok(self.holds(entry, episode))
     }
 
@@ -64,6 +78,12 @@ impl Pages for StoodIn {
         let clearing = self.clearing.lock().expect("hook").take();
         if let Some(state) = clearing.and_then(|state| state.upgrade()) {
             crate::commands::history_clear(&state).expect("cleared");
+        }
+        if self.fails(episode) {
+            return Err(Staged {
+                stage: crate::scraper::direct::Stage::Page,
+                error: AniError::Upstream { status: 503 },
+            });
         }
         Ok(self.holds(entry, episode).then(|| ResolvedStream {
             url: format!("https://cdn.invalid/{entry}/{episode}/master.m3u8"),

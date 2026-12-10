@@ -910,3 +910,23 @@ async fn a_place_in_the_next_episode_no_source_has_plays_the_file_served_as_aske
     assert!(told.body.contains(r#""episode":"1""#), "{}", told.body);
     assert_eq!(history(&seated.state)[0].ep_no, "1");
 }
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_whose_sources_fail_now_fails_the_play_as_any_failing_play() {
+    // The later episode may be there: its sources failing is not that
+    // nothing has it, and playing the first instead would lose the place.
+    let kitsu = kitsu().await;
+    let holding = Holding {
+        sites: [vec![1, 2], vec![1, 2]],
+        listing: vec![1],
+    };
+    let seated = seated(&kitsu, true, &holding);
+    crate::sources::joins::note_alone(&seated.state.cache_pool, &scope_of(ORDER[0]), 1);
+    for site in &seated.sites {
+        site.failing_at(2);
+    }
+    let told = placed(&seated).await;
+    assert!(told.body.contains("event: error"), "{}", told.body);
+    assert!(!told.body.contains(r#""episode":"1""#), "{}", told.body);
+    assert_eq!(history(&seated.state), Vec::new());
+}
