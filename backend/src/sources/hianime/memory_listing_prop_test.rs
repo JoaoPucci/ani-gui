@@ -3,6 +3,7 @@
 use proptest::prelude::*;
 
 use super::*;
+use crate::commands::play_native_versions::VersionKind;
 
 fn host() -> impl Strategy<Value = String> {
     prop_oneof![Just("a.invalid".to_string()), Just("b.invalid".to_string())]
@@ -272,6 +273,130 @@ proptest! {
             prop_assert_eq!(label, &label_of(row, 0));
             prop_assert_eq!(Some(number.as_str()), row.former_tag.as_deref());
             prop_assert_ne!(number, &carried);
+        }
+    }
+}
+
+/// A read of `episodes`, listed once, with `rows` read.
+fn read_once(episodes: &[EpisodeRef], rows: Vec<(u64, Vec<ServerEmbed>)>) -> Picked<'_> {
+    Picked {
+        provider: crate::scraper::provider::ProviderId::Hianime,
+        copies: vec![crate::commands::listing_picked::CopyRead {
+            kind: None,
+            key: "hianime:a-1".to_string(),
+            title: "A Show",
+            episodes,
+            unread_past: false,
+        }],
+        unread_past: None,
+        rows,
+    }
+}
+
+/// Labels a request may carry: whole numbers, halves and nonsense.
+fn asked() -> impl Strategy<Value = String> {
+    prop_oneof![
+        (0u32..45).prop_map(|n| n.to_string()),
+        (0u32..45).prop_map(|n| format!("{n}.5")),
+        "[a-z]{1,3}",
+    ]
+}
+
+proptest! {
+    /// Rows learned with a listing are always rows of that listing: the
+    /// copy lists each episode read at the row it was read for, under
+    /// the label it is kept under. Relabel the row and they are not.
+    #[test]
+    fn rows_learned_are_current_for_the_listing_learned_with_them(
+        n in 1u32..20,
+        at in proptest::option::of(1u32..20),
+        ids in proptest::collection::vec(100u64..130, 0..6),
+    ) {
+        let episodes = listing(n, at);
+        let picked = read_once(&episodes, ids.iter().map(|id| (*id, Vec::new())).collect());
+        let read = Listing::read(&picked);
+        for (key, label, episode) in episodes_read(&picked) {
+            let copy = read.copies.iter().find(|c| c.key == key).expect("the copy read");
+            prop_assert!(copy.lists_at(episode.slot, &label), "{} at {}", label, episode.slot);
+            let other = format!("{label}0.25");
+            prop_assert!(!copy.lists_at(episode.slot, &other));
+            prop_assert!(!copy.lists_at(episode.slot + 100, &label));
+        }
+    }
+
+    /// An episode asked is resolved to a label the copy lists, or to
+    /// nothing: to itself where the copy lists it, else to the episode
+    /// an earlier version gave that number, of that copy alone.
+    #[test]
+    fn an_asked_episode_resolves_to_a_label_the_copy_lists_or_to_nothing(
+        n in 2u32..20,
+        at in 1u32..19,
+        former in proptest::collection::vec(proptest::option::of(20u32..40), 0..22),
+        asked in asked(),
+    ) {
+        let at = at.min(n - 1);
+        let mut episodes = listing(n, Some(at));
+        for (row, former) in episodes.iter_mut().zip(&former) {
+            row.former_tag = former.map(|f| format!("{f}.5"));
+        }
+        let mut read = Listing::read(&read_once(&episodes, Vec::new()));
+        // Another copy's earlier numbers name nothing of this one.
+        read.formers.push(("hianime:other-2".to_string(), format!("{at}.5"), asked.clone()));
+        let copy = read.copies[0].clone();
+        let lists = |label: &str| copy.listed.iter().any(|(_, l)| l == label);
+        match read.listed_as(&copy, &asked) {
+            Some(label) => {
+                prop_assert!(lists(&label), "{} resolved to {}, unlisted", asked, label);
+                if label != asked {
+                    prop_assert!(!lists(&asked));
+                    prop_assert_eq!(read.former(&copy.key, &label), Some(asked.as_str()));
+                }
+            }
+            None => {
+                prop_assert!(!lists(&asked));
+                prop_assert!(read.formers.iter().all(|(k, _, f)| *k != copy.key || *f != asked));
+            }
+        }
+    }
+
+    /// However the numbered copy counts, an extra of another copy is
+    /// never guessed by its row; one of the numbered copy is exactly
+    /// where its row is its address.
+    #[test]
+    fn only_the_numbered_copys_extras_are_guessed_by_their_row(
+        n in 2u32..20,
+        at in proptest::option::of(1u32..19),
+        by_row in any::<bool>(),
+        settled in any::<bool>(),
+    ) {
+        let at = at.filter(|at| *at < n);
+        let standard = listing(n, at);
+        let uncensored = listing(n, at);
+        let copy = |kind, key: &str, episodes| crate::commands::listing_picked::CopyRead {
+            kind: Some(kind),
+            key: key.to_string(),
+            title: "A Show",
+            episodes,
+            unread_past: false,
+        };
+        let mut read = Listing::read(&Picked {
+            provider: crate::scraper::provider::ProviderId::Hianime,
+            copies: vec![
+                copy(VersionKind::Standard, "hianime:a-1", &standard),
+                copy(VersionKind::Uncensored, "hianime:a-2", &uncensored),
+            ],
+            unread_past: None,
+            rows: Vec::new(),
+        });
+        if settled && at.is_some() {
+            read.alignment = if by_row { Alignment::Misaligned } else { Alignment::Aligned };
+        }
+        let numbered = read.numbered().expect("numbered").clone();
+        for extra in &numbered.extras {
+            prop_assert_eq!(read.guessed_by_its_row(&numbered.key, extra), read.by_its_row(extra));
+        }
+        for extra in &read.copies[1].extras {
+            prop_assert!(!read.guessed_by_its_row("hianime:a-2", extra));
         }
     }
 }

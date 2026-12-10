@@ -153,3 +153,24 @@ fn a_copy_listed_otherwise_than_the_one_played_is_unread_past_the_count() {
         );
     }
 }
+
+proptest::proptest! {
+    /// The copy that plays is unread past the count exactly when the
+    /// pick is. Another copy listed by position is too when it lists as
+    /// many rows, and is whenever it lists another number of rows; one
+    /// numbered by its own tags never is.
+    #[test]
+    fn each_copy_says_whether_its_rows_past_the_count_were_read(
+        played in 1u32..30,
+        other in 1u32..30,
+        by_tags in proptest::bool::ANY,
+        unread_past in proptest::option::of(1u32..30),
+    ) {
+        let listing = if by_tags { tagged(other) } else { rows(other) };
+        let show = pick_of(rows(played), listing, unread_past);
+        let picked = Picked::of(ProviderId::TestA, &show, Vec::new());
+        proptest::prop_assert_eq!(picked.copies[0].unread_past, unread_past.is_some());
+        let expected = !by_tags && (unread_past.is_some() || played != other);
+        proptest::prop_assert_eq!(picked.copies[1].unread_past, expected);
+    }
+}
