@@ -120,7 +120,10 @@ impl Memory for Remembered {
         let kitsu_id = Some(show.kitsu_id.as_str()).filter(|id| !id.is_empty())?;
         let listing = memory::listing(&self.state.cache_pool, kitsu_id)?;
         let copy = listing.copy(ask.version.as_deref())?;
-        let label = ask.episode.trim();
+        // Asked by the number an earlier version gave it, an episode is
+        // looked up, and named, as the listing numbers it now.
+        let label = listing.listed_as(copy, &ask.episode)?;
+        let label = label.as_str();
         let mode = ask.audio.mode();
         let stream = match self
             .own_rows(kitsu_id, copy, label, mode, &ask.quality)
@@ -135,8 +138,9 @@ impl Memory for Remembered {
         // As the released play says: an episode past a count no
         // reading reached may be an extra, and is not verified.
         let unverified = listing.unread_past
-            && ask
-                .number()
+            && label
+                .parse::<u32>()
+                .ok()
                 .zip(show.episode_count)
                 .is_some_and(|(n, count)| n > count);
         Some(Served {

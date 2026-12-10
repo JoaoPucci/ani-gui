@@ -25,6 +25,23 @@ impl Listing {
             .map(|(_, _, former)| former.as_str())
     }
 
+    /// The label `copy` lists episode `asked` under now: `asked` when
+    /// a row of the copy is numbered so, failing that the episode an
+    /// earlier version numbered `asked` ([`Self::former`]), as the
+    /// released play falls back to a row's former tag. `None` when the
+    /// copy lists neither.
+    #[must_use]
+    pub fn listed_as(&self, copy: &Copy, asked: &str) -> Option<String> {
+        let asked = asked.trim();
+        if copy.listed.iter().any(|(_, label)| label == asked) {
+            return Some(asked.to_string());
+        }
+        self.formers
+            .iter()
+            .find(|(key, _, former)| *key == copy.key && former == asked)
+            .map(|(_, label, _)| label.clone())
+    }
+
     /// Whether `extra` of the numbered copy sits at the numbered
     /// address by its listing row: a numbering known to count extras
     /// as episodes, or an extra appended to a listing that has no
