@@ -259,6 +259,24 @@ describe('detail — play failures render the shared copy with the override', ()
 		);
 	});
 
+	it('an episode with no dub says so and points at the subtitles', async () => {
+		// Every file served as the dub held the original audio. The
+		// episode is there, so neither the missing-episode copy nor the
+		// retry copy fits, whether or not a source was seen serving the
+		// sub.
+		useDetailHandlers();
+		await mountAndFailEpisode(
+			4,
+			wire<AniErrorPayload>({ kind: 'no_dub', key: 'error.play.no_dub', sub_served: true })
+		);
+		await until(
+			() => (target.textContent ?? '').includes(m.backend_error_play_no_dub()),
+			'the no-dub copy on the play failure overlay'
+		);
+		expect(target.textContent).not.toContain(m.play_play_failure_episode_unavailable());
+		expect(target.textContent).not.toContain(m.play_play_failure_generic());
+	});
+
 	it("a stream server that did not serve names the source's video server, not the connection", async () => {
 		// The chain's verdict for a host that did not answer, or
 		// answered nothing playable, past searches that answered. The
