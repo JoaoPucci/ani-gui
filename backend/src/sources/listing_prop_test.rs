@@ -349,3 +349,37 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    /// What is left after the memory's time is the budget less that
+    /// time, never more: the whole ask ends within its budget, and the
+    /// first answer is due no later than the whole.
+    #[test]
+    fn what_is_left_for_the_site_is_the_budget_less_the_memorys_time(
+        total in 0u64..120_000,
+        first in proptest::option::of(0u64..120_000),
+        spent in 0u64..200_000,
+    ) {
+        use std::time::Duration;
+        let ask = crate::sources::EpisodeAsk {
+            episode: "1".to_string(),
+            audio: crate::sources::Audio::Sub,
+            quality: "best".to_string(),
+            version: None,
+            captions: crate::sources::Captions::default(),
+            budget: crate::sources::Budget {
+                first_answer: first.map(Duration::from_millis),
+                total: Duration::from_millis(total),
+            },
+        };
+        let left = own::left_after(&ask, Duration::from_millis(spent));
+        prop_assert_eq!(left.budget.total, Duration::from_millis(total.saturating_sub(spent)));
+        prop_assert!(left.budget.total + Duration::from_millis(spent.min(total)) == ask.budget.total);
+        prop_assert_eq!(left.budget.first_answer.is_some(), first.is_some());
+        if let Some(first_left) = left.budget.first_answer {
+            prop_assert!(first_left <= left.budget.total);
+            prop_assert!(first_left <= ask.budget.first_answer.expect("given"));
+        }
+        prop_assert_eq!(left.episode, ask.episode);
+    }
+}
