@@ -50,11 +50,28 @@ fn resume(asked: &ShowAsk, joins: &[Join]) -> (f64, Option<u32>) {
 
 #[test]
 fn next_and_auto_play_go_past_everything_the_file_covers() {
-    let next = around(&playing(1.0), &[ONE_TWO]).next;
+    let asked = ShowAsk {
+        covers: Some(2),
+        ..playing(1.0)
+    };
+    let next = around(&asked, &[ONE_TWO]).next;
     assert_eq!(
         next,
         Step {
             episode: 3.0,
+            open: true
+        }
+    );
+}
+
+#[test]
+fn a_file_another_source_keeps_moves_no_step_on_the_play_did_not_say() {
+    // Another source keeps 1 and 2 as one file; the play of the file
+    // playing said nothing of what it holds, which may be 1 alone.
+    assert_eq!(
+        around(&playing(1.0), &[ONE_TWO]).next,
+        Step {
+            episode: 2.0,
             open: true
         }
     );
@@ -100,8 +117,15 @@ fn a_file_its_play_found_holding_its_episode_alone_steps_onto_the_next_over_anot
 
 #[test]
 fn continue_after_the_file_finished_goes_to_the_episode_after_it() {
-    assert_eq!(resume(&after(1.0, false), &[ONE_TWO]), (3.0, None));
+    // Finishing the file recorded its last episode.
     assert_eq!(resume(&after(2.0, false), &[ONE_TWO]), (3.0, None));
+}
+
+#[test]
+fn continue_after_an_episode_finished_goes_on_whatever_another_sources_file_holds() {
+    // 1 recorded watched: the file watched held 1 alone, or its end
+    // would have recorded 2, so 2 is still to watch.
+    assert_eq!(resume(&after(1.0, false), &[ONE_TWO]), (2.0, None));
 }
 
 #[test]
@@ -131,7 +155,7 @@ fn a_file_at_the_cap_is_watched_again_from_where_its_last_episode_begins() {
         },
         ..ShowAsk::default()
     };
-    assert_eq!(resume(&finished_first, &[ONE_TWO]), (1.0, None));
+    assert_eq!(resume(&finished_first, &[ONE_TWO]), (2.0, None));
 }
 
 #[test]
@@ -183,7 +207,11 @@ fn a_hole_known_at_the_step_on_stops_next_and_auto_play_there() {
         }
     );
     // Past a joined file the step on is the episode after it.
-    let past = stopped_at_hole(steps_across(&playing(1.0), &[ONE_TWO]), |e| e == 2);
+    let joined = ShowAsk {
+        covers: Some(2),
+        ..playing(1.0)
+    };
+    let past = stopped_at_hole(steps_across(&joined, &[ONE_TWO]), |e| e == 2);
     assert_eq!(
         past.steps.around.expect("around").next,
         Step {

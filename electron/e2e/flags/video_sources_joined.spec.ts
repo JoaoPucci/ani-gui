@@ -1,5 +1,5 @@
 /**
- * Continue past a file that holds two episodes, in each state of the
+ * Continue beside a file that holds two episodes, in each state of the
  * video sources' rollout switch, on the packaged app.
  *
  * A source keeps such a file per show and audio, once a play found it
@@ -7,9 +7,10 @@
  * one: show 9001's file for episode 6 holds 6 and 7, kept for every
  * source, and the history says 6 was watched to its end. The show
  * page's Continue button is the backend's steps route's answer, asked
- * naming the show and its audio. With the switch on the route reads
- * the kept file and goes past it, to 8; with it off the route reads
- * nothing, and Continue is 7, as released.
+ * naming the show and its audio. Finishing a file that holds 7 records
+ * 7, so a history at 6 says the file watched held 6 alone: with the
+ * switch on the route reads the kept file and still goes on to 7, as
+ * with it off, where it reads nothing.
  *
  * The show page is where this is held, rather than the player's Next:
  * the steps route reads kept files only for an ask naming a Kitsu id,
@@ -129,9 +130,9 @@ async function follow(page: Page, href: string) {
 
 for (const on of [false, true]) {
 	const state = on ? 'on' : 'off';
-	const after = on ? 8 : 7;
+	const after = 7;
 
-	test(`${FLAG} ${state}: Continue after a file holding episodes 6 and 7 goes to ${after}`, async () => {
+	test(`${FLAG} ${state}: Continue after episode 6 finished goes to 7 beside a file holding 6 and 7`, async () => {
 		test.setTimeout(120_000);
 		const { app, page, profile } = await launch(on);
 		try {

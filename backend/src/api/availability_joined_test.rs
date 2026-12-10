@@ -75,13 +75,14 @@ async fn with_the_switch_off_the_check_says_nothing_of_them() {
 }
 
 #[tokio::test]
-async fn the_steps_go_past_the_file_and_continue_opens_it_where_two_begins() {
+async fn continue_opens_the_file_where_two_begins_and_next_goes_as_far_as_the_play_said() {
     let kitsu = kitsu().await;
     let state = seated(&kitsu, true);
     let steps = steps_of(&state).await;
-    // Past the file: with a cap of 2, nothing after it is open.
-    assert_eq!(steps[0]["around"]["next"]["episode"].as_f64(), Some(3.0));
-    assert_eq!(steps[0]["around"]["next"]["open"], json!(false));
+    // The play said nothing of its file, which may hold 1 alone: on
+    // to 2, whatever file the source keeps.
+    assert_eq!(steps[0]["around"]["next"]["episode"].as_f64(), Some(2.0));
+    assert_eq!(steps[0]["around"]["next"]["open"], json!(true));
     assert_eq!(steps[1]["resume"]["episode"].as_f64(), Some(1.0));
     assert_eq!(steps[1]["resume_at"], json!(1440));
     // No show named, or the other audio: the plain answer.
