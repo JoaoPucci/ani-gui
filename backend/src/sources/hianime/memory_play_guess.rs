@@ -30,6 +30,31 @@ pub(super) fn by_row(episodes: &[(String, memory::Episode)], mode: &str, slot: u
     urls
 }
 
+/// Whether row `slot` still has a guess to ask in an audio other than
+/// `mode`: an address [`by_row`] guesses from `episodes`' rows in that
+/// audio that `read` reads, in an audio `gone` does not say every
+/// guess already answered gone in. What answered gone in one audio
+/// says nothing of another's address.
+pub(super) fn guessable_elsewhere(
+    episodes: &[(String, memory::Episode)],
+    mode: &str,
+    slot: u32,
+    gone: impl Fn(&str) -> bool,
+    read: impl Fn(&str) -> bool,
+) -> bool {
+    let mut modes: Vec<&str> = episodes
+        .iter()
+        .flat_map(|(_, episode)| &episode.rows)
+        .map(|row| row.mode.as_str())
+        .filter(|other| *other != mode && !gone(other))
+        .collect();
+    modes.sort_unstable();
+    modes.dedup();
+    modes
+        .into_iter()
+        .any(|other| by_row(episodes, other, slot).iter().any(|url| read(url)))
+}
+
 /// Whether `ask` of `show` is asked of the memory before hianime's
 /// site: a copy other than the standard one, an episode with no whole
 /// number (an extra), or one past the catalogue's count.

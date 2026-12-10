@@ -1,7 +1,7 @@
 //! How a remembered episode is fetched: its own rows first, then an
 //! extra's address guessed by its row, forgetting what answers gone.
 
-use super::guess::by_row;
+use super::guess::{by_row, guessable_elsewhere};
 use super::memory::{self, Copy, Listing};
 use super::{Remembered, SERVED_KEPT};
 use crate::scraper::provider::ResolvedStream;
@@ -81,23 +81,28 @@ impl Remembered {
             return None;
         }
         let pool = &self.state.cache_pool;
-        let urls = by_row(
-            &memory::episodes(pool, kitsu_id, &copy.key),
-            mode,
-            extra.slot,
-        );
+        let episodes = memory::episodes(pool, kitsu_id, &copy.key);
+        let urls = by_row(&episodes, mode, extra.slot);
         if urls.is_empty() {
             return None;
         }
         let (served, gone) = self.tried(&urls, quality).await;
         if served.is_none() && gone.len() == urls.len() {
-            // Gone at every guess: with rows of its own that play, the
-            // extra stays for them and is not guessed in this audio
-            // again; with none, it is no longer where its row was.
+            // Gone at every guess: with rows of its own that play, or a
+            // guess still to ask in another audio, the extra stays for
+            // them and is not guessed in this audio again; with neither,
+            // it is no longer where its row was.
             let readers = self.readers();
             let own_rows = memory::current_episode(pool, kitsu_id, copy, label)
                 .is_some_and(|kept| kept.rows.iter().any(|row| readers.read(&row.embed_url)));
-            if own_rows {
+            let elsewhere = guessable_elsewhere(
+                &episodes,
+                mode,
+                extra.slot,
+                |other| listing.guesses_gone(&copy.key, label, other),
+                |url| readers.read(url),
+            );
+            if own_rows || elsewhere {
                 memory::forget_guesses(pool, kitsu_id, &copy.key, label, mode);
             } else {
                 memory::forget_extra(pool, kitsu_id, &copy.key, label);
