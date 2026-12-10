@@ -30,11 +30,13 @@ pub struct ByteRange {
 }
 
 /// The segments `playlist`, served from `served_from`, lists, in
-/// order. `None` for anything that is not a media playlist listing at
-/// least one segment, and for one a segment of which has a length or a
-/// range that is not a number, or an address that does not join. A
-/// range with no offset follows the range before it, as hls.js reads
-/// it.
+/// order, read as hls.js reads them: of several lengths before an
+/// address the last is the segment's, and a range with no offset starts
+/// past the segment before it, or at the first byte when that segment
+/// had no range. `None` for anything that is not a media playlist
+/// listing at least one segment, and for one a segment of which has a
+/// length or a range that is not a number, a range of no bytes, or an
+/// address that does not join.
 #[must_use]
 pub fn segments(playlist: &str, served_from: &str) -> Option<Vec<Segment>> {
     if !super::is_hls_playlist(playlist) {
@@ -45,17 +47,17 @@ pub fn segments(playlist: &str, served_from: &str) -> Option<Vec<Segment>> {
     let (mut secs, mut range, mut end) = (None, None, 0);
     for line in playlist.lines().map(str::trim) {
         if let Some(rest) = line.strip_prefix("#EXTINF:") {
-            // The first length before an address is the segment's.
-            if secs.is_none() {
-                secs = Some(length(rest)?);
-            }
+            // The last length before an address is the segment's.
+            secs = Some(length(rest)?);
         } else if let Some(rest) = line.strip_prefix("#EXT-X-BYTERANGE:") {
             range = Some(byte_range(rest, end)?);
         } else if line.is_empty() || line.starts_with('#') {
             continue;
         } else if let Some(secs) = secs.take() {
             let range = range.take();
-            end = range.map_or(end, |r| r.start + r.len);
+            // Where the next range with no offset starts: past this
+            // one, or at the first byte after a segment with none.
+            end = range.map_or(0, |r| r.start + r.len);
             let url = base.join(line).ok()?.to_string();
             listed.push(Segment { secs, url, range });
         }

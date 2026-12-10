@@ -14,7 +14,8 @@ pub(super) fn length(rest: &str) -> Option<f64> {
 
 /// A segment's range from its `#EXT-X-BYTERANGE`'s `rest`, `len[@start]`,
 /// beginning at `end` when it gives no offset. `None` for one that is no
-/// number or runs past the last byte an offset can name.
+/// number, runs past the last byte an offset can name, or names no
+/// bytes: no segment to compare.
 pub(super) fn byte_range(rest: &str, end: u64) -> Option<ByteRange> {
     let (len, start) = match rest.trim().split_once('@') {
         Some((len, start)) => (len, start.parse().ok()?),
@@ -24,5 +25,9 @@ pub(super) fn byte_range(rest: &str, end: u64) -> Option<ByteRange> {
         start,
         len: len.parse().ok()?,
     };
-    range.start.checked_add(range.len).map(|_| range)
+    range
+        .start
+        .checked_add(range.len)
+        .filter(|_| range.len > 0)
+        .map(|_| range)
 }
