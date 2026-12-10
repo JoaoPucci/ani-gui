@@ -41,7 +41,8 @@ import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { __resetHiddenRowsForTests } from '../../src/lib/history/in-place-link.svelte';
-import { __resetGuessSettlesForTests, HOLD_MS } from '../../src/lib/play/guess-hold';
+import { HOLD_MS } from '../../src/lib/play/guess-hold';
+import { __resetGuessSettlesForTests } from '../../src/lib/play/guess-session';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import type { Provider } from '../../src/lib/account/types';
 import type {

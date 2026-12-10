@@ -4,15 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import type { GuessSettle } from '$lib/api';
 import {
-	HOLD_MS,
 	__resetGuessSettlesForTests,
 	followSession,
-	followSettle,
 	guessSettleOf,
-	noteGuessSettle,
-	type Quiet,
-	type QuietDeps
-} from './guess-hold';
+	noteGuessSettle
+} from './guess-session';
+import { HOLD_MS, followSettle, type Quiet, type QuietDeps } from './guess-hold';
 
 beforeEach(() => __resetGuessSettlesForTests());
 

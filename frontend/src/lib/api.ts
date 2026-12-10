@@ -12,7 +12,7 @@
  */
 
 import { notePlayed } from '$lib/history/guess-plays';
-import { noteGuessSettle } from '$lib/play/guess-hold';
+import { noteGuessSettle } from '$lib/play/guess-session';
 import type { RetiredSweepReport } from '$lib/diagnostics/retired-sweep';
 import type { CacheReclaimReport } from '$lib/diagnostics/cache-reclaim';
 import { clearAllPositions } from '$lib/play/watch-position';
