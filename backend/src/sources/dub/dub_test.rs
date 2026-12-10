@@ -772,3 +772,20 @@ async fn addresses_join_where_each_playlist_landed() {
         Judged::NotADub { sub_served: true }
     );
 }
+
+#[tokio::test]
+async fn segments_read_as_nothing_say_nothing() {
+    // A host that answers every segment with no bytes, as an expired
+    // address served with a success may: nothing was compared.
+    let pool = pool();
+    let mut host = alike((7, 7), (9, 9));
+    for side in ["sub", "dub"] {
+        for i in [3, 6] {
+            host = host.with(&segment_url(side, i), Reply::Bytes(Vec::new()));
+        }
+    }
+    let source = Teller::new(false, &Arc::new(host));
+    assert_eq!(judged(&pool, &source).await, Judged::Plays);
+    assert_eq!(kept_of(&pool, source.id), None);
+    assert!(!noted_no_dub(&pool, source.id));
+}
