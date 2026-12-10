@@ -81,19 +81,26 @@ fn played_key(args: &PlayArgs, watch: &Watch) -> String {
 }
 
 /// `key`, a resolution-cache key, scoped to the guessed card whose row
-/// is `guess_row`, if any.
+/// is `guess_row`, if any: the watch a guessed card's play keeps names
+/// the card's row, and a play of the same show, which names the show's,
+/// must not read it, nor another card's. The key is extended, so what
+/// reads keys by their start still finds it.
 #[must_use]
 pub(crate) fn scoped(key: String, guess_row: Option<&str>) -> String {
-    let _ = guess_row;
-    key
+    match guess_row {
+        Some(row) => format!("{key}\u{0}guess\u{0}{row}"),
+        None => key,
+    }
 }
 
 /// The key mark-watched reads a play's watch back under for `args`:
 /// in the video sources' mode, the key a play of `args` keeps it under
-/// ([`kept_key`]); else the released one.
+/// ([`kept_key`]), scoped to its card; else the released one.
 pub(crate) async fn marked_key(state: &AppState, args: &PlayArgs) -> String {
-    let _ = state;
-    args.resolution_key()
+    match super::taken(state, args.sources_kitsu_id()).await {
+        Some(_) => scoped(args.resolution_key(), args.guess_row.as_deref()),
+        None => args.resolution_key(),
+    }
 }
 
 /// The row mark-watched reads `watch` back from, for the stream
