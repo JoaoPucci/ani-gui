@@ -10,7 +10,8 @@ import type { CreateSessionResponse } from '$lib/api';
  * Compose the `?…` portion of a `/play/[id]` URL from a session
  * resolution + episode number. Always includes `session`, `episode`,
  * `kind`. Conditionally includes `cache_hit=1`, and `covers=<n>` when
- * the played file holds the episodes after it up to `n`.
+ * the play said its file holds up to `n`: the episode itself for a
+ * file found holding it alone.
  */
 export function buildPlayQuery(session: CreateSessionResponse, episode: number): string {
 	const parts: string[] = [
@@ -22,18 +23,19 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 		parts.push('cache_hit=1');
 	}
 	const covers = session.covers_to;
-	if (typeof covers === 'number' && Number.isInteger(covers) && covers > episode) {
+	if (typeof covers === 'number' && Number.isInteger(covers) && covers >= episode) {
 		parts.push(`covers=${covers}`);
 	}
 	return `?${parts.join('&')}`;
 }
 
 /** The last episode the file of `episode` holds, as its play said
- *  (`covers=` in the play's query): `null` when it holds only the
- *  episode, or the query says nothing that reads as more. */
+ *  (`covers=` in the play's query): `episode` itself for a file found
+ *  holding it alone, `null` when the query says nothing that reads as
+ *  the episode or a later one. */
 export function coversOf(params: URLSearchParams, episode: number): number | null {
 	const raw = params.get('covers');
 	if (raw === null || !/^\d+$/.test(raw)) return null;
 	const covers = Number(raw);
-	return Number.isInteger(episode) && covers > episode ? covers : null;
+	return Number.isInteger(episode) && covers >= episode ? covers : null;
 }

@@ -84,7 +84,7 @@ export interface PlayingFile {
  *  episode, or before the show's detail is read. */
 export function finishedFileOf(file: PlayingFile): FinishedFile | null {
 	const title = file.show?.canonical_title;
-	if (file.covers === null || !file.show || !title) return null;
+	if (file.covers === null || file.covers <= file.episode || !file.show || !title) return null;
 	return {
 		args: playArgsFor({
 			title,

@@ -170,15 +170,17 @@ where
 }
 
 /// A play's session, with the last episode the file played covers when
-/// it holds more than the episode ([`crate::sources::joins`]).
+/// the play can say ([`crate::sources::joins::reaches`]).
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Covered {
     /// The session, as [`play`] answers it.
     #[serde(flatten)]
     pub session: CreateSessionResponse,
-    /// The last episode the file covers, when it covers more than the
-    /// episode played: what the player steps past, and what finishing
-    /// it marks watched.
+    /// The last episode the file covers, when the play can say: a
+    /// join's last, what the player steps past and what finishing it
+    /// marks watched; or the episode played, for a file found holding
+    /// it alone, which the player steps onto the next from over
+    /// another source's file that holds it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub covers_to: Option<u32>,
 }

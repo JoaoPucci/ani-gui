@@ -17,12 +17,14 @@ pub fn held_alone(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) -> bool 
 }
 
 /// The last episode `scope`'s source's file for `first` holds, as far
-/// as a play can say: a join's last, kept. `alone` says the play found
-/// the file near Kitsu's length of `first`.
+/// as a play can say: a join's last, kept; else `first` itself, when
+/// the play found the file near Kitsu's length of `first` (`alone`)
+/// or the source was found to have the next episode beside it; else
+/// nothing.
 #[must_use]
 pub fn reaches(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32, alone: bool) -> Option<u32> {
-    let _ = alone;
     super::covers(pool, scope, first)
+        .or_else(|| (alone || held_alone(pool, scope, first)).then_some(first))
 }
 
 /// Keep that `scope`'s source's file for `first` holds `first` alone.

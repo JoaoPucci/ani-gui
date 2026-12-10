@@ -494,10 +494,11 @@ export interface CreateSessionResponse {
 	 *  line, which records another show: record no id, and write no
 	 *  tracker for it. */
 	line_kept?: boolean;
-	/** The last episode the played file holds, when it holds the
-	 *  episodes after the one played too: Next steps past them, and
-	 *  finishing the file marks the last watched. Only the video
-	 *  sources' mode says it. */
+	/** The last episode the played file holds, when the play can say.
+	 *  Past the one played, Next steps past them and finishing the file
+	 *  marks the last watched; the one played itself, for a file found
+	 *  holding it alone, Next goes on to the next whatever another
+	 *  source's file holds. Only the video sources' mode says it. */
 	covers_to?: number;
 }
 

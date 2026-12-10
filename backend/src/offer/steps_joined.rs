@@ -8,7 +8,10 @@
 //! them ([`steps_across`]):
 //!
 //! - **On, and auto-play**, from a joined file go to the first episode
-//!   after everything it covers.
+//!   after everything it covers. The file playing goes as far as its
+//!   play said, over another source's file that holds its episode: one
+//!   its play found holding the episode alone (`covers` the episode
+//!   itself) steps onto the next.
 //! - **Back** onto an episode inside a joined file goes to the file.
 //! - **Continue**, the last episode finished, skips an episode inside
 //!   the file just watched. Left part-way, it opens the same file, from
@@ -39,8 +42,9 @@ pub struct ShowAsk {
     /// The audio the page plays in: `dub`, or anything else for the
     /// sub.
     pub mode: Option<String>,
-    /// The last episode the file playing covers, when the play said
-    /// it covers more than the episode playing.
+    /// The last episode the file playing covers, when its play said:
+    /// the episode playing itself for a file it found holding that
+    /// episode alone.
     pub covers: Option<u32>,
 }
 
@@ -129,15 +133,19 @@ pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
     if let (Some(playing), Some(last)) = (whole(ask.playing), asked.covers) {
         // The file playing goes as far as its play said, over another
         // source's file that holds one of its episodes.
-        if last > playing {
+        // A file its play found holding its episode alone goes over
+        // another source's too.
+        if last >= playing {
             all.retain(|join| join.last < playing || last < join.first);
         }
-        all.push(Join {
-            first: playing,
-            last,
-            secs: 0,
-            split: 0,
-        });
+        if last > playing {
+            all.push(Join {
+                first: playing,
+                last,
+                secs: 0,
+                split: 0,
+            });
+        }
     }
     let around_all = together(all);
     let around = match (plain.around, ask.playing) {

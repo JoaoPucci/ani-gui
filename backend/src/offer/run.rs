@@ -178,7 +178,7 @@ pub async fn run_since(
                 source: walk.steps[i].source,
                 which: walk.steps[i].which,
                 served,
-                alone: false,
+                alone: walk.judged == Some((i, true)),
             });
         }
     }

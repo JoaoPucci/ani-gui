@@ -1903,7 +1903,7 @@
 	 *  the backend records the last of them, and the trackers are told it
 	 *  as a start's episode is. Nothing for a file of one episode. */
 	function fileFinished(episode: number, covers: number | null): (() => void) | undefined {
-		if (covers === null) return undefined;
+		if (covers === null || covers <= episode) return undefined;
 		return () => {
 			const file = finishedFileOf({
 				show: detail,
