@@ -213,7 +213,7 @@ impl Judging<'_> {
         let Ok(Ok(sub)) = tokio::time::timeout(cut, asking).await else {
             return Judged::Plays;
         };
-        if sub.listed.as_ref().and_then(|row| row.copy) != copy {
+        if numbered_or(sub.listed.as_ref().and_then(|row| row.copy)) != numbered_or(copy) {
             return Judged::Plays;
         }
         let comparing = compare::compared(files, &self.cx, &sub, dub);
@@ -226,6 +226,13 @@ impl Judging<'_> {
             Ok(Verdict::Unknown) | Err(_) => Judged::Plays,
         }
     }
+}
+
+/// `copy`, a row's copy, with the standard copy and none, a show listed
+/// once, read alike as the numbered copy (`None`), as
+/// [`Served::copy_served`] reads them.
+fn numbered_or(copy: Option<VersionKind>) -> Option<VersionKind> {
+    copy.filter(|kind| *kind != VersionKind::Standard)
 }
 
 /// `text`, a playlist served from `from`, as the player reads it: its
