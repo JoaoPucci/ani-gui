@@ -114,8 +114,17 @@ impl ListingSource {
         if self.memory_first(show, ask) {
             // Its share of the budget at most, so the site asked after
             // it still answers within the rest ([`left_after`]).
+            // The memory is told the share as its budget, so it windows
+            // its own addresses within it.
             let share = ask.budget.total / MEMORY_SHARE;
-            let remembered = tokio::time::timeout(share, self.remembered(show, ask)).await;
+            let within = EpisodeAsk {
+                budget: crate::sources::Budget {
+                    first_answer: None,
+                    total: share,
+                },
+                ..ask.clone()
+            };
+            let remembered = tokio::time::timeout(share, self.remembered(show, &within)).await;
             return remembered.ok().flatten().map(Ok);
         }
         None

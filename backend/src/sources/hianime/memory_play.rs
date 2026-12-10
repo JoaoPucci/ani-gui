@@ -16,6 +16,12 @@
 //! the numbered copy's rows say how its address counts, so another
 //! copy's extra is played from its own rows alone.
 //!
+//! It answers within its time: the ask's budget with hianime closed,
+//! the memory's share of it with hianime open
+//! ([`crate::sources::listing`]). Every address but the last is asked
+//! in a window of its own within that time, as the native walk windows
+//! a show's servers, so one that never answers leaves the rest theirs.
+//!
 //! The episode asked is found as its copy's listing numbers it now, or
 //! by the number an earlier version gave it
 //! ([`super::memory::Listing::listed_as`]), and every page is asked as
@@ -153,15 +159,18 @@ impl Memory for Remembered {
         let label = listing.listed_as(copy, &ask.episode)?;
         let label = label.as_str();
         let mode = ask.audio.mode();
-        let stream = match self
-            .own_rows(kitsu_id, copy, label, mode, &ask.quality)
-            .await
-        {
+        // Its rows and its guesses, within the ask's budget: the whole
+        // of it with the site closed, the memory's share with it open
+        // ([`crate::sources::listing`]).
+        let wanted = fetch::Wanted {
+            kitsu_id,
+            mode,
+            quality: &ask.quality,
+            by: tokio::time::Instant::now() + ask.budget.total,
+        };
+        let stream = match self.own_rows(&wanted, copy, label).await {
             Some(stream) => stream,
-            None => {
-                self.guessed(kitsu_id, &listing, copy, label, mode, &ask.quality)
-                    .await?
-            }
+            None => self.guessed(&wanted, &listing, copy, label).await?,
         };
         self.stamp_numbering(copy, asked);
         // As the released play says: an episode past a count no
