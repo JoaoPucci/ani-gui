@@ -38,9 +38,7 @@ use super::play_sources_guess::Guess;
 /// the switch is on and the play names a Kitsu entry
 /// ([`PlayArgs::sources_kitsu_id`] for a play's).
 pub(crate) async fn taken(state: &AppState, kitsu_id: Option<&str>) -> Option<SourcesOn> {
-    if kitsu_id.and_then(crate::history::kitsu_id_in).is_none() {
-        return None;
-    }
+    kitsu_id.and_then(crate::history::kitsu_id_in)?;
     match crate::offer::mode::of(state).await {
         Mode::Sources(on) => Some(on),
         Mode::Legacy => None,
