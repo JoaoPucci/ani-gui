@@ -45,14 +45,31 @@ pub(super) async fn play(
     }
 }
 
+/// The episode whose place a play resumes, when Continue opens the
+/// file of an earlier one for it (`place` in the query): read apart
+/// from the play's own arguments, and never refused, so a query the
+/// released handler takes is taken the same way.
+#[derive(Debug, Default, serde::Deserialize)]
+pub(super) struct Placed {
+    place: Option<String>,
+}
+
+impl Placed {
+    /// The episode named, when it is a whole one.
+    fn place(&self) -> Option<u32> {
+        self.place.as_deref()?.trim().parse().ok()
+    }
+}
+
 /// `/api/play/stream`.
 pub(super) async fn play_stream(
     State(state): State<Arc<AppState>>,
     Query(args): Query<PlayArgs>,
+    Query(placed): Query<Placed>,
 ) -> Response {
     match takes_play(&state, &args).await {
         Some(on) => streamed(move |progress: Progress<ProgressLine>| async move {
-            play_sources::played(&state, on, &args, progress).await
+            play_sources::played_at(&state, on, &args, placed.place(), progress).await
         }),
         None => super::get_play_stream(State(state), Query(args))
             .await

@@ -421,11 +421,12 @@ fn session(full: bool) -> CreateSessionResponse {
 }
 
 /// A play's answer: the session, and in the video sources' mode the
-/// last episode its file covers when it holds more than one.
+/// last episode its file covers, and where in it that one begins.
 fn covered(full: bool) -> crate::commands::play_sources::Covered {
     crate::commands::play_sources::Covered {
         session: session(full),
         covers_to: some(full, 13),
+        covers_split: some(full, 1_440),
     }
 }
 

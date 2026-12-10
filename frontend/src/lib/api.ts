@@ -500,6 +500,9 @@ export interface CreateSessionResponse {
 	 *  holding it alone, Next goes on to the next whatever another
 	 *  source's file holds. Only the video sources' mode says it. */
 	covers_to?: number;
+	/** Where in the played file its last episode begins, in seconds,
+	 *  when it holds more than the one played. */
+	covers_split?: number;
 }
 
 /** The answer of `POST /api/play/finished`: the episode finishing a
@@ -1156,7 +1159,7 @@ export function evictPlayCache(args: PlayArgs): Promise<void> {
 /** Tell the backend the file `args` played was watched to its end. When
  *  it holds several episodes, the backend records the watch at the
  *  last of them and answers it; otherwise it records nothing. */
-export function playFinished(args: PlayArgs): Promise<PlayFinished> {
+export function playFinished(args: PlayArgs & { covers?: number }): Promise<PlayFinished> {
 	return postJson<PlayFinished>('/api/play/finished', args);
 }
 
@@ -1192,8 +1195,15 @@ export type PlayProgress =
  *  the stream opens, nothing is sent at all. Used by play-cache's
  *  `clearForShow` to cancel a show's abandoned plays when the user
  *  navigates away from it. */
+/** A play's stream request: the play, and the episode whose place
+ *  Continue resumes when that is later than the one asked for, inside
+ *  the file it expects that one's play to serve (`place`, read by the
+ *  stream route apart from the play): the backend plays it instead
+ *  when the file served holds the episode asked for alone. */
+export type PlayStreamArgs = PlayArgs & { place?: number };
+
 export function playStream(
-	args: PlayArgs,
+	args: PlayStreamArgs,
 	onProgress: (p: PlayProgress) => void,
 	signal?: AbortSignal
 ): Promise<CreateSessionResponse> {

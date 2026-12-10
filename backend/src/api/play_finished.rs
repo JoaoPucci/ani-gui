@@ -30,11 +30,24 @@ pub struct Finished {
     pub marked: Option<u32>,
 }
 
+/// What the player asks with: the play, and how far its file goes as
+/// its session said.
+#[derive(Debug, serde::Deserialize)]
+pub(super) struct FinishedAsk {
+    #[serde(flatten)]
+    args: PlayArgs,
+    /// The last episode the file covers, as the play's session said.
+    #[serde(default)]
+    covers: Option<u32>,
+}
+
 /// `POST /api/play/finished`. See the module docs.
 pub(super) async fn finished(
     State(state): State<Arc<AppState>>,
-    Json(args): Json<PlayArgs>,
+    Json(ask): Json<FinishedAsk>,
 ) -> Json<Finished> {
+    let FinishedAsk { args, covers } = ask;
+    let _ = covers;
     let mut marked = marked(&state, &args).await;
     if let Some(last) = marked {
         // Named only when recorded: the renderer tells the trackers

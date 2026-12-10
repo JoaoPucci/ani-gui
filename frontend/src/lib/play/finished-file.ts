@@ -31,7 +31,7 @@ export interface FinishedFile {
 }
 
 export interface FinishedFileDeps {
-	finished: (args: PlayArgs) => Promise<PlayFinished>;
+	finished: (args: PlayArgs & { covers?: number }) => Promise<PlayFinished>;
 	syncTrackers: (
 		kitsuId: string,
 		episode: number,

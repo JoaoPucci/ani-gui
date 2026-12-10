@@ -45,6 +45,9 @@ export interface ResumePlayArgs {
 	title: string;
 	episode: number;
 	mode: 'sub' | 'dub';
+	/** The episode whose place Continue resumes, later than `episode`,
+	 *  inside the file it expects `episode`'s play to serve. */
+	place?: number;
 }
 
 export interface StartResumeDeps {
@@ -136,7 +139,11 @@ export interface StartResumeDeps {
 	 *  inside one that holds several episodes, from `last`, the episode
 	 *  the row names ($lib/play/opened-inside). Omitted, nothing is
 	 *  kept. */
-	openInside?: (kitsuId: string, last: number | null, steps: Steps) => void;
+	openInside?: (
+		kitsuId: string,
+		last: number | null,
+		steps: Steps
+	) => number | boolean | null | void;
 	/** Marks `episode` of `kitsuId` started — before the resolve, which
 	 *  records the watch. Omitted, nothing is marked. A local position
 	 *  keyed by the card's show, written for a guessed match too: it is

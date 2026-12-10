@@ -981,6 +981,7 @@
     "CreateSessionResponse": {
       "full": {
         "cache_hit": true,
+        "covers_split": 1440,
         "covers_to": 13,
         "episode": "12.5",
         "episode_unverified": true,

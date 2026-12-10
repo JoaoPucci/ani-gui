@@ -14,6 +14,7 @@ import { holdForResume, noHold, resumeStartAt, type ResumeHold } from '$lib/play
 import { stallMachine } from '$lib/play/stall-machine';
 import { episodeEnd } from '$lib/play/episode-end';
 import type { SourceScope } from '$lib/play/source-scope';
+import type { ServedFile } from '$lib/play/file-place';
 import {
 	clearPosition,
 	isFinishedAt,
@@ -56,6 +57,9 @@ export function armSourceScopedListeners(input: {
 	/** Told once when the episode is watched to its end: its last
 	 *  minutes reached, or the stream ended. */
 	onFinished?: () => void;
+	/** The file the play serves, as its session said
+	 *  (`$lib/play/file-place`). */
+	served?: ServedFile;
 }): SourceStart {
 	const { video, showId, episode, scope, positions, onResumeHold } = input;
 	const row = input.row ?? null;

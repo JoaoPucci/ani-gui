@@ -450,7 +450,8 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		version: '?string',
 		own_listing: '?boolean',
 		line_kept: '?boolean',
-		covers_to: '?number'
+		covers_to: '?number',
+		covers_split: '?number'
 	} satisfies Spec<CreateSessionResponse>,
 	PlayFinished: { marked: 'number|null' } satisfies Spec<PlayFinished>,
 	SessionSubtitle: {

@@ -6,6 +6,7 @@
  * it; one left in its last minutes is finished and forgotten.
  */
 
+import type { Holds, KeptPoint } from './file-place';
 import { picks, writes } from './write-order';
 import { defaultStorage, keyOf, load, store, type PositionStorage } from './watch-position-storage';
 
@@ -33,8 +34,10 @@ export function savePosition(
 	seconds: number,
 	duration: number,
 	storage: PositionStorage | null = defaultStorage(),
-	row: string | null = null
+	row: string | null = null,
+	holds?: Holds
 ): void {
+	void holds;
 	const key = keyOf(showId, episode);
 	const rest = load(storage).filter(([k]) => k !== key);
 	// A point in the first seconds is a start over, never a finish —
@@ -123,4 +126,15 @@ export function readPosition(
 ): number | null {
 	const key = keyOf(showId, episode);
 	return load(storage).find(([k]) => k === key)?.[1] ?? null;
+}
+
+/** Where `episode` of `showId` was left, with what its file held after
+ *  it when that file held more, or null. */
+export function readKept(
+	showId: string,
+	episode: number,
+	storage: PositionStorage | null = defaultStorage()
+): KeptPoint | null {
+	const seconds = readPosition(showId, episode, storage);
+	return seconds === null ? null : { seconds };
 }

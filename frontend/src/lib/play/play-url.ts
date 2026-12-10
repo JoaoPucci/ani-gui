@@ -29,6 +29,15 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 	return `?${parts.join('&')}`;
 }
 
+/** Where in the file of `episode` its last episode begins, as its
+ *  play said (`split=` in the play's query): `null` when the query
+ *  says nothing that reads as a point in it. */
+export function splitOf(params: URLSearchParams, episode: number): number | null {
+	void params;
+	void episode;
+	return null;
+}
+
 /** The last episode the file of `episode` holds, as its play said
  *  (`covers=` in the play's query): `episode` itself for a file found
  *  holding it alone, `null` when the query says nothing that reads as

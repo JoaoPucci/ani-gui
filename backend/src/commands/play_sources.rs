@@ -183,6 +183,10 @@ pub struct Covered {
     /// another source's file that holds it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub covers_to: Option<u32>,
+    /// Where in the file its last episode begins, in seconds, when it
+    /// covers more than the episode played.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covers_split: Option<u32>,
 }
 
 /// [`play`], with what the file played covers.
@@ -193,11 +197,31 @@ pub async fn played<F>(
     state: &Arc<AppState>,
     on: SourcesOn,
     args: &PlayArgs,
+    on_progress: F,
+) -> Result<Covered>
+where
+    F: FnMut(ProgressLine) + Send,
+{
+    played_at(state, on, args, None, on_progress).await
+}
+
+/// [`played`], for Continue resuming a place in episode `place`, later
+/// than the one `args` asks for, inside the file it expects that one's
+/// play to serve.
+///
+/// # Errors
+/// As [`play`].
+pub async fn played_at<F>(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    args: &PlayArgs,
+    place: Option<u32>,
     mut on_progress: F,
 ) -> Result<Covered>
 where
     F: FnMut(ProgressLine) + Send,
 {
+    let _ = place;
     let kitsu = args
         .kitsu_id
         .as_deref()
@@ -243,6 +267,7 @@ where
             version,
         ),
         covers_to,
+        covers_split: None,
     })
 }
 

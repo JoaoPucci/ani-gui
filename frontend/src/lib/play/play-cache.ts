@@ -44,8 +44,10 @@ export function makeKey(
 	version?: VersionKind,
 	guessRow?: string,
 	caption?: string,
-	cardRow?: string
+	cardRow?: string,
+	place?: number
 ): CacheKey {
+	void place;
 	// A guessed card's plays ask whether they landed on that card's own
 	// listing, and a card's play no guess opened whether it keeps the
 	// line's show (`line_kept`): a session fired by any other caller never
