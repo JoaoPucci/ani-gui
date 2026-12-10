@@ -1,5 +1,5 @@
 //! Properties of what a dub file's master declares, over masters built
-//! from arbitrary audio renditions: the three answers each have their
+//! from arbitrary audio renditions: the answers each have their
 //! shape, and the declaration agrees with the track a dub play starts
 //! on.
 
@@ -56,6 +56,15 @@ fn japanese(language: Option<&str>, name: &str) -> bool {
     }
 }
 
+/// Whether the reader takes a rendition with `language` and `name` to
+/// be in a known language other than Japanese.
+fn another_language(language: Option<&str>, name: &str) -> bool {
+    match language {
+        Some(l) if l != "und" => !japanese(language, name),
+        _ => name == "English",
+    }
+}
+
 proptest! {
     #[test]
     fn no_audio_rendition_is_silent(variants in 1usize..4) {
@@ -67,12 +76,18 @@ proptest! {
     }
 
     #[test]
-    fn the_answer_is_no_exactly_when_every_rendition_is_japanese(
+    fn the_answer_follows_the_languages_the_renditions_are_known_in(
         renditions in proptest::collection::vec(rendition(), 1..6)
     ) {
         let all_japanese = renditions.iter().all(|(_, l, n)| japanese(*l, n));
+        let another = renditions.iter().any(|(_, l, n)| another_language(*l, n));
         let declared = dub_declared(master(&renditions).as_bytes());
-        prop_assert_eq!(declared, if all_japanese { Declared::No } else { Declared::Yes });
+        let expected = match (all_japanese, another) {
+            (true, _) => Declared::No,
+            (false, true) => Declared::Yes,
+            (false, false) => Declared::Unclear,
+        };
+        prop_assert_eq!(declared, expected);
     }
 
     #[test]

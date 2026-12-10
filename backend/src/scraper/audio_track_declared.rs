@@ -21,6 +21,11 @@ pub enum Declared {
     /// one whose language is not said, which is taken at its word as
     /// the playlist's choice is.
     Yes,
+    /// The file carries separate audio renditions, none in a language
+    /// known to be other than Japanese and not all known to be
+    /// Japanese: a dub play has no track the rule can start on, and
+    /// what plays is the playlist's choice, in a language nobody says.
+    Unclear,
     /// Every separate audio rendition is in Japanese: the file has no
     /// dub.
     No,

@@ -136,6 +136,7 @@ pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
     let declared = dub_declared(&as_read(&text, &from));
     match (declared, trusted) {
         (Declared::Yes, _) => judging.kept(&file, Kept::Real),
+        (Declared::Unclear, _) => Judged::Plays,
         (Declared::No, _) => judging.no_dub(false),
         (Declared::Silent, true) => judging.kept(&file, Kept::Unchecked),
         (Declared::Silent, false) => {

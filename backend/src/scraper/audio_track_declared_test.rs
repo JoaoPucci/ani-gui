@@ -74,11 +74,16 @@ fn one_rendition_in_another_language_declares_a_dub() {
 }
 
 #[test]
-fn a_rendition_whose_language_is_not_said_is_taken_at_its_word() {
+fn renditions_whose_languages_are_not_said_leave_the_file_unclear() {
+    // The rule starts a dub play only on a track in a known language
+    // other than Japanese; with none, the playlist's choice plays,
+    // Japanese here, so the file is no dub's word.
     let unsaid = master(&[(Some("ja"), "Japanese"), (Some("und"), "Track 2")]);
-    assert_eq!(dub_declared(unsaid.as_bytes()), Declared::Yes);
+    assert_eq!(dub_declared(unsaid.as_bytes()), Declared::Unclear);
     let untagged = master(&[(None, "Track 1")]);
-    assert_eq!(dub_declared(untagged.as_bytes()), Declared::Yes);
+    assert_eq!(dub_declared(untagged.as_bytes()), Declared::Unclear);
+    let beside_english = master(&[(Some("und"), "Track 1"), (Some("en"), "English")]);
+    assert_eq!(dub_declared(beside_english.as_bytes()), Declared::Yes);
 }
 
 #[test]

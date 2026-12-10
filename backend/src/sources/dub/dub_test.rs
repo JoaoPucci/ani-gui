@@ -357,6 +357,23 @@ async fn a_dub_whose_tracks_are_all_japanese_is_no_dub_from_any_source() {
 }
 
 #[tokio::test]
+async fn a_dub_whose_tracks_say_no_language_plays_unjudged_and_keeps_nothing() {
+    let unsaid = "#EXTM3U\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Japanese\",LANGUAGE=\"ja\",DEFAULT=YES,URI=\"ja.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Track 2\",URI=\"t2.m3u8\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360,AUDIO=\"a\"\nv.m3u8\n";
+    for trusted in [true, false] {
+        let pool = pool();
+        let host = Arc::new(Host::default().with(DUB_MASTER, Reply::Text(unsaid.into())));
+        let source = Teller::new(trusted, &host);
+        assert_eq!(judged(&pool, &source).await, Judged::Plays);
+        assert!(source.asked().is_empty(), "no sub asked");
+        assert_eq!(kept_of(&pool, source.id), None, "nothing kept");
+        assert!(!noted_no_dub(&pool, source.id));
+    }
+}
+
+#[tokio::test]
 async fn a_silent_dub_cut_unlike_its_sub_is_a_dub_and_no_segment_is_read() {
     let pool = pool();
     let host = Arc::new(
