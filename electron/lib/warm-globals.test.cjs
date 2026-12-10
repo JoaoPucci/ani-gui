@@ -20,23 +20,49 @@
 // Each child here is the repository's Electron binary run as Node
 // (`ELECTRON_RUN_AS_NODE`), so it carries the Node that the app's main
 // process runs on. A worker in it holds an inspector session to the
-// main thread and floods it with evaluations, each of which reads
+// main thread and keeps sending it evaluations, each of which reads
 // `performance` only if it lands inside the window: after undici has
 // started loading `perf_hooks` and before `perf_hooks` has finished.
 // The main thread waits until the flood has reached it (an evaluation
-// has run on it), then makes its first `new Headers()`. Without the
-// warm-up, a child breaks most of the time; with it, `perf_hooks` is
-// loaded before undici is, and no read can pin it part-loaded.
+// has run on it), then makes its first `new Headers()`, and tells the
+// worker to stop once that has returned. Without the warm-up, a child
+// breaks most of the time; with it, `perf_hooks` is loaded before
+// undici is, and no read can pin it part-loaded.
 //
 // The wait is for that witness, not for a fixed time. The main thread
 // once gave the worker 5 ms and went on, and nothing held the worker to
 // that: a worker not yet scheduled when the load starts sends nothing
-// into its window. On a Windows runner every child of one run reported
-// no read in the window, and the control failed; whether a late flood
-// is what happened there is not known. Each child now also reports how
-// many evaluations ran before and during its load, and each test puts
-// every child's report in the run's output as a diagnostic, so a run
-// says whether the flood was there, passing or not.
+// into its window. Each child also reports how many evaluations ran
+// before and during its load, and each test puts every child's report
+// in the run's output as a diagnostic, so a run says whether the flood
+// was there, passing or not.
+//
+// Node runs the inspector's messages on the main thread from an
+// interrupt that drains their queue and returns only when it finds the
+// queue empty. The worker once sent an evaluation about every 20 µs for
+// half a second without waiting for answers, and a main thread that
+// evaluated more slowly than that, as one can on a busy runner, never
+// found the queue empty: the first interrupt it took, in its wait for
+// the witness, ran every evaluation sent until the flood stopped, and
+// its load then ran with none arriving. On Linux and Windows runners,
+// now and then a child reported thousands of evaluations before its
+// load and none during it.
+//
+// Two things now hold that off. The flood runs until the main thread
+// says its load has returned, so however long an interrupt holds the
+// main thread before its load, evaluations are still coming once the
+// load starts. And the worker sends its next evaluation only once the
+// previous one has answered, so no more than one is ever waiting: an
+// interrupt ends at the first moment the main thread looks at the
+// queue before the worker's next evaluation is in it. The first needs
+// the second: a flood that ran until the load had returned without
+// waiting for answers could hold a slow main thread for good, before
+// it ever made the load. Who wins that moment is the scheduler's to
+// decide, not this harness's; on an idle machine the main thread wins
+// it after one evaluation, and with the child held to one CPU it has
+// taken up to a couple of hundred. A hold that never ended would show
+// as a child killed at `CHILD_MS`, failing the test, not as a load
+// that passed unexercised.
 //
 // The second test is the harness's own control. A Node that fixed its
 // getter, or renamed the modules the gate looks for, would leave the
@@ -60,8 +86,8 @@ const WARM_MODULE = path.join(__dirname, "warm-globals.cjs");
 const CHILDREN = 10;
 
 /** The longest one child may take: its main thread waits for the flood
- *  for `FLOOD_WAIT_MS` at most, its worker floods for half a second at
- *  most, and the child exits once its `new Headers()` has run. */
+ *  for `FLOOD_WAIT_MS` at most, its worker floods until the main thread's
+ *  `new Headers()` has returned, and the child then exits. */
 const CHILD_MS = 20_000;
 
 /** The longest the main thread waits for the flood's first evaluation
@@ -85,25 +111,28 @@ function raceProgram(warm) {
       globalThis.__readMidLoad = typeof globalThis.performance;
     }
   })()`;
+  // Each evaluation's answer sends the next, until the main thread sets
+  // `loaded`. The listener stays (`on`, not `once`): between answers the
+  // worker has nothing else pending, and without it the worker would
+  // exit after its first few evaluations.
   const worker = `
     const { Session } = require('node:inspector');
-    const { parentPort } = require('node:worker_threads');
+    const { parentPort, workerData } = require('node:worker_threads');
+    const loaded = new Int32Array(workerData);
     const session = new Session();
     session.connectToMainThread();
-    parentPort.once('message', () => {
-      const end = Date.now() + 500;
-      while (Date.now() < end) {
-        session.post('Runtime.evaluate', { expression: ${JSON.stringify(read)} }, () => {});
-        const t = process.hrtime.bigint();
-        while (process.hrtime.bigint() - t < 20000n) {}
-      }
-    });
+    const expression = ${JSON.stringify(read)};
+    const next = () => {
+      if (Atomics.load(loaded, 0) === 0) session.post('Runtime.evaluate', { expression }, next);
+    };
+    parentPort.on('message', next);
   `;
   return `
     const warm = ${JSON.stringify(warm)};
     if (warm) require(warm).warmGlobals();
     const { Worker } = require('node:worker_threads');
-    const w = new Worker(${JSON.stringify(worker)}, { eval: true });
+    const loaded = new Int32Array(new SharedArrayBuffer(4));
+    const w = new Worker(${JSON.stringify(worker)}, { eval: true, workerData: loaded.buffer });
     w.once('online', () => {
       w.postMessage('go');
       const t = Date.now();
@@ -116,12 +145,14 @@ function raceProgram(warm) {
       } catch (e) {
         headers = 'threw: ' + e.message;
       }
+      const evalsDuring = (globalThis.__evals || 0) - evalsBefore;
+      Atomics.store(loaded, 0, 1);
       console.log(JSON.stringify({
         headers,
         readMidLoad: globalThis.__readMidLoad !== undefined,
         performance: typeof globalThis.performance,
         evalsBefore,
-        evalsDuring: (globalThis.__evals || 0) - evalsBefore,
+        evalsDuring,
       }));
       process.exit(0);
     });
