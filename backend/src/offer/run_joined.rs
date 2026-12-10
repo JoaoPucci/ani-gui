@@ -110,7 +110,7 @@ impl Walk<'_, '_> {
 
 /// The join of a file of `file_secs` seconds holding `first` and
 /// `last`, whose first lasts `first_minutes` by Kitsu.
-fn join(first: u32, last: u32, file_secs: f64, first_minutes: u32) -> Join {
+pub(super) fn join(first: u32, last: u32, file_secs: f64, first_minutes: u32) -> Join {
     // A measured length, kept to the whole second as notes keep it.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let secs = file_secs.round().clamp(0.0, f64::from(u32::MAX)) as u32;
