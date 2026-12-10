@@ -29,10 +29,10 @@
 //! What is read goes where a play's reads of the same file go. The
 //! same source's sub is asked of the source itself, with the play's
 //! request class and budget and [`SUB_GRACE`] past it, so a failure of
-//! the source's site counts in its health by the source's own rules. The playlists and segments
-//! are read through [`StreamFiles`], which the source hands out
-//! ([`crate::sources::Source::files`]); a failure there is nobody's
-//! health.
+//! the source's site counts in its health by the source's own rules.
+//! The playlists and segments are read through [`StreamFiles`], which
+//! the source hands out ([`crate::sources::Source::files`]); a failure
+//! there is nobody's health.
 
 use std::time::Duration;
 
@@ -52,8 +52,8 @@ pub use files::{ProxyFiles, StreamFiles};
 use kept::{FileKey, Kept};
 
 /// How long the check's reads of playlists and segments have,
-/// together, past the same source's sub being served: a few small
-/// playlists and up to four segments. Out of time, the file plays and
+/// together, all but the wait for the same source's sub: the dub's
+/// master, a few small playlists and up to four segments. Out of time, the file plays and
 /// is checked again on its next play.
 pub const READS: Duration = Duration::from_secs(10);
 
