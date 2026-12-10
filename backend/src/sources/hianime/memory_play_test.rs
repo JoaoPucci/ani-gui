@@ -817,6 +817,36 @@ async fn an_episode_past_a_count_no_reading_reached_plays_unverified() {
 }
 
 #[tokio::test]
+async fn an_episode_past_the_count_its_listing_was_read_to_stays_unverified_without_a_count() {
+    // The catalogue read that would give the count failed this time:
+    // the copy still says how far its listing was read, and an episode
+    // past it is still not verified.
+    let thirteen = page_on(1, "stream/mal/9/13/sub");
+    let stood = stood(Addresses::default().says(&thirteen, Says::Plays));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, None));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![(113, vec![server(&thirteen)])],
+        true,
+    )
+    .await;
+    let uncounted = ShowQuery {
+        episode_count: None,
+        ..show()
+    };
+    let served = registry::source(SourceId::Hianime, &stood.state)
+        .expect("hianime")
+        .resolve(&CLOSED, &uncounted, &ask("13", None))
+        .await
+        .expect("served from memory");
+    let listed = served.listed.expect("listed");
+    assert_eq!(listed.episode, "13");
+    assert!(listed.unverified, "past the count the listing was read to");
+}
+
+#[tokio::test]
 async fn rows_kept_under_a_label_the_listing_no_longer_gives_their_row_are_not_played() {
     // Read past a count no reading reached, row 13 of each copy is
     // episode 13, and its rows are kept under 13. Read again, row 13
