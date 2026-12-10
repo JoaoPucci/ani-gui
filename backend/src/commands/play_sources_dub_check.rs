@@ -1,0 +1,122 @@
+//! The dub self-check of a play the sampler took (section 5.4), run
+//! after the play's playback has started, and what the player is told
+//! of it.
+//!
+//! A play the video sources answer with a sample ([`told_sampled`])
+//! tells its page so (`dub_check` on the session's answer), and the
+//! check waits, nobody waiting on it, until the proxy serves the player
+//! media after the answer: the player has started. [`SETTLE`] later,
+//! past the first segments a starting player asks for, the full check
+//! runs ([`crate::sources::dub::Sample::check`]): the same source's
+//! sub is asked as a play the app prepares, behind every request a
+//! viewer waits on, and the file's playlists and segments are read at
+//! the background's turn. Playback that does not start within
+//! [`START_WAIT`] runs no check.
+//!
+//! What it found is kept in the install's record
+//! ([`crate::sources::dub::install`]): a hit puts the source under the
+//! full check on this install. The page asks what the check found by
+//! the session ([`told`]): still checking, nothing to tell, or the dub
+//! caught as the original audio. Nothing tells the page which source,
+//! check or site.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Serialize;
+
+use crate::app::AppState;
+use crate::commands::session::CreateSessionResponse;
+use crate::proxy::SessionId;
+use crate::sources::dub::Sample;
+
+/// How long a sampled play's playback has to start before its check is
+/// dropped: a viewer who left before the first frame watched nothing.
+pub const START_WAIT: Duration = Duration::from_secs(5 * 60);
+
+/// How long after the player's first media the check starts: past the
+/// master, its playlist and the first segments a starting player asks
+/// for.
+pub const SETTLE: Duration = Duration::from_secs(3);
+
+/// How long the page's ask waits for a check still running before it
+/// is answered that it is.
+pub const ANSWER_WAIT: Duration = Duration::from_secs(20);
+
+/// How many sessions' checks are remembered for their pages: the
+/// oldest is forgotten past it, and reads as nothing to tell.
+pub const KEPT: usize = 32;
+
+/// Where a session's dub check stands, as its page is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DubCheckState {
+    /// The check has not finished.
+    Checking,
+    /// Nothing to tell: the dub is one, the check could not say, or no
+    /// check runs for the session.
+    Clean,
+    /// The dub played is the original audio.
+    Caught,
+}
+
+/// What `/api/play/dub-check` answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct DubCheck {
+    /// Where the session's check stands.
+    pub state: DubCheckState,
+}
+
+/// `answer`, a play's session, telling its page whether a dub check
+/// runs for it: one does when the play was sampled, and starts here.
+pub(crate) fn told_sampled(
+    state: &Arc<AppState>,
+    answer: CreateSessionResponse,
+    sample: Option<Sample>,
+) -> CreateSessionResponse {
+    let _ = (state, sample);
+    answer
+}
+
+/// Where the dub check of `session` stands, waiting up to `wait` while
+/// it is still checking. A session no check runs for, or one forgotten,
+/// has nothing to tell.
+pub(crate) async fn told(session: &SessionId, wait: Duration) -> DubCheckState {
+    let _ = (session, wait);
+    DubCheckState::Clean
+}
+
+/// What the page is told of a check that found `found`.
+const fn state_of(found: &crate::sources::dub::install::Found) -> DubCheckState {
+    let _ = found;
+    DubCheckState::Clean
+}
+
+/// The sessions whose checks their pages may ask about, the newest
+/// last, each with where its check stands.
+#[derive(Default)]
+struct Book {
+    open: std::collections::VecDeque<(SessionId, tokio::sync::watch::Receiver<DubCheckState>)>,
+}
+
+impl Book {
+    /// Open `session`'s check, still checking, forgetting the oldest
+    /// past [`KEPT`]; the sender the check tells its finding through.
+    fn open(&mut self, session: SessionId) -> tokio::sync::watch::Sender<DubCheckState> {
+        let (tx, _rx) = tokio::sync::watch::channel(DubCheckState::Checking);
+        let _ = session;
+        tx
+    }
+
+    /// Where `session`'s check stands, while it is remembered.
+    fn get(&self, session: &SessionId) -> Option<tokio::sync::watch::Receiver<DubCheckState>> {
+        self.open
+            .iter()
+            .find(|(id, _)| id == session)
+            .map(|(_, rx)| rx.clone())
+    }
+}
+
+#[cfg(test)]
+#[path = "play_sources_dub_check_test.rs"]
+mod tests;

@@ -102,6 +102,13 @@ pub struct CreateSessionResponse {
     /// it. False for every other play.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub line_kept: bool,
+    /// Whether the dub self-check samples this play: the page asks
+    /// what it found by the session (`/api/play/dub-check`,
+    /// [`crate::commands::play_sources_dub_check`]). False for every
+    /// other play, and for every play with the video sources switched
+    /// off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dub_check: bool,
 }
 
 /// The proxy URL a session's media is fetched at. The path segment
@@ -181,6 +188,7 @@ fn create_session_inner(
         episode_unverified: false,
         own_listing: false,
         line_kept: false,
+        dub_check: false,
     })
 }
 
@@ -360,6 +368,7 @@ mod tests {
             episode_unverified: false,
             own_listing: false,
             line_kept: false,
+            dub_check: false,
         };
         let s = serde_json::to_string(&r).unwrap();
         assert!(s.contains("\"session_id\":\"abc\""));

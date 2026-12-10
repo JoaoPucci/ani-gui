@@ -1,0 +1,221 @@
+//! The dub self-check of a sampled play: started only once the player
+//! has been served media after the play's answer, run behind the
+//! viewer, kept in the install's record, and told to the page by the
+//! session.
+
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use super::*;
+use crate::commands::session::{create_session_with_kind, CreateSessionArgs};
+use crate::offer::run::fake::{self, Fake, Log};
+use crate::proxy::MediaKind;
+use crate::sources::dub::install::{self, Found};
+use crate::sources::dub::testing::Files;
+use crate::sources::{Audio, EpisodeAsk, Served, Source, SourceId};
+
+const COPIED_SUB: &str = include_str!("../../../tests/fixtures/hls/dub/copied_sub_dub.m3u8");
+
+fn trusted() -> SourceId {
+    crate::sources::registry::ORDER[0]
+}
+
+/// A sample of the trusted source's episode 1, its file the sub's
+/// (`files` serves it), the source logging what it was asked.
+fn sample_with(files: Files, log: &Arc<Mutex<Log>>) -> Sample {
+    let source = Fake::new(trusted(), fake::serve(None), log).files(Arc::new(files));
+    let show = fake::show();
+    let spot = source.spot(&show, Audio::Dub, 1);
+    Sample {
+        source: Arc::new(source),
+        show,
+        ask: EpisodeAsk {
+            audio: Audio::Dub,
+            ..fake::ask("1")
+        },
+        spot,
+        served: Served::stood_in(fake::url_of(trusted(), "1"), None, Vec::new()),
+    }
+}
+
+fn caught_sample(log: &Arc<Mutex<Log>>) -> Sample {
+    sample_with(Files::default().copied(trusted(), COPIED_SUB), log)
+}
+
+fn session_on(state: &AppState) -> CreateSessionResponse {
+    create_session_with_kind(
+        state,
+        &CreateSessionArgs {
+            upstream_url: fake::url_of(trusted(), "1"),
+            referer: String::new(),
+            subtitles: Vec::new(),
+            audio: None,
+        },
+        MediaKind::Hls,
+    )
+    .expect("a session")
+}
+
+fn id_of(answer: &CreateSessionResponse) -> SessionId {
+    SessionId::parse(&answer.session_id).expect("a session id")
+}
+
+fn subs_asked(log: &Arc<Mutex<Log>>) -> usize {
+    log.lock()
+        .expect("the log")
+        .asked
+        .iter()
+        .filter(|(_, ask)| ask.audio == Audio::Sub)
+        .count()
+}
+
+fn watched(state: &AppState) -> install::Watched {
+    install::read(&state.state_dir)
+        .sources
+        .get(trusted().label())
+        .cloned()
+        .unwrap_or_default()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sampled_play_is_checked_once_its_player_is_served_and_a_caught_dub_is_told() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    let log = fake::log();
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    assert!(answer.dub_check, "the page is told a check runs");
+    let session = id_of(&answer);
+    assert_eq!(
+        told(&session, Duration::ZERO).await,
+        DubCheckState::Checking
+    );
+    // Nothing is asked before the player is served.
+    tokio::time::sleep(START_WAIT / 2).await;
+    assert_eq!(subs_asked(&log), 0);
+    assert_eq!(
+        told(&session, Duration::ZERO).await,
+        DubCheckState::Checking
+    );
+    state.sessions.note_media_fetch();
+    assert_eq!(
+        told(&session, ANSWER_WAIT).await,
+        DubCheckState::Caught,
+        "the sub served as the dub"
+    );
+    assert_eq!(subs_asked(&log), 1, "the source's sub, once");
+    let kept = watched(&state);
+    assert_eq!(kept.hits.len(), 1, "{kept:?}");
+    assert_eq!(kept.hits[0].kitsu_id, "7");
+    assert_eq!(kept.hits[0].title, "A Show");
+    assert_eq!(kept.hits[0].episode, "1");
+    assert!(
+        install::under_full_check(&state.state_dir, trusted()).is_some(),
+        "the source is checked from now on"
+    );
+    assert_eq!(
+        told(&session, Duration::ZERO).await,
+        DubCheckState::Caught,
+        "told again"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_check_waits_past_the_first_media_before_asking_anything() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    let log = fake::log();
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    state.sessions.note_media_fetch();
+    tokio::time::sleep(SETTLE / 2).await;
+    assert_eq!(subs_asked(&log), 0, "not while the player starts");
+    assert_eq!(
+        told(&id_of(&answer), ANSWER_WAIT).await,
+        DubCheckState::Caught
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_that_cannot_say_tells_nothing_and_is_counted() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    let log = fake::log();
+    // The master alone: the segments cannot be read.
+    let sample = sample_with(Files::default().master(trusted(), COPIED_SUB), &log);
+    let answer = told_sampled(&state, session_on(&state), Some(sample));
+    state.sessions.note_media_fetch();
+    assert_eq!(
+        told(&id_of(&answer), ANSWER_WAIT).await,
+        DubCheckState::Clean
+    );
+    let kept = watched(&state);
+    assert_eq!((kept.unknown, kept.hits.len()), (1, 0));
+    assert_eq!(install::under_full_check(&state.state_dir, trusted()), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn media_served_before_the_answer_is_not_the_play_starting() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    let log = fake::log();
+    // The episode before, still playing a moment ago.
+    state
+        .sessions
+        .note_media_fetch_at(Instant::now() - std::time::Duration::from_secs(1));
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    assert_eq!(
+        told(&id_of(&answer), SETTLE * 4).await,
+        DubCheckState::Checking
+    );
+    assert_eq!(subs_asked(&log), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_whose_player_never_starts_is_never_checked() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    let log = fake::log();
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    assert_eq!(
+        told(&id_of(&answer), START_WAIT + SETTLE * 2).await,
+        DubCheckState::Clean,
+        "nothing to tell"
+    );
+    assert_eq!(subs_asked(&log), 0, "nothing asked");
+    let kept = watched(&state);
+    assert_eq!((kept.clean, kept.unknown, kept.hits.len()), (0, 0, 0));
+}
+
+#[tokio::test]
+async fn a_play_not_sampled_runs_no_check_and_tells_nothing() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    let answer = told_sampled(&state, session_on(&state), None);
+    assert!(!answer.dub_check);
+    assert_eq!(
+        told(&id_of(&answer), Duration::ZERO).await,
+        DubCheckState::Clean
+    );
+    assert!(!install::path_in(&state.state_dir).exists());
+}
+
+#[tokio::test]
+async fn an_unknown_session_has_nothing_to_tell_at_once() {
+    let started = tokio::time::Instant::now();
+    assert_eq!(
+        told(&SessionId::new(), ANSWER_WAIT).await,
+        DubCheckState::Clean
+    );
+    assert!(started.elapsed() < ANSWER_WAIT, "no wait");
+}
+
+#[test]
+fn the_oldest_sessions_are_forgotten_past_the_kept_count() {
+    let mut book = Book::default();
+    let first = SessionId::new();
+    let _first_sender = book.open(first);
+    let later: Vec<_> = (0..KEPT).map(|_| book.open(SessionId::new())).collect();
+    assert!(book.get(&first).is_none(), "forgotten");
+    assert_eq!(later.len(), KEPT);
+}
+
+#[test]
+fn what_a_check_found_is_what_the_page_is_told() {
+    let hit = install::Hit::default();
+    assert_eq!(state_of(&Found::Hit(hit)), DubCheckState::Caught);
+    assert_eq!(state_of(&Found::Clean), DubCheckState::Clean);
+    assert_eq!(state_of(&Found::Unknown), DubCheckState::Clean);
+}

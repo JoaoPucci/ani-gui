@@ -494,6 +494,21 @@ export interface CreateSessionResponse {
 	 *  line, which records another show: record no id, and write no
 	 *  tracker for it. */
 	line_kept?: boolean;
+	/** Whether the dub self-check samples this play: the page asks what
+	 *  it found by the session (`GET /api/play/dub-check`,
+	 *  `dubCheckNow`). Absent for every other play. */
+	dub_check?: boolean;
+}
+
+/** Where a play's dub self-check stands: still checking, nothing to
+ *  tell (a real dub, a check that could not say, or no check), or the
+ *  dub caught as the original audio. */
+export const DUB_CHECK_STATES = ['checking', 'clean', 'caught'] as const;
+export type DubCheckState = (typeof DUB_CHECK_STATES)[number];
+
+/** What `GET /api/play/dub-check` answers. */
+export interface DubCheck {
+	state: DubCheckState;
 }
 
 /** Which copy of a season a version is: the provider lists some

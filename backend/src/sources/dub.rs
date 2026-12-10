@@ -311,5 +311,9 @@ fn defines(text: &str, from: &str) -> Variables {
 mod tests;
 
 #[cfg(test)]
+#[path = "dub/testing.rs"]
+pub(crate) mod testing;
+
+#[cfg(test)]
 #[path = "dub/compare_prop_test.rs"]
 mod compare_prop_tests;

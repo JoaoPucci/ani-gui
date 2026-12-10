@@ -51,6 +51,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 import {
+	DUB_CHECK_STATES,
 	MEDIA_KINDS,
 	VERSION_KINDS,
 	type AiringStatus,
@@ -69,6 +70,7 @@ import {
 	type Config,
 	type CreateSessionResponse,
 	type DownloadArgs,
+	type DubCheck,
 	type DownloadProgress,
 	type DownloadResponse,
 	type ExternalPlayerKind,
@@ -447,8 +449,10 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		versions: '?object[]',
 		version: '?string',
 		own_listing: '?boolean',
-		line_kept: '?boolean'
+		line_kept: '?boolean',
+		dub_check: '?boolean'
 	} satisfies Spec<CreateSessionResponse>,
+	DubCheck: { state: 'string' } satisfies Spec<DubCheck>,
 	SessionSubtitle: {
 		lang: 'string',
 		label: 'string',
@@ -1249,6 +1253,7 @@ const SEAMS = ['from', 'into'] as const;
 same<(typeof SEAMS)[number], Seam>(true);
 same<OfferWithheld['reason'], (typeof OFFER_WITHHELD_REASONS)[number]>(true);
 same<NonNullable<ShowOffer['unsettled']>, (typeof OFFER_UNSETTLED)[number]>(true);
+same<DubCheck['state'], (typeof DUB_CHECK_STATES)[number]>(true);
 const OFFER_KINDS = ['guess', 'again'] as const;
 same<(typeof OFFER_KINDS)[number], NonNullable<LinkVerdict['offer']>>(true);
 
@@ -1275,7 +1280,8 @@ const ENUMS: Record<string, readonly string[]> = {
 	OnboardingSurface: ONBOARDING_SURFACES,
 	OnboardingMoment: ONBOARDING_MOMENTS,
 	OfferWithheldReason: OFFER_WITHHELD_REASONS,
-	OfferUnsettled: OFFER_UNSETTLED
+	OfferUnsettled: OFFER_UNSETTLED,
+	DubCheckState: DUB_CHECK_STATES
 };
 
 // — The error envelope ——————————————————————————————————————————————

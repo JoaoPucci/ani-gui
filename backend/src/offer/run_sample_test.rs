@@ -2,14 +2,13 @@
 //! (section 5.4): which plays it counts, which it samples, and a source
 //! it caught judged as checked.
 
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use super::fake::{log, pool, show, url_of, Answer, Fake, Log, PLAY};
+use super::fake::{log, pool, show, Answer, Fake, Log, PLAY};
 use super::*;
-use crate::error::AniError;
 use crate::sources::dub::install::{self, Record, Watched};
+use crate::sources::dub::testing::Files;
 use crate::sources::dub::StreamFiles;
 use crate::sources::{Audio, EpisodeAsk};
 
@@ -23,52 +22,6 @@ fn trusted() -> SourceId {
 }
 fn checked() -> SourceId {
     crate::sources::registry::ORDER[1]
-}
-
-/// Stream files by address, the same file for a source's sub and dub.
-#[derive(Default)]
-struct Files {
-    text: HashMap<String, String>,
-    bytes: HashMap<String, Vec<u8>>,
-}
-
-impl Files {
-    /// `id`'s file for episode 1, served as `master` for its sub and its
-    /// dub alike: three segments of a 360 rendition.
-    fn copied(mut self, id: SourceId, master: &str) -> Self {
-        let base = format!("https://{}.test/360/", id.label());
-        self.text.insert(url_of(id, "1"), master.into());
-        self.text.insert(
-            format!("{base}index.m3u8"),
-            "#EXTM3U\n#EXTINF:10.0,\na.ts\n#EXTINF:10.0,\nb.ts\n#EXTINF:10.0,\nc.ts\n#EXT-X-ENDLIST\n"
-                .into(),
-        );
-        for (name, fill) in [("a", 1u8), ("b", 2), ("c", 3)] {
-            let mut packet = vec![0x47];
-            packet.extend(std::iter::repeat_n(fill, 187));
-            self.bytes.insert(format!("{base}{name}.ts"), packet);
-        }
-        self
-    }
-
-    fn master(mut self, id: SourceId, master: &str) -> Self {
-        self.text.insert(url_of(id, "1"), master.into());
-        self
-    }
-}
-
-#[async_trait::async_trait]
-impl StreamFiles for Files {
-    async fn text(&self, _: &Cx, url: &str, _: Option<&str>) -> Result<(String, String), AniError> {
-        self.text
-            .get(url)
-            .map(|body| (body.clone(), url.to_string()))
-            .ok_or(AniError::Upstream { status: 404 })
-    }
-
-    async fn bytes(&self, _: &Cx, url: &str, _: Option<&str>) -> Result<Vec<u8>, AniError> {
-        self.bytes.get(url).cloned().ok_or(AniError::Network)
-    }
 }
 
 fn seats(log: &Arc<Mutex<Log>>, files: Files, answers: [Answer; 3]) -> Vec<Seat> {

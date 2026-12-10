@@ -4,6 +4,11 @@
     "WATCH_LATER_BRIDGE_MAX_IDS": 500
   },
   "enums": {
+    "DubCheckState": [
+      "checking",
+      "clean",
+      "caught"
+    ],
     "EntryView.status": [
       "planning",
       "watching",
@@ -978,6 +983,7 @@
     "CreateSessionResponse": {
       "full": {
         "cache_hit": true,
+        "dub_check": true,
         "episode": "12.5",
         "episode_unverified": true,
         "former_episode": "24.5",
@@ -1025,6 +1031,14 @@
       },
       "min": {
         "dest_dir": "/home/u/Downloads/Frieren"
+      }
+    },
+    "DubCheck": {
+      "full": {
+        "state": "caught"
+      },
+      "min": {
+        "state": "caught"
       }
     },
     "Ended": {

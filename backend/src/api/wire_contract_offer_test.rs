@@ -2,13 +2,15 @@
 //! check answers in the video sources' mode and the names its answer
 //! carries; and the two reads a page makes beside the check in
 //! either mode, where its viewer goes and what is known of the other
-//! audio. Split from `wire_contract_test.rs` like the
+//! audio; and what the dub self-check of a play tells its page.
+//! Split from `wire_contract_test.rs` like the
 //! routes are from `api/mod.rs`. The check's question is the released
 //! one (`AvailabilityArgs`), held by its own entry in the main file.
 
 use serde_json::{json, Map, Value};
 
 use super::{request, response, some};
+use crate::commands::play_sources_dub_check::{DubCheck, DubCheckState};
 use crate::offer::merge::{OfferedVersion, Reason, ShowOffer, Unsettled, Withheld};
 use crate::offer::resume::{OtherAudio, Span};
 use crate::offer::steps::{
@@ -61,6 +63,10 @@ fn offer(full: bool) -> ShowOffer {
         revision: "9f3c1a0d5b7e2468".into(),
     }
 }
+
+const DUB_CHECK: DubCheck = DubCheck {
+    state: DubCheckState::Caught,
+};
 
 const STEP: Step = Step {
     episode: 13.0,
@@ -115,6 +121,7 @@ pub(super) fn responses(out: &mut Map<String, Value>) {
     put("OfferVersion", response(&version(true), &version(false)));
     put("OfferSpan", response(&SPAN, &SPAN));
     put("OfferWithheld", response(&WITHHELD, &WITHHELD));
+    put("DubCheck", response(&DUB_CHECK, &DUB_CHECK));
 }
 
 pub(super) fn requests(out: &mut Map<String, Value>) {
@@ -134,5 +141,9 @@ pub(super) fn enums(out: &mut Map<String, Value>) {
     out.insert(
         "OfferUnsettled".into(),
         super::names(&units!(Unsettled: Refused, Unanswered)),
+    );
+    out.insert(
+        "DubCheckState".into(),
+        super::names(&units!(DubCheckState: Checking, Clean, Caught)),
     );
 }

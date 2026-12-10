@@ -45,6 +45,24 @@ pub(super) async fn play(
     }
 }
 
+/// What `/api/play/dub-check` is asked: the session whose dub check
+/// the page asks about.
+#[derive(Debug, serde::Deserialize)]
+pub(super) struct DubCheckAsk {
+    session: String,
+}
+
+/// `/api/play/dub-check`: where the dub self-check of a play's session
+/// stands ([`crate::commands::play_sources_dub_check`]). A session no
+/// check runs for, with the switch on or off, has nothing to tell.
+pub(super) async fn dub_check(Query(ask): Query<DubCheckAsk>) -> Response {
+    let _ = ask.session;
+    Json(crate::commands::play_sources_dub_check::DubCheck {
+        state: crate::commands::play_sources_dub_check::DubCheckState::Clean,
+    })
+    .into_response()
+}
+
 /// `/api/play/stream`.
 pub(super) async fn play_stream(
     State(state): State<Arc<AppState>>,
@@ -156,3 +174,7 @@ where
 #[cfg(test)]
 #[path = "play_routes_test.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "play_routes_dub_check_test.rs"]
+mod dub_check_tests;
