@@ -26,9 +26,10 @@ pub fn forget_rows(pool: &SqlitePool, kitsu_id: &str, key: &str, episode: &str, 
     }
 }
 
-/// Drop the extra `label` from copy `key`: the address it was played
-/// at answered that it is gone. The next listing read lists it again
-/// if hianime still does.
+/// Drop the extra `label` from copy `key`: every address it could be
+/// played at answered that it is gone, with no rows of its own that
+/// play and no guess left to ask in any audio. The next listing read
+/// lists it again if hianime still does.
 pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, label: &str) {
     let _held = WRITE
         .lock()

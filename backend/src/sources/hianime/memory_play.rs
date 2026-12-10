@@ -32,9 +32,9 @@
 //! ([`super::memory::forget_rows`]). An extra whose guessed addresses
 //! in an audio all answer gone is no longer guessed or offered in that
 //! audio ([`super::memory::forget_guesses`]) when it has rows of its
-//! own that play, and otherwise leaves the listing
-//! ([`super::memory::forget_extra`]), either until hianime's listing
-//! is read again. Any other failure keeps what is
+//! own that play or a guess still to ask in another audio, and
+//! otherwise leaves the listing ([`super::memory::forget_extra`]),
+//! either until hianime's listing is read again. Any other failure keeps what is
 //! remembered. Nothing here is hianime's site answering, so nothing is
 //! recorded in its health.
 
