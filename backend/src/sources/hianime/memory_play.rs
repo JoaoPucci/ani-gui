@@ -33,15 +33,28 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use super::memory::{self, memory_usable, Copy, Listing};
-use super::memory_listing::{numbered, renumbered};
+use super::memory::{self, memory_usable};
+#[cfg(test)]
+use super::memory_listing::numbered;
+
+#[path = "memory_play_fetch.rs"]
+mod fetch;
+
+#[path = "memory_play_guess.rs"]
+mod guess;
+#[cfg(test)]
+use guess::by_row;
+use guess::{asked_first, kind_of};
+
+#[path = "memory_play_kept.rs"]
+mod kept;
 use crate::app::AppState;
+#[cfg(test)]
 use crate::commands::play_native_versions::VersionKind;
-use crate::scraper::provider::ResolvedStream;
 use crate::sources::contract::ListedRow;
 use crate::sources::listing::Memory;
 use crate::sources::registry::memory::Readers;
-use crate::sources::{Audio, EpisodeAsk, KeptPlayable, Served, ShowQuery, Version};
+use crate::sources::{Audio, EpisodeAsk, KeptPlayable, Served, ShowQuery};
 
 /// How many streams served from memory are kept to measure: the play
 /// measures the stream it was just served.
@@ -75,224 +88,12 @@ impl Remembered {
         let config = crate::config::read_config(&self.state.config_path).unwrap_or_default();
         !crate::sources::switches::switches(&config.sources_off).is_on(super::DESCRIPTOR.id)
     }
-
-    /// The first of `urls` that plays at `quality`, with every one
-    /// asked before it that answered gone.
-    async fn tried(&self, urls: &[String], quality: &str) -> (Option<ResolvedStream>, Vec<String>) {
-        let mut gone = Vec::new();
-        for url in urls {
-            let Some(pages) = crate::sources::registry::memory::pages_at(&self.state, url) else {
-                continue;
-            };
-            match pages.resolve_at(url, quality).await {
-                Ok(Some(stream)) => {
-                    let mut served = self.served.lock().unwrap_or_else(|e| e.into_inner());
-                    served.push_front((stream.url.clone(), url.clone()));
-                    served.truncate(SERVED_KEPT);
-                    return (Some(stream), gone);
-                }
-                Ok(None) => gone.push(url.clone()),
-                Err(failed) => {
-                    tracing::debug!(error = ?failed.error, "hianime memory: an address did not play");
-                }
-            }
-        }
-        (None, gone)
-    }
-
-    /// Episode `label` of `copy`, from its own remembered rows in
-    /// `mode`.
-    async fn own_rows(
-        &self,
-        kitsu_id: &str,
-        copy: &Copy,
-        label: &str,
-        mode: &str,
-        quality: &str,
-    ) -> Option<ResolvedStream> {
-        let pool = &self.state.cache_pool;
-        let kept = memory::episode(pool, kitsu_id, &copy.key, label)?;
-        let urls: Vec<String> = kept
-            .rows
-            .iter()
-            .filter(|row| row.mode == mode)
-            .map(|row| row.embed_url.clone())
-            .collect();
-        let (served, gone) = self.tried(&urls, quality).await;
-        memory::forget_rows(pool, kitsu_id, &copy.key, label, &gone);
-        served
-    }
-
-    /// Extra `label` of `copy`, at the numbered address by its row.
-    async fn guessed(
-        &self,
-        kitsu_id: &str,
-        listing: &Listing,
-        copy: &Copy,
-        label: &str,
-        mode: &str,
-        quality: &str,
-    ) -> Option<ResolvedStream> {
-        let extra = copy.extras.iter().find(|extra| extra.label == label)?;
-        if !listing.by_its_row(extra) || listing.guesses_gone(&copy.key, label, mode) {
-            return None;
-        }
-        let pool = &self.state.cache_pool;
-        let urls = by_row(
-            &memory::episodes(pool, kitsu_id, &copy.key),
-            mode,
-            extra.slot,
-        );
-        if urls.is_empty() {
-            return None;
-        }
-        let (served, gone) = self.tried(&urls, quality).await;
-        if served.is_none() && gone.len() == urls.len() {
-            // Gone at every guess: with rows of its own that play, the
-            // extra stays for them and is not guessed in this audio
-            // again; with none, it is no longer where its row was.
-            let readers = self.readers();
-            let own_rows = memory::episode(pool, kitsu_id, &copy.key, label)
-                .is_some_and(|kept| kept.rows.iter().any(|row| readers.read(&row.embed_url)));
-            if own_rows {
-                memory::forget_guesses(pool, kitsu_id, &copy.key, label, mode);
-            } else {
-                memory::forget_extra(pool, kitsu_id, &copy.key, label);
-            }
-        }
-        served
-    }
-}
-
-/// The addresses of row `slot` in `mode`, guessed from `episodes`'
-/// rows: each remembered numbered address that names its own
-/// episode's row, moved to `slot`, once each.
-fn by_row(episodes: &[(String, memory::Episode)], mode: &str, slot: u32) -> Vec<String> {
-    let mut urls: Vec<String> = Vec::new();
-    for (_, episode) in episodes {
-        for row in episode.rows.iter().filter(|row| row.mode == mode) {
-            let names_its_row = numbered(&row.embed_url).is_some_and(|(_, n)| n == episode.slot);
-            let moved = names_its_row
-                .then(|| renumbered(&row.embed_url, episode.slot, slot))
-                .flatten();
-            if let Some(url) = moved.filter(|url| !urls.contains(url)) {
-                urls.push(url);
-            }
-        }
-    }
-    urls
-}
-
-/// Whether `ask` of `show` is asked of the memory before hianime's
-/// site: a copy other than the standard one, an episode with no whole
-/// number (an extra), or one past the catalogue's count.
-fn asked_first(show: &ShowQuery, ask: &EpisodeAsk) -> bool {
-    let named = ask
-        .version
-        .as_deref()
-        .is_some_and(|label| label != VersionKind::Standard.as_str());
-    let past = match ask.number() {
-        None => true,
-        Some(n) => show.episode_count.is_some_and(|count| n > count),
-    };
-    named || past
-}
-
-/// Whether `row` plays from memory in `mode`: it is in that audio, on
-/// the host of a site that can be built here.
-fn plays(readers: &Readers, row: &memory::Row, mode: &str) -> bool {
-    row.mode == mode && readers.read(&row.embed_url)
-}
-
-/// The copy a label names.
-fn kind_of(label: Option<&str>) -> Option<VersionKind> {
-    [VersionKind::Standard, VersionKind::Uncensored]
-        .into_iter()
-        .find(|kind| Some(kind.as_str()) == label)
-}
-
-impl Remembered {
-    /// Whether extra `extra` of `copy` can be played from memory in
-    /// `mode`: from its own rows, or guessed at the numbered address
-    /// by its row as [`Self::guessed`] would.
-    fn extra_playable(
-        &self,
-        readers: &Readers,
-        kitsu_id: &str,
-        listing: &Listing,
-        copy: &Copy,
-        extra: &memory::Extra,
-        mode: &str,
-    ) -> bool {
-        let pool = &self.state.cache_pool;
-        let own = memory::episode(pool, kitsu_id, &copy.key, &extra.label)
-            .is_some_and(|kept| kept.rows.iter().any(|row| plays(readers, row, mode)));
-        let by_its_row = listing.by_its_row(extra)
-            && !listing.guesses_gone(&copy.key, &extra.label, mode)
-            && by_row(
-                &memory::episodes(pool, kitsu_id, &copy.key),
-                mode,
-                extra.slot,
-            )
-            .iter()
-            .any(|url| readers.read(url));
-        own || by_its_row
-    }
-
-    /// Whether copy `copy` has a remembered row in `mode` that plays.
-    fn copy_playable(&self, readers: &Readers, kitsu_id: &str, copy: &Copy, mode: &str) -> bool {
-        memory::episodes(&self.state.cache_pool, kitsu_id, &copy.key)
-            .iter()
-            .any(|(_, episode)| episode.rows.iter().any(|row| plays(readers, row, mode)))
-    }
 }
 
 #[async_trait]
 impl Memory for Remembered {
     fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> KeptPlayable {
-        if !memory_usable(self.off()) {
-            return KeptPlayable::default();
-        }
-        let Some(kitsu_id) = Some(show.kitsu_id.as_str()).filter(|id| !id.is_empty()) else {
-            return KeptPlayable::default();
-        };
-        let Some(listing) = memory::listing(&self.state.cache_pool, kitsu_id) else {
-            return KeptPlayable::default();
-        };
-        let mode = audio.mode();
-        let readers = self.readers();
-        let extras = listing.numbered().map_or_else(Vec::new, |copy| {
-            copy.extras
-                .iter()
-                .filter(|extra| {
-                    self.extra_playable(&readers, kitsu_id, &listing, copy, extra, mode)
-                })
-                .map(|extra| extra.label.clone())
-                .collect()
-        });
-        let numbered = listing.numbered().map(|copy| copy.key.as_str());
-        let another = listing.copies.iter().any(|copy| {
-            Some(copy.key.as_str()) != numbered
-                && self.copy_playable(&readers, kitsu_id, copy, mode)
-        });
-        let versions = if another && listing.copies.len() > 1 {
-            listing
-                .copies
-                .iter()
-                .filter_map(|copy| {
-                    Some(Version {
-                        label: copy.label.clone()?,
-                        key: copy.key.clone(),
-                        in_audio: self
-                            .copy_playable(&readers, kitsu_id, copy, mode)
-                            .then_some(true),
-                    })
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        KeptPlayable { extras, versions }
+        self.kept(show, audio)
     }
 
     fn first(&self, show: &ShowQuery, ask: &EpisodeAsk) -> bool {

@@ -133,8 +133,7 @@ pub async fn run_since(
         })
         .collect();
     let plan = plan(asked.ask, asked.show, &views, now, asked.copies);
-    let (steps, sites): (Vec<Step>, Vec<SiteAccess>) =
-        plan.walked().map(|(step, site)| (*step, site)).unzip();
+    let (steps, sites) = plan.walked_apart();
     let mut walk = Walk {
         pool,
         seats,

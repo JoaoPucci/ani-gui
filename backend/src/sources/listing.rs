@@ -43,8 +43,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use super::{
-    Audio, Ceiling, Cx, Descriptor, EpisodeAsk, RequestClass, Served, ShowQuery, SiteAccess,
-    Source, SourceError, Survey,
+    Audio, Ceiling, Cx, Descriptor, EpisodeAsk, Served, ShowQuery, SiteAccess, Source, SourceError,
+    Survey,
 };
 use crate::app::AppState;
 use crate::commands::availability::{self, ResolveVerdict, RowAtStart};
@@ -52,7 +52,9 @@ use crate::commands::play_native_resolve::NativeResolveRequest;
 use crate::commands::play_native_versions::VersionKind;
 use crate::commands::providers::{self, ResolveAttempt};
 use crate::scraper::provider::ProviderId;
-use crate::sources::health::{Failure, Outcome};
+use crate::sources::health::Failure;
+#[cfg(test)]
+use crate::sources::RequestClass;
 
 #[path = "listing_row.rs"]
 mod row;
@@ -63,6 +65,9 @@ mod answer;
 #[path = "listing_memory.rs"]
 mod memory;
 pub use memory::Memory;
+
+#[path = "listing_own.rs"]
+mod own;
 
 use row::{
     entry, failure, first_answer_within, kind_named, priority, question, read, unanswered, wanted,
@@ -79,78 +84,6 @@ pub struct ListingSource {
     memory: Option<Arc<dyn Memory>>,
 }
 
-impl ListingSource {
-    /// The source `descriptor` describes, asked through `provider`.
-    #[must_use]
-    pub const fn new(
-        state: Arc<AppState>,
-        descriptor: &'static Descriptor,
-        provider: ProviderId,
-    ) -> Self {
-        Self {
-            state,
-            descriptor,
-            provider,
-            memory: None,
-        }
-    }
-
-    /// This source, serving from `memory` what it remembers: all it is
-    /// asked with its site closed, and asked first with the site open
-    /// for what only its list knows of ([`Memory::first`]).
-    #[must_use]
-    pub fn with_memory(mut self, memory: Arc<dyn Memory>) -> Self {
-        self.memory = Some(memory);
-        self
-    }
-
-    /// `ask` of `show`, served from what the source remembers, when it
-    /// remembers something that serves it.
-    async fn remembered(&self, show: &ShowQuery, ask: &EpisodeAsk) -> Option<Served> {
-        self.memory.as_ref()?.serve(show, ask).await
-    }
-
-    /// Record in the source's health that its site answered (`None`)
-    /// or failed as `failed` says.
-    fn told(&self, failed: Option<Failure>) {
-        let outcome = failed.map_or(Outcome::Answered, Outcome::Failed);
-        crate::sources::health::record(
-            &self.state.cache_pool,
-            self.descriptor.id,
-            outcome,
-            crate::sources::facts::now(),
-        );
-    }
-
-    /// The source's kept row for `show` in `audio`, read as what the
-    /// source says to a request of `class`. No request is made.
-    ///
-    /// A viewer's ask to check again is told the row that says the
-    /// show is there past its window: it reaches a source closed to it
-    /// only when the source cannot be asked or its site has just
-    /// failed the ask, and what it is told then is read for what
-    /// exists and cannot be played now, never for what plays.
-    fn kept(
-        &self,
-        show: &ShowQuery,
-        audio: Audio,
-        class: RequestClass,
-    ) -> Result<Survey, SourceError> {
-        let row = |id: &str| {
-            availability::kept_row(&self.state, id, audio.mode()).or_else(|| {
-                (class == RequestClass::Recheck)
-                    .then(|| availability::seen_row(&self.state, id, audio.mode()))
-                    .flatten()
-            })
-        };
-        entry(show)
-            .and_then(row)
-            .map_or(Err(SourceError::Inconclusive), |row| {
-                read(&row, self.provider)
-            })
-    }
-}
-
 #[async_trait]
 impl Source for ListingSource {
     fn descriptor(&self) -> &'static Descriptor {
@@ -160,10 +93,7 @@ impl Source for ListingSource {
     /// What it remembers it can play without its site, when it
     /// remembers anything.
     fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> crate::sources::KeptPlayable {
-        self.memory
-            .as_ref()
-            .map(|memory| memory.kept_playable(show, audio))
-            .unwrap_or_default()
+        self.kept_from_memory(show, audio)
     }
 
     /// Its gate's word: any response from its site since the app
@@ -174,10 +104,8 @@ impl Source for ListingSource {
 
     async fn measure(&self, cx: &Cx, served: &Served) -> Option<f64> {
         // A stream its memory served is not its site's to measure.
-        if let Some(memory) = &self.memory {
-            if let Some(length) = memory.measure(served).await {
-                return length;
-            }
+        if let Some(length) = self.measured_from_memory(served).await {
+            return length;
         }
         let client = providers::client_for(&self.state, self.provider, priority(cx.class)).ok()?;
         crate::scraper::hls::measured(
@@ -234,22 +162,8 @@ impl Source for ListingSource {
         show: &ShowQuery,
         ask: &EpisodeAsk,
     ) -> Result<Served, SourceError> {
-        if cx.site == SiteAccess::Closed {
-            // With the site closed, what the source remembers is all
-            // there is to serve from; nothing remembered says nothing.
-            return self
-                .remembered(show, ask)
-                .await
-                .ok_or(SourceError::Inconclusive);
-        }
-        if self
-            .memory
-            .as_ref()
-            .is_some_and(|memory| memory.first(show, ask))
-        {
-            if let Some(served) = self.remembered(show, ask).await {
-                return Ok(served);
-            }
+        if let Some(answer) = self.memory_answer(cx, show, ask).await {
+            return answer;
         }
         let state: &AppState = &self.state;
         let mode = ask.audio.mode();

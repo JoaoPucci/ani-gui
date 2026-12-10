@@ -35,7 +35,9 @@
 use std::time::Duration;
 
 use crate::sources::notes::Notes;
-use crate::sources::{Addressing, Budget, EpisodeAsk, ShowQuery, SiteAccess, SourceId};
+#[cfg(test)]
+use crate::sources::SiteAccess;
+use crate::sources::{Addressing, Budget, EpisodeAsk, ShowQuery, SourceId};
 
 /// What the plan is told of one source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,23 +101,6 @@ impl Plan {
         self.steps.iter().filter(|step| step.skip.is_none())
     }
 
-    /// The steps a play walks, in order, each with whether its source
-    /// may ask its site: every step asked, open, and every step a
-    /// source with a list of its own was skipped for as unusable,
-    /// closed. Such a source may serve from what it remembers without
-    /// its site.
-    pub fn walked(&self) -> impl Iterator<Item = (&Step, SiteAccess)> {
-        self.steps.iter().filter_map(|step| match step.skip {
-            None => Some((step, SiteAccess::Open)),
-            Some(Skip::Unusable)
-                if step.source.descriptor().addressing == Addressing::ByOwnListing =>
-            {
-                Some((step, SiteAccess::Closed))
-            }
-            Some(_) => None,
-        })
-    }
-
     /// Whether a source that could have answered was skipped because
     /// it cannot be asked now.
     #[must_use]
@@ -128,6 +113,9 @@ impl Plan {
 
 #[path = "plan_copies.rs"]
 mod copies;
+
+#[path = "plan_walked.rs"]
+mod walked;
 
 #[cfg(test)]
 #[path = "plan_walked_prop_test.rs"]
