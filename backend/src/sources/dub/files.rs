@@ -35,10 +35,11 @@ pub trait StreamFiles: Send + Sync {
     async fn bytes(&self, cx: &Cx, url: &str, referer: Option<&str>) -> Result<Vec<u8>, AniError>;
 
     /// The bytes `range` names of what `url` serves, asked with
-    /// `referer`.
+    /// `referer`. By default, what `url` serves read whole, up to the
+    /// cap, and the range taken from it.
     ///
     /// # Errors
-    /// As [`Self::bytes`].
+    /// As [`Self::bytes`], and a range past the last byte served.
     async fn range(
         &self,
         cx: &Cx,
@@ -46,9 +47,21 @@ pub trait StreamFiles: Send + Sync {
         referer: Option<&str>,
         range: ByteRange,
     ) -> Result<Vec<u8>, AniError> {
-        let _ = range;
-        self.bytes(cx, url, referer).await
+        within(&self.bytes(cx, url, referer).await?, range)
     }
+}
+
+/// The bytes `range` names of `whole`, or the failure of a range past
+/// its end.
+fn within(whole: &[u8], range: ByteRange) -> Result<Vec<u8>, AniError> {
+    usize::try_from(range.start)
+        .ok()
+        .zip(usize::try_from(range.len).ok())
+        .and_then(|(start, len)| whole.get(start..start.checked_add(len)?))
+        .map(<[u8]>::to_vec)
+        .ok_or_else(|| AniError::ParseFailed {
+            detail: "a segment's range past what its address served".into(),
+        })
 }
 
 /// The production reader: the proxy's client and per-host budget, the
@@ -101,18 +114,56 @@ impl StreamFiles for ProxyFiles {
     }
 
     async fn bytes(&self, cx: &Cx, url: &str, referer: Option<&str>) -> Result<Vec<u8>, AniError> {
+        self.read(cx, url, referer, None)
+            .await
+            .map(|(body, _)| body)
+    }
+
+    /// Asked by a `Range` header, as the player asks; a host that
+    /// answers with the whole has the range taken from it.
+    async fn range(
+        &self,
+        cx: &Cx,
+        url: &str,
+        referer: Option<&str>,
+        range: ByteRange,
+    ) -> Result<Vec<u8>, AniError> {
+        match self.read(cx, url, referer, Some(range)).await? {
+            (body, true) => Ok(body),
+            (whole, false) => within(&whole, range),
+        }
+    }
+}
+
+impl ProxyFiles {
+    /// What `url` serves, asked with `referer` and for `range` when one
+    /// is given, up to the cap, beside whether the host answered with
+    /// the range alone.
+    async fn read(
+        &self,
+        cx: &Cx,
+        url: &str,
+        referer: Option<&str>,
+        range: Option<ByteRange>,
+    ) -> Result<(Vec<u8>, bool), AniError> {
         let url = parsed(url)?;
+        // A range of no bytes names no last byte, and is asked whole.
+        let asked = range.and_then(|r| {
+            let last = r.start.checked_add(r.len.checked_sub(1)?)?;
+            Some(format!("bytes={}-{last}", r.start))
+        });
         let answer = crate::proxy::upstream::fetch_streaming(
             &self.client,
             &self.budget,
             admission(cx),
             &url,
             referer.unwrap_or_default(),
-            None,
+            asked.as_deref(),
         )
         .await?;
+        let partial = answer.status() == reqwest::StatusCode::PARTIAL_CONTENT;
         match crate::proxy::upstream::read_body_capped(answer, SEGMENT_CAP).await {
-            Ok(crate::proxy::upstream::CappedBody::Whole(body)) => Ok(body.to_vec()),
+            Ok(crate::proxy::upstream::CappedBody::Whole(body)) => Ok((body.to_vec(), partial)),
             Ok(crate::proxy::upstream::CappedBody::Oversized) => Err(AniError::ParseFailed {
                 detail: "a segment past the dub check's cap".into(),
             }),

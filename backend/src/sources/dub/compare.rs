@@ -67,8 +67,8 @@ pub(super) async fn compared(
             return Verdict::Unknown;
         };
         let (Ok(a), Ok(b)) = tokio::join!(
-            files.bytes(cx, &sub_list[i].url, sub.referer),
-            files.bytes(cx, &dub_list[i].url, dub.referer),
+            read(files, cx, &sub_list[i], sub.referer),
+            read(files, cx, &dub_list[i], dub.referer),
         ) else {
             return Verdict::Unknown;
         };
@@ -111,5 +111,20 @@ async fn side_by_side(
             Some((segments(&a_text, &a_from)?, segments(&b_text, &b_from)?))
         }
         _ => None,
+    }
+}
+
+/// `segment`'s bytes, asked with `referer`: its range of what its
+/// address serves, when its playlist gives one, as the player reads
+/// it, or what its address serves.
+async fn read(
+    files: &dyn StreamFiles,
+    cx: &Cx,
+    segment: &Segment,
+    referer: Option<&str>,
+) -> Result<Vec<u8>, crate::error::AniError> {
+    match segment.range {
+        Some(range) => files.range(cx, &segment.url, referer, range).await,
+        None => files.bytes(cx, &segment.url, referer).await,
     }
 }
