@@ -205,30 +205,37 @@ impl ListingSink for Recorder<'_> {
         let Some((on, kitsu_id, begun)) = &self.learning else {
             return;
         };
-        crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked);
-        // What a source remembers it may play from without resolving
-        // anything, so a stamp an earlier version wrote with a row's
-        // former tag is put right from the listing as it is kept, as a
-        // resolve puts it right from the listing it resolved: a play
-        // from memory leaves none that listing would. A show removed
-        // from history since the walk began is not stamped, the removal
-        // having taken its numbering with the row
-        // ([`crate::commands::play_native_record::stamp_numbering`]).
         let asked = crate::history::guard::Asked {
             begun: *begun,
             page: crate::history::kitsu_id_in(kitsu_id),
         };
         crate::history::guard::hold(&self.state.history_path, |held| {
+            // A show removed from history since the walk began took what
+            // was remembered of it, and its numbering, with its row
+            // ([`crate::commands::play_native_record::stamp_numbering`]):
+            // the walk writes none of it back. Decided under the lock
+            // the removal holds while it forgets.
+            if picked
+                .copies
+                .iter()
+                .any(|copy| held.removed_since(asked, &copy.key))
+            {
+                return;
+            }
+            crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked);
+            // What a source remembers it may play from without resolving
+            // anything, so a stamp an earlier version wrote with a row's
+            // former tag is put right from the listing as it is kept, as
+            // a resolve puts it right from the listing it resolved: a
+            // play from memory leaves none that listing would.
             for copy in &picked.copies {
-                if !held.removed_since(asked, &copy.key) {
-                    crate::commands::numbering_offset::retag_from_listing(
-                        self.state,
-                        &copy.key,
-                        copy.episodes,
-                        picked.unread_past,
-                        self.hearing(&copy.key),
-                    );
-                }
+                crate::commands::numbering_offset::retag_from_listing(
+                    self.state,
+                    &copy.key,
+                    copy.episodes,
+                    picked.unread_past,
+                    self.hearing(&copy.key),
+                );
             }
         });
     }
