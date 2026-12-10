@@ -151,7 +151,8 @@ pub(crate) fn still_downloading(_: SourceId) -> String {
 /// Kitsu entry `kitsu`.
 ///
 /// # Errors
-/// [`crate::error::AniError::NotPlayableNow`] or
+/// [`crate::error::AniError::NotPlayableNow`],
+/// [`crate::error::AniError::NoDub`] or
 /// [`crate::error::AniError::EpisodeUnavailable`] when nothing served
 /// it; what the session's creation fails with.
 pub async fn play<F>(

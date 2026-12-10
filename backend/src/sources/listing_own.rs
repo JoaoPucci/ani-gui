@@ -1,18 +1,14 @@
 //! The listing source's own steps: building it, what its memory
-//! answers before its site, recording its health, and reading its kept
-//! row.
+//! answers before its site, and recording its health.
 
 use std::sync::Arc;
 
-use super::row::{entry, read};
 use super::{ListingSource, Memory};
 use crate::app::AppState;
-use crate::commands::availability;
 use crate::scraper::provider::ProviderId;
 use crate::sources::health::{Failure, Outcome};
 use crate::sources::{
-    Audio, Cx, Descriptor, EpisodeAsk, KeptPlayable, RequestClass, Served, ShowQuery, SiteAccess,
-    SourceError, Survey,
+    Audio, Cx, Descriptor, EpisodeAsk, KeptPlayable, Served, ShowQuery, SiteAccess, SourceError,
 };
 
 impl ListingSource {
@@ -56,34 +52,6 @@ impl ListingSource {
             outcome,
             crate::sources::facts::now(),
         );
-    }
-
-    /// The source's kept row for `show` in `audio`, read as what the
-    /// source says to a request of `class`. No request is made.
-    ///
-    /// A viewer's ask to check again is told the row that says the
-    /// show is there past its window: it reaches a source closed to it
-    /// only when the source cannot be asked or its site has just
-    /// failed the ask, and what it is told then is read for what
-    /// exists and cannot be played now, never for what plays.
-    pub(super) fn kept(
-        &self,
-        show: &ShowQuery,
-        audio: Audio,
-        class: RequestClass,
-    ) -> Result<Survey, SourceError> {
-        let row = |id: &str| {
-            availability::kept_row(&self.state, id, audio.mode()).or_else(|| {
-                (class == RequestClass::Recheck)
-                    .then(|| availability::seen_row(&self.state, id, audio.mode()))
-                    .flatten()
-            })
-        };
-        entry(show)
-            .and_then(row)
-            .map_or(Err(SourceError::Inconclusive), |row| {
-                read(&row, self.provider)
-            })
     }
 
     /// What the memory answers of `ask` before the site is asked, when

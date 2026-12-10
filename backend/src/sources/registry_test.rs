@@ -257,3 +257,18 @@ fn a_source_asked_by_number_reads_the_pages_of_its_own_site_and_no_other() {
     );
     assert_eq!(clients::direct_site(SourceId::Hianime), None);
 }
+
+#[test]
+fn every_source_built_hands_the_dub_check_its_files() {
+    // Without them a dub file that says nothing of its audio plays
+    // unjudged ([`crate::sources::dub`]).
+    let sites: Vec<_> = by_number()
+        .into_iter()
+        .map(|id| (id, std::sync::Arc::new(StoodIn::default())))
+        .collect();
+    let state = standing_in(&sites);
+    for id in ORDER {
+        let built = source(*id, &state).expect("built");
+        assert!(built.files().is_some(), "{id:?}");
+    }
+}

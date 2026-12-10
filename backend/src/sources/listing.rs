@@ -69,6 +69,9 @@ pub use memory::Memory;
 #[path = "listing_own.rs"]
 mod own;
 
+#[path = "listing_kept.rs"]
+mod kept;
+
 use row::{
     entry, failure, first_answer_within, kind_named, priority, question, read, unanswered, wanted,
 };
@@ -94,6 +97,12 @@ impl Source for ListingSource {
     /// remembers anything.
     fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> crate::sources::KeptPlayable {
         self.kept_from_memory(show, audio)
+    }
+
+    /// The proxy's own reader of streams: the way the player reads the
+    /// files this source serves.
+    fn files(&self) -> Option<Arc<dyn crate::sources::dub::StreamFiles>> {
+        Some(Arc::new(crate::sources::dub::ProxyFiles::of(&self.state)))
     }
 
     /// Its gate's word: any response from its site since the app

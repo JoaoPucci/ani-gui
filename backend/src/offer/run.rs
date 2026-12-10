@@ -15,9 +15,13 @@
 //! have spent its budget. A refusal by the app's own gate is never
 //! recorded.
 //!
-//! The file served first is checked against Kitsu's length for the
-//! episode ([`super::length_check`]), and then against the subtitles
-//! the viewer wants. See [`run`].
+//! A file served for a dub is judged before it is taken
+//! ([`crate::sources::dub`]): one that holds no dub is passed over, as
+//! a source that does not have the episode is, and the play that ends
+//! with nothing served says so ([`Unserved::NoDub`]). The file taken is
+//! checked against Kitsu's length for the episode
+//! ([`super::length_check`]), and then against the subtitles the viewer
+//! wants. See [`run`].
 //!
 //! After [`WATCHDOG`] with nothing served, counted from the play's
 //! start ([`Since`]), the page is told the play is still working, and
@@ -89,6 +93,14 @@ pub enum Unserved {
     NotNow,
     /// Every source that could be asked said it does not have it.
     Unavailable,
+    /// A dub was asked, and every file served as one held the original
+    /// audio, while every other source that could be asked said it
+    /// does not have the episode. `sub_served` says whether a source
+    /// was seen serving the episode's sub.
+    NoDub {
+        /// Whether a source was seen serving the episode's sub.
+        sub_served: bool,
+    },
 }
 
 /// Run the plan for `asked` over `seats`, telling `on_still` which
@@ -144,6 +156,7 @@ pub async fn run_since(
         sites,
         // No source seated is no source that said no.
         not_now: plan.skipped_unusable() || seats.is_empty(),
+        no_dub: dub::passed_over(pool, seats, asked, &plan),
         now,
         watch: Watch {
             due: since.due,
@@ -163,11 +176,7 @@ pub async fn run_since(
             });
         }
     }
-    Err(if walk.not_now {
-        Unserved::NotNow
-    } else {
-        Unserved::Unavailable
-    })
+    Err(walk.unserved())
 }
 
 /// One play's walk down its plan: the steps asked, what each answered,
@@ -186,6 +195,10 @@ struct Walk<'a, 'f> {
     /// taken by a play naming none: no notes describe it.
     unnoted: Vec<bool>,
     not_now: bool,
+    /// Whether a file served for the dub, or a source's note passed
+    /// over, held no dub: `Some` with whether a source was seen serving
+    /// the sub.
+    no_dub: Option<bool>,
     now: u64,
     watch: Watch<'f>,
 }
@@ -223,31 +236,40 @@ impl Walk<'_, '_> {
         if let Some(answer) = &self.answers[i] {
             return answer.clone();
         }
-        let answer = self.ask(i).await;
+        let answer = match self.ask(i).await {
+            Some(served) => self.judged(i, served).await,
+            None => None,
+        };
         self.answers[i] = Some(answer.clone());
         answer
     }
 
-    async fn ask(&mut self, i: usize) -> Option<Served> {
-        let seat = self.seat(i).clone();
-        let id = self.steps[i].source;
-        let descriptor = seat.source.descriptor();
+    /// What step `i` asks its source: the play's ask, in the step's
+    /// copy, within the source's budget.
+    fn asking(&self, i: usize, seat: &Seat) -> EpisodeAsk {
         let budget = paced(
             self.asked.cx,
             super::plan::budget(
-                descriptor.addressing,
+                seat.source.descriptor().addressing,
                 seat.source.heard_this_launch(),
                 seat.trial_due,
             ),
         );
-        let ask = EpisodeAsk {
+        EpisodeAsk {
             version: match self.steps[i].which {
                 Which::AsAsked => self.asked.ask.version.clone(),
                 Which::Default => None,
             },
             budget,
             ..self.asked.ask.clone()
-        };
+        }
+    }
+
+    async fn ask(&mut self, i: usize) -> Option<Served> {
+        let seat = self.seat(i).clone();
+        let id = self.steps[i].source;
+        let ask = self.asking(i, &seat);
+        let budget = ask.budget;
         self.watch.asking(id);
         let cx = Cx {
             site: self.sites[i],
@@ -320,6 +342,9 @@ mod copies;
 #[path = "run_captions.rs"]
 mod captions;
 
+#[path = "run_dub.rs"]
+mod dub;
+
 #[cfg(test)]
 #[path = "run_paced_test.rs"]
 mod paced_tests;
@@ -347,3 +372,7 @@ mod length_tests;
 #[cfg(test)]
 #[path = "run_captions_test.rs"]
 mod captions_tests;
+
+#[cfg(test)]
+#[path = "run_dub_test.rs"]
+mod dub_tests;
