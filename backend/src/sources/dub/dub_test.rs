@@ -647,3 +647,42 @@ async fn playlists_are_compared_as_the_player_reads_them() {
         Judged::NotADub { sub_served: true }
     );
 }
+
+/// A media playlist of nine ten-second segments that takes the
+/// directory its segments sit in from its master's variable `d`.
+fn importing_media() -> String {
+    let mut text = String::from("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-DEFINE:IMPORT=\"d\"\n");
+    for i in 0..9 {
+        text.push_str(&format!("#EXTINF:10.000,\n../{{$d}}/seg_{i:05}.ts.jpg\n"));
+    }
+    text.push_str("#EXT-X-ENDLIST\n");
+    text
+}
+
+#[tokio::test]
+async fn media_playlists_read_the_variables_their_masters_define() {
+    // Each master defines `d`, and names its rendition and lets its
+    // media playlist name the segments through it, as the player reads
+    // them: the media playlist imports the master's definitions.
+    let pool = pool();
+    let defined = "#EXTM3U\n#EXT-X-DEFINE:NAME=\"d\",VALUE=\"360\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\n{$d}/index.m3u8\n";
+    let host = Arc::new(
+        alike((7, 7), (9, 9))
+            .with(DUB_MASTER, Reply::Text(defined.into()))
+            .with(SUB_MASTER, Reply::Text(defined.into()))
+            .with(DUB_MEDIA, Reply::Text(importing_media()))
+            .with(SUB_MEDIA, Reply::Text(importing_media())),
+    );
+    let source = Teller::new(false, &host);
+    assert_eq!(
+        judged(&pool, &source).await,
+        Judged::NotADub { sub_served: true }
+    );
+    let segments = host
+        .asked()
+        .into_iter()
+        .filter(|u| u.ends_with(".jpg"))
+        .count();
+    assert_eq!(segments, 4, "two positions read, at addresses that exist");
+}
