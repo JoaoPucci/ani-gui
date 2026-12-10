@@ -927,3 +927,19 @@ async fn a_sub_served_in_another_copy_than_the_dub_says_nothing() {
     assert_eq!(judged_as(&pool, &source, served).await, Judged::Plays);
     assert_eq!(kept_of(&pool, source.id), None);
 }
+
+#[tokio::test]
+async fn a_dub_listed_once_is_compared_with_the_standard_sub() {
+    // The dub is listed in one copy, naming none, while the sub is
+    // listed in several and served as the standard one: both are the
+    // numbered copy.
+    let pool = pool();
+    let mut source = Teller::new(false, &Arc::new(alike((7, 7), (9, 9))));
+    source.by_copy =
+        Some(|_| Served::stood_in(SUB_MASTER.into(), None, Vec::new()).in_copy("standard"));
+    let served = Served::stood_in(DUB_MASTER.into(), None, Vec::new()).in_copy("listed once");
+    assert_eq!(
+        judged_as(&pool, &source, served).await,
+        Judged::NotADub { sub_served: true }
+    );
+}
