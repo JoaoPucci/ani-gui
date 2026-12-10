@@ -96,23 +96,30 @@ pub fn lowest_common(a: &str, a_from: &str, b: &str, b_from: &str) -> Option<(St
     Some((joined(a_from, &mine)?, joined(b_from, &other)?))
 }
 
-/// `segment` from its first transport-stream sync byte: the first
-/// `0x47` that the packets after it, 188 bytes apart, also begin with
-/// as far as the segment goes. A host may put something else in front
-/// of the stream, such as an image header. A segment with no such
-/// byte is itself.
+/// `segment` from where its transport stream begins: the first place,
+/// within its first [`FRONT`] bytes, where a run of packets starts, each
+/// with its sync byte `0x47` 188 bytes after the last. The run is
+/// [`RUN`] packets, or every whole packet left when fewer are, and at
+/// least one. A host may put something else in front of the stream,
+/// such as an image header. A segment where no run starts there, an
+/// fMP4 or encrypted one, is itself, whatever bytes it holds.
 #[must_use]
 pub fn from_sync(segment: &[u8]) -> &[u8] {
     const PACKET: usize = 188;
     let begins = |at: usize| {
-        (at..segment.len())
-            .step_by(PACKET)
-            .all(|next| segment[next] == SYNC)
+        let whole = (segment.len() - at) / PACKET;
+        whole > 0 && (0..whole.min(RUN)).all(|k| segment[at + k * PACKET] == SYNC)
     };
-    (0..segment.len())
+    (0..segment.len().min(FRONT))
         .find(|&at| begins(at))
         .map_or(segment, |at| &segment[at..])
 }
+
+/// How far into a segment its stream's start is looked for.
+pub const FRONT: usize = 64 * 1024;
+
+/// How many packets in a row make a stream's start.
+pub const RUN: usize = 5;
 
 /// The byte every transport-stream packet begins with.
 const SYNC: u8 = 0x47;
