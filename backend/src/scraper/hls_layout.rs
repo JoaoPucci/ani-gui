@@ -12,6 +12,19 @@ pub struct Segment {
     pub secs: f64,
     /// Its address, joined to the URL the playlist was served from.
     pub url: String,
+    /// Its bytes within what its address serves, as its
+    /// `#EXT-X-BYTERANGE` says; `None` for all of them.
+    pub range: Option<ByteRange>,
+}
+
+/// A run of bytes within what an address serves: `len` of them from
+/// `start`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ByteRange {
+    /// The first byte's offset.
+    pub start: u64,
+    /// How many bytes.
+    pub len: u64,
 }
 
 /// The segments `playlist`, served from `served_from`, lists, in
@@ -38,7 +51,11 @@ pub fn segments(playlist: &str, served_from: &str) -> Option<Vec<Segment>> {
             .by_ref()
             .find(|l| !l.is_empty() && !l.starts_with('#'))?;
         let url = base.join(uri).ok()?.to_string();
-        listed.push(Segment { secs, url });
+        listed.push(Segment {
+            secs,
+            url,
+            range: None,
+        });
     }
     (!listed.is_empty()).then_some(listed)
 }

@@ -98,3 +98,55 @@ async fn a_refusal_or_a_segment_past_the_cap_is_a_failure() {
         .is_err());
     assert!(reader.text(&class, "not a url", None).await.is_err());
 }
+
+#[tokio::test]
+async fn a_segment_within_what_its_address_serves_is_asked_for_by_its_range() {
+    let host = MockServer::start().await;
+    let whole: Vec<u8> = (0..=255u8).cycle().take(4096).collect();
+    Mock::given(method("GET"))
+        .and(path("/all.ts"))
+        .and(header("range", "bytes=1000-1999"))
+        .respond_with(ResponseTemplate::new(206).set_body_bytes(whole[1000..2000].to_vec()))
+        .mount(&host)
+        .await;
+    let got = reader()
+        .range(
+            &cx(RequestClass::ViewerPlay),
+            &format!("{}/all.ts", host.uri()),
+            None,
+            ByteRange {
+                start: 1000,
+                len: 1000,
+            },
+        )
+        .await
+        .expect("read");
+    assert_eq!(got, whole[1000..2000]);
+}
+
+#[tokio::test]
+async fn a_host_that_answers_a_range_with_the_whole_has_the_range_taken_from_it() {
+    let host = MockServer::start().await;
+    let whole: Vec<u8> = (0..=255u8).cycle().take(4096).collect();
+    Mock::given(method("GET"))
+        .and(path("/all.ts"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(whole.clone()))
+        .mount(&host)
+        .await;
+    let url = format!("{}/all.ts", host.uri());
+    let read = |start, len| {
+        let url = url.clone();
+        async move {
+            reader()
+                .range(
+                    &cx(RequestClass::ViewerPlay),
+                    &url,
+                    None,
+                    ByteRange { start, len },
+                )
+                .await
+        }
+    };
+    assert_eq!(read(1000, 1000).await.expect("read"), whole[1000..2000]);
+    assert!(read(4000, 1000).await.is_err(), "past the end");
+}

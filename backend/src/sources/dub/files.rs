@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::error::AniError;
+use crate::scraper::hls::ByteRange;
 use crate::sources::Cx;
 
 /// The most a segment may weigh for the check to read it: twice the
@@ -32,6 +33,22 @@ pub trait StreamFiles: Send + Sync {
     /// Whatever kept it from being read, a segment past the cap among
     /// them.
     async fn bytes(&self, cx: &Cx, url: &str, referer: Option<&str>) -> Result<Vec<u8>, AniError>;
+
+    /// The bytes `range` names of what `url` serves, asked with
+    /// `referer`.
+    ///
+    /// # Errors
+    /// As [`Self::bytes`].
+    async fn range(
+        &self,
+        cx: &Cx,
+        url: &str,
+        referer: Option<&str>,
+        range: ByteRange,
+    ) -> Result<Vec<u8>, AniError> {
+        let _ = range;
+        self.bytes(cx, url, referer).await
+    }
 }
 
 /// The production reader: the proxy's client and per-host budget, the

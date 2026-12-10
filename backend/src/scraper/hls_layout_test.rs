@@ -27,14 +27,50 @@ fn a_media_playlist_lists_its_segments_joined_to_where_it_was_served() {
         vec![
             Segment {
                 secs: 6.757,
-                url: "https://cdn.invalid/p/a/360/seg_00000.ts.jpg".into()
+                url: "https://cdn.invalid/p/a/360/seg_00000.ts.jpg".into(),
+                range: None,
             },
             Segment {
                 secs: 5.272,
-                url: "https://cdn.invalid/p/a/360/seg_00001.ts.jpg".into()
+                url: "https://cdn.invalid/p/a/360/seg_00001.ts.jpg".into(),
+                range: None,
             },
         ]
     );
+}
+
+#[test]
+fn a_segment_within_what_its_address_serves_is_listed_with_its_range() {
+    let text = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n\
+        #EXTINF:10.0,\n#EXT-X-BYTERANGE:1000@0\nall.ts\n\
+        #EXTINF:10.0,\n#EXT-X-BYTERANGE:1500\nall.ts\n\
+        #EXT-X-BYTERANGE:200@5000\n#EXTINF:10.0,\nall.ts\n\
+        #EXTINF:10.0,\n#EXT-X-BYTERANGE:300\nall.ts\n\
+        #EXTINF:10.0,\nother.ts\n#EXT-X-ENDLIST\n";
+    let listed = segments(text, "https://cdn.invalid/p/index.m3u8").expect("segments");
+    let ranges: Vec<_> = listed.iter().map(|s| s.range).collect();
+    let at = |start, len| Some(ByteRange { start, len });
+    assert_eq!(
+        ranges,
+        vec![
+            at(0, 1000),
+            at(1000, 1500),
+            at(5000, 200),
+            at(5200, 300),
+            None
+        ],
+        "a range with no offset follows the one before it; a segment with none is whole"
+    );
+    assert!(listed.iter().all(|s| s.secs == 10.0));
+    assert_eq!(listed[0].url, "https://cdn.invalid/p/all.ts");
+    for bad in ["abc", "10@x", "", "-1", "18446744073709551615@1"] {
+        let text = format!("#EXTM3U\n#EXTINF:10.0,\n#EXT-X-BYTERANGE:{bad}\nall.ts\n");
+        assert_eq!(
+            segments(&text, "https://cdn.invalid/p/index.m3u8"),
+            None,
+            "{bad:?}"
+        );
+    }
 }
 
 #[test]

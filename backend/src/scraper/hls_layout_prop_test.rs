@@ -66,4 +66,23 @@ proptest! {
             prop_assert!(i + 1 == list.len() || moment < start + list[i].secs + 1e-6);
         }
     }
+
+    #[test]
+    fn ranges_with_no_offset_follow_one_another(
+        lens in proptest::collection::vec(1u64..1_000_000, 1..30),
+        first in 0u64..1_000_000,
+    ) {
+        let mut text = String::from("#EXTM3U\n#EXT-X-TARGETDURATION:10\n");
+        for (i, len) in lens.iter().enumerate() {
+            let range = if i == 0 { format!("{len}@{first}") } else { len.to_string() };
+            text.push_str(&format!("#EXTINF:10.0,\n#EXT-X-BYTERANGE:{range}\nall.ts\n"));
+        }
+        let listed = segments(&text, "https://cdn.invalid/i.m3u8").expect("segments");
+        prop_assert_eq!(listed.len(), lens.len());
+        let mut start = first;
+        for (segment, len) in listed.iter().zip(&lens) {
+            prop_assert_eq!(segment.range, Some(ByteRange { start, len: *len }));
+            start += len;
+        }
+    }
 }

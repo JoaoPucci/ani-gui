@@ -686,3 +686,56 @@ async fn media_playlists_read_the_variables_their_masters_define() {
         .count();
     assert_eq!(segments, 4, "two positions read, at addresses that exist");
 }
+
+/// What one address serves for a whole file: nine segments one after
+/// another, the first filled with `first` and each other with its
+/// place.
+fn whole_file(first: u8) -> Vec<u8> {
+    let mut all = segment(b"", first);
+    for i in 1..9u8 {
+        all.extend(segment(b"", i));
+    }
+    all
+}
+
+/// A media playlist of nine ten-second segments, each a range of
+/// `all.ts`.
+fn ranged_media() -> String {
+    let len = segment(b"", 0).len();
+    let mut text = String::from("#EXTM3U\n#EXT-X-TARGETDURATION:10\n");
+    for i in 0..9 {
+        let at = if i == 0 { "@0" } else { "" };
+        text.push_str(&format!(
+            "#EXTINF:10.000,\n#EXT-X-BYTERANGE:{len}{at}\nall.ts\n"
+        ));
+    }
+    text.push_str("#EXT-X-ENDLIST\n");
+    text
+}
+
+#[tokio::test]
+async fn segments_within_one_file_are_compared_by_their_ranges() {
+    // The sub and the dub open differently and are the same a third and
+    // two thirds in, which is where they are compared.
+    let pool = pool();
+    let host = Arc::new(
+        Host::default()
+            .with(DUB_MASTER, Reply::Text(COPIED_SUB.into()))
+            .with(SUB_MASTER, Reply::Text(COPIED_SUB.into()))
+            .with(DUB_MEDIA, Reply::Text(ranged_media()))
+            .with(SUB_MEDIA, Reply::Text(ranged_media()))
+            .with(
+                "https://cdn.invalid/sub/360/all.ts",
+                Reply::Bytes(whole_file(100)),
+            )
+            .with(
+                "https://cdn.invalid/dub/360/all.ts",
+                Reply::Bytes(whole_file(200)),
+            ),
+    );
+    let source = Teller::new(false, &host);
+    assert_eq!(
+        judged(&pool, &source).await,
+        Judged::NotADub { sub_served: true }
+    );
+}
