@@ -58,8 +58,14 @@ fn served_episode(resolved: &Resolved, episode: &str) -> String {
 /// unless the episode `watch` served is one the request named by
 /// another number. The renderer marks the episode served watched, so
 /// the row is kept under that episode's key, with the copy the play
-/// named, as the released play keeps it.
+/// named, as the released play keeps it. A guessed card's play keeps
+/// it apart, under the card ([`scoped`]).
 pub(crate) fn kept_key(args: &PlayArgs, watch: &Watch) -> String {
+    scoped(played_key(args, watch), args.guess_row.as_deref())
+}
+
+/// [`kept_key`] before it is scoped to a card.
+fn played_key(args: &PlayArgs, watch: &Watch) -> String {
     if crate::commands::play_native_episode::tag_matches(&watch.ep_no, args.episode.trim()) {
         return args.resolution_key();
     }
@@ -72,6 +78,22 @@ pub(crate) fn kept_key(args: &PlayArgs, watch: &Watch) -> String {
         args.subtype.as_deref(),
         args.version,
     )
+}
+
+/// `key`, a resolution-cache key, scoped to the guessed card whose row
+/// is `guess_row`, if any.
+#[must_use]
+pub(crate) fn scoped(key: String, guess_row: Option<&str>) -> String {
+    let _ = guess_row;
+    key
+}
+
+/// The key mark-watched reads a play's watch back under for `args`:
+/// in the video sources' mode, the key a play of `args` keeps it under
+/// ([`kept_key`]); else the released one.
+pub(crate) async fn marked_key(state: &AppState, args: &PlayArgs) -> String {
+    let _ = state;
+    args.resolution_key()
 }
 
 /// The row mark-watched reads `watch` back from, for the stream

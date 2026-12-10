@@ -217,7 +217,7 @@ where
 mod kept;
 #[cfg(test)]
 use kept::watch_of;
-pub(crate) use kept::{answered, kept_key, kept_row, played_version, watch_for};
+pub(crate) use kept::{answered, kept_key, kept_row, marked_key, played_version, watch_for};
 
 #[cfg(test)]
 #[path = "play_sources_test.rs"]
