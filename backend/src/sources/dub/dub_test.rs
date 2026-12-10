@@ -98,6 +98,9 @@ struct Teller {
     host: Option<Arc<Host>>,
     /// How long it takes to serve its sub.
     takes: std::time::Duration,
+    /// What it serves for its sub asked in a copy, by the copy asked,
+    /// when it serves each copy its own file.
+    by_copy: Option<fn(Option<&str>) -> Served>,
     asked: Mutex<Vec<EpisodeAsk>>,
 }
 
@@ -108,6 +111,7 @@ impl Teller {
             sub: Ok(SUB_MASTER.into()),
             host: Some(Arc::clone(host)),
             takes: std::time::Duration::ZERO,
+            by_copy: None,
             asked: Mutex::default(),
         }
     }
@@ -149,6 +153,9 @@ impl Source for Teller {
     ) -> Result<Served, SourceError> {
         self.asked.lock().expect("log").push(ask.clone());
         tokio::time::sleep(self.takes).await;
+        if let Some(by_copy) = self.by_copy {
+            return Ok(by_copy(ask.version.as_deref()));
+        }
         self.sub
             .clone()
             .map(|url| Served::stood_in(url, None, Vec::new()))
@@ -204,6 +211,16 @@ fn cx() -> Cx {
 
 /// Judge the dub file at `DUB_MASTER` from `source`.
 async fn judged(pool: &SqlitePool, source: &Teller) -> Judged {
+    judged_as(
+        pool,
+        source,
+        Served::stood_in(DUB_MASTER.into(), None, Vec::new()),
+    )
+    .await
+}
+
+/// Judge `served`, a dub file at `DUB_MASTER`, from `source`.
+async fn judged_as(pool: &SqlitePool, source: &Teller, served: Served) -> Judged {
     let show = show();
     let ask = dub_ask();
     let spot = spot(source.id);
@@ -216,11 +233,7 @@ async fn judged(pool: &SqlitePool, source: &Teller) -> Judged {
         spot: Some(&spot),
         now: NOW,
     };
-    judge(
-        &judging,
-        &Served::stood_in(DUB_MASTER.into(), None, Vec::new()),
-    )
-    .await
+    judge(&judging, &served).await
 }
 
 fn file_key(id: SourceId) -> FileKey<'static> {
@@ -864,4 +877,53 @@ async fn a_small_body_holding_no_stream_on_either_side_says_nothing() {
         assert_eq!(judged(&held, &source).await, Judged::Plays, "{case}");
         assert_eq!(kept_of(&held, source.id), None, "{case}");
     }
+}
+
+const UNCENSORED_SUB_MASTER: &str = "https://cdn.invalid/unc/master.m3u8";
+
+/// A host serving the dub, the standard sub unlike it a third in, and
+/// the uncensored sub the same as the dub at both positions.
+fn uncensored_copy() -> Host {
+    alike((7, 8), (9, 9))
+        .with(UNCENSORED_SUB_MASTER, Reply::Text(COPIED_SUB.into()))
+        .with(
+            "https://cdn.invalid/unc/360/index.m3u8",
+            Reply::Text(media("")),
+        )
+        .with(&segment_url("unc", 3), Reply::Bytes(segment(b"", 8)))
+        .with(&segment_url("unc", 6), Reply::Bytes(segment(b"", 9)))
+}
+
+#[tokio::test]
+async fn the_sub_compared_is_the_one_in_the_copy_served() {
+    // A play naming no copy, served the uncensored dub after the
+    // standard one dead-ended: the dub is the uncensored sub.
+    let pool = pool();
+    let mut source = Teller::new(false, &Arc::new(uncensored_copy()));
+    source.by_copy = Some(|copy| match copy {
+        Some("uncensored") => {
+            Served::stood_in(UNCENSORED_SUB_MASTER.into(), None, Vec::new()).in_copy("uncensored")
+        }
+        _ => Served::stood_in(SUB_MASTER.into(), None, Vec::new()).in_copy("standard"),
+    });
+    let served = Served::stood_in(DUB_MASTER.into(), None, Vec::new()).in_copy("uncensored");
+    assert_eq!(
+        judged_as(&pool, &source, served).await,
+        Judged::NotADub { sub_served: true }
+    );
+    let asked: Vec<_> = source.asked().into_iter().map(|a| a.version).collect();
+    assert_eq!(asked, vec![Some("uncensored".to_string())]);
+}
+
+#[tokio::test]
+async fn a_sub_served_in_another_copy_than_the_dub_says_nothing() {
+    // Asked for the uncensored sub, the source falls back to the
+    // standard one: not the sub of the copy the dub is in.
+    let pool = pool();
+    let mut source = Teller::new(false, &Arc::new(alike((7, 7), (9, 9))));
+    source.by_copy =
+        Some(|_| Served::stood_in(SUB_MASTER.into(), None, Vec::new()).in_copy("standard"));
+    let served = Served::stood_in(DUB_MASTER.into(), None, Vec::new()).in_copy("uncensored");
+    assert_eq!(judged_as(&pool, &source, served).await, Judged::Plays);
+    assert_eq!(kept_of(&pool, source.id), None);
 }
