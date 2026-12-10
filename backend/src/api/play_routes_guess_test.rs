@@ -689,3 +689,56 @@ async fn what_is_known_reads_the_shows_id_as_a_play_reads_it() {
     let known: Value = serde_json::from_str(&told.body).expect("a settle");
     assert_eq!(known, json!({ "state": "settled" }));
 }
+
+/// The moment the row `row` was last watched.
+fn watched_at(state: &AppState, row: &str) -> Option<i64> {
+    the_row(state, row).watched_at
+}
+
+#[tokio::test]
+async fn a_play_of_the_show_after_a_guessed_warm_leaves_the_cards_watch_on_the_card() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    // The player warms the card's episode 2, then the show's own page
+    // plays the same episode of the same show.
+    played(
+        &app,
+        &guessed(&card(), &json!({ "episode": "2", "prefetch": true })),
+    )
+    .await;
+    played(&app, &with(&json!({ "episode": "2" })).to_string()).await;
+    let card_before = watched_at(&seated.state, &card());
+    let show_before = watched_at(&seated.state, "kitsu:1");
+
+    // The card's session marks its episode watched: the card's row is
+    // stamped, not the show's.
+    marked(&app, &guessed(&card(), &json!({ "episode": "2" }))).await;
+    assert_ne!(watched_at(&seated.state, &card()), card_before);
+    assert_eq!(watched_at(&seated.state, "kitsu:1"), show_before);
+}
+
+#[tokio::test]
+async fn a_guessed_play_after_a_play_of_the_show_leaves_the_shows_watch_on_the_show() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    played(&app, &with(&json!({ "episode": "2" })).to_string()).await;
+    played(
+        &app,
+        &guessed(&card(), &json!({ "episode": "2", "prefetch": true })),
+    )
+    .await;
+    let card_before = watched_at(&seated.state, &card());
+    let show_before = watched_at(&seated.state, "kitsu:1");
+
+    // The show's page marks its episode watched: the show's row is
+    // stamped, not the card's.
+    marked(&app, &with(&json!({ "episode": "2" })).to_string()).await;
+    assert_ne!(watched_at(&seated.state, "kitsu:1"), show_before);
+    assert_eq!(watched_at(&seated.state, &card()), card_before);
+}

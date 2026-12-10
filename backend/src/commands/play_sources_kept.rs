@@ -154,3 +154,7 @@ pub(crate) fn played_version(
         .and_then(|row| row.copy)
         .or_else(|| asked.filter(|_| played.which == Which::AsAsked))
 }
+
+#[cfg(test)]
+#[path = "play_sources_kept_prop_test.rs"]
+mod scoped_prop_tests;
