@@ -34,6 +34,7 @@ use crate::offer::plan::{range_after_first, Copies};
 use crate::offer::SourcesOn;
 use crate::scraper::provider::StreamSource;
 
+use super::download_episode_transfer::Landed;
 use super::play_sources::{copy_named, Request};
 
 /// [`super::download::download_with_tools`] in the video sources,
@@ -123,7 +124,7 @@ where
         if i == 0 {
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
-        held = holds(state, kitsu, &wanted.ask, &resolved);
+        let holding = holds(state, kitsu, &wanted.ask, &resolved);
         let filed = resolved.played.served.listed.as_ref();
         let place = filing.place(filed, &resolved.show.title, episode);
         drop(visits.visit(&place.dir));
@@ -133,7 +134,7 @@ where
             referer: stream.referer,
             subtitles: stream.subtitles,
         };
-        super::download_episode_transfer::transfer_episode(
+        let landed = super::download_episode_transfer::transfer_episode(
             state,
             &source,
             &place,
@@ -143,6 +144,9 @@ where
             &mut on_progress,
         )
         .await?;
+        // What the resolved file holds says nothing of a file found at
+        // the name, which is the one kept.
+        held = holding.filter(|_| landed == Landed::Fetched);
         reveal.note(&place.dir);
     }
     Ok(DownloadResponse {
