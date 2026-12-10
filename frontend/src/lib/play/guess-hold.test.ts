@@ -151,6 +151,46 @@ describe('followSettle', () => {
 	});
 });
 
+describe('the hold on the wall clock', () => {
+	it('asks once the hold passes with no clock given, and not before', async () => {
+		vi.useFakeTimers();
+		try {
+			const changes: Quiet[] = [];
+			const deps: QuietDeps = {
+				landed: () => new Promise(() => {}),
+				change: (quiet) => changes.push(quiet),
+				settled: vi.fn()
+			};
+			expect(followSettle(reading, deps, new AbortController().signal)).toBe('holding');
+			await vi.advanceTimersByTimeAsync(HOLD_MS - 1);
+			expect(changes).toEqual([]);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(changes).toEqual(['asks']);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('lets the timer go when the visit ends before the hold passes', async () => {
+		vi.useFakeTimers();
+		try {
+			const changes: Quiet[] = [];
+			const visit = new AbortController();
+			followSettle(
+				reading,
+				{ landed: () => new Promise(() => {}), change: (q) => changes.push(q), settled: vi.fn() },
+				visit.signal
+			);
+			visit.abort();
+			expect(vi.getTimerCount()).toBe(0);
+			await vi.advanceTimersByTimeAsync(HOLD_MS);
+			expect(changes).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe('the settle a session was opened with', () => {
 	it('is read by the session it was noted for, and none for any other', () => {
 		noteGuessSettle({ session_id: 's-1', guess_settle: reading });

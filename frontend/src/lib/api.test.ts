@@ -92,6 +92,7 @@ import {
 	type DownloadProgress,
 	type DownloadResponse,
 	type HeroPick,
+	refillLanded,
 	type FlagOverridesView,
 	type HeroWalkView,
 	type KitsuAnimeRef,
@@ -1559,6 +1560,16 @@ describe('kitsuEpisodes', () => {
 		await new Promise((r) => setTimeout(r, 0));
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(onRefill).not.toHaveBeenCalled();
+	});
+});
+
+describe('refillLanded', () => {
+	it('waits on the tickets through the shared refill wait, and says whether one landed', async () => {
+		const fetchMock = refillingFetch<never[]>([], [], true);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		await expect(refillLanded([7])).resolves.toBe(true);
+		const wait = fetchMock.mock.calls.find((c) => (c[0] as string).endsWith('/api/refills/wait'));
+		expect(JSON.parse(wait?.[1]?.body as string)).toEqual({ tickets: [7] });
 	});
 });
 
