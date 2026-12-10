@@ -7,7 +7,9 @@
 //! the next together: the next episode is then asked of the source
 //! that served the file, one page within a source asked by number's
 //! budget, under the play's own request class. A file the source
-//! already keeps as joined asks nothing. A file the check found near
+//! already keeps as joined asks nothing, and nor does one it was found
+//! to have the next episode beside: that answer is kept too. A source
+//! that could not say is asked again at the next play. A file the check found near
 //! Kitsu's length, or found to be the wrong one, holds nothing more,
 //! and any join kept for it is forgotten.
 
@@ -36,7 +38,9 @@ impl Walk<'_, '_> {
             return;
         }
         let scope = ShowScope::new(spot.source, &spot.kitsu_id, spot.audio);
-        if joins::covers(self.pool, &scope, number).is_some() {
+        if joins::covers(self.pool, &scope, number).is_some()
+            || joins::held_alone(self.pool, &scope, number)
+        {
             return;
         }
         let Some(next) = number.checked_add(1) else {
@@ -59,7 +63,13 @@ impl Walk<'_, '_> {
         if !holds_both(file_secs, first, second) {
             return;
         }
-        let second_absent = self.next_absent(judged, next).await;
+        let Some(second_absent) = self.next_absent(judged, next).await else {
+            return;
+        };
+        if !second_absent {
+            joins::note_alone(self.pool, &scope, number);
+            return;
+        }
         let evidence = Evidence {
             confirmed_long: true,
             file_secs,
@@ -72,9 +82,10 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// Whether step `i`'s source says it has nothing at `next`: asked
-    /// within [`ASK_NEXT`], cut a second past it.
-    async fn next_absent(&mut self, i: usize, next: u32) -> bool {
+    /// Whether step `i`'s source says it has nothing at `next`, asked
+    /// within [`ASK_NEXT`] and cut a second past it: `None` when it
+    /// could not say.
+    async fn next_absent(&mut self, i: usize, next: u32) -> Option<bool> {
         let seat = self.seat(i).clone();
         let asking = seat.source.has_episode(
             &self.asked.cx,
@@ -83,10 +94,10 @@ impl Walk<'_, '_> {
             next,
             ASK_NEXT,
         );
-        matches!(
-            tokio::time::timeout(ASK_NEXT + GRACE, asking).await,
-            Ok(Ok(false))
-        )
+        match tokio::time::timeout(ASK_NEXT + GRACE, asking).await {
+            Ok(Ok(has)) => Some(!has),
+            _ => None,
+        }
     }
 
     /// Forget any join `spot`'s source keeps for the file at its

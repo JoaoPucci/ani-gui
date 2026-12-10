@@ -35,9 +35,13 @@ pub(super) async fn finished(
     State(state): State<Arc<AppState>>,
     Json(args): Json<PlayArgs>,
 ) -> Json<Finished> {
-    let marked = marked(&state, &args).await;
+    let mut marked = marked(&state, &args).await;
     if let Some(last) = marked {
-        let _recorded = super::record_marked(&state, &args, Some(&last.to_string())).await;
+        // Named only when recorded: the renderer tells the trackers
+        // what it is named.
+        if !super::record_marked(&state, &args, Some(&last.to_string())).await {
+            marked = None;
+        }
     }
     Json(Finished { marked })
 }

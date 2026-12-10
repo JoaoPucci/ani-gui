@@ -127,6 +127,11 @@ pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
     let plain = steps(ask);
     let mut all = joins.to_vec();
     if let (Some(playing), Some(last)) = (whole(ask.playing), asked.covers) {
+        // The file playing goes as far as its play said, over another
+        // source's file that holds one of its episodes.
+        if last > playing {
+            all.retain(|join| join.last < playing || last < join.first);
+        }
         all.push(Join {
             first: playing,
             last,
@@ -210,14 +215,21 @@ fn whole(episode: Option<f64>) -> Option<u32> {
         })
 }
 
+/// How long an answer a plain hole closed holds before a page asks it
+/// again, in seconds: the notes it read lapse within the hour, and the
+/// route reads only what this machine keeps.
+pub const HOLE_RECHECK_SECS: u32 = 60;
+
 /// `answer` with Next and auto-play stopped at a plain hole: the step
-/// on is closed when it is a whole episode `hole` says nobody has.
-/// Only the step on stops; nothing is skipped.
+/// on is closed when it is a whole episode `hole` says nobody has, and
+/// the answer then holds for [`HOLE_RECHECK_SECS`]. Only the step on
+/// stops; nothing is skipped.
 #[must_use]
 pub fn stopped_at_hole(mut answer: ShowSteps, hole: impl Fn(u32) -> bool) -> ShowSteps {
     if let Some(around) = answer.steps.around.as_mut() {
         if around.next.open && whole(Some(around.next.episode)).is_some_and(hole) {
             around.next.open = false;
+            answer.recheck_in = Some(HOLE_RECHECK_SECS);
         }
     }
     answer
