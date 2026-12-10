@@ -1,9 +1,11 @@
 //! How a media playlist is cut, for comparing two files' playlists
 //! when one may be a copy of the other: the segments it lists, whether
 //! two lists are cut alike, and which segment plays a given way in.
-//! The rendition two masters share is in `hls_lowest_common.rs`, and
-//! where a segment's stream begins in `hls_ts_start.rs`. Nothing here
-//! fetches.
+//! What a segment's tags say is read in `hls_segment_tags.rs`, the
+//! rendition two masters share in `hls_lowest_common.rs`, and where a
+//! segment's stream begins in `hls_ts_start.rs`. Nothing here fetches.
+
+use super::segment_tags::{byte_range, length};
 
 /// One segment of a media playlist.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,28 +61,6 @@ pub fn segments(playlist: &str, served_from: &str) -> Option<Vec<Segment>> {
         }
     }
     (secs.is_none() && !listed.is_empty()).then_some(listed)
-}
-
-/// A segment's length from its `#EXTINF`'s `rest`: seconds, finite and
-/// not below zero.
-fn length(rest: &str) -> Option<f64> {
-    let secs: f64 = rest.split(',').next()?.trim().parse().ok()?;
-    (secs.is_finite() && secs >= 0.0).then_some(secs)
-}
-
-/// A segment's range from its `#EXT-X-BYTERANGE`'s `rest`, `len[@start]`,
-/// beginning at `end` when it gives no offset. `None` for one that is no
-/// number or runs past the last byte an offset can name.
-fn byte_range(rest: &str, end: u64) -> Option<ByteRange> {
-    let (len, start) = match rest.trim().split_once('@') {
-        Some((len, start)) => (len, start.parse().ok()?),
-        None => (rest.trim(), end),
-    };
-    let range = ByteRange {
-        start,
-        len: len.parse().ok()?,
-    };
-    range.start.checked_add(range.len).map(|_| range)
 }
 
 /// Whether `a` and `b` are cut alike: as many segments, each as long

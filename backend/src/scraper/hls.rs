@@ -26,6 +26,9 @@ pub use duration::{measured, media_duration};
 mod layout;
 pub use layout::{at_fraction, same_layout, segments, ByteRange, Segment};
 
+#[path = "hls_segment_tags.rs"]
+mod segment_tags;
+
 #[path = "hls_lowest_common.rs"]
 mod lowest_common;
 pub use lowest_common::lowest_common;
