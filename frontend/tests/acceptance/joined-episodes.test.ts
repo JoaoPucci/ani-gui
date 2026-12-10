@@ -35,6 +35,7 @@ vi.mock('$app/navigation', () => ({
 
 import { goto } from '$app/navigation';
 import HomePage from '../../src/routes/+page.svelte';
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import {
 	__resetApiBaseForTests,
@@ -42,12 +43,15 @@ import {
 	type AvailabilityResponse,
 	type Config,
 	type CreateSessionResponse,
+	type HistoryNumber,
+	type HistoryRowByKitsu,
 	type KitsuAnimeRef,
 	type KitsuEpisode,
 	type PlayFinished,
 	type SkipInterval
 } from '../../src/lib/api';
 import { fakeStep } from '../../src/test/steps-fake';
+import { m } from '../../src/lib/paraglide/messages';
 import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { readKept, readPosition, savePosition } from '../../src/lib/play/watch-position';
@@ -376,5 +380,82 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 		expect(readPosition(KITSU_ID, 1)).toBeNull();
 		expect(opened()).not.toContain('covers');
 		expect(marked).toEqual(['2']);
+	});
+});
+
+describe("the show page's Play onto a place inside a file that holds two episodes", () => {
+	/** The show page of the row at episode 2, left 5 minutes into it,
+	 *  with the switch on; clicks Play, which the steps answer opens at
+	 *  the file of 1, and settles the play with a file of 1 alone, for
+	 *  which the backend played 2 instead. The stream asked for. */
+	async function playFromTwo(): Promise<URL> {
+		savePosition(KITSU_ID, 2, 300, SPLIT);
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, SHOW, EPISODES),
+					status: 'finished'
+				})
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes())
+			),
+			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({
+						available: true,
+						episode_count: EPISODES,
+						extra_episodes: [],
+						episode_count_approximate: false
+					})
+				)
+			),
+			http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
+				HttpResponse.json<HistoryRowByKitsu | null>({
+					id: 'listing:gintama-1',
+					ep_no: '2',
+					title: SHOW
+				})
+			),
+			http.get(`${API_BASE}/api/history/:id/number`, () =>
+				HttpResponse.json<HistoryNumber | null>({ ep_no: '2' })
+			),
+			stepsRoute(true, []),
+			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
+		);
+		app = mount(DetailPage, { target });
+		const label = m.detail_play_button_resume({ episode: '1' });
+		const play = () =>
+			Array.from(target.querySelectorAll('button')).find((b) =>
+				(b.textContent ?? '').includes(label)
+			) ?? null;
+		await until(() => play() !== null, 'the Play button opening the file of 1');
+		play()!.click();
+		await until(() => playsOf(1).some((s) => !s.url.includes('prefetch=1')), 'the play of 1');
+		const stream = playsOf(1).find((s) => !s.url.includes('prefetch=1'))!;
+		stream.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 's-2',
+					media_url: `${API_BASE}/s/s-2/file.mp4`,
+					media_kind: 'mp4',
+					episode: '2',
+					covers_to: 2
+				})
+			)
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		return new URL(stream.url);
+	}
+
+	it('asks the play with episode 2 beside it, and opens 2 where it was left when the file holds 1 alone', async () => {
+		const stream = await playFromTwo();
+		expect(stream.searchParams.get('place')).toBe('2');
+		const query = new URLSearchParams(String(vi.mocked(goto).mock.calls.at(-1)?.[0]).split('?')[1]);
+		expect(query.get('episode')).toBe('2');
+		expect(readPosition(KITSU_ID, 2)).toBe(300);
 	});
 });
