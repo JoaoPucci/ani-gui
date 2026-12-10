@@ -1125,6 +1125,43 @@ async fn an_extra_whose_guesses_in_one_audio_are_gone_is_offered_only_in_the_oth
 }
 
 #[tokio::test]
+async fn an_extra_still_guessable_in_another_audio_stays_when_its_guesses_in_one_are_gone() {
+    // No rows of its own, but the first episode names its numbered
+    // address in both audios: every sub guess answering gone says
+    // nothing of the dub address, so the extra stays for dub.
+    let stood = stood(Addresses::default().says(&numbered_13(), Says::Gone));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![(
+            101,
+            vec![
+                server(&numbered_1()),
+                server_in(&page_on(1, "stream/mal/9/1/dub"), "dub"),
+            ],
+        )],
+        false,
+    )
+    .await;
+    let failed = played(&stood, &CLOSED, "12.5", None).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert!(kept(&stood).extras.is_empty(), "gone in sub");
+    let dub = registry::source(SourceId::Hianime, &stood.state)
+        .expect("hianime")
+        .kept_playable(&show(), Audio::Dub);
+    assert_eq!(dub.extras, ["12.5"]);
+    // Known gone in sub, its sub guesses are not asked again.
+    let asked = stood.sites.asked().len();
+    let _ = played(&stood, &CLOSED, "12.5", None).await;
+    assert_eq!(stood.sites.asked().len(), asked);
+}
+
+#[tokio::test]
 async fn an_extra_whose_only_own_rows_are_elsewhere_goes_when_its_guesses_are_gone() {
     let stood = stood(Addresses::default().says(&numbered_13(), Says::Gone));
     let mut standard = twelve(100);
