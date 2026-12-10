@@ -958,6 +958,32 @@ async fn a_recap_asked_by_the_number_an_earlier_version_gave_it_plays_as_it_is_l
 }
 
 #[tokio::test]
+async fn an_episode_asked_in_another_spelling_of_its_number_plays_as_it_is_listed() {
+    // The released play matches a tag by its number: 1.0 is episode 1,
+    // 12.50 is the recap 12.5, and so is its former 24.50.
+    let mut standard = twelve(100);
+    let mut recap = row(113, 13, Some("12.5"));
+    recap.former_tag = Some("24.5".to_string());
+    standard.push(recap);
+    let stood = stood(
+        Addresses::default()
+            .says(&numbered_13(), Says::Plays)
+            .says(&copy_1(), Says::Plays),
+    );
+    taught(&stood.state, &standard).await;
+    for (asked, version, listed) in [
+        ("1.0", Some("uncensored"), "1"),
+        ("12.50", None, "12.5"),
+        ("24.50", None, "12.5"),
+    ] {
+        let served = played(&stood, &CLOSED, asked, version)
+            .await
+            .expect("served from memory");
+        assert_eq!(served.listed.expect("listed").episode, listed, "{asked}");
+    }
+}
+
+#[tokio::test]
 async fn an_extra_with_rows_in_another_audio_stays_when_its_guesses_are_gone() {
     let stood = stood(Addresses::default().says(&numbered_13(), Says::Gone));
     let mut standard = twelve(100);
