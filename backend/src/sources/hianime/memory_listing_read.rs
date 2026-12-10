@@ -37,6 +37,16 @@ pub(super) fn extras_of(episodes: &[EpisodeRef], unread_past: bool) -> Vec<Extra
         .collect()
 }
 
+/// Every row of `episodes`, as its row and the label the app numbers
+/// it by.
+fn listed_of(episodes: &[EpisodeRef]) -> Vec<(u32, String)> {
+    let offset = numbering_offset(episodes);
+    episodes
+        .iter()
+        .map(|row| (row.number, label_of(row, offset)))
+        .collect()
+}
+
 /// The point that leaves a listing's numbering unconfirmed: its first
 /// extra before a whole episode, and the whole episode right after it.
 fn unconfirmed(episodes: &[EpisodeRef], extras: &[Extra]) -> Alignment {
@@ -83,6 +93,7 @@ impl Listing {
                 label: copy.kind.map(|kind| kind.as_str().to_string()),
                 key: copy.key.clone(),
                 title: copy.title.to_string(),
+                listed: listed_of(copy.episodes),
                 extras: extras_of(copy.episodes, picked.unread_past),
             })
             .collect();

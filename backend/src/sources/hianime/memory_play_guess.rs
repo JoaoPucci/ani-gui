@@ -10,7 +10,10 @@ use crate::sources::{EpisodeAsk, ShowQuery};
 
 /// The addresses of row `slot` in `mode`, guessed from `episodes`'
 /// rows: each remembered numbered address that names its own
-/// episode's row, moved to `slot`, once each.
+/// episode's row, moved to `slot`, once each. A row is read here by
+/// the row it was read for, not by the label it is kept under: that an
+/// address named its own row says how the numbered address counts,
+/// whichever episode the listing gives that row now.
 pub(super) fn by_row(episodes: &[(String, memory::Episode)], mode: &str, slot: u32) -> Vec<String> {
     let mut urls: Vec<String> = Vec::new();
     for (_, episode) in episodes {

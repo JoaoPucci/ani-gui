@@ -74,3 +74,14 @@ impl Listing {
         }
     }
 }
+
+impl Copy {
+    /// Whether the copy lists episode `label` at row `slot`: whether
+    /// rows read for that row under that label are still the copy's
+    /// rows of that episode. A label the listing no longer gives that
+    /// row is another episode's, or none.
+    #[must_use]
+    pub fn lists_at(&self, slot: u32, label: &str) -> bool {
+        self.listed.iter().any(|(s, l)| *s == slot && l == label)
+    }
+}

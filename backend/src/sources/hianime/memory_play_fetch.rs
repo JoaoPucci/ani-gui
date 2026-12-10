@@ -46,7 +46,7 @@ impl Remembered {
         quality: &str,
     ) -> Option<ResolvedStream> {
         let pool = &self.state.cache_pool;
-        let kept = memory::episode(pool, kitsu_id, &copy.key, label)?;
+        let kept = memory::current_episode(pool, kitsu_id, copy, label)?;
         let urls: Vec<String> = kept
             .rows
             .iter()
@@ -89,7 +89,7 @@ impl Remembered {
             // extra stays for them and is not guessed in this audio
             // again; with none, it is no longer where its row was.
             let readers = self.readers();
-            let own_rows = memory::episode(pool, kitsu_id, &copy.key, label)
+            let own_rows = memory::current_episode(pool, kitsu_id, copy, label)
                 .is_some_and(|kept| kept.rows.iter().any(|row| readers.read(&row.embed_url)));
             if own_rows {
                 memory::forget_guesses(pool, kitsu_id, &copy.key, label, mode);

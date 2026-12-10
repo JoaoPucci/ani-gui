@@ -21,7 +21,7 @@ impl Remembered {
         mode: &str,
     ) -> bool {
         let pool = &self.state.cache_pool;
-        let own = memory::episode(pool, kitsu_id, &copy.key, &extra.label)
+        let own = memory::current_episode(pool, kitsu_id, copy, &extra.label)
             .is_some_and(|kept| kept.rows.iter().any(|row| plays(readers, row, mode)));
         let by_its_row = listing.guessed_by_its_row(&copy.key, extra)
             && !listing.guesses_gone(&copy.key, &extra.label, mode)
@@ -43,7 +43,7 @@ impl Remembered {
         copy: &Copy,
         mode: &str,
     ) -> bool {
-        memory::episodes(&self.state.cache_pool, kitsu_id, &copy.key)
+        memory::current_episodes(&self.state.cache_pool, kitsu_id, copy)
             .iter()
             .any(|(_, episode)| episode.rows.iter().any(|row| plays(readers, row, mode)))
     }

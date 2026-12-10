@@ -72,6 +72,10 @@ pub struct Copy {
     /// The copy's title on hianime: the name the released download
     /// files the copy's episodes under.
     pub title: String,
+    /// Every row of the copy's listing, each as its row and the label
+    /// the app numbers it by: what rows kept for an episode are read
+    /// against ([`Copy::lists_at`]).
+    pub listed: Vec<(u32, String)>,
     /// What the copy lists beside whole episodes.
     pub extras: Vec<Extra>,
 }

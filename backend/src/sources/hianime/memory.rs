@@ -140,6 +140,30 @@ pub fn episode(pool: &SqlitePool, kitsu_id: &str, key: &str, episode: &str) -> O
     get(pool, &rows_key(kitsu_id, key, episode))
 }
 
+/// The rows remembered for `copy`'s episode `episode`, while the copy
+/// lists that episode at the row they were read for
+/// ([`Copy::lists_at`]).
+#[must_use]
+pub fn current_episode(
+    pool: &SqlitePool,
+    kitsu_id: &str,
+    copy: &Copy,
+    episode: &str,
+) -> Option<Episode> {
+    self::episode(pool, kitsu_id, &copy.key, episode)
+        .filter(|kept| copy.lists_at(kept.slot, episode.trim()))
+}
+
+/// Every episode of `copy` rows are remembered for, by label, that
+/// the copy lists at the row they were read for.
+#[must_use]
+pub fn current_episodes(pool: &SqlitePool, kitsu_id: &str, copy: &Copy) -> Vec<(String, Episode)> {
+    episodes(pool, kitsu_id, &copy.key)
+        .into_iter()
+        .filter(|(label, kept)| copy.lists_at(kept.slot, label))
+        .collect()
+}
+
 /// Every episode of copy `key` rows are remembered for, by label.
 #[must_use]
 pub fn episodes(pool: &SqlitePool, kitsu_id: &str, key: &str) -> Vec<(String, Episode)> {
