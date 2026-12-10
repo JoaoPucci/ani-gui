@@ -805,3 +805,41 @@ async fn a_segment_read_as_nothing_on_one_side_says_nothing() {
         assert_eq!(kept_of(&pool, source.id), None, "{empty}");
     }
 }
+
+/// `host` with both files' segments a third and two thirds in answered
+/// by `body`.
+fn answering(mut host: Host, body: &[u8]) -> Host {
+    for side in ["sub", "dub"] {
+        for i in [3, 6] {
+            host = host.with(&segment_url(side, i), Reply::Bytes(body.to_vec()));
+        }
+    }
+    host
+}
+
+#[tokio::test]
+async fn the_same_small_body_holding_no_stream_says_nothing() {
+    // A host that answers every segment with the same placeholder, an
+    // image or a page saying the address expired, under a success:
+    // nothing like a stream was compared.
+    let held = pool();
+    let placeholder = [b"\x89PNG\r\n".as_slice(), &[0x11; 4000]].concat();
+    let source = Teller::new(
+        false,
+        &Arc::new(answering(alike((7, 7), (9, 9)), &placeholder)),
+    );
+    assert_eq!(judged(&held, &source).await, Judged::Plays);
+    assert_eq!(kept_of(&held, source.id), None);
+    // A segment of another kind, as large as a stream's, is compared as
+    // it is: the same is the sub.
+    let other = pool();
+    let fragment = vec![0x22; 64 * 1024];
+    let source = Teller::new(
+        false,
+        &Arc::new(answering(alike((7, 7), (9, 9)), &fragment)),
+    );
+    assert_eq!(
+        judged(&other, &source).await,
+        Judged::NotADub { sub_served: true }
+    );
+}
