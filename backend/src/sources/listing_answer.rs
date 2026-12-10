@@ -40,6 +40,21 @@ pub(super) fn told(cx: &Cx, failed: &SourceError) -> Option<Option<Failure>> {
     }
 }
 
+/// What the failure `failed` of a play from `cx` tells the source's
+/// health, its site asked within a budget the memory had `shortened`:
+/// as [`told`], except that the site running out of what the memory
+/// left it says nothing, since it may have answered within the whole.
+pub(super) fn told_after(
+    cx: &Cx,
+    failed: &SourceError,
+    shortened: bool,
+) -> Option<Option<Failure>> {
+    if shortened && matches!(failed, SourceError::Unreachable(AniError::Timeout)) {
+        return None;
+    }
+    told(cx, failed)
+}
+
 /// What a survey's answer `said`, to a request from `cx`, tells the
 /// source's health, `heard` saying whether its site sent anything since
 /// the survey asked: that its site answered (`Some(None)`), how it

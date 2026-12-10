@@ -175,7 +175,14 @@ impl Source for ListingSource {
         if let Some(answer) = self.memory_answer(cx, show, ask).await {
             return answer;
         }
-        let ask = &own::left_after(ask, begun.elapsed());
+        // What the memory took of the budget, asked first: the site has
+        // the rest, and running out of it says nothing of the site.
+        let spent = if self.memory_first(show, ask) {
+            begun.elapsed()
+        } else {
+            std::time::Duration::ZERO
+        };
+        let ask = &own::left_after(ask, spent);
         let state: &AppState = &self.state;
         let mode = ask.audio.mode();
         let locale = crate::config::read_config(&state.config_path)
@@ -287,7 +294,7 @@ impl Source for ListingSource {
                     .await;
                 }
                 let failed = failure(failed);
-                if let Some(told) = answer::told(cx, &failed) {
+                if let Some(told) = answer::told_after(cx, &failed, !spent.is_zero()) {
                     self.told(told);
                 }
                 Err(failed)

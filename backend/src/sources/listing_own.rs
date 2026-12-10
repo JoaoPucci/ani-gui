@@ -93,8 +93,7 @@ impl ListingSource {
                     .ok_or(SourceError::Inconclusive),
             );
         }
-        let first = self.memory.as_ref()?.first(show, ask);
-        if first {
+        if self.memory_first(show, ask) {
             // Its share of the budget at most, so the site asked after
             // it still answers within the rest ([`left_after`]).
             let share = ask.budget.total / MEMORY_SHARE;
@@ -102,6 +101,14 @@ impl ListingSource {
             return remembered.ok().flatten().map(Ok);
         }
         None
+    }
+
+    /// Whether the source's memory is asked for `ask` of `show` before
+    /// its site, when the site may be asked ([`Memory::first`]).
+    pub(super) fn memory_first(&self, show: &ShowQuery, ask: &EpisodeAsk) -> bool {
+        self.memory
+            .as_ref()
+            .is_some_and(|memory| memory.first(show, ask))
     }
 
     /// The length of `served` when the source's memory served it,
