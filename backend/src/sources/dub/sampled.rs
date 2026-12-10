@@ -1,7 +1,8 @@
 //! The self-check of one sampled play (section 5.4): the full check of
 //! section 5.2, run on the file a trusted source served for a dub, as
 //! for a source whose dub is checked, after the play has started and
-//! behind everything a viewer waits on.
+//! behind everything a viewer waits on, its reads given
+//! [`SAMPLE_READS`].
 
 use std::sync::Arc;
 
@@ -60,13 +61,13 @@ impl Sample {
             source: self.source.as_ref(),
             cx: Cx {
                 class: RequestClass::Preparing,
-                site: SiteAccess::Open,
+                site: self.site,
             },
             show: &self.show,
             ask: &ask,
             spot: self.spot.as_ref(),
             now,
-            reads: super::READS,
+            reads: SAMPLE_READS,
         };
         match judge_trusting(&judging, &self.served, false).await.judged {
             Judged::NotADub { .. } => Found::Hit(Hit {

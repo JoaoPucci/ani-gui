@@ -148,7 +148,10 @@ pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: boo
     };
     let started = tokio::time::Instant::now();
     let referer = served.stream.referer.as_deref();
-    let read = tokio::time::timeout(READS, files.text(&judging.cx, &served.stream.url, referer));
+    let read = tokio::time::timeout(
+        judging.reads,
+        files.text(&judging.cx, &served.stream.url, referer),
+    );
     let Ok(Ok((text, from))) = read.await else {
         return Judgment::of(Judged::Plays);
     };
@@ -170,7 +173,7 @@ pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: boo
                 referer,
                 defines,
             };
-            let left = READS.saturating_sub(started.elapsed());
+            let left = judging.reads.saturating_sub(started.elapsed());
             let copy = served.listed.as_ref().and_then(|row| row.copy);
             Judgment::of(judging.compared(&*files, &dub, &file, copy, left).await)
         }
