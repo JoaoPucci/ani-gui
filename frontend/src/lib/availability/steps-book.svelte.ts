@@ -26,7 +26,16 @@
  */
 
 import type { Steps, StepsAsk } from './steps';
-import { askAll, byViewer, keepAll, keptBy, recall, type Asks, type Reader } from './steps-kept';
+import {
+	askAll,
+	byViewer,
+	keepAll,
+	keptBy,
+	keptFor,
+	recall,
+	type Asks,
+	type Reader
+} from './steps-kept';
 import { asksNow, landed } from './steps-landing';
 import { AskedLater } from './steps-later';
 
@@ -151,7 +160,7 @@ export class StepsBook {
 	 *  change reaches {@link update}. */
 	draw(id: string, ask: StepsAsk): Steps | undefined {
 		const latest = this.of(id);
-		return this.#kept.get(JSON.stringify(ask)) ?? latest;
+		return keptFor(this.#kept, ask) ?? latest;
 	}
 
 	/** The steps for the viewer `id` as the page holds it now, or

@@ -24,8 +24,15 @@ export function keptBy(reader: Reader): Map<string, Steps> {
 	return kept;
 }
 
-/** Keep the answer to each of `asks`, `steps` in their order. */
-export function keepAll(kept: Map<string, Steps>, asks: Asks, steps: Steps[] | null): void {
+/** Keep the answer to each of `asks`, `steps` in their order, as of
+ *  `now` (milliseconds). */
+export function keepAll(
+	kept: Map<string, Steps>,
+	asks: Asks,
+	steps: Steps[] | null,
+	now: number = Date.now()
+): void {
+	void now;
 	// A failed answer keeps nothing.
 	if (!steps) return;
 	asks.forEach(([, ask], i) => {
@@ -36,10 +43,24 @@ export function keepAll(kept: Map<string, Steps>, asks: Asks, steps: Steps[] | n
 	});
 }
 
-/** The kept answer to each of `asks`, by viewer, or nothing when any
- *  of them was not answered before. */
-export function recall(kept: Map<string, Steps>, asks: Asks): Record<string, Steps> | undefined {
-	const known = asks.map(([, ask]) => kept.get(JSON.stringify(ask)));
+/** The answer kept for `ask` at `now` (milliseconds), if any. */
+export function keptFor(
+	kept: Map<string, Steps>,
+	ask: StepsAsk,
+	now: number = Date.now()
+): Steps | undefined {
+	void now;
+	return kept.get(JSON.stringify(ask));
+}
+
+/** The kept answer to each of `asks` at `now`, by viewer, or nothing
+ *  when any of them was not answered before. */
+export function recall(
+	kept: Map<string, Steps>,
+	asks: Asks,
+	now: number = Date.now()
+): Record<string, Steps> | undefined {
+	const known = asks.map(([, ask]) => keptFor(kept, ask, now));
 	if (known.some((steps) => steps === undefined)) return undefined;
 	return byViewer(asks, known as Steps[]);
 }
