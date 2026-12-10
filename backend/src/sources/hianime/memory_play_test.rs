@@ -161,7 +161,12 @@ fn stood(sites: Addresses) -> Stood {
 
 /// [`stood`], hianime's client pointed at `origin` when one is given.
 fn stood_at(sites: Addresses, origin: Option<&str>) -> Stood {
-    let hianime = Arc::new(TableProvider::new().answering_as(ProviderId::Hianime));
+    stood_with(sites, origin, TableProvider::new())
+}
+
+/// [`stood_at`], hianime stood in by `table`.
+fn stood_with(sites: Addresses, origin: Option<&str>, table: TableProvider) -> Stood {
+    let hianime = Arc::new(table.answering_as(ProviderId::Hianime));
     let sites = Arc::new(sites);
     let mut set = ProviderSet::listing(vec![ProviderId::Hianime]).with_stub(Arc::clone(&hianime));
     if let Some(origin) = origin {
@@ -1311,4 +1316,33 @@ async fn what_is_remembered_takes_no_more_than_its_share_of_an_open_asks_budget(
     assert!(answered.is_ok(), "ended within its budget");
     assert_eq!(stood.sites.asked(), [numbered_13()]);
     assert!(!stood.hianime.asked().is_empty(), "the site was asked");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_site_out_of_the_time_the_memory_left_it_is_not_counted_failed() {
+    // The memory took its share, and hianime's site, asked within the
+    // rest, would have answered within its whole budget but not within
+    // what was left: that says nothing of the site.
+    let stood = stood_with(
+        Addresses::default().says(&numbered_13(), Says::Hangs),
+        None,
+        TableProvider::new().delaying(std::time::Duration::from_secs(15)),
+    );
+    taught_with_an_appended_recap(&stood.state).await;
+    let ask = EpisodeAsk {
+        budget: Budget {
+            first_answer: None,
+            total: std::time::Duration::from_secs(21),
+        },
+        ..ask("12.5", None)
+    };
+    let source = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let failed = source.resolve(&OPEN, &show(), &ask).await;
+    assert!(failed.is_err(), "{failed:?}");
+    assert!(!stood.hianime.asked().is_empty(), "the site was asked");
+    let kept = crate::sources::health::kept(&stood.state.cache_pool, SourceId::Hianime);
+    assert!(
+        matches!(kept, crate::sources::health::Health::Up { misses: 0, .. }),
+        "{kept:?}"
+    );
 }
