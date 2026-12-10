@@ -796,3 +796,26 @@ async fn a_card_whose_row_went_while_its_play_resolved_is_not_settled() {
         Settle::Ask
     );
 }
+
+#[tokio::test]
+async fn home_marking_a_guess_that_landed_on_its_card_reads_the_cards_watch() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    played(&app, &guessed(&card(), &json!({ "episode": "2" }))).await;
+    let before = watched_at(&seated.state, &card());
+
+    // Home marks a guess that landed on the card's own listing as the
+    // show: the Kitsu id, the card's row, and no guess id.
+    marked(
+        &app,
+        &guessed(
+            &card(),
+            &json!({ "episode": "2", "kitsu_id": "1", "guess_id": null }),
+        ),
+    )
+    .await;
+    assert_ne!(watched_at(&seated.state, &card()), before);
+}
