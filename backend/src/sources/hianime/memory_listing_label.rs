@@ -1,7 +1,7 @@
-//! The label the app numbers a listing's row by, and whether the row is
-//! an extra. Pure.
+//! The label the app numbers a listing's row by, every row of a listing
+//! so labelled, and whether a row is an extra. Pure.
 
-use crate::commands::play_native_numbering::per_entry_fraction;
+use crate::commands::play_native_numbering::{numbering_offset, per_entry_fraction};
 use crate::scraper::provider::EpisodeRef;
 
 /// The label `row` is numbered by in the app, in a listing whose
@@ -33,4 +33,14 @@ pub(super) fn is_extra(row: &EpisodeRef) -> bool {
     row.number2
         .as_deref()
         .is_some_and(|tag| whole(tag).is_none())
+}
+
+/// Every row of `episodes`, as its row and the label the app numbers
+/// it by.
+pub(super) fn listed_of(episodes: &[EpisodeRef]) -> Vec<(u32, String)> {
+    let offset = numbering_offset(episodes);
+    episodes
+        .iter()
+        .map(|row| (row.number, label_of(row, offset)))
+        .collect()
 }

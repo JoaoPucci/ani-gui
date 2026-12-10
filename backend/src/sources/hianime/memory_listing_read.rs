@@ -3,7 +3,7 @@
 //! unconfirmed, the numbers an earlier version gave its recaps, and the
 //! episodes whose rows the walk read. Pure.
 
-use super::label::{is_extra, label_of};
+use super::label::{is_extra, label_of, listed_of};
 use super::{Alignment, Copy, Episode, Extra, Listing, Row};
 use crate::commands::listing_picked::Picked;
 use crate::commands::numbering_offset::kitsu_ep_no;
@@ -34,16 +34,6 @@ pub(super) fn extras_of(episodes: &[EpisodeRef], unread_past: bool) -> Vec<Extra
             slot: row.number,
             appended: row.number > last_whole,
         })
-        .collect()
-}
-
-/// Every row of `episodes`, as its row and the label the app numbers
-/// it by.
-fn listed_of(episodes: &[EpisodeRef]) -> Vec<(u32, String)> {
-    let offset = numbering_offset(episodes);
-    episodes
-        .iter()
-        .map(|row| (row.number, label_of(row, offset)))
         .collect()
 }
 
