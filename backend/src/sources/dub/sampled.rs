@@ -81,29 +81,32 @@ impl Sample {
         }
     }
 
-    /// Whether the file was counted by the self-check before.
-    #[must_use]
-    pub fn counted(&self, _pool: &SqlitePool) -> bool {
-        false
-    }
-
-    /// Mark the file counted, and say whether it was not yet.
-    #[must_use]
-    pub fn first_counted(&self, _pool: &SqlitePool) -> bool {
-        true
-    }
-
     /// What is kept of the sampled file now.
     fn kept(&self, pool: &SqlitePool) -> Option<Kept> {
-        kept::read(
-            pool,
-            &FileKey {
-                source: self.source.descriptor().id,
-                kitsu_id: &self.show.kitsu_id,
-                episode: &self.ask.episode,
-                file: &self.served.stream.url,
-            },
-        )
+        kept::read(pool, &self.file())
+    }
+
+    /// Whether the file was counted by the self-check before.
+    #[must_use]
+    pub fn counted(&self, pool: &SqlitePool) -> bool {
+        kept::counted(pool, &self.file())
+    }
+
+    /// Mark the file counted, and say whether it was not yet
+    /// ([`kept::mark_counted`]).
+    #[must_use]
+    pub fn first_counted(&self, pool: &SqlitePool) -> bool {
+        kept::mark_counted(pool, &self.file())
+    }
+
+    /// Where the file's verdict is kept.
+    fn file(&self) -> FileKey<'_> {
+        FileKey {
+            source: self.source.descriptor().id,
+            kitsu_id: &self.show.kitsu_id,
+            episode: &self.ask.episode,
+            file: &self.served.stream.url,
+        }
     }
 }
 

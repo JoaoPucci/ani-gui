@@ -75,14 +75,15 @@ pub async fn resolve(
     wanted: &Wanted<'_>,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Resolved, AniError> {
-    resolve_on(state, on, wanted, on_still, None)
+    resolve_on(state, on, wanted, on_still, false)
         .await
         .map(|(resolved, _)| resolved)
 }
 
-/// [`resolve`] for the player: a first silent dub from a trusted source
-/// is counted on the install, and the play is answered with the sample
-/// of it when the install takes it ([`run::run_sampling`]).
+/// [`resolve`] for the player: a silent dub from a trusted source that
+/// plays unchecked, never counted before, is answered beside the play,
+/// for the self-check to count once a player is served it
+/// ([`run::run_sampling`]).
 ///
 /// # Errors
 /// As [`resolve`].
@@ -92,16 +93,17 @@ pub async fn resolve_sampling(
     wanted: &Wanted<'_>,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<(Resolved, Option<Sample>), AniError> {
-    resolve_on(state, on, wanted, on_still, Some(&state.state_dir)).await
+    resolve_on(state, on, wanted, on_still, true).await
 }
 
-/// [`resolve`], counting on the install in `install` when given.
+/// [`resolve`], the self-check's record read in every play, and the
+/// play sampled when `sampling`.
 async fn resolve_on(
     state: &Arc<AppState>,
     on: SourcesOn,
     wanted: &Wanted<'_>,
     on_still: &mut (dyn FnMut(SourceId) + Send),
-    install: Option<&Path>,
+    sampling: bool,
 ) -> Result<(Resolved, Option<Sample>), AniError> {
     let mut since = run::Since::now();
     let seats = super::standing::seats(state, on);
@@ -119,16 +121,14 @@ async fn resolve_on(
         &state.cache_pool,
         (&wanted.ask, wanted.copies, wanted.class),
     );
-    match install {
-        None => played_since(pool, show, &seats, asking, since, on_still)
-            .await
-            .map(|resolved| (resolved, None)),
-        Some(dir) => played_on(pool, show, &seats, asking, (since, Some(dir)), on_still).await,
-    }
+    let install = Some((state.state_dir.as_path(), sampling));
+    played_on(pool, show, &seats, asking, (since, install), on_still).await
 }
 
 /// [`resolve`] over `seats` for `show`, for a play of `class` that
-/// began at `since`: the plan run, and its outcome as the play's.
+/// began at `since`, on an install with no self-check record: the plan
+/// run, and its outcome as the play's.
+#[cfg(test)]
 pub(crate) async fn played_since(
     pool: &SqlitePool,
     show: ShowQuery,
@@ -142,13 +142,14 @@ pub(crate) async fn played_since(
         .map(|(resolved, _)| resolved)
 }
 
-/// [`played_since`], counting on the install in `install` when given.
+/// [`played_since`], with the self-check's record read from the state
+/// directory `install` names, and the play sampled when it says so.
 async fn played_on(
     pool: &SqlitePool,
     show: ShowQuery,
     seats: &[Seat],
     (ask, copies, class): (&EpisodeAsk, Copies, RequestClass),
-    (since, install): (run::Since, Option<&Path>),
+    (since, install): (run::Since, Option<(&Path, bool)>),
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<(Resolved, Option<Sample>), AniError> {
     let asked = run::Asked {
@@ -161,7 +162,10 @@ async fn played_on(
         copies,
     };
     let ran = match install {
-        Some(dir) => run::run_sampling(pool, seats, &asked, since, on_still, dir).await,
+        Some((dir, true)) => run::run_sampling(pool, seats, &asked, since, on_still, dir).await,
+        Some((dir, false)) => run::run_reading(pool, seats, &asked, since, on_still, dir)
+            .await
+            .map(|played| (played, None)),
         None => run::run_since(pool, seats, &asked, since, on_still)
             .await
             .map(|played| (played, None)),

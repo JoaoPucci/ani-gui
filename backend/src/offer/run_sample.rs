@@ -1,7 +1,7 @@
-//! A dub play's part in the self-check (section 5.4): whether a source's
-//! dub is judged as trusted on this install, and the sample a first
-//! unchecked play answers, for the sampler to count once it is watched. Split from the walk for the
-//! per-file complexity bar.
+//! A dub play's part in the self-check (section 5.4): whether a
+//! source's dub is judged as trusted on this install, and the sample an
+//! unchecked play answers, for the sampler to count once it is watched.
+//! Split from the walk for the per-file complexity bar.
 
 use super::{Seat, Walk};
 use crate::sources::dub::{install, Sample};
@@ -18,7 +18,7 @@ impl Walk<'_, '_> {
         let declared = descriptor.trusts.dub_same_as_sub.is_trusted();
         let (id, dir) = (
             descriptor.id,
-            self.install.map(std::path::Path::to_path_buf),
+            self.install.dir.map(std::path::Path::to_path_buf),
         );
         async move {
             match dir {
@@ -29,21 +29,58 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// The sample of step `i`'s file `served`, which plays, when it is a
-    /// first unchecked play: the self-check may take it once a player
-    /// is served its session, and counts it only then
-    /// (`commands::play_sources_dub_check`). Nothing with no install to
-    /// count on. Nothing is read or written here.
+    /// The sample of step `i`'s file `served`, which plays, in a play
+    /// the self-check may sample, when the file plays unchecked and was
+    /// never counted: the self-check counts it once a player is served
+    /// its session (`commands::play_sources_dub_check`).
     pub(super) fn sampled(&self, i: usize, served: &Served) -> Option<Sample> {
-        self.install.filter(|_| self.firsts[i])?;
+        if !(self.install.sampling && self.firsts[i]) {
+            return None;
+        }
         let seat = self.seat(i);
-        Some(Sample {
+        let sample = Sample {
             source: std::sync::Arc::clone(&seat.source),
             show: self.asked.show.clone(),
             ask: self.asking(i, seat),
             spot: self.spot(i),
             served: served.clone(),
             site: self.sites[i],
-        })
+        };
+        (!sample.counted(self.pool)).then_some(sample)
+    }
+}
+
+/// What a walk does with the self-check's record: read it from `dir`,
+/// so a source the self-check caught is checked, and, when `sampling`,
+/// answer the play's sample.
+#[derive(Clone, Copy)]
+pub(super) struct Install<'a> {
+    /// The state directory the record is in; none for no record.
+    pub(super) dir: Option<&'a std::path::Path>,
+    /// Whether the play may be sampled: the player's play.
+    pub(super) sampling: bool,
+}
+
+impl<'a> Install<'a> {
+    /// No record: every source's trust as declared, nothing sampled.
+    pub(super) const NONE: Self = Self {
+        dir: None,
+        sampling: false,
+    };
+
+    /// The record in `dir` read, nothing sampled.
+    pub(super) const fn reading(dir: &'a std::path::Path) -> Self {
+        Self {
+            dir: Some(dir),
+            sampling: false,
+        }
+    }
+
+    /// The record in `dir` read, and the play sampled.
+    pub(super) const fn sampling(dir: &'a std::path::Path) -> Self {
+        Self {
+            dir: Some(dir),
+            sampling: true,
+        }
     }
 }

@@ -124,14 +124,15 @@ pub struct Judging<'a> {
 }
 
 /// What judging a file found: what the play does with it, and whether
-/// it is a first play of a file that says nothing of its audio, from a
-/// source trusted for its dub, played unchecked.
+/// it plays unchecked, a file that says nothing of its audio from a
+/// source trusted for its dub, judged now or kept so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Judgment {
     /// What the play does with the file.
     pub judged: Judged,
-    /// Whether the file was played unchecked for the first time: what
-    /// the self-check samples ([`sample`]).
+    /// Whether the file plays unchecked, on the source's trust alone:
+    /// what the self-check may count, once ([`sample`],
+    /// [`kept::mark_counted`]).
     pub unchecked: bool,
 }
 
@@ -140,8 +141,12 @@ pub struct Judgment {
 /// whatever its descriptor declares ([`install`]).
 pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: bool) -> Judgment {
     let file = judging.file(served);
-    if let Some(judged) = kept_answer(kept::read(judging.pool, &file), trusted) {
-        return Judgment::of(judged);
+    let kept = kept::read(judging.pool, &file);
+    if let Some(judged) = kept_answer(kept, trusted) {
+        return Judgment {
+            judged,
+            unchecked: kept == Some(Kept::Unchecked),
+        };
     }
     let Some(files) = judging.source.files() else {
         return Judgment::of(Judged::Plays);
@@ -205,7 +210,7 @@ const fn kept_answer(kept: Option<Kept>, trusted: bool) -> Option<Judged> {
 }
 
 impl Judgment {
-    /// `judged`, of a file that is no first unchecked play.
+    /// `judged`, of a file that does not play unchecked.
     const fn of(judged: Judged) -> Self {
         Self {
             judged,

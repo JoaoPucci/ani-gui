@@ -80,6 +80,36 @@ pub fn keep(pool: &SqlitePool, at: &FileKey<'_>, found: Kept) {
     }
 }
 
+/// Where the mark that the self-check counted the file at `at` is kept:
+/// beside its verdict.
+fn counted_key(at: &FileKey<'_>) -> String {
+    format!("{}:counted", at.key())
+}
+
+/// Whether the self-check counted a play of the file at `at`, within
+/// [`KEPT_SECS`] ([`super::install`]).
+#[must_use]
+pub fn counted(pool: &SqlitePool, at: &FileKey<'_>) -> bool {
+    meta_cache_get(pool, &counted_key(at))
+        .ok()
+        .flatten()
+        .is_some()
+}
+
+/// Mark the file at `at` counted by the self-check, and say whether it
+/// was not yet: only its first play watched is counted. A mark that
+/// cannot be written counts nothing, so a store that keeps nothing does
+/// not count every play of the file as its first.
+pub fn mark_counted(pool: &SqlitePool, at: &FileKey<'_>) -> bool {
+    // One mark at a time, so two plays of a file watched at once are
+    // not both its first.
+    static MARKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = MARKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    !counted(pool, at) && meta_cache_put(pool, &counted_key(at), "", KEPT_SECS).is_ok()
+}
+
 /// Where the mark that `spot`'s file held no dub is kept: beside the
 /// verdicts, per source, show and episode as the source numbers it.
 fn spot_key(spot: &Spot) -> String {

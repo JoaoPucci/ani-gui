@@ -118,15 +118,16 @@ pub async fn run(
     run_since(pool, seats, asked, Since::now(), on_still).await
 }
 
-/// The walk of [`run_since`] and [`run_sampling`]: with `install`, the
-/// self-check's record is read.
+/// The walk of [`run_since`], [`run_reading`] and [`run_sampling`]:
+/// what it reads of the self-check's record, and whether it samples,
+/// as `install` says.
 async fn run_on(
     pool: &SqlitePool,
     seats: &[Seat],
     asked: &Asked<'_>,
     since: Since,
     on_still: &mut (dyn FnMut(SourceId) + Send),
-    install: Option<&std::path::Path>,
+    install: sample::Install<'_>,
 ) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
     let now = crate::sources::facts::now();
     let views: Vec<View> = seats
@@ -205,11 +206,11 @@ struct Walk<'a, 'f> {
     /// the sub.
     no_dub: Option<bool>,
     now: u64,
-    /// Where the dub self-check keeps its record, for a play it may
-    /// sample.
-    install: Option<&'a std::path::Path>,
-    /// The steps whose file was a first unchecked play of a silent dub
-    /// ([`crate::sources::dub::Judgment::unchecked`]).
+    /// Where the dub self-check keeps its record, and whether the play
+    /// may be sampled.
+    install: sample::Install<'a>,
+    /// The steps whose file plays unchecked, a silent dub on its
+    /// source's trust ([`crate::sources::dub::Judgment::unchecked`]).
     firsts: Vec<bool>,
     watch: Watch<'f>,
 }

@@ -128,19 +128,31 @@ async fn run(
 ) {
     let id = sample.source.descriptor().id;
     let dir = state.state_dir.clone();
-    let told =
-        if started(&state.sessions, &session).await && install::counted(dir.clone(), id).await {
-            tokio::time::sleep(SETTLE).await;
-            let found = sample
-                .check(&state.cache_pool, crate::sources::facts::now())
-                .await;
-            let told = state_of(&found);
-            install::recorded(dir, id, found).await;
-            told
-        } else {
-            DubCheckState::Clean
-        };
+    let told = if started(&state.sessions, &session).await
+        && first_counted(&state, &sample).await
+        && install::counted(dir.clone(), id).await
+    {
+        tokio::time::sleep(SETTLE).await;
+        let found = sample
+            .check(&state.cache_pool, crate::sources::facts::now())
+            .await;
+        let told = state_of(&found);
+        install::recorded(dir, id, found).await;
+        told
+    } else {
+        DubCheckState::Clean
+    };
     let _ = tx.send(told);
+}
+
+/// Whether `sample`'s file is counted for the first time now: a file
+/// first played unchecked in a play nobody watched is counted on its
+/// first play watched, and never again. Kept off the runtime's threads.
+async fn first_counted(state: &AppState, sample: &Sample) -> bool {
+    let (pool, sample) = (state.cache_pool.clone(), sample.clone());
+    tokio::task::spawn_blocking(move || sample.first_counted(&pool))
+        .await
+        .unwrap_or(false)
 }
 
 /// Whether the proxy serves media for `session` while it lives, within
