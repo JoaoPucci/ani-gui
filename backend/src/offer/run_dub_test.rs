@@ -336,3 +336,29 @@ async fn the_subtitle_check_never_trades_a_dub_for_a_file_that_holds_none() {
     assert_eq!(played.source, trusted());
     assert!(noted_bad(&pool, checked()));
 }
+
+#[tokio::test]
+async fn a_dub_a_closed_source_serves_is_compared_with_a_sub_asked_closed_too() {
+    // A source with a list of its own that cannot be asked serves from
+    // what it remembers with its site closed. Its silent dub is
+    // compared with its sub, asked of what it remembers as well: the
+    // check never asks the site the play could not.
+    let (pool, log) = (pool(), log());
+    let files = Arc::new(Files::default().copied(other_checked(), COPIED_SUB));
+    let mut seats = seats(&log, &files, [none(), none(), serves()]);
+    seats[2].usable = false;
+    let _ = play(&pool, &seats, &dub_ask()).await;
+    assert_eq!(
+        audios(&log)[2..],
+        [(other_checked(), Audio::Dub), (other_checked(), Audio::Sub)],
+        "its dub, then its sub for the comparison"
+    );
+    let sites = log.lock().expect("the log").sites.clone();
+    assert_eq!(
+        sites[2..],
+        [
+            (other_checked(), crate::sources::SiteAccess::Closed),
+            (other_checked(), crate::sources::SiteAccess::Closed)
+        ]
+    );
+}
