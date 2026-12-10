@@ -186,7 +186,12 @@ fn the_row_after_the_recap_naming_its_listing_row_settles_it_misaligned() {
     let mut listing = Listing::read(&once(&episodes, Vec::new()));
     let rows = [server("sub", "https://host.invalid/stream/mal/9/8/sub")];
     listing.taught("hianime:a-show-1", "7", &episode(8, &rows));
-    assert_eq!(listing.alignment, Alignment::Misaligned);
+    assert_eq!(
+        listing.alignment,
+        Alignment::Misaligned {
+            by_row: vec![("host.invalid".to_string(), "sub".to_string())]
+        }
+    );
 }
 
 #[test]
@@ -254,7 +259,12 @@ fn a_settled_numbering_stays_settled_while_the_same_recap_is_listed() {
         ),
     );
     let again = Listing::read(&once(&episodes, Vec::new())).replacing(Some(&before));
-    assert_eq!(again.alignment, Alignment::Misaligned);
+    assert_eq!(
+        again.alignment,
+        Alignment::Misaligned {
+            by_row: vec![("host.invalid".to_string(), "sub".to_string())]
+        }
+    );
     // A listing that no longer has the recap mid-season is plain.
     let plain = twelve();
     let moved = Listing::read(&once(&plain, Vec::new())).replacing(Some(&before));

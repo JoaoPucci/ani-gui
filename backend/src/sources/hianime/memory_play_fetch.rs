@@ -82,7 +82,8 @@ impl Remembered {
         }
         let pool = &self.state.cache_pool;
         let episodes = memory::episodes(pool, kitsu_id, &copy.key);
-        let urls = by_row(&episodes, mode, extra.slot);
+        let counts = |row: &memory::Row| listing.counts_by_row(row);
+        let urls = by_row(&episodes, mode, extra.slot, counts);
         if urls.is_empty() {
             return None;
         }
@@ -101,6 +102,7 @@ impl Remembered {
                 extra.slot,
                 |other| listing.guesses_gone(&copy.key, label, other),
                 |url| readers.read(url),
+                counts,
             );
             if own_rows || elsewhere {
                 memory::forget_guesses(pool, kitsu_id, &copy.key, label, mode);

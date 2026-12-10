@@ -27,7 +27,7 @@ use settle::settle;
 
 #[path = "memory_listing_address.rs"]
 mod address;
-pub use address::{numbered, renumbered};
+pub use address::{host_of, numbered, renumbered};
 
 #[cfg(test)]
 use crate::commands::listing_picked::Picked;
@@ -121,8 +121,14 @@ pub enum Alignment {
     Aligned,
     /// A row read for the episode after the extra names it by its
     /// listing row: the numbered address counts the extra as an
-    /// episode.
-    Misaligned,
+    /// episode, on the hosts and in the audios such a row was read for.
+    /// Another host or audio may number otherwise, and is not taken to
+    /// count by row ([`Listing::counts_by_row`]).
+    Misaligned {
+        /// Each host and audio (`sub` or `dub`) a row read for the
+        /// episode after the extra named by its row.
+        by_row: Vec<(String, String)>,
+    },
 }
 
 /// One remembered server row.

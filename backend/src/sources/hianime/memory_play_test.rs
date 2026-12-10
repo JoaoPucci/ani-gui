@@ -842,7 +842,11 @@ async fn another_copys_extra_is_not_guessed_by_the_numbered_copys_numbering() {
     )
     .await;
     let kept = memory::listing(&stood.state.cache_pool, KITSU).expect("kept");
-    assert_eq!(kept.alignment, memory::Alignment::Misaligned);
+    assert!(
+        matches!(kept.alignment, memory::Alignment::Misaligned { .. }),
+        "{:?}",
+        kept.alignment
+    );
     let failed = played(&stood, &CLOSED, "6.5", Some("uncensored")).await;
     assert!(
         matches!(failed, Err(SourceError::Inconclusive)),

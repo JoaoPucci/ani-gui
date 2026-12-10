@@ -75,7 +75,7 @@ proptest! {
         mode in any_mode(),
         slot in 1u32..40,
     ) {
-        let urls = by_row(&episodes, &mode, slot);
+        let urls = by_row(&episodes, &mode, slot, |_| true);
         let mut once = urls.clone();
         once.dedup();
         prop_assert_eq!(once.len(), urls.len());
@@ -94,6 +94,8 @@ proptest! {
             let in_mode = format!("/{mode}");
             prop_assert!(url.ends_with(&in_mode));
         }
+        // Only a row counting by row is guessed from: none, no guess.
+        prop_assert!(by_row(&episodes, &mode, slot, |_| false).is_empty());
     }
 
     /// A whole episode within the count, asked of the numbered or the
@@ -137,15 +139,18 @@ proptest! {
         gone_sub in any::<bool>(),
         gone_dub in any::<bool>(),
         reads in prop_oneof![Just("a.invalid"), Just("b.invalid")],
+        counting in proptest::option::of(any_mode()),
     ) {
         let gone = |audio: &str| (audio == "sub" && gone_sub) || (audio == "dub" && gone_dub);
         let read = |url: &str| url.contains(reads);
+        // Counting by row in one audio only, or in every one.
+        let counts = |row: &Row| counting.as_ref().is_none_or(|audio| *audio == row.mode);
         let expected = ["sub", "dub"].iter().any(|other| {
             *other != mode
                 && !gone(other)
-                && by_row(&episodes, other, slot).iter().any(|url| read(url))
+                && by_row(&episodes, other, slot, counts).iter().any(|url| read(url))
         });
-        prop_assert_eq!(guessable_elsewhere(&episodes, &mode, slot, gone, read), expected);
+        prop_assert_eq!(guessable_elsewhere(&episodes, &mode, slot, gone, read, counts), expected);
         let without_asked: Vec<(String, Episode)> = episodes
             .iter()
             .map(|(label, episode)| {
@@ -153,7 +158,10 @@ proptest! {
                 (label.clone(), Episode { slot: episode.slot, rows })
             })
             .collect();
-        prop_assert_eq!(guessable_elsewhere(&without_asked, &mode, slot, gone, read), expected);
+        prop_assert_eq!(
+            guessable_elsewhere(&without_asked, &mode, slot, gone, read, counts),
+            expected
+        );
     }
 
     /// A copy's label names its kind, and nothing else names one.

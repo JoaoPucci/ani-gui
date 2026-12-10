@@ -189,7 +189,11 @@ async fn the_rows_read_for_the_episode_after_the_recap_settle_the_numbering_for_
     let kept = memory::listing(&on.cache_pool, KITSU).expect("kept");
     // Its rows name the numbered address by the episode's listing row:
     // the numbered address counts the recap as an episode.
-    assert_eq!(kept.alignment, memory::Alignment::Misaligned);
+    assert!(
+        matches!(kept.alignment, memory::Alignment::Misaligned { .. }),
+        "{:?}",
+        kept.alignment
+    );
     let third = memory::episode(&on.cache_pool, KITSU, KEY, "3").expect("rows kept");
     assert_eq!(third.slot, 4);
 }

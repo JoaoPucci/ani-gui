@@ -29,6 +29,7 @@ impl Remembered {
                 &memory::episodes(pool, kitsu_id, &copy.key),
                 mode,
                 extra.slot,
+                |row| listing.counts_by_row(row),
             )
             .iter()
             .any(|url| readers.read(url));

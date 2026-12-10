@@ -58,7 +58,7 @@ impl Listing {
     #[must_use]
     pub fn by_its_row(&self, extra: &Extra) -> bool {
         match self.alignment {
-            Alignment::Misaligned => true,
+            Alignment::Misaligned { .. } => true,
             Alignment::Plain => extra.appended,
             Alignment::Aligned | Alignment::Unconfirmed { .. } => false,
         }

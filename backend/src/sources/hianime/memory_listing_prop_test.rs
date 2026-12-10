@@ -205,7 +205,18 @@ proptest! {
         };
         let label = own.to_string();
         prop_assert_eq!(settle(&label, slot, &rows(own)), Some(Alignment::Aligned));
-        prop_assert_eq!(settle(&label, slot, &rows(slot)), Some(Alignment::Misaligned));
+        // Each audio a row names by its row, once, on its host.
+        let mut by_row: Vec<(String, String)> = Vec::new();
+        for mode in &modes {
+            let at = ("a.invalid".to_string(), mode.clone());
+            if !by_row.contains(&at) {
+                by_row.push(at);
+            }
+        }
+        prop_assert_eq!(
+            settle(&label, slot, &rows(slot)),
+            Some(Alignment::Misaligned { by_row })
+        );
         prop_assert_eq!(settle(&label, slot, &rows(other)), None);
         prop_assert_eq!(settle(&label, own, &rows(own)), None);
         prop_assert_eq!(settle("6.5", slot, &rows(slot)), None);
@@ -389,7 +400,13 @@ proptest! {
             rows: Vec::new(),
         });
         if settled && at.is_some() {
-            read.alignment = if by_row { Alignment::Misaligned } else { Alignment::Aligned };
+            read.alignment = if by_row {
+                Alignment::Misaligned {
+                    by_row: vec![("a.invalid".to_string(), "sub".to_string())],
+                }
+            } else {
+                Alignment::Aligned
+            };
         }
         let numbered = read.numbered().expect("numbered").clone();
         for extra in &numbered.extras {

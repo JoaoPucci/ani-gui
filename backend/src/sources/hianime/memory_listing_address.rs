@@ -15,6 +15,12 @@ pub fn numbered(url: &str) -> Option<(u32, u32)> {
     }
 }
 
+/// The host `url` is on, as it names it.
+#[must_use]
+pub fn host_of(url: &str) -> Option<String> {
+    url::Url::parse(url).ok()?.host_str().map(str::to_string)
+}
+
 /// `url`, a numbered address naming episode `from`, naming episode
 /// `to` instead; `None` for any other address.
 #[must_use]

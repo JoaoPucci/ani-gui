@@ -10,14 +10,25 @@ use crate::sources::{EpisodeAsk, ShowQuery};
 
 /// The addresses of row `slot` in `mode`, guessed from `episodes`'
 /// rows: each remembered numbered address that names its own
-/// episode's row, moved to `slot`, once each. A row is read here by
+/// episode's row, on a host and in an audio `counts_by_row` says count
+/// by row ([`memory::Listing::counts_by_row`]), moved to `slot`, once
+/// each. A row is read here by
 /// the row it was read for, not by the label it is kept under: that an
 /// address named its own row says how the numbered address counts,
 /// whichever episode the listing gives that row now.
-pub(super) fn by_row(episodes: &[(String, memory::Episode)], mode: &str, slot: u32) -> Vec<String> {
+pub(super) fn by_row(
+    episodes: &[(String, memory::Episode)],
+    mode: &str,
+    slot: u32,
+    counts_by_row: impl Fn(&memory::Row) -> bool,
+) -> Vec<String> {
     let mut urls: Vec<String> = Vec::new();
     for (_, episode) in episodes {
-        for row in episode.rows.iter().filter(|row| row.mode == mode) {
+        for row in episode
+            .rows
+            .iter()
+            .filter(|row| row.mode == mode && counts_by_row(row))
+        {
             let names_its_row = numbered(&row.embed_url).is_some_and(|(_, n)| n == episode.slot);
             let moved = names_its_row
                 .then(|| renumbered(&row.embed_url, episode.slot, slot))
@@ -32,8 +43,9 @@ pub(super) fn by_row(episodes: &[(String, memory::Episode)], mode: &str, slot: u
 
 /// Whether row `slot` still has a guess to ask in an audio other than
 /// `mode`: an address [`by_row`] guesses from `episodes`' rows in that
-/// audio that `read` reads, in an audio `gone` does not say every
-/// guess already answered gone in. What answered gone in one audio
+/// audio that `read` reads (counting by row as `counts_by_row` says),
+/// in an audio `gone` does not say every guess already answered gone
+/// in. What answered gone in one audio
 /// says nothing of another's address.
 pub(super) fn guessable_elsewhere(
     episodes: &[(String, memory::Episode)],
@@ -41,6 +53,7 @@ pub(super) fn guessable_elsewhere(
     slot: u32,
     gone: impl Fn(&str) -> bool,
     read: impl Fn(&str) -> bool,
+    counts_by_row: impl Fn(&memory::Row) -> bool,
 ) -> bool {
     let mut modes: Vec<&str> = episodes
         .iter()
@@ -50,9 +63,11 @@ pub(super) fn guessable_elsewhere(
         .collect();
     modes.sort_unstable();
     modes.dedup();
-    modes
-        .into_iter()
-        .any(|other| by_row(episodes, other, slot).iter().any(|url| read(url)))
+    modes.into_iter().any(|other| {
+        by_row(episodes, other, slot, &counts_by_row)
+            .iter()
+            .any(|url| read(url))
+    })
 }
 
 /// Whether `ask` of `show` is asked of the memory before hianime's
