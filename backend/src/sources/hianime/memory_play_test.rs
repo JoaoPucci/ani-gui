@@ -895,6 +895,67 @@ async fn an_episode_past_the_count_is_unverified_only_in_a_copy_left_unread_ther
 }
 
 #[tokio::test]
+async fn rows_kept_for_an_episode_the_listing_now_gives_another_row_are_not_played() {
+    // Read past a count no reading reached, row 13 is episode 13. Read
+    // again, row 13 is a recap and episode 13 is row 14: what was kept
+    // under 13 was read for row 13, the recap's, and is not episode
+    // 13's.
+    let thirteen = page_on(1, "stream/mal/9/13/sub");
+    let stood = stood(Addresses::default().says(&thirteen, Says::Plays));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, None));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![(113, vec![server(&thirteen)])],
+        true,
+    )
+    .await;
+    standard[12] = row(113, 13, Some("12.5"));
+    standard.push(row(114, 14, Some("13")));
+    taught_with(&stood.state, &standard, Vec::new(), false).await;
+    let failed = played(&stood, &CLOSED, "13", None).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert!(stood.sites.asked().is_empty(), "{:?}", stood.sites.asked());
+}
+
+#[tokio::test]
+async fn an_extra_whose_own_rows_were_read_at_another_row_goes_when_its_guesses_are_gone() {
+    // The recap's own rows were read when it was row 13; a later read
+    // lists it at row 14. Those rows are not its rows now: they are not
+    // played, and with its guess gone it has no rows of its own that
+    // play, so it leaves the listing.
+    let fourteen = page_on(1, "stream/mal/9/14/sub");
+    let stood = stood(Addresses::default().says(&fourteen, Says::Gone));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![
+            (101, vec![server(&numbered_1())]),
+            (113, vec![server(&numbered_13())]),
+        ],
+        false,
+    )
+    .await;
+    standard[12] = row(113, 13, Some("13"));
+    standard.push(row(114, 14, Some("12.5")));
+    taught_with(&stood.state, &standard, Vec::new(), false).await;
+    let failed = played(&stood, &CLOSED, "12.5", None).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert_eq!(stood.sites.asked(), [fourteen]);
+    let kept = memory::listing(&stood.state.cache_pool, KITSU).expect("kept");
+    assert!(kept.copy(None).expect("numbered").extras.is_empty());
+}
+
+#[tokio::test]
 async fn an_episode_within_the_count_plays_as_the_episode_it_is() {
     let stood = stood(Addresses::default().says(&numbered_1(), Says::Plays));
     let mut standard = twelve(100);
