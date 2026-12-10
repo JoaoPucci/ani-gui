@@ -789,3 +789,19 @@ async fn segments_read_as_nothing_say_nothing() {
     assert_eq!(kept_of(&pool, source.id), None);
     assert!(!noted_no_dub(&pool, source.id));
 }
+
+#[tokio::test]
+async fn a_segment_read_as_nothing_on_one_side_says_nothing() {
+    // Read as nothing on one side only, the segments differ, which
+    // would make the file a dub: nothing was read to say so.
+    for empty in ["sub", "dub"] {
+        let pool = pool();
+        let mut host = alike((7, 7), (9, 9));
+        for i in [3, 6] {
+            host = host.with(&segment_url(empty, i), Reply::Bytes(Vec::new()));
+        }
+        let source = Teller::new(false, &Arc::new(host));
+        assert_eq!(judged(&pool, &source).await, Judged::Plays, "{empty}");
+        assert_eq!(kept_of(&pool, source.id), None, "{empty}");
+    }
+}
