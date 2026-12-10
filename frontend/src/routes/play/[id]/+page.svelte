@@ -166,7 +166,7 @@
 	import { stallMachine } from '$lib/play/stall-machine';
 	import { createEpisodePageCache, resetEpisodePageCache } from '$lib/detail/episode-page-cache';
 	import { refillEpisodes } from '$lib/refill/apply';
-	import { failedImages, firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
+	import { failedImages, firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import { fadeOnLoad } from '$lib/images/fade-on-load';
 	import { formatTime, progressLabel, skipLabel } from '$lib/play/format';
 	import { clientXToFraction, displayedScrubFraction } from '$lib/play/scrubber';
@@ -4469,7 +4469,7 @@
 							alt=""
 							loading="lazy"
 							decoding="async"
-							onerror={() => npPosterArt && noteImageFailed(npPosterArt)}
+							use:recordImageFailure={npPosterArt}
 						/>
 					</span>
 				{/if}
@@ -5098,7 +5098,7 @@
 												src={epThumb}
 												alt=""
 												loading="lazy"
-												onerror={() => epStill && noteImageFailed(epStill)}
+												use:recordImageFailure={epStill}
 											/>
 										{:else if air.unaired}
 											<span class="ep-card-thumb-placeholder ep-card-airs" aria-hidden="true">

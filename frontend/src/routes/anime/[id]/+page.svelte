@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
 	import { refillEpisodes, refilledImages } from '$lib/refill/apply';
-	import { failedImages, firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
+	import { failedImages, firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import { fadeOnLoad } from '$lib/images/fade-on-load';
 	import HeroBand from '$lib/hero/HeroBand.svelte';
 	import WatchOrderArrival from '$lib/watch-order/WatchOrderArrival.svelte';
@@ -1946,12 +1946,7 @@
 			<section class="masthead">
 				<div class="poster-frame">
 					{#if poster}
-						<img
-							class="poster-img"
-							src={poster}
-							alt=""
-							onerror={() => posterArt && noteImageFailed(posterArt)}
-						/>
+						<img class="poster-img" src={poster} alt="" use:recordImageFailure={posterArt} />
 					{:else}
 						<span class="poster-placeholder" aria-hidden="true">
 							<span class="poster-placeholder-title">{detail.canonical_title}</span>
@@ -2470,7 +2465,7 @@
 														alt=""
 														loading="lazy"
 														decoding="async"
-														onerror={() => still && noteImageFailed(still)}
+														use:recordImageFailure={still}
 													/>
 												{:else if air.unaired}
 													<span class="ep-thumb-placeholder ep-thumb-airs" aria-hidden="true">

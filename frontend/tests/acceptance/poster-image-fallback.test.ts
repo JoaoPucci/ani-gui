@@ -20,7 +20,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setQuery } from './page-state.svelte';
@@ -108,12 +108,22 @@ const asked = (img: HTMLImageElement | null) =>
 	img ? new URL(img.src).searchParams.get('url') : null;
 const fail = (img: HTMLImageElement | null) => img?.dispatchEvent(new Event('error'));
 const image = (within: string) => target.querySelector<HTMLImageElement>(`${within} img`);
+/** A poster card as a page draws it: mounted, and its effects run.
+ *  `mount` leaves them to a microtask, and a browser raises an image's
+ *  `load` or `error` as a task, so no image answers before they have
+ *  run; a case that fails an image straight after `mount` would
+ *  otherwise fail it earlier than any browser can. */
+function mountCard(anime: KitsuAnimeRef) {
+	const card = mount(PosterCard, { target, props: { anime } });
+	flushSync();
+	return card;
+}
 const placeholderTitle = () =>
 	target.querySelector('.poster-placeholder-title')?.textContent?.trim();
 
 describe('a poster card', () => {
 	it('draws its titled placeholder when its poster fails', async () => {
-		app = mount(PosterCard, { target, props: { anime: SHOW } });
+		app = mountCard(SHOW);
 		expect(asked(image('.poster'))).toBe(POSTER);
 		expect(placeholderTitle()).toBeUndefined();
 
@@ -123,20 +133,20 @@ describe('a poster card', () => {
 	});
 
 	it('asks again for a poster that failed, when the page is returned to', async () => {
-		app = mount(PosterCard, { target, props: { anime: SHOW } });
+		app = mountCard(SHOW);
 		const first = image('.poster')?.getAttribute('src');
 		fail(image('.poster'));
 		await vi.waitFor(() => expect(image('.poster')).toBeNull());
 		// Drawn again in the same visit, the card keeps its placeholder.
 		unmount(app);
-		app = mount(PosterCard, { target, props: { anime: SHOW } });
+		app = mountCard(SHOW);
 		expect(image('.poster')).toBeNull();
 		expect(placeholderTitle()).toBe('Cowboy Bebop');
 		unmount(app);
 
 		// The app navigated away and back: a new visit.
 		beginImageVisit();
-		app = mount(PosterCard, { target, props: { anime: SHOW } });
+		app = mountCard(SHOW);
 		expect(first).toBeTruthy();
 		expect(image('.poster')?.getAttribute('src')).toBe(first);
 	});
@@ -144,13 +154,13 @@ describe('a poster card', () => {
 	// An empty address is no image: the card asks for the next size.
 	it('passes over a size whose address is empty, for the next it holds', () => {
 		const anime = { ...SHOW, poster_image: { ...SHOW_TWO_SIZES.poster_image!, medium: '' } };
-		app = mount(PosterCard, { target, props: { anime } });
+		app = mountCard(anime);
 		expect(asked(image('.poster'))).toBe(POSTER_LARGE);
 		expect(placeholderTitle()).toBeUndefined();
 	});
 
 	it('tries the next size of the poster it holds before its placeholder', async () => {
-		app = mount(PosterCard, { target, props: { anime: SHOW_TWO_SIZES } });
+		app = mountCard(SHOW_TWO_SIZES);
 		expect(asked(image('.poster'))).toBe(POSTER);
 
 		fail(image('.poster'));
@@ -160,6 +170,33 @@ describe('a poster card', () => {
 		fail(image('.poster'));
 		await vi.waitFor(() => expect(image('.poster')).toBeNull());
 		expect(placeholderTitle()).toBe('Cowboy Bebop');
+	});
+});
+
+describe('a poster card that has left the page', () => {
+	// The browser goes on loading an image after its card is taken down,
+	// as the app navigates away: a poster answered with a failure then
+	// fails on an element nobody draws any more. Before, the card's
+	// failure handler still ran and recorded that poster, by then in the
+	// next page's visit, and every frame of that page that holds the
+	// same poster (the show page's masthead, a strip of the same shows)
+	// passed it over, as if it had failed there.
+	it('records nothing when its poster fails after the app has moved on', async () => {
+		app = mountCard(SHOW);
+		const left = image('.poster');
+		expect(asked(left)).toBe(POSTER);
+		unmount(app);
+		app = null;
+
+		// The app navigated to another page, and only then did the
+		// poster's answer come back, a failure.
+		beginImageVisit();
+		fail(left);
+
+		expect([...failedImages]).toEqual([]);
+		app = mountCard(SHOW);
+		expect(asked(image('.poster'))).toBe(POSTER);
+		expect(placeholderTitle()).toBeUndefined();
 	});
 });
 
