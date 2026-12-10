@@ -11,10 +11,12 @@
 //! ([`crate::sources::dub::install::counted`]), so a session the app
 //! prepares ahead (the next episode, a page's warm) that nobody plays
 //! moves no count and leaves the file to its watched play, a file is
-//! counted once however often it is watched, and media served for
-//! another session starts nothing. A play the sampler does not take tells nothing. For one it
-//! takes, [`SETTLE`] later, past the first segments a starting player
-//! asks for, the full check runs
+//! counted once while its mark lasts (thirty days, and "Clear cache"
+//! removes it), and media served for another session starts nothing.
+//! A play the sampler does not take tells nothing. For one it takes,
+//! and for every play of a source caught since the play was answered,
+//! [`SETTLE`] later, past the first segments a starting player asks
+//! for, the full check runs
 //! ([`crate::sources::dub::Sample::check`]): the same source's
 //! sub is asked as a play the app prepares, behind every request a
 //! viewer waits on, and the file's playlists and segments are read at

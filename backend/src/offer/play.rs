@@ -142,8 +142,9 @@ pub(crate) async fn played_since(
         .map(|(resolved, _)| resolved)
 }
 
-/// [`played_since`], with the self-check's record read from the state
-/// directory `install` names, and the play sampled when it says so.
+/// The plan run over `seats` for `show`, with the self-check's record
+/// read from the state directory `install` names, and the play sampled
+/// when it says so; with none, every source trusted as declared.
 async fn played_on(
     pool: &SqlitePool,
     show: ShowQuery,

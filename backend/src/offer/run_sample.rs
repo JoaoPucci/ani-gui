@@ -34,7 +34,7 @@ impl Walk<'_, '_> {
     /// never counted: the self-check counts it once a player is served
     /// its session (`commands::play_sources_dub_check`).
     pub(super) fn sampled(&self, i: usize, served: &Served) -> Option<Sample> {
-        if !(self.install.sampling && self.firsts[i]) {
+        if !(self.install.sampling && self.unchecked[i]) {
             return None;
         }
         let seat = self.seat(i);

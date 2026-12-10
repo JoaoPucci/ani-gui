@@ -152,7 +152,7 @@ async fn run_on(
         asked,
         answers: vec![None; steps.len()],
         unnoted: vec![false; steps.len()],
-        firsts: vec![false; steps.len()],
+        unchecked: vec![false; steps.len()],
         steps,
         sites,
         // No source seated is no source that said no.
@@ -211,7 +211,7 @@ struct Walk<'a, 'f> {
     install: sample::Install<'a>,
     /// The steps whose file plays unchecked, a silent dub on its
     /// source's trust ([`crate::sources::dub::Judgment::unchecked`]).
-    firsts: Vec<bool>,
+    unchecked: Vec<bool>,
     watch: Watch<'f>,
 }
 

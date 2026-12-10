@@ -115,7 +115,7 @@ async fn a_first_silent_dub_from_a_trusted_source_is_handed_back_and_counts_noth
         .await
         .expect("served");
     assert_eq!(played.source, trusted());
-    let sample = sample.expect("a first unchecked play");
+    let sample = sample.expect("an unchecked play never counted");
     assert_eq!(sample.source.descriptor().id, trusted());
     assert_eq!(sample.served, played.served);
     assert_eq!(sample.ask.audio, Audio::Dub);
@@ -212,7 +212,7 @@ async fn a_sub_play_a_declared_dub_and_a_checked_sources_dub_are_never_handed_ba
 }
 
 #[tokio::test]
-async fn a_first_unchecked_file_the_length_check_passes_over_is_not_handed_back() {
+async fn an_unchecked_file_the_length_check_passes_over_is_not_handed_back() {
     // The trusted source's silent dub is far from Kitsu's length; the
     // checked source's, declaring its tracks, is near it and plays.
     let (pool, log, dir) = (pool(), log(), tempfile::tempdir().expect("dir"));
@@ -323,8 +323,8 @@ async fn a_download_or_hand_off_counts_nothing_and_hands_nothing_back() {
 
 #[tokio::test]
 async fn a_play_with_no_install_counts_nothing_and_writes_no_record() {
-    // A download and a hand-off resolve with no record: what the
-    // sources answer is unchanged, and no record is written.
+    // The plan run with no install (`run`): what the sources answer is
+    // unchanged, and no record is written.
     let (pool, log, dir) = (pool(), log(), tempfile::tempdir().expect("dir"));
     let seats = seats(
         &log,

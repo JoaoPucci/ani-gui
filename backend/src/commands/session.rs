@@ -102,10 +102,10 @@ pub struct CreateSessionResponse {
     /// it. False for every other play.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub line_kept: bool,
-    /// Whether the dub self-check may check this play, a first
-    /// unchecked dub from a trusted source: it is counted once its
-    /// player is served, and the page asks what the check found by the
-    /// session (`/api/play/dub-check`,
+    /// Whether the dub self-check may check this play, an unchecked dub
+    /// from a trusted source that no watched play has counted: it is
+    /// counted once its player is served, and the page asks what the
+    /// check found by the session (`/api/play/dub-check`,
     /// [`crate::commands::play_sources_dub_check`]), which tells
     /// nothing when the sampler does not take it. False for every other
     /// play, and for every play with the video sources switched off.
