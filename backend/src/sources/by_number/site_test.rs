@@ -116,3 +116,73 @@ async fn a_play_cut_at_its_deadline_is_the_sites_silence_unless_the_gate_held_it
         }
     }
 }
+
+/// Pages that read nothing but by number.
+struct ByNumberOnly;
+
+#[async_trait::async_trait]
+impl Pages for ByNumberOnly {
+    async fn has(&self, _: u32, _: u32, _: Audio) -> Result<bool, AniError> {
+        Ok(true)
+    }
+
+    async fn resolve(
+        &self,
+        _: u32,
+        _: u32,
+        _: Audio,
+        _: &str,
+    ) -> Result<Option<ResolvedStream>, Staged> {
+        Ok(None)
+    }
+}
+
+#[tokio::test]
+async fn pages_that_read_no_remembered_address_refuse_it_and_measure_nothing() {
+    let refused = ByNumberOnly
+        .resolve_at("https://host.invalid/e/1", "best")
+        .await;
+    match refused {
+        Err(staged) => {
+            assert_eq!(staged.stage, crate::scraper::direct::Stage::Page);
+            assert!(
+                matches!(staged.error, AniError::ParseFailed { .. }),
+                "{:?}",
+                staged.error
+            );
+        }
+        Ok(answer) => panic!("refused, not {answer:?}"),
+    }
+    let stream = ResolvedStream {
+        url: "https://host.invalid/master.m3u8".to_string(),
+        referer: None,
+        subtitles: Vec::new(),
+    };
+    assert_eq!(ByNumberOnly.length(&stream).await, None);
+}
+
+#[tokio::test]
+async fn a_remembered_address_cut_off_while_the_gate_held_it_is_the_gates() {
+    use crate::scraper::direct::{DirectClient, Stage};
+    use crate::sources::registry::{clients::direct_site, ORDER};
+    let site = direct_site(ORDER[0]).expect("asked by number");
+    let pages = DirectClient::new(Held, site);
+    let url = format!("{}/stream/mal/1/1/sub", site.base());
+    match Pages::resolve_at(&pages, &url, crate::scraper::hls::MASTER).await {
+        Err(staged) => {
+            assert_eq!(staged.stage, Stage::Page);
+            assert!(
+                matches!(staged.error, AniError::GateRefused),
+                "{:?}",
+                staged.error
+            );
+        }
+        Ok(answer) => panic!("cut off, not {answer:?}"),
+    }
+    let stream = ResolvedStream {
+        url: format!("{}/master.m3u8", site.base()),
+        referer: None,
+        subtitles: Vec::new(),
+    };
+    assert_eq!(Pages::length(&pages, &stream).await, None);
+}
