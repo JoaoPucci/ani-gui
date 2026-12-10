@@ -205,14 +205,14 @@ proptest! {
         };
         let label = own.to_string();
         prop_assert_eq!(settle(&label, slot, &rows(own)), Some(Alignment::Aligned));
-        // Each audio a row names by its row, once, on its host.
-        let mut by_row: Vec<(String, String)> = Vec::new();
-        for mode in &modes {
-            let at = ("a.invalid".to_string(), mode.clone());
-            if !by_row.contains(&at) {
-                by_row.push(at);
-            }
-        }
+        // Each audio a row names by its row, once, on its host, in
+        // order.
+        let mut by_row: Vec<(String, String)> = modes
+            .iter()
+            .map(|mode| ("a.invalid".to_string(), mode.clone()))
+            .collect();
+        by_row.sort();
+        by_row.dedup();
         prop_assert_eq!(
             settle(&label, slot, &rows(slot)),
             Some(Alignment::Misaligned { by_row })

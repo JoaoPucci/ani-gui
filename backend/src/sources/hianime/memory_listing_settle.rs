@@ -83,12 +83,11 @@ pub(super) fn settle(label: &str, slot: u32, rows: &[Row]) -> Option<Alignment> 
         rows.iter()
             .filter(move |row| numbered(&row.embed_url).is_some_and(|(_, n)| n == at))
     };
-    let mut by_row: Vec<(String, String)> = Vec::new();
-    for at in named(slot).filter_map(|row| Some((host_of(&row.embed_url)?, row.mode.clone()))) {
-        if !by_row.contains(&at) {
-            by_row.push(at);
-        }
-    }
+    let by_row: Vec<(String, String)> = named(slot)
+        .filter_map(|row| Some((host_of(&row.embed_url)?, row.mode.clone())))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
     if !by_row.is_empty() {
         return Some(Alignment::Misaligned { by_row });
     }

@@ -126,7 +126,8 @@ pub enum Alignment {
     /// count by row ([`Listing::counts_by_row`]).
     Misaligned {
         /// Each host and audio (`sub` or `dub`) a row read for the
-        /// episode after the extra named by its row.
+        /// episode after the extra named by its row, once each, in
+        /// order.
         by_row: Vec<(String, String)>,
     },
 }
