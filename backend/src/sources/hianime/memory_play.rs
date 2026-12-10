@@ -16,9 +16,16 @@
 //! the numbered copy's rows say how its address counts, so another
 //! copy's extra is played from its own rows alone.
 //!
-//! What it serves is named as the released play names it: an episode
-//! past a count no reading reached as unverified, a recap by the
-//! number an earlier version gave it too. A stream it served is
+//! The episode asked is found as its copy's listing numbers it now, or
+//! by the number an earlier version gave it
+//! ([`super::memory::Listing::listed_as`]), and every page is asked as
+//! hianime's own play asks the pages its rows name.
+//!
+//! What it serves is named as the released play names it: under the
+//! title of the copy that plays, an episode past a count no reading of
+//! that copy reached as unverified, a recap by the number an earlier
+//! version gave it too. The copy played gets its numbering stamped as
+//! the released play stamps it. A stream it served is
 //! measured by the site whose address served it.
 //!
 //! An address that answers that it is gone is forgotten

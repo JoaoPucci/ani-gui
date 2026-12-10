@@ -8,13 +8,16 @@
 //! and its server rows point at those sites' own pages. So this keeps,
 //! per Kitsu entry:
 //!
-//! - **the listing**: each copy's key and label, each extra's label
-//!   and row, whether the listing was read past Kitsu's count, the
-//!   number an earlier version gave a recap, and whether the numbered
-//!   address counts past an extra listed mid-season as Kitsu does
-//!   ([`super::memory_listing::Listing`]);
+//! - **the listing**: each copy's key, label and title, the episode
+//!   each row of its listing is, each extra's label and row, its
+//!   numbering shift, and whether its listing was read past Kitsu's
+//!   count; the number an earlier version gave a recap; and whether the
+//!   numbered copy's numbered address counts past an extra listed
+//!   mid-season as Kitsu does ([`super::memory_listing::Listing`]);
 //! - **an episode's rows**: the server rows hianime listed for one
-//!   episode of one copy, with the row the episode sits in.
+//!   episode of one copy, with the row the episode sits in. They are
+//!   read only while the copy's listing gives that row that episode
+//!   ([`current_episode`]).
 //!
 //! **Learned for nothing.** Only reads hianime already makes write it:
 //! the check's listing and the rows it samples for an audio, and a
