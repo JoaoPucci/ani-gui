@@ -7,16 +7,18 @@
 //! the show's switched-on sources keep as joined, and answers across
 //! them ([`steps_across`]):
 //!
-//! - **On, and auto-play**, from a joined file go to the first episode
-//!   after everything it covers. The file playing goes as far as its
-//!   play said, over another source's file that holds its episode: one
-//!   its play found holding the episode alone (`covers` the episode
-//!   itself) steps onto the next.
+//! - **On, and auto-play**, go past the file playing as far as its play
+//!   said (`covers`), over another source's file that holds its
+//!   episode: one its play found holding the episode alone (`covers`
+//!   the episode itself) steps onto the next. A play that said nothing
+//!   steps on as without joins: its file may hold its episode alone.
 //! - **Back** onto an episode inside a joined file goes to the file.
-//! - **Continue**, the last episode finished, skips an episode inside
-//!   the file just watched. Left part-way, it opens the same file, from
-//!   where it was left; a place saved inside a joined file opens that
-//!   file where the episode begins ([`ShowSteps::resume_at`]).
+//! - **Continue**, the last episode finished, goes on as without joins:
+//!   finishing a file that holds several records the last of them, so
+//!   the history says how far the file watched went. Left part-way, it
+//!   opens the same file, from where it was left; a place saved inside
+//!   a joined file opens that file where the episode begins
+//!   ([`ShowSteps::resume_at`]).
 //!
 //! - **A plain hole** stops Next and auto-play: the step on is closed
 //!   when every switched-on source still notes it has nothing there
@@ -27,7 +29,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::joined::{inside, next_past, opened_at, previous_onto, together, Join};
+use super::joined::{next_past, opened_at, previous_onto, together, Join};
 use super::resume::{extra_numbers, step_allowed, Around, Step};
 use super::steps::{steps, Ask, Steps};
 
@@ -130,6 +132,8 @@ pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
     let ask = &asked.ask;
     let plain = steps(ask);
     let mut all = joins.to_vec();
+    // The file playing, as far as its play said it goes.
+    let mut playing_file = Vec::new();
     if let (Some(playing), Some(last)) = (whole(ask.playing), asked.covers) {
         // The file playing goes as far as its play said, over another
         // source's file that holds one of its episodes.
@@ -139,17 +143,23 @@ pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
             all.retain(|join| join.last < playing || last < join.first);
         }
         if last > playing {
-            all.push(Join {
+            let file = Join {
                 first: playing,
                 last,
                 secs: 0,
                 split: 0,
-            });
+            };
+            all.push(file);
+            playing_file.push(file);
         }
     }
-    let around_all = together(all);
     let around = match (plain.around, ask.playing) {
-        (Some(around), Some(playing)) => Some(across(around, playing, ask, &around_all)),
+        (Some(around), Some(playing)) => Some(across(
+            around,
+            playing,
+            ask,
+            (&playing_file, &together(all)),
+        )),
         _ => plain.around,
     };
     let (episode, resume_at) = resumed(ask, plain.resume.episode, &together(joins.to_vec()));
@@ -164,10 +174,12 @@ pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
     }
 }
 
-/// `around`, the steps without joins from `playing`, across `joins`.
-fn across(around: Around, playing: f64, ask: &Ask, joins: &[Join]) -> Around {
-    let next = next_past(joins, playing, around.next.episode);
-    let previous = previous_onto(joins, around.previous.episode);
+/// `around`, the steps without joins from `playing`: on past `on`, the
+/// file playing as far as its play said, and back onto any of `back`,
+/// every file kept besides.
+fn across(around: Around, playing: f64, ask: &Ask, (on, back): (&[Join], &[Join])) -> Around {
+    let next = next_past(on, playing, around.next.episode);
+    let previous = previous_onto(back, around.previous.episode);
     let extras = extra_numbers(&ask.extras);
     Around {
         previous: if previous == around.previous.episode {
@@ -192,23 +204,14 @@ fn across(around: Around, playing: f64, ask: &Ask, joins: &[Join]) -> Around {
 /// Continue's episode across `joins`, from `plain`, its episode without
 /// them, with where its file opens when not where it was left.
 fn resumed(ask: &Ask, plain: f64, joins: &[Join]) -> (f64, Option<u32>) {
-    let last = ask.last_watched;
-    let moved_on = !ask.left_part_way && last.is_some_and(|last| last != plain);
-    let episode = match inside(joins, plain).filter(|_| moved_on) {
-        // Finished a file that holds the next episode too: past it,
-        // unless that passes the cap, where the last one is watched
-        // again as without joins.
-        Some(join) => {
-            let past = f64::from(join.last) + 1.0;
-            if ask.cap.is_some_and(|cap| past > f64::from(cap)) {
-                last.unwrap_or(plain)
-            } else {
-                past
-            }
-        }
-        None => plain,
-    };
-    opened_at(joins, episode)
+    // An episode finished: the history recorded the last episode of the
+    // file watched, so the next is still to watch, whatever file a
+    // source keeps it in.
+    let moved_on = !ask.left_part_way && ask.last_watched.is_some_and(|last| last != plain);
+    if moved_on {
+        return (plain, None);
+    }
+    opened_at(joins, plain)
 }
 
 /// `episode` as a whole episode's number, when it is one.
