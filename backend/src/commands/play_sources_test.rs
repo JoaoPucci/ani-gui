@@ -155,6 +155,7 @@ fn bare_session() -> CreateSessionResponse {
         episode_unverified: false,
         own_listing: false,
         line_kept: false,
+        guess_settle: None,
     }
 }
 

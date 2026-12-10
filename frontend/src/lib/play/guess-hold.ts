@@ -1,0 +1,73 @@
+/**
+ * The hold of a guessed Continue card's slip while the card's quiet
+ * settle reads, with the video sources switched on.
+ *
+ * A guessed card's play answers at once and says where the settle
+ * stands (`guess_settle`): settled (the guess stands for the card's
+ * row, and the slip asks nothing), nothing settles it (the slip asks),
+ * or still reading, with a ticket that lands when the guess settles
+ * and ends unlanded when it does not. While it reads the slip keeps
+ * its room empty, until the ticket ends or {@link HOLD_MS} pass,
+ * whichever is first; a ticket that lands after that still settles
+ * the guess, and the question is withdrawn. A play with the switch off
+ * carries no settle, and its slip is the released one.
+ *
+ * The answer reaches the player through the session it opened: the
+ * renderer notes each session's settle as its play answers
+ * ({@link noteGuessSettle}), and the player reads it by the session in
+ * its URL ({@link guessSettleOf}).
+ */
+
+import type { CreateSessionResponse, GuessSettle } from '$lib/api';
+
+/** How long the slip is held while the settle reads: the first-answer
+ *  budget of the source that settles it. */
+export const HOLD_MS = 5000;
+
+/** Where the settle stands for the slip: its room held empty, asking,
+ *  or withdrawn because the guess settled. */
+export type Quiet = 'holding' | 'asks' | 'settled';
+
+/** Note the settle `session`'s play answered with, if any. */
+export function noteGuessSettle(
+	session: Pick<CreateSessionResponse, 'session_id' | 'guess_settle'>
+): void {
+	void session;
+}
+
+/** The settle the play that opened `sessionId` answered with; undefined
+ *  for a session with none. */
+export function guessSettleOf(sessionId: string): GuessSettle | undefined {
+	void sessionId;
+	return undefined;
+}
+
+/** What following a settle takes. */
+export interface QuietDeps {
+	/** Resolves true once one of `tickets` landed, false once they ended
+	 *  unlanded, the wait gave up, or `signal` aborted. */
+	landed: (tickets: number[], signal: AbortSignal) => Promise<boolean>;
+	/** Run `fn` once `ms` pass; returns what cancels it. */
+	after: (ms: number, fn: () => void) => () => void;
+	/** The settle moved to `quiet`. */
+	change: (quiet: Quiet) => void;
+	/** The guess settled after its play answered: what the play recorded
+	 *  as a guess is to be recorded as the show. */
+	settled: () => void;
+}
+
+/** Follow `settle`: the state the slip starts in, undefined for a play
+ *  that carries none; later moves go to `deps`, until `signal` aborts. */
+export function followSettle(
+	settle: GuessSettle | undefined,
+	deps: QuietDeps,
+	signal: AbortSignal
+): Quiet | undefined {
+	void settle;
+	void deps;
+	void signal;
+	return undefined;
+}
+
+/** Test seam: forget every noted settle. */
+export function __resetGuessSettlesForTests(): void {}

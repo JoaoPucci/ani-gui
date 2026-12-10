@@ -27,6 +27,7 @@ export function sessionShow(o: {
 	guessRow?: string;
 	cardRow?: string;
 	guessId?: string;
+	shownId?: string;
 	recordAs: string;
 	mirrors: boolean;
 } {

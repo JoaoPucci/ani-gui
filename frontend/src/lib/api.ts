@@ -494,6 +494,24 @@ export interface CreateSessionResponse {
 	 *  line, which records another show: record no id, and write no
 	 *  tracker for it. */
 	line_kept?: boolean;
+	/** Where the quiet settle of a guessed card's play stands, with the
+	 *  video sources switched on ($lib/play/guess-hold.ts). Absent for
+	 *  every other play, and with the switch off. */
+	guess_settle?: GuessSettle;
+}
+
+/** Where a guessed card's quiet settle stands as its play answers:
+ *  still reading, settled (the guess stands for the card's row), or
+ *  nothing settles it and the viewer is asked. */
+export const GUESS_SETTLE_STATES = ['settling', 'settled', 'ask'] as const;
+export type GuessSettleState = (typeof GUESS_SETTLE_STATES)[number];
+
+/** A guessed card's quiet settle: its state, and while it reads, the
+ *  ticket that lands when the guess settles and ends unlanded when it
+ *  does not. */
+export interface GuessSettle {
+	state: GuessSettleState;
+	ticket?: number;
 }
 
 /** Which copy of a season a version is: the provider lists some
@@ -1062,6 +1080,11 @@ export interface PlayArgs {
 	 *  resolve writes only when the play landed on that row's own
 	 *  listing, and reads it for nothing else. */
 	guess_id?: string;
+	/** The Kitsu id of the show a guessed card's session plays, sent
+	 *  with `guess_row` once another show was picked for the card from
+	 *  that session while what plays stays the show before: `guess_id`
+	 *  then names the pick. The video sources stream this show. */
+	shown_id?: string;
 	/** The captions choice remembered for the show
 	 *  (`$lib/play/caption-choice.ts`): a BCP 47 tag, or `off`. The
 	 *  backend orders the subtitle tracks it hands an external player,

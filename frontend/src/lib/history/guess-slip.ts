@@ -39,6 +39,9 @@ export interface SlipInputs {
 	 *  cannot only changes a named show again, from the ⋯ entry, and
 	 *  holds no room for a question it will never ask. */
 	asks?: boolean;
+	/** Where a guessed play's quiet settle stands
+	 *  ($lib/play/guess-hold.ts); absent for a play that carries none. */
+	quiet?: 'holding' | 'asks' | 'settled';
 }
 
 export function slipState(s: SlipInputs): SlipState {
