@@ -37,6 +37,7 @@
 use std::time::Duration;
 
 use crate::cache::SqlitePool;
+use crate::proxy::m3u8_define::Variables;
 use crate::scraper::audio_track::{dub_declared, Declared};
 use crate::sources::notes::Spot;
 use crate::sources::{Cx, EpisodeAsk, Served, ShowQuery, Source};
@@ -136,7 +137,8 @@ pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
     let Ok(Ok((text, from))) = read.await else {
         return Judged::Plays;
     };
-    let text = as_read(&text, &from);
+    let defines = defines(&text, &from);
+    let text = as_read(&text, &from, &Variables::new());
     let declared = dub_declared(text.as_bytes());
     match (declared, trusted) {
         (Declared::Yes, _) => judging.kept(&file, Kept::Real),
@@ -148,6 +150,7 @@ pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
                 text,
                 from,
                 referer,
+                defines,
             };
             let left = READS.saturating_sub(started.elapsed());
             judging.compared(&*files, &dub, &file, left).await
@@ -213,14 +216,26 @@ impl Judging<'_> {
 }
 
 /// `text`, a playlist served from `from`, as the player reads it: its
-/// variables substituted.
-fn as_read(text: &str, from: &str) -> String {
+/// variables substituted, those it imports taken from `imported`, the
+/// definitions of the master that named it (none for a master, or a
+/// media playlist served in a master's place).
+fn as_read(text: &str, from: &str, imported: &Variables) -> String {
     url::Url::parse(from).map_or_else(
         |_| text.to_string(),
         |url| {
-            let read = crate::proxy::m3u8::as_the_player_reads(text.as_bytes(), &url);
+            let read =
+                crate::proxy::m3u8::as_the_player_reads_importing(text.as_bytes(), &url, imported);
             String::from_utf8_lossy(&read).into_owned()
         },
+    )
+}
+
+/// What `text`, a master served from `from`, defines for the media
+/// playlists it names to import, as the player keeps it.
+fn defines(text: &str, from: &str) -> Variables {
+    url::Url::parse(from).map_or_else(
+        |_| Variables::new(),
+        |url| crate::proxy::m3u8::master_variables(text.as_bytes(), &url),
     )
 }
 

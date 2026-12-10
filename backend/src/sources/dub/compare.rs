@@ -26,11 +26,13 @@ pub fn decide(alike: bool, same_at: &[bool]) -> Verdict {
 }
 
 /// One file's playlist as read: its text as the player reads it and
-/// where it was served from, with the referer its reads are asked with.
+/// where it was served from, with the referer its reads are asked with
+/// and what it defines for the media playlists it names to import.
 pub(super) struct Read<'a> {
     pub text: String,
     pub from: String,
     pub referer: Option<&'a str>,
+    pub defines: super::Variables,
 }
 
 /// The comparison of the dub, whose master (or media playlist) `dub`
@@ -48,7 +50,8 @@ pub(super) async fn compared(
         return Verdict::Unknown;
     };
     let sub = Read {
-        text: super::as_read(&text, &from),
+        defines: super::defines(&text, &from),
+        text: super::as_read(&text, &from, &super::Variables::new()),
         from,
         referer,
     };
@@ -100,9 +103,10 @@ async fn side_by_side(
                 files.text(cx, &b, dub.referer),
             );
             let ((a_text, a_from), (b_text, b_from)) = (a.ok()?, b.ok()?);
+            // Each media playlist imports from the master that named it.
             let (a_text, b_text) = (
-                super::as_read(&a_text, &a_from),
-                super::as_read(&b_text, &b_from),
+                super::as_read(&a_text, &a_from, &sub.defines),
+                super::as_read(&b_text, &b_from, &dub.defines),
             );
             Some((segments(&a_text, &a_from)?, segments(&b_text, &b_from)?))
         }
