@@ -147,8 +147,23 @@ pub fn not_there_anywhere(
     episode: u32,
     now: u64,
 ) -> bool {
-    let _ = (pool, scope, episode, now);
-    false
+    let prefix = format!(
+        "{}{}:{}:",
+        crate::cache::families::SOURCE_NOTE,
+        scope.source.label(),
+        scope.audio.mode()
+    );
+    let (tail, ending) = (format!(":{}", scope.kitsu_id), format!("e{episode}"));
+    crate::cache::meta_cache_entries_prefix(pool, &prefix)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(key, _)| {
+            key[prefix.len()..]
+                .strip_suffix(&tail)
+                .is_some_and(|within| within.ends_with(&ending))
+        })
+        .filter_map(|(_, body)| serde_json::from_str::<Notes>(&body).ok())
+        .any(|notes| notes.not_there(now))
 }
 
 fn read_key(pool: &SqlitePool, key: &str) -> Notes {

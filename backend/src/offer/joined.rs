@@ -71,46 +71,54 @@ pub struct Evidence {
 /// ([`same`]).
 #[must_use]
 pub fn holds_both(file_secs: f64, first_minutes: u32, second_minutes: u32) -> bool {
-    let _ = (file_secs, first_minutes, second_minutes, same(0.0, 0.0));
-    false
+    let together = (f64::from(first_minutes) + f64::from(second_minutes)) * 60.0;
+    same(file_secs, together)
 }
 
 /// Whether `evidence` says the file holds N−1 and N together: all
 /// three pieces of the module docs, and Kitsu's length of both.
 #[must_use]
 pub fn joined(evidence: &Evidence) -> bool {
-    let _ = evidence;
-    false
+    let (Some(first), Some(second)) = (evidence.first_minutes, evidence.second_minutes) else {
+        return false;
+    };
+    evidence.confirmed_long
+        && holds_both(evidence.file_secs, first, second)
+        && evidence.second_absent
 }
 
 /// The join holding whole episode `episode`, when one does.
 #[must_use]
 pub fn covering(joins: &[Join], episode: f64) -> Option<&Join> {
-    let _ = (joins, episode);
-    None
+    if episode.fract() != 0.0 {
+        return None;
+    }
+    joins
+        .iter()
+        .find(|join| f64::from(join.first) <= episode && episode <= f64::from(join.last))
 }
 
 /// The join `episode` is inside: held by a file asked for by an
 /// earlier episode.
 #[must_use]
 pub fn inside(joins: &[Join], episode: f64) -> Option<&Join> {
-    covering(joins, episode)
+    covering(joins, episode).filter(|join| f64::from(join.first) < episode)
 }
 
 /// The step on from `playing`, `next` without joins: past everything
 /// the file playing covers, and past a file `next` would land inside.
 #[must_use]
 pub fn next_past(joins: &[Join], playing: f64, next: f64) -> f64 {
-    let _ = (joins, playing);
-    next
+    covering(joins, playing)
+        .or_else(|| inside(joins, next))
+        .map_or(next, |join| f64::from(join.last) + 1.0)
 }
 
 /// The step back, `previous` without joins: onto the file that holds
 /// it, from its first episode.
 #[must_use]
 pub fn previous_onto(joins: &[Join], previous: f64) -> f64 {
-    let _ = joins;
-    previous
+    inside(joins, previous).map_or(previous, |join| f64::from(join.first))
 }
 
 /// Where episode `episode` is opened: inside a joined file, that file,
@@ -118,8 +126,9 @@ pub fn previous_onto(joins: &[Join], previous: f64) -> f64 {
 /// viewer left it.
 #[must_use]
 pub fn opened_at(joins: &[Join], episode: f64) -> (f64, Option<u32>) {
-    let _ = joins;
-    (episode, None)
+    inside(joins, episode).map_or((episode, None), |join| {
+        (f64::from(join.first), Some(join.split))
+    })
 }
 
 /// The joins of every source, read together: each file's first episode
@@ -127,8 +136,18 @@ pub fn opened_at(joins: &[Join], episode: f64) -> (f64, Option<u32>) {
 /// their first episodes.
 #[must_use]
 pub fn together(joins: impl IntoIterator<Item = Join>) -> Vec<Join> {
-    let _ = joins.into_iter().count();
-    Vec::new()
+    let mut all: Vec<Join> = joins
+        .into_iter()
+        .filter(|join| join.first >= 1 && join.last > join.first)
+        .collect();
+    all.sort_by_key(|join| join.first);
+    let mut kept: Vec<Join> = Vec::with_capacity(all.len());
+    for join in all {
+        if kept.last().is_none_or(|before| before.last < join.first) {
+            kept.push(join);
+        }
+    }
+    kept
 }
 
 #[cfg(test)]

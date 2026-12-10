@@ -12,7 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cache::SqlitePool;
+use crate::cache::{meta_cache_delete, meta_cache_get, meta_cache_put, SqlitePool};
 use crate::sources::facts::ShowScope;
 
 /// How long a source's joins are kept from when last written: as long
@@ -41,28 +41,67 @@ fn key(scope: &ShowScope<'_>) -> String {
 /// episodes. Nothing kept, or a row that cannot be read, is none.
 #[must_use]
 pub fn kept(pool: &SqlitePool, scope: &ShowScope<'_>) -> Vec<Join> {
-    let _ = (pool, key(scope));
-    Vec::new()
+    meta_cache_get(pool, &key(scope))
+        .ok()
+        .flatten()
+        .and_then(|body| serde_json::from_str(&body).ok())
+        .unwrap_or_default()
 }
 
 /// The last episode `scope`'s source's file for `first` holds, when it
 /// holds more than `first`.
 #[must_use]
 pub fn covers(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) -> Option<u32> {
-    let _ = (pool, scope, first);
-    None
+    kept(pool, scope)
+        .into_iter()
+        .find(|join| join.first == first)
+        .map(|join| join.last)
+}
+
+/// One read and write of a joins row at a time in this process.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn change(pool: &SqlitePool, scope: &ShowScope<'_>, edit: impl FnOnce(&mut Vec<Join>)) {
+    let _turn = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let was = kept(pool, scope);
+    let mut joins = was.clone();
+    edit(&mut joins);
+    if joins == was {
+        return;
+    }
+    let key = key(scope);
+    if joins.is_empty() {
+        if meta_cache_delete(pool, &key).is_err() {
+            tracing::debug!(source = scope.source.label(), "sources: a join not dropped");
+        }
+        return;
+    }
+    let written = serde_json::to_string(&joins)
+        .ok()
+        .is_some_and(|body| meta_cache_put(pool, &key, &body, KEPT_SECS).is_ok());
+    if !written {
+        tracing::debug!(source = scope.source.label(), "sources: a join not kept");
+    }
 }
 
 /// Keep `join` as `scope`'s source's, in place of any other join of a
 /// file that holds one of its episodes.
 pub fn record(pool: &SqlitePool, scope: &ShowScope<'_>, join: Join) {
-    let _ = (pool, scope, join, KEPT_SECS);
+    change(pool, scope, |joins| {
+        joins.retain(|kept| kept.last < join.first || join.last < kept.first);
+        joins.push(join);
+        joins.sort_by_key(|kept| kept.first);
+    });
 }
 
 /// Forget that `scope`'s source's file for `first` holds more than
 /// `first`.
 pub fn forget(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) {
-    let _ = (pool, scope, first);
+    change(pool, scope, |joins| {
+        joins.retain(|kept| kept.first != first)
+    });
 }
 
 #[cfg(test)]

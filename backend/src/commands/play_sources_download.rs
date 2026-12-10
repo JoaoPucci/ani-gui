@@ -155,8 +155,9 @@ where
 /// the stable key `status.download.included`, the episode and the
 /// episode whose file holds it.
 fn included(held: Option<(u32, u32)>, episode: &str) -> Option<String> {
-    let _ = (held, episode, INCLUDED);
-    None
+    let (first, last) = held?;
+    let n: u32 = episode.parse().ok()?;
+    (first < n && n <= last).then(|| format!("{INCLUDED} {n} {first}"))
 }
 
 /// The key of a range's report that an episode is held by an earlier

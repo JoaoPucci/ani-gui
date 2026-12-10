@@ -26,7 +26,8 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::joined::{together, Join};
+use super::joined::{inside, next_past, opened_at, previous_onto, together, Join};
+use super::resume::{extra_numbers, step_allowed, Around, Step};
 use super::steps::{steps, Ask, Steps};
 use super::Mode;
 use crate::app::AppState;
@@ -122,11 +123,78 @@ pub struct ShowAnswers {
 /// joined files.
 #[must_use]
 pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
-    let _ = joins;
-    ShowSteps {
-        steps: steps(&asked.ask),
-        resume_at: None,
+    let ask = &asked.ask;
+    let plain = steps(ask);
+    let mut all = joins.to_vec();
+    if let (Some(playing), Some(last)) = (whole(ask.playing), asked.covers) {
+        all.push(Join {
+            first: playing,
+            last,
+            secs: 0,
+            split: 0,
+        });
     }
+    let around_all = together(all);
+    let around = match (plain.around, ask.playing) {
+        (Some(around), Some(playing)) => Some(across(around, playing, ask, &around_all)),
+        _ => plain.around,
+    };
+    let (episode, resume_at) = resumed(ask, plain.resume.episode, &together(joins.to_vec()));
+    ShowSteps {
+        steps: Steps {
+            resume: super::steps::Resume { episode },
+            around,
+            ..plain
+        },
+        resume_at,
+    }
+}
+
+/// `around`, the steps without joins from `playing`, across `joins`.
+fn across(around: Around, playing: f64, ask: &Ask, joins: &[Join]) -> Around {
+    let next = next_past(joins, playing, around.next.episode);
+    let previous = previous_onto(joins, around.previous.episode);
+    let extras = extra_numbers(&ask.extras);
+    Around {
+        previous: if previous == around.previous.episode {
+            around.previous
+        } else {
+            Step {
+                episode: previous,
+                open: previous >= 1.0,
+            }
+        },
+        next: if next == around.next.episode {
+            around.next
+        } else {
+            Step {
+                episode: next,
+                open: step_allowed(next, ask.cap, &extras),
+            }
+        },
+    }
+}
+
+/// Continue's episode across `joins`, from `plain`, its episode without
+/// them, with where its file opens when not where it was left.
+fn resumed(ask: &Ask, plain: f64, joins: &[Join]) -> (f64, Option<u32>) {
+    let last = ask.last_watched;
+    let moved_on = !ask.left_part_way && last.is_some_and(|last| last != plain);
+    let episode = match inside(joins, plain).filter(|_| moved_on) {
+        // Finished a file that holds the next episode too: past it,
+        // unless that passes the cap, where the last one is watched
+        // again as without joins.
+        Some(join) => {
+            let past = f64::from(join.last) + 1.0;
+            if ask.cap.is_some_and(|cap| past > f64::from(cap)) {
+                last.unwrap_or(plain)
+            } else {
+                past
+            }
+        }
+        None => plain,
+    };
+    opened_at(joins, episode)
 }
 
 /// `episode` as a whole episode's number, when it is one.
@@ -145,8 +213,12 @@ fn whole(episode: Option<f64>) -> Option<u32> {
 /// on is closed when it is a whole episode `hole` says nobody has.
 /// Only the step on stops; nothing is skipped.
 #[must_use]
-pub fn stopped_at_hole(answer: ShowSteps, hole: impl Fn(u32) -> bool) -> ShowSteps {
-    let _ = whole(None).map(hole);
+pub fn stopped_at_hole(mut answer: ShowSteps, hole: impl Fn(u32) -> bool) -> ShowSteps {
+    if let Some(around) = answer.steps.around.as_mut() {
+        if around.next.open && whole(Some(around.next.episode)).is_some_and(hole) {
+            around.next.open = false;
+        }
+    }
     answer
 }
 
