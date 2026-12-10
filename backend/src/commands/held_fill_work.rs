@@ -10,6 +10,7 @@
 
 use std::time::Instant;
 
+use super::registry::Registry;
 use super::{note, registry, ENDED};
 use crate::app::AppState;
 
@@ -88,8 +89,17 @@ fn key_of(state: &AppState, name: &str) -> String {
 /// noted on the read being served as [`hold`] notes it; `None` when it
 /// is not running. Joins and never starts it.
 pub(crate) fn joined(state: &AppState, name: &str) -> Option<u64> {
-    let ticket = registry().joined(&key_of(state, name), Instant::now())?;
+    let ticket = join(&mut registry(), &key_of(state, name), Instant::now())?;
     note(ticket);
+    Some(ticket)
+}
+
+/// The ticket `key` waits on in `registry` while it does, served again
+/// as [`Registry::hold`] serves a key already waiting; `None` when it
+/// is not waiting, and nothing is held for it.
+fn join(registry: &mut Registry, key: &str, now: Instant) -> Option<u64> {
+    let ticket = registry.pending(key)?;
+    registry.served(ticket, now);
     Some(ticket)
 }
 

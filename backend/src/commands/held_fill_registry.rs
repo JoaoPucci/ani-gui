@@ -87,15 +87,6 @@ impl Registry {
         Some((self.last, true))
     }
 
-    /// The ticket `key` waits on while it does, served again as
-    /// [`Registry::hold`] serves a key already waiting; `None` when it
-    /// is not waiting, and nothing is held for it.
-    pub(crate) fn joined(&mut self, key: &str, now: Instant) -> Option<u64> {
-        let ticket = *self.pending.get(key)?;
-        self.served(ticket, now);
-        Some(ticket)
-    }
-
     /// `ticket` was served to a page's read: it counts as on screen for
     /// [`ON_SCREEN_GRACE`] from `now`, after a release too, as a new
     /// ticket does; a page that waits on it keeps it there.
