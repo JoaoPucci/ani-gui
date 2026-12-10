@@ -406,3 +406,27 @@ proptest! {
         prop_assert_eq!(answer::told_after(&cx, &failed, false), answer::told(&cx, &failed));
     }
 }
+
+proptest! {
+    /// The memory costs the site its answer only when it took a second
+    /// or more and the site then ran out all of what was left: a site
+    /// failing before then, or after a memory that took less, fails by
+    /// itself.
+    #[test]
+    fn the_memory_costs_the_site_only_a_budget_it_ran_out(
+        spent in 0u64..30_000,
+        walked in 0u64..30_000,
+        left in 0u64..30_000,
+    ) {
+        use std::time::Duration;
+        let cost = own::memory_cost_the_site(
+            Duration::from_millis(spent),
+            Duration::from_millis(walked),
+            Duration::from_millis(left),
+        );
+        prop_assert_eq!(cost, spent >= 1_000 && walked >= left);
+        if walked < left {
+            prop_assert!(!cost, "failed before its budget ran out");
+        }
+    }
+}
