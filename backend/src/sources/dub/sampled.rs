@@ -28,7 +28,16 @@ pub struct Sample {
     pub spot: Option<Spot>,
     /// The file it served.
     pub served: Served,
+    /// Whether the play asked the source's site, or walked it closed:
+    /// the check asks the sub as the play asked the dub.
+    pub site: SiteAccess,
 }
+
+/// How long the sampled check's reads have together, all but the wait
+/// for the sub: it reads at the background's turn beside a player
+/// filling its buffer, which can take the host's turns for minutes,
+/// and nobody waits on it.
+pub const SAMPLE_READS: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 impl Sample {
     /// The full check of the sampled file, at `now`, in seconds since
@@ -57,6 +66,7 @@ impl Sample {
             ask: &ask,
             spot: self.spot.as_ref(),
             now,
+            reads: super::READS,
         };
         match judge_trusting(&judging, &self.served, false).await.judged {
             Judged::NotADub { .. } => Found::Hit(Hit {

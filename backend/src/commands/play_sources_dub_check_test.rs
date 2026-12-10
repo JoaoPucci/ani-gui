@@ -34,6 +34,7 @@ fn sample_with(files: Files, log: &Arc<Mutex<Log>>) -> Sample {
         },
         spot,
         served: Served::stood_in(fake::url_of(trusted(), "1"), None, Vec::new()),
+        site: crate::sources::SiteAccess::Open,
     }
 }
 

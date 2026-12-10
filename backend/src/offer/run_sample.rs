@@ -43,6 +43,7 @@ impl Walk<'_, '_> {
             ask: self.asking(i, seat),
             spot: self.spot(i),
             served: served.clone(),
+            site: self.sites[i],
         })
     }
 }

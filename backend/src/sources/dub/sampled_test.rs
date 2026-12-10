@@ -31,12 +31,14 @@ fn source_whose_dub_is(trusted: bool) -> SourceId {
         .expect("a source of each kind")
 }
 
-/// A stream host serving text and bytes by address, logging each.
+/// A stream host serving text and bytes by address, logging each, and
+/// taking `wait` over every answer.
 #[derive(Default)]
 struct Host {
     text: HashMap<String, String>,
     bytes: HashMap<String, Vec<u8>>,
     asked: Mutex<Vec<String>>,
+    wait: std::time::Duration,
 }
 
 impl Host {
@@ -59,6 +61,7 @@ impl Host {
 impl StreamFiles for Host {
     async fn text(&self, _: &Cx, url: &str, _: Option<&str>) -> Result<(String, String), AniError> {
         self.asked.lock().expect("log").push(url.into());
+        tokio::time::sleep(self.wait).await;
         self.text
             .get(url)
             .map(|body| (body.clone(), url.to_string()))
@@ -67,6 +70,7 @@ impl StreamFiles for Host {
 
     async fn bytes(&self, _: &Cx, url: &str, _: Option<&str>) -> Result<Vec<u8>, AniError> {
         self.asked.lock().expect("log").push(url.into());
+        tokio::time::sleep(self.wait).await;
         self.bytes.get(url).cloned().ok_or(AniError::Network)
     }
 }
@@ -197,6 +201,7 @@ async fn judged(pool: &SqlitePool, source: &Teller, trusted: bool) -> Judgment {
         ask: &ask,
         spot: Some(&spot),
         now: NOW,
+        reads: crate::sources::dub::READS,
     };
     judge_trusting(&judging, &dub_file(), trusted).await
 }
@@ -208,6 +213,7 @@ fn sample_of(source: &Arc<Teller>) -> Sample {
         ask: dub_ask(),
         spot: Some(spot(source.id)),
         served: dub_file(),
+        site: SiteAccess::Open,
     }
 }
 
@@ -395,4 +401,48 @@ async fn a_sampled_file_kept_as_a_dub_meanwhile_is_clean_with_no_request() {
     assert_eq!(sample_of(&source).check(&pool, NOW).await, Found::Clean);
     assert!(source.host.asked().is_empty());
     assert!(source.asked().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sampled_check_reads_on_behind_a_player_holding_the_host() {
+    // Each read waits its turn behind a player filling its buffer: the
+    // play's own window would cut the check before the first answer,
+    // and a check nobody waits on is given its own.
+    let pool = pool();
+    let host = Host {
+        wait: crate::sources::dub::READS + std::time::Duration::from_secs(5),
+        ..cut_alike(1)
+    };
+    let source = Teller::new(true, host);
+    let found = sample_of(&source).check(&pool, NOW).await;
+    assert!(matches!(found, Found::Hit(_)), "{found:?}");
+    assert_eq!(kept_of(&pool, source.id), Some(Kept::SameAsSub));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sampled_check_past_its_own_window_says_nothing() {
+    let pool = pool();
+    let host = Host {
+        wait: SAMPLE_READS,
+        ..cut_alike(1)
+    };
+    let source = Teller::new(true, host);
+    assert_eq!(sample_of(&source).check(&pool, NOW).await, Found::Unknown);
+}
+
+#[tokio::test]
+async fn a_sampled_check_asks_the_sub_as_the_play_asked_the_dub() {
+    // A source walked with its site closed served the dub from what it
+    // keeps; its sub is asked the same way, never from its site.
+    let pool = pool();
+    let source = Teller::new(true, cut_alike(1));
+    let sample = Sample {
+        site: SiteAccess::Closed,
+        ..sample_of(&source)
+    };
+    let _ = sample.check(&pool, NOW).await;
+    let asked = source.asked();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].0.site, SiteAccess::Closed);
+    assert_eq!(asked[0].0.class, RequestClass::Preparing);
 }

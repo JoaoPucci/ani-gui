@@ -33,6 +33,7 @@ impl Walk<'_, '_> {
             ask: &ask,
             spot: spot.as_ref(),
             now: self.now,
+            reads: crate::sources::dub::READS,
         };
         let id = self.steps[i].source;
         let trusted = self.trusts(&seat).await;

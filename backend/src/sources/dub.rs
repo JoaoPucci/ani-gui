@@ -117,6 +117,10 @@ pub struct Judging<'a> {
     pub spot: Option<&'a Spot>,
     /// The present moment, in seconds since 1970-01-01.
     pub now: u64,
+    /// How long the check's reads have together, all but the wait for
+    /// the sub: [`READS`] in a play, longer for the sampled check,
+    /// which nobody waits on and which reads behind a starting player.
+    pub reads: Duration,
 }
 
 /// What judging a file found: what the play does with it, and whether
