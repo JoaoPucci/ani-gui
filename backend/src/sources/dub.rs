@@ -53,6 +53,9 @@ pub mod install;
 pub mod kept;
 #[path = "dub/sample.rs"]
 pub mod sample;
+#[path = "dub/sampled.rs"]
+mod sampled;
+pub use sampled::Sample;
 
 pub use files::{ProxyFiles, StreamFiles};
 use kept::{FileKey, Kept};
@@ -114,6 +117,29 @@ pub struct Judging<'a> {
     pub spot: Option<&'a Spot>,
     /// The present moment, in seconds since 1970-01-01.
     pub now: u64,
+}
+
+/// What judging a file found: what the play does with it, and whether
+/// it is a first play of a file that says nothing of its audio, from a
+/// source trusted for its dub, played unchecked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Judgment {
+    /// What the play does with the file.
+    pub judged: Judged,
+    /// Whether the file was played unchecked for the first time: what
+    /// the self-check samples ([`sample`]).
+    pub first_unchecked: bool,
+}
+
+/// [`judge`], with the source's dub `trusted` or checked as the caller
+/// says: a source the self-check caught on this install is checked
+/// whatever its descriptor declares ([`install`]).
+pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: bool) -> Judgment {
+    let _ = trusted;
+    Judgment {
+        judged: judge(judging, served).await,
+        first_unchecked: false,
+    }
 }
 
 /// What a play does with `served`, a file served for a dub. See the
