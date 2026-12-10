@@ -111,7 +111,7 @@ async fn a_source_that_says_nothing_of_an_episode_settles_nothing() {
     #[async_trait::async_trait]
     impl Source for Silent {
         fn descriptor(&self) -> &'static crate::sources::Descriptor {
-            crate::sources::SourceId::Hianime.descriptor()
+            crate::sources::registry::ORDER[2].descriptor()
         }
         async fn carries(
             &self,

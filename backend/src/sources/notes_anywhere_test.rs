@@ -1,10 +1,11 @@
 //! A hole read without the place a source numbers the show from.
 
 use super::*;
-use crate::sources::{Audio, SourceId};
+use crate::sources::registry::ORDER;
+use crate::sources::Audio;
 
 const NOW: u64 = 2_000_000_000;
-const SCOPE: ShowScope<'static> = ShowScope::new(SourceId::Megaplay, "1", Audio::Sub);
+const SCOPE: ShowScope<'static> = ShowScope::new(ORDER[0], "1", Audio::Sub);
 
 fn pool() -> SqlitePool {
     crate::cache::open_in_memory().expect("in-memory cache")
@@ -33,28 +34,28 @@ fn another_episode_show_audio_or_source_is_not_read() {
     note_not_there_at(&pool, &SCOPE, "m21", 12, NOW);
     note_not_there_at(
         &pool,
-        &ShowScope::new(SourceId::Megaplay, "11", Audio::Sub),
+        &ShowScope::new(ORDER[0], "11", Audio::Sub),
         "m21",
         2,
         NOW,
     );
     note_not_there_at(
         &pool,
-        &ShowScope::new(SourceId::Megaplay, "21", Audio::Sub),
+        &ShowScope::new(ORDER[0], "21", Audio::Sub),
         "m21",
         2,
         NOW,
     );
     note_not_there_at(
         &pool,
-        &ShowScope::new(SourceId::Megaplay, "1", Audio::Dub),
+        &ShowScope::new(ORDER[0], "1", Audio::Dub),
         "m21",
         2,
         NOW,
     );
     note_not_there_at(
         &pool,
-        &ShowScope::new(SourceId::Zokoanime, "1", Audio::Sub),
+        &ShowScope::new(ORDER[1], "1", Audio::Sub),
         "m21",
         2,
         NOW,
@@ -71,7 +72,7 @@ fn an_episode_noted_there_is_no_hole() {
     note_length(
         &pool,
         &Spot {
-            source: SourceId::Megaplay,
+            source: ORDER[0],
             kitsu_id: "1".into(),
             audio: Audio::Sub,
             at: String::new(),

@@ -1,13 +1,14 @@
 //! What a source keeps of its files that hold two episodes.
 
 use super::*;
-use crate::sources::{Audio, SourceId};
+use crate::sources::registry::ORDER;
+use crate::sources::Audio;
 
 fn pool() -> SqlitePool {
     crate::cache::open_in_memory().expect("in-memory cache")
 }
 
-const SCOPE: ShowScope<'static> = ShowScope::new(SourceId::Megaplay, "7", Audio::Sub);
+const SCOPE: ShowScope<'static> = ShowScope::new(ORDER[0], "7", Audio::Sub);
 
 const ONE_TWO: Join = Join {
     first: 1,
@@ -31,9 +32,9 @@ fn a_join_is_kept_for_its_source_show_and_audio_alone() {
     assert_eq!(covers(&pool, &SCOPE, 1), Some(2));
     assert_eq!(covers(&pool, &SCOPE, 2), None, "named by its first episode");
     for other in [
-        ShowScope::new(SourceId::Zokoanime, "7", Audio::Sub),
-        ShowScope::new(SourceId::Megaplay, "8", Audio::Sub),
-        ShowScope::new(SourceId::Megaplay, "7", Audio::Dub),
+        ShowScope::new(ORDER[1], "7", Audio::Sub),
+        ShowScope::new(ORDER[0], "8", Audio::Sub),
+        ShowScope::new(ORDER[0], "7", Audio::Dub),
     ] {
         assert!(kept(&pool, &other).is_empty(), "{other:?}");
     }
