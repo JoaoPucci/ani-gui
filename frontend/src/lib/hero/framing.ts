@@ -7,6 +7,7 @@
 
 import { SvelteMap } from 'svelte/reactivity';
 
+import { imageEventAction } from '$lib/images/image-events';
 import type { HeroPrefs } from './prefs';
 
 export type HeroOrigin = 'anilist' | 'kitsu' | 'poster';
@@ -65,7 +66,7 @@ const POSTER_ORDER: Record<'home' | 'detail', readonly Slot[]> = {
  *  well. */
 export {
 	failedImages as failedHeroImages,
-	noteImageFailed as noteHeroImageFailed
+	recordImageFailure as recordHeroImageFailure
 } from '$lib/images/failed-images';
 
 /**
@@ -120,3 +121,10 @@ export function noteHeroImageSize(address: string, width: number, height: number
 	const ratio = naturalRatio(width, height);
 	if (ratio !== null) heroImageRatios.set(address, ratio);
 }
+
+/** Svelte action: measures a band image as it loads, under the address
+ *  it was drawn from (`use:measureHeroImage={address}`), while it is on
+ *  the page (`$lib/images/image-events`). */
+export const measureHeroImage = imageEventAction<string>('load', (address, img) =>
+	noteHeroImageSize(address, img.naturalWidth, img.naturalHeight)
+);

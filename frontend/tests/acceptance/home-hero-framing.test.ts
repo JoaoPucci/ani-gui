@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
@@ -291,5 +291,94 @@ describe('home hero framing', () => {
 			m.hero_framing_origin_kitsu()
 		);
 		expect(stored()).toEqual({ framing: 'pillar', source: 'kitsu', controls: true });
+	});
+});
+
+describe('the home hero moving on to its next show', () => {
+	const NEXT_BANNER = 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/2.jpg';
+	const next: KitsuAnimeRef = {
+		...kitsuRef('2', 'Trigun', 26),
+		poster_image: { tiny: null, small: null, medium: null, large: POSTER, original: null },
+		cover_image: { tiny: null, small: null, large: COVER, original: COVER_WHOLE },
+		anilist_banner: NEXT_BANNER
+	};
+
+	/** The browser has `img`'s pixels, `width` by `height`. */
+	function loaded(img: HTMLImageElement, width: number, height: number) {
+		Object.defineProperty(img, 'naturalWidth', { configurable: true, value: width });
+		Object.defineProperty(img, 'naturalHeight', { configurable: true, value: height });
+		img.dispatchEvent(new Event('load'));
+	}
+	const imageOf = (banner: string) =>
+		Array.from(target.querySelectorAll<HTMLImageElement>('.hero .hero-img')).find((img) =>
+			img.getAttribute('src')?.includes(proxied(banner))
+		) ?? null;
+	const dot = (title: string) =>
+		target.querySelector<HTMLButtonElement>(
+			`.hero-pager-dot[aria-label="${m.home_hero_pager_dot_label({ title })}"]`
+		);
+
+	// The pillar framing sizes the image from its proportions, measured
+	// as it loads. The browser goes on loading the image of the show the
+	// hero left, and can finish after the next show's image has: before,
+	// the left image's measure was taken for the show on screen by then,
+	// which drew its banner at the proportions of the one before.
+	it('lays the next show out by its own image, when the last one loads after it left', async () => {
+		server.use(
+			...homeHandlers({}, [
+				http.get(`${API_BASE}/api/kitsu/trending-anilist`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([featured(), next])
+				)
+			])
+		);
+		store('pillar', 'anilist');
+		app = mount(HomePage, { target });
+		await vi.waitFor(() => expect(imageOf(BANNER)).not.toBeNull(), { timeout: 3000 });
+		const leaving = imageOf(BANNER)!;
+		await vi.waitFor(() => expect(dot('Trigun')).not.toBeNull());
+
+		dot('Trigun')!.click();
+		await vi.waitFor(() => expect(imageOf(NEXT_BANNER)).not.toBeNull());
+		const arriving = imageOf(NEXT_BANNER)!;
+		loaded(arriving, 1600, 400);
+		await vi.waitFor(() => expect(arriving.style.getPropertyValue('--ratio')).toBe('4'));
+
+		// The left show's banner arrives last.
+		loaded(leaving, 1000, 1000);
+		await tick();
+		expect(arriving.style.getPropertyValue('--ratio')).toBe('4');
+	});
+
+	// The hero fades the left show out over the next one, so its image
+	// stays on the page a moment, still listening for its load. One that
+	// loads in that moment is measured for the show it was drawn for,
+	// not for the show on screen by then.
+	it('lays the next show out by its own image, when the last one loads as it fades out', async () => {
+		server.use(
+			...homeHandlers({}, [
+				http.get(`${API_BASE}/api/kitsu/trending-anilist`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([featured(), next])
+				)
+			])
+		);
+		store('pillar', 'anilist');
+		app = mount(HomePage, { target });
+		await vi.waitFor(() => expect(imageOf(BANNER)).not.toBeNull(), { timeout: 3000 });
+		const leaving = imageOf(BANNER)!;
+		await vi.waitFor(() => expect(dot('Trigun')).not.toBeNull());
+
+		dot('Trigun')!.click();
+		flushSync();
+		const arriving = imageOf(NEXT_BANNER)!;
+		expect(arriving).not.toBeNull();
+		loaded(arriving, 1600, 400);
+		flushSync();
+		expect(arriving.style.getPropertyValue('--ratio')).toBe('4');
+
+		// Still on the page, fading out, when its banner arrives.
+		expect(leaving.isConnected).toBe(true);
+		loaded(leaving, 1000, 1000);
+		flushSync();
+		expect(arriving.style.getPropertyValue('--ratio')).toBe('4');
 	});
 });

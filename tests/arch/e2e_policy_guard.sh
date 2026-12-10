@@ -4,13 +4,14 @@
 #
 # The renderer runs under a policy, and a violation is silent to the
 # user: a poster that never loads, a stream that never attaches. The
-# guard fails a test on any violation it did not declare, and on any
-# error the renderer did not catch, but only a test declared through
-# the guard's own `test`: a spec that takes `test` from
-# '@playwright/test' still launches guarded (the shared launch helper
-# listens on every app it starts) and is never failed for what the
-# guard heard. A spec added that way passes green with its violations
-# and uncaught errors unread.
+# guard fails a test on any violation it did not declare, on any error
+# the renderer did not catch, and on any stale Svelte read
+# (`derived_inert`), but only a test declared through the guard's own
+# `test`: a spec that takes `test` from '@playwright/test' still
+# launches guarded (the shared launch helper listens on every app it
+# starts) and is never failed for what the guard heard. A spec added
+# that way passes green with its violations, uncaught errors and stale
+# reads unread.
 #
 # A syntactic constraint, not interpretation: each *.spec.ts under
 # electron/e2e/, at any depth (the flags specs live in

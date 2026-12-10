@@ -14,7 +14,7 @@
 	import { goto } from '$app/navigation';
 	import Icon from './Icon.svelte';
 	import { accountStore } from '$lib/account/store.svelte';
-	import { firstUnfailed, noteImageFailed } from '$lib/images/failed-images';
+	import { firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import { chipDescriptor, type ChipState } from '$lib/account/chip-descriptor';
 	import { imageProxyUrl } from '$lib/api';
 	import { clearPersistedAccount, dropListCache, dropProviderCache } from '$lib/account/api';
@@ -139,7 +139,7 @@
 						alt=""
 						loading="lazy"
 						decoding="async"
-						onerror={() => avatar && noteImageFailed(avatar)}
+						use:recordImageFailure={avatar}
 					/>
 				{:else}
 					<Icon name="account" size={18} />
