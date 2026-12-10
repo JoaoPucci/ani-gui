@@ -111,6 +111,8 @@ impl Walk<'_, '_> {
                     }
                     counts::count(self.pool, id, Length::FarLost);
                 }
+                // Measured near Kitsu's length: it holds its episode alone.
+                self.judged = Some((j, true));
                 return (j, next);
             }
         }
