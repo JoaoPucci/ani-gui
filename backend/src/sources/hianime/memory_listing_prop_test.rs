@@ -72,7 +72,7 @@ proptest! {
         before_keys in proptest::collection::btree_set(0u8..6, 0..4),
         after_keys in proptest::collection::btree_set(0u8..6, 0..4),
         gone in proptest::collection::vec((0u8..6, mode()), 0..8),
-        unread_past in any::<bool>(),
+        unread_past in proptest::option::of(1u32..30),
     ) {
         let key = |k: u8| format!("hianime:show-{k}");
         let before = Listing {
@@ -150,7 +150,7 @@ proptest! {
                 key: "hianime:a-1".to_string(),
                 title: "A Show",
                 episodes: &episodes,
-                unread_past: false,
+                unread_past: None,
             }],
             unread_past: None,
             rows: Vec::new(),
@@ -228,7 +228,7 @@ proptest! {
                 key: "hianime:a-1".to_string(),
                 title: "A Show",
                 episodes: &episodes,
-                unread_past: false,
+                unread_past: None,
             }],
             unread_past: None,
             rows: ids.iter().map(|id| (*id, Vec::new())).collect(),
@@ -286,7 +286,7 @@ fn read_once(episodes: &[EpisodeRef], rows: Vec<(u64, Vec<ServerEmbed>)>) -> Pic
             key: "hianime:a-1".to_string(),
             title: "A Show",
             episodes,
-            unread_past: false,
+            unread_past: None,
         }],
         unread_past: None,
         rows,
@@ -377,7 +377,7 @@ proptest! {
             key: key.to_string(),
             title: "A Show",
             episodes,
-            unread_past: false,
+            unread_past: None,
         };
         let mut read = Listing::read(&Picked {
             provider: crate::scraper::provider::ProviderId::Hianime,

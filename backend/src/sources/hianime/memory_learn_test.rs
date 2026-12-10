@@ -280,7 +280,7 @@ async fn what_the_memory_learns_puts_right_a_stamp_an_earlier_version_wrote_by_a
             key: KEY.to_string(),
             title: "Recap Show",
             episodes: &episodes,
-            unread_past: false,
+            unread_past: None,
         }],
         unread_past: None,
         rows: Vec::new(),
@@ -321,7 +321,7 @@ async fn a_show_removed_from_history_while_a_read_is_out_is_not_learned() {
             key: KEY.to_string(),
             title: "Recap Show",
             episodes: &episodes,
-            unread_past: false,
+            unread_past: None,
         }],
         unread_past: None,
         rows: vec![(311, vec![server("https://host.invalid/stream/mal/9/1/sub")])],
@@ -370,7 +370,7 @@ async fn a_copy_removed_while_a_read_is_out_leaves_the_other_copies_stamps_put_r
         key: key.to_string(),
         title: "Recap Show",
         episodes: &episodes,
-        unread_past: false,
+        unread_past: None,
     };
     recorder.picked(&crate::commands::listing_picked::Picked {
         provider: ProviderId::Hianime,

@@ -114,7 +114,11 @@ fn tagged(n: u32) -> Vec<EpisodeRef> {
 }
 
 fn unread(picked: &Picked<'_>) -> Vec<bool> {
-    picked.copies.iter().map(|c| c.unread_past).collect()
+    picked
+        .copies
+        .iter()
+        .map(|c| c.unread_past.is_some())
+        .collect()
 }
 
 #[test]
@@ -169,8 +173,13 @@ proptest::proptest! {
         let listing = if by_tags { tagged(other) } else { rows(other) };
         let show = pick_of(rows(played), listing, unread_past);
         let picked = Picked::of(ProviderId::TestA, &show, Vec::new());
-        proptest::prop_assert_eq!(picked.copies[0].unread_past, unread_past.is_some());
+        proptest::prop_assert_eq!(picked.copies[0].unread_past, unread_past);
         let expected = !by_tags && (unread_past.is_some() || played != other);
-        proptest::prop_assert_eq!(picked.copies[1].unread_past, expected);
+        // Read past the count it was left at, or, with none left
+        // unread in the copy that plays, past that copy's listing.
+        proptest::prop_assert_eq!(
+            picked.copies[1].unread_past,
+            expected.then(|| unread_past.unwrap_or(played))
+        );
     }
 }

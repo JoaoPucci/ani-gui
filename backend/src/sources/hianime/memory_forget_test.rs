@@ -34,7 +34,7 @@ async fn taught(state: &Arc<AppState>, kitsu_id: &str) {
                 key: KEY.to_string(),
                 title: "A Show",
                 episodes: &episodes,
-                unread_past: false,
+                unread_past: None,
             }],
             unread_past: None,
             rows: vec![(

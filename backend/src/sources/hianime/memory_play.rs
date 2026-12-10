@@ -164,13 +164,14 @@ impl Memory for Remembered {
         };
         self.stamp_numbering(copy, asked);
         // As the released play says: an episode past a count no
-        // reading reached may be an extra, and is not verified.
-        let unverified = copy.unread_past
-            && label
+        // reading reached may be an extra, and is not verified. With no
+        // count from the catalogue now, the count the copy's listing
+        // was read to stands.
+        let unverified = copy.unread_past.is_some_and(|read_to| {
+            label
                 .parse::<u32>()
-                .ok()
-                .zip(show.episode_count)
-                .is_some_and(|(n, count)| n > count);
+                .is_ok_and(|n| n > show.episode_count.unwrap_or(read_to))
+        });
         Some(Served {
             stream,
             length_secs: None,

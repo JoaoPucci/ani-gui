@@ -78,9 +78,11 @@ pub struct Copy {
     /// numbering: the shift the released play stamps for the copy it
     /// plays ([`crate::commands::play_native_numbering::numbering_offset`]).
     pub offset: u32,
-    /// Whether the copy's listing was left as it came past Kitsu's
-    /// count, with nothing read to tell an extra there from an episode.
-    pub unread_past: bool,
+    /// The count past which the copy's listing was left as it came,
+    /// with nothing read to tell an extra there from an episode: what
+    /// an episode past it is compared with when the catalogue gives no
+    /// count now. `None` when nothing past a count was left unread.
+    pub unread_past: Option<u32>,
     /// What the copy lists beside whole episodes.
     pub extras: Vec<Extra>,
 }

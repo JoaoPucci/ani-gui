@@ -26,10 +26,11 @@ pub struct CopyRead<'a> {
     pub title: &'a str,
     /// The copy's listing, as the pick fitted it.
     pub episodes: &'a [EpisodeRef],
-    /// Whether the copy's rows past Kitsu's count were left as they
-    /// came, with nothing read to tell an extra there from an episode
-    /// ([`unread_past`]).
-    pub unread_past: bool,
+    /// The count past which the copy's rows were left as they came,
+    /// with nothing read to tell an extra there from an episode
+    /// ([`unread_past`]); `None` when nothing past a count was left
+    /// unread.
+    pub unread_past: Option<u32>,
 }
 
 /// What one walk's pick read of a show.
@@ -62,7 +63,7 @@ impl<'a> Picked<'a> {
                 key: key(&picked.hit.slug),
                 title: &picked.hit.title,
                 episodes: &picked.episodes,
-                unread_past: picked.unread_past.is_some(),
+                unread_past: picked.unread_past,
             }]
         } else {
             picked
@@ -84,7 +85,7 @@ impl<'a> Picked<'a> {
                         title: &version.hit.title,
                         episodes,
                         unread_past: if plays {
-                            picked.unread_past.is_some()
+                            picked.unread_past
                         } else {
                             unread_past(picked, episodes)
                         },
@@ -101,8 +102,11 @@ impl<'a> Picked<'a> {
     }
 }
 
-/// Whether a copy of `picked` other than the one it plays, listing
-/// `episodes`, has rows past Kitsu's count left as they came. The pick
+/// The count past which a copy of `picked` other than the one it
+/// plays, listing `episodes`, has rows left as they came: Kitsu's
+/// count, or, when the copy that plays was read past it or never ran
+/// past it, the length of that copy's listing, as far as the pick read.
+/// `None` when the copy has no such rows. The pick
 /// reads the rows past the count for the copy it plays, and takes that
 /// reading to another copy only where it lists the same rows by
 /// position ([`crate::commands::play_native_versions::fitted_versions`]):
@@ -112,12 +116,14 @@ impl<'a> Picked<'a> {
 /// tagged, or numbered on from an earlier entry) is never read past a
 /// count: the pick reads only a listing numbered by position, and
 /// takes every other as it is.
-fn unread_past(picked: &PickedShow, episodes: &[EpisodeRef]) -> bool {
+fn unread_past(picked: &PickedShow, episodes: &[EpisodeRef]) -> Option<u32> {
     let positional = episodes
         .iter()
         .zip(1u32..)
         .all(|(row, slot)| row.number == slot && row.number2.is_none());
-    positional && (picked.unread_past.is_some() || episodes.len() != picked.episodes.len())
+    let read_to = u32::try_from(picked.episodes.len()).unwrap_or(u32::MAX);
+    let unread = picked.unread_past.is_some() || episodes.len() != picked.episodes.len();
+    (positional && unread).then(|| picked.unread_past.unwrap_or(read_to))
 }
 
 #[cfg(test)]
