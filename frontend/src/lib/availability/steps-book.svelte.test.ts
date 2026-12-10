@@ -132,8 +132,8 @@ describe('StepsBook', () => {
 	});
 
 	it('answers at once what the same reader answered before, in any book', async () => {
-		// Where a viewer goes is the backend's answer to the ask alone, so
-		// a page come back to draws in its final look at once.
+		// An answer that does not say when to ask again is kept for the
+		// reader, so a page come back to draws in its final look at once.
 		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
 		const first = new StepsBook(ask);
 		first.update({ a: watched(5), b: watched(12) });
