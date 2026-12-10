@@ -1157,12 +1157,14 @@ function uiLocale(): string {
 /** Play an episode in the embedded player. Returns the session URLs
  *  the renderer feeds to hls.js after navigating to /play. */
 export function play(args: PlayArgs): Promise<CreateSessionResponse> {
-	return postJson<CreateSessionResponse>('/api/play', withUiLocale(args), { lane: 'resolve' }).then(
-		(resp) => {
+	// Answered or failed, the sources may keep something new
+	// ($lib/availability/steps-kept).
+	return postJson<CreateSessionResponse>('/api/play', withUiLocale(args), { lane: 'resolve' })
+		.finally(() => sourcesAsked())
+		.then((resp) => {
 			noteGuessSettle(resp);
 			return resp;
-		}
-	);
+		});
 }
 
 /** Play an episode in the user's external media player (default mpv).
@@ -1170,9 +1172,11 @@ export function play(args: PlayArgs): Promise<CreateSessionResponse> {
  *  directly with the resolved Referer. */
 export function playExternal(args: PlayArgs): Promise<void> {
 	// Noted once its player started: a handoff that failed played nothing.
-	return postJson<void>('/api/play/external', withUiLocale(args), { lane: 'resolve' }).then(() =>
-		notePlayed(args)
-	);
+	// Answered or failed, the sources may keep something new
+	// ($lib/availability/steps-kept).
+	return postJson<void>('/api/play/external', withUiLocale(args), { lane: 'resolve' })
+		.finally(() => sourcesAsked())
+		.then(() => notePlayed(args));
 }
 
 /** Launch the resolved episode in the user's Syncplay binary. Same
@@ -1183,9 +1187,11 @@ export function playExternal(args: PlayArgs): Promise<void> {
  *  via the play page's `ErrorOverlay` with a syncplay.pl link. */
 export function playSyncplay(args: PlayArgs): Promise<void> {
 	// Noted once its player started: a handoff that failed played nothing.
-	return postJson<void>('/api/play/syncplay', withUiLocale(args), { lane: 'resolve' }).then(() =>
-		notePlayed(args)
-	);
+	// Answered or failed, the sources may keep something new
+	// ($lib/availability/steps-kept).
+	return postJson<void>('/api/play/syncplay', withUiLocale(args), { lane: 'resolve' })
+		.finally(() => sourcesAsked())
+		.then(() => notePlayed(args));
 }
 
 /** Drop the cached play resolution for `args` so the next play call
