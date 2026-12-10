@@ -6,7 +6,7 @@
  * it; one left in its last minutes is finished and forgotten.
  */
 
-import type { Holds, KeptPoint } from './file-place';
+import { placeAt, type Holds, type KeptPoint } from './file-place';
 import { picks, writes } from './write-order';
 import {
 	defaultStorage,
@@ -102,7 +102,11 @@ export function movePosition(
 		store(storage, rest);
 		return false;
 	}
-	const [, seconds, row, holds] = moving;
+	const [, at, row, kept] = moving;
+	// A point in a file that holds `to` too, past where `to` begins,
+	// moves as the place in `to` it is ($lib/play/file-place).
+	const place = placeAt(from, at, kept);
+	const [seconds, holds] = place.episode === to ? [place.seconds, undefined] : [at, kept];
 	if (store(storage, [...rest, entry(toKey, seconds, row, holds)])) {
 		writes.note(storage, toKey);
 		return true;

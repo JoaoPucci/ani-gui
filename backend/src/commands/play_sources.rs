@@ -227,6 +227,27 @@ where
         .and_then(crate::history::kitsu_id_in)
         .unwrap_or_default();
     let asked = crate::history::guard::Asked::now(&state.history_path, Some(kitsu));
+    played_since(state, on, args, place, asked, &mut on_progress).await
+}
+
+/// [`played_at`], for a play asked at `asked`: a history removal since
+/// then keeps no row of it, the later episode played instead included.
+async fn played_since<F>(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    args: &PlayArgs,
+    place: Option<u32>,
+    asked: crate::history::guard::Asked<'_>,
+    on_progress: &mut F,
+) -> Result<Covered>
+where
+    F: FnMut(ProgressLine) + Send,
+{
+    let kitsu = args
+        .kitsu_id
+        .as_deref()
+        .and_then(crate::history::kitsu_id_in)
+        .unwrap_or_default();
     let cfg = crate::config::read_config(&state.config_path).unwrap_or_default();
     let locale = args.locale.clone().unwrap_or(cfg.locale);
     let request = Request::of_play(args, kitsu, &locale);
@@ -235,19 +256,25 @@ where
         state,
         on,
         &wanted,
-        &mut told_still_working(&mut on_progress),
+        &mut told_still_working(&mut *on_progress),
     )
     .await?;
     // Continue resuming a place in a later episode, inside the file it
     // expects this play to serve: a file of the episode asked for alone
     // does not hold the place, so the later episode is played instead,
-    // and nothing is written of this one.
+    // and nothing is written of this one. When it cannot be played, the
+    // file served is, as asked.
     if let Some(later) = file::moved_to(&state.cache_pool, kitsu, &wanted.ask, &resolved, place) {
         let args = PlayArgs {
             episode: later.to_string(),
             ..args.clone()
         };
-        return Box::pin(played_at(state, on, &args, None, on_progress)).await;
+        match Box::pin(played_since(state, on, &args, None, asked, on_progress)).await {
+            Ok(covered) => return Ok(covered),
+            Err(error) => {
+                tracing::info!(%error, later, "the later episode is not played; the file served is")
+            }
+        }
     }
     let watch = watch_of(kitsu, &resolved, &args.episode);
     if args.writes_history() {

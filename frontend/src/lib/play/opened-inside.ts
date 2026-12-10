@@ -5,16 +5,25 @@
  * episode, and where in the file it keeps the later one beginning), or
  * the point kept for the episode Continue opens was left inside its
  * file's later episode. The play is then asked with that later episode
- * beside it (`place`), and the place is kept both ways: as a point in
- * the file Continue expects, with what that file holds, for the player
- * to open in whichever joined file serves it ($lib/play/file-place),
- * and under the later episode itself, which the backend plays instead
- * when the file served holds the first alone.
+ * beside it (`place`), and the place is kept once: as a point in the
+ * file Continue expects, with what that file holds. The player opens it
+ * in whichever joined file serves it ($lib/play/file-place), and it
+ * moves as the place in the later episode when the backend plays that
+ * one instead, the file served holding the first alone
+ * ($lib/play/watch-position `movePosition`). Kept under the later
+ * episode too, it would read as that one left part-way once the file
+ * was finished.
  */
 
 import type { Steps } from '$lib/availability/steps';
 import { placeAt } from './file-place';
-import { readKept, readPosition, savePosition, type PositionStorage } from './watch-position';
+import {
+	clearPosition,
+	readKept,
+	readPosition,
+	savePosition,
+	type PositionStorage
+} from './watch-position';
 
 /** Keep the place Continue's answer `steps` opens for `showId`, from
  *  `last`, the episode the history names, when it lies inside a file
@@ -33,14 +42,13 @@ export function openedInside(
 		if (!Number.isFinite(at) || at < 0 || last === null || last <= episode) return null;
 		const into = readPosition(showId, last, storage) ?? 0;
 		savePosition(showId, episode, at + into, Number.NaN, storage, null, { last, split: at });
+		clearPosition(showId, last, storage);
 		return last;
 	}
 	const kept = readKept(showId, episode, storage);
 	if (!kept) return null;
 	const place = placeAt(episode, kept.seconds, kept.holds);
-	if (place.episode === episode) return null;
-	savePosition(showId, place.episode, place.seconds, Number.NaN, storage);
-	return place.episode;
+	return place.episode === episode ? null : place.episode;
 }
 
 /** Keeps the place the answer `steps` opens, through `open`
