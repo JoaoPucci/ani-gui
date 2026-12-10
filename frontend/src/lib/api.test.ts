@@ -92,6 +92,7 @@ import {
 	type FirstHopAnswer,
 	type Config,
 	type CreateSessionResponse,
+	type PlayArgs,
 	type PlayFinished,
 	type DownloadProgress,
 	type DownloadResponse,
@@ -361,6 +362,39 @@ describe('play', () => {
 			locale: getLocale()
 		});
 	});
+});
+
+describe('a play or a hand-off the sources resolve, asked over a fetch', () => {
+	const session: CreateSessionResponse = {
+		session_id: 'sid',
+		media_url: `${BASE}/s/sid/master.m3u8`,
+		media_kind: 'hls',
+		cache_hit: false,
+		subtitles: []
+	};
+	const args: PlayArgs = { title: 'Gintama', episode: '1', mode: 'sub' };
+	const asks: [string, () => Promise<unknown>, () => ReturnType<typeof vi.fn>][] = [
+		['play', () => play(args), () => mockFetchUnread(session)],
+		['playExternal', () => playExternal(args), () => mockFetchEmpty(202)],
+		['playSyncplay', () => playSyncplay(args), () => mockFetchEmpty(202)]
+	];
+
+	it.each(asks)(
+		'%s, with the switch on, drops the steps answers kept once it settles, served or not',
+		async (_, call, served) => {
+			for (const answered of [
+				served,
+				() => mockFetchOnce<AniErrorPayload>({ kind: 'io', key: 'error.io.generic' }, 500)
+			]) {
+				const open = () => {
+					globalThis.fetch = answered() as unknown as typeof fetch;
+					return call();
+				};
+				expect(await keptAcross(true, open, () => {}, 'done')).toBe(false);
+				expect(await keptAcross(false, open, () => {}, 'done')).toBe(true);
+			}
+		}
+	);
 });
 
 describe('playExternal', () => {
