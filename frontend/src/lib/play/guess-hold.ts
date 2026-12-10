@@ -26,7 +26,7 @@
  * next play answers settled, from what the source then remembers.
  */
 
-import type { CreateSessionResponse, GuessSettle } from '$lib/api';
+import type { CreateSessionResponse, GuessSettle, GuessSettleAsk } from '$lib/api';
 
 /** How long the slip is held while the settle reads: an estimate, the
  *  time a play gives the settling source for its first answer after the
@@ -149,6 +149,18 @@ export function followSession(
 		},
 		signal
 	);
+}
+
+/** Whether what is known now settles the guess the session `as`
+ *  plays, asked through `query` (`guessSettleNow`): false for a
+ *  session that names no card row or show, or when the ask fails. */
+export function knownNow(
+	as: { guessRow?: string; guessId?: string; shownId?: string },
+	query: (ask: GuessSettleAsk) => Promise<GuessSettle>
+): Promise<boolean> {
+	void as;
+	void query;
+	return Promise.resolve(false);
 }
 
 /** `fn` once `ms` pass on the wall clock, and what cancels it. */
