@@ -26,9 +26,19 @@ fn an_episode_the_last_file_holds_is_reported_included_in_it() {
     );
 }
 
+/// What a range of 1 to 2 did, with the first source keeping 1's file
+/// as holding 2 too and `before` run on the show's folder first.
 #[cfg(unix)]
-#[tokio::test]
-async fn a_range_downloads_a_file_holding_two_episodes_once() {
+struct Ranged {
+    progress: Vec<String>,
+    folder: std::path::PathBuf,
+    calls: String,
+    asked: Vec<(u32, u32)>,
+    _dest: tempfile::TempDir,
+}
+
+#[cfg(unix)]
+async fn range_over_a_joined_file(before: impl FnOnce(&std::path::Path)) -> Ranged {
     use crate::api::play_routes::tests::{kitsu, seated, Holding};
     use crate::sources::facts::ShowScope;
     use crate::sources::joins::{self, Join};
@@ -51,6 +61,9 @@ async fn a_range_downloads_a_file_holding_two_episodes_once() {
         tempfile::tempdir().expect("bin"),
         tempfile::tempdir().expect("dest"),
     );
+    let folder = dest.path().join("Show 1");
+    std::fs::create_dir_all(&folder).expect("the show's folder");
+    before(&folder);
     let log = dest.path().join("calls.log");
     super::tests::stage_tool(bin.path(), &log);
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
@@ -74,7 +87,20 @@ async fn a_range_downloads_a_file_holding_two_episodes_once() {
     )
     .await
     .expect("the range downloads");
-    let folder = dest.path().join("Show 1");
+    Ranged {
+        progress,
+        folder,
+        calls: std::fs::read_to_string(&log).unwrap_or_default(),
+        asked: seated.sites[0].asked(),
+        _dest: dest,
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_range_downloads_a_file_holding_two_episodes_once() {
+    let ranged = range_over_a_joined_file(|_| {}).await;
+    let (progress, folder, calls) = (&ranged.progress, &ranged.folder, &ranged.calls);
     assert!(folder.join("Show 1 Episode 1.mp4").exists());
     assert!(!folder.join("Show 1 Episode 2.mp4").exists());
     assert!(
@@ -85,9 +111,34 @@ async fn a_range_downloads_a_file_holding_two_episodes_once() {
         !progress.contains(&"Playing episode 2".to_string()),
         "{progress:?}"
     );
-    let calls = std::fs::read_to_string(&log).expect("the tool ran");
     assert!(!calls.contains("/1/2/master.m3u8"), "{calls}");
-    assert_eq!(seated.sites[0].asked(), vec![(1, 1)], "episode 2 not asked");
+    assert_eq!(ranged.asked, vec![(1, 1)], "episode 2 not asked");
+}
+
+/// The file at 1's name stays as it was, and nothing says it holds 2:
+/// the file the range resolved, which would have, was never kept. So 2
+/// is downloaded as its own episode.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_already_at_the_first_episodes_name_holds_nothing_more_for_the_range() {
+    let ranged = range_over_a_joined_file(|folder| {
+        std::fs::write(folder.join("Show 1 Episode 1.mp4"), "episode 1 alone").expect("a file");
+    })
+    .await;
+    let (progress, folder) = (&ranged.progress, &ranged.folder);
+    assert_eq!(
+        std::fs::read_to_string(folder.join("Show 1 Episode 1.mp4")).expect("kept"),
+        "episode 1 alone"
+    );
+    assert!(
+        progress.contains(&"status.download.already_here".to_string()),
+        "{progress:?}"
+    );
+    assert!(
+        !progress.contains(&"status.download.included 2 1".to_string()),
+        "{progress:?}"
+    );
+    assert!(folder.join("Show 1 Episode 2.mp4").exists(), "{progress:?}");
 }
 
 proptest::proptest! {
