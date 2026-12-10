@@ -16,7 +16,8 @@ describe('continueAsk', () => {
 		expect(continueAsk(row('r', '5'), 'k', 12, partWay)).toEqual({
 			cap: 12,
 			last_watched: 5,
-			left_part_way: true
+			left_part_way: true,
+			kitsu_id: 'k'
 		});
 		expect(partWay).toHaveBeenCalledWith('k', 5);
 	});
@@ -31,7 +32,8 @@ describe('continueAsk', () => {
 		expect(continueAsk(row('r', 'abc'), 'k', 12, partWay)).toEqual({
 			cap: 12,
 			last_watched: null,
-			left_part_way: false
+			left_part_way: false,
+			kitsu_id: 'k'
 		});
 		expect(partWay).not.toHaveBeenCalled();
 	});
@@ -39,21 +41,35 @@ describe('continueAsk', () => {
 	it('asks nothing was left part-way when nothing says so', () => {
 		expect(continueAsk(row('r', '5'), 'k', 12).left_part_way).toBe(false);
 	});
+
+	it('names the audio the show plays in, when it is known', () => {
+		const modeOf = (kitsuId: string) => (kitsuId === 'k' ? 'dub' : null);
+		expect(continueAsk(row('r', '5'), 'k', 12, undefined, modeOf).mode).toBe('dub');
+		expect(continueAsk(row('r', '5'), 'other', 12, undefined, modeOf)).not.toHaveProperty('mode');
+	});
 });
 
 describe('continueAsks', () => {
 	it("asks for each matched card, at its playable count else its show's count", () => {
 		const rows = [row('a', '5'), row('b', '3'), row('c', '1')];
 		const matches = { a: show('ka', 24), b: show('kb', 12), c: null };
-		expect(continueAsks(rows, matches, { a: 12 }, () => false)).toEqual({
-			a: { cap: 12, last_watched: 5, left_part_way: false },
-			b: { cap: 12, last_watched: 3, left_part_way: false }
+		expect(
+			continueAsks(
+				rows,
+				matches,
+				{ a: 12 },
+				() => false,
+				() => 'sub'
+			)
+		).toEqual({
+			a: { cap: 12, last_watched: 5, left_part_way: false, kitsu_id: 'ka', mode: 'sub' },
+			b: { cap: 12, last_watched: 3, left_part_way: false, kitsu_id: 'kb', mode: 'sub' }
 		});
 	});
 
 	it('asks with no cap when neither count is known', () => {
 		expect(continueAsks([row('a', '5')], { a: show('ka', null) }, {}, () => false)).toEqual({
-			a: { cap: null, last_watched: 5, left_part_way: false }
+			a: { cap: null, last_watched: 5, left_part_way: false, kitsu_id: 'ka' }
 		});
 	});
 });

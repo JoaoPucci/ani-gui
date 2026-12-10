@@ -12,6 +12,33 @@ describe('playerStepsAsk', () => {
 		expect(playerStepsAsk(12, ['5.5'], 5)).toEqual({ cap: 12, extras: ['5.5'], playing: 5 });
 		expect(playerStepsAsk(null, [], 1)).toEqual({ cap: null, extras: [], playing: 1 });
 	});
+
+	it('names the show, the audio and how far the file playing goes', () => {
+		expect(playerStepsAsk(12, [], 1, { kitsuId: '7', mode: 'dub', covers: 2 })).toEqual({
+			cap: 12,
+			extras: [],
+			playing: 1,
+			kitsu_id: '7',
+			mode: 'dub',
+			covers: 2
+		});
+		expect(playerStepsAsk(12, [], 1, { kitsuId: '7', mode: 'sub', covers: null })).toEqual({
+			cap: 12,
+			extras: [],
+			playing: 1,
+			kitsu_id: '7',
+			mode: 'sub'
+		});
+	});
+
+	it('steps past a file its play said holds the next episode too', () => {
+		const [covered] = fakeSteps([
+			playerStepsAsk(12, [], 1, { kitsuId: '7', mode: 'sub', covers: 2 })
+		]);
+		expect(covered.around?.next).toEqual({ episode: 3, open: true });
+		const [plain] = fakeSteps([playerStepsAsk(12, [], 1, { kitsuId: '7', mode: 'sub' })]);
+		expect(plain.around?.next).toEqual({ episode: 2, open: true });
+	});
 });
 
 describe('warmPlayerSteps', () => {

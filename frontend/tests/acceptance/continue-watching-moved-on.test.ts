@@ -69,8 +69,13 @@ import { askSteps } from '../../src/lib/availability/steps-ask';
 function answeredAtOnce(episode: number): boolean {
 	// `draw` reads what is kept, asking nothing.
 	return (
-		new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: episode }) !==
-		undefined
+		new StepsBook(askSteps).draw('player', {
+			cap: null,
+			extras: [],
+			playing: episode,
+			kitsu_id: '1',
+			mode: 'sub'
+		}) !== undefined
 	);
 }
 type EsHandler = (ev: MessageEvent) => void;

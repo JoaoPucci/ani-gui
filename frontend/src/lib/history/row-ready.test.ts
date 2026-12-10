@@ -421,7 +421,9 @@ describe("makeContinueRowReadyHandler — the episode is the backend's", () => {
 		const handle = makeContinueRowReadyHandler({ ...spy.deps, steps });
 		handle('hist-a', makeMatch('k-a', 24), 12);
 		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
-		expect(steps).toHaveBeenCalledWith([{ cap: 12, last_watched: 5, left_part_way: false }]);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 12, last_watched: 5, left_part_way: false, kitsu_id: 'k-a' }
+		]);
 		expect(spy.calls.setEpisode[0]).toEqual(['hist-a', expect.objectContaining({ number: 9 })]);
 	});
 
@@ -429,9 +431,15 @@ describe("makeContinueRowReadyHandler — the episode is the backend's", () => {
 		const entry = makeEntry('hist-a', '5', 'Show A');
 		const spy = makeSpy([entry]);
 		const steps = vi.fn(askFakeSteps);
-		makeContinueRowReadyHandler({ ...spy.deps, steps })('hist-a', makeMatch('k-a', 24), null);
+		makeContinueRowReadyHandler({ ...spy.deps, steps, modeOf: () => 'dub' })(
+			'hist-a',
+			makeMatch('k-a', 24),
+			null
+		);
 		await flush();
-		expect(steps).toHaveBeenCalledWith([{ cap: 24, last_watched: 5, left_part_way: false }]);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 24, last_watched: 5, left_part_way: false, kitsu_id: 'k-a', mode: 'dub' }
+		]);
 	});
 
 	it('fetches nothing, and leaves the card as it is, when the backend cannot be asked', async () => {

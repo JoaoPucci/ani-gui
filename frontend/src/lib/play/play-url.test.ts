@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlayQuery } from './play-url';
+import { buildPlayQuery, coversOf } from './play-url';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
@@ -73,5 +73,30 @@ describe('buildPlayQuery', () => {
 		const q = buildPlayQuery(baseSession(), 1);
 		expect(q).not.toContain('q=');
 		expect(q).not.toContain('md=');
+	});
+});
+
+describe('covers', () => {
+	const params = (q: string) => new URLSearchParams(q.replace(/^\?/, ''));
+
+	it('carries how far the played file goes when it holds more than the episode', () => {
+		const q = buildPlayQuery(baseSession({ covers_to: 2 }), 1);
+		expect(params(q).get('covers')).toBe('2');
+		expect(coversOf(params(q), 1)).toBe(2);
+	});
+
+	it('carries nothing for a file of one episode, or from the switched-off answer', () => {
+		for (const session of [baseSession(), baseSession({ covers_to: 1 })]) {
+			const q = buildPlayQuery(session, 1);
+			expect(q).not.toContain('covers');
+			expect(coversOf(params(q), 1)).toBeNull();
+		}
+	});
+
+	it('reads nothing that is not a later whole episode', () => {
+		for (const raw of ['', 'x', '1.5', '-3', '1', '0']) {
+			expect(coversOf(params(`covers=${raw}`), 1)).toBeNull();
+		}
+		expect(coversOf(params('covers=3'), 1.5)).toBeNull();
 	});
 });

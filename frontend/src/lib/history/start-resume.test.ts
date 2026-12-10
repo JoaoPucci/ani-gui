@@ -411,7 +411,9 @@ describe("makeStartResume — the episode is the backend's", () => {
 		const h = makeHarness({ getPlayableCount: () => 12, steps });
 		const start = makeStartResume(h.deps);
 		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
-		expect(steps).toHaveBeenCalledWith([{ cap: 12, last_watched: 5, left_part_way: false }]);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 12, last_watched: 5, left_part_way: false, kitsu_id: 'k1', mode: 'sub' }
+		]);
 		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
 			expect.objectContaining({ episode: 9 }),
 			expect.any(Function)
@@ -427,7 +429,9 @@ describe("makeStartResume — the episode is the backend's", () => {
 		});
 		const start = makeStartResume(h.deps);
 		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
-		expect(steps).toHaveBeenCalledWith([{ cap: 24, last_watched: 5, left_part_way: true }]);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 24, last_watched: 5, left_part_way: true, kitsu_id: 'k1', mode: 'sub' }
+		]);
 	});
 
 	it('asks about a row with no episode as one with no history', async () => {
@@ -435,7 +439,44 @@ describe("makeStartResume — the episode is the backend's", () => {
 		const h = makeHarness({ getPlayableCount: () => 12, steps });
 		const start = makeStartResume(h.deps);
 		await start(makeEntry('h1', 'abc', 'Show'), makeMatch('k1', 12), 12, false);
-		expect(steps).toHaveBeenCalledWith([{ cap: 12, last_watched: null, left_part_way: false }]);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 12, last_watched: null, left_part_way: false, kitsu_id: 'k1', mode: 'sub' }
+		]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 1 }),
+			expect.any(Function)
+		);
+	});
+
+	it('opens a place kept inside a file of two episodes where the later one begins', async () => {
+		// Gintama's first file holds episodes 1 and 2; the row says 2,
+		// left part-way.
+		const steps = vi.fn(
+			async (asks: StepsAsk[]): Promise<Steps[]> =>
+				asks.map(() => ({
+					resume: { episode: 1 },
+					resume_at: 1440,
+					download: { from: 1, to: 10 }
+				}))
+		);
+		const openInside = vi.fn();
+		const order: string[] = [];
+		openInside.mockImplementation(() => order.push('opened'));
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			leftPartWay: (_k, ep) => ep === 2,
+			steps,
+			openInside,
+			markStarted: () => void order.push('started')
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '2', 'Gintama'), makeMatch('k1', 12), 12, false);
+		expect(openInside).toHaveBeenCalledWith('k1', 2, {
+			resume: { episode: 1 },
+			resume_at: 1440,
+			download: { from: 1, to: 10 }
+		});
+		expect(order).toEqual(['opened', 'started']);
 		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
 			expect.objectContaining({ episode: 1 }),
 			expect.any(Function)

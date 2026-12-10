@@ -265,8 +265,13 @@ describe('detail route — a Play click waiting for where it goes', () => {
 		// `draw` reads what is kept, asking nothing.
 		await until(
 			() =>
-				new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: 13 }) !==
-				undefined,
+				new StepsBook(askSteps).draw('player', {
+					cap: null,
+					extras: [],
+					playing: 13,
+					kitsu_id: KITSU_ID,
+					mode: 'sub'
+				}) !== undefined,
 			'the answer for the player to be in'
 		);
 	});

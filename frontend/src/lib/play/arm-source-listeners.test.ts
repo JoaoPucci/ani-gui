@@ -803,3 +803,42 @@ describe('a resume point holds the picture until the seek lands', () => {
 		expect(play).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('the end of an episode', () => {
+	function armed(onFinished: () => void) {
+		armSourceScopedListeners({ video, showId: 'show-a', episode: 1, scope, positions, onFinished });
+		playAt(0);
+		video.dispatchEvent(new Event('loadedmetadata'));
+	}
+
+	it('is told once, as its last minutes are reached', () => {
+		const onFinished = vi.fn();
+		armed(onFinished);
+		playAt(600);
+		video.dispatchEvent(new Event('timeupdate'));
+		expect(onFinished).not.toHaveBeenCalled();
+		playAt(1400);
+		video.dispatchEvent(new Event('timeupdate'));
+		playAt(1410);
+		video.dispatchEvent(new Event('timeupdate'));
+		video.dispatchEvent(new Event('ended'));
+		expect(onFinished).toHaveBeenCalledTimes(1);
+	});
+
+	it('is told when the stream ends before its last minutes were written', () => {
+		const onFinished = vi.fn();
+		armed(onFinished);
+		video.dispatchEvent(new Event('ended'));
+		expect(onFinished).toHaveBeenCalledTimes(1);
+	});
+
+	it('is not told for a stream whose length is not known, or one barely begun', () => {
+		const onFinished = vi.fn();
+		armed(onFinished);
+		playAt(10, 60);
+		video.dispatchEvent(new Event('pause'));
+		playAt(900, Number.NaN);
+		video.dispatchEvent(new Event('pause'));
+		expect(onFinished).not.toHaveBeenCalled();
+	});
+});

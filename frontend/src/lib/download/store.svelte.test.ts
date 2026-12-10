@@ -11,7 +11,8 @@ import {
 	downloadStore,
 	parseProgressStatus,
 	terminalReport,
-	parseRateReport
+	parseRateReport,
+	includedIn
 } from './store.svelte';
 
 describe('downloadStore', () => {
@@ -257,6 +258,17 @@ describe('parseProgressStatus', () => {
 		expect(parseProgressStatus('status.download.claim_pending C:\\dl\\Show Episode 2.mp4')).toEqual(
 			{ key: 'claim_pending', path: 'C:\\dl\\Show Episode 2.mp4' }
 		);
+	});
+
+	it('reads the episode an earlier file includes, and that file', () => {
+		const s = parseProgressStatus('status.download.included 2 1');
+		expect(s).toEqual({ key: 'included', path: '2 1' });
+		expect(s && includedIn(s)).toEqual({ episode: '2', first: '1' });
+		for (const rest of ['', ' 2', ' 2 1 0', ' two']) {
+			const odd = parseProgressStatus(`status.download.included${rest}`);
+			expect(odd && includedIn(odd)).toBeNull();
+		}
+		expect(includedIn({ key: 'already_here', path: '2 1' })).toBeNull();
 	});
 
 	it('leaves tool output and unknown report names to the raw line', () => {

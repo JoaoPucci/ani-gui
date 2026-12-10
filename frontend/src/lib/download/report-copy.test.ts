@@ -51,6 +51,26 @@ describe('reportText', () => {
 	});
 });
 
+describe('the included report', () => {
+	it('names the episode and the episode whose file holds it', () => {
+		expect(reportText({ key: 'included', path: '2 1' })).toBe(
+			m.download_status_included({ episode: '2', first: '1' })
+		);
+	});
+
+	it('is what a finished range that ended on it still says', () => {
+		const ended = item({ status: 'done', progressStatus: { key: 'included', path: '2 1' } });
+		expect(terminalReportText(ended)).toBe(
+			m.download_status_included({ episode: '2', first: '1' })
+		);
+	});
+
+	it('shows a report it cannot read as the backend sent it', () => {
+		expect(reportText({ key: 'included', path: '2' })).toBe('2');
+		expect(reportText({ key: 'included', path: null })).toBe('');
+	});
+});
+
 describe('progressTitle', () => {
 	it('prefers the translated report over the raw line', () => {
 		const it_ = item({
