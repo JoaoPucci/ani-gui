@@ -14,7 +14,8 @@
 //!   unread, if it was; the number an earlier version gave a recap; and
 //!   how the numbered copy's numbered address counts past an extra
 //!   listed mid-season, on each host and in each audio a row showed it
-//!   for ([`super::memory_listing::Listing`]);
+//!   for; and when the listing was heard
+//!   ([`super::memory_listing::Listing`]);
 //! - **an episode's rows**: the server rows hianime listed for one
 //!   episode of one copy, with the row the episode sits in. They are
 //!   played as that episode only while the copy's listing gives that
@@ -30,7 +31,8 @@
 //!
 //! **No time limit.** Nothing here expires. The listing is replaced
 //! each time hianime's listing of the show is read, keeping only a
-//! settled numbering past the same recap; an episode's
+//! settled numbering past the same recap, unless that read was heard
+//! wholly before the listing kept ([`Listing::over`]); an episode's
 //! rows are replaced when that episode's rows are read again. A row is
 //! dropped only when its own page answers that it is gone
 //! ([`forget_rows`]), never for a timeout, a server error or a site

@@ -31,7 +31,7 @@ pub fn forget_rows(pool: &SqlitePool, kitsu_id: &str, key: &str, episode: &str, 
 /// answered that it is gone, with no rows of its own that play and no
 /// guess left to ask in any audio. The next listing read lists it
 /// again if hianime still does. A listing read since that lists it at
-/// another row was not guessed there, and keeps it ([`still_at`]).
+/// another row was not guessed there, and keeps it (`still_at`).
 pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, extra: &Extra) {
     let _held = WRITE
         .lock()
@@ -49,7 +49,7 @@ pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, extra: &Extra)
 /// gone in `mode`: it is not guessed there again, and is offered there
 /// only from rows of its own, until the listing is read again. A
 /// listing read since that lists it at another row was not guessed
-/// there, and is left as it is ([`still_at`]).
+/// there, and is left as it is (`still_at`).
 pub fn forget_guesses(pool: &SqlitePool, kitsu_id: &str, key: &str, extra: &Extra, mode: &str) {
     let _held = WRITE
         .lock()

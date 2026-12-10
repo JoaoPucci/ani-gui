@@ -8,8 +8,8 @@
 //! asked. Open, the memory is asked first for what only the source's
 //! list knows of: an extra, an episode past the catalogue's count, a
 //! copy other than the numbered one. It takes a third of the ask's
-//! budget at most, and the site is asked within the rest
-//! ([`super::own::left_after`]).
+//! budget at most, handed that third as its budget, and the site is
+//! asked within the rest ([`super::own::left_after`]).
 
 use async_trait::async_trait;
 
@@ -25,8 +25,8 @@ pub trait Memory: Send + Sync {
     fn first(&self, show: &ShowQuery, ask: &EpisodeAsk) -> bool;
 
     /// `ask` of `show`, served from what the source remembers, with no
-    /// request to its own site. `None` when nothing remembered serves
-    /// it, or the memory may not be read.
+    /// request to its own site, within `ask`'s budget. `None` when
+    /// nothing remembered serves it, or the memory may not be read.
     async fn serve(&self, show: &ShowQuery, ask: &EpisodeAsk) -> Option<Served>;
 
     /// What of `show` in `audio` the memory can serve, asking its own
