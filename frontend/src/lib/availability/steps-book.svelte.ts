@@ -25,7 +25,8 @@
  * that says when to ask again (one that read something that lapses,
  * with the video sources on) is kept only until then
  * ($lib/availability/steps-kept), and a book drawing it asks its
- * question again then, drawing the old answer until the new one lands.
+ * question again then ($lib/availability/steps-lapse), drawing the old
+ * answer until the new one lands.
  */
 
 import type { Steps, StepsAsk } from './steps';
@@ -35,21 +36,29 @@ import {
 	keepAll,
 	keptBy,
 	keptFor,
-	lapseIn,
 	recall,
 	type Asks,
 	type Reader
 } from './steps-kept';
 import { asksNow, landed } from './steps-landing';
+import { Lapse } from './steps-lapse';
 import { AskedLater } from './steps-later';
 
 /** The key an answer drawn is held under once it lapsed: no place's. */
 const LAPSED = '\u0000lapsed';
 
+/** An answer drawn: the place it answers, by key and by number, and
+ *  the steps for each viewer. */
+interface Answer {
+	key: string;
+	seq: number;
+	steps: Record<string, Steps>;
+}
+
 export class StepsBook {
 	#ask: Reader;
 	#kept: Map<string, Steps>;
-	#answer = $state<{ key: string; seq: number; steps: Record<string, Steps> } | null>(null);
+	#answer = $state<Answer | null>(null);
 	#wanted = $state('');
 	// Each place the page held, numbered in order: an answer is drawn
 	// only over one for an older place.
@@ -57,13 +66,12 @@ export class StepsBook {
 	#asks: Asks = [];
 	#out: Promise<void> | null = null;
 	#failed = false;
-	#waiters: (() => void)[] = [];
 	// Aborted as the page goes: its questions are dropped, and nothing
 	// more is asked or drawn.
 	#ended = new AbortController();
-	// Set while the answer drawn says when to ask again: its question is
-	// then asked again ($lib/availability/steps-kept).
-	#lapse: ReturnType<typeof setTimeout> | undefined;
+	// The answer drawn, when it says when to ask again: its question is
+	// then asked again ($lib/availability/steps-lapse).
+	#lapse = new Lapse<Answer>(this.#lapsed.bind(this), this.#ended.signal);
 	// A question that failed for good, asked again by itself.
 	#later = new AskedLater(this.settled.bind(this), this.#ended.signal);
 
@@ -83,7 +91,7 @@ export class StepsBook {
 		this.#asks = entries;
 		// Nobody to ask about is answered at once, asking nobody.
 		if (entries.length === 0) {
-			if (!this.#out) this.#answer = { key, seq, steps: {} };
+			if (!this.#out) this.#draw({ key, seq, steps: {} });
 			return;
 		}
 		// Asked and answered before: taken at once.
@@ -96,8 +104,7 @@ export class StepsBook {
 	#takeKept(): boolean {
 		const known = recall(this.#kept, this.#asks);
 		if (!known) return false;
-		this.#answer = { key: this.#wanted, seq: this.#seq, steps: known };
-		this.#armLapse();
+		this.#draw({ key: this.#wanted, seq: this.#seq, steps: known });
 		this.#failed = false;
 		this.#later.settled(false);
 		return true;
@@ -138,40 +145,36 @@ export class StepsBook {
 			if (then.then === 'stop') break;
 			this.#failed = then.then === 'failed';
 			if (then.then === 'failed') break;
-			if (then.then === 'draw') {
-				this.#answer = { key: asked.key, seq: then.seq, steps: byViewer(entries, steps!) };
-				this.#armLapse();
-			}
+			if (then.then === 'draw')
+				this.#draw({ key: asked.key, seq: then.seq, steps: byViewer(entries, steps!) });
 			// An answer that landed for an older place may answer the one
 			// held now (before the first question, #start has looked).
 			if (this.#takeKept()) break;
 		}
 		this.#out = null;
-		for (const done of this.#waiters.splice(0)) done();
 		this.#later.settled(this.#failed);
 	}
 
-	/** Ask the question drawn again once its answer lapses, when it says
-	 *  it does. The answer stays drawn until the new one lands, and is
-	 *  marked lapsed whatever place the page holds then: a page that
-	 *  comes back to its place asks again rather than take it as held. */
-	#armLapse(): void {
-		clearTimeout(this.#lapse);
-		const drawn = this.#answer;
-		const secs = drawn ? lapseIn(drawn.steps) : null;
-		if (!drawn || secs === null || this.#ended.signal.aborted) return;
-		this.#lapse = setTimeout(() => {
-			if (this.#ended.signal.aborted || this.#answer !== drawn) return;
-			this.#answer = { ...drawn, key: LAPSED };
-			this.#start();
-		}, secs * 1000);
+	/** Draw `answer`. Every answer drawn is drawn here, so a lapse is
+	 *  only ever for the answer drawn now. */
+	#draw(answer: Answer): void {
+		this.#answer = answer;
+		this.#lapse.drawn(answer);
+	}
+
+	/** The answer drawn has lapsed: its question is asked again. It stays
+	 *  drawn until the new one lands, and is marked lapsed whatever place
+	 *  the page holds now: a page that comes back to its place asks again
+	 *  rather than take it as held. */
+	#lapsed(drawn: Answer): void {
+		this.#answer = { ...drawn, key: LAPSED };
+		this.#start();
 	}
 
 	/** The page has gone: the question out is dropped, and nothing more
 	 *  is asked or drawn. */
 	end(): void {
 		this.#ended.abort();
-		clearTimeout(this.#lapse);
 	}
 
 	/** The steps drawn for the viewer `id`: the latest answer's, which
@@ -204,8 +207,7 @@ export class StepsBook {
 	 *  when that failed too, with nothing. */
 	settled(): Promise<void> {
 		if (this.#failed) this.#start();
-		if (!this.#out) return Promise.resolve();
-		return new Promise((resolve) => this.#waiters.push(resolve));
+		return this.#out ?? Promise.resolve();
 	}
 
 	/** The steps an action on the viewer `id` acts on: `now`, once
