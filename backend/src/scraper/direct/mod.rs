@@ -17,10 +17,11 @@
 //!
 //! The two are separate sites and one client type: a [`DirectClient`]
 //! is built for one [`DirectSite`]. Of the two sites' addresses it
-//! asks for that site's alone, with that site's origin as `Referer` —
-//! one another catalogue listed, as that catalogue asks it
-//! ([`DirectClient::resolve_at`]) — and of the two cards it reads that
-//! site's alone. Which site is
+//! asks for that site's alone, and of the two cards it reads that
+//! site's alone. It asks the site's numbered pages with the site's
+//! origin as `Referer`. An address another catalogue listed is asked
+//! as that catalogue asks it, with the catalogue's origin as `Referer`
+//! ([`DirectClient::resolve_at`]). Which site is
 //! asked first, and what follows when one has nothing, is its caller's
 //! to decide.
 //!

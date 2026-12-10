@@ -497,10 +497,9 @@ async fn a_show_removed_from_history_while_its_play_from_memory_is_out_is_not_st
 
 #[tokio::test]
 async fn every_remembered_address_is_asked_as_hianimes_own_play_asks_its_rows() {
-    // The released play asks a page hianime's rows name with hianime's
-    // origin as `Referer`, the mirror's when one is set; so does the
-    // memory, for the rows it kept and for the addresses it guesses
-    // from them.
+    // The released play asks a page hianime's rows name with the origin
+    // hianime's client is pointed at as `Referer`; so does the memory,
+    // for the rows it kept and for the addresses it guesses from them.
     for (origin, referer) in [
         (
             Some("https://hianime.invalid"),

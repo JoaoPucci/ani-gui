@@ -108,8 +108,10 @@ impl<'a> Picked<'a> {
 /// position ([`crate::commands::play_native_versions::fitted_versions`]):
 /// such a copy is read as the one that plays is. A copy listed by
 /// position otherwise was not read with it, and nothing says what its
-/// rows past the count are. A copy numbered by its own tags is read by
-/// them.
+/// rows past the count are. A copy not listed by position (its rows
+/// tagged, or numbered on from an earlier entry) is never read past a
+/// count: the pick reads only a listing numbered by position, and
+/// takes every other as it is.
 fn unread_past(picked: &PickedShow, episodes: &[EpisodeRef]) -> bool {
     let positional = episodes
         .iter()

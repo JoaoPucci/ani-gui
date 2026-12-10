@@ -16,8 +16,9 @@
 //!   mid-season as Kitsu does ([`super::memory_listing::Listing`]);
 //! - **an episode's rows**: the server rows hianime listed for one
 //!   episode of one copy, with the row the episode sits in. They are
-//!   read only while the copy's listing gives that row that episode
-//!   ([`current_episode`]).
+//!   played as that episode only while the copy's listing gives that
+//!   row that episode ([`current_episode`]); a guessed address reads
+//!   them by their row alone.
 //!
 //! **Learned for nothing.** Only reads hianime already makes write it:
 //! the check's listing and the rows it samples for an audio, and a
