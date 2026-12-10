@@ -101,9 +101,11 @@ fn audios(log: &Arc<Mutex<Log>>) -> Vec<(SourceId, Audio)> {
 }
 
 #[tokio::test]
-async fn a_first_silent_dub_from_a_trusted_source_is_counted_and_sampled_on_its_turn() {
+async fn a_first_silent_dub_from_a_trusted_source_is_handed_back_and_counts_nothing_yet() {
+    // Counted only once a player is served its session
+    // (`commands::play_sources_dub_check`): a play warmed or prepared
+    // ahead that nobody watches moves no count.
     let (pool, log, dir) = (pool(), log(), tempfile::tempdir().expect("dir"));
-    install_with(dir.path(), trusted(), 0, false);
     let seats = seats(
         &log,
         Files::default().copied(trusted(), COPIED_SUB),
@@ -113,7 +115,7 @@ async fn a_first_silent_dub_from_a_trusted_source_is_counted_and_sampled_on_its_
         .await
         .expect("served");
     assert_eq!(played.source, trusted());
-    let sample = sample.expect("offset 0 samples the first play");
+    let sample = sample.expect("a first unchecked play");
     assert_eq!(sample.source.descriptor().id, trusted());
     assert_eq!(sample.served, played.served);
     assert_eq!(sample.ask.audio, Audio::Dub);
@@ -124,12 +126,14 @@ async fn a_first_silent_dub_from_a_trusted_source_is_counted_and_sampled_on_its_
         audios(&log).iter().all(|(_, audio)| *audio == Audio::Dub),
         "nothing checked during the play"
     );
-    let kept = watched(dir.path(), trusted());
-    assert_eq!((kept.seen, kept.sampled), (1, 1));
+    assert!(
+        !install::path_in(dir.path()).exists(),
+        "nothing counted, nothing drawn"
+    );
 }
 
 #[tokio::test]
-async fn a_first_play_off_its_turn_is_counted_and_not_sampled_and_a_second_not_counted() {
+async fn the_same_file_played_again_is_no_first_play() {
     let (pool, log, dir) = (pool(), log(), tempfile::tempdir().expect("dir"));
     install_with(dir.path(), trusted(), 19, false);
     let seats = seats(
@@ -140,34 +144,23 @@ async fn a_first_play_off_its_turn_is_counted_and_not_sampled_and_a_second_not_c
     let (_, sample) = play(&pool, &seats, &dub_ask(), dir.path())
         .await
         .expect("served");
-    assert!(sample.is_none(), "offset 19 samples the second play");
-    assert_eq!(watched(dir.path(), trusted()).seen, 1);
-    // The same file again: kept unchecked, no first play.
+    assert!(sample.is_some());
+    // Kept unchecked by the first play: answered at once.
     let (_, sample) = play(&pool, &seats, &dub_ask(), dir.path())
         .await
         .expect("served");
     assert!(sample.is_none());
-    assert_eq!(watched(dir.path(), trusted()).seen, 1, "not counted again");
-}
-
-#[tokio::test]
-async fn a_first_play_counted_with_no_record_draws_an_offset_and_keeps_it() {
-    let (pool, log, dir) = (pool(), log(), tempfile::tempdir().expect("dir"));
-    let seats = seats(
-        &log,
-        Files::default().copied(trusted(), COPIED_SUB),
-        [serves(), none(), none()],
+    assert_eq!(
+        watched(dir.path(), trusted()),
+        Watched {
+            offset: Some(19),
+            ..Watched::default()
+        }
     );
-    play(&pool, &seats, &dub_ask(), dir.path())
-        .await
-        .expect("served");
-    let kept = watched(dir.path(), trusted());
-    assert_eq!(kept.seen, 1);
-    assert!(kept.offset.is_some_and(|o| o < 20), "{kept:?}");
 }
 
 #[tokio::test]
-async fn a_sub_play_a_declared_dub_and_a_checked_sources_dub_are_never_counted() {
+async fn a_sub_play_a_declared_dub_and_a_checked_sources_dub_are_never_handed_back() {
     let dir = tempfile::tempdir().expect("dir");
     install_with(dir.path(), trusted(), 0, false);
     // A sub play.
@@ -210,7 +203,7 @@ async fn a_sub_play_a_declared_dub_and_a_checked_sources_dub_are_never_counted()
 }
 
 #[tokio::test]
-async fn a_first_unchecked_file_the_length_check_passes_over_is_not_counted() {
+async fn a_first_unchecked_file_the_length_check_passes_over_is_not_handed_back() {
     // The trusted source's silent dub is far from Kitsu's length; the
     // checked source's, declaring its tracks, is near it and plays.
     let (pool, log, dir) = (pool(), log(), tempfile::tempdir().expect("dir"));

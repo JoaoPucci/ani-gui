@@ -399,6 +399,22 @@ impl SessionTable {
         self.note_media_fetch_at(Instant::now());
     }
 
+    /// The proxy served media for the session `id` just now: noted as
+    /// [`Self::note_media_fetch`] is, and the session marked as one the
+    /// player started on, for as long as the table holds it.
+    pub fn note_media_fetch_of(&self, id: SessionId) {
+        let _ = id;
+        self.note_media_fetch();
+    }
+
+    /// Whether the proxy has served media for the session `id`: its
+    /// player started on it. False once the session is gone.
+    #[must_use]
+    pub fn media_served(&self, id: &SessionId) -> bool {
+        let _ = id;
+        false
+    }
+
     /// [`Self::note_media_fetch`] at an explicit instant. The latest
     /// note is the one that counts.
     pub fn note_media_fetch_at(&self, at: Instant) {

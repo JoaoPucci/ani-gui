@@ -36,6 +36,10 @@ use crate::sources::dub::Sample;
 /// dropped: a viewer who left before the first frame watched nothing.
 pub const START_WAIT: Duration = Duration::from_secs(5 * 60);
 
+/// How often a check waiting on its session looks whether the session
+/// is still there, when no media is served to wake it.
+pub const LOOK_AGAIN: Duration = Duration::from_secs(60);
+
 /// How long after the player's first media the check starts: past the
 /// master, its playlist and the first segments a starting player asks
 /// for.

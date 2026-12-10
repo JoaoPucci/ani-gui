@@ -1,10 +1,9 @@
-//! The dub self-check of a sampled play: started only once the player
-//! has been served media after the play's answer, run behind the
-//! viewer, kept in the install's record, and told to the page by the
-//! session.
+//! The dub self-check of a play: counted, and checked when the sampler
+//! takes it, only once the player has been served the play's own
+//! session; run behind the viewer, kept in the install's record, and
+//! told to the page by the session.
 
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
 use super::*;
 use crate::commands::session::{create_session_with_kind, CreateSessionArgs};
@@ -69,6 +68,25 @@ fn subs_asked(log: &Arc<Mutex<Log>>) -> usize {
         .count()
 }
 
+/// The install's record giving the trusted source `offset`: with 0 the
+/// next play counted is sampled, with 1 it is not.
+fn install_at(state: &AppState, offset: u64) {
+    let mut record = install::Record::default();
+    record.sources.insert(
+        trusted().label().to_string(),
+        install::Watched {
+            offset: Some(offset),
+            ..install::Watched::default()
+        },
+    );
+    std::fs::create_dir_all(&state.state_dir).expect("state dir");
+    std::fs::write(
+        install::path_in(&state.state_dir),
+        serde_json::to_vec(&record).expect("record"),
+    )
+    .expect("seed the record");
+}
+
 fn watched(state: &AppState) -> install::Watched {
     install::read(&state.state_dir)
         .sources
@@ -80,6 +98,7 @@ fn watched(state: &AppState) -> install::Watched {
 #[tokio::test(start_paused = true)]
 async fn a_sampled_play_is_checked_once_its_player_is_served_and_a_caught_dub_is_told() {
     let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 0);
     let log = fake::log();
     let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
     assert!(answer.dub_check, "the page is told a check runs");
@@ -88,14 +107,15 @@ async fn a_sampled_play_is_checked_once_its_player_is_served_and_a_caught_dub_is
         told(&session, Duration::ZERO).await,
         DubCheckState::Checking
     );
-    // Nothing is asked before the player is served.
+    // Nothing is asked before the player is served the session's
+    // media, however long that takes.
     tokio::time::sleep(START_WAIT / 2).await;
     assert_eq!(subs_asked(&log), 0);
     assert_eq!(
         told(&session, Duration::ZERO).await,
         DubCheckState::Checking
     );
-    state.sessions.note_media_fetch();
+    state.sessions.note_media_fetch_of(session);
     assert_eq!(
         told(&session, ANSWER_WAIT).await,
         DubCheckState::Caught,
@@ -103,6 +123,7 @@ async fn a_sampled_play_is_checked_once_its_player_is_served_and_a_caught_dub_is
     );
     assert_eq!(subs_asked(&log), 1, "the source's sub, once");
     let kept = watched(&state);
+    assert_eq!((kept.seen, kept.sampled), (1, 1), "counted once served");
     assert_eq!(kept.hits.len(), 1, "{kept:?}");
     assert_eq!(kept.hits[0].kitsu_id, "7");
     assert_eq!(kept.hits[0].title, "A Show");
@@ -121,9 +142,10 @@ async fn a_sampled_play_is_checked_once_its_player_is_served_and_a_caught_dub_is
 #[tokio::test(start_paused = true)]
 async fn the_check_waits_past_the_first_media_before_asking_anything() {
     let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 0);
     let log = fake::log();
     let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
-    state.sessions.note_media_fetch();
+    state.sessions.note_media_fetch_of(id_of(&answer));
     tokio::time::sleep(SETTLE / 2).await;
     assert_eq!(subs_asked(&log), 0, "not while the player starts");
     assert_eq!(
@@ -135,11 +157,12 @@ async fn the_check_waits_past_the_first_media_before_asking_anything() {
 #[tokio::test(start_paused = true)]
 async fn a_check_that_cannot_say_tells_nothing_and_is_counted() {
     let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 0);
     let log = fake::log();
     // The master alone: the segments cannot be read.
     let sample = sample_with(Files::default().master(trusted(), COPIED_SUB), &log);
     let answer = told_sampled(&state, session_on(&state), Some(sample));
-    state.sessions.note_media_fetch();
+    state.sessions.note_media_fetch_of(id_of(&answer));
     assert_eq!(
         told(&id_of(&answer), ANSWER_WAIT).await,
         DubCheckState::Clean
@@ -150,34 +173,81 @@ async fn a_check_that_cannot_say_tells_nothing_and_is_counted() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn media_served_before_the_answer_is_not_the_play_starting() {
+async fn another_sessions_media_is_not_this_play_starting() {
     let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 0);
     let log = fake::log();
-    // The episode before, still playing a moment ago.
-    state
-        .sessions
-        .note_media_fetch_at(Instant::now() - std::time::Duration::from_secs(1));
+    // The next episode, prepared while the episode before plays.
+    let playing = session_on(&state);
     let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    for _ in 0..8 {
+        state.sessions.note_media_fetch_of(id_of(&playing));
+        tokio::time::sleep(SETTLE).await;
+    }
     assert_eq!(
-        told(&id_of(&answer), SETTLE * 4).await,
+        told(&id_of(&answer), Duration::ZERO).await,
         DubCheckState::Checking
     );
-    assert_eq!(subs_asked(&log), 0);
+    assert_eq!(subs_asked(&log), 0, "nothing asked");
+    // Next: the player starts on it.
+    state.sessions.note_media_fetch_of(id_of(&answer));
+    assert_eq!(
+        told(&id_of(&answer), ANSWER_WAIT).await,
+        DubCheckState::Caught
+    );
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_play_whose_player_never_starts_is_never_checked() {
+async fn a_session_no_player_starts_on_is_never_checked() {
     let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
     let log = fake::log();
     let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
     assert_eq!(
-        told(&id_of(&answer), START_WAIT + SETTLE * 2).await,
+        told(&id_of(&answer), START_WAIT + LOOK_AGAIN).await,
         DubCheckState::Clean,
         "nothing to tell"
     );
     assert_eq!(subs_asked(&log), 0, "nothing asked");
+    assert!(
+        !install::path_in(&state.state_dir).exists(),
+        "a play nobody watched moves no count and draws no offset"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_that_ends_unplayed_drops_its_check() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    let log = fake::log();
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    state.sessions.remove(&id_of(&answer));
+    let asked = tokio::time::Instant::now();
+    assert_eq!(
+        told(&id_of(&answer), START_WAIT).await,
+        DubCheckState::Clean
+    );
+    assert!(asked.elapsed() <= LOOK_AGAIN, "noticed at the next look");
+    assert_eq!(subs_asked(&log), 0, "nothing asked");
+    assert!(
+        !install::path_in(&state.state_dir).exists(),
+        "nothing counted"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_watched_play_off_its_turn_is_counted_and_tells_nothing() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 1);
+    let log = fake::log();
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    assert!(answer.dub_check, "a check may run");
+    state.sessions.note_media_fetch_of(id_of(&answer));
+    assert_eq!(
+        told(&id_of(&answer), ANSWER_WAIT).await,
+        DubCheckState::Clean
+    );
+    assert_eq!(subs_asked(&log), 0, "nothing asked");
     let kept = watched(&state);
-    assert_eq!((kept.clean, kept.unknown, kept.hits.len()), (0, 0, 0));
+    assert_eq!((kept.seen, kept.sampled), (1, 0));
 }
 
 #[tokio::test]

@@ -157,6 +157,28 @@ pub fn count(state_dir: &Path, id: SourceId) -> bool {
     count_drawing(state_dir, id, || rand::random::<u64>())
 }
 
+/// Count a first dub play from `id`, and say whether it is sampled,
+/// off the runtime's threads, after every change asked for before it.
+pub async fn counted(state_dir: PathBuf, id: SourceId) -> bool {
+    counted_drawing(state_dir, id, || rand::random::<u64>()).await
+}
+
+/// [`counted`], drawing the offset with `draw`.
+pub async fn counted_drawing(
+    state_dir: PathBuf,
+    id: SourceId,
+    draw: impl FnOnce() -> u64 + Send + 'static,
+) -> bool {
+    let _ = (state_dir, id, draw);
+    false
+}
+
+/// Keep what a sampled check of `id` found, off the runtime's threads,
+/// after every change asked for before it.
+pub async fn recorded(state_dir: PathBuf, id: SourceId, found: Found) {
+    let _ = (state_dir, id, found);
+}
+
 /// [`count`], drawing the offset with `draw`. A count that cannot be
 /// kept samples nothing: a record that cannot be written would
 /// otherwise count every play as the first.

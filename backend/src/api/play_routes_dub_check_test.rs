@@ -209,7 +209,9 @@ async fn a_sampled_dub_caught_as_the_sub_is_told_looked_for_again_and_stays_chec
 
     // The player is served; the check runs behind it and catches the
     // sub served as the dub.
-    state.sessions.note_media_fetch();
+    state
+        .sessions
+        .note_media_fetch_of(crate::proxy::SessionId::parse(&session).expect("an id"));
     let (status, told) = send(
         &app,
         "GET",

@@ -134,3 +134,35 @@ fn a_write_leaves_no_temporary_file_beside_the_record() {
         .collect();
     assert_eq!(names, vec![FILE_NAME.to_string()]);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn counts_asked_together_are_kept_in_the_order_asked_and_none_is_lost() {
+    let dir = tempfile::tempdir().expect("dir");
+    let asked = (0..40).map(|_| counted_drawing(dir.path().to_path_buf(), ORDER[0], || 0));
+    let taken = futures_util::future::join_all(asked).await;
+    let want: Vec<bool> = (0..40).map(|n| n % 20 == 0).collect();
+    assert_eq!(
+        taken, want,
+        "offset 0 samples the plays asked first and twenty-first"
+    );
+    let kept = read(dir.path()).sources[ORDER[0].label()].clone();
+    assert_eq!((kept.seen, kept.sampled), (40, 2));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_count_and_a_found_asked_together_are_both_kept() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (count, found) = tokio::join!(
+        counted_drawing(dir.path().to_path_buf(), ORDER[0], || 0),
+        recorded(
+            dir.path().to_path_buf(),
+            ORDER[0],
+            Found::Hit(hit(1_765_000_000, "1"))
+        ),
+    );
+    let ((), sampled) = (found, count);
+    assert!(sampled);
+    let kept = read(dir.path()).sources[ORDER[0].label()].clone();
+    assert_eq!((kept.seen, kept.sampled, kept.hits.len()), (1, 1, 1));
+    assert_eq!(kept.full_check_since, Some(1_765_000_000));
+}
