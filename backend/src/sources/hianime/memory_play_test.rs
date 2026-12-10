@@ -56,6 +56,8 @@ enum Says {
     Hangs,
     /// Fails after the time given.
     FailsAfter(std::time::Duration),
+    /// Plays after the time given.
+    PlaysAfter(std::time::Duration),
 }
 
 /// The sites asked by number, stood in by address, logging what they
@@ -144,6 +146,14 @@ impl Pages for Addresses {
             })),
             Some(Says::Gone) => Ok(None),
             Some(Says::Hangs) => std::future::pending().await,
+            Some(Says::PlaysAfter(wait)) => {
+                tokio::time::sleep(wait).await;
+                Ok(Some(ResolvedStream {
+                    url: master_of(url),
+                    referer: None,
+                    subtitles: Vec::new(),
+                }))
+            }
             Some(Says::FailsAfter(wait)) => {
                 tokio::time::sleep(wait).await;
                 Err(Staged {
@@ -1550,4 +1560,42 @@ async fn a_remembered_row_that_never_answers_leaves_the_next_its_share_of_the_me
     assert_eq!(served.stream.url, master_of(&other_1()));
     assert_eq!(stood.sites.asked(), [numbered_13(), other_1()]);
     assert!(stood.hianime.asked().is_empty(), "hianime was not asked");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_extras_own_row_that_never_answers_leaves_time_for_its_guess() {
+    // The appended recap's own remembered row never answers, and its
+    // guess by its row plays after a second: the guess is still asked,
+    // and plays, within the ask's budget.
+    let own_13 = page_on(0, "stream/s-1/1013/sub");
+    let stood = stood(Addresses::default().says(&own_13, Says::Hangs).says(
+        &numbered_13(),
+        Says::PlaysAfter(std::time::Duration::from_secs(1)),
+    ));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![
+            (101, vec![server(&numbered_1())]),
+            (113, vec![server(&own_13)]),
+        ],
+        false,
+    )
+    .await;
+    let ask = EpisodeAsk {
+        budget: Budget {
+            first_answer: None,
+            total: std::time::Duration::from_secs(20),
+        },
+        ..ask("12.5", None)
+    };
+    let source = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let served = tokio::time::timeout(ask.budget.total, source.resolve(&CLOSED, &show(), &ask))
+        .await
+        .expect("within the budget")
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(&numbered_13()));
+    assert_eq!(stood.sites.asked(), [own_13, numbered_13()]);
 }
