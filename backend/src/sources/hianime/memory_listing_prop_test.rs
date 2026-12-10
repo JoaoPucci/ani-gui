@@ -467,3 +467,34 @@ proptest! {
         prop_assert_eq!(first.heard, new);
     }
 }
+
+proptest! {
+    /// A current read's rows are always kept. An older read's are kept
+    /// only when they are rows, for an episode its copy in the kept
+    /// listing lists at the row they were read for.
+    #[test]
+    fn an_older_reads_rows_are_kept_only_where_the_kept_listing_gives_their_row(
+        listed in proptest::collection::vec((1u32..8, 1u32..8), 0..6),
+        slot in 1u32..8,
+        label in 1u32..8,
+        rows in 0usize..3,
+        same_copy in any::<bool>(),
+    ) {
+        let listed: Vec<(u32, String)> = listed.into_iter().map(|(s, l)| (s, l.to_string())).collect();
+        let kept = Listing {
+            copies: vec![Copy { listed: listed.clone(), ..copy("hianime:a".to_string()) }],
+            ..Listing::default()
+        };
+        let episode = Episode {
+            slot,
+            rows: (0..rows)
+                .map(|i| Row { mode: "sub".to_string(), name: "HD-1".to_string(), embed_url: format!("https://a.invalid/{i}") })
+                .collect(),
+        };
+        let key = if same_copy { "hianime:a" } else { "hianime:b" };
+        let label = label.to_string();
+        prop_assert!(kept.takes_rows(true, key, &label, &episode));
+        let there = same_copy && listed.iter().any(|(s, l)| *s == slot && *l == label);
+        prop_assert_eq!(kept.takes_rows(false, key, &label, &episode), rows > 0 && there);
+    }
+}
