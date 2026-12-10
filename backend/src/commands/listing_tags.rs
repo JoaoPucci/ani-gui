@@ -218,8 +218,12 @@ impl ListingSink for Recorder<'_> {
             // Kitsu entry, so one removed copy keeps all of it from
             // being learned; numbering is kept per copy, so only the
             // removed copy's is left alone.
-            let removed = |key: &str| held.removed_since(asked, key);
-            if !picked.copies.iter().any(|copy| removed(&copy.key)) {
+            let kept: Vec<_> = picked
+                .copies
+                .iter()
+                .filter(|copy| !held.removed_since(asked, &copy.key))
+                .collect();
+            if kept.len() == picked.copies.len() {
                 crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked);
             }
             // What a source remembers it may play from without resolving
@@ -227,7 +231,7 @@ impl ListingSink for Recorder<'_> {
             // former tag is put right from the listing as it is kept, as
             // a resolve puts it right from the listing it resolved: a
             // play from memory leaves none that listing would.
-            for copy in picked.copies.iter().filter(|copy| !removed(&copy.key)) {
+            for copy in kept {
                 crate::commands::numbering_offset::retag_from_listing(
                     self.state,
                     &copy.key,
