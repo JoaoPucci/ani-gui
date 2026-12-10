@@ -674,3 +674,18 @@ async fn with_the_settling_source_down_a_remembered_listing_of_another_row_asks(
     assert_eq!(answer["guess_settle"], json!({ "state": "ask" }));
     assert_eq!(seated.table.searched().len(), searched, "nothing was read");
 }
+
+#[tokio::test]
+async fn what_is_known_reads_the_shows_id_as_a_play_reads_it() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    checked(&seated.state).await;
+    let app = test_router(Arc::clone(&seated.state));
+
+    let body = json!({ "guess_row": card(), "kitsu_id": " 1 " }).to_string();
+    let told = told(send(&app, "POST", "/api/play/guess-settle", Some(&body)).await).await;
+    assert_eq!(told.status, StatusCode::OK, "{}", told.body);
+    let known: Value = serde_json::from_str(&told.body).expect("a settle");
+    assert_eq!(known, json!({ "state": "settled" }));
+}

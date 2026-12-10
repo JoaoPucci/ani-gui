@@ -218,6 +218,17 @@ describe('a read that ends unlanded, and what is known then', () => {
 		expect(h.deps.settled).toHaveBeenCalledOnce();
 	});
 
+	it('asks when asking what is known fails', async () => {
+		const h = harness();
+		const known = vi.fn(() => Promise.reject(new Error('gone')));
+		followSettle(reading, { ...h.deps, known }, new AbortController().signal);
+		await h.land(false);
+		await Promise.resolve();
+		expect(h.changes).toEqual(['asks']);
+		expect(h.deps.settled).not.toHaveBeenCalled();
+		expect(h.timing()).toBe(false);
+	});
+
 	it('hears nothing of what is known once the page left', async () => {
 		const h = knowing();
 		const visit = new AbortController();
