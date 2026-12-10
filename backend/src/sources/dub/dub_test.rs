@@ -627,3 +627,23 @@ async fn the_sub_has_the_plays_time_and_the_sources_own_second_past_it() {
     assert_eq!(judged(&pool, &late).await, Judged::Plays);
     assert_eq!(kept_of(&pool, late.id), None);
 }
+
+#[tokio::test]
+async fn playlists_are_compared_as_the_player_reads_them() {
+    // Masters naming their renditions through a variable: read raw, the
+    // rendition's address is the variable's name, and nothing is
+    // compared.
+    let pool = pool();
+    let defined = "#EXTM3U\n#EXT-X-DEFINE:NAME=\"r\",VALUE=\"360\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\n{$r}/index.m3u8\n";
+    let host = Arc::new(
+        alike((7, 7), (9, 9))
+            .with(DUB_MASTER, Reply::Text(defined.into()))
+            .with(SUB_MASTER, Reply::Text(defined.into())),
+    );
+    let source = Teller::new(false, &host);
+    assert_eq!(
+        judged(&pool, &source).await,
+        Judged::NotADub { sub_served: true }
+    );
+}
