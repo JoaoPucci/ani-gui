@@ -152,7 +152,9 @@ export class StepsBook {
 	}
 
 	/** Ask the question drawn again once its answer lapses, when it says
-	 *  it does. The answer stays drawn until the new one lands. */
+	 *  it does. The answer stays drawn until the new one lands, and is
+	 *  marked lapsed whatever place the page holds then: a page that
+	 *  comes back to its place asks again rather than take it as held. */
 	#armLapse(): void {
 		clearTimeout(this.#lapse);
 		const drawn = this.#answer;
@@ -160,7 +162,6 @@ export class StepsBook {
 		if (!drawn || secs === null || this.#ended.signal.aborted) return;
 		this.#lapse = setTimeout(() => {
 			if (this.#ended.signal.aborted || this.#answer !== drawn) return;
-			if (drawn.key !== this.#wanted) return;
 			this.#answer = { ...drawn, key: LAPSED };
 			this.#start();
 		}, secs * 1000);
