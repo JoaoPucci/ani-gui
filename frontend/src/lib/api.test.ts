@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guessPlayed, notePlayed, __resetGuessPlaysForTests } from '$lib/history/guess-plays';
+import { guessSettleOf, __resetGuessSettlesForTests } from './play/guess-hold';
 import { readPosition, savePosition } from './play/watch-position';
 import { getLocale } from '$lib/paraglide/runtime';
 import type { RefillEnded } from './refill/refill-waiter';
@@ -785,6 +786,54 @@ describe('playStream', () => {
 		expect(new URL(es2.url).searchParams.has('card_row')).toBe(false);
 		es2.dispatch('done', wire<CreateSessionResponse>(donePayload()));
 		await plain;
+	});
+
+	it('names the show a linked guessed session plays on the SSE query when given, and only then', async () => {
+		const promise = playStream(
+			{
+				title: 'X',
+				episode: '1',
+				mode: 'sub',
+				guess_row: 'listing:x-1',
+				guess_id: '9999',
+				shown_id: '42'
+			},
+			() => {}
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		expect(new URL(es.url).searchParams.get('shown_id')).toBe('42');
+		expect(new URL(es.url).searchParams.get('guess_id')).toBe('9999');
+		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await promise;
+		const plain = playStream({ title: 'X', episode: '1', mode: 'sub' }, () => {});
+		await Promise.resolve();
+		await Promise.resolve();
+		const es2 = FakeEventSource.instances[1];
+		expect(new URL(es2.url).searchParams.has('shown_id')).toBe(false);
+		es2.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await plain;
+	});
+
+	it("notes the settle a guessed card's session answered with, for the player it opens", async () => {
+		__resetGuessSettlesForTests();
+		const promise = playStream(
+			{ title: 'X', episode: '1', mode: 'sub', guess_row: 'listing:x-1', guess_id: '42' },
+			() => {}
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		es.dispatch(
+			'done',
+			wire<CreateSessionResponse>({
+				...donePayload(),
+				guess_settle: { state: 'settling', ticket: 3 }
+			})
+		);
+		await promise;
+		expect(guessSettleOf('sid')).toEqual({ state: 'settling', ticket: 3 });
 	});
 
 	it('appends kitsu_id to the SSE query when provided', async () => {

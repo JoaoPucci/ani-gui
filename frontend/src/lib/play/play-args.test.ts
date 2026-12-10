@@ -66,6 +66,19 @@ describe('buildPlayArgs', () => {
 		expect('guess_id' in buildPlayArgs(base)).toBe(false);
 	});
 
+	it('names the show a guessed session plays apart from its pick when given, and only then', () => {
+		const base = { title: 'The Show', episode: 1, mode: 'sub', show } as const;
+		const args = buildPlayArgs({
+			...base,
+			guessId: '9999',
+			shownId: '42',
+			guessRow: 'listing:show-1'
+		});
+		expect(args.shown_id).toBe('42');
+		expect(args.guess_id).toBe('9999');
+		expect('shown_id' in buildPlayArgs(base)).toBe(false);
+	});
+
 	it('marks a warm as a prefetch, and only a warm', () => {
 		const base = { title: 'The Show', episode: 1, mode: 'sub', show } as const;
 		expect(buildPlayArgs({ ...base, prefetch: true }).prefetch).toBe(true);

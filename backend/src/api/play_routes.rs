@@ -156,3 +156,7 @@ where
 #[cfg(test)]
 #[path = "play_routes_test.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "play_routes_guess_test.rs"]
+mod guess_tests;

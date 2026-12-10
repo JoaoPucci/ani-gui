@@ -114,6 +114,18 @@ pub(crate) fn seated_titled(
     holding: &Holding,
     title: &str,
 ) -> Seated {
+    seated_with(kitsu, on, holding, title, |table| table)
+}
+
+/// [`seated_titled`], with the listing source's table as `table` makes
+/// it of the one it would be.
+pub(crate) fn seated_with(
+    kitsu: &MockServer,
+    on: bool,
+    holding: &Holding,
+    title: &str,
+    table: impl FnOnce(TableProvider) -> TableProvider,
+) -> Seated {
     let walk = registry::legacy_walk();
     let rows: Vec<(u64, u32)> = holding
         .listing
@@ -121,10 +133,10 @@ pub(crate) fn seated_titled(
         .map(|n| (7000 + u64::from(*n), *n))
         .collect();
     let streaming: Vec<u64> = rows.iter().map(|(id, _)| *id).collect();
-    let table = Arc::new(
+    let table = Arc::new(table(
         TableProvider::one_show("Show 1", ("show-1-7", title), &rows, &streaming, MASTER)
             .answering_as(walk[0]),
-    );
+    ));
     let sites = [
         Arc::new(StoodIn::holding(1, holding.sites[0].clone())),
         Arc::new(StoodIn::holding(1, holding.sites[1].clone())),
@@ -165,9 +177,9 @@ fn released(state: Arc<AppState>) -> Router {
 
 /// A play of show 1's first episode by a viewer who wants no
 /// subtitle language, so no other source is asked for one.
-const PLAY: &str = r#"{"title":"Show 1","episode":"1","mode":"sub","kitsu_id":"1","episode_count":2,"subtype":"TV","year":1998,"locale":""}"#;
+pub(crate) const PLAY: &str = r#"{"title":"Show 1","episode":"1","mode":"sub","kitsu_id":"1","episode_count":2,"subtype":"TV","year":1998,"locale":""}"#;
 
-fn with(extra: &Value) -> Value {
+pub(crate) fn with(extra: &Value) -> Value {
     let mut asked: Value = serde_json::from_str(PLAY).expect("the play");
     for (key, value) in extra.as_object().expect("an object") {
         asked[key] = value.clone();
@@ -175,7 +187,7 @@ fn with(extra: &Value) -> Value {
     asked
 }
 
-fn query_of(asked: &Value) -> String {
+pub(crate) fn query_of(asked: &Value) -> String {
     let pairs: Vec<(String, String)> = asked
         .as_object()
         .expect("an object")
@@ -191,7 +203,7 @@ fn query_of(asked: &Value) -> String {
     serde_urlencoded::to_string(pairs).expect("a query")
 }
 
-async fn send(router: &Router, http: &str, uri: &str, body: Option<&str>) -> Response {
+pub(crate) async fn send(router: &Router, http: &str, uri: &str, body: Option<&str>) -> Response {
     let request = Request::builder().method(http).uri(uri);
     let request = match body {
         Some(body) => request
@@ -209,13 +221,13 @@ async fn send(router: &Router, http: &str, uri: &str, body: Option<&str>) -> Res
 /// Everything of a response a page can tell apart, the session's id
 /// and its URL aside: they are new for every session made.
 #[derive(Debug, PartialEq, Eq)]
-struct Told {
-    status: StatusCode,
-    kind: Option<String>,
-    body: String,
+pub(crate) struct Told {
+    pub(crate) status: StatusCode,
+    pub(crate) kind: Option<String>,
+    pub(crate) body: String,
 }
 
-async fn told(response: Response) -> Told {
+pub(crate) async fn told(response: Response) -> Told {
     let kind = response
         .headers()
         .get("content-type")
@@ -261,7 +273,7 @@ fn unsessioned(body: &str) -> String {
     out
 }
 
-fn rows(state: &AppState) -> Vec<String> {
+pub(crate) fn rows(state: &AppState) -> Vec<String> {
     crate::cache::meta_cache_entries_prefix(&state.cache_pool, "")
         .expect("rows")
         .into_iter()
@@ -300,7 +312,7 @@ pub(crate) fn history(state: &AppState) -> Vec<crate::history::HistoryEntry> {
 
 /// A player the configuration names that is not there: a hand-off
 /// resolves, then fails to start it, the same way in both twins.
-fn no_player(state: &AppState) {
+pub(crate) fn no_player(state: &AppState) {
     let config = crate::config::Config {
         external_player: "/nonexistent/ani-gui-test-player".into(),
         syncplay_binary: "/nonexistent/ani-gui-test-syncplay".into(),
@@ -334,6 +346,9 @@ async fn with_the_switch_off_every_route_is_the_released_handler_byte_for_byte()
         with(&json!({ "mode": "dub" })),
         with(&json!({ "kitsu_id": null })),
         with(&json!({ "guess_row": "show-1-7", "guess_id": "1" })),
+        with(
+            &json!({ "kitsu_id": null, "guess_row": "show-1-7", "guess_id": "2", "shown_id": "1" }),
+        ),
     ];
     let mut asks: Vec<(&str, String, Option<String>)> = Vec::new();
     for play in &plays {
@@ -489,20 +504,6 @@ async fn with_the_switch_on_nothing_served_while_a_source_is_down_cannot_be_play
     assert_eq!(error["key"], "error.play.not_playable_now");
     // The down source was not asked.
     assert!(seated.sites[0].asked().is_empty());
-}
-
-#[tokio::test]
-async fn with_the_switch_on_a_guessed_cards_play_stays_on_the_released_path() {
-    let kitsu = kitsu().await;
-    let seated = seated(&kitsu, true, &Holding::everything());
-    let app = test_router(Arc::clone(&seated.state));
-    let walked = format!("{}:show-1-7", registry::legacy_walk()[0].label());
-    let asked = with(&json!({ "guess_row": walked, "guess_id": "1" })).to_string();
-    let told = told(send(&app, "POST", "/api/play", Some(&asked)).await).await;
-    assert_eq!(told.status, StatusCode::OK, "{}", told.body);
-    assert!(!seated.table.asked().is_empty());
-    assert!(seated.sites.iter().all(|site| site.asked().is_empty()));
-    assert!(history(&seated.state).iter().all(|row| row.id != "kitsu:1"));
 }
 
 #[tokio::test]

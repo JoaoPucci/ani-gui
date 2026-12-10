@@ -37,9 +37,12 @@ describe('the show a session plays as', () => {
 		// Later episodes go out naming the link: the backend records it
 		// only on the card's own listing, and the trackers hear nothing of
 		// a stream that is still the guessed show's.
+		// What plays is still the guessed show: the video sources stream
+		// it by the page's id, named apart from the pick.
 		expect(sessionShow({ id: '7158', guess: true, row: CARD, linked: '4013' })).toEqual({
 			guessRow: CARD,
 			guessId: '4013',
+			shownId: '7158',
 			recordAs: '4013',
 			mirrors: false
 		});
@@ -53,6 +56,7 @@ describe('the show a session plays as', () => {
 		expect(sessionShow({ id: '4013', guess: false, row: CARD, linked: '9999' })).toEqual({
 			guessRow: CARD,
 			guessId: '9999',
+			shownId: '4013',
 			recordAs: '9999',
 			mirrors: false
 		});
@@ -74,6 +78,9 @@ describe('the show a session plays as', () => {
 					// A page's own id goes out as itself only when no guess or
 					// pick stands apart from it.
 					expect(as.kitsuId !== undefined).toBe(!guess && linked === null);
+					// What plays is named apart only when a pick stands apart
+					// from it.
+					expect(as.shownId).toBe(linked === null ? undefined : id);
 				}
 			)
 		);

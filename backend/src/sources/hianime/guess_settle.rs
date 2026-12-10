@@ -14,3 +14,7 @@ pub fn names_row(listing: &Listing, row: &str) -> bool {
     let _ = (listing, row);
     false
 }
+
+#[cfg(test)]
+#[path = "guess_settle_test.rs"]
+mod tests;
