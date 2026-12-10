@@ -138,3 +138,32 @@ fn the_segment_a_third_and_two_thirds_in_is_the_one_playing_there() {
     assert_eq!(at_fraction(&listed, 1, 0), None);
     assert_eq!(at_fraction(&[], 1, 3), None);
 }
+
+#[test]
+fn segments_are_listed_as_hls_js_lists_them() {
+    let base = "https://cdn.invalid/p/index.m3u8";
+    // A range with no offset after a segment with none starts at the
+    // first byte.
+    let text = "#EXTM3U\n#EXTINF:10.0,\n#EXT-X-BYTERANGE:100@50\nall.ts\n\
+        #EXTINF:10.0,\nother.ts\n#EXTINF:10.0,\n#EXT-X-BYTERANGE:30\nall.ts\n";
+    let ranges: Vec<_> = segments(text, base)
+        .expect("segments")
+        .iter()
+        .map(|s| s.range)
+        .collect();
+    let at = |start, len| Some(ByteRange { start, len });
+    assert_eq!(ranges, vec![at(50, 100), None, at(0, 30)]);
+    // The last length before an address is the segment's, and every
+    // one is read.
+    let twice = segments("#EXTM3U\n#EXTINF:4.0,\n#EXTINF:6.0,\na.ts\n", base).expect("segments");
+    assert_eq!(twice[0].secs, 6.0);
+    assert_eq!(
+        segments("#EXTM3U\n#EXTINF:4.0,\n#EXTINF:x,\na.ts\n", base),
+        None
+    );
+    // A range of no bytes is no segment to compare.
+    assert_eq!(
+        segments("#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:0@10\na.ts\n", base),
+        None
+    );
+}

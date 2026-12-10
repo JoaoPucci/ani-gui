@@ -85,4 +85,19 @@ proptest! {
             start += len;
         }
     }
+
+    #[test]
+    fn the_last_length_before_an_address_is_the_segments(
+        millis in proptest::collection::vec(1u32..12_000, 1..6),
+    ) {
+        let mut text = String::from("#EXTM3U\n");
+        for ms in &millis {
+            text.push_str(&format!("#EXTINF:{}.{:03},\n", ms / 1000, ms % 1000));
+        }
+        text.push_str("a.ts\n");
+        let listed = segments(&text, "https://cdn.invalid/i.m3u8").expect("segments");
+        let last = millis.last().copied().expect("one");
+        prop_assert_eq!(listed.len(), 1);
+        prop_assert!((listed[0].secs - f64::from(last) / 1000.0).abs() < 1e-9);
+    }
 }
