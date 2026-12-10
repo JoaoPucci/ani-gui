@@ -1,8 +1,9 @@
-//! A dub play's judging of the files it is served (section 5.2): split
-//! from the walk for the per-file complexity bar.
+//! A dub play's judging of the files it is served (section 5.2), and
+//! why a play served nothing, a dub found to be none among the
+//! reasons: split from the walk for the per-file complexity bar.
 
 use super::super::plan::{Plan, Skip, Which};
-use super::{Asked, Seat, Walk};
+use super::{Asked, Seat, Unserved, Walk};
 use crate::cache::SqlitePool;
 use crate::sources::dub::{judge, kept, Judged, Judging};
 use crate::sources::{Audio, Served};
@@ -35,6 +36,16 @@ impl Walk<'_, '_> {
                 self.no_dub = Some(self.no_dub.unwrap_or(false) || sub_served);
                 None
             }
+        }
+    }
+
+    /// Why nothing was served: a source that might have served it did
+    /// not, then a dub found to be none, then every source saying no.
+    pub(super) fn unserved(&self) -> Unserved {
+        match (self.not_now, self.no_dub) {
+            (true, _) => Unserved::NotNow,
+            (false, Some(sub_served)) => Unserved::NoDub { sub_served },
+            (false, None) => Unserved::Unavailable,
         }
     }
 }

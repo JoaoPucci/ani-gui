@@ -45,6 +45,8 @@ mod survey;
 use survey::within;
 #[path = "source_told.rs"]
 mod told;
+#[path = "source_with.rs"]
+mod with;
 
 /// A source asked by MyAnimeList number.
 pub struct ByNumber {
@@ -67,23 +69,6 @@ impl ByNumber {
             clock: facts::now,
             files: None,
         }
-    }
-
-    /// The source, handing the dub check `files` to read its streams
-    /// through ([`Source::files`]).
-    #[must_use]
-    pub fn with_files(self, files: Arc<dyn crate::sources::dub::StreamFiles>) -> Self {
-        Self {
-            files: Some(files),
-            ..self
-        }
-    }
-
-    /// The source, reading the present moment from `clock` rather
-    /// than the wall clock.
-    #[must_use]
-    pub fn with_clock(self, clock: fn() -> u64) -> Self {
-        Self { clock, ..self }
     }
 
     fn now(&self) -> u64 {

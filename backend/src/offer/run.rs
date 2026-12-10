@@ -236,16 +236,6 @@ impl Walk<'_, '_> {
         answer
     }
 
-    /// Why nothing was served: a source that might have served it did
-    /// not, then a dub found to be none, then every source saying no.
-    fn unserved(&self) -> Unserved {
-        match (self.not_now, self.no_dub) {
-            (true, _) => Unserved::NotNow,
-            (false, Some(sub_served)) => Unserved::NoDub { sub_served },
-            (false, None) => Unserved::Unavailable,
-        }
-    }
-
     /// What step `i` asks its source: the play's ask, in the step's
     /// copy, within the source's budget.
     fn asking(&self, i: usize, seat: &Seat) -> EpisodeAsk {

@@ -41,8 +41,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use super::{
-    Audio, Ceiling, Cx, Descriptor, EpisodeAsk, RequestClass, Served, ShowQuery, SiteAccess,
-    Source, SourceError, Survey,
+    Audio, Ceiling, Cx, Descriptor, EpisodeAsk, Served, ShowQuery, SiteAccess, Source, SourceError,
+    Survey,
 };
 use crate::app::AppState;
 use crate::commands::availability::{self, ResolveVerdict, RowAtStart};
@@ -57,6 +57,12 @@ mod row;
 
 #[path = "listing_answer.rs"]
 mod answer;
+
+#[path = "listing_kept.rs"]
+mod kept;
+// The tests name the request class through this module.
+#[cfg(test)]
+use super::RequestClass;
 
 use row::{
     entry, failure, first_answer_within, kind_named, priority, question, read, unanswered, wanted,
@@ -95,34 +101,6 @@ impl ListingSource {
             outcome,
             crate::sources::facts::now(),
         );
-    }
-
-    /// The source's kept row for `show` in `audio`, read as what the
-    /// source says to a request of `class`. No request is made.
-    ///
-    /// A viewer's ask to check again is told the row that says the
-    /// show is there past its window: it reaches a source closed to it
-    /// only when the source cannot be asked or its site has just
-    /// failed the ask, and what it is told then is read for what
-    /// exists and cannot be played now, never for what plays.
-    fn kept(
-        &self,
-        show: &ShowQuery,
-        audio: Audio,
-        class: RequestClass,
-    ) -> Result<Survey, SourceError> {
-        let row = |id: &str| {
-            availability::kept_row(&self.state, id, audio.mode()).or_else(|| {
-                (class == RequestClass::Recheck)
-                    .then(|| availability::seen_row(&self.state, id, audio.mode()))
-                    .flatten()
-            })
-        };
-        entry(show)
-            .and_then(row)
-            .map_or(Err(SourceError::Inconclusive), |row| {
-                read(&row, self.provider)
-            })
     }
 }
 
