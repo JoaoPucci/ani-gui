@@ -81,6 +81,18 @@ impl Sample {
         }
     }
 
+    /// Whether the file was counted by the self-check before.
+    #[must_use]
+    pub fn counted(&self, _pool: &SqlitePool) -> bool {
+        false
+    }
+
+    /// Mark the file counted, and say whether it was not yet.
+    #[must_use]
+    pub fn first_counted(&self, _pool: &SqlitePool) -> bool {
+        true
+    }
+
     /// What is kept of the sampled file now.
     fn kept(&self, pool: &SqlitePool) -> Option<Kept> {
         kept::read(

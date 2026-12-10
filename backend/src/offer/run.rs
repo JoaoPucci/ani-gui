@@ -209,7 +209,7 @@ struct Walk<'a, 'f> {
     /// sample.
     install: Option<&'a std::path::Path>,
     /// The steps whose file was a first unchecked play of a silent dub
-    /// ([`crate::sources::dub::Judgment::first_unchecked`]).
+    /// ([`crate::sources::dub::Judgment::unchecked`]).
     firsts: Vec<bool>,
     watch: Watch<'f>,
 }
@@ -359,7 +359,7 @@ mod sample;
 
 #[path = "run_entry.rs"]
 mod entry;
-pub use entry::{run_sampling, run_since};
+pub use entry::{run_reading, run_sampling, run_since};
 
 #[cfg(test)]
 #[path = "run_paced_test.rs"]

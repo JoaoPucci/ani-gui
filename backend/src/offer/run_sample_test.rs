@@ -133,7 +133,10 @@ async fn a_first_silent_dub_from_a_trusted_source_is_handed_back_and_counts_noth
 }
 
 #[tokio::test]
-async fn the_same_file_played_again_is_no_first_play() {
+async fn a_file_played_unchecked_is_handed_back_until_a_watched_play_counts_it() {
+    // A play warmed or prepared ahead keeps the file unchecked without
+    // anyone watching it: the next play of the file, the one watched,
+    // is still its first counted.
     let (pool, log, dir) = (pool(), log(), tempfile::tempdir().expect("dir"));
     install_with(dir.path(), trusted(), 19, false);
     let seats = seats(
@@ -145,11 +148,17 @@ async fn the_same_file_played_again_is_no_first_play() {
         .await
         .expect("served");
     assert!(sample.is_some());
-    // Kept unchecked by the first play: answered at once.
+    // Kept unchecked by the first play, which nobody watched.
     let (_, sample) = play(&pool, &seats, &dub_ask(), dir.path())
         .await
         .expect("served");
-    assert!(sample.is_none());
+    let sample = sample.expect("not counted yet: handed back again");
+    assert!(sample.first_counted(&pool), "its watched play counts it");
+    assert!(!sample.first_counted(&pool), "once");
+    let (_, sample) = play(&pool, &seats, &dub_ask(), dir.path())
+        .await
+        .expect("served");
+    assert!(sample.is_none(), "counted: never handed back again");
     assert_eq!(
         watched(dir.path(), trusted()),
         Watched {
@@ -250,6 +259,66 @@ async fn a_trusted_source_the_self_check_caught_has_its_silent_dubs_checked_in_t
         "its sub asked to compare"
     );
     assert_eq!(watched(dir.path(), trusted()).seen, 0, "nothing counted");
+}
+
+#[tokio::test]
+async fn a_download_or_hand_off_has_a_caught_sources_silent_dubs_checked() {
+    // Read from the same record as the player's play, sampling nothing.
+    let (pool, log, dir) = (pool(), log(), tempfile::tempdir().expect("dir"));
+    install_with(dir.path(), trusted(), 0, true);
+    let seats = seats(
+        &log,
+        Files::default()
+            .copied(trusted(), COPIED_SUB)
+            .master(checked(), THREE_TRACKS),
+        [serves(), serves(), none()],
+    );
+    let show = show();
+    let ask = dub_ask();
+    let asked = Asked {
+        show: &show,
+        ask: &ask,
+        cx: PLAY,
+        copies: Copies::FallBack,
+    };
+    let played = run_reading(&pool, &seats, &asked, Since::now(), &mut |_| {}, dir.path())
+        .await
+        .expect("served");
+    assert_eq!(played.source, checked(), "the caught source passed over");
+    assert!(
+        audios(&log).contains(&(trusted(), Audio::Sub)),
+        "its sub asked to compare"
+    );
+    assert_eq!(watched(dir.path(), trusted()).seen, 0, "nothing counted");
+}
+
+#[tokio::test]
+async fn a_download_or_hand_off_counts_nothing_and_hands_nothing_back() {
+    let (pool, log, dir) = (pool(), log(), tempfile::tempdir().expect("dir"));
+    install_with(dir.path(), trusted(), 0, false);
+    let seats = seats(
+        &log,
+        Files::default().copied(trusted(), COPIED_SUB),
+        [serves(), none(), none()],
+    );
+    let show = show();
+    let ask = dub_ask();
+    let asked = Asked {
+        show: &show,
+        ask: &ask,
+        cx: PLAY,
+        copies: Copies::FallBack,
+    };
+    let played = run_reading(&pool, &seats, &asked, Since::now(), &mut |_| {}, dir.path())
+        .await
+        .expect("served");
+    assert_eq!(played.source, trusted(), "trusted, as declared");
+    assert_eq!(watched(dir.path(), trusted()).seen, 0, "nothing counted");
+    // The player's play of the same file is still its first.
+    let (_, sample) = play(&pool, &seats, &dub_ask(), dir.path())
+        .await
+        .expect("served");
+    assert!(sample.is_some());
 }
 
 #[tokio::test]

@@ -41,7 +41,7 @@ impl Walk<'_, '_> {
             .watch
             .over(id, judge_trusting(&judging, &served, trusted))
             .await;
-        self.firsts[i] = judgment.first_unchecked;
+        self.firsts[i] = judgment.unchecked;
         match judgment.judged {
             Judged::Plays => Some(served),
             Judged::NotADub { sub_served } => {

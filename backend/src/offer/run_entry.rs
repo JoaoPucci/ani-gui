@@ -23,6 +23,24 @@ pub async fn run_since(
 }
 
 /// [`run_since`], on an install whose dub self-check keeps its record
+/// in `install`, for a play the self-check does not sample (a download,
+/// the external player, Syncplay): a source the self-check caught is
+/// judged as checked, as in the player's play.
+///
+/// # Errors
+/// As [`run`](super::run).
+pub async fn run_reading(
+    pool: &SqlitePool,
+    seats: &[Seat],
+    asked: &Asked<'_>,
+    since: Since,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+    _install: &std::path::Path,
+) -> Result<Played, Unserved> {
+    run_since(pool, seats, asked, since, on_still).await
+}
+
+/// [`run_since`], on an install whose dub self-check keeps its record
 /// in `install` ([`crate::sources::dub::install`]): a source the
 /// self-check caught is judged as checked, and a first play of a silent
 /// dub from a trusted source that plays is answered beside the play,

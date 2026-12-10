@@ -1,6 +1,6 @@
 //! The self-check of a sampled play, and what judging tells it: a
-//! first play of a silent dub from a trusted source played unchecked,
-//! and the full check run on such a file after the play.
+//! silent dub from a trusted source played unchecked, and the full
+//! check run on such a file after the play.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -278,27 +278,22 @@ fn cut_alike(dub: u8) -> Host {
 }
 
 #[tokio::test]
-async fn a_silent_dub_from_a_trusted_source_is_played_unchecked_first_once() {
+async fn a_silent_dub_from_a_trusted_source_plays_unchecked_and_is_kept_so() {
+    // Kept unchecked, it still plays unchecked: whether a play of it is
+    // the one counted is the self-check's mark to say, not the verdict.
     let pool = pool();
     let source = Teller::new(true, cut_alike(1));
     let first = judged(&pool, &source, true).await;
-    assert_eq!(
-        first,
-        Judgment {
-            judged: Judged::Plays,
-            first_unchecked: true
-        }
-    );
+    let unchecked = Judgment {
+        judged: Judged::Plays,
+        unchecked: true,
+    };
+    assert_eq!(first, unchecked);
+    assert_eq!(kept_of(&pool, source.id), Some(Kept::Unchecked));
     let again = judged(&pool, &source, true).await;
-    assert_eq!(
-        again,
-        Judgment {
-            judged: Judged::Plays,
-            first_unchecked: false
-        },
-        "kept unchecked: no longer a first play"
-    );
+    assert_eq!(again, unchecked, "read back from what is kept");
     assert!(source.asked().is_empty(), "no sub asked");
+    assert_eq!(source.host.asked().len(), 1, "the master read once");
 }
 
 #[tokio::test]
@@ -308,13 +303,13 @@ async fn a_trusted_source_judged_as_checked_has_its_silent_dub_compared() {
     // unchecked is compared.
     let pool = pool();
     let source = Teller::new(true, cut_alike(1));
-    assert!(judged(&pool, &source, true).await.first_unchecked);
+    assert!(judged(&pool, &source, true).await.unchecked);
     let checked = judged(&pool, &source, false).await;
     assert_eq!(
         checked,
         Judgment {
             judged: Judged::NotADub { sub_served: true },
-            first_unchecked: false
+            unchecked: false
         }
     );
     assert_eq!(source.asked().len(), 1, "its sub asked");
@@ -322,22 +317,22 @@ async fn a_trusted_source_judged_as_checked_has_its_silent_dub_compared() {
 }
 
 #[tokio::test]
-async fn a_file_declaring_its_tracks_or_a_checked_sources_is_no_first_unchecked_play() {
+async fn a_file_declaring_its_tracks_or_a_checked_sources_does_not_play_unchecked() {
     let pool = pool();
     let declared = Teller::new(true, Host::default().text(DUB_MASTER, THREE_TRACKS));
-    assert!(!judged(&pool, &declared, true).await.first_unchecked);
+    assert!(!judged(&pool, &declared, true).await.unchecked);
     let pool = crate::cache::open_in_memory().expect("cache");
     let checked = Teller::new(false, cut_alike(2));
     let judgment = judged(&pool, &checked, false).await;
     assert_eq!(judgment.judged, Judged::Plays);
-    assert!(!judgment.first_unchecked);
+    assert!(!judgment.unchecked);
 }
 
 #[tokio::test]
 async fn a_sampled_file_that_is_its_sub_is_a_hit_noted_known_bad() {
     let pool = pool();
     let source = Teller::new(true, cut_alike(1));
-    assert!(judged(&pool, &source, true).await.first_unchecked);
+    assert!(judged(&pool, &source, true).await.unchecked);
     let found = sample_of(&source).check(&pool, NOW).await;
     assert_eq!(
         found,
@@ -365,7 +360,7 @@ async fn a_sampled_file_that_is_its_sub_is_a_hit_noted_known_bad() {
 async fn a_sampled_file_that_is_a_dub_is_clean_and_kept_so() {
     let pool = pool();
     let source = Teller::new(true, cut_alike(2));
-    assert!(judged(&pool, &source, true).await.first_unchecked);
+    assert!(judged(&pool, &source, true).await.unchecked);
     assert_eq!(sample_of(&source).check(&pool, NOW).await, Found::Clean);
     assert_eq!(kept_of(&pool, source.id), Some(Kept::Real));
     assert!(!noted_no_dub(&pool, source.id));
@@ -378,7 +373,7 @@ async fn a_sampled_file_the_check_cannot_finish_says_nothing_and_stays_unchecked
         serves_sub: false,
         ..Arc::into_inner(Teller::new(true, cut_alike(1))).expect("one owner")
     });
-    assert!(judged(&pool, &source, true).await.first_unchecked);
+    assert!(judged(&pool, &source, true).await.unchecked);
     assert_eq!(sample_of(&source).check(&pool, NOW).await, Found::Unknown);
     assert_eq!(kept_of(&pool, source.id), Some(Kept::Unchecked));
     assert!(!noted_no_dub(&pool, source.id));

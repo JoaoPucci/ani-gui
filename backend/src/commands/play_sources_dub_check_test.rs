@@ -251,6 +251,24 @@ async fn a_watched_play_off_its_turn_is_counted_and_tells_nothing() {
     assert_eq!((kept.seen, kept.sampled), (1, 0));
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_file_is_counted_on_its_first_watched_play_alone() {
+    // Two plays of one file, both watched: the second is no first play.
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 1);
+    let log = fake::log();
+    for _ in 0..2 {
+        let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+        state.sessions.note_media_fetch_of(id_of(&answer));
+        assert_eq!(
+            told(&id_of(&answer), ANSWER_WAIT).await,
+            DubCheckState::Clean
+        );
+    }
+    assert_eq!(watched(&state).seen, 1, "counted once");
+    assert_eq!(subs_asked(&log), 0, "nothing asked");
+}
+
 #[tokio::test]
 async fn a_play_not_sampled_runs_no_check_and_tells_nothing() {
     let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);

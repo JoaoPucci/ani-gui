@@ -132,7 +132,7 @@ pub struct Judgment {
     pub judged: Judged,
     /// Whether the file was played unchecked for the first time: what
     /// the self-check samples ([`sample`]).
-    pub first_unchecked: bool,
+    pub unchecked: bool,
 }
 
 /// [`judge`], with the source's dub `trusted` or checked as the caller
@@ -164,7 +164,7 @@ pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: boo
         (Declared::No, _) => Judgment::of(judging.no_dub(false)),
         (Declared::Silent, true) => Judgment {
             judged: judging.kept(&file, Kept::Unchecked),
-            first_unchecked: true,
+            unchecked: true,
         },
         (Declared::Silent, false) => {
             let dub = compare::Read {
@@ -209,7 +209,7 @@ impl Judgment {
     const fn of(judged: Judged) -> Self {
         Self {
             judged,
-            first_unchecked: false,
+            unchecked: false,
         }
     }
 }

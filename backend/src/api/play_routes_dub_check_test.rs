@@ -259,6 +259,82 @@ async fn a_sampled_dub_caught_as_the_sub_is_told_looked_for_again_and_stays_chec
 }
 
 #[tokio::test]
+async fn a_sampled_play_nobody_watched_leaves_the_file_to_its_watched_play() {
+    // A play whose player never starts, as one a page warms ahead, is
+    // not the file's first play counted: the next play of it, the one
+    // watched, is.
+    let (kitsu, streams) = (kitsu().await, streams().await);
+    let Sampled { state, sites } = sampled(&kitsu, &streams);
+    let app = test_router(Arc::clone(&state));
+    let (status, unwatched) = send(&app, "POST", "/api/play", Some(dub_play("1"))).await;
+    assert_eq!(status, StatusCode::OK, "{unwatched}");
+    assert_eq!(unwatched["dub_check"], true, "{unwatched}");
+    let (status, watched_play) = send(&app, "POST", "/api/play", Some(dub_play("1"))).await;
+    assert_eq!(status, StatusCode::OK, "{watched_play}");
+    assert_eq!(watched_play["dub_check"], true, "{watched_play}");
+    let session = watched_play["session_id"]
+        .as_str()
+        .expect("a session")
+        .to_string();
+    state
+        .sessions
+        .note_media_fetch_of(crate::proxy::SessionId::parse(&session).expect("an id"));
+    let (_, told) = send(
+        &app,
+        "GET",
+        &format!("/api/play/dub-check?session={session}"),
+        None,
+    )
+    .await;
+    assert_eq!(told, json!({ "state": "caught" }));
+    let kept = watched(&state, by_number()[0]);
+    assert_eq!((kept.seen, kept.sampled), (1, 1), "the watched play alone");
+    assert_eq!(
+        sites[0].resolved(),
+        vec![Audio::Dub, Audio::Dub, Audio::Sub]
+    );
+}
+
+#[tokio::test]
+async fn a_download_or_hand_off_has_a_caught_sources_silent_dub_compared_and_passed_over() {
+    // Downloads, the external player and Syncplay resolve through
+    // `offer::play::resolve`: the full-check mark binds them as it
+    // binds the player's play.
+    let (kitsu, streams) = (kitsu().await, streams().await);
+    let Sampled { state, sites } = sampled(&kitsu, &streams);
+    let [first, second] = by_number();
+    let mut record = install::read(&state.state_dir);
+    record
+        .sources
+        .get_mut(first.label())
+        .expect("the first source's entry")
+        .full_check_since = Some(1);
+    std::fs::write(
+        install::path_in(&state.state_dir),
+        serde_json::to_vec(&record).expect("record"),
+    )
+    .expect("mark the first source caught");
+    let args: crate::commands::play::PlayArgs =
+        serde_json::from_str(&dub_play("1")).expect("play args");
+    let request = crate::commands::play_sources::Request::of_play(&args, "1", "");
+    let wanted = request.wanted("1", None, crate::offer::plan::Copies::FallBack);
+    let on = crate::offer::mode::on_in(&state).await;
+    let resolved = crate::offer::play::resolve(&state, on, &wanted, &mut |_| {})
+        .await
+        .expect("served");
+    assert_eq!(
+        resolved.played.source, second,
+        "the caught file passed over"
+    );
+    assert_eq!(
+        sites[0].resolved(),
+        vec![Audio::Dub, Audio::Sub],
+        "compared with its sub"
+    );
+    assert_eq!(watched(&state, first).seen, 0, "nothing counted");
+}
+
+#[tokio::test]
 async fn the_dub_check_route_has_nothing_to_tell_of_a_session_it_does_not_know() {
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());
