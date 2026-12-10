@@ -1,12 +1,12 @@
-//! What sources that cannot be asked now can still play from what they
-//! remember, added to an answer.
+//! What sources that cannot be asked now, or did not answer, can
+//! still play from what they remember, added to an answer.
 
 use super::gathered::ordered;
 use super::{remarked, OfferedVersion, ShowOffer};
 use crate::sources::KeptPlayable;
 
-/// `offer`, with what `kept` says sources that cannot be asked can
-/// still play from what they remember:
+/// `offer`, with what `kept` says sources that cannot be asked, or did
+/// not answer, can still play from what they remember:
 ///
 /// - every extra kept is offered, with those offered already, each
 ///   once and in the order extras are offered in, and an answer that

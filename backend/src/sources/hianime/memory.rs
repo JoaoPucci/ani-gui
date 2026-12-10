@@ -30,7 +30,9 @@
 //! dropped only when its own page answers that it is gone
 //! ([`forget_rows`]), never for a timeout, a server error or a site
 //! being down. What is kept of a show goes with the show's history
-//! ([`forget`]), and "Clear cache" forgets all of it.
+//! ([`forget`]); a show that was only checked, never played, has no
+//! history row, and stays until the history is cleared ([`forget_all`])
+//! or "Clear cache" forgets all of it.
 //!
 //! **Who may read it.** Only hianime ([`super::memory_play`]), and
 //! only while hianime is switched on ([`memory_usable`]). Switched off,

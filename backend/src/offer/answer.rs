@@ -78,8 +78,9 @@ pub(crate) async fn answer(
         },
         &views,
     );
-    // A source that cannot be asked now may still play some of what it
-    // holds from what it remembers; that much stays offered.
+    // A source that cannot be asked now, or was asked and did not
+    // answer, may still play some of what it holds from what it
+    // remembers; that much stays offered.
     let kept: Vec<_> = seated
         .iter()
         .filter(|seat| reading.addresses(seat))

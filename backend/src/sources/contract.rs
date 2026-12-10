@@ -499,8 +499,9 @@ pub trait Source: Send + Sync {
 
     /// What the source can play of `show` in `audio` from what it
     /// remembers, asking its site nothing: what a page still offers of
-    /// it while it cannot be asked. A source that remembers nothing it
-    /// can play that way answers nothing, which is the default.
+    /// it while it cannot be asked or does not answer. A source that
+    /// remembers nothing it can play that way answers nothing, which is
+    /// the default.
     fn kept_playable(&self, show: &ShowQuery, audio: Audio) -> KeptPlayable {
         let _ = (show, audio);
         KeptPlayable::default()
