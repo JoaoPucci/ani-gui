@@ -106,7 +106,7 @@
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
 	import { storedChoice } from '$lib/versions/version-choice';
-	import { buildPlayQuery, coversOf } from '$lib/play/play-url';
+	import { buildPlayQuery, coversOf, splitOf } from '$lib/play/play-url';
 	import { finishFile, finishedFileOf } from '$lib/play/finished-file';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
@@ -343,6 +343,9 @@
 	// episodes after this one too ($lib/play/play-url): Next steps past
 	// them, and finishing the file marks the last watched.
 	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
+	// Where in the file the later episode it holds begins, as its play
+	// said: a place kept in a joined file opens there ($lib/play/file-place).
+	const coversSplit = $derived(splitOf(page.url.searchParams, episodeNum));
 	// kind defaults to hls — the legacy URL shape didn't carry one. The
 	// detail page now always appends &kind=<hls|mp4>, so this default
 	// only kicks in when a refresh on a stale URL drops the param.
@@ -2370,7 +2373,9 @@
 			onFinished: fileFinished(
 				episodeNum,
 				untrack(() => coversTo)
-			)
+			),
+			// The file the play serves, which a kept place is opened in.
+			served: untrack(() => ({ covers: coversTo, split: coversSplit }))
 		});
 		endResumeHold = endHold;
 		startResumeAt = startAt;

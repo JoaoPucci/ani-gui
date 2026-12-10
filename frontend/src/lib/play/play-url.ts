@@ -25,6 +25,8 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 	const covers = session.covers_to;
 	if (typeof covers === 'number' && Number.isInteger(covers) && covers >= episode) {
 		parts.push(`covers=${covers}`);
+		const split = session.covers_split;
+		if (covers > episode && isPoint(split)) parts.push(`split=${split}`);
 	}
 	return `?${parts.join('&')}`;
 }
@@ -33,9 +35,17 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
  *  play said (`split=` in the play's query): `null` when the query
  *  says nothing that reads as a point in it. */
 export function splitOf(params: URLSearchParams, episode: number): number | null {
-	void params;
-	void episode;
-	return null;
+	const covers = coversOf(params, episode);
+	const raw = params.get('split');
+	if (covers === null || covers <= episode || raw === null || raw.trim() === '') return null;
+	const split = Number(raw);
+	return isPoint(split) ? split : null;
+}
+
+/** Whether `n` is a point in a file: a finite number of seconds, not
+ *  before its start. */
+function isPoint(n: unknown): n is number {
+	return typeof n === 'number' && Number.isFinite(n) && n >= 0;
 }
 
 /** The last episode the file of `episode` holds, as its play said

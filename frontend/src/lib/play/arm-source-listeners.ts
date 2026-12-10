@@ -14,18 +14,21 @@ import { holdForResume, noHold, resumeStartAt, type ResumeHold } from '$lib/play
 import { stallMachine } from '$lib/play/stall-machine';
 import { episodeEnd } from '$lib/play/episode-end';
 import type { SourceScope } from '$lib/play/source-scope';
-import type { ServedFile } from '$lib/play/file-place';
+import { holdsOf, startIn, type ServedFile } from '$lib/play/file-place';
 import {
 	clearPosition,
 	isFinishedAt,
 	markStarted,
-	readPosition,
+	readKept,
 	savePosition,
 	type PositionStorage
 } from './watch-position';
 
 /** How far playback moves between two writes of its position. */
 const SAVE_EVERY_S = 5;
+
+/** A play whose session says nothing of the file it serves. */
+const NOTHING_SAID: ServedFile = { covers: null, split: null };
 
 /** Where the attaching stream is to start: an hls engine begins
  *  loading there. Null starts it where it starts on its own. */
@@ -68,7 +71,13 @@ export function armSourceScopedListeners(input: {
 	// earlier visit, perhaps before the stream's length was known, so
 	// it is checked against the length once the metadata brings it.
 	const recovered = recoveryResume.consume(showId, episode);
-	const kept = recovered === null ? readPosition(showId, episode, positions) : null;
+	// A point kept in a file that held the next episode too is the place
+	// the viewer was at, opened in the file served now
+	// ($lib/play/file-place): none when that file does not hold it.
+	const served = input.served ?? NOTHING_SAID;
+	const keptPoint = recovered === null ? readKept(showId, episode, positions) : null;
+	const kept = keptPoint ? startIn(episode, keptPoint, served) : null;
+	const holds = holdsOf(episode, served);
 	// The episode is started from here: a play that never gets past
 	// opening still leaves Continue on it.
 	markStarted(showId, episode, positions, row);
@@ -105,7 +114,7 @@ export function armSourceScopedListeners(input: {
 	const save = () => {
 		if (!opened || ended) return;
 		savedAt = video.currentTime;
-		savePosition(showId, episode, video.currentTime, video.duration, positions, row);
+		savePosition(showId, episode, video.currentTime, video.duration, positions, row, holds);
 		end.saved(video.currentTime, video.duration);
 	};
 	const onMetadata = () => {

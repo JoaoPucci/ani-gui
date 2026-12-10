@@ -36,22 +36,29 @@ export interface KeptPoint {
 
 /** The place a point `seconds` into the file of `episode` is at. */
 export function placeAt(episode: number, seconds: number, holds?: Holds): Place {
-	void holds;
+	if (holds && holds.last > episode && seconds >= holds.split) {
+		return { episode: holds.last, seconds: seconds - holds.split };
+	}
 	return { episode, seconds };
 }
 
 /** Where the file `served` of `episode` starts for the point `kept`:
  *  `null` when the file does not hold the place the point is at. */
 export function startIn(episode: number, kept: KeptPoint, served: ServedFile): number | null {
-	void episode;
-	void served;
-	return kept.seconds;
+	const place = placeAt(episode, kept.seconds, kept.holds);
+	if (place.episode === episode) return place.seconds;
+	// A play that cannot say what its file holds plays the file the
+	// point was kept in, as far as anyone can tell.
+	if (served.covers === null) return kept.seconds;
+	const holds = holdsOf(episode, served);
+	if (!holds || holds.last < place.episode) return null;
+	return holds.split + place.seconds;
 }
 
 /** What the file `served` of `episode` holds after it, kept with a
  *  point in it. */
 export function holdsOf(episode: number, served: ServedFile): Holds | undefined {
-	void episode;
-	void served;
-	return undefined;
+	const { covers, split } = served;
+	if (covers === null || covers <= episode || split === null) return undefined;
+	return { last: covers, split };
 }

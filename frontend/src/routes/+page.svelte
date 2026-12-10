@@ -1253,7 +1253,7 @@
 		since: () => relink.since(),
 		leftPartWay,
 		markStarted: (kitsuId, episode, row) => markStarted(kitsuId, episode, undefined, row),
-		openInside: (kitsuId, last, steps) => void openedInside(kitsuId, last, steps),
+		openInside: (kitsuId, last, steps) => openedInside(kitsuId, last, steps),
 		currentNumber: (entryId) => historyNumber(entryId),
 		movePosition: (kitsuId, from, to) => movePosition(kitsuId, from, to),
 		followPlayed: (kitsuId, session, requested) => followPlayed(kitsuId, session, requested),
@@ -1329,8 +1329,17 @@
 				playerStepsAsk(null, [], a.episode, { kitsuId: a.match.id, mode: a.mode })
 			);
 			return getOrFire(
-				makeKey(a.match.id, a.episode, a.mode, args.version, a.row, args.caption, a.cardRow),
-				(emit, signal) => playStream(args, emit, signal),
+				makeKey(
+					a.match.id,
+					a.episode,
+					a.mode,
+					args.version,
+					a.row,
+					args.caption,
+					a.cardRow,
+					a.place
+				),
+				(emit, signal) => playStream({ ...args, place: a.place }, emit, signal),
 				(p) => onProgress(progressLabel(p))
 			);
 		},

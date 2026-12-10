@@ -1,29 +1,44 @@
 /**
- * Continue onto a place kept inside a file that holds several episodes
- * (the steps' `resume_at`): the backend answers the file's first
- * episode and where in it the kept episode begins. The place is kept
- * under the file's episode, where the player resumes from, in place of
- * the one kept under the later episode, which no file opens any more.
+ * Continue onto a place kept inside a file that holds several
+ * episodes. Either the steps answer opens such a file for the episode
+ * the history names (`resume_at`: the backend answers the file's first
+ * episode, and where in the file it keeps the later one beginning), or
+ * the point kept for the episode Continue opens was left inside its
+ * file's later episode. The play is then asked with that later episode
+ * beside it (`place`), and the place is kept both ways: as a point in
+ * the file Continue expects, with what that file holds, for the player
+ * to open in whichever joined file serves it ($lib/play/file-place),
+ * and under the later episode itself, which the backend plays instead
+ * when the file served holds the first alone.
  */
 
 import type { Steps } from '$lib/availability/steps';
-import { clearPosition, savePosition, type PositionStorage } from './watch-position';
+import { placeAt } from './file-place';
+import { readKept, readPosition, savePosition, type PositionStorage } from './watch-position';
 
-/** Keep where `steps` opens Continue's file for `showId`, when it
- *  opens inside it, moving the place kept for `last`, the episode the
- *  history names, onto the file's. Whether it did. */
+/** Keep the place Continue's answer `steps` opens for `showId`, from
+ *  `last`, the episode the history names, when it lies inside a file
+ *  in an episode after the one opened. That later episode, or `null`
+ *  when Continue opens where the viewer left it. */
 export function openedInside(
 	showId: string,
 	last: number | null,
 	steps: Pick<Steps, 'resume' | 'resume_at'> | undefined,
 	storage?: PositionStorage | null
-): boolean {
-	const at = steps?.resume_at;
-	if (steps === undefined || typeof at !== 'number' || !Number.isFinite(at) || at < 0) {
-		return false;
-	}
+): number | null {
+	if (steps === undefined) return null;
 	const episode = steps.resume.episode;
-	if (last !== null && last !== episode) clearPosition(showId, last, storage);
-	savePosition(showId, episode, at, Number.NaN, storage);
-	return true;
+	const at = steps.resume_at;
+	if (typeof at === 'number') {
+		if (!Number.isFinite(at) || at < 0 || last === null || last <= episode) return null;
+		const into = readPosition(showId, last, storage) ?? 0;
+		savePosition(showId, episode, at + into, Number.NaN, storage, null, { last, split: at });
+		return last;
+	}
+	const kept = readKept(showId, episode, storage);
+	if (!kept) return null;
+	const place = placeAt(episode, kept.seconds, kept.holds);
+	if (place.episode === episode) return null;
+	savePosition(showId, place.episode, place.seconds, Number.NaN, storage);
+	return place.episode;
 }

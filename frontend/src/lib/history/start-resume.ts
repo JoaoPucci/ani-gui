@@ -137,8 +137,9 @@ export interface StartResumeDeps {
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
 	/** Keeps where the answer opens Continue's file, when it opens
 	 *  inside one that holds several episodes, from `last`, the episode
-	 *  the row names ($lib/play/opened-inside). Omitted, nothing is
-	 *  kept. */
+	 *  the row names ($lib/play/opened-inside), and says the later
+	 *  episode whose place it opens: the play is asked with it. Any
+	 *  other answer names none. Omitted, nothing is kept. */
 	openInside?: (
 		kitsuId: string,
 		last: number | null,
@@ -293,7 +294,11 @@ export function makeStartResume(deps: StartResumeDeps): (
 		// that file where the episode begins: kept before the start mark,
 		// which keeps a place already there.
 		const opened = answered?.[0];
-		if (opened) deps.openInside?.(match.id, last, opened);
+		const place = opened ? deps.openInside?.(match.id, last, opened) : null;
+		// The play is asked with the later episode whose place it opens,
+		// which the backend plays instead when the file served holds
+		// `episode` alone.
+		if (typeof place === 'number' && place > episode) args.place = place;
 		deps.markStarted?.(match.id, episode, line);
 		try {
 			const session = await deps.resolvePlay(args, (label) => deps.onProgress(label));

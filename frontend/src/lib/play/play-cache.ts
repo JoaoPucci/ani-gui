@@ -47,7 +47,6 @@ export function makeKey(
 	cardRow?: string,
 	place?: number
 ): CacheKey {
-	void place;
 	// A guessed card's plays ask whether they landed on that card's own
 	// listing, and a card's play no guess opened whether it keeps the
 	// line's show (`line_kept`): a session fired by any other caller never
@@ -58,6 +57,10 @@ export function makeKey(
 	if (guessRow) axes.push(`guess=${encodeURIComponent(guessRow)}`);
 	if (cardRow) axes.push(`card=${encodeURIComponent(cardRow)}`);
 	if (caption) axes.push(`cc=${encodeURIComponent(caption)}`);
+	// A play asked for a place in a later episode may be answered with
+	// that episode instead ($lib/play/opened-inside): a session fired
+	// for the episode alone never was.
+	if (place !== undefined) axes.push(`place=${place}`);
 	axes.push(version ?? '');
 	return axes.join('|') as CacheKey;
 }

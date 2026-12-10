@@ -3,14 +3,16 @@
 //!
 //! The player asks it only when its play said the file covers more
 //! than the episode played ([`crate::commands::play_sources::Covered`]),
-//! which only the video sources' mode says. The backend decides what
-//! it comes to: when a switched-on source keeps the file of the
-//! episode as holding later ones too ([`crate::sources::joins`]), the
-//! watch is recorded at the last of them, as mark-watched records a
-//! watch, and the answer names it, for the renderer to write to the
-//! trackers as their progress. Anything else records nothing and
-//! names nothing: the switch off, a play the video sources did not
-//! take, an episode no kept file holds more than.
+//! which only the video sources' mode says, and names how far, as the
+//! session said (`covers`): the file the play served, not another
+//! source's. The backend decides what it comes to: when a switched-on
+//! source keeps the episode's file as holding that far
+//! ([`crate::sources::joins`]), the watch is recorded at that last
+//! episode, as mark-watched records a watch, and the answer names it,
+//! for the renderer to write to the trackers as their progress.
+//! Anything else records nothing and names nothing: the switch off, a
+//! play the video sources did not take, a finish that names no later
+//! episode, or one no kept file holds.
 
 use std::sync::Arc;
 
@@ -47,8 +49,7 @@ pub(super) async fn finished(
     Json(ask): Json<FinishedAsk>,
 ) -> Json<Finished> {
     let FinishedAsk { args, covers } = ask;
-    let _ = covers;
-    let mut marked = marked(&state, &args).await;
+    let mut marked = marked(&state, &args, covers).await;
     if let Some(last) = marked {
         // Named only when recorded: the renderer tells the trackers
         // what it is named.
@@ -59,10 +60,10 @@ pub(super) async fn finished(
     Json(Finished { marked })
 }
 
-/// The last episode the file `args` played holds, when the video
-/// sources took the play and a switched-on source keeps its file as
-/// holding more than the episode.
-async fn marked(state: &Arc<AppState>, args: &PlayArgs) -> Option<u32> {
+/// The last episode the file `args` played holds, `covers` as the
+/// play's session said, when the video sources took the play and a
+/// switched-on source keeps a file of the episode as holding that far.
+async fn marked(state: &Arc<AppState>, args: &PlayArgs, covers: Option<u32>) -> Option<u32> {
     let on = crate::commands::play_sources::taken(
         state,
         args.kitsu_id.as_deref(),
@@ -74,16 +75,18 @@ async fn marked(state: &Arc<AppState>, args: &PlayArgs) -> Option<u32> {
         .as_deref()
         .and_then(crate::history::kitsu_id_in)?;
     let first: u32 = args.episode.trim().parse().ok()?;
+    let covers = covers.filter(|last| *last > first)?;
     let audio = Audio::for_mode(&args.mode)
         .filter(|audio| *audio == Audio::Dub)
         .unwrap_or(Audio::Sub);
     crate::offer::standing::seated(state, on)
         .iter()
-        .find_map(|seat| {
+        .any(|seat| {
             let scope =
                 crate::sources::facts::ShowScope::new(seat.source.descriptor().id, kitsu, audio);
-            crate::sources::joins::covers(&state.cache_pool, &scope, first)
+            crate::sources::joins::covers(&state.cache_pool, &scope, first) == Some(covers)
         })
+        .then_some(covers)
 }
 
 #[cfg(test)]

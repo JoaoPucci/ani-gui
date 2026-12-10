@@ -221,7 +221,6 @@ pub async fn played_at<F>(
 where
     F: FnMut(ProgressLine) + Send,
 {
-    let _ = place;
     let kitsu = args
         .kitsu_id
         .as_deref()
@@ -239,6 +238,17 @@ where
         &mut told_still_working(&mut on_progress),
     )
     .await?;
+    // Continue resuming a place in a later episode, inside the file it
+    // expects this play to serve: a file of the episode asked for alone
+    // does not hold the place, so the later episode is played instead,
+    // and nothing is written of this one.
+    if let Some(later) = file::moved_to(&state.cache_pool, kitsu, &wanted.ask, &resolved, place) {
+        let args = PlayArgs {
+            episode: later.to_string(),
+            ..args.clone()
+        };
+        return Box::pin(played_at(state, on, &args, None, on_progress)).await;
+    }
     let watch = watch_of(kitsu, &resolved, &args.episode);
     if args.writes_history() {
         super::play_sources_record::write_resolved(state, &watch, asked, args.card());
@@ -258,7 +268,7 @@ where
         referer: stream.referer.clone().unwrap_or_default(),
         subtitles: stream.subtitles.clone(),
     };
-    let covers_to = covered(state, kitsu, &wanted.ask, &resolved);
+    let (covers_to, covers_split) = file::served(&state.cache_pool, kitsu, &wanted.ask, &resolved);
     Ok(Covered {
         session: answered(
             create_session_with_kind(state, &session, MediaKind::Hls)?,
@@ -267,22 +277,12 @@ where
             version,
         ),
         covers_to,
-        covers_split: None,
+        covers_split,
     })
 }
 
-/// The last episode the file `resolved` played covers, as the source
-/// that served it keeps it, when it covers more than the episode asked.
-fn covered(
-    state: &AppState,
-    kitsu: &str,
-    ask: &EpisodeAsk,
-    resolved: &crate::offer::play::Resolved,
-) -> Option<u32> {
-    let first = ask.number()?;
-    let scope = crate::sources::facts::ShowScope::new(resolved.played.source, kitsu, ask.audio);
-    crate::sources::joins::reaches(&state.cache_pool, &scope, first, resolved.played.alone)
-}
+#[path = "play_sources_file.rs"]
+mod file;
 
 #[path = "play_sources_kept.rs"]
 mod kept;

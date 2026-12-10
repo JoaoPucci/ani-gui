@@ -48,7 +48,9 @@ export async function finishFile(
 	deps: FinishedFileDeps
 ): Promise<number | null> {
 	if (file.covers === null) return null;
-	const marked = await deps.finished(file.args).then(
+	// How far the file goes, as its session said: the backend records
+	// the watch by the file the play served, not by another source's.
+	const marked = await deps.finished({ ...file.args, covers: file.covers }).then(
 		(answer) => answer.marked,
 		() => null
 	);
