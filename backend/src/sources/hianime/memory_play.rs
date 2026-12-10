@@ -6,13 +6,15 @@
 //! An episode is played from its own remembered rows in the audio
 //! asked, in hianime's order; a row on a host no site here reads, or
 //! on one whose site cannot be built, is passed over, and offers
-//! nothing. An extra with no rows of its own
+//! nothing. An extra of the numbered copy with no rows of its own
 //! is played at the numbered address by its row, guessed from a
-//! remembered row of the same copy that names its own row, where its
-//! row is its address ([`super::memory::Listing::by_its_row`]): an
-//! extra appended to a listing with no extra before its last whole
+//! remembered row of that copy that names its own row, where its
+//! row is its address ([`super::memory::Listing::guessed_by_its_row`]):
+//! an extra appended to a listing with no extra before its last whole
 //! episode, or any extra once a row read for the episode after one
-//! listed mid-season has shown the numbered address counts by row.
+//! listed mid-season has shown the numbered address counts by row. Only
+//! the numbered copy's rows say how its address counts, so another
+//! copy's extra is played from its own rows alone.
 //!
 //! What it serves is named as the released play names it: an episode
 //! past a count no reading reached as unverified, a recap by the

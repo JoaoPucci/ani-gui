@@ -69,7 +69,9 @@ impl Remembered {
         quality: &str,
     ) -> Option<ResolvedStream> {
         let extra = copy.extras.iter().find(|extra| extra.label == label)?;
-        if !listing.by_its_row(extra) || listing.guesses_gone(&copy.key, label, mode) {
+        if !listing.guessed_by_its_row(&copy.key, extra)
+            || listing.guesses_gone(&copy.key, label, mode)
+        {
             return None;
         }
         let pool = &self.state.cache_pool;

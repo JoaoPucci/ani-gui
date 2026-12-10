@@ -39,6 +39,16 @@ impl Listing {
         }
     }
 
+    /// Whether extra `extra` of copy `key` is guessed at the numbered
+    /// address by its row: an extra of the numbered copy whose row is
+    /// its address ([`Self::by_its_row`]). The numbering is learned
+    /// from the numbered copy's rows alone ([`Self::taught`]), so how
+    /// another copy counts past an extra of its own is not known.
+    #[must_use]
+    pub fn guessed_by_its_row(&self, key: &str, extra: &Extra) -> bool {
+        self.numbered().is_some_and(|copy| copy.key == key) && self.by_its_row(extra)
+    }
+
     /// The numbered copy: the only one of a show listed once, else the
     /// standard copy.
     #[must_use]
