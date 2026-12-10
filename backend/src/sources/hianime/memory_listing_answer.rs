@@ -29,16 +29,24 @@ impl Listing {
     /// a row of the copy is numbered so, failing that the episode an
     /// earlier version numbered `asked` ([`Self::former`]), as the
     /// released play falls back to a row's former tag. `None` when the
-    /// copy lists neither.
+    /// copy lists neither. A number matches however it is spelled
+    /// (`13.0` is `13`), as the released play matches a tag
+    /// ([`crate::commands::play_native_episode::tag_matches`]); the
+    /// label returned is the listing's own.
     #[must_use]
     pub fn listed_as(&self, copy: &Copy, asked: &str) -> Option<String> {
+        use crate::commands::play_native_episode::tag_matches;
         let asked = asked.trim();
-        if copy.listed.iter().any(|(_, label)| label == asked) {
-            return Some(asked.to_string());
+        if let Some((_, label)) = copy
+            .listed
+            .iter()
+            .find(|(_, label)| tag_matches(label, asked))
+        {
+            return Some(label.clone());
         }
         self.formers
             .iter()
-            .find(|(key, _, former)| *key == copy.key && former == asked)
+            .find(|(key, _, former)| *key == copy.key && tag_matches(former, asked))
             .map(|(_, label, _)| label.clone())
     }
 
