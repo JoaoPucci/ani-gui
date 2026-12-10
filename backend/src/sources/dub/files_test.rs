@@ -201,3 +201,37 @@ async fn a_range_answered_with_other_bytes_than_asked_is_a_failure() {
         assert!(read.is_err(), "{served} bytes for 1000 asked");
     }
 }
+
+#[tokio::test]
+async fn a_range_answered_from_another_place_is_a_failure() {
+    // As many bytes as asked, from where the host says they start:
+    // another place than asked is another segment's bytes.
+    for (said, fails) in [
+        ("bytes 0-999/4096", true),
+        ("bytes 1000-1999/4096", false),
+        ("bytes 1000-1999/*", false),
+    ] {
+        let host = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/all.ts"))
+            .respond_with(
+                ResponseTemplate::new(206)
+                    .insert_header("content-range", said)
+                    .set_body_bytes(vec![0x47; 1000]),
+            )
+            .mount(&host)
+            .await;
+        let read = reader()
+            .range(
+                &cx(RequestClass::ViewerPlay),
+                &format!("{}/all.ts", host.uri()),
+                None,
+                ByteRange {
+                    start: 1000,
+                    len: 1000,
+                },
+            )
+            .await;
+        assert_eq!(read.is_err(), fails, "{said}");
+    }
+}
