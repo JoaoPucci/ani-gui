@@ -130,18 +130,39 @@ pub fn path_in(state_dir: &Path) -> PathBuf {
 /// there is none to read.
 #[must_use]
 pub fn read(state_dir: &Path) -> Record {
-    let path = path_in(state_dir);
-    match std::fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-            tracing::warn!("sources: the dub self-check's record could not be read");
-            Record::default()
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Record::default(),
-        Err(_) => {
+    match bytes_at(&path_in(state_dir)).map(|bytes| bytes.map(|b| serde_json::from_slice(&b))) {
+        Ok(None) => Record::default(),
+        Ok(Some(Ok(record))) => record,
+        Ok(Some(Err(_))) | Err(_) => {
             tracing::warn!("sources: the dub self-check's record could not be read");
             Record::default()
         }
     }
+}
+
+/// The bytes of the file at `path`, `None` when there is none.
+fn bytes_at(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The record at `path`, to be changed: none yet is an empty one. A
+/// record that does not parse is moved aside, to `.bad` beside it, and
+/// an empty one starts; a file that cannot be read is an error, so that
+/// nothing writes an empty record over what it could not read.
+fn loaded(path: &Path) -> std::io::Result<Record> {
+    let Some(bytes) = bytes_at(path)? else {
+        return Ok(Record::default());
+    };
+    if let Ok(record) = serde_json::from_slice(&bytes) {
+        return Ok(record);
+    }
+    tracing::warn!("sources: the dub self-check's record did not parse, and is kept aside");
+    std::fs::rename(path, path.with_extension("json.bad"))?;
+    Ok(Record::default())
 }
 
 /// Since when `id` is under the full check on this install, if it is.
@@ -177,14 +198,21 @@ static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// `change` made to `id`'s entry in the record in `state_dir`, and the
 /// record written back: what `change` answered, or `None` when the
-/// record could not be written.
+/// record could not be read or written.
 fn changed<T>(state_dir: &Path, id: SourceId, change: impl FnOnce(&mut Watched) -> T) -> Option<T> {
     let _turn = WRITING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut record = read(state_dir);
+    let path = path_in(state_dir);
+    let mut record = match loaded(&path) {
+        Ok(record) => record,
+        Err(e) => {
+            tracing::warn!(error = %e, "sources: the dub self-check's record could not be read");
+            return None;
+        }
+    };
     let answer = change(record.sources.entry(id.label().to_string()).or_default());
-    match save(&path_in(state_dir), &record) {
+    match save(&path, &record) {
         Ok(()) => Some(answer),
         Err(e) => {
             tracing::warn!(error = %e, "sources: the dub self-check's record not written");
