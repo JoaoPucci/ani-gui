@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { StepsAsk } from '$lib/availability/steps';
 import { StepsBook } from '$lib/availability/steps-book.svelte';
-import { playerStepsAsk, warmPlayerSteps } from './player-steps';
+import { playerStepsAsk, stepsAudio, warmPlayerSteps } from './player-steps';
 import { fakeSteps } from '../../test/steps-fake';
 
 describe('playerStepsAsk', () => {
@@ -69,5 +69,24 @@ describe('warmPlayerSteps', () => {
 		await expect(
 			warmPlayerSteps(playerStepsAsk(null, [], 4), () => Promise.reject(new Error('down')))
 		).resolves.toBeUndefined();
+	});
+});
+
+describe('stepsAudio', () => {
+	it("names the show's own choice, else the switch's, without waiting on the settings", () => {
+		expect(stepsAudio('dub', 'sub', null, false)).toBe('dub');
+		expect(stepsAudio(undefined, 'dub', null, false)).toBe('dub');
+	});
+
+	it('names nothing until the settings were read, then their audio', () => {
+		// Asked before, the question would name the sub for a viewer whose
+		// Settings say dub, and miss the answer the opening page kept.
+		expect(stepsAudio(undefined, undefined, null, false)).toBeNull();
+		expect(stepsAudio(undefined, undefined, { mode: 'dub' }, true)).toBe('dub');
+		expect(stepsAudio(undefined, undefined, { mode: 'sub' }, true)).toBe('sub');
+	});
+
+	it('names the sub once the settings could not be read', () => {
+		expect(stepsAudio(undefined, undefined, null, true)).toBe('sub');
 	});
 });

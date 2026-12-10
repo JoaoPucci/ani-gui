@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import type { Steps, StepsAsk } from './steps';
-import { askAll, byViewer, keepAll, keptBy, recall, type Asks } from './steps-kept';
+import { askAll, byViewer, keepAll, keptBy, keptFor, recall, type Asks } from './steps-kept';
 import { fakeSteps } from '../../test/steps-fake';
 
 const watched = (last: number): StepsAsk => ({ cap: 12, last_watched: last });
@@ -91,5 +91,27 @@ describe('askAll and keepAll, with nothing to ask or nothing answered', () => {
 		const kept = new Map<string, Steps>();
 		keepAll(kept, [['a', { cap: 12, last_watched: 3 }]], null);
 		expect(kept.size).toBe(0);
+	});
+});
+
+describe('an answer that says when to ask again', () => {
+	const lapsing = (held: Asks): Steps[] =>
+		fakeSteps(held.map(([, ask]) => ask)).map((steps) => ({ ...steps, recheck_in: 60 }));
+
+	it('is recalled until then, and not after', () => {
+		const kept = new Map<string, Steps>();
+		const held = asks(5);
+		keepAll(kept, held, lapsing(held), 1_000);
+		expect(recall(kept, held, 60_999)?.v0.resume.episode).toBe(6);
+		expect(keptFor(kept, watched(5), 60_999)).toBeDefined();
+		expect(recall(kept, held, 61_000)).toBeUndefined();
+		expect(keptFor(kept, watched(5), 61_000)).toBeUndefined();
+	});
+
+	it('leaves an answer that does not say kept for as long as it is asked', () => {
+		const kept = new Map<string, Steps>();
+		const held = asks(5);
+		keepAll(kept, held, fakeSteps([watched(5)]), 0);
+		expect(recall(kept, held, 10 * 24 * 3600 * 1000)?.v0.resume.episode).toBe(6);
 	});
 });

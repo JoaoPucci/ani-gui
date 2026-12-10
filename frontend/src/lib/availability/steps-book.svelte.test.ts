@@ -420,3 +420,32 @@ describe('StepsBook', () => {
 		expect(other.draw('a', watched(5))).toBeUndefined();
 	});
 });
+
+describe('StepsBook and an answer that says when to ask again', () => {
+	it('asks again once the answer has lapsed, in any book', async () => {
+		// A step on a plain hole closed reads notes that lapse: the
+		// backend says how long the answer holds.
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			vi.setSystemTime(1_000_000);
+			const ask = vi.fn((a: StepsAsk[]) =>
+				Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 60 })))
+			);
+			const first = new StepsBook(ask);
+			first.update({ a: watched(5) });
+			await first.settled();
+			const soon = new StepsBook(ask);
+			soon.update({ a: watched(5) });
+			expect(soon.now('a')?.resume.episode).toBe(6);
+			expect(ask).toHaveBeenCalledTimes(1);
+			vi.setSystemTime(1_000_000 + 60_000);
+			const later = new StepsBook(ask);
+			expect(later.draw('a', watched(5))).toBeUndefined();
+			later.update({ a: watched(5) });
+			await later.settled();
+			expect(ask).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
