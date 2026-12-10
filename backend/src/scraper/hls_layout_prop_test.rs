@@ -88,6 +88,18 @@ proptest! {
     }
 
     #[test]
+    fn what_is_compared_is_never_shorter_than_the_segment_past_its_front(
+        bytes in proptest::collection::vec(any::<u8>(), 0..2000),
+    ) {
+        // Whatever the bytes, at most the first 64 KiB are passed over.
+        let found = from_sync(&bytes);
+        prop_assert!(bytes.ends_with(found));
+        prop_assert!(found.len() + 64 * 1024 >= bytes.len());
+        // A place in the last packet's worth of bytes is never a start.
+        prop_assert!(found.len() == bytes.len() || found.len() >= 188);
+    }
+
+    #[test]
     fn masters_meet_at_a_height_each_offers_and_none_lower(
         a in proptest::collection::btree_set(1u32..9, 1..5),
         b in proptest::collection::btree_set(1u32..9, 1..5),

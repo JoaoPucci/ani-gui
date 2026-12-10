@@ -181,3 +181,44 @@ fn a_segment_with_no_stream_in_it_is_itself() {
     assert_eq!(from_sync(&bytes), &bytes[..]);
     assert_eq!(from_sync(&[]), &[] as &[u8]);
 }
+
+#[test]
+fn a_segment_that_is_no_stream_stays_whole_whatever_it_ends_with() {
+    // An fMP4 or encrypted segment may hold 0x47 anywhere, its last
+    // byte included: no run of packets starts there, so it is compared
+    // whole, never by a tail.
+    let mut bytes = b"ftypisom".to_vec();
+    bytes.extend(std::iter::repeat_n(0x00, 4000));
+    bytes.push(0x47);
+    assert_eq!(from_sync(&bytes), &bytes[..]);
+    let mut strided = b"moof".to_vec();
+    strided.extend(std::iter::repeat_n(0x11, 900));
+    for at in [300, 488] {
+        strided[at] = 0x47;
+    }
+    assert_eq!(
+        from_sync(&strided),
+        &strided[..],
+        "two aligned 0x47s are no stream"
+    );
+}
+
+#[test]
+fn a_stream_with_bytes_after_its_last_packet_is_read_from_its_start() {
+    let stream = packets(6, 0x22);
+    let mut disguised = b"\x89PNG".to_vec();
+    disguised.extend_from_slice(&stream);
+    disguised.extend_from_slice(b"trailer");
+    let found = from_sync(&disguised);
+    assert_eq!(found.len(), stream.len() + b"trailer".len());
+    assert!(found.starts_with(&stream));
+}
+
+#[test]
+fn the_stream_is_looked_for_only_near_the_front() {
+    // A stream starting past the first 64 KiB is not looked for: the
+    // segment is compared whole, and the search stays short.
+    let mut bytes = vec![0x00; 70 * 1024];
+    bytes.extend_from_slice(&packets(6, 0x22));
+    assert_eq!(from_sync(&bytes), &bytes[..]);
+}
