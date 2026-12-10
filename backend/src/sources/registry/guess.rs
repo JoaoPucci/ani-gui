@@ -31,3 +31,80 @@ pub struct GuessSettle {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ticket: Option<u64>,
 }
+
+/// Where a guessed card's quiet settle stands, as the source that
+/// brings it says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settle {
+    /// The streamed show is the row's.
+    Settled,
+    /// Nothing settles it.
+    Ask,
+    /// A read is running under this ticket.
+    Settling(u64),
+}
+
+impl Settle {
+    /// What the page is told of it.
+    #[must_use]
+    pub const fn told(self) -> GuessSettle {
+        match self {
+            Self::Settled => GuessSettle {
+                state: SettleState::Settled,
+                ticket: None,
+            },
+            Self::Ask => GuessSettle {
+                state: SettleState::Ask,
+                ticket: None,
+            },
+            Self::Settling(ticket) => GuessSettle {
+                state: SettleState::Settling,
+                ticket: Some(ticket),
+            },
+        }
+    }
+}
+
+/// The source whose `brings` lists the quiet settle, if one does.
+fn settler() -> Option<super::SourceId> {
+    super::ORDER
+        .iter()
+        .copied()
+        .find(|id| id.descriptor().brings.guess_settle)
+}
+
+/// What the source that brings the settle says of the guess that the
+/// history row `row` was written by `show`, asked in `audio`: from what
+/// it knows, or, when `reads`, from a read it starts now and that the
+/// returned ticket follows. A source that is off or down says nothing
+/// settles it. With no such source, nothing does.
+#[must_use]
+pub fn settle(
+    state: &std::sync::Arc<crate::app::AppState>,
+    on: crate::offer::SourcesOn,
+    row: &str,
+    show: &crate::sources::ShowQuery,
+    audio: crate::sources::Audio,
+    reads: bool,
+) -> Settle {
+    match settler() {
+        Some(super::SourceId::Hianime) => {
+            super::hianime::guess_settle::settle(state, on, row, show, audio, reads)
+        }
+        Some(super::SourceId::Megaplay | super::SourceId::Zokoanime) | None => Settle::Ask,
+    }
+}
+
+/// Whether what the settling source knows now settles the guess that
+/// the row `row` was written by the Kitsu entry `kitsu_id`: a read
+/// that landed while the play resolved.
+#[must_use]
+pub fn settled_now(state: &crate::app::AppState, row: &str, kitsu_id: &str) -> bool {
+    match settler() {
+        Some(super::SourceId::Hianime) => {
+            super::hianime::guess_settle::known(&state.cache_pool, kitsu_id, row)
+                == Some(Settle::Settled)
+        }
+        Some(super::SourceId::Megaplay | super::SourceId::Zokoanime) | None => false,
+    }
+}

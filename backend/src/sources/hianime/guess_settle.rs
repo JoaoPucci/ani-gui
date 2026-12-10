@@ -4,15 +4,108 @@
 //! own — the same show key, or a retired provider's row naming the
 //! same listing ([`crate::scraper::provider::same_listing`]), as the
 //! released play settles it.
+//!
+//! The listing hianime picks is the one it remembers for the show
+//! ([`super::memory`]) when it has read it before: that answers at
+//! once and asks nothing, and is as current as hianime's last read of
+//! the show, which the remembered listing is replaced by. Otherwise a
+//! viewer's play starts hianime's check of the show, as a viewer's ask
+//! to check again would (kept answers are no answer to it: they teach
+//! nothing), behind a ticket the page follows; the check teaches the
+//! memory, which then says. hianime switched off, or down, is asked
+//! nothing and settles nothing.
 
-use super::memory::Listing;
+use std::sync::Arc;
+
+use super::memory::{self, Listing};
+use crate::app::AppState;
+use crate::cache::SqlitePool;
+use crate::offer::SourcesOn;
+use crate::sources::registry::guess::Settle;
+use crate::sources::{Audio, Ceiling, Cx, RequestClass, ShowQuery, SiteAccess, Source, SourceId};
 
 /// Whether `listing`, the listing hianime picked for a show, is the
 /// history row `row`'s own: any of its copies is.
 #[must_use]
 pub fn names_row(listing: &Listing, row: &str) -> bool {
-    let _ = (listing, row);
-    false
+    listing
+        .copies
+        .iter()
+        .any(|copy| crate::scraper::provider::same_listing(row, &copy.key))
+}
+
+/// What hianime knows of the guess that the history row `row` was
+/// written by the Kitsu entry `kitsu_id`: settled or not when it
+/// remembers the listing it picks for the show, nothing otherwise.
+#[must_use]
+pub fn known(pool: &SqlitePool, kitsu_id: &str, row: &str) -> Option<Settle> {
+    memory::listing(pool, kitsu_id).map(|listing| {
+        if names_row(&listing, row) {
+            Settle::Settled
+        } else {
+            Settle::Ask
+        }
+    })
+}
+
+/// What hianime says of the guess that `row` was written by `show`,
+/// asked in `audio`: nothing settles it while hianime is off or down;
+/// what it remembers, if it does; else, when `reads`, the check it
+/// starts now ([`read`]).
+#[must_use]
+pub fn settle(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    row: &str,
+    show: &ShowQuery,
+    audio: Audio,
+    reads: bool,
+) -> Settle {
+    let seat = crate::offer::standing::seats(state, on)
+        .into_iter()
+        .find(|seat| seat.source.descriptor().id == SourceId::Hianime);
+    let Some(seat) = seat.filter(|seat| seat.usable) else {
+        return Settle::Ask;
+    };
+    if let Some(known) = known(&state.cache_pool, &show.kitsu_id, row) {
+        return known;
+    }
+    if !reads {
+        return Settle::Ask;
+    }
+    read(state, seat.source, row, show, audio)
+}
+
+/// Start hianime's check of `show` in `audio` behind a ticket, or join
+/// the one already running: the ticket lands when the listing it picks
+/// is `row`'s own. Nothing settles it when no ticket can be had.
+fn read(
+    state: &Arc<AppState>,
+    source: Arc<dyn Source>,
+    row: &str,
+    show: &ShowQuery,
+    audio: Audio,
+) -> Settle {
+    let name = format!("guess\u{0}{}\u{0}{row}\u{0}{}", show.kitsu_id, audio.mode());
+    let Some(held) = crate::commands::held_fill::work::hold(state, &name) else {
+        return Settle::Ask;
+    };
+    if let Some(running) = held.started {
+        let (state, row, show) = (Arc::clone(state), row.to_string(), show.clone());
+        tokio::spawn(async move {
+            let cx = Cx {
+                class: RequestClass::Recheck,
+                site: SiteAccess::Open,
+            };
+            // What it says is kept as the check keeps it; the listing
+            // it picked is taught to the memory, read next.
+            let _ = source.survey(&cx, &show, audio, Ceiling::Unknown).await;
+            if known(&state.cache_pool, &show.kitsu_id, &row) == Some(Settle::Settled) {
+                running.landed();
+            }
+        });
+    }
+    Settle::Settling(held.ticket)
 }
 
 #[cfg(test)]

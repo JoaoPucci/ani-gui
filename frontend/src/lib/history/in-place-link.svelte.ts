@@ -125,7 +125,8 @@ export class InPlaceLinkSession extends LinkSession {
 			settled: this.settled,
 			offered: this.offer !== null,
 			asking: this.offer?.saved === undefined,
-			asks: this.#guess
+			asks: this.#guess,
+			quiet: this.quiet
 		});
 	}
 

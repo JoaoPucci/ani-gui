@@ -26,10 +26,11 @@
 //! names no source. With the rollout switch on, the availability
 //! check asks through them, and so do a play, an episode the player
 //! prepares next or a page warms ahead of a click, a download, the
-//! external player and Syncplay when they name a Kitsu entry and are
-//! not a guessed Continue card's
-//! ([`crate::offer`]). With the switch off, and for those other plays
-//! with it on, the resolver's walks go through
+//! external player and Syncplay when they name a Kitsu entry, a
+//! guessed Continue card's guess included ([`crate::offer`]); the
+//! source that brings the quiet settle of such a card reads beside its
+//! play ([`registry::guess`]). With the switch off, and for a play
+//! naming no Kitsu entry with it on, the resolver's walks go through
 //! [`crate::scraper::provider::Provider`] and
 //! [`crate::provider_set::ProviderSet`] as the released app's do.
 

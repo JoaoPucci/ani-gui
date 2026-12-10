@@ -123,6 +123,7 @@ export function playArgsFor(input: {
 	if (input.guessRow) args.guess_row = input.guessRow;
 	if (input.cardRow) args.card_row = input.cardRow;
 	if (input.guessId) args.guess_id = input.guessId;
+	if (input.shownId) args.shown_id = input.shownId;
 	if (input.caption) args.caption = input.caption;
 	return args;
 }

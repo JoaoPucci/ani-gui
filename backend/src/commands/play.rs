@@ -221,6 +221,20 @@ impl PlayArgs {
         })
     }
 
+    /// The Kitsu entry the video sources play for this request: the
+    /// page's ([`Self::kitsu_id`]), or for a guessed Continue card's
+    /// play the show its session streams ([`Self::shown_id`]), else its
+    /// guess ([`Self::guess_id`]). `None` when it names none.
+    #[must_use]
+    pub fn sources_kitsu_id(&self) -> Option<&str> {
+        let named = if self.guess_row.is_some() {
+            self.shown_id.as_deref().or(self.guess_id.as_deref())
+        } else {
+            self.kitsu_id.as_deref()
+        };
+        named.and_then(crate::history::kitsu_id_in)
+    }
+
     /// What the viewer wants of a listing: the renderer's locale, or
     /// `configured` (`config.toml`'s) when the request names none.
     #[must_use]

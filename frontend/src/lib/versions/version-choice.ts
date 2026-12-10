@@ -10,10 +10,10 @@
  * default, so nothing is stored until a choice is made. With the
  * video sources switched off that is the uncensored copy. With them
  * on it depends on the path a play takes: the copy the episode's
- * number plays through the sources ({@link unnamedCopy}), and the
- * uncensored copy through the released path, which a guessed
- * Continue card's play and a play naming no Kitsu entry take. So
- * there, every choice is kept and named.
+ * number plays through the sources ({@link unnamedCopy}), a guessed
+ * Continue card's play included, and the uncensored copy through the
+ * released path, which a play naming no Kitsu entry takes. So there,
+ * every choice is kept and named.
  *
  * The choices live in local storage beside the kept watch positions
  * (`$lib/play/watch-position-storage.ts`), with the same tolerances:

@@ -28,18 +28,28 @@ export const HOLD_MS = 5000;
  *  or withdrawn because the guess settled. */
 export type Quiet = 'holding' | 'asks' | 'settled';
 
+/** Sessions noted, the oldest let go past this many. */
+const KEPT = 64;
+const settles = new Map<string, GuessSettle>();
+
 /** Note the settle `session`'s play answered with, if any. */
 export function noteGuessSettle(
 	session: Pick<CreateSessionResponse, 'session_id' | 'guess_settle'>
 ): void {
-	void session;
+	if (!session.guess_settle) return;
+	settles.delete(session.session_id);
+	settles.set(session.session_id, session.guess_settle);
+	while (settles.size > KEPT) {
+		const oldest = settles.keys().next().value;
+		if (oldest === undefined) break;
+		settles.delete(oldest);
+	}
 }
 
 /** The settle the play that opened `sessionId` answered with; undefined
  *  for a session with none. */
 export function guessSettleOf(sessionId: string): GuessSettle | undefined {
-	void sessionId;
-	return undefined;
+	return settles.get(sessionId);
 }
 
 /** What following a settle takes. */
@@ -47,8 +57,9 @@ export interface QuietDeps {
 	/** Resolves true once one of `tickets` landed, false once they ended
 	 *  unlanded, the wait gave up, or `signal` aborted. */
 	landed: (tickets: number[], signal: AbortSignal) => Promise<boolean>;
-	/** Run `fn` once `ms` pass; returns what cancels it. */
-	after: (ms: number, fn: () => void) => () => void;
+	/** Run `fn` once `ms` pass; returns what cancels it. Omitted, the
+	 *  wall clock's timer. */
+	after?: (ms: number, fn: () => void) => () => void;
 	/** The settle moved to `quiet`. */
 	change: (quiet: Quiet) => void;
 	/** The guess settled after its play answered: what the play recorded
@@ -63,11 +74,34 @@ export function followSettle(
 	deps: QuietDeps,
 	signal: AbortSignal
 ): Quiet | undefined {
-	void settle;
-	void deps;
-	void signal;
-	return undefined;
+	if (!settle) return undefined;
+	if (settle.state === 'settled') return 'settled';
+	if (settle.state === 'ask' || settle.ticket === undefined) return 'asks';
+	let quiet: Quiet = 'holding';
+	const move = (to: Quiet) => {
+		if (signal.aborted || quiet === to || quiet === 'settled') return;
+		quiet = to;
+		deps.change(to);
+	};
+	const stop = (deps.after ?? wallClock)(HOLD_MS, () => move('asks'));
+	signal.addEventListener('abort', stop, { once: true });
+	void deps.landed([settle.ticket], signal).then((landed) => {
+		stop();
+		if (signal.aborted) return;
+		if (!landed) return move('asks');
+		move('settled');
+		deps.settled();
+	});
+	return 'holding';
+}
+
+/** `fn` once `ms` pass on the wall clock, and what cancels it. */
+function wallClock(ms: number, fn: () => void): () => void {
+	const timer = setTimeout(fn, ms);
+	return () => clearTimeout(timer);
 }
 
 /** Test seam: forget every noted settle. */
-export function __resetGuessSettlesForTests(): void {}
+export function __resetGuessSettlesForTests(): void {
+	settles.clear();
+}

@@ -49,6 +49,10 @@ export function slipState(s: SlipInputs): SlipState {
 	if (s.linked) return 'linked';
 	if (s.switched) return 'switched';
 	if (s.asks === false) return 'none';
+	// A guessed play's quiet settle: its room held while it reads, the
+	// question withdrawn once it settled.
+	if (s.quiet === 'holding') return 'holding';
+	if (s.quiet === 'settled') return 'none';
 	if (!s.settled) return 'holding';
 	return s.offered && s.asking ? 'guess' : 'none';
 }

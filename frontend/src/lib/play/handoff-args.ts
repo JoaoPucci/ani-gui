@@ -47,6 +47,7 @@ export function handoffArgs(input: {
 		guessRow: input.guessRow,
 		cardRow: input.cardRow,
 		guessId: input.guessId,
+		shownId: input.shownId,
 		version: input.version,
 		caption: input.caption
 	});

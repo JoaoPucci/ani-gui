@@ -3,10 +3,12 @@
 //! key it is kept under, the session's account of the episode, and the
 //! copy said to have played.
 
+use crate::app::AppState;
 use crate::commands::play::PlayArgs;
 use crate::commands::play_native_record::Watch;
 use crate::commands::play_native_versions::VersionKind;
 use crate::commands::play_resolution_cache::CachedResolution;
+use crate::commands::play_sources_guess::Guess;
 use crate::commands::session::CreateSessionResponse;
 use crate::offer::plan::Which;
 use crate::offer::play::Resolved;
@@ -22,13 +24,34 @@ pub(crate) fn watch_of(kitsu: &str, resolved: &Resolved, episode: &str) -> Watch
     Watch {
         show_id: crate::history::neutral::key(kitsu),
         title: resolved.show.title.clone(),
-        ep_no: resolved
-            .played
-            .served
-            .listed
-            .as_ref()
-            .map_or_else(|| episode.trim().to_string(), |row| row.episode.clone()),
+        ep_no: served_episode(resolved, episode),
     }
+}
+
+/// The watch of a play of the Kitsu entry `kitsu` that `resolved`
+/// served for `episode`: a guessed card's, on the card's own row
+/// ([`Guess::watch`]), else the entry's ([`watch_of`]).
+pub(crate) fn watch_for(
+    state: &AppState,
+    (guess, kitsu): (Option<Guess<'_>>, &str),
+    resolved: &Resolved,
+    episode: &str,
+) -> Watch {
+    match guess {
+        Some(guess) => guess.watch(state, served_episode(resolved, episode)),
+        None => watch_of(kitsu, resolved, episode),
+    }
+}
+
+/// The episode served: the row a source with a list of its own
+/// matched, else the `episode` asked of a source asked by number.
+fn served_episode(resolved: &Resolved, episode: &str) -> String {
+    resolved
+        .played
+        .served
+        .listed
+        .as_ref()
+        .map_or_else(|| episode.trim().to_string(), |row| row.episode.clone())
 }
 
 /// The key the row a play keeps is read back under: the play's own,

@@ -12,6 +12,7 @@
  */
 
 import { notePlayed } from '$lib/history/guess-plays';
+import { noteGuessSettle } from '$lib/play/guess-hold';
 import type { RetiredSweepReport } from '$lib/diagnostics/retired-sweep';
 import type { CacheReclaimReport } from '$lib/diagnostics/cache-reclaim';
 import { clearAllPositions } from '$lib/play/watch-position';
@@ -273,6 +274,14 @@ export function refillsRelease(tickets: number[]): void {
 
 /** The renderer's one waiter on refills. */
 const refillWaiter = new RefillWaiter(refillsWait, undefined, refillsRelease);
+
+/** Resolves true once one of `tickets` landed, false once they all
+ *  ended unlanded, the waiter gave up, or `signal` aborted: a page
+ *  waiting on work a read was answered ahead of, through the one wait
+ *  every page shares. */
+export function refillLanded(tickets: number[], signal?: AbortSignal): Promise<boolean> {
+	return refillWaiter.landed(tickets, signal);
+}
 
 /** What a read the page waits on a refill for takes: what to do with
  *  the read fetched once more after the refill landed, and what says
@@ -1061,8 +1070,8 @@ export interface PlayArgs {
 	 *  Absent plays the backend's default: the uncensored one, except
 	 *  that with the video sources switched on a play they take plays
 	 *  the copy the episode's number plays, the standard one where a
-	 *  show has both. A guessed Continue card's play and a play naming
-	 *  no Kitsu entry take the released path even then
+	 *  show has both, a guessed Continue card's included. A play naming
+	 *  no Kitsu entry takes the released path even then
 	 *  (`$lib/versions/version-choice.ts`). A version the pick lacks
 	 *  plays the pick. The backend keys its
 	 *  resolution cache on it, so a stamp or an eviction names the
@@ -1117,7 +1126,12 @@ function uiLocale(): string {
 /** Play an episode in the embedded player. Returns the session URLs
  *  the renderer feeds to hls.js after navigating to /play. */
 export function play(args: PlayArgs): Promise<CreateSessionResponse> {
-	return postJson<CreateSessionResponse>('/api/play', withUiLocale(args), { lane: 'resolve' });
+	return postJson<CreateSessionResponse>('/api/play', withUiLocale(args), { lane: 'resolve' }).then(
+		(resp) => {
+			noteGuessSettle(resp);
+			return resp;
+		}
+	);
 }
 
 /** Play an episode in the user's external media player (default mpv).
@@ -1229,6 +1243,7 @@ export function playStream(
 	if (args.guess_row) params.set('guess_row', args.guess_row);
 	if (args.card_row) params.set('card_row', args.card_row);
 	if (args.guess_id) params.set('guess_id', args.guess_id);
+	if (args.shown_id) params.set('shown_id', args.shown_id);
 	if (args.caption) params.set('caption', args.caption);
 	params.set('locale', uiLocale());
 
@@ -1269,6 +1284,8 @@ export function playStream(
 				es.addEventListener('done', (ev) => {
 					try {
 						const resp = JSON.parse((ev as MessageEvent).data) as CreateSessionResponse;
+						// The player the session opens reads its guess's settle.
+						noteGuessSettle(resp);
 						finish(() => resolve(resp));
 					} catch (e) {
 						finish(() => reject(e));
