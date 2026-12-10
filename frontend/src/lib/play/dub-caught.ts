@@ -3,12 +3,13 @@
  * page holds after a play the dub self-check sampled, and what "Look
  * for the dub" does.
  *
- * A play's session says whether the backend's dub self-check samples
- * it (`dub_check`). The page then waits on what the check found
+ * A play's session says whether the backend's dub self-check may
+ * check it (`dub_check`). The page then waits on what the check found
  * (`dubCheckFound`), which the backend tells by the session once the
  * player has been playing a while. A caught dub opens the slip
  * (`slipAfterCheck`); nothing switches by itself. "Look for the dub"
- * (`lookForDub`) plays the episode again in the dub at the moment on
+ * (`lookForDub`) forgets the sessions the page keeps warmed for the
+ * show, then plays the episode again in the dub at the moment on
  * screen: the backend's plan passes the caught file over, and another
  * source's dub plays. When no source has one, the backend says so
  * (`no_dub`) and the subtitled version plays at that moment instead.
@@ -115,11 +116,13 @@ export interface LookForDub {
 	play(mode: 'dub' | 'sub', at: number): Promise<void>;
 }
 
-/** "Look for the dub": the dub again at the moment on screen, found;
+/** "Look for the dub": the show's kept sessions forgotten, then the
+ *  dub again at the moment on screen, found;
  *  none anywhere, the subtitled version there, not found; any other
  *  failure, back to the caught slip, the episode still playing. */
 export async function lookForDub(page: LookForDub): Promise<DubSlip> {
 	const at = page.at();
+	page.forget();
 	try {
 		await page.play('dub', at);
 		return 'found';
