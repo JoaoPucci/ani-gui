@@ -4,6 +4,7 @@
 //! [`super`] for the per-file complexity bar.
 
 use crate::cache::SqlitePool;
+use crate::error::AniError;
 use crate::offer::play::Resolved;
 use crate::sources::facts::ShowScope;
 use crate::sources::joins;
@@ -51,3 +52,14 @@ pub(super) fn moved_to(
     let reach = joins::reaches(pool, &scope, first, resolved.played.alone)?;
     (reach < later).then_some(later)
 }
+
+/// Whether `error`, from the play of the later episode instead, says
+/// nothing has that episode in the audio asked: the file served is then
+/// played as asked. Any other failure may pass, and fails the play.
+pub(super) fn nothing_has(error: &AniError) -> bool {
+    matches!(error, AniError::EpisodeUnavailable)
+}
+
+#[cfg(test)]
+#[path = "play_sources_file_test.rs"]
+mod tests;
