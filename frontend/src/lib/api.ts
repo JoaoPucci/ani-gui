@@ -13,6 +13,7 @@
 
 import { notePlayed } from '$lib/history/guess-plays';
 import { noteGuessSettle } from '$lib/play/guess-session';
+import { sourcesAsked } from '$lib/availability/steps-kept';
 import type { RetiredSweepReport } from '$lib/diagnostics/retired-sweep';
 import type { CacheReclaimReport } from '$lib/diagnostics/cache-reclaim';
 import { clearAllPositions } from '$lib/play/watch-position';
@@ -1308,6 +1309,9 @@ export function playStream(
 					if (settled) return;
 					settled = true;
 					es.close();
+					// Served or not, the sources may keep something new
+					// ($lib/availability/steps-kept).
+					sourcesAsked();
 					fn();
 				};
 				// Cancellation: abort during a streaming resolve closes
@@ -1446,6 +1450,9 @@ export function downloadStream(
 					if (settled) return;
 					settled = true;
 					es.close();
+					// Served or not, the sources may keep something new
+					// ($lib/availability/steps-kept).
+					sourcesAsked();
 					fn();
 				};
 				if (signal) {

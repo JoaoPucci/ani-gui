@@ -4,14 +4,19 @@
  * it gave before. An answer is the backend's to the ask and to what the
  * backend keeps; with the video sources on, one that read something
  * that lapses says when to ask again (`recheck_in`), and is held only
- * until then. Split from the book for the per-file complexity bar.
+ * until then. What the sources keep changes as a play or a download
+ * asks them (a file found holding two episodes, one with nothing at an
+ * episode), so with the switch on every answer kept before such a play
+ * settles is dropped ({@link sourcesAsked}). Split from the book for
+ * the per-file complexity bar.
  */
 
+import { flagOn } from '$lib/flags';
 import type { Steps, StepsAsk } from './steps';
 import type { StepsReader } from './steps-ask';
 
 /** A window and the launch flags it was opened with ($lib/flags). */
-type FlagsWindow = { aniGui?: { flags?: Readonly<Record<string, boolean>> } } | undefined;
+type FlagsWindow = Parameters<typeof flagOn>[1];
 
 export type Reader = StepsReader;
 
@@ -22,6 +27,11 @@ export type Asks = [string, StepsAsk][];
 const answered = new WeakMap<Reader, Map<string, Steps>>();
 /** When an answer that said when to ask again lapses, in milliseconds. */
 const lapses = new WeakMap<Steps, number>();
+/** How many times a play or a download asked the video sources, with
+ *  the switch on: what the answers kept were read against. */
+let facts = 0;
+/** What each answer kept was read against. */
+const readAgainst = new WeakMap<Steps, number>();
 const KEPT = 500;
 
 /** The answers `reader` gave, kept for every book it serves. */
@@ -34,13 +44,14 @@ export function keptBy(reader: Reader): Map<string, Steps> {
 /** What the steps were read against: the answers kept are the
  *  backend's to it. */
 export function factsRevision(): number {
-	return 0;
+	return facts;
 }
 
-/** A play or a download asked the video sources, in the window `win`.
- *  Nothing yet. */
+/** A play or a download asked the video sources, in the window `win`,
+ *  and settled: with the switch on, what they keep may have changed,
+ *  and no answer kept before is taken again. */
 export function sourcesAsked(win: FlagsWindow = globalThis.window): void {
-	void win;
+	if (flagOn('video_sources', win)) facts += 1;
 }
 
 /** Keep the answer to each of `asks`, `steps` in their order, as of
@@ -53,13 +64,14 @@ export function keepAll(
 	now: number = Date.now(),
 	asked: number = factsRevision()
 ): void {
-	void asked;
-	// A failed answer keeps nothing.
-	if (!steps) return;
+	// A failed answer keeps nothing, and one read against what the
+	// sources kept before a play since is stale already.
+	if (!steps || asked !== facts) return;
 	asks.forEach(([, ask], i) => {
 		const key = JSON.stringify(ask);
 		kept.delete(key);
 		kept.set(key, steps[i]);
+		readAgainst.set(steps[i], asked);
 		const recheck = steps[i]?.recheck_in;
 		if (typeof recheck === 'number') lapses.set(steps[i], now + recheck * 1000);
 		if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
@@ -75,8 +87,10 @@ export function keptFor(
 	const key = JSON.stringify(ask);
 	const steps = kept.get(key);
 	const lapse = steps && lapses.get(steps);
-	// An answer that said when to ask again is held only until then.
-	if (lapse !== undefined && lapse <= now) {
+	// An answer that said when to ask again is held only until then,
+	// and none read before a play asked the sources since.
+	const stale = steps !== undefined && readAgainst.get(steps) !== facts;
+	if (stale || (lapse !== undefined && lapse <= now)) {
 		kept.delete(key);
 		return undefined;
 	}

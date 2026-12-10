@@ -33,6 +33,7 @@ import type { Steps, StepsAsk } from './steps';
 import {
 	askAll,
 	byViewer,
+	factsRevision,
 	keepAll,
 	keptBy,
 	keptFor,
@@ -130,9 +131,10 @@ export class StepsBook {
 		while (this.#answer?.key !== this.#wanted) {
 			const asked = { key: this.#wanted, seq: this.#seq };
 			const entries = this.#asks;
+			const against = factsRevision();
 			const steps = await askAll(this.#ask, entries, this.#ended.signal);
 			if (this.#ended.signal.aborted) break;
-			keepAll(this.#kept, entries, steps);
+			keepAll(this.#kept, entries, steps, Date.now(), against);
 			// Drawn, asked for again, or settled, as $lib/availability/
 			// steps-landing has it: an answer for a place since left asks
 			// for the place held now, and none is drawn over a newer one.
