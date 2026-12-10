@@ -253,10 +253,7 @@ where
             ..args.clone()
         };
         match Box::pin(played_since(state, on, &args, None, asked, on_progress)).await {
-            Err(
-                error @ (crate::error::AniError::EpisodeUnavailable
-                | crate::error::AniError::NoDub { .. }),
-            ) => {
+            Err(error @ crate::error::AniError::EpisodeUnavailable) => {
                 tracing::info!(%error, later, "nothing has the later episode; the file served is played");
             }
             played => return played,

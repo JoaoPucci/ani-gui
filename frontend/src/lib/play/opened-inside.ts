@@ -16,7 +16,13 @@
 
 import type { Steps } from '$lib/availability/steps';
 import { placeAt } from './file-place';
-import { readKept, readPosition, savePosition, type PositionStorage } from './watch-position';
+import {
+	markStarted,
+	readKept,
+	readPosition,
+	savePosition,
+	type PositionStorage
+} from './watch-position';
 
 /** Keep the place Continue's answer `steps` opens for `showId`, from
  *  `last`, the episode the history names, when it lies inside a file
@@ -35,6 +41,9 @@ export function openedInside(
 		if (!Number.isFinite(at) || at < 0 || last === null || last <= episode) return null;
 		const into = readPosition(showId, last, storage) ?? 0;
 		savePosition(showId, episode, at + into, Number.NaN, storage, null, { last, split: at });
+		// Started there when nothing was kept: a play answered with the
+		// later episode instead opens it from its start.
+		markStarted(showId, last, storage);
 		return last;
 	}
 	const kept = readKept(showId, episode, storage);

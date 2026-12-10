@@ -107,7 +107,7 @@
 	import { handoffArgs } from '$lib/play/handoff-args';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery, coversOf, splitOf } from '$lib/play/play-url';
-	import { finishFile, finishedFileOf } from '$lib/play/finished-file';
+	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
@@ -1919,13 +1919,16 @@
 				as: playingAs,
 				fromGuess
 			});
+			const forget = (showId: string, ep: number) => clearPosition(showId, ep);
+			// Nothing to tell the backend before the show's detail is read;
+			// the places in the episodes the file holds are forgotten still.
 			if (file) {
 				void finishFile(file, {
 					finished: playFinished,
 					syncTrackers: syncWatchedToTrackers,
-					forget: (showId, ep) => clearPosition(showId, ep)
+					forget
 				});
-			}
+			} else forgetHeld(id, episode, covers, forget);
 		};
 	}
 
