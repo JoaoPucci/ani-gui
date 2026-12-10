@@ -126,6 +126,36 @@ proptest! {
         prop_assert!(asked_first(&show, &ask(n.to_string(), Some("uncensored".to_string()))));
     }
 
+    /// An extra is guessable elsewhere exactly when an audio other than
+    /// the one asked, not known gone, has a guess that reads; what the
+    /// asked audio's own rows say never changes the answer.
+    #[test]
+    fn guessable_elsewhere_is_another_audios_readable_guess(
+        episodes in remembered(),
+        mode in any_mode(),
+        slot in 1u32..40,
+        gone_sub in any::<bool>(),
+        gone_dub in any::<bool>(),
+        reads in prop_oneof![Just("a.invalid"), Just("b.invalid")],
+    ) {
+        let gone = |audio: &str| (audio == "sub" && gone_sub) || (audio == "dub" && gone_dub);
+        let read = |url: &str| url.contains(reads);
+        let expected = ["sub", "dub"].iter().any(|other| {
+            *other != mode
+                && !gone(other)
+                && by_row(&episodes, other, slot).iter().any(|url| read(url))
+        });
+        prop_assert_eq!(guessable_elsewhere(&episodes, &mode, slot, gone, read), expected);
+        let without_asked: Vec<(String, Episode)> = episodes
+            .iter()
+            .map(|(label, episode)| {
+                let rows = episode.rows.iter().filter(|row| row.mode != mode).cloned().collect();
+                (label.clone(), Episode { slot: episode.slot, rows })
+            })
+            .collect();
+        prop_assert_eq!(guessable_elsewhere(&without_asked, &mode, slot, gone, read), expected);
+    }
+
     /// A copy's label names its kind, and nothing else names one.
     #[test]
     fn a_label_names_the_kind_it_spells(label in "[a-z]{0,12}") {

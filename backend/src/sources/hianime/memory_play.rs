@@ -51,9 +51,9 @@ mod fetch;
 
 #[path = "memory_play_guess.rs"]
 mod guess;
-#[cfg(test)]
-use guess::by_row;
 use guess::{asked_first, kind_of};
+#[cfg(test)]
+use guess::{by_row, guessable_elsewhere};
 
 #[path = "memory_play_kept.rs"]
 mod kept;
