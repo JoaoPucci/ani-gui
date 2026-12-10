@@ -10,7 +10,9 @@
  * A file of one episode asks nothing: its start already recorded it.
  */
 
-import type { PlayArgs, PlayFinished } from '$lib/api';
+import type { KitsuAnimeRef, PlayArgs, PlayFinished, VersionKind } from '$lib/api';
+import { playArgsFor } from './owned-play';
+import type { sessionShow } from './session-show';
 
 export interface FinishedFile {
 	/** The play's request, as its start recorded it. */
@@ -56,4 +58,50 @@ export async function finishFile(
 			.catch(() => {});
 	}
 	return marked;
+}
+
+/** The file the player has playing, as it knows it. */
+export interface PlayingFile {
+	/** The show's detail, once read. */
+	show: KitsuAnimeRef | null;
+	/** The show's page id. */
+	showId: string;
+	/** The episode played, and the last its file holds (`null` for one). */
+	episode: number;
+	covers: number | null;
+	/** The audio, version and captions the play was asked in. */
+	mode: 'sub' | 'dub';
+	version?: VersionKind;
+	caption?: string;
+	/** What the session's plays name as their show. */
+	as: ReturnType<typeof sessionShow>;
+	/** Whether the session came from a guessed card. */
+	fromGuess: boolean;
+}
+
+/** What finishing `file` tells the backend and the trackers, built as
+ *  a switch builds its play's request; `null` for a file of one
+ *  episode, or before the show's detail is read. */
+export function finishedFileOf(file: PlayingFile): FinishedFile | null {
+	const title = file.show?.canonical_title;
+	if (file.covers === null || !file.show || !title) return null;
+	return {
+		args: playArgsFor({
+			title,
+			episode: file.episode,
+			mode: file.mode,
+			show: file.show,
+			version: file.version,
+			caption: file.caption,
+			kitsuId: file.as.kitsuId,
+			guessRow: file.as.guessRow,
+			cardRow: file.as.cardRow,
+			guessId: file.as.guessId
+		}),
+		showId: file.showId,
+		covers: file.covers,
+		mirror: file.as.mirrors && !file.fromGuess,
+		seriesTotal: file.show.episode_count ?? null,
+		seriesFinished: file.show.status === 'finished'
+	};
 }

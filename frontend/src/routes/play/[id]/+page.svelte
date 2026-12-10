@@ -107,7 +107,7 @@
 	import { handoffArgs } from '$lib/play/handoff-args';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery, coversOf } from '$lib/play/play-url';
-	import { finishFile } from '$lib/play/finished-file';
+	import { finishFile, finishedFileOf } from '$lib/play/finished-file';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
@@ -1905,33 +1905,20 @@
 	function fileFinished(episode: number, covers: number | null): (() => void) | undefined {
 		if (covers === null) return undefined;
 		return () => {
-			const show = detail;
-			const title = show?.canonical_title;
-			if (!show || !title) return;
-			const as = playingAs;
-			const args = playArgsFor({
-				title,
+			const file = finishedFileOf({
+				show: detail,
+				showId: id,
 				episode,
+				covers,
 				mode: audio,
-				show,
 				version: storedChoice(id),
 				caption: storedCaption(id),
-				kitsuId: as.kitsuId,
-				guessRow: as.guessRow,
-				cardRow: as.cardRow,
-				guessId: as.guessId
+				as: playingAs,
+				fromGuess
 			});
-			void finishFile(
-				{
-					args,
-					showId: id,
-					covers,
-					mirror: as.mirrors && !fromGuess,
-					seriesTotal: show.episode_count ?? null,
-					seriesFinished: show.status === 'finished'
-				},
-				{ finished: playFinished, syncTrackers: syncWatchedToTrackers }
-			);
+			if (file) {
+				void finishFile(file, { finished: playFinished, syncTrackers: syncWatchedToTrackers });
+			}
 		};
 	}
 
