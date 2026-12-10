@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use super::{count_drawing, record, under_full_check, Found};
 use crate::sources::SourceId;
 
-/// [`under_full_check`](super::under_full_check), read off the runtime's threads, after every
-/// change asked for before it ([`in_turn`]): what a play reads.
+/// [`under_full_check`](super::under_full_check), read off the
+/// runtime's threads, after every change asked for before it
+/// ([`in_turn`]): what a play reads.
 pub async fn under_full_check_in_turn(state_dir: PathBuf, id: SourceId) -> Option<u64> {
     in_turn(&state_dir.clone(), move || under_full_check(&state_dir, id))
         .await

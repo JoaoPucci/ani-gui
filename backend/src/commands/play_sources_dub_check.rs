@@ -2,15 +2,17 @@
 //! playback has started, run when the sampler takes it, and what the
 //! player is told of it.
 //!
-//! A play the video sources answer with a first unchecked dub from a
-//! trusted source ([`told_sampled`]) tells its page a check may run
-//! (`dub_check` on the session's answer), and waits, nobody waiting on
-//! it, until the proxy serves media for that session: the player has
-//! started on it. Only then is the play counted
+//! A play the video sources answer with an unchecked dub from a
+//! trusted source, a file no watched play has counted yet
+//! ([`told_sampled`]), tells its page a check may run (`dub_check` on
+//! the session's answer), and waits, nobody waiting on it, until the
+//! proxy serves media for that session: the player has started on it.
+//! Only then is the file marked counted and the play counted
 //! ([`crate::sources::dub::install::counted`]), so a session the app
 //! prepares ahead (the next episode, a page's warm) that nobody plays
-//! moves no count, and media served for another session starts
-//! nothing. A play the sampler does not take tells nothing. For one it
+//! moves no count and leaves the file to its watched play, a file is
+//! counted once however often it is watched, and media served for
+//! another session starts nothing. A play the sampler does not take tells nothing. For one it
 //! takes, [`SETTLE`] later, past the first segments a starting player
 //! asks for, the full check runs
 //! ([`crate::sources::dub::Sample::check`]): the same source's
@@ -26,7 +28,7 @@
 //! caught as the original audio. Nothing tells the page which source,
 //! check or site.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -80,8 +82,8 @@ pub struct DubCheck {
 }
 
 /// `answer`, a play's session, telling its page whether a dub check
-/// may run for it: one may when the play handed back a first unchecked
-/// dub, whose wait starts here.
+/// may run for it: one may when the play handed back an unchecked dub
+/// no watched play has counted, whose wait starts here.
 pub(crate) fn told_sampled(
     state: &Arc<AppState>,
     answer: CreateSessionResponse,
@@ -93,7 +95,7 @@ pub(crate) fn told_sampled(
     let Ok(session) = SessionId::parse(&answer.session_id) else {
         return answer;
     };
-    let tx = book().open(session);
+    let tx = book(&state.state_dir, |book| book.open(session));
     tokio::spawn(run(Arc::clone(state), sample, session, tx));
     CreateSessionResponse {
         dub_check: true,
@@ -101,11 +103,11 @@ pub(crate) fn told_sampled(
     }
 }
 
-/// Where the dub check of `session` stands, waiting up to `wait` while
-/// it is still checking. A session no check runs for, or one forgotten,
-/// has nothing to tell.
-pub(crate) async fn told(session: &SessionId, wait: Duration) -> DubCheckState {
-    let Some(mut rx) = book().get(session) else {
+/// Where the dub check of `session`, a session of `state`, stands,
+/// waiting up to `wait` while it is still checking. A session no check
+/// runs for, or one forgotten, has nothing to tell.
+pub(crate) async fn told(state: &AppState, session: &SessionId, wait: Duration) -> DubCheckState {
+    let Some(mut rx) = book(&state.state_dir, |book| book.get(session)) else {
         return DubCheckState::Clean;
     };
     let finished = rx.wait_for(|state| *state != DubCheckState::Checking);
@@ -182,11 +184,17 @@ const fn state_of(found: &Found) -> DubCheckState {
     }
 }
 
-/// The book of every session's check on this run.
-fn book() -> std::sync::MutexGuard<'static, Book> {
-    static BOOK: LazyLock<Mutex<Book>> = LazyLock::new(Mutex::default);
-    BOOK.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+/// `read` of the book of every session's check on this run, for the
+/// app whose state directory is `state_dir`: one app in a process, and
+/// one book apiece for the apps tests run side by side, so that none
+/// forgets another's checks.
+fn book<T>(state_dir: &std::path::Path, read: impl FnOnce(&mut Book) -> T) -> T {
+    static BOOKS: LazyLock<Mutex<HashMap<std::path::PathBuf, Book>>> =
+        LazyLock::new(Mutex::default);
+    let mut books = BOOKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    read(books.entry(state_dir.to_path_buf()).or_default())
 }
 
 /// The sessions whose checks their pages may ask about, the newest

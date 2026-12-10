@@ -56,13 +56,14 @@ pub(super) struct DubCheckAsk {
 /// stands ([`crate::commands::play_sources_dub_check`]). A session no
 /// check runs for, with the switch on or off, has nothing to tell.
 pub(super) async fn dub_check(
+    State(state): State<Arc<AppState>>,
     Query(ask): Query<DubCheckAsk>,
 ) -> Result<Json<crate::commands::play_sources_dub_check::DubCheck>, AniError> {
     use crate::commands::play_sources_dub_check::{told, DubCheck, ANSWER_WAIT};
     let session =
         crate::proxy::SessionId::parse(&ask.session).map_err(|_| AniError::InvalidRequestBody)?;
     Ok(Json(DubCheck {
-        state: told(&session, ANSWER_WAIT).await,
+        state: told(&state, &session, ANSWER_WAIT).await,
     }))
 }
 

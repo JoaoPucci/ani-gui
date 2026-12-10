@@ -105,7 +105,7 @@ async fn a_sampled_play_is_checked_once_its_player_is_served_and_a_caught_dub_is
     assert!(answer.dub_check, "the page is told a check runs");
     let session = id_of(&answer);
     assert_eq!(
-        told(&session, Duration::ZERO).await,
+        told(&state, &session, Duration::ZERO).await,
         DubCheckState::Checking
     );
     // Nothing is asked before the player is served the session's
@@ -113,12 +113,12 @@ async fn a_sampled_play_is_checked_once_its_player_is_served_and_a_caught_dub_is
     tokio::time::sleep(START_WAIT / 2).await;
     assert_eq!(subs_asked(&log), 0);
     assert_eq!(
-        told(&session, Duration::ZERO).await,
+        told(&state, &session, Duration::ZERO).await,
         DubCheckState::Checking
     );
     state.sessions.note_media_fetch_of(session);
     assert_eq!(
-        told(&session, ANSWER_WAIT).await,
+        told(&state, &session, ANSWER_WAIT).await,
         DubCheckState::Caught,
         "the sub served as the dub"
     );
@@ -134,7 +134,7 @@ async fn a_sampled_play_is_checked_once_its_player_is_served_and_a_caught_dub_is
         "the source is checked from now on"
     );
     assert_eq!(
-        told(&session, Duration::ZERO).await,
+        told(&state, &session, Duration::ZERO).await,
         DubCheckState::Caught,
         "told again"
     );
@@ -150,7 +150,7 @@ async fn the_check_waits_past_the_first_media_before_asking_anything() {
     tokio::time::sleep(SETTLE / 2).await;
     assert_eq!(subs_asked(&log), 0, "not while the player starts");
     assert_eq!(
-        told(&id_of(&answer), ANSWER_WAIT).await,
+        told(&state, &id_of(&answer), ANSWER_WAIT).await,
         DubCheckState::Caught
     );
 }
@@ -165,7 +165,7 @@ async fn a_check_that_cannot_say_tells_nothing_and_is_counted() {
     let answer = told_sampled(&state, session_on(&state), Some(sample));
     state.sessions.note_media_fetch_of(id_of(&answer));
     assert_eq!(
-        told(&id_of(&answer), ANSWER_WAIT).await,
+        told(&state, &id_of(&answer), ANSWER_WAIT).await,
         DubCheckState::Clean
     );
     let kept = watched(&state);
@@ -186,14 +186,14 @@ async fn another_sessions_media_is_not_this_play_starting() {
         tokio::time::sleep(SETTLE).await;
     }
     assert_eq!(
-        told(&id_of(&answer), Duration::ZERO).await,
+        told(&state, &id_of(&answer), Duration::ZERO).await,
         DubCheckState::Checking
     );
     assert_eq!(subs_asked(&log), 0, "nothing asked");
     // Next: the player starts on it.
     state.sessions.note_media_fetch_of(id_of(&answer));
     assert_eq!(
-        told(&id_of(&answer), ANSWER_WAIT).await,
+        told(&state, &id_of(&answer), ANSWER_WAIT).await,
         DubCheckState::Caught
     );
 }
@@ -204,7 +204,7 @@ async fn a_session_no_player_starts_on_is_never_checked() {
     let log = fake::log();
     let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
     assert_eq!(
-        told(&id_of(&answer), START_WAIT + LOOK_AGAIN).await,
+        told(&state, &id_of(&answer), START_WAIT + LOOK_AGAIN).await,
         DubCheckState::Clean,
         "nothing to tell"
     );
@@ -223,7 +223,7 @@ async fn a_session_that_ends_unplayed_drops_its_check() {
     state.sessions.remove(&id_of(&answer));
     let asked = tokio::time::Instant::now();
     assert_eq!(
-        told(&id_of(&answer), START_WAIT).await,
+        told(&state, &id_of(&answer), START_WAIT).await,
         DubCheckState::Clean
     );
     assert!(asked.elapsed() <= LOOK_AGAIN, "noticed at the next look");
@@ -243,7 +243,7 @@ async fn a_watched_play_off_its_turn_is_counted_and_tells_nothing() {
     assert!(answer.dub_check, "a check may run");
     state.sessions.note_media_fetch_of(id_of(&answer));
     assert_eq!(
-        told(&id_of(&answer), ANSWER_WAIT).await,
+        told(&state, &id_of(&answer), ANSWER_WAIT).await,
         DubCheckState::Clean
     );
     assert_eq!(subs_asked(&log), 0, "nothing asked");
@@ -261,7 +261,7 @@ async fn a_file_is_counted_on_its_first_watched_play_alone() {
         let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
         state.sessions.note_media_fetch_of(id_of(&answer));
         assert_eq!(
-            told(&id_of(&answer), ANSWER_WAIT).await,
+            told(&state, &id_of(&answer), ANSWER_WAIT).await,
             DubCheckState::Clean
         );
     }
@@ -275,7 +275,7 @@ async fn a_play_not_sampled_runs_no_check_and_tells_nothing() {
     let answer = told_sampled(&state, session_on(&state), None);
     assert!(!answer.dub_check);
     assert_eq!(
-        told(&id_of(&answer), Duration::ZERO).await,
+        told(&state, &id_of(&answer), Duration::ZERO).await,
         DubCheckState::Clean
     );
     assert!(!install::path_in(&state.state_dir).exists());
@@ -283,9 +283,10 @@ async fn a_play_not_sampled_runs_no_check_and_tells_nothing() {
 
 #[tokio::test]
 async fn an_unknown_session_has_nothing_to_tell_at_once() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
     let started = tokio::time::Instant::now();
     assert_eq!(
-        told(&SessionId::new(), ANSWER_WAIT).await,
+        told(&state, &SessionId::new(), ANSWER_WAIT).await,
         DubCheckState::Clean
     );
     assert!(started.elapsed() < ANSWER_WAIT, "no wait");

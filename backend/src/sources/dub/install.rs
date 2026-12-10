@@ -5,9 +5,10 @@
 //!
 //! Per source whose dub is trusted: the install's offset for the
 //! sampler ([`super::sample`]), drawn once at the first play counted;
-//! how many first plays were counted and how many were sampled; what
-//! the checks found, a hit with its date, show and episode; and since
-//! when the source is under the full check on this install.
+//! how many files' first watched plays were counted and how many were
+//! sampled; what the checks found, a hit with its date, show and
+//! episode; and since when the source is under the full check on this
+//! install.
 //!
 //! **Why here, and not in the cache.** "Clear cache" deletes every row
 //! of the metadata cache and every cached image; it leaves the state
@@ -93,8 +94,9 @@ pub enum Found {
 }
 
 impl Watched {
-    /// Count one first play, drawing the offset with `draw` when none
-    /// is drawn yet, and say whether the play is sampled.
+    /// Count one file's first watched play, drawing the offset with
+    /// `draw` when none is drawn yet, and say whether the play is
+    /// sampled.
     pub fn counted(&mut self, draw: impl FnOnce() -> u64) -> bool {
         let offset = *self
             .offset
