@@ -387,3 +387,63 @@ async fn a_copy_removed_while_a_read_is_out_leaves_the_other_copies_stamps_put_r
         Some((3, "2.5".to_string()))
     );
 }
+
+/// What one read of the show picked: its one copy, listed as
+/// `episodes`.
+fn picked_of(episodes: &[EpisodeRef]) -> crate::commands::listing_picked::Picked<'_> {
+    crate::commands::listing_picked::Picked {
+        provider: ProviderId::Hianime,
+        copies: vec![crate::commands::listing_picked::CopyRead {
+            kind: None,
+            key: KEY.to_string(),
+            title: "Recap Show",
+            episodes,
+            unread_past: None,
+        }],
+        unread_past: None,
+        rows: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn a_listing_heard_before_the_one_kept_does_not_replace_it() {
+    // A play picks its listing, then waits on an embed. A check begun
+    // after that pick reads the listing with a fifth episode added and
+    // learns it. The play, learning last, does not put its older
+    // listing back over the newer.
+    use crate::commands::listing_tags::{Begun, ListingSink, Recorder};
+    let table = site();
+    let state = state(&table, true);
+    let older = retagged_listing();
+    let mut newer = retagged_listing();
+    newer.push(row(315, 5, Some("4")));
+    let play = Recorder::new(&state).learning_for(Some(KITSU));
+    let check = Recorder::new(&state).learning_for(Some(KITSU));
+    play.heard(KEY, &older, Begun::now().picked());
+    check.heard(KEY, &newer, Begun::now().picked());
+    check.picked(&picked_of(&newer));
+    play.picked(&picked_of(&older));
+    let kept = memory::listing(&state.cache_pool, KITSU).expect("kept");
+    assert_eq!(kept.copies[0].listed.len(), 5, "{kept:?}");
+}
+
+#[tokio::test]
+async fn a_listing_heard_while_the_kept_one_was_heard_replaces_it() {
+    // Two reads that asked for the listing before either picked cannot
+    // be told apart in time: the one learned last is kept.
+    use crate::commands::listing_tags::{Begun, ListingSink, Recorder};
+    let table = site();
+    let state = state(&table, true);
+    let older = retagged_listing();
+    let mut newer = retagged_listing();
+    newer.push(row(315, 5, Some("4")));
+    let play = Recorder::new(&state).learning_for(Some(KITSU));
+    let check = Recorder::new(&state).learning_for(Some(KITSU));
+    let (play_begun, check_begun) = (Begun::now(), Begun::now());
+    play.heard(KEY, &older, play_begun.picked());
+    check.heard(KEY, &newer, check_begun.picked());
+    check.picked(&picked_of(&newer));
+    play.picked(&picked_of(&older));
+    let kept = memory::listing(&state.cache_pool, KITSU).expect("kept");
+    assert_eq!(kept.copies[0].listed.len(), 4, "{kept:?}");
+}
