@@ -29,8 +29,8 @@ pub fn forget_rows(pool: &SqlitePool, kitsu_id: &str, key: &str, episode: &str, 
 
 /// Drop `extra` from copy `key`: every address it could be played at
 /// answered that it is gone, with no rows of its own that play and no
-/// guess left to ask in any audio. The next listing read lists it
-/// again if hianime still does. A listing read since that lists it at
+/// guess left to ask in any audio. The next listing read that is kept
+/// lists it again if hianime still does. A listing read since that lists it at
 /// another row was not guessed there, and keeps it (`still_at`).
 pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, extra: &Extra) {
     let _held = WRITE
@@ -47,7 +47,7 @@ pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, extra: &Extra)
 
 /// Note that every guessed address of `extra` of copy `key` answered
 /// gone in `mode`: it is not guessed there again, and is offered there
-/// only from rows of its own, until the listing is read again. A
+/// only from rows of its own, until a listing read is kept. A
 /// listing read since that lists it at another row was not guessed
 /// there, and is left as it is (`still_at`).
 pub fn forget_guesses(pool: &SqlitePool, kitsu_id: &str, key: &str, extra: &Extra, mode: &str) {

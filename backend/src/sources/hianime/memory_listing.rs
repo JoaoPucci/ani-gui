@@ -57,7 +57,7 @@ pub struct Listing {
     pub formers: Vec<(String, String, String)>,
     /// The extras whose every guessed address answered gone in an
     /// audio: (copy key, the app's label, audio mode). Cleared by the
-    /// next read of the listing.
+    /// next read of the listing that is kept ([`Listing::over`]).
     #[serde(default)]
     pub gone: Vec<(String, String, String)>,
     /// When the listing was heard ([`crate::commands::listing_tags::Hearing`]):

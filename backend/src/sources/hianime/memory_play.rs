@@ -41,7 +41,7 @@
 //! ([`super::memory::forget_guesses`]), when it has rows of its own
 //! that play or a guess still to ask in another audio. Otherwise it
 //! leaves the listing ([`super::memory::forget_extra`]). Either holds
-//! until hianime's listing is read again, and neither touches a listing
+//! until a read of hianime's listing is kept, and neither touches a listing
 //! read while the guesses were out that moved the extra to another row.
 //! Any other failure keeps what is remembered. Nothing here is hianime's site answering, so nothing is
 //! recorded in its health.

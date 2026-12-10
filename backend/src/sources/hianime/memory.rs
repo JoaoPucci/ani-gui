@@ -33,7 +33,9 @@
 //! each time hianime's listing of the show is read, keeping only a
 //! settled numbering past the same recap, unless that read was heard
 //! wholly before the listing kept ([`Listing::over`]); an episode's
-//! rows are replaced when that episode's rows are read again. A row is
+//! rows are replaced when that episode's rows are read again, by a read
+//! not older than the listing kept or, from an older one, only where
+//! the kept listing still gives them their row ([`Listing::takes_rows`]). A row is
 //! dropped only when its own page answers that it is gone
 //! ([`forget_rows`]), never for a timeout, a server error or a site
 //! being down. What is kept of a show goes with the show's history
