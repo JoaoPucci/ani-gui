@@ -7,9 +7,10 @@
  * row, and the slip asks nothing), nothing settles it (the slip asks),
  * or still reading, with a ticket that lands when the guess settles
  * and ends unlanded when it does not. While it reads the slip keeps
- * its room empty, until the ticket ends or {@link HOLD_MS} pass,
- * whichever is first; a ticket that lands after that still settles
- * the guess, and the question is withdrawn. A play with the switch off
+ * its room empty, until the ticket lands, the ticket ends unlanded and
+ * what is known says nothing (below), or {@link HOLD_MS} pass,
+ * whichever is first; a settle that comes after that still settles the
+ * guess, and the question is withdrawn. A play with the switch off
  * carries no settle, and its slip is the released one.
  *
  * The answer reaches the player through the session it opened: the

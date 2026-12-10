@@ -15,8 +15,9 @@
 //! check, follows one already running. The check teaches the memory,
 //! which then says. hianime down, though switched on, is asked nothing:
 //! what it remembers still settles the guess, as a play is still served
-//! from it; else nothing does. Switched off, its memory is hidden
-//! ([`memory::memory_usable`]) and nothing settles the guess.
+//! from it; else nothing does. Switched off, hianime has no seat in the
+//! play ([`crate::offer::standing::seats`]), so its memory is not read,
+//! as [`memory::memory_usable`] rules, and nothing settles the guess.
 
 use std::sync::Arc;
 
