@@ -7,7 +7,6 @@
  */
 
 import type { Steps } from './steps';
-import { lapseIn } from './steps-kept';
 
 /** An answer drawn: the steps for each viewer, by key. */
 export interface Drawn {
@@ -36,4 +35,13 @@ export class Lapse<A extends Drawn> {
 		if (secs === null || this.#signal.aborted) return;
 		this.#timer = setTimeout(() => this.#lapsed(drawn), secs * 1000);
 	}
+}
+
+/** The soonest any of `steps` lapses, in seconds after it was given:
+ *  the least `recheck_in` among them, or `null` when none says. */
+export function lapseIn(steps: Record<string, Steps>): number | null {
+	const secs = Object.values(steps)
+		.map((one) => one.recheck_in)
+		.filter((n): n is number => typeof n === 'number');
+	return secs.length === 0 ? null : Math.min(...secs);
 }
