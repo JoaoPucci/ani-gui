@@ -1,6 +1,6 @@
 //! A dub play's part in the self-check (section 5.4): whether a source's
-//! dub is judged as trusted on this install, and the sample a play
-//! answers when the sampler takes it. Split from the walk for the
+//! dub is judged as trusted on this install, and the sample a first
+//! unchecked play answers, for the sampler to count once it is watched. Split from the walk for the
 //! per-file complexity bar.
 
 use super::{Seat, Walk};
@@ -11,21 +11,33 @@ impl Walk<'_, '_> {
     /// Whether `seat`'s dub is judged as trusted in this play: as its
     /// descriptor declares, unless the self-check caught it on this
     /// install.
-    pub(super) fn trusts(&self, seat: &Seat) -> bool {
+    /// The record is read off the runtime's threads, and nothing of the
+    /// walk is held while it is.
+    pub(super) fn trusts(&self, seat: &Seat) -> impl std::future::Future<Output = bool> + Send {
         let descriptor = seat.source.descriptor();
-        descriptor.trusts.dub_same_as_sub.is_trusted()
-            && self
-                .install
-                .is_none_or(|dir| install::under_full_check(dir, descriptor.id).is_none())
+        let declared = descriptor.trusts.dub_same_as_sub.is_trusted();
+        let (id, dir) = (
+            descriptor.id,
+            self.install.map(std::path::Path::to_path_buf),
+        );
+        async move {
+            match dir {
+                _ if !declared => false,
+                None => true,
+                Some(dir) => install::under_full_check_in_turn(dir, id).await.is_none(),
+            }
+        }
     }
 
-    /// The sample of step `i`'s file `served`, which plays: counted
-    /// when it was a first unchecked play, and answered when the
-    /// sampler takes it. Nothing with no record to count in.
+    /// The sample of step `i`'s file `served`, which plays, when it is a
+    /// first unchecked play: the self-check may take it once a player
+    /// is served its session, and counts it only then
+    /// (`commands::play_sources_dub_check`). Nothing with no install to
+    /// count on. Nothing is read or written here.
     pub(super) fn sampled(&self, i: usize, served: &Served) -> Option<Sample> {
-        let dir = self.install.filter(|_| self.firsts[i])?;
+        self.install.filter(|_| self.firsts[i])?;
         let seat = self.seat(i);
-        install::count(dir, seat.source.descriptor().id).then(|| Sample {
+        Some(Sample {
             source: std::sync::Arc::clone(&seat.source),
             show: self.asked.show.clone(),
             ask: self.asking(i, seat),

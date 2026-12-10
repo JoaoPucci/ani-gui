@@ -268,6 +268,9 @@ pub struct SessionTable {
         >,
     >,
     media_activity: Arc<std::sync::Mutex<Option<Instant>>>,
+    /// The sessions the proxy has served media for: the player has
+    /// started on them ([`Self::media_served`]).
+    served: Arc<dashmap::DashSet<SessionId>>,
     /// Woken each time a media fetch is noted, so a download waiting
     /// on the record learns of playback at once rather than at its
     /// next look.
@@ -320,6 +323,7 @@ impl SessionTable {
     pub fn remove(&self, id: &SessionId) {
         self.inner.remove(id);
         self.variables.remove(id);
+        self.served.remove(id);
     }
 
     /// Keep what one of a session's master responses defined, while the
@@ -391,6 +395,7 @@ impl SessionTable {
         // session while it holds the variables, so none should be left
         // without one.
         self.variables.retain(|id, _| self.inner.contains_key(id));
+        self.served.retain(|id| self.inner.contains_key(id));
         n
     }
 
@@ -403,7 +408,7 @@ impl SessionTable {
     /// [`Self::note_media_fetch`] is, and the session marked as one the
     /// player started on, for as long as the table holds it.
     pub fn note_media_fetch_of(&self, id: SessionId) {
-        let _ = id;
+        self.served.insert(id);
         self.note_media_fetch();
     }
 
@@ -411,8 +416,7 @@ impl SessionTable {
     /// player started on it. False once the session is gone.
     #[must_use]
     pub fn media_served(&self, id: &SessionId) -> bool {
-        let _ = id;
-        false
+        self.served.contains(id)
     }
 
     /// [`Self::note_media_fetch`] at an explicit instant. The latest

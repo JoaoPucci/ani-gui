@@ -23,7 +23,10 @@
 //! write replaces it. Writes go to a temporary file renamed over the
 //! record, so a write cut short leaves the old record whole, and one
 //! process-wide lock holds each read and write together, so two plays
-//! counted at once count twice. Nothing in it leaves the machine.
+//! counted at once count twice. The play's own path never writes it:
+//! a play is counted, and what its check found kept, from the check's
+//! task, on the blocking pool and in the order asked ([`counted`],
+//! [`recorded`]). Nothing in it leaves the machine.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -150,15 +153,18 @@ pub fn under_full_check(state_dir: &Path, id: SourceId) -> Option<u64> {
         .and_then(|watched| watched.full_check_since)
 }
 
-/// Count a first dub play from `id`, and say whether it is sampled. The
-/// offset is drawn from the thread's random source.
-#[must_use]
-pub fn count(state_dir: &Path, id: SourceId) -> bool {
-    count_drawing(state_dir, id, || rand::random::<u64>())
+/// [`under_full_check`], read off the runtime's threads, after every
+/// change asked for before it ([`in_turn`]): what a play reads.
+pub async fn under_full_check_in_turn(state_dir: PathBuf, id: SourceId) -> Option<u64> {
+    in_turn(&state_dir.clone(), move || under_full_check(&state_dir, id))
+        .await
+        .flatten()
 }
 
-/// Count a first dub play from `id`, and say whether it is sampled,
-/// off the runtime's threads, after every change asked for before it.
+/// Count a first dub play from `id`, and say whether it is sampled. The
+/// offset is drawn from the thread's random source. Written off the
+/// runtime's threads, after every change asked for before it
+/// ([`in_turn`]).
 pub async fn counted(state_dir: PathBuf, id: SourceId) -> bool {
     counted_drawing(state_dir, id, || rand::random::<u64>()).await
 }
@@ -169,19 +175,50 @@ pub async fn counted_drawing(
     id: SourceId,
     draw: impl FnOnce() -> u64 + Send + 'static,
 ) -> bool {
-    let _ = (state_dir, id, draw);
-    false
+    in_turn(&state_dir.clone(), move || {
+        count_drawing(&state_dir, id, draw)
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// Keep what a sampled check of `id` found, off the runtime's threads,
-/// after every change asked for before it.
+/// after every change asked for before it ([`in_turn`]).
 pub async fn recorded(state_dir: PathBuf, id: SourceId, found: Found) {
-    let _ = (state_dir, id, found);
+    in_turn(&state_dir.clone(), move || record(&state_dir, id, found)).await;
 }
 
-/// [`count`], drawing the offset with `draw`. A count that cannot be
-/// kept samples nothing: a record that cannot be written would
-/// otherwise count every play as the first.
+/// The order changes to each record were asked for in, by its state
+/// directory: one record per install, and one per test's scratch
+/// directory.
+static TURNS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<PathBuf, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+> = std::sync::LazyLock::new(std::sync::Mutex::default);
+
+/// `work` on the record in `state_dir`, run on the blocking pool once
+/// every change asked for before it has been made: the record's lock
+/// hands its turns out first come, first served, so two counts of one
+/// source are kept in the order they were asked for. `None` when
+/// `work` panicked.
+async fn in_turn<T: Send + 'static>(
+    state_dir: &Path,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let turns = std::sync::Arc::clone(
+        TURNS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(state_dir.to_path_buf())
+            .or_default(),
+    );
+    let _turn = turns.lock().await;
+    tokio::task::spawn_blocking(work).await.ok()
+}
+
+/// Count a first dub play from `id` now, drawing the offset with
+/// `draw`, and say whether it is sampled. A count that cannot be kept
+/// samples nothing: a record that cannot be written would otherwise
+/// count every play as the first.
 #[must_use]
 pub fn count_drawing(state_dir: &Path, id: SourceId, draw: impl FnOnce() -> u64) -> bool {
     changed(state_dir, id, |watched| watched.counted(draw)).unwrap_or(false)

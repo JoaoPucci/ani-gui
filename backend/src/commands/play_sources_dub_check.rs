@@ -1,17 +1,23 @@
-//! The dub self-check of a play the sampler took (section 5.4), run
-//! after the play's playback has started, and what the player is told
-//! of it.
+//! The dub self-check of a play (section 5.4): counted once its
+//! playback has started, run when the sampler takes it, and what the
+//! player is told of it.
 //!
-//! A play the video sources answer with a sample ([`told_sampled`])
-//! tells its page so (`dub_check` on the session's answer), and the
-//! check waits, nobody waiting on it, until the proxy serves the player
-//! media after the answer: the player has started. [`SETTLE`] later,
-//! past the first segments a starting player asks for, the full check
-//! runs ([`crate::sources::dub::Sample::check`]): the same source's
+//! A play the video sources answer with a first unchecked dub from a
+//! trusted source ([`told_sampled`]) tells its page a check may run
+//! (`dub_check` on the session's answer), and waits, nobody waiting on
+//! it, until the proxy serves media for that session: the player has
+//! started on it. Only then is the play counted
+//! ([`crate::sources::dub::install::counted`]), so a session the app
+//! prepares ahead (the next episode, a page's warm) that nobody plays
+//! moves no count, and media served for another session starts
+//! nothing. A play the sampler does not take tells nothing. For one it
+//! takes, [`SETTLE`] later, past the first segments a starting player
+//! asks for, the full check runs
+//! ([`crate::sources::dub::Sample::check`]): the same source's
 //! sub is asked as a play the app prepares, behind every request a
 //! viewer waits on, and the file's playlists and segments are read at
-//! the background's turn. Playback that does not start within
-//! [`START_WAIT`] runs no check.
+//! the background's turn. A session that ends, or is not played within
+//! [`START_WAIT`], runs no check.
 //!
 //! What it found is kept in the install's record
 //! ([`crate::sources::dub::install`]): a hit puts the source under the
@@ -22,7 +28,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Serialize;
 
@@ -32,9 +38,9 @@ use crate::proxy::{SessionId, SessionTable};
 use crate::sources::dub::install::{self, Found};
 use crate::sources::dub::Sample;
 
-/// How long a sampled play's playback has to start before its check is
-/// dropped: a viewer who left before the first frame watched nothing.
-pub const START_WAIT: Duration = Duration::from_secs(5 * 60);
+/// How long a sampled play's session may wait to be played before its
+/// check is dropped: as long as a session lives.
+pub const START_WAIT: Duration = crate::proxy::token::DEFAULT_SESSION_TTL;
 
 /// How often a check waiting on its session looks whether the session
 /// is still there, when no media is served to wake it.
@@ -74,7 +80,8 @@ pub struct DubCheck {
 }
 
 /// `answer`, a play's session, telling its page whether a dub check
-/// runs for it: one does when the play was sampled, and starts here.
+/// may run for it: one may when the play handed back a first unchecked
+/// dub, whose wait starts here.
 pub(crate) fn told_sampled(
     state: &Arc<AppState>,
     answer: CreateSessionResponse,
@@ -87,7 +94,7 @@ pub(crate) fn told_sampled(
         return answer;
     };
     let tx = book().open(session);
-    tokio::spawn(run(Arc::clone(state), sample, Instant::now(), tx));
+    tokio::spawn(run(Arc::clone(state), sample, session, tx));
     CreateSessionResponse {
         dub_check: true,
         ..answer
@@ -111,43 +118,47 @@ pub(crate) async fn told(session: &SessionId, wait: Duration) -> DubCheckState {
     told
 }
 
-/// The check of `sample`, answered at `answered`: once the player is
-/// served after it, and [`SETTLE`] later; told through `tx`.
+/// The check of `sample`, played in `session`: once the proxy serves
+/// the session's media, and [`SETTLE`] later; told through `tx`.
 async fn run(
     state: Arc<AppState>,
     sample: Sample,
-    answered: Instant,
+    session: SessionId,
     tx: tokio::sync::watch::Sender<DubCheckState>,
 ) {
-    let told = if started(&state.sessions, answered).await {
-        tokio::time::sleep(SETTLE).await;
-        let found = sample
-            .check(&state.cache_pool, crate::sources::facts::now())
-            .await;
-        let told = state_of(&found);
-        let id = sample.source.descriptor().id;
-        install::record(&state.state_dir, id, found);
-        told
-    } else {
-        DubCheckState::Clean
-    };
+    let id = sample.source.descriptor().id;
+    let dir = state.state_dir.clone();
+    let told =
+        if started(&state.sessions, &session).await && install::counted(dir.clone(), id).await {
+            tokio::time::sleep(SETTLE).await;
+            let found = sample
+                .check(&state.cache_pool, crate::sources::facts::now())
+                .await;
+            let told = state_of(&found);
+            install::recorded(dir, id, found).await;
+            told
+        } else {
+            DubCheckState::Clean
+        };
     let _ = tx.send(told);
 }
 
-/// Whether the proxy serves the player media after `answered`, within
-/// [`START_WAIT`]: the play's playback started.
-async fn started(sessions: &SessionTable, answered: Instant) -> bool {
+/// Whether the proxy serves media for `session` while it lives, within
+/// [`START_WAIT`]: a player started on it.
+async fn started(sessions: &SessionTable, session: &SessionId) -> bool {
     let deadline = tokio::time::Instant::now() + START_WAIT;
     loop {
         let noted = sessions.media_noted().notified();
         tokio::pin!(noted);
         noted.as_mut().enable();
-        if sessions.playback_live(answered.elapsed()) {
+        if sessions.media_served(session) {
             return true;
         }
-        if tokio::time::timeout_at(deadline, noted).await.is_err() {
+        let now = tokio::time::Instant::now();
+        if now >= deadline || sessions.get(session).is_none() {
             return false;
         }
+        let _ = tokio::time::timeout_at(deadline.min(now + LOOK_AGAIN), noted).await;
     }
 }
 

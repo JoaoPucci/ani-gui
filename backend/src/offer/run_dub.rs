@@ -35,7 +35,7 @@ impl Walk<'_, '_> {
             now: self.now,
         };
         let id = self.steps[i].source;
-        let trusted = self.trusts(&seat);
+        let trusted = self.trusts(&seat).await;
         let judgment = self
             .watch
             .over(id, judge_trusting(&judging, &served, trusted))
