@@ -75,10 +75,12 @@ proptest! {
     ) {
         let key = |k: u8| format!("hianime:show-{k}");
         let before = Listing {
-            copies: before_keys.iter().map(|k| copy(key(*k))).collect(),
+            copies: before_keys
+                .iter()
+                .map(|k| Copy { unread_past, ..copy(key(*k)) })
+                .collect(),
             gone: gone.iter().map(|(k, m)| (key(*k), "12.5".to_string(), m.clone())).collect(),
             formers: gone.iter().map(|(k, _)| (key(*k), "12.5".to_string(), "24.5".to_string())).collect(),
-            unread_past,
             ..Listing::default()
         };
         let read = Listing {
@@ -147,8 +149,9 @@ proptest! {
                 key: "hianime:a-1".to_string(),
                 title: "A Show",
                 episodes: &episodes,
+                unread_past: false,
             }],
-            unread_past: false,
+            unread_past: None,
             rows: Vec::new(),
         };
         let mut read = Listing::read(&picked);
@@ -224,8 +227,9 @@ proptest! {
                 key: "hianime:a-1".to_string(),
                 title: "A Show",
                 episodes: &episodes,
+                unread_past: false,
             }],
-            unread_past: false,
+            unread_past: None,
             rows: ids.iter().map(|id| (*id, Vec::new())).collect(),
         };
         let read = episodes_read(&picked);

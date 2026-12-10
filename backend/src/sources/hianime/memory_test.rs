@@ -61,15 +61,17 @@ fn picked<'a>(
                 key: STANDARD.to_string(),
                 title: "A Show",
                 episodes: standard,
+                unread_past: false,
             },
             CopyRead {
                 kind: Some(VersionKind::Uncensored),
                 key: UNCENSORED.to_string(),
                 title: "A Show",
                 episodes: uncensored,
+                unread_past: false,
             },
         ],
-        unread_past: false,
+        unread_past: None,
         rows,
     }
 }

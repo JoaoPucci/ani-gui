@@ -234,6 +234,23 @@ async fn taught_copies(
     rows: Vec<(u64, Vec<ServerEmbed>)>,
     unread_past: bool,
 ) {
+    taught_apart(
+        state,
+        (standard, unread_past),
+        (uncensored, unread_past),
+        rows,
+    )
+    .await;
+}
+
+/// What a read taught: the standard and the uncensored copy, each with
+/// whether its rows past the count were left unread.
+async fn taught_apart(
+    state: &Arc<AppState>,
+    (standard, standard_unread): (&[EpisodeRef], bool),
+    (uncensored, uncensored_unread): (&[EpisodeRef], bool),
+    rows: Vec<(u64, Vec<ServerEmbed>)>,
+) {
     memory::learn(
         &state.cache_pool,
         on_in(state).await,
@@ -246,15 +263,17 @@ async fn taught_copies(
                     key: STANDARD.to_string(),
                     title: "A Show",
                     episodes: standard,
+                    unread_past: standard_unread,
                 },
                 CopyRead {
                     kind: Some(VersionKind::Uncensored),
                     key: UNCENSORED.to_string(),
                     title: "A Show (Uncensored)",
                     episodes: uncensored,
+                    unread_past: uncensored_unread,
                 },
             ],
-            unread_past,
+            unread_past: (standard_unread || uncensored_unread).then_some(12),
             rows,
         },
     );
@@ -714,6 +733,39 @@ async fn rows_kept_under_a_label_the_listing_no_longer_gives_their_row_are_not_p
         kept(&stood).versions.is_empty(),
         "no copy but the numbered one has a row it lists now"
     );
+}
+
+#[tokio::test]
+async fn an_episode_past_the_count_is_unverified_only_in_a_copy_left_unread_there() {
+    // The standard copy's rows past the count were read; the uncensored
+    // copy's were left as they came.
+    let thirteen = page_on(1, "stream/mal/9/13/sub");
+    let copy_13 = page_on(0, "stream/s-2/5013/sub");
+    let stood = stood(
+        Addresses::default()
+            .says(&thirteen, Says::Plays)
+            .says(&copy_13, Says::Plays),
+    );
+    let (mut standard, mut uncensored) = (twelve(100), twelve(200));
+    standard.push(row(113, 13, None));
+    uncensored.push(row(213, 13, None));
+    taught_apart(
+        &stood.state,
+        (&standard, false),
+        (&uncensored, true),
+        vec![
+            (113, vec![server(&thirteen)]),
+            (213, vec![server(&copy_13)]),
+        ],
+    )
+    .await;
+    for (version, unverified) in [(None, false), (Some("uncensored"), true)] {
+        let served = played(&stood, &CLOSED, "13", version)
+            .await
+            .expect("served from memory");
+        let listed = served.listed.expect("listed");
+        assert_eq!(listed.unverified, unverified, "{version:?}");
+    }
 }
 
 #[tokio::test]

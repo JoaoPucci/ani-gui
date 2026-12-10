@@ -74,3 +74,82 @@ fn every_copy_is_handed_on_under_its_own_title() {
     assert_eq!(picked.copies.len(), 1);
     assert_eq!(picked.copies[0].title, "A Show");
 }
+
+/// A pick of a standard copy listing `standard` and an uncensored one
+/// listing `uncensored`, playing the standard one, its rows past
+/// Kitsu's count left unread when `unread_past` says.
+fn pick_of(
+    standard: Vec<EpisodeRef>,
+    uncensored: Vec<EpisodeRef>,
+    unread_past: Option<u32>,
+) -> PickedShow {
+    PickedShow {
+        versions: vec![
+            ShowVersion {
+                kind: VersionKind::Standard,
+                hit: hit("a-show-1", "A Show"),
+                episodes: standard.clone(),
+            },
+            ShowVersion {
+                kind: VersionKind::Uncensored,
+                hit: hit("a-show-2", "A Show (Uncensored)"),
+                episodes: uncensored,
+            },
+        ],
+        unread_past,
+        ..PickedShow::listed(hit("a-show-1", "A Show"), standard)
+    }
+}
+
+/// `n` rows whose tags number them as the listing does not: a listing
+/// read by its own tags, not by position.
+fn tagged(n: u32) -> Vec<EpisodeRef> {
+    rows(n)
+        .into_iter()
+        .map(|row| EpisodeRef {
+            number2: Some(row.number.to_string()),
+            ..row
+        })
+        .collect()
+}
+
+fn unread(picked: &Picked<'_>) -> Vec<bool> {
+    picked.copies.iter().map(|c| c.unread_past).collect()
+}
+
+#[test]
+fn a_copy_is_unread_past_the_count_as_the_pick_says_where_the_pick_reads_for_it() {
+    // The pick reads the rows past the count for every copy listed by
+    // position as the copy it plays is: left unread, every such copy is.
+    let show = pick_of(rows(13), rows(13), Some(12));
+    let picked = Picked::of(ProviderId::TestA, &show, Vec::new());
+    assert_eq!(picked.unread_past, Some(12));
+    assert_eq!(unread(&picked), [true, true]);
+    let show = pick_of(rows(13), rows(13), None);
+    assert_eq!(
+        unread(&Picked::of(ProviderId::TestA, &show, Vec::new())),
+        [false, false]
+    );
+}
+
+#[test]
+fn a_copy_listed_otherwise_than_the_one_played_is_unread_past_the_count() {
+    // The reading of the copy that plays is taken by another copy only
+    // when it lists the same rows by position. One that lists more is
+    // not read with it, and its rows past the count say nothing of what
+    // they are. One numbered by its own tags is read by them.
+    let show = pick_of(rows(12), rows(13), None);
+    assert_eq!(
+        unread(&Picked::of(ProviderId::TestA, &show, Vec::new())),
+        [false, true]
+    );
+    for unread_past in [None, Some(12)] {
+        let show = pick_of(rows(13), tagged(14), unread_past);
+        let picked = Picked::of(ProviderId::TestA, &show, Vec::new());
+        assert_eq!(
+            unread(&picked),
+            [unread_past.is_some(), false],
+            "{unread_past:?}"
+        );
+    }
+}

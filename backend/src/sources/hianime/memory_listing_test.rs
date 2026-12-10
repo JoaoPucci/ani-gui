@@ -46,8 +46,9 @@ fn once<'a>(episodes: &'a [EpisodeRef], rows: Vec<(u64, Vec<ServerEmbed>)>) -> P
             key: "hianime:a-show-1".to_string(),
             title: "A Show",
             episodes,
+            unread_past: false,
         }],
-        unread_past: false,
+        unread_past: None,
         rows,
     }
 }
@@ -61,15 +62,17 @@ fn twice<'a>(standard: &'a [EpisodeRef], uncensored: &'a [EpisodeRef]) -> Picked
                 key: "hianime:a-show-1".to_string(),
                 title: "A Show",
                 episodes: standard,
+                unread_past: false,
             },
             CopyRead {
                 kind: Some(VersionKind::Uncensored),
                 key: "hianime:a-show-uncensored-2".to_string(),
                 title: "A Show (Uncensored)",
                 episodes: uncensored,
+                unread_past: false,
             },
         ],
-        unread_past: false,
+        unread_past: None,
         rows: Vec::new(),
     }
 }
@@ -118,10 +121,8 @@ fn a_show_listed_once_is_one_unlabelled_copy_with_its_appended_extra() {
 #[test]
 fn a_listing_left_unread_past_the_count_names_no_extra() {
     let episodes = twelve_and_a_recap();
-    let picked = Picked {
-        unread_past: true,
-        ..once(&episodes, Vec::new())
-    };
+    let mut picked = once(&episodes, Vec::new());
+    picked.copies[0].unread_past = true;
     assert!(Listing::read(&picked).copies[0].extras.is_empty());
 }
 
@@ -232,6 +233,7 @@ fn a_listing_read_again_is_replaced_by_the_read() {
             key: "hianime:a-show-1".to_string(),
             title: "A Show",
             episodes: &episodes,
+            unread_past: false,
         }],
         ..once(&episodes, Vec::new())
     });
