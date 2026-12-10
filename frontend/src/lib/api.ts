@@ -1152,6 +1152,13 @@ export function evictPlayCache(args: PlayArgs): Promise<void> {
  *
  *  Click handlers fire markWatched as a side-effect after getOrFire
  *  resolves. Best-effort: caller should `void markWatched(...).catch(()=>{})`. */
+/** Tell the backend the file `args` played was watched to its end. When
+ *  it holds several episodes, the backend records the watch at the
+ *  last of them and answers it; otherwise it records nothing. */
+export function playFinished(args: PlayArgs): Promise<PlayFinished> {
+	return postJson<PlayFinished>('/api/play/finished', args);
+}
+
 export function markWatched(args: PlayArgs): Promise<void> {
 	notePlayed(args);
 	return postJson<void>('/api/play/mark-watched', args);

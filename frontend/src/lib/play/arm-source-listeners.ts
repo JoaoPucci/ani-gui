@@ -52,6 +52,9 @@ export function armSourceScopedListeners(input: {
 	 *  hls engine is; an element given a `src` opens at zero whatever
 	 *  the point. */
 	startedAtPoint?: boolean;
+	/** Told once when the episode is watched to its end: its last
+	 *  minutes reached, or the stream ended. */
+	onFinished?: () => void;
 }): SourceStart {
 	const { video, showId, episode, scope, positions, onResumeHold } = input;
 	const row = input.row ?? null;

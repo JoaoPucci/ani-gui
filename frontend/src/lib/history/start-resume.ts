@@ -132,6 +132,11 @@ export interface StartResumeDeps {
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
+	/** Keeps where the answer opens Continue's file, when it opens
+	 *  inside one that holds several episodes, from `last`, the episode
+	 *  the row names ($lib/play/opened-inside). Omitted, nothing is
+	 *  kept. */
+	openInside?: (kitsuId: string, last: number | null, steps: Steps) => void;
 	/** Marks `episode` of `kitsuId` started — before the resolve, which
 	 *  records the watch. Omitted, nothing is marked. A local position
 	 *  keyed by the card's show, written for a guessed match too: it is

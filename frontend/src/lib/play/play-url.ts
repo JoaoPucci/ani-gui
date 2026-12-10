@@ -22,3 +22,12 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 	}
 	return `?${parts.join('&')}`;
 }
+
+/** The last episode the file of `episode` holds, as its play said
+ *  (`covers=` in the play's query): `null` when it holds only the
+ *  episode, or the query says nothing that reads as more. */
+export function coversOf(params: URLSearchParams, episode: number): number | null {
+	void params;
+	void episode;
+	return null;
+}

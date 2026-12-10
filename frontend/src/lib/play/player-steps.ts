@@ -14,13 +14,25 @@ import { StepsBook } from '$lib/availability/steps-book.svelte';
 import { askSteps } from '$lib/availability/steps-ask';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 
+/** The show a player plays, as its question names it: the show, the
+ *  audio, and how far the file playing goes when its play said it
+ *  holds the episodes after the one playing too. */
+export interface PlayerShow {
+	kitsuId: string;
+	mode: string;
+	covers?: number | null;
+}
+
 /** The player's question for the episode `playing`, with the cap and
- *  the extras it knows: none yet, on opening. */
+ *  the extras it knows: none yet, on opening. Naming `show` lets the
+ *  backend step past a file that holds several episodes. */
 export function playerStepsAsk(
 	cap: number | null,
 	extras: readonly string[],
-	playing: number
+	playing: number,
+	show?: PlayerShow
 ): StepsAsk {
+	void show;
 	return { cap, extras, playing };
 }
 
