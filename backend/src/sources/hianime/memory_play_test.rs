@@ -1475,3 +1475,79 @@ async fn an_extra_a_newer_listing_moved_is_still_guessed_in_the_audio_of_a_gone_
         guessed_while_the_recap_moved(vec![server(&numbered_1()), server_in(&dub, "dub")]).await;
     assert!(recap_at_14_guessed(&kept), "{kept:?}");
 }
+
+/// The standard copy's first episode, at an address of the first site
+/// asked by number: a second row for it.
+fn other_1() -> String {
+    page_on(0, "stream/s-1/1001/sub")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_remembered_row_that_never_answers_leaves_time_for_the_next() {
+    // hianime is closed, and the first remembered row of the episode
+    // never answers: the next is still asked, and plays, within the
+    // ask's budget.
+    let stood = stood(
+        Addresses::default()
+            .says(&numbered_1(), Says::Hangs)
+            .says(&other_1(), Says::Plays),
+    );
+    taught_with(
+        &stood.state,
+        &twelve(100),
+        vec![(101, vec![server(&numbered_1()), server(&other_1())])],
+        false,
+    )
+    .await;
+    let ask = EpisodeAsk {
+        budget: Budget {
+            first_answer: None,
+            total: std::time::Duration::from_secs(20),
+        },
+        ..ask("1", None)
+    };
+    let source = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let served = tokio::time::timeout(ask.budget.total, source.resolve(&CLOSED, &show(), &ask))
+        .await
+        .expect("within the budget")
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(&other_1()));
+    assert_eq!(stood.sites.asked(), [numbered_1(), other_1()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_remembered_row_that_never_answers_leaves_the_next_its_share_of_the_memorys_time() {
+    // hianime is open, and the appended recap is asked of the memory
+    // first, for a third of the budget: its first row never answers,
+    // and the next still plays within that third, before hianime is
+    // asked.
+    let stood = stood(
+        Addresses::default()
+            .says(&numbered_13(), Says::Hangs)
+            .says(&other_1(), Says::Plays),
+    );
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![(113, vec![server(&numbered_13()), server(&other_1())])],
+        false,
+    )
+    .await;
+    let ask = EpisodeAsk {
+        budget: Budget {
+            first_answer: None,
+            total: std::time::Duration::from_secs(21),
+        },
+        ..ask("12.5", None)
+    };
+    let source = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let served = source
+        .resolve(&OPEN, &show(), &ask)
+        .await
+        .expect("served from memory");
+    assert_eq!(served.stream.url, master_of(&other_1()));
+    assert_eq!(stood.sites.asked(), [numbered_13(), other_1()]);
+    assert!(stood.hianime.asked().is_empty(), "hianime was not asked");
+}
