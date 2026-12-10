@@ -148,4 +148,34 @@ describe('createSettledRecord', () => {
 			})
 		);
 	});
+
+	it('says the record was made exactly when it was, whatever the order of retries, readiness and leaving', () => {
+		type Step = { kind: 'retry'; ready: boolean } | { kind: 'leave' };
+		const step = fc.oneof(
+			fc.record({ kind: fc.constant('retry' as const), ready: fc.boolean() }),
+			fc.record({ kind: fc.constant('leave' as const) })
+		);
+		fc.assert(
+			fc.property(fc.array<Step>(step, { maxLength: 12 }), (steps) => {
+				let ready = false;
+				let made = 0;
+				let told = 0;
+				const session = new AbortController();
+				const settled = createSettledRecord(() => {
+					if (ready) made++;
+					return ready;
+				});
+				settled.landed(false, session.signal, () => told++);
+				for (const s of steps) {
+					if (s.kind === 'leave') session.abort();
+					else {
+						ready = s.ready;
+						settled.retry();
+					}
+				}
+				expect(told).toBe(made);
+				expect(told).toBeLessThanOrEqual(1);
+			})
+		);
+	});
 });
