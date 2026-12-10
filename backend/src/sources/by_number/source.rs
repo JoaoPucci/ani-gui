@@ -37,6 +37,8 @@ use crate::sources::{
     Source, SourceError, SourceId, Survey,
 };
 
+#[path = "source_has.rs"]
+mod has;
 #[path = "source_play.rs"]
 mod play;
 #[path = "source_survey.rs"]
@@ -180,6 +182,17 @@ impl Source for ByNumber {
     ) -> Result<Served, SourceError> {
         self.played(cx, show, ask).await
     }
+
+    async fn has_episode(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+        within: std::time::Duration,
+    ) -> Result<bool, SourceError> {
+        self.has_one(cx, show, audio, episode, within).await
+    }
 }
 
 #[async_trait::async_trait]
@@ -221,3 +234,7 @@ mod resolve_tests;
 #[cfg(test)]
 #[path = "source_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "source_has_test.rs"]
+mod has_tests;

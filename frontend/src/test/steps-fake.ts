@@ -4,7 +4,9 @@
 // the same as it would against the app.
 //
 // Each answers as its Rust counterpart, whose own tests hold the rule:
-// - `fakeSteps`: offer/steps.rs `steps`, with offer/resume.rs's rules.
+// - `fakeSteps`: offer/steps.rs `steps`, with offer/resume.rs's rules,
+//   and offer/steps_joined.rs's step past a file the ask says covers
+//   more (no file kept as joined, no hole noted: the fake keeps none).
 //   Both are held to the shared vectors (tests/fixtures/steps), the
 //   renderer's own cases from when it worked this out itself.
 // - `fakeOtherAudio`: offer/steps.rs `OtherAudioAsk::answer` over the
@@ -52,7 +54,13 @@ export function fakeStep(ask: StepsAsk): Steps {
 	const playing = ask.playing ?? null;
 	if (playing !== null) {
 		const back = previous(playing, extras);
-		const on = next(playing, extras);
+		// A file the play said holds the episodes after the one playing
+		// too is stepped past (offer/steps_joined.rs, with nothing kept).
+		const covers = ask.covers ?? null;
+		const on =
+			covers !== null && Number.isInteger(playing) && covers > playing
+				? covers + 1
+				: next(playing, extras);
 		const step = (episode: number, open: boolean): Step => ({ episode, open });
 		out.around = {
 			previous: step(back, back >= 1),

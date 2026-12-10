@@ -40,6 +40,11 @@ describe('makeKey', () => {
 		expect(makeKey('show-2', 1, 'sub')).not.toBe(base);
 		expect(makeKey('show-1', 2, 'sub')).not.toBe(base);
 		expect(makeKey('show-1', 1, 'dub')).not.toBe(base);
+		const placed = makeKey('show-1', 1, 'sub', undefined, undefined, undefined, undefined, 2);
+		expect(placed).not.toBe(base);
+		expect(makeKey('show-1', 1, 'sub', undefined, undefined, undefined, undefined, 3)).not.toBe(
+			placed
+		);
 	});
 
 	it("keeps a session no card asked for from serving a card's play", () => {

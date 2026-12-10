@@ -10,18 +10,35 @@
  * draws the labels at once, as it did when it worked them out itself.
  */
 
+import { playMode } from './owned-play';
 import { StepsBook } from '$lib/availability/steps-book.svelte';
 import { askSteps } from '$lib/availability/steps-ask';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 
+/** The show a player plays, as its question names it: the show, the
+ *  audio, and how far the file playing goes when its play said: the
+ *  episode playing itself for a file found holding it alone. */
+export interface PlayerShow {
+	kitsuId: string;
+	mode: string;
+	covers?: number | null;
+}
+
 /** The player's question for the episode `playing`, with the cap and
- *  the extras it knows: none yet, on opening. */
+ *  the extras it knows: none yet, on opening. Naming `show` lets the
+ *  backend step past a file that holds several episodes. */
 export function playerStepsAsk(
 	cap: number | null,
 	extras: readonly string[],
-	playing: number
+	playing: number,
+	show?: PlayerShow
 ): StepsAsk {
-	return { cap, extras, playing };
+	const ask: StepsAsk = { cap, extras, playing };
+	if (!show) return ask;
+	ask.kitsu_id = show.kitsuId;
+	ask.mode = show.mode;
+	if (typeof show.covers === 'number') ask.covers = show.covers;
+	return ask;
 }
 
 /** Ask `ask` now, so a player asking it later is answered at once;
@@ -34,4 +51,18 @@ export function warmPlayerSteps(
 	const book = new StepsBook(read);
 	book.update({ player: ask });
 	return book.settled().finally(() => book.end());
+}
+
+/** The audio the player names in its steps question: the show's own
+ *  choice, else the one a switch carried, else the Settings value once
+ *  `configRead` says the settings were read. `null` until then. */
+export function stepsAudio(
+	chosen: 'sub' | 'dub' | undefined,
+	switched: 'sub' | 'dub' | undefined,
+	config: { mode: string } | null,
+	configRead: boolean
+): 'sub' | 'dub' | null {
+	const own = chosen ?? switched;
+	if (own) return own;
+	return configRead ? playMode(config) : null;
 }

@@ -1,0 +1,506 @@
+// Acceptance: a file that holds two episodes, as Gintama's first does
+// (episodes 1 and 2 in one 48-minute file).
+//
+// With the video sources switched on, the backend knows such a file
+// once it has played, and says so: the play's answer names how far its
+// file goes (`covers_to`), and the steps route answers across it. The
+// player then steps past the file on Next and auto-play, finishing the
+// file asks the backend to record its last episode, and a Continue
+// card whose row stands inside the file opens the file where that
+// episode begins. With the switch off the backend says none of it, and
+// every one of these flows is the released one: on from 1 is 2, and
+// Continue goes back to the episode left part-way.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams, setUrl } from './page-state.svelte';
+import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
+import { availabilityAnswer, episodeAnswer, sessionAnswer, wire } from '../answers';
+import { playerVideo, playerVideoInSlot } from './player-video';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import { goto } from '$app/navigation';
+import HomePage from '../../src/routes/+page.svelte';
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import PlayPage from '../../src/routes/play/[id]/+page.svelte';
+import {
+	__resetApiBaseForTests,
+	type AiringStatus,
+	type AvailabilityResponse,
+	type Config,
+	type CreateSessionResponse,
+	type HistoryNumber,
+	type HistoryRowByKitsu,
+	type KitsuAnimeRef,
+	type KitsuEpisode,
+	type PlayFinished,
+	type SkipInterval
+} from '../../src/lib/api';
+import { fakeStep } from '../../src/test/steps-fake';
+import { m } from '../../src/lib/paraglide/messages';
+import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import {
+	clearPosition,
+	readKept,
+	readPosition,
+	savePosition
+} from '../../src/lib/play/watch-position';
+
+const KITSU_ID = '1';
+const SHOW = 'Gintama';
+const EPISODES = 12;
+/** The joined file: 47.8 minutes, episode 2 beginning at 24. */
+const LENGTH = 2868;
+const SPLIT = 1440;
+
+/** An event stream that never answers on its own, keeping each one
+ *  opened: a play resolves over one (`playStream`). */
+type EsHandler = (ev: MessageEvent) => void;
+class FakeEventSource {
+	static instances: FakeEventSource[] = [];
+	url: string;
+	listeners: Record<string, EsHandler[]> = {};
+	constructor(url: string) {
+		this.url = url;
+		FakeEventSource.instances.push(this);
+	}
+	addEventListener(name: string, handler: EsHandler) {
+		(this.listeners[name] ??= []).push(handler);
+	}
+	close() {}
+	dispatch(name: string, data: string) {
+		const ev = { data, type: name } as unknown as MessageEvent;
+		for (const h of this.listeners[name] ?? []) h(ev);
+	}
+}
+type GlobalLike = { EventSource?: typeof FakeEventSource };
+const g = globalThis as unknown as GlobalLike;
+
+/**
+ * Where the backend sends a viewer of show 1, whose first file holds
+ * episodes 1 and 2, with the switch on (offer/steps_joined.rs): past
+ * the file from it, and a place kept inside it opened where 2 begins.
+ * Asks about any other show, or with the switch off, are the plain
+ * steps.
+ */
+function joinedStep(ask: StepsAsk, on: boolean): Steps {
+	const plain = fakeStep(ask);
+	if (!on || ask.kitsu_id !== KITSU_ID) return plain;
+	const out: Steps = { ...plain };
+	// A play that found its file holding 1 alone says so (`covers` 1):
+	// that file is not the one that holds 1 and 2.
+	if (ask.playing === 1 && out.around && ask.covers !== 1) {
+		out.around = { ...out.around, next: { episode: 3, open: true } };
+	}
+	if (ask.last_watched === 2 && ask.left_part_way) {
+		return { ...out, resume: { episode: 1 }, resume_at: SPLIT };
+	}
+	if ((ask.last_watched === 1 || ask.last_watched === 2) && !ask.left_part_way) {
+		return { ...out, resume: { episode: 3 } };
+	}
+	return out;
+}
+
+function stepsRoute(on: boolean, asked: StepsAsk[]) {
+	return http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+		const body = (await request.json()) as StepsAsks;
+		asked.push(...body.asks);
+		return HttpResponse.json<{ steps: Steps[] }>({
+			steps: body.asks.map((a) => joinedStep(a, on))
+		});
+	});
+}
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
+	window.localStorage.clear();
+	vi.mocked(goto).mockClear();
+	FakeEventSource.instances.length = 0;
+	g.EventSource = FakeEventSource;
+	setParams({ id: KITSU_ID });
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	delete g.EventSource;
+	target.remove();
+});
+
+async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${target.textContent}`);
+}
+
+function kitsuEpisodes(): KitsuEpisode[] {
+	return Array.from({ length: EPISODES }, (_, i) =>
+		episodeAnswer({
+			id: `ep-${i + 1}`,
+			number: i + 1,
+			relative_number: i + 1,
+			canonical_title: `Episode ${i + 1}`,
+			length: 24,
+			airdate: '2006-04-04'
+		})
+	);
+}
+
+/** The play streams opened for episode `episode`. */
+const playsOf = (episode: number) =>
+	FakeEventSource.instances.filter(
+		(s) =>
+			s.url.includes('/api/play/stream') &&
+			new URL(s.url).searchParams.get('episode') === String(episode)
+	);
+
+describe('the player across a file that holds two episodes', () => {
+	/** Opens episode 1 of show 1, as a play whose answer said its file
+	 *  goes to `covers` (none with the switch off), with auto-play on. */
+	async function openEpisodeOne(covers: number | null, { detail = true } = {}) {
+		const finished: Record<string, unknown>[] = [];
+		const asked: StepsAsk[] = [];
+		server.use(
+			stepsRoute(covers !== null, asked),
+			http.get(`${API_BASE}/api/settings`, () =>
+				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: true })
+			),
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				detail
+					? HttpResponse.json<KitsuAnimeRef>({
+							...kitsuRef(KITSU_ID, SHOW, EPISODES),
+							status: 'finished'
+						})
+					: new HttpResponse(null, { status: 503 })
+			),
+			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+				HttpResponse.json<AiringStatus>({
+					aired: EPISODES,
+					next_episode: null,
+					next_airing_at: null,
+					upcoming: []
+				})
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes())
+			),
+			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({ available: true, episode_count: EPISODES })
+				)
+			),
+			http.post(
+				`${API_BASE}/api/watch-order/:id/up-next`,
+				() => new HttpResponse(null, { status: 503 })
+			),
+			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+			http.post(`${API_BASE}/api/play/finished`, async ({ request }) => {
+				finished.push((await request.json()) as Record<string, unknown>);
+				return HttpResponse.json<PlayFinished>({ marked: 2 });
+			}),
+			http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
+			http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
+			http.get(`${API_BASE}/api/download/default-dir`, () =>
+				HttpResponse.json<string | null>('/dl')
+			)
+		);
+		const query: Record<string, string> = { session: 'session-1', episode: '1', kind: 'mp4' };
+		if (covers !== null) query.covers = String(covers);
+		setUrl(`/play/${KITSU_ID}`, query);
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		if (detail) await until(() => (target.textContent ?? '').includes(SHOW), 'the show detail');
+		const video = playerVideo();
+		Object.defineProperty(video, 'duration', { configurable: true, get: () => LENGTH });
+		video.dispatchEvent(new Event('loadedmetadata'));
+		video.dispatchEvent(new Event('durationchange'));
+		video.dispatchEvent(new Event('playing'));
+		await until(() => asked.some((a) => a.playing === 1), 'where the episode playing goes');
+		return { video, finished, asked };
+	}
+
+	async function playToEnd(video: HTMLVideoElement) {
+		video.currentTime = LENGTH;
+		video.dispatchEvent(new Event('timeupdate'));
+		video.dispatchEvent(new Event('ended'));
+		await new Promise((r) => setTimeout(r, 0));
+	}
+
+	it('with the switch on, auto-play goes past the file and finishing it records its last episode', async () => {
+		// A place kept in 2, as Continue keeps one beside the file's.
+		savePosition(KITSU_ID, 2, 300, SPLIT);
+		const { video, finished, asked } = await openEpisodeOne(2);
+		const ask = asked.find((a) => a.playing === 1);
+		expect(ask).toMatchObject({ kitsu_id: KITSU_ID, mode: 'sub', covers: 2 });
+		await playToEnd(video);
+		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
+		expect(playsOf(2)).toEqual([]);
+		await until(() => finished.length > 0, 'the finished file told');
+		expect(finished[0]).toMatchObject({ episode: '1', kitsu_id: KITSU_ID, mode: 'sub' });
+		// Watched through, 2 is left part-way no more.
+		expect(readPosition(KITSU_ID, 2)).toBeNull();
+	});
+
+	it("with the switch on, the file's end forgets the place in 2 though the show's detail never came", async () => {
+		savePosition(KITSU_ID, 2, 300, SPLIT);
+		const { video } = await openEpisodeOne(2, { detail: false });
+		await playToEnd(video);
+		await until(() => readPosition(KITSU_ID, 2) === null, 'the place in 2 forgotten');
+	});
+
+	it('with the switch on, a file its play found holding episode 1 alone goes on to episode 2', async () => {
+		// Another source keeps 1 and 2 as one file; the one playing is
+		// its own source's 1, at Kitsu's length.
+		const { video, finished, asked } = await openEpisodeOne(1);
+		expect(asked.find((a) => a.playing === 1)).toMatchObject({ kitsu_id: KITSU_ID, covers: 1 });
+		await playToEnd(video);
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+		await new Promise((r) => setTimeout(r, 50));
+		expect(playsOf(3)).toEqual([]);
+		expect(finished).toEqual([]);
+	});
+
+	it('with the switch off, auto-play goes on to episode 2 and asks nothing more', async () => {
+		const { video, finished, asked } = await openEpisodeOne(null);
+		expect(asked.find((a) => a.playing === 1)).not.toHaveProperty('covers');
+		await playToEnd(video);
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+		await new Promise((r) => setTimeout(r, 50));
+		expect(playsOf(3)).toEqual([]);
+		expect(finished).toEqual([]);
+	});
+});
+
+describe('Continue onto a place inside a file that holds two episodes', () => {
+	const resumeButton = () =>
+		Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.includes(SHOW)) ??
+		null;
+
+	/** The file the play served: another source's file of 1 and 2, its
+	 *  2 beginning at 25:00; a file of the asked-for 1 alone, for which
+	 *  the backend played 2 instead; or the released play. */
+	type Served = 'joined' | 'alone' | 'off';
+
+	const SERVED: Record<Served, Partial<CreateSessionResponse>> = {
+		joined: { episode: '1', covers_to: 2, covers_split: 1500 },
+		alone: { episode: '2', covers_to: 2 },
+		off: {}
+	};
+
+	/** Home with one row, at episode 2, left 5 minutes into it, with the
+	 *  switch on (a file `served` as named) or off; clicks its card and
+	 *  settles the play. The stream asked for, and the episodes marked. */
+	async function continueFromTwo(served: Served): Promise<{ stream: URL; marked: string[] }> {
+		const on = served !== 'off';
+		savePosition(KITSU_ID, 2, 300, SPLIT);
+		const asked: StepsAsk[] = [];
+		const marked: string[] = [];
+		server.use(
+			...homeHandlers(
+				{ history: [{ ep_no: '2', id: 'listing:gintama-1', title: SHOW, kitsu_id: KITSU_ID }] },
+				[
+					stepsRoute(on, asked),
+					http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+						HttpResponse.json<KitsuAnimeRef>(kitsuRef(KITSU_ID, SHOW, EPISODES))
+					),
+					http.post(`${API_BASE}/api/play/mark-watched`, async ({ request }) => {
+						marked.push(((await request.json()) as { episode: string }).episode);
+						return new HttpResponse(null, { status: 204 });
+					})
+				]
+			)
+		);
+		app = mount(HomePage, { target });
+		await until(() => resumeButton() !== null, 'the resolved Continue card');
+		resumeButton()!.click();
+		await until(
+			() => FakeEventSource.instances.some((s) => s.url.includes('/api/play/stream')),
+			'the resume play stream'
+		);
+		const stream = FakeEventSource.instances.find((s) => s.url.includes('/api/play/stream'))!;
+		stream.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 's-1',
+					media_url: `${API_BASE}/s/s-1/file.mp4`,
+					media_kind: 'mp4',
+					...SERVED[served]
+				})
+			)
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		await until(() => marked.length > 0, 'the watch marked');
+		expect(asked.some((a) => a.kitsu_id === KITSU_ID && a.mode === 'sub')).toBe(true);
+		return { stream: new URL(stream.url), marked };
+	}
+
+	const opened = () => String(vi.mocked(goto).mock.calls.at(-1)?.[0] ?? '');
+
+	it('with the switch on, opens a joined file served at the place in episode 2', async () => {
+		const { stream, marked } = await continueFromTwo('joined');
+		expect(stream.searchParams.get('episode')).toBe('1');
+		expect(stream.searchParams.get('place')).toBe('2');
+		// Kept as 5 minutes into 2 of the file Continue expected; the
+		// player opens it where the served file's 2 begins, plus that.
+		expect(readKept(KITSU_ID, 1)).toEqual({
+			seconds: SPLIT + 300,
+			holds: { last: 2, split: SPLIT }
+		});
+		// Kept under 2 too, for a play that fails or a file that does
+		// not hold it; the file's end forgets it.
+		expect(readPosition(KITSU_ID, 2)).toBe(300);
+		const query = new URLSearchParams(opened().split('?')[1] ?? '');
+		expect(query.get('episode')).toBe('1');
+		expect(query.get('covers')).toBe('2');
+		expect(query.get('split')).toBe('1500');
+		expect(marked).toEqual(['1']);
+	});
+
+	it('with the switch on, goes past the joined file once it was played to its end', async () => {
+		await continueFromTwo('joined');
+		// The player reaching the end of the file forgets its point, and
+		// the place kept in the 2 it holds (held by the player's case).
+		clearPosition(KITSU_ID, 1);
+		clearPosition(KITSU_ID, 2);
+		unmount(app!);
+		app = null;
+		vi.mocked(goto).mockClear();
+		FakeEventSource.instances.length = 0;
+		app = mount(HomePage, { target });
+		await until(() => resumeButton() !== null, 'the Continue card again');
+		resumeButton()!.click();
+		// A play of the file again would be its kept session, opened at
+		// once with no stream.
+		const stream = () => FakeEventSource.instances.find((s) => s.url.includes('/api/play/stream'));
+		await until(
+			() => stream() !== undefined || vi.mocked(goto).mock.calls.length > 0,
+			'the next play'
+		);
+		const next = new URL(stream()?.url ?? opened(), 'http://x');
+		expect(next.searchParams.get('episode')).toBe('3');
+		expect(next.searchParams.get('place')).toBeNull();
+	});
+
+	it('with the switch on, plays episode 2 where it was left when the file served holds 1 alone', async () => {
+		const { stream, marked } = await continueFromTwo('alone');
+		expect(stream.searchParams.get('place')).toBe('2');
+		const query = new URLSearchParams(opened().split('?')[1] ?? '');
+		expect(query.get('episode')).toBe('2');
+		expect(query.get('split')).toBeNull();
+		expect(readPosition(KITSU_ID, 2)).toBe(300);
+		expect(marked).toEqual(['2']);
+	});
+
+	it('with the switch off, goes back to episode 2 where it was left', async () => {
+		const { stream, marked } = await continueFromTwo('off');
+		expect(stream.searchParams.get('episode')).toBe('2');
+		expect(stream.searchParams.get('place')).toBeNull();
+		expect(readPosition(KITSU_ID, 2)).toBe(300);
+		expect(readPosition(KITSU_ID, 1)).toBeNull();
+		expect(opened()).not.toContain('covers');
+		expect(marked).toEqual(['2']);
+	});
+});
+
+describe("the show page's Play onto a place inside a file that holds two episodes", () => {
+	/** The show page of the row at episode 2, left 5 minutes into it,
+	 *  with the switch on; clicks Play, which the steps answer opens at
+	 *  the file of 1, and settles the play with a file of 1 alone, for
+	 *  which the backend played 2 instead. The stream asked for. */
+	async function playFromTwo(): Promise<URL> {
+		savePosition(KITSU_ID, 2, 300, SPLIT);
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, SHOW, EPISODES),
+					status: 'finished'
+				})
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes())
+			),
+			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({
+						available: true,
+						episode_count: EPISODES,
+						extra_episodes: [],
+						episode_count_approximate: false
+					})
+				)
+			),
+			http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
+				HttpResponse.json<HistoryRowByKitsu | null>({
+					id: 'listing:gintama-1',
+					ep_no: '2',
+					title: SHOW
+				})
+			),
+			http.get(`${API_BASE}/api/history/:id/number`, () =>
+				HttpResponse.json<HistoryNumber | null>({ ep_no: '2' })
+			),
+			stepsRoute(true, []),
+			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
+		);
+		app = mount(DetailPage, { target });
+		const label = m.detail_play_button_resume({ episode: '1' });
+		const play = () =>
+			Array.from(target.querySelectorAll('button')).find((b) =>
+				(b.textContent ?? '').includes(label)
+			) ?? null;
+		await until(() => play() !== null, 'the Play button opening the file of 1');
+		play()!.click();
+		await until(() => playsOf(1).some((s) => !s.url.includes('prefetch=1')), 'the play of 1');
+		const stream = playsOf(1).find((s) => !s.url.includes('prefetch=1'))!;
+		stream.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 's-2',
+					media_url: `${API_BASE}/s/s-2/file.mp4`,
+					media_kind: 'mp4',
+					episode: '2',
+					covers_to: 2
+				})
+			)
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to the player');
+		return new URL(stream.url);
+	}
+
+	it('asks the play with episode 2 beside it, and opens 2 where it was left when the file holds 1 alone', async () => {
+		const stream = await playFromTwo();
+		expect(stream.searchParams.get('place')).toBe('2');
+		const query = new URLSearchParams(String(vi.mocked(goto).mock.calls.at(-1)?.[0]).split('?')[1]);
+		expect(query.get('episode')).toBe('2');
+		expect(readPosition(KITSU_ID, 2)).toBe(300);
+	});
+});

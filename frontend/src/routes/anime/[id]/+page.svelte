@@ -115,6 +115,7 @@
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { clickActsOn, pageActions, whileHeld } from '$lib/navigation/held';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
+	import { openedInside } from '$lib/play/opened-inside';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { detailWarmTargets } from '$lib/play/warm-plan';
 	import { buildPlayQuery } from '$lib/play/play-url';
@@ -1596,7 +1597,11 @@
 		return {
 			cap: airedCap(episodeCap, airing),
 			last_watched: last,
-			left_part_way: leftPartWay(last)
+			left_part_way: leftPartWay(last),
+			// The show and its audio: a file that holds several episodes
+			// is stepped past.
+			kitsu_id: id,
+			mode: audio
 		};
 	}
 	$effect(() => {
@@ -1656,7 +1661,7 @@
 		}
 	});
 
-	async function startPlay(ep: number) {
+	async function startPlay(ep: number, place?: number) {
 		const title = playTitle();
 		if (!title) {
 			notify(m.detail_notify_no_title());
@@ -1668,7 +1673,7 @@
 		actions.started();
 		// Where the player goes from the episode, asked now, so it names
 		// its steps as it opens ($lib/play/player-steps).
-		void warmPlayerSteps(playerStepsAsk(null, [], ep));
+		void warmPlayerSteps(playerStepsAsk(null, [], ep, { kitsuId: id, mode }));
 		// The show and visit this play is for, and its request, taken at
 		// the click ($lib/play/owned-play): a late answer is judged
 		// against them, and records the show the viewer clicked.
@@ -1707,8 +1712,8 @@
 			owner,
 			() =>
 				getOrFire(
-					makeKey(owner.showId, ep, mode, version, undefined, playArgs.caption),
-					(emit, signal) => playStream(playArgs, emit, signal),
+					makeKey(owner.showId, ep, mode, version, undefined, playArgs.caption, undefined, place),
+					(emit, signal) => playStream({ ...playArgs, place }, emit, signal),
 					(p) => {
 						actionProgress = progressLabel(p);
 					}
@@ -1815,7 +1820,15 @@
 		const known = whileHeld(defaultEpisode(), actions.click());
 		const episode = known instanceof Promise ? await known : known;
 		if (episode === null || nothingAiredYet || airingIsPending) return;
-		void startPlay(episode);
+		// A place kept inside a file that holds several episodes opens
+		// that file where the episode begins ($lib/play/opened-inside).
+		// The play is asked with the later episode whose place it opens.
+		const steps = pageSteps.now('page');
+		const place =
+			steps?.resume.episode === episode
+				? openedInside(id, resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null, steps)
+				: null;
+		void startPlay(episode, place ?? undefined);
 	}
 	// Download flow — opens DownloadConfirm modal. The dialog lets the
 	// user pick a folder (defaulting to the backend's download_dir

@@ -56,6 +56,7 @@
 		kitsuEpisodes,
 		kitsuSearch,
 		markWatched,
+		playFinished,
 		playStream,
 		playExternal,
 		playSyncplay,
@@ -105,7 +106,8 @@
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
 	import { storedChoice } from '$lib/versions/version-choice';
-	import { buildPlayQuery } from '$lib/play/play-url';
+	import { buildPlayQuery, coversOf, splitOf } from '$lib/play/play-url';
+	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
@@ -124,11 +126,11 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { actWhenHeld, pageActions } from '$lib/navigation/held';
-	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
+	import { playerStepsAsk, stepsAudio, warmPlayerSteps } from '$lib/play/player-steps';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { createPlayerVideo, placePlayerVideo, releasePlayerVideo } from '$lib/play/player-video';
 	import { createSourceScope } from '$lib/play/source-scope';
-	import { keptEpisodes, markStarted } from '$lib/play/watch-position';
+	import { clearPosition, keptEpisodes, markStarted } from '$lib/play/watch-position';
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
 	import { switchEpisodeAsk } from '$lib/play/switch-plan';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
@@ -337,6 +339,13 @@
 	// A fractional extra (a 7.5 recap) stays itself: see
 	// $lib/play/episode-number.
 	const episodeNum = $derived(parseEpisodeNumber(page.url.searchParams.get('episode')) ?? 1);
+	// How far the file playing goes when its play said it holds the
+	// episodes after this one too ($lib/play/play-url): Next steps past
+	// them, and finishing the file marks the last watched.
+	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
+	// Where in the file the later episode it holds begins, as its play
+	// said: a place kept in a joined file opens there ($lib/play/file-place).
+	const coversSplit = $derived(splitOf(page.url.searchParams, episodeNum));
 	// kind defaults to hls — the legacy URL shape didn't carry one. The
 	// detail page now always appends &kind=<hls|mp4>, so this default
 	// only kicks in when a refresh on a stale URL drops the param.
@@ -386,6 +395,9 @@
 	let theaterMode = $state(false);
 	let similar = $state<KitsuAnimeRef[] | null>(null);
 	let config = $state<Config | null>(null);
+	// Whether the settings were read, or could not be: until then the
+	// Settings audio is not known.
+	let configRead = $state(false);
 	// The show's own Sub or Dub, read whenever the page turns to a show
 	// ($lib/play/audio-choice); a show never chosen on plays the
 	// Settings value, which is only the default.
@@ -1870,14 +1882,55 @@
 	// playing now.
 	const playerSteps = new StepsBook(askSteps);
 	onDestroy(() => playerSteps.end());
+	// The audio the question names: asked before the settings are read,
+	// it would name the sub for a viewer whose Settings say dub.
+	const stepsMode = $derived(stepsAudio(chosenAudio, switchedAudio, config, configRead));
 	$effect(() => {
-		playerSteps.update({ player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum) });
+		if (stepsMode === null) return;
+		playerSteps.update({
+			player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum, {
+				kitsuId: id,
+				mode: stepsMode,
+				covers: coversTo
+			})
+		});
 	});
 	const around = $derived(playerSteps.of('player')?.around);
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
 	const nextEpisodeNum = $derived(around?.next.episode ?? null);
 	const hasPrev = $derived(around?.previous.open === true);
 	const hasNext = $derived(around?.next.open === true);
+
+	/** What finishing the file of `episode` does when its play said it
+	 *  holds the episodes after it up to `covers` ($lib/play/finished-file):
+	 *  the backend records the last of them, and the trackers are told it
+	 *  as a start's episode is. Nothing for a file of one episode. */
+	function fileFinished(episode: number, covers: number | null): (() => void) | undefined {
+		if (covers === null || covers <= episode) return undefined;
+		return () => {
+			const file = finishedFileOf({
+				show: detail,
+				showId: id,
+				episode,
+				covers,
+				mode: audio,
+				version: storedChoice(id),
+				caption: storedCaption(id),
+				as: playingAs,
+				fromGuess
+			});
+			const forget = (showId: string, ep: number) => clearPosition(showId, ep);
+			// Nothing to tell the backend before the show's detail is read;
+			// the places in the episodes the file holds are forgotten still.
+			if (file) {
+				void finishFile(file, {
+					finished: playFinished,
+					syncTrackers: syncWatchedToTrackers,
+					forget
+				});
+			} else forgetHeld(id, episode, covers, forget);
+		};
+	}
 
 	// The "Up next" card at a finale: on the last episode of an entry
 	// that has finished airing, with no further episode of the entry to
@@ -2321,7 +2374,15 @@
 				resumeHolding = holding;
 			},
 			// Only hls.js is handed the start, below.
-			startedAtPoint: mediaKind !== 'mp4' && Hls.isSupported()
+			startedAtPoint: mediaKind !== 'mp4' && Hls.isSupported(),
+			// A file that holds the episodes after this one too, watched to
+			// its end, marks the last of them watched.
+			onFinished: fileFinished(
+				episodeNum,
+				untrack(() => coversTo)
+			),
+			// The file the play serves, which a kept place is opened in.
+			served: untrack(() => ({ covers: coversTo, split: coversSplit }))
 		});
 		endResumeHold = endHold;
 		startResumeAt = startAt;
@@ -2689,6 +2750,9 @@
 			})
 			.catch(() => {
 				config = null;
+			})
+			.finally(() => {
+				configRead = true;
 			});
 	});
 
@@ -2806,7 +2870,9 @@
 		if (!title) return;
 		// Where the viewer goes from the episode switched to, asked now,
 		// so the buttons name it as the switch lands ($lib/play/player-steps).
-		void warmPlayerSteps(playerStepsAsk(totalEpisodes, extraEpisodes, targetEp));
+		void warmPlayerSteps(
+			playerStepsAsk(totalEpisodes, extraEpisodes, targetEp, { kitsuId: id, mode: audio })
+		);
 		const mode = audio;
 		// The show, visit and flags this switch is for, and its request,
 		// taken at the click ($lib/play/owned-play): a late answer is
@@ -3020,7 +3086,9 @@
 				// Where the player the switch opens goes from its episode,
 				// asked now, so it names its steps as it opens
 				// ($lib/play/player-steps).
-				void warmPlayerSteps(playerStepsAsk(null, [], Number(args.episode)));
+				void warmPlayerSteps(
+					playerStepsAsk(null, [], Number(args.episode), { kitsuId: pickId, mode: req.mode })
+				);
 				return getOrFire(
 					makeKey(pickId, Number(args.episode), req.mode, req.version, undefined, args.caption),
 					(emit, signal) => playStream(args, emit, signal),

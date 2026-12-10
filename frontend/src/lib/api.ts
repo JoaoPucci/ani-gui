@@ -494,6 +494,22 @@ export interface CreateSessionResponse {
 	 *  line, which records another show: record no id, and write no
 	 *  tracker for it. */
 	line_kept?: boolean;
+	/** The last episode the played file holds, when the play can say.
+	 *  Past the one played, Next steps past them and finishing the file
+	 *  marks the last watched; the one played itself, for a file found
+	 *  holding it alone, Next goes on to the next whatever another
+	 *  source's file holds. Only the video sources' mode says it. */
+	covers_to?: number;
+	/** Where in the played file its last episode begins, in seconds,
+	 *  when it holds more than the one played. */
+	covers_split?: number;
+}
+
+/** The answer of `POST /api/play/finished`: the episode finishing a
+ *  file that holds several recorded as watched, the last of them, or
+ *  `null` when it recorded nothing. */
+export interface PlayFinished {
+	marked: number | null;
 }
 
 /** Which copy of a season a version is: the provider lists some
@@ -1140,6 +1156,13 @@ export function evictPlayCache(args: PlayArgs): Promise<void> {
  *
  *  Click handlers fire markWatched as a side-effect after getOrFire
  *  resolves. Best-effort: caller should `void markWatched(...).catch(()=>{})`. */
+/** Tell the backend the file `args` played was watched to its end. When
+ *  it holds several episodes, the backend records the watch at the
+ *  last of them and answers it; otherwise it records nothing. */
+export function playFinished(args: PlayArgs & { covers?: number }): Promise<PlayFinished> {
+	return postJson<PlayFinished>('/api/play/finished', args);
+}
+
 export function markWatched(args: PlayArgs): Promise<void> {
 	notePlayed(args);
 	return postJson<void>('/api/play/mark-watched', args);
@@ -1172,8 +1195,15 @@ export type PlayProgress =
  *  the stream opens, nothing is sent at all. Used by play-cache's
  *  `clearForShow` to cancel a show's abandoned plays when the user
  *  navigates away from it. */
+/** A play's stream request: the play, and the episode whose place
+ *  Continue resumes when that is later than the one asked for, inside
+ *  the file it expects that one's play to serve (`place`, read by the
+ *  stream route apart from the play): the backend plays it instead
+ *  when the file served holds the episode asked for alone. */
+export type PlayStreamArgs = PlayArgs & { place?: number };
+
 export function playStream(
-	args: PlayArgs,
+	args: PlayStreamArgs,
 	onProgress: (p: PlayProgress) => void,
 	signal?: AbortSignal
 ): Promise<CreateSessionResponse> {
@@ -1201,6 +1231,7 @@ export function playStream(
 	if (args.alt_titles && args.alt_titles.length > 0)
 		params.set('alt_titles', args.alt_titles.join('\n'));
 	if (args.prefetch === true) params.set('prefetch', '1');
+	if (typeof args.place === 'number') params.set('place', String(args.place));
 	if (args.record_later === true) params.set('record_later', '1');
 	if (args.version) params.set('version', args.version);
 	if (args.guess_row) params.set('guess_row', args.guess_row);

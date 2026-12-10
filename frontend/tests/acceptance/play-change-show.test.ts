@@ -848,7 +848,13 @@ describe('switching to the pick', () => {
 		await until(() => pickPlay() !== undefined, 'the play of the pick');
 		// `draw` reads what is kept, asking nothing.
 		const answered = () =>
-			new StepsBook(askSteps).draw('player', { cap: null, extras: [], playing: 11 }) !== undefined;
+			new StepsBook(askSteps).draw('player', {
+				cap: null,
+				extras: [],
+				playing: 11,
+				kitsu_id: RIGHT,
+				mode: 'sub'
+			}) !== undefined;
 		let answeredAtOpen = false;
 		vi.mocked(goto).mockImplementationOnce(async () => {
 			answeredAtOpen = answered();

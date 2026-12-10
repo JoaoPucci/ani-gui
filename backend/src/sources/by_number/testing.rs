@@ -15,6 +15,10 @@ pub(crate) struct StoodIn {
     /// `None` for everything.
     holding: Option<(u32, Vec<u32>)>,
     asked: std::sync::Mutex<Vec<(u32, u32)>>,
+    /// A history the site clears as its next resolve is out.
+    clearing: std::sync::Mutex<Option<std::sync::Weak<crate::app::AppState>>>,
+    /// Episodes whose pages answer with a server error.
+    failing: std::sync::Mutex<Vec<u32>>,
 }
 
 impl StoodIn {
@@ -23,8 +27,23 @@ impl StoodIn {
     pub(crate) fn holding(entry: u32, episodes: impl IntoIterator<Item = u32>) -> Self {
         Self {
             holding: Some((entry, episodes.into_iter().collect())),
-            asked: std::sync::Mutex::default(),
+            ..Self::default()
         }
+    }
+
+    /// Answers the pages of `episode` with a server error from now on.
+    pub(crate) fn failing_at(&self, episode: u32) {
+        self.failing.lock().expect("hook").push(episode);
+    }
+
+    fn fails(&self, episode: u32) -> bool {
+        self.failing.lock().expect("hook").contains(&episode)
+    }
+
+    /// Clears `state`'s history as the site's next resolve is out, as
+    /// a viewer clearing it meanwhile would.
+    pub(crate) fn clearing_history(&self, state: &std::sync::Arc<crate::app::AppState>) {
+        *self.clearing.lock().expect("hook") = Some(std::sync::Arc::downgrade(state));
     }
 
     /// What the site was asked, in order.
@@ -43,6 +62,9 @@ impl StoodIn {
 #[async_trait::async_trait]
 impl Pages for StoodIn {
     async fn has(&self, entry: u32, episode: u32, _audio: Audio) -> Result<bool, AniError> {
+        if self.fails(episode) {
+            return Err(AniError::Upstream { status: 503 });
+        }
         Ok(self.holds(entry, episode))
     }
 
@@ -53,6 +75,16 @@ impl Pages for StoodIn {
         _audio: Audio,
         _quality: &str,
     ) -> Result<Option<ResolvedStream>, Staged> {
+        let clearing = self.clearing.lock().expect("hook").take();
+        if let Some(state) = clearing.and_then(|state| state.upgrade()) {
+            crate::commands::history_clear(&state).expect("cleared");
+        }
+        if self.fails(episode) {
+            return Err(Staged {
+                stage: crate::scraper::direct::Stage::Page,
+                error: AniError::Upstream { status: 503 },
+            });
+        }
         Ok(self.holds(entry, episode).then(|| ResolvedStream {
             url: format!("https://cdn.invalid/{entry}/{episode}/master.m3u8"),
             referer: None,

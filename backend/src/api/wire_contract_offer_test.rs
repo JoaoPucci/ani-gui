@@ -9,11 +9,11 @@
 use serde_json::{json, Map, Value};
 
 use super::{request, response, some};
+use crate::offer::joined::Joined;
 use crate::offer::merge::{OfferedVersion, Reason, ShowOffer, Unsettled, Withheld};
 use crate::offer::resume::{OtherAudio, Span};
-use crate::offer::steps::{
-    self, Answers, Ask, Asks, OtherAudioAsk, Resume as StepsResume, Step, Steps,
-};
+use crate::offer::steps::{self, OtherAudioAsk, Resume as StepsResume, Step, Steps};
+use crate::offer::steps_joined::{ShowAnswers, ShowAsk, ShowAsks, ShowSteps};
 
 fn version(full: bool) -> OfferedVersion {
     OfferedVersion {
@@ -57,10 +57,17 @@ fn offer(full: bool) -> ShowOffer {
         known_upto: some(full, 24),
         also_playable: list(SPAN),
         withheld: if full { vec![WITHHELD] } else { Vec::new() },
+        joined: if full { vec![JOINED] } else { Vec::new() },
         pending: full,
         revision: "9f3c1a0d5b7e2468".into(),
     }
 }
+
+const JOINED: Joined = Joined {
+    first: 1,
+    last: 2,
+    secs: 2_868,
+};
 
 const STEP: Step = Step {
     episode: 13.0,
@@ -77,16 +84,20 @@ fn steps_around() -> steps::Around {
     }
 }
 
-fn steps_of(full: bool) -> Steps {
-    Steps {
-        resume: StepsResume { episode: 12.5 },
-        around: some(full, steps_around()),
-        download: Span { from: 1, to: 12 },
+fn steps_of(full: bool) -> ShowSteps {
+    ShowSteps {
+        steps: Steps {
+            resume: StepsResume { episode: 12.5 },
+            around: some(full, steps_around()),
+            download: Span { from: 1, to: 12 },
+        },
+        resume_at: some(full, 1_440),
+        recheck_in: some(full, 60),
     }
 }
 
-fn answers(full: bool) -> Answers {
-    Answers {
+fn answers(full: bool) -> ShowAnswers {
+    ShowAnswers {
         steps: if full {
             vec![steps_of(true)]
         } else {
@@ -103,7 +114,7 @@ pub(super) fn responses(out: &mut Map<String, Value>) {
     put("Steps", response(&steps_of(true), &steps_of(false)));
     put(
         "StepsResume",
-        response(&steps_of(true).resume, &steps_of(false).resume),
+        response(&steps_of(true).steps.resume, &steps_of(false).steps.resume),
     );
     put("StepsAround", response(&steps_around(), &steps_around()));
     put("Step", response(&STEP, &STEP));
@@ -115,11 +126,15 @@ pub(super) fn responses(out: &mut Map<String, Value>) {
     put("OfferVersion", response(&version(true), &version(false)));
     put("OfferSpan", response(&SPAN, &SPAN));
     put("OfferWithheld", response(&WITHHELD, &WITHHELD));
+    put("OfferJoined", response(&JOINED, &JOINED));
 }
 
 pub(super) fn requests(out: &mut Map<String, Value>) {
-    out.insert("StepsAsks".into(), request::<Asks>(&json!({ "asks": [] })));
-    out.insert("StepsAsk".into(), request::<Ask>(&json!({})));
+    out.insert(
+        "StepsAsks".into(),
+        request::<ShowAsks>(&json!({ "asks": [] })),
+    );
+    out.insert("StepsAsk".into(), request::<ShowAsk>(&json!({})));
     out.insert(
         "OtherAudioAsk".into(),
         request::<OtherAudioAsk>(&json!({ "kitsu_id": "46474", "mode": "sub" })),

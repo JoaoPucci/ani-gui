@@ -1,0 +1,131 @@
+// Finishing a file that holds several episodes: the backend records the
+// last of them, and the trackers are told it.
+
+import { describe, expect, it, vi } from 'vitest';
+import type { PlayArgs } from '$lib/api';
+import { finishFile, finishedFileOf, type FinishedFile, type PlayingFile } from './finished-file';
+import { kitsuRefAnswer } from '$lib/testing/wire-answers';
+
+const ARGS: PlayArgs = { title: 'Gintama', episode: '1', mode: 'sub', kitsu_id: '7' };
+
+function file(over: Partial<FinishedFile> = {}): FinishedFile {
+	return {
+		args: ARGS,
+		showId: '7',
+		episode: 1,
+		covers: 2,
+		mirror: true,
+		seriesTotal: 12,
+		seriesFinished: true,
+		...over
+	};
+}
+
+describe('finishFile', () => {
+	it('records the last episode the file holds and sets the trackers to it', async () => {
+		const finished = vi.fn(async () => ({ marked: 2 }));
+		const syncTrackers = vi.fn(async () => {});
+		expect(await finishFile(file(), { finished, syncTrackers })).toBe(2);
+		expect(finished).toHaveBeenCalledWith({ ...ARGS, covers: 2 });
+		expect(syncTrackers).toHaveBeenCalledWith('7', 2, 12, true);
+	});
+
+	it('asks nothing for a file of one episode', async () => {
+		const finished = vi.fn(async () => ({ marked: 2 }));
+		const syncTrackers = vi.fn(async () => {});
+		const forget = vi.fn();
+		expect(await finishFile(file({ covers: null }), { finished, syncTrackers, forget })).toBeNull();
+		expect(finished).not.toHaveBeenCalled();
+		expect(syncTrackers).not.toHaveBeenCalled();
+		expect(forget).not.toHaveBeenCalled();
+	});
+
+	it('forgets where the later episodes it holds were left, whatever the backend answers', async () => {
+		// Watched through, they are left part-way no more: Continue would
+		// open the file again for a place kept in one.
+		for (const finished of [
+			vi.fn(async () => ({ marked: 3 })),
+			vi.fn(() => Promise.reject(new Error('down')))
+		]) {
+			const forget = vi.fn();
+			await finishFile(file({ covers: 3 }), {
+				finished,
+				syncTrackers: vi.fn(async () => {}),
+				forget
+			});
+			expect(forget.mock.calls).toEqual([
+				['7', 2],
+				['7', 3]
+			]);
+		}
+	});
+
+	it('writes nothing to the trackers when the backend recorded nothing, or it failed', async () => {
+		const syncTrackers = vi.fn(async () => {});
+		const none = vi.fn(async () => ({ marked: null }));
+		expect(await finishFile(file(), { finished: none, syncTrackers })).toBeNull();
+		const failing = vi.fn(() => Promise.reject(new Error('down')));
+		expect(await finishFile(file(), { finished: failing, syncTrackers })).toBeNull();
+		expect(syncTrackers).not.toHaveBeenCalled();
+	});
+
+	it('writes nothing to the trackers for a play that does not, and survives a tracker failure', async () => {
+		const finished = vi.fn(async () => ({ marked: 2 }));
+		const quiet = vi.fn(async () => {});
+		expect(await finishFile(file({ mirror: false }), { finished, syncTrackers: quiet })).toBe(2);
+		expect(quiet).not.toHaveBeenCalled();
+		const broken = vi.fn(() => Promise.reject(new Error('tracker down')));
+		expect(await finishFile(file(), { finished, syncTrackers: broken })).toBe(2);
+	});
+});
+
+describe('finishedFileOf', () => {
+	const show = kitsuRefAnswer({
+		canonical_title: 'Gintama',
+		episode_count: 201,
+		status: 'finished'
+	});
+	const playing = (over: Partial<PlayingFile> = {}): PlayingFile => ({
+		show,
+		showId: '7',
+		episode: 1,
+		covers: 2,
+		mode: 'sub',
+		as: { kitsuId: '7', recordAs: '7', mirrors: true },
+		fromGuess: false,
+		...over
+	});
+
+	it('names the play as a switch would, with what the trackers are told', () => {
+		const file = finishedFileOf(playing({ mode: 'dub', version: 'uncensored' }));
+		expect(file).toMatchObject({
+			args: { title: 'Gintama', episode: '1', mode: 'dub', kitsu_id: '7', version: 'uncensored' },
+			showId: '7',
+			episode: 1,
+			covers: 2,
+			mirror: true,
+			seriesTotal: 201,
+			seriesFinished: true
+		});
+	});
+
+	it("writes nothing to the trackers for a guessed card's play, or one that does not mirror", () => {
+		expect(finishedFileOf(playing({ fromGuess: true }))?.mirror).toBe(false);
+		expect(finishedFileOf(playing({ as: { recordAs: '7', mirrors: false } }))?.mirror).toBe(false);
+	});
+
+	it('is nothing for a file of one episode, or before the show is read', () => {
+		expect(finishedFileOf(playing({ covers: null }))).toBeNull();
+		expect(finishedFileOf(playing({ covers: 1 }))).toBeNull();
+		expect(finishedFileOf(playing({ show: null }))).toBeNull();
+		expect(finishedFileOf(playing({ show: { ...show, canonical_title: '' } }))).toBeNull();
+	});
+
+	it('counts a show still airing as not finished, and one with no count as unknown', () => {
+		const airing = finishedFileOf(
+			playing({ show: { ...show, status: 'current', episode_count: null } })
+		);
+		expect(airing?.seriesFinished).toBe(false);
+		expect(airing?.seriesTotal).toBeNull();
+	});
+});

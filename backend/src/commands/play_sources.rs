@@ -147,20 +147,59 @@ pub(crate) fn still_downloading(_: SourceId) -> String {
     super::download::STILL_LOOKING.to_string()
 }
 
-/// The embedded player's play of `args` in the video sources, for the
-/// Kitsu entry `kitsu`.
+/// A play's session, with the last episode the file played covers when
+/// the play can say ([`crate::sources::joins::reaches`]).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Covered {
+    /// The session of the play.
+    #[serde(flatten)]
+    pub session: CreateSessionResponse,
+    /// The last episode the file covers, when the play can say: a
+    /// join's last, what the player steps past and what finishing it
+    /// marks watched; or the episode played, for a file found holding
+    /// it alone, which the player steps onto the next from over
+    /// another source's file that holds it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covers_to: Option<u32>,
+    /// Where in the file its last episode begins, in seconds, when it
+    /// covers more than the episode played.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covers_split: Option<u32>,
+}
+
+/// The embedded player's play of `args` in the video sources, with
+/// what the file played covers.
 ///
 /// # Errors
 /// [`crate::error::AniError::NotPlayableNow`],
 /// [`crate::error::AniError::NoDub`] or
 /// [`crate::error::AniError::EpisodeUnavailable`] when nothing served
 /// it; what the session's creation fails with.
-pub async fn play<F>(
+pub async fn played<F>(
     state: &Arc<AppState>,
     on: SourcesOn,
     args: &PlayArgs,
+    on_progress: F,
+) -> Result<Covered>
+where
+    F: FnMut(ProgressLine) + Send,
+{
+    played_at(state, on, args, None, on_progress).await
+}
+
+/// [`played`], for Continue resuming a place in episode `place`, later
+/// than the one `args` asks for, inside the file it expects that one's
+/// play to serve.
+///
+/// # Errors
+/// As [`played`].
+pub async fn played_at<F>(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    args: &PlayArgs,
+    place: Option<u32>,
     mut on_progress: F,
-) -> Result<CreateSessionResponse>
+) -> Result<Covered>
 where
     F: FnMut(ProgressLine) + Send,
 {
@@ -170,6 +209,27 @@ where
         .and_then(crate::history::kitsu_id_in)
         .unwrap_or_default();
     let asked = crate::history::guard::Asked::now(&state.history_path, Some(kitsu));
+    played_since(state, on, args, place, asked, &mut on_progress).await
+}
+
+/// [`played_at`], for a play asked at `asked`: a history removal since
+/// then keeps no row of it, the later episode played instead included.
+async fn played_since<F>(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    args: &PlayArgs,
+    place: Option<u32>,
+    asked: crate::history::guard::Asked<'_>,
+    on_progress: &mut F,
+) -> Result<Covered>
+where
+    F: FnMut(ProgressLine) + Send,
+{
+    let kitsu = args
+        .kitsu_id
+        .as_deref()
+        .and_then(crate::history::kitsu_id_in)
+        .unwrap_or_default();
     let cfg = crate::config::read_config(&state.config_path).unwrap_or_default();
     let locale = args.locale.clone().unwrap_or(cfg.locale);
     let request = Request::of_play(args, kitsu, &locale);
@@ -178,9 +238,28 @@ where
         state,
         on,
         &wanted,
-        &mut told_still_working(&mut on_progress),
+        &mut told_still_working(&mut *on_progress),
     )
     .await?;
+    // Continue resuming a place in a later episode, inside the file it
+    // expects this play to serve: a file of the episode asked for alone
+    // does not hold the place, so the later episode is played instead,
+    // and nothing is written of this one. When nothing has the later
+    // episode in the audio asked ([`file::nothing_has`]), the file
+    // served is played as asked; a play of it that fails otherwise
+    // fails as any play does, since it may be there.
+    if let Some(later) = file::moved_to(&state.cache_pool, kitsu, &wanted.ask, &resolved, place) {
+        let args = PlayArgs {
+            episode: later.to_string(),
+            ..args.clone()
+        };
+        match Box::pin(played_since(state, on, &args, None, asked, on_progress)).await {
+            Err(error) if file::nothing_has(&error) => {
+                tracing::info!(%error, later, "nothing has the later episode; the file served is played");
+            }
+            played => return played,
+        }
+    }
     let watch = watch_of(kitsu, &resolved, &args.episode);
     if args.writes_history() {
         super::play_sources_record::write_resolved(state, &watch, asked, args.card());
@@ -200,13 +279,21 @@ where
         referer: stream.referer.clone().unwrap_or_default(),
         subtitles: stream.subtitles.clone(),
     };
-    Ok(answered(
-        create_session_with_kind(state, &session, MediaKind::Hls)?,
-        watch,
-        &resolved.played.served,
-        version,
-    ))
+    let (covers_to, covers_split) = file::served(&state.cache_pool, kitsu, &wanted.ask, &resolved);
+    Ok(Covered {
+        session: answered(
+            create_session_with_kind(state, &session, MediaKind::Hls)?,
+            watch,
+            &resolved.played.served,
+            version,
+        ),
+        covers_to,
+        covers_split,
+    })
 }
+
+#[path = "play_sources_file.rs"]
+mod file;
 
 #[path = "play_sources_kept.rs"]
 mod kept;

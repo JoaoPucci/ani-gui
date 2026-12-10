@@ -364,52 +364,8 @@ pub use copy::CopyServed;
 mod kept;
 pub use kept::KeptPlayable;
 
-#[cfg(test)]
-impl Served {
-    /// The file at `url` a test's stand-in source serves, measuring
-    /// `length_secs`, with a subtitle track for each `(language, url)`
-    /// of `subtitles`: built here, so a caller's tests need nothing of
-    /// the resolver's to stand a source in.
-    pub(crate) fn stood_in(
-        url: String,
-        length_secs: Option<f64>,
-        subtitles: Vec<(String, String)>,
-    ) -> Self {
-        Self {
-            stream: ResolvedStream {
-                url,
-                referer: None,
-                subtitles: subtitles
-                    .into_iter()
-                    .map(|(lang, url)| SubtitleTrack {
-                        lang,
-                        label: String::new(),
-                        default: false,
-                        url,
-                    })
-                    .collect(),
-            },
-            length_secs,
-            audio_languages: Vec::new(),
-            listed: None,
-        }
-    }
-}
-
-impl Served {
-    /// The languages of the subtitle tracks served with the stream,
-    /// in the order they were listed, each once.
-    #[must_use]
-    pub fn subtitle_languages(&self) -> Vec<&str> {
-        let mut languages: Vec<&str> = Vec::new();
-        for track in &self.stream.subtitles {
-            if !languages.contains(&track.lang.as_str()) {
-                languages.push(&track.lang);
-            }
-        }
-        languages
-    }
-}
+#[path = "contract_served.rs"]
+mod served;
 
 /// How a source fails to answer.
 #[derive(Debug, Clone, thiserror::Error)]
@@ -497,6 +453,28 @@ pub trait Source: Send + Sync {
     /// does.
     fn files(&self) -> Option<std::sync::Arc<dyn super::dub::StreamFiles>> {
         None
+    }
+
+    /// Whether the source has the show's whole episode `episode` in
+    /// `audio`, asked as a play asks (one page, within `within`), or
+    /// answered from what it kept: the question the check for a file
+    /// that holds two episodes asks of the second
+    /// ([`crate::offer::joined`]). A source that cannot say answers
+    /// [`SourceError::Inconclusive`], as every source does unless it
+    /// says otherwise.
+    ///
+    /// # Errors
+    /// As [`Self::carries`].
+    async fn has_episode(
+        &self,
+        cx: &Cx,
+        show: &ShowQuery,
+        audio: Audio,
+        episode: u32,
+        within: std::time::Duration,
+    ) -> Result<bool, SourceError> {
+        let _ = (cx, show, audio, episode, within);
+        Err(SourceError::Inconclusive)
     }
 
     /// Whether the source's site has answered since the app started.

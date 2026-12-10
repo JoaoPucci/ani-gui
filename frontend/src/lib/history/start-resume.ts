@@ -22,6 +22,7 @@
  *   once the failure is worded.
  */
 
+import { askPlaceOf } from '$lib/play/opened-inside';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { resolveResumeCap } from './resume-episode';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
@@ -45,6 +46,9 @@ export interface ResumePlayArgs {
 	title: string;
 	episode: number;
 	mode: 'sub' | 'dub';
+	/** The episode whose place Continue resumes, later than `episode`,
+	 *  inside the file it expects `episode`'s play to serve. */
+	place?: number;
 }
 
 export interface StartResumeDeps {
@@ -132,6 +136,16 @@ export interface StartResumeDeps {
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
+	/** Keeps where the answer opens Continue's file, when it opens
+	 *  inside one that holds several episodes, from `last`, the episode
+	 *  the row names ($lib/play/opened-inside), and says the later
+	 *  episode whose place it opens: the play is asked with it. Any
+	 *  other answer names none. Omitted, nothing is kept. */
+	openInside?: (
+		kitsuId: string,
+		last: number | null,
+		steps: Steps
+	) => number | boolean | null | void;
 	/** Marks `episode` of `kitsuId` started — before the resolve, which
 	 *  records the watch. Omitted, nothing is marked. A local position
 	 *  keyed by the card's show, written for a guessed match too: it is
@@ -246,7 +260,9 @@ export function makeStartResume(deps: StartResumeDeps): (
 				{
 					cap: resolved.cap,
 					last_watched: last,
-					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false)
+					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
+					kitsu_id: match.id,
+					mode
 				}
 			])
 			.catch(() => null);
@@ -275,6 +291,10 @@ export function makeStartResume(deps: StartResumeDeps): (
 			deps.onBusy(null);
 			return;
 		}
+		// A place kept inside a file that holds several episodes opens
+		// that file where the episode begins: kept before the start mark,
+		// which keeps a place already there.
+		askPlaceOf(args, episode, answered?.[0], (steps) => deps.openInside?.(match.id, last, steps));
 		deps.markStarted?.(match.id, episode, line);
 		try {
 			const session = await deps.resolvePlay(args, (label) => deps.onProgress(label));

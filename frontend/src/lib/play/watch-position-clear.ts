@@ -80,7 +80,7 @@ export function clearRowPositions(
 	const kept: Positions = [];
 	for (const p of load(storage)) {
 		const show = p[0].slice(0, p[0].lastIndexOf(':'));
-		const theRows = p[2] !== undefined && removed.has(p[2]) && !keepShows.has(show);
+		const theRows = typeof p[2] === 'string' && removed.has(p[2]) && !keepShows.has(show);
 		const left = theRows ? afterRemoval(p, storage, since) : p;
 		if (left !== p) recoveryResume.forgetShow(show, since);
 		if (left) kept.push(left);

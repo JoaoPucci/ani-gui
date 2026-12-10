@@ -25,10 +25,10 @@
 //! A file served for a dub that holds no dub is noted as a wrong file
 //! is, under the dub ([`crate::sources::dub`]); what the dub check
 //! found of each file is kept apart, per file
-//! ([`crate::sources::dub::kept`]). The kind still to come (an episode
-//! inside the previous one's file) is a field still to be added to
-//! [`Notes`]. A field read with a default takes it without a new
-//! family, so none is declared before it has a writer.
+//! ([`crate::sources::dub::kept`]). That a file holds the next episode
+//! too, and so that the next is inside it, is kept apart as well, per
+//! show ([`crate::sources::joins`]): the pages read it for a show at
+//! once, not episode by episode.
 
 use serde::{Deserialize, Serialize};
 
@@ -109,6 +109,10 @@ impl Notes {
 
 #[path = "notes_spot.rs"]
 mod spot;
+
+#[path = "notes_anywhere.rs"]
+mod anywhere;
+pub use anywhere::not_there_anywhere;
 pub use spot::{note_bad, note_length, note_not_there_spot, note_subtitles, read, Spot};
 
 /// The key of a note row: the episode within `at`, where a source
@@ -234,3 +238,7 @@ mod spot_tests;
 #[cfg(test)]
 #[path = "notes_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "notes_anywhere_test.rs"]
+mod anywhere_tests;

@@ -61,6 +61,7 @@ import {
 	onboardingSeen,
 	onboardingTips,
 	markWatched,
+	playFinished,
 	metaCacheClear,
 	play,
 	playExternal,
@@ -88,6 +89,7 @@ import {
 	type FirstHopAnswer,
 	type Config,
 	type CreateSessionResponse,
+	type PlayFinished,
 	type DownloadProgress,
 	type DownloadResponse,
 	type HeroPick,
@@ -494,6 +496,19 @@ describe('markWatched', () => {
 	});
 });
 
+describe('playFinished', () => {
+	it('POSTs the PlayArgs payload to /api/play/finished and answers what was marked', async () => {
+		const fetchMock = mockFetchOnce<PlayFinished>({ marked: 2 });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const answer = await playFinished({ title: 'Gintama', episode: '1', mode: 'sub' });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/play/finished`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toMatchObject({ title: 'Gintama', episode: '1' });
+		expect(answer).toEqual({ marked: 2 });
+	});
+});
+
 describe('evictPlayCache', () => {
 	it('POSTs the PlayArgs payload to /api/play/cache/evict', async () => {
 		// 204 No Content is the documented success status for the
@@ -582,6 +597,16 @@ describe('playStream', () => {
 		expect(es.url).toBe(
 			`${BASE}/api/play/stream?title=One+Piece&episode=1&mode=sub&episode_count=1100&locale=${getLocale()}`
 		);
+		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await promise;
+	});
+
+	it('names the episode whose place Continue resumes, when it names one', async () => {
+		const promise = playStream({ title: 'Gintama', episode: '1', mode: 'sub', place: 2 }, vi.fn());
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		expect(new URL(es.url).searchParams.get('place')).toBe('2');
 		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
 		await promise;
 	});

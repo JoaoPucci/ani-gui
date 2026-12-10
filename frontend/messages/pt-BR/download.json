@@ -195,6 +195,7 @@
 	"status_repackage_retry": "O yt-dlp não conseguiu reempacotar o stream. Tentando de novo com o ffmpeg.",
 	"status_retry_ffmpeg": "O yt-dlp falhou. Tentando de novo com o ffmpeg.",
 	"status_still_looking": "Ainda procurando o episódio…",
+	"status_included": "O episódio {episode} está incluído no episódio {first}, que já foi baixado.",
 	"range_error_not_a_number": "Informe os dois números de episódio.",
 	"range_error_below_one": "A numeração dos episódios começa em 1.",
 	"range_error_start_over_max": "O primeiro episódio não pode passar de {max}, o último disponível.",

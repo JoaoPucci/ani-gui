@@ -66,7 +66,8 @@ export interface DownloadItem {
 /** One of the backend's own progress reports, as a stable key the UI
  *  translates. `path`, where present, follows the key after the first
  *  space and is kept verbatim — it names the user's file, whatever
- *  characters the title brought with it. */
+ *  characters the title brought with it. For `included` it is the
+ *  episode and the episode whose file holds it ({@link includedIn}). */
 export interface ProgressStatus {
 	key: ProgressStatusKey;
 	path: string | null;
@@ -78,7 +79,8 @@ export type ProgressStatusKey =
 	| 'claim_pending'
 	| 'repackage_retry'
 	| 'retry_ffmpeg'
-	| 'still_looking';
+	| 'still_looking'
+	| 'included';
 
 const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'already_here',
@@ -86,7 +88,8 @@ const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'claim_pending',
 	'repackage_retry',
 	'retry_ffmpeg',
-	'still_looking'
+	'still_looking',
+	'included'
 ];
 
 /** The reports that explain an ended download — the last thing the
@@ -101,6 +104,9 @@ export function terminalReport(status: ProgressStatus | null): ProgressStatus | 
 		case 'already_here':
 		case 'abandoned_claim':
 		case 'claim_pending':
+		case 'included':
+			// A range that ends on an episode an earlier file holds ended
+			// by saying so.
 			return status;
 		case 'repackage_retry':
 		case 'retry_ffmpeg':
@@ -123,6 +129,14 @@ export function parseProgressStatus(line: string): ProgressStatus | null {
 	const key = PROGRESS_STATUS_KEYS.find((k) => k === name);
 	if (!key) return null;
 	return { key, path: path && path.length > 0 ? path : null };
+}
+
+/** The episode an `included` report names, and the episode whose file
+ *  holds it: `status.download.included <episode> <first>`. Null for a
+ *  report that does not read as two. */
+export function includedIn(s: ProgressStatus): { episode: string; first: string } | null {
+	const match = s.key === 'included' ? (s.path ?? '').match(/^(\S+) (\S+)$/) : null;
+	return match ? { episode: match[1], first: match[2] } : null;
 }
 
 /** The bytes a second a backend `status.download.rate N` report

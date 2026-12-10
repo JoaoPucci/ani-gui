@@ -1,0 +1,256 @@
+//! Where a viewer goes across files that hold two episodes
+//! ([`super::joined`]), for the steps route.
+//!
+//! A page's ask may name the show and the audio it plays in, and the
+//! player's the last episode its file covers, as its play told it
+//! ([`ShowAsk`]). In the video sources' mode the route reads the files
+//! the show's switched-on sources keep as joined, and answers across
+//! them ([`steps_across`]):
+//!
+//! - **On, and auto-play**, from a joined file go to the first episode
+//!   after everything it covers. The file playing goes as far as its
+//!   play said, over another source's file that holds its episode: one
+//!   its play found holding the episode alone (`covers` the episode
+//!   itself) steps onto the next.
+//! - **Back** onto an episode inside a joined file goes to the file.
+//! - **Continue**, the last episode finished, skips an episode inside
+//!   the file just watched. Left part-way, it opens the same file, from
+//!   where it was left; a place saved inside a joined file opens that
+//!   file where the episode begins ([`ShowSteps::resume_at`]).
+//!
+//! - **A plain hole** stops Next and auto-play: the step on is closed
+//!   when every switched-on source still notes it has nothing there
+//!   ([`stopped_at_hole`]). It is never stepped over.
+//!
+//! With no joins and no hole, or the switch off, the answer is
+//! [`steps`]'s, field for field; with the switch off nothing is read.
+
+use serde::{Deserialize, Serialize};
+
+use super::joined::{inside, next_past, opened_at, previous_onto, together, Join};
+use super::resume::{extra_numbers, step_allowed, Around, Step};
+use super::steps::{steps, Ask, Steps};
+
+/// An ask, with the show it is about when the page names it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(from = "Wire")]
+pub struct ShowAsk {
+    /// What the page holds and where its viewer stands.
+    pub ask: Ask,
+    /// The show's Kitsu id: a value that is not one names no show.
+    pub kitsu_id: Option<String>,
+    /// The audio the page plays in: `dub`, or anything else for the
+    /// sub.
+    pub mode: Option<String>,
+    /// The last episode the file playing covers, when its play said:
+    /// the episode playing itself for a file it found holding that
+    /// episode alone.
+    pub covers: Option<u32>,
+}
+
+/// [`ShowAsk`] as a page writes it: [`Ask`]'s fields, and the show's
+/// beside them, in one object.
+#[derive(Deserialize)]
+struct Wire {
+    #[serde(default)]
+    cap: Option<u32>,
+    #[serde(default)]
+    extras: Vec<String>,
+    #[serde(default)]
+    last_watched: Option<f64>,
+    #[serde(default)]
+    left_part_way: bool,
+    #[serde(default)]
+    playing: Option<f64>,
+    #[serde(default)]
+    download_max: Option<u32>,
+    #[serde(default, deserialize_with = "crate::kitsu_id::deserialize_optional")]
+    kitsu_id: Option<String>,
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    covers: Option<u32>,
+}
+
+impl From<Wire> for ShowAsk {
+    fn from(wire: Wire) -> Self {
+        Self {
+            ask: Ask {
+                cap: wire.cap,
+                extras: wire.extras,
+                last_watched: wire.last_watched,
+                left_part_way: wire.left_part_way,
+                playing: wire.playing,
+                download_max: wire.download_max,
+            },
+            kitsu_id: wire.kitsu_id,
+            mode: wire.mode,
+            covers: wire.covers,
+        }
+    }
+}
+
+/// A page's asks, each perhaps naming its show.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ShowAsks {
+    /// The asks, answered in their order.
+    pub asks: Vec<ShowAsk>,
+}
+
+/// Where the viewer goes, and where Continue's file opens.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct ShowSteps {
+    /// The steps, as [`steps`] writes them.
+    #[serde(flatten)]
+    pub steps: Steps,
+    /// Where in the file of Continue's episode it opens, in seconds,
+    /// when not from where the viewer left it: a place saved inside a
+    /// joined file opens that file where the episode begins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resume_at: Option<u32>,
+    /// How long, in seconds, the answer holds before a page asks it
+    /// again, when it read something that lapses: a step on a plain
+    /// hole closed, on notes that answer for an hour. `None` holds as
+    /// long as the page asks the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recheck_in: Option<u32>,
+}
+
+/// One answer per ask, in the asks' order.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ShowAnswers {
+    /// The answers.
+    pub steps: Vec<ShowSteps>,
+}
+
+/// Where the viewer `asked` describes goes, across `joins`: the show's
+/// joined files.
+#[must_use]
+pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
+    let ask = &asked.ask;
+    let plain = steps(ask);
+    let mut all = joins.to_vec();
+    if let (Some(playing), Some(last)) = (whole(ask.playing), asked.covers) {
+        // The file playing goes as far as its play said, over another
+        // source's file that holds one of its episodes.
+        // A file its play found holding its episode alone goes over
+        // another source's too.
+        if last >= playing {
+            all.retain(|join| join.last < playing || last < join.first);
+        }
+        if last > playing {
+            all.push(Join {
+                first: playing,
+                last,
+                secs: 0,
+                split: 0,
+            });
+        }
+    }
+    let around_all = together(all);
+    let around = match (plain.around, ask.playing) {
+        (Some(around), Some(playing)) => Some(across(around, playing, ask, &around_all)),
+        _ => plain.around,
+    };
+    let (episode, resume_at) = resumed(ask, plain.resume.episode, &together(joins.to_vec()));
+    ShowSteps {
+        steps: Steps {
+            resume: super::steps::Resume { episode },
+            around,
+            ..plain
+        },
+        resume_at,
+        recheck_in: None,
+    }
+}
+
+/// `around`, the steps without joins from `playing`, across `joins`.
+fn across(around: Around, playing: f64, ask: &Ask, joins: &[Join]) -> Around {
+    let next = next_past(joins, playing, around.next.episode);
+    let previous = previous_onto(joins, around.previous.episode);
+    let extras = extra_numbers(&ask.extras);
+    Around {
+        previous: if previous == around.previous.episode {
+            around.previous
+        } else {
+            Step {
+                episode: previous,
+                open: previous >= 1.0,
+            }
+        },
+        next: if next == around.next.episode {
+            around.next
+        } else {
+            Step {
+                episode: next,
+                open: step_allowed(next, ask.cap, &extras),
+            }
+        },
+    }
+}
+
+/// Continue's episode across `joins`, from `plain`, its episode without
+/// them, with where its file opens when not where it was left.
+fn resumed(ask: &Ask, plain: f64, joins: &[Join]) -> (f64, Option<u32>) {
+    let last = ask.last_watched;
+    let moved_on = !ask.left_part_way && last.is_some_and(|last| last != plain);
+    let episode = match inside(joins, plain).filter(|_| moved_on) {
+        // Finished a file that holds the next episode too: past it,
+        // unless that passes the cap, where the last one is watched
+        // again as without joins.
+        Some(join) => {
+            let past = f64::from(join.last) + 1.0;
+            if ask.cap.is_some_and(|cap| past > f64::from(cap)) {
+                last.unwrap_or(plain)
+            } else {
+                past
+            }
+        }
+        None => plain,
+    };
+    opened_at(joins, episode)
+}
+
+/// `episode` as a whole episode's number, when it is one.
+fn whole(episode: Option<f64>) -> Option<u32> {
+    episode
+        .filter(|e| e.fract() == 0.0 && *e >= 1.0 && *e <= f64::from(u32::MAX))
+        // A whole number in range, so it fits.
+        .map(|e| {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let n = e as u32;
+            n
+        })
+}
+
+/// How long an answer a plain hole closed holds before a page asks it
+/// again, in seconds: the notes it read lapse within the hour, and the
+/// route reads only what this machine keeps.
+pub const HOLE_RECHECK_SECS: u32 = 60;
+
+/// `answer` with Next and auto-play stopped at a plain hole: the step
+/// on is closed when it is a whole episode `hole` says nobody has, and
+/// the answer then holds for [`HOLE_RECHECK_SECS`]. Only the step on
+/// stops; nothing is skipped.
+#[must_use]
+pub fn stopped_at_hole(mut answer: ShowSteps, hole: impl Fn(u32) -> bool) -> ShowSteps {
+    if let Some(around) = answer.steps.around.as_mut() {
+        if around.next.open && whole(Some(around.next.episode)).is_some_and(hole) {
+            around.next.open = false;
+            answer.recheck_in = Some(HOLE_RECHECK_SECS);
+        }
+    }
+    answer
+}
+
+#[path = "steps_joined_read.rs"]
+mod read;
+pub use read::{answers, kept_for};
+
+#[cfg(test)]
+#[path = "steps_joined_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "steps_joined_prop_test.rs"]
+mod prop_tests;

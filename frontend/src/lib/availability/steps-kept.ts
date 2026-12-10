@@ -1,8 +1,10 @@
 /**
  * The answers each steps reader gave, kept by ask, for
- * $lib/availability/steps-book: an answer is the backend's to the ask
- * alone, so any book a reader serves can take one it gave before. Split
- * from the book for the per-file complexity bar.
+ * $lib/availability/steps-book: any book a reader serves can take one
+ * it gave before. An answer is the backend's to the ask and to what the
+ * backend keeps; with the video sources on, one that read something
+ * that lapses says when to ask again (`recheck_in`), and is held only
+ * until then. Split from the book for the per-file complexity bar.
  */
 
 import type { Steps, StepsAsk } from './steps';
@@ -15,6 +17,8 @@ export type Asks = [string, StepsAsk][];
 
 /** The answers each reader gave, by ask; the oldest leave first. */
 const answered = new WeakMap<Reader, Map<string, Steps>>();
+/** When an answer that said when to ask again lapses, in milliseconds. */
+const lapses = new WeakMap<Steps, number>();
 const KEPT = 500;
 
 /** The answers `reader` gave, kept for every book it serves. */
@@ -24,22 +28,51 @@ export function keptBy(reader: Reader): Map<string, Steps> {
 	return kept;
 }
 
-/** Keep the answer to each of `asks`, `steps` in their order. */
-export function keepAll(kept: Map<string, Steps>, asks: Asks, steps: Steps[] | null): void {
+/** Keep the answer to each of `asks`, `steps` in their order, as of
+ *  `now` (milliseconds). */
+export function keepAll(
+	kept: Map<string, Steps>,
+	asks: Asks,
+	steps: Steps[] | null,
+	now: number = Date.now()
+): void {
 	// A failed answer keeps nothing.
 	if (!steps) return;
 	asks.forEach(([, ask], i) => {
 		const key = JSON.stringify(ask);
 		kept.delete(key);
 		kept.set(key, steps[i]);
+		const recheck = steps[i]?.recheck_in;
+		if (typeof recheck === 'number') lapses.set(steps[i], now + recheck * 1000);
 		if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
 	});
 }
 
-/** The kept answer to each of `asks`, by viewer, or nothing when any
- *  of them was not answered before. */
-export function recall(kept: Map<string, Steps>, asks: Asks): Record<string, Steps> | undefined {
-	const known = asks.map(([, ask]) => kept.get(JSON.stringify(ask)));
+/** The answer kept for `ask` at `now` (milliseconds), if any. */
+export function keptFor(
+	kept: Map<string, Steps>,
+	ask: StepsAsk,
+	now: number = Date.now()
+): Steps | undefined {
+	const key = JSON.stringify(ask);
+	const steps = kept.get(key);
+	const lapse = steps && lapses.get(steps);
+	// An answer that said when to ask again is held only until then.
+	if (lapse !== undefined && lapse <= now) {
+		kept.delete(key);
+		return undefined;
+	}
+	return steps;
+}
+
+/** The kept answer to each of `asks` at `now`, by viewer, or nothing
+ *  when any of them was not answered before. */
+export function recall(
+	kept: Map<string, Steps>,
+	asks: Asks,
+	now: number = Date.now()
+): Record<string, Steps> | undefined {
+	const known = asks.map(([, ask]) => keptFor(kept, ask, now));
 	if (known.some((steps) => steps === undefined)) return undefined;
 	return byViewer(asks, known as Steps[]);
 }
@@ -60,4 +93,13 @@ export function askAll(reader: Reader, asks: Asks, signal?: AbortSignal): Promis
 		(steps) => (Array.isArray(steps) && steps.length === asks.length ? steps : null),
 		() => null
 	);
+}
+
+/** The soonest any of `steps` lapses, in seconds after it was given:
+ *  the least `recheck_in` among them, or `null` when none says. */
+export function lapseIn(steps: Record<string, Steps>): number | null {
+	const secs = Object.values(steps)
+		.map((one) => one.recheck_in)
+		.filter((n): n is number => typeof n === 'number');
+	return secs.length === 0 ? null : Math.min(...secs);
 }

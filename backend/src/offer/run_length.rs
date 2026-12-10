@@ -68,6 +68,7 @@ impl Walk<'_, '_> {
         let mine = self.length(i, &first).await;
         if mine.is_some_and(|secs| !far(secs, kitsu)) {
             counts::count(self.pool, id, Length::Near);
+            self.judged = Some((i, true));
             return (i, first);
         }
         let which = self.steps[i].which;
@@ -81,6 +82,7 @@ impl Walk<'_, '_> {
             let kept = self.kept_length(j);
             if confirms(mine, kept) {
                 counts::count(self.pool, id, Length::FarConfirmed);
+                self.judged = Some((i, false));
                 return (i, first);
             }
             if kept.is_some_and(|secs| far(secs, kitsu)) {
@@ -98,12 +100,14 @@ impl Walk<'_, '_> {
             let theirs = self.length(j, &next).await;
             if confirms(mine, theirs) {
                 counts::count(self.pool, id, Length::FarConfirmed);
+                self.judged = Some((i, false));
                 return (i, first);
             }
             if theirs.is_some_and(|secs| !far(secs, kitsu)) {
                 if mine.is_some() {
                     if let Some(spot) = self.spot(i) {
                         notes::note_bad(self.pool, &spot, self.now);
+                        self.unjoined(&spot);
                     }
                     counts::count(self.pool, id, Length::FarLost);
                 }

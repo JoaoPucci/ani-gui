@@ -10,8 +10,9 @@
 //! waits on the ticket and reads once more when it lands.
 //!
 //! Beside them, two reads a page makes over what it holds. Where a
-//! viewer goes from where they stand reads only what the page sends,
-//! the same in either mode. What is known of the other audio is the
+//! viewer goes from where they stand reads what the page sends, and in
+//! the video sources' mode what this machine keeps of the show's files
+//! and holes, asking no site. What is known of the other audio is the
 //! batch read of it, and so branches as the batch does.
 
 use std::future::Future;
@@ -30,7 +31,8 @@ use crate::commands::held_fill;
 use crate::offer::answer::{self, Question};
 use crate::offer::merge::ShowOffer;
 use crate::offer::resume::OtherAudio;
-use crate::offer::steps::{self, Answers, Asks, OtherAudioAsk};
+use crate::offer::steps::OtherAudioAsk;
+use crate::offer::steps_joined::{self, ShowAnswers, ShowAsks};
 use crate::offer::{self, Mode};
 
 /// `POST /api/availability`.
@@ -72,10 +74,16 @@ pub(super) async fn batch(
 }
 
 /// `POST /api/availability/steps`: where each viewer asked about
-/// goes from where they stand, from what the page holds. The same in
-/// either mode, and it reads nothing ([`crate::offer::steps`]).
-pub(super) async fn steps(Json(asks): Json<Asks>) -> Json<Answers> {
-    Json(steps::answers(&asks))
+/// goes from where they stand, from what the page holds
+/// ([`crate::offer::steps`]). In the video sources' mode, across the
+/// files the show's sources keep as holding several episodes, read for
+/// an ask that names its show ([`crate::offer::steps_joined`]); the
+/// released mode reads nothing.
+pub(super) async fn steps(
+    State(state): State<Arc<AppState>>,
+    Json(asks): Json<ShowAsks>,
+) -> Json<ShowAnswers> {
+    Json(steps_joined::answers(&state, &asks).await)
 }
 
 /// `POST /api/availability/other-audio`: what is known of the other
@@ -104,3 +112,7 @@ mod steps_tests;
 #[cfg(test)]
 #[path = "availability_warm_sources_test.rs"]
 mod warm_sources_tests;
+
+#[cfg(test)]
+#[path = "availability_joined_test.rs"]
+mod joined_tests;

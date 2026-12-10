@@ -12,18 +12,23 @@
 import { recoveryResume } from '$lib/play/resume-after-recovery';
 import { holdForResume, noHold, resumeStartAt, type ResumeHold } from '$lib/play/resume-hold';
 import { stallMachine } from '$lib/play/stall-machine';
+import { episodeEnd } from '$lib/play/episode-end';
 import type { SourceScope } from '$lib/play/source-scope';
+import { holdsOf, startIn, type ServedFile } from '$lib/play/file-place';
 import {
 	clearPosition,
 	isFinishedAt,
 	markStarted,
-	readPosition,
+	readKept,
 	savePosition,
 	type PositionStorage
 } from './watch-position';
 
 /** How far playback moves between two writes of its position. */
 const SAVE_EVERY_S = 5;
+
+/** A play whose session says nothing of the file it serves. */
+const NOTHING_SAID: ServedFile = { covers: null, split: null };
 
 /** Where the attaching stream is to start: an hls engine begins
  *  loading there. Null starts it where it starts on its own. */
@@ -52,6 +57,12 @@ export function armSourceScopedListeners(input: {
 	 *  hls engine is; an element given a `src` opens at zero whatever
 	 *  the point. */
 	startedAtPoint?: boolean;
+	/** Told once when the episode is watched to its end: its last
+	 *  minutes reached, or the stream ended. */
+	onFinished?: () => void;
+	/** The file the play serves, as its session said
+	 *  (`$lib/play/file-place`). */
+	served?: ServedFile;
 }): SourceStart {
 	const { video, showId, episode, scope, positions, onResumeHold } = input;
 	const row = input.row ?? null;
@@ -60,7 +71,13 @@ export function armSourceScopedListeners(input: {
 	// earlier visit, perhaps before the stream's length was known, so
 	// it is checked against the length once the metadata brings it.
 	const recovered = recoveryResume.consume(showId, episode);
-	const kept = recovered === null ? readPosition(showId, episode, positions) : null;
+	// A point kept in a file that held the next episode too is the place
+	// the viewer was at, opened in the file served now
+	// ($lib/play/file-place): none when that file does not hold it.
+	const served = input.served ?? NOTHING_SAID;
+	const keptPoint = recovered === null ? readKept(showId, episode, positions) : null;
+	const kept = keptPoint ? startIn(episode, keptPoint, served) : null;
+	const holds = holdsOf(episode, served);
 	// The episode is started from here: a play that never gets past
 	// opening still leaves Continue on it.
 	markStarted(showId, episode, positions, row);
@@ -93,10 +110,12 @@ export function armSourceScopedListeners(input: {
 	// the end no longer judges. Playing again keeps it once more.
 	let ended = false;
 	let savedAt = Number.NEGATIVE_INFINITY;
+	const end = episodeEnd(input.onFinished);
 	const save = () => {
 		if (!opened || ended) return;
 		savedAt = video.currentTime;
-		savePosition(showId, episode, video.currentTime, video.duration, positions, row);
+		savePosition(showId, episode, video.currentTime, video.duration, positions, row, holds);
+		end.saved(video.currentTime, video.duration);
 	};
 	const onMetadata = () => {
 		if (recovered !== null) seekTo(recovered);
@@ -157,6 +176,7 @@ export function armSourceScopedListeners(input: {
 	const onEnded = () => {
 		ended = true;
 		clearPosition(showId, episode, positions);
+		end.ended();
 	};
 	scope.add(() => {
 		save();
