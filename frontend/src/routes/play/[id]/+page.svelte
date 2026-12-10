@@ -105,7 +105,8 @@
 	import { captionOrder } from '$lib/play/caption-order';
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
-	import { followSettle, guessSettleOf } from '$lib/play/guess-hold';
+	import { followSession } from '$lib/play/guess-hold';
+	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
 	import { followPlayed } from '$lib/play/played-episode';
@@ -337,52 +338,45 @@
 	// room held while it reads, its question withdrawn once the guess
 	// settled. A settle that lands after the play answered records the
 	// episode as the show and writes the trackers, as a settled play's
-	// own answer would have.
+	// own answer would have, once the show's detail has loaded
+	// ($lib/play/settled-record).
+	const settledRecord = createSettledRecord((unverified) => {
+		const play = settledPlay({
+			id,
+			show: detail,
+			episode: episodeNum,
+			mode: audio,
+			version: storedChoice(id),
+			caption: storedCaption(id),
+			as: playingAs,
+			guess: fromGuess,
+			unverified
+		});
+		if (play) void recordPlayed(play, { markWatched, syncTrackers: syncWatchedToTrackers });
+		return play !== null;
+	});
 	$effect(() => {
 		const visitOfSession = new AbortController();
-		const settle = guessSettleOf(sessionId);
+		const session = sessionId;
 		playLink.quiet = untrack(() =>
-			followSettle(
-				settle,
+			followSession(
+				session,
 				{
 					landed: refillLanded,
 					change: (quiet) => (playLink.quiet = quiet),
-					settled: recordSettled
+					settled: (unverified) => settledRecord.landed(unverified)
 				},
 				visitOfSession.signal
 			)
 		);
-		return () => visitOfSession.abort();
+		return () => {
+			visitOfSession.abort();
+			settledRecord.drop();
+		};
 	});
-	function recordSettled() {
-		const title = detail?.canonical_title;
-		if (!title) return;
-		const as = playingAs;
-		const args = playArgsFor({
-			title,
-			episode: episodeNum,
-			mode: audio,
-			show: detail,
-			version: storedChoice(id),
-			caption: storedCaption(id),
-			kitsuId: as.kitsuId,
-			guessRow: as.guessRow,
-			cardRow: as.cardRow,
-			guessId: as.guessId,
-			shownId: as.shownId
-		});
-		const record = playedRecord(args, as.recordAs, fromGuess, { own_listing: true });
-		void recordPlayed(
-			{
-				args: record.args,
-				showId: id,
-				episode: episodeNum,
-				show: detail,
-				mirror: record.mirror && as.mirrors
-			},
-			{ markWatched, syncTrackers: syncWatchedToTrackers }
-		);
-	}
+	$effect(() => {
+		if (detail) untrack(() => settledRecord.retry());
+	});
 	$effect(() => {
 		if (playLink.open) return holdPlayback(untrack(() => videoEl));
 	});

@@ -64,7 +64,7 @@ pub(crate) fn hold(state: &AppState, name: &str) -> Option<Held> {
     if NONE_TO_BE_HAD.with(std::cell::Cell::get) {
         return None;
     }
-    let key = format!("work\u{0}{:p}\u{0}{name}", std::ptr::from_ref(state));
+    let key = key_of(state, name);
     let (ticket, fresh) = registry().hold(&key, Instant::now())?;
     note(ticket);
     Some(Held {
@@ -79,12 +79,18 @@ pub(crate) fn hold(state: &AppState, name: &str) -> Option<Held> {
     })
 }
 
+/// The registry's key of the work named `name` in the app `state`.
+fn key_of(state: &AppState, name: &str) -> String {
+    format!("work\u{0}{:p}\u{0}{name}", std::ptr::from_ref(state))
+}
+
 /// The ticket of the work named `name` in this app while it runs,
 /// noted on the read being served as [`hold`] notes it; `None` when it
 /// is not running. Joins and never starts it.
 pub(crate) fn joined(state: &AppState, name: &str) -> Option<u64> {
-    let _ = (state, name);
-    None
+    let ticket = registry().joined(&key_of(state, name), Instant::now())?;
+    note(ticket);
+    Some(ticket)
 }
 
 #[cfg(test)]

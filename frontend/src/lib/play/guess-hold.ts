@@ -46,7 +46,7 @@ export function noteGuessSettle(
 	settles.delete(session.session_id);
 	settles.set(session.session_id, {
 		settle: session.guess_settle,
-		unverified: false
+		unverified: session.episode_unverified === true
 	});
 	while (settles.size > KEPT) {
 		const oldest = settles.keys().next().value;
@@ -111,16 +111,30 @@ export interface SessionDeps extends Omit<QuietDeps, 'settled'> {
 }
 
 /** Follow the settle the session `sessionId` was opened with
- *  ({@link followSettle}). */
+ *  ({@link followSettle}). Once it lands the session is noted settled,
+ *  so a player opened on it again records nothing again. */
 export function followSession(
 	sessionId: string,
 	deps: SessionDeps,
 	signal: AbortSignal
 ): Quiet | undefined {
-	void sessionId;
-	void deps;
-	void signal;
-	return undefined;
+	const noted = settles.get(sessionId);
+	if (!noted) return undefined;
+	return followSettle(
+		noted.settle,
+		{
+			...deps,
+			settled: () => {
+				noteGuessSettle({
+					session_id: sessionId,
+					guess_settle: { state: 'settled' },
+					episode_unverified: noted.unverified
+				});
+				deps.settled(noted.unverified);
+			}
+		},
+		signal
+	);
 }
 
 /** `fn` once `ms` pass on the wall clock, and what cancels it. */

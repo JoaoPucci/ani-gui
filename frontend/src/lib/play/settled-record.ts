@@ -10,7 +10,7 @@
  */
 
 import type { KitsuAnimeRef, VersionKind } from '$lib/api';
-import type { recordPlayed } from './owned-play';
+import { playArgsFor, playedRecord, type recordPlayed } from './owned-play';
 import type { sessionShow } from './session-show';
 
 /** What `recordPlayed` is handed. */
@@ -37,8 +37,31 @@ export interface SettledInputs {
 /** The record of `i`'s episode as the show, or null while the show's
  *  detail has not loaded. */
 export function settledPlay(i: SettledInputs): SettledPlay | null {
-	void i;
-	return null;
+	const title = i.show?.canonical_title;
+	if (!title) return null;
+	const args = playArgsFor({
+		title,
+		episode: i.episode,
+		mode: i.mode,
+		show: i.show,
+		version: i.version,
+		caption: i.caption,
+		kitsuId: i.as.kitsuId,
+		guessRow: i.as.guessRow,
+		cardRow: i.as.cardRow,
+		guessId: i.as.guessId,
+		shownId: i.as.shownId
+	});
+	// The guess settled: the play stands for the card's row.
+	const record = playedRecord(args, i.as.recordAs, i.guess, { own_listing: true });
+	return {
+		args: record.args,
+		showId: i.id,
+		episode: i.episode,
+		show: i.show,
+		mirror: record.mirror && i.as.mirrors,
+		unverified: i.unverified
+	};
 }
 
 /** A late settle's record, made once `record` can make it: `record`
@@ -53,6 +76,19 @@ export interface SettledRecord {
 }
 
 export function createSettledRecord(record: (unverified: boolean) => boolean): SettledRecord {
-	void record;
-	return { landed: () => {}, retry: () => {}, drop: () => {} };
+	// The landed settle's `unverified`, while its record waits.
+	let waiting: boolean | null = null;
+	const retry = () => {
+		if (waiting !== null && record(waiting)) waiting = null;
+	};
+	return {
+		landed: (unverified) => {
+			waiting = unverified;
+			retry();
+		},
+		retry,
+		drop: () => {
+			waiting = null;
+		}
+	};
 }

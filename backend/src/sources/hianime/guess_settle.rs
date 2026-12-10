@@ -50,8 +50,10 @@ pub fn known(pool: &SqlitePool, kitsu_id: &str, row: &str) -> Option<Settle> {
 
 /// What hianime says of the guess that `row` was written by `show`,
 /// asked in `audio`: nothing settles it while hianime is off or down;
-/// what it remembers, if it does; else, when `reads`, the check it
-/// starts now ([`read`]).
+/// what it remembers, if it does; else the check of the show already
+/// running for it, or when `reads`, the check it starts now
+/// ([`read`]). A play that `reads` nothing (a warm) follows a running
+/// check, so the session it opens settles with it.
 #[must_use]
 pub fn settle(
     state: &Arc<AppState>,
@@ -70,10 +72,17 @@ pub fn settle(
     if let Some(known) = known(&state.cache_pool, &show.kitsu_id, row) {
         return known;
     }
+    let name = work_name(row, show, audio);
     if !reads {
-        return Settle::Ask;
+        return crate::commands::held_fill::work::joined(state, &name)
+            .map_or(Settle::Ask, Settle::Settling);
     }
-    read(state, seat.source, row, show, audio)
+    read(state, seat.source, &name, row, show, audio)
+}
+
+/// The name a check of `show` in `audio` for the row `row` runs under.
+fn work_name(row: &str, show: &ShowQuery, audio: Audio) -> String {
+    format!("guess\u{0}{}\u{0}{row}\u{0}{}", show.kitsu_id, audio.mode())
 }
 
 /// Start hianime's check of `show` in `audio` behind a ticket, or join
@@ -82,12 +91,12 @@ pub fn settle(
 fn read(
     state: &Arc<AppState>,
     source: Arc<dyn Source>,
+    name: &str,
     row: &str,
     show: &ShowQuery,
     audio: Audio,
 ) -> Settle {
-    let name = format!("guess\u{0}{}\u{0}{row}\u{0}{}", show.kitsu_id, audio.mode());
-    let Some(held) = crate::commands::held_fill::work::hold(state, &name) else {
+    let Some(held) = crate::commands::held_fill::work::hold(state, name) else {
         return Settle::Ask;
     };
     if let Some(running) = held.started {

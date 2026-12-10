@@ -146,15 +146,9 @@ impl<'a> Guess<'a> {
         }
     }
 
-    /// `settle` as the play answers it: one still reading counts as
-    /// settled when what the settling source knows already settles it.
+    /// `settle` as the play answers it ([`Settle::answered`]).
     pub(crate) fn answered(&self, state: &AppState, settle: Settle) -> Settle {
-        match settle {
-            Settle::Settling(_) if guess::settled_now(state, self.row, self.kitsu) => {
-                Settle::Settled
-            }
-            other => other,
-        }
+        settle.answered(|| guess::settled_now(state, self.row, self.kitsu))
     }
 }
 

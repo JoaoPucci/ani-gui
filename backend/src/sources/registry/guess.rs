@@ -71,8 +71,10 @@ impl Settle {
     /// landed while the play resolved. `knows` is asked of a read alone.
     #[must_use]
     pub fn answered(self, knows: impl FnOnce() -> bool) -> Self {
-        let _ = knows;
-        self
+        match self {
+            Self::Settling(_) if knows() => Self::Settled,
+            other => other,
+        }
     }
 }
 
