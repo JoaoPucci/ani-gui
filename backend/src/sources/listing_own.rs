@@ -32,6 +32,24 @@ pub(super) fn left_after(ask: &EpisodeAsk, spent: std::time::Duration) -> Episod
     }
 }
 
+/// The least the memory must take of the budget for the site's running
+/// out of the rest to be laid at the memory's door: a second. Less
+/// leaves the site next to its whole budget.
+const MATERIAL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Whether the memory's `spent` cost the site its answer: it took a
+/// material share of the budget, and the site's walk, `walked` long,
+/// then ran out the `left` it had, rather than failing by itself
+/// before (one request timing out, say).
+#[must_use]
+pub(super) fn memory_cost_the_site(
+    spent: std::time::Duration,
+    walked: std::time::Duration,
+    left: std::time::Duration,
+) -> bool {
+    spent >= MATERIAL && walked >= left
+}
+
 impl ListingSource {
     /// The source `descriptor` describes, asked through `provider`.
     #[must_use]

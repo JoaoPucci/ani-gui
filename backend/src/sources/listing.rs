@@ -176,7 +176,8 @@ impl Source for ListingSource {
             return answer;
         }
         // What the memory took of the budget, asked first: the site has
-        // the rest, and running out of it says nothing of the site.
+        // the rest, and running out of it after the memory took a
+        // material share says nothing of the site.
         let spent = if self.memory_first(show, ask) {
             begun.elapsed()
         } else {
@@ -294,7 +295,8 @@ impl Source for ListingSource {
                     .await;
                 }
                 let failed = failure(failed);
-                if let Some(told) = answer::told_after(cx, &failed, !spent.is_zero()) {
+                let cost = own::memory_cost_the_site(spent, asked_at.elapsed(), ask.budget.total);
+                if let Some(told) = answer::told_after(cx, &failed, cost) {
                     self.told(told);
                 }
                 Err(failed)

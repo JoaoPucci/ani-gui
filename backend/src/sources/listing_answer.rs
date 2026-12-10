@@ -41,9 +41,10 @@ pub(super) fn told(cx: &Cx, failed: &SourceError) -> Option<Option<Failure>> {
 }
 
 /// What the failure `failed` of a play from `cx` tells the source's
-/// health, its site asked within a budget the memory had `shortened`:
-/// as [`told`], except that the site running out of what the memory
-/// left it says nothing, since it may have answered within the whole.
+/// health, `shortened` saying the memory cost the site its answer
+/// ([`super::own::memory_cost_the_site`]): as [`told`], except that the
+/// site then running out of time says nothing, since it may have
+/// answered within the whole budget.
 pub(super) fn told_after(
     cx: &Cx,
     failed: &SourceError,
