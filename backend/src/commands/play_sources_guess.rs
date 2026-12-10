@@ -121,9 +121,15 @@ impl<'a> Guess<'a> {
         }
     }
 
-    /// `settle` as the play answers it ([`Settle::answered`]).
+    /// `settle` as the play answers it: the card's row read again as it
+    /// stands now ([`Self::by_row`]), as the viewer may have linked the
+    /// card while the play resolved; for a row that still records no
+    /// show, what the play started with, a read that landed meanwhile
+    /// counting as settled ([`Settle::answered`]).
     pub(crate) fn answered(&self, state: &AppState, settle: Settle) -> Settle {
-        settle.answered(|| guess::settled_now(state, self.row, self.kitsu))
+        self.by_row(state, || {
+            settle.answered(|| guess::settled_now(state, self.row, self.kitsu))
+        })
     }
 }
 

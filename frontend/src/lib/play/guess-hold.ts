@@ -7,23 +7,26 @@
  * row, and the slip asks nothing), nothing settles it (the slip asks),
  * or still reading, with a ticket that lands when the guess settles
  * and ends unlanded when it does not. While it reads the slip keeps
- * its room empty, until the ticket lands, the ticket ends unlanded and
- * what is known says nothing (below), or {@link HOLD_MS} pass,
- * whichever is first; a settle that comes after that still settles the
- * guess, and the question is withdrawn. A play with the switch off
- * carries no settle, and its slip is the released one.
+ * its room empty, until the ticket ends and what is known then answers,
+ * or {@link HOLD_MS} pass, whichever is first; a settle that comes
+ * after that still settles the guess, and the question is withdrawn. A
+ * play with the switch off carries no settle, and its slip is the
+ * released one.
  *
  * The answer reaches the player through the session it opened: the
  * renderer notes each session's settle as its play answers
  * ({@link noteGuessSettle}), and the player follows it by the session
  * in its URL ({@link followSession}).
  *
- * A ticket that ends unlanded is checked against what is known then,
- * with no request (`knownNow`, `$lib/play/guess-known`): the card's row recording the
- * streamed show, or the source remembering the row's listing. Only
- * when that says nothing does the slip ask. A ticket the backend no
- * longer remembers ends so too: a warm's session may be followed long
- * after the check it carries the ticket of.
+ * A ticket that ends, landed or not, is checked against what is known
+ * then, with no request (`knownNow`, `$lib/play/guess-known`): the
+ * card's row recording the streamed show, or, for a row that records
+ * none, the source remembering the row's listing. The row is read as
+ * it stands then, so a card the viewer linked to another show
+ * meanwhile settles nothing. Only when that says nothing does the slip
+ * ask. A ticket the backend no longer remembers ends unlanded: a warm's
+ * session may be followed long after the check it carries the ticket
+ * of.
  */
 
 import type { CreateSessionResponse, GuessSettle } from '$lib/api';
@@ -80,8 +83,9 @@ export interface QuietDeps {
 	 *  wall clock's timer. */
 	after?: (ms: number, fn: () => void) => () => void;
 	/** Whether what is known now settles the guess, asked once its read
-	 *  ended unlanded: a ticket the backend no longer remembers ends so.
-	 *  Omitted, or failing, nothing is known. */
+	 *  ended, landed or not: it reads the card's row as it stands then,
+	 *  and a ticket the backend no longer remembers ends unlanded.
+	 *  Failing, nothing is known; omitted, the read's landing decides. */
 	known?: () => Promise<boolean>;
 	/** The settle moved to `quiet`. */
 	change: (quiet: Quiet) => void;
@@ -115,11 +119,9 @@ export function followSettle(
 	};
 	void deps.landed([settle.ticket], signal).then(async (landed) => {
 		if (signal.aborted) return stop();
-		if (landed) {
-			stop();
-			return settled();
-		}
-		const known = deps.known ? await deps.known().catch(() => false) : false;
+		// Landed or not, what is known now decides: it reads the card's
+		// row as it stands, which the viewer may have linked meanwhile.
+		const known = deps.known ? await deps.known().catch(() => false) : landed;
 		stop();
 		if (known) settled();
 		else move('asks');
