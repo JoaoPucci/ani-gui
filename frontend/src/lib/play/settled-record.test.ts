@@ -89,6 +89,27 @@ describe('createSettledRecord', () => {
 		expect(record).toHaveBeenCalledTimes(1);
 	});
 
+	it('records nothing once the session it landed in ends', () => {
+		const record = vi.fn(() => false);
+		const settled = createSettledRecord(record);
+		const session = new AbortController();
+		settled.landed(false, session.signal);
+		session.abort();
+		settled.retry();
+		expect(record).toHaveBeenCalledTimes(1);
+	});
+
+	it('a session that ended drops nothing a later session landed', () => {
+		const record = vi.fn(() => false);
+		const settled = createSettledRecord(record);
+		const first = new AbortController();
+		settled.landed(false, first.signal);
+		settled.landed(true, new AbortController().signal);
+		first.abort();
+		settled.retry();
+		expect(record.mock.calls).toEqual([[false], [true], [true]]);
+	});
+
 	it('records nothing before a settle lands', () => {
 		const record = vi.fn(() => true);
 		createSettledRecord(record).retry();
