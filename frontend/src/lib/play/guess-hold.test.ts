@@ -207,6 +207,17 @@ describe('a read that ends unlanded, and what is known then', () => {
 		expect(h.deps.settled).toHaveBeenCalledOnce();
 	});
 
+	it('asks when the hold passes while what is known is asked, and withdraws it when that settles', async () => {
+		const h = knowing();
+		followSettle(reading, h.deps, new AbortController().signal);
+		await h.land(false);
+		h.pass();
+		expect(h.changes).toEqual(['asks']);
+		await h.tell(true);
+		expect(h.changes).toEqual(['asks', 'settled']);
+		expect(h.deps.settled).toHaveBeenCalledOnce();
+	});
+
 	it('hears nothing of what is known once the page left', async () => {
 		const h = knowing();
 		const visit = new AbortController();

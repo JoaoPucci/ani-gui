@@ -2,8 +2,9 @@
 //! show played through the plan as a guess session, its watch recorded
 //! on the card's own history row with no show id, and the guess settled
 //! quietly by the source that brings the settle — read beside the play,
-//! never waited for, and not read at all while that source is off or
-//! down.
+//! never waited for, and its site not read at all while that source is
+//! off or down. Down, what it remembers still settles the guess;
+//! switched off, nothing it remembers does.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -312,7 +313,7 @@ async fn with_the_settling_source_switched_off_the_guess_asks_at_once_and_nothin
 }
 
 #[tokio::test]
-async fn with_the_settling_source_down_the_guess_asks_at_once_and_nothing_is_read() {
+async fn with_the_settling_source_down_and_remembering_nothing_the_guess_asks_at_once() {
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());
     health::record(
@@ -628,5 +629,48 @@ async fn with_the_settling_source_switched_off_what_it_remembers_settles_nothing
     let answer = played(&app, &guessed(&card(), &json!({}))).await;
     assert_eq!(answer["guess_settle"], json!({ "state": "ask" }));
     assert!(answer.get("own_listing").is_none(), "{answer}");
+    assert_eq!(seated.table.searched().len(), searched, "nothing was read");
+}
+
+/// Put the settling source down.
+fn settler_down(state: &AppState) {
+    health::record(
+        &state.cache_pool,
+        settler(),
+        Outcome::Failed(Failure::AtOnce),
+        crate::sources::facts::now(),
+    );
+}
+
+#[tokio::test]
+async fn with_the_settling_source_down_what_it_remembers_answers_what_is_known() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    checked(&seated.state).await;
+    settler_down(&seated.state);
+    let searched = seated.table.searched().len();
+    let app = test_router(Arc::clone(&seated.state));
+
+    assert_eq!(
+        known_now(&app, &card()).await,
+        json!({ "state": "settled" })
+    );
+    assert_eq!(seated.table.searched().len(), searched, "nothing was read");
+}
+
+#[tokio::test]
+async fn with_the_settling_source_down_a_remembered_listing_of_another_row_asks() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let other = listed("another-show-9");
+    card_row(&seated.state, &other, "Another Show", None);
+    checked(&seated.state).await;
+    settler_down(&seated.state);
+    let searched = seated.table.searched().len();
+    let app = test_router(Arc::clone(&seated.state));
+
+    let answer = played(&app, &guessed(&other, &json!({}))).await;
+    assert_eq!(answer["guess_settle"], json!({ "state": "ask" }));
     assert_eq!(seated.table.searched().len(), searched, "nothing was read");
 }
