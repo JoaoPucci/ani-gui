@@ -32,6 +32,9 @@ describe('openedInside', () => {
 	it('opens the later episode from its start when nothing is kept in it', () => {
 		const steps = { resume: { episode: 1 }, resume_at: 1440 };
 		expect(openedInside('7', 2, steps, positions)).toBe(2);
+		// Marked started there, so a play the backend answers with 2
+		// instead opens 2 from its start, not at the file's point.
+		expect(readPosition('7', 2, positions)).toBe(0);
 		expect(readKept('7', 1, positions)).toEqual({
 			seconds: 1440,
 			holds: { last: 2, split: 1440 }

@@ -181,7 +181,7 @@ const playsOf = (episode: number) =>
 describe('the player across a file that holds two episodes', () => {
 	/** Opens episode 1 of show 1, as a play whose answer said its file
 	 *  goes to `covers` (none with the switch off), with auto-play on. */
-	async function openEpisodeOne(covers: number | null) {
+	async function openEpisodeOne(covers: number | null, { detail = true } = {}) {
 		const finished: Record<string, unknown>[] = [];
 		const asked: StepsAsk[] = [];
 		server.use(
@@ -190,10 +190,12 @@ describe('the player across a file that holds two episodes', () => {
 				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: true })
 			),
 			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
-				HttpResponse.json<KitsuAnimeRef>({
-					...kitsuRef(KITSU_ID, SHOW, EPISODES),
-					status: 'finished'
-				})
+				detail
+					? HttpResponse.json<KitsuAnimeRef>({
+							...kitsuRef(KITSU_ID, SHOW, EPISODES),
+							status: 'finished'
+						})
+					: new HttpResponse(null, { status: 503 })
 			),
 			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
 				HttpResponse.json<AiringStatus>({
@@ -232,7 +234,7 @@ describe('the player across a file that holds two episodes', () => {
 		setUrl(`/play/${KITSU_ID}`, query);
 		app = mount(PlayPage, { target });
 		await until(() => playerVideoInSlot(), 'the video in its slot');
-		await until(() => (target.textContent ?? '').includes(SHOW), 'the show detail');
+		if (detail) await until(() => (target.textContent ?? '').includes(SHOW), 'the show detail');
 		const video = playerVideo();
 		Object.defineProperty(video, 'duration', { configurable: true, get: () => LENGTH });
 		video.dispatchEvent(new Event('loadedmetadata'));
@@ -262,6 +264,13 @@ describe('the player across a file that holds two episodes', () => {
 		expect(finished[0]).toMatchObject({ episode: '1', kitsu_id: KITSU_ID, mode: 'sub' });
 		// Watched through, 2 is left part-way no more.
 		expect(readPosition(KITSU_ID, 2)).toBeNull();
+	});
+
+	it("with the switch on, the file's end forgets the place in 2 though the show's detail never came", async () => {
+		savePosition(KITSU_ID, 2, 300, SPLIT);
+		const { video } = await openEpisodeOne(2, { detail: false });
+		await playToEnd(video);
+		await until(() => readPosition(KITSU_ID, 2) === null, 'the place in 2 forgotten');
 	});
 
 	it('with the switch on, a file its play found holding episode 1 alone goes on to episode 2', async () => {
