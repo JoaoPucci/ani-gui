@@ -509,3 +509,124 @@ async fn a_guessed_cards_syncplay_records_its_watch_on_the_cards_own_row() {
     assert_ne!(rows_now[0].watched_at, Some(1_792_400_000_000));
     assert_eq!(seated.table.asked(), []);
 }
+
+/// What the page is told is known now of the guess that `row` was
+/// written by show 1, once the read it followed ended unlanded.
+async fn known_now(app: &Router, row: &str) -> Value {
+    let body = json!({ "guess_row": row, "kitsu_id": "1" }).to_string();
+    let told = told(send(app, "POST", "/api/play/guess-settle", Some(&body)).await).await;
+    assert_eq!(told.status, StatusCode::OK, "{}", told.body);
+    serde_json::from_str(&told.body).expect("a settle")
+}
+
+/// Switch the settling source off in the settings.
+fn settler_off(state: &AppState) {
+    let config = crate::config::Config {
+        sources_off: vec![settler().label().to_string()],
+        ..crate::config::Config::default()
+    };
+    crate::config::write_config(&state.config_path, &config).expect("settings");
+}
+
+#[tokio::test]
+async fn a_read_that_ended_unlanded_is_answered_by_what_is_known_with_no_request() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    // Nothing is known: the page asks.
+    assert_eq!(known_now(&app, &card()).await, json!({ "state": "ask" }));
+    assert_eq!(seated.table.asked(), [], "nothing was read");
+
+    // The source remembers the row's listing (a read the page's ticket
+    // no longer stands for landed): the guess is settled.
+    checked(&seated.state).await;
+    let searched = seated.table.searched().len();
+    assert_eq!(
+        known_now(&app, &card()).await,
+        json!({ "state": "settled" })
+    );
+    assert_eq!(
+        seated.table.searched().len(),
+        searched,
+        "nothing read again"
+    );
+
+    // Another listing is not the row's.
+    let other = listed("another-show-9");
+    card_row(&seated.state, &other, "Another Show", None);
+    assert_eq!(known_now(&app, &other).await, json!({ "state": "ask" }));
+}
+
+#[tokio::test]
+async fn what_is_known_of_a_guess_reads_the_row_and_hides_a_switched_off_memory() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    checked(&seated.state).await;
+    settler_off(&seated.state);
+    let app = test_router(Arc::clone(&seated.state));
+
+    // Switched off, the source's memory is hidden.
+    assert_eq!(known_now(&app, &card()).await, json!({ "state": "ask" }));
+    // A row that records the show settles it whatever the source says.
+    card_row(&seated.state, &card(), "Show 1", Some("1"));
+    assert_eq!(
+        known_now(&app, &card()).await,
+        json!({ "state": "settled" })
+    );
+    card_row(&seated.state, &card(), "Show 1", Some("99"));
+    assert_eq!(known_now(&app, &card()).await, json!({ "state": "ask" }));
+    // A row that is gone settles nothing.
+    assert_eq!(
+        known_now(&app, &listed("gone-3")).await,
+        json!({ "state": "ask" })
+    );
+}
+
+#[tokio::test]
+async fn with_the_switch_off_nothing_is_known_of_a_guess() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, false, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", Some("1"));
+    let app = test_router(Arc::clone(&seated.state));
+    assert_eq!(known_now(&app, &card()).await, json!({ "state": "ask" }));
+}
+
+#[tokio::test]
+async fn with_the_settling_source_down_what_it_remembers_still_settles_the_guess() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    checked(&seated.state).await;
+    health::record(
+        &seated.state.cache_pool,
+        settler(),
+        Outcome::Failed(Failure::AtOnce),
+        crate::sources::facts::now(),
+    );
+    let searched = seated.table.searched().len();
+    let app = test_router(Arc::clone(&seated.state));
+
+    let answer = played(&app, &guessed(&card(), &json!({}))).await;
+    assert_eq!(answer["guess_settle"], json!({ "state": "settled" }));
+    assert_eq!(answer["own_listing"], true);
+    assert_eq!(seated.table.searched().len(), searched, "nothing was read");
+}
+
+#[tokio::test]
+async fn with_the_settling_source_switched_off_what_it_remembers_settles_nothing() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    card_row(&seated.state, &card(), "Show 1", None);
+    checked(&seated.state).await;
+    settler_off(&seated.state);
+    let searched = seated.table.searched().len();
+    let app = test_router(Arc::clone(&seated.state));
+
+    let answer = played(&app, &guessed(&card(), &json!({}))).await;
+    assert_eq!(answer["guess_settle"], json!({ "state": "ask" }));
+    assert!(answer.get("own_listing").is_none(), "{answer}");
+    assert_eq!(seated.table.searched().len(), searched, "nothing was read");
+}

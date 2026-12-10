@@ -8,6 +8,7 @@ import {
 	__resetGuessSettlesForTests,
 	followSession,
 	followSettle,
+	knownNow,
 	guessSettleOf,
 	noteGuessSettle,
 	type Quiet,
@@ -152,6 +153,80 @@ describe('followSettle', () => {
 	});
 });
 
+describe('a read that ends unlanded, and what is known then', () => {
+	/** `harness`, with what is known answered by the test. */
+	function knowing() {
+		const h = harness();
+		let tell: (known: boolean) => void = () => {};
+		const known = vi.fn(
+			() =>
+				new Promise<boolean>((resolve) => {
+					tell = resolve;
+				})
+		);
+		return {
+			...h,
+			deps: { ...h.deps, known },
+			known,
+			tell: async (k: boolean) => {
+				tell(k);
+				await Promise.resolve();
+				await Promise.resolve();
+			}
+		};
+	}
+
+	it('settles when what is known settles the guess: a ticket the backend forgot', async () => {
+		const h = knowing();
+		followSettle(reading, h.deps, new AbortController().signal);
+		await h.land(false);
+		expect(h.known).toHaveBeenCalledOnce();
+		expect(h.changes).toEqual([]);
+		await h.tell(true);
+		expect(h.changes).toEqual(['settled']);
+		expect(h.deps.settled).toHaveBeenCalledOnce();
+		expect(h.timing()).toBe(false);
+	});
+
+	it('asks when what is known says nothing', async () => {
+		const h = knowing();
+		followSettle(reading, h.deps, new AbortController().signal);
+		await h.land(false);
+		await h.tell(false);
+		expect(h.changes).toEqual(['asks']);
+		expect(h.deps.settled).not.toHaveBeenCalled();
+	});
+
+	it('withdraws the question when what is known settles it after the hold passed', async () => {
+		const h = knowing();
+		followSettle(reading, h.deps, new AbortController().signal);
+		h.pass();
+		await h.land(false);
+		await h.tell(true);
+		expect(h.changes).toEqual(['asks', 'settled']);
+		expect(h.deps.settled).toHaveBeenCalledOnce();
+	});
+
+	it('hears nothing of what is known once the page left', async () => {
+		const h = knowing();
+		const visit = new AbortController();
+		followSettle(reading, h.deps, visit.signal);
+		await h.land(false);
+		visit.abort();
+		await h.tell(true);
+		expect(h.changes).toEqual([]);
+		expect(h.deps.settled).not.toHaveBeenCalled();
+	});
+
+	it('asks nothing of what is known when the read landed', async () => {
+		const h = knowing();
+		followSettle(reading, h.deps, new AbortController().signal);
+		await h.land(true);
+		expect(h.known).not.toHaveBeenCalled();
+		expect(h.changes).toEqual(['settled']);
+	});
+});
+
 describe('the hold on the wall clock', () => {
 	it('asks once the hold passes with no clock given, and not before', async () => {
 		vi.useFakeTimers();
@@ -255,5 +330,34 @@ describe('following the session a play opened', () => {
 		followSession('s-1', { ...first.deps, settled: vi.fn() }, new AbortController().signal);
 		await first.land(false);
 		expect(guessSettleOf('s-1')).toEqual(reading);
+	});
+});
+
+describe('knownNow', () => {
+	it("asks with the card's row and the show the session streams, and is settled only when told so", async () => {
+		const query = vi.fn(async () => ({ state: 'settled' as const }));
+		await expect(
+			knownNow({ guessRow: 'listing:show-1', guessId: '2', shownId: '1' }, query)
+		).resolves.toBe(true);
+		expect(query).toHaveBeenCalledExactlyOnceWith({ guess_row: 'listing:show-1', kitsu_id: '1' });
+		await expect(
+			knownNow({ guessRow: 'listing:show-1', guessId: '2' }, async () => ({ state: 'ask' }))
+		).resolves.toBe(false);
+	});
+
+	it('names the guess when the session streams no show apart from it', async () => {
+		const query = vi.fn(async () => ({ state: 'ask' as const }));
+		await knownNow({ guessRow: 'listing:show-1', guessId: '2' }, query);
+		expect(query).toHaveBeenCalledExactlyOnceWith({ guess_row: 'listing:show-1', kitsu_id: '2' });
+	});
+
+	it('asks nothing for a session that names no row or show, and is false when the ask fails', async () => {
+		const query = vi.fn(async () => ({ state: 'settled' as const }));
+		await expect(knownNow({ guessId: '2' }, query)).resolves.toBe(false);
+		await expect(knownNow({ guessRow: 'listing:show-1' }, query)).resolves.toBe(false);
+		expect(query).not.toHaveBeenCalled();
+		await expect(
+			knownNow({ guessRow: 'listing:show-1', guessId: '2' }, () => Promise.reject(new Error('x')))
+		).resolves.toBe(false);
 	});
 });

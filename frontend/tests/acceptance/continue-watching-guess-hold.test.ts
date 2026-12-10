@@ -96,6 +96,10 @@ let app: ReturnType<typeof mount> | null = null;
 let endRead: (landed: boolean) => void;
 /** While set, the show's Kitsu detail answers once it resolves. */
 let detailHeld: Promise<void> | null = null;
+/** What the backend says is known of the guess once its read ended
+ *  unlanded, and what it was asked. */
+let knownNow: GuessSettle;
+let knownAsks: Record<string, unknown>[];
 
 beforeEach(() => {
 	vi.mocked(goto).mockClear();
@@ -110,6 +114,8 @@ beforeEach(() => {
 	rows = [{ ep_no: '1', id: CARD, title: TITLE }];
 	stamps = [];
 	detailHeld = null;
+	knownNow = { state: 'ask' };
+	knownAsks = [];
 	for (const provider of TRACKERS) {
 		accountStore.setConnected(provider, {
 			access_token: `${provider}-bearer`,
@@ -209,6 +215,10 @@ function serve() {
 				return HttpResponse.json<RefillEnded[]>([{ ticket: TICKET, landed }]);
 			}),
 			http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 })),
+			http.post(`${API_BASE}/api/play/guess-settle`, async ({ request }) => {
+				knownAsks.push((await request.json()) as Record<string, unknown>);
+				return HttpResponse.json<GuessSettle>(knownNow);
+			}),
 			http.post(`${API_BASE}/api/account/update/:provider`, () =>
 				HttpResponse.json<ListEntry | null>(null)
 			),
@@ -327,6 +337,8 @@ describe('with the video sources switched on', () => {
 		expect(slipState()).toBe('holding');
 		endRead(false);
 		await until(asks, 'the slip asking', HOLD_MS / 2);
+		// What is known was asked first, and said nothing.
+		expect(knownAsks).toEqual([{ guess_row: CARD, kitsu_id: GUESS }]);
 		expect(recordedAsShow()).toEqual([]);
 		expect(trackerWrites()).toEqual([]);
 	});
@@ -371,6 +383,16 @@ describe('with the video sources switched on', () => {
 		await until(() => recordedAsShow().length > 0, 'the episode recorded as the show');
 		await until(() => trackerWrites().length === TRACKERS.length, 'the trackers written');
 		expect(slipState()).toBe('gone');
+	});
+
+	it('a read the backend no longer remembers is settled by what is known, and records the show', async () => {
+		await playFromHome({ guess_settle: { state: 'settling', ticket: TICKET } });
+		knownNow = { state: 'settled' };
+		endRead(false);
+		await until(() => recordedAsShow().length > 0, 'the episode recorded as the show');
+		await until(() => trackerWrites().length === TRACKERS.length, 'the trackers written');
+		await until(() => slipState() === 'gone', 'the slip withdrawn');
+		expect(asks()).toBe(false);
 	});
 
 	it('a late settle of an episode the session could not verify writes no tracker', async () => {

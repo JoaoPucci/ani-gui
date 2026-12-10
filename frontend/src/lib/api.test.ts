@@ -93,6 +93,8 @@ import {
 	type DownloadResponse,
 	type HeroPick,
 	refillLanded,
+	guessSettleNow,
+	type GuessSettle,
 	type FlagOverridesView,
 	type HeroWalkView,
 	type KitsuAnimeRef,
@@ -1560,6 +1562,22 @@ describe('kitsuEpisodes', () => {
 		await new Promise((r) => setTimeout(r, 0));
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(onRefill).not.toHaveBeenCalled();
+	});
+});
+
+describe('guessSettleNow', () => {
+	it("POSTs the card's row and the streamed show, and reads the settle", async () => {
+		const fetchMock = mockFetchOnce<GuessSettle>({ state: 'settled' });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const known = await guessSettleNow({ guess_row: 'listing:show-1', kitsu_id: '1' });
+		expect(known).toEqual({ state: 'settled' });
+		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe(`${BASE}/api/play/guess-settle`);
+		expect(init.method).toBe('POST');
+		expect(JSON.parse(init.body as string)).toEqual({
+			guess_row: 'listing:show-1',
+			kitsu_id: '1'
+		});
 	});
 });
 
