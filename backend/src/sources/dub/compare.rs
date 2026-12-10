@@ -5,8 +5,18 @@
 //! together.
 
 use super::{StreamFiles, Verdict};
-use crate::scraper::hls::{at_fraction, from_sync, lowest_common, same_layout, segments, Segment};
+use crate::scraper::hls::{
+    at_fraction, from_sync, lowest_common, same_layout, segments, stream_start, Segment,
+};
 use crate::sources::{Cx, Served};
+
+/// How many bytes a segment holding no transport stream, such as a
+/// fragmented-MP4 one, must hold for its bytes being the same as
+/// another's to say anything: a placeholder a host answers with in a
+/// segment's place is smaller. A choice, not a measurement: the
+/// measurement's segments at the lowest quality had a median of
+/// 0.64 MB.
+pub const NO_STREAM_FLOOR: usize = 64 * 1024;
 
 /// The places the comparison reads one segment at, as fractions of the
 /// whole, in order: a third, then two thirds of the way in.
@@ -77,6 +87,10 @@ pub(super) async fn compared(
             return Verdict::Unknown;
         }
         let same = from_sync(&a) == from_sync(&b);
+        // The same placeholder on both sides is no stream alike.
+        if same && stream_start(&a).is_none() && a.len() < NO_STREAM_FLOOR {
+            return Verdict::Unknown;
+        }
         same_at.push(same);
         if !same {
             break;

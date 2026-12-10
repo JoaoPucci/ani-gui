@@ -12,6 +12,13 @@
 /// whatever bytes it holds.
 #[must_use]
 pub fn from_sync(segment: &[u8]) -> &[u8] {
+    stream_start(segment).map_or(segment, |at| &segment[at..])
+}
+
+/// Where `segment`'s transport stream begins, as [`from_sync`] finds
+/// it: `None` for a segment that holds none there.
+#[must_use]
+pub fn stream_start(segment: &[u8]) -> Option<usize> {
     const PACKET: usize = 188;
     let begins = |at: usize| {
         let whole = (segment.len() - at) / PACKET;
@@ -19,9 +26,7 @@ pub fn from_sync(segment: &[u8]) -> &[u8] {
         let run = if at == 0 { whole.min(RUN) } else { RUN };
         whole >= run.max(1) && (0..run).all(|k| segment[at + k * PACKET] == SYNC)
     };
-    (0..segment.len().min(FRONT))
-        .find(|&at| begins(at))
-        .map_or(segment, |at| &segment[at..])
+    (0..segment.len().min(FRONT)).find(|&at| begins(at))
 }
 
 /// How far into a segment its stream's start is looked for.

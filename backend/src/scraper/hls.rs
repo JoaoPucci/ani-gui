@@ -35,7 +35,7 @@ pub use lowest_common::lowest_common;
 
 #[path = "hls_ts_start.rs"]
 mod ts_start;
-pub use ts_start::from_sync;
+pub use ts_start::{from_sync, stream_start};
 
 /// One variant row of a master playlist: the stream's vertical
 /// resolution and its URI, as the script's `anidb_m3u8` carves them
