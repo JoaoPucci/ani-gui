@@ -166,7 +166,7 @@ pub async fn under_full_check_in_turn(state_dir: PathBuf, id: SourceId) -> Optio
 /// runtime's threads, after every change asked for before it
 /// ([`in_turn`]).
 pub async fn counted(state_dir: PathBuf, id: SourceId) -> bool {
-    counted_drawing(state_dir, id, || rand::random::<u64>()).await
+    counted_drawing(state_dir, id, rand::random::<u64>).await
 }
 
 /// [`counted`], drawing the offset with `draw`.

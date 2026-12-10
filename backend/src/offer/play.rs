@@ -115,15 +115,16 @@ async fn resolve_on(
         .find(|seat| seat.usable)
         .map(|seat| seat.source.descriptor().id);
     let show = run::before(show_for(state, on, wanted), &mut since, first, on_still).await;
-    played_on(
+    let (pool, asking) = (
         &state.cache_pool,
-        show,
-        &seats,
         (&wanted.ask, wanted.copies, wanted.class),
-        (since, install),
-        on_still,
-    )
-    .await
+    );
+    match install {
+        None => played_since(pool, show, &seats, asking, since, on_still)
+            .await
+            .map(|resolved| (resolved, None)),
+        Some(dir) => played_on(pool, show, &seats, asking, (since, Some(dir)), on_still).await,
+    }
 }
 
 /// [`resolve`] over `seats` for `show`, for a play of `class` that
