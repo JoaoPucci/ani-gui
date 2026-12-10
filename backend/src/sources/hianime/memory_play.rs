@@ -4,8 +4,9 @@
 //! with no request to hianime's site.
 //!
 //! An episode is played from its own remembered rows in the audio
-//! asked, in hianime's order; a row on a host no site here reads is
-//! passed over, and offers nothing. An extra with no rows of its own
+//! asked, in hianime's order; a row on a host no site here reads, or
+//! on one whose site cannot be built, is passed over, and offers
+//! nothing. An extra with no rows of its own
 //! is played at the numbered address by its row, guessed from a
 //! remembered row of the same copy that names its own row, where its
 //! row is its address ([`super::memory::Listing::by_its_row`]): an
@@ -19,10 +20,12 @@
 //! measured by the site whose address served it.
 //!
 //! An address that answers that it is gone is forgotten
-//! ([`super::memory::forget_rows`]); an extra whose guessed addresses
-//! all answer gone, and that has no rows of its own in any audio,
-//! leaves the listing until hianime lists it again
-//! ([`super::memory::forget_extra`]). Any other failure keeps what is
+//! ([`super::memory::forget_rows`]). An extra whose guessed addresses
+//! in an audio all answer gone is no longer guessed or offered in that
+//! audio ([`super::memory::forget_guesses`]) when it has rows of its
+//! own that play, and otherwise leaves the listing
+//! ([`super::memory::forget_extra`]), either until hianime's listing
+//! is read again. Any other failure keeps what is
 //! remembered. Nothing here is hianime's site answering, so nothing is
 //! recorded in its health.
 
@@ -37,6 +40,7 @@ use crate::commands::play_native_versions::VersionKind;
 use crate::scraper::provider::ResolvedStream;
 use crate::sources::contract::ListedRow;
 use crate::sources::listing::Memory;
+use crate::sources::registry::memory::Readers;
 use crate::sources::{Audio, EpisodeAsk, KeptPlayable, Served, ShowQuery, Version};
 
 /// How many streams served from memory are kept to measure: the play
@@ -61,14 +65,9 @@ impl Remembered {
         }
     }
 
-    /// Whether `url` is an address a site here reads.
-    fn placed(url: &str) -> bool {
-        crate::sources::registry::memory::read_here(url)
-    }
-
-    /// Whether `row` plays from memory in `mode`.
-    fn plays(row: &memory::Row, mode: &str) -> bool {
-        row.mode == mode && Self::placed(&row.embed_url)
+    /// The sites a remembered address can be played on here.
+    fn readers(&self) -> Readers {
+        Readers::of(&self.state)
     }
 
     /// Whether the viewer switched hianime off.
@@ -135,7 +134,7 @@ impl Remembered {
         quality: &str,
     ) -> Option<ResolvedStream> {
         let extra = copy.extras.iter().find(|extra| extra.label == label)?;
-        if !listing.by_its_row(extra) {
+        if !listing.by_its_row(extra) || listing.guesses_gone(&copy.key, label, mode) {
             return None;
         }
         let pool = &self.state.cache_pool;
@@ -148,12 +147,18 @@ impl Remembered {
             return None;
         }
         let (served, gone) = self.tried(&urls, quality).await;
-        // Gone at every guess, and with no rows of its own in any
-        // audio, the extra is no longer where its row was.
-        let own_rows = memory::episode(pool, kitsu_id, &copy.key, label)
-            .is_some_and(|kept| !kept.rows.is_empty());
-        if served.is_none() && gone.len() == urls.len() && !own_rows {
-            memory::forget_extra(pool, kitsu_id, &copy.key, label);
+        if served.is_none() && gone.len() == urls.len() {
+            // Gone at every guess: with rows of its own that play, the
+            // extra stays for them and is not guessed in this audio
+            // again; with none, it is no longer where its row was.
+            let readers = self.readers();
+            let own_rows = memory::episode(pool, kitsu_id, &copy.key, label)
+                .is_some_and(|kept| kept.rows.iter().any(|row| readers.read(&row.embed_url)));
+            if own_rows {
+                memory::forget_guesses(pool, kitsu_id, &copy.key, label, mode);
+            } else {
+                memory::forget_extra(pool, kitsu_id, &copy.key, label);
+            }
         }
         served
     }
@@ -193,6 +198,12 @@ fn asked_first(show: &ShowQuery, ask: &EpisodeAsk) -> bool {
     named || past
 }
 
+/// Whether `row` plays from memory in `mode`: it is in that audio, on
+/// the host of a site that can be built here.
+fn plays(readers: &Readers, row: &memory::Row, mode: &str) -> bool {
+    row.mode == mode && readers.read(&row.embed_url)
+}
+
 /// The copy a label names.
 fn kind_of(label: Option<&str>) -> Option<VersionKind> {
     [VersionKind::Standard, VersionKind::Uncensored]
@@ -206,6 +217,7 @@ impl Remembered {
     /// by its row as [`Self::guessed`] would.
     fn extra_playable(
         &self,
+        readers: &Readers,
         kitsu_id: &str,
         listing: &Listing,
         copy: &Copy,
@@ -214,23 +226,24 @@ impl Remembered {
     ) -> bool {
         let pool = &self.state.cache_pool;
         let own = memory::episode(pool, kitsu_id, &copy.key, &extra.label)
-            .is_some_and(|kept| kept.rows.iter().any(|row| Self::plays(row, mode)));
+            .is_some_and(|kept| kept.rows.iter().any(|row| plays(readers, row, mode)));
         let by_its_row = listing.by_its_row(extra)
+            && !listing.guesses_gone(&copy.key, &extra.label, mode)
             && by_row(
                 &memory::episodes(pool, kitsu_id, &copy.key),
                 mode,
                 extra.slot,
             )
             .iter()
-            .any(|url| Self::placed(url));
+            .any(|url| readers.read(url));
         own || by_its_row
     }
 
-    /// Whether copy `copy` has a remembered row in `mode`.
-    fn copy_playable(&self, kitsu_id: &str, copy: &Copy, mode: &str) -> bool {
+    /// Whether copy `copy` has a remembered row in `mode` that plays.
+    fn copy_playable(&self, readers: &Readers, kitsu_id: &str, copy: &Copy, mode: &str) -> bool {
         memory::episodes(&self.state.cache_pool, kitsu_id, &copy.key)
             .iter()
-            .any(|(_, episode)| episode.rows.iter().any(|row| Self::plays(row, mode)))
+            .any(|(_, episode)| episode.rows.iter().any(|row| plays(readers, row, mode)))
     }
 }
 
@@ -247,16 +260,20 @@ impl Memory for Remembered {
             return KeptPlayable::default();
         };
         let mode = audio.mode();
+        let readers = self.readers();
         let extras = listing.numbered().map_or_else(Vec::new, |copy| {
             copy.extras
                 .iter()
-                .filter(|extra| self.extra_playable(kitsu_id, &listing, copy, extra, mode))
+                .filter(|extra| {
+                    self.extra_playable(&readers, kitsu_id, &listing, copy, extra, mode)
+                })
                 .map(|extra| extra.label.clone())
                 .collect()
         });
         let numbered = listing.numbered().map(|copy| copy.key.as_str());
         let another = listing.copies.iter().any(|copy| {
-            Some(copy.key.as_str()) != numbered && self.copy_playable(kitsu_id, copy, mode)
+            Some(copy.key.as_str()) != numbered
+                && self.copy_playable(&readers, kitsu_id, copy, mode)
         });
         let versions = if another && listing.copies.len() > 1 {
             listing
@@ -266,7 +283,9 @@ impl Memory for Remembered {
                     Some(Version {
                         label: copy.label.clone()?,
                         key: copy.key.clone(),
-                        in_audio: self.copy_playable(kitsu_id, copy, mode).then_some(true),
+                        in_audio: self
+                            .copy_playable(&readers, kitsu_id, copy, mode)
+                            .then_some(true),
                     })
                 })
                 .collect()

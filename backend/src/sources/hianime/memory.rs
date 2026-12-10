@@ -192,6 +192,23 @@ pub fn forget_extra(pool: &SqlitePool, kitsu_id: &str, key: &str, label: &str) {
     put(pool, &listing_key(kitsu_id), &kept);
 }
 
+/// Note that every guessed address of extra `label` of copy `key`
+/// answered gone in `mode`: it is not guessed there again, nor offered
+/// there, until the listing is read again.
+pub fn forget_guesses(pool: &SqlitePool, kitsu_id: &str, key: &str, label: &str, mode: &str) {
+    let _held = WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(mut kept) = listing(pool, kitsu_id) else {
+        return;
+    };
+    if !kept.guesses_gone(key, label, mode) {
+        kept.gone
+            .push((key.to_string(), label.to_string(), mode.to_string()));
+        put(pool, &listing_key(kitsu_id), &kept);
+    }
+}
+
 /// Forget everything kept of the Kitsu entry `kitsu_id`: its show's
 /// history row went.
 ///

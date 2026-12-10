@@ -43,6 +43,11 @@ pub struct Listing {
     /// number), in the entry's numbering.
     #[serde(default)]
     pub formers: Vec<(String, String, String)>,
+    /// The extras whose every guessed address answered gone in an
+    /// audio: (copy key, the app's label, audio mode). Cleared by the
+    /// next read of the listing.
+    #[serde(default)]
+    pub gone: Vec<(String, String, String)>,
 }
 
 /// One copy of a show.
@@ -265,7 +270,17 @@ impl Listing {
             alignment,
             unread_past: picked.unread_past,
             formers,
+            gone: Vec::new(),
         }
+    }
+
+    /// Whether every guessed address of extra `label` of copy `key`
+    /// answered gone in `mode`.
+    #[must_use]
+    pub fn guesses_gone(&self, key: &str, label: &str, mode: &str) -> bool {
+        self.gone
+            .iter()
+            .any(|(k, l, m)| k == key && l == label && m == mode)
     }
 
     /// The number an earlier version gave episode `label` of copy
