@@ -145,17 +145,15 @@ impl Hearing {
 
     /// The hearing a store keeps when what was heard as this replaces
     /// what it kept as heard `stored`: `None` when this was heard wholly
-    /// before it ([`Order::Earlier`]), and replaces nothing; this
-    /// hearing when heard after it; and, when the two overlap, their
-    /// span ([`Self::spanning`]), so a read heard wholly before either
-    /// is still dropped.
+    /// before it ([`Order::Earlier`]), and replaces nothing; otherwise
+    /// this hearing, overlapping or after. What the store keeps is then
+    /// what was heard as this alone, so it is this a later read is
+    /// ordered against: a span reaching back to `stored` would let a
+    /// read heard wholly before this one, but not before `stored`,
+    /// replace it.
     #[must_use]
     pub(crate) fn kept_over(self, stored: Option<Self>) -> Option<Self> {
-        match self.against(stored) {
-            Order::Later => Some(self),
-            Order::Earlier => None,
-            Order::Overlapping => Some(stored.map_or(self, |old| self.spanning(old))),
-        }
+        (self.against(stored) != Order::Earlier).then_some(self)
     }
 
     /// The span of this hearing and `other`, of the same run.
