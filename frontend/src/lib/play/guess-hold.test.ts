@@ -420,6 +420,26 @@ describe('following the session a play opened', () => {
 		expect(settled).toHaveBeenCalledExactlyOnceWith(false);
 	});
 
+	it('a due record whose ask of what is known fails is not made, and stays due', async () => {
+		noteGuessSettle({ session_id: 's-1', guess_settle: reading });
+		const first = harness();
+		followSession('s-1', { ...first.deps, settled: vi.fn() }, new AbortController().signal);
+		await first.land(true);
+
+		const failed = vi.fn();
+		followSession(
+			's-1',
+			{ ...harness().deps, known: () => Promise.reject(new Error('gone')), settled: failed },
+			new AbortController().signal
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(failed).not.toHaveBeenCalled();
+		const again = vi.fn();
+		followSession('s-1', { ...harness().deps, settled: again }, new AbortController().signal);
+		expect(again).toHaveBeenCalledExactlyOnceWith(false);
+	});
+
 	it('a record noted made for a session that asked for none changes nothing', () => {
 		noteGuessSettle({ session_id: 's-1', guess_settle: reading });
 		noteRecorded('s-1');
