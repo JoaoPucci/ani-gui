@@ -269,6 +269,64 @@ async fn a_file_is_counted_on_its_first_watched_play_alone() {
     assert_eq!(subs_asked(&log), 0, "nothing asked");
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_count_the_record_could_not_keep_leaves_the_file_to_be_counted_again() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 1);
+    // A directory where the record's new copy is written first: the
+    // record reads, and cannot be written, on Linux and Windows alike.
+    let in_the_way = install::path_in(&state.state_dir).with_extension("json.tmp");
+    std::fs::create_dir(&in_the_way).expect("in the way");
+    let log = fake::log();
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    state.sessions.note_media_fetch_of(id_of(&answer));
+    assert_eq!(
+        told(&state, &id_of(&answer), ANSWER_WAIT).await,
+        DubCheckState::Clean
+    );
+    assert_eq!(watched(&state).seen, 0, "not kept");
+    std::fs::remove_dir(&in_the_way).expect("out of the way");
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    state.sessions.note_media_fetch_of(id_of(&answer));
+    assert_eq!(
+        told(&state, &id_of(&answer), ANSWER_WAIT).await,
+        DubCheckState::Clean
+    );
+    assert_eq!(watched(&state).seen, 1, "the file counted on its next play");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_whose_source_was_caught_since_it_was_answered_is_checked_and_not_counted() {
+    // The play let its file through on the source's trust; a hit on
+    // the source landed before its player started. The file is checked
+    // in full, whatever the sampler would say, and the play counts for
+    // nothing: the source is under the full check now.
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 1);
+    let log = fake::log();
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    let mut record = install::read(&state.state_dir);
+    record
+        .sources
+        .get_mut(trusted().label())
+        .expect("the source's entry")
+        .full_check_since = Some(5);
+    std::fs::write(
+        install::path_in(&state.state_dir),
+        serde_json::to_vec(&record).expect("record"),
+    )
+    .expect("caught meanwhile");
+    state.sessions.note_media_fetch_of(id_of(&answer));
+    assert_eq!(
+        told(&state, &id_of(&answer), ANSWER_WAIT).await,
+        DubCheckState::Caught
+    );
+    assert_eq!(subs_asked(&log), 1, "its sub asked to compare");
+    let kept = watched(&state);
+    assert_eq!((kept.seen, kept.sampled), (0, 0), "not counted");
+    assert_eq!(kept.full_check_since, Some(5));
+}
+
 #[tokio::test]
 async fn a_play_not_sampled_runs_no_check_and_tells_nothing() {
     let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);

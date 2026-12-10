@@ -100,7 +100,11 @@ fn a_record_that_does_not_parse_is_kept_aside_and_a_new_one_started() {
     let dir = tempfile::tempdir().expect("dir");
     std::fs::write(path_in(dir.path()), b"{ not json").expect("seed");
     assert_eq!(read(dir.path()), Record::default());
-    assert_eq!(under_full_check(dir.path(), ORDER[0]), None);
+    assert_eq!(
+        under_full_check(dir.path(), ORDER[0]),
+        Some(0),
+        "what it held cannot be known: every source is checked"
+    );
     assert!(
         !path_in(dir.path()).with_extension("json.bad").exists(),
         "a read alone moves nothing"
@@ -141,6 +145,11 @@ fn a_record_that_cannot_be_read_is_never_written_over() {
     if std::fs::read(&path).is_ok() {
         return;
     }
+    assert_eq!(
+        under_full_check(dir.path(), ORDER[0]),
+        Some(0),
+        "a record that cannot be read leaves no source trusted"
+    );
     assert!(
         !count_drawing(dir.path(), ORDER[0], || 0),
         "nothing counted"
