@@ -54,6 +54,13 @@ use kept::{FileKey, Kept};
 /// is checked again on its next play.
 pub const READS: Duration = Duration::from_secs(10);
 
+/// How long past its budget the source asked for its sub is left
+/// before the check stops waiting, as the walk leaves a source
+/// ([`crate::offer::run::GRACE`]): the source cuts itself at its budget
+/// and records its site's failure by its own rules, so its word comes
+/// first. The check's own cut records nothing.
+pub const SUB_GRACE: Duration = Duration::from_secs(1);
+
 /// What the same-source comparison found of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -184,7 +191,8 @@ impl Judging<'_> {
             ..self.ask.clone()
         };
         let asking = self.source.resolve(&self.cx, self.show, &ask);
-        let Ok(Ok(sub)) = tokio::time::timeout(self.ask.budget.total, asking).await else {
+        let cut = self.ask.budget.total + SUB_GRACE;
+        let Ok(Ok(sub)) = tokio::time::timeout(cut, asking).await else {
             return Judged::Plays;
         };
         let comparing = compare::compared(files, &self.cx, &sub, dub);
