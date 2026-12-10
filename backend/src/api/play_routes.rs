@@ -52,12 +52,13 @@ pub(super) async fn guess_settle(
     State(state): State<Arc<AppState>>,
     Json(ask): Json<crate::sources::registry::guess::GuessSettleAsk>,
 ) -> Json<crate::sources::registry::guess::GuessSettle> {
-    let settle = match taken(&state, Some(&ask.kitsu_id)).await {
-        Some(on) => {
-            crate::commands::play_sources_guess::Guess::named(&ask.guess_row, &ask.kitsu_id)
+    let kitsu = crate::history::kitsu_id_in(&ask.kitsu_id);
+    let settle = match (kitsu, taken(&state, kitsu).await) {
+        (Some(kitsu), Some(on)) => {
+            crate::commands::play_sources_guess::Guess::named(&ask.guess_row, kitsu)
                 .known_now(&state, on)
         }
-        None => crate::sources::registry::guess::Settle::Ask,
+        _ => crate::sources::registry::guess::Settle::Ask,
     };
     Json(settle.told())
 }

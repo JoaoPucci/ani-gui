@@ -80,7 +80,7 @@ export interface QuietDeps {
 	after?: (ms: number, fn: () => void) => () => void;
 	/** Whether what is known now settles the guess, asked once its read
 	 *  ended unlanded: a ticket the backend no longer remembers ends so.
-	 *  Omitted, nothing is known. */
+	 *  Omitted, or failing, nothing is known. */
 	known?: () => Promise<boolean>;
 	/** The settle moved to `quiet`. */
 	change: (quiet: Quiet) => void;
@@ -118,7 +118,7 @@ export function followSettle(
 			stop();
 			return settled();
 		}
-		const known = deps.known ? await deps.known() : false;
+		const known = deps.known ? await deps.known().catch(() => false) : false;
 		stop();
 		if (known) settled();
 		else move('asks');
