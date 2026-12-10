@@ -855,7 +855,7 @@ async fn post_play_mark_watched(
     State(state): State<Arc<AppState>>,
     Json(args): Json<play_inner::PlayArgs>,
 ) -> StatusCode {
-    record_marked(&state, &args, None).await;
+    let _recorded = record_marked(&state, &args, None).await;
     StatusCode::NO_CONTENT
 }
 
@@ -863,7 +863,13 @@ async fn post_play_mark_watched(
 /// resolution row: the watch at the episode the click played, or at
 /// `last` once a file that holds several episodes has been watched to
 /// its end, the last of them ([`play_finished`]).
-async fn record_marked(state: &Arc<AppState>, args: &play_inner::PlayArgs, last: Option<&str>) {
+/// Whether the play `args` names had a resolution row to record from:
+/// `false` recorded nothing.
+async fn record_marked(
+    state: &Arc<AppState>,
+    args: &play_inner::PlayArgs,
+    last: Option<&str>,
+) -> bool {
     // The moment this watch is asked to be recorded, taken before the
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
@@ -918,8 +924,10 @@ async fn record_marked(state: &Arc<AppState>, args: &play_inner::PlayArgs, last:
                 args.card(),
             )
             .await;
+            return true;
         }
     }
+    false
 }
 
 async fn get_allmanga_kitsu_map(

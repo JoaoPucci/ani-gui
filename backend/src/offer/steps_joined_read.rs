@@ -79,6 +79,7 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
                 None => ShowSteps {
                     steps: steps(&asked.ask),
                     resume_at: None,
+                    recheck_in: None,
                 },
             })
             .collect(),

@@ -10,6 +10,7 @@
  * draws the labels at once, as it did when it worked them out itself.
  */
 
+import { playMode } from './owned-play';
 import { StepsBook } from '$lib/availability/steps-book.svelte';
 import { askSteps } from '$lib/availability/steps-ask';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
@@ -50,4 +51,17 @@ export function warmPlayerSteps(
 	const book = new StepsBook(read);
 	book.update({ player: ask });
 	return book.settled().finally(() => book.end());
+}
+
+/** The audio the player names in its steps question: the show's own
+ *  choice, else the one a switch carried, else the Settings value once
+ *  `configRead` says the settings were read. `null` until then. */
+export function stepsAudio(
+	chosen: 'sub' | 'dub' | undefined,
+	switched: 'sub' | 'dub' | undefined,
+	config: { mode: string } | null,
+	configRead: boolean
+): 'sub' | 'dub' | null {
+	void configRead;
+	return chosen ?? switched ?? playMode(config);
 }

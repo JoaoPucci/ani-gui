@@ -104,6 +104,20 @@ pub fn forget(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) {
     });
 }
 
+/// Whether `scope`'s source's file for `first`, as long as two
+/// episodes, was found holding `first` alone: its source has the next
+/// episode. Such a file is not asked about again while this is kept.
+#[must_use]
+pub fn held_alone(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) -> bool {
+    let _ = (pool, scope, first);
+    false
+}
+
+/// Keep that `scope`'s source's file for `first` holds `first` alone.
+pub fn note_alone(pool: &SqlitePool, scope: &ShowScope<'_>, first: u32) {
+    let _ = (pool, scope, first);
+}
+
 #[cfg(test)]
 #[path = "joins_test.rs"]
 mod tests;

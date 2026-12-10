@@ -104,6 +104,12 @@ pub struct ShowSteps {
     /// joined file opens that file where the episode begins.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resume_at: Option<u32>,
+    /// How long, in seconds, the answer holds before a page asks it
+    /// again, when it read something that lapses: a step on a plain
+    /// hole closed, on notes that answer for an hour. `None` holds as
+    /// long as the page asks the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recheck_in: Option<u32>,
 }
 
 /// One answer per ask, in the asks' order.
@@ -141,6 +147,7 @@ pub fn steps_across(asked: &ShowAsk, joins: &[Join]) -> ShowSteps {
             ..plain
         },
         resume_at,
+        recheck_in: None,
     }
 }
 

@@ -79,6 +79,11 @@ export interface Steps {
 	 *  the viewer left it: a place kept inside a file that holds
 	 *  several episodes opens that file where the episode begins. */
 	resume_at?: number;
+	/** How long, in seconds, the answer holds before a page asks it
+	 *  again: present when it read something that lapses, as a step on
+	 *  closed at a plain hole does. Absent holds while the page asks the
+	 *  same. */
+	recheck_in?: number;
 }
 
 /** The answer of `POST /api/availability/steps`: one per ask, in the

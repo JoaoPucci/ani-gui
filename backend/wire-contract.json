@@ -3204,6 +3204,7 @@
           "from": 1,
           "to": 12
         },
+        "recheck_in": 60,
         "resume": {
           "episode": 12.5
         },
@@ -3237,6 +3238,7 @@
               "from": 1,
               "to": 12
             },
+            "recheck_in": 60,
             "resume": {
               "episode": 12.5
             },

@@ -801,7 +801,8 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		resume: 'object',
 		around: '?object',
 		download: 'object',
-		resume_at: '?number'
+		resume_at: '?number',
+		recheck_in: '?number'
 	} satisfies Spec<Steps>,
 	StepsResume: { episode: 'number' } satisfies Spec<StepsResume>,
 	StepsAround: { previous: 'object', next: 'object' } satisfies Spec<StepsAround>,

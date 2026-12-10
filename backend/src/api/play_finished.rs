@@ -37,7 +37,7 @@ pub(super) async fn finished(
 ) -> Json<Finished> {
     let marked = marked(&state, &args).await;
     if let Some(last) = marked {
-        super::record_marked(&state, &args, Some(&last.to_string())).await;
+        let _recorded = super::record_marked(&state, &args, Some(&last.to_string())).await;
     }
     Json(Finished { marked })
 }
