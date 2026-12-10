@@ -41,14 +41,12 @@ pub struct Listing {
     /// The copies of the show, in hianime's order. One for a show
     /// listed once.
     pub copies: Vec<Copy>,
-    /// Whether the numbered address counts the show's episodes as
-    /// Kitsu does past an extra listed mid-season.
+    /// Whether the numbered copy's numbered address counts the show's
+    /// episodes as Kitsu does past an extra listed mid-season: learned
+    /// from that copy's rows alone ([`Listing::taught`]), and read for
+    /// that copy alone ([`Listing::guessed_by_its_row`]).
     #[serde(default)]
     pub alignment: Alignment,
-    /// Whether the listing was left as it came past Kitsu's count,
-    /// with nothing read to tell an extra there from an episode.
-    #[serde(default)]
-    pub unread_past: bool,
     /// The number an earlier version gave an extra, where it differs
     /// and no row carries it now: (copy key, the app's label, that
     /// number), in the entry's numbering.
@@ -76,6 +74,9 @@ pub struct Copy {
     /// the app numbers it by: what rows kept for an episode are read
     /// against ([`Copy::lists_at`]).
     pub listed: Vec<(u32, String)>,
+    /// Whether the copy's listing was left as it came past Kitsu's
+    /// count, with nothing read to tell an extra there from an episode.
+    pub unread_past: bool,
     /// What the copy lists beside whole episodes.
     pub extras: Vec<Extra>,
 }

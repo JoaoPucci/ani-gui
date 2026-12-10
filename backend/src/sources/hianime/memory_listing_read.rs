@@ -94,7 +94,8 @@ impl Listing {
                 key: copy.key.clone(),
                 title: copy.title.to_string(),
                 listed: listed_of(copy.episodes),
-                extras: extras_of(copy.episodes, picked.unread_past),
+                unread_past: copy.unread_past,
+                extras: extras_of(copy.episodes, copy.unread_past),
             })
             .collect();
         let numbered = picked
@@ -118,7 +119,6 @@ impl Listing {
         Self {
             copies,
             alignment,
-            unread_past: picked.unread_past,
             formers,
             gone: Vec::new(),
         }

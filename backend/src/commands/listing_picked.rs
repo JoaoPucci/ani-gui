@@ -26,6 +26,10 @@ pub struct CopyRead<'a> {
     pub title: &'a str,
     /// The copy's listing, as the pick fitted it.
     pub episodes: &'a [EpisodeRef],
+    /// Whether the copy's rows past Kitsu's count were left as they
+    /// came, with nothing read to tell an extra there from an episode
+    /// ([`unread_past`]).
+    pub unread_past: bool,
 }
 
 /// What one walk's pick read of a show.
@@ -35,10 +39,9 @@ pub struct Picked<'a> {
     pub provider: ProviderId,
     /// Every copy's listing, in the provider's order.
     pub copies: Vec<CopyRead<'a>>,
-    /// Whether rows past Kitsu's count were left as they came, with
-    /// nothing read to tell an extra from an episode: such a listing
-    /// names no extra.
-    pub unread_past: bool,
+    /// The pick's [`PickedShow::unread_past`]: Kitsu's count, when the
+    /// rows past it in the listing that plays were left as they came.
+    pub unread_past: Option<u32>,
     /// The server rows the walk's client read, each under the
     /// provider's id of the episode it read them for.
     pub rows: Vec<(u64, Vec<ServerEmbed>)>,
@@ -59,32 +62,60 @@ impl<'a> Picked<'a> {
                 key: key(&picked.hit.slug),
                 title: &picked.hit.title,
                 episodes: &picked.episodes,
+                unread_past: picked.unread_past.is_some(),
             }]
         } else {
             picked
                 .versions
                 .iter()
-                .map(|version| CopyRead {
-                    kind: Some(version.kind),
-                    key: key(&version.hit.slug),
-                    title: &version.hit.title,
+                .map(|version| {
                     // The copy that plays carries the listing the pick
-                    // fitted; the others carry their own, fitted alike.
-                    episodes: if version.hit.slug == picked.hit.slug {
+                    // fitted; the others carry their own, fitted alike
+                    // where they list the same rows by position.
+                    let plays = version.hit.slug == picked.hit.slug;
+                    let episodes = if plays {
                         &picked.episodes
                     } else {
                         &version.episodes
-                    },
+                    };
+                    CopyRead {
+                        kind: Some(version.kind),
+                        key: key(&version.hit.slug),
+                        title: &version.hit.title,
+                        episodes,
+                        unread_past: if plays {
+                            picked.unread_past.is_some()
+                        } else {
+                            unread_past(picked, episodes)
+                        },
+                    }
                 })
                 .collect()
         };
         Self {
             provider,
             copies,
-            unread_past: picked.unread_past.is_some(),
+            unread_past: picked.unread_past,
             rows,
         }
     }
+}
+
+/// Whether a copy of `picked` other than the one it plays, listing
+/// `episodes`, has rows past Kitsu's count left as they came. The pick
+/// reads the rows past the count for the copy it plays, and takes that
+/// reading to another copy only where it lists the same rows by
+/// position ([`crate::commands::play_native_versions::fitted_versions`]):
+/// such a copy is read as the one that plays is. A copy listed by
+/// position otherwise was not read with it, and nothing says what its
+/// rows past the count are. A copy numbered by its own tags is read by
+/// them.
+fn unread_past(picked: &PickedShow, episodes: &[EpisodeRef]) -> bool {
+    let positional = episodes
+        .iter()
+        .zip(1u32..)
+        .all(|(row, slot)| row.number == slot && row.number2.is_none());
+    positional && (picked.unread_past.is_some() || episodes.len() != picked.episodes.len())
 }
 
 #[cfg(test)]

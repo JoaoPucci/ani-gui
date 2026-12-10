@@ -137,7 +137,7 @@ impl Memory for Remembered {
         };
         // As the released play says: an episode past a count no
         // reading reached may be an extra, and is not verified.
-        let unverified = listing.unread_past
+        let unverified = copy.unread_past
             && label
                 .parse::<u32>()
                 .ok()
