@@ -300,3 +300,20 @@ fn a_numbered_address_is_read_and_moved_to_another_row() {
     assert_eq!(numbered("https://host.invalid/stream/s-2/4411"), None);
     assert_eq!(numbered("not a url"), None);
 }
+
+#[test]
+fn only_the_numbered_copys_rows_settle_its_numbering() {
+    let (standard, uncensored) = (recap_mid_season(), recap_mid_season());
+    let mut listing = Listing::read(&twice(&standard, &uncensored));
+    let unconfirmed = listing.alignment.clone();
+    assert!(matches!(unconfirmed, Alignment::Unconfirmed { .. }));
+    listing.taught(
+        "hianime:a-show-uncensored-2",
+        "7",
+        &episode(
+            8,
+            &[server("sub", "https://host.invalid/stream/mal/9/8/sub")],
+        ),
+    );
+    assert_eq!(listing.alignment, unconfirmed);
+}
