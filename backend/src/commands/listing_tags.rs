@@ -214,21 +214,20 @@ impl ListingSink for Recorder<'_> {
             // was remembered of it, and its numbering, with its row
             // ([`crate::commands::play_native_record::stamp_numbering`]):
             // the walk writes none of it back. Decided under the lock
-            // the removal holds while it forgets.
-            if picked
-                .copies
-                .iter()
-                .any(|copy| held.removed_since(asked, &copy.key))
-            {
-                return;
+            // the removal holds while it forgets. The memory is kept per
+            // Kitsu entry, so one removed copy keeps all of it from
+            // being learned; numbering is kept per copy, so only the
+            // removed copy's is left alone.
+            let removed = |key: &str| held.removed_since(asked, key);
+            if !picked.copies.iter().any(|copy| removed(&copy.key)) {
+                crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked);
             }
-            crate::sources::registry::memory::learn(self.state, *on, kitsu_id, picked);
             // What a source remembers it may play from without resolving
             // anything, so a stamp an earlier version wrote with a row's
             // former tag is put right from the listing as it is kept, as
             // a resolve puts it right from the listing it resolved: a
             // play from memory leaves none that listing would.
-            for copy in &picked.copies {
+            for copy in picked.copies.iter().filter(|copy| !removed(&copy.key)) {
                 crate::commands::numbering_offset::retag_from_listing(
                     self.state,
                     &copy.key,
