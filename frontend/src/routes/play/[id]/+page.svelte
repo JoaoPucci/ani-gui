@@ -364,15 +364,12 @@
 				{
 					landed: refillLanded,
 					change: (quiet) => (playLink.quiet = quiet),
-					settled: (unverified) => settledRecord.landed(unverified)
+					settled: (unverified) => settledRecord.landed(unverified, visitOfSession.signal)
 				},
 				visitOfSession.signal
 			)
 		);
-		return () => {
-			visitOfSession.abort();
-			settledRecord.drop();
-		};
+		return () => visitOfSession.abort();
 	});
 	$effect(() => {
 		if (detail) untrack(() => settledRecord.retry());

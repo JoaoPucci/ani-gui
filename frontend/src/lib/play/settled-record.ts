@@ -79,13 +79,24 @@ export interface SettledRecord {
 export function createSettledRecord(record: (unverified: boolean) => boolean): SettledRecord {
 	// The landed settle's `unverified`, while its record waits.
 	let waiting: boolean | null = null;
+	// The session the waiting record landed in.
+	let current: AbortSignal | undefined;
 	const retry = () => {
 		if (waiting !== null && record(waiting)) waiting = null;
 	};
 	return {
 		landed: (unverified, signal) => {
-			void signal;
+			if (signal?.aborted) return;
 			waiting = unverified;
+			signal?.addEventListener(
+				'abort',
+				() => {
+					// Only the record this session left waiting.
+					if (current === signal) waiting = null;
+				},
+				{ once: true }
+			);
+			current = signal;
 			retry();
 		},
 		retry,
