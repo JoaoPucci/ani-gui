@@ -95,9 +95,12 @@ pub(crate) fn scoped(key: String, guess_row: Option<&str>) -> String {
 
 /// The key mark-watched reads a play's watch back under for `args`:
 /// in the video sources' mode, the key a play of `args` keeps it under
-/// ([`kept_key`]), scoped to its card; else the released one.
+/// ([`kept_key`]), scoped to its card; else the released one. The mode
+/// is read from any show the mark names: Home marks a guess that landed
+/// on its card's own listing by the show's Kitsu id, with no guess id.
 pub(crate) async fn marked_key(state: &AppState, args: &PlayArgs) -> String {
-    match super::taken(state, args.sources_kitsu_id()).await {
+    let named = args.sources_kitsu_id().or(args.kitsu_id.as_deref());
+    match super::taken(state, named).await {
         Some(_) => scoped(args.resolution_key(), args.guess_row.as_deref()),
         None => args.resolution_key(),
     }
