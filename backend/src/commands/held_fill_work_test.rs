@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use super::super::{collect, wait_any};
-use super::hold;
+use super::{hold, joined};
 use crate::offer::testing::{state_switched, NOWHERE};
 
 const AT_ONCE: Duration = Duration::from_millis(40);
@@ -59,4 +59,26 @@ async fn work_is_told_apart_by_the_app_it_runs_in() {
     let second = hold(&two, "survey:3:sub").expect("room");
     assert_ne!(first.ticket, second.ticket);
     assert!(second.started.is_some());
+}
+
+#[tokio::test]
+async fn running_work_is_joined_by_its_ticket_and_nothing_else_is_started() {
+    let state = state_switched(NOWHERE, true);
+    // Nothing runs under the name: nothing to join, and nothing starts.
+    let (none, noted) = collect(async { joined(&state, "survey:4:sub") }).await;
+    assert_eq!(none, None);
+    assert!(noted.is_empty());
+    let held = hold(&state, "survey:4:sub").expect("room");
+    assert!(held.started.is_some(), "joining started nothing");
+
+    // While it runs, a read joins its ticket and is noted with it.
+    let (ticket, noted) = collect(async { joined(&state, "survey:4:sub") }).await;
+    assert_eq!(ticket, Some(held.ticket));
+    assert_eq!(noted, [held.ticket]);
+    assert_eq!(joined(&state, "survey:4:dub"), None);
+
+    // Once it ended, there is nothing to join.
+    drop(held.started);
+    assert_eq!(wait_any(&[held.ticket], WAIT).await, [(held.ticket, false)]);
+    assert_eq!(joined(&state, "survey:4:sub"), None);
 }

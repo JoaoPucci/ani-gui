@@ -119,3 +119,7 @@ pub fn settled_now(state: &crate::app::AppState, row: &str, kitsu_id: &str) -> b
         Some(super::SourceId::Megaplay | super::SourceId::Zokoanime) | None => false,
     }
 }
+
+#[cfg(test)]
+#[path = "guess_test.rs"]
+mod tests;

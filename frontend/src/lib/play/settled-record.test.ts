@@ -1,0 +1,117 @@
+// What a guessed card's player records once its settle lands late.
+
+import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
+import type { KitsuAnimeRef } from '$lib/api';
+import { createSettledRecord, settledPlay, type SettledInputs } from './settled-record';
+import { sessionShow } from './session-show';
+
+const detail = {
+	id: '12553',
+	canonical_title: 'Gintama.',
+	episode_count: 51,
+	status: 'finished'
+} as KitsuAnimeRef;
+
+const inputs = (over: Partial<SettledInputs> = {}): SettledInputs => ({
+	id: '12553',
+	show: detail,
+	episode: 3,
+	mode: 'sub',
+	as: sessionShow({ id: '12553', guess: true, row: 'listing:gintama-5', linked: null }),
+	guess: true,
+	unverified: false,
+	...over
+});
+
+describe('settledPlay', () => {
+	it('records the episode playing as the show, on the card row, mirrored to the trackers', () => {
+		const play = settledPlay(inputs({ version: 'uncensored', caption: 'en' }));
+		expect(play).toMatchObject({
+			showId: '12553',
+			episode: 3,
+			show: detail,
+			mirror: true,
+			unverified: false,
+			args: {
+				title: 'Gintama.',
+				episode: '3',
+				mode: 'sub',
+				kitsu_id: '12553',
+				guess_row: 'listing:gintama-5',
+				guess_id: '12553',
+				version: 'uncensored',
+				caption: 'en'
+			}
+		});
+	});
+
+	it('carries an episode the session could not verify, which writes no tracker', () => {
+		expect(settledPlay(inputs({ unverified: true }))?.unverified).toBe(true);
+	});
+
+	it('mirrors nothing for a session linked to another show from the player', () => {
+		const as = sessionShow({ id: '12553', guess: true, row: 'listing:gintama-5', linked: '99' });
+		expect(settledPlay(inputs({ as }))?.mirror).toBe(false);
+	});
+
+	it('is nothing while the show has not loaded', () => {
+		expect(settledPlay(inputs({ show: null }))).toBeNull();
+		expect(settledPlay(inputs({ show: { ...detail, canonical_title: '' } }))).toBeNull();
+	});
+});
+
+describe('createSettledRecord', () => {
+	it('records at once when it can', () => {
+		const record = vi.fn(() => true);
+		createSettledRecord(record).landed(true);
+		expect(record).toHaveBeenCalledExactlyOnceWith(true);
+	});
+
+	it('waits for what it needs, then records once', () => {
+		let ready = false;
+		const record = vi.fn(() => ready);
+		const settled = createSettledRecord(record);
+		settled.landed(false);
+		settled.retry();
+		ready = true;
+		settled.retry();
+		settled.retry();
+		expect(record.mock.calls).toEqual([[false], [false], [false]]);
+	});
+
+	it('records nothing once the session ended', () => {
+		const record = vi.fn(() => false);
+		const settled = createSettledRecord(record);
+		settled.landed(false);
+		settled.drop();
+		settled.retry();
+		expect(record).toHaveBeenCalledTimes(1);
+	});
+
+	it('records nothing before a settle lands', () => {
+		const record = vi.fn(() => true);
+		createSettledRecord(record).retry();
+		expect(record).not.toHaveBeenCalled();
+	});
+
+	it('records at most once, whatever the order of retries and readiness', () => {
+		fc.assert(
+			fc.property(fc.array(fc.boolean(), { maxLength: 12 }), (readiness) => {
+				let ready = false;
+				let made = 0;
+				const settled = createSettledRecord(() => {
+					if (ready) made++;
+					return ready;
+				});
+				settled.landed(false);
+				for (const r of readiness) {
+					ready = r;
+					settled.retry();
+				}
+				const everReady = readiness.includes(true);
+				expect(made).toBe(everReady ? 1 : 0);
+			})
+		);
+	});
+});

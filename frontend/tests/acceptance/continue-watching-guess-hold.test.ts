@@ -94,6 +94,8 @@ let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 /** Answers the page's wait on the settle's ticket. */
 let endRead: (landed: boolean) => void;
+/** While set, the show's Kitsu detail answers once it resolves. */
+let detailHeld: Promise<void> | null = null;
 
 beforeEach(() => {
 	vi.mocked(goto).mockClear();
@@ -107,6 +109,7 @@ beforeEach(() => {
 	fetches = watchPageFetches();
 	rows = [{ ep_no: '1', id: CARD, title: TITLE }];
 	stamps = [];
+	detailHeld = null;
 	for (const provider of TRACKERS) {
 		accountStore.setConnected(provider, {
 			access_token: `${provider}-bearer`,
@@ -168,7 +171,10 @@ function serve() {
 				)
 			),
 			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([show()])),
-			http.get(`${API_BASE}/api/kitsu/anime/:id`, () => HttpResponse.json<KitsuAnimeRef>(show())),
+			http.get(`${API_BASE}/api/kitsu/anime/:id`, async () => {
+				if (detailHeld) await detailHeld;
+				return HttpResponse.json<KitsuAnimeRef>(show());
+			}),
 			http.get(`${API_BASE}/api/kitsu/airing/:id`, () =>
 				HttpResponse.json<AiringStatus>({
 					aired: 51,
@@ -232,8 +238,13 @@ const trackerWrites = () =>
 const recordedAsShow = () => stamps.filter((s) => s.kitsu_id === GUESS);
 
 /** Home's guessed card clicked, its play answered with `answer`, then
- *  the player at the URL Home opened, once its reads have answered. */
-async function playFromHome(answer: { own_listing?: boolean; guess_settle?: GuessSettle }) {
+ *  the player at the URL Home opened, once its reads have answered;
+ *  `beforePlayer` runs as the player is about to open, and with
+ *  `opened: false` the player is not waited for. */
+async function playFromHome(
+	answer: { own_listing?: boolean; guess_settle?: GuessSettle; episode_unverified?: boolean },
+	{ beforePlayer, opened = true }: { beforePlayer?: () => void; opened?: boolean } = {}
+) {
 	setUrl('/');
 	app = mount(HomePage, { target });
 	await until(() => card() !== null, 'the Continue card');
@@ -258,10 +269,16 @@ async function playFromHome(answer: { own_listing?: boolean; guess_settle?: Gues
 	FakeEventSource.instances.length = 0;
 	setParams({ id: href.pathname.split('/').at(-1)! });
 	setUrl(href.pathname, Object.fromEntries(href.searchParams));
+	beforePlayer?.();
 	app = mount(PlayPage, { target });
+	if (!opened) return;
+	await openedPlayer();
+}
+
+/** The player mounted, once every read it makes has answered but the
+ *  wait on the settle's read, which the case ends itself. */
+async function openedPlayer() {
 	await until(() => target.querySelector('a.np-link') !== null, 'the player');
-	// Every read the player makes has answered, but the wait on the
-	// settle's read, which the case ends itself.
 	await fetches.settled('the player to settle', {
 		except: (f) => f.path === '/api/refills/wait'
 	});
@@ -330,4 +347,55 @@ describe('with the video sources switched on', () => {
 		},
 		HOLD_MS + 15_000
 	);
+
+	it('a read that landed before the show had loaded records the show once it has', async () => {
+		let loaded: () => void = () => {};
+		await playFromHome(
+			{ guess_settle: { state: 'settling', ticket: TICKET } },
+			{
+				beforePlayer: () => {
+					detailHeld = new Promise((resolve) => (loaded = resolve));
+					endRead(true);
+				},
+				opened: false
+			}
+		);
+		await until(
+			() => fetches.sent.some((f) => f.path === '/api/refills/wait'),
+			"the player's wait on the read"
+		);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(recordedAsShow()).toEqual([]);
+		loaded();
+		await openedPlayer();
+		await until(() => recordedAsShow().length > 0, 'the episode recorded as the show');
+		await until(() => trackerWrites().length === TRACKERS.length, 'the trackers written');
+		expect(slipState()).toBe('gone');
+	});
+
+	it('a late settle of an episode the session could not verify writes no tracker', async () => {
+		await playFromHome({
+			guess_settle: { state: 'settling', ticket: TICKET },
+			episode_unverified: true
+		});
+		endRead(true);
+		await until(() => recordedAsShow().length > 0, 'the episode recorded as the show');
+		await fetches.settled('the record to finish');
+		expect(trackerWrites()).toEqual([]);
+	});
+
+	it('a player opened again on a settled session records nothing again', async () => {
+		await playFromHome({ guess_settle: { state: 'settling', ticket: TICKET } });
+		endRead(true);
+		await until(() => trackerWrites().length === TRACKERS.length, 'the trackers written');
+		const recorded = recordedAsShow().length;
+		const written = trackerWrites().length;
+		unmount(app!);
+		app = mount(PlayPage, { target });
+		await openedPlayer();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(slipState()).toBe('gone');
+		expect(recordedAsShow().length).toBe(recorded);
+		expect(trackerWrites().length).toBe(written);
+	});
 });

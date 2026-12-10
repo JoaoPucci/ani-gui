@@ -210,6 +210,41 @@ async fn checked(state: &AppState) {
 }
 
 #[tokio::test]
+async fn a_prefetch_beside_a_running_read_follows_its_ticket_and_starts_none() {
+    let kitsu = kitsu().await;
+    let (hold, gate) = crate::held::gate();
+    let seated = seated_with(&kitsu, true, &Holding::everything(), "Show 1", |table| {
+        table.holding_searches(hold)
+    });
+    card_row(&seated.state, &card(), "Show 1", None);
+    let app = test_router(Arc::clone(&seated.state));
+
+    let answer = played(&app, &guessed(&card(), &json!({}))).await;
+    let ticket = ticket_of(&answer);
+    gate.asked().await;
+    // The player warms the next episode while the read runs: the warm
+    // follows the same read, so a session it opened settles with it.
+    let warm = played(
+        &app,
+        &guessed(&card(), &json!({ "episode": "2", "prefetch": true })),
+    )
+    .await;
+    assert_eq!(ticket_of(&warm), ticket);
+    assert_eq!(seated.table.searched().len(), 1, "no second read");
+    gate.release();
+    assert!(ended(ticket).await);
+
+    // Once it landed, a warm is settled when it answers.
+    let after = played(
+        &app,
+        &guessed(&card(), &json!({ "episode": "2", "prefetch": true })),
+    )
+    .await;
+    assert_eq!(after["guess_settle"], json!({ "state": "settled" }));
+    assert_eq!(after["own_listing"], true);
+}
+
+#[tokio::test]
 async fn a_card_whose_row_is_gone_asks_reads_nothing_and_records_nothing() {
     let kitsu = kitsu().await;
     let seated = seated(&kitsu, true, &Holding::everything());

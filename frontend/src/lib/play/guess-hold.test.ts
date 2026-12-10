@@ -6,6 +6,7 @@ import type { GuessSettle } from '$lib/api';
 import {
 	HOLD_MS,
 	__resetGuessSettlesForTests,
+	followSession,
 	followSettle,
 	guessSettleOf,
 	noteGuessSettle,
@@ -206,5 +207,53 @@ describe('the settle a session was opened with', () => {
 		}
 		expect(guessSettleOf('s-0')).toBeUndefined();
 		expect(guessSettleOf('s-99')).toEqual({ state: 'ask' });
+	});
+});
+
+describe('following the session a play opened', () => {
+	it('follows the settle the session was opened with, and nothing for another', async () => {
+		noteGuessSettle({ session_id: 's-1', guess_settle: reading });
+		const h = harness();
+		const settled = vi.fn();
+		const deps = { ...h.deps, settled };
+		expect(followSession('s-2', deps, new AbortController().signal)).toBeUndefined();
+		expect(followSession('s-1', deps, new AbortController().signal)).toBe('holding');
+		expect(h.asked.map((a) => a.tickets)).toEqual([[7]]);
+		await h.land(true);
+		expect(h.changes).toEqual(['settled']);
+		expect(settled).toHaveBeenCalledExactlyOnceWith(false);
+	});
+
+	it('tells whether the episode the session opened on is one it could not verify', async () => {
+		noteGuessSettle({ session_id: 's-1', guess_settle: reading, episode_unverified: true });
+		const h = harness();
+		const settled = vi.fn();
+		followSession('s-1', { ...h.deps, settled }, new AbortController().signal);
+		await h.land(true);
+		expect(settled).toHaveBeenCalledExactlyOnceWith(true);
+	});
+
+	it('a session whose settle landed is settled when followed again, and records nothing again', async () => {
+		noteGuessSettle({ session_id: 's-1', guess_settle: reading });
+		const first = harness();
+		followSession('s-1', { ...first.deps, settled: vi.fn() }, new AbortController().signal);
+		await first.land(true);
+
+		const again = harness();
+		const settled = vi.fn();
+		expect(followSession('s-1', { ...again.deps, settled }, new AbortController().signal)).toBe(
+			'settled'
+		);
+		expect(again.asked).toEqual([]);
+		expect(settled).not.toHaveBeenCalled();
+		expect(guessSettleOf('s-1')).toEqual({ state: 'settled' });
+	});
+
+	it('a session whose read ended unsettled is followed again as it was', async () => {
+		noteGuessSettle({ session_id: 's-1', guess_settle: reading });
+		const first = harness();
+		followSession('s-1', { ...first.deps, settled: vi.fn() }, new AbortController().signal);
+		await first.land(false);
+		expect(guessSettleOf('s-1')).toEqual(reading);
 	});
 });
