@@ -120,7 +120,8 @@ impl StreamFiles for ProxyFiles {
     }
 
     /// Asked by a `Range` header, as the player asks; a host that
-    /// answers with the whole has the range taken from it.
+    /// answers with the whole has the range taken from it, and one that
+    /// answers with other bytes than the range asked has failed.
     async fn range(
         &self,
         cx: &Cx,
@@ -129,7 +130,10 @@ impl StreamFiles for ProxyFiles {
         range: ByteRange,
     ) -> Result<Vec<u8>, AniError> {
         match self.read(cx, url, referer, Some(range)).await? {
-            (body, true) => Ok(body),
+            (body, true) if u64::try_from(body.len()) == Ok(range.len) => Ok(body),
+            (_, true) => Err(AniError::ParseFailed {
+                detail: "a segment's range answered with other bytes".into(),
+            }),
             (whole, false) => within(&whole, range),
         }
     }
