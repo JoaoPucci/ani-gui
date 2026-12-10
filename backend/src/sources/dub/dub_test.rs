@@ -34,6 +34,8 @@ fn source_whose_dub_is(trusted: bool) -> SourceId {
 #[derive(Clone)]
 enum Reply {
     Text(String),
+    /// Text served from the second address, where a redirect landed.
+    Landed(String, String),
     Bytes(Vec<u8>),
     Fail,
     Hang,
@@ -75,6 +77,7 @@ impl StreamFiles for Host {
     async fn text(&self, _: &Cx, url: &str, _: Option<&str>) -> Result<(String, String), AniError> {
         match self.reply(url).await {
             Some(Reply::Text(body)) => Ok((body, url.into())),
+            Some(Reply::Landed(body, at)) => Ok((body, at)),
             _ => Err(AniError::Upstream { status: 404 }),
         }
     }
@@ -733,6 +736,36 @@ async fn segments_within_one_file_are_compared_by_their_ranges() {
                 Reply::Bytes(whole_file(200)),
             ),
     );
+    let source = Teller::new(false, &host);
+    assert_eq!(
+        judged(&pool, &source).await,
+        Judged::NotADub { sub_served: true }
+    );
+}
+
+#[tokio::test]
+async fn addresses_join_where_each_playlist_landed() {
+    // Every playlist is redirected: the masters to one host, the media
+    // playlists from there to another. The player joins each address to
+    // where its playlist landed, and so does the check.
+    let pool = pool();
+    let landed = |side: &str| format!("https://edge.invalid/{side}/master.m3u8");
+    let media_at = |side: &str| format!("https://seg.invalid/{side}360/index.m3u8");
+    let segment_at =
+        |side: &str, i: usize| format!("https://seg.invalid/{side}360/seg_{i:05}.ts.jpg");
+    let mut host = Host::default()
+        .with(DUB_MASTER, Reply::Landed(COPIED_SUB.into(), landed("d")))
+        .with(SUB_MASTER, Reply::Landed(COPIED_SUB.into(), landed("s")));
+    for side in ["d", "s"] {
+        host = host
+            .with(
+                &format!("https://edge.invalid/{side}/360/index.m3u8"),
+                Reply::Landed(media(""), media_at(side)),
+            )
+            .with(&segment_at(side, 3), Reply::Bytes(segment(b"", 7)))
+            .with(&segment_at(side, 6), Reply::Bytes(segment(b"", 9)));
+    }
+    let host = Arc::new(host);
     let source = Teller::new(false, &host);
     assert_eq!(
         judged(&pool, &source).await,
