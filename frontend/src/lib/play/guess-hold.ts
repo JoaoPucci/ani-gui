@@ -14,8 +14,16 @@
  *
  * The answer reaches the player through the session it opened: the
  * renderer notes each session's settle as its play answers
- * ({@link noteGuessSettle}), and the player reads it by the session in
- * its URL ({@link guessSettleOf}).
+ * ({@link noteGuessSettle}), and the player follows it by the session
+ * in its URL ({@link followSession}).
+ *
+ * A session a warm opened carries the ticket of the check it followed,
+ * and may be followed only when the viewer moves to its episode. The
+ * backend remembers how an ended ticket ended for a bounded number of
+ * tickets (`REMEMBERED` in `backend/src/commands/held_fill_registry.rs`);
+ * one followed after that many more have ended is told it did not
+ * land, and the slip asks although the guess settled. The episode's
+ * next play answers settled, from what the source then remembers.
  */
 
 import type { CreateSessionResponse, GuessSettle } from '$lib/api';
