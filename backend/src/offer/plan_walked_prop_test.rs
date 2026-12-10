@@ -37,21 +37,39 @@ proptest! {
             ..ask(&episode)
         };
         let plan = plan(&ask, &show(), &views, NOW, Copies::FallBack);
-        let expected: Vec<(Step, SiteAccess)> = plan
-            .steps
-            .iter()
-            .filter_map(|step| match step.skip {
-                None => Some((*step, SiteAccess::Open)),
-                Some(Skip::Unusable)
-                    if step.source.descriptor().addressing == Addressing::ByOwnListing =>
-                {
-                    Some((*step, SiteAccess::Closed))
-                }
-                Some(_) => None,
-            })
-            .collect();
         let walked: Vec<(Step, SiteAccess)> =
             plan.walked().map(|(step, site)| (*step, site)).collect();
-        prop_assert_eq!(walked, expected);
+        // Walked in the plan's order: each step once, after the one
+        // walked before it.
+        let mut from = 0;
+        for (step, _) in &walked {
+            let at = plan.steps[from..]
+                .iter()
+                .position(|s| s == step)
+                .map(|i| from + i);
+            prop_assert!(at.is_some(), "{:?} out of the plan's order", step);
+            from = at.unwrap_or(from) + 1;
+        }
+        // Every step asked is walked with its site open.
+        for step in plan.asked() {
+            prop_assert!(walked.contains(&(*step, SiteAccess::Open)));
+        }
+        // Whatever else is walked is a source with a list of its own
+        // that cannot be asked now, with its site closed, and every
+        // such source is walked.
+        for (step, site) in &walked {
+            if step.skip.is_some() {
+                prop_assert_eq!(*site, SiteAccess::Closed);
+                prop_assert_eq!(step.skip, Some(Skip::Unusable));
+                prop_assert_eq!(step.source.descriptor().addressing, Addressing::ByOwnListing);
+            } else {
+                prop_assert_eq!(*site, SiteAccess::Open);
+            }
+        }
+        let closed = plan.steps.iter().filter(|step| {
+            step.skip == Some(Skip::Unusable)
+                && step.source.descriptor().addressing == Addressing::ByOwnListing
+        });
+        prop_assert_eq!(walked.len(), plan.asked().count() + closed.count());
     }
 }
