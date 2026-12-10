@@ -19,6 +19,8 @@ export interface FinishedFile {
 	args: PlayArgs;
 	/** The show the watch is recorded for. */
 	showId: string;
+	/** The episode played: the file's first. */
+	episode: number;
 	/** The last episode the file holds, as its play said; `null` when it
 	 *  holds only the episode played. */
 	covers: number | null;
@@ -38,6 +40,9 @@ export interface FinishedFileDeps {
 		seriesTotal: number | null,
 		seriesFinished: boolean
 	) => Promise<void>;
+	/** Forgets where `episode` of `showId` was left. Omitted, nothing is
+	 *  forgotten. */
+	forget?: (showId: string, episode: number) => void;
 }
 
 /** Tell the backend `file` was watched to its end, when it holds more
@@ -101,6 +106,7 @@ export function finishedFileOf(file: PlayingFile): FinishedFile | null {
 			guessId: file.as.guessId
 		}),
 		showId: file.showId,
+		episode: file.episode,
 		covers: file.covers,
 		mirror: file.as.mirrors && !file.fromGuess,
 		seriesTotal: file.show.episode_count ?? null,

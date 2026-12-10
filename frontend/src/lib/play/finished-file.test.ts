@@ -12,6 +12,7 @@ function file(over: Partial<FinishedFile> = {}): FinishedFile {
 	return {
 		args: ARGS,
 		showId: '7',
+		episode: 1,
 		covers: 2,
 		mirror: true,
 		seriesTotal: 12,
