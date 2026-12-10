@@ -3,10 +3,12 @@
 //! key it is kept under, the session's account of the episode, and the
 //! copy said to have played.
 
+use crate::app::AppState;
 use crate::commands::play::PlayArgs;
 use crate::commands::play_native_record::Watch;
 use crate::commands::play_native_versions::VersionKind;
 use crate::commands::play_resolution_cache::CachedResolution;
+use crate::commands::play_sources_guess::Guess;
 use crate::commands::session::CreateSessionResponse;
 use crate::offer::plan::Which;
 use crate::offer::play::Resolved;
@@ -22,21 +24,48 @@ pub(crate) fn watch_of(kitsu: &str, resolved: &Resolved, episode: &str) -> Watch
     Watch {
         show_id: crate::history::neutral::key(kitsu),
         title: resolved.show.title.clone(),
-        ep_no: resolved
-            .played
-            .served
-            .listed
-            .as_ref()
-            .map_or_else(|| episode.trim().to_string(), |row| row.episode.clone()),
+        ep_no: served_episode(resolved, episode),
     }
+}
+
+/// The watch of a play of the Kitsu entry `kitsu` that `resolved`
+/// served for `episode`: a guessed card's, on the card's own row
+/// ([`Guess::watch`]), else the entry's ([`watch_of`]).
+pub(crate) fn watch_for(
+    state: &AppState,
+    (guess, kitsu): (Option<Guess<'_>>, &str),
+    resolved: &Resolved,
+    episode: &str,
+) -> Watch {
+    match guess {
+        Some(guess) => guess.watch(state, served_episode(resolved, episode)),
+        None => watch_of(kitsu, resolved, episode),
+    }
+}
+
+/// The episode served: the row a source with a list of its own
+/// matched, else the `episode` asked of a source asked by number.
+fn served_episode(resolved: &Resolved, episode: &str) -> String {
+    resolved
+        .played
+        .served
+        .listed
+        .as_ref()
+        .map_or_else(|| episode.trim().to_string(), |row| row.episode.clone())
 }
 
 /// The key the row a play keeps is read back under: the play's own,
 /// unless the episode `watch` served is one the request named by
 /// another number. The renderer marks the episode served watched, so
 /// the row is kept under that episode's key, with the copy the play
-/// named, as the released play keeps it.
+/// named, as the released play keeps it. A guessed card's play keeps
+/// it apart, under the card ([`scoped`]).
 pub(crate) fn kept_key(args: &PlayArgs, watch: &Watch) -> String {
+    scoped(played_key(args, watch), args.guess_row.as_deref())
+}
+
+/// [`kept_key`] before it is scoped to a card.
+fn played_key(args: &PlayArgs, watch: &Watch) -> String {
     if crate::commands::play_native_episode::tag_matches(&watch.ep_no, args.episode.trim()) {
         return args.resolution_key();
     }
@@ -49,6 +78,32 @@ pub(crate) fn kept_key(args: &PlayArgs, watch: &Watch) -> String {
         args.subtype.as_deref(),
         args.version,
     )
+}
+
+/// `key`, a resolution-cache key, scoped to the guessed card whose row
+/// is `guess_row`, if any: the watch a guessed card's play keeps names
+/// the card's row, and a play of the same show, which names the show's,
+/// must not read it, nor another card's. The key is extended, so what
+/// reads keys by their start still finds it.
+#[must_use]
+pub(crate) fn scoped(key: String, guess_row: Option<&str>) -> String {
+    match guess_row {
+        Some(row) => format!("{key}\u{0}guess\u{0}{row}"),
+        None => key,
+    }
+}
+
+/// The key mark-watched reads a play's watch back under for `args`:
+/// in the video sources' mode, the key a play of `args` keeps it under
+/// ([`kept_key`]), scoped to its card; else the released one. The mode
+/// is read from any show the mark names: Home marks a guess that landed
+/// on its card's own listing by the show's Kitsu id, with no guess id.
+pub(crate) async fn marked_key(state: &AppState, args: &PlayArgs) -> String {
+    let named = args.sources_kitsu_id().or(args.kitsu_id.as_deref());
+    match super::taken(state, named).await {
+        Some(_) => scoped(args.resolution_key(), args.guess_row.as_deref()),
+        None => args.resolution_key(),
+    }
 }
 
 /// The row mark-watched reads `watch` back from, for the stream
@@ -109,3 +164,7 @@ pub(crate) fn played_version(
         .and_then(|row| row.copy)
         .or_else(|| asked.filter(|_| played.which == Which::AsAsked))
 }
+
+#[cfg(test)]
+#[path = "play_sources_kept_prop_test.rs"]
+mod scoped_prop_tests;

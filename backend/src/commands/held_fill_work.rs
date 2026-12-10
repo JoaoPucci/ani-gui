@@ -10,6 +10,7 @@
 
 use std::time::Instant;
 
+use super::registry::Registry;
 use super::{note, registry, ENDED};
 use crate::app::AppState;
 
@@ -64,7 +65,7 @@ pub(crate) fn hold(state: &AppState, name: &str) -> Option<Held> {
     if NONE_TO_BE_HAD.with(std::cell::Cell::get) {
         return None;
     }
-    let key = format!("work\u{0}{:p}\u{0}{name}", std::ptr::from_ref(state));
+    let key = key_of(state, name);
     let (ticket, fresh) = registry().hold(&key, Instant::now())?;
     note(ticket);
     Some(Held {
@@ -77,6 +78,29 @@ pub(crate) fn hold(state: &AppState, name: &str) -> Option<Held> {
             landed: false,
         }),
     })
+}
+
+/// The registry's key of the work named `name` in the app `state`.
+fn key_of(state: &AppState, name: &str) -> String {
+    format!("work\u{0}{:p}\u{0}{name}", std::ptr::from_ref(state))
+}
+
+/// The ticket of the work named `name` in this app while it runs,
+/// noted on the read being served as [`hold`] notes it; `None` when it
+/// is not running. Joins and never starts it.
+pub(crate) fn joined(state: &AppState, name: &str) -> Option<u64> {
+    let ticket = join(&mut registry(), &key_of(state, name), Instant::now())?;
+    note(ticket);
+    Some(ticket)
+}
+
+/// The ticket `key` waits on in `registry` while it does, served again
+/// as [`Registry::hold`] serves a key already waiting; `None` when it
+/// is not waiting, and nothing is held for it.
+fn join(registry: &mut Registry, key: &str, now: Instant) -> Option<u64> {
+    let ticket = registry.pending(key)?;
+    registry.served(ticket, now);
+    Some(ticket)
 }
 
 #[cfg(test)]

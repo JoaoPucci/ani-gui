@@ -104,6 +104,7 @@ async fn an_episode_the_remembered_fallback_does_not_serve_does_not_write_the_pr
         guess_row: None,
         card_row: None,
         guess_id: None,
+        shown_id: None,
         caption: None,
     };
     let got = play_with_progress(&state, &args, |_| {}).await;

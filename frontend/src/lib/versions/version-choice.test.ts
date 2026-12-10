@@ -251,8 +251,8 @@ describe('applying a choice, with the video sources switched on', () => {
 	});
 
 	it('remembers a choice of the standard copy too, and names it from then on', () => {
-		// A play from a guessed Continue card takes the released path,
-		// where naming none plays the uncensored copy: a choice of the
+		// A play naming no Kitsu entry takes the released path, where
+		// naming none plays the uncensored copy: a choice of the
 		// standard one is named, so every path plays it.
 		const { storage } = memory();
 		applyChoice('42', 'uncensored', storage, ON);

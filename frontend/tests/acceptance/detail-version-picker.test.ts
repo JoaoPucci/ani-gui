@@ -447,8 +447,8 @@ describe('detail route — the versions of a show listed twice, with the video s
 	// the episode's number plays, the standard one where a show has
 	// both (docs/sources.md, "A play"). So the page shows Standard
 	// selected until another is chosen. A choice of either version is
-	// written down and named on every request: a guessed Continue
-	// card's play takes the released path, where naming none plays the
+	// written down and named on every request: a play naming no Kitsu
+	// entry takes the released path, where naming none plays the
 	// uncensored copy.
 	type Bridge = { aniGui?: Record<string, unknown> };
 	let bridge: Record<string, unknown> | undefined;
@@ -515,7 +515,7 @@ describe('detail route — the versions of a show listed twice, with the video s
 	});
 
 	it('names Standard when it is chosen again, so a play the released path takes plays it too', async () => {
-		// A guessed Continue card's play takes the released path, where
+		// A play naming no Kitsu entry takes the released path, where
 		// naming no version plays the uncensored copy.
 		useShowHandlers(TWO_VERSIONS);
 		app = mount(DetailPage, { target });

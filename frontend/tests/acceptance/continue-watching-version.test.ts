@@ -153,11 +153,10 @@ describe('a Continue card and the versions of its show', () => {
 });
 
 describe('a Continue card and the versions of its show, with the video sources switched on', () => {
-	// A card whose show was only guessed plays through the released
-	// path, where naming no version plays the uncensored copy, and a
-	// card that recorded its show plays through the sources, where it
-	// plays the copy the episode's number plays. Either names the
-	// version chosen for the show, so both play it.
+	// A card whose show was only guessed and a card that recorded its
+	// show both play through the sources, where naming no version plays
+	// the copy the episode's number plays. Either names the version
+	// chosen for the show, so both play it.
 	type Bridge = { aniGui?: Record<string, unknown> };
 	let bridge: Record<string, unknown> | undefined;
 	beforeEach(() => {

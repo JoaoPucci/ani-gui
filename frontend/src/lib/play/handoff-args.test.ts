@@ -113,6 +113,22 @@ describe('handoffArgs', () => {
 		expect(args.guess_row).toBe('listing:the-show-2000-5');
 		expect(args.guess_id).toBe('42');
 		expect(args.kitsu_id).toBeUndefined();
+		expect('shown_id' in args).toBe(false);
+	});
+
+	it('names the show a linked session plays, apart from its pick, as the embedded play does', () => {
+		const args = handoffArgs({
+			title: 'The Show',
+			episode: 3,
+			kitsuId: '',
+			guessRow: 'listing:the-show-2000-5',
+			guessId: '9999',
+			shownId: '42',
+			config: { mode: 'sub' },
+			detail
+		});
+		expect(args.guess_id).toBe('9999');
+		expect(args.shown_id).toBe('42');
 	});
 
 	it("names the card's row of a session no guess opened, as the embedded play does", () => {

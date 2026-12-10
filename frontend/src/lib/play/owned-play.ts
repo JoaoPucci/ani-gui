@@ -101,6 +101,9 @@ export function playArgsFor(input: {
 	cardRow?: string;
 	/** The guessed card's Kitsu id (`guessedId` in `./play-origin`). */
 	guessId?: string;
+	/** The show a guessed card's session plays once another was picked
+	 *  for the card from it (`sessionShow` in `./session-show`). */
+	shownId?: string;
 	/** The captions choice remembered for the show (`storedCaption` in
 	 *  `$lib/play/caption-choice.ts`); left off when none is. */
 	caption?: string;
@@ -120,6 +123,7 @@ export function playArgsFor(input: {
 	if (input.guessRow) args.guess_row = input.guessRow;
 	if (input.cardRow) args.card_row = input.cardRow;
 	if (input.guessId) args.guess_id = input.guessId;
+	if (input.shownId) args.shown_id = input.shownId;
 	if (input.caption) args.caption = input.caption;
 	return args;
 }

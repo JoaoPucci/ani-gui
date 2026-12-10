@@ -64,16 +64,9 @@ pub(super) async fn finished(
 /// play's session said, when the video sources took the play and a
 /// switched-on source keeps a file of the episode as holding that far.
 async fn marked(state: &Arc<AppState>, args: &PlayArgs, covers: Option<u32>) -> Option<u32> {
-    let on = crate::commands::play_sources::taken(
-        state,
-        args.kitsu_id.as_deref(),
-        args.guess_row.is_some(),
-    )
-    .await?;
-    let kitsu = args
-        .kitsu_id
-        .as_deref()
-        .and_then(crate::history::kitsu_id_in)?;
+    // The entry the play was played for, as the sources took it.
+    let kitsu = args.sources_kitsu_id()?;
+    let on = crate::commands::play_sources::taken(state, Some(kitsu)).await?;
     let first: u32 = args.episode.trim().parse().ok()?;
     let covers = covers.filter(|last| *last > first)?;
     let audio = Audio::for_mode(&args.mode)
