@@ -47,8 +47,12 @@ use crate::sources::{Cx, EpisodeAsk, Served, ShowQuery, Source};
 mod compare;
 #[path = "dub/files.rs"]
 mod files;
+#[path = "dub/install.rs"]
+pub mod install;
 #[path = "dub/kept.rs"]
 pub mod kept;
+#[path = "dub/sample.rs"]
+pub mod sample;
 
 pub use files::{ProxyFiles, StreamFiles};
 use kept::{FileKey, Kept};

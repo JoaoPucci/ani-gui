@@ -1,0 +1,150 @@
+//! What the dub self-check keeps on this install (section 5.4):
+//! `dub-self-check.json` in the app's state directory, beside the
+//! watch history (`config::paths::state_dir`, which places it on Linux
+//! and Windows alike).
+//!
+//! Per source whose dub is trusted: the install's offset for the
+//! sampler ([`super::sample`]), drawn once at the first play counted;
+//! how many first plays were counted and how many were sampled; what
+//! the checks found, a hit with its date, show and episode; and since
+//! when the source is under the full check on this install.
+//!
+//! **Why here, and not in the cache.** "Clear cache" deletes every row
+//! of the metadata cache and every cached image; it leaves the state
+//! directory alone, as it leaves the watch history. A hit is evidence
+//! that the source served a sub as a dub on this install: forgetting
+//! it with the cache would trust the source again, and play its fakes
+//! unchecked, because the viewer cleared space. The counter and the
+//! offset live beside it so that clearing the cache does not restart
+//! the sampler either.
+//!
+//! **Reading it.** No file is an install that has counted nothing,
+//! and so is a file that cannot be read or parsed (logged): the next
+//! write replaces it. Writes go to a temporary file renamed over the
+//! record, so a write cut short leaves the old record whole, and one
+//! process-wide lock holds each read and write together, so two plays
+//! counted at once count twice. Nothing in it leaves the machine.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::sources::SourceId;
+
+/// The record's file name in the state directory.
+pub const FILE_NAME: &str = "dub-self-check.json";
+
+/// The whole record: one entry per source, by its label.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Record {
+    /// Each source's entry, by [`SourceId::label`].
+    pub sources: BTreeMap<String, Watched>,
+}
+
+/// What the self-check keeps of one source on this install.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Watched {
+    /// The install's offset for the sampler, once drawn.
+    pub offset: Option<u64>,
+    /// First dub plays counted.
+    pub seen: u64,
+    /// Of those, the plays sampled.
+    pub sampled: u64,
+    /// Checks that found a dub.
+    pub clean: u64,
+    /// Checks that could not say.
+    pub unknown: u64,
+    /// Checks that found the sub served as a dub.
+    pub hits: Vec<Hit>,
+    /// Since when the source is under the full check on this install,
+    /// in seconds since 1970-01-01: the first hit's moment.
+    pub full_check_since: Option<u64>,
+}
+
+/// A check that found the sub served as a dub.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hit {
+    /// When, in seconds since 1970-01-01.
+    pub at: u64,
+    /// The show, by its Kitsu id.
+    pub kitsu_id: String,
+    /// The show's title as the play asked for it.
+    pub title: String,
+    /// The episode, as the app numbers it.
+    pub episode: String,
+}
+
+/// What one sampled check found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Found {
+    /// A dub.
+    Clean,
+    /// Nothing either way: the check could not finish.
+    Unknown,
+    /// The sub, served as a dub.
+    Hit(Hit),
+}
+
+impl Watched {
+    /// Count one first play, drawing the offset with `draw` when none
+    /// is drawn yet, and say whether the play is sampled.
+    pub fn counted(&mut self, draw: impl FnOnce() -> u64) -> bool {
+        let _ = draw;
+        false
+    }
+
+    /// Keep what a sampled check found.
+    pub fn found(&mut self, found: Found) {
+        let _ = found;
+    }
+}
+
+/// The record's path in `state_dir`.
+#[must_use]
+pub fn path_in(state_dir: &Path) -> PathBuf {
+    state_dir.join(FILE_NAME)
+}
+
+/// The record in `state_dir`; an install's that counted nothing when
+/// there is none to read.
+#[must_use]
+pub fn read(state_dir: &Path) -> Record {
+    let _ = state_dir;
+    Record::default()
+}
+
+/// Since when `id` is under the full check on this install, if it is.
+#[must_use]
+pub fn under_full_check(state_dir: &Path, id: SourceId) -> Option<u64> {
+    let _ = (state_dir, id);
+    None
+}
+
+/// Count a first dub play from `id`, and say whether it is sampled. The
+/// offset is drawn from the thread's random source.
+#[must_use]
+pub fn count(state_dir: &Path, id: SourceId) -> bool {
+    count_drawing(state_dir, id, || 0)
+}
+
+/// [`count`], drawing the offset with `draw`. A count that cannot be
+/// kept samples nothing: a record that cannot be written would
+/// otherwise count every play as the first.
+#[must_use]
+pub fn count_drawing(state_dir: &Path, id: SourceId, draw: impl FnOnce() -> u64) -> bool {
+    let _ = (state_dir, id, draw);
+    false
+}
+
+/// Keep what a sampled check of `id` found.
+pub fn record(state_dir: &Path, id: SourceId, found: Found) {
+    let _ = (state_dir, id, found);
+}
+
+#[cfg(test)]
+#[path = "install_test.rs"]
+mod tests;

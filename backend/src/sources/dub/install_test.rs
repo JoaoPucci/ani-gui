@@ -1,0 +1,136 @@
+//! The self-check's record on this install: the sampler's counter and
+//! offset, what the checks found, and the full-check mark, kept in the
+//! state directory.
+
+use std::cell::Cell;
+
+use super::*;
+use crate::sources::registry::ORDER;
+
+fn hit(at: u64, episode: &str) -> Hit {
+    Hit {
+        at,
+        kitsu_id: "7".into(),
+        title: "Show 7".into(),
+        episode: episode.into(),
+    }
+}
+
+#[test]
+fn the_offset_is_drawn_once_and_the_plays_sampled_follow_it() {
+    let mut watched = Watched::default();
+    let draws = Cell::new(0);
+    let taken: Vec<usize> = (0..45)
+        .filter(|_| {
+            watched.counted(|| {
+                draws.set(draws.get() + 1);
+                18
+            })
+        })
+        .collect();
+    // Offset 18: the third play counted completes the first run.
+    assert_eq!(taken, vec![2, 22, 42]);
+    assert_eq!(draws.get(), 1, "drawn at the first play alone");
+    assert_eq!(watched.offset, Some(18));
+    assert_eq!(watched.seen, 45);
+    assert_eq!(watched.sampled, 3);
+}
+
+#[test]
+fn what_a_check_found_is_counted_and_a_hit_kept_with_the_first_moment() {
+    let mut watched = Watched::default();
+    watched.found(Found::Clean);
+    watched.found(Found::Clean);
+    watched.found(Found::Unknown);
+    assert_eq!((watched.clean, watched.unknown), (2, 1));
+    assert_eq!(watched.full_check_since, None, "nothing found yet");
+    watched.found(Found::Hit(hit(100, "1")));
+    watched.found(Found::Hit(hit(200, "2")));
+    assert_eq!(watched.hits, vec![hit(100, "1"), hit(200, "2")]);
+    assert_eq!(
+        watched.full_check_since,
+        Some(100),
+        "under the full check since the first hit"
+    );
+}
+
+#[test]
+fn no_record_counts_nothing_and_puts_no_source_under_the_full_check() {
+    let dir = tempfile::tempdir().expect("dir");
+    assert_eq!(read(dir.path()), Record::default());
+    for id in ORDER {
+        assert_eq!(under_full_check(dir.path(), *id), None);
+    }
+}
+
+#[test]
+fn counts_are_kept_per_source_and_the_offset_outlives_the_launch() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (first, second) = (ORDER[0], ORDER[1]);
+    // Offset 19 samples the second play.
+    assert!(!count_drawing(dir.path(), first, || 19));
+    assert!(count_drawing(dir.path(), first, || panic!("drawn once")));
+    assert!(!count_drawing(dir.path(), second, || 5));
+    let kept = read(dir.path());
+    let of = |id: SourceId| kept.sources.get(id.label()).cloned().unwrap_or_default();
+    assert_eq!(
+        (of(first).offset, of(first).seen, of(first).sampled),
+        (Some(19), 2, 1)
+    );
+    assert_eq!((of(second).offset, of(second).seen), (Some(5), 1));
+    assert!(path_in(dir.path()).is_file());
+}
+
+#[test]
+fn a_hit_puts_its_source_under_the_full_check_and_no_other() {
+    let dir = tempfile::tempdir().expect("dir");
+    record(dir.path(), ORDER[0], Found::Clean);
+    assert_eq!(under_full_check(dir.path(), ORDER[0]), None);
+    record(dir.path(), ORDER[0], Found::Hit(hit(1_765_000_000, "1")));
+    assert_eq!(under_full_check(dir.path(), ORDER[0]), Some(1_765_000_000));
+    assert_eq!(under_full_check(dir.path(), ORDER[1]), None);
+    let kept = read(dir.path());
+    let watched = &kept.sources[ORDER[0].label()];
+    assert_eq!(watched.clean, 1);
+    assert_eq!(watched.hits, vec![hit(1_765_000_000, "1")]);
+}
+
+#[test]
+fn a_record_that_cannot_be_read_is_one_that_counted_nothing_and_is_replaced() {
+    let dir = tempfile::tempdir().expect("dir");
+    std::fs::write(path_in(dir.path()), b"{ not json").expect("seed");
+    assert_eq!(read(dir.path()), Record::default());
+    assert_eq!(under_full_check(dir.path(), ORDER[0]), None);
+    assert!(count_drawing(dir.path(), ORDER[0], || 0));
+    assert_eq!(read(dir.path()).sources[ORDER[0].label()].seen, 1);
+}
+
+#[test]
+fn a_count_that_cannot_be_kept_samples_nothing() {
+    // The state directory's place holds a file: nothing can be written
+    // under it, so the counter never moves, and an offset that would
+    // take the first play must not take every one.
+    let dir = tempfile::tempdir().expect("dir");
+    let blocked = dir.path().join("state");
+    std::fs::write(&blocked, b"").expect("a file in the way");
+    for _ in 0..3 {
+        assert!(!count_drawing(&blocked, ORDER[0], || 0));
+    }
+}
+
+#[test]
+fn a_write_leaves_no_temporary_file_beside_the_record() {
+    let dir = tempfile::tempdir().expect("dir");
+    record(dir.path(), ORDER[0], Found::Unknown);
+    let names: Vec<String> = std::fs::read_dir(dir.path())
+        .expect("listing")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(names, vec![FILE_NAME.to_string()]);
+}
