@@ -19,14 +19,14 @@
  * in its URL ({@link followSession}).
  *
  * A ticket that ends unlanded is checked against what is known then,
- * with no request ({@link knownNow}): the card's row recording the
+ * with no request (`knownNow`, `$lib/play/guess-known`): the card's row recording the
  * streamed show, or the source remembering the row's listing. Only
  * when that says nothing does the slip ask. A ticket the backend no
  * longer remembers ends so too: a warm's session may be followed long
  * after the check it carries the ticket of.
  */
 
-import type { CreateSessionResponse, GuessSettle, GuessSettleAsk } from '$lib/api';
+import type { CreateSessionResponse, GuessSettle } from '$lib/api';
 
 /** How long the slip is held while the settle reads: an estimate, the
  *  time a play gives the settling source for its first answer after the
@@ -158,22 +158,6 @@ export function followSession(
 		},
 		signal
 	);
-}
-
-/** Whether what is known now settles the guess the session `as`
- *  plays, asked through `query` (`guessSettleNow`): false for a
- *  session that names no card row or show, or when the ask fails. */
-export async function knownNow(
-	as: { guessRow?: string; guessId?: string; shownId?: string },
-	query: (ask: GuessSettleAsk) => Promise<GuessSettle>
-): Promise<boolean> {
-	const kitsuId = as.shownId ?? as.guessId;
-	if (as.guessRow === undefined || kitsuId === undefined) return false;
-	try {
-		return (await query({ guess_row: as.guessRow, kitsu_id: kitsuId })).state === 'settled';
-	} catch {
-		return false;
-	}
 }
 
 /** `fn` once `ms` pass on the wall clock, and what cancels it. */

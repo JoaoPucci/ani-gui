@@ -106,7 +106,8 @@
 	import { captionOrder } from '$lib/play/caption-order';
 	import { menuHeight, menuKeyStep, revealScroll } from '$lib/play/caption-menu-fit';
 	import { handoffArgs } from '$lib/play/handoff-args';
-	import { followSession, knownNow } from '$lib/play/guess-hold';
+	import { followSession } from '$lib/play/guess-hold';
+	import { knownNow } from '$lib/play/guess-known';
 	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
