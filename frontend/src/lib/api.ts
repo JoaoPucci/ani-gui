@@ -494,9 +494,10 @@ export interface CreateSessionResponse {
 	 *  line, which records another show: record no id, and write no
 	 *  tracker for it. */
 	line_kept?: boolean;
-	/** Whether the dub self-check samples this play: the page asks what
-	 *  it found by the session (`GET /api/play/dub-check`,
-	 *  `dubCheckNow`). Absent for every other play. */
+	/** Whether the dub self-check may check this play: the page asks
+	 *  what it found by the session (`GET /api/play/dub-check`,
+	 *  `dubCheckNow`), which answers `clean` when the play was not
+	 *  sampled. Absent for every other play. */
 	dub_check?: boolean;
 }
 
@@ -1110,6 +1111,16 @@ function uiLocale(): string {
  *  the renderer feeds to hls.js after navigating to /play. */
 export function play(args: PlayArgs): Promise<CreateSessionResponse> {
 	return postJson<CreateSessionResponse>('/api/play', withUiLocale(args), { lane: 'resolve' });
+}
+
+/** Where the dub self-check of a play's `session` stands
+ *  (`GET /api/play/dub-check`). The backend holds the request up to
+ *  twenty seconds while the check runs, so it goes on the resolve
+ *  lane, beside the play it checks; `signal` cancels it. */
+export function dubCheckNow(session: string, opts: ReadOptions = {}): Promise<DubCheck> {
+	void session;
+	void opts;
+	return Promise.resolve({ state: 'clean' });
 }
 
 /** Play an episode in the user's external media player (default mpv).

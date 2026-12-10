@@ -156,5 +156,10 @@
 	"link_switch_failed": "Couldn’t switch to {title}. Try again.",
 	"link_dialog_body_single": "Saved in your history as “{title}”. It’s playing now.",
 	"link_switch_hint_single": "It picks up at {time}.",
-	"link_switch_hint_own": "It picks up episode {episode}, where you left it."
+	"link_switch_hint_own": "It picks up episode {episode}, where you left it.",
+	"dub_caught": "This episode is playing in Japanese. Its English dub was not found.",
+	"dub_caught_look": "Look for the dub",
+	"dub_caught_looking": "Looking…",
+	"dub_caught_found": "Now playing the English dub.",
+	"dub_caught_not_found": "No dub for this episode. Playing with subtitles."
 }

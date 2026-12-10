@@ -157,5 +157,10 @@
 	"link_switch_failed": "Não foi possível mudar para {title}. Tente de novo.",
 	"link_dialog_body_single": "Salvo como “{title}” no seu histórico. Está passando agora.",
 	"link_switch_hint_single": "Continua em {time}.",
-	"link_switch_hint_own": "Continua no episódio {episode}, onde você parou."
+	"link_switch_hint_own": "Continua no episódio {episode}, onde você parou.",
+	"dub_caught": "Este episódio está em japonês. A dublagem em inglês não foi encontrada.",
+	"dub_caught_look": "Procurar a dublagem",
+	"dub_caught_looking": "Procurando…",
+	"dub_caught_found": "Agora com a dublagem em inglês.",
+	"dub_caught_not_found": "Este episódio não tem dublagem. Reproduzindo com legendas."
 }
