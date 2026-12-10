@@ -37,6 +37,7 @@
 use std::time::Duration;
 
 use crate::cache::SqlitePool;
+use crate::commands::play_native_versions::VersionKind;
 use crate::proxy::m3u8_define::Variables;
 use crate::scraper::audio_track::{dub_declared, Declared};
 use crate::sources::notes::Spot;
@@ -153,7 +154,8 @@ pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
                 defines,
             };
             let left = READS.saturating_sub(started.elapsed());
-            judging.compared(&*files, &dub, &file, left).await
+            let copy = served.listed.as_ref().and_then(|row| row.copy);
+            judging.compared(&*files, &dub, &file, copy, left).await
         }
     }
 }
@@ -185,17 +187,25 @@ impl Judging<'_> {
         Judged::NotADub { sub_served }
     }
 
-    /// The same-source comparison of the dub in hand: the source's sub
-    /// asked within the play's budget, then the reads within `left`.
+    /// The same-source comparison of the dub in hand, served in `copy`:
+    /// the source's sub in that copy asked within the play's budget,
+    /// then the reads within `left`. A sub served in another copy is
+    /// not the one to compare with.
     async fn compared(
         &self,
         files: &dyn StreamFiles,
         dub: &compare::Read<'_>,
         file: &FileKey<'_>,
+        copy: Option<VersionKind>,
         left: Duration,
     ) -> Judged {
         let ask = EpisodeAsk {
             audio: crate::sources::Audio::Sub,
+            // The copy the dub was served in, which may not be the one
+            // asked: a play naming none can be served another.
+            version: copy
+                .map(|kind| kind.as_str().to_string())
+                .or_else(|| self.ask.version.clone()),
             ..self.ask.clone()
         };
         let asking = self.source.resolve(&self.cx, self.show, &ask);
@@ -203,6 +213,9 @@ impl Judging<'_> {
         let Ok(Ok(sub)) = tokio::time::timeout(cut, asking).await else {
             return Judged::Plays;
         };
+        if sub.listed.as_ref().and_then(|row| row.copy) != copy {
+            return Judged::Plays;
+        }
         let comparing = compare::compared(files, &self.cx, &sub, dub);
         match tokio::time::timeout(left, comparing).await {
             Ok(Verdict::Real) => self.kept(file, Kept::Real),
