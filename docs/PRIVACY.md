@@ -199,13 +199,17 @@ ani-gui keeps the following on your computer only:
 - **Dub self-check record** (only with the `video_sources` rollout
   switch on, which ships off) — for each video site whose dubs the app
   plays without comparing them with the sub, how many of its dub plays
-  were counted, which of them were checked and what each check found,
+  were counted, how many were checked and what the checks found,
   a random number from 0 to 19 that decides which plays are checked,
   and, for each dub caught as a copy of the sub, the date, the show's
   Kitsu id and title, and the episode. Kept in
   `dub-self-check.json` in the app's state directory, beside the watch
   history, so that "Clear cache" leaves it: a site caught once stays
-  checked on your install. Deleting the file forgets all of it.
+  checked on your install. Deleting the file forgets all of it. Which
+  dub files were counted is marked in the metadata cache beside the
+  dub check's other notes, for thirty days, so a file is counted once;
+  "Clear cache" removes those marks. A record the app could not parse
+  is kept beside it as `dub-self-check.json.bad`.
 - **Remote flags cache** — the last copy of the project's remote flags
   file the app fetched (see below), when it was fetched, and whether
   it holds a switch only a verified signature could have turned on,
@@ -431,8 +435,8 @@ kind of request:
   asked, so there is always one to ask. Each request tells
   the site your IP address, and carries no account information and no
   identifier of your install. About one dub play in twenty from a site
-  whose dubs the app trusts, the first time a file plays, is checked
-  once it starts playing in the app's own player: the app asks the
+  whose dubs the app trusts, the first time a file is watched, is
+  checked once it starts playing in the app's own player: the app asks the
   same site for the episode's sub, as it would for a play, and reads
   the two files' playlists and, when those match, a few of their
   segments, to tell whether the dub is a copy of the sub. The site
