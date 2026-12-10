@@ -54,6 +54,8 @@ enum Says {
     Fails,
     /// Never answers.
     Hangs,
+    /// Fails after the time given.
+    FailsAfter(std::time::Duration),
 }
 
 /// The sites asked by number, stood in by address, logging what they
@@ -135,6 +137,13 @@ impl Pages for Addresses {
             })),
             Some(Says::Gone) => Ok(None),
             Some(Says::Hangs) => std::future::pending().await,
+            Some(Says::FailsAfter(wait)) => {
+                tokio::time::sleep(wait).await;
+                Err(Staged {
+                    stage: Stage::Page,
+                    error: AniError::Upstream { status: 503 },
+                })
+            }
             Some(Says::Fails) => Err(Staged {
                 stage: Stage::Page,
                 error: AniError::Upstream { status: 503 },
@@ -1343,6 +1352,36 @@ async fn a_site_out_of_the_time_the_memory_left_it_is_not_counted_failed() {
     let kept = crate::sources::health::kept(&stood.state.cache_pool, SourceId::Hianime);
     assert!(
         matches!(kept, crate::sources::health::Health::Up { misses: 0, .. }),
+        "{kept:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_site_out_of_its_budget_after_a_memory_that_took_next_to_nothing_is_counted_failed() {
+    // The memory gave up in a moment: the site had next to its whole
+    // budget, and running out of it is the site's failure.
+    let stood = stood_with(
+        Addresses::default().says(
+            &numbered_13(),
+            Says::FailsAfter(std::time::Duration::from_millis(100)),
+        ),
+        None,
+        TableProvider::new().delaying(std::time::Duration::from_secs(25)),
+    );
+    taught_with_an_appended_recap(&stood.state).await;
+    let ask = EpisodeAsk {
+        budget: Budget {
+            first_answer: None,
+            total: std::time::Duration::from_secs(21),
+        },
+        ..ask("12.5", None)
+    };
+    let source = registry::source(SourceId::Hianime, &stood.state).expect("hianime");
+    let failed = source.resolve(&OPEN, &show(), &ask).await;
+    assert!(failed.is_err(), "{failed:?}");
+    let kept = crate::sources::health::kept(&stood.state.cache_pool, SourceId::Hianime);
+    assert!(
+        matches!(kept, crate::sources::health::Health::Down { .. }),
         "{kept:?}"
     );
 }
