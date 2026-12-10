@@ -15,7 +15,9 @@ beforeEach(() => {
 });
 
 describe('openedInside', () => {
-	it('keeps the place under the file, where its later episode begins, and under that episode', () => {
+	it('keeps the place under the file alone, where its later episode begins', () => {
+		// Kept under 2 as well, it would read as 2 left part-way once the
+		// file was finished, and Continue would open it again.
 		savePosition('7', 2, 300, 1440, positions);
 		savePosition('7', 1, 900, 2868, positions);
 		const steps = { resume: { episode: 1 }, resume_at: 1440 };
@@ -24,7 +26,7 @@ describe('openedInside', () => {
 			seconds: 1740,
 			holds: { last: 2, split: 1440 }
 		});
-		expect(readPosition('7', 2, positions)).toBe(300);
+		expect(readPosition('7', 2, positions)).toBeNull();
 	});
 
 	it('opens the later episode from its start when nothing is kept in it', () => {
@@ -36,11 +38,11 @@ describe('openedInside', () => {
 		});
 	});
 
-	it('names the later episode of a joined file left inside it, and keeps the place there', () => {
+	it('names the later episode of a joined file left inside it, and keeps the place where it is', () => {
 		// The row says 1, left 5 minutes into the file's 2.
 		savePosition('7', 1, 1740, 2868, positions, null, { last: 2, split: 1440 });
 		expect(openedInside('7', 1, { resume: { episode: 1 } }, positions)).toBe(2);
-		expect(readPosition('7', 2, positions)).toBe(300);
+		expect(readPosition('7', 2, positions)).toBeNull();
 		expect(readKept('7', 1, positions)).toEqual({
 			seconds: 1740,
 			holds: { last: 2, split: 1440 }

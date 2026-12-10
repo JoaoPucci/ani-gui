@@ -380,6 +380,21 @@ describe('a point kept in a file that holds the next episode too', () => {
 		expect(readKept('7', 3, s)).toEqual({ seconds: 1740, holds: HOLDS });
 	});
 
+	it('moves as the place it is onto the later episode its file holds', () => {
+		// The play of 1 answered with 2 instead: its file held 1 alone.
+		const s = memory();
+		savePosition('7', 1, 1740, 2868, s, 'row-1', HOLDS);
+		expect(movePosition('7', 1, 2, s)).toBe(true);
+		expect(readKept('7', 2, s)).toEqual({ seconds: 300 });
+		expect(readPosition('7', 1, s)).toBeNull();
+		clearRowPositions(['row-1'], s);
+		expect(readPosition('7', 2, s)).toBeNull();
+		// A point before where 2 begins was not in 2: it moves as it is.
+		savePosition('7', 1, 600, 2868, s, null, HOLDS);
+		movePosition('7', 1, 2, s);
+		expect(readKept('7', 2, s)).toEqual({ seconds: 600, holds: HOLDS });
+	});
+
 	it('reads a stored point whose file note is not one as the point alone', () => {
 		const s = memory();
 		s.setItem('ani-gui.watch-positions', JSON.stringify([['7:1', 900, null, { last: 'x' }]]));

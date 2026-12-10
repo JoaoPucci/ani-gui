@@ -54,7 +54,12 @@ import { fakeStep } from '../../src/test/steps-fake';
 import { m } from '../../src/lib/paraglide/messages';
 import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
-import { readKept, readPosition, savePosition } from '../../src/lib/play/watch-position';
+import {
+	clearPosition,
+	readKept,
+	readPosition,
+	savePosition
+} from '../../src/lib/play/watch-position';
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -354,12 +359,36 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 			seconds: SPLIT + 300,
 			holds: { last: 2, split: SPLIT }
 		});
-		expect(readPosition(KITSU_ID, 2)).toBe(300);
+		// Kept nowhere else: the file holds it.
+		expect(readPosition(KITSU_ID, 2)).toBeNull();
 		const query = new URLSearchParams(opened().split('?')[1] ?? '');
 		expect(query.get('episode')).toBe('1');
 		expect(query.get('covers')).toBe('2');
 		expect(query.get('split')).toBe('1500');
 		expect(marked).toEqual(['1']);
+	});
+
+	it('with the switch on, goes past the joined file once it was played to its end', async () => {
+		await continueFromTwo('joined');
+		// The player reaching the end of the file forgets its point.
+		clearPosition(KITSU_ID, 1);
+		unmount(app!);
+		app = null;
+		vi.mocked(goto).mockClear();
+		FakeEventSource.instances.length = 0;
+		app = mount(HomePage, { target });
+		await until(() => resumeButton() !== null, 'the Continue card again');
+		resumeButton()!.click();
+		// A play of the file again would be its kept session, opened at
+		// once with no stream.
+		const stream = () => FakeEventSource.instances.find((s) => s.url.includes('/api/play/stream'));
+		await until(
+			() => stream() !== undefined || vi.mocked(goto).mock.calls.length > 0,
+			'the next play'
+		);
+		const next = new URL(stream()?.url ?? opened(), 'http://x');
+		expect(next.searchParams.get('episode')).toBe('3');
+		expect(next.searchParams.get('place')).toBeNull();
 	});
 
 	it('with the switch on, plays episode 2 where it was left when the file served holds 1 alone', async () => {

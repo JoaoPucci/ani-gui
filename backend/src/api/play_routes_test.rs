@@ -873,3 +873,40 @@ async fn a_place_in_the_next_episode_opens_a_file_its_play_cannot_say_of_as_aske
     assert!(!told.body.contains("covers_to"), "{}", told.body);
     assert_eq!(history(&seated.state)[0].ep_no, "1");
 }
+
+/// The site [`seated`] stands in for `id`.
+fn site_of(seated: &Seated, id: SourceId) -> &StoodIn {
+    let at = by_number()
+        .iter()
+        .position(|of| *of == id)
+        .expect("a source asked by number");
+    &seated.sites[at]
+}
+
+#[tokio::test]
+async fn a_history_cleared_while_the_first_episode_resolves_takes_the_later_one_played_instead() {
+    // The play of 2 for a file of 1 alone is the same play: a history
+    // cleared while it was out keeps no row of it.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    crate::sources::joins::note_alone(&seated.state.cache_pool, &scope_of(ORDER[0]), 1);
+    crate::sources::joins::record(&seated.state.cache_pool, &scope_of(ORDER[1]), ONE_TWO);
+    site_of(&seated, ORDER[0]).clearing_history(&seated.state);
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"2""#), "{}", told.body);
+    assert_eq!(history(&seated.state), Vec::new());
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_no_source_has_plays_the_file_served_as_asked() {
+    let kitsu = kitsu().await;
+    let holding = Holding {
+        sites: [vec![1], vec![1]],
+        listing: vec![1],
+    };
+    let seated = seated(&kitsu, true, &holding);
+    crate::sources::joins::note_alone(&seated.state.cache_pool, &scope_of(ORDER[0]), 1);
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"1""#), "{}", told.body);
+    assert_eq!(history(&seated.state)[0].ep_no, "1");
+}
