@@ -79,7 +79,7 @@ proptest! {
             let playing = asked.ask.playing.unwrap_or_default();
             let covers = asked
                 .covers
-                .filter(|c| playing.fract() == 0.0 && playing >= 1.0 && f64::from(*c) > playing);
+                .filter(|c| playing.fract() == 0.0 && playing >= 1.0 && f64::from(*c) >= playing);
             // The files the one playing does not hold an episode of.
             let others: Vec<Join> = joins
                 .iter()

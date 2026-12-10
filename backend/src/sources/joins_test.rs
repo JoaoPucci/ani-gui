@@ -95,6 +95,22 @@ fn a_file_found_holding_its_episode_alone_is_kept_for_that_file_and_scope() {
 }
 
 #[test]
+fn a_play_says_how_far_its_file_goes_when_a_join_or_its_episode_alone_says() {
+    let pool = pool();
+    // Nothing kept and nothing found: the play cannot say.
+    assert_eq!(reaches(&pool, &SCOPE, 1, false), None);
+    // Found near Kitsu's length: the file holds its episode alone.
+    assert_eq!(reaches(&pool, &SCOPE, 1, true), Some(1));
+    // Its source has the next episode beside it.
+    note_alone(&pool, &SCOPE, 3);
+    assert_eq!(reaches(&pool, &SCOPE, 3, false), Some(3));
+    // A join kept for the file.
+    record(&pool, &SCOPE, ONE_TWO);
+    assert_eq!(reaches(&pool, &SCOPE, 1, false), Some(2));
+    assert_eq!(reaches(&pool, &SCOPE, 2, false), None);
+}
+
+#[test]
 fn a_join_found_later_for_a_file_kept_alone_takes_its_place() {
     let pool = pool();
     note_alone(&pool, &SCOPE, 1);

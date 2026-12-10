@@ -89,6 +89,34 @@ async fn a_file_near_kitsus_length_plays_and_nobody_else_is_asked() {
 }
 
 #[tokio::test]
+async fn a_file_near_kitsus_length_is_played_as_holding_its_episode_alone() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(&log, [serve(Some(NEAR)), serve(None), serve(None)]);
+    assert!(play(&pool, &seats).await.alone);
+}
+
+#[tokio::test]
+async fn a_far_file_or_one_never_checked_is_not_said_to_hold_its_episode_alone() {
+    let (pool, log) = (pool(), log());
+    let far = seats(
+        &log,
+        [
+            serve(Some(GINTAMA)),
+            serve(Some(GINTAMA + 1.0)),
+            serve(None),
+        ],
+    );
+    assert!(!play(&pool, &far).await.alone);
+    let (unread, log) = (super::fake::pool(), super::fake::log());
+    let show = ShowQuery {
+        episodes: Vec::new(),
+        ..show()
+    };
+    let unchecked = seats(&log, [serve(Some(NEAR)), serve(None), serve(None)]);
+    assert!(!play_on(&unread, &unchecked, &show).await.alone);
+}
+
+#[tokio::test]
 async fn a_length_noted_before_is_not_measured_again() {
     let (pool, log) = (pool(), log());
     notes::note_length(&pool, &spot_of(ORDER[0]), NEAR);

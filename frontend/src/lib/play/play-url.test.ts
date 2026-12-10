@@ -85,18 +85,25 @@ describe('covers', () => {
 		expect(coversOf(params(q), 1)).toBe(2);
 	});
 
-	it('carries nothing for a file of one episode, or from the switched-off answer', () => {
-		for (const session of [baseSession(), baseSession({ covers_to: 1 })]) {
+	it('carries that the played file holds the episode alone when its play said so', () => {
+		const q = buildPlayQuery(baseSession({ covers_to: 1 }), 1);
+		expect(params(q).get('covers')).toBe('1');
+		expect(coversOf(params(q), 1)).toBe(1);
+	});
+
+	it('carries nothing when the play said nothing, as the switched-off answer does', () => {
+		for (const session of [baseSession(), baseSession({ covers_to: 0 })]) {
 			const q = buildPlayQuery(session, 1);
 			expect(q).not.toContain('covers');
 			expect(coversOf(params(q), 1)).toBeNull();
 		}
 	});
 
-	it('reads nothing that is not a later whole episode', () => {
-		for (const raw of ['', 'x', '1.5', '-3', '1', '0']) {
-			expect(coversOf(params(`covers=${raw}`), 1)).toBeNull();
+	it('reads nothing that is not the episode or a later whole one', () => {
+		for (const raw of ['', 'x', '1.5', '-3', '0']) {
+			expect(coversOf(params(`covers=${raw}`), 2)).toBeNull();
 		}
+		expect(coversOf(params('covers=1'), 2)).toBeNull();
 		expect(coversOf(params('covers=3'), 1.5)).toBeNull();
 	});
 });

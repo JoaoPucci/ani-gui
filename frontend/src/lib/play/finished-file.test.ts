@@ -92,6 +92,7 @@ describe('finishedFileOf', () => {
 
 	it('is nothing for a file of one episode, or before the show is read', () => {
 		expect(finishedFileOf(playing({ covers: null }))).toBeNull();
+		expect(finishedFileOf(playing({ covers: 1 }))).toBeNull();
 		expect(finishedFileOf(playing({ show: null }))).toBeNull();
 		expect(finishedFileOf(playing({ show: { ...show, canonical_title: '' } }))).toBeNull();
 	});

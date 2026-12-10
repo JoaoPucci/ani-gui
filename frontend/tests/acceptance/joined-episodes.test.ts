@@ -93,7 +93,9 @@ function joinedStep(ask: StepsAsk, on: boolean): Steps {
 	const plain = fakeStep(ask);
 	if (!on || ask.kitsu_id !== KITSU_ID) return plain;
 	const out: Steps = { ...plain };
-	if (ask.playing === 1 && out.around) {
+	// A play that found its file holding 1 alone says so (`covers` 1):
+	// that file is not the one that holds 1 and 2.
+	if (ask.playing === 1 && out.around && ask.covers !== 1) {
 		out.around = { ...out.around, next: { episode: 3, open: true } };
 	}
 	if (ask.last_watched === 2 && ask.left_part_way) {
@@ -247,6 +249,18 @@ describe('the player across a file that holds two episodes', () => {
 		expect(playsOf(2)).toEqual([]);
 		await until(() => finished.length > 0, 'the finished file told');
 		expect(finished[0]).toMatchObject({ episode: '1', kitsu_id: KITSU_ID, mode: 'sub' });
+	});
+
+	it('with the switch on, a file its play found holding episode 1 alone goes on to episode 2', async () => {
+		// Another source keeps 1 and 2 as one file; the one playing is
+		// its own source's 1, at Kitsu's length.
+		const { video, finished, asked } = await openEpisodeOne(1);
+		expect(asked.find((a) => a.playing === 1)).toMatchObject({ kitsu_id: KITSU_ID, covers: 1 });
+		await playToEnd(video);
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+		await new Promise((r) => setTimeout(r, 50));
+		expect(playsOf(3)).toEqual([]);
+		expect(finished).toEqual([]);
 	});
 
 	it('with the switch off, auto-play goes on to episode 2 and asks nothing more', async () => {

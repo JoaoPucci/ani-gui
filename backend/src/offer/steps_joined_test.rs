@@ -82,6 +82,23 @@ fn the_file_the_play_said_it_covers_is_stepped_past_with_nothing_kept() {
 }
 
 #[test]
+fn a_file_its_play_found_holding_its_episode_alone_steps_onto_the_next_over_another_sources_file() {
+    // Another source keeps 1 and 2 as one file; the file playing is
+    // its own source's 1, which its play found holding 1 alone.
+    let asked = ShowAsk {
+        covers: Some(1),
+        ..playing(1.0)
+    };
+    assert_eq!(
+        around(&asked, &[ONE_TWO]).next,
+        Step {
+            episode: 2.0,
+            open: true
+        }
+    );
+}
+
+#[test]
 fn continue_after_the_file_finished_goes_to_the_episode_after_it() {
     assert_eq!(resume(&after(1.0, false), &[ONE_TWO]), (3.0, None));
     assert_eq!(resume(&after(2.0, false), &[ONE_TWO]), (3.0, None));
