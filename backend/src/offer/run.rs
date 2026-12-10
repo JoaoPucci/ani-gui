@@ -118,43 +118,8 @@ pub async fn run(
     run_since(pool, seats, asked, Since::now(), on_still).await
 }
 
-/// [`run`], for a play that began at `since`.
-///
-/// # Errors
-/// As [`run`].
-pub async fn run_since(
-    pool: &SqlitePool,
-    seats: &[Seat],
-    asked: &Asked<'_>,
-    since: Since,
-    on_still: &mut (dyn FnMut(SourceId) + Send),
-) -> Result<Played, Unserved> {
-    run_on(pool, seats, asked, since, on_still, None)
-        .await
-        .map(|(played, _)| played)
-}
-
-/// [`run_since`], on an install whose dub self-check keeps its record
-/// in `install` ([`crate::sources::dub::install`]): a source the
-/// self-check caught is judged as checked, and a first play of a silent
-/// dub from a trusted source that plays is counted, and answered beside
-/// the play when the sampler takes it.
-///
-/// # Errors
-/// As [`run`].
-pub async fn run_sampling(
-    pool: &SqlitePool,
-    seats: &[Seat],
-    asked: &Asked<'_>,
-    since: Since,
-    on_still: &mut (dyn FnMut(SourceId) + Send),
-    install: &std::path::Path,
-) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
-    run_on(pool, seats, asked, since, on_still, Some(install)).await
-}
-
 /// The walk of [`run_since`] and [`run_sampling`]: with `install`, the
-/// self-check's record is read and kept.
+/// self-check's record is read.
 async fn run_on(
     pool: &SqlitePool,
     seats: &[Seat],
@@ -391,6 +356,10 @@ mod dub;
 
 #[path = "run_sample.rs"]
 mod sample;
+
+#[path = "run_entry.rs"]
+mod entry;
+pub use entry::{run_sampling, run_since};
 
 #[cfg(test)]
 #[path = "run_paced_test.rs"]
