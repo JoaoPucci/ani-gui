@@ -594,9 +594,24 @@ async fn an_episode_past_a_count_no_reading_reached_plays_unverified() {
     let listed = served.listed.expect("listed");
     assert_eq!(listed.episode, "13");
     assert!(listed.unverified, "past a count no reading reached");
-    // Within the count it is the episode it says.
-    let one = played(&stood, &OPEN, "1", None).await;
-    assert!(one.is_err() || !one.expect("served").listed.expect("listed").unverified);
+}
+
+#[tokio::test]
+async fn an_episode_within_the_count_plays_as_the_episode_it_is() {
+    let stood = stood(Addresses::default().says(&numbered_1(), Says::Plays));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, None));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![(101, vec![server(&numbered_1())])],
+        true,
+    )
+    .await;
+    let served = played(&stood, &CLOSED, "1", None)
+        .await
+        .expect("served from memory");
+    assert!(!served.listed.expect("listed").unverified);
 }
 
 #[tokio::test]
@@ -660,4 +675,74 @@ async fn a_stream_served_from_memory_is_measured_by_the_site_that_served_it() {
         [copy_1(), format!("length of {}", master_of(&copy_1()))]
     );
     assert!(stood.hianime.asked().is_empty());
+}
+
+#[tokio::test]
+async fn an_extra_whose_guesses_in_one_audio_are_gone_is_offered_only_in_the_other() {
+    let stood = stood(Addresses::default().says(&numbered_13(), Says::Gone));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![
+            (101, vec![server(&numbered_1())]),
+            (
+                113,
+                vec![server_in(&page_on(1, "stream/mal/9/13/dub"), "dub")],
+            ),
+        ],
+        false,
+    )
+    .await;
+    assert_eq!(kept(&stood).extras, ["12.5"]);
+    let failed = played(&stood, &CLOSED, "12.5", None).await;
+    assert!(
+        matches!(failed, Err(SourceError::Inconclusive)),
+        "{failed:?}"
+    );
+    assert!(kept(&stood).extras.is_empty(), "gone in sub");
+    let dub = registry::source(SourceId::Hianime, &stood.state)
+        .expect("hianime")
+        .kept_playable(&show(), Audio::Dub);
+    assert_eq!(dub.extras, ["12.5"]);
+    // Known gone, its guesses are not asked again.
+    let asked = stood.sites.asked().len();
+    let _ = played(&stood, &CLOSED, "12.5", None).await;
+    assert_eq!(stood.sites.asked().len(), asked);
+}
+
+#[tokio::test]
+async fn an_extra_whose_only_own_rows_are_elsewhere_goes_when_its_guesses_are_gone() {
+    let stood = stood(Addresses::default().says(&numbered_13(), Says::Gone));
+    let mut standard = twelve(100);
+    standard.push(row(113, 13, Some("12.5")));
+    taught_with(
+        &stood.state,
+        &standard,
+        vec![
+            (101, vec![server(&numbered_1())]),
+            (113, vec![server_in(ELSEWHERE, "dub")]),
+        ],
+        false,
+    )
+    .await;
+    let _ = played(&stood, &CLOSED, "12.5", None).await;
+    let kept = memory::listing(&stood.state.cache_pool, KITSU).expect("kept");
+    assert!(kept.copy(None).expect("numbered").extras.is_empty());
+}
+
+#[tokio::test]
+async fn nothing_is_offered_from_memory_where_no_site_can_be_built() {
+    let hianime = Arc::new(TableProvider::new().answering_as(ProviderId::Hianime));
+    let state = state_providing(
+        NOWHERE,
+        decided(true),
+        ProviderSet::listing(vec![ProviderId::Hianime]).with_stub(hianime),
+    );
+    taught_with_an_appended_recap(&state).await;
+    let kept = registry::source(SourceId::Hianime, &state)
+        .expect("hianime")
+        .kept_playable(&show(), Audio::Sub);
+    assert_eq!(kept, crate::sources::KeptPlayable::default());
 }
