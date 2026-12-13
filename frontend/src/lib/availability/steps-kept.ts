@@ -5,10 +5,12 @@
  * backend keeps; with the video sources on, one that read something
  * that lapses says when to ask again (`recheck_in`), and is held only
  * until then. What the sources keep changes as a play or a download
- * asks them (a file found holding two episodes, one with nothing at an
- * episode), so with the switch on every answer kept before such a play
- * settles is dropped ($lib/availability/steps-facts). Split from the
- * book for the per-file complexity bar.
+ * asks them, and as a card's check or the warm behind a list does (a
+ * file found holding two episodes, one with nothing at an episode), so
+ * every answer kept before such a play settles, with the switch on, or
+ * before a backend response says what they keep changed, is dropped
+ * ($lib/availability/steps-facts). Split from the book for the
+ * per-file complexity bar.
  */
 
 import type { Steps, StepsAsk } from './steps';

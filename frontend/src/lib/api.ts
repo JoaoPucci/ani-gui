@@ -14,6 +14,7 @@
 import { notePlayed } from '$lib/history/guess-plays';
 import { noteGuessSettle } from '$lib/play/guess-session';
 import { sourcesAsked } from '$lib/availability/steps-kept';
+import { FACTS_HEADER, factsSeen } from '$lib/availability/steps-facts';
 import type { RetiredSweepReport } from '$lib/diagnostics/retired-sweep';
 import type { CacheReclaimReport } from '$lib/diagnostics/cache-reclaim';
 import { clearAllPositions } from '$lib/play/watch-position';
@@ -215,6 +216,8 @@ function windowApiBase(): string {
  * becomes `{ kind: 'http', status }`.
  */
 async function expect2xx<T>(resp: Response): Promise<T> {
+	// A response built without headers (a test's stand-in) has none.
+	factsSeen((resp.headers as Headers | undefined)?.get(FACTS_HEADER));
 	if (!resp.ok) {
 		let detail: unknown;
 		try {
