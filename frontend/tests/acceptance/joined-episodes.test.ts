@@ -394,6 +394,14 @@ describe('the player across a file that holds two episodes', () => {
 		factsSeen('kept');
 	});
 
+	it('with the switch off, a play served another copy names the copy chosen', async () => {
+		rememberChoice(KITSU_ID, 'standard');
+		const { asked } = await openEpisodeOne(null, { copy: 'uncensored' });
+		expect(asked.find((a) => a.playing === 1)).toMatchObject({ version: 'standard' });
+		factsSeen('chosen-before');
+		factsSeen('chosen');
+	});
+
 	it('with the switch off, auto-play goes on to episode 2 and asks nothing more', async () => {
 		const { video, finished, asked } = await openEpisodeOne(null);
 		expect(asked.find((a) => a.playing === 1)).not.toHaveProperty('covers');
@@ -430,7 +438,11 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 	): Promise<{ stream: URL; marked: string[] }> {
 		savePosition(KITSU_ID, 2, 300, SPLIT);
 		// The copy the show's last play was served in, as the player keeps it.
-		if (kept !== undefined) rememberServedCopy(KITSU_ID, 'sub', kept, undefined, SOURCES_ON);
+		if (kept !== undefined) {
+			// Kept, and read, by a launch with the sources on.
+			rememberServedCopy(KITSU_ID, 'sub', kept, undefined, SOURCES_ON);
+			launchWithSources();
+		}
 		const asked: StepsAsk[] = [];
 		const marked: string[] = [];
 		server.use(
@@ -579,9 +591,18 @@ describe("the show page's Play onto a place inside a file that holds two episode
 		copy = null as 'uncensored' | 'standard' | null,
 		kept = undefined as string | null | undefined
 	} = {}): Promise<URL> {
+		// The cases before ask the steps of this row too; their kept
+		// answers are dropped, as a backend saying the sources changed
+		// drops them, so the page asks its own.
+		factsSeen('show-page-before');
+		factsSeen('show-page');
 		savePosition(KITSU_ID, 2, 300, SPLIT);
 		// The copy a play was served in, then the copy chosen after it.
-		if (kept !== undefined) rememberServedCopy(KITSU_ID, 'sub', kept, undefined, SOURCES_ON);
+		if (kept !== undefined) {
+			// Kept, and read, by a launch with the sources on.
+			rememberServedCopy(KITSU_ID, 'sub', kept, undefined, SOURCES_ON);
+			launchWithSources();
+		}
 		if (copy) rememberChoice(KITSU_ID, copy);
 		// The numbered copy opens the file of 1; another copy, which
 		// lists 2 apart, goes back to 2. The copy last served counts,
