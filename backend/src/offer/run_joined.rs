@@ -9,14 +9,14 @@
 //! budget, under the play's own request class. A file the source
 //! already keeps as joined asks nothing, and nor does one it was found
 //! to have the next episode beside: that answer is kept too. A source
-//! that could not say, as hianime never can, keeps the join another
+//! that could not say, as one with a list of its own never can, keeps the join another
 //! switched-on source keeps for its file at the episode when that file
 //! is as long; otherwise it is asked again at the next play. A file the check found near
 //! Kitsu's length, or found to be the wrong one, holds nothing more,
 //! and any join kept for it is forgotten.
 
 use super::super::joined::{holds_both, joined, Evidence, Join};
-use super::{Walk, GRACE};
+use super::{Served, Walk, GRACE};
 use crate::sources::facts::ShowScope;
 use crate::sources::joins;
 use crate::sources::notes::Spot;
@@ -26,6 +26,21 @@ use crate::sources::notes::Spot;
 const ASK_NEXT: std::time::Duration = super::super::plan::BY_NUMBER;
 
 impl Walk<'_, '_> {
+    /// The step whose file the play takes, from step `i`'s file
+    /// `served`, and that file: past the length check and the subtitle
+    /// rule, each file either takes checked for the next episode.
+    pub(super) async fn taken(&mut self, i: usize, served: Served) -> (usize, Served) {
+        let (i, served) = self.length_checked(i, served).await;
+        self.joined_checked(i).await;
+        let (taken, served) = self.captions_checked(i, served).await;
+        // A file the subtitle rule took in its place is checked as the
+        // one the length check took was.
+        if taken != i {
+            self.joined_checked(taken).await;
+        }
+        (taken, served)
+    }
+
     /// Check step `i`'s file, the one the play takes, for the next
     /// episode, and keep or forget what is found.
     pub(super) async fn joined_checked(&mut self, i: usize) {
