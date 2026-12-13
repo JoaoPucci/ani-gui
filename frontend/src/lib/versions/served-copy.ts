@@ -47,15 +47,16 @@ function load(storage: ChoiceStorage | null): Kept {
 
 /** What the last play of `kitsuId` in `audio` was served in: a copy's
  *  name, `null` for the numbered copy, `undefined` when nothing is
- *  kept, or a copy was chosen since, whose plays may be served
- *  another. */
+ *  kept, when the copy chosen is not the one chosen at that play,
+ *  whose plays may be served another, or in a launch `win` with the
+ *  video sources off, which reads none. */
 export function servedCopy(
 	kitsuId: string,
 	audio: string,
 	storage: ChoiceStorage | null = defaultStorage(),
 	win: FlagsWindow = globalThis.window
 ): string | null | undefined {
-	void win;
+	if (!flagOn('video_sources', win)) return undefined;
 	const kept = load(storage).find(([id, mode]) => id === kitsuId && mode === audio);
 	if (kept === undefined || kept[3] !== (storedChoice(kitsuId, storage) ?? '')) return undefined;
 	return kept[2] || null;
