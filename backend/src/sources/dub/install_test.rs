@@ -468,7 +468,9 @@ fn refused(lines: &[String], name: &str, read_only: bool) -> bool {
 /// A write refused is logged with the file's path, the step that
 /// failed, the reason, and whether the file in the way was read-only.
 /// Here a directory takes the `.bad` copy's place: refused, not
-/// read-only.
+/// read-only. The set-aside it refuses is logged as refused, at a
+/// play's read as at a count, and the record, which was read, is never
+/// said to be unread or kept aside.
 #[test]
 fn a_refused_write_is_logged_with_its_path_step_and_reason() {
     let dir = tempfile::tempdir().expect("dir");
@@ -476,6 +478,7 @@ fn a_refused_write_is_logged_with_its_path_step_and_reason() {
     std::fs::write(&path, b"{ not json").expect("seed");
     std::fs::create_dir(path.with_extension("json.bad")).expect("in the way");
     let lines = crate::default_log::lines(|| {
+        let _ = under_full_check_setting_aside(dir.path(), ORDER[0]);
         let _ = count_drawing(dir.path(), ORDER[0], || 0);
     });
     assert!(
@@ -493,7 +496,7 @@ fn a_refused_write_is_logged_with_its_path_step_and_reason() {
         !lines
             .iter()
             .map(|line| plain(line))
-            .any(|line| line.contains("is kept aside") || line.contains("could not be read ")),
+            .any(|line| line.contains("is kept aside") || line.contains("could not be read")),
         "a set-aside refused is not said to have kept the record aside, nor the record unread: {lines:?}"
     );
     assert!(
