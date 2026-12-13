@@ -51,6 +51,7 @@ import {
 	type SkipInterval
 } from '../../src/lib/api';
 import { fakeStep } from '../../src/test/steps-fake';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
 import { m } from '../../src/lib/paraglide/messages';
 import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
@@ -181,7 +182,10 @@ const playsOf = (episode: number) =>
 describe('the player across a file that holds two episodes', () => {
 	/** Opens episode 1 of show 1, as a play whose answer said its file
 	 *  goes to `covers` (none with the switch off), with auto-play on. */
-	async function openEpisodeOne(covers: number | null, { detail = true } = {}) {
+	async function openEpisodeOne(
+		covers: number | null,
+		{ detail = true, split = null as number | null } = {}
+	) {
 		const finished: Record<string, unknown>[] = [];
 		const asked: StepsAsk[] = [];
 		server.use(
@@ -231,6 +235,7 @@ describe('the player across a file that holds two episodes', () => {
 		);
 		const query: Record<string, string> = { session: 'session-1', episode: '1', kind: 'mp4' };
 		if (covers !== null) query.covers = String(covers);
+		if (split !== null) query.split = String(split);
 		setUrl(`/play/${KITSU_ID}`, query);
 		app = mount(PlayPage, { target });
 		await until(() => playerVideoInSlot(), 'the video in its slot');
@@ -264,6 +269,21 @@ describe('the player across a file that holds two episodes', () => {
 		expect(finished[0]).toMatchObject({ episode: '1', kitsu_id: KITSU_ID, mode: 'sub' });
 		// Watched through, 2 is left part-way no more.
 		expect(readPosition(KITSU_ID, 2)).toBeNull();
+	});
+
+	it('with the switch on, a place rewound into 2 after the file reached its end is kept under 2', async () => {
+		// The last minutes reached record 2 watched; the viewer goes back
+		// six minutes into 2 and leaves. Continue reads 2's place. The
+		// steps answer an earlier case kept for this player is dropped, as
+		// a backend saying the sources changed drops it, so this one asks.
+		factsSeen('rewound-before');
+		factsSeen('rewound');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		video.currentTime = LENGTH - 60;
+		video.dispatchEvent(new Event('pause'));
+		video.currentTime = SPLIT + 360;
+		video.dispatchEvent(new Event('pause'));
+		expect(readPosition(KITSU_ID, 2)).toBe(360);
 	});
 
 	it("with the switch on, the file's end forgets the place in 2 though the show's detail never came", async () => {

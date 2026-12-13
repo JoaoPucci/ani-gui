@@ -103,6 +103,61 @@ describe('armSourceScopedListeners', () => {
 		expect(video.currentTime).toBe(360);
 	});
 
+	describe('a joined file rewound after its end recorded the later episode', () => {
+		// A file of episodes 1 and 2, the second beginning at 24:00, 48
+		// minutes long. Its end, the last 90 seconds reached, records 2
+		// watched; a place kept after that has to be found under 2, which
+		// Continue reads.
+		const armJoined = (onFinished = vi.fn()) => {
+			armSourceScopedListeners({
+				video,
+				showId: 'g',
+				episode: 1,
+				scope,
+				positions,
+				served: { covers: 2, split: 1440 },
+				onFinished
+			});
+			playAt(0, 2880);
+			video.dispatchEvent(new Event('loadedmetadata'));
+			return onFinished;
+		};
+
+		it('keeps a place rewound into episode 2 under 2 too', () => {
+			const onFinished = armJoined();
+			playAt(2800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(onFinished).toHaveBeenCalledOnce();
+			playAt(1800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(readPosition('g', 2, positions)).toBe(360);
+			expect(readKept('g', 1, positions)?.seconds).toBe(1800);
+		});
+
+		it('keeps none under 2 for a place rewound into episode 1, nor one in its last minutes', () => {
+			armJoined();
+			playAt(2800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			playAt(1800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			playAt(600, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(readPosition('g', 2, positions)).toBeNull();
+			playAt(1800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			playAt(2850, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(readPosition('g', 2, positions)).toBeNull();
+		});
+
+		it('keeps nothing under 2 before the end: the place is in the file kept for 1', () => {
+			armJoined();
+			playAt(1800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(readPosition('g', 2, positions)).toBeNull();
+		});
+	});
+
 	it('keeps a point in a joined file with what the file holds after the episode', () => {
 		armSourceScopedListeners({
 			video,
