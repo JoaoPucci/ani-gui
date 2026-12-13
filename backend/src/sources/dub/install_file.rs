@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use super::{path_in, Record, UNREADABLE_SINCE};
+use replace::replaced;
 
 /// The record in `state_dir`, for Diagnostics: an install's that
 /// counted nothing when there is none, or none can be read.
@@ -99,54 +100,5 @@ pub(super) fn save(path: &Path, record: &Record) -> std::io::Result<()> {
     replaced(path, &bytes)
 }
 
-/// Put `bytes` at `path` whole: written to a temporary file beside it,
-/// synced to disk, then renamed over it. Neither a temporary file a
-/// write cut short left behind, nor `path` itself, refuses it for being
-/// read-only.
-fn replaced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = std::path::PathBuf::from(tmp);
-    writable(&tmp)?;
-    match std::fs::remove_file(&tmp) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-        _ => {}
-    }
-    let mut file = std::fs::File::create(&tmp)?;
-    std::io::Write::write_all(&mut file, bytes)?;
-    // On disk before the rename, so a power cut leaves either file
-    // whole, not an empty one.
-    file.sync_all()?;
-    drop(file);
-    writable(path)?;
-    std::fs::rename(&tmp, path)
-}
-
-/// Clear the read-only attribute of `path`, if there is one: Windows
-/// refuses to remove a read-only file or rename over one. Unix asks only
-/// the directory for either, and a file's mode is left as it is.
-#[cfg(windows)]
-#[allow(
-    clippy::permissions_set_readonly_false,
-    reason = "Windows only, where it clears the read-only attribute and nothing else"
-)]
-fn writable(path: &Path) -> std::io::Result<()> {
-    match std::fs::metadata(path) {
-        Ok(meta) if meta.permissions().readonly() => {
-            let mut permissions = meta.permissions();
-            permissions.set_readonly(false);
-            std::fs::set_permissions(path, permissions)
-        }
-        _ => Ok(()),
-    }
-}
-
-/// See the Windows one: nothing to do on Unix.
-#[cfg(not(windows))]
-#[allow(
-    clippy::unnecessary_wraps,
-    reason = "the same shape as the Windows one, which can fail"
-)]
-const fn writable(_path: &Path) -> std::io::Result<()> {
-    Ok(())
-}
+#[path = "install_replace.rs"]
+mod replace;
