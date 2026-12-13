@@ -1763,7 +1763,8 @@
 				// lint rule only recognises a literal `goto(resolve(...))`.
 				/* eslint-disable svelte/no-navigation-without-resolve */
 				void goto(
-					resolve('/play/[id]', { id: owner.showId }) + buildPlayQuery(outcome.session, played)
+					resolve('/play/[id]', { id: owner.showId }) +
+						buildPlayQuery(outcome.session, played, storedChoice(owner.showId) ?? null)
 				);
 				/* eslint-enable svelte/no-navigation-without-resolve */
 				return;

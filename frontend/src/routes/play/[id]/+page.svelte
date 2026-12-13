@@ -111,7 +111,13 @@
 	import { knownNow } from '$lib/play/guess-known';
 	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
 	import { storedChoice } from '$lib/versions/version-choice';
-	import { buildPlayQuery, coversOf, servedCopyOf, splitOf } from '$lib/play/play-url';
+	import {
+		buildPlayQuery,
+		choiceAskedOf,
+		coversOf,
+		servedCopyOf,
+		splitOf
+	} from '$lib/play/play-url';
 	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
 	import { flagOn } from '$lib/flags';
 	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
@@ -1962,7 +1968,10 @@
 	$effect(() => {
 		const session = page.url.searchParams.get('session');
 		if (stepsMode === null || !session) return;
-		rememberServedOnce(session, id, stepsMode, servedCopy);
+		// Stamped with the copy chosen when the play was asked, which the
+		// page opening the player carries, not the one chosen since.
+		const chosen = choiceAskedOf(page.url.searchParams);
+		rememberServedOnce(session, id, stepsMode, servedCopy, undefined, undefined, chosen);
 	});
 	const around = $derived(playerSteps.of('player')?.around);
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
@@ -3101,7 +3110,13 @@
 			// flag. A navigation that fails is not a failed play.
 			await goto(
 				resolve('/play/[id]', { id: owner.showId }) +
-					withRow(withGuess(buildPlayQuery(outcome.session, played), guess), row),
+					withRow(
+						withGuess(
+							buildPlayQuery(outcome.session, played, storedChoice(owner.showId) ?? null),
+							guess
+						),
+						row
+					),
 				{ replaceState: true }
 			).catch(() => {
 				// Nothing replaced the stream on screen: its error stands —
@@ -3208,7 +3223,8 @@
 			open: (showId, session, episode, row) =>
 				/* eslint-disable svelte/no-navigation-without-resolve */
 				goto(
-					resolve('/play/[id]', { id: showId }) + withRow(buildPlayQuery(session, episode), row),
+					resolve('/play/[id]', { id: showId }) +
+						withRow(buildPlayQuery(session, episode, storedChoice(showId) ?? null), row),
 					{ replaceState: true }
 				).then(
 					() => true,

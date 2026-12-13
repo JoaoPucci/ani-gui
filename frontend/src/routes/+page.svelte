@@ -1373,7 +1373,10 @@
 			void goto(
 				resolve('/play/[id]', { id }) +
 					withRow(
-						withGuess(buildPlayQuery(session as CreateSessionResponse, ep), guess === true),
+						withGuess(
+							buildPlayQuery(session as CreateSessionResponse, ep, storedChoice(id) ?? null),
+							guess === true
+						),
 						row ?? null
 					)
 			);

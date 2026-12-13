@@ -45,6 +45,16 @@ function load(storage: ChoiceStorage | null): Kept {
 	}
 }
 
+/** The copy chosen a kept copy stands by: the one the play was asked
+ *  with when that is told, else the one chosen at the keep. */
+function stamp(
+	kitsuId: string,
+	chosen: string | null | undefined,
+	storage: ChoiceStorage | null
+): string {
+	return (chosen === undefined ? storedChoice(kitsuId, storage) : chosen) ?? '';
+}
+
 /** What the last play of `kitsuId` in `audio` was served in: a copy's
  *  name, `null` for the numbered copy, `undefined` when nothing is
  *  kept, when the copy chosen is not the one chosen at that play,
@@ -74,14 +84,13 @@ export function rememberServedCopy(
 	session = '',
 	chosen?: string | null
 ): boolean {
-	void chosen;
 	if (!kitsuId || !storage || !flagOn('video_sources', win)) return false;
 	const kept = load(storage);
 	const same = ([id, mode]: Entry) => id === kitsuId && mode === audio;
 	if (session && kept.some((e) => same(e) && e[4] === session)) return false;
 	const next: Kept = [
 		...kept.filter((e) => !same(e)),
-		[kitsuId, audio, copy ?? '', storedChoice(kitsuId, storage) ?? '', session]
+		[kitsuId, audio, copy ?? '', stamp(kitsuId, chosen, storage), session]
 	];
 	try {
 		storage.setItem(KEY, JSON.stringify(next.slice(-MAX_SERVED)));

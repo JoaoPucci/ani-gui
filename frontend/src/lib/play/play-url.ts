@@ -19,7 +19,6 @@ export function buildPlayQuery(
 	episode: number,
 	chosen?: string | null
 ): string {
-	void chosen;
 	const parts: string[] = [
 		`session=${encodeURIComponent(session.session_id)}`,
 		`episode=${episode}`,
@@ -31,6 +30,8 @@ export function buildPlayQuery(
 	// The copy the session was served in; none, or `standard`, for the
 	// numbered copy.
 	if (session.version) parts.push(`copy=${encodeURIComponent(session.version)}`);
+	// The copy chosen when the play was asked, empty for none.
+	if (chosen !== undefined) parts.push(`chose=${encodeURIComponent(chosen ?? '')}`);
 	const covers = session.covers_to;
 	if (typeof covers === 'number' && Number.isInteger(covers) && covers >= episode) {
 		parts.push(`covers=${covers}`);
@@ -44,10 +45,10 @@ export function buildPlayQuery(
  *  query), `null` when it names none. */
 /** The copy chosen when the play was asked (`chose=` in the play's
  *  query): `null` for none chosen, `undefined` when the query does not
- *  say. Seam: reads nothing yet. */
+ *  say. */
 export function choiceAskedOf(params: URLSearchParams): string | null | undefined {
-	void params;
-	return undefined;
+	const chosen = params.get('chose');
+	return chosen === null ? undefined : chosen || null;
 }
 
 export function servedCopyOf(params: URLSearchParams): string | null {
