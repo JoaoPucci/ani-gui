@@ -1940,7 +1940,10 @@
 			player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum, {
 				kitsuId: id,
 				mode: stepsMode,
-				covers: coversTo
+				covers: coversTo,
+				// The copy the player's plays name: a copy other than the
+				// numbered one is stepped as without the files the sources keep.
+				version: storedChoice(id)
 			})
 		});
 	});

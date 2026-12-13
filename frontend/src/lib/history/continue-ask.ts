@@ -23,8 +23,6 @@ export function continueAsk(
 	modeOf?: (kitsuId: string) => string | null,
 	versionOf?: (kitsuId: string) => string | null | undefined
 ): StepsAsk {
-	// Seam: the copy is not named yet.
-	void versionOf;
 	const last = parseHistoryEpisode(row.ep_no);
 	const ask: StepsAsk = {
 		cap,
@@ -34,6 +32,10 @@ export function continueAsk(
 	};
 	const mode = modeOf?.(kitsuId) ?? null;
 	if (mode !== null) ask.mode = mode;
+	// The copy the card's play names: a copy other than the numbered
+	// one is stepped as without the files the sources keep.
+	const version = versionOf?.(kitsuId) ?? null;
+	if (version !== null) ask.version = version;
 	return ask;
 }
 
@@ -48,8 +50,6 @@ export function continueAsks(
 	modeOf?: (kitsuId: string) => string | null,
 	versionOf?: (kitsuId: string) => string | null | undefined
 ): Record<string, StepsAsk> {
-	// Seam: the copy is not named yet.
-	void versionOf;
 	const asks: Record<string, StepsAsk> = {};
 	for (const row of rows) {
 		const match = matches[row.id];
@@ -59,7 +59,8 @@ export function continueAsks(
 			match.id,
 			counts[row.id] ?? match.episode_count ?? null,
 			leftPartWay,
-			modeOf
+			modeOf,
+			versionOf
 		);
 	}
 	return asks;

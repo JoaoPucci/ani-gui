@@ -1601,7 +1601,10 @@
 			// The show and its audio: a file that holds several episodes
 			// is stepped past.
 			kitsu_id: id,
-			mode: audio
+			mode: audio,
+			// The copy the page's play names: a copy other than the
+			// numbered one is stepped as without the files the sources keep.
+			...(versionChoice ? { version: versionChoice } : {})
 		};
 	}
 	$effect(() => {
@@ -1673,7 +1676,7 @@
 		actions.started();
 		// Where the player goes from the episode, asked now, so it names
 		// its steps as it opens ($lib/play/player-steps).
-		void warmPlayerSteps(playerStepsAsk(null, [], ep, { kitsuId: id, mode }));
+		void warmPlayerSteps(playerStepsAsk(null, [], ep, { kitsuId: id, mode, version }));
 		// The show and visit this play is for, and its request, taken at
 		// the click ($lib/play/owned-play): a late answer is judged
 		// against them, and records the show the viewer clicked.

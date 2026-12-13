@@ -78,8 +78,8 @@ export interface StartResumeDeps {
 	 *  the settings' mode plays. */
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
 	/** The copy the clicked show plays in, as its play names it
-	 *  ($lib/versions/version-choice `storedChoice`). Seam: not read
-	 *  yet. */
+	 *  ($lib/versions/version-choice `storedChoice`): the steps ask
+	 *  names it. Omitted, none is named. */
 	versionOf?: (kitsuId: string) => string | null | undefined;
 	getPlayableCount: (entryId: string) => number | null;
 	/** Whether the stored cap came from the search hit rather than the
@@ -266,7 +266,8 @@ export function makeStartResume(deps: StartResumeDeps): (
 					last_watched: last,
 					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
 					kitsu_id: match.id,
-					mode
+					mode,
+					...copyOf(deps, match.id)
 				}
 			])
 			.catch(() => null);
@@ -347,4 +348,12 @@ export function makeStartResume(deps: StartResumeDeps): (
 			}
 		}
 	};
+}
+
+/** The copy `kitsuId`'s play names, as a steps ask carries it: a copy
+ *  other than the numbered one is stepped as without the files the
+ *  sources keep. Nothing when none is named. */
+function copyOf(deps: Pick<StartResumeDeps, 'versionOf'>, kitsuId: string): { version?: string } {
+	const version = deps.versionOf?.(kitsuId) ?? null;
+	return version === null ? {} : { version };
 }

@@ -47,8 +47,8 @@ export interface ContinueRowReadyDeps {
 	 *  names it ($lib/history/continue-ask). Omitted, none is named. */
 	modeOf?: (kitsuId: string) => string | null;
 	/** The copy `kitsuId` plays in, as its play names it
-	 *  ($lib/versions/version-choice `storedChoice`). Seam: not read
-	 *  yet. */
+	 *  ($lib/versions/version-choice `storedChoice`): the card's ask
+	 *  names it. Omitted, none is named. */
 	versionOf?: (kitsuId: string) => string | null | undefined;
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */
@@ -140,7 +140,7 @@ export function makeContinueRowReadyHandler(
 		const cap = playableCount ?? match.episode_count ?? null;
 		const call = ++calls;
 		void deps
-			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf)])
+			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf)])
 			.then(
 				(answers) => answers[0]?.resume.episode,
 				() => undefined

@@ -367,6 +367,10 @@
 	// settings are in.
 	const modeOf = (kitsuId: string) =>
 		config ? audioFor(kitsuId, pickAvailabilityMode(config)) : null;
+	// The copy a card's show plays, as its play names it: a copy other
+	// than the numbered one is stepped as without the files the sources
+	// keep.
+	const versionOf = (kitsuId: string) => storedChoice(kitsuId);
 	// Home's reads, cancelled when it is left: each holds an API
 	// connection until it answers, and what a cancelled one answers
 	// reaches nothing ($lib/navigation/visit). A Continue card's refill
@@ -395,6 +399,7 @@
 		},
 		leftPartWay,
 		modeOf,
+		versionOf,
 		steps: (asks) => askSteps(asks, { signal: pageReads.signal })
 	});
 
@@ -1217,7 +1222,14 @@
 	$effect(() => {
 		void positionsMoved;
 		cardSteps.update(
-			continueAsks(dedupedHistory, historyMatches, historyPlayableCounts, leftPartWay, modeOf)
+			continueAsks(
+				dedupedHistory,
+				historyMatches,
+				historyPlayableCounts,
+				leftPartWay,
+				modeOf,
+				versionOf
+			)
 		);
 	});
 	const playArgsFor = (a: ResumePlayArgs) =>
@@ -1299,6 +1311,7 @@
 		getSettings: () => resolveResumeSettings(config, settingsPromise),
 		// A show with its own audio plays in it.
 		modeFor: (kitsuId, fallback) => audioFor(kitsuId, fallback),
+		versionOf,
 		getPlayableCount: (id) => historyPlayableCounts[id] ?? null,
 		isPlayableCountApproximate: (id) => historyApproximateCaps[id] === true,
 		setPlayableCount: (id, c, approximate) => {
@@ -1326,7 +1339,11 @@
 			// Where the player goes from the episode, asked now, so it
 			// names its steps as it opens ($lib/play/player-steps).
 			void warmPlayerSteps(
-				playerStepsAsk(null, [], a.episode, { kitsuId: a.match.id, mode: a.mode })
+				playerStepsAsk(null, [], a.episode, {
+					kitsuId: a.match.id,
+					mode: a.mode,
+					version: storedChoice(a.match.id)
+				})
 			);
 			return getOrFire(
 				makeKey(
@@ -1763,7 +1780,8 @@
 							match.id,
 							historyPlayableCounts[entry.id] ?? match.episode_count ?? null,
 							leftPartWay,
-							modeOf
+							modeOf,
+							versionOf
 						)
 					)?.resume.episode ?? null)
 				: null}

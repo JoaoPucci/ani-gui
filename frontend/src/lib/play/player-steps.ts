@@ -22,8 +22,9 @@ export interface PlayerShow {
 	kitsuId: string;
 	mode: string;
 	covers?: number | null;
-	/** The copy the player plays, as its play names it. Seam: not
-	 *  named yet. */
+	/** The copy the player plays, as its play names it: a copy other
+	 *  than the numbered one is stepped as without the files the
+	 *  sources keep. */
 	version?: string | null;
 }
 
@@ -41,6 +42,7 @@ export function playerStepsAsk(
 	ask.kitsu_id = show.kitsuId;
 	ask.mode = show.mode;
 	if (typeof show.covers === 'number') ask.covers = show.covers;
+	if (show.version) ask.version = show.version;
 	return ask;
 }
 
