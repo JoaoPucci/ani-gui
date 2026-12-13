@@ -572,9 +572,6 @@ describe('evictPlayCache', () => {
 	});
 });
 
-/** Whether a steps answer kept before a stream settles, `settle`
- *  ending it served or failed, is still kept after, with the video
- *  sources' switch `on`. */
 describe('the count of changes to what the steps read', () => {
 	// The backend says it on every response, whatever wrote the change:
 	// a card's check, the warm behind a list, a check refilled later.
@@ -602,6 +599,9 @@ describe('the count of changes to what the steps read', () => {
 	});
 });
 
+/** Whether a steps answer kept before a stream settles, `settle`
+ *  ending it served or failed, is still kept after, with the video
+ *  sources' switch `on`. */
 async function keptAcross(
 	on: boolean,
 	open: () => Promise<unknown>,
