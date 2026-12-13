@@ -212,6 +212,39 @@ async fn a_source_that_cannot_say_holds_no_join() {
 }
 
 #[tokio::test]
+async fn a_source_that_cannot_say_holds_the_join_another_source_keeps_for_a_file_as_long() {
+    // The second source keeps its file of 1 as holding 2, as long as
+    // the one served: that file and Kitsu's lengths are the evidence the
+    // source that served cannot give, as hianime never can.
+    let (pool, log) = (pool(), log());
+    joins::record(
+        &pool,
+        &ShowScope::new(ORDER[1], "7", Audio::Sub),
+        GINTAMA_JOIN,
+    );
+    let sites = sites(&log, gintama_files(), Err(SourceError::Inconclusive));
+    let played = play_on(&pool, &sites.seats, &lasting(24), PLAY).await;
+    assert_eq!(played.source, ORDER[0]);
+    assert_eq!(kept(&pool, ORDER[0]), vec![GINTAMA_JOIN]);
+}
+
+#[tokio::test]
+async fn another_sources_join_for_a_file_of_another_length_is_not_held() {
+    let (pool, log) = (pool(), log());
+    joins::record(
+        &pool,
+        &ShowScope::new(ORDER[1], "7", Audio::Sub),
+        Join {
+            secs: 3_600,
+            ..GINTAMA_JOIN
+        },
+    );
+    let sites = sites(&log, gintama_files(), Err(SourceError::Inconclusive));
+    play_on(&pool, &sites.seats, &lasting(24), PLAY).await;
+    assert!(kept(&pool, ORDER[0]).is_empty());
+}
+
+#[tokio::test]
 async fn without_kitsus_length_of_the_next_episode_nothing_is_joined() {
     let (pool, log) = (pool(), log());
     let sites = sites(&log, gintama_files(), Ok(false));
