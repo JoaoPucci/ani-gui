@@ -171,12 +171,13 @@ async fn checked(state: &AppState, sample: &Sample) -> Found {
         .await
 }
 
-/// Count `sample`'s play when its file was never counted, and say
-/// whether the sampler takes it. A file first played unchecked in a
-/// play nobody watched is counted on its first play watched, and not
-/// again while its mark lasts ([`crate::sources::dub::kept::KEPT_SECS`],
-/// and "Clear cache" removes it). A count the record could not keep
-/// takes the mark off again, so the file's next play is counted.
+/// Count `sample`'s play when its file was never counted, and say what
+/// the count came to; `None` when the file was counted before. A file
+/// first played unchecked in a play nobody watched is counted on its
+/// first play watched, and not again while its mark lasts
+/// ([`crate::sources::dub::kept::KEPT_SECS`], and "Clear cache" removes
+/// it). A count the record could not keep takes the mark off again, so
+/// the file's next play is counted.
 async fn counted_now(state: &AppState, sample: &Sample) -> Option<Count> {
     let (pool, marking) = (state.cache_pool.clone(), sample.clone());
     let first = tokio::task::spawn_blocking(move || marking.first_counted(&pool))
@@ -187,7 +188,7 @@ async fn counted_now(state: &AppState, sample: &Sample) -> Option<Count> {
     }
     let id = sample.source.descriptor().id;
     let counted = install::counted(state.state_dir.clone(), id).await;
-    if counted != Count::Kept(true) && counted != Count::Kept(false) {
+    if counted == Count::NotKept {
         let (pool, marked) = (state.cache_pool.clone(), sample.clone());
         let _ = tokio::task::spawn_blocking(move || marked.uncount(&pool)).await;
     }
@@ -210,7 +211,8 @@ enum Next {
 const fn after_count(count: Option<Count>) -> Next {
     match count {
         Some(Count::Kept(true)) => Next::Sample,
-        _ => Next::Tell,
+        Some(Count::UnderFullCheck) => Next::Check,
+        Some(Count::Kept(false) | Count::NotKept) | None => Next::Tell,
     }
 }
 

@@ -12,18 +12,32 @@ pub fn read(state_dir: &Path) -> Record {
     readable(state_dir).unwrap_or_default()
 }
 
+/// Why the record could not be had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Unreadable {
+    /// The file is there and was read, and does not parse: a write sets
+    /// it aside ([`loaded`]).
+    Parse,
+    /// The file could not be read: nothing writes over it.
+    Io,
+}
+
 /// The record in `state_dir`, an install's that counted nothing when
-/// there is none; `None` when there is one that cannot be read or
+/// there is none; why not when there is one that cannot be read or
 /// parsed (logged), whose hits cannot be known.
-pub(super) fn readable(state_dir: &Path) -> Option<Record> {
-    match bytes_at(&path_in(state_dir)).map(|bytes| bytes.map(|b| serde_json::from_slice(&b))) {
-        Ok(None) => Some(Record::default()),
-        Ok(Some(Ok(record))) => Some(record),
-        Ok(Some(Err(_))) | Err(_) => {
-            tracing::warn!("sources: the dub self-check's record could not be read");
-            None
-        }
+pub(super) fn readable(state_dir: &Path) -> Result<Record, Unreadable> {
+    let found = match bytes_at(&path_in(state_dir)) {
+        Ok(None) => return Ok(Record::default()),
+        Ok(Some(bytes)) => serde_json::from_slice(&bytes).map_err(|_| Unreadable::Parse),
+        Err(_) => Err(Unreadable::Io),
+    };
+    if let Err(why) = found {
+        tracing::warn!(
+            ?why,
+            "sources: the dub self-check's record could not be read"
+        );
     }
+    found
 }
 
 /// The bytes of the file at `path`, `None` when there is none.
@@ -36,7 +50,7 @@ fn bytes_at(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 }
 
 /// The record at `path`, to be changed: none yet is an empty one. A
-/// record that does not parse is moved aside, to `.bad` beside it, and
+/// record that does not parse is copied aside, to `.bad` beside it, and
 /// one that keeps every trusted source under the full check starts
 /// ([`checking_every_trusted_source`]); a file that cannot be read is
 /// an error, so that nothing writes over what it could not read.
@@ -47,8 +61,11 @@ pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
     if let Ok(record) = serde_json::from_slice(&bytes) {
         return Ok(record);
     }
+    // Copied, not moved: the record stays in place until its
+    // replacement is on disk ([`save`]), so a write that fails leaves no
+    // moment with no record, every source trusted again.
     tracing::warn!("sources: the dub self-check's record did not parse, and is kept aside");
-    std::fs::rename(path, path.with_extension("json.bad"))?;
+    std::fs::copy(path, path.with_extension("json.bad"))?;
     Ok(checking_every_trusted_source())
 }
 

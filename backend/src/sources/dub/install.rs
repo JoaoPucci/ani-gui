@@ -136,18 +136,24 @@ pub fn path_in(state_dir: &Path) -> PathBuf {
 /// What [`under_full_check`] answers for every source while the record
 /// cannot be read: under the full check, since a moment unknown. The
 /// hits it held cannot be known, so no source's trust is taken on it.
+/// Also the moment written for every trusted source in the record that
+/// replaces one that did not parse: whatever shows the record reads it
+/// as unknown, never as a date.
 pub const UNREADABLE_SINCE: u64 = 0;
 
 /// Since when `id` is under the full check on this install, if it is;
 /// [`UNREADABLE_SINCE`] while the record cannot be read.
 #[must_use]
 pub fn under_full_check(state_dir: &Path, id: SourceId) -> Option<u64> {
-    readable(state_dir).map_or(Some(UNREADABLE_SINCE), |record| {
-        record
-            .sources
-            .get(id.label())
-            .and_then(|watched| watched.full_check_since)
-    })
+    readable(state_dir).map_or(Some(UNREADABLE_SINCE), |record| since(&record, id))
+}
+
+/// Since when `record` has `id` under the full check, if it does.
+fn since(record: &Record, id: SourceId) -> Option<u64> {
+    record
+        .sources
+        .get(id.label())
+        .and_then(|watched| watched.full_check_since)
 }
 
 /// Count a file's first watched play from `id` now, drawing the offset
@@ -181,7 +187,8 @@ pub fn count_kept_drawing(state_dir: &Path, id: SourceId, draw: impl FnOnce() ->
             .then(|| watched.counted(draw))
     }) {
         Some(Some(sampled)) => Count::Kept(sampled),
-        _ => Count::NotKept,
+        Some(None) => Count::UnderFullCheck,
+        None => Count::NotKept,
     }
 }
 
@@ -190,10 +197,13 @@ pub fn count_kept_drawing(state_dir: &Path, id: SourceId, draw: impl FnOnce() ->
 /// ([`file::loaded`]), so that it is written again.
 #[must_use]
 pub fn under_full_check_setting_aside(state_dir: &Path, id: SourceId) -> Option<u64> {
-    if readable(state_dir).is_none() {
-        let _ = changed_record(state_dir, |_| ());
+    match readable(state_dir) {
+        Ok(record) => since(&record, id),
+        Err(Unreadable::Parse) => {
+            changed_record(state_dir, |record| since(record, id)).unwrap_or(Some(UNREADABLE_SINCE))
+        }
+        Err(Unreadable::Io) => Some(UNREADABLE_SINCE),
     }
-    under_full_check(state_dir, id)
 }
 
 /// Keep what a sampled check of `id` found.
@@ -244,7 +254,7 @@ fn changed_record<T>(state_dir: &Path, change: impl FnOnce(&mut Record) -> T) ->
 #[path = "install_file.rs"]
 mod file;
 pub use file::read;
-use file::{loaded, readable, save};
+use file::{loaded, readable, save, Unreadable};
 
 #[path = "install_turn.rs"]
 mod turn;
