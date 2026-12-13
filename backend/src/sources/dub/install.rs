@@ -34,7 +34,7 @@
 //! leaves the old record whole, and one that fails takes its temporary
 //! file away again. A read-only record or copy is left alone where the
 //! platform refuses the rename over it, Windows, and the write is
-//! refused and logged ([`file`]); a count, a finding or a set-aside the
+//! refused and logged (`install_replace.rs`); a count, a finding or a set-aside the
 //! record refuses is handled as any refused write. One process-wide lock holds each
 //! read and write together, so two plays counted at once are both
 //! kept. Everything a play or its check reads or writes of it runs on
@@ -250,7 +250,7 @@ fn changed_record<T>(state_dir: &Path, change: impl FnOnce(&mut Record) -> T) ->
     let mut record = match loaded(&path) {
         Ok(record) => record,
         Err(e) => {
-            tracing::warn!(error = %e, "sources: the dub self-check's record could not be read");
+            tracing::warn!(error = %e, "sources: the dub self-check's record was not changed");
             return None;
         }
     };

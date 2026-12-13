@@ -69,8 +69,14 @@ pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
     // record's mode, and put in place as the record is ([`replaced`]).
     // A read-only `.bad` left before refuses it on Windows: the
     // set-aside is refused and logged, and the record stays as it was.
+    if let Err(e) = replaced(&path.with_extension("json.bad"), &bytes) {
+        tracing::warn!(
+            error = %e,
+            "sources: the dub self-check's record did not parse, and could not be set aside"
+        );
+        return Err(e);
+    }
     tracing::warn!("sources: the dub self-check's record did not parse, and is kept aside");
-    replaced(&path.with_extension("json.bad"), &bytes)?;
     Ok(checking_every_trusted_source())
 }
 

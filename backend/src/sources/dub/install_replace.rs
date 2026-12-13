@@ -13,28 +13,30 @@ use std::path::Path;
 /// Put `bytes` at `path` whole: written to a temporary file beside it,
 /// synced to disk, then renamed over it. A temporary file a write cut
 /// short left behind is removed first, and one that cannot be put in
-/// place is removed again. A write refused is logged with the path,
-/// the step, the reason, and whether `path` is read-only.
+/// place is removed again. A write refused is logged with the step,
+/// the file it acted on and whether that file is read-only, and the
+/// reason.
 pub(super) fn replaced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = std::path::PathBuf::from(tmp);
+    // Each step names the file it acted on, for the log.
     let put = stale_removed(&tmp)
-        .map_err(|e| ("remove a stale temporary file", e))
+        .map_err(|e| ("remove a stale temporary file", tmp.as_path(), e))
         .and_then(|()| {
             let put = written(&tmp, bytes)
-                .map_err(|e| ("write", e))
-                .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| ("rename", e)));
+                .map_err(|e| ("write", tmp.as_path(), e))
+                .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| ("rename", path, e)));
             if put.is_err() {
                 let _ = std::fs::remove_file(&tmp);
             }
             put
         });
-    put.map_err(|(step, error)| {
+    put.map_err(|(step, file, error)| {
         tracing::warn!(
-            path = %path.display(),
+            path = %file.display(),
             step = %step,
-            read_only = read_only(path),
+            read_only = read_only(file),
             error = %error,
             "sources: a dub self-check file was not put in place"
         );
