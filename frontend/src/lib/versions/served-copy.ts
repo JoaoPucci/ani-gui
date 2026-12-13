@@ -7,9 +7,11 @@
  * named copy falls back to the numbered one when it has nothing, and
  * a play naming none may take another copy. The session says which
  * copy served (`version`, absent or `standard` for the numbered copy);
- * the player keeps it here with the switch on, beside the copy chosen
- * at that play, and Continue and the show page's Play name it while
- * that choice stands, the viewer's choice otherwise.
+ * with the switch on, the player keeps it here beside the copy chosen
+ * when that play was asked, which the page opening the player carries
+ * (`chose=`), and Continue and the show page's Play name it while that
+ * choice stands, the viewer's choice otherwise. With the switch off
+ * nothing is kept or read.
  *
  * The copies live in local storage beside the copy choices
  * ($lib/versions/version-choice), with the same tolerances: a refused
@@ -101,9 +103,8 @@ export function rememberServedCopy(
 }
 
 /** {@link rememberServedCopy} for the play of `session`: the play
- *  kept last, opened again by going back to its address, keeps nothing
- *  more, so a copy chosen since is not stamped on it. Whether it was
- *  kept. */
+ *  kept last for that show and audio, opened again, keeps nothing more.
+ *  Whether it was kept. */
 export function rememberServedOnce(
 	session: string,
 	kitsuId: string,

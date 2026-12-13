@@ -79,8 +79,8 @@ export interface StartResumeDeps {
 	 *  the settings' mode plays. */
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
 	/** The copy a question about the clicked show in the audio `mode`
-	 *  names: the one it was last served in while the choice at that
-	 *  play stands, else the one chosen ($lib/versions/served-copy
+	 *  names: with the video sources on, the one it was last served in
+	 *  while the choice at that play stands; else the one chosen ($lib/versions/served-copy
 	 *  `askedCopy`). Omitted, none is named. */
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
 	getPlayableCount: (entryId: string) => number | null;
