@@ -105,8 +105,9 @@ export function rememberServedOnce(
 }
 
 /** The copy a steps question about `kitsuId` in `audio` names: the one
- *  its last play was served in, else the viewer's `chosen` copy.
- *  `undefined` names none, the numbered copy. */
+ *  its last play was served in, while the copy chosen at that play
+ *  stands and the video sources are on ({@link servedCopy}), else the
+ *  viewer's `chosen` copy. `undefined` names none, the numbered copy. */
 export function askedCopy(
 	kitsuId: string,
 	audio: string | null,

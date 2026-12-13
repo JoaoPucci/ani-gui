@@ -368,9 +368,10 @@
 	// settings are in.
 	const modeOf = (kitsuId: string) =>
 		config ? audioFor(kitsuId, pickAvailabilityMode(config)) : null;
-	// The copy a card's show was last served in, in its audio, else the
-	// one its play names: a copy other than the numbered one is stepped
-	// as without the files the sources keep ($lib/versions/served-copy).
+	// The copy a card's show was last served in, in its audio, while the
+	// choice at that play stands, else the one its play names: a copy
+	// other than the numbered one is stepped as without the files the
+	// sources keep ($lib/versions/served-copy).
 	const versionOf = (kitsuId: string, mode: string | null) =>
 		askedCopy(kitsuId, mode, storedChoice(kitsuId));
 	// Home's reads, cancelled when it is left: each holds an API

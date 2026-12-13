@@ -1608,9 +1608,10 @@
 			// is stepped past.
 			kitsu_id: id,
 			mode: audio,
-			// The copy the show was last served in, else the one the page's
-			// play names: a copy other than the numbered one is stepped as
-			// without the files the sources keep ($lib/versions/served-copy).
+			// The copy the show was last served in while the choice at that
+			// play stands, else the one the page's play names: a copy other
+			// than the numbered one is stepped as without the files the
+			// sources keep ($lib/versions/served-copy).
 			...copyNamed(audio)
 		};
 	}
