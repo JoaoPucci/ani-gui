@@ -59,3 +59,43 @@ fn a_length_that_is_no_number_is_the_same_as_nothing() {
     assert!(!same(24.0 * MIN, f64::NAN));
     assert!(!same(f64::INFINITY, f64::INFINITY));
 }
+
+#[test]
+fn a_second_file_the_same_length_confirms_the_first() {
+    // Gintama 1: 47.8 minutes on both sites, against Kitsu's 24.
+    assert_eq!(
+        second(Some(47.8 * MIN), Some(47.8 * MIN + 20.0), 24),
+        Second::Confirms
+    );
+}
+
+#[test]
+fn a_second_file_near_kitsu_replaces_a_first_that_is_not_the_same() {
+    // Calamity 1: 85.0 minutes on one site, 24.6 on the other.
+    assert_eq!(
+        second(Some(85.0 * MIN), Some(24.6 * MIN), 24),
+        Second::Replaces
+    );
+    // A first file that could not be measured is replaced too.
+    assert_eq!(second(None, Some(24.0 * MIN), 24), Second::Replaces);
+}
+
+#[test]
+fn a_second_file_far_too_and_not_the_same_says_nothing() {
+    assert_eq!(
+        second(Some(85.0 * MIN), Some(47.8 * MIN), 24),
+        Second::SaysNothing
+    );
+    assert_eq!(second(Some(85.0 * MIN), None, 24), Second::SaysNothing);
+    assert_eq!(second(None, None, 24), Second::SaysNothing);
+}
+
+#[test]
+fn the_same_length_confirms_even_when_both_are_near() {
+    // Confirming is asked first: two files the same length near
+    // Kitsu's confirm each other, as the walk reads it.
+    assert_eq!(
+        second(Some(24.0 * MIN), Some(24.2 * MIN), 24),
+        Second::Confirms
+    );
+}
