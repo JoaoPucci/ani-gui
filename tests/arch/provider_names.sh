@@ -31,7 +31,7 @@
 # matched without regard to case, anywhere in a line: code, comment,
 # string or part of a longer word.
 #
-#   1. Under `backend/src`, a source's name appears only
+#   1. In the backend's Rust, a source's name appears only
 #        - under its own directory, `backend/src/sources/<name>/`,
 #        - in the registry: `backend/src/sources/registry.rs`, its
 #          tests beside it and `backend/src/sources/registry/`,
@@ -48,7 +48,14 @@
 #          read megaplay's and zokoanime's pages,
 #        - in a file on the list (`tests/arch/provider_names.allow`),
 #          on exactly as many lines as its entry says.
-#      Test files are held like any other file.
+#      The backend's Rust is every file under `backend/src`,
+#      `backend/examples` and `backend/tests`, which this crate has
+#      and the run requires, and under `backend/benches` and in
+#      `backend/build.rs`, which it has not and the run reads when
+#      they appear: the places Cargo takes a crate's targets from.
+#      Every place above where a name is permitted with no entry sits
+#      under `backend/src`, so in the other trees only the list
+#      excuses one. Test files are held like any other file.
 #   2. Under a source's directory, no file reaches into another
 #      source's module: the texts `::<other>` and `<other>::` do not
 #      appear. The list cannot excuse this.
@@ -126,13 +133,14 @@
 #   - a source referred to by another spelling than its label: an
 #     abbreviation, or a name assembled at run time;
 #   - how many times a line names a source. Lines are counted;
-#   - anything outside `backend/src`, `frontend/src` and
-#     `frontend/tests`: the integration tests under `backend/tests`,
-#     the end-to-end tests and fixtures under `tests/`, tools, the
-#     Electron shell, workflows, and the docs, where a source's name
-#     belongs.
-# A green run means that no file under those three trees names a
-# source outside the places above and the list as committed.
+#   - a target `backend/Cargo.toml` declares at a path outside the
+#     trees above. Cargo's own places are read; the manifest is not;
+#   - anything else outside the backend's Rust, `frontend/src` and
+#     `frontend/tests`: the end-to-end tests and fixtures under
+#     `tests/`, tools, the Electron shell, workflows, and the docs,
+#     where a source's name belongs.
+# A green run means that no file under those trees names a source
+# outside the places above and the list as committed.
 
 set -eu
 
@@ -161,8 +169,16 @@ fail() {
 tab=$(printf '\t')
 nl='
 '
-for tree in backend/src frontend/src frontend/tests; do
-    if [ ! -d "$tree" ]; then
+# The backend's Rust, as rule 1 names it: the trees this crate has,
+# then those Cargo would also take targets from, when they are there.
+backend_rust='backend/src backend/examples backend/tests'
+for place in backend/benches backend/build.rs; do
+    [ ! -e "$place" ] || backend_rust="$backend_rust $place"
+done
+for tree in $backend_rust frontend/src frontend/tests; do
+    # Every place is a directory but the build script, which is read
+    # only once it is there.
+    if [ "$tree" != backend/build.rs ] && [ ! -d "$tree" ]; then
         fail "$tree is missing or cannot be reached: the check would pass about nothing there"
         exit 1
     fi
@@ -296,7 +312,9 @@ occurrences() {
 
 observed=$(
     for name in $names; do
-        occurrences "$name" backend/src
+        for tree in $backend_rust; do
+            occurrences "$name" "$tree"
+        done
         occurrences "$name" frontend/src
         occurrences "$name" frontend/tests
     done | sort
