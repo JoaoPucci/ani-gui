@@ -213,7 +213,9 @@ fn a_record_set_aside_whose_replacement_cannot_be_written_stays_in_place() {
     let dir = tempfile::tempdir().expect("dir");
     std::fs::write(path_in(dir.path()), b"{ not json").expect("seed");
     std::fs::create_dir(path_in(dir.path()).with_extension("json.tmp")).expect("in the way");
-    assert!(!count_drawing(dir.path(), ORDER[0], || 0));
+    let lines = crate::default_log::lines(|| {
+        assert!(!count_drawing(dir.path(), ORDER[0], || 0));
+    });
     assert_eq!(
         std::fs::read(path_in(dir.path())).expect("still there"),
         b"{ not json"
@@ -221,6 +223,14 @@ fn a_record_set_aside_whose_replacement_cannot_be_written_stays_in_place() {
     assert_eq!(
         under_full_check(dir.path(), ORDER[0]),
         Some(UNREADABLE_SINCE)
+    );
+    assert!(
+        lines.iter().map(|line| plain(line)).any(|line| {
+            line.contains("was not put in place")
+                && line.contains("step=remove a stale temporary file")
+                && line.contains("dub-self-check.json.tmp")
+        }),
+        "the refusal names the temporary file its step acted on: {lines:?}"
     );
 }
 
