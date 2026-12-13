@@ -20,3 +20,8 @@ static REVISION: AtomicU64 = AtomicU64::new(0);
 pub fn now() -> u64 {
     REVISION.load(Ordering::Relaxed)
 }
+
+/// What the steps route reads changed: count it.
+pub fn moved() {
+    REVISION.fetch_add(1, Ordering::Relaxed);
+}

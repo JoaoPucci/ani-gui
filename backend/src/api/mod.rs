@@ -49,6 +49,15 @@ pub mod watch_order;
 /// ([`crate::sources::kept_revision`]).
 pub const FACTS_HEADER: &str = "x-ani-gui-facts";
 
+/// `response`, saying the count ([`FACTS_HEADER`]).
+async fn says_facts(mut response: axum::response::Response) -> axum::response::Response {
+    response.headers_mut().insert(
+        FACTS_HEADER,
+        axum::http::HeaderValue::from(crate::sources::kept_revision::now()),
+    );
+    response
+}
+
 use sse_abort::abort_on_drop;
 
 use crate::app::AppState;
@@ -216,6 +225,9 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .merge(watch_order::router())
         .merge(flag_overrides_router())
         .with_state(state.clone())
+        // Every answer says what the steps route read of the sources
+        // was last changed at, the moment it is sent.
+        .layer(axum::middleware::map_response(says_facts))
         // Every route answers only the app's own callers: a request
         // without the launch's secret is refused before any handler
         // runs (`gate`).
@@ -620,6 +632,8 @@ async fn put_settings(
 
 async fn delete_cache(State(state): State<Arc<AppState>>) -> Result<StatusCode, AniError> {
     crate::cache::meta_cache_clear(&state.cache_pool)?;
+    // The sources' holes and joins went with it.
+    crate::sources::kept_revision::moved();
     Ok(StatusCode::NO_CONTENT)
 }
 

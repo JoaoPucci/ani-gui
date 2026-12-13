@@ -70,6 +70,7 @@ pub(super) fn change_alone(
     if firsts == was {
         return;
     }
+    crate::sources::kept_revision::moved();
     let key = alone_key(scope);
     let written = if firsts.is_empty() {
         meta_cache_delete(pool, &key).is_ok()

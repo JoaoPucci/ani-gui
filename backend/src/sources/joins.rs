@@ -71,6 +71,7 @@ fn change(pool: &SqlitePool, scope: &ShowScope<'_>, edit: impl FnOnce(&mut Vec<J
     if joins == was {
         return;
     }
+    crate::sources::kept_revision::moved();
     let key = key(scope);
     if joins.is_empty() {
         if meta_cache_delete(pool, &key).is_err() {
