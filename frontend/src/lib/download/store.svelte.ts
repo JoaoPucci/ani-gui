@@ -80,7 +80,8 @@ export type ProgressStatusKey =
 	| 'repackage_retry'
 	| 'retry_ffmpeg'
 	| 'still_looking'
-	| 'included';
+	| 'included'
+	| 'missing';
 
 const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'already_here',
@@ -89,7 +90,8 @@ const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'repackage_retry',
 	'retry_ffmpeg',
 	'still_looking',
-	'included'
+	'included',
+	'missing'
 ];
 
 /** The reports that explain an ended download — the last thing the
@@ -105,8 +107,9 @@ export function terminalReport(status: ProgressStatus | null): ProgressStatus | 
 		case 'abandoned_claim':
 		case 'claim_pending':
 		case 'included':
-			// A range that ends on an episode an earlier file holds ended
-			// by saying so.
+		case 'missing':
+			// A range that ends on an episode an earlier file holds, or
+			// one no source has, ended by saying so.
 			return status;
 		case 'repackage_retry':
 		case 'retry_ffmpeg':

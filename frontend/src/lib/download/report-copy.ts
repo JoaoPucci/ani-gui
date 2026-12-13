@@ -31,6 +31,8 @@ export function reportText(s: ProgressStatus): string {
 			const named = includedIn(s);
 			return named ? m.download_status_included(named) : (s.path ?? '');
 		}
+		case 'missing':
+			return m.download_status_missing({ episode: s.path ?? '' });
 	}
 }
 
