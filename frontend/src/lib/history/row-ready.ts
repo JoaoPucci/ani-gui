@@ -46,9 +46,9 @@ export interface ContinueRowReadyDeps {
 	/** The audio `kitsuId` plays in, when it is known: the card's ask
 	 *  names it ($lib/history/continue-ask). Omitted, none is named. */
 	modeOf?: (kitsuId: string) => string | null;
-	/** The copy `kitsuId` plays in, as its play names it
-	 *  ($lib/versions/version-choice `storedChoice`): the card's ask
-	 *  names it. Omitted, none is named. */
+	/** The copy a question about `kitsuId` in the audio `mode` names:
+	 *  the one it was last served in, else the one chosen
+	 *  ($lib/versions/served-copy `askedCopy`). Omitted, none is named. */
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */

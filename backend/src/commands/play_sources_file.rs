@@ -47,7 +47,7 @@ pub(super) fn served(
 /// when the file `resolved` served holds that one alone, as its play
 /// says: such a file does not hold the place. A file another copy
 /// served ([`numbered_file`]) holds what that copy lists, which nothing
-/// kept says reaches the place, so the place's own episode plays too.
+/// kept says reaches the place, so the place's own episode plays instead.
 /// A file of the numbered copy that holds the place, or one its play
 /// cannot say of, is played as asked.
 pub(super) fn moved_to(

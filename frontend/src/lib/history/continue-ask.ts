@@ -33,7 +33,7 @@ export function continueAsk(
 	};
 	const mode = modeOf?.(kitsuId) ?? null;
 	if (mode !== null) ask.mode = mode;
-	// The copy the card's play names.
+	// The copy the card's show was last served in, else the one chosen.
 	return { ...ask, ...copyAsked(versionOf, kitsuId, mode) };
 }
 

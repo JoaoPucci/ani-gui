@@ -22,9 +22,8 @@ export interface PlayerShow {
 	kitsuId: string;
 	mode: string;
 	covers?: number | null;
-	/** The copy the player plays, as its play names it: a copy other
-	 *  than the numbered one is stepped as without the files the
-	 *  sources keep. */
+	/** The copy the player's file was served in: a copy other than the
+	 *  numbered one is stepped as without the files the sources keep. */
 	version?: string | null;
 }
 

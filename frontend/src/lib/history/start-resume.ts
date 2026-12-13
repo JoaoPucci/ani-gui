@@ -78,9 +78,9 @@ export interface StartResumeDeps {
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
-	/** The copy the clicked show plays in, as its play names it
-	 *  ($lib/versions/version-choice `storedChoice`): the steps ask
-	 *  names it. Omitted, none is named. */
+	/** The copy a question about the clicked show in the audio `mode`
+	 *  names: the one it was last served in, else the one chosen
+	 *  ($lib/versions/served-copy `askedCopy`). Omitted, none is named. */
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
 	getPlayableCount: (entryId: string) => number | null;
 	/** Whether the stored cap came from the search hit rather than the

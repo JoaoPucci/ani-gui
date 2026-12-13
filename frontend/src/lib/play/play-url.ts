@@ -23,7 +23,8 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 	if (session.cache_hit === true) {
 		parts.push('cache_hit=1');
 	}
-	// The copy the session was served in; none for the numbered copy.
+	// The copy the session was served in; none, or `standard`, for the
+	// numbered copy.
 	if (session.version) parts.push(`copy=${encodeURIComponent(session.version)}`);
 	const covers = session.covers_to;
 	if (typeof covers === 'number' && Number.isInteger(covers) && covers >= episode) {
@@ -35,7 +36,7 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 }
 
 /** The copy the play's session was served in (`copy=` in the play's
- *  query), `null` for the numbered copy. */
+ *  query), `null` when it names none. */
 export function servedCopyOf(params: URLSearchParams): string | null {
 	return params.get('copy') || null;
 }

@@ -6,9 +6,10 @@
  * The copy a play is served may not be the one the viewer chose: a
  * named copy falls back to the numbered one when it has nothing, and
  * a play naming none may take another copy. The session says which
- * copy served (`version`, absent for the numbered copy); the player
- * keeps it here, and Continue and the show page's Play name it, the
- * viewer's choice only while nothing is kept.
+ * copy served (`version`, absent or `standard` for the numbered copy);
+ * the player keeps it here with the switch on, beside the copy chosen
+ * at that play, and Continue and the show page's Play name it while
+ * that choice stands, the viewer's choice otherwise.
  *
  * The copies live in local storage beside the copy choices
  * ($lib/versions/version-choice), with the same tolerances: a refused
@@ -21,7 +22,7 @@ import { flagOn, type LaunchFlags } from '$lib/flags';
 /** The window whose launch flags say whether the sources are on. */
 type FlagsWindow = { aniGui?: { flags?: LaunchFlags } } | undefined;
 
-/** How many shows' served copies are kept; the oldest go first. */
+/** How many show-and-audio entries are kept; the oldest go first. */
 export const MAX_SERVED = 500;
 
 const KEY = 'ani-gui.served-copies';
