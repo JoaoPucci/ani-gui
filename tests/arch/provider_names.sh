@@ -18,7 +18,8 @@
 # branches on a source's name, or shared code that carries one
 # source's quirk under its name, makes the next source a change to
 # all of it. So a source's name stays in its own directory, the
-# registry, the trust files and the docs.
+# registry, the trust files, the example that re-measures the trusts
+# and the docs.
 #
 # The names are the labels the listing of trusts files its lines
 # under (`backend/src/sources/trusts.tsv`, first field, the
@@ -39,6 +40,9 @@
 #          `backend/src/sources/trusts_test.rs` and every
 #          `backend/src/sources/*/trusts.rs`, which quote
 #          measurements that name other sources,
+#        - under the trusts' re-measure example,
+#          `backend/examples/measure_trusts/`, which exists to pick
+#          the sources it measures,
 #        - under its site client: `backend/src/scraper/<name>/`, or
 #          the one file `backend/src/scraper/<name>.rs` with the
 #          files named `<name>_*.rs` in the same directory, and for
@@ -55,8 +59,9 @@
 #      places Cargo takes a crate's targets from. A `backend/benches`
 #      that is not a directory fails the run.
 #      Every place above where a name is permitted with no entry sits
-#      under `backend/src`, so in the other trees only the list
-#      excuses one. Test files are held like any other file.
+#      under `backend/src`, the re-measure example aside, so anywhere
+#      else in the other trees only the list excuses one. Test files
+#      are held like any other file.
 #   2. Under a source's directory, no file reaches into another
 #      source's module: the texts `::<other>` and `<other>::` do not
 #      appear. The list cannot excuse this.
@@ -265,6 +270,7 @@ permitted() {
         backend/src/sources/registry_test.rs | backend/src/sources/registry_prop_test.rs) return 0 ;;
         backend/src/sources/trusts.tsv | backend/src/sources/trusts_test.rs) return 0 ;;
         backend/src/sources/*/trusts.rs) return 0 ;;
+        backend/examples/measure_trusts/*) return 0 ;;
         "backend/src/scraper/$1/"* | "backend/src/scraper/$1.rs") return 0 ;;
         "backend/src/scraper/$1_"*.rs)
             # The one-file client's test files, in its directory and

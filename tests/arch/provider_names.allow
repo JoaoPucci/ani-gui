@@ -11,16 +11,11 @@
 # (backend/src/sources/), and code that needs to tell sources apart
 # is handed the name by its caller.
 #
-# The entries under backend/tests and backend/examples were added
-# when the rule was widened from backend/src to the rest of the
-# backend's Rust, seeded the way the first entries were. The
-# integration tests name the source a stub stands in for, the host
-# whose master a stub copies, and the rows they key under the
-# source's label. The trusts' re-measure
-# (backend/examples/measure_trusts/) picks the source it measures, the
-# trust it renews and the source it holds as its control, which is
-# the choice that example exists to make: its own bookkeeping
-# (backend/src/sources/measure/) names no source.
+# The entries under backend/tests were added when the rule was
+# widened from backend/src to the rest of the backend's code, seeded
+# the way the first entries were. The integration tests name the
+# source a stub stands in for, the host whose master a stub copies,
+# and the rows they key under the source's label.
 hianime	8	backend/src/api/guess_ruled_out_test.rs
 hianime	2	backend/src/api/history_guessed_from_test.rs
 hianime	4	backend/src/api/history_key_year_test.rs
@@ -149,7 +144,6 @@ megaplay	2	backend/src/scraper/mod.rs
 megaplay	2	backend/src/scraper/provider_test.rs
 megaplay	1	backend/src/scraper/subtitle_language.rs
 megaplay	1	backend/src/scraper/track_preference.rs
-megaplay	3	backend/examples/measure_trusts/main.rs
 megaplay	2	backend/tests/play_dub_audio.rs
 zokoanime	9	backend/src/commands/play_native_episode_test.rs
 zokoanime	1	backend/src/commands/play_native_outcome_test.rs
@@ -163,4 +157,3 @@ zokoanime	1	backend/src/scraper/hianime/mod.rs
 zokoanime	1	backend/src/scraper/hls_test.rs
 zokoanime	2	backend/src/scraper/mod.rs
 zokoanime	2	backend/src/scraper/provider_test.rs
-zokoanime	2	backend/examples/measure_trusts/main.rs
