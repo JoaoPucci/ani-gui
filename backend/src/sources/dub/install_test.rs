@@ -422,7 +422,8 @@ fn a_read_only_record_is_replaced_by_the_next_write() {
 
 /// A file that cannot be put in place leaves no temporary file beside
 /// it: the copy of a record that did not parse holds its titles, and
-/// nothing would set anything aside again to remove it. Here a
+/// once the record is deleted or written whole again nothing sets
+/// anything aside to remove it. Here a
 /// directory takes the `.bad` copy's place, so the rename fails.
 #[test]
 fn a_set_aside_that_cannot_be_put_in_place_leaves_no_temporary_copy() {
@@ -461,6 +462,19 @@ fn a_record_linked_elsewhere_leaves_the_linked_file_read_only() {
         return;
     }
     record(dir.path(), ORDER[0], Found::Unknown);
+    assert_eq!(
+        read(dir.path()).sources[ORDER[0].label()].unknown,
+        1,
+        "the write is kept"
+    );
+    assert!(
+        !std::fs::symlink_metadata(path_in(dir.path()))
+            .expect("the record")
+            .file_type()
+            .is_symlink(),
+        "the link is replaced by the record"
+    );
+    assert_eq!(std::fs::read(&target).expect("still there"), b"{}");
     assert!(
         std::fs::metadata(&target)
             .expect("still there")
