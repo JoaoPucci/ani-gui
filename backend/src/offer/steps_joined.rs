@@ -15,7 +15,7 @@
 //! - **Back** onto an episode inside a joined file goes to the file.
 //! - **Continue**, the last episode finished, goes on as without joins:
 //!   finishing a file that holds several records the last of them, so
-//!   the history says how far the file watched went. Left part-way, it
+//!   the history is read as saying how far the file watched went. Left part-way, it
 //!   opens the same file, from where it was left; a place saved inside
 //!   a joined file opens that file where the episode begins
 //!   ([`ShowSteps::resume_at`]).
