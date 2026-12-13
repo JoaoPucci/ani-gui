@@ -209,7 +209,8 @@ ani-gui keeps the following on your computer only:
   dub files were counted is marked in the metadata cache beside the
   dub check's other notes, for thirty days, so a file is counted once;
   "Clear cache" removes those marks. The latest record the app could
-  not parse is kept beside it as `dub-self-check.json.bad`.
+  not parse is kept beside it as `dub-self-check.json.bad`, and the
+  record that replaces it keeps every such site checked.
 - **Remote flags cache** — the last copy of the project's remote flags
   file the app fetched (see below), when it was fetched, and whether
   it holds a switch only a verified signature could have turned on,

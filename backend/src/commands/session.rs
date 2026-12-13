@@ -107,7 +107,8 @@ pub struct CreateSessionResponse {
     /// counted once its player is served, and the page asks what the
     /// check found by the session (`/api/play/dub-check`,
     /// [`crate::commands::play_sources_dub_check`]), which tells
-    /// nothing when the sampler does not take it. False for every other
+    /// nothing unless the sampler takes it or its source was caught
+    /// since the play was answered. False for every other
     /// play, and for every play with the video sources switched off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dub_check: bool,

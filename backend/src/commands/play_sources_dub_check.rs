@@ -13,8 +13,10 @@
 //! moves no count and leaves the file to its watched play, a file is
 //! counted once while its mark lasts (thirty days, and "Clear cache"
 //! removes it), and media served for another session starts nothing.
-//! A play the sampler does not take tells nothing. For one it takes,
-//! and for every play of a source caught since the play was answered,
+//! A play the sampler does not take, of a source not caught since the
+//! play was answered, tells nothing. For one it takes, and for every
+//! play of a source caught since the play was answered (or of a record
+//! that cannot be read since),
 //! [`SETTLE`] later, past the first segments a starting player asks
 //! for, the full check runs
 //! ([`crate::sources::dub::Sample::check`]): the same source's
