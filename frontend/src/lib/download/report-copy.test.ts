@@ -72,17 +72,24 @@ describe('the included report', () => {
 });
 
 describe('the missing report', () => {
-	it('names the episode no source has', () => {
-		const s = parseProgressStatus('status.download.missing 2');
-		expect(s && reportText(s)).toBe(m.download_status_missing({ episode: '2' }));
+	it('names the episode, and the file before it that may hold it', () => {
+		const s = parseProgressStatus('status.download.missing 2 1');
+		expect(s && reportText(s)).toBe(m.download_status_missing_from({ episode: '2', first: '1' }));
 	});
 
 	it('is what a finished range that ended on it still says', () => {
 		const ended = item({
 			status: 'done',
-			progressStatus: parseProgressStatus('status.download.missing 2')
+			progressStatus: parseProgressStatus('status.download.missing 2 1')
 		});
-		expect(terminalReportText(ended)).toBe(m.download_status_missing({ episode: '2' }));
+		expect(terminalReportText(ended)).toBe(
+			m.download_status_missing_from({ episode: '2', first: '1' })
+		);
+	});
+
+	it('shows a report it cannot read as the backend sent it', () => {
+		expect(reportText({ key: 'missing', path: '2' })).toBe('2');
+		expect(reportText({ key: 'missing', path: null })).toBe('');
 	});
 });
 

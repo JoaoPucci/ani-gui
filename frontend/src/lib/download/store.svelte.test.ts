@@ -12,7 +12,8 @@ import {
 	parseProgressStatus,
 	terminalReport,
 	parseRateReport,
-	includedIn
+	includedIn,
+	missingFrom
 } from './store.svelte';
 
 describe('downloadStore', () => {
@@ -271,11 +272,16 @@ describe('parseProgressStatus', () => {
 		expect(includedIn({ key: 'already_here', path: '2 1' })).toBeNull();
 	});
 
-	it('reads the episode no source has', () => {
-		expect(parseProgressStatus('status.download.missing 2')).toEqual({
-			key: 'missing',
-			path: '2'
-		});
+	it('reads the episode missing, and the file before it that may hold it', () => {
+		const s = parseProgressStatus('status.download.missing 2 1');
+		expect(s).toEqual({ key: 'missing', path: '2 1' });
+		expect(s && includedIn(s)).toBeNull();
+		expect(s && missingFrom(s)).toEqual({ episode: '2', first: '1' });
+		for (const rest of ['', ' 2', ' 2 1 0']) {
+			const odd = parseProgressStatus(`status.download.missing${rest}`);
+			expect(odd && missingFrom(odd)).toBeNull();
+		}
+		expect(missingFrom({ key: 'included', path: '2 1' })).toBeNull();
 	});
 
 	it('leaves tool output and unknown report names to the raw line', () => {
