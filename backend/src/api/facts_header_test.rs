@@ -1,0 +1,87 @@
+//! Every response says how many times what the steps route reads of
+//! the sources' keeping has changed ([`super::FACTS_HEADER`]), and each
+//! writer of it moves the count: a hole noted or dropped, a file kept
+//! as holding two episodes, or its own alone, or forgotten, and the
+//! cache cleared. A card's check that notes a hole is covered beside
+//! the other card checks (`availability_by_number_test`).
+//!
+//! The count is the process's, and tests running beside these move it
+//! too. A case asserts it moved across its write: a writer that stopped
+//! moving it still fails, unless another test wrote in that moment.
+
+use std::sync::Arc;
+
+use axum::response::Response;
+
+use crate::api::play_routes::tests::{kitsu, seated, send, Holding};
+use crate::api::test_router;
+use crate::sources::facts::ShowScope;
+use crate::sources::joins::{self, Join};
+use crate::sources::notes;
+use crate::sources::registry::ORDER;
+use crate::sources::Audio;
+
+/// The count `response` says.
+pub(super) fn facts_of(response: &Response) -> u64 {
+    response
+        .headers()
+        .get(super::FACTS_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .expect("the response says the count")
+}
+
+/// A writer, named.
+type Write<'a> = (&'static str, Box<dyn Fn() + 'a>);
+
+const JOIN: Join = Join {
+    first: 1,
+    last: 2,
+    secs: 2_868,
+    split: 1_440,
+};
+
+#[tokio::test]
+async fn every_response_says_the_count_and_each_writer_moves_it() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let pool = &seated.state.cache_pool;
+    let scope = ShowScope::new(ORDER[0], "1", Audio::Sub);
+    let at = || async { facts_of(&send(&app, "GET", "/api/app-info", None).await) };
+    let writes: [Write<'_>; 5] = [
+        (
+            "a hole noted",
+            Box::new(|| notes::note_not_there_at(pool, &scope, "", 2, 1)),
+        ),
+        (
+            "a hole dropped",
+            Box::new(|| notes::note_there_at(pool, &scope, "", 2)),
+        ),
+        (
+            "a join recorded",
+            Box::new(|| joins::record(pool, &scope, JOIN)),
+        ),
+        (
+            "a join forgotten",
+            Box::new(|| joins::forget(pool, &scope, 1)),
+        ),
+        (
+            "a file alone",
+            Box::new(|| joins::note_alone(pool, &scope, 1)),
+        ),
+    ];
+    for (what, write) in writes {
+        let before = at().await;
+        write();
+        assert!(at().await > before, "{what} moves the count");
+    }
+    let batch = r#"{"kitsu_ids":["1"],"mode":"sub"}"#;
+    let read = send(&app, "POST", "/api/availability/batch", Some(batch)).await;
+    let before = facts_of(&read);
+    let cleared = send(&app, "DELETE", "/api/cache", None).await;
+    assert!(
+        facts_of(&cleared) > before,
+        "the cache cleared moves the count"
+    );
+}

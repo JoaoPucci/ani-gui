@@ -1098,6 +1098,10 @@ mod wire_probe;
 mod wire_contract_tests;
 
 #[cfg(test)]
+#[path = "facts_header_test.rs"]
+mod facts_header_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::meta::kitsu::KitsuClient;
