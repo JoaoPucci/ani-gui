@@ -212,7 +212,8 @@ describe('the player across a file that holds two episodes', () => {
 			detail = true,
 			split = null as number | null,
 			on = covers !== null,
-			copy = null as string | null
+			copy = null as string | null,
+			chose = undefined as string | undefined
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
@@ -268,6 +269,9 @@ describe('the player across a file that holds two episodes', () => {
 		// The copy the session says served, as the page opening the
 		// player carries it ($lib/play/play-url).
 		if (copy !== null) query.copy = copy;
+		// The copy chosen when the play was asked, as the page opening
+		// the player carries it.
+		if (chose !== undefined) query.chose = chose;
 		// The player keeps the copy served only in a launch with the
 		// sources on.
 		if (on) launchWithSources();
@@ -381,12 +385,26 @@ describe('the player across a file that holds two episodes', () => {
 		expect(playsOf(2)).toEqual([]);
 	});
 
+	it('with the switch on, a play opened again after another copy was chosen keeps the choice it was asked with', async () => {
+		// The play was asked with the uncensored copy chosen and served
+		// it; the standard copy was chosen since, and going back opens the
+		// play's address again. What it keeps stands only while the
+		// uncensored copy is chosen.
+		rememberChoice(KITSU_ID, 'standard');
+		await openEpisodeOne(null, { on: true, copy: 'uncensored', chose: 'uncensored' });
+		expect(servedCopy(KITSU_ID, 'sub', undefined, SOURCES_ON)).toBeUndefined();
+		rememberChoice(KITSU_ID, 'uncensored');
+		expect(servedCopy(KITSU_ID, 'sub', undefined, SOURCES_ON)).toBe('uncensored');
+		factsSeen('again-before');
+		factsSeen('again');
+	});
+
 	it('with the switch off, a play keeps no copy it was served in, and its question names the copy chosen', async () => {
 		// The released player is served a show's other copy when none was
 		// chosen, and its question names the choice, as the pages' warms
 		// do, so a warmed answer is found.
 		const { asked } = await openEpisodeOne(null, { copy: 'uncensored' });
-		expect(servedCopy(KITSU_ID, 'sub')).toBeUndefined();
+		expect(servedCopy(KITSU_ID, 'sub', undefined, SOURCES_ON)).toBeUndefined();
 		expect(asked.find((a) => a.playing === 1)).not.toHaveProperty('version');
 		// The next case asks the same question; the answer kept here is
 		// dropped, as a backend saying the sources changed drops it.
@@ -537,6 +555,8 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 		expect(stream.searchParams.get('place')).toBe('2');
 		const query = new URLSearchParams(opened().split('?')[1] ?? '');
 		expect(query.get('episode')).toBe('2');
+		// No copy was chosen when the play was asked.
+		expect(query.get('chose')).toBe('');
 		expect(query.get('split')).toBeNull();
 		expect(readPosition(KITSU_ID, 2)).toBe(300);
 		expect(marked).toEqual(['2']);
@@ -702,6 +722,7 @@ describe("the show page's Play onto a place inside a file that holds two episode
 		expect(stream.searchParams.get('version')).toBe('uncensored');
 		const query = new URLSearchParams(String(vi.mocked(goto).mock.calls.at(-1)?.[0]).split('?')[1]);
 		expect(query.get('episode')).toBe('2');
+		expect(query.get('chose')).toBe('uncensored');
 		expect(readPosition(KITSU_ID, 2)).toBe(300);
 	});
 });

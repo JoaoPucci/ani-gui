@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlayQuery, coversOf, servedCopyOf, splitOf } from './play-url';
+import { buildPlayQuery, choiceAskedOf, coversOf, servedCopyOf, splitOf } from './play-url';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
@@ -87,6 +87,18 @@ describe('the copy served', () => {
 		expect(plain).not.toContain('copy');
 		expect(servedCopyOf(params(plain))).toBeNull();
 		expect(servedCopyOf(params('copy='))).toBeNull();
+	});
+
+	it('carries the copy chosen when the play was asked, none as empty, and nothing when not given', () => {
+		const chosen = buildPlayQuery(baseSession({ version: 'uncensored' }), 1, 'uncensored');
+		expect(params(chosen).get('chose')).toBe('uncensored');
+		expect(choiceAskedOf(params(chosen))).toBe('uncensored');
+		const none = buildPlayQuery(baseSession(), 1, null);
+		expect(params(none).get('chose')).toBe('');
+		expect(choiceAskedOf(params(none))).toBeNull();
+		const unsaid = buildPlayQuery(baseSession(), 1);
+		expect(unsaid).not.toContain('chose');
+		expect(choiceAskedOf(params(unsaid))).toBeUndefined();
 	});
 });
 

@@ -165,3 +165,17 @@ describe('a play opened again', () => {
 		expect(servedCopy('1', 'sub', storage, on)).toBeNull();
 	});
 });
+
+describe('the copy chosen when a play was asked', () => {
+	it('is what a kept copy stands by, when the keep is told it', () => {
+		const storage = memory();
+		rememberChoice('1', 'standard', storage);
+		rememberServedCopy('1', 'sub', 'uncensored', storage, on, 'play-c', 'uncensored');
+		expect(servedCopy('1', 'sub', storage, on)).toBeUndefined();
+		rememberChoice('1', 'uncensored', storage);
+		expect(servedCopy('1', 'sub', storage, on)).toBe('uncensored');
+		// None chosen at that play.
+		rememberServedCopy('2', 'sub', null, storage, on, 'play-d', null);
+		expect(servedCopy('2', 'sub', storage, on)).toBeNull();
+	});
+});
