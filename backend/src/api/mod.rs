@@ -627,12 +627,20 @@ async fn put_settings(
     State(state): State<Arc<AppState>>,
     Json(cfg): Json<Config>,
 ) -> Result<StatusCode, AniError> {
+    // One save at a time, so a save read before another's write does
+    // not compare against what that write replaced.
+    let _turn = SAVING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let was_off = crate::config::read_config(&state.config_path).map(|was| was.sources_off);
     settings_inner::settings_put(&state, &cfg)?;
     // The steps route reads the joins of the sources switched on.
     crate::sources::kept_revision::moved_if(was_off.ok().as_ref() != Some(&cfg.sources_off));
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// One settings save at a time in this process.
+static SAVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 async fn delete_cache(State(state): State<Arc<AppState>>) -> Result<StatusCode, AniError> {
     crate::cache::meta_cache_clear(&state.cache_pool)?;
