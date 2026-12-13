@@ -381,9 +381,13 @@ describe('the player across a file that holds two episodes', () => {
 		expect(playsOf(2)).toEqual([]);
 	});
 
-	it('with the switch off, a play keeps no copy it was served in', async () => {
-		await openEpisodeOne(null, { copy: 'uncensored' });
+	it('with the switch off, a play keeps no copy it was served in, and its question names the copy chosen', async () => {
+		// The released player is served a show's other copy when none was
+		// chosen, and its question names the choice, as the pages' warms
+		// do, so a warmed answer is found.
+		const { asked } = await openEpisodeOne(null, { copy: 'uncensored' });
 		expect(servedCopy(KITSU_ID, 'sub')).toBeUndefined();
+		expect(asked.find((a) => a.playing === 1)).not.toHaveProperty('version');
 	});
 
 	it('with the switch off, auto-play goes on to episode 2 and asks nothing more', async () => {
