@@ -228,11 +228,14 @@ if [ -n "$stale" ]; then
         "$today" "$stale" >&2
     cat >&2 <<'EOF'
 Re-measure with tools/measure-trusts.sh, by hand from a home
-connection, never in CI (docs/sources.md, "The re-measure"). It prints
-the lines to paste into the source's trusts.rs, the listing and the
-table in docs/sources.md ("Changing a trust" there). A measurement that
-finds the fault the trust was granted against does not move the date:
-it makes the trust `checked`, and the command prints the lines that do.
+connection, never in CI (docs/sources.md, "The re-measure"). It
+re-measures megaplay's dub trust and the order's, and prints the lines
+to paste into the listing, the table in docs/sources.md and the
+trusts.rs that declares each ("Changing a trust" there). A trusted line
+it does not re-measure has to be measured again by its own study. A
+measurement that finds the fault the trust was granted against does not
+move the date: it makes the trust `checked`, and the command prints the
+lines that do.
 EOF
 fi
 if [ -n "$bad" ] || [ -n "$future" ] || [ -n "$stale" ]; then

@@ -21,8 +21,9 @@ const PAGE: u8 = 20;
 /// What the re-measure asks of Kitsu.
 #[async_trait::async_trait]
 pub trait Lengths: Send + Sync {
-    /// The show filed under MyAnimeList number `mal`, as a play asks a
-    /// source for it, or `None` when Kitsu maps nothing to the number.
+    /// The show Kitsu maps to MyAnimeList number `mal`, filed alone on
+    /// that entry so a source asked by number is asked for the entry's
+    /// own episode 1, or `None` when Kitsu maps nothing to the number.
     ///
     /// # Errors
     /// Kitsu's failure.
