@@ -2,7 +2,7 @@
 //! from the walk so each file stays inside the complexity ratchet's
 //! per-file bar.
 
-use super::super::length_check::{far, same};
+use super::super::length_check::{far, second, Second};
 use super::Walk;
 use crate::sources::counts::{self, Length};
 use crate::sources::notes;
@@ -79,7 +79,7 @@ impl Walk<'_, '_> {
                 continue;
             }
             let kept = self.kept_length(j);
-            if confirms(mine, kept) {
+            if second(mine, kept, kitsu) == Second::Confirms {
                 counts::count(self.pool, id, Length::FarConfirmed);
                 return (i, first);
             }
@@ -96,18 +96,21 @@ impl Walk<'_, '_> {
                 continue;
             }
             let theirs = self.length(j, &next).await;
-            if confirms(mine, theirs) {
-                counts::count(self.pool, id, Length::FarConfirmed);
-                return (i, first);
-            }
-            if theirs.is_some_and(|secs| !far(secs, kitsu)) {
-                if mine.is_some() {
-                    if let Some(spot) = self.spot(i) {
-                        notes::note_bad(self.pool, &spot, self.now);
-                    }
-                    counts::count(self.pool, id, Length::FarLost);
+            match second(mine, theirs, kitsu) {
+                Second::Confirms => {
+                    counts::count(self.pool, id, Length::FarConfirmed);
+                    return (i, first);
                 }
-                return (j, next);
+                Second::Replaces => {
+                    if mine.is_some() {
+                        if let Some(spot) = self.spot(i) {
+                            notes::note_bad(self.pool, &spot, self.now);
+                        }
+                        counts::count(self.pool, id, Length::FarLost);
+                    }
+                    return (j, next);
+                }
+                Second::SaysNothing => {}
             }
         }
         if mine.is_some() {
@@ -115,9 +118,4 @@ impl Walk<'_, '_> {
         }
         (i, first)
     }
-}
-
-/// Whether two files, both measured, are the same length.
-fn confirms(mine: Option<f64>, theirs: Option<f64>) -> bool {
-    matches!((mine, theirs), (Some(a), Some(b)) if same(a, b))
 }
