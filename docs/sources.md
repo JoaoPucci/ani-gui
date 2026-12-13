@@ -258,7 +258,7 @@ A trust rests on a measurement taken once, and nothing in a play checks it after
 
 ### The measurements
 
-Both were taken on 2026-12-06.
+Both were taken on 2026-12-06. A row whose measurement is `measure-trusts` was taken by [the re-measure](#the-re-measure), on the day it gives.
 
 - **fake-dub**: the dub pages of 60 shows were read on megaplay and on zokoanime, at episode 1 and, for 53 of them, at one late episode, and each dub was compared with the same episode's sub. megaplay answered 106 dub pages: 93 were a separate file whose audio differs from the sub's, 13 were one file with a track tagged English and a track tagged Japanese, and none was a separate file with the same audio as its sub. zokoanime answered 108: 90 separate files whose audio differs, 12 files tagged with both tracks, and 6 separate files with the same audio as their sub, all at episode 1. Those 6 are what the table calls fake. In the two-track files only the default track was read, so that they carry a dub rests on their tags.
 - **flag-compare**: plays of 22 shows, and of 8 further entries that are a later part or a continuation of a show, were resolved both through hianime's list and by number, and the files compared. megaplay's numbered address named the file hianime's list names for megaplay in 41 of the 42 slots where the two could be compared. In the other one the number led to a different, much longer file, and hianime's row to the right one. In all 25 of hianime's listings that were sampled, the zokoanime rows were zokoanime's own numbered addresses, so there the comparison of a number with the list had nothing to tell apart. With megaplay refused, hianime's list served the JoJo dub on zokoanime that is one of the 6 fakes above. Another hianime listing of the same show had a zokoanime dub row at an address of another form, carrying different audio. The measurement did not listen to it, and does not say whether that listing was one of the 25.
@@ -305,7 +305,7 @@ The three months run to the same day of the month, three months on, and a releas
 2. **The release files built in CI.** The Packages workflow, started by hand on a release tag, runs the gate before it builds anything, over the listing of the commit it builds. A commit that has neither the gate nor a trust listing predates both and is built as before, and the run's summary says so. A commit with only one of the two is refused. Each of these decisions is written to the run's summary.
 3. **A release built on a host.** By hand, before building, from the repository root of the release commit on Linux: `sh tools/trust-evidence-gate.sh backend/src/sources/trusts.tsv "$(date -u -d '+9 hours' +%F)"`. The gate reads one committed file, so it does not matter which machine builds the packages.
 
-When the gate refuses, the measurement is taken again and the new date written in the three places [Changing a trust](#changing-a-trust) lists. A measurement that finds the fault the trust was granted against does not move the date: it makes the trust `checked`. The one command meant to re-measure is `tools/measure-trusts.sh`, and it is not in the repository yet. Until it is, the measurement a line names has to be re-run by hand.
+When the gate refuses, the measurement is taken again and the new date written in the three places [Changing a trust](#changing-a-trust) lists. A measurement that finds the fault the trust was granted against does not move the date: it makes the trust `checked`. [The re-measure](#the-re-measure) is the command that takes it, and it prints the lines to write.
 
 `tests/arch/release_gate.sh` holds that both workflows run the gate as described, and that the committed listing passes it on the day its newest trusted line was measured. A listing that fails there could not pass on any day.
 
@@ -318,6 +318,37 @@ What the gate cannot detect:
 - that a tag was released already. Rebuilding an older release's files in the Packages workflow after its evidence ran out is refused too.
 - a Packages run started from a branch whose workflow lacks the step. A run started by hand uses the workflow of the branch it was started from, whatever commit it builds, so a branch without the step builds a release's files unchecked. `tests/arch/release_gate.sh` holds the workflow on the branch it runs on.
 - whether the release gate is a required check. That is the repository's ruleset, not a file here.
+
+### The re-measure
+
+`tools/measure-trusts.sh` takes the measurement behind megaplay's dub trust and the order's again, slimmed to what can be read in one sitting. It is run by hand from a home connection, never in CI: it refuses to start when `CI` or `GITHUB_ACTIONS` is set at all.
+
+On Linux, from the repository root:
+
+```sh
+pnpm --dir electron run fetch:linux-deps
+sh tools/measure-trusts.sh
+```
+
+On Windows, the same two commands from Git Bash at the repository root, the first with `fetch:win-deps`. Under Git Bash the command finds the Windows transport by the shell's own `uname -s`. It needs `cargo` on `PATH`, and the impersonating transport the packaging stages: the sites answer a plain curl with their interstitial, so the command refuses to start without it, naming the command that stages it. It takes no arguments, and dates its lines today in Japan Standard Time.
+
+**What it reads.** The shows in `backend/examples/measure_trusts/shows.tsv`, twenty, each with the reason it is there. For each, Kitsu's entry for its MyAnimeList number and the length of its episode 1, then megaplay's sub and dub of episode 1. Each file is resolved and measured by megaplay's own client, as a play's is. A file far from Kitsu's length is held against zokoanime's file of the same audio, by the rule [a play](#a-play) settles such a file with. The dub is judged by the dub check as a checked source's is, whatever megaplay's declaration says. Six of the shows are the positive control: on 2026-12-06 zokoanime served its sub's audio as their dub, and the run reads zokoanime's dub of each again. All of it is the app's own code, run as the example `backend/examples/measure_trusts`: a change to the clients or to either check changes what it measures. Requests to the sites and their stream hosts go one at a time, each two seconds after the last ended, the pace the fake-dub measurement was taken at. Kitsu's are not paced with them. What the sources and the dub check learn is kept in a database in memory that ends with the run, and no profile is read or written.
+
+**How long it takes.** Estimated from the code, not measured. A show takes 17 requests on megaplay's side: its sub and its dub, three each, two each to measure them, and seven for the dub check (the dub's master, the sub again to compare with, its master, and the lowest rendition of each). A dub and sub cut alike add two or four segment reads. A dub whose master declares its tracks is not compared, six fewer. A far file adds four, zokoanime's file resolved and measured. A show of the control adds about twelve, and twelve more when zokoanime's dub passes and its sub is judged against itself (below). Over the committed list that comes to about 440 requests to the sites and their hosts, and 40 to Kitsu. The pace alone is about 15 minutes. At the 1.3 seconds a request took on average in the fake-dub measurement, segments among them, it is about 24. The run prints what it really sent and how long it took, as its last lines.
+
+**What it prints.** One line per show as it finishes, then the counts, the outcome, a few sentences, and the lines to paste. Every line is fields separated by tabs, the first saying what it is: `show`, `count`, `control`, `outcome`, `say`, `requests` and `elapsed`. Lines to paste come between a `begin` line, naming what they are and the file they go in, and an `end` line. The outcome is one of three:
+
+- `renew`: no fake among megaplay's dub pages, every show answered in full, and the dub check convicted a copy in the positive control. The lines trust megaplay's dub and the order again, measured on the day of the run.
+- `revoke`: megaplay served its sub's audio as a dub on at least one page. The date is not renewed: the lines make megaplay's dub `checked`, and the order's trust with it.
+- `withhold`, with the reason: a show not answered in full, no dub page the check could settle, a check shown broken, or a control that showed nothing. Nothing is printed to paste.
+
+**The positive control.** A show of the control is `caught` when the check convicts zokoanime's dub again. A dub that now passes is told apart by judging zokoanime's sub against itself, the same file served on both sides, which the check has to convict. If it does, the check works and zokoanime replaced the file (`fixed`). If it does not, the check no longer convicts a copy (`broke`), and the run renews nothing. A show with no dub page any more is `removed`, one whose master now declares its tracks is `declares`, one whose sub against itself settled nothing is `undecided`, and one that zokoanime did not answer for, or that the check could not settle, is `not_run`: none of them says anything of the comparison. Renewing needs at least one show `caught` or `fixed`, and none `broke`.
+
+**What to paste.** The `listing` block is the whole of `backend/src/sources/trusts.tsv`. The `table` block is the table between the markers in [The declared trusts](#the-declared-trusts). Each `declaration` block replaces the declaration of the same check in the file its `begin` line names. The checks of [Changing a trust](#changing-a-trust) then hold the three to each other. A run that found files of the wrong length says how many, beside what the order's trust was granted on, and that is for the person pasting to weigh.
+
+**What it can show.** Twenty clean shows say a fake rate on megaplay is under about 15 % (three in twenty), not that there is none. It catches a broad change, such as megaplay doing in a week what zokoanime did in August 2026, and not a rare fake. [The sampled self-check](#the-sampled-self-check) covers that.
+
+`tests/bash/arch/measure_trusts.bats` runs the command with `cargo`, `uname` and `date` stood in, and the backend's tests run what the example does over recorded answers. Neither reaches a site.
 
 ## Where a source may be named
 
