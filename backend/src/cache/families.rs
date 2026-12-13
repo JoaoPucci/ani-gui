@@ -218,6 +218,11 @@ pub(crate) const SOURCE_JOINED: &str = "source-joined:v1:";
 /// show's later episodes keep its folder. Written only in the video
 /// sources' mode.
 pub(crate) const DOWNLOAD_FILED: &str = "download-filed:v1:";
+/// The episodes a file a range download in the video sources fetched
+/// holds when it holds more than its own, per file, so a later range
+/// that finds the file there knows what it holds. Written only in the
+/// video sources' mode.
+pub(crate) const DOWNLOAD_HELD: &str = "download-held:v1:";
 /// What a video source with a list of its own remembers of a show's
 /// listing, per source and Kitsu entry: its copies, its extras and
 /// where each sits, and how its numbering counts past them. Kept with
@@ -308,6 +313,7 @@ pub fn live() -> Vec<Family> {
         SOURCE_DUB,
         SOURCE_JOINED,
         DOWNLOAD_FILED,
+        DOWNLOAD_HELD,
         SOURCE_MEMORY,
         SOURCE_MEMORY_ROWS,
         LISTING_TAGS,

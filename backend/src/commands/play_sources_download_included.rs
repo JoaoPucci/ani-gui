@@ -16,23 +16,27 @@ pub(super) fn included(held: Option<(u32, u32)>, episode: &str) -> Option<String
     (first < n && n <= last).then(|| format!("{INCLUDED} {n} {first}"))
 }
 
-/// The report for `episode` when its play failed with `error`: included
-/// in the file kept at the name of the episode before, `unsure` as the
-/// file resolved for it and the last it holds, when that file holds it
-/// and nothing has it apart ([`crate::commands::play_sources::nothing_has`]).
+/// The report for `episode` when its play failed with `error`: missing,
+/// when the file found at the name of the episode before is not known
+/// to hold it, though the source's file for that episode, `unsure` as
+/// its first and last episode, holds it, and nothing has it apart
+/// ([`crate::commands::play_sources::nothing_has`]). The viewer is not
+/// sent to a file that may not hold it, and the range goes on.
 /// Otherwise the failure, which ends the range.
-pub(super) fn included_when_none_has(
+pub(super) fn missing_when_none_has(
     unsure: Option<(u32, u32)>,
     episode: &str,
     error: AniError,
 ) -> Result<String> {
-    if crate::commands::play_sources::nothing_has(&error) {
-        if let Some(line) = included(unsure, episode) {
-            return Ok(line);
-        }
+    if crate::commands::play_sources::nothing_has(&error) && included(unsure, episode).is_some() {
+        return Ok(format!("{MISSING} {episode}"));
     }
     Err(error)
 }
+
+/// The key of a range's report that an episode is had by no source and
+/// is not known to be in the file before it.
+pub(crate) const MISSING: &str = "status.download.missing";
 
 /// The key of a range's report that an episode is held by an earlier
 /// episode's file, which was downloaded.
