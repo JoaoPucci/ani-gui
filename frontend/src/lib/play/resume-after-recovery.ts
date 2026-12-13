@@ -22,21 +22,26 @@
  * 0:00 included, so it is kept exactly and wins over a position the
  * pick kept. A switch to the pick's own episode carries none.
  */
-import type { Holds, ServedFile } from './file-place';
+import { placeAt, startIn, type Holds, type ServedFile } from './file-place';
 import { nextWrite } from './write-order';
 
 const MIN_CARRY_SECONDS = 1;
 
 export class RecoveryResume {
-	private pending: { showId: string; episode: number; at: number; written: number } | null = null;
+	private pending: {
+		showId: string;
+		episode: number;
+		at: number;
+		written: number;
+		holds?: Holds;
+	} | null = null;
 
 	/** Remember where playback stood when a recovery began, and what
 	 *  the file it stood in holds after the episode, when it holds more. */
 	capture(showId: string, episode: number, currentTime: number, holds?: Holds): void {
-		void holds;
 		this.pending =
 			currentTime >= MIN_CARRY_SECONDS
-				? { showId, episode, at: currentTime, written: nextWrite() }
+				? { showId, episode, at: currentTime, written: nextWrite(), holds }
 				: null;
 	}
 
@@ -55,12 +60,18 @@ export class RecoveryResume {
 	 *  match hands the position over once, a mismatch discards stale
 	 *  intent. */
 	consume(showId: string, episode: number, served?: ServedFile): number | null {
-		void served;
 		const pending = this.pending;
 		this.pending = null;
-		return pending !== null && pending.showId === showId && pending.episode === episode
-			? pending.at
-			: null;
+		if (pending === null || pending.showId !== showId) return null;
+		const { at, holds } = pending;
+		// Captured in a file that holds a later episode too, the point is
+		// the place the viewer was at ($lib/play/file-place): opened in
+		// the file served for its episode, or in the later episode's own.
+		if (pending.episode === episode) {
+			return holds && served ? startIn(episode, { seconds: at, holds }, served) : at;
+		}
+		const place = holds ? placeAt(pending.episode, at, holds) : null;
+		return place !== null && place.episode === episode ? place.seconds : null;
 	}
 
 	/** Forgets a capture for `showId` — its positions are forgotten

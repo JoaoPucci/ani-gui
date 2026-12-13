@@ -70,11 +70,12 @@ export function armSourceScopedListeners(input: {
 	// moment ago, wherever it falls. A kept point was saved on an
 	// earlier visit, perhaps before the stream's length was known, so
 	// it is checked against the length once the metadata brings it.
-	const recovered = recoveryResume.consume(showId, episode);
 	// A point kept in a file that held the next episode too is the place
 	// the viewer was at, opened in the file served now
-	// ($lib/play/file-place): none when that file does not hold it.
+	// ($lib/play/file-place): none when that file does not hold it. A
+	// recovery's point is read the same way.
 	const served = input.served ?? NOTHING_SAID;
+	const recovered = recoveryResume.consume(showId, episode, served);
 	const keptPoint = recovered === null ? readKept(showId, episode, positions) : null;
 	const kept = keptPoint ? startIn(episode, keptPoint, served) : null;
 	const holds = holdsOf(episode, served);

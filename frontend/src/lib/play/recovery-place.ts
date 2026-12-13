@@ -7,7 +7,7 @@
  * file it serves holds the first alone.
  */
 
-import type { KeptPoint, ServedFile } from './file-place';
+import { holdsOf, placeAt, type KeptPoint, type ServedFile } from './file-place';
 
 /** What a recovery at `seconds` into the file of `episode`, `served`
  *  as its session said, carries to the replacement. */
@@ -16,7 +16,8 @@ export function recoveryPoint(
 	seconds: number,
 	served: ServedFile
 ): { point: KeptPoint; place?: number } {
-	void episode;
-	void served;
-	return { point: { seconds } };
+	const holds = holdsOf(episode, served);
+	const point: KeptPoint = holds ? { seconds, holds } : { seconds };
+	const place = placeAt(episode, seconds, holds).episode;
+	return place > episode ? { point, place } : { point };
 }

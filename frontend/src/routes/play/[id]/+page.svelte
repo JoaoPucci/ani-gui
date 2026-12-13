@@ -170,6 +170,7 @@
 	import { onMenuTabOrType, stepMenuFocus } from '$lib/menu/menu-dom';
 	import { playerSession } from '$lib/play/quality-session';
 	import { recoveryResume } from '$lib/play/resume-after-recovery';
+	import { recoveryPoint } from '$lib/play/recovery-place';
 	import { stallMachine } from '$lib/play/stall-machine';
 	import { createEpisodePageCache, resetEpisodePageCache } from '$lib/detail/episode-page-cache';
 	import { refillEpisodes } from '$lib/refill/apply';
@@ -2903,7 +2904,11 @@
 	 *  back. Forgotten when a stream attaches. */
 	let failedStreamError: string | null = null;
 
-	async function switchToEpisode(targetEp: number) {
+	/** Switch to `targetEp`; `place`, a later episode the file of
+	 *  `targetEp` is expected to hold the viewer's place in, which the
+	 *  backend plays instead when the file it serves holds `targetEp`
+	 *  alone. */
+	async function switchToEpisode(targetEp: number, place?: number) {
 		if (!detail || switchBusy) return;
 		// Single choke point for every navigation path — tile clicks,
 		// prev/next, auto-play-next: an unaired target is a doomed
@@ -2986,7 +2991,8 @@
 							playArgs.caption,
 							playArgs.card_row
 						),
-						(emit, signal) => playStream(playArgs, emit, signal),
+						(emit, signal) =>
+							playStream(place === undefined ? playArgs : { ...playArgs, place }, emit, signal),
 						(p) => {
 							switchProgress = progressLabel(p);
 						}
@@ -3230,7 +3236,14 @@
 		// made recoveries read as the app breaking).
 		// A stream a handoff let go of reads zero: its playhead is the
 		// one it was let go of at.
-		recoveryResume.capture(id, episodeNum, handoff.reloadPoint(videoEl?.currentTime ?? 0));
+		// In a file that holds a later episode too, the point carries what
+		// the file holds, and the replacement is asked with the later
+		// episode the point is in ($lib/play/recovery-place).
+		const from = recoveryPoint(episodeNum, handoff.reloadPoint(videoEl?.currentTime ?? 0), {
+			covers: coversTo,
+			split: coversSplit
+		});
+		recoveryResume.capture(id, episodeNum, from.point.seconds, from.point.holds);
 		// The fresh session gets its own same-stream retry budget.
 		stallMachine.reset();
 		const toast = stallRecoveryToast(reason);
@@ -3298,7 +3311,7 @@
 		// back out only for another show, which the viewer leaving has
 		// already turned away above.)
 		const switchesBefore = switchesStarted;
-		await switchToEpisode(episodeNum);
+		await switchToEpisode(episodeNum, from.place);
 		if (switchesStarted === switchesBefore) playerError ??= restore;
 	}
 
