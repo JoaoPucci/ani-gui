@@ -56,7 +56,7 @@ pub(super) fn moved_to(
 /// Whether `error`, from the play of the later episode instead, says
 /// nothing has that episode in the audio asked: the file served is then
 /// played as asked. Any other failure may pass, and fails the play.
-pub(super) fn nothing_has(error: &AniError) -> bool {
+pub(crate) fn nothing_has(error: &AniError) -> bool {
     matches!(error, AniError::EpisodeUnavailable | AniError::NoDub { .. })
 }
 

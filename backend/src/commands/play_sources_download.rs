@@ -104,6 +104,11 @@ where
     // The file last downloaded, and the last episode it holds when it
     // holds more ([`crate::sources::joins`]).
     let mut held: Option<(u32, u32)> = None;
+    // The file kept at the name of the episode before, found there, and
+    // the last episode the file resolved for it holds: what it holds is
+    // not known, so an episode in it is still asked for, and reported
+    // included only when nothing has it apart.
+    let mut unsure: Option<(u32, u32)> = None;
     for (i, episode) in episodes.iter().enumerate() {
         if let Some(line) = included(held, episode) {
             on_progress(DownloadProgress { line });
@@ -115,12 +120,20 @@ where
             });
         }
         let wanted = request.wanted(episode, version.clone(), copies);
-        let resolved = crate::offer::play::resolve(state, on, &wanted, &mut |id| {
+        let resolved = match crate::offer::play::resolve(state, on, &wanted, &mut |id| {
             on_progress(DownloadProgress {
                 line: super::play_sources::still_downloading(id),
             });
         })
-        .await?;
+        .await
+        {
+            Ok(resolved) => resolved,
+            Err(error) => {
+                let line = included_when_none_has(unsure, episode, error)?;
+                on_progress(DownloadProgress { line });
+                continue;
+            }
+        };
         if i == 0 {
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
@@ -146,7 +159,10 @@ where
         .await?;
         // What the resolved file holds says nothing of a file found at
         // the name, which is the one kept.
-        held = holding.filter(|_| landed == Landed::Fetched);
+        (held, unsure) = match landed {
+            Landed::Fetched => (holding, None),
+            Landed::AlreadyHere => (None, holding),
+        };
         reveal.note(&place.dir);
     }
     Ok(DownloadResponse {
@@ -162,6 +178,24 @@ fn included(held: Option<(u32, u32)>, episode: &str) -> Option<String> {
     let (first, last) = held?;
     let n: u32 = episode.parse().ok()?;
     (first < n && n <= last).then(|| format!("{INCLUDED} {n} {first}"))
+}
+
+/// The report for `episode` when its play failed with `error`: included
+/// in the file kept at the name of the episode before, `unsure` as the
+/// file resolved for it and the last it holds, when that file holds it
+/// and nothing has it apart ([`super::play_sources::nothing_has`]).
+/// Otherwise the failure, which ends the range.
+fn included_when_none_has(
+    unsure: Option<(u32, u32)>,
+    episode: &str,
+    error: AniError,
+) -> Result<String> {
+    if super::play_sources::nothing_has(&error) {
+        if let Some(line) = included(unsure, episode) {
+            return Ok(line);
+        }
+    }
+    Err(error)
 }
 
 /// The key of a range's report that an episode is held by an earlier
