@@ -102,6 +102,16 @@ pub struct CreateSessionResponse {
     /// it. False for every other play.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub line_kept: bool,
+    /// Whether the dub self-check may check this play, an unchecked dub
+    /// from a trusted source that no watched play has counted: it is
+    /// counted once its player is served, and the page asks what the
+    /// check found by the session (`/api/play/dub-check`,
+    /// [`crate::commands::play_sources_dub_check`]), which tells
+    /// nothing unless the sampler takes it or its source has come under
+    /// the full check since the play was answered. False for every other
+    /// play, and for every play with the video sources switched off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dub_check: bool,
     /// Where the quiet settle of a guessed Continue card's play stands
     /// in the video sources ([`crate::sources::registry::guess`]).
     /// `None` for every other play, and for every play with the switch
@@ -187,6 +197,7 @@ fn create_session_inner(
         episode_unverified: false,
         own_listing: false,
         line_kept: false,
+        dub_check: false,
         guess_settle: None,
     })
 }
@@ -367,6 +378,7 @@ mod tests {
             episode_unverified: false,
             own_listing: false,
             line_kept: false,
+            dub_check: false,
             guess_settle: None,
         };
         let s = serde_json::to_string(&r).unwrap();

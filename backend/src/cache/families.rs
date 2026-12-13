@@ -205,8 +205,10 @@ pub(crate) const SOURCE_COUNT: &str = "source-count:v1:";
 /// What the dub check found of a file a video source served for a
 /// dub, per source, show, episode and file: a dub, the source's sub
 /// served as a dub, or a file played unchecked from a source whose dub
-/// is trusted. Kept thirty days. Written only in the video sources'
-/// mode.
+/// is trusted; beside each, the dub self-check's mark that a watched
+/// play of the file was counted. And, per source, show and episode as
+/// the source numbers it, the mark saying why a file was found to hold
+/// no dub. Kept thirty days. Written only in the video sources' mode.
 pub(crate) const SOURCE_DUB: &str = "source-dub:v1:";
 /// The name a download in the video sources found a show filed under
 /// by a released version, per Kitsu entry and download folder, so the

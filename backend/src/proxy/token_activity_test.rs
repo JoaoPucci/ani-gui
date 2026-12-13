@@ -91,3 +91,22 @@ async fn a_media_fetch_note_wakes_whoever_waits_on_it() {
         "the note woke the waiter"
     );
 }
+
+#[test]
+fn a_session_served_media_is_marked_until_it_leaves_the_table() {
+    let table = SessionTable::new();
+    let id = table.insert(StreamSession::new_with_kind(
+        url::Url::parse("https://cdn.example/master.m3u8").expect("url"),
+        MediaKind::Hls,
+        String::new(),
+    ));
+    assert!(!table.media_served(&id));
+    table.note_media_fetch_of(id);
+    assert!(table.media_served(&id));
+    assert!(
+        table.playback_live_at(Instant::now(), WINDOW),
+        "and playback is live, as for any media"
+    );
+    table.remove(&id);
+    assert!(!table.media_served(&id), "gone with its session");
+}

@@ -232,6 +232,7 @@ async fn judged_as(pool: &SqlitePool, source: &Teller, served: Served) -> Judged
         ask: &ask,
         spot: Some(&spot),
         now: NOW,
+        reads: READS,
     };
     judge(&judging, &served).await
 }

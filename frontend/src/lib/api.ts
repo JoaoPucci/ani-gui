@@ -503,6 +503,15 @@ export interface CreateSessionResponse {
 	 *  line, which records another show: record no id, and write no
 	 *  tracker for it. */
 	line_kept?: boolean;
+	/** Whether the dub self-check may check this play: the page asks
+	 *  what it found by the session (`GET /api/play/dub-check`,
+	 *  `dubCheckNow`), which answers `checking` until the player has
+	 *  been served the session and the check, if one runs (the sampler
+	 *  took the play, or its source has come under the full check since
+	 *  it was answered),
+	 *  has finished; then `caught`, or `clean` otherwise. Absent for
+	 *  every other play. */
+	dub_check?: boolean;
 	/** Where the quiet settle of a guessed card's play stands, with the
 	 *  video sources switched on ($lib/play/guess-hold.ts). Absent for
 	 *  every other play, and with the switch off. */
@@ -535,6 +544,17 @@ export function guessSettleNow(ask: GuessSettleAsk): Promise<GuessSettle> {
 export interface GuessSettle {
 	state: GuessSettleState;
 	ticket?: number;
+}
+
+/** Where a play's dub self-check stands: still checking, nothing to
+ *  tell (a real dub, a check that could not say, or no check), or the
+ *  dub caught as the original audio. */
+export const DUB_CHECK_STATES = ['checking', 'clean', 'caught'] as const;
+export type DubCheckState = (typeof DUB_CHECK_STATES)[number];
+
+/** What `GET /api/play/dub-check` answers. */
+export interface DubCheck {
+	state: DubCheckState;
 }
 
 /** Which copy of a season a version is: the provider lists some
@@ -1146,6 +1166,17 @@ export function play(args: PlayArgs): Promise<CreateSessionResponse> {
 			return resp;
 		}
 	);
+}
+
+/** Where the dub self-check of a play's `session` stands
+ *  (`GET /api/play/dub-check`). The backend holds the request up to
+ *  twenty seconds while the check runs, so it goes on the resolve
+ *  lane, beside the play it checks; `signal` cancels it. */
+export function dubCheckNow(session: string, opts: ReadOptions = {}): Promise<DubCheck> {
+	return getJson<DubCheck>(`/api/play/dub-check?session=${encodeURIComponent(session)}`, {
+		...opts,
+		lane: 'resolve'
+	});
 }
 
 /** Play an episode in the user's external media player (default mpv).

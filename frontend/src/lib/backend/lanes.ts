@@ -19,7 +19,10 @@
  *   - `stream`   — the stream proxy; what the player waits on.
  *   - `image`    — `/api/image`, an upstream fetch on a cold cache.
  *   - `probe`    — availability probes, a provider walk each.
- *   - `resolve`  — play resolutions, the user's own and the warms.
+ *   - `resolve`  — play resolutions, the user's own and the warms,
+ *                  and the player's wait on its play's dub check
+ *                  (`dubCheckNow`), open up to 20 s at a time, one at
+ *                  a time.
  *   - `download` — downloads' progress streams, open for the whole
  *                  download.
  *   - `franchise` — the watch-order reads that walk the franchise and

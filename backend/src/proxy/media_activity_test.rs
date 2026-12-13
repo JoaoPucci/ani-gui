@@ -289,3 +289,62 @@ async fn a_segment_request_with_a_bad_token_is_refused_without_marking_playback_
         "a refused request is not media served"
     );
 }
+
+/// A route that serves media marks the session it served as one a
+/// player started on (`SessionTable::media_served`), and no other: the
+/// dub self-check of a play waits on its own session, not on the
+/// episode before it still playing.
+#[tokio::test]
+async fn the_media_routes_mark_their_own_session_served() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(wm_path("/seg-001.ts"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"payload".to_vec()))
+        .mount(&server)
+        .await;
+    let (router, sessions, id, secret) = proxy_on("http://127.0.0.1:9/master.m3u8");
+    let other = sessions.insert(StreamSession::new_with_kind(
+        url::Url::parse("https://cdn.example/other.m3u8").expect("url"),
+        MediaKind::Hls,
+        String::new(),
+    ));
+    assert!(!sessions.media_served(&id), "nothing served yet");
+    let _ = get(
+        router.clone(),
+        &format!("/s/{}/master.m3u8", id.as_string()),
+    )
+    .await;
+    assert!(sessions.media_served(&id), "its master");
+    assert!(!sessions.media_served(&other), "not another session");
+    let seg = format!("{}/seg-001.ts", server.uri());
+    let token = sign_segment(&secret, other, &seg);
+    let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(seg.as_bytes());
+    let status = get(
+        router,
+        &format!("/s/{}/seg?u={encoded}&t={token}", other.as_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(sessions.media_served(&other), "its segment");
+}
+
+#[tokio::test]
+async fn an_mp4_range_marks_its_session_served_and_a_refusal_marks_nothing() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(wm_path("/file.mp4"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![7u8; 64]))
+        .mount(&server)
+        .await;
+    let (router, sessions, hls, _) = proxy_on("https://cdn.example/master.m3u8");
+    let mp4 = sessions.insert(StreamSession::new_with_kind(
+        url::Url::parse(&format!("{}/file.mp4", server.uri())).expect("mp4 url"),
+        MediaKind::Mp4,
+        String::new(),
+    ));
+    let refused = get(router.clone(), &format!("/s/{}/file.mp4", hls.as_string())).await;
+    assert_eq!(refused, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert!(!sessions.media_served(&hls), "a refusal serves nothing");
+    let _ = get(router, &format!("/s/{}/file.mp4", mp4.as_string())).await;
+    assert!(sessions.media_served(&mp4));
+}

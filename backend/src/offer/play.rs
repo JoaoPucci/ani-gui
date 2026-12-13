@@ -18,6 +18,7 @@
 //! inside that source, behind [`crate::sources::Source`]:
 //! nothing here changes when it arrives.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use super::plan::Copies;
@@ -27,6 +28,7 @@ use crate::app::AppState;
 use crate::cache::SqlitePool;
 use crate::error::AniError;
 use crate::foundation::{self, witness::Witness, Ask};
+use crate::sources::dub::Sample;
 use crate::sources::{Cx, EpisodeAsk, RequestClass, ShowQuery, SiteAccess, SourceId};
 
 /// What a play asks of the video sources.
@@ -73,6 +75,36 @@ pub async fn resolve(
     wanted: &Wanted<'_>,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Resolved, AniError> {
+    resolve_on(state, on, wanted, on_still, false)
+        .await
+        .map(|(resolved, _)| resolved)
+}
+
+/// [`resolve`] for the player: a silent dub from a trusted source that
+/// plays unchecked, never counted before, is answered beside the play,
+/// for the self-check to count once a player is served it
+/// ([`run::run_sampling`]).
+///
+/// # Errors
+/// As [`resolve`].
+pub async fn resolve_sampling(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    wanted: &Wanted<'_>,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+) -> Result<(Resolved, Option<Sample>), AniError> {
+    resolve_on(state, on, wanted, on_still, true).await
+}
+
+/// [`resolve`], the self-check's record read in every play, and the
+/// play sampled when `sampling`.
+async fn resolve_on(
+    state: &Arc<AppState>,
+    on: SourcesOn,
+    wanted: &Wanted<'_>,
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+    sampling: bool,
+) -> Result<(Resolved, Option<Sample>), AniError> {
     let mut since = run::Since::now();
     let seats = super::standing::seats(state, on);
     // The catalogue's read comes first, and counts toward the
@@ -85,27 +117,42 @@ pub async fn resolve(
         .find(|seat| seat.usable)
         .map(|seat| seat.source.descriptor().id);
     let show = run::before(show_for(state, on, wanted), &mut since, first, on_still).await;
-    played_since(
+    let (pool, asking) = (
         &state.cache_pool,
-        show,
-        &seats,
         (&wanted.ask, wanted.copies, wanted.class),
-        since,
-        on_still,
-    )
-    .await
+    );
+    let install = Some((state.state_dir.as_path(), sampling));
+    played_on(pool, show, &seats, asking, (since, install), on_still).await
 }
 
 /// [`resolve`] over `seats` for `show`, for a play of `class` that
-/// began at `since`: the plan run, and its outcome as the play's.
+/// began at `since`, on an install with no self-check record: the plan
+/// run, and its outcome as the play's.
+#[cfg(test)]
 pub(crate) async fn played_since(
     pool: &SqlitePool,
     show: ShowQuery,
     seats: &[Seat],
-    (ask, copies, class): (&EpisodeAsk, Copies, RequestClass),
+    asking: (&EpisodeAsk, Copies, RequestClass),
     since: run::Since,
     on_still: &mut (dyn FnMut(SourceId) + Send),
 ) -> Result<Resolved, AniError> {
+    played_on(pool, show, seats, asking, (since, None), on_still)
+        .await
+        .map(|(resolved, _)| resolved)
+}
+
+/// The plan run over `seats` for `show`, with the self-check's record
+/// read from the state directory `install` names, and the play sampled
+/// when it says so; with none, every source trusted as declared.
+async fn played_on(
+    pool: &SqlitePool,
+    show: ShowQuery,
+    seats: &[Seat],
+    (ask, copies, class): (&EpisodeAsk, Copies, RequestClass),
+    (since, install): (run::Since, Option<(&Path, bool)>),
+    on_still: &mut (dyn FnMut(SourceId) + Send),
+) -> Result<(Resolved, Option<Sample>), AniError> {
     let asked = run::Asked {
         show: &show,
         ask,
@@ -115,8 +162,17 @@ pub(crate) async fn played_since(
         },
         copies,
     };
-    match run::run_since(pool, seats, &asked, since, on_still).await {
-        Ok(played) => Ok(Resolved { show, played }),
+    let ran = match install {
+        Some((dir, true)) => run::run_sampling(pool, seats, &asked, since, on_still, dir).await,
+        Some((dir, false)) => run::run_reading(pool, seats, &asked, since, on_still, dir)
+            .await
+            .map(|played| (played, None)),
+        None => run::run_since(pool, seats, &asked, since, on_still)
+            .await
+            .map(|played| (played, None)),
+    };
+    match ran {
+        Ok((played, sample)) => Ok((Resolved { show, played }, sample)),
         Err(Unserved::NotNow) => Err(AniError::NotPlayableNow),
         Err(Unserved::Unavailable) => Err(AniError::EpisodeUnavailable),
         Err(Unserved::NoDub { sub_served }) => Err(AniError::NoDub { sub_served }),

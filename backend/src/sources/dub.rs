@@ -47,8 +47,15 @@ use crate::sources::{Cx, EpisodeAsk, Served, ShowQuery, Source};
 mod compare;
 #[path = "dub/files.rs"]
 mod files;
+#[path = "dub/install.rs"]
+pub mod install;
 #[path = "dub/kept.rs"]
 pub mod kept;
+#[path = "dub/sample.rs"]
+pub mod sample;
+#[path = "dub/sampled.rs"]
+mod sampled;
+pub use sampled::Sample;
 
 pub use files::{ProxyFiles, StreamFiles};
 use kept::{FileKey, Kept};
@@ -110,42 +117,60 @@ pub struct Judging<'a> {
     pub spot: Option<&'a Spot>,
     /// The present moment, in seconds since 1970-01-01.
     pub now: u64,
+    /// How long the check's reads have together, all but the wait for
+    /// the sub: [`READS`] in a play, longer for the sampled check,
+    /// which nobody waits on and which reads behind a starting player.
+    pub reads: Duration,
 }
 
-/// What a play does with `served`, a file served for a dub. See the
-/// module docs.
-pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
-    let trusted = judging
-        .source
-        .descriptor()
-        .trusts
-        .dub_same_as_sub
-        .is_trusted();
+/// What judging a file found: what the play does with it, and whether
+/// it plays unchecked, a file that says nothing of its audio from a
+/// source trusted for its dub, judged now or kept so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Judgment {
+    /// What the play does with the file.
+    pub judged: Judged,
+    /// Whether the file plays unchecked, on the source's trust alone:
+    /// what the self-check may count, once ([`sample`],
+    /// [`kept::mark_counted`]).
+    pub unchecked: bool,
+}
+
+/// [`judge`], with the source's dub `trusted` or checked as the caller
+/// says: a source the self-check caught on this install is checked
+/// whatever its descriptor declares ([`install`]).
+pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: bool) -> Judgment {
     let file = judging.file(served);
-    match kept::read(judging.pool, &file) {
-        Some(Kept::Real) => return Judged::Plays,
-        // The file was found to be the source's sub: the sub is served.
-        Some(Kept::SameAsSub) => return Judged::NotADub { sub_served: true },
-        Some(Kept::Unchecked) if trusted => return Judged::Plays,
-        Some(Kept::Unchecked) | None => {}
+    let kept = kept::read(judging.pool, &file);
+    if let Some(judged) = kept_answer(kept, trusted) {
+        return Judgment {
+            judged,
+            unchecked: kept == Some(Kept::Unchecked),
+        };
     }
     let Some(files) = judging.source.files() else {
-        return Judged::Plays;
+        return Judgment::of(Judged::Plays);
     };
     let started = tokio::time::Instant::now();
     let referer = served.stream.referer.as_deref();
-    let read = tokio::time::timeout(READS, files.text(&judging.cx, &served.stream.url, referer));
+    let read = tokio::time::timeout(
+        judging.reads,
+        files.text(&judging.cx, &served.stream.url, referer),
+    );
     let Ok(Ok((text, from))) = read.await else {
-        return Judged::Plays;
+        return Judgment::of(Judged::Plays);
     };
     let defines = defines(&text, &from);
     let text = as_read(&text, &from, &Variables::new());
     let declared = dub_declared(text.as_bytes());
     match (declared, trusted) {
-        (Declared::Yes, _) => judging.kept(&file, Kept::Real),
-        (Declared::Unclear, _) => Judged::Plays,
-        (Declared::No, _) => judging.no_dub(false),
-        (Declared::Silent, true) => judging.kept(&file, Kept::Unchecked),
+        (Declared::Yes, _) => Judgment::of(judging.kept(&file, Kept::Real)),
+        (Declared::Unclear, _) => Judgment::of(Judged::Plays),
+        (Declared::No, _) => Judgment::of(judging.no_dub(false)),
+        (Declared::Silent, true) => Judgment {
+            judged: judging.kept(&file, Kept::Unchecked),
+            unchecked: true,
+        },
         (Declared::Silent, false) => {
             let dub = compare::Read {
                 text,
@@ -153,9 +178,43 @@ pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
                 referer,
                 defines,
             };
-            let left = READS.saturating_sub(started.elapsed());
+            let left = judging.reads.saturating_sub(started.elapsed());
             let copy = served.listed.as_ref().and_then(|row| row.copy);
-            judging.compared(&*files, &dub, &file, copy, left).await
+            Judgment::of(judging.compared(&*files, &dub, &file, copy, left).await)
+        }
+    }
+}
+
+/// What a play does with `served`, a file served for a dub, its source
+/// trusted or checked as its descriptor declares. See the module docs.
+pub async fn judge(judging: &Judging<'_>, served: &Served) -> Judged {
+    let trusted = judging
+        .source
+        .descriptor()
+        .trusts
+        .dub_same_as_sub
+        .is_trusted();
+    judge_trusting(judging, served, trusted).await.judged
+}
+
+/// What `kept`, the verdict kept of a file, answers for a source whose
+/// dub is `trusted` or checked: `None` when the file is to be read.
+const fn kept_answer(kept: Option<Kept>, trusted: bool) -> Option<Judged> {
+    match kept {
+        Some(Kept::Real) => Some(Judged::Plays),
+        // The file was found to be the source's sub: the sub is served.
+        Some(Kept::SameAsSub) => Some(Judged::NotADub { sub_served: true }),
+        Some(Kept::Unchecked) if trusted => Some(Judged::Plays),
+        Some(Kept::Unchecked) | None => None,
+    }
+}
+
+impl Judgment {
+    /// `judged`, of a file that does not play unchecked.
+    const fn of(judged: Judged) -> Self {
+        Self {
+            judged,
+            unchecked: false,
         }
     }
 }
@@ -262,6 +321,10 @@ fn defines(text: &str, from: &str) -> Variables {
 #[cfg(test)]
 #[path = "dub/dub_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dub/testing.rs"]
+pub(crate) mod testing;
 
 #[cfg(test)]
 #[path = "dub/compare_prop_test.rs"]

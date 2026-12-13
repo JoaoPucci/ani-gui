@@ -15,6 +15,11 @@ pub(crate) struct StoodIn {
     /// `None` for everything.
     holding: Option<(u32, Vec<u32>)>,
     asked: std::sync::Mutex<Vec<(u32, u32)>>,
+    /// Where its streams are served from; `https://cdn.invalid` when
+    /// unset.
+    serving_at: Option<String>,
+    /// The audio each resolve asked for, in order.
+    resolved: std::sync::Mutex<Vec<Audio>>,
 }
 
 impl StoodIn {
@@ -23,8 +28,22 @@ impl StoodIn {
     pub(crate) fn holding(entry: u32, episodes: impl IntoIterator<Item = u32>) -> Self {
         Self {
             holding: Some((entry, episodes.into_iter().collect())),
-            asked: std::sync::Mutex::default(),
+            ..Self::default()
         }
+    }
+
+    /// The site, serving its streams from `base`: an episode's at
+    /// `<base>/<entry>/<episode>/master.m3u8`, whatever the audio.
+    pub(crate) fn serving_at(self, base: &str) -> Self {
+        Self {
+            serving_at: Some(base.to_string()),
+            ..self
+        }
+    }
+
+    /// The audio each resolve asked for, in order.
+    pub(crate) fn resolved(&self) -> Vec<Audio> {
+        self.resolved.lock().expect("log").clone()
     }
 
     /// What the site was asked, in order.
@@ -50,11 +69,13 @@ impl Pages for StoodIn {
         &self,
         entry: u32,
         episode: u32,
-        _audio: Audio,
+        audio: Audio,
         _quality: &str,
     ) -> Result<Option<ResolvedStream>, Staged> {
+        self.resolved.lock().expect("log").push(audio);
+        let base = self.serving_at.as_deref().unwrap_or("https://cdn.invalid");
         Ok(self.holds(entry, episode).then(|| ResolvedStream {
-            url: format!("https://cdn.invalid/{entry}/{episode}/master.m3u8"),
+            url: format!("{base}/{entry}/{episode}/master.m3u8"),
             referer: None,
             subtitles: Vec::new(),
         }))
