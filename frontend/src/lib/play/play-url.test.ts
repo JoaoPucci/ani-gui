@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlayQuery, coversOf, splitOf } from './play-url';
+import { buildPlayQuery, coversOf, servedCopyOf, splitOf } from './play-url';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
@@ -73,6 +73,20 @@ describe('buildPlayQuery', () => {
 		const q = buildPlayQuery(baseSession(), 1);
 		expect(q).not.toContain('q=');
 		expect(q).not.toContain('md=');
+	});
+});
+
+describe('the copy served', () => {
+	const params = (q: string) => new URLSearchParams(q.replace(/^\?/, ''));
+
+	it('carries the copy the session says served, and none for the numbered copy', () => {
+		const q = buildPlayQuery(baseSession({ version: 'uncensored' }), 1);
+		expect(params(q).get('copy')).toBe('uncensored');
+		expect(servedCopyOf(params(q))).toBe('uncensored');
+		const plain = buildPlayQuery(baseSession(), 1);
+		expect(plain).not.toContain('copy');
+		expect(servedCopyOf(params(plain))).toBeNull();
+		expect(servedCopyOf(params('copy='))).toBeNull();
 	});
 });
 
