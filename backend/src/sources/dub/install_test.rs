@@ -441,3 +441,31 @@ fn a_set_aside_that_cannot_be_put_in_place_leaves_no_temporary_copy() {
         "the record stays until its copy is aside"
     );
 }
+
+/// A record that is a link to a read-only file elsewhere, in a synced
+/// folder say, is replaced by the next write without the file it
+/// pointed at losing its read-only attribute: only the link is the
+/// record's. Windows only, where the attribute is cleared before a
+/// rename; a process that may not make links checks nothing.
+#[cfg(windows)]
+#[test]
+fn a_record_linked_elsewhere_leaves_the_linked_file_read_only() {
+    let dir = tempfile::tempdir().expect("dir");
+    let elsewhere = tempfile::tempdir().expect("elsewhere");
+    let target = elsewhere.path().join("kept.json");
+    std::fs::write(&target, b"{}").expect("a file elsewhere");
+    if !made_read_only(&target) {
+        return;
+    }
+    if std::os::windows::fs::symlink_file(&target, path_in(dir.path())).is_err() {
+        return;
+    }
+    record(dir.path(), ORDER[0], Found::Unknown);
+    assert!(
+        std::fs::metadata(&target)
+            .expect("still there")
+            .permissions()
+            .readonly(),
+        "the file linked to keeps its read-only attribute"
+    );
+}
