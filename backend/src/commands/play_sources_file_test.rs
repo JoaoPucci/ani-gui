@@ -89,20 +89,37 @@ mod copies {
     }
 
     #[test]
-    fn a_file_another_copy_served_is_played_as_asked() {
-        // The numbered copy's file of 1 holds 1 alone; the uncensored
-        // copy's file says nothing by it, so Continue's place in 2 is
-        // not moved to 2's own play.
+    fn a_file_another_copy_served_plays_the_place_in_its_own_episode() {
+        // Continue's place in 2 came from the numbered copy's file of 1
+        // and 2. A file another copy served at 1 holds what that copy
+        // lists, which nothing kept says reaches 2, so 2 plays as its
+        // own episode, whatever the numbered copy keeps.
         let pool = crate::cache::open_in_memory().expect("in-memory cache");
         let scope = ShowScope::new(ORDER[2], "7", Audio::Sub);
+        let uncensored = || resolved(Some("uncensored"));
+        assert_eq!(
+            moved_to(&pool, "7", &ask(), &uncensored(), Some(2)),
+            Some(2)
+        );
+        joins::record(&pool, &scope, JOIN);
+        assert_eq!(
+            moved_to(&pool, "7", &ask(), &uncensored(), Some(2)),
+            Some(2)
+        );
+        // The numbered copy's own file of 1 and 2 holds the place.
+        assert_eq!(moved_to(&pool, "7", &ask(), &resolved(None), Some(2)), None);
+        joins::forget(&pool, &scope, 1);
         joins::note_alone(&pool, &scope, 1);
+        assert_eq!(
+            moved_to(&pool, "7", &ask(), &uncensored(), Some(2)),
+            Some(2)
+        );
         assert_eq!(
             moved_to(&pool, "7", &ask(), &resolved(None), Some(2)),
             Some(2)
         );
-        assert_eq!(
-            moved_to(&pool, "7", &ask(), &resolved(Some("uncensored")), Some(2)),
-            None
-        );
+        // No place, or one not after the episode, moves nothing.
+        assert_eq!(moved_to(&pool, "7", &ask(), &uncensored(), None), None);
+        assert_eq!(moved_to(&pool, "7", &ask(), &uncensored(), Some(1)), None);
     }
 }
