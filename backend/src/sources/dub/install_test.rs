@@ -110,10 +110,16 @@ fn a_record_that_does_not_parse_is_kept_aside_and_a_new_one_started() {
         "a read alone moves nothing"
     );
     assert!(
-        !count_drawing(dir.path(), ORDER[0], || 0),
-        "the new record keeps the source checked: nothing counted"
+        count_drawing(dir.path(), ORDER[0], || 7),
+        "the new record rechecks the source: its play is counted and checked"
     );
-    assert_eq!(read(dir.path()), checking_every_trusted_source());
+    let mut rechecking = checking_every_trusted_source();
+    let counted = rechecking
+        .sources
+        .entry(ORDER[0].label().to_string())
+        .or_default();
+    (counted.offset, counted.seen, counted.sampled) = (Some(7), 1, 1);
+    assert_eq!(read(dir.path()), rechecking);
     assert_eq!(
         std::fs::read(path_in(dir.path()).with_extension("json.bad")).expect("kept aside"),
         b"{ not json",
@@ -123,8 +129,10 @@ fn a_record_that_does_not_parse_is_kept_aside_and_a_new_one_started() {
 
 /// The record a write starts in place of one that did not parse: the
 /// hits it held cannot be known, so every source whose dub is trusted
-/// is under the full check, since a moment unknown.
-fn checking_every_trusted_source() -> Record {
+/// is rechecked, every counted play checked, from no clean check yet.
+/// Changed from putting each under the full check for good, on the
+/// maintainer's answer: check, then trust again.
+pub(super) fn checking_every_trusted_source() -> Record {
     let mut record = Record::default();
     for id in ORDER
         .iter()
@@ -133,7 +141,7 @@ fn checking_every_trusted_source() -> Record {
         record.sources.insert(
             id.label().to_string(),
             Watched {
-                full_check_since: Some(UNREADABLE_SINCE),
+                rechecking: Some(0),
                 ..Watched::default()
             },
         );
@@ -142,28 +150,26 @@ fn checking_every_trusted_source() -> Record {
 }
 
 #[tokio::test]
-async fn a_play_reading_a_record_that_does_not_parse_sets_it_aside_for_one_that_checks() {
+async fn a_play_reading_a_record_that_does_not_parse_sets_it_aside_for_one_that_rechecks() {
     // Plays only read the record, and a play of a source under the full
     // check counts nothing: left in place, an unparseable record would
     // never be written again, and every trusted source checked for
     // good with Diagnostics showing nothing. The play's read sets it
-    // aside, and the new record says what is in force.
+    // aside, and the new record says what is in force: every trusted
+    // source rechecked, not under the full check.
     let dir = tempfile::tempdir().expect("dir");
     std::fs::write(path_in(dir.path()), b"{ not json").expect("seed");
     assert_eq!(
         under_full_check_in_turn(dir.path().to_path_buf(), ORDER[0]).await,
-        Some(UNREADABLE_SINCE)
+        None,
+        "rechecked: its plays are counted, and every one checked"
     );
     assert_eq!(read(dir.path()), checking_every_trusted_source());
+    assert_eq!(under_full_check(dir.path(), ORDER[0]), None);
     assert_eq!(
-        under_full_check(dir.path(), ORDER[0]),
-        Some(UNREADABLE_SINCE),
-        "the first source's dub is trusted: now checked"
-    );
-    assert_eq!(
-        under_full_check(dir.path(), ORDER[1]),
+        read(dir.path()).sources.get(ORDER[1].label()),
         None,
-        "the second's is checked anyway: not named"
+        "the second's dub is checked anyway: not named"
     );
     assert_eq!(
         std::fs::read(path_in(dir.path()).with_extension("json.bad")).expect("kept aside"),
@@ -386,8 +392,8 @@ fn a_read_only_bad_copy_is_replaced_by_the_next_set_aside() {
     let _ = count_drawing(dir.path(), ORDER[0], || 0);
     assert_eq!(std::fs::read(&bad).expect("kept aside"), b"{ not json");
     assert_eq!(
-        readable(dir.path()).map(|r| r.sources[ORDER[0].label()].full_check_since),
-        Ok(Some(UNREADABLE_SINCE)),
+        readable(dir.path()).map(|r| r.sources[ORDER[0].label()].rechecking),
+        Ok(Some(0)),
         "the record replaced"
     );
 }

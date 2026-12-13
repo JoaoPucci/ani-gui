@@ -343,7 +343,10 @@ async fn a_play_whose_source_was_caught_since_it_was_answered_is_checked_and_not
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_play_whose_record_stopped_parsing_since_it_was_answered_is_checked_and_not_counted() {
+async fn a_play_whose_record_stopped_parsing_since_it_was_answered_is_counted_into_the_recheck() {
+    // The record set aside by the check's read rechecks the source: the
+    // play is counted and checked, and a hit ends the recheck with the
+    // source under the full check for good.
     let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
     install_at(&state, 0);
     let log = fake::log();
@@ -355,8 +358,11 @@ async fn a_play_whose_record_stopped_parsing_since_it_was_answered_is_checked_an
         DubCheckState::Caught
     );
     let kept = watched(&state);
-    assert_eq!((kept.seen, kept.sampled), (0, 0), "not counted");
-    assert_eq!(kept.full_check_since, Some(install::UNREADABLE_SINCE));
+    assert_eq!((kept.seen, kept.sampled), (1, 1), "counted and checked");
+    assert_eq!(kept.rechecking, None, "the hit ends the recheck");
+    assert!(kept
+        .full_check_since
+        .is_some_and(|since| since != install::UNREADABLE_SINCE));
     assert!(install::path_in(&state.state_dir)
         .with_extension("json.bad")
         .exists());

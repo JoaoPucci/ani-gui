@@ -45,3 +45,39 @@ fn offset_three_samples_the_eighteenth_play() {
     let taken: Vec<u64> = (0..40).filter(|seen| sampled(*seen, 3)).collect();
     assert_eq!(taken, vec![17, 37]);
 }
+
+fn check() -> impl Strategy<Value = crate::sources::dub::install::Found> {
+    use crate::sources::dub::install::Found;
+    prop_oneof![Just(Found::Clean), Just(Found::Unknown)]
+}
+
+proptest! {
+    #[test]
+    fn a_recheck_ends_at_its_twentieth_clean_check(checks in proptest::collection::vec(check(), 0..60)) {
+        use crate::sources::dub::install::Found;
+        use super::{rechecked, RECHECK};
+        // Checks that could not say do not count; the recheck ends at
+        // the RECHECK-th clean one, and stays ended.
+        let mut rechecking = Some(0);
+        let mut clean = 0;
+        for found in &checks {
+            rechecking = rechecked(rechecking, found);
+            if *found == Found::Clean {
+                clean += 1;
+            }
+            let expected = (clean < RECHECK).then_some(clean);
+            prop_assert_eq!(rechecking, expected);
+        }
+    }
+
+    #[test]
+    fn a_hit_ends_any_recheck(clean in any::<u64>()) {
+        use crate::sources::dub::install::{Found, Hit};
+        prop_assert_eq!(super::rechecked(Some(clean), &Found::Hit(Hit::default())), None);
+    }
+
+    #[test]
+    fn no_check_starts_a_recheck(found in check()) {
+        prop_assert_eq!(super::rechecked(None, &found), None);
+    }
+}

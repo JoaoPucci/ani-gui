@@ -14,6 +14,18 @@ pub const fn sampled(seen: u64, offset: u64) -> bool {
     (seen % EVERY + offset % EVERY).is_multiple_of(EVERY)
 }
 
+/// How many checks must come back clean, every counted play checked,
+/// before a source whose record was set aside is sampled again.
+pub const RECHECK: u64 = 20;
+
+/// The recheck of a source after a set-aside, `rechecking` clean checks
+/// in (`None`: none runs), once a check finds `found`.
+#[must_use]
+pub const fn rechecked(rechecking: Option<u64>, found: &super::install::Found) -> Option<u64> {
+    let _ = found;
+    rechecking
+}
+
 #[cfg(test)]
 #[path = "sample_prop_test.rs"]
 mod prop_tests;

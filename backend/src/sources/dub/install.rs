@@ -72,6 +72,11 @@ pub struct Watched {
     /// Since when the source is under the full check on this install,
     /// in seconds since 1970-01-01: the first hit's moment.
     pub full_check_since: Option<u64>,
+    /// While the source is rechecked after its record was set aside:
+    /// the checks so far that came back clean, of the
+    /// [`super::sample::RECHECK`] needed before it is sampled again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rechecking: Option<u64>,
 }
 
 /// A check that found the sub served as a dub.
@@ -266,3 +271,7 @@ pub use turn::{
 #[cfg(test)]
 #[path = "install_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "install_recheck_test.rs"]
+mod recheck_tests;
