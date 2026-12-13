@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::{path_in, Record, UNREADABLE_SINCE};
+use super::{path_in, Record};
 use replace::replaced;
 
 /// The record in `state_dir`, for Diagnostics: an install's that
@@ -52,7 +52,7 @@ fn bytes_at(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 
 /// The record at `path`, to be changed: none yet is an empty one. A
 /// record that does not parse is copied aside, to `.bad` beside it, and
-/// one that keeps every trusted source under the full check starts
+/// one that rechecks every trusted source starts
 /// ([`checking_every_trusted_source`]); a file that cannot be read is
 /// an error, so that nothing writes over what it could not read.
 pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
@@ -74,8 +74,9 @@ pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
 }
 
 /// The record started in place of one that did not parse: the hits it
-/// held cannot be known, so every source whose dub is trusted is under
-/// the full check, since a moment unknown ([`UNREADABLE_SINCE`]).
+/// held cannot be known, so every source whose dub is trusted is
+/// rechecked, each counted play checked, from no clean check yet
+/// ([`super::Watched::rechecking`]).
 fn checking_every_trusted_source() -> Record {
     let mut record = Record::default();
     for id in crate::sources::registry::ORDER
@@ -86,7 +87,7 @@ fn checking_every_trusted_source() -> Record {
             .sources
             .entry(id.label().to_string())
             .or_default()
-            .full_check_since = Some(UNREADABLE_SINCE);
+            .rechecking = Some(0);
     }
     record
 }

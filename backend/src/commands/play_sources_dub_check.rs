@@ -15,7 +15,8 @@
 //! removes it), and media served for another session starts nothing.
 //! A play the sampler does not take tells nothing, unless its source
 //! has come under the full check since the play was answered (caught,
-//! or its record unreadable). For one it takes, and for every such
+//! or its record unreadable). For one it takes (each counted play
+//! while its source is rechecked after a set-aside), and for every such
 //! play, [`SETTLE`] later, past the first segments a starting player asks
 //! for, the full check runs
 //! ([`crate::sources::dub::Sample::check`]): the same source's

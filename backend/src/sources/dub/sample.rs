@@ -19,11 +19,25 @@ pub const fn sampled(seen: u64, offset: u64) -> bool {
 pub const RECHECK: u64 = 20;
 
 /// The recheck of a source after a set-aside, `rechecking` clean checks
-/// in (`None`: none runs), once a check finds `found`.
+/// in (`None`: none runs), once a check finds `found`: one more clean
+/// check, over at the [`RECHECK`]th; over at a hit, which puts the
+/// source under the full check for good; and as it was after a check
+/// that could not say, which shows nothing clean.
 #[must_use]
 pub const fn rechecked(rechecking: Option<u64>, found: &super::install::Found) -> Option<u64> {
-    let _ = found;
-    rechecking
+    use super::install::Found;
+    match (rechecking, found) {
+        (None, _) | (Some(_), Found::Hit(_)) => None,
+        (Some(clean), Found::Unknown) => Some(clean),
+        (Some(clean), Found::Clean) => {
+            let clean = clean.saturating_add(1);
+            if clean >= RECHECK {
+                None
+            } else {
+                Some(clean)
+            }
+        }
+    }
 }
 
 #[cfg(test)]

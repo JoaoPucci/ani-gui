@@ -7,8 +7,9 @@
 //! sampler ([`super::sample`]), drawn once at the first play counted;
 //! how many files' first watched plays were counted and how many were
 //! sampled; what the checks found, a hit with its date, show and
-//! episode; and since when the source is under the full check on this
-//! install.
+//! episode; since when the source is under the full check on this
+//! install; and, while it is rechecked after a set-aside, how many of
+//! the [`super::sample::RECHECK`] clean checks it needs have come back.
 //!
 //! **Why here, and not in the cache.** "Clear cache" deletes every row
 //! of the metadata cache and every cached image; it leaves the state
@@ -25,8 +26,10 @@
 //! be known. One that cannot be read is never written over: every write
 //! is refused while it cannot. One that does not parse is copied aside
 //! to `.bad` at the next play's read of the full-check mark, or the next
-//! write, and replaced once a record that keeps every trusted source
-//! under the full check is written, so what is in force is on disk. Writes go
+//! write, and replaced once a record is written that rechecks every
+//! trusted source: each counted play is checked after it plays until
+//! [`super::sample::RECHECK`] checks come back clean, and a hit among
+//! them puts the source under the full check for good. Writes go
 //! to a temporary file renamed over the record, so a write cut short
 //! leaves the old record whole; a read-only record, copy or leftover
 //! temporary file refuses none of them. One process-wide lock holds each
@@ -107,12 +110,12 @@ pub enum Found {
 impl Watched {
     /// Count one file's first watched play, drawing the offset with
     /// `draw` when none is drawn yet, and say whether the play is
-    /// sampled.
+    /// sampled: every one while the source is rechecked.
     pub fn counted(&mut self, draw: impl FnOnce() -> u64) -> bool {
         let offset = *self
             .offset
             .get_or_insert_with(|| draw() % super::sample::EVERY);
-        let taken = super::sample::sampled(self.seen, offset);
+        let taken = self.rechecking.is_some() || super::sample::sampled(self.seen, offset);
         self.seen = self.seen.saturating_add(1);
         if taken {
             self.sampled = self.sampled.saturating_add(1);
@@ -120,8 +123,10 @@ impl Watched {
         taken
     }
 
-    /// Keep what a sampled check found.
+    /// Keep what a sampled check found, a step of the recheck while one
+    /// runs ([`super::sample::rechecked`]).
     pub fn found(&mut self, found: Found) {
+        self.rechecking = super::sample::rechecked(self.rechecking, &found);
         match found {
             Found::Clean => self.clean = self.clean.saturating_add(1),
             Found::Unknown => self.unknown = self.unknown.saturating_add(1),
@@ -142,9 +147,8 @@ pub fn path_in(state_dir: &Path) -> PathBuf {
 /// What [`under_full_check`] answers for every source while the record
 /// cannot be read: under the full check, since a moment unknown. The
 /// hits it held cannot be known, so no source's trust is taken on it.
-/// Also the moment written for every trusted source in the record that
-/// replaces one that did not parse: whatever shows the record reads it
-/// as unknown, never as a date.
+/// Never written: the record that replaces one that did not parse
+/// rechecks every trusted source instead ([`Watched::rechecking`]).
 pub const UNREADABLE_SINCE: u64 = 0;
 
 /// Since when `id` is under the full check on this install, if it is;
