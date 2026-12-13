@@ -16,6 +16,10 @@
  */
 
 import type { ChoiceStorage } from './version-choice';
+import type { LaunchFlags } from '$lib/flags';
+
+/** The window whose launch flags say whether the sources are on. */
+type FlagsWindow = { aniGui?: { flags?: LaunchFlags } } | undefined;
 
 /** How many shows' served copies are kept; the oldest go first. */
 export const MAX_SERVED = 500;
@@ -64,8 +68,10 @@ export function rememberServedCopy(
 	kitsuId: string,
 	audio: string,
 	copy: string | null,
-	storage: ChoiceStorage | null = defaultStorage()
+	storage: ChoiceStorage | null = defaultStorage(),
+	win: FlagsWindow = globalThis.window
 ): boolean {
+	void win;
 	if (!kitsuId || !storage) return false;
 	const others = load(storage).filter(([id, mode]) => !(id === kitsuId && mode === audio));
 	const next: Kept = [...others, [kitsuId, audio, copy ?? '']];
@@ -84,8 +90,10 @@ export function askedCopy(
 	kitsuId: string,
 	audio: string | null,
 	chosen: string | undefined,
-	storage: ChoiceStorage | null = defaultStorage()
+	storage: ChoiceStorage | null = defaultStorage(),
+	win: FlagsWindow = globalThis.window
 ): string | undefined {
+	void win;
 	const served = audio === null ? undefined : servedCopy(kitsuId, audio, storage);
 	return served === undefined ? chosen : (served ?? undefined);
 }
