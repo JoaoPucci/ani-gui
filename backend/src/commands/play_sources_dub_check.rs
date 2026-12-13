@@ -193,8 +193,9 @@ async fn counted_now(state: &AppState, sample: &Sample) -> Option<Count> {
     Some(counted)
 }
 
-/// What the check of a play does once its count came to `count`
-/// (`None`: the file was counted before).
+/// What the check of a play does next: once its player started, its
+/// source under the full check, or its count came to what it did
+/// ([`after_count`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Next {
     /// The sampler took it: the full check, and what it finds recorded.
@@ -205,7 +206,8 @@ enum Next {
     Tell,
 }
 
-/// [`Next`], for a count that came to `count`.
+/// [`Next`], for a count that came to `count` (`None`: the file was
+/// counted before).
 const fn after_count(count: Option<Count>) -> Next {
     match count {
         Some(Count::Kept(true)) => Next::Sample,
