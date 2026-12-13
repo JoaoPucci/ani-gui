@@ -627,7 +627,10 @@ async fn put_settings(
     State(state): State<Arc<AppState>>,
     Json(cfg): Json<Config>,
 ) -> Result<StatusCode, AniError> {
+    let was_off = crate::config::read_config(&state.config_path).map(|was| was.sources_off);
     settings_inner::settings_put(&state, &cfg)?;
+    // The steps route reads the joins of the sources switched on.
+    crate::sources::kept_revision::moved_if(was_off.ok().as_ref() != Some(&cfg.sources_off));
     Ok(StatusCode::NO_CONTENT)
 }
 
