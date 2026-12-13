@@ -20,8 +20,11 @@ export function continueAsk(
 	kitsuId: string,
 	cap: number | null,
 	leftPartWay?: (kitsuId: string, episode: number) => boolean,
-	modeOf?: (kitsuId: string) => string | null
+	modeOf?: (kitsuId: string) => string | null,
+	versionOf?: (kitsuId: string) => string | null | undefined
 ): StepsAsk {
+	// Seam: the copy is not named yet.
+	void versionOf;
 	const last = parseHistoryEpisode(row.ep_no);
 	const ask: StepsAsk = {
 		cap,
@@ -42,8 +45,11 @@ export function continueAsks(
 	matches: Record<string, KitsuAnimeRef | null | undefined>,
 	counts: Record<string, number | undefined>,
 	leftPartWay: (kitsuId: string, episode: number) => boolean,
-	modeOf?: (kitsuId: string) => string | null
+	modeOf?: (kitsuId: string) => string | null,
+	versionOf?: (kitsuId: string) => string | null | undefined
 ): Record<string, StepsAsk> {
+	// Seam: the copy is not named yet.
+	void versionOf;
 	const asks: Record<string, StepsAsk> = {};
 	for (const row of rows) {
 		const match = matches[row.id];

@@ -46,6 +46,10 @@ export interface ContinueRowReadyDeps {
 	/** The audio `kitsuId` plays in, when it is known: the card's ask
 	 *  names it ($lib/history/continue-ask). Omitted, none is named. */
 	modeOf?: (kitsuId: string) => string | null;
+	/** The copy `kitsuId` plays in, as its play names it
+	 *  ($lib/versions/version-choice `storedChoice`). Seam: not read
+	 *  yet. */
+	versionOf?: (kitsuId: string) => string | null | undefined;
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;

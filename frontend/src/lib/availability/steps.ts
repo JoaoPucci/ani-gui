@@ -44,6 +44,9 @@ export interface StepsAsk {
 	mode?: string | null;
 	/** The last episode the file playing holds, as its play said. */
 	covers?: number | null;
+	/** The copy of the show the page plays, as its play names it
+	 *  ($lib/versions/version-choice): absent for none named. */
+	version?: string | null;
 }
 
 /** A body of `POST /api/availability/steps`. */

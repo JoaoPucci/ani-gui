@@ -48,6 +48,9 @@ pub struct ShowAsk {
     /// the episode playing itself for a file it found holding that
     /// episode alone.
     pub covers: Option<u32>,
+    /// The copy of the show the page plays, as its play names it:
+    /// `None` for none named. Seam: not read yet.
+    pub version: Option<String>,
 }
 
 /// [`ShowAsk`] as a page writes it: [`Ask`]'s fields, and the show's
@@ -72,6 +75,8 @@ struct Wire {
     mode: Option<String>,
     #[serde(default)]
     covers: Option<u32>,
+    #[serde(default)]
+    version: Option<String>,
 }
 
 impl From<Wire> for ShowAsk {
@@ -88,6 +93,7 @@ impl From<Wire> for ShowAsk {
             kitsu_id: wire.kitsu_id,
             mode: wire.mode,
             covers: wire.covers,
+            version: wire.version,
         }
     }
 }

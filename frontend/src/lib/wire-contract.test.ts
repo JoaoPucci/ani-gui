@@ -1030,7 +1030,8 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			download_max: 'optional',
 			kitsu_id: 'optional',
 			mode: 'optional',
-			covers: 'optional'
+			covers: 'optional',
+			version: 'optional'
 		} satisfies BodySpec<StepsAsk>
 	},
 	GuessSettleAsk: {

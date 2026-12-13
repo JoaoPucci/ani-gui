@@ -22,6 +22,9 @@ export interface PlayerShow {
 	kitsuId: string;
 	mode: string;
 	covers?: number | null;
+	/** The copy the player plays, as its play names it. Seam: not
+	 *  named yet. */
+	version?: string | null;
 }
 
 /** The player's question for the episode `playing`, with the cap and

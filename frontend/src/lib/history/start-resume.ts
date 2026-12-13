@@ -77,6 +77,10 @@ export interface StartResumeDeps {
 	 *  the default (`audioFor` in `$lib/play/audio-choice`). Omitted,
 	 *  the settings' mode plays. */
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
+	/** The copy the clicked show plays in, as its play names it
+	 *  ($lib/versions/version-choice `storedChoice`). Seam: not read
+	 *  yet. */
+	versionOf?: (kitsuId: string) => string | null | undefined;
 	getPlayableCount: (entryId: string) => number | null;
 	/** Whether the stored cap came from the search hit rather than the
 	 *  detail fetch. An approximate cap is revalidated before use —

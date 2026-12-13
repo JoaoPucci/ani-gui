@@ -684,7 +684,8 @@
         "last_watched",
         "left_part_way",
         "mode",
-        "playing"
+        "playing",
+        "version"
       ],
       "requires": []
     },
