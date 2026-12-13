@@ -15,8 +15,8 @@
  * or corrupt storage reads as nothing kept.
  */
 
-import type { ChoiceStorage } from './version-choice';
-import type { LaunchFlags } from '$lib/flags';
+import { defaultStorage, type ChoiceStorage } from './version-choice';
+import { flagOn, type LaunchFlags } from '$lib/flags';
 
 /** The window whose launch flags say whether the sources are on. */
 type FlagsWindow = { aniGui?: { flags?: LaunchFlags } } | undefined;
@@ -29,14 +29,6 @@ const KEY = 'ani-gui.served-copies';
 /** `[kitsuId, audio, copy]` entries, oldest write first; `''` is the
  *  numbered copy. */
 type Kept = [string, string, string][];
-
-function defaultStorage(): ChoiceStorage | null {
-	try {
-		return globalThis.localStorage ?? null;
-	} catch {
-		return null;
-	}
-}
 
 const isKept = (e: unknown): e is [string, string, string] =>
 	Array.isArray(e) && e.length === 3 && e.every((part) => typeof part === 'string');
@@ -63,7 +55,8 @@ export function servedCopy(
 }
 
 /** Keep that a play of `kitsuId` in `audio` was served in `copy`
- *  (`null` for the numbered copy). Whether the storage took it. */
+ *  (`null` for the numbered copy), in a launch `win` with the video
+ *  sources on; with them off nothing is kept. Whether it was kept. */
 export function rememberServedCopy(
 	kitsuId: string,
 	audio: string,
@@ -71,8 +64,7 @@ export function rememberServedCopy(
 	storage: ChoiceStorage | null = defaultStorage(),
 	win: FlagsWindow = globalThis.window
 ): boolean {
-	void win;
-	if (!kitsuId || !storage) return false;
+	if (!kitsuId || !storage || !flagOn('video_sources', win)) return false;
 	const others = load(storage).filter(([id, mode]) => !(id === kitsuId && mode === audio));
 	const next: Kept = [...others, [kitsuId, audio, copy ?? '']];
 	try {
@@ -90,10 +82,8 @@ export function askedCopy(
 	kitsuId: string,
 	audio: string | null,
 	chosen: string | undefined,
-	storage: ChoiceStorage | null = defaultStorage(),
-	win: FlagsWindow = globalThis.window
+	storage: ChoiceStorage | null = defaultStorage()
 ): string | undefined {
-	void win;
 	const served = audio === null ? undefined : servedCopy(kitsuId, audio, storage);
 	return served === undefined ? chosen : (served ?? undefined);
 }
