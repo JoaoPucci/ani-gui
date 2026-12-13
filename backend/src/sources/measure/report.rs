@@ -5,7 +5,8 @@
 //! script alike:
 //!
 //! - `transport`: the transport the run fetches with, first;
-//! - `show`: one show's findings, as each finishes;
+//! - `show`: one show's findings, as each finishes, written by the
+//!   record module;
 //! - `count` and `control`: the counts over the whole list;
 //! - `outcome`: `renew`, `revoke`, or `withhold` with the reason;
 //! - `say`: a sentence for the person running it;
@@ -16,7 +17,7 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use super::found::{Control, Dub, Length, Measured};
+use super::found::Measured;
 use super::paste::{self, Subject};
 use super::tally::{outcome, tally, Controls, Outcome, Tally, Withheld, MIN_COMPARED};
 use crate::sources::trusts::{render, Line};
@@ -26,62 +27,6 @@ pub const LISTING: &str = "backend/src/sources/trusts.tsv";
 
 /// Where the table is, from the repository's root.
 pub const TABLE: &str = "docs/sources.md";
-
-/// The `show` record of `measured`.
-#[must_use]
-pub fn show(measured: &Measured) -> String {
-    format!(
-        "show\t{}\t{}\tkitsu={}\tsub_length={}\tdub_length={}\tdub={}\tcontrol={}\n",
-        measured.mal,
-        measured.title,
-        if measured.kitsu_read {
-            "read"
-        } else {
-            "unread"
-        },
-        length(measured.sub_length),
-        length(measured.dub_length),
-        dub(measured.dub),
-        measured.control.map_or("-", control),
-    )
-}
-
-const fn length(length: Length) -> &'static str {
-    match length {
-        Length::NoFile => "no_file",
-        Length::NotRead => "not_read",
-        Length::NoKitsuLength => "no_kitsu_length",
-        Length::Near => "near",
-        Length::FarConfirmed => "far_confirmed",
-        Length::FarLost => "far_lost",
-        Length::FarAlone => "far_alone",
-    }
-}
-
-const fn dub(dub: Dub) -> &'static str {
-    match dub {
-        Dub::NoPage => "no_page",
-        Dub::Unread => "unread",
-        Dub::Fake => "fake",
-        Dub::DeclaresNone => "declares_none",
-        Dub::DeclaresDub => "declares_dub",
-        Dub::Unclear => "unclear",
-        Dub::Real => "real",
-        Dub::Unsettled => "unsettled",
-    }
-}
-
-const fn control(control: Control) -> &'static str {
-    match control {
-        Control::Caught => "caught",
-        Control::Removed => "removed",
-        Control::Declares => "declares",
-        Control::Fixed => "fixed",
-        Control::Broke => "broke",
-        Control::Undecided => "undecided",
-        Control::NotRun => "not_run",
-    }
-}
 
 /// Everything a run concluded from `measured`, the shows' records
 /// aside: the counts, the outcome and why, and the lines to paste,
@@ -205,7 +150,7 @@ fn says(
         said.push(format!(
             "No fake among {n} dubs the comparison decided puts {source}'s rate of fakes under \
              about {} % (three in {n}).",
-            (300 + n - 1) / n
+            300_usize.div_ceil(n)
         ));
     }
     said.extend(control_says(&tally.control, control_source));

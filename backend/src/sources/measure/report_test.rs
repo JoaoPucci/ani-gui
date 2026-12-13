@@ -4,6 +4,7 @@
 use proptest::prelude::*;
 
 use super::*;
+use crate::sources::measure::found::{Control, Dub, Length};
 use crate::sources::registry::{own_trusts, trust_lines};
 
 /// The source asked first, and the order's check: the subject, chosen
@@ -73,18 +74,6 @@ fn parsed(out: &str) -> (Vec<Vec<&str>>, Vec<Block>) {
         records.push(fields);
     }
     (records, blocks)
-}
-
-#[test]
-fn a_show_is_one_record_of_its_findings() {
-    assert_eq!(
-        show(&shown(Dub::Real, Length::FarLost, Some(Control::Caught))),
-        "show\t14719\tJoJo\tkitsu=read\tsub_length=far_lost\tdub_length=near\tdub=real\tcontrol=caught\n"
-    );
-    assert_eq!(
-        show(&Measured::unread(1, "Bebop", false)),
-        "show\t1\tBebop\tkitsu=unread\tsub_length=not_read\tdub_length=not_read\tdub=unread\tcontrol=-\n"
-    );
 }
 
 #[test]

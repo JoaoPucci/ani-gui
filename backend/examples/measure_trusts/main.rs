@@ -30,7 +30,7 @@ use ani_gui::sources::dub::{ProxyFiles, StreamFiles};
 use ani_gui::sources::measure::kitsu::{Kitsu, Lengths as _};
 use ani_gui::sources::measure::pace::{Pace, PacedFetch, PacedFiles};
 use ani_gui::sources::measure::paste::Subject;
-use ani_gui::sources::measure::{command, list, measure, report, Measuring, GAP};
+use ani_gui::sources::measure::{command, list, measure, record, report, Measuring, GAP};
 use ani_gui::sources::registry::{self, clients::direct_site};
 use ani_gui::sources::SourceId;
 
@@ -99,7 +99,7 @@ async fn run() -> Result<(), String> {
     let mut measured = Vec::with_capacity(shows.len());
     for show in &shows {
         let found = measure(&measuring, show).await;
-        say(&mut out, &report::show(&found));
+        say(&mut out, &record::show(&found));
         measured.push(found);
     }
     let subject = Subject {

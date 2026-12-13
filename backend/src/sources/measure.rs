@@ -19,8 +19,9 @@
 //! what this measures. What is new here is only the bookkeeping: what
 //! each answer comes to ([`found`]), the counts and whether they renew
 //! the trust ([`tally`]), the lines that record it ([`paste`]), the
-//! report ([`report`]), the pace ([`pace`]) and Kitsu's length of each
-//! show's first episode ([`kitsu`]).
+//! report ([`report`]) and its record of each show ([`record`]), the
+//! pace ([`pace`]) and Kitsu's length of each show's first episode
+//! ([`kitsu`]).
 //!
 //! It names no source. Which source is the subject and which the
 //! control is the example's to say, and every name printed is the
@@ -32,6 +33,7 @@ pub mod kitsu;
 pub mod list;
 pub mod pace;
 pub mod paste;
+pub mod record;
 pub mod report;
 mod run;
 pub mod tally;
