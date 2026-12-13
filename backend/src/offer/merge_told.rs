@@ -90,8 +90,8 @@ pub struct ShowOffer {
     pub also_playable: Vec<Span>,
     /// Whole episodes that exist and cannot be played now.
     pub withheld: Vec<Withheld>,
-    /// Files that hold several of the catalogue's episodes, each
-    /// once, in the order of their first episodes
+    /// Files of the numbered copy that hold several of the catalogue's
+    /// episodes, each once, in the order of their first episodes
     /// ([`crate::offer::joined`]). Empty until a play has found one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub joined: Vec<crate::offer::joined::Joined>,
