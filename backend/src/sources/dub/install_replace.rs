@@ -1,29 +1,54 @@
-//! Putting a file of the record's in place whole, whatever was there:
-//! split from `install_file.rs` for the per-file complexity bar.
+//! Putting a file of the record's in place whole: split from
+//! `install_file.rs` for the per-file complexity bar.
+//!
+//! A read-only file in the way is left alone, as Chromium's file
+//! writer, VS Code and the `atomicwrites` and `tempfile` crates leave
+//! one: on Windows it refuses the rename over it, and the write is
+//! refused and logged; on Unix a rename does not ask the file it
+//! replaces. A temporary file left behind is removed whatever its
+//! attribute, since std's removal does not ask it either.
 
 use std::path::Path;
 
 /// Put `bytes` at `path` whole: written to a temporary file beside it,
-/// synced to disk, then renamed over it. Neither a temporary file a
-/// write cut short left behind, nor `path` itself, refuses it for being
-/// read-only, and one that cannot be put in place is removed again.
+/// synced to disk, then renamed over it. A temporary file a write cut
+/// short left behind is removed first, and one that cannot be put in
+/// place is removed again. A write refused is logged with the path,
+/// the step, the reason, and whether `path` is read-only.
 pub(super) fn replaced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = std::path::PathBuf::from(tmp);
-    writable(&tmp)?;
-    match std::fs::remove_file(&tmp) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-        _ => {}
+    let put = stale_removed(&tmp)
+        .map_err(|e| ("remove a stale temporary file", e))
+        .and_then(|()| {
+            let put = written(&tmp, bytes)
+                .map_err(|e| ("write", e))
+                .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| ("rename", e)));
+            if put.is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
+            put
+        });
+    put.map_err(|(step, error)| {
+        tracing::warn!(
+            path = %path.display(),
+            step = %step,
+            read_only = read_only(path),
+            error = %error,
+            "sources: a dub self-check file was not put in place"
+        );
+        error
+    })
+}
+
+/// A temporary file at `tmp` left by a write cut short, removed; none
+/// there is nothing to do.
+fn stale_removed(tmp: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(tmp) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
-    let put = written(&tmp, bytes).and_then(|()| {
-        writable(path)?;
-        std::fs::rename(&tmp, path)
-    });
-    if put.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    put
 }
 
 /// `bytes` written to a new file at `path`, on disk before it is
@@ -34,35 +59,8 @@ fn written(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-/// Clear the read-only attribute of `path`, if there is one: Windows
-/// refuses a rename over a read-only file, and Win32's `DeleteFileW`
-/// refuses to remove one. Unix asks only the directory for either, and
-/// a file's mode is left as it is. A link is left alone: the rename
-/// replaces the link, and the file it points at is not the record's. A
-/// link that is itself read-only refuses the rename, and the write
-/// fails, as it did before links were told apart.
-#[cfg(windows)]
-#[allow(
-    clippy::permissions_set_readonly_false,
-    reason = "Windows only, where it clears the read-only attribute and nothing else"
-)]
-fn writable(path: &Path) -> std::io::Result<()> {
-    match std::fs::symlink_metadata(path) {
-        Ok(meta) if !meta.file_type().is_symlink() && meta.permissions().readonly() => {
-            let mut permissions = meta.permissions();
-            permissions.set_readonly(false);
-            std::fs::set_permissions(path, permissions)
-        }
-        _ => Ok(()),
-    }
-}
-
-/// See the Windows one: nothing to do on Unix.
-#[cfg(not(windows))]
-#[allow(
-    clippy::unnecessary_wraps,
-    reason = "the same shape as the Windows one, which can fail"
-)]
-const fn writable(_path: &Path) -> std::io::Result<()> {
-    Ok(())
+/// Whether the file at `path` itself, not one a link points at, is
+/// read-only.
+fn read_only(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.permissions().readonly())
 }

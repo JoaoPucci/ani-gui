@@ -31,8 +31,11 @@
 //! [`super::sample::RECHECK`] checks come back clean, and a hit among
 //! them puts the source under the full check for good. Writes go
 //! to a temporary file renamed over the record, so a write cut short
-//! leaves the old record whole; a read-only record, copy or leftover
-//! temporary file refuses none of them. One process-wide lock holds each
+//! leaves the old record whole, and one that fails takes its temporary
+//! file away again. A read-only record or copy is left alone where the
+//! platform refuses the rename over it, Windows, and the write is
+//! refused and logged ([`file`]); a count, a finding or a set-aside the
+//! record refuses is handled as any refused write. One process-wide lock holds each
 //! read and write together, so two plays counted at once are both
 //! kept. Everything a play or its check reads or writes of it runs on
 //! the blocking pool, in the order asked ([`counted`], [`recorded`],

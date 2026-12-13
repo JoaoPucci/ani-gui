@@ -66,8 +66,9 @@ pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
     // replacement is on disk ([`save`]), so a write that fails leaves no
     // moment with no record, every source trusted again. Written from
     // the bytes read, not with `fs::copy`, so the copy does not take the
-    // record's mode, and put in place as the record is ([`replaced`]),
-    // so a read-only `.bad` left before does not refuse it.
+    // record's mode, and put in place as the record is ([`replaced`]).
+    // A read-only `.bad` left before refuses it on Windows: the
+    // set-aside is refused and logged, and the record stays as it was.
     tracing::warn!("sources: the dub self-check's record did not parse, and is kept aside");
     replaced(&path.with_extension("json.bad"), &bytes)?;
     Ok(checking_every_trusted_source())
