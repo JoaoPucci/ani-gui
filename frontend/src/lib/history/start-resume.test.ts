@@ -434,6 +434,27 @@ describe("makeStartResume — the episode is the backend's", () => {
 		]);
 	});
 
+	it("names the show's copy, as its play names it", async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			steps,
+			versionOf: (id) => (id === 'k1' ? 'uncensored' : undefined)
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(steps).toHaveBeenCalledWith([
+			{
+				cap: 12,
+				last_watched: 5,
+				left_part_way: false,
+				kitsu_id: 'k1',
+				mode: 'sub',
+				version: 'uncensored'
+			}
+		]);
+	});
+
 	it('asks about a row with no episode as one with no history', async () => {
 		const steps = vi.fn(askFakeSteps);
 		const h = makeHarness({ getPlayableCount: () => 12, steps });

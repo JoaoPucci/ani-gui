@@ -61,6 +61,7 @@ import {
 	readPosition,
 	savePosition
 } from '../../src/lib/play/watch-position';
+import { rememberChoice } from '../../src/lib/versions/version-choice';
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -97,11 +98,13 @@ const g = globalThis as unknown as GlobalLike;
  * episodes 1 and 2, with the switch on (offer/steps_joined.rs): past
  * the file from it, and a place kept inside it opened where 2 begins.
  * Asks about any other show, or with the switch off, are the plain
- * steps.
+ * steps, and so are asks naming a copy other than the numbered one,
+ * whose files and holes the sources do not keep.
  */
 function joinedStep(ask: StepsAsk, on: boolean): Steps {
 	const plain = fakeStep(ask);
 	if (!on || ask.kitsu_id !== KITSU_ID) return plain;
+	if (ask.version != null && ask.version !== 'standard') return plain;
 	const out: Steps = { ...plain };
 	// A play that found its file holding 1 alone says so (`covers` 1):
 	// that file is not the one that holds 1 and 2.
@@ -184,12 +187,12 @@ describe('the player across a file that holds two episodes', () => {
 	 *  goes to `covers` (none with the switch off), with auto-play on. */
 	async function openEpisodeOne(
 		covers: number | null,
-		{ detail = true, split = null as number | null } = {}
+		{ detail = true, split = null as number | null, on = covers !== null } = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
 		const asked: StepsAsk[] = [];
 		server.use(
-			stepsRoute(covers !== null, asked),
+			stepsRoute(on, asked),
 			http.get(`${API_BASE}/api/settings`, () =>
 				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: true })
 			),
@@ -305,6 +308,23 @@ describe('the player across a file that holds two episodes', () => {
 		expect(finished).toEqual([]);
 	});
 
+	it('with the switch on, a play of the uncensored copy goes on to episode 2', async () => {
+		// The uncensored copy lists 1 and 2 apart; the numbered copy's
+		// file of 1 holds 2 too. A play of the uncensored copy says
+		// nothing of its file, and the player's question names its copy.
+		rememberChoice(KITSU_ID, 'uncensored');
+		const { video, finished, asked } = await openEpisodeOne(null, { on: true });
+		expect(asked.find((a) => a.playing === 1)).toMatchObject({
+			kitsu_id: KITSU_ID,
+			version: 'uncensored'
+		});
+		await playToEnd(video);
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+		await new Promise((r) => setTimeout(r, 50));
+		expect(playsOf(3)).toEqual([]);
+		expect(finished).toEqual([]);
+	});
+
 	it('with the switch off, auto-play goes on to episode 2 and asks nothing more', async () => {
 		const { video, finished, asked } = await openEpisodeOne(null);
 		expect(asked.find((a) => a.playing === 1)).not.toHaveProperty('covers');
@@ -335,8 +355,10 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 	/** Home with one row, at episode 2, left 5 minutes into it, with the
 	 *  switch on (a file `served` as named) or off; clicks its card and
 	 *  settles the play. The stream asked for, and the episodes marked. */
-	async function continueFromTwo(served: Served): Promise<{ stream: URL; marked: string[] }> {
-		const on = served !== 'off';
+	async function continueFromTwo(
+		served: Served,
+		{ on = served !== 'off' } = {}
+	): Promise<{ stream: URL; marked: string[] }> {
 		savePosition(KITSU_ID, 2, 300, SPLIT);
 		const asked: StepsAsk[] = [];
 		const marked: string[] = [];
@@ -437,6 +459,19 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 		expect(marked).toEqual(['2']);
 	});
 
+	it('with the switch on and the uncensored copy chosen, goes back to episode 2 where it was left', async () => {
+		// The numbered copy's file of 1 holds 2; the uncensored copy
+		// lists them apart, and Continue plays that copy.
+		rememberChoice(KITSU_ID, 'uncensored');
+		const { stream, marked } = await continueFromTwo('off', { on: true });
+		expect(stream.searchParams.get('episode')).toBe('2');
+		expect(stream.searchParams.get('place')).toBeNull();
+		expect(stream.searchParams.get('version')).toBe('uncensored');
+		expect(readPosition(KITSU_ID, 2)).toBe(300);
+		expect(readPosition(KITSU_ID, 1)).toBeNull();
+		expect(marked).toEqual(['2']);
+	});
+
 	it('with the switch off, goes back to episode 2 where it was left', async () => {
 		const { stream, marked } = await continueFromTwo('off');
 		expect(stream.searchParams.get('episode')).toBe('2');
@@ -453,8 +488,12 @@ describe("the show page's Play onto a place inside a file that holds two episode
 	 *  with the switch on; clicks Play, which the steps answer opens at
 	 *  the file of 1, and settles the play with a file of 1 alone, for
 	 *  which the backend played 2 instead. The stream asked for. */
-	async function playFromTwo(): Promise<URL> {
+	async function playFromTwo({ copy = null as 'uncensored' | null } = {}): Promise<URL> {
 		savePosition(KITSU_ID, 2, 300, SPLIT);
+		if (copy) rememberChoice(KITSU_ID, copy);
+		// The numbered copy opens the file of 1; another copy, which
+		// lists 2 apart, goes back to 2.
+		const opens = copy ? 2 : 1;
 		server.use(
 			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
 			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
@@ -491,15 +530,18 @@ describe("the show page's Play onto a place inside a file that holds two episode
 			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
 		);
 		app = mount(DetailPage, { target });
-		const label = m.detail_play_button_resume({ episode: '1' });
+		const label = m.detail_play_button_resume({ episode: String(opens) });
 		const play = () =>
 			Array.from(target.querySelectorAll('button')).find((b) =>
 				(b.textContent ?? '').includes(label)
 			) ?? null;
-		await until(() => play() !== null, 'the Play button opening the file of 1');
+		await until(() => play() !== null, `the Play button opening the file of ${opens}`);
 		play()!.click();
-		await until(() => playsOf(1).some((s) => !s.url.includes('prefetch=1')), 'the play of 1');
-		const stream = playsOf(1).find((s) => !s.url.includes('prefetch=1'))!;
+		await until(
+			() => playsOf(opens).some((s) => !s.url.includes('prefetch=1')),
+			`the play of ${opens}`
+		);
+		const stream = playsOf(opens).find((s) => !s.url.includes('prefetch=1'))!;
 		stream.dispatch(
 			'done',
 			wire<CreateSessionResponse>(
@@ -508,7 +550,7 @@ describe("the show page's Play onto a place inside a file that holds two episode
 					media_url: `${API_BASE}/s/s-2/file.mp4`,
 					media_kind: 'mp4',
 					episode: '2',
-					covers_to: 2
+					...(copy ? {} : { covers_to: 2 })
 				})
 			)
 		);
@@ -519,6 +561,16 @@ describe("the show page's Play onto a place inside a file that holds two episode
 	it('asks the play with episode 2 beside it, and opens 2 where it was left when the file holds 1 alone', async () => {
 		const stream = await playFromTwo();
 		expect(stream.searchParams.get('place')).toBe('2');
+		const query = new URLSearchParams(String(vi.mocked(goto).mock.calls.at(-1)?.[0]).split('?')[1]);
+		expect(query.get('episode')).toBe('2');
+		expect(readPosition(KITSU_ID, 2)).toBe(300);
+	});
+
+	it('with the uncensored copy chosen, goes back to episode 2 where it was left', async () => {
+		const stream = await playFromTwo({ copy: 'uncensored' });
+		expect(stream.searchParams.get('episode')).toBe('2');
+		expect(stream.searchParams.get('place')).toBeNull();
+		expect(stream.searchParams.get('version')).toBe('uncensored');
 		const query = new URLSearchParams(String(vi.mocked(goto).mock.calls.at(-1)?.[0]).split('?')[1]);
 		expect(query.get('episode')).toBe('2');
 		expect(readPosition(KITSU_ID, 2)).toBe(300);

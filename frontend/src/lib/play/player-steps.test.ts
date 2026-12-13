@@ -31,6 +31,13 @@ describe('playerStepsAsk', () => {
 		});
 	});
 
+	it('names the copy the player plays, and none when none is chosen', () => {
+		expect(
+			playerStepsAsk(12, [], 1, { kitsuId: '7', mode: 'sub', version: 'uncensored' }).version
+		).toBe('uncensored');
+		expect(playerStepsAsk(12, [], 1, { kitsuId: '7', mode: 'sub' })).not.toHaveProperty('version');
+	});
+
 	it('steps past a file its play said holds the next episode too', () => {
 		const [covered] = fakeSteps([
 			playerStepsAsk(12, [], 1, { kitsuId: '7', mode: 'sub', covers: 2 })

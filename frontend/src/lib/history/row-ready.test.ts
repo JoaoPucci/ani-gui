@@ -442,6 +442,21 @@ describe("makeContinueRowReadyHandler — the episode is the backend's", () => {
 		]);
 	});
 
+	it("names the card's copy, as its play names it", async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		const spy = makeSpy([entry]);
+		const steps = vi.fn(askFakeSteps);
+		makeContinueRowReadyHandler({ ...spy.deps, steps, versionOf: () => 'uncensored' })(
+			'hist-a',
+			makeMatch('k-a', 24),
+			null
+		);
+		await flush();
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 24, last_watched: 5, left_part_way: false, kitsu_id: 'k-a', version: 'uncensored' }
+		]);
+	});
+
 	it('fetches nothing, and leaves the card as it is, when the backend cannot be asked', async () => {
 		const entry = makeEntry('hist-a', '5', 'Show A');
 		const spy = makeSpy([entry]);

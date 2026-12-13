@@ -47,6 +47,16 @@ describe('continueAsk', () => {
 		expect(continueAsk(row('r', '5'), 'k', 12, undefined, modeOf).mode).toBe('dub');
 		expect(continueAsk(row('r', '5'), 'other', 12, undefined, modeOf)).not.toHaveProperty('mode');
 	});
+
+	it('names the copy the show plays, as its play names it, and none when none is chosen', () => {
+		const versionOf = (kitsuId: string) => (kitsuId === 'k' ? 'uncensored' : undefined);
+		expect(continueAsk(row('r', '5'), 'k', 12, undefined, undefined, versionOf).version).toBe(
+			'uncensored'
+		);
+		expect(
+			continueAsk(row('r', '5'), 'other', 12, undefined, undefined, versionOf)
+		).not.toHaveProperty('version');
+	});
 });
 
 describe('continueAsks', () => {
@@ -65,6 +75,21 @@ describe('continueAsks', () => {
 			a: { cap: 12, last_watched: 5, left_part_way: false, kitsu_id: 'ka', mode: 'sub' },
 			b: { cap: 12, last_watched: 3, left_part_way: false, kitsu_id: 'kb', mode: 'sub' }
 		});
+	});
+
+	it("names each card's copy, as its play names it", () => {
+		const rows = [row('a', '5'), row('b', '3')];
+		const matches = { a: show('ka', 24), b: show('kb', 12) };
+		const asks = continueAsks(
+			rows,
+			matches,
+			{},
+			() => false,
+			undefined,
+			(id) => (id === 'ka' ? 'uncensored' : undefined)
+		);
+		expect(asks.a.version).toBe('uncensored');
+		expect(asks.b).not.toHaveProperty('version');
 	});
 
 	it('asks with no cap when neither count is known', () => {
