@@ -196,7 +196,6 @@
 	"status_retry_ffmpeg": "O yt-dlp falhou. Tentando de novo com o ffmpeg.",
 	"status_still_looking": "Ainda procurando o episódio…",
 	"status_included": "O episódio {episode} está incluído no episódio {first}, que já foi baixado.",
-	"status_missing": "Nenhuma fonte tem o episódio {episode}, então ele não foi baixado.",
 	"status_missing_from": "O episódio {episode} não está disponível separado. Ele pode estar dentro do arquivo do episódio {first}, que já estava na pasta.",
 	"range_error_not_a_number": "Informe os dois números de episódio.",
 	"range_error_below_one": "A numeração dos episódios começa em 1.",

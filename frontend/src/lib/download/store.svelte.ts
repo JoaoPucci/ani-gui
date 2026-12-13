@@ -143,11 +143,11 @@ export function includedIn(s: ProgressStatus): { episode: string; first: string 
 }
 
 /** The episode a `missing` report names, and the episode whose file may
- *  hold it: `status.download.missing <episode> <first>`. Seam: reads
- *  nothing yet. */
+ *  hold it: `status.download.missing <episode> <first>`. Null for a
+ *  report that does not read as two. */
 export function missingFrom(s: ProgressStatus): { episode: string; first: string } | null {
-	void s;
-	return null;
+	const match = s.key === 'missing' ? (s.path ?? '').match(/^(\S+) (\S+)$/) : null;
+	return match ? { episode: match[1], first: match[2] } : null;
 }
 
 /** The bytes a second a backend `status.download.rate N` report

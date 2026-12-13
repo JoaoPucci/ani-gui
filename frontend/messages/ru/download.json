@@ -203,7 +203,6 @@
 	"status_retry_ffmpeg": "yt-dlp завершился с ошибкой. Повторная попытка через ffmpeg.",
 	"status_still_looking": "Всё ещё ищем эпизод…",
 	"status_included": "Эпизод {episode} входит в эпизод {first}, он уже скачан.",
-	"status_missing": "Эпизода {episode} нет ни в одном источнике, поэтому он не скачан.",
 	"status_missing_from": "Эпизода {episode} нет отдельно. Он может быть внутри файла эпизода {first}, который уже был в папке.",
 	"range_error_not_a_number": "Укажите оба номера эпизодов.",
 	"range_error_below_one": "Нумерация эпизодов начинается с 1.",

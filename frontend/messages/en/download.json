@@ -178,7 +178,6 @@
 	"status_retry_ffmpeg": "yt-dlp failed. Retrying with ffmpeg.",
 	"status_still_looking": "Still looking for the episode…",
 	"status_included": "Episode {episode} is included in episode {first}, already downloaded.",
-	"status_missing": "No source has episode {episode}, so it wasn't downloaded.",
 	"status_missing_from": "Episode {episode} isn't available on its own. It may be inside episode {first}'s file, which was already in the folder.",
 	"range_error_not_a_number": "Enter both episode numbers.",
 	"range_error_below_one": "Episode numbers start at 1.",
