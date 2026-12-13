@@ -109,13 +109,79 @@ fn a_record_that_does_not_parse_is_kept_aside_and_a_new_one_started() {
         !path_in(dir.path()).with_extension("json.bad").exists(),
         "a read alone moves nothing"
     );
-    assert!(count_drawing(dir.path(), ORDER[0], || 0));
-    assert_eq!(read(dir.path()).sources[ORDER[0].label()].seen, 1);
+    assert!(
+        !count_drawing(dir.path(), ORDER[0], || 0),
+        "the new record keeps the source checked: nothing counted"
+    );
+    assert_eq!(read(dir.path()), checking_every_trusted_source());
     assert_eq!(
         std::fs::read(path_in(dir.path()).with_extension("json.bad")).expect("kept aside"),
         b"{ not json",
         "what could not be parsed is kept, not written over"
     );
+}
+
+/// The record a write starts in place of one that did not parse: the
+/// hits it held cannot be known, so every source whose dub is trusted
+/// is under the full check, since a moment unknown.
+fn checking_every_trusted_source() -> Record {
+    let mut record = Record::default();
+    for id in ORDER
+        .iter()
+        .filter(|id| id.descriptor().trusts.dub_same_as_sub.is_trusted())
+    {
+        record.sources.insert(
+            id.label().to_string(),
+            Watched {
+                full_check_since: Some(UNREADABLE_SINCE),
+                ..Watched::default()
+            },
+        );
+    }
+    record
+}
+
+#[tokio::test]
+async fn a_play_reading_a_record_that_does_not_parse_sets_it_aside_for_one_that_checks() {
+    // Plays only read the record, and a play of a source under the full
+    // check counts nothing: left in place, an unparseable record would
+    // never be written again, and every trusted source checked for
+    // good with Diagnostics showing nothing. The play's read sets it
+    // aside, and the new record says what is in force.
+    let dir = tempfile::tempdir().expect("dir");
+    std::fs::write(path_in(dir.path()), b"{ not json").expect("seed");
+    assert_eq!(
+        under_full_check_in_turn(dir.path().to_path_buf(), ORDER[0]).await,
+        Some(UNREADABLE_SINCE)
+    );
+    assert_eq!(read(dir.path()), checking_every_trusted_source());
+    assert_eq!(
+        std::fs::read(path_in(dir.path()).with_extension("json.bad")).expect("kept aside"),
+        b"{ not json"
+    );
+}
+
+#[test]
+fn a_count_for_a_source_under_the_full_check_is_refused() {
+    // Read with the count in one turn: a hit kept by another play
+    // between a play's full-check read and its count stops the count.
+    let dir = tempfile::tempdir().expect("dir");
+    let mut caught = Record::default();
+    caught.sources.insert(
+        ORDER[0].label().to_string(),
+        Watched {
+            offset: Some(0),
+            full_check_since: Some(5),
+            ..Watched::default()
+        },
+    );
+    std::fs::write(
+        path_in(dir.path()),
+        serde_json::to_vec(&caught).expect("record"),
+    )
+    .expect("seed");
+    assert!(!count_drawing(dir.path(), ORDER[0], || 0));
+    assert_eq!(read(dir.path()), caught, "nothing counted");
 }
 
 /// A record the process may not read, a read error other than there

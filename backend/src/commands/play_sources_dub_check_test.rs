@@ -325,6 +325,40 @@ async fn a_play_whose_source_was_caught_since_it_was_answered_is_checked_and_not
     let kept = watched(&state);
     assert_eq!((kept.seen, kept.sampled), (0, 0), "not counted");
     assert_eq!(kept.full_check_since, Some(5));
+    assert!(kept.hits.is_empty(), "not added to the record");
+    assert_eq!(
+        crate::sources::dub::kept::read(
+            &state.cache_pool,
+            &crate::sources::dub::kept::FileKey {
+                source: trusted(),
+                kitsu_id: "7",
+                episode: "1",
+                file: &fake::url_of(trusted(), "1"),
+            },
+        ),
+        Some(crate::sources::dub::kept::Kept::SameAsSub),
+        "noted on the file"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_whose_record_stopped_parsing_since_it_was_answered_is_checked_and_not_counted() {
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 0);
+    let log = fake::log();
+    let answer = told_sampled(&state, session_on(&state), Some(caught_sample(&log)));
+    std::fs::write(install::path_in(&state.state_dir), b"{ not json").expect("broken");
+    state.sessions.note_media_fetch_of(id_of(&answer));
+    assert_eq!(
+        told(&state, &id_of(&answer), ANSWER_WAIT).await,
+        DubCheckState::Caught
+    );
+    let kept = watched(&state);
+    assert_eq!((kept.seen, kept.sampled), (0, 0), "not counted");
+    assert_eq!(kept.full_check_since, Some(install::UNREADABLE_SINCE));
+    assert!(install::path_in(&state.state_dir)
+        .with_extension("json.bad")
+        .exists());
 }
 
 #[tokio::test]
