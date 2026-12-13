@@ -85,3 +85,47 @@ async fn every_response_says_the_count_and_each_writer_moves_it() {
         "the cache cleared moves the count"
     );
 }
+
+/// The count moves once the change is written, never before it: a
+/// response that says the new count before the row lands would let the
+/// renderer ask the steps, read the old row, and keep that answer
+/// against the new count. Each writer's row is watched as it lands,
+/// and the count must move after that moment.
+#[tokio::test]
+async fn the_count_moves_once_the_change_is_written() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let pool = &seated.state.cache_pool;
+    let scope = ShowScope::new(ORDER[0], "1", Audio::Sub);
+    let writes: [Write<'_>; 3] = [
+        (
+            "a hole noted",
+            Box::new(|| notes::note_not_there_at(pool, &scope, "", 2, 1)),
+        ),
+        (
+            "a join recorded",
+            Box::new(|| joins::record(pool, &scope, JOIN)),
+        ),
+        (
+            "a file alone",
+            Box::new(|| joins::note_alone(pool, &scope, 1)),
+        ),
+    ];
+    for (what, write) in writes {
+        let at_put = Rc::new(Cell::new(None));
+        let seen = Rc::clone(&at_put);
+        let watching = crate::cache::put_observer::observe_puts(move |_| {
+            seen.set(Some(crate::sources::kept_revision::now()));
+        });
+        write();
+        drop(watching);
+        let at_put = at_put.get().expect("the writer stores its row");
+        assert!(
+            crate::sources::kept_revision::now() > at_put,
+            "{what} moves the count after its row is written"
+        );
+    }
+}
