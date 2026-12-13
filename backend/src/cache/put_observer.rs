@@ -1,5 +1,5 @@
-//! Test-only: what a test sees of the rows this thread stores, as each
-//! one is stored. Ordering is the thing it is for — what else had or
+//! Test-only: what a test sees of the rows this thread stores, or
+//! drops by key, as each one is stored or dropped. Ordering is the thing it is for — what else had or
 //! had not been written by the time a row landed — which a read after
 //! the work returns cannot tell.
 
@@ -33,6 +33,37 @@ impl Drop for Observing {
 /// A row is about to be stored under `key`.
 pub(super) fn saw(key: &str) {
     OBSERVER.with(|o| {
+        if let Some(f) = o.borrow().as_ref() {
+            f(key);
+        }
+    });
+}
+
+thread_local! {
+    static DROP_OBSERVER: RefCell<Option<Observer>> = const { RefCell::new(None) };
+}
+
+/// Run `f` with the key of each row this thread drops by its key,
+/// until the returned guard drops, as [`observe_puts`] does for the
+/// rows stored.
+#[must_use]
+pub fn observe_drops(f: impl Fn(&str) + 'static) -> ObservingDrops {
+    DROP_OBSERVER.with(|o| *o.borrow_mut() = Some(Box::new(f)));
+    ObservingDrops
+}
+
+/// Stops the observation of drops when dropped.
+pub struct ObservingDrops;
+
+impl Drop for ObservingDrops {
+    fn drop(&mut self) {
+        DROP_OBSERVER.with(|o| *o.borrow_mut() = None);
+    }
+}
+
+/// A row is about to be dropped by `key`.
+pub(super) fn saw_drop(key: &str) {
+    DROP_OBSERVER.with(|o| {
         if let Some(f) = o.borrow().as_ref() {
             f(key);
         }

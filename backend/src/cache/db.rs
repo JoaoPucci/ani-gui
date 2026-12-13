@@ -380,6 +380,8 @@ pub fn meta_cache_clear(pool: &SqlitePool) -> Result<()> {
 /// # Errors
 /// [`AniError::Cache`] on write failure.
 pub fn meta_cache_delete(pool: &SqlitePool, key: &str) -> Result<()> {
+    #[cfg(test)]
+    super::put_observer::saw_drop(key);
     let conn = pool.get().map_err(|_| AniError::Cache)?;
     conn.execute("DELETE FROM meta_cache WHERE key = ?1", params![key])
         .map_err(|_| AniError::Cache)?;
