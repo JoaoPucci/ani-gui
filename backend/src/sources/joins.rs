@@ -71,12 +71,14 @@ fn change(pool: &SqlitePool, scope: &ShowScope<'_>, edit: impl FnOnce(&mut Vec<J
     if joins == was {
         return;
     }
-    crate::sources::kept_revision::moved();
     let key = key(scope);
     if joins.is_empty() {
         if meta_cache_delete(pool, &key).is_err() {
             tracing::debug!(source = scope.source.label(), "sources: a join not dropped");
         }
+        // Counted once written, so no response says the new count
+        // while the old row is still read.
+        crate::sources::kept_revision::moved();
         return;
     }
     let written = serde_json::to_string(&joins)
@@ -85,6 +87,7 @@ fn change(pool: &SqlitePool, scope: &ShowScope<'_>, edit: impl FnOnce(&mut Vec<J
     if !written {
         tracing::debug!(source = scope.source.label(), "sources: a join not kept");
     }
+    crate::sources::kept_revision::moved();
 }
 
 /// Keep `join` as `scope`'s source's, in place of any other join of a

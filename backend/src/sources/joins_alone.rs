@@ -70,7 +70,6 @@ pub(super) fn change_alone(
     if firsts == was {
         return;
     }
-    crate::sources::kept_revision::moved();
     let key = alone_key(scope);
     let written = if firsts.is_empty() {
         meta_cache_delete(pool, &key).is_ok()
@@ -85,4 +84,7 @@ pub(super) fn change_alone(
             "sources: a file alone not kept"
         );
     }
+    // Counted once written, so no response says the new count while
+    // the old row is still read.
+    crate::sources::kept_revision::moved();
 }

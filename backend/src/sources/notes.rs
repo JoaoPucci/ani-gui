@@ -170,15 +170,16 @@ fn change(
     if notes == was {
         return;
     }
-    // Only a hole is read by the steps route.
-    crate::sources::kept_revision::moved_if(notes.not_there_at != was.not_there_at);
     if notes == Notes::default() {
         if meta_cache_delete(pool, key).is_err() {
             tracing::debug!(source = source.label(), "sources: a note not dropped");
         }
-        return;
+    } else {
+        keep(pool, key, source, &notes);
     }
-    keep(pool, key, source, &notes);
+    // Only a hole is read by the steps route. Counted once written, so
+    // no response says the new count while the old row is still read.
+    crate::sources::kept_revision::moved_if(notes.not_there_at != was.not_there_at);
 }
 
 /// Note that `scope`'s source has nothing for `episode`, as of `now`,
