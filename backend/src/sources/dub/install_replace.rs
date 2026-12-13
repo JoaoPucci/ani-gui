@@ -6,7 +6,7 @@ use std::path::Path;
 /// Put `bytes` at `path` whole: written to a temporary file beside it,
 /// synced to disk, then renamed over it. Neither a temporary file a
 /// write cut short left behind, nor `path` itself, refuses it for being
-/// read-only.
+/// read-only, and one that cannot be put in place is removed again.
 pub(super) fn replaced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
@@ -16,14 +16,22 @@ pub(super) fn replaced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
         _ => {}
     }
-    let mut file = std::fs::File::create(&tmp)?;
+    let put = written(&tmp, bytes).and_then(|()| {
+        writable(path)?;
+        std::fs::rename(&tmp, path)
+    });
+    if put.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    put
+}
+
+/// `bytes` written to a new file at `path`, on disk before it is
+/// renamed, so a power cut leaves either file whole, not an empty one.
+fn written(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = std::fs::File::create(path)?;
     std::io::Write::write_all(&mut file, bytes)?;
-    // On disk before the rename, so a power cut leaves either file
-    // whole, not an empty one.
-    file.sync_all()?;
-    drop(file);
-    writable(path)?;
-    std::fs::rename(&tmp, path)
+    file.sync_all()
 }
 
 /// Clear the read-only attribute of `path`, if there is one: Windows
