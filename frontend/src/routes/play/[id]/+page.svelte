@@ -2928,7 +2928,11 @@
 		// Where the viewer goes from the episode switched to, asked now,
 		// so the buttons name it as the switch lands ($lib/play/player-steps).
 		void warmPlayerSteps(
-			playerStepsAsk(totalEpisodes, extraEpisodes, targetEp, { kitsuId: id, mode: audio })
+			playerStepsAsk(totalEpisodes, extraEpisodes, targetEp, {
+				kitsuId: id,
+				mode: audio,
+				version: storedChoice(id)
+			})
 		);
 		const mode = audio;
 		// The show, visit and flags this switch is for, and its request,
@@ -3149,7 +3153,11 @@
 				// asked now, so it names its steps as it opens
 				// ($lib/play/player-steps).
 				void warmPlayerSteps(
-					playerStepsAsk(null, [], Number(args.episode), { kitsuId: pickId, mode: req.mode })
+					playerStepsAsk(null, [], Number(args.episode), {
+						kitsuId: pickId,
+						mode: req.mode,
+						version: req.version
+					})
 				);
 				return getOrFire(
 					makeKey(pickId, Number(args.episode), req.mode, req.version, undefined, args.caption),
