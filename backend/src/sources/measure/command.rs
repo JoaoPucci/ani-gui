@@ -24,7 +24,32 @@ pub struct Args {
 /// without its value, one given twice, one missing, or a day that is
 /// no date.
 pub fn args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
-    todo!()
+    let (mut shows, mut transport, mut day) = (None, None, None);
+    let mut args = args.into_iter();
+    while let Some(flag) = args.next() {
+        let slot = match flag.as_str() {
+            "--shows" => &mut shows,
+            "--transport" => &mut transport,
+            "--day" => &mut day,
+            other => return Err(format!("unknown argument {other}")),
+        };
+        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        if slot.replace(value).is_some() {
+            return Err(format!("{flag} is given twice"));
+        }
+    }
+    let need = |value: Option<String>, flag: &str| value.ok_or_else(|| format!("{flag} is needed"));
+    let shows = need(shows, "--shows")?;
+    let transport = need(transport, "--transport")?;
+    let day = need(day, "--day")?;
+    if !is_date(&day) {
+        return Err(format!("--day {day} is not a YYYY-MM-DD date"));
+    }
+    Ok(Args {
+        shows: shows.into(),
+        transport: transport.into(),
+        day,
+    })
 }
 
 /// The impersonating transport staged in `dir`, and nothing else: a
@@ -34,7 +59,9 @@ pub fn args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
 /// # Errors
 /// When `dir` holds no transport.
 pub fn transport(dir: &Path, path_env: &str) -> Result<CurlImpersonateFetch, String> {
-    todo!()
+    CurlImpersonateFetch::resolve(Some(dir), path_env)
+        .filter(|fetch| fetch.exe().starts_with(dir))
+        .ok_or_else(|| format!("no impersonating transport in {}", dir.display()))
 }
 
 #[cfg(test)]
