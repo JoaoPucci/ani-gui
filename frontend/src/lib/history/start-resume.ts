@@ -30,6 +30,7 @@ import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
 import { settledRow } from './settled-row';
 import { guessBinds, guessRow } from '$lib/play/play-origin';
+import { copyAsked } from './copy-asked';
 
 export interface ResumePlayArgs {
 	/** Whether the card's match is only a guess (row-trust.ts): the
@@ -267,7 +268,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
 					kitsu_id: match.id,
 					mode,
-					...copyOf(deps, match.id)
+					...copyAsked(deps.versionOf, match.id)
 				}
 			])
 			.catch(() => null);
@@ -348,12 +349,4 @@ export function makeStartResume(deps: StartResumeDeps): (
 			}
 		}
 	};
-}
-
-/** The copy `kitsuId`'s play names, as a steps ask carries it: a copy
- *  other than the numbered one is stepped as without the files the
- *  sources keep. Nothing when none is named. */
-function copyOf(deps: Pick<StartResumeDeps, 'versionOf'>, kitsuId: string): { version?: string } {
-	const version = deps.versionOf?.(kitsuId) ?? null;
-	return version === null ? {} : { version };
 }

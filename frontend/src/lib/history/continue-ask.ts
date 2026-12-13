@@ -9,6 +9,7 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
+import { copyAsked } from './copy-asked';
 
 /** The ask for one row. A row whose episode does not read as one asks
  *  as a row with no history, which the backend answers with episode
@@ -32,11 +33,8 @@ export function continueAsk(
 	};
 	const mode = modeOf?.(kitsuId) ?? null;
 	if (mode !== null) ask.mode = mode;
-	// The copy the card's play names: a copy other than the numbered
-	// one is stepped as without the files the sources keep.
-	const version = versionOf?.(kitsuId) ?? null;
-	if (version !== null) ask.version = version;
-	return ask;
+	// The copy the card's play names.
+	return { ...ask, ...copyAsked(versionOf, kitsuId) };
 }
 
 /** The asks for the Continue strip, by row id: one for each matched
