@@ -16,10 +16,11 @@
 # backend's Rust, seeded the way the first entries were. The
 # integration tests name the source a stub stands in for, the host
 # whose master a stub copies, and the rows they key under the
-# source's label. The trusts' re-measure (backend/examples/measure_trusts/)
-# picks the source it measures, the trust it renews and the source it
-# holds as its control, which is the choice that example exists to
-# make: the library code it drives names no source.
+# source's label. The trusts' re-measure
+# (backend/examples/measure_trusts/) picks the source it measures, the
+# trust it renews and the source it holds as its control, which is
+# the choice that example exists to make: its own bookkeeping
+# (backend/src/sources/measure/) names no source.
 hianime	8	backend/src/api/guess_ruled_out_test.rs
 hianime	2	backend/src/api/history_guessed_from_test.rs
 hianime	4	backend/src/api/history_key_year_test.rs
