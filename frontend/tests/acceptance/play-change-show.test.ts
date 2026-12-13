@@ -997,7 +997,7 @@ describe('switching to the pick', () => {
 		expect(slip()!.querySelector('button:not(.hide)')).toBeNull();
 		// The pick's player, and it alone, resumes from the point carried.
 		const handed = consumed.mock.calls
-			.map((args, i) => [args, consumed.mock.results[i].value] as const)
+			.map(([show, episode], i) => [[show, episode], consumed.mock.results[i].value] as const)
 			.filter(([, at]) => at !== null);
 		expect(handed).toEqual([[[RIGHT, 2], 74]]);
 		consumed.mockRestore();
