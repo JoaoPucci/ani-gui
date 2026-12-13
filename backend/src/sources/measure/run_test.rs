@@ -19,7 +19,7 @@ const MIN: f64 = 60.0;
 /// The subject, the source asked first, or the control, the one asked
 /// after it: chosen by place and not by trust, so a revocation pasted
 /// in leaves these cases standing.
-fn source_whose_dub_is(subject: bool) -> SourceId {
+fn subject_or_control(subject: bool) -> SourceId {
     ORDER[usize::from(!subject)]
 }
 
@@ -130,7 +130,7 @@ struct Script {
 impl Script {
     fn new(subject: bool, host: &Arc<Host>) -> Self {
         Self {
-            id: source_whose_dub_is(subject),
+            id: subject_or_control(subject),
             files: HashMap::new(),
             host: Arc::clone(host),
             asked: Mutex::default(),

@@ -236,6 +236,35 @@ fn shows() -> impl Strategy<Value = Vec<Measured>> {
     )
 }
 
+/// Runs one change away from a renewal: a clean run of
+/// [`MIN_COMPARED`] shows or a few more, proven by its control, with
+/// at most one show replaced by any findings at all. Most of the
+/// arbitrary runs of [`shows`] are too short or too mixed to renew,
+/// so these are what reach the renewing side of the outcome.
+fn near_renewals() -> impl Strategy<Value = Vec<Measured>> {
+    let changed = (any::<bool>(), lengths(), lengths(), dubs(), controls()).prop_map(
+        |(kitsu_read, sub_length, dub_length, dub, control)| Measured {
+            kitsu_read,
+            ..show(dub, sub_length, dub_length, control)
+        },
+    );
+    (
+        prop_oneof![Just(Control::Caught), Just(Control::Fixed)],
+        0usize..5,
+        any::<prop::sample::Index>(),
+        proptest::option::of(changed),
+    )
+        .prop_map(|(proof, extra, at, changed)| {
+            let mut shows = enough(clean(Some(proof)));
+            shows.resize(MIN_COMPARED + extra, clean(None));
+            if let Some(changed) = changed {
+                let i = at.index(shows.len());
+                shows[i] = changed;
+            }
+            shows
+        })
+}
+
 proptest! {
     /// The counts never exceed what they are counted out of.
     #[test]
@@ -257,7 +286,9 @@ proptest! {
     /// dub page settled, the check proven and nowhere broken; and a
     /// fake always revokes.
     #[test]
-    fn renewing_needs_every_condition(measured in shows()) {
+    fn renewing_needs_every_condition(
+        measured in prop_oneof![shows(), near_renewals()],
+    ) {
         let t = tally(&measured);
         let renew = outcome(&t) == Outcome::Renew;
         prop_assert_eq!(

@@ -82,6 +82,22 @@ fn only_a_transport_staged_in_the_directory_is_taken() {
     assert_eq!(taken.exe(), exe);
 }
 
+/// On Windows the transport is staged from PowerShell, since under
+/// Git Bash the fetcher finds Git's own tar, and the refusal says so.
+#[cfg(windows)]
+#[test]
+fn on_windows_the_refusal_names_the_fetch_from_powershell() {
+    let staged = tempfile::tempdir().expect("dir");
+    let refused = transport(staged.path(), "").map(|_| ());
+    assert_eq!(
+        refused,
+        Err(format!(
+            "no impersonating transport in {}: run pnpm --dir electron run fetch:win-deps (from PowerShell) first",
+            staged.path().display()
+        ))
+    );
+}
+
 proptest! {
     /// Any order of the three arguments, with any paths, reads back.
     #[test]

@@ -265,7 +265,8 @@ fn the_cost_is_two_counts_and_the_seconds() {
     );
 }
 
-fn measured() -> impl Strategy<Value = Vec<Measured>> {
+/// One show's findings, any of the kinds the report words differently.
+fn finding() -> impl Strategy<Value = Measured> {
     let dubs = prop_oneof![
         Just(Dub::NoPage),
         Just(Dub::Unread),
@@ -288,22 +289,43 @@ fn measured() -> impl Strategy<Value = Vec<Measured>> {
         Just(Control::Broke),
         Just(Control::NotRun),
     ]);
-    proptest::collection::vec(
-        (any::<bool>(), dubs, lengths, controls).prop_map(
-            |(kitsu_read, dub, sub_length, control)| Measured {
-                kitsu_read,
-                ..shown(dub, sub_length, control)
-            },
-        ),
-        0..25,
+    (any::<bool>(), dubs, lengths, controls).prop_map(|(kitsu_read, dub, sub_length, control)| {
+        Measured {
+            kitsu_read,
+            ..shown(dub, sub_length, control)
+        }
+    })
+}
+
+fn measured() -> impl Strategy<Value = Vec<Measured>> {
+    proptest::collection::vec(finding(), 0..25)
+}
+
+/// Runs one change away from a renewal: [`enough`] clean shows with a
+/// caught control, at most one of them replaced by any findings, so
+/// the renewing side of the outcome is reached too.
+fn near_renewals() -> impl Strategy<Value = Vec<Measured>> {
+    (
+        any::<prop::sample::Index>(),
+        proptest::option::of(finding()),
     )
+        .prop_map(|(at, changed)| {
+            let mut shows = enough(shown(Dub::Real, Length::Near, Some(Control::Caught)));
+            if let Some(changed) = changed {
+                let i = at.index(shows.len());
+                shows[i] = changed;
+            }
+            shows
+        })
 }
 
 proptest! {
     /// Whatever a run found, its output is records and blocks, says
     /// one outcome, and pastes exactly when it renews or revokes.
     #[test]
-    fn the_output_is_records_and_blocks(measured in measured()) {
+    fn the_output_is_records_and_blocks(
+        measured in prop_oneof![measured(), near_renewals()],
+    ) {
         let out = report(&measured, subject(), CONTROL, &trust_lines(), "2027-02-20");
         let (records, blocks) = parsed(&out);
         let outcomes = records.iter().filter(|r| r[0] == "outcome").count();
