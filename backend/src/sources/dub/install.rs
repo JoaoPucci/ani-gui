@@ -28,7 +28,8 @@
 //! write, and replaced once a record that keeps every trusted source
 //! under the full check is written, so what is in force is on disk. Writes go
 //! to a temporary file renamed over the record, so a write cut short
-//! leaves the old record whole, and one process-wide lock holds each
+//! leaves the old record whole; a read-only record, copy or leftover
+//! temporary file refuses none of them. One process-wide lock holds each
 //! read and write together, so two plays counted at once are both
 //! kept. Everything a play or its check reads or writes of it runs on
 //! the blocking pool, in the order asked ([`counted`], [`recorded`],
