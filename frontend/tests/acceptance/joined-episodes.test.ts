@@ -345,7 +345,11 @@ describe('the player across a file that holds two episodes', () => {
 
 	it('with the switch on, the uncensored copy chosen but the numbered file served goes past the file', async () => {
 		// The uncensored copy had nothing, and the play fell to the
-		// numbered copy's file of 1 and 2: its session names no copy.
+		// numbered copy's file of 1 and 2: its session names no copy. Its
+		// question is the first case's, whose kept answer is dropped, as
+		// a backend saying the sources changed drops it, so this one asks.
+		factsSeen('fell-before');
+		factsSeen('fell');
 		rememberChoice(KITSU_ID, 'uncensored');
 		const { video, asked } = await openEpisodeOne(2);
 		expect(asked.find((a) => a.playing === 1)).not.toHaveProperty('version');
