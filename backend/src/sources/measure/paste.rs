@@ -43,60 +43,123 @@ impl Entry {
     /// The entry as a line of the listing.
     #[must_use]
     pub fn line(&self) -> Line<'_> {
-        todo!()
+        Line {
+            source: &self.source,
+            check: &self.check,
+            standing: self.standing,
+            study: &self.study,
+            sample: &self.sample,
+            measured_on: &self.measured_on,
+        }
     }
 }
 
 /// What the subject's dub trust is recorded as having found.
 #[must_use]
 pub fn dub_sample(tally: &Tally) -> String {
-    todo!()
+    format!("{} of {} dub pages fake", tally.fakes, tally.pages)
 }
 
 /// What the order's trust is recorded as having found.
 #[must_use]
 pub fn order_sample(tally: &Tally) -> String {
-    todo!()
+    format!(
+        "wrong file by length {} of {}; fake dub {} of {}",
+        tally.lost, tally.compared, tally.fakes, tally.pages
+    )
 }
 
 /// The lines a run with `tally` and `outcome` writes, measured on
 /// `day`: both trusts renewed, both made `checked`, or nothing.
 #[must_use]
 pub fn changes(outcome: Outcome, tally: &Tally, subject: Subject<'_>, day: &str) -> Vec<Entry> {
-    todo!()
+    let standing = match outcome {
+        Outcome::Renew => TRUSTED,
+        Outcome::Revoke => CHECKED,
+        Outcome::Withhold(_) => return Vec::new(),
+    };
+    let entry = |source: &str, check: &str, sample: String| Entry {
+        source: source.into(),
+        check: check.into(),
+        standing,
+        study: STUDY.into(),
+        sample,
+        measured_on: day.into(),
+    };
+    vec![
+        entry(subject.source, DUB, dub_sample(tally)),
+        entry(REGISTRY, subject.order, order_sample(tally)),
+    ]
 }
 
 /// `current` with each of `changes` written over the line of its
 /// source and check, in place.
 #[must_use]
 pub fn listing<'a>(current: &[Line<'a>], changes: &'a [Entry]) -> Vec<Line<'a>> {
-    todo!()
+    current
+        .iter()
+        .map(|line| {
+            changes
+                .iter()
+                .find(|entry| entry.source == line.source && entry.check == line.check)
+                .map_or(*line, Entry::line)
+        })
+        .collect()
 }
 
 /// The table in `docs/sources.md` for `lines`, its header and rule
 /// included, as `tests/arch/source_trusts.sh` builds it.
 #[must_use]
 pub fn table(lines: &[Line<'_>]) -> String {
-    todo!()
+    let mut table = String::from(
+        "| Source | Check | Standing | Measurement | What was found | Measured on |\n\
+         |---|---|---|---|---|---|\n",
+    );
+    for line in lines {
+        table.push_str(&format!("| {} |\n", line.fields().join(" | ")));
+    }
+    table
 }
 
 /// Where `line` is declared, from the repository's root.
 #[must_use]
 pub fn declared_in(line: &Line<'_>) -> String {
-    todo!()
+    format!("backend/src/sources/{}/trusts.rs", line.source)
 }
 
 /// `line` as its declaration writes it: a field of the source's
 /// `TRUSTS`, or the registry's own static named after the check.
 #[must_use]
 pub fn declaration(line: &Line<'_>) -> String {
-    todo!()
+    if line.source == REGISTRY {
+        format!(
+            "pub static {}: Trust = {};\n",
+            line.check.to_uppercase(),
+            trust(line, "")
+        )
+    } else {
+        format!("    {}: {},\n", line.check, trust(line, "    "))
+    }
 }
 
 /// The `Trust` of `line`, its lines after the first indented by
 /// `indent`, each word written as a Rust string literal.
 fn trust(line: &Line<'_>, indent: &str) -> String {
-    todo!()
+    let kind = if line.standing == TRUSTED {
+        "Trusted"
+    } else {
+        "Checked"
+    };
+    format!(
+        "Trust::{kind} {{\n\
+         {indent}    because: Evidence {{\n\
+         {indent}        study: {:?},\n\
+         {indent}        sample: {:?},\n\
+         {indent}        measured_on: {:?},\n\
+         {indent}    }},\n\
+         {indent}}}",
+        line.study, line.sample, line.measured_on
+    )
 }
 
 #[cfg(test)]

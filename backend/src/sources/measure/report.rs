@@ -29,19 +29,56 @@ pub const TABLE: &str = "docs/sources.md";
 /// The `show` record of `measured`.
 #[must_use]
 pub fn show(measured: &Measured) -> String {
-    todo!()
+    format!(
+        "show\t{}\t{}\tkitsu={}\tsub_length={}\tdub_length={}\tdub={}\tcontrol={}\n",
+        measured.mal,
+        measured.title,
+        if measured.kitsu_read {
+            "read"
+        } else {
+            "unread"
+        },
+        length(measured.sub_length),
+        length(measured.dub_length),
+        dub(measured.dub),
+        measured.control.map_or("-", control),
+    )
 }
 
-fn length(length: Length) -> &'static str {
-    todo!()
+const fn length(length: Length) -> &'static str {
+    match length {
+        Length::NoFile => "no_file",
+        Length::NotRead => "not_read",
+        Length::NoKitsuLength => "no_kitsu_length",
+        Length::Near => "near",
+        Length::FarConfirmed => "far_confirmed",
+        Length::FarLost => "far_lost",
+        Length::FarAlone => "far_alone",
+    }
 }
 
-fn dub(dub: Dub) -> &'static str {
-    todo!()
+const fn dub(dub: Dub) -> &'static str {
+    match dub {
+        Dub::NoPage => "no_page",
+        Dub::Unread => "unread",
+        Dub::Fake => "fake",
+        Dub::DeclaresNone => "declares_none",
+        Dub::DeclaresDub => "declares_dub",
+        Dub::Real => "real",
+        Dub::Unsettled => "unsettled",
+    }
 }
 
-fn control(control: Control) -> &'static str {
-    todo!()
+const fn control(control: Control) -> &'static str {
+    match control {
+        Control::Caught => "caught",
+        Control::Removed => "removed",
+        Control::Declares => "declares",
+        Control::Fixed => "fixed",
+        Control::Broke => "broke",
+        Control::Undecided => "undecided",
+        Control::NotRun => "not_run",
+    }
 }
 
 /// Everything a run concluded from `measured`, the shows' records
@@ -84,11 +121,46 @@ pub fn report(
 
 /// The `count` and `control` records.
 fn counts(tally: &Tally) -> String {
-    todo!()
+    let Controls {
+        caught,
+        removed,
+        declares,
+        fixed,
+        broke,
+        undecided,
+        not_run,
+    } = tally.control;
+    let records = [
+        ("count", "shows", tally.shows),
+        ("count", "unread", tally.unread),
+        ("count", "dub_pages", tally.pages),
+        ("count", "fakes", tally.fakes),
+        ("count", "no_dub_page", tally.no_page),
+        ("count", "lengths_compared", tally.compared),
+        ("count", "lengths_lost", tally.lost),
+        ("control", "caught", caught),
+        ("control", "removed", removed),
+        ("control", "declares", declares),
+        ("control", "fixed", fixed),
+        ("control", "broke", broke),
+        ("control", "undecided", undecided),
+        ("control", "not_run", not_run),
+    ];
+    records
+        .iter()
+        .map(|(kind, name, n)| format!("{kind}\t{name}\t{n}\n"))
+        .collect()
 }
 
-fn outcome_word(outcome: Outcome) -> &'static str {
-    todo!()
+const fn outcome_word(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Renew => "renew",
+        Outcome::Revoke => "revoke",
+        Outcome::Withhold(Withheld::Incomplete) => "withhold\tincomplete",
+        Outcome::Withhold(Withheld::NoPages) => "withhold\tno_dub_pages",
+        Outcome::Withhold(Withheld::DetectorBroke) => "withhold\tdetector_broke",
+        Outcome::Withhold(Withheld::ControlUnproven) => "withhold\tcontrol_unproven",
+    }
 }
 
 /// The sentences for the person running it: what the outcome is and
@@ -159,20 +231,47 @@ fn says(
 
 /// What became of the positive control, beyond a fake caught again.
 fn control_says(control: &Controls, source: &str) -> Vec<String> {
-    todo!()
+    let mut said = Vec::new();
+    let mut say = |n: usize, what: &str| {
+        if n > 0 {
+            said.push(format!("{n} of {source}'s fakes {what}"));
+        }
+    };
+    say(
+        control.fixed,
+        "now pass, and the check convicts its sub judged against itself: the file was replaced.",
+    );
+    say(
+        control.broke,
+        "now pass, and so does its sub judged against itself: the check is broken.",
+    );
+    say(
+        control.undecided,
+        "now pass, and its sub judged against itself settled nothing.",
+    );
+    say(control.removed, "have no dub page any more.");
+    say(
+        control.declares,
+        "now declare their tracks: the comparison does not decide them.",
+    );
+    say(control.not_run, "could not be read.");
+    said
 }
 
 /// `lines` between a `begin` record naming `what` and `path`, and its
 /// `end`.
 fn block(out: &mut String, what: &str, path: &str, lines: &str) {
-    todo!()
+    let _ = write!(out, "begin\t{what}\t{path}\n{lines}end\t{what}\n");
 }
 
 /// The `requests` and `elapsed` records: what the run sent to the
 /// sites and stream hosts, and to Kitsu, and how long it took.
 #[must_use]
 pub fn cost(sites: usize, kitsu: usize, elapsed: Duration) -> String {
-    todo!()
+    format!(
+        "requests\tsites\t{sites}\nrequests\tkitsu\t{kitsu}\nelapsed\t{}s\n",
+        elapsed.as_secs()
+    )
 }
 
 #[cfg(test)]
