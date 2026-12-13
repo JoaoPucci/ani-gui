@@ -132,3 +132,55 @@ fn a_write_that_cannot_land_is_an_error() {
     std::fs::write(&blocker, b"x").expect("write");
     assert!(write(&blocker.join("flag-overrides.json"), &set(&[(A, true)])).is_err());
 }
+
+#[test]
+fn an_overrides_write_that_fails_leaves_no_part_file_behind() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = td.path().join("flag-overrides.json");
+    crate::whole_file_cases::folder_at(&path);
+
+    assert!(write(&path, &set(&[(A, true)])).is_err());
+
+    assert!(!crate::whole_file_cases::sidecar(&path, ".part").exists());
+}
+
+#[test]
+fn a_read_only_part_file_an_earlier_write_left_does_not_block_the_overrides() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = td.path().join("flag-overrides.json");
+    crate::whole_file_cases::stale_read_only(&crate::whole_file_cases::sidecar(&path, ".part"));
+
+    write(&path, &set(&[(A, true)])).expect("written");
+
+    assert_eq!(read(&path, TEST_DECLS), set(&[(A, true)]));
+    assert!(!crate::whole_file_cases::sidecar(&path, ".part").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn read_only_overrides_are_replaced_where_unix_allows_it() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = td.path().join("flag-overrides.json");
+    write(&path, &set(&[(A, true)])).expect("written");
+    crate::whole_file_cases::read_only(&path);
+
+    write(&path, &set(&[(B, false)])).expect("replaced");
+
+    assert_eq!(read(&path, TEST_DECLS), set(&[(B, false)]));
+}
+
+#[cfg(windows)]
+#[test]
+fn read_only_overrides_are_refused_and_kept() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = td.path().join("flag-overrides.json");
+    write(&path, &set(&[(A, true)])).expect("written");
+    crate::whole_file_cases::read_only(&path);
+
+    assert!(write(&path, &set(&[(B, false)])).is_err());
+
+    assert_eq!(read(&path, TEST_DECLS), set(&[(A, true)]));
+    assert!(crate::whole_file_cases::is_read_only(&path));
+    assert!(!crate::whole_file_cases::sidecar(&path, ".part").exists());
+    crate::whole_file_cases::writable_again(&path);
+}

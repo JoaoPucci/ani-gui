@@ -352,3 +352,67 @@ fn an_unreadable_store_is_never_rewritten_from_nothing() {
     assert_eq!(get(&s, "naruto-20"), 2);
     assert_eq!(get(&s, "one-piece-69"), 4);
 }
+
+/// The offsets store beside `state`'s history.
+fn store_of(state: &crate::app::AppState) -> std::path::PathBuf {
+    super::numbering_offset_store::store_path(&state.history_path)
+}
+
+#[test]
+fn an_offsets_write_that_fails_leaves_no_new_file_behind() {
+    let state = make_state();
+    put(&state, "the-show-77", 3);
+    let store = store_of(&state);
+
+    // The store turns into a folder between the read and the rename,
+    // which no rename replaces.
+    let written = super::numbering_offset_store::rewrite(&state, |_| {
+        std::fs::remove_file(&store).expect("rm");
+        crate::whole_file_cases::folder_at(&store);
+    });
+
+    assert!(written.is_err());
+    assert!(!crate::whole_file_cases::sidecar(&store, ".new").exists());
+}
+
+#[test]
+fn a_read_only_new_file_an_earlier_write_left_does_not_block_the_offsets() {
+    let state = make_state();
+    let store = store_of(&state);
+    crate::whole_file_cases::stale_read_only(&crate::whole_file_cases::sidecar(&store, ".new"));
+
+    put(&state, "the-show-77", 3);
+
+    assert_eq!(get(&state, "the-show-77"), 3);
+    assert!(!crate::whole_file_cases::sidecar(&store, ".new").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_read_only_offsets_store_is_replaced_where_unix_allows_it() {
+    let state = make_state();
+    put(&state, "the-show-77", 3);
+    crate::whole_file_cases::read_only(&store_of(&state));
+
+    put(&state, "another-show-12", 5);
+
+    assert_eq!(get(&state, "another-show-12"), 5);
+    assert_eq!(get(&state, "the-show-77"), 3);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_read_only_offsets_store_is_refused_and_kept() {
+    let state = make_state();
+    put(&state, "the-show-77", 3);
+    let store = store_of(&state);
+    crate::whole_file_cases::read_only(&store);
+
+    let written = super::numbering_offset_store::rewrite(&state, |rows| rows.clear());
+
+    assert!(written.is_err());
+    assert_eq!(get(&state, "the-show-77"), 3);
+    assert!(crate::whole_file_cases::is_read_only(&store));
+    assert!(!crate::whole_file_cases::sidecar(&store, ".new").exists());
+    crate::whole_file_cases::writable_again(&store);
+}
