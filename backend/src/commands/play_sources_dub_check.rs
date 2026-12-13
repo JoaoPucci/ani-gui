@@ -193,9 +193,9 @@ async fn counted_now(state: &AppState, sample: &Sample) -> Option<Count> {
     Some(counted)
 }
 
-/// What the check of a play does next: once its player started, its
-/// source under the full check, or its count came to what it did
-/// ([`after_count`]).
+/// What the check of a play does next, settled by whether its player
+/// started, then whether its source is under the full check, then what
+/// its count came to ([`after_count`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Next {
     /// The sampler took it: the full check, and what it finds recorded.
