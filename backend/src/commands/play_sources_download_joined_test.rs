@@ -168,7 +168,7 @@ async fn an_episode_nothing_has_beside_a_file_found_at_the_first_name_is_reporte
         "{progress:?}"
     );
     assert!(
-        progress.contains(&"status.download.missing 2".to_string()),
+        progress.contains(&"status.download.missing 2 1".to_string()),
         "{progress:?}"
     );
     assert!(
@@ -252,6 +252,33 @@ async fn a_file_a_range_fetched_holding_two_episodes_still_holds_both_when_found
     );
 }
 
+/// The report for an episode whose play failed: missing, naming the
+/// file before it that may hold it, only when the source's file there
+/// holds it and nothing has it apart; any other failure ends the range.
+#[test]
+fn an_episode_nothing_has_beside_a_file_that_may_hold_it_is_reported_missing_from_it() {
+    assert_eq!(
+        missing_when_none_has(Some((1, 2)), "2", AniError::EpisodeUnavailable).ok(),
+        Some("status.download.missing 2 1".to_string())
+    );
+    assert_eq!(
+        missing_when_none_has(Some((1, 2)), "2", AniError::NoDub { sub_served: true }).ok(),
+        Some("status.download.missing 2 1".to_string())
+    );
+    for (unsure, episode, error) in [
+        (None, "2", AniError::EpisodeUnavailable),
+        (Some((1, 2)), "3", AniError::EpisodeUnavailable),
+        (Some((1, 2)), "1", AniError::EpisodeUnavailable),
+        (Some((1, 2)), "2", AniError::NotPlayableNow),
+        (Some((1, 2)), "2", AniError::Upstream { status: 503 }),
+    ] {
+        assert!(
+            missing_when_none_has(unsure, episode, error).is_err(),
+            "{unsure:?} {episode}"
+        );
+    }
+}
+
 proptest::proptest! {
     /// An episode is reported included exactly when the last file holds
     /// it besides its own first episode, and the report names both.
@@ -320,4 +347,30 @@ async fn a_file_another_copy_served_holds_nothing_for_the_range() {
         holds(&seated.state, "7", &ask, &resolved(Some("uncensored"))),
         None
     );
+}
+
+proptest::proptest! {
+    /// Missing exactly when nothing has the episode and the file before
+    /// it may hold it; the failure otherwise.
+    #[test]
+    fn an_episode_is_reported_missing_exactly_when_it_may_be_in_the_file_before(
+        first in 1u32..40,
+        more in 0u32..4,
+        n in 1u32..50,
+        kind in 0usize..3,
+    ) {
+        let unsure = Some((first, first + more));
+        let error = match kind {
+            0 => AniError::EpisodeUnavailable,
+            1 => AniError::NoDub { sub_served: false },
+            _ => AniError::Upstream { status: 503 },
+        };
+        let may_hold = first < n && n <= first + more;
+        let reported = missing_when_none_has(unsure, &n.to_string(), error);
+        if kind < 2 && may_hold {
+            proptest::prop_assert_eq!(reported.ok(), Some(format!("status.download.missing {n} {first}")));
+        } else {
+            proptest::prop_assert!(reported.is_err());
+        }
+    }
 }
