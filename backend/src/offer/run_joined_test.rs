@@ -229,6 +229,22 @@ async fn a_source_that_cannot_say_holds_the_join_another_source_keeps_for_a_file
 }
 
 #[tokio::test]
+async fn a_source_that_did_not_answer_holds_no_join_another_source_keeps() {
+    // A site that failed this once may still list 2: the source is asked
+    // again at its next play, rather than kept as holding 2 for 30 days.
+    let (pool, log) = (pool(), log());
+    joins::record(
+        &pool,
+        &ShowScope::new(ORDER[1], "7", Audio::Sub),
+        GINTAMA_JOIN,
+    );
+    let down = Err(SourceError::Unreachable(crate::error::AniError::Network));
+    let sites = sites(&log, gintama_files(), down);
+    play_on(&pool, &sites.seats, &lasting(24), PLAY).await;
+    assert!(kept(&pool, ORDER[0]).is_empty());
+}
+
+#[tokio::test]
 async fn another_sources_join_for_a_file_of_another_length_is_not_held() {
     let (pool, log) = (pool(), log());
     joins::record(
