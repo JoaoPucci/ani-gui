@@ -20,22 +20,29 @@ pub(super) fn included(held: Option<(u32, u32)>, episode: &str) -> Option<String
 /// when the file found at the name of the episode before is not known
 /// to hold it, though the source's file for that episode, `unsure` as
 /// its first and last episode, holds it, and nothing has it apart
-/// ([`crate::commands::play_sources::nothing_has`]). The viewer is not
-/// sent to a file that may not hold it, and the range goes on.
+/// ([`crate::commands::play_sources::nothing_has`]), naming that
+/// episode: the viewer is not sent to a file that may not hold it, and
+/// the range goes on.
 /// Otherwise the failure, which ends the range.
 pub(super) fn missing_when_none_has(
     unsure: Option<(u32, u32)>,
     episode: &str,
     error: AniError,
 ) -> Result<String> {
-    if crate::commands::play_sources::nothing_has(&error) && included(unsure, episode).is_some() {
-        return Ok(format!("{MISSING} {episode}"));
+    match unsure {
+        Some((first, _))
+            if crate::commands::play_sources::nothing_has(&error)
+                && included(unsure, episode).is_some() =>
+        {
+            Ok(format!("{MISSING} {episode} {first}"))
+        }
+        _ => Err(error),
     }
-    Err(error)
 }
 
-/// The key of a range's report that an episode is had by no source and
-/// is not known to be in the file before it.
+/// The key of a range's report that an episode is had by no source
+/// apart and may be in the file of the episode before, which is not
+/// known to hold it: the episode, and that file's first episode.
 pub(crate) const MISSING: &str = "status.download.missing";
 
 /// The key of a range's report that an episode is held by an earlier
