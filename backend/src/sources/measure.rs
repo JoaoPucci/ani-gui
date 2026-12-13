@@ -27,10 +27,14 @@
 //! source's own label.
 
 pub mod found;
+pub mod kitsu;
 pub mod list;
+pub mod pace;
+mod run;
 pub mod tally;
 
 pub use found::Measured;
+pub use run::{measure, Measuring};
 
 /// The measurement's name, as the trust listing records it and
 /// `docs/sources.md` describes it.
