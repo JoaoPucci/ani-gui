@@ -138,3 +138,29 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    /// The kept files and holes are read for the show an ask names
+    /// exactly when its page plays the numbered copy: no copy named, or
+    /// the standard one; never for any other copy.
+    #[test]
+    fn the_kept_show_is_named_only_for_the_numbered_copy(
+        kitsu in proptest::option::of("[0-9]{1,6}"),
+        version in proptest::option::of(prop_oneof![
+            Just("standard".to_string()),
+            Just("uncensored".to_string()),
+            ".{0,12}",
+        ]),
+    ) {
+        let asked = ShowAsk {
+            kitsu_id: kitsu.clone(),
+            version: version.clone(),
+            ..ShowAsk::default()
+        };
+        let numbered = matches!(version.as_deref(), None | Some("standard"));
+        prop_assert_eq!(
+            asked.kept_show(),
+            if numbered { kitsu.as_deref() } else { None }
+        );
+    }
+}
