@@ -359,3 +359,63 @@ fn a_read_only_record_set_aside_leaves_a_bad_copy_the_next_one_replaces() {
     }
     panic!("the copy set aside is read-only: the next set-aside cannot replace it");
 }
+
+/// `path` made read-only, on either platform; `false` when it can be
+/// opened for writing even so, as a process run as root can on Unix,
+/// so that a test it would check nothing in returns.
+fn made_read_only(path: &std::path::Path) -> bool {
+    let mut permissions = std::fs::metadata(path).expect("there").permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(path, permissions).expect("read-only");
+    std::fs::OpenOptions::new().write(true).open(path).is_err()
+}
+
+/// A `.bad` copy already read-only, one an earlier build left or a
+/// backup restored, must not refuse the next set-aside: every write
+/// would be refused from then on.
+#[test]
+fn a_read_only_bad_copy_is_replaced_by_the_next_set_aside() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = path_in(dir.path());
+    let bad = path.with_extension("json.bad");
+    std::fs::write(&bad, b"{ older").expect("an older copy");
+    if !made_read_only(&bad) {
+        return;
+    }
+    std::fs::write(&path, b"{ not json").expect("seed");
+    let _ = count_drawing(dir.path(), ORDER[0], || 0);
+    assert_eq!(std::fs::read(&bad).expect("kept aside"), b"{ not json");
+    assert_eq!(
+        readable(dir.path()).map(|r| r.sources[ORDER[0].label()].full_check_since),
+        Ok(Some(UNREADABLE_SINCE)),
+        "the record replaced"
+    );
+}
+
+/// A read-only temporary file left beside the record, by a write cut
+/// short, must not refuse every later write.
+#[test]
+fn a_read_only_leftover_temporary_file_does_not_refuse_a_write() {
+    let dir = tempfile::tempdir().expect("dir");
+    let tmp = path_in(dir.path()).with_extension("json.tmp");
+    std::fs::write(&tmp, b"{ cut short").expect("left over");
+    if !made_read_only(&tmp) {
+        return;
+    }
+    record(dir.path(), ORDER[0], Found::Unknown);
+    assert_eq!(read(dir.path()).sources[ORDER[0].label()].unknown, 1);
+}
+
+/// A read-only record is still replaced by the next write: on Unix a
+/// rename does not ask the file it replaces, but on Windows a read-only
+/// file refuses it, and every count and hit would be lost.
+#[test]
+fn a_read_only_record_is_replaced_by_the_next_write() {
+    let dir = tempfile::tempdir().expect("dir");
+    record(dir.path(), ORDER[0], Found::Unknown);
+    if !made_read_only(&path_in(dir.path())) {
+        return;
+    }
+    record(dir.path(), ORDER[0], Found::Unknown);
+    assert_eq!(read(dir.path()).sources[ORDER[0].label()].unknown, 2);
+}
