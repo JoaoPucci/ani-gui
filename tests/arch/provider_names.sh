@@ -415,7 +415,7 @@ differences=$(
         ' | sort
 )
 if [ -n "$differences" ]; then
-    fail "a video source is named outside its own directory, the registry and the trust files, or $ALLOW no longer says what the tree holds:"
+    fail "a video source is named outside its own directory, the registry, the trust files, its site client and the trusts' re-measure example, or $ALLOW no longer says what the tree holds:"
     printf '%s\n' "$differences" >&2
     printf '  Move what needs the name into the source'"'"'s directory or the registry, or have the caller pass it in.\n' >&2
     printf '  An entry is lowered or removed when its file names the source less. It is never raised and none is added.\n' >&2
