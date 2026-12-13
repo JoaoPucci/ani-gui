@@ -1029,6 +1029,10 @@ mod kitsu_search_page_test;
 #[path = "flags_test.rs"]
 mod flags_tests;
 
+#[cfg(test)]
+#[path = "settings_write_test.rs"]
+mod settings_write_tests;
+
 #[cfg(all(test, feature = "flag-overrides"))]
 #[path = "flag_overrides_test.rs"]
 mod flag_overrides_tests;
