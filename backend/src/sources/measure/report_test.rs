@@ -32,9 +32,12 @@ fn shown(dub: Dub, sub_length: Length, control: Option<Control>) -> Measured {
     }
 }
 
+/// A block of the output: what it is, where it goes, and its lines.
+type Block = (String, String, String);
+
 /// The records of `out` outside its blocks, and the blocks by what
 /// they are and where they go. Fails on a line that is neither.
-fn parsed(out: &str) -> (Vec<Vec<&str>>, Vec<(String, String, String)>) {
+fn parsed(out: &str) -> (Vec<Vec<&str>>, Vec<Block>) {
     let mut records = Vec::new();
     let mut blocks = Vec::new();
     let mut lines = out.lines();

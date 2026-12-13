@@ -198,10 +198,11 @@ fn says(
             "The dub check passed {control_source}'s sub judged against itself as a dub: it no \
              longer convicts a copy. Nothing to paste until it does."
         ),
-        Outcome::Withhold(Withheld::ControlUnproven) => format!(
+        Outcome::Withhold(Withheld::ControlUnproven) => {
             "No show of the positive control showed the dub check convicting a copy. Nothing to \
              paste."
-        ),
+                .to_string()
+        }
     }];
     said.extend(control_says(&tally.control, control_source));
     if tally.lost > 0 {
