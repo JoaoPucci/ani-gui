@@ -109,6 +109,24 @@ describe('finishedFileOf', () => {
 		});
 	});
 
+	it("names a guessed card's session as its plays do: the show it streams beside the one picked", () => {
+		// The viewer picked another show for the card and kept watching:
+		// the session still streams the show playing, by its own id.
+		const file = finishedFileOf(
+			playing({
+				fromGuess: true,
+				as: {
+					guessRow: 'show-1-7',
+					guessId: '9',
+					shownId: '7',
+					recordAs: '9',
+					mirrors: true
+				}
+			})
+		);
+		expect(file?.args).toMatchObject({ guess_row: 'show-1-7', guess_id: '9', shown_id: '7' });
+	});
+
 	it("writes nothing to the trackers for a guessed card's play, or one that does not mirror", () => {
 		expect(finishedFileOf(playing({ fromGuess: true }))?.mirror).toBe(false);
 		expect(finishedFileOf(playing({ as: { recordAs: '7', mirrors: false } }))?.mirror).toBe(false);
