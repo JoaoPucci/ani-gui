@@ -44,6 +44,11 @@ mod syncplay;
 mod update;
 pub mod watch_order;
 
+/// The header every API response says the count of changes to what the
+/// steps route reads of the sources' keeping in
+/// ([`crate::sources::kept_revision`]).
+pub const FACTS_HEADER: &str = "x-ani-gui-facts";
+
 use sse_abort::abort_on_drop;
 
 use crate::app::AppState;

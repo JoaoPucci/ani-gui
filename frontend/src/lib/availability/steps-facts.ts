@@ -33,6 +33,15 @@ export function sourcesAsked(win: FlagsWindow = globalThis.window): void {
 	if (flagOn('video_sources', win)) facts += 1;
 }
 
+/** The header every backend response says how many times what the
+ *  steps read of the sources' keeping has changed in. */
+export const FACTS_HEADER = 'x-ani-gui-facts';
+
+/** A backend response said `said` in {@link FACTS_HEADER}. */
+export function factsSeen(said: string | null | undefined): void {
+	void said;
+}
+
 /** Whether an answer read against `asked` is read against what the
  *  sources keep now. */
 export function current(asked: number): boolean {

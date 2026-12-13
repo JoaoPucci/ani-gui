@@ -1,0 +1,22 @@
+//! How many times what the steps route reads of the sources' keeping
+//! has changed in this process: a hole noted or dropped
+//! ([`super::notes`]), a file found holding two episodes or its own
+//! alone, or forgotten ([`super::joins`]), and the cache cleared. Every
+//! API response says it ([`crate::api::FACTS_HEADER`]), so the renderer
+//! drops the steps answers it kept against an earlier count, whatever
+//! wrote the change: a play, a card's check, the warm running behind a
+//! list, a check refilled after its answer.
+//!
+//! It counts in memory and starts at zero with the process. The
+//! renderer reads any difference as a change, so a backend started
+//! again reads as one.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static REVISION: AtomicU64 = AtomicU64::new(0);
+
+/// The count now.
+#[must_use]
+pub fn now() -> u64 {
+    REVISION.load(Ordering::Relaxed)
+}
