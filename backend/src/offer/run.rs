@@ -173,7 +173,13 @@ pub async fn run_since(
         if let Some(served) = walk.served(i).await {
             let (i, served) = walk.length_checked(i, served).await;
             walk.joined_checked(i).await;
-            let (i, served) = walk.captions_checked(i, served).await;
+            let (taken, served) = walk.captions_checked(i, served).await;
+            // A file the subtitle rule took in its place is checked as
+            // the one the length check took was.
+            if taken != i {
+                walk.joined_checked(taken).await;
+            }
+            let i = taken;
             return Ok(Played {
                 source: walk.steps[i].source,
                 which: walk.steps[i].which,
