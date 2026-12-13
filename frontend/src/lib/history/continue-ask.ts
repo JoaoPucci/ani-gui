@@ -22,7 +22,7 @@ export function continueAsk(
 	cap: number | null,
 	leftPartWay?: (kitsuId: string, episode: number) => boolean,
 	modeOf?: (kitsuId: string) => string | null,
-	versionOf?: (kitsuId: string) => string | null | undefined
+	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined
 ): StepsAsk {
 	const last = parseHistoryEpisode(row.ep_no);
 	const ask: StepsAsk = {
@@ -34,7 +34,7 @@ export function continueAsk(
 	const mode = modeOf?.(kitsuId) ?? null;
 	if (mode !== null) ask.mode = mode;
 	// The copy the card's play names.
-	return { ...ask, ...copyAsked(versionOf, kitsuId) };
+	return { ...ask, ...copyAsked(versionOf, kitsuId, mode) };
 }
 
 /** The asks for the Continue strip, by row id: one for each matched
@@ -46,7 +46,7 @@ export function continueAsks(
 	counts: Record<string, number | undefined>,
 	leftPartWay: (kitsuId: string, episode: number) => boolean,
 	modeOf?: (kitsuId: string) => string | null,
-	versionOf?: (kitsuId: string) => string | null | undefined
+	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined
 ): Record<string, StepsAsk> {
 	const asks: Record<string, StepsAsk> = {};
 	for (const row of rows) {

@@ -49,7 +49,7 @@ export interface ContinueRowReadyDeps {
 	/** The copy `kitsuId` plays in, as its play names it
 	 *  ($lib/versions/version-choice `storedChoice`): the card's ask
 	 *  names it. Omitted, none is named. */
-	versionOf?: (kitsuId: string) => string | null | undefined;
+	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;

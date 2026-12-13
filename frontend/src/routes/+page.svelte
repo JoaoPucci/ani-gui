@@ -162,6 +162,7 @@
 	import { getOrFire, makeKey } from '$lib/play/play-cache';
 	import { buildPlayArgs } from '$lib/play/play-args';
 	import { storedChoice } from '$lib/versions/version-choice';
+	import { askedCopy } from '$lib/versions/served-copy';
 	import { storedCaption } from '$lib/play/caption-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -367,10 +368,11 @@
 	// settings are in.
 	const modeOf = (kitsuId: string) =>
 		config ? audioFor(kitsuId, pickAvailabilityMode(config)) : null;
-	// The copy a card's show plays, as its play names it: a copy other
-	// than the numbered one is stepped as without the files the sources
-	// keep.
-	const versionOf = (kitsuId: string) => storedChoice(kitsuId);
+	// The copy a card's show was last served in, in its audio, else the
+	// one its play names: a copy other than the numbered one is stepped
+	// as without the files the sources keep ($lib/versions/served-copy).
+	const versionOf = (kitsuId: string, mode: string | null) =>
+		askedCopy(kitsuId, mode, storedChoice(kitsuId));
 	// Home's reads, cancelled when it is left: each holds an API
 	// connection until it answers, and what a cancelled one answers
 	// reaches nothing ($lib/navigation/visit). A Continue card's refill
@@ -1342,7 +1344,7 @@
 				playerStepsAsk(null, [], a.episode, {
 					kitsuId: a.match.id,
 					mode: a.mode,
-					version: storedChoice(a.match.id)
+					version: versionOf(a.match.id, a.mode)
 				})
 			);
 			return getOrFire(

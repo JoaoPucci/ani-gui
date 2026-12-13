@@ -31,6 +31,13 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 	return `?${parts.join('&')}`;
 }
 
+/** The copy the play's session was served in (`copy=` in the play's
+ *  query), `null` for the numbered copy. Seam: reads nothing yet. */
+export function servedCopyOf(params: URLSearchParams): string | null {
+	void params;
+	return null;
+}
+
 /** Where in the file of `episode` its last episode begins, as its
  *  play said (`split=` in the play's query): `null` when the query
  *  says nothing that reads as a point in it. */

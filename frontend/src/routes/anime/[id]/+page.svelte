@@ -129,6 +129,7 @@
 	import { storedCaption } from '$lib/play/caption-choice';
 	import { audioFor, pickAudio, storedAudio } from '$lib/play/audio-choice';
 	import { handleRadioKey } from '$lib/versions/radio-keys';
+	import { askedCopy } from '$lib/versions/served-copy';
 	import { versionLabel } from '$lib/versions/version-label';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { computePlayLabel, heldLabel, isSingleVideo } from '$lib/detail/play-label';
@@ -1592,6 +1593,11 @@
 	 *  card's for the same row and cap. */
 	const pageSteps = new StepsBook(askSteps);
 	onDestroy(() => pageSteps.end());
+	/** The copy a steps question about the show in `mode` names. */
+	function copyNamed(mode: string | null): { version?: string } {
+		const version = askedCopy(id, mode, versionChoice);
+		return version ? { version } : {};
+	}
 	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
 		return {
@@ -1602,9 +1608,10 @@
 			// is stepped past.
 			kitsu_id: id,
 			mode: audio,
-			// The copy the page's play names: a copy other than the
-			// numbered one is stepped as without the files the sources keep.
-			...(versionChoice ? { version: versionChoice } : {})
+			// The copy the show was last served in, else the one the page's
+			// play names: a copy other than the numbered one is stepped as
+			// without the files the sources keep ($lib/versions/served-copy).
+			...copyNamed(audio)
 		};
 	}
 	$effect(() => {
@@ -1676,7 +1683,9 @@
 		actions.started();
 		// Where the player goes from the episode, asked now, so it names
 		// its steps as it opens ($lib/play/player-steps).
-		void warmPlayerSteps(playerStepsAsk(null, [], ep, { kitsuId: id, mode, version }));
+		void warmPlayerSteps(
+			playerStepsAsk(null, [], ep, { kitsuId: id, mode, version: copyNamed(mode).version })
+		);
 		// The show and visit this play is for, and its request, taken at
 		// the click ($lib/play/owned-play): a late answer is judged
 		// against them, and records the show the viewer clicked.
