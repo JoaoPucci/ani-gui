@@ -49,8 +49,25 @@ pub struct ShowAsk {
     /// episode alone.
     pub covers: Option<u32>,
     /// The copy of the show the page plays, as its play names it:
-    /// `None` for none named. Seam: not read yet.
+    /// `None` for none named.
     pub version: Option<String>,
+}
+
+impl ShowAsk {
+    /// The show whose kept files and holes the ask reads: the one it
+    /// names, when the page plays the numbered copy, which is all the
+    /// walk notes and joins. That is a page naming no copy, which a
+    /// play through the sources plays as the numbered one, or the
+    /// standard copy. None for another copy, or one not read.
+    #[must_use]
+    pub fn kept_show(&self) -> Option<&str> {
+        let standard = crate::commands::play_native_versions::VersionKind::Standard.as_str();
+        match self.version.as_deref() {
+            None => self.kitsu_id.as_deref(),
+            Some(copy) if copy == standard => self.kitsu_id.as_deref(),
+            Some(_) => None,
+        }
+    }
 }
 
 /// [`ShowAsk`] as a page writes it: [`Ask`]'s fields, and the show's

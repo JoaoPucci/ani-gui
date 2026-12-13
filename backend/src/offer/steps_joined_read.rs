@@ -23,14 +23,16 @@ fn audio_of(asked: &ShowAsk) -> Audio {
 
 /// Whether every switched-on source still has nothing for `episode`
 /// of the show `asked` names, in its audio, as each noted it: a plain
-/// hole. Not one when a source was never asked, or none is on.
+/// hole. Not one when a source was never asked, or none is on, or the
+/// page plays a copy other than the numbered one
+/// ([`ShowAsk::kept_show`]).
 fn hole(
     state: &Arc<AppState>,
     seated: &[super::super::standing::Seated],
     asked: &ShowAsk,
     episode: u32,
 ) -> bool {
-    let Some(kitsu) = asked.kitsu_id.as_deref() else {
+    let Some(kitsu) = asked.kept_show() else {
         return false;
     };
     let now = crate::sources::facts::now();
@@ -42,14 +44,15 @@ fn hole(
 }
 
 /// The joined files the switched-on sources keep for the show `asked`
-/// names, in the audio it names. None for an ask naming no show.
+/// names, in the audio it names. None for an ask naming no show, or a
+/// copy other than the numbered one ([`ShowAsk::kept_show`]).
 #[must_use]
 pub fn kept_for(
     state: &Arc<AppState>,
     seated: &[super::super::standing::Seated],
     asked: &ShowAsk,
 ) -> Vec<Join> {
-    let Some(kitsu) = asked.kitsu_id.as_deref() else {
+    let Some(kitsu) = asked.kept_show() else {
         return Vec::new();
     };
     let audio = audio_of(asked);
