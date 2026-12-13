@@ -20,6 +20,14 @@ fn clean(control: Option<Control>) -> Measured {
     show(Dub::Real, Length::Near, Length::Near, control)
 }
 
+/// `first`, then clean shows outside the control, enough of them for
+/// the comparison to have decided [`MIN_COMPARED`] dubs.
+fn enough(first: Measured) -> Vec<Measured> {
+    let mut shows = vec![first];
+    shows.resize(MIN_COMPARED, clean(None));
+    shows
+}
+
 #[test]
 fn the_counts_add_up_show_by_show() {
     let measured = [
@@ -53,6 +61,7 @@ fn the_counts_add_up_show_by_show() {
             unread: 2,
             pages: 3,
             fakes: 1,
+            compared_dubs: 2,
             no_page: 1,
             compared: 7,
             lost: 1,
@@ -68,12 +77,46 @@ fn the_counts_add_up_show_by_show() {
 
 #[test]
 fn a_clean_complete_run_with_a_caught_control_renews() {
-    let measured = [clean(Some(Control::Caught)), clean(None)];
+    let measured = enough(clean(Some(Control::Caught)));
     assert_eq!(outcome(&tally(&measured)), Outcome::Renew);
     // The check convicting the control's sub against itself proves it
     // as well as a fake caught again.
-    let measured = [clean(Some(Control::Fixed)), clean(None)];
+    let measured = enough(clean(Some(Control::Fixed)));
     assert_eq!(outcome(&tally(&measured)), Outcome::Renew);
+}
+
+#[test]
+fn a_clean_run_on_too_few_compared_dubs_renews_nothing() {
+    // One fewer than the floor; and every dub declaring its tracks,
+    // which settles each page and compares none.
+    let mut measured = enough(clean(Some(Control::Caught)));
+    measured.pop();
+    assert_eq!(
+        outcome(&tally(&measured)),
+        Outcome::Withhold(Withheld::TooFewCompared)
+    );
+    let declared = vec![
+        show(
+            Dub::DeclaresDub,
+            Length::Near,
+            Length::Near,
+            Some(Control::Caught)
+        );
+        20
+    ];
+    assert_eq!(
+        outcome(&tally(&declared)),
+        Outcome::Withhold(Withheld::TooFewCompared)
+    );
+    // An unclear master is answered, and compares nothing either.
+    let mut unclear = enough(clean(Some(Control::Caught)));
+    unclear[1].dub = Dub::Unclear;
+    let tallied = tally(&unclear);
+    assert_eq!((tallied.unread, tallied.pages), (0, MIN_COMPARED - 1));
+    assert_eq!(
+        outcome(&tallied),
+        Outcome::Withhold(Withheld::TooFewCompared)
+    );
 }
 
 #[test]
@@ -113,7 +156,9 @@ fn a_run_with_no_dub_page_renews_nothing() {
 
 #[test]
 fn a_control_that_passed_its_own_sub_withholds_even_beside_a_catch() {
-    let measured = [clean(Some(Control::Caught)), clean(Some(Control::Broke))];
+    let measured = enough(clean(Some(Control::Broke)));
+    let mut measured = measured;
+    measured[1] = clean(Some(Control::Caught));
     assert_eq!(
         outcome(&tally(&measured)),
         Outcome::Withhold(Withheld::DetectorBroke)
@@ -128,7 +173,7 @@ fn a_control_that_proves_nothing_withholds() {
         Control::Undecided,
         Control::NotRun,
     ] {
-        let measured = [clean(Some(control)), clean(None)];
+        let measured = enough(clean(Some(control)));
         assert_eq!(
             outcome(&tally(&measured)),
             Outcome::Withhold(Withheld::ControlUnproven),
@@ -144,6 +189,7 @@ fn dubs() -> impl Strategy<Value = Dub> {
         Just(Dub::Fake),
         Just(Dub::DeclaresNone),
         Just(Dub::DeclaresDub),
+        Just(Dub::Unclear),
         Just(Dub::Real),
         Just(Dub::Unsettled),
     ]
@@ -196,7 +242,8 @@ proptest! {
     fn the_counts_are_bounded(measured in shows()) {
         let t = tally(&measured);
         let controls = measured.iter().filter(|show| show.control.is_some()).count();
-        prop_assert!(t.fakes <= t.pages && t.pages + t.no_page <= t.shows);
+        prop_assert!(t.fakes <= t.compared_dubs && t.compared_dubs <= t.pages);
+        prop_assert!(t.pages + t.no_page <= t.shows);
         prop_assert!(t.lost <= t.compared && t.compared <= 2 * t.shows);
         prop_assert!(t.unread <= t.shows);
         let c = t.control;
@@ -215,7 +262,12 @@ proptest! {
         let renew = outcome(&t) == Outcome::Renew;
         prop_assert_eq!(
             renew,
-            t.fakes == 0 && t.unread == 0 && t.pages > 0 && t.control.broke == 0 && t.control.proven()
+            t.fakes == 0
+                && t.unread == 0
+                && t.pages > 0
+                && t.compared_dubs >= MIN_COMPARED
+                && t.control.broke == 0
+                && t.control.proven()
         );
         prop_assert_eq!(outcome(&t) == Outcome::Revoke, t.fakes > 0);
     }

@@ -33,6 +33,7 @@ const TALLY: Tally = Tally {
     unread: 0,
     pages: 18,
     fakes: 0,
+    compared_dubs: 16,
     no_page: 2,
     compared: 38,
     lost: 1,
@@ -164,6 +165,7 @@ fn tallies() -> impl Strategy<Value = Tally> {
         Tally {
             pages,
             fakes: fakes.min(pages),
+            compared_dubs: pages,
             compared,
             lost: lost.min(compared),
             ..TALLY

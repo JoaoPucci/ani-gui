@@ -34,6 +34,17 @@ fn shown(dub: Dub, sub_length: Length, control: Option<Control>) -> Measured {
 /// A block of the output: what it is, where it goes, and its lines.
 type Block = (String, String, String);
 
+/// `first`, then clean shows outside the control, enough for a
+/// renewal.
+fn enough(first: Measured) -> Vec<Measured> {
+    let mut shows = vec![first];
+    shows.resize(
+        crate::sources::measure::tally::MIN_COMPARED,
+        shown(Dub::Real, Length::Near, None),
+    );
+    shows
+}
+
 /// The records of `out` outside its blocks, and the blocks by what
 /// they are and where they go. Fails on a line that is neither.
 fn parsed(out: &str) -> (Vec<Vec<&str>>, Vec<Block>) {
@@ -78,23 +89,22 @@ fn a_show_is_one_record_of_its_findings() {
 
 #[test]
 fn a_renewal_prints_its_counts_and_every_place_to_paste() {
-    let measured = [
-        shown(Dub::Real, Length::Near, Some(Control::Caught)),
-        shown(Dub::DeclaresDub, Length::Near, None),
-    ];
+    let mut measured = enough(shown(Dub::Real, Length::Near, Some(Control::Caught)));
+    measured.push(shown(Dub::DeclaresDub, Length::Near, None));
     let current = trust_lines();
     let out = report(&measured, subject(), CONTROL, &current, "2027-02-20");
     let (records, blocks) = parsed(&out);
-    let head: Vec<String> = records.iter().take(15).map(|r| r.join("\t")).collect();
+    let head: Vec<String> = records.iter().take(16).map(|r| r.join("\t")).collect();
     assert_eq!(
         head,
         [
-            "count\tshows\t2",
+            "count\tshows\t16",
             "count\tunread\t0",
-            "count\tdub_pages\t2",
+            "count\tdub_pages\t16",
             "count\tfakes\t0",
+            "count\tcompared_dubs\t15",
             "count\tno_dub_page\t0",
-            "count\tlengths_compared\t4",
+            "count\tlengths_compared\t32",
             "count\tlengths_lost\t0",
             "control\tcaught\t1",
             "control\tremoved\t0",
@@ -136,7 +146,8 @@ fn a_fake_on_the_subject_is_said_and_written_as_checked() {
     assert!(out.contains(&format!(
         "say\t{source} served its sub's audio as a dub on 1 of 1 dub pages. The date is not \
          renewed: the lines below make {source}'s dub checked, and the order's trust with it, \
-         measured on 2027-02-20.\n"
+         measured on 2027-02-20. The tests that pin either as trusted go red with them, and \
+         change in the same commit.\n"
     )));
     assert!(out.contains("    dub_same_as_sub: Trust::Checked {\n"));
 }
@@ -153,19 +164,19 @@ fn a_withheld_run_says_why_and_prints_nothing_to_paste() {
             "say\t1 of 2 shows were not answered in full. Nothing to paste: run it again.",
         ),
         (
-            vec![shown(Dub::Real, Length::Near, Some(Control::Broke))],
+            enough(shown(Dub::Real, Length::Near, Some(Control::Broke))),
             "outcome\twithhold\tdetector_broke",
             "say\t1 of the-control's fakes now pass, and so does its sub judged against itself: \
              the check is broken.",
         ),
         (
-            vec![shown(Dub::Real, Length::Near, Some(Control::Fixed))],
+            enough(shown(Dub::Real, Length::Near, Some(Control::Fixed))),
             "outcome\trenew",
             "say\t1 of the-control's fakes now pass, and the check convicts its sub judged \
              against itself: the file was replaced.",
         ),
         (
-            vec![shown(Dub::Real, Length::Near, Some(Control::Removed))],
+            enough(shown(Dub::Real, Length::Near, Some(Control::Removed))),
             "outcome\twithhold\tcontrol_unproven",
             "say\t1 of the-control's fakes have no dub page any more.",
         ),
@@ -173,6 +184,11 @@ fn a_withheld_run_says_why_and_prints_nothing_to_paste() {
             vec![shown(Dub::NoPage, Length::Near, Some(Control::Caught))],
             "outcome\twithhold\tno_dub_pages",
             "say",
+        ),
+        (
+            vec![shown(Dub::Real, Length::Near, Some(Control::Caught))],
+            "outcome\twithhold\ttoo_few_compared",
+            "say\tThe comparison decided 1 of ",
         ),
     ];
     for (measured, outcome, said) in cases {
@@ -219,7 +235,7 @@ fn renewing_a_dub_checked_now_says_so() {
             }
         })
         .collect();
-    let measured = [shown(Dub::Real, Length::Near, Some(Control::Caught))];
+    let measured = enough(shown(Dub::Real, Length::Near, Some(Control::Caught)));
     let out = report(&measured, subject(), CONTROL, &checked, "2027-02-20");
     assert!(out.contains(&format!(
         "say\t{}'s dub is checked now: pasting these lines trusts it again.\n",
@@ -227,6 +243,29 @@ fn renewing_a_dub_checked_now_says_so() {
     )));
     let out = report(&measured, subject(), CONTROL, &trust_lines(), "2027-02-20");
     assert!(!out.contains("checked now"));
+}
+
+#[test]
+fn the_shows_not_answered_are_named_and_the_rate_bounded() {
+    let mut measured = enough(shown(Dub::Real, Length::Near, Some(Control::Caught)));
+    measured.push(Measured::unread(1, "Cowboy Bebop", false));
+    measured.push(Measured {
+        dub: Dub::Unsettled,
+        ..shown(Dub::Real, Length::Near, None)
+    });
+    let out = report(&measured, subject(), CONTROL, &trust_lines(), "2027-02-20");
+    assert!(out.contains(
+        "say\tNot answered in full: Cowboy Bebop; JoJo. A show that stays so run after run \
+         belongs off the list.\n"
+    ));
+    assert!(out.contains(&format!(
+        "say\tNo fake among 15 dubs the comparison decided puts {}'s rate of fakes under about \
+         20 % (three in 15).\n",
+        subject().source
+    )));
+    let measured = [shown(Dub::Fake, Length::Near, None)];
+    let out = report(&measured, subject(), CONTROL, &trust_lines(), "2027-02-20");
+    assert!(!out.contains("rate of fakes"), "a fake bounds nothing");
 }
 
 #[test]
@@ -244,6 +283,7 @@ fn measured() -> impl Strategy<Value = Vec<Measured>> {
         Just(Dub::Fake),
         Just(Dub::DeclaresNone),
         Just(Dub::DeclaresDub),
+        Just(Dub::Unclear),
         Just(Dub::Real),
         Just(Dub::Unsettled),
     ];

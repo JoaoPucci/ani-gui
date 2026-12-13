@@ -72,7 +72,7 @@ fn only_a_transport_staged_in_the_directory_is_taken() {
     assert_eq!(
         refused,
         Err(format!(
-            "no impersonating transport in {}",
+            "no impersonating transport in {}: run pnpm --dir electron run fetch:linux-deps first",
             staged.path().display()
         ))
     );

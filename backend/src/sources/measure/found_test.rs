@@ -44,8 +44,9 @@ fn a_dub_check_comes_to_what_decided_it() {
         (PLAYS, Some(Declared::Silent), Some(Kept::Real), Dub::Real),
         // The comparison could not finish: nothing kept.
         (PLAYS, Some(Declared::Silent), None, Dub::Unsettled),
-        // Tracks that say no language.
-        (PLAYS, Some(Declared::Unclear), None, Dub::Unsettled),
+        // Tracks that say no language: settled for good, and by
+        // nothing.
+        (PLAYS, Some(Declared::Unclear), None, Dub::Unclear),
         // No master read.
         (PLAYS, None, None, Dub::Unsettled),
         // Kept as unchecked: the check never ran.
@@ -73,6 +74,7 @@ fn the_control_is_caught_removed_declared_fixed_or_broke() {
         (Dub::NoPage, None, C::Removed),
         (Dub::DeclaresDub, None, C::Declares),
         (Dub::DeclaresNone, None, C::Declares),
+        (Dub::Unclear, None, C::Declares),
         (Dub::Real, Some(Dub::Fake), C::Fixed),
         (Dub::Real, Some(Dub::Real), C::Broke),
         (Dub::Real, Some(Dub::Unsettled), C::Undecided),
@@ -113,6 +115,12 @@ fn a_show_is_complete_when_everything_asked_was_answered() {
         control: Some(Control::NotRun),
     };
     assert!(whole.complete(), "no dub page, and the control unread");
+    let unclear = Measured {
+        dub: Dub::Unclear,
+        ..whole.clone()
+    };
+    assert!(unclear.complete(), "asking again would find the same");
+    assert!(!Dub::Unclear.page(), "no page the check settled");
     for broken in [
         Measured {
             kitsu_read: false,
@@ -152,6 +160,7 @@ fn dubs() -> impl Strategy<Value = Dub> {
         Just(Dub::Fake),
         Just(Dub::DeclaresNone),
         Just(Dub::DeclaresDub),
+        Just(Dub::Unclear),
         Just(Dub::Real),
         Just(Dub::Unsettled),
     ]
