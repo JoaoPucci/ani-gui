@@ -5,9 +5,9 @@
 # site: the stand-in cargo records what it was asked to run and prints
 # a line of its own.
 #
-# The command refuses to start under CI, with arguments, without the
-# staged transport for its platform, without cargo, and without a day;
-# otherwise it runs the example with the committed list of shows, the
+# The command refuses to start under CI, with arguments, under Cygwin,
+# without the staged transport's directory for its platform, without
+# cargo, and without a day; otherwise it runs the example with the committed list of shows, the
 # platform's staged transport and today's date in Japan Standard Time,
 # and hands back what the example printed and how it exited.
 

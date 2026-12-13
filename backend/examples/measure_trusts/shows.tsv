@@ -15,7 +15,7 @@
 51179	control	Mushoku Tensei: Jobless Reincarnation Season 2	positive control; an own encode of August 2026 on the checked source
 52991	control	Frieren: Beyond Journey's End	positive control; the trusted source's dub lists signs-only subtitles, a hint that it is the English audio
 56894	control	Dragon Ball DAIMA	positive control; episode 1 is 32 minutes against Kitsu's 23 on both sources, so the length check asks the second source and is confirmed
-57334	control	DAN DA DAN	positive control; its episodes 2 and 3 were real dubs on the checked source, so the fake is episode 1's alone
+57334	control	DAN DA DAN	positive control; its episodes 2 and 3 were real dubs on the checked source, and the run reads episode 1, the fake one
 52588	control	Kaiju No. 8	positive control; the trusted source's dub lists signs-only subtitles, as Frieren's does
 60636	-	BLEACH: Thousand-Year Blood War - The Calamity	the trusted source's sub of episode 1 was an 85-minute file against Kitsu's 24 and the checked source's 24.6: the length check's own positive control
 918	-	Gintama	its subbed episode 1 is one 48-minute file on both sources, a long premiere the second source confirms

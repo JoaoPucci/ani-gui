@@ -26,8 +26,8 @@
 # Bash, and `pnpm --dir electron run fetch:win-deps` stages it in
 # electron/build-resources/win/bin, run from PowerShell or cmd: under
 # Git Bash the fetcher finds Git's own tar. It refuses to start without
-# the directory, without cargo on PATH, and under Cygwin, which hands
-# cargo its paths unconverted. A directory without the transport in it
+# the directory, without cargo on PATH, under Cygwin, which hands cargo
+# its paths unconverted, and when date cannot give the day. A directory without the transport in it
 # is refused by the example, which names the same command.
 #
 # tests/bash/arch/measure_trusts.bats runs it with cargo, uname and date

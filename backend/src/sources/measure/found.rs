@@ -18,8 +18,9 @@ pub enum Dub {
     DeclaresNone,
     /// The master declares a track a dub play starts on.
     DeclaresDub,
-    /// The master declares tracks and says of none what language it
-    /// is: the check plays it, and nothing settles it on any run.
+    /// The master declares tracks, none known to be in a language
+    /// other than Japanese and not every one of them Japanese: the
+    /// check plays it, and nothing settles it on any run.
     Unclear,
     /// The file says nothing of its audio, and the comparison with the
     /// source's sub found its audio is not the sub's.
