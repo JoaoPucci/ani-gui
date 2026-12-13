@@ -63,9 +63,11 @@ pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
     }
     // Copied, not moved: the record stays in place until its
     // replacement is on disk ([`save`]), so a write that fails leaves no
-    // moment with no record, every source trusted again.
+    // moment with no record, every source trusted again. Written from
+    // the bytes read rather than copied, so the copy does not take the
+    // record's mode: a read-only `.bad` would refuse the next one.
     tracing::warn!("sources: the dub self-check's record did not parse, and is kept aside");
-    std::fs::copy(path, path.with_extension("json.bad"))?;
+    std::fs::write(path.with_extension("json.bad"), &bytes)?;
     Ok(checking_every_trusted_source())
 }
 

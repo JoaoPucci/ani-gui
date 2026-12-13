@@ -22,11 +22,11 @@
 //! **Reading it.** No file is an install that has counted nothing. A
 //! file that cannot be read or parsed (logged) puts every source under
 //! the full check ([`UNREADABLE_SINCE`]), since the hits it held cannot
-//! be known, and is never written over. One that does not parse is
-//! moved aside to `.bad` at the next play's read of the full-check mark,
-//! or the next write, and a record starts that keeps every trusted
-//! source under the full check, so what is in force is on disk; one
-//! that cannot be read refuses every write while it cannot. Writes go
+//! be known. One that cannot be read is never written over: every write
+//! is refused while it cannot. One that does not parse is copied aside
+//! to `.bad` at the next play's read of the full-check mark, or the next
+//! write, and replaced once a record that keeps every trusted source
+//! under the full check is written, so what is in force is on disk. Writes go
 //! to a temporary file renamed over the record, so a write cut short
 //! leaves the old record whole, and one process-wide lock holds each
 //! read and write together, so two plays counted at once are both
