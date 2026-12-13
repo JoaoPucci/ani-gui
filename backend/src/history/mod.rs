@@ -342,7 +342,7 @@ pub fn remove_by_id(entries: &mut Vec<HistoryEntry>, id: &str) -> bool {
 
 /// Atomically write the entire history file, through `history.new`
 /// beside it ([`crate::whole_file`]): a write cut short leaves the
-/// history as it was, and no `.new` stays behind.
+/// history as it was, and a write that fails leaves no `.new` behind.
 ///
 /// # Errors
 /// Returns [`AniError::Io`] for I/O failures (including write or rename);

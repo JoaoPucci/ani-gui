@@ -8,7 +8,11 @@
 //! cut at any point leaves either the old file or the new one, never a
 //! torn one. On Unix the folder is synced after the rename as well, so
 //! the rename itself survives a power cut; that last step is best
-//! effort, because the file is already replaced when it runs.
+//! effort, because the file is already replaced when it runs. On
+//! Windows the rename is atomic but not forced to disk: the standard
+//! library offers no write-through rename and this crate forbids the
+//! unsafe call that would, so a power cut right after a write can bring
+//! back the old file, still whole.
 //!
 //! Each writer keeps the suffix it used before this module existed, so
 //! a sidecar an earlier release left behind is the one the next write
@@ -16,18 +20,22 @@
 //!
 //! **A sidecar already there** is what a write that did not finish
 //! left: the process ended between creating it and renaming it. It is
-//! removed before the write, whatever its permissions, so a read-only
-//! leftover (a profile copied from read-only media, restored from a
-//! backup) cannot refuse every later write. Only a file or a link is
+//! removed before the write, so a read-only leftover (a profile copied
+//! from read-only media, restored from a backup) cannot refuse every
+//! later write. On Unix removal asks only the folder. On Windows the
+//! standard library removes a read-only file through POSIX deletion,
+//! which NTFS offers from Windows 10 1809; on a file system without it
+//! (FAT, exFAT) a read-only leftover still fails the write, visibly. Only a file or a link is
 //! removed: a folder at that name is not something a write leaves, and
 //! the write fails rather than delete it.
 //!
 //! **A write that fails** after its sidecar exists removes the sidecar,
-//! and the file is as it was. The failure is logged once, here, with
-//! the file's path, the step that failed and the operating system's
-//! reason, and returned with the same kind and a message naming the
-//! step and the path; each caller then does what it did before with a
-//! failed write.
+//! and the file is as it was. The failure is logged here, with the
+//! file's path, the step that failed, the operating system's reason and
+//! whether the file being replaced is read-only, and returned with the
+//! same kind and a message naming the step and the path; each caller
+//! then does what it did before with a failed write, including any line
+//! of its own it logs.
 //!
 //! **A read-only file** is not made writable. Windows refuses a rename
 //! over a file with the read-only attribute, and the attribute is the
@@ -122,9 +130,9 @@ fn put_in_place(
 }
 
 /// Nothing at `sidecar` any more but what [`attempt`] creates. A file
-/// or a link is removed (on Windows too when it is read-only: the
-/// standard library's removal ignores the attribute); anything else
-/// fails the write.
+/// or a link is removed (on Windows too when it is read-only, where
+/// the file system offers POSIX deletion: see the module
+/// documentation); anything else fails the write.
 fn cleared(sidecar: &Path) -> std::io::Result<()> {
     match std::fs::remove_file(sidecar) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
@@ -144,8 +152,8 @@ fn folder_synced(path: &Path) {
     }
 }
 
-/// Windows has no folder handle to sync: the rename is the file
-/// system's own journal entry.
+/// Windows: nothing the standard library offers syncs a rename; see
+/// the module documentation.
 #[cfg(not(unix))]
 const fn folder_synced(_path: &Path) {}
 
