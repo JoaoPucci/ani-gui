@@ -45,9 +45,11 @@ pub(super) fn served(
 
 /// The later episode `place` to play instead of the one `ask` names,
 /// when the file `resolved` served holds that one alone, as its play
-/// says: such a file does not hold the place. A file that holds the
-/// place, or one its play cannot say of, another copy's among them
-/// ([`numbered_file`]), is played as asked.
+/// says: such a file does not hold the place. A file another copy
+/// served ([`numbered_file`]) holds what that copy lists, which nothing
+/// kept says reaches the place, so the place's own episode plays too.
+/// A file of the numbered copy that holds the place, or one its play
+/// cannot say of, is played as asked.
 pub(super) fn moved_to(
     pool: &SqlitePool,
     kitsu: &str,
@@ -55,8 +57,11 @@ pub(super) fn moved_to(
     resolved: &Resolved,
     place: Option<u32>,
 ) -> Option<u32> {
-    let first = ask.number().filter(|_| numbered_file(resolved))?;
+    let first = ask.number()?;
     let later = place.filter(|place| *place > first)?;
+    if !numbered_file(resolved) {
+        return Some(later);
+    }
     let scope = ShowScope::new(resolved.played.source, kitsu, ask.audio);
     let reach = joins::reaches(pool, &scope, first, resolved.played.alone)?;
     (reach < later).then_some(later)
