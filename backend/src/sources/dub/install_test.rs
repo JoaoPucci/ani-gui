@@ -419,3 +419,25 @@ fn a_read_only_record_is_replaced_by_the_next_write() {
     record(dir.path(), ORDER[0], Found::Unknown);
     assert_eq!(read(dir.path()).sources[ORDER[0].label()].unknown, 2);
 }
+
+/// A file that cannot be put in place leaves no temporary file beside
+/// it: the copy of a record that did not parse holds its titles, and
+/// nothing would set anything aside again to remove it. Here a
+/// directory takes the `.bad` copy's place, so the rename fails.
+#[test]
+fn a_set_aside_that_cannot_be_put_in_place_leaves_no_temporary_copy() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = path_in(dir.path());
+    std::fs::write(&path, b"{ not json").expect("seed");
+    std::fs::create_dir(path.with_extension("json.bad")).expect("in the way");
+    let _ = count_drawing(dir.path(), ORDER[0], || 0);
+    assert!(
+        !path.with_extension("json.bad.tmp").exists(),
+        "the temporary copy is removed when it cannot be put in place"
+    );
+    assert_eq!(
+        std::fs::read(&path).expect("still there"),
+        b"{ not json",
+        "the record stays until its copy is aside"
+    );
+}
