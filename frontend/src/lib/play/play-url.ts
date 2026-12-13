@@ -14,7 +14,12 @@ import type { CreateSessionResponse } from '$lib/api';
  * the play said its file holds up to `n`: the episode itself for a
  * file found holding it alone.
  */
-export function buildPlayQuery(session: CreateSessionResponse, episode: number): string {
+export function buildPlayQuery(
+	session: CreateSessionResponse,
+	episode: number,
+	chosen?: string | null
+): string {
+	void chosen;
 	const parts: string[] = [
 		`session=${encodeURIComponent(session.session_id)}`,
 		`episode=${episode}`,
@@ -37,6 +42,14 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 
 /** The copy the play's session was served in (`copy=` in the play's
  *  query), `null` when it names none. */
+/** The copy chosen when the play was asked (`chose=` in the play's
+ *  query): `null` for none chosen, `undefined` when the query does not
+ *  say. Seam: reads nothing yet. */
+export function choiceAskedOf(params: URLSearchParams): string | null | undefined {
+	void params;
+	return undefined;
+}
+
 export function servedCopyOf(params: URLSearchParams): string | null {
 	return params.get('copy') || null;
 }

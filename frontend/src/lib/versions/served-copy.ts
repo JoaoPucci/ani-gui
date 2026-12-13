@@ -71,8 +71,10 @@ export function rememberServedCopy(
 	copy: string | null,
 	storage: ChoiceStorage | null = defaultStorage(),
 	win: FlagsWindow = globalThis.window,
-	session = ''
+	session = '',
+	chosen?: string | null
 ): boolean {
+	void chosen;
 	if (!kitsuId || !storage || !flagOn('video_sources', win)) return false;
 	const kept = load(storage);
 	const same = ([id, mode]: Entry) => id === kitsuId && mode === audio;
@@ -99,9 +101,10 @@ export function rememberServedOnce(
 	audio: string,
 	copy: string | null,
 	storage: ChoiceStorage | null = defaultStorage(),
-	win: FlagsWindow = globalThis.window
+	win: FlagsWindow = globalThis.window,
+	chosen?: string | null
 ): boolean {
-	return rememberServedCopy(kitsuId, audio, copy, storage, win, session);
+	return rememberServedCopy(kitsuId, audio, copy, storage, win, session, chosen);
 }
 
 /** The copy a steps question about `kitsuId` in `audio` names: the one
