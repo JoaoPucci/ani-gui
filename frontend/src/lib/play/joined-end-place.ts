@@ -31,3 +31,30 @@ export function keepPlaceAfterEnd(
 	// last minutes is a finish there too, and keeps nothing.
 	savePosition(showId, place.episode, place.seconds, duration - holds.split, storage, row);
 }
+
+/** What one arming of a file's listeners keeps of its places after the
+ *  file's end: `endWith` wraps what the end tells, noting that it was
+ *  told, and `saved` keeps each place saved after it under the later
+ *  episode. Nothing for a file of one episode (`holds` absent). */
+export function placesAfterEnd(
+	showId: string,
+	episode: number,
+	holds: Holds | undefined,
+	storage?: PositionStorage,
+	row: string | null = null
+): {
+	endWith(onFinished?: () => void): () => void;
+	saved(seconds: number, duration: number): void;
+} {
+	let through = false;
+	return {
+		endWith: (onFinished) => () => {
+			through = true;
+			onFinished?.();
+		},
+		saved(seconds, duration) {
+			if (through && holds)
+				keepPlaceAfterEnd(showId, episode, seconds, duration, holds, storage, row);
+		}
+	};
+}

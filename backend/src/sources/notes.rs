@@ -171,9 +171,7 @@ fn change(
         return;
     }
     // Only a hole is read by the steps route.
-    if notes.not_there_at != was.not_there_at {
-        crate::sources::kept_revision::moved();
-    }
+    crate::sources::kept_revision::moved_if(notes.not_there_at != was.not_there_at);
     if notes == Notes::default() {
         if meta_cache_delete(pool, key).is_err() {
             tracing::debug!(source = source.label(), "sources: a note not dropped");

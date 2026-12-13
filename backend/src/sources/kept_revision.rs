@@ -25,3 +25,11 @@ pub fn now() -> u64 {
 pub fn moved() {
     REVISION.fetch_add(1, Ordering::Relaxed);
 }
+
+/// Count a change when `changed`: a writer that changes more than the
+/// steps route reads says whether what it read changed.
+pub fn moved_if(changed: bool) {
+    if changed {
+        moved();
+    }
+}

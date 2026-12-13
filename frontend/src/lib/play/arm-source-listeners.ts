@@ -15,7 +15,7 @@ import { stallMachine } from '$lib/play/stall-machine';
 import { episodeEnd } from '$lib/play/episode-end';
 import type { SourceScope } from '$lib/play/source-scope';
 import { holdsOf, startIn, type ServedFile } from '$lib/play/file-place';
-import { keepPlaceAfterEnd } from '$lib/play/joined-end-place';
+import { placesAfterEnd } from '$lib/play/joined-end-place';
 import {
 	clearPosition,
 	isFinishedAt,
@@ -112,22 +112,18 @@ export function armSourceScopedListeners(input: {
 	// the end no longer judges. Playing again keeps it once more.
 	let ended = false;
 	let savedAt = Number.NEGATIVE_INFINITY;
-	// Whether the end was told: a file that holds a later episode then
-	// recorded that one watched, and a place saved in it after is kept
-	// under it too ($lib/play/joined-end-place).
-	let through = false;
-	const end = episodeEnd(() => {
-		through = true;
-		input.onFinished?.();
-	});
+	// Once the end was told, a file that holds a later episode recorded
+	// that one watched, and a place saved in it after is kept under it
+	// too ($lib/play/joined-end-place).
+	const afterEnd = placesAfterEnd(showId, episode, holds, positions, row);
+	const end = episodeEnd(afterEnd.endWith(input.onFinished));
 	const save = () => {
 		if (!opened || ended) return;
 		const at = video.currentTime;
 		savedAt = at;
 		savePosition(showId, episode, at, video.duration, positions, row, holds);
 		end.saved(at, video.duration);
-		if (through && holds)
-			keepPlaceAfterEnd(showId, episode, at, video.duration, holds, positions, row);
+		afterEnd.saved(at, video.duration);
 	};
 	const onMetadata = () => {
 		if (recovered !== null) seekTo(recovered);
