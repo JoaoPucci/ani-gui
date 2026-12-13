@@ -9,11 +9,12 @@
 //! budget, under the play's own request class. A file the source
 //! already keeps as joined asks nothing, and nor does one it was found
 //! to have the next episode beside: that answer is kept too. A source
-//! that could not say, as one with a list of its own never can, keeps the join another
-//! switched-on source keeps for its file at the episode when that file
-//! is as long; otherwise it is asked again at the next play. A file the check found near
-//! Kitsu's length, or found to be the wrong one, holds nothing more,
-//! and any join kept for it is forgotten.
+//! that answers it cannot say, as one with a list of its own always
+//! does, keeps the join another switched-on source keeps for its file
+//! at the episode when that file is as long. One that did not answer,
+//! its site down or out of time, is asked again at the next play. A
+//! file the check found near Kitsu's length, or found to be the wrong
+//! one, holds nothing more, and any join kept for it is forgotten.
 
 use super::super::joined::{holds_both, joined, Evidence, Join};
 use super::{Served, Walk, GRACE};
@@ -80,11 +81,17 @@ impl Walk<'_, '_> {
         if !holds_both(file_secs, first, second) {
             return;
         }
-        let Some(second_absent) = self.next_absent(judged, next).await else {
-            if let Some(join) = self.kept_elsewhere(&spot, number, file_secs) {
-                joins::record(self.pool, &scope, join);
+        let second_absent = match self.next_absent(judged, next).await {
+            Next::Said(absent) => absent,
+            // A source that cannot say holds what another source keeps
+            // for a file as long; one that did not answer is asked again.
+            Next::CannotSay => {
+                if let Some(join) = self.kept_elsewhere(&spot, number, file_secs) {
+                    joins::record(self.pool, &scope, join);
+                }
+                return;
             }
-            return;
+            Next::Unanswered => return,
         };
         if !second_absent {
             joins::note_alone(self.pool, &scope, number);
@@ -103,9 +110,8 @@ impl Walk<'_, '_> {
     }
 
     /// Whether step `i`'s source says it has nothing at `next`, asked
-    /// within [`ASK_NEXT`] and cut a second past it: `None` when it
-    /// could not say.
-    async fn next_absent(&mut self, i: usize, next: u32) -> Option<bool> {
+    /// within [`ASK_NEXT`] and cut a second past it.
+    async fn next_absent(&mut self, i: usize, next: u32) -> Next {
         let seat = self.seat(i).clone();
         let asking = seat.source.has_episode(
             &self.asked.cx,
@@ -115,8 +121,9 @@ impl Walk<'_, '_> {
             ASK_NEXT,
         );
         match tokio::time::timeout(ASK_NEXT + GRACE, asking).await {
-            Ok(Ok(has)) => Some(!has),
-            _ => None,
+            Ok(Ok(has)) => Next::Said(!has),
+            Ok(Err(crate::sources::SourceError::Inconclusive)) => Next::CannotSay,
+            _ => Next::Unanswered,
         }
     }
 
@@ -146,6 +153,16 @@ impl Walk<'_, '_> {
         let scope = ShowScope::new(spot.source, &spot.kitsu_id, spot.audio);
         joins::forget(self.pool, &scope, spot.episode);
     }
+}
+
+/// What a source answered of the episode after its file.
+enum Next {
+    /// That it has nothing there, or that it has it.
+    Said(bool),
+    /// That it cannot say, as a source with a list of its own never can.
+    CannotSay,
+    /// Nothing: its site failed, or it ran out of time.
+    Unanswered,
 }
 
 /// The join of a file of `file_secs` seconds holding `first` and
