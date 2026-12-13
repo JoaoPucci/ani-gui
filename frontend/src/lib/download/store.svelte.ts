@@ -142,6 +142,14 @@ export function includedIn(s: ProgressStatus): { episode: string; first: string 
 	return match ? { episode: match[1], first: match[2] } : null;
 }
 
+/** The episode a `missing` report names, and the episode whose file may
+ *  hold it: `status.download.missing <episode> <first>`. Seam: reads
+ *  nothing yet. */
+export function missingFrom(s: ProgressStatus): { episode: string; first: string } | null {
+	void s;
+	return null;
+}
+
 /** The bytes a second a backend `status.download.rate N` report
  *  carries; null for any other line. */
 export function parseRateReport(line: string): number | null {
