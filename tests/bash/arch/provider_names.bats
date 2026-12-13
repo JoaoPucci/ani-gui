@@ -188,6 +188,32 @@ planted_repo() {
     [[ "$output" != *"backend/src/scraper/alpha/mod.rs no longer names alpha"* ]]
 }
 
+@test "the trusts' re-measure example may name any source with no entry" {
+    # Picking the sources it measures is what the example is for, so
+    # its names are not debt the list could ever pay down.
+    root=$(planted_repo)
+    plant backend/examples/measure_trusts/main.rs "$(printf '// measures alpha\n// against beta')"
+    plant backend/examples/measure_trusts/args.rs '// alpha first'
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "an entry for the trusts' re-measure example is called needless" {
+    root=$(planted_repo)
+    plant backend/examples/measure_trusts/main.rs '// measures alpha'
+    printf 'alpha\t1\tbackend/examples/measure_trusts/main.rs\n' \
+        >>"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/examples/measure_trusts/main.rs is where alpha may be named with no entry: remove its entry"* ]]
+}
+
+@test "only the re-measure's own directory is excused among the examples" {
+    root=$(planted_repo)
+    plant backend/examples/measure_trusts_extra/main.rs '// alpha'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/examples/measure_trusts_extra/main.rs names alpha on 1 line(s) and is not on the list"* ]]
+}
+
 @test "an entry for a file that is gone must leave the list" {
     root=$(planted_repo)
     rm "$root/backend/src/commands/play.rs"
