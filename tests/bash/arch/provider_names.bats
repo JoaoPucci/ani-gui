@@ -575,6 +575,16 @@ TREE_UNREAD='not every file under backend/src can be read'
     done
 }
 
+@test "a benches that is a file is refused as not a directory, not as missing" {
+    # Cargo takes no targets from such a file, so the run fails; it is
+    # there, so "missing" would send the reader looking for nothing.
+    root=$(planted_repo)
+    plant backend/benches '// not a directory'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: backend/benches is not a directory"* ]]
+    [[ "$output" != *"missing"* ]]
+}
+
 @test "a list that cannot be reached is not called missing and nothing more" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a directory whatever its mode"
     root=$(planted_repo)
