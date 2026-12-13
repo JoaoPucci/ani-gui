@@ -875,6 +875,58 @@ async fn a_place_in_the_next_episode_opens_a_file_its_play_cannot_say_of_as_aske
     assert_eq!(history(&seated.state)[0].ep_no, "1");
 }
 
+#[tokio::test]
+async fn a_place_in_the_next_episode_played_in_another_copys_file_plays_the_next_episode() {
+    // The listing source lists the show twice; its uncensored copy
+    // lists 1 and 2 apart. The numbered copy keeps 1 and 2 as one file,
+    // which is why Continue opened 1, but the play is served the
+    // uncensored copy's 1, which nothing kept says reaches 2.
+    const UNCENSORED: &str = "https://cdn.invalid/uncensored/master.m3u8";
+    let card = |slug: &str, title: &str| crate::scraper::provider::BrowseHit {
+        slug: slug.into(),
+        title: title.into(),
+        kind: None,
+        jname: None,
+    };
+    let kitsu = kitsu().await;
+    let holding = Holding {
+        sites: [Vec::new(), Vec::new()],
+        listing: vec![1, 2],
+    };
+    let seated = seated_with(&kitsu, true, &holding, "Show 1", |table| {
+        table
+            .no_hits()
+            .search_default(vec![
+                card("show-1-7", "Show 1"),
+                card("show-1-uncensored-8", "Show 1 (Uncensored)"),
+            ])
+            .listing(8, crate::scraper::table_provider::listing_of(8, 2))
+            .year(7, Some(1998))
+            .year(8, Some(1998))
+            .stream(8001, "sub", UNCENSORED)
+            .mode(8001, "sub", true)
+            .stream(8002, "sub", UNCENSORED)
+            .mode(8002, "sub", true)
+    });
+    for id in ORDER.iter().copied() {
+        crate::sources::joins::record(&seated.state.cache_pool, &scope_of(id), ONE_TWO);
+    }
+    let app = test_router(Arc::clone(&seated.state));
+    let uri = format!(
+        "/api/play/stream?{}",
+        query_of(&with(&json!({ "place": "2", "version": "uncensored" })))
+    );
+    let told = told(send(&app, "GET", &uri, None).await).await;
+    assert!(told.body.contains(r#""episode":"2""#), "{}", told.body);
+    assert!(
+        told.body.contains(r#""version":"uncensored""#),
+        "{}",
+        told.body
+    );
+    assert!(!told.body.contains("covers_to"), "{}", told.body);
+    assert_eq!(history(&seated.state)[0].ep_no, "2");
+}
+
 /// The site [`seated`] stands in for `id`.
 fn site_of(seated: &Seated, id: SourceId) -> &StoodIn {
     let at = by_number()
