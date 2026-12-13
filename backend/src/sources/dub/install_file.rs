@@ -32,11 +32,14 @@ pub(super) fn readable(state_dir: &Path) -> Result<Record, Unreadable> {
         Ok(Some(bytes)) => serde_json::from_slice(&bytes).map_err(|_| Unreadable::Parse),
         Err(_) => Err(Unreadable::Io),
     };
-    if let Err(why) = found {
-        tracing::warn!(
-            ?why,
-            "sources: the dub self-check's record could not be read"
-        );
+    match found {
+        Err(Unreadable::Parse) => {
+            tracing::warn!("sources: the dub self-check's record did not parse");
+        }
+        Err(Unreadable::Io) => {
+            tracing::warn!("sources: the dub self-check's record could not be read");
+        }
+        Ok(_) => {}
     }
     found
 }

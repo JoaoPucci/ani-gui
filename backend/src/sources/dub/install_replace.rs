@@ -20,23 +20,27 @@ pub(super) fn replaced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = std::path::PathBuf::from(tmp);
-    // Each step names the file it acted on, for the log.
+    // Each step names the file it acted on, and whether it was
+    // read-only, read before the temporary file is cleaned up.
+    let refused = |step: &'static str, file: &Path, error| {
+        (step, file.display().to_string(), read_only(file), error)
+    };
     let put = stale_removed(&tmp)
-        .map_err(|e| ("remove a stale temporary file", tmp.as_path(), e))
+        .map_err(|e| refused("remove a stale temporary file", &tmp, e))
         .and_then(|()| {
             let put = written(&tmp, bytes)
-                .map_err(|e| ("write", tmp.as_path(), e))
-                .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| ("rename", path, e)));
+                .map_err(|e| refused("write", &tmp, e))
+                .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| refused("rename", path, e)));
             if put.is_err() {
                 let _ = std::fs::remove_file(&tmp);
             }
             put
         });
-    put.map_err(|(step, file, error)| {
+    put.map_err(|(step, file, read_only, error)| {
         tracing::warn!(
-            path = %file.display(),
+            path = %file,
             step = %step,
-            read_only = read_only(file),
+            read_only,
             error = %error,
             "sources: a dub self-check file was not put in place"
         );
