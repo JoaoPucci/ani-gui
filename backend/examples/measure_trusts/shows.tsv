@@ -1,0 +1,33 @@
+# The shows tools/measure-trusts.sh reads: episode 1 of each, its sub and
+# its dub, from the source whose dub is trusted, and the dub of the
+# `control` shows from the source whose dub is checked.
+#
+# Four fields separated by tabs: the MyAnimeList number, `control` or `-`,
+# the title, and why the show is here. Each source is asked for episode 1
+# at the MyAnimeList number, the address the fake-dub measurement of
+# 2026-12-06 read. Picked from that measurement's 60 shows.
+#
+# The six `control` shows are the positive control: on 2026-12-06 the
+# checked source served the sub's audio as the dub of their episode 1, and
+# the dub check is expected to catch each again. The trusted source had a
+# real separate dub for all six, so they are among its twenty too.
+14719	control	JoJo's Bizarre Adventure (2012)	positive control; the trusted source's dub shares its sub's segment layout, so the byte comparison is what decides it
+51179	control	Mushoku Tensei: Jobless Reincarnation Season 2	positive control; an own encode of August 2026 on the checked source
+52991	control	Frieren: Beyond Journey's End	positive control; the trusted source's dub lists signs-only subtitles, a hint that it is the English audio
+56894	control	Dragon Ball DAIMA	positive control; episode 1 is 32 minutes against Kitsu's 23 on both sources, so the length check asks the second source and is confirmed
+57334	control	DAN DA DAN	positive control; a recent show whose later episodes were real dubs on both sources
+52588	control	Kaiju No. 8	positive control; its fake was written first in the August 2026 batch
+60636	-	BLEACH: Thousand-Year Blood War - The Calamity	the trusted source's sub of episode 1 was an 85-minute file against Kitsu's 24 and the checked source's 24.6: the length check's own positive control
+918	-	Gintama	its subbed episode 1 is one 48-minute file on both sources, a long premiere the second source confirms
+21	-	ONE PIECE	a long-runner; the trusted source's dub shares its sub's segment layout
+20899	-	JoJo's Bizarre Adventure: Stardust Crusaders	another JoJo part; the trusted source's dub shares its sub's segment layout
+5114	-	Fullmetal Alchemist: Brotherhood	the trusted source's dub shares its sub's segment layout
+6	-	Trigun	a classic; the trusted source's dub shares its sub's segment layout
+47	-	Akira	a film; the trusted source's dub shares its sub's segment layout
+1	-	Cowboy Bebop	one file with Japanese, English and German tracks: the dub is read from the master's declaration
+52299	-	Solo Leveling	a recent show in one file with English, Japanese and German tracks
+44511	-	Chainsaw Man	a recent show; its dub is a separate encode with its own segment layout
+38000	-	Demon Slayer: Kimetsu no Yaiba	on the trusted source its dub and sub sound alike in the first segment, so only the comparison past the start tells them apart
+16498	-	Attack on Titan	as Demon Slayer: dub and sub sound alike at the start on the trusted source
+9253	-	Steins;Gate	a TV series whose dub differs in length from its sub
+50265	-	SPY x FAMILY	a recent show whose files on the checked source were written in December 2026
