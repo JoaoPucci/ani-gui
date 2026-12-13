@@ -421,7 +421,13 @@ fn a_read_only_bad_copy_refuses_the_set_aside_on_windows_and_is_left_alone() {
         let _ = count_drawing(dir.path(), ORDER[0], || 0);
     });
     assert_eq!(std::fs::read(&bad).expect("left alone"), b"{ older");
-    assert!(made_read_only(&bad), "still read-only");
+    assert!(
+        std::fs::metadata(&bad)
+            .expect("there")
+            .permissions()
+            .readonly(),
+        "still read-only"
+    );
     assert_eq!(std::fs::read(&path).expect("the record"), b"{ not json");
     assert_eq!(
         under_full_check(dir.path(), ORDER[0]),
@@ -435,14 +441,7 @@ fn a_read_only_bad_copy_refuses_the_set_aside_on_windows_and_is_left_alone() {
 
 /// `line` without its terminal colours.
 fn plain(line: &str) -> String {
-    let mut plain = String::new();
-    let mut rest = line;
-    while let Some(at) = rest.find('\u{1b}') {
-        plain.push_str(&rest[..at]);
-        rest = rest[at..].find('m').map_or("", |end| &rest[at + end + 1..]);
-    }
-    plain.push_str(rest);
-    plain
+    crate::spawn::strip_ansi(line.as_bytes())
 }
 
 /// Whether `lines` hold a refused write of the file named `name`, at
@@ -542,7 +541,13 @@ fn a_read_only_record_refuses_the_next_write_on_windows_and_is_left_alone() {
     }
     let lines = crate::default_log::lines(|| record(dir.path(), ORDER[0], Found::Unknown));
     assert_eq!(std::fs::read(&path).expect("left alone"), before);
-    assert!(made_read_only(&path), "still read-only");
+    assert!(
+        std::fs::metadata(&path)
+            .expect("there")
+            .permissions()
+            .readonly(),
+        "still read-only"
+    );
     assert!(
         refused(&lines, "dub-self-check.json", true),
         "refused, and said so: {lines:?}"
