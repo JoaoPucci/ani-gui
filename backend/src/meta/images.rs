@@ -315,6 +315,10 @@ pub fn clear_all(cache_dir: &Path) -> Result<()> {
 mod dead_tests;
 
 #[cfg(test)]
+#[path = "images_write_test.rs"]
+mod write_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::TempDir;
