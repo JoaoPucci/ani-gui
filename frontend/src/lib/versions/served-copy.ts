@@ -27,14 +27,14 @@ export const MAX_SERVED = 500;
 
 const KEY = 'ani-gui.served-copies';
 
-/** `[kitsuId, audio, copy, chosen]` entries, oldest write first: the
- *  copy served (`''` the numbered copy) and the copy chosen at that
- *  play (`''` none). */
-type Entry = [string, string, string, string];
+/** `[kitsuId, audio, copy, chosen, session]` entries, oldest write
+ *  first: the copy served (`''` the numbered copy), the copy chosen at
+ *  that play (`''` none) and the play's session (`''` when not said). */
+type Entry = [string, string, string, string, string];
 type Kept = Entry[];
 
 const isKept = (e: unknown): e is Entry =>
-	Array.isArray(e) && e.length === 4 && e.every((part) => typeof part === 'string');
+	Array.isArray(e) && e.length === 5 && e.every((part) => typeof part === 'string');
 
 function load(storage: ChoiceStorage | null): Kept {
 	try {
@@ -70,13 +70,16 @@ export function rememberServedCopy(
 	audio: string,
 	copy: string | null,
 	storage: ChoiceStorage | null = defaultStorage(),
-	win: FlagsWindow = globalThis.window
+	win: FlagsWindow = globalThis.window,
+	session = ''
 ): boolean {
 	if (!kitsuId || !storage || !flagOn('video_sources', win)) return false;
-	const others = load(storage).filter(([id, mode]) => !(id === kitsuId && mode === audio));
+	const kept = load(storage);
+	const same = ([id, mode]: Entry) => id === kitsuId && mode === audio;
+	if (session && kept.some((e) => same(e) && e[4] === session)) return false;
 	const next: Kept = [
-		...others,
-		[kitsuId, audio, copy ?? '', storedChoice(kitsuId, storage) ?? '']
+		...kept.filter((e) => !same(e)),
+		[kitsuId, audio, copy ?? '', storedChoice(kitsuId, storage) ?? '', session]
 	];
 	try {
 		storage.setItem(KEY, JSON.stringify(next.slice(-MAX_SERVED)));
@@ -86,8 +89,10 @@ export function rememberServedCopy(
 	}
 }
 
-/** {@link rememberServedCopy} for the play of `session`. Seam: keeps
- *  each time it is asked. */
+/** {@link rememberServedCopy} for the play of `session`: the play
+ *  kept last, opened again by going back to its address, keeps nothing
+ *  more, so a copy chosen since is not stamped on it. Whether it was
+ *  kept. */
 export function rememberServedOnce(
 	session: string,
 	kitsuId: string,
@@ -96,8 +101,7 @@ export function rememberServedOnce(
 	storage: ChoiceStorage | null = defaultStorage(),
 	win: FlagsWindow = globalThis.window
 ): boolean {
-	void session;
-	return rememberServedCopy(kitsuId, audio, copy, storage, win);
+	return rememberServedCopy(kitsuId, audio, copy, storage, win, session);
 }
 
 /** The copy a steps question about `kitsuId` in `audio` names: the one
