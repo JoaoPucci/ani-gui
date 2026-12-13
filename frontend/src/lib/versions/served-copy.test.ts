@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChoiceStorage } from './version-choice';
 import { MAX_SERVED, askedCopy, rememberServedCopy, servedCopy } from './served-copy';
 
@@ -7,6 +7,10 @@ function memory(initial: Record<string, string> = {}): ChoiceStorage {
 	const data = new Map(Object.entries(initial));
 	return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
 }
+
+/** Windows launched with the video sources on, and off. */
+const on = { aniGui: { flags: { video_sources: true } } };
+const off = { aniGui: { flags: {} } };
 
 /** A storage whose every access throws, as a blocked one does. */
 const throwing: ChoiceStorage = {
@@ -22,50 +26,93 @@ describe('the copy a show was last served in', () => {
 	it('is kept per show and audio, the numbered copy as null', () => {
 		const storage = memory();
 		expect(servedCopy('1', 'sub', storage)).toBeUndefined();
-		expect(rememberServedCopy('1', 'sub', 'uncensored', storage)).toBe(true);
-		expect(rememberServedCopy('1', 'dub', null, storage)).toBe(true);
+		expect(rememberServedCopy('1', 'sub', 'uncensored', storage, on)).toBe(true);
+		expect(rememberServedCopy('1', 'dub', null, storage, on)).toBe(true);
 		expect(servedCopy('1', 'sub', storage)).toBe('uncensored');
 		expect(servedCopy('1', 'dub', storage)).toBeNull();
 		expect(servedCopy('2', 'sub', storage)).toBeUndefined();
 		// The last play's copy replaces what was kept.
-		rememberServedCopy('1', 'sub', null, storage);
+		rememberServedCopy('1', 'sub', null, storage, on);
 		expect(servedCopy('1', 'sub', storage)).toBeNull();
 	});
 
 	it('keeps the most recent shows, the oldest going first', () => {
 		const storage = memory();
-		for (let i = 0; i <= MAX_SERVED; i += 1) rememberServedCopy(String(i), 'sub', null, storage);
+		for (let i = 0; i <= MAX_SERVED; i += 1)
+			rememberServedCopy(String(i), 'sub', null, storage, on);
 		expect(servedCopy('0', 'sub', storage)).toBeUndefined();
 		expect(servedCopy('1', 'sub', storage)).toBeNull();
 		expect(servedCopy(String(MAX_SERVED), 'sub', storage)).toBeNull();
 	});
 
 	it('reads a refused or corrupt storage as nothing kept', () => {
-		expect(rememberServedCopy('1', 'sub', 'uncensored', throwing)).toBe(false);
+		expect(rememberServedCopy('1', 'sub', 'uncensored', throwing, on)).toBe(false);
 		expect(servedCopy('1', 'sub', throwing)).toBeUndefined();
-		expect(rememberServedCopy('1', 'sub', 'uncensored', null)).toBe(false);
+		expect(rememberServedCopy('1', 'sub', 'uncensored', null, on)).toBe(false);
 		expect(servedCopy('1', 'sub', null)).toBeUndefined();
 		const corrupt = memory({ 'ani-gui.served-copies': '{not json' });
 		expect(servedCopy('1', 'sub', corrupt)).toBeUndefined();
 		const odd = memory({ 'ani-gui.served-copies': JSON.stringify([['1', 'sub', 7], 'x']) });
 		expect(servedCopy('1', 'sub', odd)).toBeUndefined();
+		const notList = memory({ 'ani-gui.served-copies': JSON.stringify({ 1: 'uncensored' }) });
+		expect(servedCopy('1', 'sub', notList)).toBeUndefined();
 	});
 });
 
 describe('the copy a steps question names', () => {
 	it('is the copy the last play was served in, whatever was chosen', () => {
 		const storage = memory();
-		rememberServedCopy('1', 'sub', null, storage);
+		rememberServedCopy('1', 'sub', null, storage, on);
 		expect(askedCopy('1', 'sub', 'uncensored', storage)).toBeUndefined();
-		rememberServedCopy('1', 'sub', 'uncensored', storage);
+		rememberServedCopy('1', 'sub', 'uncensored', storage, on);
 		expect(askedCopy('1', 'sub', undefined, storage)).toBe('uncensored');
 	});
 
 	it('is the copy chosen while nothing is kept, or the audio is not known', () => {
 		const storage = memory();
-		rememberServedCopy('1', 'sub', null, storage);
+		rememberServedCopy('1', 'sub', null, storage, on);
 		expect(askedCopy('1', 'dub', 'uncensored', storage)).toBe('uncensored');
 		expect(askedCopy('1', null, 'uncensored', storage)).toBe('uncensored');
 		expect(askedCopy('2', 'sub', undefined, storage)).toBeUndefined();
+	});
+});
+
+describe('with the switch off', () => {
+	it('a play keeps nothing, and a question names the copy chosen', () => {
+		const storage = memory();
+		expect(rememberServedCopy('1', 'sub', 'uncensored', storage, off)).toBe(false);
+		expect(rememberServedCopy('1', 'sub', 'uncensored', storage, undefined)).toBe(false);
+		expect(servedCopy('1', 'sub', storage)).toBeUndefined();
+		expect(askedCopy('1', 'sub', 'uncensored', storage)).toBe('uncensored');
+	});
+});
+
+describe("the window's own storage", () => {
+	const g = globalThis as { localStorage?: unknown };
+	let saved: PropertyDescriptor | undefined;
+	beforeEach(() => {
+		saved = Object.getOwnPropertyDescriptor(g, 'localStorage');
+	});
+	afterEach(() => {
+		if (saved) Object.defineProperty(g, 'localStorage', saved);
+		else delete g.localStorage;
+	});
+
+	it('keeps and reads the copies served by default', () => {
+		Object.defineProperty(g, 'localStorage', { configurable: true, value: memory() });
+		expect(rememberServedCopy('1', 'sub', 'uncensored', undefined, on)).toBe(true);
+		expect(servedCopy('1', 'sub')).toBe('uncensored');
+		expect(askedCopy('1', 'sub', undefined, undefined)).toBe('uncensored');
+	});
+
+	it('reads as nothing kept when the window refuses its storage', () => {
+		Object.defineProperty(g, 'localStorage', {
+			configurable: true,
+			get() {
+				throw new Error('SecurityError');
+			}
+		});
+		expect(rememberServedCopy('1', 'sub', 'uncensored', undefined, on)).toBe(false);
+		expect(servedCopy('1', 'sub')).toBeUndefined();
 	});
 });

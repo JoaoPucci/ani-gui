@@ -122,6 +122,19 @@ function joinedStep(ask: StepsAsk, on: boolean): Steps {
 	return out;
 }
 
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+/** The window's bridge before a case switched the sources on. */
+let bridge: FlagsBridge['aniGui'] | null = null;
+
+/** The window launched with the video sources on, as a backend
+ *  answering with the switch on was; `afterEach` puts it back. */
+function launchWithSources(): void {
+	if (bridge !== null) return;
+	const w = window as unknown as FlagsBridge;
+	bridge = w.aniGui;
+	w.aniGui = { ...bridge, flags: { ...bridge?.flags, video_sources: true } };
+}
+
 function stepsRoute(on: boolean, asked: StepsAsk[]) {
 	return http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 		const body = (await request.json()) as StepsAsks;
@@ -150,6 +163,8 @@ beforeEach(() => {
 afterEach(() => {
 	if (app) unmount(app);
 	app = null;
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
 	delete g.EventSource;
 	target.remove();
 });
@@ -249,6 +264,9 @@ describe('the player across a file that holds two episodes', () => {
 		// The copy the session says served, as the page opening the
 		// player carries it ($lib/play/play-url).
 		if (copy !== null) query.copy = copy;
+		// The player keeps the copy served only in a launch with the
+		// sources on.
+		if (on) launchWithSources();
 		setUrl(`/play/${KITSU_ID}`, query);
 		app = mount(PlayPage, { target });
 		await until(() => playerVideoInSlot(), 'the video in its slot');
@@ -357,6 +375,11 @@ describe('the player across a file that holds two episodes', () => {
 		await playToEnd(video);
 		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
 		expect(playsOf(2)).toEqual([]);
+	});
+
+	it('with the switch off, a play keeps no copy it was served in', async () => {
+		await openEpisodeOne(null, { copy: 'uncensored' });
+		expect(servedCopy(KITSU_ID, 'sub')).toBeUndefined();
 	});
 
 	it('with the switch off, auto-play goes on to episode 2 and asks nothing more', async () => {
