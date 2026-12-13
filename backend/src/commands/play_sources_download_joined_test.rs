@@ -271,3 +271,53 @@ proptest::proptest! {
         proptest::prop_assert_eq!(included(None, &n.to_string()), None);
     }
 }
+
+/// A file another copy than the numbered one served holds nothing the
+/// numbered copy's file is kept as holding, for the range as for a
+/// play.
+#[tokio::test]
+async fn a_file_another_copy_served_holds_nothing_for_the_range() {
+    use crate::api::play_routes::tests::{kitsu, seated, Holding};
+    use crate::offer::plan::Which;
+    use crate::offer::play::Resolved;
+    use crate::offer::run::Played;
+    use crate::sources::facts::ShowScope;
+    use crate::sources::joins::{self, Join};
+    use crate::sources::registry::ORDER;
+    use crate::sources::{Audio, Served};
+
+    let resolved = |copy: Option<&str>| {
+        let served = Served::stood_in("https://cdn.invalid/1.m3u8".into(), None, Vec::new());
+        Resolved {
+            show: crate::offer::run::fake::show(),
+            played: Played {
+                source: ORDER[2],
+                which: Which::AsAsked,
+                served: copy.map_or(served.clone(), |label| served.in_copy(label)),
+                alone: false,
+            },
+        }
+    };
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let join = Join {
+        first: 1,
+        last: 2,
+        secs: 2_868,
+        split: 1_440,
+    };
+    joins::record(
+        &seated.state.cache_pool,
+        &ShowScope::new(ORDER[2], "7", Audio::Sub),
+        join,
+    );
+    let ask = crate::offer::run::fake::ask("1");
+    assert_eq!(
+        holds(&seated.state, "7", &ask, &resolved(None)),
+        Some((1, 2))
+    );
+    assert_eq!(
+        holds(&seated.state, "7", &ask, &resolved(Some("uncensored"))),
+        None
+    );
+}
