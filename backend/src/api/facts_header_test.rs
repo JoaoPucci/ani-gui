@@ -129,3 +129,27 @@ async fn the_count_moves_once_the_change_is_written() {
         );
     }
 }
+
+/// Switching a source off or on changes which sources' joins the steps
+/// route reads, so the settings saved with a different list of sources
+/// off move the count, and saved with the same list do not need to.
+#[tokio::test]
+async fn a_source_switched_off_or_on_moves_the_count() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let read =
+        crate::api::play_routes::tests::told(send(&app, "GET", "/api/settings", None).await).await;
+    let mut config: serde_json::Value = serde_json::from_str(&read.body).expect("the settings");
+    for off in [vec![ORDER[0].label()], vec![]] {
+        config["sources_off"] = serde_json::json!(off);
+        let body = config.to_string();
+        let before = facts_of(&send(&app, "GET", "/api/app-info", None).await);
+        let saved = send(&app, "PUT", "/api/settings", Some(&body)).await;
+        assert!(saved.status().is_success(), "the settings saved");
+        assert!(
+            facts_of(&saved) > before,
+            "the sources off as {off:?} move the count"
+        );
+    }
+}
