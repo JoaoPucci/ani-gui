@@ -9,10 +9,9 @@
 //! torn one. On Unix the folder is synced after the rename as well, so
 //! the rename itself survives a power cut; that last step is best
 //! effort, because the file is already replaced when it runs. On
-//! Windows the rename is atomic but not forced to disk: the standard
-//! library offers no write-through rename and this crate forbids the
-//! unsafe call that would, so a power cut right after a write can bring
-//! back the old file, still whole.
+//! Windows this writer does not force the rename to disk:
+//! `std::fs::rename` has no write-through option, so a power cut right
+//! after a write can bring back the old file, still whole.
 //!
 //! Each writer keeps the suffix it used before this module existed, so
 //! a sidecar an earlier release left behind is the one the next write
@@ -25,9 +24,9 @@
 //! later write. On Unix removal asks only the folder. On Windows the
 //! standard library removes a read-only file through POSIX deletion,
 //! which NTFS offers from Windows 10 1809; on a file system without it
-//! (FAT, exFAT) a read-only leftover still fails the write, visibly. Only a file or a link is
-//! removed: a folder at that name is not something a write leaves, and
-//! the write fails rather than delete it.
+//! (FAT, exFAT) a read-only leftover still fails the write, visibly.
+//! Only a file or a link is removed: a folder at that name is not
+//! something a write leaves, and the write fails rather than delete it.
 //!
 //! **A write that fails** after its sidecar exists removes the sidecar,
 //! and the file is as it was. The failure is logged here, with the
@@ -152,8 +151,8 @@ fn folder_synced(path: &Path) {
     }
 }
 
-/// Windows: nothing the standard library offers syncs a rename; see
-/// the module documentation.
+/// Windows: this writer does not force the rename to disk; see the
+/// module documentation.
 #[cfg(not(unix))]
 const fn folder_synced(_path: &Path) {}
 
