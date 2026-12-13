@@ -101,8 +101,9 @@ pub fn read_cached(cache_dir: &Path, url: &str) -> Option<(Vec<u8>, &'static str
     std::fs::read(&path).ok().map(|bytes| (bytes, mime))
 }
 
-/// Fetch the URL via reqwest, write atomically to the cache, return
-/// bytes + mime. Creates the bucket directory if absent.
+/// Fetch the URL via reqwest, write it whole to the cache through
+/// `<hash>.<ext>.tmp` ([`crate::whole_file`]), return bytes + mime.
+/// Creates the bucket directory if absent.
 ///
 /// # Errors
 /// - [`AniError::Upstream`] for non-2xx responses.
@@ -128,12 +129,9 @@ pub async fn fetch_and_store(
     let hash = hash_url(url);
     let (mime, ext) = sniff_extension(url);
     let final_path = disk_path(cache_dir, &hash, ext);
-    if let Some(parent) = final_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|_| AniError::Io)?;
-    }
-    let tmp_path = final_path.with_extension(format!("{ext}.tmp"));
-    std::fs::write(&tmp_path, &bytes).map_err(|_| AniError::Io)?;
-    std::fs::rename(&tmp_path, &final_path).map_err(|_| AniError::Io)?;
+    crate::whole_file::replace_async(final_path, ".tmp", bytes.clone())
+        .await
+        .map_err(|_| AniError::Io)?;
 
     Ok((bytes, mime))
 }
