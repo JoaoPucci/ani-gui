@@ -178,3 +178,57 @@ fn a_save_leaves_no_temporary_file_and_the_record_whole_on_disk() {
     let bytes = std::fs::read(&path).expect("read");
     assert!(serde_json::from_slice::<Record>(&bytes).is_ok());
 }
+
+#[test]
+fn a_record_write_that_fails_leaves_no_temporary_file_behind() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = path_in(td.path());
+    crate::whole_file_cases::folder_at(&path);
+
+    assert!(save(&path, &Record::default()).is_err());
+
+    assert!(!crate::whole_file_cases::sidecar(&path, ".tmp").exists());
+}
+
+#[test]
+fn a_read_only_temporary_file_an_earlier_write_left_does_not_block_the_record() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = path_in(td.path());
+    crate::whole_file_cases::stale_read_only(&crate::whole_file_cases::sidecar(&path, ".tmp"));
+    let rec = Record::new_install(true, r("0.19.0"));
+
+    save(&path, &rec).expect("saved");
+
+    assert_eq!(load(&path), Loaded::Record(rec));
+    assert!(!crate::whole_file_cases::sidecar(&path, ".tmp").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_read_only_record_is_replaced_where_unix_allows_it() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = path_in(td.path());
+    save(&path, &Record::default()).expect("saved");
+    crate::whole_file_cases::read_only(&path);
+    let rec = Record::new_install(true, r("0.19.0"));
+
+    save(&path, &rec).expect("replaced");
+
+    assert_eq!(load(&path), Loaded::Record(rec));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_read_only_record_is_refused_and_kept() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = path_in(td.path());
+    save(&path, &Record::default()).expect("saved");
+    crate::whole_file_cases::read_only(&path);
+
+    assert!(save(&path, &Record::new_install(true, r("0.19.0"))).is_err());
+
+    assert_eq!(load(&path), Loaded::Record(Record::default()));
+    assert!(crate::whole_file_cases::is_read_only(&path));
+    assert!(!crate::whole_file_cases::sidecar(&path, ".tmp").exists());
+    crate::whole_file_cases::writable_again(&path);
+}

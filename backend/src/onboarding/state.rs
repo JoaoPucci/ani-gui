@@ -113,24 +113,14 @@ pub fn load(path: &Path) -> Loaded {
     }
 }
 
-/// Write `record` to `path`: to a temporary file beside it, synced to
-/// disk, then renamed over it.
+/// Write `record` to `path`: to `onboarding.json.tmp` beside it, synced
+/// to disk, then renamed over it ([`crate::whole_file`]).
 ///
 /// # Errors
 /// The I/O error that stopped the write.
 pub fn save(path: &Path, record: &Record) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
     let bytes = serde_json::to_vec_pretty(record).map_err(std::io::Error::other)?;
-    let tmp = path.with_extension("json.tmp");
-    let mut file = std::fs::File::create(&tmp)?;
-    std::io::Write::write_all(&mut file, &bytes)?;
-    // On disk before the rename, so a power cut leaves either record
-    // whole, not an empty one.
-    file.sync_all()?;
-    drop(file);
-    std::fs::rename(&tmp, path)
+    crate::whole_file::replace(path, ".tmp", &bytes)
 }
 
 /// Whether the app ran in this profile before: any of `files` (the

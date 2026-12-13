@@ -134,22 +134,13 @@ pub fn read(path: &Path, decls: &[FlagDecl]) -> Overrides {
         .unwrap_or_default()
 }
 
-/// Write `overrides` to `path`, whole or not at all: to a file beside
-/// it first, then renamed over it.
+/// Write `overrides` to `path`, whole or not at all: to a `.part` file
+/// beside it first, then renamed over it ([`crate::whole_file`]).
 ///
 /// # Errors
 /// The I/O error that stopped the write.
 pub fn write(path: &Path, overrides: &Overrides) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let mut part = path.as_os_str().to_owned();
-    part.push(".part");
-    let part = std::path::PathBuf::from(part);
-    std::fs::write(&part, serialize(overrides))?;
-    std::fs::rename(&part, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&part);
-    })
+    crate::whole_file::replace(path, ".part", &serialize(overrides))
 }
 
 #[cfg(test)]
