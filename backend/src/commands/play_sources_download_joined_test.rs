@@ -147,13 +147,13 @@ async fn a_file_already_at_the_first_episodes_name_holds_nothing_more_for_the_ra
     assert!(folder.join("Show 1 Episode 2.mp4").exists(), "{progress:?}");
 }
 
-/// The file at 1's name stays, and nothing has 2 apart: the file the
-/// range resolved for 1 holds it, as its source keeps it, so 2 is
-/// reported included in 1 and the range goes on, rather than ending at
-/// an episode nothing has.
+/// The file at 1's name stays, and nothing has 2 apart. Nothing says
+/// what the file found there holds (the file the range resolved for 1
+/// holds 2, but it was not kept), so 2 is reported missing, as an
+/// episode nobody has, and the range goes on rather than ending there.
 #[cfg(unix)]
 #[tokio::test]
-async fn an_episode_nothing_has_apart_is_included_in_the_file_kept_at_the_first_name() {
+async fn an_episode_nothing_has_beside_a_file_found_at_the_first_name_is_reported_missing() {
     let holding = Holding {
         sites: [vec![1], vec![1]],
         listing: vec![1],
@@ -168,10 +168,88 @@ async fn an_episode_nothing_has_apart_is_included_in_the_file_kept_at_the_first_
         "{progress:?}"
     );
     assert!(
-        progress.contains(&"status.download.included 2 1".to_string()),
+        progress.contains(&"status.download.missing 2".to_string()),
+        "{progress:?}"
+    );
+    assert!(
+        !progress
+            .iter()
+            .any(|l| l.starts_with("status.download.included")),
         "{progress:?}"
     );
     assert!(!folder.join("Show 1 Episode 2.mp4").exists());
+}
+
+/// A file a range fetched holding 1 and 2 is known to hold 2 when a
+/// later range finds it at 1's name: 2 is reported included in it, and
+/// not asked for.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_a_range_fetched_holding_two_episodes_still_holds_both_when_found_again() {
+    use crate::api::play_routes::tests::{kitsu, seated};
+    use crate::sources::facts::ShowScope;
+    use crate::sources::joins::{self, Join};
+    use crate::sources::registry::ORDER;
+
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let join = Join {
+        first: 1,
+        last: 2,
+        secs: 2_868,
+        split: 1_440,
+    };
+    joins::record(
+        &seated.state.cache_pool,
+        &ShowScope::new(ORDER[0], "1", crate::sources::Audio::Sub),
+        join,
+    );
+    let (bin, dest) = (
+        tempfile::tempdir().expect("bin"),
+        tempfile::tempdir().expect("dest"),
+    );
+    let log = dest.path().join("calls.log");
+    super::tests::stage_tool(bin.path(), &log);
+    let args: DownloadArgs = serde_json::from_value(serde_json::json!({
+        "title": "Show 1", "episode": "1-2", "mode": "sub", "kitsu_id": "1", "locale": "",
+        "download_dir": dest.path().to_string_lossy(),
+    }))
+    .expect("args");
+    let on = match futures_util::FutureExt::now_or_never(crate::offer::mode::of(&seated.state))
+        .expect("settled")
+    {
+        crate::offer::Mode::Sources(on) => on,
+        crate::offer::Mode::Legacy => panic!("the switch is off"),
+    };
+    let path = bin.path().display().to_string();
+    download_with_tools(&seated.state, on, &args, &path, |_| {})
+        .await
+        .expect("the range downloads");
+    let mut again: Vec<String> = Vec::new();
+    download_with_tools(&seated.state, on, &args, &path, |p| again.push(p.line))
+        .await
+        .expect("the range downloads again");
+    assert!(
+        again.contains(&"status.download.already_here".to_string()),
+        "{again:?}"
+    );
+    assert!(
+        again.contains(&"status.download.included 2 1".to_string()),
+        "{again:?}"
+    );
+    assert!(!dest
+        .path()
+        .join("Show 1")
+        .join("Show 1 Episode 2.mp4")
+        .exists());
+    assert!(
+        seated.sites[0]
+            .asked()
+            .iter()
+            .all(|(_, episode)| *episode == 1),
+        "episode 2 never asked: {:?}",
+        seated.sites[0].asked()
+    );
 }
 
 proptest::proptest! {
