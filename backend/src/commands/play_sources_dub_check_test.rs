@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use super::book::Book;
 use super::*;
 use crate::commands::session::{create_session_with_kind, CreateSessionArgs};
 use crate::offer::run::fake::{self, Fake, Log};

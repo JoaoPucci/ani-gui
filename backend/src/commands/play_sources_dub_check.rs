@@ -31,8 +31,7 @@
 //! caught as the original audio. Nothing tells the page which source,
 //! check or site.
 
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -42,6 +41,8 @@ use crate::commands::session::CreateSessionResponse;
 use crate::proxy::{SessionId, SessionTable};
 use crate::sources::dub::install::{self, Count, Found};
 use crate::sources::dub::Sample;
+
+use book::book;
 
 /// How long a sampled play's session may wait to be played before its
 /// check is dropped: as long as a session lives.
@@ -137,29 +138,26 @@ async fn run(
 ) {
     let id = sample.source.descriptor().id;
     let dir = state.state_dir.clone();
-    let told = if !started(&state.sessions, &session).await {
-        DubCheckState::Clean
+    let next = if !started(&state.sessions, &session).await {
+        Next::Tell
     } else if install::under_full_check_in_turn(dir.clone(), id)
         .await
         .is_some()
     {
-        tokio::time::sleep(SETTLE).await;
-        state_of(&checked(&state, &sample).await)
+        Next::Check
     } else {
-        match after_count(counted_now(&state, &sample).await) {
-            Next::Sample => {
-                tokio::time::sleep(SETTLE).await;
-                let found = checked(&state, &sample).await;
-                let told = state_of(&found);
-                install::recorded(dir, id, found).await;
-                told
-            }
-            Next::Check => {
-                tokio::time::sleep(SETTLE).await;
-                state_of(&checked(&state, &sample).await)
-            }
-            Next::Tell => DubCheckState::Clean,
+        after_count(counted_now(&state, &sample).await)
+    };
+    let told = if next == Next::Tell {
+        DubCheckState::Clean
+    } else {
+        tokio::time::sleep(SETTLE).await;
+        let found = checked(&state, &sample).await;
+        let told = state_of(&found);
+        if next == Next::Sample {
+            install::recorded(dir, id, found).await;
         }
+        told
     };
     let _ = tx.send(told);
 }
@@ -243,46 +241,8 @@ const fn state_of(found: &Found) -> DubCheckState {
     }
 }
 
-/// `read` of the book of every session's check on this run, for the
-/// app whose state directory is `state_dir`: one app in a process, and
-/// one book apiece for the apps tests run side by side, so that none
-/// forgets another's checks.
-fn book<T>(state_dir: &std::path::Path, read: impl FnOnce(&mut Book) -> T) -> T {
-    static BOOKS: LazyLock<Mutex<HashMap<std::path::PathBuf, Book>>> =
-        LazyLock::new(Mutex::default);
-    let mut books = BOOKS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    read(books.entry(state_dir.to_path_buf()).or_default())
-}
-
-/// The sessions whose checks their pages may ask about, the newest
-/// last, each with where its check stands.
-#[derive(Default)]
-struct Book {
-    open: VecDeque<(SessionId, tokio::sync::watch::Receiver<DubCheckState>)>,
-}
-
-impl Book {
-    /// Open `session`'s check, still checking, forgetting the oldest
-    /// past [`KEPT`]; the sender the check tells its finding through.
-    fn open(&mut self, session: SessionId) -> tokio::sync::watch::Sender<DubCheckState> {
-        let (tx, rx) = tokio::sync::watch::channel(DubCheckState::Checking);
-        self.open.push_back((session, rx));
-        while self.open.len() > KEPT {
-            self.open.pop_front();
-        }
-        tx
-    }
-
-    /// Where `session`'s check stands, while it is remembered.
-    fn get(&self, session: &SessionId) -> Option<tokio::sync::watch::Receiver<DubCheckState>> {
-        self.open
-            .iter()
-            .find(|(id, _)| id == session)
-            .map(|(_, rx)| rx.clone())
-    }
-}
+#[path = "play_sources_dub_check_book.rs"]
+mod book;
 
 #[cfg(test)]
 #[path = "play_sources_dub_check_test.rs"]
