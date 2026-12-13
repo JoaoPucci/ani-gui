@@ -2989,7 +2989,10 @@
 							version,
 							playArgs.guess_row,
 							playArgs.caption,
-							playArgs.card_row
+							playArgs.card_row,
+							// A play asked with a place may be answered with that
+							// later episode, and is kept apart from the episode's own.
+							place
 						),
 						(emit, signal) =>
 							playStream(place === undefined ? playArgs : { ...playArgs, place }, emit, signal),
