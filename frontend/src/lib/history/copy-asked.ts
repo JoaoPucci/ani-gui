@@ -14,6 +14,6 @@ export function copyAsked(
 	kitsuId: string,
 	mode: string | null
 ): { version?: string } {
-	const version = versionOf?.(kitsuId, mode) ?? null;
-	return version === null ? {} : { version };
+	const version = versionOf?.(kitsuId, mode);
+	return version ? { version } : {};
 }
