@@ -15,6 +15,7 @@ import {
 	sourcesAsked,
 	type Asks
 } from './steps-kept';
+import { factsSeen } from './steps-facts';
 import { fakeSteps } from '../../test/steps-fake';
 
 const watched = (last: number): StepsAsk => ({ cap: 12, last_watched: last });
@@ -158,5 +159,28 @@ describe('sourcesAsked', () => {
 		const now = factsRevision();
 		keepAll(kept, asks(5), fakeSteps([watched(5)]), Date.now(), now);
 		expect(keptFor(kept, watched(5))?.resume.episode).toBe(6);
+	});
+});
+
+describe('factsSeen', () => {
+	it('drops every answer kept once the backend says what the steps read of the sources changed', () => {
+		const kept = new Map<string, Steps>();
+		factsSeen('7');
+		keepAll(kept, asks(5), fakeSteps([watched(5)]));
+		// The same count, or none said, is no change.
+		factsSeen('7');
+		factsSeen(null);
+		factsSeen(undefined);
+		expect(keptFor(kept, watched(5))?.resume.episode).toBe(6);
+		factsSeen('8');
+		expect(keptFor(kept, watched(5))).toBeUndefined();
+	});
+
+	it('reads a lower count, a backend started again, as a change too', () => {
+		const kept = new Map<string, Steps>();
+		factsSeen('9');
+		keepAll(kept, asks(5), fakeSteps([watched(5)]));
+		factsSeen('0');
+		expect(keptFor(kept, watched(5))).toBeUndefined();
 	});
 });

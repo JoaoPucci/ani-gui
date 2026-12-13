@@ -575,6 +575,33 @@ describe('evictPlayCache', () => {
 /** Whether a steps answer kept before a stream settles, `settle`
  *  ending it served or failed, is still kept after, with the video
  *  sources' switch `on`. */
+describe('the count of changes to what the steps read', () => {
+	// The backend says it on every response, whatever wrote the change:
+	// a card's check, the warm behind a list, a check refilled later.
+	it('drops the steps answers kept when any response says a new one, a failed one too', async () => {
+		for (const ok of [true, false]) {
+			const said = (count: string) => {
+				globalThis.fetch = vi.fn(
+					async () =>
+						new Response(ok ? '{"cached":{},"playable_episode_counts":{}}' : '{"kind":"http"}', {
+							status: ok ? 200 : 500,
+							headers: { 'x-ani-gui-facts': count }
+						})
+				) as unknown as typeof fetch;
+				return availabilityBatch(['1'], 'sub').catch(() => undefined);
+			};
+			const kept = keptBy(vi.fn(async (a: StepsAsk[]) => fakeSteps(a)));
+			const ask: StepsAsk = { cap: 12, last_watched: 5 };
+			await said('100');
+			keepAll(kept, [['a', ask]], fakeSteps([ask]));
+			await said('100');
+			expect(keptFor(kept, ask), `${ok}`).toBeDefined();
+			await said('101');
+			expect(keptFor(kept, ask), `${ok}`).toBeUndefined();
+		}
+	});
+});
+
 async function keptAcross(
 	on: boolean,
 	open: () => Promise<unknown>,
