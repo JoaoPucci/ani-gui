@@ -35,16 +35,18 @@ fn written(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// Clear the read-only attribute of `path`, if there is one: Windows
-/// refuses to remove a read-only file or rename over one. Unix asks only
-/// the directory for either, and a file's mode is left as it is.
+/// refuses a rename over a read-only file, and Win32's `DeleteFileW`
+/// refuses to remove one. Unix asks only the directory for either, and
+/// a file's mode is left as it is. A link is left alone: the rename replaces the link,
+/// and the file it points at is not the record's.
 #[cfg(windows)]
 #[allow(
     clippy::permissions_set_readonly_false,
     reason = "Windows only, where it clears the read-only attribute and nothing else"
 )]
 fn writable(path: &Path) -> std::io::Result<()> {
-    match std::fs::metadata(path) {
-        Ok(meta) if meta.permissions().readonly() => {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if !meta.file_type().is_symlink() && meta.permissions().readonly() => {
             let mut permissions = meta.permissions();
             permissions.set_readonly(false);
             std::fs::set_permissions(path, permissions)
