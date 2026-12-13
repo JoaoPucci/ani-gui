@@ -155,11 +155,9 @@ pub(super) fn rewrite_if(
         if !change(&mut rows) {
             return Ok(());
         }
-        // Atomic like the history writer: a concurrent reader sees
-        // the full pre- or post-state, never a half-written file.
-        let tmp = path.with_extension("new");
-        std::fs::write(&tmp, serialize(&rows))?;
-        std::fs::rename(&tmp, &path)
+        // Whole, like the history: a concurrent reader sees the full
+        // pre- or post-state, never a half-written file.
+        crate::whole_file::replace(&path, ".new", serialize(&rows).as_bytes())
     };
     write()
 }

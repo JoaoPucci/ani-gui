@@ -72,8 +72,6 @@
 pub mod guard;
 pub mod neutral;
 
-use std::fs::OpenOptions;
-use std::io::Write;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -343,36 +341,15 @@ pub fn remove_by_id(entries: &mut Vec<HistoryEntry>, id: &str) -> bool {
     entries.len() != before
 }
 
-/// Atomically write the entire history file. Implemented as `path.new` +
-/// rename, exactly as the script's `update_history` does. The `.new`
-/// sidecar is unlinked before this function returns successfully (the
-/// final `rename` overwrites the original atomically on Unix).
+/// Atomically write the entire history file, through `history.new`
+/// beside it ([`crate::whole_file`]): a write cut short leaves the
+/// history as it was, and a write that fails leaves no `.new` behind.
 ///
 /// # Errors
-/// Returns [`AniError::Io`] for I/O failures (including write or rename).
+/// Returns [`AniError::Io`] for I/O failures (including write or rename);
+/// the path and the reason are in the default log.
 pub fn write_atomic(path: &Path, entries: &[HistoryEntry]) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let new_path = path.with_extension("new");
-    let body = serialize(entries);
-    {
-        let mut f = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&new_path)?;
-        f.write_all(body.as_bytes())?;
-        f.sync_all()?;
-    }
-    std::fs::rename(&new_path, path)?;
-    // Belt-and-suspenders: if the rename succeeded the new path is gone,
-    // but if a previous run crashed mid-rename a stale `.new` could be
-    // hanging around. Best-effort cleanup of any sidecar with a different
-    // suffix.
-    if new_path.exists() {
-        let _ = std::fs::remove_file(&new_path);
-    }
+    crate::whole_file::replace(path, ".new", serialize(entries).as_bytes())?;
     Ok(())
 }
 
@@ -905,3 +882,7 @@ mod guard_tests;
 #[cfg(test)]
 #[path = "own_number_test.rs"]
 mod own_number_tests;
+
+#[cfg(test)]
+#[path = "write_test.rs"]
+mod write_tests;

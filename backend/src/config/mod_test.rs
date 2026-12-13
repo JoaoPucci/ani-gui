@@ -382,3 +382,63 @@ fn the_list_of_switched_off_sources_is_read_and_written_as_it_stands() {
     let again: Config = toml::from_str(&written(&read)).expect("read back");
     assert_eq!(again, read);
 }
+
+/// A config that differs from the default, to tell the writes apart.
+fn dubbed() -> Config {
+    Config {
+        mode: "dub".into(),
+        ..Config::default()
+    }
+}
+
+#[test]
+fn a_config_write_that_fails_leaves_no_new_file_behind() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("config.toml");
+    crate::whole_file_cases::folder_at(&path);
+
+    assert!(matches!(write_config(&path, &dubbed()), Err(AniError::Io)));
+
+    assert!(!crate::whole_file_cases::sidecar(&path, ".new").exists());
+}
+
+#[test]
+fn a_read_only_new_file_an_earlier_write_left_does_not_block_the_config() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("config.toml");
+    crate::whole_file_cases::stale_read_only(&crate::whole_file_cases::sidecar(&path, ".new"));
+
+    write_config(&path, &dubbed()).expect("written");
+
+    assert_eq!(read_config(&path).expect("read"), dubbed());
+    assert!(!crate::whole_file_cases::sidecar(&path, ".new").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_read_only_config_is_replaced_where_unix_allows_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("config.toml");
+    write_config(&path, &Config::default()).expect("written");
+    crate::whole_file_cases::read_only(&path);
+
+    write_config(&path, &dubbed()).expect("replaced");
+
+    assert_eq!(read_config(&path).expect("read"), dubbed());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_read_only_config_is_refused_and_kept() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("config.toml");
+    write_config(&path, &Config::default()).expect("written");
+    crate::whole_file_cases::read_only(&path);
+
+    assert!(matches!(write_config(&path, &dubbed()), Err(AniError::Io)));
+
+    assert_eq!(read_config(&path).expect("read"), Config::default());
+    assert!(crate::whole_file_cases::is_read_only(&path));
+    assert!(!crate::whole_file_cases::sidecar(&path, ".new").exists());
+    crate::whole_file_cases::writable_again(&path);
+}

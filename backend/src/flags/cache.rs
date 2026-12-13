@@ -124,18 +124,13 @@ pub async fn write(path: &Path, entry: &CacheEntry) {
 }
 
 async fn try_write(path: &Path, entry: &CacheEntry) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
     // The mark is the document's own evidence, taken as it is written.
     let marked = CacheEntry {
         verified: holds_signed_content(&entry.flags),
         ..entry.clone()
     };
     let bytes = serde_json::to_vec(&marked)?;
-    let tmp = path.with_extension("json.tmp");
-    tokio::fs::write(&tmp, &bytes).await?;
-    tokio::fs::rename(&tmp, path).await
+    crate::whole_file::replace_async(path.to_path_buf(), ".tmp", bytes).await
 }
 
 #[cfg(test)]
