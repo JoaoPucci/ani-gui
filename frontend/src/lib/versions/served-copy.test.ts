@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { rememberChoice, type ChoiceStorage } from './version-choice';
-import { MAX_SERVED, askedCopy, rememberServedCopy, servedCopy } from './served-copy';
+import {
+	MAX_SERVED,
+	askedCopy,
+	rememberServedCopy,
+	rememberServedOnce,
+	servedCopy
+} from './served-copy';
 
 /** An in-memory storage. */
 function memory(initial: Record<string, string> = {}): ChoiceStorage {
@@ -142,5 +148,20 @@ describe('a choice made after a play', () => {
 		rememberServedCopy('1', 'sub', null, storage, on);
 		expect(servedCopy('1', 'sub', storage, on)).toBeNull();
 		expect(askedCopy('1', 'sub', 'uncensored', storage, on)).toBeUndefined();
+	});
+});
+
+describe('a play opened again', () => {
+	it('keeps nothing more, so a choice made since stands', () => {
+		const storage = memory();
+		expect(rememberServedOnce('play-a', '1', 'sub', 'uncensored', storage, on)).toBe(true);
+		rememberChoice('1', 'standard', storage);
+		// The player at the same play's address again: the copy chosen
+		// at that play was not the one chosen now.
+		expect(rememberServedOnce('play-a', '1', 'sub', 'uncensored', storage, on)).toBe(false);
+		expect(servedCopy('1', 'sub', storage, on)).toBeUndefined();
+		// Another play keeps what it was served in.
+		expect(rememberServedOnce('play-b', '1', 'sub', null, storage, on)).toBe(true);
+		expect(servedCopy('1', 'sub', storage, on)).toBeNull();
 	});
 });
