@@ -121,17 +121,17 @@ pub async fn run(
     run_since(pool, seats, asked, Since::now(), on_still).await
 }
 
-/// [`run`], for a play that began at `since`.
-///
-/// # Errors
-/// As [`run`].
-pub async fn run_since(
+/// The walk of [`run_since`], [`run_reading`] and [`run_sampling`]:
+/// what it reads of the self-check's record, and whether it samples,
+/// as `install` says.
+async fn run_on(
     pool: &SqlitePool,
     seats: &[Seat],
     asked: &Asked<'_>,
     since: Since,
     on_still: &mut (dyn FnMut(SourceId) + Send),
-) -> Result<Played, Unserved> {
+    install: sample::Install<'_>,
+) -> Result<(Played, Option<crate::sources::dub::Sample>), Unserved> {
     let now = crate::sources::facts::now();
     let views: Vec<View> = seats
         .iter()
@@ -155,6 +155,7 @@ pub async fn run_since(
         asked,
         answers: vec![None; steps.len()],
         unnoted: vec![false; steps.len()],
+        unchecked: vec![false; steps.len()],
         steps,
         sites,
         // No source seated is no source that said no.
@@ -162,6 +163,7 @@ pub async fn run_since(
         no_dub: dub::passed_over(pool, seats, asked, &plan),
         judged: None,
         now,
+        install,
         watch: Watch {
             due: since.due,
             told: since.told.is_some(),
@@ -172,12 +174,16 @@ pub async fn run_since(
     for i in 0..walk.steps.len() {
         if let Some(served) = walk.served(i).await {
             let (i, served) = walk.taken(i, served).await;
-            return Ok(Played {
-                source: walk.steps[i].source,
-                which: walk.steps[i].which,
-                served,
-                alone: walk.judged == Some((i, true)),
-            });
+            let sample = walk.sampled(i, &served);
+            return Ok((
+                Played {
+                    source: walk.steps[i].source,
+                    which: walk.steps[i].which,
+                    served,
+                    alone: walk.judged == Some((i, true)),
+                },
+                sample,
+            ));
         }
     }
     Err(walk.unserved())
@@ -208,6 +214,12 @@ struct Walk<'a, 'f> {
     /// Kitsu's length (`true`) or a real long file (`false`).
     judged: Option<(usize, bool)>,
     now: u64,
+    /// Where the dub self-check keeps its record, and whether the play
+    /// may be sampled.
+    install: sample::Install<'a>,
+    /// The steps whose file plays unchecked, a silent dub on its
+    /// source's trust ([`crate::sources::dub::Judgment::unchecked`]).
+    unchecked: Vec<bool>,
     watch: Watch<'f>,
 }
 
@@ -354,6 +366,13 @@ mod captions;
 #[path = "run_dub.rs"]
 mod dub;
 
+#[path = "run_sample.rs"]
+mod sample;
+
+#[path = "run_entry.rs"]
+mod entry;
+pub use entry::{run_reading, run_sampling, run_since};
+
 #[cfg(test)]
 #[path = "run_paced_test.rs"]
 mod paced_tests;
@@ -389,3 +408,7 @@ mod dub_tests;
 #[cfg(test)]
 #[path = "run_joined_test.rs"]
 mod joined_tests;
+
+#[cfg(test)]
+#[path = "run_sample_test.rs"]
+mod sample_tests;

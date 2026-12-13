@@ -61,6 +61,28 @@ impl Placed {
     }
 }
 
+/// What `/api/play/dub-check` is asked: the session whose dub check
+/// the page asks about.
+#[derive(Debug, serde::Deserialize)]
+pub(super) struct DubCheckAsk {
+    session: String,
+}
+
+/// `/api/play/dub-check`: where the dub self-check of a play's session
+/// stands ([`crate::commands::play_sources_dub_check`]). A session no
+/// check runs for, with the switch on or off, has nothing to tell.
+pub(super) async fn dub_check(
+    State(state): State<Arc<AppState>>,
+    Query(ask): Query<DubCheckAsk>,
+) -> Result<Json<crate::commands::play_sources_dub_check::DubCheck>, AniError> {
+    use crate::commands::play_sources_dub_check::{told, DubCheck, ANSWER_WAIT};
+    let session =
+        crate::proxy::SessionId::parse(&ask.session).map_err(|_| AniError::InvalidRequestBody)?;
+    Ok(Json(DubCheck {
+        state: told(&state, &session, ANSWER_WAIT).await,
+    }))
+}
+
 /// `/api/play/guess-settle`: what is known now, with no request to any
 /// source, of a guessed card's guess, asked once the read its page
 /// followed ended, landed or not, and before a late record still due is
@@ -192,6 +214,10 @@ where
 #[cfg(test)]
 #[path = "play_routes_test.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "play_routes_dub_check_test.rs"]
+mod dub_check_tests;
 
 #[cfg(test)]
 #[path = "play_routes_guess_test.rs"]

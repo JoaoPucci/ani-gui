@@ -51,6 +51,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 import {
+	DUB_CHECK_STATES,
 	MEDIA_KINDS,
 	VERSION_KINDS,
 	GUESS_SETTLE_STATES,
@@ -72,6 +73,7 @@ import {
 	type Config,
 	type CreateSessionResponse,
 	type DownloadArgs,
+	type DubCheck,
 	type DownloadProgress,
 	type DownloadResponse,
 	type ExternalPlayerKind,
@@ -455,9 +457,11 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		line_kept: '?boolean',
 		covers_to: '?number',
 		covers_split: '?number',
+		dub_check: '?boolean',
 		guess_settle: '?object'
 	} satisfies Spec<CreateSessionResponse>,
 	PlayFinished: { marked: 'number|null' } satisfies Spec<PlayFinished>,
+	DubCheck: { state: 'string' } satisfies Spec<DubCheck>,
 	GuessSettle: { state: 'string', ticket: '?number' } satisfies Spec<GuessSettle>,
 	SessionSubtitle: {
 		lang: 'string',
@@ -1274,6 +1278,7 @@ const SEAMS = ['from', 'into'] as const;
 same<(typeof SEAMS)[number], Seam>(true);
 same<OfferWithheld['reason'], (typeof OFFER_WITHHELD_REASONS)[number]>(true);
 same<NonNullable<ShowOffer['unsettled']>, (typeof OFFER_UNSETTLED)[number]>(true);
+same<DubCheck['state'], (typeof DUB_CHECK_STATES)[number]>(true);
 same<GuessSettle['state'], (typeof GUESS_SETTLE_STATES)[number]>(true);
 const OFFER_KINDS = ['guess', 'again'] as const;
 same<(typeof OFFER_KINDS)[number], NonNullable<LinkVerdict['offer']>>(true);
@@ -1302,6 +1307,7 @@ const ENUMS: Record<string, readonly string[]> = {
 	OnboardingMoment: ONBOARDING_MOMENTS,
 	OfferWithheldReason: OFFER_WITHHELD_REASONS,
 	OfferUnsettled: OFFER_UNSETTLED,
+	DubCheckState: DUB_CHECK_STATES,
 	GuessSettleState: GUESS_SETTLE_STATES
 };
 

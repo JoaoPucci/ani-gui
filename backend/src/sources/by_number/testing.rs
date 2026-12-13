@@ -19,6 +19,11 @@ pub(crate) struct StoodIn {
     clearing: std::sync::Mutex<Option<std::sync::Weak<crate::app::AppState>>>,
     /// Episodes whose pages answer with a server error.
     failing: std::sync::Mutex<Vec<u32>>,
+    /// Where its streams are served from; `https://cdn.invalid` when
+    /// unset.
+    serving_at: Option<String>,
+    /// The audio each resolve asked for, in order.
+    resolved: std::sync::Mutex<Vec<Audio>>,
 }
 
 impl StoodIn {
@@ -44,6 +49,20 @@ impl StoodIn {
     /// a viewer clearing it meanwhile would.
     pub(crate) fn clearing_history(&self, state: &std::sync::Arc<crate::app::AppState>) {
         *self.clearing.lock().expect("hook") = Some(std::sync::Arc::downgrade(state));
+    }
+
+    /// The site, serving its streams from `base`: an episode's at
+    /// `<base>/<entry>/<episode>/master.m3u8`, whatever the audio.
+    pub(crate) fn serving_at(self, base: &str) -> Self {
+        Self {
+            serving_at: Some(base.to_string()),
+            ..self
+        }
+    }
+
+    /// The audio each resolve asked for, in order.
+    pub(crate) fn resolved(&self) -> Vec<Audio> {
+        self.resolved.lock().expect("log").clone()
     }
 
     /// What the site was asked, in order.
@@ -72,9 +91,10 @@ impl Pages for StoodIn {
         &self,
         entry: u32,
         episode: u32,
-        _audio: Audio,
+        audio: Audio,
         _quality: &str,
     ) -> Result<Option<ResolvedStream>, Staged> {
+        self.resolved.lock().expect("log").push(audio);
         let clearing = self.clearing.lock().expect("hook").take();
         if let Some(state) = clearing.and_then(|state| state.upgrade()) {
             crate::commands::history_clear(&state).expect("cleared");
@@ -85,8 +105,9 @@ impl Pages for StoodIn {
                 error: AniError::Upstream { status: 503 },
             });
         }
+        let base = self.serving_at.as_deref().unwrap_or("https://cdn.invalid");
         Ok(self.holds(entry, episode).then(|| ResolvedStream {
-            url: format!("https://cdn.invalid/{entry}/{episode}/master.m3u8"),
+            url: format!("{base}/{entry}/{episode}/master.m3u8"),
             referer: None,
             subtitles: Vec::new(),
         }))

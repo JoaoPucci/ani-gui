@@ -250,7 +250,7 @@ where
     let locale = args.locale.clone().unwrap_or(cfg.locale);
     let request = Request::of_play(args, kitsu, &locale);
     let wanted = request.wanted(&args.episode, copy_named(args.version), Copies::FallBack);
-    let resolved = crate::offer::play::resolve(
+    let (resolved, sample) = crate::offer::play::resolve_sampling(
         state,
         on,
         &wanted,
@@ -306,8 +306,9 @@ where
         &resolved.played.served,
         version,
     );
+    let answer = super::play_sources_guess::told(answer, settle);
     Ok(Covered {
-        session: super::play_sources_guess::told(answer, settle),
+        session: super::play_sources_dub_check::told_sampled(state, answer, sample),
         covers_to,
         covers_split,
     })
