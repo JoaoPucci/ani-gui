@@ -3,6 +3,8 @@
 //! reported as included in it.
 
 use super::*;
+#[cfg(unix)]
+use crate::api::play_routes::tests::Holding;
 
 #[test]
 fn an_episode_the_last_file_holds_is_reported_included_in_it() {
@@ -27,7 +29,8 @@ fn an_episode_the_last_file_holds_is_reported_included_in_it() {
 }
 
 /// What a range of 1 to 2 did, with the first source keeping 1's file
-/// as holding 2 too and `before` run on the show's folder first.
+/// as holding 2 too, the sites holding what `holding` says, and `before`
+/// run on the show's folder first.
 #[cfg(unix)]
 struct Ranged {
     progress: Vec<String>,
@@ -38,14 +41,17 @@ struct Ranged {
 }
 
 #[cfg(unix)]
-async fn range_over_a_joined_file(before: impl FnOnce(&std::path::Path)) -> Ranged {
-    use crate::api::play_routes::tests::{kitsu, seated, Holding};
+async fn range_over_a_joined_file(
+    holding: &Holding,
+    before: impl FnOnce(&std::path::Path),
+) -> Ranged {
+    use crate::api::play_routes::tests::{kitsu, seated};
     use crate::sources::facts::ShowScope;
     use crate::sources::joins::{self, Join};
     use crate::sources::registry::ORDER;
 
     let kitsu = kitsu().await;
-    let seated = seated(&kitsu, true, &Holding::everything());
+    let seated = seated(&kitsu, true, holding);
     let join = Join {
         first: 1,
         last: 2,
@@ -99,7 +105,7 @@ async fn range_over_a_joined_file(before: impl FnOnce(&std::path::Path)) -> Rang
 #[cfg(unix)]
 #[tokio::test]
 async fn a_range_downloads_a_file_holding_two_episodes_once() {
-    let ranged = range_over_a_joined_file(|_| {}).await;
+    let ranged = range_over_a_joined_file(&Holding::everything(), |_| {}).await;
     let (progress, folder, calls) = (&ranged.progress, &ranged.folder, &ranged.calls);
     assert!(folder.join("Show 1 Episode 1.mp4").exists());
     assert!(!folder.join("Show 1 Episode 2.mp4").exists());
@@ -121,7 +127,7 @@ async fn a_range_downloads_a_file_holding_two_episodes_once() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_file_already_at_the_first_episodes_name_holds_nothing_more_for_the_range() {
-    let ranged = range_over_a_joined_file(|folder| {
+    let ranged = range_over_a_joined_file(&Holding::everything(), |folder| {
         std::fs::write(folder.join("Show 1 Episode 1.mp4"), "episode 1 alone").expect("a file");
     })
     .await;
@@ -139,6 +145,33 @@ async fn a_file_already_at_the_first_episodes_name_holds_nothing_more_for_the_ra
         "{progress:?}"
     );
     assert!(folder.join("Show 1 Episode 2.mp4").exists(), "{progress:?}");
+}
+
+/// The file at 1's name stays, and nothing has 2 apart: the file the
+/// range resolved for 1 holds it, as its source keeps it, so 2 is
+/// reported included in 1 and the range goes on, rather than ending at
+/// an episode nothing has.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_episode_nothing_has_apart_is_included_in_the_file_kept_at_the_first_name() {
+    let holding = Holding {
+        sites: [vec![1], vec![1]],
+        listing: vec![1],
+    };
+    let ranged = range_over_a_joined_file(&holding, |folder| {
+        std::fs::write(folder.join("Show 1 Episode 1.mp4"), "episode 1").expect("a file");
+    })
+    .await;
+    let (progress, folder) = (&ranged.progress, &ranged.folder);
+    assert!(
+        progress.contains(&"status.download.already_here".to_string()),
+        "{progress:?}"
+    );
+    assert!(
+        progress.contains(&"status.download.included 2 1".to_string()),
+        "{progress:?}"
+    );
+    assert!(!folder.join("Show 1 Episode 2.mp4").exists());
 }
 
 proptest::proptest! {
