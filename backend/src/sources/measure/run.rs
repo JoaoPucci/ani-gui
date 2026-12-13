@@ -82,7 +82,14 @@ pub async fn measure(measuring: &Measuring<'_>, show: &Show) -> Measured {
 
 /// Episode 1 in `audio`, at the master's quality.
 fn ask(audio: Audio) -> EpisodeAsk {
-    todo!()
+    EpisodeAsk {
+        episode: "1".into(),
+        audio,
+        quality: crate::scraper::hls::MASTER.into(),
+        version: None,
+        captions: crate::sources::Captions::default(),
+        budget: crate::sources::Budget::default(),
+    }
 }
 
 /// `source`'s file of `query`'s episode 1 in `audio`.
@@ -97,8 +104,11 @@ async fn served(
 }
 
 /// Whether `answer` says the source has nothing at the address.
-fn absent(answer: &Result<Served, SourceError>) -> bool {
-    todo!()
+const fn absent(answer: &Result<Served, SourceError>) -> bool {
+    matches!(
+        answer,
+        Err(SourceError::NotCarried | SourceError::NoSuchEpisode)
+    )
 }
 
 /// How long `source` measures `served` to be.

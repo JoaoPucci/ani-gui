@@ -41,8 +41,11 @@ pub struct Kitsu {
 impl Kitsu {
     /// Asking through `client`.
     #[must_use]
-    pub fn new(client: KitsuClient) -> Self {
-        todo!()
+    pub const fn new(client: KitsuClient) -> Self {
+        Self {
+            client,
+            asked: AtomicUsize::new(0),
+        }
     }
 }
 
@@ -70,13 +73,18 @@ impl Lengths for Kitsu {
     }
 
     fn asked(&self) -> usize {
-        todo!()
+        self.asked.load(Ordering::Relaxed)
     }
 }
 
 /// Episode 1 among `episodes`, with its length.
 fn first(episodes: &[KitsuEpisode]) -> Option<EpisodeFacts> {
-    todo!()
+    let one = episodes.iter().find(|row| row.number == Some(1))?;
+    Some(EpisodeFacts {
+        number: 1,
+        length_minutes: one.length.and_then(NonZeroU32::new),
+        aired_on: None,
+    })
 }
 
 #[cfg(test)]

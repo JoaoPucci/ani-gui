@@ -38,13 +38,17 @@ impl Pace {
     /// of the next.
     #[must_use]
     pub fn new(gap: Duration) -> Arc<Self> {
-        todo!()
+        Arc::new(Self {
+            gap,
+            ended: tokio::sync::Mutex::new(None),
+            sent: AtomicUsize::new(0),
+        })
     }
 
     /// How many requests were sent.
     #[must_use]
     pub fn sent(&self) -> usize {
-        todo!()
+        self.sent.load(Ordering::Relaxed)
     }
 
     /// `request`, sent at its turn.
@@ -67,7 +71,7 @@ struct Stamp<'a, 'b>(&'a mut tokio::sync::MutexGuard<'b, Option<Instant>>);
 
 impl Drop for Stamp<'_, '_> {
     fn drop(&mut self) {
-        todo!()
+        **self.0 = Some(Instant::now());
     }
 }
 
@@ -80,8 +84,8 @@ pub struct PacedFetch<F> {
 
 impl<F> PacedFetch<F> {
     /// `inner`, paced by `pace`.
-    pub fn new(inner: F, pace: Arc<Pace>) -> Self {
-        todo!()
+    pub const fn new(inner: F, pace: Arc<Pace>) -> Self {
+        Self { inner, pace }
     }
 }
 
@@ -102,7 +106,7 @@ impl PacedFiles {
     /// `inner`, paced by `pace`.
     #[must_use]
     pub fn new(inner: Arc<dyn StreamFiles>, pace: Arc<Pace>) -> Self {
-        todo!()
+        Self { inner, pace }
     }
 }
 
