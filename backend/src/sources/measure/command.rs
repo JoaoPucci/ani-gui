@@ -57,12 +57,25 @@ pub fn args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
 /// interstitial, so every show would read as unanswered.
 ///
 /// # Errors
-/// When `dir` holds no transport.
+/// When `dir` holds no transport, naming the command that stages it.
 pub fn transport(dir: &Path, path_env: &str) -> Result<CurlImpersonateFetch, String> {
     CurlImpersonateFetch::resolve(Some(dir), path_env)
         .filter(|fetch| fetch.exe().starts_with(dir))
-        .ok_or_else(|| format!("no impersonating transport in {}", dir.display()))
+        .ok_or_else(|| {
+            format!(
+                "no impersonating transport in {}: run pnpm --dir electron run {STAGES} first",
+                dir.display()
+            )
+        })
 }
+
+/// What stages the transport on this platform: on Windows, from
+/// PowerShell or cmd, since the fetcher's tar is the one Git Bash
+/// shadows.
+#[cfg(windows)]
+const STAGES: &str = "fetch:win-deps (from PowerShell)";
+#[cfg(not(windows))]
+const STAGES: &str = "fetch:linux-deps";
 
 #[cfg(test)]
 #[path = "command_test.rs"]

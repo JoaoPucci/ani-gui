@@ -4,6 +4,7 @@
 //! says what it is, so the output can be read by a person and cut by a
 //! script alike:
 //!
+//! - `transport`: the transport the run fetches with, first;
 //! - `show`: one show's findings, as each finishes;
 //! - `count` and `control`: the counts over the whole list;
 //! - `outcome`: `renew`, `revoke`, or `withhold` with the reason;
@@ -17,7 +18,7 @@ use std::time::Duration;
 
 use super::found::{Control, Dub, Length, Measured};
 use super::paste::{self, Subject};
-use super::tally::{outcome, tally, Controls, Outcome, Tally, Withheld};
+use super::tally::{outcome, tally, Controls, Outcome, Tally, Withheld, MIN_COMPARED};
 use crate::sources::trusts::{render, Line};
 
 /// Where the listing is, from the repository's root.
@@ -64,6 +65,7 @@ const fn dub(dub: Dub) -> &'static str {
         Dub::Fake => "fake",
         Dub::DeclaresNone => "declares_none",
         Dub::DeclaresDub => "declares_dub",
+        Dub::Unclear => "unclear",
         Dub::Real => "real",
         Dub::Unsettled => "unsettled",
     }
@@ -97,7 +99,15 @@ pub fn report(
     let outcome = outcome(&tally);
     let mut out = counts(&tally);
     let _ = writeln!(out, "outcome\t{}", outcome_word(outcome));
-    for sentence in says(&tally, outcome, subject, control_source, current, day) {
+    for sentence in says(
+        measured,
+        &tally,
+        outcome,
+        subject,
+        control_source,
+        current,
+        day,
+    ) {
         let _ = writeln!(out, "say\t{sentence}");
     }
     let changes = paste::changes(outcome, &tally, subject, day);
@@ -135,6 +145,7 @@ fn counts(tally: &Tally) -> String {
         ("count", "unread", tally.unread),
         ("count", "dub_pages", tally.pages),
         ("count", "fakes", tally.fakes),
+        ("count", "compared_dubs", tally.compared_dubs),
         ("count", "no_dub_page", tally.no_page),
         ("count", "lengths_compared", tally.compared),
         ("count", "lengths_lost", tally.lost),
@@ -158,14 +169,17 @@ const fn outcome_word(outcome: Outcome) -> &'static str {
         Outcome::Revoke => "revoke",
         Outcome::Withhold(Withheld::Incomplete) => "withhold\tincomplete",
         Outcome::Withhold(Withheld::NoPages) => "withhold\tno_dub_pages",
+        Outcome::Withhold(Withheld::TooFewCompared) => "withhold\ttoo_few_compared",
         Outcome::Withhold(Withheld::DetectorBroke) => "withhold\tdetector_broke",
         Outcome::Withhold(Withheld::ControlUnproven) => "withhold\tcontrol_unproven",
     }
 }
 
 /// The sentences for the person running it: what the outcome is and
-/// why, what became of the positive control, and what to weigh.
+/// why, which shows were not answered, what became of the positive
+/// control, and what to weigh.
 fn says(
+    measured: &[Measured],
     tally: &Tally,
     outcome: Outcome,
     subject: Subject<'_>,
@@ -174,36 +188,26 @@ fn says(
     day: &str,
 ) -> Vec<String> {
     let source = subject.source;
-    let mut said = vec![match outcome {
-        Outcome::Renew => format!(
-            "No fake among the {} dub pages {source} answered, every show was answered, and the \
-             dub check convicted a copy in the positive control. The lines below renew {source}'s \
-             dub trust and the order's, measured on {day}.",
-            tally.pages
-        ),
-        Outcome::Revoke => format!(
-            "{source} served its sub's audio as a dub on {} of {} dub pages. The date is not \
-             renewed: the lines below make {source}'s dub checked, and the order's trust with it, \
-             measured on {day}.",
-            tally.fakes, tally.pages
-        ),
-        Outcome::Withhold(Withheld::Incomplete) => format!(
-            "{} of {} shows were not answered in full. Nothing to paste: run it again.",
-            tally.unread, tally.shows
-        ),
-        Outcome::Withhold(Withheld::NoPages) => {
-            format!("{source} answered no dub page the check could settle. Nothing to paste.")
-        }
-        Outcome::Withhold(Withheld::DetectorBroke) => format!(
-            "The dub check passed {control_source}'s sub judged against itself as a dub: it no \
-             longer convicts a copy. Nothing to paste until it does."
-        ),
-        Outcome::Withhold(Withheld::ControlUnproven) => {
-            "No show of the positive control showed the dub check convicting a copy. Nothing to \
-             paste."
-                .to_string()
-        }
-    }];
+    let mut said = vec![outcome_says(tally, outcome, source, control_source, day)];
+    let unanswered: Vec<&str> = measured
+        .iter()
+        .filter(|show| !show.complete())
+        .map(|show| show.title.as_str())
+        .collect();
+    if !unanswered.is_empty() {
+        said.push(format!(
+            "Not answered in full: {}. A show that stays so run after run belongs off the list.",
+            unanswered.join("; ")
+        ));
+    }
+    if tally.fakes == 0 && tally.compared_dubs > 0 {
+        let n = tally.compared_dubs;
+        said.push(format!(
+            "No fake among {n} dubs the comparison decided puts {source}'s rate of fakes under \
+             about {} % (three in {n}).",
+            (300 + n - 1) / n
+        ));
+    }
     said.extend(control_says(&tally.control, control_source));
     if tally.lost > 0 {
         let granted = current
@@ -216,18 +220,66 @@ fn says(
             tally.lost, tally.compared
         ));
     }
-    if outcome == Outcome::Renew {
-        let checked_now = current
-            .iter()
-            .find(|line| line.source == source && line.check == paste::DUB)
-            .is_some_and(|line| line.standing != crate::sources::trusts::TRUSTED);
-        if checked_now {
-            said.push(format!(
-                "{source}'s dub is checked now: pasting these lines trusts it again."
-            ));
-        }
+    if outcome == Outcome::Renew && checked_now(current, source) {
+        said.push(format!(
+            "{source}'s dub is checked now: pasting these lines trusts it again."
+        ));
     }
     said
+}
+
+/// Whether `source`'s dub is listed `checked` in `current`.
+fn checked_now(current: &[Line<'_>], source: &str) -> bool {
+    current
+        .iter()
+        .find(|line| line.source == source && line.check == paste::DUB)
+        .is_some_and(|line| line.standing != crate::sources::trusts::TRUSTED)
+}
+
+/// What the outcome is, and why.
+fn outcome_says(
+    tally: &Tally,
+    outcome: Outcome,
+    source: &str,
+    control_source: &str,
+    day: &str,
+) -> String {
+    match outcome {
+        Outcome::Renew => format!(
+            "No fake among the {} dub pages {source} answered, every show was answered, and the \
+             dub check convicted a copy in the positive control. The lines below renew {source}'s \
+             dub trust and the order's, measured on {day}.",
+            tally.pages
+        ),
+        Outcome::Revoke => format!(
+            "{source} served its sub's audio as a dub on {} of {} dub pages. The date is not \
+             renewed: the lines below make {source}'s dub checked, and the order's trust with it, \
+             measured on {day}. The tests that pin either as trusted go red with them, and change \
+             in the same commit.",
+            tally.fakes, tally.pages
+        ),
+        Outcome::Withhold(Withheld::Incomplete) => format!(
+            "{} of {} shows were not answered in full. Nothing to paste: run it again.",
+            tally.unread, tally.shows
+        ),
+        Outcome::Withhold(Withheld::NoPages) => {
+            format!("{source} answered no dub page the check could settle. Nothing to paste.")
+        }
+        Outcome::Withhold(Withheld::TooFewCompared) => format!(
+            "The comparison decided {} of {source}'s dubs, fewer than the {MIN_COMPARED} a \
+             renewal needs. Nothing to paste.",
+            tally.compared_dubs
+        ),
+        Outcome::Withhold(Withheld::DetectorBroke) => format!(
+            "The dub check passed {control_source}'s sub judged against itself as a dub: it no \
+             longer convicts a copy. Nothing to paste until it does."
+        ),
+        Outcome::Withhold(Withheld::ControlUnproven) => {
+            "No show of the positive control showed the dub check convicting a copy. Nothing to \
+             paste."
+                .to_string()
+        }
+    }
 }
 
 /// What became of the positive control, beyond a fake caught again.

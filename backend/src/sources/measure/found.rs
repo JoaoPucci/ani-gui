@@ -18,6 +18,9 @@ pub enum Dub {
     DeclaresNone,
     /// The master declares a track a dub play starts on.
     DeclaresDub,
+    /// The master declares tracks and says of none what language it
+    /// is: the check plays it, and nothing settles it on any run.
+    Unclear,
     /// The file says nothing of its audio, and the comparison with the
     /// source's sub found its audio is not the sub's.
     Real,
@@ -52,8 +55,8 @@ pub enum Control {
     Caught,
     /// The control source has no dub page for it any more.
     Removed,
-    /// Its master now declares its tracks: the comparison does not
-    /// decide it.
+    /// Its master now declares its tracks, a language for them or
+    /// not: the comparison does not decide it.
     Declares,
     /// The dub is real now, and the check, run on the source's sub
     /// against itself, convicts it: the check works and the file was
@@ -105,7 +108,9 @@ impl Measured {
     }
 
     /// Whether everything asked of the subject for the show was
-    /// answered: Kitsu, both lengths, and the dub check.
+    /// answered: Kitsu, both lengths, and the dub check. A dub whose
+    /// master is [`Dub::Unclear`] is answered: asking again would find
+    /// the same.
     #[must_use]
     pub const fn complete(&self) -> bool {
         self.kitsu_read
@@ -135,7 +140,7 @@ impl Length {
 
 impl Dub {
     /// Whether the source answered a dub page whose file the check
-    /// settled.
+    /// settled, by its master's declaration or by the comparison.
     #[must_use]
     pub const fn page(self) -> bool {
         matches!(
@@ -156,6 +161,7 @@ pub fn dub(examined: &Examined, kept: Option<Kept>) -> Dub {
         (Judged::NotADub { sub_served: false }, ..) => Dub::DeclaresNone,
         (Judged::Plays, Some(Declared::Yes), _) => Dub::DeclaresDub,
         (Judged::Plays, Some(Declared::Silent), Some(Kept::Real)) => Dub::Real,
+        (Judged::Plays, Some(Declared::Unclear), _) => Dub::Unclear,
         (Judged::Plays, ..) => Dub::Unsettled,
     }
 }
@@ -173,7 +179,7 @@ pub const fn control(dub: Dub, itself: Option<Dub>) -> Control {
     match (dub, itself) {
         (Dub::Fake, _) => Control::Caught,
         (Dub::NoPage, _) => Control::Removed,
-        (Dub::DeclaresDub | Dub::DeclaresNone, _) => Control::Declares,
+        (Dub::DeclaresDub | Dub::DeclaresNone | Dub::Unclear, _) => Control::Declares,
         (Dub::Real, Some(Dub::Fake)) => Control::Fixed,
         (Dub::Real, Some(Dub::Real)) => Control::Broke,
         (Dub::Real, _) => Control::Undecided,

@@ -13,6 +13,10 @@ pub struct Tally {
     pub pages: usize,
     /// Of those, files that were the subject's own sub.
     pub fakes: usize,
+    /// Of those, files the comparison decided: a fake, or a real dub.
+    /// Only these say anything of what the trust lets through, files
+    /// that declare nothing of their audio.
+    pub compared_dubs: usize,
     /// Shows the subject has no dub page for.
     pub no_page: usize,
     /// The subject's files held to Kitsu's length.
@@ -63,11 +67,21 @@ pub enum Withheld {
     Incomplete,
     /// The subject answered no dub page the check settled.
     NoPages,
+    /// Fewer than [`MIN_COMPARED`] of the subject's dubs were decided
+    /// by the comparison.
+    TooFewCompared,
     /// The positive control shows the check no longer convicts a copy.
     DetectorBroke,
     /// Nothing in the positive control shows the check works.
     ControlUnproven,
 }
+
+/// How many of the subject's dubs the comparison has to have decided
+/// for a run with no fake to renew the trust. With no fake among `n`,
+/// the rate of fakes is under about three in `n` (the rule of three):
+/// fifteen keeps that under one in five. The committed list has
+/// eighteen dubs that declare nothing of their audio.
+pub const MIN_COMPARED: usize = 15;
 
 /// The counts of `measured`.
 #[must_use]
@@ -80,6 +94,7 @@ pub fn tally(measured: &[Measured]) -> Tally {
         tally.unread += usize::from(!show.complete());
         tally.pages += usize::from(show.dub.page());
         tally.fakes += usize::from(show.dub == Dub::Fake);
+        tally.compared_dubs += usize::from(matches!(show.dub, Dub::Fake | Dub::Real));
         tally.no_page += usize::from(show.dub == Dub::NoPage);
         for length in [show.sub_length, show.dub_length] {
             tally.compared += usize::from(length.compared());
@@ -118,8 +133,9 @@ impl Controls {
 /// What `tally` does to the trusts. A fake revokes, whatever else the
 /// run found, since that direction needs no proof that the check
 /// works: the check convicted something. Renewing does: every show
-/// answered, at least one dub page settled, and the control showing
-/// the check convicts a copy and nowhere failing to.
+/// answered, at least one dub page settled and [`MIN_COMPARED`] dubs
+/// compared, and the control showing the check convicts a copy and
+/// nowhere failing to.
 #[must_use]
 pub const fn outcome(tally: &Tally) -> Outcome {
     if tally.fakes > 0 {
@@ -128,6 +144,8 @@ pub const fn outcome(tally: &Tally) -> Outcome {
         Outcome::Withhold(Withheld::Incomplete)
     } else if tally.pages == 0 {
         Outcome::Withhold(Withheld::NoPages)
+    } else if tally.compared_dubs < MIN_COMPARED {
+        Outcome::Withhold(Withheld::TooFewCompared)
     } else if tally.control.broke > 0 {
         Outcome::Withhold(Withheld::DetectorBroke)
     } else if tally.control.proven() {
