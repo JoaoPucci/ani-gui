@@ -44,10 +44,8 @@
 //! **Writers of one file in this process take turns**, so one write's
 //! cleanup never removes the sidecar another is in the middle of.
 
-use std::collections::BTreeSet;
 use std::io::{Error, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 /// Put `bytes` at `path` whole, through the sidecar `<path><suffix>`;
 /// see the module documentation for what each failure leaves.
@@ -85,30 +83,42 @@ fn sidecar(path: &Path, suffix: &str) -> PathBuf {
 /// What failed, and why.
 type Failed = (&'static str, Error);
 
+/// The failure of `step`, for `map_err`.
+fn at(step: &'static str) -> impl FnOnce(Error) -> Failed {
+    move |error| (step, error)
+}
+
 fn attempt(path: &Path, sidecar: &Path, bytes: &[u8]) -> Result<(), Failed> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| ("create the folder", e))?;
+        std::fs::create_dir_all(dir).map_err(at("create the folder"))?;
     }
-    cleared(sidecar).map_err(|e| ("clear an unfinished write", e))?;
-    let mut file = std::fs::OpenOptions::new()
+    cleared(sidecar).map_err(at("clear an unfinished write"))?;
+    let file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(sidecar)
-        .map_err(|e| ("create the sidecar", e))?;
-    let put = file
-        .write_all(bytes)
-        .map_err(|e| ("write", e))
-        .and_then(|()| file.sync_all().map_err(|e| ("sync", e)))
-        .and_then(|()| {
-            drop(file);
-            std::fs::rename(sidecar, path).map_err(|e| ("rename", e))
-        });
+        .map_err(at("create the sidecar"))?;
+    let put = put_in_place(file, bytes, sidecar, path);
     if put.is_err() {
         let _ = std::fs::remove_file(sidecar);
     }
     put?;
     folder_synced(path);
     Ok(())
+}
+
+/// `bytes` written to the sidecar `file`, synced, and the sidecar
+/// renamed over `path`.
+fn put_in_place(
+    mut file: std::fs::File,
+    bytes: &[u8],
+    sidecar: &Path,
+    path: &Path,
+) -> Result<(), Failed> {
+    file.write_all(bytes).map_err(at("write"))?;
+    file.sync_all().map_err(at("sync"))?;
+    drop(file);
+    std::fs::rename(sidecar, path).map_err(at("rename"))
 }
 
 /// Nothing at `sidecar` any more but what [`attempt`] creates. A file
@@ -156,35 +166,9 @@ fn reported(path: &Path, step: &'static str, error: &Error) -> Error {
     )
 }
 
-/// The sidecars a write is in the middle of, in this process.
-static BUSY: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
-/// Signalled whenever a write leaves [`BUSY`].
-static FREED: Condvar = Condvar::new();
-
-fn busy() -> MutexGuard<'static, BTreeSet<PathBuf>> {
-    BUSY.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// One writer's turn at a sidecar, given back when dropped.
-struct Turn(PathBuf);
-
-impl Turn {
-    fn take(sidecar: &Path) -> Self {
-        let mut busy = busy();
-        while busy.contains(sidecar) {
-            busy = FREED.wait(busy).unwrap_or_else(PoisonError::into_inner);
-        }
-        busy.insert(sidecar.to_path_buf());
-        Self(sidecar.to_path_buf())
-    }
-}
-
-impl Drop for Turn {
-    fn drop(&mut self) {
-        busy().remove(&self.0);
-        FREED.notify_all();
-    }
-}
+#[path = "whole_file_turn.rs"]
+mod turn;
+use turn::Turn;
 
 #[cfg(test)]
 #[path = "whole_file_test.rs"]
