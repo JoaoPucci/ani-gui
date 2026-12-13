@@ -10,7 +10,9 @@
  * keeps it here, and Continue and the show page's Play name it, the
  * viewer's choice only while nothing is kept.
  *
- * Seam: keeps nothing yet, and names the choice.
+ * The copies live in local storage beside the copy choices
+ * ($lib/versions/version-choice), with the same tolerances: a refused
+ * or corrupt storage reads as nothing kept.
  */
 
 import type { ChoiceStorage } from './version-choice';
@@ -18,18 +20,42 @@ import type { ChoiceStorage } from './version-choice';
 /** How many shows' served copies are kept; the oldest go first. */
 export const MAX_SERVED = 500;
 
+const KEY = 'ani-gui.served-copies';
+
+/** `[kitsuId, audio, copy]` entries, oldest write first; `''` is the
+ *  numbered copy. */
+type Kept = [string, string, string][];
+
+function defaultStorage(): ChoiceStorage | null {
+	try {
+		return globalThis.localStorage ?? null;
+	} catch {
+		return null;
+	}
+}
+
+const isKept = (e: unknown): e is [string, string, string] =>
+	Array.isArray(e) && e.length === 3 && e.every((part) => typeof part === 'string');
+
+function load(storage: ChoiceStorage | null): Kept {
+	try {
+		const parsed: unknown = JSON.parse(storage?.getItem(KEY) ?? '[]');
+		return Array.isArray(parsed) ? parsed.filter(isKept) : [];
+	} catch {
+		return [];
+	}
+}
+
 /** What the last play of `kitsuId` in `audio` was served in: a copy's
  *  name, `null` for the numbered copy, `undefined` when nothing is
  *  kept. */
 export function servedCopy(
 	kitsuId: string,
 	audio: string,
-	storage?: ChoiceStorage | null
+	storage: ChoiceStorage | null = defaultStorage()
 ): string | null | undefined {
-	void kitsuId;
-	void audio;
-	void storage;
-	return undefined;
+	const kept = load(storage).find(([id, mode]) => id === kitsuId && mode === audio);
+	return kept === undefined ? undefined : kept[2] || null;
 }
 
 /** Keep that a play of `kitsuId` in `audio` was served in `copy`
@@ -38,13 +64,17 @@ export function rememberServedCopy(
 	kitsuId: string,
 	audio: string,
 	copy: string | null,
-	storage?: ChoiceStorage | null
+	storage: ChoiceStorage | null = defaultStorage()
 ): boolean {
-	void kitsuId;
-	void audio;
-	void copy;
-	void storage;
-	return false;
+	if (!kitsuId || !storage) return false;
+	const others = load(storage).filter(([id, mode]) => !(id === kitsuId && mode === audio));
+	const next: Kept = [...others, [kitsuId, audio, copy ?? '']];
+	try {
+		storage.setItem(KEY, JSON.stringify(next.slice(-MAX_SERVED)));
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /** The copy a steps question about `kitsuId` in `audio` names: the one
@@ -54,10 +84,8 @@ export function askedCopy(
 	kitsuId: string,
 	audio: string | null,
 	chosen: string | undefined,
-	storage?: ChoiceStorage | null
+	storage: ChoiceStorage | null = defaultStorage()
 ): string | undefined {
-	void kitsuId;
-	void audio;
-	void storage;
-	return chosen;
+	const served = audio === null ? undefined : servedCopy(kitsuId, audio, storage);
+	return served === undefined ? chosen : (served ?? undefined);
 }

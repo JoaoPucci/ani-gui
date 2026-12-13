@@ -111,7 +111,8 @@
 	import { knownNow } from '$lib/play/guess-known';
 	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
 	import { storedChoice } from '$lib/versions/version-choice';
-	import { buildPlayQuery, coversOf, splitOf } from '$lib/play/play-url';
+	import { buildPlayQuery, coversOf, servedCopyOf, splitOf } from '$lib/play/play-url';
+	import { askedCopy, rememberServedCopy } from '$lib/versions/served-copy';
 	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
@@ -392,6 +393,10 @@
 	// episodes after this one too ($lib/play/play-url): Next steps past
 	// them, and finishing the file marks the last watched.
 	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
+	// The copy the session was served in, none for the numbered copy
+	// ($lib/play/play-url): the copy the kept files and holes are read
+	// for, whatever was chosen.
+	const servedCopy = $derived(servedCopyOf(page.url.searchParams));
 	// Where in the file the later episode it holds begins, as its play
 	// said: a place kept in a joined file opens there ($lib/play/file-place).
 	const coversSplit = $derived(splitOf(page.url.searchParams, episodeNum));
@@ -1941,11 +1946,17 @@
 				kitsuId: id,
 				mode: stepsMode,
 				covers: coversTo,
-				// The copy the player's plays name: a copy other than the
-				// numbered one is stepped as without the files the sources keep.
-				version: storedChoice(id)
+				// A copy other than the numbered one is stepped as without
+				// the files the sources keep.
+				version: servedCopy
 			})
 		});
+	});
+	// Kept as the copy this show was last served in, in its audio, for
+	// Continue and the show page's Play ($lib/versions/served-copy).
+	$effect(() => {
+		if (stepsMode === null || !page.url.searchParams.get('session')) return;
+		rememberServedCopy(id, stepsMode, servedCopy);
 	});
 	const around = $derived(playerSteps.of('player')?.around);
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
@@ -2931,7 +2942,7 @@
 			playerStepsAsk(totalEpisodes, extraEpisodes, targetEp, {
 				kitsuId: id,
 				mode: audio,
-				version: storedChoice(id)
+				version: askedCopy(id, audio, storedChoice(id))
 			})
 		);
 		const mode = audio;
@@ -3156,7 +3167,7 @@
 					playerStepsAsk(null, [], Number(args.episode), {
 						kitsuId: pickId,
 						mode: req.mode,
-						version: req.version
+						version: askedCopy(pickId, req.mode, req.version)
 					})
 				);
 				return getOrFire(

@@ -9,7 +9,8 @@ import type { CreateSessionResponse } from '$lib/api';
 /**
  * Compose the `?…` portion of a `/play/[id]` URL from a session
  * resolution + episode number. Always includes `session`, `episode`,
- * `kind`. Conditionally includes `cache_hit=1`, and `covers=<n>` when
+ * `kind`. Conditionally includes `cache_hit=1`, `copy=<copy>` for the
+ * copy the session was served in, and `covers=<n>` when
  * the play said its file holds up to `n`: the episode itself for a
  * file found holding it alone.
  */
@@ -22,6 +23,8 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 	if (session.cache_hit === true) {
 		parts.push('cache_hit=1');
 	}
+	// The copy the session was served in; none for the numbered copy.
+	if (session.version) parts.push(`copy=${encodeURIComponent(session.version)}`);
 	const covers = session.covers_to;
 	if (typeof covers === 'number' && Number.isInteger(covers) && covers >= episode) {
 		parts.push(`covers=${covers}`);
@@ -32,10 +35,9 @@ export function buildPlayQuery(session: CreateSessionResponse, episode: number):
 }
 
 /** The copy the play's session was served in (`copy=` in the play's
- *  query), `null` for the numbered copy. Seam: reads nothing yet. */
+ *  query), `null` for the numbered copy. */
 export function servedCopyOf(params: URLSearchParams): string | null {
-	void params;
-	return null;
+	return params.get('copy') || null;
 }
 
 /** Where in the file of `episode` its last episode begins, as its
