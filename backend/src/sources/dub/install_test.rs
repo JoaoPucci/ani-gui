@@ -480,6 +480,20 @@ fn a_refused_write_is_logged_with_its_path_step_and_reason() {
             .any(|line| line.contains("was not put in place") && line.contains("error=")),
         "with the reason: {lines:?}"
     );
+    assert!(
+        !lines
+            .iter()
+            .map(|line| plain(line))
+            .any(|line| line.contains("is kept aside") || line.contains("could not be read ")),
+        "a set-aside refused is not said to have kept the record aside, nor the record unread: {lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .map(|line| plain(line))
+            .any(|line| line.contains("could not be set aside")),
+        "the set-aside said refused: {lines:?}"
+    );
 }
 
 /// A read-only temporary file left beside the record, by a write cut
