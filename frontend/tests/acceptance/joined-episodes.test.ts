@@ -388,6 +388,10 @@ describe('the player across a file that holds two episodes', () => {
 		const { asked } = await openEpisodeOne(null, { copy: 'uncensored' });
 		expect(servedCopy(KITSU_ID, 'sub')).toBeUndefined();
 		expect(asked.find((a) => a.playing === 1)).not.toHaveProperty('version');
+		// The next case asks the same question; the answer kept here is
+		// dropped, as a backend saying the sources changed drops it.
+		factsSeen('kept-before');
+		factsSeen('kept');
 	});
 
 	it('with the switch off, auto-play goes on to episode 2 and asks nothing more', async () => {
