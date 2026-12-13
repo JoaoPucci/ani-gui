@@ -126,6 +126,10 @@ type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 /** The window's bridge before a case switched the sources on. */
 let bridge: FlagsBridge['aniGui'] | null = null;
 
+/** A window launched with the video sources on, for what the player
+ *  kept in one. */
+const SOURCES_ON = { aniGui: { flags: { video_sources: true } } };
+
 /** The window launched with the video sources on, as a backend
  *  answering with the switch on was; `afterEach` puts it back. */
 function launchWithSources(): void {
@@ -418,7 +422,7 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 	): Promise<{ stream: URL; marked: string[] }> {
 		savePosition(KITSU_ID, 2, 300, SPLIT);
 		// The copy the show's last play was served in, as the player keeps it.
-		if (kept !== undefined) rememberServedCopy(KITSU_ID, 'sub', kept);
+		if (kept !== undefined) rememberServedCopy(KITSU_ID, 'sub', kept, undefined, SOURCES_ON);
 		const asked: StepsAsk[] = [];
 		const marked: string[] = [];
 		server.use(
@@ -569,7 +573,7 @@ describe("the show page's Play onto a place inside a file that holds two episode
 	} = {}): Promise<URL> {
 		savePosition(KITSU_ID, 2, 300, SPLIT);
 		if (copy) rememberChoice(KITSU_ID, copy);
-		if (kept !== undefined) rememberServedCopy(KITSU_ID, 'sub', kept);
+		if (kept !== undefined) rememberServedCopy(KITSU_ID, 'sub', kept, undefined, SOURCES_ON);
 		// The numbered copy opens the file of 1; another copy, which
 		// lists 2 apart, goes back to 2. The copy last served counts,
 		// else the one chosen.
