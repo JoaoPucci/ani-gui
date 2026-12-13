@@ -30,6 +30,8 @@ pub mod found;
 pub mod kitsu;
 pub mod list;
 pub mod pace;
+pub mod paste;
+pub mod report;
 mod run;
 pub mod tally;
 
