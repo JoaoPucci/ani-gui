@@ -83,7 +83,7 @@ $root/electron/build-resources/linux/bin
 
 @test "under Git Bash on Windows it takes the Windows transport" {
     staged win
-    for name in MINGW64_NT-10.0-26100 MSYS_NT-10.0-26100 CYGWIN_NT-10.0; do
+    for name in MINGW64_NT-10.0-26100 MSYS_NT-10.0-26100; do
         rm -f "$STUB_LOG"
         run measure UNAME_S="$name"
         [ "$status" -eq 0 ]
@@ -100,6 +100,15 @@ $root/electron/build-resources/linux/bin
         [[ "$stderr" == *"refused under CI"* ]]
         [ ! -e "$STUB_LOG" ]
     done
+}
+
+@test "under Cygwin it refuses, naming Git Bash" {
+    # Cygwin hands a native cargo its own paths unconverted.
+    staged win
+    run --separate-stderr measure UNAME_S=CYGWIN_NT-10.0
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == *"run it from Git Bash"* ]]
+    [ ! -e "$STUB_LOG" ]
 }
 
 @test "it refuses arguments" {
@@ -119,7 +128,9 @@ $root/electron/build-resources/linux/bin
     staged linux
     run --separate-stderr measure UNAME_S=MINGW64_NT-10.0-26100
     [ "$status" -eq 1 ]
-    [[ "$stderr" == *"pnpm --dir electron run fetch:win-deps"* ]]
+    # From PowerShell: under Git Bash the fetcher finds Git's own tar,
+    # which reads an archive's drive letter as a remote host.
+    [[ "$stderr" == *"pnpm --dir electron run fetch:win-deps from PowerShell"* ]]
     [ ! -e "$STUB_LOG" ]
 }
 
