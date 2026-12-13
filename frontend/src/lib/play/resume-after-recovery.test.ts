@@ -90,3 +90,35 @@ describe('RecoveryResume — forgetting with the history', () => {
 		expect(r.consume('show-a', 6)).toBeNull();
 	});
 });
+
+describe('RecoveryResume — a recovery inside a file that holds two episodes', () => {
+	// Thirty minutes into a file of episodes 1 and 2, the second
+	// beginning at 24:00: the place is six minutes into episode 2.
+	const holds = { last: 2, split: 1440 };
+
+	it('opens the same place in a replacement file that holds both', () => {
+		const r = new RecoveryResume();
+		r.capture('show-a', 1, 1800, holds);
+		expect(r.consume('show-a', 1, { covers: 2, split: 1440 })).toBe(1800);
+	});
+
+	it('opens episode 2 played in its own file at six minutes', () => {
+		const r = new RecoveryResume();
+		r.capture('show-a', 1, 1800, holds);
+		expect(r.consume('show-a', 2, { covers: 2, split: null })).toBe(360);
+	});
+
+	it('seeks nowhere in a replacement of episode 1 alone, which does not hold the place', () => {
+		const r = new RecoveryResume();
+		r.capture('show-a', 1, 1800, holds);
+		expect(r.consume('show-a', 1, { covers: 1, split: null })).toBeNull();
+	});
+
+	it('carries nothing to another episode than the one the place is in', () => {
+		const r = new RecoveryResume();
+		r.capture('show-a', 1, 1800, holds);
+		expect(r.consume('show-a', 3, { covers: 3, split: null })).toBeNull();
+		r.capture('show-a', 1, 600, holds);
+		expect(r.consume('show-a', 2, { covers: 2, split: null })).toBeNull();
+	});
+});

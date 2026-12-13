@@ -224,6 +224,87 @@ describe('play route — the stale-stream recovery is visible and lossless', () 
 		await until(() => video.currentTime === 720, 'playback to resume where it stalled');
 	});
 
+	it('a recovery inside a file of two episodes resumes in the second, in its own file', async () => {
+		// Thirty minutes into a file of episodes 1 and 2, the second
+		// beginning at 24:00, the stream dies. The replacement's play is
+		// asked with episode 2 beside 1 (`place`), so a source whose file
+		// of 1 holds 1 alone plays 2 instead, and 2 opens six minutes in.
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({ ...kitsuRef(KITSU_ID, TITLE, 12), status: 'finished' })
+			),
+			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+				HttpResponse.json<AiringStatus>({
+					aired: 12,
+					next_episode: null,
+					next_airing_at: null,
+					upcoming: []
+				})
+			),
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				HttpResponse.json<KitsuEpisode[]>(kitsuEpisodes(12))
+			),
+			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({
+						available: true,
+						episode_count: 12,
+						extra_episodes: [],
+						episode_count_approximate: false
+					})
+				)
+			),
+			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
+			http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
+			http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([]))
+		);
+
+		setUrl(`/play/${KITSU_ID}`, {
+			session: 'session-1',
+			episode: '1',
+			kind: 'mp4',
+			covers: '2',
+			split: '1440'
+		});
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		const video = playerVideo();
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+
+		Object.defineProperty(video, 'duration', { configurable: true, get: () => 2868 });
+		video.currentTime = 1800;
+		Object.defineProperty(video, 'error', { value: { code: 2 }, configurable: true });
+		const streamsBefore = FakeEventSource.instances.length;
+		video.dispatchEvent(new Event('error'));
+		await until(
+			() => FakeEventSource.instances.length > streamsBefore,
+			'the recovery resolve stream'
+		);
+		const stream = FakeEventSource.instances[FakeEventSource.instances.length - 1];
+		const asked = new URL(stream.url).searchParams;
+		expect(asked.get('episode')).toBe('1');
+		expect(asked.get('place')).toBe('2');
+
+		stream.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 'session-2',
+					media_url: `${API_BASE}/s/session-2/file.mp4`,
+					media_kind: 'mp4',
+					episode: '2'
+				})
+			)
+		);
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-2', episode: '2', kind: 'mp4' });
+		await until(() => video.src.includes('session-2'), 'the fresh session to attach');
+		video.currentTime = 0;
+		video.dispatchEvent(new Event('loadedmetadata'));
+		await until(() => video.currentTime === 360, 'playback to resume six minutes into 2');
+	});
+
 	it('the captured position survives a play-page remount', async () => {
 		// A recovery captures the position, and the viewer leaves
 		// before it lands; coming back to the episode is a FRESH

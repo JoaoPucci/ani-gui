@@ -85,6 +85,24 @@ describe('armSourceScopedListeners', () => {
 		expect(start({ covers: null, split: null })).toBe(1740);
 	});
 
+	it('opens a recovery inside a joined file at its place in the replacement for episode 2', () => {
+		// Thirty minutes into a file of episodes 1 and 2, the second
+		// beginning at 24:00: the replacement's play moved to episode 2,
+		// in a file of its own, which opens six minutes in.
+		recoveryResume.capture('show-a', 1, 1800, { last: 2, split: 1440 });
+		armSourceScopedListeners({
+			video,
+			showId: 'show-a',
+			episode: 2,
+			scope,
+			positions,
+			served: { covers: 2, split: null }
+		});
+		video.currentTime = 0;
+		video.dispatchEvent(new Event('loadedmetadata'));
+		expect(video.currentTime).toBe(360);
+	});
+
 	it('keeps a point in a joined file with what the file holds after the episode', () => {
 		armSourceScopedListeners({
 			video,
