@@ -22,10 +22,13 @@
 # It needs the impersonating transport the packaging stages, since the
 # sites answer a plain curl with their interstitial:
 # `pnpm --dir electron run fetch:linux-deps` stages it in
-# electron/build-resources/linux/bin, and, under Git Bash on Windows,
-# `pnpm --dir electron run fetch:win-deps` in
-# electron/build-resources/win/bin. It refuses to start without it, or
-# without cargo on PATH.
+# electron/build-resources/linux/bin. On Windows it runs under Git
+# Bash, and `pnpm --dir electron run fetch:win-deps` stages it in
+# electron/build-resources/win/bin, run from PowerShell or cmd: under
+# Git Bash the fetcher finds Git's own tar. It refuses to start without
+# the directory, without cargo on PATH, and under Cygwin, which hands
+# cargo its paths unconverted. A directory without the transport in it
+# is refused by the example, which names the same command.
 #
 # tests/bash/arch/measure_trusts.bats runs it with cargo, uname and date
 # stood in.
@@ -46,16 +49,23 @@ fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 case $(uname -s) in
-    MINGW* | MSYS* | CYGWIN*)
+    MINGW* | MSYS*)
         platform=win
+        # Git Bash's own tar shadows Windows' on PATH there, and reads
+        # an archive's drive letter as a remote host.
+        stage='pnpm --dir electron run fetch:win-deps from PowerShell'
+        ;;
+    CYGWIN*)
+        refuse 'Cygwin hands cargo its paths unconverted: run it from Git Bash'
         ;;
     *)
         platform=linux
+        stage='pnpm --dir electron run fetch:linux-deps'
         ;;
 esac
 bin="$root/electron/build-resources/$platform/bin"
 [ -d "$bin" ] ||
-    refuse "no transport staged in $bin: run pnpm --dir electron run fetch:$platform-deps first"
+    refuse "no transport staged in $bin: run $stage first"
 
 command -v cargo >/dev/null 2>&1 ||
     refuse 'cargo is not on PATH'
