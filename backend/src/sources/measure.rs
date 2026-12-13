@@ -26,6 +26,7 @@
 //! control is the example's to say, and every name printed is the
 //! source's own label.
 
+pub mod command;
 pub mod found;
 pub mod kitsu;
 pub mod list;
