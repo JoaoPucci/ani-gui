@@ -16,12 +16,11 @@ const THREE_TRACKS: &str = include_str!("../../../../tests/fixtures/hls/dub/thre
 
 const MIN: f64 = 60.0;
 
-/// The first source whose dub is trusted, or checked.
-fn source_whose_dub_is(trusted: bool) -> SourceId {
-    *ORDER
-        .iter()
-        .find(|id| id.descriptor().trusts.dub_same_as_sub.is_trusted() == trusted)
-        .expect("a source of each kind")
+/// The subject, the source asked first, or the control, the one asked
+/// after it: chosen by place and not by trust, so a revocation pasted
+/// in leaves these cases standing.
+fn source_whose_dub_is(subject: bool) -> SourceId {
+    ORDER[usize::from(!subject)]
 }
 
 /// Where a scripted source's file of `audio` is.
@@ -115,6 +114,8 @@ enum File {
     /// A file of so many minutes.
     Lasting(f64),
     Fails(fn() -> SourceError),
+    /// Never answers.
+    Hangs,
 }
 
 /// A source serving episode 1 of each audio as told, its files on
@@ -127,9 +128,9 @@ struct Script {
 }
 
 impl Script {
-    fn new(trusted: bool, host: &Arc<Host>) -> Self {
+    fn new(subject: bool, host: &Arc<Host>) -> Self {
         Self {
-            id: source_whose_dub_is(trusted),
+            id: source_whose_dub_is(subject),
             files: HashMap::new(),
             host: Arc::clone(host),
             asked: Mutex::default(),
@@ -188,6 +189,7 @@ impl Source for Script {
                 Vec::new(),
             )),
             Some(File::Fails(error)) => Err(error()),
+            Some(File::Hangs) => std::future::pending().await,
             None => Err(SourceError::NotCarried),
         }
     }
@@ -438,4 +440,23 @@ async fn a_control_with_no_dub_page_was_removed() {
     let control = Script::new(false, &host).serving(Audio::Sub, File::Lasting(24.0));
     let found = measured(&subject, &control, &KITSU, &show(true)).await;
     assert_eq!(found.control, Some(Control::Removed));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_source_that_never_answers_is_cut_and_the_run_goes_on() {
+    let host = Arc::new(Host::default());
+    let subject = Script::new(true, &host)
+        .serving(Audio::Sub, File::Hangs)
+        .serving(Audio::Dub, File::Hangs);
+    let control = faking(&host);
+    let found = measured(&subject, &control, &KITSU, &show(true)).await;
+    assert_eq!(
+        (found.sub_length, found.dub_length, found.dub),
+        (Length::NotRead, Length::NotRead, Dub::Unread)
+    );
+    assert_eq!(
+        found.control,
+        Some(Control::Caught),
+        "the control is still read"
+    );
 }

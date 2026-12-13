@@ -157,7 +157,67 @@ fn dubs() -> impl Strategy<Value = Dub> {
     ]
 }
 
+fn judged() -> impl Strategy<Value = Judged> {
+    prop_oneof![
+        Just(Judged::Plays),
+        Just(Judged::NotADub { sub_served: true }),
+        Just(Judged::NotADub { sub_served: false }),
+    ]
+}
+
+fn declared() -> impl Strategy<Value = Option<Declared>> {
+    proptest::option::of(prop_oneof![
+        Just(Declared::Yes),
+        Just(Declared::Unclear),
+        Just(Declared::No),
+        Just(Declared::Silent),
+    ])
+}
+
+fn kept() -> impl Strategy<Value = Option<Kept>> {
+    proptest::option::of(prop_oneof![
+        Just(Kept::Real),
+        Just(Kept::SameAsSub),
+        Just(Kept::Unchecked),
+    ])
+}
+
+fn seconds() -> impl Strategy<Value = Second> {
+    prop_oneof![
+        Just(Second::Confirms),
+        Just(Second::Replaces),
+        Just(Second::SaysNothing),
+    ]
+}
+
 proptest! {
+    /// A fake is exactly the sub served as the dub; a real dub is
+    /// exactly a silent file the comparison kept as one; and nothing
+    /// the check let play is counted as having convicted.
+    #[test]
+    fn a_dub_check_counts_only_what_decided_it(
+        judged in judged(),
+        declared in declared(),
+        kept in kept(),
+    ) {
+        let found = dub(&examined(judged, declared), kept);
+        prop_assert_eq!(found == Dub::Fake, judged == Judged::NotADub { sub_served: true });
+        prop_assert_eq!(
+            found == Dub::Real,
+            judged == Judged::Plays
+                && declared == Some(Declared::Silent)
+                && kept == Some(Kept::Real)
+        );
+        prop_assert_eq!(found == Dub::DeclaresDub, judged == Judged::Plays && declared == Some(Declared::Yes));
+    }
+
+    /// A far file's three answers stay three: none is read as another.
+    #[test]
+    fn a_far_files_answers_stay_apart(a in seconds(), b in seconds()) {
+        prop_assert_eq!(after(a) == after(b), a == b);
+        prop_assert!(after(a).compared());
+    }
+
     /// A caught fake is caught whatever else was asked, and only a
     /// fake is.
     #[test]

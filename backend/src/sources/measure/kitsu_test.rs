@@ -1,5 +1,6 @@
 //! Kitsu's word on a listed show, over recorded answers.
 
+use proptest::prelude::*;
 use serde_json::json;
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -113,4 +114,29 @@ async fn kitsus_failure_is_handed_on_and_counted() {
         Err(AniError::Upstream { status: 503 })
     ));
     assert_eq!(kitsu.asked(), 1);
+}
+
+fn row(number: Option<u32>, length: Option<u32>) -> KitsuEpisode {
+    serde_json::from_value(json!({ "id": "e", "number": number, "length": length }))
+        .expect("an episode")
+}
+
+proptest! {
+    /// Episode 1 is the first row numbered 1, its length kept only when
+    /// it has one; with no such row, there is none.
+    #[test]
+    fn episode_one_is_the_first_row_numbered_one(
+        rows in proptest::collection::vec(
+            (proptest::option::of(0u32..4), proptest::option::of(0u32..200)),
+            0..8,
+        ),
+    ) {
+        let episodes: Vec<KitsuEpisode> = rows.iter().map(|(n, l)| row(*n, *l)).collect();
+        let expected = rows.iter().find(|(n, _)| *n == Some(1)).map(|(_, length)| EpisodeFacts {
+            number: 1,
+            length_minutes: length.and_then(NonZeroU32::new),
+            aired_on: None,
+        });
+        prop_assert_eq!(first(&episodes), expected);
+    }
 }

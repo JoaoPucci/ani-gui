@@ -17,12 +17,11 @@ fn committed(path: &str) -> String {
     std::fs::read_to_string(format!("{root}/{path}")).expect("committed")
 }
 
-/// The first source whose dub is trusted, and the order's check.
+/// The source asked first, and the order's check: the subject, chosen
+/// by its place and not by its trust, so a revocation pasted in leaves
+/// these cases standing.
 fn subject() -> Subject<'static> {
-    let id = crate::sources::registry::ORDER
-        .iter()
-        .find(|id| id.descriptor().trusts.dub_same_as_sub.is_trusted())
-        .expect("a source whose dub is trusted");
+    let id = crate::sources::registry::ORDER[0];
     Subject {
         source: id.label(),
         order: own_trusts()[0].0,
