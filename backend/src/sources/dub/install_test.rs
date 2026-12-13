@@ -377,10 +377,13 @@ fn made_read_only(path: &std::path::Path) -> bool {
 }
 
 /// A `.bad` copy already read-only, one an earlier build left or a
-/// backup restored, must not refuse the next set-aside: every write
-/// would be refused from then on.
+/// backup restored. On Unix a rename does not ask the file it replaces,
+/// so the next set-aside replaces it. Changed from replacing it on
+/// every platform: a read-only file is left alone where the platform
+/// refuses it (see the Windows test below).
+#[cfg(unix)]
 #[test]
-fn a_read_only_bad_copy_is_replaced_by_the_next_set_aside() {
+fn a_read_only_bad_copy_is_replaced_by_the_next_set_aside_on_unix() {
     let dir = tempfile::tempdir().expect("dir");
     let path = path_in(dir.path());
     let bad = path.with_extension("json.bad");
@@ -398,6 +401,87 @@ fn a_read_only_bad_copy_is_replaced_by_the_next_set_aside() {
     );
 }
 
+/// On Windows a read-only `.bad` copy refuses the rename over it, and
+/// is left alone, as Chromium's file writer, VS Code, and the
+/// `atomicwrites` and `tempfile` crates leave a read-only destination:
+/// the set-aside is refused and logged, the record stays as it was,
+/// and every source stays under the full check while it cannot be had.
+#[cfg(windows)]
+#[test]
+fn a_read_only_bad_copy_refuses_the_set_aside_on_windows_and_is_left_alone() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = path_in(dir.path());
+    let bad = path.with_extension("json.bad");
+    std::fs::write(&bad, b"{ older").expect("an older copy");
+    if !made_read_only(&bad) {
+        return;
+    }
+    std::fs::write(&path, b"{ not json").expect("seed");
+    let lines = crate::default_log::lines(|| {
+        let _ = count_drawing(dir.path(), ORDER[0], || 0);
+    });
+    assert_eq!(std::fs::read(&bad).expect("left alone"), b"{ older");
+    assert!(made_read_only(&bad), "still read-only");
+    assert_eq!(std::fs::read(&path).expect("the record"), b"{ not json");
+    assert_eq!(
+        under_full_check(dir.path(), ORDER[0]),
+        Some(UNREADABLE_SINCE)
+    );
+    assert!(
+        refused(&lines, "dub-self-check.json.bad", true),
+        "refused, and said so: {lines:?}"
+    );
+}
+
+/// `line` without its terminal colours.
+fn plain(line: &str) -> String {
+    let mut plain = String::new();
+    let mut rest = line;
+    while let Some(at) = rest.find('\u{1b}') {
+        plain.push_str(&rest[..at]);
+        rest = rest[at..].find('m').map_or("", |end| &rest[at + end + 1..]);
+    }
+    plain.push_str(rest);
+    plain
+}
+
+/// Whether `lines` hold a refused write of the file named `name`, at
+/// the rename, saying whether it was read-only.
+fn refused(lines: &[String], name: &str, read_only: bool) -> bool {
+    lines.iter().map(|line| plain(line)).any(|line| {
+        line.contains("was not put in place")
+            && line.contains(name)
+            && line.contains("step=rename")
+            && line.contains(&format!("read_only={read_only}"))
+    })
+}
+
+/// A write refused is logged with the file's path, the step that
+/// failed, the reason, and whether the file in the way was read-only.
+/// Here a directory takes the `.bad` copy's place: refused, not
+/// read-only.
+#[test]
+fn a_refused_write_is_logged_with_its_path_step_and_reason() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = path_in(dir.path());
+    std::fs::write(&path, b"{ not json").expect("seed");
+    std::fs::create_dir(path.with_extension("json.bad")).expect("in the way");
+    let lines = crate::default_log::lines(|| {
+        let _ = count_drawing(dir.path(), ORDER[0], || 0);
+    });
+    assert!(
+        refused(&lines, "dub-self-check.json.bad", false),
+        "refused, and said so: {lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .map(|line| plain(line))
+            .any(|line| line.contains("was not put in place") && line.contains("error=")),
+        "with the reason: {lines:?}"
+    );
+}
+
 /// A read-only temporary file left beside the record, by a write cut
 /// short, must not refuse every later write.
 #[test]
@@ -412,11 +496,12 @@ fn a_read_only_leftover_temporary_file_does_not_refuse_a_write() {
     assert_eq!(read(dir.path()).sources[ORDER[0].label()].unknown, 1);
 }
 
-/// A read-only record is still replaced by the next write: on Unix a
-/// rename does not ask the file it replaces, but on Windows a read-only
-/// file refuses it, and every count and hit would be lost.
+/// A read-only record is replaced by the next write on Unix, where a
+/// rename does not ask the file it replaces. Changed from replacing it
+/// on every platform: see the Windows test below.
+#[cfg(unix)]
 #[test]
-fn a_read_only_record_is_replaced_by_the_next_write() {
+fn a_read_only_record_is_replaced_by_the_next_write_on_unix() {
     let dir = tempfile::tempdir().expect("dir");
     record(dir.path(), ORDER[0], Found::Unknown);
     if !made_read_only(&path_in(dir.path())) {
@@ -424,6 +509,34 @@ fn a_read_only_record_is_replaced_by_the_next_write() {
     }
     record(dir.path(), ORDER[0], Found::Unknown);
     assert_eq!(read(dir.path()).sources[ORDER[0].label()].unknown, 2);
+}
+
+/// On Windows a read-only record refuses the rename over it and is
+/// left alone, read-only, as it was; the refusal is logged, and what
+/// the write would have kept is lost as any write the record refuses
+/// is. Changed from clearing the attribute first: prior art leaves a
+/// read-only destination alone and reports the failure.
+#[cfg(windows)]
+#[test]
+fn a_read_only_record_refuses_the_next_write_on_windows_and_is_left_alone() {
+    let dir = tempfile::tempdir().expect("dir");
+    record(dir.path(), ORDER[0], Found::Unknown);
+    let path = path_in(dir.path());
+    let before = std::fs::read(&path).expect("the record");
+    if !made_read_only(&path) {
+        return;
+    }
+    let lines = crate::default_log::lines(|| record(dir.path(), ORDER[0], Found::Unknown));
+    assert_eq!(std::fs::read(&path).expect("left alone"), before);
+    assert!(made_read_only(&path), "still read-only");
+    assert!(
+        refused(&lines, "dub-self-check.json", true),
+        "refused, and said so: {lines:?}"
+    );
+    assert!(
+        !path.with_extension("json.tmp").exists(),
+        "no temporary file left"
+    );
 }
 
 /// A file that cannot be put in place leaves no temporary file beside
@@ -452,8 +565,8 @@ fn a_set_aside_that_cannot_be_put_in_place_leaves_no_temporary_copy() {
 /// A record that is a link to a read-only file elsewhere, in a synced
 /// folder say, is replaced by the next write without the file it
 /// pointed at losing its read-only attribute: only the link is the
-/// record's. Windows only, where the attribute is cleared before a
-/// rename; a process that may not make links checks nothing.
+/// record's, and the rename replaces the link. Windows only; a process
+/// that may not make links checks nothing.
 #[cfg(windows)]
 #[test]
 fn a_record_linked_elsewhere_leaves_the_linked_file_read_only() {
