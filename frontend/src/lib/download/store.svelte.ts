@@ -67,7 +67,9 @@ export interface DownloadItem {
  *  translates. `path`, where present, follows the key after the first
  *  space and is kept verbatim — it names the user's file, whatever
  *  characters the title brought with it. For `included` it is the
- *  episode and the episode whose file holds it ({@link includedIn}). */
+ *  episode and the episode whose file holds it ({@link includedIn}),
+ *  and for `missing` the episode and the episode whose file may hold
+ *  it ({@link missingFrom}). */
 export interface ProgressStatus {
 	key: ProgressStatusKey;
 	path: string | null;
@@ -109,7 +111,7 @@ export function terminalReport(status: ProgressStatus | null): ProgressStatus | 
 		case 'included':
 		case 'missing':
 			// A range that ends on an episode an earlier file holds, or
-			// one no source has, ended by saying so.
+			// one that may be inside the file before it, ended by saying so.
 			return status;
 		case 'repackage_retry':
 		case 'retry_ffmpeg':

@@ -1,5 +1,6 @@
-//! What the file at an episode's name holds, as the range download
-//! that fetched it found: kept per file, so a later range that finds
+//! What the file at an episode's name holds, as the download in the
+//! video sources that fetched it found (a range's or a single
+//! episode's): kept per file, so a later range that finds
 //! the file there reports the episodes it holds as included in it
 //! rather than trusting what the source now serves at that episode,
 //! which was not kept. Split from [`super`] for the per-file
@@ -24,7 +25,7 @@ fn held_key(place: &EpisodePlace) -> String {
     )
 }
 
-/// The first and last episode the file a range fetched to `place`
+/// The first and last episode the file a download fetched to `place`
 /// holds, when it was kept as holding more than its own.
 pub(super) fn held_at(state: &AppState, place: &EpisodePlace) -> Option<(u32, u32)> {
     let body = crate::cache::meta_cache_get(&state.cache_pool, &held_key(place))
