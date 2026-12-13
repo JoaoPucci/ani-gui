@@ -507,7 +507,8 @@ export interface CreateSessionResponse {
 	 *  what it found by the session (`GET /api/play/dub-check`,
 	 *  `dubCheckNow`), which answers `checking` until the player has
 	 *  been served the session and the check, if one runs (the sampler
-	 *  took the play, or its source was caught since it was answered),
+	 *  took the play, or its source has come under the full check since
+	 *  it was answered),
 	 *  has finished; then `caught`, or `clean` otherwise. Absent for
 	 *  every other play. */
 	dub_check?: boolean;

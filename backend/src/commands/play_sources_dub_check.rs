@@ -13,11 +13,10 @@
 //! moves no count and leaves the file to its watched play, a file is
 //! counted once while its mark lasts (thirty days, and "Clear cache"
 //! removes it), and media served for another session starts nothing.
-//! A play the sampler does not take, of a source not caught since the
-//! play was answered, tells nothing. For one it takes, and for every
-//! play of a source caught since the play was answered (or of a record
-//! that cannot be read since),
-//! [`SETTLE`] later, past the first segments a starting player asks
+//! A play the sampler does not take tells nothing, unless its source
+//! has come under the full check since the play was answered (caught,
+//! or its record unreadable). For one it takes, and for every such
+//! play, [`SETTLE`] later, past the first segments a starting player asks
 //! for, the full check runs
 //! ([`crate::sources::dub::Sample::check`]): the same source's
 //! sub is asked as a play the app prepares, behind every request a
@@ -126,9 +125,10 @@ pub(crate) async fn told(state: &AppState, session: &SessionId, wait: Duration) 
 
 /// The check of `sample`, played in `session`: once the proxy serves
 /// the session's media, and [`SETTLE`] later; told through `tx`. A
-/// source caught since the play was answered has its file checked
-/// whatever the sampler says, and the play is not counted: the source
-/// is under the full check, and none of its plays counts.
+/// play whose source has come under the full check since it was
+/// answered, read before its count or when the count is refused, has
+/// its file checked whatever the sampler says, and is not counted: none
+/// of the source's plays counts.
 async fn run(
     state: Arc<AppState>,
     sample: Sample,
