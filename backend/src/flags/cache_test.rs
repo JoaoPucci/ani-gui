@@ -194,3 +194,55 @@ async fn the_mark_is_taken_from_the_document_as_it_is_written() {
         serde_json::from_slice(&std::fs::read(&path).expect("read")).expect("json");
     assert_eq!(on_disk["verified"], serde_json::json!(false));
 }
+
+#[tokio::test]
+async fn a_cache_write_that_fails_leaves_no_temporary_file_behind() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = td.path().join("remote-flags.json");
+    crate::whole_file_cases::folder_at(&path);
+
+    assert!(super::try_write(&path, &entry(1)).await.is_err());
+
+    assert!(!crate::whole_file_cases::sidecar(&path, ".tmp").exists());
+}
+
+#[tokio::test]
+async fn a_read_only_temporary_file_an_earlier_write_left_does_not_block_the_cache() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = td.path().join("remote-flags.json");
+    crate::whole_file_cases::stale_read_only(&crate::whole_file_cases::sidecar(&path, ".tmp"));
+
+    write(&path, &entry(2)).await;
+
+    assert_eq!(read(&path).await, Some(entry(2)));
+    assert!(!crate::whole_file_cases::sidecar(&path, ".tmp").exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_read_only_cache_is_replaced_where_unix_allows_it() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = td.path().join("remote-flags.json");
+    write(&path, &entry(1)).await;
+    crate::whole_file_cases::read_only(&path);
+
+    write(&path, &entry(2)).await;
+
+    assert_eq!(read(&path).await, Some(entry(2)));
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_read_only_cache_is_refused_and_kept() {
+    let td = tempfile::tempdir().expect("tempdir");
+    let path = td.path().join("remote-flags.json");
+    write(&path, &entry(1)).await;
+    crate::whole_file_cases::read_only(&path);
+
+    assert!(super::try_write(&path, &entry(2)).await.is_err());
+
+    assert_eq!(read(&path).await, Some(entry(1)));
+    assert!(crate::whole_file_cases::is_read_only(&path));
+    assert!(!crate::whole_file_cases::sidecar(&path, ".tmp").exists());
+    crate::whole_file_cases::writable_again(&path);
+}

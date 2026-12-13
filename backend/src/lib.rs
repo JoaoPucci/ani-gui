@@ -68,6 +68,10 @@ pub mod spawn;
 #[path = "stub_file_test.rs"]
 pub(crate) mod stub_file;
 pub mod watch_order;
+pub mod whole_file;
+#[cfg(test)]
+#[path = "whole_file_cases_test.rs"]
+pub(crate) mod whole_file_cases;
 
 pub use error::{AniError, Result};
 

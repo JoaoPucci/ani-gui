@@ -173,21 +173,16 @@ pub fn read_config(path: &Path) -> Result<Config> {
     Ok(cfg)
 }
 
-/// Atomically write `cfg` to `path` (writes to `path.new` then renames).
-/// Creates the parent directory if absent.
+/// Atomically write `cfg` to `path`, through `config.toml.new` beside
+/// it ([`crate::whole_file`]). Creates the parent directory if absent.
 ///
 /// # Errors
-/// - [`AniError::Io`] on filesystem failures.
+/// - [`AniError::Io`] on filesystem failures; the path and the reason
+///   are in the default log.
 /// - [`AniError::Config`] if TOML serialization fails (shouldn't in practice).
 pub fn write_config(path: &Path, cfg: &Config) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|_| AniError::Io)?;
-    }
     let body = toml::to_string_pretty(cfg).map_err(|_| AniError::Config)?;
-    let tmp = path.with_extension("toml.new");
-    std::fs::write(&tmp, body).map_err(|_| AniError::Io)?;
-    std::fs::rename(&tmp, path).map_err(|_| AniError::Io)?;
-    Ok(())
+    crate::whole_file::replace(path, ".new", body.as_bytes()).map_err(|_| AniError::Io)
 }
 
 #[cfg(test)]
