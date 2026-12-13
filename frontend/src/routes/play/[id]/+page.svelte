@@ -112,7 +112,7 @@
 	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery, coversOf, servedCopyOf, splitOf } from '$lib/play/play-url';
-	import { askedCopy, rememberServedCopy } from '$lib/versions/served-copy';
+	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
 	import { flagOn } from '$lib/flags';
 	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
 	import { followPlayed } from '$lib/play/played-episode';
@@ -1960,8 +1960,9 @@
 	// Kept as the copy this show was last served in, in its audio, for
 	// Continue and the show page's Play ($lib/versions/served-copy).
 	$effect(() => {
-		if (stepsMode === null || !page.url.searchParams.get('session')) return;
-		rememberServedCopy(id, stepsMode, servedCopy);
+		const session = page.url.searchParams.get('session');
+		if (stepsMode === null || !session) return;
+		rememberServedOnce(session, id, stepsMode, servedCopy);
 	});
 	const around = $derived(playerSteps.of('player')?.around);
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);

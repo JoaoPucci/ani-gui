@@ -52,8 +52,10 @@ function load(storage: ChoiceStorage | null): Kept {
 export function servedCopy(
 	kitsuId: string,
 	audio: string,
-	storage: ChoiceStorage | null = defaultStorage()
+	storage: ChoiceStorage | null = defaultStorage(),
+	win: FlagsWindow = globalThis.window
 ): string | null | undefined {
+	void win;
 	const kept = load(storage).find(([id, mode]) => id === kitsuId && mode === audio);
 	if (kept === undefined || kept[3] !== (storedChoice(kitsuId, storage) ?? '')) return undefined;
 	return kept[2] || null;
@@ -83,6 +85,20 @@ export function rememberServedCopy(
 	}
 }
 
+/** {@link rememberServedCopy} for the play of `session`. Seam: keeps
+ *  each time it is asked. */
+export function rememberServedOnce(
+	session: string,
+	kitsuId: string,
+	audio: string,
+	copy: string | null,
+	storage: ChoiceStorage | null = defaultStorage(),
+	win: FlagsWindow = globalThis.window
+): boolean {
+	void session;
+	return rememberServedCopy(kitsuId, audio, copy, storage, win);
+}
+
 /** The copy a steps question about `kitsuId` in `audio` names: the one
  *  its last play was served in, else the viewer's `chosen` copy.
  *  `undefined` names none, the numbered copy. */
@@ -90,8 +106,9 @@ export function askedCopy(
 	kitsuId: string,
 	audio: string | null,
 	chosen: string | undefined,
-	storage: ChoiceStorage | null = defaultStorage()
+	storage: ChoiceStorage | null = defaultStorage(),
+	win: FlagsWindow = globalThis.window
 ): string | undefined {
-	const served = audio === null ? undefined : servedCopy(kitsuId, audio, storage);
+	const served = audio === null ? undefined : servedCopy(kitsuId, audio, storage, win);
 	return served === undefined ? chosen : (served ?? undefined);
 }
