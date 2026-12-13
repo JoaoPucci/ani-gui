@@ -55,6 +55,7 @@ vi.mock('$lib/play/owned-play', async (importOriginal) =>
 
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
+import { getOrFire, makeKey } from '../../src/lib/play/play-cache';
 import { playerVideo, playerVideoInSlot } from './player-video';
 
 import type {
@@ -303,6 +304,18 @@ describe('play route — the stale-stream recovery is visible and lossless', () 
 		video.currentTime = 0;
 		video.dispatchEvent(new Event('loadedmetadata'));
 		await until(() => video.currentTime === 360, 'playback to resume six minutes into 2');
+		// The session the recovery's play brought, episode 2's, is kept
+		// as the answer to a play asked with that place, never as a play
+		// of episode 1 alone: one now asks afresh.
+		const fire = vi.fn(async () =>
+			sessionAnswer({
+				session_id: 'session-3',
+				media_url: `${API_BASE}/s/session-3/file.mp4`,
+				media_kind: 'mp4'
+			})
+		);
+		await getOrFire(makeKey(KITSU_ID, 1, 'sub'), fire);
+		expect(fire).toHaveBeenCalledOnce();
 	});
 
 	it('the captured position survives a play-page remount', async () => {
