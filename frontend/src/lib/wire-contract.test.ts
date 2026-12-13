@@ -219,6 +219,7 @@ import { RANGE_FALLBACK_CAP } from './download/default-range';
 import { SECRET_HEADER } from './backend/secret';
 import { LANES } from './backend/lanes';
 import { REFILL_HEADER } from './refill/refill';
+import { FACTS_HEADER } from './availability/steps-facts';
 import { buildMediaUrl } from './play/media-url';
 import type { SidecarTrack } from './play/sidecar-tracks';
 
@@ -1397,12 +1398,17 @@ describe('the renderer holds the backend wire contract', () => {
 		expect(RANGE_FALLBACK_CAP).toBe(CONTRACT.constants.DOWNLOAD_FALLBACK_END);
 	});
 
-	it('the secret and refill headers are the backend names, and the secret has no query name', () => {
-		expect({ SECRET_HEADER, REFILL_HEADER }).toEqual({
+	it('the secret, refill and facts headers are the backend names, and the secret has no query name', () => {
+		expect({ SECRET_HEADER, REFILL_HEADER, FACTS_HEADER }).toEqual({
 			SECRET_HEADER: CONTRACT.names.INTERNAL_SECRET_HEADER,
-			REFILL_HEADER: CONTRACT.names.REFILL_HEADER
+			REFILL_HEADER: CONTRACT.names.REFILL_HEADER,
+			FACTS_HEADER: CONTRACT.names.FACTS_HEADER
 		});
-		expect(Object.keys(CONTRACT.names).sort()).toEqual(['INTERNAL_SECRET_HEADER', 'REFILL_HEADER']);
+		expect(Object.keys(CONTRACT.names).sort()).toEqual([
+			'FACTS_HEADER',
+			'INTERNAL_SECRET_HEADER',
+			'REFILL_HEADER'
+		]);
 	});
 
 	it.each(MEDIA_KINDS)('a %s session plays at the URL the backend gives it', (kind) => {

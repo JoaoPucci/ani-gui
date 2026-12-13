@@ -183,6 +183,7 @@ fn contract() -> Value {
             "DOWNLOAD_FALLBACK_END": crate::offer::resume::DOWNLOAD_FALLBACK_END,
         },
         "names": {
+            "FACTS_HEADER": super::FACTS_HEADER,
             "INTERNAL_SECRET_HEADER": INTERNAL_SECRET_HEADER.as_str(),
             "REFILL_HEADER": REFILL_HEADER,
         },

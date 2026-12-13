@@ -292,6 +292,7 @@
     }
   },
   "names": {
+    "FACTS_HEADER": "x-ani-gui-facts",
     "INTERNAL_SECRET_HEADER": "x-ani-gui-internal-secret",
     "REFILL_HEADER": "x-ani-gui-refill"
   },
