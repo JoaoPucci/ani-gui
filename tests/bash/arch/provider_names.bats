@@ -908,6 +908,13 @@ linked_backend() {
     [[ "$output" == *"backend/src/commands/kitsu.rs names gamma on 1 line(s) and is not on the list"* ]]
 }
 
+@test "a name out of place is reported against every place it may be" {
+    root=$(planted_repo)
+    plant backend/src/commands/kitsu.rs '// beta'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"a video source is named outside its own directory, the registry, the trust files, its site client and the trusts' re-measure example, or"* ]]
+}
+
 @test "every difference is reported in one run" {
     root=$(planted_repo)
     plant backend/src/commands/kitsu.rs '// beta'
