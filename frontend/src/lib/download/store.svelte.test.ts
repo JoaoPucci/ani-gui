@@ -271,6 +271,13 @@ describe('parseProgressStatus', () => {
 		expect(includedIn({ key: 'already_here', path: '2 1' })).toBeNull();
 	});
 
+	it('reads the episode no source has', () => {
+		expect(parseProgressStatus('status.download.missing 2')).toEqual({
+			key: 'missing',
+			path: '2'
+		});
+	});
+
 	it('leaves tool output and unknown report names to the raw line', () => {
 		// An older frontend against a newer backend shows the raw
 		// line — still true — rather than pretending to know the key.

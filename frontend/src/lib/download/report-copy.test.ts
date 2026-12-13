@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { m } from '$lib/paraglide/messages';
 import { progressTitle, reportText, terminalReportText } from './report-copy';
-import type { DownloadItem } from './store.svelte';
+import { parseProgressStatus, type DownloadItem } from './store.svelte';
 
 function item(over: Partial<DownloadItem>): DownloadItem {
 	return {
@@ -68,6 +68,21 @@ describe('the included report', () => {
 	it('shows a report it cannot read as the backend sent it', () => {
 		expect(reportText({ key: 'included', path: '2' })).toBe('2');
 		expect(reportText({ key: 'included', path: null })).toBe('');
+	});
+});
+
+describe('the missing report', () => {
+	it('names the episode no source has', () => {
+		const s = parseProgressStatus('status.download.missing 2');
+		expect(s && reportText(s)).toBe(m.download_status_missing({ episode: '2' }));
+	});
+
+	it('is what a finished range that ended on it still says', () => {
+		const ended = item({
+			status: 'done',
+			progressStatus: parseProgressStatus('status.download.missing 2')
+		});
+		expect(terminalReportText(ended)).toBe(m.download_status_missing({ episode: '2' }));
 	});
 });
 
