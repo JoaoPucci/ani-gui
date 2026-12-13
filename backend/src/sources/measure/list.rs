@@ -30,12 +30,52 @@ pub struct Show {
 /// neither `control` nor `-`, an empty title or reason, a show listed
 /// twice; and a list with no control show, an empty one included.
 pub fn parse(text: &str) -> Result<Vec<Show>, String> {
-    todo!()
+    let mut shows: Vec<Show> = Vec::new();
+    for (at, line) in text.lines().enumerate() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let show = row(line).map_err(|why| format!("line {}: {why}", at + 1))?;
+        if shows.iter().any(|listed| listed.mal == show.mal) {
+            return Err(format!(
+                "line {}: MyAnimeList {} is listed twice",
+                at + 1,
+                show.mal
+            ));
+        }
+        shows.push(show);
+    }
+    if !shows.iter().any(|show| show.control) {
+        return Err("the list names no control show".into());
+    }
+    Ok(shows)
 }
 
 /// The show one line of the list names.
 fn row(line: &str) -> Result<Show, String> {
-    todo!()
+    let fields: Vec<&str> = line.split('\t').collect();
+    let [mal, role, title, why] = fields[..] else {
+        return Err(format!("{} fields, not four", fields.len()));
+    };
+    let number = mal
+        .parse::<u32>()
+        .ok()
+        .filter(|n| *n > 0 && mal.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or_else(|| format!("\"{mal}\" is not a MyAnimeList number"))?;
+    let control = match role {
+        "control" => true,
+        "-" => false,
+        other => return Err(format!("the role is \"{other}\", neither control nor -")),
+    };
+    if title.trim().is_empty() || why.trim().is_empty() {
+        return Err("a show needs a title and a reason".into());
+    }
+    Ok(Show {
+        mal: number,
+        control,
+        title: title.to_string(),
+        why: why.to_string(),
+    })
 }
 
 #[cfg(test)]

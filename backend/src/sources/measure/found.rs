@@ -93,14 +93,25 @@ impl Measured {
     /// asked.
     #[must_use]
     pub fn unread(mal: u32, title: &str, control: bool) -> Self {
-        todo!()
+        Self {
+            mal,
+            title: title.to_string(),
+            kitsu_read: false,
+            sub_length: Length::NotRead,
+            dub_length: Length::NotRead,
+            dub: Dub::Unread,
+            control: control.then_some(Control::NotRun),
+        }
     }
 
     /// Whether everything asked of the subject for the show was
     /// answered: Kitsu, both lengths, and the dub check.
     #[must_use]
-    pub fn complete(&self) -> bool {
-        todo!()
+    pub const fn complete(&self) -> bool {
+        self.kitsu_read
+            && self.sub_length.read()
+            && self.dub_length.read()
+            && !matches!(self.dub, Dub::Unread | Dub::Unsettled)
     }
 }
 
@@ -108,14 +119,17 @@ impl Length {
     /// Whether the file's answer was had: anything but
     /// [`Self::NotRead`].
     #[must_use]
-    pub fn read(self) -> bool {
-        todo!()
+    pub const fn read(self) -> bool {
+        !matches!(self, Self::NotRead)
     }
 
     /// Whether the file was held to Kitsu's length.
     #[must_use]
-    pub fn compared(self) -> bool {
-        todo!()
+    pub const fn compared(self) -> bool {
+        matches!(
+            self,
+            Self::Near | Self::FarConfirmed | Self::FarLost | Self::FarAlone
+        )
     }
 }
 
@@ -123,8 +137,11 @@ impl Dub {
     /// Whether the source answered a dub page whose file the check
     /// settled.
     #[must_use]
-    pub fn page(self) -> bool {
-        todo!()
+    pub const fn page(self) -> bool {
+        matches!(
+            self,
+            Self::Fake | Self::DeclaresNone | Self::DeclaresDub | Self::Real
+        )
     }
 }
 
@@ -134,7 +151,13 @@ impl Dub {
 /// dub; one that plays for any other reason settled nothing.
 #[must_use]
 pub fn dub(examined: &Examined, kept: Option<Kept>) -> Dub {
-    todo!()
+    match (examined.judgment.judged, examined.declared, kept) {
+        (Judged::NotADub { sub_served: true }, ..) => Dub::Fake,
+        (Judged::NotADub { sub_served: false }, ..) => Dub::DeclaresNone,
+        (Judged::Plays, Some(Declared::Yes), _) => Dub::DeclaresDub,
+        (Judged::Plays, Some(Declared::Silent), Some(Kept::Real)) => Dub::Real,
+        (Judged::Plays, ..) => Dub::Unsettled,
+    }
 }
 
 /// What one show of the positive control comes to, from what the check
@@ -146,8 +169,16 @@ pub fn dub(examined: &Examined, kept: Option<Kept>) -> Dub {
 /// check still works on what the source serves, so a dub it passed was
 /// replaced; passing it shows the check broke.
 #[must_use]
-pub fn control(dub: Dub, itself: Option<Dub>) -> Control {
-    todo!()
+pub const fn control(dub: Dub, itself: Option<Dub>) -> Control {
+    match (dub, itself) {
+        (Dub::Fake, _) => Control::Caught,
+        (Dub::NoPage, _) => Control::Removed,
+        (Dub::DeclaresDub | Dub::DeclaresNone, _) => Control::Declares,
+        (Dub::Real, Some(Dub::Fake)) => Control::Fixed,
+        (Dub::Real, Some(Dub::Real)) => Control::Broke,
+        (Dub::Real, _) => Control::Undecided,
+        (Dub::Unread | Dub::Unsettled, _) => Control::NotRun,
+    }
 }
 
 /// The length of a file of `mine` seconds against Kitsu's `kitsu`
@@ -155,14 +186,24 @@ pub fn control(dub: Dub, itself: Option<Dub>) -> Control {
 /// length, which the other source's file has to settle ([`after`]).
 #[must_use]
 pub fn settled(kitsu: Option<u32>, mine: Option<f64>) -> Option<Length> {
-    todo!()
+    let Some(kitsu) = kitsu else {
+        return Some(Length::NoKitsuLength);
+    };
+    let Some(mine) = mine else {
+        return Some(Length::NotRead);
+    };
+    (!crate::offer::length_check::far(mine, kitsu)).then_some(Length::Near)
 }
 
 /// The length of a far file, once the other source's file said
 /// `second` of it ([`crate::offer::length_check::second`]).
 #[must_use]
-pub fn after(second: Second) -> Length {
-    todo!()
+pub const fn after(second: Second) -> Length {
+    match second {
+        Second::Confirms => Length::FarConfirmed,
+        Second::Replaces => Length::FarLost,
+        Second::SaysNothing => Length::FarAlone,
+    }
 }
 
 #[cfg(test)]

@@ -72,20 +72,46 @@ pub enum Withheld {
 /// The counts of `measured`.
 #[must_use]
 pub fn tally(measured: &[Measured]) -> Tally {
-    todo!()
+    let mut tally = Tally {
+        shows: measured.len(),
+        ..Tally::default()
+    };
+    for show in measured {
+        tally.unread += usize::from(!show.complete());
+        tally.pages += usize::from(show.dub.page());
+        tally.fakes += usize::from(show.dub == Dub::Fake);
+        tally.no_page += usize::from(show.dub == Dub::NoPage);
+        for length in [show.sub_length, show.dub_length] {
+            tally.compared += usize::from(length.compared());
+            tally.lost += usize::from(length == Length::FarLost);
+        }
+        if let Some(control) = show.control {
+            tally.control.count(control);
+        }
+    }
+    tally
 }
 
 impl Controls {
     fn count(&mut self, control: Control) {
-        todo!()
+        let slot = match control {
+            Control::Caught => &mut self.caught,
+            Control::Removed => &mut self.removed,
+            Control::Declares => &mut self.declares,
+            Control::Fixed => &mut self.fixed,
+            Control::Broke => &mut self.broke,
+            Control::Undecided => &mut self.undecided,
+            Control::NotRun => &mut self.not_run,
+        };
+        *slot += 1;
     }
 
     /// Whether some show of the control shows the check convicting a
     /// copy today: a fake caught again, or a sub convicted against
     /// itself.
     #[must_use]
-    pub fn proven(&self) -> bool {
-        todo!()
+    pub const fn proven(&self) -> bool {
+        self.caught + self.fixed > 0
     }
 }
 
@@ -95,8 +121,20 @@ impl Controls {
 /// answered, at least one dub page settled, and the control showing
 /// the check convicts a copy and nowhere failing to.
 #[must_use]
-pub fn outcome(tally: &Tally) -> Outcome {
-    todo!()
+pub const fn outcome(tally: &Tally) -> Outcome {
+    if tally.fakes > 0 {
+        Outcome::Revoke
+    } else if tally.unread > 0 {
+        Outcome::Withhold(Withheld::Incomplete)
+    } else if tally.pages == 0 {
+        Outcome::Withhold(Withheld::NoPages)
+    } else if tally.control.broke > 0 {
+        Outcome::Withhold(Withheld::DetectorBroke)
+    } else if tally.control.proven() {
+        Outcome::Renew
+    } else {
+        Outcome::Withhold(Withheld::ControlUnproven)
+    }
 }
 
 #[cfg(test)]
