@@ -112,7 +112,7 @@ function joinedStep(ask: StepsAsk, on: boolean): Steps {
 		// (`covers` 2). A play that said nothing steps on as without
 		// joins, onto 2, which every source notes it has nothing at: a
 		// plain hole closes it. A file found holding 1 alone (`covers` 1)
-		// is hianime's, which lists 2 apart, so 2 is no hole.
+		// is the source's that lists 2 apart, so 2 is no hole.
 		if (ask.covers === 2) out.around = { ...out.around, next: { episode: 3, open: true } };
 		else if (ask.covers == null) out.around = { ...out.around, next: { episode: 2, open: false } };
 	}
