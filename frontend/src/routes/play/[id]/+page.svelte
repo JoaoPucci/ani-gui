@@ -113,6 +113,7 @@
 	import { storedChoice } from '$lib/versions/version-choice';
 	import { buildPlayQuery, coversOf, servedCopyOf, splitOf } from '$lib/play/play-url';
 	import { askedCopy, rememberServedCopy } from '$lib/versions/served-copy';
+	import { flagOn } from '$lib/flags';
 	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
@@ -393,10 +394,14 @@
 	// episodes after this one too ($lib/play/play-url): Next steps past
 	// them, and finishing the file marks the last watched.
 	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
-	// The copy the session was served in, none for the numbered copy
-	// ($lib/play/play-url): the copy the kept files and holes are read
-	// for, whatever was chosen.
-	const servedCopy = $derived(servedCopyOf(page.url.searchParams));
+	// The copy the session was served in, none or `standard` for the
+	// numbered copy ($lib/play/play-url): the copy the kept files and
+	// holes are read for, whatever was chosen. With the switch off the
+	// backend reads none, and the question names the choice, as the
+	// pages' warms do.
+	const servedCopy = $derived(
+		flagOn('video_sources') ? servedCopyOf(page.url.searchParams) : (storedChoice(id) ?? null)
+	);
 	// Where in the file the later episode it holds begins, as its play
 	// said: a place kept in a joined file opens there ($lib/play/file-place).
 	const coversSplit = $derived(splitOf(page.url.searchParams, episodeNum));
