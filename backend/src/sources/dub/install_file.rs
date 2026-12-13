@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::{path_in, Record};
+use super::{path_in, Record, UNREADABLE_SINCE};
 
 /// The record in `state_dir`, for Diagnostics: an install's that
 /// counted nothing when there is none, or none can be read.
@@ -37,8 +37,9 @@ fn bytes_at(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 
 /// The record at `path`, to be changed: none yet is an empty one. A
 /// record that does not parse is moved aside, to `.bad` beside it, and
-/// an empty one starts; a file that cannot be read is an error, so that
-/// nothing writes an empty record over what it could not read.
+/// one that keeps every trusted source under the full check starts
+/// ([`checking_every_trusted_source`]); a file that cannot be read is
+/// an error, so that nothing writes over what it could not read.
 pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
     let Some(bytes) = bytes_at(path)? else {
         return Ok(Record::default());
@@ -48,7 +49,25 @@ pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
     }
     tracing::warn!("sources: the dub self-check's record did not parse, and is kept aside");
     std::fs::rename(path, path.with_extension("json.bad"))?;
-    Ok(Record::default())
+    Ok(checking_every_trusted_source())
+}
+
+/// The record started in place of one that did not parse: the hits it
+/// held cannot be known, so every source whose dub is trusted is under
+/// the full check, since a moment unknown ([`UNREADABLE_SINCE`]).
+fn checking_every_trusted_source() -> Record {
+    let mut record = Record::default();
+    for id in crate::sources::registry::ORDER
+        .iter()
+        .filter(|id| id.descriptor().trusts.dub_same_as_sub.is_trusted())
+    {
+        record
+            .sources
+            .entry(id.label().to_string())
+            .or_default()
+            .full_check_since = Some(UNREADABLE_SINCE);
+    }
+    record
 }
 
 /// Write `record` to `path`: to a temporary file beside it, synced to

@@ -21,17 +21,18 @@
 //!
 //! **Reading it.** No file is an install that has counted nothing. A
 //! file that cannot be read or parsed (logged) puts every source under
-//! the full check while it lasts ([`UNREADABLE_SINCE`]), since the hits
-//! it held cannot be known, and is never written over: one that does
-//! not parse is moved aside to `.bad` by the next write, which starts
-//! an empty record; one that cannot be read refuses every write. Writes
-//! go to a temporary file renamed over the record, so a write cut short
+//! the full check ([`UNREADABLE_SINCE`]), since the hits it held cannot
+//! be known, and is never written over. One that does not parse is
+//! moved aside to `.bad` at the next play's read of the full-check mark,
+//! or the next write, and a record starts that keeps every trusted
+//! source under the full check, so what is in force is on disk; one
+//! that cannot be read refuses every write while it cannot. Writes go
+//! to a temporary file renamed over the record, so a write cut short
 //! leaves the old record whole, and one process-wide lock holds each
 //! read and write together, so two plays counted at once are both
-//! kept. The play's own path never writes it:
-//! a play is counted, and what its check found kept, from the check's
-//! task, on the blocking pool and in the order asked ([`counted`],
-//! [`recorded`]). Nothing in it leaves the machine.
+//! kept. Everything a play or its check reads or writes of it runs on
+//! the blocking pool, in the order asked ([`counted`], [`recorded`],
+//! [`under_full_check_in_turn`]). Nothing in it leaves the machine.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -158,14 +159,33 @@ pub fn count_drawing(state_dir: &Path, id: SourceId, draw: impl FnOnce() -> u64)
     count_kept_drawing(state_dir, id, draw).unwrap_or(false)
 }
 
-/// [`count_drawing`], `None` when the count could not be kept.
+/// [`count_drawing`], `None` when the count could not be kept, or was
+/// refused: a source under the full check counts nothing, read in the
+/// same turn as the count.
 #[must_use]
 pub fn count_kept_drawing(
     state_dir: &Path,
     id: SourceId,
     draw: impl FnOnce() -> u64,
 ) -> Option<bool> {
-    changed(state_dir, id, |watched| watched.counted(draw))
+    changed(state_dir, id, |watched| {
+        watched
+            .full_check_since
+            .is_none()
+            .then(|| watched.counted(draw))
+    })
+    .flatten()
+}
+
+/// [`under_full_check`], for a play: a record that does not parse is
+/// set aside first, for one that says what is in force
+/// ([`file::loaded`]), so that it is written again.
+#[must_use]
+pub fn under_full_check_setting_aside(state_dir: &Path, id: SourceId) -> Option<u64> {
+    if readable(state_dir).is_none() {
+        let _ = changed_record(state_dir, |_| ());
+    }
+    under_full_check(state_dir, id)
 }
 
 /// Keep what a sampled check of `id` found.
@@ -185,6 +205,13 @@ static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// record written back: what `change` answered, or `None` when the
 /// record could not be read or written.
 fn changed<T>(state_dir: &Path, id: SourceId, change: impl FnOnce(&mut Watched) -> T) -> Option<T> {
+    changed_record(state_dir, |record| {
+        change(record.sources.entry(id.label().to_string()).or_default())
+    })
+}
+
+/// [`changed`], of the whole record.
+fn changed_record<T>(state_dir: &Path, change: impl FnOnce(&mut Record) -> T) -> Option<T> {
     let _turn = WRITING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -196,7 +223,7 @@ fn changed<T>(state_dir: &Path, id: SourceId, change: impl FnOnce(&mut Watched) 
             return None;
         }
     };
-    let answer = change(record.sources.entry(id.label().to_string()).or_default());
+    let answer = change(&mut record);
     match save(&path, &record) {
         Ok(()) => Some(answer),
         Err(e) => {
