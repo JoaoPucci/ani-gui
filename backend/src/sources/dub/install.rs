@@ -156,25 +156,33 @@ pub fn under_full_check(state_dir: &Path, id: SourceId) -> Option<u64> {
 /// otherwise count every play as the first.
 #[must_use]
 pub fn count_drawing(state_dir: &Path, id: SourceId, draw: impl FnOnce() -> u64) -> bool {
-    count_kept_drawing(state_dir, id, draw).unwrap_or(false)
+    count_kept_drawing(state_dir, id, draw) == Count::Kept(true)
 }
 
-/// [`count_drawing`], `None` when the count could not be kept, or was
-/// refused: a source under the full check counts nothing, read in the
-/// same turn as the count.
+/// What a count of a play came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Count {
+    /// Counted: whether the sampler takes the play.
+    Kept(bool),
+    /// Refused: the source is under the full check, read in the same
+    /// turn as the count, and none of its plays counts.
+    UnderFullCheck,
+    /// The record could not be read or written.
+    NotKept,
+}
+
+/// [`count_drawing`], saying what the count came to.
 #[must_use]
-pub fn count_kept_drawing(
-    state_dir: &Path,
-    id: SourceId,
-    draw: impl FnOnce() -> u64,
-) -> Option<bool> {
-    changed(state_dir, id, |watched| {
+pub fn count_kept_drawing(state_dir: &Path, id: SourceId, draw: impl FnOnce() -> u64) -> Count {
+    match changed(state_dir, id, |watched| {
         watched
             .full_check_since
             .is_none()
             .then(|| watched.counted(draw))
-    })
-    .flatten()
+    }) {
+        Some(Some(sampled)) => Count::Kept(sampled),
+        _ => Count::NotKept,
+    }
 }
 
 /// [`under_full_check`], for a play: a record that does not parse is

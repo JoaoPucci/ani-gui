@@ -156,6 +156,16 @@ async fn a_play_reading_a_record_that_does_not_parse_sets_it_aside_for_one_that_
     );
     assert_eq!(read(dir.path()), checking_every_trusted_source());
     assert_eq!(
+        under_full_check(dir.path(), ORDER[0]),
+        Some(UNREADABLE_SINCE),
+        "the first source's dub is trusted: now checked"
+    );
+    assert_eq!(
+        under_full_check(dir.path(), ORDER[1]),
+        None,
+        "the second's is checked anyway: not named"
+    );
+    assert_eq!(
         std::fs::read(path_in(dir.path()).with_extension("json.bad")).expect("kept aside"),
         b"{ not json"
     );
@@ -180,8 +190,32 @@ fn a_count_for_a_source_under_the_full_check_is_refused() {
         serde_json::to_vec(&caught).expect("record"),
     )
     .expect("seed");
+    assert_eq!(
+        count_kept_drawing(dir.path(), ORDER[0], || 0),
+        Count::UnderFullCheck,
+        "refused, not lost: the play's file is still to be checked"
+    );
     assert!(!count_drawing(dir.path(), ORDER[0], || 0));
     assert_eq!(read(dir.path()), caught, "nothing counted");
+}
+
+#[test]
+fn a_record_set_aside_whose_replacement_cannot_be_written_stays_in_place() {
+    // Set aside by copy, replaced only once the new record is on disk:
+    // a failed write leaves no gap in which no record is read and every
+    // source is trusted again.
+    let dir = tempfile::tempdir().expect("dir");
+    std::fs::write(path_in(dir.path()), b"{ not json").expect("seed");
+    std::fs::create_dir(path_in(dir.path()).with_extension("json.tmp")).expect("in the way");
+    assert!(!count_drawing(dir.path(), ORDER[0], || 0));
+    assert_eq!(
+        std::fs::read(path_in(dir.path())).expect("still there"),
+        b"{ not json"
+    );
+    assert_eq!(
+        under_full_check(dir.path(), ORDER[0]),
+        Some(UNREADABLE_SINCE)
+    );
 }
 
 /// A record the process may not read, a read error other than there
@@ -215,6 +249,16 @@ fn a_record_that_cannot_be_read_is_never_written_over() {
         under_full_check(dir.path(), ORDER[0]),
         Some(0),
         "a record that cannot be read leaves no source trusted"
+    );
+    let play_read = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime")
+        .block_on(under_full_check_in_turn(dir.path().to_path_buf(), ORDER[0]));
+    assert_eq!(play_read, Some(0), "a play's read too");
+    assert!(
+        !path_in(dir.path()).with_extension("json.bad").exists(),
+        "nothing set aside that could not be read"
     );
     assert!(
         !count_drawing(dir.path(), ORDER[0], || 0),

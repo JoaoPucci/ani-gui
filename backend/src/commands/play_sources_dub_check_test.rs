@@ -401,3 +401,14 @@ fn what_a_check_found_is_what_the_page_is_told() {
     assert_eq!(state_of(&Found::Clean), DubCheckState::Clean);
     assert_eq!(state_of(&Found::Unknown), DubCheckState::Clean);
 }
+
+#[test]
+fn what_a_count_came_to_decides_the_check() {
+    assert_eq!(after_count(Some(Count::Kept(true))), Next::Sample);
+    assert_eq!(after_count(Some(Count::Kept(false))), Next::Tell);
+    // Caught between the play's full-check read and its count: the file
+    // was let through on a trust no longer held, so it is checked.
+    assert_eq!(after_count(Some(Count::UnderFullCheck)), Next::Check);
+    assert_eq!(after_count(Some(Count::NotKept)), Next::Tell);
+    assert_eq!(after_count(None), Next::Tell, "counted before");
+}

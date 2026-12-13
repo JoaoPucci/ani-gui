@@ -41,7 +41,7 @@ use serde::Serialize;
 use crate::app::AppState;
 use crate::commands::session::CreateSessionResponse;
 use crate::proxy::{SessionId, SessionTable};
-use crate::sources::dub::install::{self, Found};
+use crate::sources::dub::install::{self, Count, Found};
 use crate::sources::dub::Sample;
 
 /// How long a sampled play's session may wait to be played before its
@@ -145,14 +145,21 @@ async fn run(
     {
         tokio::time::sleep(SETTLE).await;
         state_of(&checked(&state, &sample).await)
-    } else if counted_now(&state, &sample).await {
-        tokio::time::sleep(SETTLE).await;
-        let found = checked(&state, &sample).await;
-        let told = state_of(&found);
-        install::recorded(dir, id, found).await;
-        told
     } else {
-        DubCheckState::Clean
+        match after_count(counted_now(&state, &sample).await) {
+            Next::Sample => {
+                tokio::time::sleep(SETTLE).await;
+                let found = checked(&state, &sample).await;
+                let told = state_of(&found);
+                install::recorded(dir, id, found).await;
+                told
+            }
+            Next::Check => {
+                tokio::time::sleep(SETTLE).await;
+                state_of(&checked(&state, &sample).await)
+            }
+            Next::Tell => DubCheckState::Clean,
+        }
     };
     let _ = tx.send(told);
 }
@@ -170,21 +177,41 @@ async fn checked(state: &AppState, sample: &Sample) -> Found {
 /// again while its mark lasts ([`crate::sources::dub::kept::KEPT_SECS`],
 /// and "Clear cache" removes it). A count the record could not keep
 /// takes the mark off again, so the file's next play is counted.
-async fn counted_now(state: &AppState, sample: &Sample) -> bool {
+async fn counted_now(state: &AppState, sample: &Sample) -> Option<Count> {
     let (pool, marking) = (state.cache_pool.clone(), sample.clone());
     let first = tokio::task::spawn_blocking(move || marking.first_counted(&pool))
         .await
         .unwrap_or(false);
     if !first {
-        return false;
+        return None;
     }
     let id = sample.source.descriptor().id;
     let counted = install::counted(state.state_dir.clone(), id).await;
-    if counted.is_none() {
+    if counted != Count::Kept(true) && counted != Count::Kept(false) {
         let (pool, marked) = (state.cache_pool.clone(), sample.clone());
         let _ = tokio::task::spawn_blocking(move || marked.uncount(&pool)).await;
     }
-    counted.unwrap_or(false)
+    Some(counted)
+}
+
+/// What the check of a play does once its count came to `count`
+/// (`None`: the file was counted before).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Next {
+    /// The sampler took it: the full check, and what it finds recorded.
+    Sample,
+    /// The full check, recorded nowhere but on the file.
+    Check,
+    /// Nothing to check: nothing to tell.
+    Tell,
+}
+
+/// [`Next`], for a count that came to `count`.
+const fn after_count(count: Option<Count>) -> Next {
+    match count {
+        Some(Count::Kept(true)) => Next::Sample,
+        _ => Next::Tell,
+    }
 }
 
 /// Whether the proxy serves media for `session` while it lives, within
