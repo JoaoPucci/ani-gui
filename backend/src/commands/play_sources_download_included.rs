@@ -43,14 +43,18 @@ pub(crate) const MISSING: &str = "status.download.missing";
 pub(crate) const INCLUDED: &str = "status.download.included";
 
 /// The episode `resolved` served, and the last its file holds, when
-/// the source that served it keeps it as holding more.
+/// the source that served it keeps it as holding more. Nothing of a
+/// file another copy than the numbered one served
+/// ([`crate::commands::play_sources::numbered_file`]).
 pub(super) fn holds(
     state: &AppState,
     kitsu: &str,
     ask: &crate::sources::EpisodeAsk,
     resolved: &crate::offer::play::Resolved,
 ) -> Option<(u32, u32)> {
-    let first = ask.number()?;
+    let first = ask
+        .number()
+        .filter(|_| crate::commands::play_sources::numbered_file(resolved))?;
     let scope = crate::sources::facts::ShowScope::new(resolved.played.source, kitsu, ask.audio);
     crate::sources::joins::covers(&state.cache_pool, &scope, first).map(|last| (first, last))
 }

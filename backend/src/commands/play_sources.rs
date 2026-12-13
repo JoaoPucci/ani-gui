@@ -315,7 +315,7 @@ where
 
 #[path = "play_sources_file.rs"]
 mod file;
-pub(crate) use file::nothing_has;
+pub(crate) use file::{nothing_has, numbered_file};
 
 #[path = "play_sources_kept.rs"]
 mod kept;

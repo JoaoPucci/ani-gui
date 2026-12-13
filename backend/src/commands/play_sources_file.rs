@@ -8,18 +8,26 @@ use crate::error::AniError;
 use crate::offer::play::Resolved;
 use crate::sources::facts::ShowScope;
 use crate::sources::joins;
-use crate::sources::EpisodeAsk;
+use crate::sources::{CopyServed, EpisodeAsk};
+
+/// Whether `resolved` served the numbered copy's file: what the sources
+/// keep of a file (`joins`) is kept of that copy alone, as the walk
+/// notes it, so a file another copy served says nothing by it.
+pub(crate) fn numbered_file(resolved: &Resolved) -> bool {
+    resolved.played.served.copy_served(None) == CopyServed::Numbered
+}
 
 /// How far the file `resolved` served for `ask` goes, when its play can
 /// say ([`joins::reaches`]), and where in it the last episode begins
-/// when that is later than the one asked.
+/// when that is later than the one asked. Nothing of a file another
+/// copy served ([`numbered_file`]).
 pub(super) fn served(
     pool: &SqlitePool,
     kitsu: &str,
     ask: &EpisodeAsk,
     resolved: &Resolved,
 ) -> (Option<u32>, Option<u32>) {
-    let Some(first) = ask.number() else {
+    let Some(first) = ask.number().filter(|_| numbered_file(resolved)) else {
         return (None, None);
     };
     let scope = ShowScope::new(resolved.played.source, kitsu, ask.audio);
@@ -38,7 +46,8 @@ pub(super) fn served(
 /// The later episode `place` to play instead of the one `ask` names,
 /// when the file `resolved` served holds that one alone, as its play
 /// says: such a file does not hold the place. A file that holds the
-/// place, or one its play cannot say of, is played as asked.
+/// place, or one its play cannot say of, another copy's among them
+/// ([`numbered_file`]), is played as asked.
 pub(super) fn moved_to(
     pool: &SqlitePool,
     kitsu: &str,
@@ -46,7 +55,7 @@ pub(super) fn moved_to(
     resolved: &Resolved,
     place: Option<u32>,
 ) -> Option<u32> {
-    let first = ask.number()?;
+    let first = ask.number().filter(|_| numbered_file(resolved))?;
     let later = place.filter(|place| *place > first)?;
     let scope = ShowScope::new(resolved.played.source, kitsu, ask.audio);
     let reach = joins::reaches(pool, &scope, first, resolved.played.alone)?;
