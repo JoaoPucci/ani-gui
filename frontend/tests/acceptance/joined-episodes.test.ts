@@ -323,6 +323,12 @@ describe('the player across a file that holds two episodes', () => {
 		await new Promise((r) => setTimeout(r, 50));
 		expect(playsOf(3)).toEqual([]);
 		expect(finished).toEqual([]);
+		// The steps of 2, asked as the switch to it began, name the copy
+		// too, so the player opening 2 finds them.
+		await until(() => asked.some((a) => a.playing === 2), 'the steps of 2 asked');
+		for (const ask of asked.filter((a) => a.playing === 2)) {
+			expect(ask.version).toBe('uncensored');
+		}
 	});
 
 	it('with the switch off, auto-play goes on to episode 2 and asks nothing more', async () => {

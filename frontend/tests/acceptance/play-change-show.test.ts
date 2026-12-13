@@ -18,6 +18,9 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
+import { rememberChoice } from '../../src/lib/versions/version-choice';
+import { fakeStep } from '../../src/test/steps-fake';
+import type { Steps, StepsAsk, StepsAsks } from '../../src/lib/availability/steps';
 import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
 import { linkBackend, linkBackendHandlers, type LinkBackend } from './link-backend';
@@ -756,6 +759,30 @@ describe('switching to the pick', () => {
 		expect(url.searchParams.get('guess')).toBeNull();
 		expect(recoveryResume.consume(RIGHT, 2)).toBe(74);
 		expect(toastStore.items).toEqual([]);
+	});
+
+	it("asks the pick's steps in the copy the pick's play names", async () => {
+		// The pick's own copy is the uncensored one; the steps the player
+		// opening on it reads are asked in that copy, as its play is.
+		rememberChoice(RIGHT, 'uncensored');
+		const asked: StepsAsk[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				asked.push(...body.asks);
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: body.asks.map(fakeStep) });
+			})
+		);
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(74);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, 'the play of the pick');
+		await until(() => asked.some((a) => a.kitsu_id === RIGHT), "the pick's steps asked");
+		for (const ask of asked.filter((a) => a.kitsu_id === RIGHT)) {
+			expect(ask.version).toBe('uncensored');
+		}
 	});
 
 	it('does not take a pick the viewer is further along in back to the episode playing', async () => {
