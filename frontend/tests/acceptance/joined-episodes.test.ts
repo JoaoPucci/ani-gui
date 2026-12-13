@@ -568,16 +568,18 @@ describe("the show page's Play onto a place inside a file that holds two episode
 	 *  the file of 1, and settles the play with a file of 1 alone, for
 	 *  which the backend played 2 instead. The stream asked for. */
 	async function playFromTwo({
-		copy = null as 'uncensored' | null,
+		copy = null as 'uncensored' | 'standard' | null,
 		kept = undefined as string | null | undefined
 	} = {}): Promise<URL> {
 		savePosition(KITSU_ID, 2, 300, SPLIT);
-		if (copy) rememberChoice(KITSU_ID, copy);
+		// The copy a play was served in, then the copy chosen after it.
 		if (kept !== undefined) rememberServedCopy(KITSU_ID, 'sub', kept, undefined, SOURCES_ON);
+		if (copy) rememberChoice(KITSU_ID, copy);
 		// The numbered copy opens the file of 1; another copy, which
 		// lists 2 apart, goes back to 2. The copy last served counts,
-		// else the one chosen.
-		const other = kept !== undefined ? kept !== null : copy !== null;
+		// unless a copy was chosen after it.
+		const other =
+			kept !== undefined && copy === null ? kept !== null : copy !== null && copy !== 'standard';
 		const opens = other ? 2 : 1;
 		server.use(
 			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
@@ -649,6 +651,12 @@ describe("the show page's Play onto a place inside a file that holds two episode
 		const query = new URLSearchParams(String(vi.mocked(goto).mock.calls.at(-1)?.[0]).split('?')[1]);
 		expect(query.get('episode')).toBe('2');
 		expect(readPosition(KITSU_ID, 2)).toBe(300);
+	});
+
+	it('with the standard copy chosen after the uncensored copy served, opens the file of 1 at the place in 2', async () => {
+		const stream = await playFromTwo({ kept: 'uncensored', copy: 'standard' });
+		expect(stream.searchParams.get('episode')).toBe('1');
+		expect(stream.searchParams.get('place')).toBe('2');
 	});
 
 	it('with the uncensored copy last served, goes back to episode 2 where it was left', async () => {

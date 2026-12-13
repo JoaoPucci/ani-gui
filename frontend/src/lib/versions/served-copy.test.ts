@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ChoiceStorage } from './version-choice';
+import { rememberChoice, type ChoiceStorage } from './version-choice';
 import { MAX_SERVED, askedCopy, rememberServedCopy, servedCopy } from './served-copy';
 
 /** An in-memory storage. */
@@ -114,5 +114,23 @@ describe("the window's own storage", () => {
 		});
 		expect(rememberServedCopy('1', 'sub', 'uncensored', undefined, on)).toBe(false);
 		expect(servedCopy('1', 'sub')).toBeUndefined();
+	});
+});
+
+describe('a choice made after a play', () => {
+	it('drops the copy that play was served in, which a play of the new choice may not be', () => {
+		const storage = memory();
+		rememberServedCopy('1', 'sub', 'uncensored', storage, on);
+		rememberChoice('1', 'standard', storage);
+		expect(servedCopy('1', 'sub', storage)).toBeUndefined();
+		expect(askedCopy('1', 'sub', 'standard', storage)).toBe('standard');
+	});
+
+	it('keeps it when the choice was in force at that play', () => {
+		const storage = memory();
+		rememberChoice('1', 'uncensored', storage);
+		rememberServedCopy('1', 'sub', null, storage, on);
+		expect(servedCopy('1', 'sub', storage)).toBeNull();
+		expect(askedCopy('1', 'sub', 'uncensored', storage)).toBeUndefined();
 	});
 });
