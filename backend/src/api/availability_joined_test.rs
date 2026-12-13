@@ -166,3 +166,82 @@ async fn with_the_switch_off_the_steps_are_the_plain_steps_and_nothing_is_writte
     assert!(steps[1].get("resume_at").is_none());
     assert_eq!(rows(&state), before);
 }
+
+/// What the sources keep of a show's files, the files holding two
+/// episodes and the holes, is its numbered copy's: the walk notes and
+/// joins only that copy's file. A page playing another copy, or one
+/// the backend cannot read, steps as without them, so Continue in an
+/// uncensored copy of separate episodes goes back to 2, not into 1's
+/// file, Previous from 3 is 2, and a hole the numbered copy has does
+/// not stop Next. A page naming the standard copy, or none (which a
+/// play through the sources plays as the numbered copy), steps across
+/// them.
+#[tokio::test]
+async fn the_kept_files_and_holes_are_the_numbered_copys_alone() {
+    let kitsu = kitsu().await;
+    let state = seated(&kitsu, true);
+    let router = test_router(Arc::clone(&state));
+    let named = |mut ask: Value, version: Option<&str>| {
+        if let Some(version) = version {
+            ask["version"] = json!(version);
+        }
+        ask
+    };
+    let asks = |version: Option<&str>| {
+        json!({ "asks": [
+            named(json!({ "cap": 3, "last_watched": 2, "left_part_way": true, "kitsu_id": "1", "mode": "sub" }), version),
+            named(json!({ "cap": 3, "playing": 3, "kitsu_id": "1", "mode": "sub" }), version),
+        ]})
+        .to_string()
+    };
+    for numbered in [None, Some("standard")] {
+        let steps = answered(&router, STEPS, &asks(numbered)).await["steps"].clone();
+        assert_eq!(
+            steps[0]["resume"]["episode"].as_f64(),
+            Some(1.0),
+            "{numbered:?}"
+        );
+        assert_eq!(steps[0]["resume_at"], json!(1440), "{numbered:?}");
+        assert_eq!(
+            steps[1]["around"]["previous"]["episode"].as_f64(),
+            Some(1.0),
+            "{numbered:?}"
+        );
+    }
+    for other in ["uncensored", "a copy not known"] {
+        let steps = answered(&router, STEPS, &asks(Some(other))).await["steps"].clone();
+        assert_eq!(steps[0]["resume"]["episode"].as_f64(), Some(2.0), "{other}");
+        assert!(steps[0].get("resume_at").is_none(), "{other}");
+        assert_eq!(
+            steps[1]["around"]["previous"]["episode"].as_f64(),
+            Some(2.0),
+            "{other}"
+        );
+    }
+    joins::forget(
+        &state.cache_pool,
+        &ShowScope::new(ORDER[0], "1", Audio::Sub),
+        1,
+    );
+    holed(&state);
+    let next = |version: Option<&str>| {
+        json!({ "asks": [named(json!({ "cap": 2, "playing": 1, "kitsu_id": "1", "mode": "sub" }), version)] })
+            .to_string()
+    };
+    for numbered in [None, Some("standard")] {
+        let steps = answered(&router, STEPS, &next(numbered)).await["steps"].clone();
+        assert_eq!(
+            steps[0]["around"]["next"],
+            json!({ "episode": 2.0, "open": false })
+        );
+    }
+    for other in ["uncensored", "a copy not known"] {
+        let steps = answered(&router, STEPS, &next(Some(other))).await["steps"].clone();
+        assert_eq!(
+            steps[0]["around"]["next"],
+            json!({ "episode": 2.0, "open": true }),
+            "{other}"
+        );
+        assert!(steps[0].get("recheck_in").is_none(), "{other}");
+    }
+}
