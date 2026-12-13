@@ -412,3 +412,29 @@ fn what_a_count_came_to_decides_the_check() {
     assert_eq!(after_count(Some(Count::NotKept)), Next::Tell);
     assert_eq!(after_count(None), Next::Tell, "counted before");
 }
+
+#[tokio::test]
+async fn a_count_refused_for_a_caught_source_keeps_the_files_mark() {
+    // Its file is checked and its verdict noted: a later play of it is
+    // no first play, whatever becomes of the record.
+    let state = crate::offer::testing::state_switched(crate::offer::testing::NOWHERE, true);
+    install_at(&state, 0);
+    let mut record = install::read(&state.state_dir);
+    record
+        .sources
+        .get_mut(trusted().label())
+        .expect("the source's entry")
+        .full_check_since = Some(5);
+    std::fs::write(
+        install::path_in(&state.state_dir),
+        serde_json::to_vec(&record).expect("record"),
+    )
+    .expect("caught");
+    let sample = caught_sample(&fake::log());
+    assert_eq!(
+        counted_now(&state, &sample).await,
+        Some(Count::UnderFullCheck)
+    );
+    assert!(!sample.first_counted(&state.cache_pool), "still marked");
+    assert_eq!(watched(&state).seen, 0);
+}

@@ -334,3 +334,28 @@ async fn a_count_and_a_found_asked_together_are_both_kept() {
     assert_eq!((kept.seen, kept.sampled, kept.hits.len()), (1, 1, 1));
     assert_eq!(kept.full_check_since, Some(1_765_000_000));
 }
+
+/// A record that was read-only when it was set aside, one restored from
+/// a backup say, must not leave a `.bad` that the next set-aside cannot
+/// replace: every write would be refused from then on. Unix only, as a
+/// file's mode is how the test makes the record read-only; a process
+/// run as root writes it anyway, so it checks nothing there.
+#[cfg(unix)]
+#[test]
+fn a_read_only_record_set_aside_leaves_a_bad_copy_the_next_one_replaces() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("dir");
+    let path = path_in(dir.path());
+    std::fs::write(&path, b"{ not json").expect("seed");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).expect("read-only");
+    let _ = count_drawing(dir.path(), ORDER[0], || 0);
+    let bad = path.with_extension("json.bad");
+    if std::fs::OpenOptions::new().write(true).open(&bad).is_ok() {
+        // Writable: as it should be, or run as root.
+        std::fs::write(&path, b"{ again").expect("broken again");
+        let _ = count_drawing(dir.path(), ORDER[0], || 0);
+        assert_eq!(std::fs::read(&bad).expect("kept aside"), b"{ again");
+        return;
+    }
+    panic!("the copy set aside is read-only: the next set-aside cannot replace it");
+}
