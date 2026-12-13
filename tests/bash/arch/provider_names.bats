@@ -2,7 +2,8 @@
 #
 # What the provider-names check holds: a video source is named only
 # under its own directory, in the registry, in the trust files, under
-# its site client, and in the files of a list that only shrinks, and
+# its site client, under the trusts' re-measure example, and in the
+# files of a list that only shrinks, and
 # that holds for the backend's examples, integration tests, benches
 # and build script as for its library; no source reaches into
 # another's module; the offer names nothing of the scraper; and no
@@ -46,6 +47,7 @@ planted_repo() {
     plant backend/src/scraper/embed_hosts/mod.rs '// decodes beta'
     plant backend/src/commands/play.rs "$(printf '// asks alpha\nfn alpha_first() {}\nfn other() {}')"
     plant backend/examples/tool/main.rs '// no source here'
+    plant backend/examples/measure_trusts/main.rs '// measures alpha against beta'
     plant backend/tests/flow.rs '// no source here'
     plant frontend/src/lib/keys.test.ts '// a key under omega, a label no source has'
     plant frontend/src/lib/keys.ts '// no source here'
@@ -194,6 +196,8 @@ planted_repo() {
     root=$(planted_repo)
     plant backend/examples/measure_trusts/main.rs "$(printf '// measures alpha\n// against beta')"
     plant backend/examples/measure_trusts/args.rs '// alpha first'
+    plant backend/examples/measure_trusts/report/lines.rs '// beta second'
+    plant backend/examples/measure_trusts/shows.tsv "$(printf '1\talpha\n2\tbeta')"
     ARCH_REPO_ROOT="$root" run sh "$CHECK"
     [ "$status" -eq 0 ]
 }
