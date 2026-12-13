@@ -49,10 +49,11 @@
 #        - in a file on the list (`tests/arch/provider_names.allow`),
 #          on exactly as many lines as its entry says.
 #      The backend's Rust is every file under `backend/src`,
-#      `backend/examples` and `backend/tests`, which this crate has
-#      and the run requires, and under `backend/benches` and in
-#      `backend/build.rs`, which it has not and the run reads when
-#      they appear: the places Cargo takes a crate's targets from.
+#      `backend/examples` and `backend/tests`, which the run
+#      requires, and under `backend/benches` and in
+#      `backend/build.rs`, which it reads once there are any: the
+#      places Cargo takes a crate's targets from. A `backend/benches`
+#      that is not a directory fails the run.
 #      Every place above where a name is permitted with no entry sits
 #      under `backend/src`, so in the other trees only the list
 #      excuses one. Test files are held like any other file.
@@ -80,9 +81,9 @@
 # code written after the rule has no excuse. An entry for any other
 # path where its source may be named anyway fails as needless.
 #
-# Before anything is searched, every tree is read whole. A tree that
-# is missing, or one with a file or a directory under it that cannot
-# be read, fails the run there: what a search of it found would not
+# Before anything is searched, every tree is read whole. A tree the
+# run requires that is missing, or any tree with a file or a
+# directory under it that cannot be read, fails the run there: what a search of it found would not
 # be all it holds, and nothing is then said about the list, the
 # sources or the offer. So does a path with a tab or a line break in
 # it, which the check would take for another path, and a list that
@@ -176,12 +177,25 @@ for place in backend/benches backend/build.rs; do
     [ ! -e "$place" ] || backend_rust="$backend_rust $place"
 done
 for tree in $backend_rust frontend/src frontend/tests; do
-    # Every place is a directory but the build script, which is read
-    # only once it is there.
-    if [ "$tree" != backend/build.rs ] && [ ! -d "$tree" ]; then
-        fail "$tree is missing or cannot be reached: the check would pass about nothing there"
-        exit 1
-    fi
+    # Every place is a directory but the build script. The places
+    # read only once they are there are not missing when absent, and
+    # one that is there as something else than a directory holds no
+    # target Cargo would take.
+    case "$tree" in
+        backend/build.rs) ;;
+        backend/benches)
+            if [ ! -d "$tree" ]; then
+                fail "$tree is not a directory: Cargo takes no bench from it"
+                exit 1
+            fi
+            ;;
+        *)
+            if [ ! -d "$tree" ]; then
+                fail "$tree is missing or cannot be reached: the check would pass about nothing there"
+                exit 1
+            fi
+            ;;
+    esac
     # `-H`: a tree that is itself a symbolic link is read, as a grep
     # that is handed it searches it.
     if ! unread=$(find -H "$tree" -type f -exec cat {} + 2>&1 >/dev/null); then
