@@ -15,7 +15,7 @@
  * or corrupt storage reads as nothing kept.
  */
 
-import { defaultStorage, type ChoiceStorage } from './version-choice';
+import { defaultStorage, storedChoice, type ChoiceStorage } from './version-choice';
 import { flagOn, type LaunchFlags } from '$lib/flags';
 
 /** The window whose launch flags say whether the sources are on. */
@@ -26,12 +26,14 @@ export const MAX_SERVED = 500;
 
 const KEY = 'ani-gui.served-copies';
 
-/** `[kitsuId, audio, copy]` entries, oldest write first; `''` is the
- *  numbered copy. */
-type Kept = [string, string, string][];
+/** `[kitsuId, audio, copy, chosen]` entries, oldest write first: the
+ *  copy served (`''` the numbered copy) and the copy chosen at that
+ *  play (`''` none). */
+type Entry = [string, string, string, string];
+type Kept = Entry[];
 
-const isKept = (e: unknown): e is [string, string, string] =>
-	Array.isArray(e) && e.length === 3 && e.every((part) => typeof part === 'string');
+const isKept = (e: unknown): e is Entry =>
+	Array.isArray(e) && e.length === 4 && e.every((part) => typeof part === 'string');
 
 function load(storage: ChoiceStorage | null): Kept {
 	try {
@@ -44,14 +46,16 @@ function load(storage: ChoiceStorage | null): Kept {
 
 /** What the last play of `kitsuId` in `audio` was served in: a copy's
  *  name, `null` for the numbered copy, `undefined` when nothing is
- *  kept. */
+ *  kept, or a copy was chosen since, whose plays may be served
+ *  another. */
 export function servedCopy(
 	kitsuId: string,
 	audio: string,
 	storage: ChoiceStorage | null = defaultStorage()
 ): string | null | undefined {
 	const kept = load(storage).find(([id, mode]) => id === kitsuId && mode === audio);
-	return kept === undefined ? undefined : kept[2] || null;
+	if (kept === undefined || kept[3] !== (storedChoice(kitsuId, storage) ?? '')) return undefined;
+	return kept[2] || null;
 }
 
 /** Keep that a play of `kitsuId` in `audio` was served in `copy`
@@ -66,7 +70,10 @@ export function rememberServedCopy(
 ): boolean {
 	if (!kitsuId || !storage || !flagOn('video_sources', win)) return false;
 	const others = load(storage).filter(([id, mode]) => !(id === kitsuId && mode === audio));
-	const next: Kept = [...others, [kitsuId, audio, copy ?? '']];
+	const next: Kept = [
+		...others,
+		[kitsuId, audio, copy ?? '', storedChoice(kitsuId, storage) ?? '']
+	];
 	try {
 		storage.setItem(KEY, JSON.stringify(next.slice(-MAX_SERVED)));
 		return true;
