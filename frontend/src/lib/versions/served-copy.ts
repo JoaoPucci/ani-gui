@@ -19,43 +19,13 @@
  */
 
 import { defaultStorage, storedChoice, type ChoiceStorage } from './version-choice';
+import { load, stamp, store, type Entry } from './served-copy-store';
 import { flagOn, type LaunchFlags } from '$lib/flags';
 
 /** The window whose launch flags say whether the sources are on. */
 type FlagsWindow = { aniGui?: { flags?: LaunchFlags } } | undefined;
 
-/** How many show-and-audio entries are kept; the oldest go first. */
-export const MAX_SERVED = 500;
-
-const KEY = 'ani-gui.served-copies';
-
-/** `[kitsuId, audio, copy, chosen, session]` entries, oldest write
- *  first: the copy served (`''` the numbered copy), the copy chosen at
- *  that play (`''` none) and the play's session (`''` when not said). */
-type Entry = [string, string, string, string, string];
-type Kept = Entry[];
-
-const isKept = (e: unknown): e is Entry =>
-	Array.isArray(e) && e.length === 5 && e.every((part) => typeof part === 'string');
-
-function load(storage: ChoiceStorage | null): Kept {
-	try {
-		const parsed: unknown = JSON.parse(storage?.getItem(KEY) ?? '[]');
-		return Array.isArray(parsed) ? parsed.filter(isKept) : [];
-	} catch {
-		return [];
-	}
-}
-
-/** The copy chosen a kept copy stands by: the one the play was asked
- *  with when that is told, else the one chosen at the keep. */
-function stamp(
-	kitsuId: string,
-	chosen: string | null | undefined,
-	storage: ChoiceStorage | null
-): string {
-	return (chosen === undefined ? storedChoice(kitsuId, storage) : chosen) ?? '';
-}
+export { MAX_SERVED } from './served-copy-store';
 
 /** What the last play of `kitsuId` in `audio` was served in: a copy's
  *  name, `null` for the numbered copy, `undefined` when nothing is
@@ -90,16 +60,13 @@ export function rememberServedCopy(
 	const kept = load(storage);
 	const same = ([id, mode]: Entry) => id === kitsuId && mode === audio;
 	if (session && kept.some((e) => same(e) && e[4] === session)) return false;
-	const next: Kept = [
-		...kept.filter((e) => !same(e)),
-		[kitsuId, audio, copy ?? '', stamp(kitsuId, chosen, storage), session]
-	];
-	try {
-		storage.setItem(KEY, JSON.stringify(next.slice(-MAX_SERVED)));
-		return true;
-	} catch {
-		return false;
-	}
+	return store(
+		[
+			...kept.filter((e) => !same(e)),
+			[kitsuId, audio, copy ?? '', stamp(kitsuId, chosen, storage), session]
+		],
+		storage
+	);
 }
 
 /** {@link rememberServedCopy} for the play of `session`: the play
