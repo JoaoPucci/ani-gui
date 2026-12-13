@@ -117,7 +117,8 @@ export function finishedFileOf(file: PlayingFile): FinishedFile | null {
 			kitsuId: file.as.kitsuId,
 			guessRow: file.as.guessRow,
 			cardRow: file.as.cardRow,
-			guessId: file.as.guessId
+			guessId: file.as.guessId,
+			shownId: file.as.shownId
 		}),
 		showId: file.showId,
 		episode: file.episode,
