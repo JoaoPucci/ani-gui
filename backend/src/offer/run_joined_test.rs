@@ -215,7 +215,7 @@ async fn a_source_that_cannot_say_holds_no_join() {
 async fn a_source_that_cannot_say_holds_the_join_another_source_keeps_for_a_file_as_long() {
     // The second source keeps its file of 1 as holding 2, as long as
     // the one served: that file and Kitsu's lengths are the evidence the
-    // source that served cannot give, as hianime never can.
+    // source that served cannot give, as a source with a list of its own never can.
     let (pool, log) = (pool(), log());
     joins::record(
         &pool,
