@@ -9,7 +9,9 @@
 //! budget, under the play's own request class. A file the source
 //! already keeps as joined asks nothing, and nor does one it was found
 //! to have the next episode beside: that answer is kept too. A source
-//! that could not say is asked again at the next play. A file the check found near
+//! that could not say, as hianime never can, keeps the join another
+//! switched-on source keeps for its file at the episode when that file
+//! is as long; otherwise it is asked again at the next play. A file the check found near
 //! Kitsu's length, or found to be the wrong one, holds nothing more,
 //! and any join kept for it is forgotten.
 
@@ -64,6 +66,9 @@ impl Walk<'_, '_> {
             return;
         }
         let Some(second_absent) = self.next_absent(judged, next).await else {
+            if let Some(join) = self.kept_elsewhere(&spot, number, file_secs) {
+                joins::record(self.pool, &scope, join);
+            }
             return;
         };
         if !second_absent {
@@ -98,6 +103,26 @@ impl Walk<'_, '_> {
             Ok(Ok(has)) => Some(!has),
             _ => None,
         }
+    }
+
+    /// The join another seated source than `spot`'s keeps for its file
+    /// at `number`, when that file is as long as the one of `file_secs`
+    /// seconds served ([`crate::offer::length_check::same`]): kept with
+    /// this file's own length.
+    fn kept_elsewhere(&self, spot: &Spot, number: u32, file_secs: f64) -> Option<Join> {
+        self.seats
+            .iter()
+            .map(|seat| seat.source.descriptor().id)
+            .filter(|id| *id != spot.source)
+            .flat_map(|id| joins::kept(self.pool, &ShowScope::new(id, &spot.kitsu_id, spot.audio)))
+            .find(|kept| {
+                kept.first == number
+                    && crate::offer::length_check::same(f64::from(kept.secs), file_secs)
+            })
+            .map(|kept| Join {
+                secs: join(number, kept.last, file_secs, 0).secs,
+                ..kept
+            })
     }
 
     /// Forget any join `spot`'s source keeps for the file at its
