@@ -37,8 +37,10 @@ fn written(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// Clear the read-only attribute of `path`, if there is one: Windows
 /// refuses a rename over a read-only file, and Win32's `DeleteFileW`
 /// refuses to remove one. Unix asks only the directory for either, and
-/// a file's mode is left as it is. A link is left alone: the rename replaces the link,
-/// and the file it points at is not the record's.
+/// a file's mode is left as it is. A link is left alone: the rename
+/// replaces the link, and the file it points at is not the record's. A
+/// link that is itself read-only refuses the rename, and the write
+/// fails, as it did before links were told apart.
 #[cfg(windows)]
 #[allow(
     clippy::permissions_set_readonly_false,
