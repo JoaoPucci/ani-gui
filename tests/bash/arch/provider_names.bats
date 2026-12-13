@@ -470,6 +470,18 @@ TREE_UNREAD='not every file under backend/src can be read'
     [[ "$output" == *"backend/examples/tool/locked.rs"* ]]
 }
 
+@test "a build script that cannot be read stops the check too" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    plant backend/build.rs '// alpha'
+    chmod 000 "$root/backend/build.rs"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    chmod 644 "$root/backend/build.rs"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"arch/provider_names FAIL: not every file under backend/build.rs can be read"* ]]
+    [[ "$output" != *"is named outside its own directory"* ]]
+}
+
 @test "a frontend file that cannot be read stops the check too" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
