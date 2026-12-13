@@ -15,6 +15,9 @@
 
 import type { ChoiceStorage } from './version-choice';
 
+/** How many shows' served copies are kept; the oldest go first. */
+export const MAX_SERVED = 500;
+
 /** What the last play of `kitsuId` in `audio` was served in: a copy's
  *  name, `null` for the numbered copy, `undefined` when nothing is
  *  kept. */
