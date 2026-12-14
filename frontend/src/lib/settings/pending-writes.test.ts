@@ -126,3 +126,48 @@ describe("the run's pending Settings writes", () => {
 		}
 	});
 });
+
+describe('a window that cannot be told', () => {
+	it('stops no flush, no hold and no release, and is told again at the next report', async () => {
+		let fails = true;
+		const told: boolean[] = [];
+		const chain: WriteChain = createWriteChain(() => p.report());
+		const p = createPendingWrites(
+			() => chain,
+			(now) => {
+				if (fails) throw new Error('the bridge is gone');
+				told.push(now);
+			}
+		);
+		let land = () => {};
+		const order: string[] = [];
+		const w = {
+			waiting: () => true,
+			close: () => {
+				void chain(
+					() =>
+						new Promise<void>((resolve) => {
+							land = () => {
+								order.push('write landed');
+								resolve();
+							};
+						})
+				);
+				p.report();
+			}
+		};
+		const release = p.hold(w);
+		const flushed = p.flush().then(() => order.push('flushed'));
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(order).toEqual([]);
+		land();
+		await flushed;
+		expect(order).toEqual(['write landed', 'flushed']);
+		expect(() => release()).not.toThrow();
+		// Told nothing so far: the next report tells what stands now.
+		fails = false;
+		p.hold({ waiting: () => true, close: () => {} });
+		expect(told).toEqual([true]);
+	});
+});
