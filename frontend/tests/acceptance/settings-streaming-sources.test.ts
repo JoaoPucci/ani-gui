@@ -6,8 +6,9 @@
 // servers another still plays from, and the locked last switch with
 // its line. A switch saves the settings' switched-off list and reads
 // the rows again; the locked one saves nothing; a write the backend
-// refuses is told; "Check now" asks the one source and says what it
-// found.
+// refuses is told. "Check now" asks every source that is on and never
+// one switched off, and says what each said; a switched-off row's own
+// "Check" asks that one source once.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -338,7 +339,7 @@ describe('with the rollout switch on', () => {
 		const seen = useBackend([rows], { checked: rows });
 		app = mount(SettingsPage, { target });
 		await vi.waitFor(() => expect(checkOf('second')).not.toBeNull(), { timeout: 3000 });
-		expect(checkOf('second')?.textContent).toContain(m.settings_sources_check_row());
+		expect(checkOf('second')?.textContent?.trim()).toBe(m.settings_sources_check_row());
 		expect(checkOf('second')?.getAttribute('aria-label')).toBe(
 			m.settings_sources_check_now_aria({ name: 'Source second' })
 		);
