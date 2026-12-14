@@ -94,6 +94,7 @@
 	import { runUnairedClick } from '$lib/detail/unaired-click';
 	import { airedCap, beyondPlayable, displayCap, minCap } from '$lib/detail/episode-caps';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
+	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -588,6 +589,11 @@
 	// leaves as the episodes land, instead of the page body.
 	let episodesHeading = $state<HTMLElement | null>(null);
 	const keepEpisodesFocus = (node: HTMLElement) => keepFocus(node, () => episodesHeading);
+	// What the grid's status region says: each failed read, a failed
+	// Try again included ($lib/detail/episodes-status).
+	const episodesSaid = $derived(
+		episodesStatus({ loading: episodesLoading, failed: episodesError !== null })
+	);
 	const UI_PAGE_SIZE = 12;
 	const KITSU_PAGE_SIZE = 20;
 	// Per-show — gets reset in the id-change effect below so a
@@ -2541,6 +2547,12 @@
 								{/each}
 							{/if}
 						</ul>
+						<!-- Mounted with the grid, so a screen reader hears each
+						     failed read: the note below reads the same after a Try
+						     again that fails again. -->
+						<p class="ep-grid-status" role="status" aria-live="polite" aria-atomic="true">
+							{#if episodesSaid === 'failed'}{m.detail_episodes_error_message()}{/if}
+						</p>
 						{#if episodesError}
 							<p class="ep-grid-foot ep-grid-foot-warn">
 								{m.detail_episodes_error_message()}
@@ -3537,6 +3549,16 @@
 	.ep-grid-foot-warn {
 		color: var(--accent-oxblood);
 		font-weight: 500;
+	}
+	/* The status region is heard, not seen: the note says the same on
+	   screen. */
+	.ep-grid-status {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	/* The note's Try again: the search folio's paging action, at the
 	   foot of the grid. */
