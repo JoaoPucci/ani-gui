@@ -172,3 +172,115 @@ fn row(listed: Listed, health: Health) -> SourceRow {
         still_served_by: names(&listed.still_served_by),
     }
 }
+
+/// What Diagnostics shows of the video sources
+/// (`GET /api/sources/diagnostics`). Empty with the switch off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SourcesDiagnostics {
+    /// Each source, in the order they are asked in.
+    pub sources: Vec<SourceDiagnostics>,
+    /// The trusts the order itself rests on.
+    pub order: Vec<TrustRow>,
+    /// Whether the dub self-check's record could be read. While it
+    /// cannot, every source is under the full check since a moment
+    /// unknown, and no source's entry is shown.
+    pub self_check_readable: bool,
+    /// How many clean checks a source rechecked after its record was
+    /// set aside needs before it is sampled again.
+    pub recheck_of: u64,
+    /// Shows a play could not ask the sources asked by number for, and
+    /// why, newest first.
+    pub unasked: Vec<crate::sources::unasked::Unasked>,
+}
+
+/// One source in Diagnostics.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SourceDiagnostics {
+    /// Its label.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Switched on, kept on included.
+    pub on: bool,
+    /// It answers, as its health has it.
+    pub reachable: bool,
+    /// Down: since when; up: since it came back, absent when never down.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
+    /// Down: failures since it went down.
+    pub strikes: u32,
+    /// Down: when it may be tried again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_trial_at: Option<u64>,
+    /// It is asked by MyAnimeList number.
+    pub by_number: bool,
+    /// Each check's trust, in the listing's order.
+    pub trusts: Vec<TrustRow>,
+    /// What the dub check found of its files.
+    pub dub: crate::sources::verdicts::DubCounts,
+    /// What the length check found of its files.
+    pub length: crate::sources::counts::LengthCounts,
+    /// What card checks heard from it.
+    pub cards: crate::sources::verdicts::CardCounts,
+    /// Its entry in the dub self-check's record, where it has one and
+    /// the record could be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub self_check: Option<SelfCheckRow>,
+}
+
+/// One trust, with how long its evidence holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TrustRow {
+    /// The check's name.
+    pub check: String,
+    /// `checked` or `trusted`.
+    pub standing: String,
+    /// The measurement's name.
+    pub study: String,
+    /// What it found.
+    pub sample: String,
+    /// The day it was measured, `YYYY-MM-DD`.
+    pub measured_on: String,
+    /// Trusted: the last day the release gate passes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub good_through: Option<String>,
+    /// Trusted: days to that day, below zero once past it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub days_left: Option<i64>,
+    /// Trusted and past its last good day: the gate refuses a release.
+    pub expired: bool,
+}
+
+/// A source's entry in the dub self-check's record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SelfCheckRow {
+    /// First dub plays counted.
+    pub seen: u64,
+    /// Of those, sampled.
+    pub sampled: u64,
+    /// Checks that found a dub.
+    pub clean: u64,
+    /// Checks that could not say.
+    pub unknown: u64,
+    /// Checks that found the sub served as a dub.
+    pub hits: Vec<crate::sources::dub::install::Hit>,
+    /// Under the full check since, in seconds since 1970-01-01; 0 when
+    /// the moment is unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_check_since: Option<u64>,
+    /// Rechecking: the clean checks so far.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rechecking: Option<u64>,
+}
+
+/// `GET /api/sources/diagnostics`.
+pub(super) async fn diagnostics(State(state): State<Arc<AppState>>) -> Json<SourcesDiagnostics> {
+    let _ = state;
+    Json(SourcesDiagnostics {
+        sources: Vec::new(),
+        order: Vec::new(),
+        self_check_readable: true,
+        recheck_of: 0,
+        unasked: Vec::new(),
+    })
+}

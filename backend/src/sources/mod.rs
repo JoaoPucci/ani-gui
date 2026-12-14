@@ -50,6 +50,7 @@ pub mod numbering;
 pub mod registry;
 pub mod switches;
 pub mod trusts;
+pub mod unasked;
 pub mod verdicts;
 
 pub use contract::{

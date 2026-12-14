@@ -287,6 +287,7 @@ fn of_the_sources(rows: &[String]) -> Vec<&String> {
         "foundation:",
         crate::cache::families::SOURCE_NOTE,
         crate::cache::families::SOURCE_COUNT,
+        crate::cache::families::SOURCE_UNASKED,
         crate::cache::families::SOURCE_HEALTH,
         crate::cache::families::SOURCE_DUB,
         crate::cache::families::SOURCE_JOINED,

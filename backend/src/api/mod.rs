@@ -185,6 +185,7 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/settings", get(get_settings).put(put_settings))
         .route("/api/sources", get(sources::list))
         .route("/api/sources/check", post(sources::check))
+        .route("/api/sources/diagnostics", get(sources::diagnostics))
         .route("/api/cache", delete(delete_cache))
         .route("/api/cache/images", delete(delete_image_cache))
         .route("/api/image", get(get_image))
@@ -1122,6 +1123,10 @@ mod settings_sources_tests;
 #[cfg(test)]
 #[path = "sources_test.rs"]
 mod sources_tests;
+
+#[cfg(test)]
+#[path = "sources_diagnostics_test.rs"]
+mod sources_diagnostics_tests;
 
 #[cfg(all(test, feature = "flag-overrides"))]
 #[path = "flag_overrides_test.rs"]
