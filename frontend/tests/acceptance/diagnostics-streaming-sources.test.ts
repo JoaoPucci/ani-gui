@@ -249,7 +249,7 @@ describe('with the rollout switch on', () => {
 		);
 	});
 
-	it('shows the shows that could not be asked by number, under each source asked by number', async () => {
+	it('lists the shows that could not be asked by number once, naming the sources asked by number', async () => {
 		launchedWith(true);
 		serve(TOLD);
 		app = mount(DiagnosticsPage, { target });
@@ -258,9 +258,26 @@ describe('with the rollout switch on', () => {
 			show: 'A Show With No Number',
 			reason: m.diagnostics_sources_why_no_number()
 		});
-		expect(text(block('first'))).toContain(line);
-		expect(text(block('second'))).toContain(line);
-		expect(text(block('third'))).not.toContain(m.diagnostics_sources_by_number());
+		const unasked = section()?.querySelector('[data-testid="sources-unasked"]') ?? null;
+		expect(unasked).not.toBeNull();
+		expect(unasked?.querySelector('h3')?.textContent).toContain(m.diagnostics_sources_by_number());
+		expect(text(unasked)).toContain(
+			m.diagnostics_sources_by_number_sources({ names: 'Source first, Source second' })
+		);
+		expect(text(unasked)).toContain(line);
+		// Once: not repeated under each source.
+		expect(text(section()).split(line)).toHaveLength(2);
+		for (const id of ['first', 'second', 'third']) {
+			expect(text(block(id))).not.toContain(m.diagnostics_sources_by_number());
+		}
+	});
+
+	it('has no list of shows not asked by number when no source is asked by number', async () => {
+		launchedWith(true);
+		serve({ ...TOLD, sources: TOLD.sources.map((s) => ({ ...s, by_number: false })) });
+		app = mount(DiagnosticsPage, { target });
+		await vi.waitFor(() => expect(block('first')).not.toBeNull(), { timeout: 3000 });
+		expect(section()?.querySelector('[data-testid="sources-unasked"]') ?? null).toBeNull();
 	});
 
 	it('says the self-check record cannot be read, and never shows it as empty', async () => {
