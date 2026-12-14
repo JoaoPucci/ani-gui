@@ -456,19 +456,20 @@ kind of request:
   now" in Settings asks each video site that is switched on once, and
   never one switched off. A switched-off site is asked nothing as a
   source except by the "Check" on its own row in Settings, which asks
-  that one site once when you press it. hianime can still play video
-  kept on its servers, as above. Either asks megaplay or zokoanime for
-  the first episode of one fixed show (Cowboy Bebop, by its
-  MyAnimeList id), and hianime for a search of that title. It carries
-  nothing about what you watch. Each request tells the site your IP
-  address, and carries no account information and no identifier of
-  your install. About one dub play in twenty from a site whose dubs
-  the app trusts, the first time a file is watched, is checked once it
-  starts playing in the app's own player: the app asks the same site
-  for the episode's sub, as it would for a play, and reads the two
-  files' playlists and, when those match, a few of their segments, to
-  tell whether the dub is a copy of the sub. The site learns the show
-  and episode as it does for any play.
+  that one site once when you press it. Either check asks megaplay or
+  zokoanime for the first episode of one fixed show (Cowboy Bebop, by
+  its MyAnimeList id), and hianime for a search of that title. It
+  carries nothing about what you watch. hianime can still play video
+  kept on a switched-off megaplay's or zokoanime's servers, as above.
+  Each request tells the site your IP address, and carries no account
+  information and no identifier of your install. About one dub play in
+  twenty from a site whose dubs the app trusts, the first time a file
+  is watched, is checked once it starts playing in the app's own
+  player: the app asks the same site for the episode's sub, as it
+  would for a play, and reads the two files' playlists and, when those
+  match, a few of their segments, to tell whether the dub is a copy of
+  the sub. The site learns the show and episode as it does for any
+  play.
 - **Aniskip OP/ED timing (automatic, when an episode plays in the
   app)** — once an episode playing in the app's own player has a
   known length, ani-gui asks the Aniskip community service

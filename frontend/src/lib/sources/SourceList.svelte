@@ -5,8 +5,9 @@
   sources are asked: each row says the source's name, whether it
   answers, what it brings and the sites it contacts, and carries its
   switch; a switched-off row this build can make also carries its own
-  "Check", the one way that site is asked. The last source on keeps a
-  switch that cannot be turned off, with one line saying why.
+  "Check", the one way that source is asked as a source. The last
+  source on keeps a switch that cannot be turned off, with one line
+  saying why.
   Everything it does is $lib/sources/settings-list, its rows' words
   $lib/sources/source-rows and what it says aloud $lib/sources/said;
   this file draws the view.
