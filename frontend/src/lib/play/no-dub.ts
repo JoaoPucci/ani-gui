@@ -45,18 +45,15 @@ function noDub(error: unknown, asked: SwitchAsked): boolean {
 
 /** What a switch that failed with `error` shows. */
 export function failedSwitchShows(error: unknown, asked: SwitchAsked): FailedSwitchShows {
-	void error;
-	void asked;
-	return 'failure';
+	if (asked.quiet === true) return 'nothing';
+	if (!noDub(error, asked)) return 'failure';
+	return asked.automatic === true ? 'nothing' : 'no-dub';
 }
 
 /** Whether the episode is played with subtitles at once, after its
  *  switch failed with `error`: auto-play met an episode with no dub. */
 export function subtitlesFollow(error: unknown, asked: SwitchAsked): boolean {
-	void error;
-	void asked;
-	void noDub;
-	return false;
+	return asked.quiet !== true && asked.automatic === true && noDub(error, asked);
 }
 
 /** What a switch is asked with beyond its episode: who asked, and the

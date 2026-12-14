@@ -71,10 +71,11 @@ export function watchDubCheck(
 	read: DubCheckRead,
 	onCaught: () => void
 ): () => void {
-	void session;
-	void read;
-	void onCaught;
-	return () => {};
+	const stop = new AbortController();
+	void dubCheckFound(session, read, stop.signal).then((found) => {
+		if (!stop.signal.aborted && slipAfterCheck(found) === 'caught') onCaught();
+	});
+	return () => stop.abort();
 }
 
 /** The slip a finished check opens. */
@@ -93,10 +94,7 @@ export function dubSlipShown(slip: DubSlip, guessSlipOpen: boolean): boolean {
  *  nothing is drawn over the picture: the slip waits, and appears
  *  under the player when fullscreen ends. */
 export function dubSlipDrawn(slip: DubSlip, guessSlipOpen: boolean, fullscreen: boolean): boolean {
-	void slip;
-	void guessSlipOpen;
-	void fullscreen;
-	return false;
+	return dubSlipShown(slip, guessSlipOpen) && !fullscreen;
 }
 
 /** What the slip says to assistive tech as it stands: its sentence,
@@ -104,8 +102,9 @@ export function dubSlipDrawn(slip: DubSlip, guessSlipOpen: boolean, fullscreen: 
  *  is there before the slip is, since a slip created with its words in
  *  it is not reliably announced. Empty while hidden. */
 export function dubSlipSaid(slip: DubSlip): string {
-	void slip;
-	return '';
+	const copy = dubSlipCopy(slip);
+	if (copy === null) return '';
+	return copy.busy && copy.action !== null ? `${copy.text} ${copy.action}` : copy.text;
 }
 
 /** The slip once the viewer closes it: gone, unless a look is under

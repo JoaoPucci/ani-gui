@@ -58,6 +58,7 @@
 		markWatched,
 		playFinished,
 		playStream,
+		dubCheckNow,
 		refillLanded,
 		guessSettleNow,
 		playExternal,
@@ -124,9 +125,27 @@
 		buildPlayQuery,
 		choiceAskedOf,
 		coversOf,
+		dubCheckOf,
 		servedCopyOf,
 		splitOf
 	} from '$lib/play/play-url';
+	import {
+		dismissed as dubSlipDismissed,
+		dubSlipDrawn,
+		dubSlipSaid,
+		lookForDub,
+		watchDubCheck,
+		type DubSlip as DubSlipState
+	} from '$lib/play/dub-caught';
+	import {
+		PLAYED,
+		SKIPPED,
+		failedSwitchShows,
+		subtitlesFollow,
+		type SwitchAsk,
+		type SwitchAsked,
+		type SwitchEnd
+	} from '$lib/play/no-dub';
 	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
 	import { flagOn } from '$lib/flags';
 	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
@@ -278,6 +297,7 @@
 	import { takeSwitch } from '$lib/history/guess-slip';
 	import { holdPlayback } from '$lib/play/hold-playback';
 	import GuessSlip from '$lib/components/GuessSlip.svelte';
+	import DubSlip from '$lib/components/DubSlip.svelte';
 	import GuessMark from '$lib/components/GuessMark.svelte';
 	import LinkShowDialog from '$lib/components/LinkShowDialog.svelte';
 
@@ -2782,6 +2802,43 @@
 	 *  fails (switchToEpisode catch); the overlay must follow the user
 	 *  even if they've scrolled to the episode strip. */
 	let playFailure = $state<{ episode: number; message: string } | null>(null);
+	// A step the viewer took onto an episode with no dub, with the
+	// video sources on: told so, with one click to the subtitles
+	// ($lib/play/no-dub).
+	let noDubOffer = $state<{ episode: number; place: number | undefined } | null>(null);
+	// The note under the player about the episode's audio
+	// ($lib/play/dub-caught): a dub caught as the original audio and the
+	// look for a real one, or auto-play's subtitles for an episode with
+	// no dub. It waits for the guess slip, and out fullscreen.
+	let dubSlip = $state<DubSlipState>('hidden');
+	const dubSlipUp = $derived(dubSlipDrawn(dubSlip, playLink.slip !== 'none', isFullscreen));
+	// A dub play the self-check may check: what it found opens the slip.
+	const dubChecked = $derived(dubCheckOf(page.url.searchParams));
+	$effect(() => {
+		const session = sessionId;
+		if (!sourcesOn || !dubChecked || session === '') return;
+		return watchDubCheck(session, dubCheckNow, () => {
+			if (dubSlip === 'hidden') dubSlip = 'caught';
+		});
+	});
+	/** "Look for the dub": the episode again in the dub at the moment on
+	 *  screen, else with subtitles there ($lib/play/dub-caught). Its
+	 *  plays say nothing of their own: the slip says how it went. */
+	async function onLookForDub() {
+		if (dubSlip !== 'caught') return;
+		dubSlip = 'looking';
+		const ep = episodeNum;
+		dubSlip = await lookForDub({
+			at: () => videoEl?.currentTime ?? currentTime,
+			forget: () => clearForShow(id),
+			play: async (mode, at) => {
+				recoveryResume.carry(id, ep, at);
+				const end = await switchToEpisode(ep, undefined, { mode, quiet: true });
+				if (end.kind === 'failed') throw end.error;
+				if (end.kind !== 'played') throw new Error('not played');
+			}
+		});
+	}
 
 	// Drop the per-show page-cache when the show id changes. The route
 	// mounts the page afresh for another show (./+layout.svelte), which
@@ -2958,9 +3015,28 @@
 	/** Switch to `targetEp`; `place`, a later episode the file of
 	 *  `targetEp` is expected to hold the viewer's place in, which the
 	 *  backend plays instead when the file it serves holds `targetEp`
-	 *  alone. */
-	async function switchToEpisode(targetEp: number, place?: number) {
-		if (!detail || switchBusy) return;
+	 *  alone. `ask` says who asked and in which audio
+	 *  ($lib/play/no-dub): auto-play onto an episode with no dub plays
+	 *  it with subtitles at once, and the slip under the player says so. */
+	async function switchToEpisode(
+		targetEp: number,
+		place?: number,
+		ask: SwitchAsk = {}
+	): Promise<SwitchEnd> {
+		const end = await switchOnce(targetEp, place, ask);
+		if (end.kind !== 'failed' || !subtitlesFollow(end.error, end.asked)) return end;
+		const subbed = await switchOnce(targetEp, place, { mode: 'sub' });
+		if (subbed.kind === 'played') dubSlip = 'not_found';
+		return subbed;
+	}
+
+	/** One switch, as `switchToEpisode` asks it. */
+	async function switchOnce(
+		targetEp: number,
+		place: number | undefined,
+		ask: SwitchAsk
+	): Promise<SwitchEnd> {
+		if (!detail || switchBusy) return SKIPPED;
 		// Single choke point for every navigation path — tile clicks,
 		// prev/next, auto-play-next: an unaired target is a doomed
 		// resolution, no matter who asked. While the airing lookup is
@@ -2970,14 +3046,17 @@
 		// equally doomed (catalog lag), and so is any episode of a
 		// delisted show ($lib/play/reload-offer). Every path lands here,
 		// including auto-play-next, which no card state would cover.
-		if (airingIsPending) return;
+		if (airingIsPending) return SKIPPED;
 		const end = deadEnd(standingOf(targetEp));
 		// A step onto an episode that cannot be played right now does what
 		// its card does: it checks again, and plays it if it is back.
-		if (end === 'beyond-playable' && sourcesOn) return void onRecheckEpisode(targetEp);
-		if (end !== null) return;
+		if (end === 'beyond-playable' && sourcesOn) {
+			void onRecheckEpisode(targetEp);
+			return SKIPPED;
+		}
+		if (end !== null) return SKIPPED;
 		const title = detail.canonical_title;
-		if (!title) return;
+		if (!title) return SKIPPED;
 		// Where the viewer goes from the episode switched to, asked now,
 		// so the buttons name it as the switch lands ($lib/play/player-steps).
 		void warmPlayerSteps(
@@ -2987,7 +3066,12 @@
 				version: askedCopy(id, audio, storedChoice(id))
 			})
 		);
-		const mode = audio;
+		// The audio asked: the page's, unless the switch names one (the
+		// subtitles for an episode with no dub, $lib/play/no-dub).
+		const mode = ask.mode ?? audio;
+		const asked: SwitchAsked = { ...ask, mode, sourcesOn };
+		// A note about another episode's audio does not stay with this one.
+		if (targetEp !== episodeNum) dubSlip = 'hidden';
 		// The show, visit and flags this switch is for, and its request,
 		// taken at the click ($lib/play/owned-play): a late answer is
 		// judged against them, as the visit it was for may be over. (The
@@ -3068,18 +3152,20 @@
 			// playerError stays for *playback*-time errors. An abandoned
 			// failure says nothing: it is about a visit the viewer left.
 			if (outcome.kind === 'failed') {
-				playFailure = { episode: targetEp, message: outcome.message };
+				const shows = failedSwitchShows(outcome.error, asked);
+				if (shows === 'failure') playFailure = { episode: targetEp, message: outcome.message };
+				if (shows === 'no-dub') noDubOffer = { episode: targetEp, place };
 				// Nothing replaced the stream on screen: its error still
 				// stands, with its Reload, or with the dead end it is at
 				// ($lib/play/reload-offer).
 				playerError ??= errorBefore;
-				return;
+				return { kind: 'failed', error: outcome.error, asked };
 			}
-			if (outcome.kind === 'abandoned') return;
+			if (outcome.kind === 'abandoned') return SKIPPED;
 			// The viewer left while the session was on its way: nothing
 			// below is theirs any more, least of all a navigation back
 			// into the player.
-			if (gone) return;
+			if (gone) return SKIPPED;
 			// Reset the one-shot auto-retry budget only on a real episode
 			// switch on the visit still on screen — Next/Prev/pick are
 			// distinct session-classes, so each gets its own shot.
@@ -3123,7 +3209,7 @@
 				{ markWatched, syncTrackers: syncWatchedToTrackers }
 			);
 			// The player on screen belongs to another visit: leave it.
-			if (!outcome.current) return;
+			if (!outcome.current) return SKIPPED;
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			// goto navigates within the same route, so the page doesn't
 			// fully unmount — `$effect` above re-fires with the new
@@ -3145,6 +3231,7 @@
 				if (owner.isCurrent()) playerError ??= errorBefore;
 			});
 			/* eslint-enable svelte/no-navigation-without-resolve */
+			return PLAYED;
 		} finally {
 			switchBusy = false;
 			switchTarget = null;
@@ -3476,7 +3563,7 @@
 			});
 			if (!decision.advance) return;
 			actions.started();
-			void switchToEpisode(decision.target);
+			void switchToEpisode(decision.target, undefined, { automatic: true });
 		}, actions.automatic);
 	}
 
@@ -4626,6 +4713,9 @@
 	<!-- The load tip's announcement, outside the frame, which is busy for
 	     the very start the tip appears in. -->
 	<p class="load-tip-said" role="status">{loadTipSaid}</p>
+	<!-- The audio note's words, said from a region there before the note
+	     is: a note created with its words in it is not reliably read. -->
+	<p class="load-tip-said" role="status">{dubSlipUp ? dubSlipSaid(dubSlip) : ''}</p>
 
 	<div class="watch-column">
 		{#if playLink.slip !== 'none'}
@@ -4640,6 +4730,15 @@
 				onright={() => void playLink.answerYes()}
 				onswitch={() => void switchToPick()}
 				onhide={() => playLink.hide()}
+			/>
+		{/if}
+		<!-- The note about the episode's audio, in the same place, after
+		     the guess slip is answered or hidden; never both. -->
+		{#if dubSlipUp && dubSlip !== 'hidden'}
+			<DubSlip
+				slip={dubSlip}
+				onlook={() => void onLookForDub()}
+				onhide={() => (dubSlip = dubSlipDismissed(dubSlip))}
 			/>
 		{/if}
 		<!-- Now-playing row: compact breadcrumb under the player so the
@@ -5437,6 +5536,22 @@
 			: m.play_error_play_headline({ episode: String(playFailure.episode) })}
 		body={playFailure.message}
 		onDismiss={() => (playFailure = null)}
+	/>
+{/if}
+
+{#if noDubOffer}
+	<!-- Not a failure: what is so, and the one way on. The dub stays the
+	     choice for the next episode ($lib/play/no-dub). -->
+	<ErrorOverlay
+		headline={m.play_dub_none_headline()}
+		body={m.play_dub_none_body()}
+		onDismiss={() => (noDubOffer = null)}
+		pickLabel={m.play_dub_none_watch_subbed()}
+		onPick={() => {
+			const offer = noDubOffer;
+			noDubOffer = null;
+			if (offer) void switchToEpisode(offer.episode, offer.place, { mode: 'sub' });
+		}}
 	/>
 {/if}
 
