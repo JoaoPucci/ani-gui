@@ -47,10 +47,7 @@ export interface SwitchesHost {
  *  puts a cancelled box back after the handler, over anything drawn
  *  meanwhile, so a click that moved the switch must not be. */
 export function cancelsClick(rows: readonly SourceRow[], id: string, checked: boolean): boolean {
-	void rows;
-	void id;
-	void checked;
-	return true;
+	return rows.find((r) => r.id === id)?.on !== checked;
 }
 
 export function createSwitches(host: SwitchesHost) {
