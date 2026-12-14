@@ -37,24 +37,34 @@ import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { m } from '../../src/lib/paraglide/messages';
 
 import type {
+	AniErrorPayload,
 	AvailabilityBatchResponse,
 	AvailabilityResponse,
 	KitsuAnimeRef
 } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
-import { availabilityAnswer } from '../answers';
+import { availabilityAnswer, wire } from '../answers';
 
 const SHOW = 'Cowboy Bebop';
 
+type EsHandler = (ev: MessageEvent) => void;
 class FakeEventSource {
 	static instances: FakeEventSource[] = [];
 	url: string;
+	listeners: Record<string, EsHandler[]> = {};
 	constructor(url: string) {
 		this.url = url;
 		FakeEventSource.instances.push(this);
 	}
-	addEventListener() {}
+	addEventListener(name: string, handler: EsHandler) {
+		(this.listeners[name] ??= []).push(handler);
+	}
 	close() {}
+	/** The play fails with `payload`, as the backend's stream says. */
+	fail(payload: AniErrorPayload) {
+		const ev = { data: wire<AniErrorPayload>(payload), type: 'error' } as unknown as MessageEvent;
+		for (const h of this.listeners.error ?? []) h(ev);
+	}
 }
 type GlobalLike = { EventSource?: typeof FakeEventSource };
 const g = globalThis as unknown as GlobalLike;
@@ -108,12 +118,13 @@ function offer(back: boolean): ShowOffer {
  *  `answer(checkedAgain)`. Returns the checks asked past what is kept. */
 function mountRow(
 	watched: number,
-	answer: (checkedAgain: boolean) => ShowOffer | AvailabilityResponse
+	answer: (checkedAgain: boolean) => ShowOffer | AvailabilityResponse,
+	mode: 'sub' | 'dub' = 'sub'
 ) {
 	const again: boolean[] = [];
 	let checked = false;
 	server.use(
-		...homeHandlers({ history: [{ ep_no: String(watched), id: 'row-1', title: SHOW }] }, [
+		...homeHandlers({ history: [{ ep_no: String(watched), id: 'row-1', title: SHOW }], mode }, [
 			http.post(`${API_BASE}/api/availability/batch`, () =>
 				HttpResponse.json<AvailabilityBatchResponse>({ cached: {}, playable_episode_counts: {} })
 			),
@@ -142,11 +153,11 @@ const held = () =>
 	text().includes(m.home_card_held()) &&
 	text().includes(m.detail_ep_held_again());
 const offers = (episode: number) => text().includes(m.home_resume_episode_label({ episode }));
-const played = () =>
+const plays = () =>
 	FakeEventSource.instances
 		.map((es) => new URL(es.url, 'http://x').searchParams)
-		.filter((p) => p.get('prefetch') === null)
-		.map((p) => p.get('episode'));
+		.filter((p) => p.get('prefetch') === null);
+const played = () => plays().map((p) => p.get('episode'));
 
 describe('a Continue card that cannot be played right now', () => {
 	it('names the episode held back, says so, and plays it at once when a check finds it back', async () => {
@@ -197,5 +208,34 @@ describe('a Continue card that cannot be played right now', () => {
 		await vi.waitFor(() => expect(offers(4)).toBe(true), { timeout: 8000 });
 		expect(held()).toBe(false);
 		expect(card()?.hasAttribute('aria-label')).toBe(false);
+	});
+});
+
+describe('a Continue card onto an episode with no dub', () => {
+	const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+
+	it('is told so with the sources on, and plays the card with subtitles in one click', async () => {
+		launchedWith(true);
+		mountRow(4, () => offer(true), 'dub');
+
+		await vi.waitFor(() => expect(offers(5)).toBe(true), { timeout: 8000 });
+		card()!.click();
+		await vi.waitFor(() => expect(plays().length).toBe(1), { timeout: 8000 });
+		expect(plays()[0].get('mode')).toBe('dub');
+		FakeEventSource.instances[0].fail({
+			kind: 'no_dub',
+			key: 'error.play.no_dub',
+			sub_served: true
+		});
+		await vi.waitFor(() => expect(dialog()?.textContent).toContain(m.play_dub_none_headline()), {
+			timeout: 8000
+		});
+		Array.from(dialog()!.querySelectorAll('button'))
+			.find((b) => b.textContent?.trim() === m.play_dub_none_watch_subbed())!
+			.click();
+		await vi.waitFor(() => expect(plays().map((p) => p.get('mode'))).toEqual(['dub', 'sub']), {
+			timeout: 8000
+		});
+		expect(plays()[1].get('episode')).toBe('5');
 	});
 });

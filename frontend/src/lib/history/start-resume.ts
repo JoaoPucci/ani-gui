@@ -198,9 +198,12 @@ export function makeStartResume(deps: StartResumeDeps): (
 	 *  one it shows ($lib/history/card-lines.svelte.ts): the play is a guess of
 	 *  that line, from the shown row's progress. Home hands it while it may
 	 *  still be asking; `null` when it could not be read. */
-	cardRow?: string | null | Promise<string | null>
+	cardRow?: string | null | Promise<string | null>,
+	/** The audio the viewer took for this click: the subtitles, for an
+	 *  episode with no dub ($lib/play/no-dub). Omitted, the show's. */
+	modeAsked?: 'sub' | 'dub'
 ) => Promise<void> {
-	return async (entry, match, seriesTotal, seriesFinished, cardRow) => {
+	return async (entry, match, seriesTotal, seriesFinished, cardRow, modeAsked) => {
 		if (deps.isBusy()) return;
 		const title = match.canonical_title;
 		if (!title) return;
@@ -218,6 +221,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const line = asked ?? entry.id;
 
 		const settings = await deps.getSettings();
+		void modeAsked;
 		const mode = deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode;
 		// The viewer moved on while settings loaded: nothing of the
 		// click's provider work, the cap lookup included, is theirs.

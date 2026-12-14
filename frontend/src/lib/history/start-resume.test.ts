@@ -436,6 +436,22 @@ describe("makeStartResume — the episode is the backend's", () => {
 		expect(h.counts).toEqual([['h1', 4]]);
 	});
 
+	it('plays in the audio the click asked for, as the subtitles for an episode with no dub', async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			getSettings: async () => ({ mode: 'dub' as const }),
+			steps
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false, null, 'sub');
+		expect(steps).toHaveBeenCalledWith([expect.objectContaining({ mode: 'sub' })]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ mode: 'sub', episode: 6 }),
+			expect.any(Function)
+		);
+	});
+
 	it("asks with Kitsu's count when no cap was measured, and with the row left part-way", async () => {
 		const steps = vi.fn(askFakeSteps);
 		const h = makeHarness({

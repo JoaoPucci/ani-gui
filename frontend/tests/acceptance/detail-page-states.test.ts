@@ -39,7 +39,7 @@ vi.mock('$app/navigation', () => ({
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
-import { availabilityAnswer, sessionAnswer } from '../answers';
+import { availabilityAnswer, errorAnswer, sessionAnswer } from '../answers';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 
 import type {
@@ -124,10 +124,15 @@ function episodes(): KitsuEpisode[] {
 
 /** A backend answering every check with `answer(checked)`, where
  *  `checked` says whether a check again has been asked. */
-function useBackend(answer: (checked: boolean) => ShowOffer | AvailabilityResponse) {
+function useBackend(
+	answer: (checked: boolean) => ShowOffer | AvailabilityResponse,
+	opts: { dubWithout?: number[] } = {}
+) {
 	let checked = false;
 	server.use(
-		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/settings`, () =>
+			HttpResponse.json<Config>(appConfig(opts.dubWithout ? 'dub' : 'sub'))
+		),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 			HttpResponse.json<KitsuAnimeRef>({
 				...kitsuRef(KITSU_ID, 'A Holed Show', 12),
@@ -158,15 +163,18 @@ function useBackend(answer: (checked: boolean) => ShowOffer | AvailabilityRespon
 		http.get(`${API_BASE}/api/download/default-dir`, () =>
 			HttpResponse.json<string | null>('/tmp')
 		),
-		http.post(`${API_BASE}/api/play`, () =>
-			HttpResponse.json<CreateSessionResponse>(
+		http.post(`${API_BASE}/api/play`, async ({ request }) => {
+			const body = (await request.json()) as { episode: string; mode: string };
+			if (body.mode === 'dub' && opts.dubWithout?.includes(Number(body.episode)))
+				return errorAnswer(404, { kind: 'no_dub', key: 'error.play.no_dub', sub_served: true });
+			return HttpResponse.json<CreateSessionResponse>(
 				sessionAnswer({
 					session_id: 'session-1',
 					media_url: `${API_BASE}/s/session-1/master.m3u8`,
 					media_kind: 'hls'
 				})
-			)
-		),
+			);
+		}),
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
 	);
 }
@@ -234,6 +242,50 @@ describe('a show page with the video sources on', () => {
 			{ timeout: 5000 }
 		);
 		expect(fetches.sent.some(asksToPlay(5))).toBe(false);
+	});
+});
+
+describe('a show page, an episode with no dub', () => {
+	const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+	const asksToPlayIn = (n: number, mode: string) => (r: PageFetch) =>
+		asksToPlay(n)(r) && r.body.mode === mode;
+
+	it('is told so with the sources on, and plays with subtitles in one click', async () => {
+		launchWithSources();
+		useBackend(() => offer(true), { dubWithout: [3] });
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(3)).not.toBeNull(), { timeout: 5000 });
+		tile(3)!.click();
+		await vi.waitFor(() => expect(dialog()?.textContent).toContain(m.play_dub_none_headline()), {
+			timeout: 5000
+		});
+		expect(dialog()?.textContent).toContain(m.play_dub_none_body());
+		Array.from(dialog()!.querySelectorAll('button'))
+			.find((b) => b.textContent?.trim() === m.play_dub_none_watch_subbed())!
+			.click();
+		await vi.waitFor(() => expect(fetches.sent.some(asksToPlayIn(3, 'sub'))).toBe(true), {
+			timeout: 5000
+		});
+	});
+
+	it('is the failure it was with the sources off', async () => {
+		useBackend(
+			() =>
+				availabilityAnswer({
+					available: true,
+					episode_count: 12,
+					extra_episodes: [],
+					episode_count_approximate: false
+				}),
+			{ dubWithout: [3] }
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(3)).not.toBeNull(), { timeout: 5000 });
+		tile(3)!.click();
+		await vi.waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 5000 });
+		expect(dialog()?.textContent).not.toContain(m.play_dub_none_watch_subbed());
 	});
 });
 
