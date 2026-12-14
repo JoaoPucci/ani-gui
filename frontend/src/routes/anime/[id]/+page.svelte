@@ -93,7 +93,7 @@
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
 	import { airedCap, beyondPlayable, displayCap, minCap } from '$lib/detail/episode-caps';
-	import { skeletonTiles } from '$lib/detail/episode-skeleton';
+	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -785,7 +785,7 @@
 	// A fetch lands the grid on the page it asked for, failed or not
 	// ($lib/history/url-deeplink `settleEpisodeFetch`): a failure shows
 	// that page's playable episodes under the note, and is asked for
-	// again only by the viewer (`retryEpisodes`, or paging away and back).
+	// again only by the viewer (`retryEpisodes`, or coming back to it).
 	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
 		const wantPage = Math.max(1, p);
@@ -1200,8 +1200,9 @@
 
 	// Episodes-fallback derivations live in script so they can be used in
 	// the markup without {@const} (which only accepts Svelte-block parents).
-	const epPlaceholderCount = $derived(
-		detail?.episode_count ? Math.min(UI_PAGE_SIZE, detail.episode_count) : UI_PAGE_SIZE
+	// The page's own numbers, not the first page's ($lib/detail/episode-skeleton).
+	const epPlaceholderNumbers = $derived(
+		fallbackEpisodeNumbers(detail?.episode_count ?? null, episodesPage, UI_PAGE_SIZE)
 	);
 	const showEpPlaceholders = $derived(episodes !== null && episodes.length === 0);
 
@@ -1248,6 +1249,10 @@
 		detail = null;
 		rawWindowed = null;
 		episodesError = null;
+		// A fetch of the show left is never answered here (its reads end
+		// with it), so nothing else would clear the flag it set, and the
+		// next show's first fetch waits on it.
+		episodesLoading = false;
 		similar = null;
 		error = null;
 		availabilityRow = null;
@@ -2463,7 +2468,7 @@
 								<!-- Fallback: Kitsu didn't have episode data, but episode_count
 						     gives us a usable count. Render numbered placeholder tiles
 						     so the user isn't blocked from poking the panel. -->
-								{#each Array.from({ length: epPlaceholderCount }, (_, k) => k + 1) as n, i (n)}
+								{#each epPlaceholderNumbers as n, i (n)}
 									{@const air = epAirState(n, airing)}
 									{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
 									<li
@@ -2528,8 +2533,8 @@
 							<p class="ep-grid-foot ep-grid-foot-warn">
 								{m.detail_episodes_error_message()}
 							</p>
-							<!-- Asked again only from here, or by paging away and
-							     back: the page never asks again on its own. The
+							<!-- Asked again only from here, or by coming back to
+							     the page: the page never asks again on its own. The
 							     button leaves as the episodes land; focus it held
 							     goes to the section's heading. -->
 							<button

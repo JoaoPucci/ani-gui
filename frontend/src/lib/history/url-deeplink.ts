@@ -27,9 +27,11 @@ export function decideEpisodeFetchAction(opts: {
 	episodesLoading: boolean;
 	targetPage: number;
 }): EpisodeFetchAction {
+	// First: the effect re-runs on the loading flag its own fetch sets,
+	// and the first fetch asked for again then would go out twice.
+	if (opts.episodesLoading) return 'noop';
 	if (opts.episodes === null) return 'fetch-initial';
 	if (opts.targetPage === opts.episodesPage) return 'noop';
-	if (opts.episodesLoading) return 'noop';
 	return 'fetch';
 }
 
@@ -42,8 +44,8 @@ export function decideEpisodeFetchAction(opts: {
  *  whenever a fetch settles, and asks again for any page the URL names
  *  that the grid is not on: a failure that left the grid on the page
  *  before would be asked for again on every failure, for as long as
- *  the page stays open. Asking again is the viewer's — a Try again, or
- *  paging away and back. */
+ *  the page stays open. Asking again is the viewer's — the note's Try
+ *  again, or coming back to the page from another. */
 export function settleEpisodeFetch<T>(
 	wantPage: number,
 	answer: readonly T[] | null
