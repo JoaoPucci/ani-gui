@@ -1,9 +1,10 @@
 "use strict";
 
-// The main window's close, held while the renderer sends the Settings
-// writes it still has: a typed value's write still waiting, or a write
-// still out. Lifted out of main.js so it can be exercised without
-// Electron.
+// The main window's close, held while the renderer sends the settings
+// writes it still has: a typed value's write still waiting, a source
+// switch press or a player type change held back before the writes, or
+// a write still out. Lifted out of main.js so it can be exercised
+// without Electron.
 //
 // Closing the window ends the renderer, and the quit that follows stops
 // the backend: whatever the page had not yet written was lost. The

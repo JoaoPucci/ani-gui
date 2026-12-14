@@ -4,7 +4,8 @@
  *
  * Closing the window ends the page, and the quit that follows stops
  * the backend: a typed value's write still waiting, a source switch
- * pressed and still queued, or a write still out, was lost. So the
+ * pressed and still queued, a player type change still asked about,
+ * or a write still out, was lost. So the
  * window is told whenever that changes, the way it is told the active
  * downloads, and a close while something waits is held while the page
  * sends the typed value, the queued presses save, and the writes out
@@ -14,8 +15,9 @@
 import { settingsWrites, watchSettingsWrites, type WriteChain } from './write-chain';
 
 /** Writes a page holds back before they reach the chain: a typed
- *  value's write, or the source switches' queue. `close` sends them,
- *  and settles once they have entered the chain. */
+ *  value's write, the source switches' queue, or the player type's
+ *  changes. `close` sends them: a typed value's write enters the chain
+ *  at once, and a queue settles once it has drained. */
 export interface HeldWrites {
 	waiting(): boolean;
 	close(): void | Promise<void>;
