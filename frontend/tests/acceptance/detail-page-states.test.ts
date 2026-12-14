@@ -863,6 +863,65 @@ describe('a show page with the video sources on', () => {
 		expect(vi.mocked(goto)).not.toHaveBeenCalled();
 	});
 
+	it("does not turn the grid on the other audio's row before that audio answers", async () => {
+		launchWithSources();
+		useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
+		catalogueCounts(14);
+		let subAsked = 0;
+		let dubAsked = 0;
+		let answerDub = () => {};
+		const dubAnswered = new Promise<void>((r) => (answerDub = r));
+		server.use(
+			// The subtitles' first answer joins the file and later asks
+			// never answer; the dub's first ask never answers, its second
+			// joins the file once let.
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				if (body.mode === 'dub') {
+					dubAsked += 1;
+					if (dubAsked === 1) await new Promise(() => {});
+					await dubAnswered;
+					return HttpResponse.json<ShowOffer>(joinedAt12(14));
+				}
+				subAsked += 1;
+				if (subAsked > 1) await new Promise(() => {});
+				return HttpResponse.json<ShowOffer>(joinedAt12(14));
+			})
+		);
+		app = mount(DetailPage, { target });
+		const pick = (label: string) =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button.seg-btn'))
+				.find((b) => b.textContent?.trim() === label)!
+				.click();
+
+		await vi.waitFor(() => expect(tile(12)?.getAttribute('data-joined')).toBe('12–13'), {
+			timeout: 5000
+		});
+		pick(m.app_audio_dub());
+		await vi.waitFor(() => expect(dubAsked).toBe(1), { timeout: 5000 });
+		pick(m.app_audio_sub());
+		await vi.waitFor(() => expect(subAsked).toBe(2), { timeout: 5000 });
+		// The subtitles' row from the first answer still joins the file.
+		expect(tile(12)?.getAttribute('data-joined')).toBe('12–13');
+		landNavigations();
+		jumpOn(13);
+		await vi.waitFor(
+			() => expect(tile(12)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{ timeout: 5000 }
+		);
+		vi.mocked(goto).mockClear();
+		pick(m.app_audio_dub());
+		await vi.waitFor(() => expect(dubAsked).toBe(2), { timeout: 5000 });
+		await new Promise((r) => setTimeout(r, 300));
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+		answerDub();
+		await vi.waitFor(() => expect(tile(12)?.getAttribute('data-joined')).toBe('12–13'), {
+			timeout: 5000
+		});
+		await new Promise((r) => setTimeout(r, 300));
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+	});
+
 	it('carries a jump made before any answer to the answer for the audio the settings name', async () => {
 		launchWithSources();
 		useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
