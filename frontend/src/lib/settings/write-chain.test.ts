@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 
 import type { Config } from '$lib/api';
 import {
 	__resetSettingsWritesForTests,
+	changeInTurn,
 	createWriteChain,
 	saveLanded,
 	sendInTurn,
@@ -215,5 +217,97 @@ describe('a failure telling whether a write is out', () => {
 		await expect(run.last()).resolves.toBeUndefined();
 		expect(ran).toEqual(['first', 'second']);
 		expect(run.busy()).toBe(false);
+	});
+});
+
+/** A settings file whose writes land after `delays[i]` turns of the
+ *  event loop, the i-th write taking the i-th delay. */
+function settingsFile(start: Config, delays: readonly number[] = []) {
+	let stored = start;
+	let writes = 0;
+	const turns = async (n: number) => {
+		for (let i = 0; i < n; i++) await new Promise<void>((r) => setTimeout(r, 0));
+	};
+	return {
+		stored: () => stored,
+		get: async () => {
+			await turns(1);
+			return stored;
+		},
+		put: async (cfg: Config) => {
+			await turns(delays[writes++] ?? 0);
+			stored = cfg;
+		}
+	};
+}
+
+describe('a change to the settings made outside the Settings page', () => {
+	it('reads the settings at its turn, after the write still out, and keeps what it saved', async () => {
+		const run = createWriteChain();
+		const file = settingsFile({ ...config('sub'), image_cache_cap_mb: 100 } as Config);
+		let release = () => {};
+		const out = run(
+			() =>
+				new Promise<void>((resolve) => {
+					release = () => {
+						void file.put({ ...file.stored(), image_cache_cap_mb: 750 }).then(resolve);
+					};
+				})
+		);
+		const change = changeInTurn(
+			run,
+			file.get,
+			(cfg) => ({ ...cfg, auto_play_next: true }),
+			file.put
+		);
+		await new Promise((r) => setTimeout(r, 0));
+		release();
+		await out;
+		const sent = await change;
+		expect(sent).toMatchObject({ image_cache_cap_mb: 750, auto_play_next: true });
+		expect(file.stored()).toMatchObject({ image_cache_cap_mb: 750, auto_play_next: true });
+	});
+
+	it('fails, and saves nothing, when the settings cannot be read at its turn', async () => {
+		const run = createWriteChain();
+		const put = vi.fn(async () => {});
+		await expect(
+			changeInTurn(
+				run,
+				async () => {
+					throw new Error('unread');
+				},
+				(cfg) => cfg,
+				put
+			)
+		).rejects.toThrow('unread');
+		expect(put).not.toHaveBeenCalled();
+	});
+
+	it('holds every change once all land, whatever their order and however long each takes', async () => {
+		const keys = ['image_cache_cap_mb', 'auto_play_next', 'primary_account', 'mode'] as const;
+		await fc.assert(
+			fc.asyncProperty(
+				fc.array(fc.record({ key: fc.constantFrom(...keys), value: fc.integer() }), {
+					minLength: 1,
+					maxLength: 6
+				}),
+				fc.array(fc.nat(3), { maxLength: 6 }),
+				async (changes, delays) => {
+					const run = createWriteChain();
+					const file = settingsFile(config('sub'), delays);
+					await Promise.all(
+						changes.map(({ key, value }) =>
+							changeInTurn(run, file.get, (cfg) => ({ ...cfg, [key]: value }) as Config, file.put)
+						)
+					);
+					const last = new Map(changes.map(({ key, value }) => [key, value]));
+					for (const [key, value] of last) {
+						expect((file.stored() as unknown as Record<string, unknown>)[key]).toBe(value);
+					}
+				}
+			),
+			{ numRuns: 60 }
+		);
 	});
 });

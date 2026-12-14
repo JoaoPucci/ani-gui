@@ -104,6 +104,27 @@ export function sendInTurn(
 	});
 }
 
+/** Save one change to the settings from a page other than Settings
+ *  (the play page's auto-play switch, the account page's primary
+ *  tracker), in turn with every Settings write: at the write's turn,
+ *  read the settings as they stand with `get`, apply `change`, and put
+ *  the result, so it carries what every write before it saved. Answers
+ *  what was sent. */
+export function changeInTurn(
+	run: WriteChain,
+	get: () => Promise<Config>,
+	change: (cfg: Config) => Config,
+	put: (cfg: Config) => Promise<void>
+): Promise<Config> {
+	// Stub: reads the settings when the change is made, not at its turn.
+	const read = get();
+	return run(async () => {
+		const next = change(await read);
+		await put(next);
+		return next;
+	});
+}
+
 /** What the page holds once a save of `sent` landed at `now`: the
  *  order the shows are read in is the one saved (a new one forgets the
  *  answers remembered in the old, $lib/watch-order/session-memo), the
