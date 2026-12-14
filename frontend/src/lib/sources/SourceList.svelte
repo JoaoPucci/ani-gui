@@ -185,11 +185,8 @@
 									// The control draws the switch: a press may move it
 									// at once, wait for a save, or be refused (the last
 									// source on stays on, and the line below says why).
-									// A click that did not move it is cancelled, so the
-									// box keeps what the control drew.
+									e.preventDefault();
 									void control.toggle(row.id);
-									const drawn = view.rows.find((r) => r.id === row.id)?.on;
-									if (drawn !== e.currentTarget.checked) e.preventDefault();
 								}}
 							/>
 							<span class="switch-track" aria-hidden="true">
