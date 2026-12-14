@@ -35,6 +35,7 @@ pub mod cards;
 pub mod clients;
 pub mod guess;
 pub mod memory;
+pub mod settings;
 
 pub use cards::{card_source, card_witness};
 pub mod trusts;

@@ -42,6 +42,7 @@ pub mod facts;
 pub mod health;
 pub mod joins;
 pub mod kept_revision;
+pub mod listed;
 pub mod listing;
 pub mod notes;
 pub mod numbering;
