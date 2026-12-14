@@ -120,7 +120,7 @@ function streamOf(route: Route, event: 'done' | 'error', data: unknown) {
  *  the reads of a play's dub check. */
 async function routePages(page: Page, on: boolean, locale: string): Promise<{ dubChecks: number }> {
 	let homeAsked: (() => void) | null = null;
-	const asked = { dubChecks: 0 };
+	const asked = { dubChecks: 0, checks: 0 };
 	await page.route('**/api/**', async (r) => {
 		const u = new URL(r.request().url());
 		const p = u.pathname;
@@ -167,7 +167,10 @@ async function routePages(page: Page, on: boolean, locale: string): Promise<{ du
 		if (p === '/api/availability/batch') {
 			return j({ cached: { [GONE_ID]: false }, playable_episode_counts: {} });
 		}
-		if (p === '/api/availability') return j(checked(on, body().kitsu_id as string | undefined));
+		if (p === '/api/availability') {
+			asked.checks += 1;
+			return j(checked(on, body().kitsu_id as string | undefined));
+		}
 		if (p === '/api/play/dub-check') {
 			asked.dubChecks += 1;
 			return j({ state: 'caught' });
@@ -387,9 +390,11 @@ for (const on of [false, true]) {
 				await expect(page.locator('.now-playing')).toBeVisible({
 					timeout: 30_000
 				});
-				// Once the page has settled it has not asked what the check
-				// found, and draws no slip.
-				await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+				// The player would watch the dub check as it first shows the
+				// session, and asks for the show's check only once the show's
+				// detail is in: once that has come, the dub check was never
+				// asked, and no slip is drawn.
+				await expect.poll(() => asked.checks, { timeout: 30_000 }).toBeGreaterThan(0);
 				expect(asked.dubChecks).toBe(0);
 				await expect(page.getByTestId('dub-slip')).toHaveCount(0);
 			}
