@@ -9,7 +9,7 @@ use crate::account::episode_map_rules::days::days;
 proptest! {
     /// Good through the same day three months on, cut to the month's
     /// last day; the days left count to it from today, and it has
-    /// expired exactly once today is past it.
+    /// expired exactly once today is past it, or before it was measured.
     #[test]
     fn good_through_three_months_on_and_expired_past_it(
         year in 1990i32..2200,
@@ -26,7 +26,10 @@ proptest! {
         prop_assert_eq!(&found.good_through, &want);
         let last = days(Some(&want)).expect("a date");
         prop_assert_eq!(found.days_left, last - today);
-        prop_assert_eq!(found.expired(), today > last);
+        // The gate also refuses a line measured after the day it is given.
+        let measured_day = days(Some(&measured)).expect("a date");
+        prop_assert_eq!(found.dated_ahead, measured_day > today);
+        prop_assert_eq!(found.expired(), today > last || measured_day > today);
         let held = last - days(Some(&measured)).expect("a date");
         prop_assert!((89..=92).contains(&held), "{held}");
     }

@@ -14,6 +14,7 @@ fn evidence_holds_three_calendar_months_to_the_day() {
         Some(Expiry {
             good_through: "2027-03-06".into(),
             days_left: 90,
+            dated_ahead: false,
         })
     );
 }
@@ -51,4 +52,15 @@ fn every_trusted_line_in_the_tree_has_an_expiry() {
             assert!(expiry(line.measured_on, 0).is_some(), "{line:?}");
         }
     }
+}
+
+#[test]
+fn a_measurement_dated_after_today_fails_the_gate() {
+    // The gate refuses a trusted line dated after the day it is given,
+    // which would keep a trust fresh for as long as the date is wrong.
+    let ahead = expiry("2026-12-06", on("2026-12-05")).expect("a date");
+    assert!(ahead.dated_ahead);
+    assert!(ahead.expired());
+    let same_day = expiry("2026-12-06", on("2026-12-06")).expect("a date");
+    assert!(!same_day.expired());
 }

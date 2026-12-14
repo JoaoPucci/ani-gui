@@ -265,3 +265,19 @@ async fn a_play_asked_by_number_leaves_nothing_to_tell() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(diagnostics(&seated.state).await["unasked"], json!([]));
 }
+
+#[tokio::test]
+async fn each_source_says_whether_this_build_can_make_it() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let told = diagnostics(&seated.state).await;
+    let usable = crate::sources::listed::usable_here(&seated.state);
+    for (row, id) in told["sources"]
+        .as_array()
+        .expect("sources")
+        .iter()
+        .zip(ORDER)
+    {
+        assert_eq!(row["usable_here"], json!(usable(*id)), "{row}");
+    }
+}

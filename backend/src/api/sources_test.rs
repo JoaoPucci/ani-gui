@@ -74,6 +74,20 @@ struct Seated {
     table: Arc<TableProvider>,
 }
 
+/// A state in the video sources' mode where `missing`, a source asked
+/// by number, has no site stood in: this build cannot make it.
+fn seat_without(missing: SourceId) -> Scratch<Arc<AppState>> {
+    let walk = registry::legacy_walk();
+    let table = Arc::new(TableProvider::new().answering_as(walk[0]));
+    let mut providers = ProviderSet::listing(walk).with_stub(table);
+    for id in by_number().into_iter().filter(|id| *id != missing) {
+        providers = providers.with_site(id, Arc::new(StoodIn::holding(1, [1])));
+    }
+    let state = state_providing(NOWHERE, decided(true), providers);
+    write_config(&state.config_path, &Config::default()).expect("settings written");
+    state
+}
+
 /// A state with the switch `on` or off, a site stood in for each
 /// source asked by number (`silent` for the first), the listing
 /// source's site `table`, and `off` switched off.
@@ -155,7 +169,7 @@ async fn with_the_switch_off_the_list_is_empty_and_a_check_asks_nobody() {
     let (status, body) = check(&seated.state, by_number()[0]).await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body, json!({ "sources": [] }));
+    assert_eq!(body, json!({ "sources": [], "checked": false }));
     assert!(seated.sites[0].asked().is_empty());
     assert!(seated.table.asked().is_empty());
 }
@@ -332,4 +346,21 @@ async fn check_now_refuses_a_name_this_build_does_not_know() {
     assert_eq!(body["key"], "error.request.invalid_body");
     assert!(seated.sites.iter().all(|s| s.asked().is_empty()));
     assert!(seated.table.asked().is_empty());
+}
+
+#[tokio::test]
+async fn check_now_says_whether_it_asked_the_site() {
+    let first = by_number()[0];
+    let seated = seat(true, &[], false, TableProvider::new());
+    let (_, body) = check(&seated.state, first).await;
+    assert_eq!(body["checked"], true, "{body}");
+
+    // A source this build cannot make is asked nothing: the answer
+    // says so, and its row says nothing of a site nobody asked.
+    let state = seat_without(first);
+    let (status, body) = check(&state, first).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["checked"], false, "{body}");
+    let rows = body["sources"].as_array().expect("a list");
+    assert_eq!(row(rows, first)["usable_here"], false);
 }

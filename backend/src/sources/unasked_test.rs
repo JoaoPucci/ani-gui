@@ -109,3 +109,20 @@ fn a_row_that_cannot_be_read_is_left_out() {
     .expect("put");
     assert_eq!(kept(&pool).len(), 1);
 }
+
+#[test]
+fn a_show_asked_by_number_later_is_no_longer_listed() {
+    let pool = pool();
+    noted(&pool, &show(None, Filing::NoEntry), Some(1));
+    assert_eq!(kept(&pool).len(), 1);
+    noted(&pool, &show(Some(9), Filing::Alone), Some(1));
+    assert!(kept(&pool).is_empty(), "the show was asked by number");
+}
+
+#[test]
+fn a_show_whose_filing_was_not_read_keeps_its_row() {
+    let pool = pool();
+    noted(&pool, &show(None, Filing::NoEntry), Some(1));
+    noted(&pool, &show(None, Filing::Unread), Some(1));
+    assert_eq!(kept(&pool).len(), 1, "nothing is known either way");
+}

@@ -16,6 +16,9 @@ pub struct Expiry {
     /// Days from `today` to that day: 0 on the last good day, below 0
     /// once it has expired.
     pub days_left: i64,
+    /// It was measured after `today`, which the gate refuses: a date
+    /// written wrong would otherwise keep the trust fresh.
+    pub dated_ahead: bool,
 }
 
 impl Expiry {
@@ -47,6 +50,7 @@ pub fn expiry(measured_on: &str, today: i64) -> Option<Expiry> {
     Some(Expiry {
         good_through,
         days_left: last - today,
+        dated_ahead: false,
     })
 }
 
