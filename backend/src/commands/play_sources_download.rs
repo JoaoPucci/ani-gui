@@ -10,8 +10,8 @@
 //! ([`crate::offer::plan::range_after_first`]). An episode nothing has,
 //! in the copy it is asked for and the range's audio, is skipped and
 //! reported, and the range goes on (`included::range_report`); any
-//! other failure ends it. A range that skipped every episode fails as
-//! its first episode's own download would.
+//! other failure ends it. A range that skipped every episode fails
+//! with the failure its first skipped episode met in the range.
 //!
 //! The files are named by the Kitsu entry, as the history is: its
 //! catalogue title, and the episode in the app's own numbering. A
@@ -94,8 +94,8 @@ where
     let mut visits = super::download::OldScratchVisits::default();
     drop(visits.visit(&dest));
     let mut reveal = RevealFolder::new(&dest);
-    // A range is one copy throughout: its first episode in the copy
-    // named, or the numbered copy it falls back to.
+    // A range is one copy throughout: until an episode is served, each
+    // in the copy named, or the numbered copy it falls back to.
     let first_copies = if range.is_some() {
         Copies::KeepNumbered
     } else {
@@ -186,7 +186,7 @@ where
         reveal.note(&place.dir);
     }
     // A range that skipped every episode it names has downloaded
-    // nothing, and fails as its first episode's own download would.
+    // nothing, and fails with the failure its first skipped episode met.
     if !served_one {
         return Err(first_skip.unwrap_or(AniError::EpisodeUnavailable));
     }

@@ -17,9 +17,9 @@ pub enum Copies {
     /// A range that started on the named copy keeps it: no other copy
     /// serves.
     KeepNamed,
-    /// A range in the numbered copy, or the first episode of any range:
-    /// a copy named falls back, and the numbered copy is served in no
-    /// other.
+    /// A range in the numbered copy, or any episode of a range before one
+    /// is served: a copy named falls back, and the numbered copy is
+    /// served in no other.
     KeepNumbered,
 }
 
