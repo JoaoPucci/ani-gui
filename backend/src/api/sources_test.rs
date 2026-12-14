@@ -77,11 +77,45 @@ struct Seated {
 /// A state in the video sources' mode where `missing`, a source asked
 /// by number, has no site stood in: this build cannot make it.
 fn seat_without(missing: SourceId) -> Scratch<Arc<AppState>> {
+    seat_with(missing, None)
+}
+
+/// A site whose every request the app's own gate holds back.
+struct GateHeld;
+
+#[async_trait::async_trait]
+impl Pages for GateHeld {
+    async fn has(&self, _: u32, _: u32, _: Audio) -> Result<bool, AniError> {
+        Err(AniError::GateRefused)
+    }
+
+    async fn resolve(
+        &self,
+        _: u32,
+        _: u32,
+        _: Audio,
+        _: &str,
+    ) -> Result<Option<crate::scraper::provider::ResolvedStream>, crate::scraper::direct::Staged>
+    {
+        Err(crate::scraper::direct::Staged {
+            stage: crate::scraper::direct::Stage::Page,
+            error: AniError::GateRefused,
+        })
+    }
+}
+
+/// A state in the video sources' mode where `odd`, a source asked by
+/// number, has `site` stood in, or none at all.
+fn seat_with(odd: SourceId, site: Option<Arc<dyn Pages>>) -> Scratch<Arc<AppState>> {
     let walk = registry::legacy_walk();
     let table = Arc::new(TableProvider::new().answering_as(walk[0]));
     let mut providers = ProviderSet::listing(walk).with_stub(table);
-    for id in by_number().into_iter().filter(|id| *id != missing) {
-        providers = providers.with_site(id, Arc::new(StoodIn::holding(1, [1])));
+    for id in by_number() {
+        if id != odd {
+            providers = providers.with_site(id, Arc::new(StoodIn::holding(1, [1])));
+        } else if let Some(site) = site.clone() {
+            providers = providers.with_site(id, site);
+        }
     }
     let state = state_providing(NOWHERE, decided(true), providers);
     write_config(&state.config_path, &Config::default()).expect("settings written");
@@ -363,4 +397,23 @@ async fn check_now_says_whether_it_asked_the_site() {
     assert_eq!(body["checked"], false, "{body}");
     let rows = body["sources"].as_array().expect("a list");
     assert_eq!(row(rows, first)["usable_here"], false);
+}
+
+#[tokio::test]
+async fn a_check_the_apps_own_gate_holds_back_asked_nothing_and_records_nothing() {
+    let first = by_number()[0];
+    let state = seat_with(first, Some(Arc::new(GateHeld)));
+    health::record(
+        &state.cache_pool,
+        first,
+        Outcome::Failed(Failure::AtOnce),
+        1_000,
+    );
+    let before = health::kept(&state.cache_pool, first);
+
+    let (status, body) = check(&state, first).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["checked"], false, "{body}");
+    assert_eq!(health::kept(&state.cache_pool, first), before);
 }

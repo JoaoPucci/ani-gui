@@ -329,6 +329,29 @@ describe('with the rollout switch on', () => {
 		expect(checkOf('second')?.textContent).toContain(m.settings_sources_check_now());
 	});
 
+	it('a source left on that this build cannot make shows no health and no note of it', async () => {
+		launchedWith(true);
+		const since = Math.floor(Date.now() / 1000) - 900;
+		useBackend([
+			[
+				row('first', { usable_here: false, reachable: false, since, strikes: 3 }),
+				ALL_ON[1],
+				ALL_ON[2]
+			]
+		]);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(rowOf('first')).not.toBeNull(), { timeout: 3000 });
+		const time = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit' }).format(
+			since * 1000
+		);
+		const text = rowOf('first')?.textContent ?? '';
+		expect(text).toContain(m.settings_sources_not_here());
+		expect(text).not.toContain(m.settings_sources_unreachable({ time }));
+		expect(text).not.toContain(m.settings_sources_unreachable_note());
+		expect(text).not.toContain(m.settings_sources_alone_note());
+		expect(text).not.toContain(m.settings_sources_check_now());
+	});
+
 	it('says so when the list cannot be read', async () => {
 		launchedWith(true);
 		useBackend([ALL_ON]);
