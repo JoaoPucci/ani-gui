@@ -9,13 +9,12 @@ import { m } from '$lib/paraglide/messages';
 
 /** A held tile's tooltip. */
 export function heldTooltip(sourcesOn: boolean): string {
-	void sourcesOn;
-	return m.detail_ep_recheck_idle();
+	return sourcesOn ? m.detail_ep_held_tooltip() : m.detail_ep_recheck_idle();
 }
 
 /** What a check again that found `episode` still held says. */
 export function stillHeldNotice(sourcesOn: boolean, episode: number): string {
-	void sourcesOn;
-	void episode;
-	return m.detail_ep_recheck_still_gated();
+	return sourcesOn
+		? m.detail_ep_held_still({ episode: String(episode) })
+		: m.detail_ep_recheck_still_gated();
 }

@@ -142,8 +142,13 @@ export function asAvailability(
 		provider: null,
 		...(answer.unsettled ? { unsettled: answer.unsettled } : {}),
 		...(versions.length > 1 ? { versions } : {}),
-		heldUpto: answer.episode_count === null ? null : lastOf(unreachable(answer.withheld)),
-		unreachable: unreachable(answer.withheld)
+		heldUpto: answer.episode_count === null ? null : lastOf(answer.withheld),
+		unreachable: unreachable(answer.withheld),
+		offered: {
+			alsoPlayable: answer.also_playable.map(span),
+			withheld: answer.withheld.map(span),
+			joined: answer.joined ?? []
+		}
 	};
 }
 

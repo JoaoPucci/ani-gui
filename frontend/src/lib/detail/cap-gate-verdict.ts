@@ -7,7 +7,7 @@
  */
 
 import type { CapGateAnswer, CapGateRefresh } from './cap-gate-probe';
-import { beyondPlayable } from './episode-caps';
+import { beyondOffered } from '$lib/availability/episode-offer';
 
 /** What an answer comes to for the episode clicked. */
 export type CapGateVerdict =
@@ -39,10 +39,11 @@ export function verdictFor(episode: number, answer: CapGateAnswer | null): CapGa
 	// answer was not read for: saying it is still not there would
 	// claim the catalogue was.
 	if (unreached(episode, answer)) return { kind: 'failed', refresh };
-	// `beyondPlayable` decides the rest, rather than a
+	// `beyondOffered` decides the rest, rather than a
 	// fresh comparison: the rule that dimmed the tile has
 	// to be the rule that un-dims it, half-episode
-	// floor-compare included.
+	// floor-compare included, and a run an offer says plays
+	// past a gap clears it.
 	//
 	// The refresh goes back either way. A confirmed count
 	// SHORTER than what the page is showing is news:
@@ -50,7 +51,9 @@ export function verdictFor(episode: number, answer: CapGateAnswer | null): CapGa
 	// until the strip hears about it every tile between
 	// the two caps stays enabled on a number that is no
 	// longer true.
-	if (beyondPlayable(episode, refresh.count)) return { kind: 'still-gated', refresh };
+	if (beyondOffered(episode, refresh.count, refresh.offered ?? null)) {
+		return { kind: 'still-gated', refresh };
+	}
 	return { kind: 'cleared', count: refresh.count, refresh };
 }
 
@@ -93,6 +96,7 @@ function refreshFrom(answer: CapGateAnswer): CapGateRefresh {
 		extraEpisodes: answer.approximate ? null : answer.extraEpisodes,
 		versions: answer.approximate ? null : answer.versions,
 		// The episodes held back go with the count they lie past.
-		...(answer.heldUpto !== undefined && !answer.approximate ? { heldUpto: answer.heldUpto } : {})
+		...(answer.heldUpto !== undefined && !answer.approximate ? { heldUpto: answer.heldUpto } : {}),
+		...(answer.offered !== undefined && !answer.approximate ? { offered: answer.offered } : {})
 	};
 }

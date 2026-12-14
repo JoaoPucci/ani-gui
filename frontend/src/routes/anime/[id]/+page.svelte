@@ -92,9 +92,18 @@
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
-	import { airedCap, beyondPlayable, displayCap, heldCap, minCap } from '$lib/detail/episode-caps';
+	import { airedCap, displayCap, heldCap, minCap } from '$lib/detail/episode-caps';
 	import { skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { tileMeta } from '$lib/detail/tile-meta';
+	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
+	import {
+		beyondOffered,
+		joinStartingAt,
+		joinedMinutes,
+		joinedRange,
+		withoutJoinedTails
+	} from '$lib/availability/episode-offer';
+	import { flagOn } from '$lib/flags';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
 	import { spotlightEpisode } from '$lib/detail/episode-spotlight';
@@ -223,6 +232,13 @@
 	// streamable RIGHT NOW" number — Kitsu's episode_count lags real
 	// airing for ongoing shows (One Piece: Kitsu 1106, the provider 1161).
 	const playableEpisodeCount = $derived(knownRow.count);
+	// What the video sources' answer says past the count: runs that play
+	// past a gap, runs held back, files that hold several episodes
+	// ($lib/availability/episode-offer). `null` with the switch off.
+	const offered = $derived(knownRow.offered);
+	const tileNumber = (ep: KitsuEpisode) => ep.number ?? ep.relative_number ?? null;
+	// The video sources' wording for a tile past what plays.
+	const sourcesOn = flagOn('video_sources');
 
 	// The show's versions, when the provider lists it twice ("Versions
 	// of one pick" in docs/title-resolution.md), as the availability
@@ -425,7 +441,7 @@
 			applyCapGateRefresh(refresh);
 			actionBusy = false;
 			actionProgress = null;
-			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() });
+			toastStore.push({ kind: 'info', message: stillHeldNotice(sourcesOn, _episode) });
 		},
 		onFailed: (_episode, refresh) => {
 			// An unconfirmed answer still settled whether the show is
@@ -487,7 +503,7 @@
 				kitsuPageCache.set(page, eps);
 			},
 			isAired: () => !epAirState(n, airing).unaired,
-			beyondPlayable: () => beyondPlayable(n, playableEpisodeCount),
+			beyondPlayable: () => beyondOffered(n, playableEpisodeCount, offered),
 			currentContext: () => (gone ? GONE : `${visit}:${navigationClaims.epoch}:${id ?? ''}`),
 			play: () => onPickEpisode(n),
 			recheckProvider: () => onRecheckEpisode(n),
@@ -2435,19 +2451,25 @@
 							{:else if episodes.length > 0}
 								<!-- Real Kitsu data path; per-tile staggered enter for a
 						     premium feel — tiles flow in left-to-right, top-to-bottom. -->
-								{#each episodes as ep, i (ep.id)}
+								<!-- A file that holds several episodes is one tile, at its
+								     first: the others draw none of their own. -->
+								{#each withoutJoinedTails(episodes, tileNumber, offered) as ep, i (ep.id)}
 									{@const still = firstUnfailed([ep.thumbnail?.original], failedImages)}
 									{@const thumb = imageProxyUrl(still)}
 									{@const num = ep.number ?? ep.relative_number ?? null}
 									{@const air =
 										num !== null ? epAirState(num, airing) : { unaired: false as const }}
 									{@const capGated =
-										!air.unaired && num !== null && beyondPlayable(num, playableEpisodeCount)}
+										!air.unaired &&
+										num !== null &&
+										beyondOffered(num, playableEpisodeCount, offered)}
+									{@const join = num === null ? null : joinStartingAt(num, offered)}
 									{@const meta = tileMeta({
 										unaired: air.unaired,
 										hasThumb: Boolean(thumb),
 										notListed: capGated && availability !== false,
-										length: ep.length ?? null
+										held: sourcesOn,
+										length: join ? joinedMinutes(join) : (ep.length ?? null)
 									})}
 									<li
 										class:ep-highlight={num !== null && num === highlightEp}
@@ -2462,13 +2484,16 @@
 											class:ep-tile-recheck={capGated && availability !== false}
 											class:ep-tile-unaired={air.unaired}
 											aria-disabled={availability === false || airingIsPending}
+											data-joined={join ? joinedRange(join) : undefined}
 											title={air.unaired
 												? m.detail_ep_unaired_recheck_tooltip()
 												: availability === false
 													? m.detail_ep_disabled_tooltip()
 													: capGated
-														? m.detail_ep_recheck_idle()
-														: undefined}
+														? heldTooltip(sourcesOn)
+														: join
+															? m.detail_ep_joined_tooltip({ range: joinedRange(join) })
+															: undefined}
 											onclick={() => {
 												// `aria-disabled` is advisory — it does not stop a click, and a
 												// delisting leaves the tile cap-gated because it arrives without
@@ -2506,7 +2531,9 @@
 												{/if}
 												<span class="ep-frame-num" aria-hidden="true">
 													<span class="ep-frame-num-key">{m.detail_episode_frame_num_key()}</span>
-													<span class="ep-frame-num-val">{num ?? '?'}</span>
+													<span class="ep-frame-num-val"
+														>{join ? joinedRange(join) : (num ?? '?')}</span
+													>
 												</span>
 											</span>
 											<span class="ep-foot">
@@ -2523,6 +2550,11 @@
 														<span class="ep-unaired-label">{unairedLabel(air.airsAt)}</span>
 													{:else if meta?.kind === 'not-listed'}
 														<span class="ep-not-listed-label">{m.detail_ep_not_listed()}</span>
+													{:else if meta?.kind === 'held'}
+														<span class="ep-not-listed-label ep-held-label">
+															<span>{m.detail_ep_held()}</span>
+															<span class="ep-held-again">{m.detail_ep_held_again()}</span>
+														</span>
 													{:else if meta?.kind === 'length'}<span
 															>{m.detail_episode_length_suffix({
 																minutes: String(meta.minutes)
@@ -2539,7 +2571,8 @@
 						     so the user isn't blocked from poking the panel. -->
 								{#each Array.from({ length: epPlaceholderCount }, (_, k) => k + 1) as n, i (n)}
 									{@const air = epAirState(n, airing)}
-									{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
+									{@const capGated =
+										!air.unaired && beyondOffered(n, playableEpisodeCount, offered)}
 									<li
 										class:ep-highlight={n === highlightEp}
 										data-ep-num={n}
@@ -2558,7 +2591,7 @@
 												: availability === false
 													? m.detail_ep_disabled_tooltip()
 													: capGated
-														? m.detail_ep_recheck_idle()
+														? heldTooltip(sourcesOn)
 														: undefined}
 											onclick={() => {
 												// `aria-disabled` is advisory — it does not stop a click, and a
@@ -3353,6 +3386,18 @@
 	.ep-unaired-label,
 	.ep-not-listed-label {
 		text-transform: uppercase;
+	}
+	/* A tile that cannot be played right now says so, and says what a
+	   click does, both always written: a dimmed tile alone reads as
+	   dead. What is so is the line's faint tier; what a click does
+	   takes the title's. */
+	.ep-held-label {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.ep-held-again {
+		color: var(--bone-200);
 	}
 	/* Center-of-tile variant: the airs info takes the number's place
 	   (the episode number stays visible in the corner tag). Sized to

@@ -76,8 +76,17 @@
 	} from '$lib/api';
 	import { airingPending, epAirState, formatAirDate } from '$lib/detail/episode-airing';
 	import { datedAired, withAiredFloor } from '$lib/detail/aired-evidence';
-	import { airedCap, beyondPlayable, displayCap, heldCap } from '$lib/detail/episode-caps';
+	import { airedCap, displayCap, heldCap } from '$lib/detail/episode-caps';
 	import { tileMeta } from '$lib/detail/tile-meta';
+	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
+	import {
+		beyondOffered,
+		joinStartingAt,
+		joinedMinutes,
+		joinedRange,
+		playableTop,
+		withoutJoinedTails
+	} from '$lib/availability/episode-offer';
 	import {
 		capGateAnswerFrom,
 		createCapGateProbe,
@@ -1470,6 +1479,13 @@
 	const rowKey = $derived(audioKey(detail?.id, audio));
 	const knownRow = $derived(rowFor(availabilityRow, rowKey));
 	const playableEpisodeCount = $derived(knownRow.count);
+	// What the video sources' answer says past the count: runs that play
+	// past a gap, runs held back, files that hold several episodes
+	// ($lib/availability/episode-offer). `null` with the switch off.
+	const offered = $derived(knownRow.offered);
+	// The video sources' wording for an episode past what plays.
+	const sourcesOn = flagOn('video_sources');
+	const cardNumber = (ep: KitsuEpisode) => ep.number ?? ep.relative_number ?? null;
 	/**
 	 * Clicking a cap-gated tile re-asks the provider rather than staying
 	 * inert. The count is a snapshot from when the strip loaded and
@@ -1639,7 +1655,7 @@
 		onStillGated: (_episode, refresh) => {
 			applyCapGateRefresh(refresh);
 			switchBusy = false;
-			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() });
+			toastStore.push({ kind: 'info', message: stillHeldNotice(sourcesOn, _episode) });
 		},
 		onFailed: (_episode, refresh) => {
 			// An unconfirmed answer still settled whether the show is
@@ -1698,7 +1714,7 @@
 				kitsuPageCache.set(page, eps);
 			},
 			isAired: () => !epAirState(n, airing).unaired,
-			beyondPlayable: () => beyondPlayable(n, playableEpisodeCount),
+			beyondPlayable: () => beyondOffered(n, playableEpisodeCount, offered),
 			currentContext: () => (gone ? GONE : `${visit}:${navigationClaims.epoch}:${id ?? ''}`),
 			play: () => {
 				comeBackWith();
@@ -1745,7 +1761,6 @@
 	const showRefused = $derived(knownRow.refused);
 	// Non-integer episode tags the provider has streamable (recaps).
 	const extraEpisodes = $derived(knownRow.extraEpisodes);
-	const episodeCap = $derived(playableEpisodeCount ?? detail?.episode_count ?? null);
 
 	// Probe the provider for the playable episode count IN THE PLAYBACK
 	// MODE — dub catalogues lag sub, so a sub-mode probe would cap a
@@ -1842,7 +1857,7 @@
 		return {
 			listed: showListed,
 			unaired: epAirState(n, airing).unaired,
-			beyondPlayable: beyondPlayable(n, playableEpisodeCount)
+			beyondPlayable: beyondOffered(n, playableEpisodeCount, offered)
 		};
 	}
 	/** Whether the episode on screen is one a play cannot reach. The
@@ -1937,8 +1952,14 @@
 	});
 	// Navigation ceiling: the playable cap clamped to the aired count,
 	// so the next arrow and auto-play-next can't walk into a greyed
-	// tile. Unknown airing passes the cap through untouched.
-	const totalEpisodes = $derived(airedCap(episodeCap, airing));
+	// tile. Unknown airing passes the cap through untouched. The cap is
+	// as far as episodes play, a run the video sources say plays past a
+	// gap included ($lib/availability/episode-offer), so a step from
+	// past a hole is not closed for lying past the count. With no offer
+	// it is the playable count, as released.
+	const stepsCap = $derived(
+		airedCap(playableTop(playableEpisodeCount, offered) ?? detail?.episode_count ?? null, airing)
+	);
 	// Where the viewer goes from the episode playing, as the backend
 	// answers it for what the page holds ($lib/availability/steps-book):
 	// the episodes either side, among the listed extras and up to the
@@ -1953,7 +1974,7 @@
 	$effect(() => {
 		if (stepsMode === null) return;
 		playerSteps.update({
-			player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum, {
+			player: playerStepsAsk(stepsCap, extraEpisodes, episodeNum, {
 				kitsuId: id,
 				mode: stepsMode,
 				covers: coversTo,
@@ -2949,13 +2970,18 @@
 		// equally doomed (catalog lag), and so is any episode of a
 		// delisted show ($lib/play/reload-offer). Every path lands here,
 		// including auto-play-next, which no card state would cover.
-		if (airingIsPending || deadEnd(standingOf(targetEp)) !== null) return;
+		if (airingIsPending) return;
+		const end = deadEnd(standingOf(targetEp));
+		// A step onto an episode that cannot be played right now does what
+		// its card does: it checks again, and plays it if it is back.
+		if (end === 'beyond-playable' && sourcesOn) return void onRecheckEpisode(targetEp);
+		if (end !== null) return;
 		const title = detail.canonical_title;
 		if (!title) return;
 		// Where the viewer goes from the episode switched to, asked now,
 		// so the buttons name it as the switch lands ($lib/play/player-steps).
 		void warmPlayerSteps(
-			playerStepsAsk(totalEpisodes, extraEpisodes, targetEp, {
+			playerStepsAsk(stepsCap, extraEpisodes, targetEp, {
 				kitsuId: id,
 				mode: audio,
 				version: askedCopy(id, audio, storedChoice(id))
@@ -5217,18 +5243,22 @@
 						aria-label={m.play_episodes_section_aria_label()}
 						style:--ep-columns={stripColumns(episodes.length, UI_PAGE_SIZE)}
 					>
-						{#each episodes as ep, i (ep.id)}
+						<!-- A file that holds several episodes is one card, at its
+						     first: the others draw none of their own. -->
+						{#each withoutJoinedTails(episodes, cardNumber, offered) as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
 							{@const isCurrent = n === episodeNum}
 							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
 							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}
-							{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
+							{@const capGated = !air.unaired && beyondOffered(n, playableEpisodeCount, offered)}
+							{@const join = joinStartingAt(n, offered)}
 							{@const meta = tileMeta({
 								unaired: air.unaired,
 								hasThumb: Boolean(epThumb),
 								notListed: capGated && showListed !== false,
-								length: ep.length ?? null
+								held: sourcesOn,
+								length: join ? joinedMinutes(join) : (ep.length ?? null)
 							})}
 							<!-- in: only, no out:. With a 5-col grid, simultaneously
 						     mounting outgoing + incoming cards wraps to two
@@ -5249,13 +5279,16 @@
 									class:ep-card-unaired={air.unaired || showListed === false}
 									class:ep-card-recheck={capGated && showListed !== false}
 									disabled={(switchBusy && !isCurrent) || airingIsPending || showListed === false}
+									data-joined={join ? joinedRange(join) : undefined}
 									title={air.unaired
 										? m.detail_ep_unaired_recheck_tooltip()
 										: showListed === false
 											? m.detail_ep_disabled_tooltip()
 											: capGated
-												? m.detail_ep_recheck_idle()
-												: undefined}
+												? heldTooltip(sourcesOn)
+												: join
+													? m.detail_ep_joined_tooltip({ range: joinedRange(join) })
+													: undefined}
 									onclick={() => {
 										// Unaired is the schedule's word, and cached: ask again.
 										if (air.unaired) return void onUnairedEpisode(n);
@@ -5307,7 +5340,9 @@
 									<span class="ep-card-foot">
 										<span class="ep-card-foot-row">
 											<span class="ep-card-foot-num"
-												>{m.play_episode_card_num({ episode: String(n) })}</span
+												>{m.play_episode_card_num({
+													episode: join ? joinedRange(join) : String(n)
+												})}</span
 											>
 											<!-- The dot travels with the words, so when they move
 											     under the number it does not stay behind on its line. -->
@@ -5315,6 +5350,12 @@
 												<span class="ep-card-foot-len">{unairedLabel(air.airsAt)}</span>
 											{:else if meta?.kind === 'not-listed'}
 												<span class="ep-card-foot-len">{m.detail_ep_not_listed()}</span>
+											{:else if meta?.kind === 'held'}
+												<span class="ep-card-foot-len ep-card-held"
+													><span>{m.detail_ep_held()}</span><span class="ep-card-held-again"
+														>{m.detail_ep_held_again()}</span
+													></span
+												>
 											{:else if meta?.kind === 'length'}
 												<span class="ep-card-foot-len"
 													>{m.play_episode_card_length_minutes({
@@ -7134,6 +7175,17 @@
 		font-variant-numeric: tabular-nums lining-nums;
 		letter-spacing: 0;
 		text-transform: none;
+	}
+	/* An episode that cannot be played right now says so and says what
+	   a click does, both always written, the second in the number's
+	   tier. */
+	.ep-card-held {
+		display: inline-flex;
+		flex-wrap: wrap;
+		column-gap: var(--space-2);
+	}
+	.ep-card-held-again {
+		color: var(--bone-100);
 	}
 	.ep-card-foot-title {
 		font-family: var(--font-body);

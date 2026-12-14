@@ -98,7 +98,8 @@ export function startAvailabilityLookup(
 			...(refusedByName(r) ? { refused: true } : {}),
 			// An offer says how far the episodes it holds back go; the
 			// released answer says nothing of it, and writes nothing.
-			...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {})
+			...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {}),
+			...(r.offered !== undefined ? { offered: r.offered } : {})
 		});
 		if (patch.available !== undefined) deps.setListed(patch.available);
 		deps.apply(patch);

@@ -26,9 +26,7 @@ export interface OfferedEpisodes {
 
 /** Whether whole episode `n` lies in one of `spans`. */
 export function inSpans(n: number, spans: readonly OfferSpan[]): boolean {
-	void n;
-	void spans;
-	return false;
+	return spans.some((span) => span.from <= n && n <= span.to);
 }
 
 /**
@@ -42,31 +40,28 @@ export function beyondOffered(
 	count: number | null,
 	offered: OfferedEpisodes | null
 ): boolean {
-	void offered;
-	return beyondPlayable(n, count);
+	if (!beyondPlayable(n, count)) return false;
+	return offered === null || !inSpans(Math.floor(n), offered.alsoPlayable);
 }
 
 /** The last episode that plays: the count, or the end of a run past a
  *  gap when that goes further. `null` while the count is not known. */
 export function playableTop(count: number | null, offered: OfferedEpisodes | null): number | null {
-	void offered;
-	return count;
+	if (count === null) return null;
+	return (offered?.alsoPlayable ?? []).reduce((top, span) => Math.max(top, span.to), count);
 }
 
 /** The file that holds several episodes and begins at episode `n`;
  *  `null` when none does. */
 export function joinStartingAt(n: number, offered: OfferedEpisodes | null): OfferJoined | null {
-	void n;
-	void offered;
-	return null;
+	return offered?.joined.find((join) => join.first === n) ?? null;
 }
 
 /** Whether episode `n` is held inside a file that begins before it:
  *  its tile is the file's, and it draws none of its own. */
 export function insideJoin(n: number, offered: OfferedEpisodes | null): boolean {
-	void n;
-	void offered;
-	return false;
+	if (!Number.isInteger(n)) return false;
+	return (offered?.joined ?? []).some((join) => join.first < n && n <= join.last);
 }
 
 /** `episodes` less those inside a file that begins before them. */
@@ -75,22 +70,22 @@ export function withoutJoinedTails<T>(
 	numberOf: (episode: T) => number | null,
 	offered: OfferedEpisodes | null
 ): T[] {
-	void numberOf;
-	void offered;
-	return [...episodes];
+	if (offered === null || offered.joined.length === 0) return [...episodes];
+	return episodes.filter((episode) => {
+		const n = numberOf(episode);
+		return n === null || !insideJoin(n, offered);
+	});
 }
 
 /** How a file that holds several episodes is numbered on its tile:
  *  its first and last episode. */
 export function joinedRange(join: OfferJoined): string {
-	void join;
-	return '';
+	return `${join.first}–${join.last}`;
 }
 
 /** A file's length in whole minutes, at least one. */
 export function joinedMinutes(join: OfferJoined): number {
-	void join;
-	return 0;
+	return Math.max(1, Math.round(join.secs / 60));
 }
 
 /**
@@ -105,8 +100,7 @@ export function heldEpisode(
 	offered: OfferedEpisodes | null,
 	extras: readonly string[]
 ): boolean {
-	void episode;
-	void offered;
-	void extras;
-	return false;
+	if (offered === null || !Number.isFinite(episode) || episode <= 0) return false;
+	if (Number.isInteger(episode)) return inSpans(episode, offered.withheld);
+	return !extras.some((tag) => Number(tag) === episode);
 }

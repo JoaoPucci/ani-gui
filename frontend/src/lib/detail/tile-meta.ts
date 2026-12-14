@@ -38,8 +38,8 @@ export interface TileState {
  * its length: dimmed colours alone, which a contrast theme replaces, would
  * not say it. Otherwise the length, when known.
  */
-export function tileMeta({ unaired, hasThumb, notListed, length }: TileState): TileMeta {
+export function tileMeta({ unaired, hasThumb, notListed, held, length }: TileState): TileMeta {
 	if (unaired) return hasThumb ? { kind: 'unaired' } : null;
-	if (notListed) return { kind: 'not-listed' };
+	if (notListed) return held === true ? { kind: 'held' } : { kind: 'not-listed' };
 	return length ? { kind: 'length', minutes: length } : null;
 }
