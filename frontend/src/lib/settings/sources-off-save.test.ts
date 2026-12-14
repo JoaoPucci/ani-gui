@@ -26,10 +26,10 @@ function page(start: Config | null) {
 }
 
 describe('the switched-off list a Settings switch saves', () => {
-	it('drops the waiting write, holds the list at once, saves it, then says it saved', async () => {
+	it("holds the list, saves it, then says it saved, leaving a typed value's write to go", async () => {
 		const p = page(config([]));
 		await saveSourcesOff(p.deps, ['a']);
-		expect(p.calls).toEqual(['cancel', 'write', 'put', 'landed']);
+		expect(p.calls).toEqual(['write', 'put', 'landed']);
 		expect(p.deps.put).toHaveBeenCalledWith(config(['a']));
 		// The page is told what landed: the whole settings sent.
 		expect(p.deps.landed).toHaveBeenCalledWith(config(['a']));

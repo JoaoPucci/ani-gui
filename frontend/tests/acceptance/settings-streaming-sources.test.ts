@@ -435,6 +435,38 @@ describe('with the rollout switch on', () => {
 		expect(backend.landed().sources_off).toEqual(['second']);
 	});
 
+	it("a value typed just before a switch is pressed is saved even when the switch's write fails", async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		typeCacheCap('750');
+		switchOf('second')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		backend.writes[0].release(false);
+		// The typed value's own write still goes, with the list kept.
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.image_cache_cap_mb).toBe(750);
+		expect(backend.writes[1].body.sources_off).toEqual([]);
+		backend.writes[1].release(true);
+	});
+
+	it('a value typed just before another setting changes is saved even when that write fails', async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(autoPlay()).not.toBeNull(), { timeout: 3000 });
+		typeCacheCap('750');
+		autoPlay()!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		backend.writes[0].release(false);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.image_cache_cap_mb).toBe(750);
+		backend.writes[1].release(true);
+	});
+
 	it('a write the backend refuses is told, and the rows show what it kept', async () => {
 		launchedWith(true);
 		const seen = useBackend([ALL_ON], {

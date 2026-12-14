@@ -216,6 +216,10 @@ describe('settings — the external player command follows its type', () => {
 		await choose(m.settings_external_player_kind_vlc());
 		expect(command().value).toBe('vlc');
 		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+		// Whatever the typed value's own write does after it, the
+		// change stands.
+		await new Promise((r) => setTimeout(r, 400));
+		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
 	});
 });
 
