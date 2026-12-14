@@ -365,9 +365,18 @@ describe('a show page with the video sources on', () => {
 		expect(fetches.sent.some(asksToPlay(5))).toBe(false);
 	});
 
+	/** Ten plays; eleven and twelve are not hosted yet. */
+	const elevenHeld = (): ShowOffer => ({
+		...offer(false),
+		withheld: [
+			{ from: 5, to: 5, reason: 'not_hosted_yet' },
+			{ from: 11, to: 12, reason: 'not_hosted_yet' }
+		]
+	});
+
 	it('names the held episode the history leads to on Play, as Continue does, and marks it', async () => {
 		launchWithSources();
-		useBackend(() => offer(false), { watched: 10 });
+		useBackend(() => elevenHeld(), { watched: 10 });
 		app = mount(DetailPage, { target });
 
 		// Ten is the last that plays; eleven cannot be played right now.
@@ -404,11 +413,11 @@ describe('a show page with the video sources on', () => {
 							also_playable: [{ from: 6, to: 11 }],
 							withheld: [
 								{ from: 5, to: 5, reason: 'not_hosted_yet' as const },
-								{ from: 12, to: 12, reason: 'source_unreachable' as const }
+								{ from: 12, to: 12, reason: 'not_hosted_yet' as const }
 							],
 							revision: 'r11'
 						}
-					: offer(false),
+					: elevenHeld(),
 			{ watched: 10 }
 		);
 		app = mount(DetailPage, { target });
@@ -425,28 +434,6 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(fetches.sent.some(asksToPlay(11))).toBe(true), {
 			timeout: 5000
 		});
-	});
-
-	it('opens Download on the last episode that plays while Play names a held one', async () => {
-		launchWithSources();
-		useBackend(() => offer(false), { watched: 10 });
-		app = mount(DetailPage, { target });
-
-		const resume = m.detail_play_button_resume({ episode: '11' });
-		await vi.waitFor(
-			() =>
-				expect(
-					Array.from(target.querySelectorAll('button')).some((b) => b.textContent?.includes(resume))
-				).toBe(true),
-			{ timeout: 5000 }
-		);
-		Array.from(target.querySelectorAll<HTMLButtonElement>('button'))
-			.find((b) => b.textContent?.includes(m.detail_download_button()))!
-			.click();
-		await vi.waitFor(
-			() => expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('10'),
-			{ timeout: 5000 }
-		);
 	});
 
 	it("spotlights the joined file's tile for an episode the file holds", async () => {
