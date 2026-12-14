@@ -17,11 +17,13 @@ import { landed, saveFailed, type ErrorAction, type ErrorBlock } from './error-b
  *  write run before it has settled, and answers what it answers. */
 export function createWriteChain() {
 	let tail: Promise<unknown> = Promise.resolve();
-	return function run<T>(write: () => Promise<T>): Promise<T> {
+	function run<T>(write: () => Promise<T>): Promise<T> {
 		const turn = tail.then(write);
 		tail = turn.catch(() => {});
 		return turn;
-	};
+	}
+	/** Settles once every write started so far has settled. */
+	return Object.assign(run, { last: () => tail });
 }
 
 export type WriteChain = ReturnType<typeof createWriteChain>;
@@ -30,20 +32,33 @@ export type WriteChain = ReturnType<typeof createWriteChain>;
  *  out before it reads anyway. */
 export const READ_WAIT_MS = 3000;
 
+// One chain for every Settings page of the run (the app runs one
+// instance): a page opened while the last one's write is still out
+// reads, and writes, after it.
+let shared = createWriteChain();
+
 /** The writes of every Settings page of this run. */
 export function settingsWrites(): WriteChain {
-	return createWriteChain();
+	return shared;
 }
 
-/** Once every write `run` has started settles, or after `boundMs`. */
+/** Once every write `run` has started settles, or after `boundMs`: a
+ *  settings write has no timeout of its own, and a page must not wait
+ *  on a hung one forever. Writes made after still go after it. */
 export function settled(run: WriteChain, boundMs: number): Promise<void> {
-	void run;
-	void boundMs;
-	return Promise.resolve();
+	return new Promise<void>((resolve) => {
+		const bound = setTimeout(resolve, boundMs);
+		void run.last().then(() => {
+			clearTimeout(bound);
+			resolve();
+		});
+	});
 }
 
 /** A fresh chain of Settings writes, for a test scenario of its own. */
-export function __resetSettingsWritesForTests(): void {}
+export function __resetSettingsWritesForTests(): void {
+	shared = createWriteChain();
+}
 
 /** Save the settings `read` gives at the write's turn, with `put`, and
  *  answer what was sent. Settings not read yet save nothing. */

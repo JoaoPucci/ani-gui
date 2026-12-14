@@ -46,7 +46,13 @@
 	import { flagOn } from '$lib/flags';
 	import SourceList from '$lib/sources/SourceList.svelte';
 	import { saveSourcesOff } from '$lib/settings/sources-off-save';
-	import { createWriteChain, saveLanded, sendInTurn } from '$lib/settings/write-chain';
+	import {
+		READ_WAIT_MS,
+		saveLanded,
+		sendInTurn,
+		settingsWrites,
+		settled
+	} from '$lib/settings/write-chain';
 	import { createTypedWrite } from '$lib/settings/typed-write';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
@@ -104,8 +110,10 @@
 	const reads = beginVisit();
 	onDestroy(reads.end);
 	onMount(() => {
+		// Read once the writes a page closed before left out have landed,
+		// so the page draws what they saved and its saves carry it.
 		void reads
-			.keep(settingsGet({ signal: reads.signal }))
+			.keep(settled(inTurn, READ_WAIT_MS).then(() => settingsGet({ signal: reads.signal })))
 			.then((c) => {
 				cfg = c;
 				savedOrder = c.watch_order;
@@ -120,8 +128,9 @@
 	});
 
 	// One write at a time, each sending the settings as they stand at
-	// its turn ($lib/settings/write-chain).
-	const inTurn = createWriteChain();
+	// its turn, in one chain with every Settings page of the run
+	// ($lib/settings/write-chain).
+	const inTurn = settingsWrites();
 	// A save landed, whichever control made it ($lib/settings/write-chain).
 	function saveDone(sent: Config, actions?: ErrorAction[]) {
 		const next = saveLanded({ savedOrder, errorBlock, savedAt }, sent, Date.now(), actions);
