@@ -102,7 +102,7 @@
 				{@const line = lineText(row)}
 				<!-- A source this build cannot make is never asked: no health
 				     to show, and no check to offer. -->
-				{@const quiet = !row.on && checkedAt === undefined && !checking}
+				{@const quiet = !row.usable_here || (!row.on && checkedAt === undefined && !checking)}
 				<li
 					class="row"
 					class:row-off={!row.on}
