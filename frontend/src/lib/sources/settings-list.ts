@@ -83,7 +83,8 @@ export interface SourcesDeps {
  * failed write included. A row flips as it is pressed, before the
  * write lands, but for a press that switches a source off while a
  * save is out, which waits for it (`./switches`). A switch drawn
- * locked, pressed with no save out, writes nothing and says why.
+ * locked, pressed while no switch's save or waiting press is queued,
+ * writes nothing and says why.
  */
 export function createSourcesControl(deps: SourcesDeps) {
 	let view: SourcesView = {
