@@ -23,7 +23,7 @@
 	} from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { externalOpenLabel } from '$lib/play/external-label';
-	import { failed, landed, type ErrorBlock } from '$lib/settings/error-block';
+	import { failed, landed, type ErrorAction, type ErrorBlock } from '$lib/settings/error-block';
 	import { describeError } from '$lib/play/error-copy';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
 	import { createKindChange } from '$lib/settings/kind-change';
@@ -61,6 +61,7 @@
 	let errorBlock = $state<ErrorBlock>(null);
 	const errorHeadline = {
 		save: () => m.settings_error_save_headline(),
+		save_sources: () => m.settings_error_save_headline(),
 		clear_history: () => m.settings_clear_history_failed(),
 		clear_images: () => m.settings_clear_images_failed()
 	};
@@ -94,6 +95,18 @@
 	// after reaches it ($lib/navigation/visit).
 	const reads = beginVisit();
 	onDestroy(reads.end);
+	// A typed value's write still waiting goes as the page closes, not
+	// from a page already gone, where a page opened again could read
+	// the settings first and send them back without it. The settings
+	// are read at its turn: read while the page tears down, they answer
+	// with their value from before the typing. A failure has no page
+	// left to be told on.
+	onDestroy(() => {
+		if (!debounceHandle) return;
+		clearTimeout(debounceHandle);
+		debounceHandle = null;
+		void sendInTurn(inTurn, () => cfg, settingsPut).catch(() => {});
+	});
 	onMount(() => {
 		void reads
 			.keep(settingsGet({ signal: reads.signal }))
@@ -115,8 +128,8 @@
 	// its turn ($lib/settings/write-chain).
 	const inTurn = createWriteChain();
 	// A save landed, whichever control made it ($lib/settings/write-chain).
-	function saveDone(sent: Config) {
-		const next = saveLanded({ savedOrder, errorBlock }, sent, Date.now());
+	function saveDone(sent: Config, actions?: ErrorAction[]) {
+		const next = saveLanded({ savedOrder, errorBlock }, sent, Date.now(), actions);
 		savedOrder = next.savedOrder;
 		savedAt = next.savedAt;
 		errorBlock = next.errorBlock;
@@ -143,7 +156,8 @@
 				write: (next) => (cfg = next),
 				put: settingsPut,
 				inTurn,
-				landed: saveDone
+				// Carrying the page's settings, it stands for any save.
+				landed: (sent) => saveDone(sent, ['save', 'save_sources'])
 			},
 			off
 		);
@@ -763,7 +777,8 @@
 			<SourceList
 				storedOff={() => cfg?.sources_off ?? []}
 				{saveOff}
-				failed={(e) => (errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e)))}
+				failed={(e) =>
+					(errorBlock = failed(errorBlock, 'save_sources', describeSettingsFailure(e)))}
 				signal={reads.signal}
 			/>
 		{/if}

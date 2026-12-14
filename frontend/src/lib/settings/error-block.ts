@@ -5,10 +5,13 @@
  * the same block, headed by the action that failed. The block shows the
  * last failure until its own action lands: a save that lands does not
  * take down a clear's failure, since nothing was cleared, and a clear
- * that lands does not take down a save's.
+ * that lands does not take down a save's. A switched-off list's save
+ * fails as its own action: a save that lands without it (a typed
+ * value's, say) does not take its failure down, and one of the list
+ * takes down both.
  */
 
-export type ErrorAction = 'save' | 'clear_history' | 'clear_images';
+export type ErrorAction = 'save' | 'save_sources' | 'clear_history' | 'clear_images';
 
 /** What the block shows, or null when it is down. */
 export type ErrorBlock = { action: ErrorAction; detail: string } | null;
