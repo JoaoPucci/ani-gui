@@ -936,6 +936,7 @@
 		highlightEp = n;
 		// Only an answer still out can move the episode's tile.
 		jumpAim = availabilitySettled ? null : { episode: n, page: target };
+		jumpAimKey = rowKey;
 		gotoPage(target);
 		jumpInput = '';
 	}
@@ -952,13 +953,26 @@
 	// lands later and puts the episode's tile on another page turns the
 	// grid there ($lib/availability/jump-aim). The grid moves only by
 	// the viewer's hand, and the pager's arrows drop the aim.
-	// It waits only for the answer that was out when the jump was made:
-	// once that answer is in, a later one (the other audio, a check
-	// again) moves nothing.
+	// It waits for the show's answer while none is in; once one is in, a
+	// later one (the other audio, a check again) moves nothing. The aim
+	// belongs to the audio it was made in: picking the other one with an
+	// answer in drops it, and with none in yet it waits on the new one.
 	let jumpAim = $state<JumpAim | null>(null);
+	let jumpAimKey: string | null = null;
 	$effect(() => {
 		const aim = jumpAim;
 		if (aim === null) return;
+		const key = rowKey;
+		if (key !== jumpAimKey) {
+			// This runs ahead of the lookup's own reset, so an answer for
+			// the audio left behind still reads as in.
+			const answered = untrack(() => availabilityResolved);
+			jumpAimKey = key;
+			if (answered) {
+				jumpAim = null;
+				return;
+			}
+		}
 		const tilePage = Math.ceil(tileOf(aim.episode, offered) / UI_PAGE_SIZE);
 		const settled = availabilitySettled;
 		untrack(() => {
