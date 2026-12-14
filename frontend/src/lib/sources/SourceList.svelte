@@ -20,7 +20,7 @@
 	import { createSourcesControl, type SourcesView } from './settings-list';
 	import { awayNote, clockOf, lineText, sitesText, stillServedBy } from './source-rows';
 	import { saidText } from './said';
-	import { onBusy, onToCheck } from './check-steps';
+	import { onBusy, toCheck } from './check-steps';
 
 	interface Props {
 		/** The switched-off list the settings hold now. */
@@ -63,7 +63,7 @@
 	const said = $derived(saidText(view.said));
 	// "Check now" has something to ask while a source that is on and
 	// can be made here is not already being asked.
-	const canCheckOn = $derived(onToCheck(view.rows, view.checking).length > 0);
+	const canCheckOn = $derived(toCheck(view).length > 0);
 </script>
 
 <section class="section" data-testid="source-list">
@@ -178,12 +178,14 @@
 								type="checkbox"
 								checked={row.on}
 								aria-disabled={row.locked}
+								aria-busy={view.waiting.includes(row.id)}
 								aria-describedby={row.locked ? 'source-lock-line' : undefined}
 								aria-label={m.settings_sources_switch_aria({ name: row.name })}
 								onclick={(e) => {
-									// The last source on stays on: the click is refused
-									// here, and the line below says why.
-									if (row.locked) e.preventDefault();
+									// The control draws the switch: a press may move it
+									// at once, wait for a save, or be refused (the last
+									// source on stays on, and the line below says why).
+									e.preventDefault();
 									void control.toggle(row.id);
 								}}
 							/>

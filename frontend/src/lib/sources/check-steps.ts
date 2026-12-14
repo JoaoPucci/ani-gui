@@ -13,6 +13,12 @@ export function onToCheck(rows: readonly SourceRow[], checking: readonly string[
 	return rows.filter((r) => r.on && r.usable_here && !checking.includes(r.id)).map((r) => r.id);
 }
 
+/** The sources "Check now" asks in `view`: as `onToCheck`, and never
+ *  one whose switch was pressed off and waits to switch it. */
+export function toCheck(view: SourcesView): string[] {
+	return onToCheck(view.rows, [...view.checking, ...view.waiting]);
+}
+
 /** Whether a source that is on is being asked: "Check now" is busy. */
 export function onBusy(rows: readonly SourceRow[], checking: readonly string[]): boolean {
 	return rows.some((r) => r.on && checking.includes(r.id));

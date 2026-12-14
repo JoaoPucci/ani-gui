@@ -13,8 +13,8 @@
  */
 
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
-import { afterCheck, newerHealth, onToCheck, withFlips } from './check-steps';
-import { offAfter } from './source-rows';
+import { afterCheck, newerHealth, toCheck, withFlips } from './check-steps';
+import { createSwitches } from './switches';
 
 // The row's words live beside the control; the page and the tests
 // read them here too.
@@ -56,7 +56,7 @@ export interface SourcesView {
 	/** The locked switch was pressed: its line answers. */
 	nudged: boolean;
 	/** Sources whose switch was pressed off while a save was out, and
-	 *  that wait for it. */
+	 *  that wait for it ($lib/sources/switches). */
 	waiting: string[];
 	said: Said | null;
 }
@@ -81,8 +81,9 @@ export interface SourcesDeps {
  * the list the one before left, and the rows are read again after
  * each: what the backend reads is what the page shows, a refused or
  * failed write included. A row flips as it is pressed, before the
- * write lands. The locked switch writes nothing, and says why on
- * every press.
+ * write lands, but for a press that switches a source off while a
+ * save is out, which waits for it (`./switches`). The locked switch
+ * writes nothing, and says why on every press.
  */
 export function createSourcesControl(deps: SourcesDeps) {
 	let view: SourcesView = {
@@ -95,20 +96,21 @@ export function createSourcesControl(deps: SourcesDeps) {
 		said: null
 	};
 	let spoken = 0;
-	let queue: Promise<void> = Promise.resolve();
-	// Switches pressed whose write is still out, as pressed, and each
-	// source's last press, kept after its write lands: a save clears
-	// its source's flip only when it is that press's own.
-	const flips: Record<string, boolean> = {};
-	const lastPress: Record<string, number> = {};
-	let presses = 0;
-	// Moves when a switch's write starts and when it ends: rows asked
-	// for before it moved may predate that write, and are set aside.
-	let writes = 0;
 	const set = (next: Partial<SourcesView>) => {
 		view = { ...view, ...next };
 		deps.show(view);
 	};
+	const switches = createSwitches({
+		rows: () => view.rows,
+		draw: (rows) => set({ nudged: false, rows }),
+		nudge: () => set({ nudged: true, said: { kind: 'locked', n: ++spoken } }),
+		waiting: (waiting) => set({ waiting }),
+		saveOff: deps.saveOff,
+		storedOff: deps.storedOff,
+		failed: deps.failed,
+		reread
+	});
+	const { flips } = switches;
 
 	async function load(): Promise<void> {
 		try {
@@ -119,47 +121,15 @@ export function createSourcesControl(deps: SourcesDeps) {
 	}
 
 	async function reread(): Promise<void> {
-		const asked = writes;
+		const asked = switches.writes();
 		try {
 			const read = await deps.read();
 			// A write started or ended meanwhile, and reads again itself.
-			if (asked === writes) set({ rows: withFlips(newerHealth(view.rows, read.sources), flips) });
+			if (asked === switches.writes())
+				set({ rows: withFlips(newerHealth(view.rows, read.sources), flips) });
 		} catch {
 			/* The rows stay as drawn; the next read corrects them. */
 		}
-	}
-
-	async function save(id: string, on: boolean, press: number): Promise<void> {
-		writes += 1;
-		try {
-			await deps.saveOff(offAfter(deps.storedOff() ?? [], id, on));
-		} catch (e) {
-			deps.failed(e);
-		} finally {
-			// Written, refused, or told to a page that is gone: the reads
-			// that follow are what the backend kept, unless the switch was
-			// pressed again meanwhile, to either side.
-			if (lastPress[id] === press) delete flips[id];
-			writes += 1;
-		}
-		await reread();
-	}
-
-	function toggle(id: string): Promise<void> {
-		const row = view.rows.find((r) => r.id === id);
-		if (!row) return queue;
-		if (row.locked) {
-			set({ nudged: true, said: { kind: 'locked', n: ++spoken } });
-			return queue;
-		}
-		const on = !row.on;
-		flips[id] = on;
-		const press = ++presses;
-		lastPress[id] = press;
-		set({ nudged: false, rows: view.rows.map((r) => (r.id === id ? { ...r, on } : r)) });
-		const run = queue.then(() => save(id, on, press));
-		queue = run.catch(() => {});
-		return run;
 	}
 
 	/** Ask `id`'s site once, and keep what it said. */
@@ -167,9 +137,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 		const row = view.rows.find((r) => r.id === id);
 		if (!row || view.checking.includes(id)) return null;
 		set({ checking: [...view.checking, id] });
-		const asked = writes;
+		const asked = switches.writes();
 		const answer = await deps.check(id).catch(() => null);
-		const fresh = asked === writes;
+		const fresh = asked === switches.writes();
 		const { found, next } = afterCheck(view, row, answer, deps.now(), flips, fresh);
 		set({ ...next, checking: view.checking.filter((x) => x !== id) });
 		// Its rows were set aside: the row's health comes from a new read.
@@ -188,12 +158,12 @@ export function createSourcesControl(deps: SourcesDeps) {
 	 *  as they stood when it was read, so they are read again once all
 	 *  are in. */
 	async function checkOn(): Promise<void> {
-		const ids = onToCheck(view.rows, view.checking);
+		const ids = toCheck(view);
 		if (ids.length === 0) return;
 		const found = await Promise.all(ids.map(probe));
 		await reread();
 		set({ said: { kind: 'all', told: found.filter((t) => t !== null), n: ++spoken } });
 	}
 
-	return { load, toggle, checkNow, checkOn };
+	return { load, toggle: switches.toggle, checkNow, checkOn };
 }
