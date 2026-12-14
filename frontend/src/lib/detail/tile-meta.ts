@@ -4,11 +4,13 @@
  */
 
 /** The meta line: an unaired episode's airing, an episode the
- *  streaming catalogue does not list yet, the episode's length, or
- *  nothing. */
+ *  streaming catalogue does not list yet, one that cannot be played
+ *  right now (the same tile, as the video sources say it), the
+ *  episode's length, or nothing. */
 export type TileMeta =
 	| { kind: 'unaired' }
 	| { kind: 'not-listed' }
+	| { kind: 'held' }
 	| { kind: 'length'; minutes: number }
 	| null;
 
@@ -20,6 +22,10 @@ export interface TileState {
 	hasThumb: boolean;
 	/** Past the catalogue's count, so asked about again on a click. */
 	notListed: boolean;
+	/** Whether such an episode is said to be one that cannot be played
+	 *  right now, as with the video sources on, rather than one not
+	 *  listed yet. Absent is the released wording. */
+	held?: boolean;
 	/** The episode's length in minutes, if known. */
 	length: number | null;
 }
@@ -27,8 +33,9 @@ export interface TileState {
 /**
  * The meta line for a tile. An unaired episode's airing shows here
  * under a picture; without one, its placeholder shows it. An episode
- * past the catalogue is said to be not listed yet, in place of its
- * length: dimmed colours alone, which a contrast theme replaces, would
+ * past the catalogue is said to be not listed yet (with the video
+ * sources on, to be one that cannot be played right now), in place of
+ * its length: dimmed colours alone, which a contrast theme replaces, would
  * not say it. Otherwise the length, when known.
  */
 export function tileMeta({ unaired, hasThumb, notListed, length }: TileState): TileMeta {

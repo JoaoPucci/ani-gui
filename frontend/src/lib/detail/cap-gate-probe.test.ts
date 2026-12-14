@@ -427,6 +427,34 @@ describe('createCapGateProbe', () => {
 		]);
 	});
 
+	it('plays a hole a fresh offer now has past the gap, and hands back what it says', async () => {
+		const d = deferredProbe();
+		const { gate, cleared, stillGated, refreshes } = harness(d.probe);
+
+		gate.request(5);
+		gate.request(7);
+		// One to four play, five is still a hole, and six to ten play
+		// past it: seven is there now, five is not.
+		const offered = {
+			alsoPlayable: [{ from: 6, to: 10 }],
+			withheld: [{ from: 5, to: 5 }],
+			joined: []
+		};
+		d.release(4, false, { heldUpto: 5, offered });
+		await flush();
+
+		expect(cleared).toEqual([{ episode: 7, count: 4 }]);
+		expect(stillGated).toEqual([5]);
+		expect(refreshes[0]).toEqual({
+			available: true,
+			count: 4,
+			extraEpisodes: [],
+			versions: [],
+			heldUpto: 5,
+			offered
+		});
+	});
+
 	it('says it could not check an episode a source that did not answer may hold', async () => {
 		const d = deferredProbe();
 		const { gate, failed, failedRefreshes, stillGated } = harness(d.probe);

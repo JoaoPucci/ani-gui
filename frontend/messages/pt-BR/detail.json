@@ -182,5 +182,10 @@
 	"link_failed_gone": "Esse anime não está mais no Kitsu.",
 	"link_failed": "Não foi possível salvar o anime. Tente de novo.",
 	"link_linking": "Salvando…",
-	"link_confirm_rows": "As outras entradas dele no seu histórico também mudam."
+	"link_confirm_rows": "As outras entradas dele no seu histórico também mudam.",
+	"ep_held": "Indisponível no momento",
+	"ep_held_again": "Verificar de novo",
+	"ep_held_tooltip": "Indisponível no momento. Clique para verificar de novo.",
+	"ep_held_still": "O episódio {episode} continua indisponível. Tente de novo mais tarde.",
+	"ep_joined_tooltip": "Episódios {range} em um só vídeo"
 }

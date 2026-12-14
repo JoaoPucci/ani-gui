@@ -2145,7 +2145,8 @@ describe('checkAvailability / availabilityBatch / availabilityWarm', () => {
 			episode_count_approximate: false,
 			provider: null,
 			heldUpto: null,
-			unreachable: []
+			unreachable: [],
+			offered: { alsoPlayable: [], withheld: [], joined: [] }
 		});
 		expect(first).toEqual(read(8));
 		await vi.waitFor(() => expect(onRefill).toHaveBeenCalledWith(read(12)));

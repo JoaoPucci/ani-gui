@@ -442,6 +442,26 @@ describe("startAvailabilityLookup — the show's versions", () => {
 		expect('heldUpto' in answers[1]).toBe(false);
 	});
 
+	it('hands the writeback what an offer says past the count, when it says', async () => {
+		const offered = {
+			alsoPlayable: [{ from: 6, to: 10 }],
+			withheld: [{ from: 5, to: 5 }],
+			joined: []
+		};
+		const h = harness(() => Promise.resolve({ ...answer({ episode_count: 4 }), offered }));
+		const answers: AvailabilityAnswer[] = [];
+		h.deps.begin = () => (a) => {
+			answers.push(a);
+			return {};
+		};
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		h.landings[0](answer({ episode_count: 12 }));
+
+		expect(answers[0].offered).toEqual(offered);
+		expect('offered' in answers[1]).toBe(false);
+	});
+
 	it('writes nothing from a landing once the lookup was cancelled', async () => {
 		const h = harness(() => Promise.resolve(answer({ episode_count: 8 })));
 		const cancel = startAvailabilityLookup(SUBJECT, 'sub', h.deps);

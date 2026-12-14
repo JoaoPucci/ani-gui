@@ -1,0 +1,260 @@
+// Acceptance: a show's episode tiles say what the video sources found.
+//
+// With the switch on, the answer is the sources' offer. Here one to
+// four play, five is a hole nobody has, six to ten play past it,
+// eleven and twelve are held by a source that did not answer, and the
+// file at one holds episodes one and two. The grid draws:
+//
+// - one tile "1–2" for the file, with its real length, and no tile 2;
+// - five, eleven and twelve as tiles that cannot be played right now,
+//   with "Check again" written on them;
+// - six to ten as tiles that play.
+//
+// A click on a held tile checks again, and plays the episode at once
+// when it is back. With the switch off the page reads the released
+// answer and draws "Not listed yet", as it always has.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page, setParams } from './page-state.svelte';
+import { appConfig, kitsuRef } from './home-handlers';
+import { watchPageFetches, type PageFetch } from './page-fetches';
+import { m } from '../../src/lib/paraglide/messages';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { availabilityAnswer, sessionAnswer } from '../answers';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
+
+import type {
+	AiringStatus,
+	AvailabilityResponse,
+	Config,
+	CreateSessionResponse,
+	HistoryRowByKitsu,
+	KitsuAnimeRef,
+	KitsuEpisode
+} from '../../src/lib/api';
+import type { ShowOffer } from '../../src/lib/availability/offer';
+
+const KITSU_ID = '42';
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+let fetches: ReturnType<typeof watchPageFetches>;
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+
+/** The window launched with the video sources on. */
+function launchWithSources(): void {
+	const w = window as unknown as FlagsBridge;
+	bridge = w.aniGui;
+	w.aniGui = { ...bridge, flags: { ...bridge?.flags, video_sources: true } };
+}
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
+	localStorage.clear();
+	setParams({ id: KITSU_ID });
+	fetches = watchPageFetches();
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
+	if (app) unmount(app);
+	app = null;
+	target.remove();
+	localStorage.clear();
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge;
+	bridge = null;
+});
+
+/** The sources' offer: as above, or with five back once checked. */
+function offer(fiveBack: boolean): ShowOffer {
+	return {
+		available: true,
+		episode_count: fiveBack ? 10 : 4,
+		extra_episodes: [],
+		known_upto: 12,
+		also_playable: fiveBack ? [] : [{ from: 6, to: 10 }],
+		withheld: [
+			...(fiveBack ? [] : [{ from: 5, to: 5, reason: 'not_hosted_yet' as const }]),
+			{ from: 11, to: 12, reason: 'source_unreachable' as const }
+		],
+		joined: [{ first: 1, last: 2, secs: 2866 }],
+		pending: false,
+		revision: fiveBack ? 'r10' : 'r4'
+	};
+}
+
+/** The catalogue's twelve episodes. */
+function episodes(): KitsuEpisode[] {
+	return Array.from({ length: 12 }, (_, i) => i + 1).map((n) => ({
+		id: `ep-${n}`,
+		number: n,
+		relative_number: n,
+		canonical_title: `Episode ${n}`,
+		season_number: 1,
+		length: 24,
+		synopsis: null,
+		airdate: '2019-01-01',
+		thumbnail: null
+	}));
+}
+
+/** A backend answering every check with `answer(checked)`, where
+ *  `checked` says whether a check again has been asked. */
+function useBackend(answer: (checked: boolean) => ShowOffer | AvailabilityResponse) {
+	let checked = false;
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, 'A Holed Show', 12),
+				status: 'finished'
+			})
+		),
+		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+			const body = (await request.json()) as { bypass_cache?: boolean };
+			if (body.bypass_cache === true) checked = true;
+			return HttpResponse.json<ShowOffer | AvailabilityResponse>(answer(checked));
+		}),
+		http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+			HttpResponse.json<AiringStatus>({
+				aired: null,
+				next_episode: null,
+				next_airing_at: null,
+				upcoming: []
+			})
+		),
+		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
+			const p = new URL(request.url).searchParams.get('page') ?? '1';
+			return HttpResponse.json<KitsuEpisode[]>(p === '1' ? episodes() : []);
+		}),
+		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
+		http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
+			HttpResponse.json<HistoryRowByKitsu | null>(null)
+		),
+		http.get(`${API_BASE}/api/download/default-dir`, () =>
+			HttpResponse.json<string | null>('/tmp')
+		),
+		http.post(`${API_BASE}/api/play`, () =>
+			HttpResponse.json<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 'session-1',
+					media_url: `${API_BASE}/s/session-1/master.m3u8`,
+					media_kind: 'hls'
+				})
+			)
+		),
+		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
+	);
+}
+
+const tile = (n: number) =>
+	(target.querySelector(`li[data-ep-num="${n}"] button`) as HTMLButtonElement | null) ?? null;
+const text = (n: number) => tile(n)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+/** Whether tile `n` says it cannot be played right now, and how to
+ *  check again. */
+const held = (n: number) =>
+	text(n).includes(m.detail_ep_held()) && text(n).includes(m.detail_ep_held_again());
+/** A play of episode `n` the viewer asked for. */
+const asksToPlay = (n: number) => (r: PageFetch) =>
+	r.path === '/api/play' && r.body.episode === String(n) && !r.body.prefetch;
+
+describe('a show page with the video sources on', () => {
+	it('draws the joined file once, holes and held episodes as held, and past a gap as playable', async () => {
+		launchWithSources();
+		useBackend(() => offer(false));
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(held(12)).toBe(true), { timeout: 5000 });
+		// The tile drawn for 2 before the answer landed leaves.
+		await vi.waitFor(() => expect(tile(2)).toBeNull(), { timeout: 5000 });
+		// One tile for the file at one, numbered 1–2, timed as the file.
+		expect(tile(1)?.getAttribute('data-joined')).toBe('1–2');
+		expect(text(1)).toContain('1–2');
+		expect(text(1)).toContain(m.detail_episode_length_suffix({ minutes: '48' }));
+		expect(tile(1)?.getAttribute('title')).toBe(m.detail_ep_joined_tooltip({ range: '1–2' }));
+		// The hole and the held tail say so, both lines always written.
+		for (const n of [5, 11, 12]) {
+			expect(held(n), `episode ${n}`).toBe(true);
+			expect(tile(n)?.getAttribute('title')).toBe(m.detail_ep_held_tooltip());
+			expect(text(n)).not.toContain(m.detail_ep_not_listed());
+		}
+		// Past the gap, the episodes play.
+		for (const n of [3, 4, 6, 10]) expect(held(n), `episode ${n}`).toBe(false);
+		expect(text(7)).toContain(m.detail_episode_length_suffix({ minutes: '24' }));
+	});
+
+	it('checks a held tile again on a click, and plays it at once when it is back', async () => {
+		launchWithSources();
+		useBackend((checked) => offer(checked));
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(held(5)).toBe(true), { timeout: 5000 });
+		tile(5)!.click();
+		await vi.waitFor(() => expect(fetches.sent.some(asksToPlay(5))).toBe(true), {
+			timeout: 5000
+		});
+	});
+
+	it('says which episode still cannot be played when the check again finds it still held', async () => {
+		launchWithSources();
+		useBackend(() => offer(false));
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(held(5)).toBe(true), { timeout: 5000 });
+		tile(5)!.click();
+		await vi.waitFor(
+			() =>
+				expect(toastStore.items.map((t) => t.message)).toContain(
+					m.detail_ep_held_still({ episode: '5' })
+				),
+			{ timeout: 5000 }
+		);
+		expect(fetches.sent.some(asksToPlay(5))).toBe(false);
+	});
+});
+
+describe('a show page with the video sources off', () => {
+	it('draws past the count as not listed yet, as released', async () => {
+		useBackend(() =>
+			availabilityAnswer({
+				available: true,
+				episode_count: 4,
+				extra_episodes: [],
+				episode_count_approximate: false
+			})
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(text(5)).toContain(m.detail_ep_not_listed()), {
+			timeout: 5000
+		});
+		expect(held(5)).toBe(false);
+		expect(tile(5)?.getAttribute('title')).toBe(m.detail_ep_recheck_idle());
+		expect(tile(2)).not.toBeNull();
+		expect(tile(1)?.hasAttribute('data-joined')).toBe(false);
+	});
+});

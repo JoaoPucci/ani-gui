@@ -27,11 +27,13 @@ const read = (count: number): AvailabilityResponse => ({
 });
 
 /** An offer as the pages read it: the released answer's fields, and
- *  no episode held back by the offers here, which withhold none. */
+ *  no episode held back by the offers here, which withhold none and
+ *  say nothing past their count. */
 const readOffer = (count: number): PageAvailability => ({
 	...read(count),
 	heldUpto: null,
-	unreachable: []
+	unreachable: [],
+	offered: { alsoPlayable: [], withheld: [], joined: [] }
 });
 
 type Answer = Served<AvailabilityResponse | ShowOffer>;

@@ -67,6 +67,22 @@ describe('mergeRow — a patch writes only the fields it carries', () => {
 		expect(rowFor(row, audioKey('42', 'dub')).heldUpto).toBeNull();
 	});
 
+	it('keeps what an offer says past the count, with the answer that said it', () => {
+		const offered = {
+			alsoPlayable: [{ from: 6, to: 10 }],
+			withheld: [{ from: 5, to: 5 }],
+			joined: []
+		};
+		expect(UNKNOWN_ROW.offered).toBeNull();
+		let row = mergeRow(null, SUB, { available: true, count: 4, offered });
+		expect(rowFor(row, SUB).offered).toEqual(offered);
+		// A patch that says nothing of it keeps it.
+		row = mergeRow(row, SUB, { available: true });
+		expect(rowFor(row, SUB).offered).toEqual(offered);
+		// Another audio starts from nothing known.
+		expect(rowFor(row, audioKey('42', 'dub')).offered).toBeNull();
+	});
+
 	it('writes nothing before the show is known', () => {
 		const row = mergeRow(null, SUB, { available: true });
 		expect(mergeRow(row, null, { available: false })).toBe(row);

@@ -21,6 +21,7 @@
  */
 
 import type { AvailabilityResponse, VersionKind } from '$lib/api';
+import type { OfferedEpisodes } from './episode-offer';
 
 /** Why episodes that exist cannot be played now. */
 export const OFFER_WITHHELD_REASONS = ['not_hosted_yet', 'source_unreachable'] as const;
@@ -96,6 +97,10 @@ export interface PageAvailability extends AvailabilityResponse {
 	 *  them, or may, could not be asked or did not answer. Absent from
 	 *  the released answer. */
 	unreachable?: OfferSpan[];
+	/** From an offer: what it says of the episodes beyond its count
+	 *  ($lib/availability/episode-offer). Absent from the released
+	 *  answer. */
+	offered?: OfferedEpisodes;
 }
 
 /** Whether `answer` is the video sources' answer: only an offer
@@ -111,14 +116,15 @@ export function isOffer(answer: AvailabilityResponse | ShowOffer): answer is Sho
  * An offer names no provider, and its count is never an approximate
  * one. Its copies are listed only when at least two are of a kind in
  * `kinds`, the ones the pages have a name for: a picker with one
- * entry picks nothing. Of what it withholds, the runs a source that
- * could not be asked or did not answer holds are read (`unreachable`),
- * and with a count stated, the last of their episodes (`heldUpto`), so
- * the pages keep drawing them, dimmed. With no count nothing on a page
- * is gated, and an episode drawn past what is known would read as
- * playable. What an offer says beyond that (how far the show is known
- * to go, the runs it withholds for other reasons, Continue's episode)
- * is not read here.
+ * entry picks nothing. Of what it withholds, with a count stated, the
+ * last episode (`heldUpto`) is read, whatever the reason, so the pages
+ * keep drawing them, dimmed, to be checked again. With no count
+ * nothing on a page is gated, and an episode drawn past what is known
+ * would read as playable. The runs a source that could not be asked or
+ * did not answer holds are read apart (`unreachable`): a check again
+ * did not read for them. The runs that play past a gap, every run it
+ * withholds and the files that hold several episodes go to the pages
+ * as `offered`. How far the show is known to go is not read here.
  */
 export function asAvailability(
 	answer: AvailabilityResponse | ShowOffer,
@@ -141,12 +147,15 @@ export function asAvailability(
 	};
 }
 
+/** A run's two ends, and nothing else it carries. */
+function span({ from, to }: OfferSpan): OfferSpan {
+	return { from, to };
+}
+
 /** The runs of `withheld` held back because a source that holds them,
  *  or may, could not be asked or did not answer. */
 function unreachable(withheld: readonly OfferWithheld[]): OfferSpan[] {
-	return withheld
-		.filter((run) => run.reason === 'source_unreachable')
-		.map(({ from, to }) => ({ from, to }));
+	return withheld.filter((run) => run.reason === 'source_unreachable').map(span);
 }
 
 /** The last episode of `runs`, `null` with none. */
