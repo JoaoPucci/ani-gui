@@ -665,14 +665,17 @@ describe('rows read before a switch was saved', () => {
 				const failsAt: Record<string, number[]> = {};
 				const fails = () => t.deps.failed.mock.calls.length;
 				// Counted, not thrown: a throw here would read as a failed save.
-				let wrongTold = 0;
+				const wrongTold: unknown[] = [];
 				t.deps.saveOff.mockImplementation((off: string[], told?: boolean) => {
 					const id = ids.find((x) => off.includes(x) !== stored().includes(x));
 					out.push({ id: id!, at: pressed[id!] ?? 0 });
 					// Told: no failure was told since its press was made. A
 					// save that leaves the list as it is names no source.
 					if (id !== undefined) {
-						if (!(failsAt[id] ?? []).map((f) => f === fails()).includes(told!)) wrongTold += 1;
+						const candidates = failsAt[id] ?? [];
+						if (!candidates.map((f) => f === fails()).includes(told!)) {
+							wrongTold.push({ id, told, candidates: [...candidates], fails: fails() });
+						}
 						failsAt[id]?.shift();
 					}
 					return sent(off);
@@ -755,11 +758,16 @@ describe('rows read before a switch was saved', () => {
 				for (const [error] of t.deps.failed.mock.calls) {
 					expect((error as Error).message).not.toBe(ALL_OFF);
 				}
-				expect(wrongTold).toBe(0);
+				expect(wrongTold).toEqual([]);
 			}),
 			{
 				numRuns: 300,
 				examples: [
+					// b waits behind a's save, which fails: b's save was not told.
+					[
+						['a', 'b', 'c'],
+						['press a', 'press b', 'refuse', 'land']
+					],
 					[
 						['a', 'b'],
 						['press a', 'press a', 'press a', 'land', 'land', 'check']

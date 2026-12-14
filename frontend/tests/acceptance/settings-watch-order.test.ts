@@ -179,7 +179,10 @@ describe('settings — a change of the watch order', () => {
 		await until(() => group() !== null, 'the watch-order choice');
 		button(m.watchorder_setting_released())!.click();
 		await until(() => puts.length > 0, 'the refused write');
-		await new Promise((r) => setTimeout(r, 50));
+		await until(
+			() => target.textContent?.includes(m.settings_error_save_headline()) ?? false,
+			'the failure told'
+		);
 		expect(rememberedAnswer('42')).toEqual(shown);
 		const cap = target.querySelector<HTMLInputElement>(
 			`input[aria-label="${m.settings_image_cache_cap_aria_label()}"]`
