@@ -50,17 +50,17 @@ export function withOffer(
 	kitsuId: string,
 	answer: Partial<HeldAnswer> | null | undefined
 ): ShowOffers {
-	void kitsuId;
-	void answer;
-	return book;
+	if (!answer?.offered) return book;
+	return {
+		...book,
+		[kitsuId]: { offered: answer.offered, extras: answer.extra_episodes ?? [] }
+	};
 }
 
 /** The cap a card of `kitsuId` asks where it goes with: `cap`, or on
  *  through what the show's check said plays past a gap and holds back. */
 export function continueCap(book: ShowOffers, kitsuId: string, cap: number | null): number | null {
-	void book;
-	void kitsuId;
-	return cap;
+	return heldTop(cap, book[kitsuId]?.offered ?? null);
 }
 
 /** The caps of every matched row that has one, as `continueCap` reads
@@ -70,29 +70,29 @@ export function continueCaps(
 	matches: Readonly<Record<string, KitsuAnimeRef | null | undefined>>,
 	book: ShowOffers
 ): Record<string, number> {
-	void matches;
-	void book;
-	return { ...counts };
+	const caps: Record<string, number> = {};
+	for (const [rowId, count] of Object.entries(counts)) {
+		const kitsuId = matches[rowId]?.id;
+		caps[rowId] = kitsuId ? (continueCap(book, kitsuId, count) ?? count) : count;
+	}
+	return caps;
 }
 
 /** Whether the episode a card of `kitsuId` names cannot be played
  *  right now. Unknown, or nothing said past the count: it can. */
 export function cardHeld(book: ShowOffers, kitsuId: string, episode: number | null): boolean {
-	void book;
-	void kitsuId;
-	void episode;
-	return false;
+	const offer = book[kitsuId];
+	if (episode === null || !offer) return false;
+	return heldEpisode(episode, offer.offered, offer.extras);
 }
 
 /** Whether a fresh check has `episode` back: carried, and neither held
  *  back nor past what plays. */
 export function backAfterCheck(answer: HeldAnswer, episode: number): boolean {
-	void answer;
-	void episode;
-	void beyondOffered;
-	void heldEpisode;
-	void heldTop;
-	return false;
+	if (!answer.available) return false;
+	const offered = answer.offered ?? null;
+	if (heldEpisode(episode, offered, answer.extra_episodes)) return false;
+	return !(Number.isInteger(episode) && beyondOffered(episode, answer.episode_count, offered));
 }
 
 export interface CheckHeldDeps {
@@ -115,7 +115,13 @@ export interface CheckHeldDeps {
  *  else the viewer is told it still cannot be played. A check that
  *  fails says the same: nothing changed that the viewer can act on. */
 export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Promise<boolean> {
-	void episode;
-	void deps;
-	return false;
+	deps.onBusy(true);
+	const answer = await deps.ask().catch(() => null);
+	deps.onBusy(false);
+	if (deps.isCurrent?.() === false) return false;
+	if (answer !== null) deps.record(answer);
+	const back = answer !== null && backAfterCheck(answer, episode);
+	if (back) deps.play();
+	else deps.stillHeld();
+	return back;
 }

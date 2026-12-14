@@ -57,7 +57,9 @@ export function playableTop(count: number | null, offered: OfferedEpisodes | nul
  *  episode just aired that no source carries yet, a hole). `null`
  *  while the count is not known. */
 export function heldTop(count: number | null, offered: OfferedEpisodes | null): number | null {
-	return playableTop(count, offered);
+	const top = playableTop(count, offered);
+	if (top === null) return null;
+	return (offered?.withheld ?? []).reduce((end, span) => Math.max(end, span.to), top);
 }
 
 /** The file that holds several episodes and begins at episode `n`;

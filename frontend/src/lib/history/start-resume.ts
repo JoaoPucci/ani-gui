@@ -269,7 +269,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const answered = await deps
 			.steps([
 				{
-					cap: resolved.cap,
+					cap: deps.stepsCap ? deps.stepsCap(match.id, resolved.cap) : resolved.cap,
 					last_watched: last,
 					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
 					kitsu_id: match.id,

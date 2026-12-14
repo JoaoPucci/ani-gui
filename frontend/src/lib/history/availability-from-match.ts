@@ -50,7 +50,7 @@ export function makeFetchAvailability(
 		};
 		// A check again past what is kept: a card that cannot be played
 		// right now asks whether it is back ($lib/history/continue-held).
-		void opts?.bypassCache;
+		if (opts?.bypassCache === true) args.bypass_cache = true;
 		// The caller's page, when it names one; otherwise the probe
 		// takes the page it is asked on.
 		return signal ? checkAvailabilityFn(args, { signal }) : checkAvailabilityFn(args);
