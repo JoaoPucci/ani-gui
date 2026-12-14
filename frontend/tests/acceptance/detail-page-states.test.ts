@@ -826,7 +826,6 @@ describe('a show page with the video sources on', () => {
 				})
 			)
 		);
-		setUrl(`/anime/${KITSU_ID}`, { ep: '3' });
 		app = mount(DetailPage, { target });
 
 		await vi.waitFor(() => expect(tile(2)?.getAttribute('data-joined')).toBe('2–3'), {
@@ -834,10 +833,10 @@ describe('a show page with the video sources on', () => {
 		});
 		expect(tile(3)).toBeNull();
 		expect(tile(4)).not.toBeNull();
-		// The episode asked for in the address is spotlit on its file's tile.
-		await vi.waitFor(() =>
-			expect(tile(2)?.closest('li')?.classList.contains('ep-highlight')).toBe(true)
-		);
+		// The grid offers no jump: nothing spotlights a tile there.
+		expect(
+			target.querySelector(`input[aria-label="${m.detail_episodes_jump_placeholder()}"]`)
+		).toBeNull();
 	});
 
 	it("draws another copy's episodes apart: the joins are the numbered copy's", async () => {
