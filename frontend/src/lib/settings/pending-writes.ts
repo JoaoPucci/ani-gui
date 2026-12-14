@@ -60,6 +60,11 @@ export function createPendingWrites(chain: () => WriteChain, tell: (pending: boo
 		async flush(): Promise<void> {
 			await Promise.allSettled([...held].map(async (h) => h.close()));
 			await chain().last();
+		},
+		/** Nothing held, and nothing told: a test scenario of its own. */
+		reset(): void {
+			held.clear();
+			told = false;
 		}
 	};
 }
@@ -69,3 +74,8 @@ export const pendingWrites = createPendingWrites(settingsWrites, (pending) => {
 	if (typeof window !== 'undefined') window.aniGui?.settings?.pending(pending);
 });
 watchSettingsWrites(pendingWrites.report);
+
+/** The run's pending writes afresh, for a test scenario of its own. */
+export function __resetPendingWritesForTests(): void {
+	pendingWrites.reset();
+}

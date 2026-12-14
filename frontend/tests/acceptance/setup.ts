@@ -21,6 +21,7 @@ import { forgetAnswers } from '../../src/lib/watch-order/session-memo';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import { __resetGuessPlaysForTests } from '../../src/lib/history/guess-plays';
 import { __resetSettingsWritesForTests } from '../../src/lib/settings/write-chain';
+import { __resetPendingWritesForTests } from '../../src/lib/settings/pending-writes';
 import { candidates, cardLines, verdict } from '../../src/test/link-rules-fake';
 import { heroPick } from '../../src/test/hero-pick-fake';
 import { fakeOtherAudio, fakeSteps, otherAudioBatch } from '../../src/test/steps-fake';
@@ -623,6 +624,9 @@ beforeEach(() => __resetGuessPlaysForTests());
 // ($lib/settings/write-chain): a write an earlier scenario left out
 // would hold this one's first read of the settings.
 beforeEach(() => __resetSettingsWritesForTests());
+// What the window was told of them, and what pages held back, too: a
+// wait an earlier scenario left told would keep this one's untold.
+beforeEach(() => __resetPendingWritesForTests());
 
 aroundEach(async (runScenario, context) => {
 	await owner.run({ name: context.task.name, ended: false, reported: false }, runScenario);

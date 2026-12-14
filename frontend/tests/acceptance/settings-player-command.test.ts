@@ -324,7 +324,10 @@ describe('settings — a close while the player type changes', () => {
 		// What the window is told: main holds a close only once told
 		// that writes wait.
 		const told: boolean[] = [];
-		(window as unknown as { aniGui?: unknown }).aniGui = {
+		const w = window as unknown as { aniGui?: Record<string, unknown> };
+		const bridge = w.aniGui;
+		w.aniGui = {
+			...bridge,
 			settings: { pending: (p: boolean) => told.push(p), onFlush: () => {} }
 		};
 		try {
@@ -350,7 +353,7 @@ describe('settings — a close while the player type changes', () => {
 			expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
 			await vi.waitFor(() => expect(told.at(-1)).toBe(false));
 		} finally {
-			delete (window as unknown as { aniGui?: unknown }).aniGui;
+			w.aniGui = bridge;
 		}
 	});
 

@@ -261,3 +261,33 @@ describe('a tell that failed', () => {
 		expect(told).toEqual([true, false]);
 	});
 });
+
+describe('pending writes afresh', () => {
+	it('hold nothing and have told nothing, so the next wait is told again', () => {
+		const { p, told } = pending();
+		const w = typed();
+		p.hold(w);
+		w.set(true);
+		p.report();
+		expect(told).toEqual([true]);
+		p.reset();
+		// What was held is gone, and nothing was told of it.
+		p.report();
+		expect(told).toEqual([true]);
+		const again = typed();
+		p.hold(again);
+		again.set(true);
+		p.report();
+		expect(told).toEqual([true, true]);
+	});
+});
+
+describe("the run's pending writes afresh", () => {
+	it('hold nothing, so a flush waits for nothing a scenario before left', async () => {
+		const { pendingWrites, __resetPendingWritesForTests } = await import('./pending-writes');
+		const left = { waiting: () => true, close: () => new Promise<void>(() => {}) };
+		pendingWrites.hold(left);
+		__resetPendingWritesForTests();
+		await pendingWrites.flush();
+	});
+});
