@@ -100,6 +100,60 @@ describe("the Settings writes' pending state, told to the window", () => {
 		expect(order).toEqual(['typed value sent', 'write landed', 'flushed']);
 	});
 
+	it("counts every held source of writes: the typed value's and the switches' queue", () => {
+		const { p, told } = pending();
+		const typedValue = typed();
+		const presses = typed();
+		p.hold(typedValue);
+		const releasePresses = p.hold(presses);
+		presses.set(true);
+		p.report();
+		expect(told).toEqual([true]);
+		releasePresses();
+		expect(told).toEqual([true, false]);
+		typedValue.set(true);
+		p.report();
+		expect(told).toEqual([true, false, true]);
+	});
+
+	it('flushes only once a held source has drained, then waits for the writes it started', async () => {
+		const { p, chain } = pending();
+		const order: string[] = [];
+		let drain = () => {};
+		let land = () => {};
+		p.hold(typed());
+		p.hold({
+			waiting: () => true,
+			// The switches' queue: its last press enters the chain only
+			// once the press before it has landed.
+			close: () =>
+				new Promise<void>((resolve) => {
+					drain = () => {
+						order.push('last press saving');
+						void chain(
+							() =>
+								new Promise<void>((landed) => {
+									land = () => {
+										order.push('last press landed');
+										landed();
+									};
+								})
+						);
+						resolve();
+					};
+				})
+		});
+		const flushed = p.flush().then(() => order.push('flushed'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(order).toEqual([]);
+		drain();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(order).toEqual(['last press saving']);
+		land();
+		await flushed;
+		expect(order).toEqual(['last press saving', 'last press landed', 'flushed']);
+	});
+
 	it('flushes at once with nothing waiting', async () => {
 		const { p } = pending();
 		const done = vi.fn();

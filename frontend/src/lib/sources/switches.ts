@@ -42,6 +42,8 @@ export interface SwitchesHost {
 	failed(error: unknown): void;
 	/** Read the rows again and draw them. */
 	reread(): Promise<void>;
+	/** Whether a press waits, or its save is still to finish, changed. */
+	changed?(): void;
 }
 
 /** Whether a click on `id`'s switch, which left its box `checked`, is
@@ -144,5 +146,13 @@ export function createSwitches(host: SwitchesHost) {
 		return enqueue(() => save(id, on, press));
 	}
 
-	return { toggle, flips, writes: () => writes };
+	return {
+		toggle,
+		flips,
+		writes: () => writes,
+		/** Stub: whether a press waits, or its save is still to finish. */
+		pending: () => false,
+		/** Stub: settles once every press made so far has finished. */
+		drained: async () => {}
+	};
 }

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { SourceRow } from '$lib/api';
-import { cancelsClick } from './switches';
+import { cancelsClick, createSwitches } from './switches';
 
 const row = (id: string, on: boolean) => ({ id, on }) as SourceRow;
 
@@ -18,5 +18,81 @@ describe("a click on a source's switch", () => {
 
 	it('is cancelled for a switch the rows no longer have', () => {
 		expect(cancelsClick([row('a', true)], 'gone', true)).toBe(true);
+	});
+});
+
+/** Switches over three sources that are on, whose saves are held
+ *  until released and whose rows are not read again. */
+function held() {
+	let rows = ['a', 'b', 'c'].map((id) => ({ id, on: true, locked: false }) as SourceRow);
+	let stored: string[] = [];
+	const saves: { off: string[]; release: () => void }[] = [];
+	let changes = 0;
+	const switches = createSwitches({
+		rows: () => rows,
+		draw: (next) => (rows = next),
+		nudge: () => {},
+		waiting: () => {},
+		saveOff: (off) =>
+			new Promise<void>((resolve) =>
+				saves.push({
+					off,
+					release: () => {
+						stored = off;
+						resolve();
+					}
+				})
+			),
+		storedOff: () => stored,
+		failed: () => {},
+		reread: async () => {},
+		changed: () => (changes += 1)
+	});
+	return { switches, saves, stored: () => stored, changes: () => changes };
+}
+
+const turns = async (n = 5) => {
+	for (let i = 0; i < n; i++) await new Promise<void>((r) => setTimeout(r, 0));
+};
+
+describe('presses still to finish', () => {
+	it('are pending from the press until the last save lands, a waiting press included', async () => {
+		const h = held();
+		expect(h.switches.pending()).toBe(false);
+		void h.switches.toggle('a');
+		// Pressed off while a's save is out: b waits for it.
+		void h.switches.toggle('b');
+		await turns();
+		expect(h.switches.pending()).toBe(true);
+		expect(h.saves).toHaveLength(1);
+		h.saves[0].release();
+		await turns();
+		// a has landed and b's save has not started yet, or is out.
+		expect(h.switches.pending()).toBe(true);
+		await vi.waitFor(() => expect(h.saves).toHaveLength(2));
+		h.saves[1].release();
+		await h.switches.drained();
+		expect(h.switches.pending()).toBe(false);
+		expect(h.stored()).toEqual(['a', 'b']);
+		expect(h.changes()).toBeGreaterThan(0);
+	});
+
+	it('drain only once the waiting press has saved', async () => {
+		const h = held();
+		void h.switches.toggle('a');
+		void h.switches.toggle('b');
+		let drained = false;
+		const done = h.switches.drained().then(() => (drained = true));
+		await turns();
+		h.saves[0].release();
+		await vi.waitFor(() => expect(h.saves).toHaveLength(2));
+		expect(drained).toBe(false);
+		h.saves[1].release();
+		await done;
+		expect(h.stored()).toEqual(['a', 'b']);
+	});
+
+	it('drain at once with nothing pressed', async () => {
+		await held().switches.drained();
 	});
 });

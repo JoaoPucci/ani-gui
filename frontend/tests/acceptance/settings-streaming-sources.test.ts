@@ -33,6 +33,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import SettingsPage from '../../src/routes/settings/+page.svelte';
+import { pendingWrites } from '../../src/lib/settings/pending-writes';
 import {
 	__resetApiBaseForTests,
 	type AppInfo,
@@ -531,6 +532,36 @@ describe('with the rollout switch on', () => {
 		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 250 });
 		expect(backend.writes[0].body.image_cache_cap_mb).toBe(750);
 		backend.writes[0].release(true);
+	});
+
+	it('a close while a switch pressed off waits for the save before it is held until that press has saved', async () => {
+		launchedWith(true);
+		const told: boolean[] = [];
+		(window as unknown as { aniGui: { settings: unknown } }).aniGui.settings = {
+			pending: (p: boolean) => told.push(p),
+			onFlush: () => {}
+		};
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		switchOf('first')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		// Pressed off while first's save is out: it waits for it.
+		switchOf('second')?.click();
+		// The window closes, and asks for the writes to be flushed.
+		let flushed = false;
+		const flush = pendingWrites.flush().then(() => (flushed = true));
+		backend.writes[0].release(true);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.sources_off).toEqual(['first', 'second']);
+		expect(flushed).toBe(false);
+		backend.writes[1].release(true);
+		await flush;
+		expect(backend.landed().sources_off).toEqual(['first', 'second']);
+		// The window was told writes wait from the first press to the last
+		// save, never that none did in between.
+		expect(told).toEqual([true, false]);
 	});
 
 	it('a write the backend refuses is told, and the rows show what it kept', async () => {
