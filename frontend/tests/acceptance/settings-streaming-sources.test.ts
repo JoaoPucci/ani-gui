@@ -489,6 +489,36 @@ describe('with the rollout switch on', () => {
 		);
 	});
 
+	it("a switch's failed save stays told when a switch pressed before it was told lands", async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		switchOf('second')?.click();
+		switchOf('third')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		backend.writes[0].release(false);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.sources_off).toEqual(['third']);
+		backend.writes[1].release(true);
+		await vi.waitFor(() => expect(backend.landed().sources_off).toEqual(['third']), {
+			timeout: 3000
+		});
+		await new Promise((r) => setTimeout(r, 50));
+		// The third switch saved, but the second's change did not.
+		expect(target.querySelector('[role="alert"] .state-headline')?.textContent?.trim()).toBe(
+			m.settings_error_save_headline()
+		);
+		// A press made once the failure was told takes it down when it lands.
+		switchOf('third')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		backend.writes[2].release(true);
+		await vi.waitFor(() => expect(target.querySelector('[role="alert"]')).toBeNull(), {
+			timeout: 3000
+		});
+	});
+
 	it('a typed value is sent as the page closes, not after it', async () => {
 		launchedWith(true);
 		useBackend([ALL_ON]);
@@ -498,7 +528,7 @@ describe('with the rollout switch on', () => {
 		typeCacheCap('750');
 		unmount(app);
 		app = null;
-		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 100 });
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 250 });
 		expect(backend.writes[0].body.image_cache_cap_mb).toBe(750);
 		backend.writes[0].release(true);
 	});

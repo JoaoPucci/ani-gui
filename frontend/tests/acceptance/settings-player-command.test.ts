@@ -255,4 +255,30 @@ describe('settings — the backend decides what the command becomes', () => {
 			m.settings_error_save_headline()
 		);
 	});
+
+	it("keeps saying so when another setting's save lands, until a type change does", async () => {
+		await open();
+		server.use(
+			http.get(
+				`${API_BASE}/api/external-player/after-kind-change`,
+				() => new HttpResponse(null, { status: 500 })
+			)
+		);
+		await choose(m.settings_external_player_kind_vlc());
+		target
+			.querySelector<HTMLInputElement>(
+				`input[aria-label="${m.settings_auto_play_next_aria_label()}"]`
+			)!
+			.click();
+		await settle();
+		// Auto-play saved, but the type did not change.
+		expect(saved.at(-1)).toMatchObject({ auto_play_next: false, external_player_kind: 'mpv' });
+		expect(target.querySelector('[role="alert"] .state-headline')?.textContent?.trim()).toBe(
+			m.settings_error_save_headline()
+		);
+		serve();
+		await choose(m.settings_external_player_kind_vlc());
+		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+		expect(target.querySelector('[role="alert"]')).toBeNull();
+	});
 });
