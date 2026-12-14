@@ -61,6 +61,7 @@ fn trust_row(check: &str, trust: &crate::sources::trusts::Trust) -> Value {
 }
 
 fn write_record(state: &AppState, record: &Record) {
+    std::fs::create_dir_all(&state.state_dir).expect("the state directory");
     std::fs::write(
         install::path_in(&state.state_dir),
         serde_json::to_vec(record).expect("record"),
@@ -209,6 +210,7 @@ async fn a_record_that_cannot_be_read_is_told_as_unreadable_not_as_empty() {
     for unreadable in ["does not parse", "cannot be read"] {
         let kitsu = kitsu().await;
         let seated = seated(&kitsu, true, &Holding::everything());
+        std::fs::create_dir_all(&seated.state.state_dir).expect("the state directory");
         let path = install::path_in(&seated.state.state_dir);
         if unreadable == "does not parse" {
             std::fs::write(&path, "not json").expect("write");

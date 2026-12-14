@@ -20,9 +20,14 @@ use serde::{Deserialize, Serialize};
 use crate::app::AppState;
 use crate::error::AniError;
 use crate::offer::{self, Mode};
+use crate::sources::dub::install::{self, Watched};
+use crate::sources::dub::sample::RECHECK;
 use crate::sources::health::{self, Health};
 use crate::sources::listed::{listed, usable_here, Listed};
-use crate::sources::registry::{check, settings, SourceId};
+use crate::sources::registry::{self, check, settings, SourceId};
+use crate::sources::trusts::expiry::{expiry, Expiry};
+use crate::sources::trusts::Trust;
+use crate::sources::{counts, unasked, verdicts, Addressing};
 
 /// The sources, in the order they are asked in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -275,12 +280,90 @@ pub struct SelfCheckRow {
 
 /// `GET /api/sources/diagnostics`.
 pub(super) async fn diagnostics(State(state): State<Arc<AppState>>) -> Json<SourcesDiagnostics> {
-    let _ = state;
+    if offer::mode::of(&state).await == Mode::Legacy {
+        return Json(SourcesDiagnostics {
+            sources: Vec::new(),
+            order: Vec::new(),
+            self_check_readable: true,
+            recheck_of: RECHECK,
+            unasked: Vec::new(),
+        });
+    }
+    let dir = state.state_dir.clone();
+    let record = tokio::task::spawn_blocking(move || install::shown(&dir))
+        .await
+        .unwrap_or_default();
+    let today = crate::foundation::ceiling::today_in_japan(crate::sources::facts::now());
+    let pool = &state.cache_pool;
+    let sources = rows(&state)
+        .sources
+        .into_iter()
+        .zip(registry::ORDER.iter().copied())
+        .map(|(row, id)| SourceDiagnostics {
+            by_number: id.descriptor().addressing == Addressing::ByTrackerNumber,
+            trusts: id
+                .descriptor()
+                .trusts
+                .checks()
+                .iter()
+                .map(|(check, trust)| trust_row(check, trust, today))
+                .collect(),
+            dub: verdicts::dub_kept(pool, id),
+            length: counts::kept(pool, id),
+            cards: verdicts::cards_kept(pool, id),
+            self_check: record
+                .as_ref()
+                .and_then(|record| record.sources.get(id.label()))
+                .map(self_check_row),
+            id: row.id,
+            name: row.name,
+            on: row.on,
+            reachable: row.reachable,
+            since: row.since,
+            strikes: row.strikes,
+            next_trial_at: row.next_trial_at,
+        })
+        .collect();
     Json(SourcesDiagnostics {
-        sources: Vec::new(),
-        order: Vec::new(),
-        self_check_readable: true,
-        recheck_of: 0,
-        unasked: Vec::new(),
+        sources,
+        order: registry::own_trusts()
+            .iter()
+            .map(|(check, trust)| trust_row(check, trust, today))
+            .collect(),
+        self_check_readable: record.is_some(),
+        recheck_of: RECHECK,
+        unasked: unasked::kept(pool),
     })
+}
+
+/// The row `trust`, the trust for `check`, is shown as on `today`.
+fn trust_row(check: &str, trust: &Trust, today: i64) -> TrustRow {
+    let because = trust.because();
+    let expiry = trust
+        .is_trusted()
+        .then(|| expiry(because.measured_on, today))
+        .flatten();
+    TrustRow {
+        check: check.to_string(),
+        standing: trust.standing().to_string(),
+        study: because.study.to_string(),
+        sample: because.sample.to_string(),
+        measured_on: because.measured_on.to_string(),
+        expired: expiry.as_ref().is_some_and(Expiry::expired),
+        days_left: expiry.as_ref().map(|e| e.days_left),
+        good_through: expiry.map(|e| e.good_through),
+    }
+}
+
+/// A source's entry in the self-check's record, as shown.
+fn self_check_row(watched: &Watched) -> SelfCheckRow {
+    SelfCheckRow {
+        seen: watched.seen,
+        sampled: watched.sampled,
+        clean: watched.clean,
+        unknown: watched.unknown,
+        hits: watched.hits.clone(),
+        full_check_since: watched.full_check_since,
+        rechecking: watched.rechecking,
+    }
 }

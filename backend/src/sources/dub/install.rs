@@ -267,8 +267,8 @@ fn changed_record<T>(state_dir: &Path, change: impl FnOnce(&mut Record) -> T) ->
 
 #[path = "install_file.rs"]
 mod file;
-pub use file::read;
 use file::{loaded, readable, save, Unreadable};
+pub use file::{read, shown};
 
 #[path = "install_turn.rs"]
 mod turn;

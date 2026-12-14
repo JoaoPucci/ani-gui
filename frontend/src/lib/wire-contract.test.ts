@@ -75,6 +75,16 @@ import {
 	type DownloadArgs,
 	type DubCheck,
 	type SourceCheckBody,
+	type SourcesDiagnostics,
+	type SourceDiagnostics,
+	type TrustRow,
+	type SelfCheckRow,
+	type SelfCheckHit,
+	type Unasked,
+	type DubCounts,
+	type LengthCounts,
+	type CardCounts,
+	UNASKED_WHY,
 	type SourceLine,
 	type SourceRow,
 	type SourcesList,
@@ -484,6 +494,76 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		still_served_by: 'string[]'
 	} satisfies Spec<SourceRow>,
 	SourceLine: { key: 'string', about: '?string' } satisfies Spec<SourceLine>,
+	SourcesDiagnostics: {
+		sources: 'object[]',
+		order: 'object[]',
+		self_check_readable: 'boolean',
+		recheck_of: 'number',
+		unasked: 'object[]'
+	} satisfies Spec<SourcesDiagnostics>,
+	SourceDiagnostics: {
+		id: 'string',
+		name: 'string',
+		on: 'boolean',
+		reachable: 'boolean',
+		since: '?number',
+		strikes: 'number',
+		next_trial_at: '?number',
+		by_number: 'boolean',
+		trusts: 'object[]',
+		dub: 'object',
+		length: 'object',
+		cards: 'object',
+		self_check: '?object'
+	} satisfies Spec<SourceDiagnostics>,
+	TrustRow: {
+		check: 'string',
+		standing: 'string',
+		study: 'string',
+		sample: 'string',
+		measured_on: 'string',
+		good_through: '?string',
+		days_left: '?number',
+		expired: 'boolean'
+	} satisfies Spec<TrustRow>,
+	SelfCheckRow: {
+		seen: 'number',
+		sampled: 'number',
+		clean: 'number',
+		unknown: 'number',
+		hits: 'object[]',
+		full_check_since: '?number',
+		rechecking: '?number'
+	} satisfies Spec<SelfCheckRow>,
+	SelfCheckHit: {
+		at: 'number',
+		kitsu_id: 'string',
+		title: 'string',
+		episode: 'string'
+	} satisfies Spec<SelfCheckHit>,
+	Unasked: {
+		kitsu_id: 'string',
+		title: 'string',
+		why: 'string',
+		episode: '?number',
+		at: 'number'
+	} satisfies Spec<Unasked>,
+	DubCounts: {
+		tracks_with_dub: 'number',
+		tracks_no_dub: 'number',
+		real: 'number',
+		same_as_sub: 'number',
+		unknown: 'number',
+		on_trust: 'number'
+	} satisfies Spec<DubCounts>,
+	LengthCounts: {
+		near: 'number',
+		far_confirmed: 'number',
+		far_lost: 'number',
+		far_alone: 'number',
+		no_kitsu_length: 'number'
+	} satisfies Spec<LengthCounts>,
+	CardCounts: { yes: 'number', no: 'number', not_known: 'number' } satisfies Spec<CardCounts>,
 	GuessSettle: { state: 'string', ticket: '?number' } satisfies Spec<GuessSettle>,
 	SessionSubtitle: {
 		lang: 'string',
@@ -1304,6 +1384,7 @@ same<OfferWithheld['reason'], (typeof OFFER_WITHHELD_REASONS)[number]>(true);
 same<NonNullable<ShowOffer['unsettled']>, (typeof OFFER_UNSETTLED)[number]>(true);
 same<DubCheck['state'], (typeof DUB_CHECK_STATES)[number]>(true);
 same<GuessSettle['state'], (typeof GUESS_SETTLE_STATES)[number]>(true);
+same<Unasked['why'], (typeof UNASKED_WHY)[number]>(true);
 const OFFER_KINDS = ['guess', 'again'] as const;
 same<(typeof OFFER_KINDS)[number], NonNullable<LinkVerdict['offer']>>(true);
 
@@ -1320,6 +1401,7 @@ const ENUMS: Record<string, readonly string[]> = {
 	Lane: LANES,
 	LinkWarning: LINK_WARNINGS,
 	OfferKind: OFFER_KINDS,
+	UnaskedWhy: UNASKED_WHY,
 	WatchOrder: WATCH_ORDERS,
 	StripKind: STRIP_KINDS,
 	Seam: SEAMS,

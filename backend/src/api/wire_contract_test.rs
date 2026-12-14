@@ -64,7 +64,6 @@ use super::account::account_wire::{
 };
 use super::link_rules::CardLinesArgs;
 use super::refill::{Ended, WaitBody, REFILL_HEADER};
-use super::sources::{CheckBody, SourceLine, SourceRow, SourcesList};
 use super::wire_probe::{accepted_fields, skipped_fields};
 use super::{ani_error_payload, HistoryRow, KitsuByMalIdsBody, SearchBody, TitleMatchBody};
 use crate::account::internal_secret::INTERNAL_SECRET_HEADER;
@@ -158,6 +157,9 @@ mod onboarding;
 #[path = "wire_contract_offer_test.rs"]
 mod offer;
 
+#[path = "wire_contract_sources_test.rs"]
+mod sources_wire;
+
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/wire-contract.json");
 
 #[test]
@@ -240,22 +242,6 @@ fn responses() -> Value {
         ),
     );
     put("SessionSubtitle", response(&subtitle(), &subtitle()));
-    put(
-        "SourcesList",
-        response(
-            &SourcesList {
-                sources: vec![source_row(true)],
-            },
-            &SourcesList {
-                sources: Vec::new(),
-            },
-        ),
-    );
-    put("SourceRow", response(&source_row(true), &source_row(false)));
-    put(
-        "SourceLine",
-        response(&source_line(true), &source_line(false)),
-    );
     put("VersionInfo", response(&version(true), &version(false)));
     put("KitsuAnimeRef", response(&anime(true), &anime(false)));
     put("KitsuPosterImage", response(&poster(true), &poster(false)));
@@ -348,6 +334,7 @@ fn responses() -> Value {
     hero::responses(&mut out);
     onboarding::responses(&mut out);
     offer::responses(&mut out);
+    sources_wire::responses(&mut out);
     Value::Object(out)
 }
 
@@ -447,42 +434,6 @@ fn covered(full: bool) -> crate::commands::play_sources::Covered {
         session: session(full),
         covers_to: some(full, 13),
         covers_split: some(full, 1_440),
-    }
-}
-
-/// A source's row in the Settings list: down, with every field set,
-/// or up and never down, with every field that can be left out left
-/// out.
-fn source_row(full: bool) -> SourceRow {
-    SourceRow {
-        id: "a-source".into(),
-        name: "a-source".into(),
-        on: !full,
-        locked: full,
-        usable_here: true,
-        reachable: !full,
-        since: full.then_some(1_765_000_000),
-        strikes: u32::from(full),
-        next_trial_at: full.then_some(1_765_000_060),
-        sites: vec!["a-source.invalid".into()],
-        servers_of: if full {
-            vec!["another".into()]
-        } else {
-            Vec::new()
-        },
-        line: source_line(full),
-        still_served_by: if full {
-            vec!["another".into()]
-        } else {
-            Vec::new()
-        },
-    }
-}
-
-fn source_line(full: bool) -> SourceLine {
-    SourceLine {
-        key: "settings_sources_line_same".into(),
-        about: full.then(|| "another".into()),
     }
 }
 
@@ -903,7 +854,6 @@ fn requests() -> Value {
             "title": "Frieren", "cour": 1, "kitsu_id": "46474"
         })),
         "SearchBody": request::<SearchBody>(&json!({ "query": "frieren" })),
-        "SourceCheckBody": request::<CheckBody>(&json!({ "source": "a-source" })),
         "KitsuByMalIdsBody": request::<KitsuByMalIdsBody>(&json!({ "mal_ids": [52991] })),
         "HistoryByKitsuBody": request::<ByKitsuEachArgs>(&json!({ "ids": ["7158"] })),
         "WaitBody": request::<WaitBody>(&json!({ "tickets": [7] })),
@@ -936,6 +886,7 @@ fn requests() -> Value {
     hero::requests(all.as_object_mut().expect("an object"));
     onboarding::requests(all.as_object_mut().expect("an object"));
     offer::requests(all.as_object_mut().expect("an object"));
+    sources_wire::requests(all.as_object_mut().expect("an object"));
     all
 }
 
@@ -968,6 +919,7 @@ fn enums() -> Value {
     hero::enums(all.as_object_mut().expect("an object"));
     onboarding::enums(all.as_object_mut().expect("an object"));
     offer::enums(all.as_object_mut().expect("an object"));
+    sources_wire::enums(all.as_object_mut().expect("an object"));
     all
 }
 

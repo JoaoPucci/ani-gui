@@ -774,6 +774,117 @@ export interface SourceCheckBody {
 	source: string;
 }
 
+/** Why a play could not ask the sources asked by number for a show. */
+export const UNASKED_WHY = ['no_number', 'unexplained', 'outside_share'] as const;
+export type UnaskedWhy = (typeof UNASKED_WHY)[number];
+
+/** What Diagnostics is told of the video sources
+ *  (`GET /api/sources/diagnostics`). Empty with the rollout switch
+ *  off. */
+export interface SourcesDiagnostics {
+	sources: SourceDiagnostics[];
+	/** The trusts the order itself rests on. */
+	order: TrustRow[];
+	/** Whether the dub self-check's record could be read. While it
+	 *  cannot, every source is under the full check since a moment
+	 *  unknown, and no source's entry is told. */
+	self_check_readable: boolean;
+	/** The clean checks a rechecked source needs. */
+	recheck_of: number;
+	/** Shows a play could not ask by number, newest first. */
+	unasked: Unasked[];
+}
+
+/** One source in Diagnostics. */
+export interface SourceDiagnostics {
+	id: string;
+	name: string;
+	on: boolean;
+	reachable: boolean;
+	since?: number;
+	strikes: number;
+	next_trial_at?: number;
+	/** It is asked by MyAnimeList number. */
+	by_number: boolean;
+	trusts: TrustRow[];
+	dub: DubCounts;
+	length: LengthCounts;
+	cards: CardCounts;
+	/** Its entry in the dub self-check's record, where it has one. */
+	self_check?: SelfCheckRow;
+}
+
+/** One trust, with how long its evidence holds. A checked line has
+ *  no gate, and so no expiry. */
+export interface TrustRow {
+	check: string;
+	standing: string;
+	study: string;
+	sample: string;
+	measured_on: string;
+	good_through?: string;
+	days_left?: number;
+	expired: boolean;
+}
+
+/** A source's entry in the dub self-check's record. */
+export interface SelfCheckRow {
+	seen: number;
+	sampled: number;
+	clean: number;
+	unknown: number;
+	hits: SelfCheckHit[];
+	/** Under the full check since, seconds since 1970-01-01; 0 when
+	 *  the moment is unknown. */
+	full_check_since?: number;
+	/** Rechecking: the clean checks so far. */
+	rechecking?: number;
+}
+
+/** A check that found the sub served as a dub. */
+export interface SelfCheckHit {
+	at: number;
+	kitsu_id: string;
+	title: string;
+	episode: string;
+}
+
+/** A show a play could not ask by number, and why. */
+export interface Unasked {
+	kitsu_id: string;
+	title: string;
+	why: UnaskedWhy;
+	/** The episode, where the reason is the episode's. */
+	episode?: number;
+	at: number;
+}
+
+/** What the dub check found of a source's files. */
+export interface DubCounts {
+	tracks_with_dub: number;
+	tracks_no_dub: number;
+	real: number;
+	same_as_sub: number;
+	unknown: number;
+	on_trust: number;
+}
+
+/** What the length check found of a source's files. */
+export interface LengthCounts {
+	near: number;
+	far_confirmed: number;
+	far_lost: number;
+	far_alone: number;
+	no_kitsu_length: number;
+}
+
+/** What card checks heard from a source. */
+export interface CardCounts {
+	yes: number;
+	no: number;
+	not_known: number;
+}
+
 /** Single-size thumbnail Kitsu exposes for episodes (no tiny/small variants). */
 export interface KitsuEpisodeThumbnail {
 	original: string | null;
@@ -2916,6 +3027,24 @@ export function settingsGet(opts: ReadOptions = {}): Promise<Config> {
 
 export function settingsPut(cfg: Config): Promise<void> {
 	return putJson<void>('/api/settings', cfg);
+}
+
+/** The video sources as the Settings list draws them. Empty with the
+ *  rollout switch off. */
+export function sourcesList(opts: ReadOptions = {}): Promise<SourcesList> {
+	return getJson<SourcesList>('/api/sources', opts);
+}
+
+/** "Check now": one request to the source's site, its health recorded
+ *  from the answer, and the list as it then stands. Up to six seconds. */
+export function sourcesCheck(source: string): Promise<SourcesList> {
+	const body: SourceCheckBody = { source };
+	return postJson<SourcesList>('/api/sources/check', body);
+}
+
+/** What Diagnostics shows of the video sources. */
+export function sourcesDiagnostics(opts: ReadOptions = {}): Promise<SourcesDiagnostics> {
+	return getJson<SourcesDiagnostics>('/api/sources/diagnostics', opts);
 }
 
 /**

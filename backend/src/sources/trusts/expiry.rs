@@ -31,8 +31,23 @@ impl Expiry {
 /// the dates are written). `None` for a day that is not a date.
 #[must_use]
 pub fn expiry(measured_on: &str, today: i64) -> Option<Expiry> {
-    let _ = (measured_on, today);
-    None
+    use crate::account::episode_map_calendar::{days_in_month, parse_date};
+    let measured = parse_date(measured_on)?;
+    let day = measured.day?;
+    let (year, month) = if measured.month > 9 {
+        (measured.year.checked_add(1)?, measured.month - 9)
+    } else {
+        (measured.year, measured.month + 3)
+    };
+    let good_through = format!(
+        "{year:04}-{month:02}-{:02}",
+        day.min(days_in_month(year, month))
+    );
+    let last = crate::account::episode_map_rules::days::days(Some(&good_through))?;
+    Some(Expiry {
+        good_through,
+        days_left: last - today,
+    })
 }
 
 #[cfg(test)]

@@ -9,8 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cache::SqlitePool;
-use crate::sources::ShowQuery;
+use crate::cache::{meta_cache_list_prefix, meta_cache_put, SqlitePool};
+use crate::sources::{Filing, Numbered, ShowQuery};
 
 /// Why a show was not asked by number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,21 +49,71 @@ pub const SHOWN: usize = 20;
 /// when it can, or nothing is known either way.
 #[must_use]
 pub fn why(show: &ShowQuery, episode: Option<u32>) -> Option<Why> {
-    let _ = (show, episode);
-    None
+    match (show.numbered(episode.unwrap_or(1)), show.filing) {
+        (Numbered::Nowhere, Filing::Unexplained) if show.mal_id.is_some() => Some(Why::Unexplained),
+        (Numbered::Nowhere, _) => Some(Why::NoNumber),
+        (Numbered::NoSuchEpisode, Filing::Shared { .. }) if episode.is_some() => {
+            Some(Why::OutsideShare)
+        }
+        _ => None,
+    }
 }
+
+/// How long a row is kept: a month, as long as the episode notes.
+const KEPT_SECS: u64 = 30 * 24 * 60 * 60;
 
 /// Keep `unasked`, over what was kept of its show.
 pub fn note(pool: &SqlitePool, unasked: &Unasked) {
-    let _ = (pool, unasked);
+    let key = format!(
+        "{}{}",
+        crate::cache::families::SOURCE_UNASKED,
+        unasked.kitsu_id
+    );
+    let written = serde_json::to_string(unasked)
+        .ok()
+        .is_some_and(|body| meta_cache_put(pool, &key, &body, KEPT_SECS).is_ok());
+    if !written {
+        tracing::debug!(
+            kitsu_id = unasked.kitsu_id,
+            "sources: why a show was not asked by number not kept"
+        );
+    }
+}
+
+/// Keep why `show`, read for a play of `episode`, was not asked by
+/// number, when it was not.
+pub fn noted(pool: &SqlitePool, show: &ShowQuery, episode: Option<u32>) {
+    let Some(why) = why(show, episode) else {
+        return;
+    };
+    if show.kitsu_id.is_empty() {
+        return;
+    }
+    note(
+        pool,
+        &Unasked {
+            kitsu_id: show.kitsu_id.clone(),
+            title: show.title.clone(),
+            why,
+            episode: episode.filter(|_| why == Why::OutsideShare),
+            at: crate::sources::facts::now(),
+        },
+    );
 }
 
 /// The shows kept, newest first, at most [`SHOWN`]; a row that cannot
 /// be read is left out.
 #[must_use]
 pub fn kept(pool: &SqlitePool) -> Vec<Unasked> {
-    let _ = pool;
-    Vec::new()
+    let rows =
+        meta_cache_list_prefix(pool, crate::cache::families::SOURCE_UNASKED).unwrap_or_default();
+    let mut kept: Vec<Unasked> = rows
+        .iter()
+        .filter_map(|(_, body)| serde_json::from_str(body).ok())
+        .collect();
+    kept.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.kitsu_id.cmp(&b.kitsu_id)));
+    kept.truncate(SHOWN);
+    kept
 }
 
 #[cfg(test)]

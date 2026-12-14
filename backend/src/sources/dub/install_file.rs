@@ -13,6 +13,15 @@ pub fn read(state_dir: &Path) -> Record {
     readable(state_dir).unwrap_or_default()
 }
 
+/// The record in `state_dir` as Diagnostics shows it: an install's
+/// that counted nothing when there is none; `None` when there is one
+/// that cannot be read or parsed, which is shown as such and never as
+/// empty. Reading it changes nothing.
+#[must_use]
+pub fn shown(state_dir: &Path) -> Option<Record> {
+    readable(state_dir).ok()
+}
+
 /// Why the record could not be had.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Unreadable {
