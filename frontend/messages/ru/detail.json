@@ -25,6 +25,7 @@
 	"episode_title_fallback": "Эпизод {num}",
 	"episode_extra_title_fallback": "Доп. эпизод {num}",
 	"episodes_error_message": "Не удалось загрузить данные эпизодов из Kitsu. Выше показаны эпизоды, доступные для просмотра.",
+	"episodes_retry": "Повторить",
 	"episodes_heading": "Эпизоды",
 	"episodes_jump_label": "перейти",
 	"episodes_jump_placeholder": "№ эп.",

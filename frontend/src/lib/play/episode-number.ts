@@ -12,7 +12,8 @@ export function parseEpisodeNumber(raw: string | null | undefined): number | nul
 	const text = (raw ?? '').trim();
 	if (text === '') return null;
 	const n = Number(text);
-	return Number.isFinite(n) && n > 0 ? n : null;
+	// Past the safe integers the strip's page math stops counting.
+	return Number.isFinite(n) && n > 0 && n <= Number.MAX_SAFE_INTEGER ? n : null;
 }
 
 /** The whole episode a fractional extra follows, for placing it in a
