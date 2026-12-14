@@ -2,7 +2,13 @@ import { describe, expect, test } from 'vitest';
 import fc from 'fast-check';
 import { failed, landed, type ErrorAction, type ErrorBlock } from './error-block';
 
-const ACTIONS: ErrorAction[] = ['save', 'save_sources', 'clear_history', 'clear_images'];
+const ACTIONS: ErrorAction[] = [
+	'save',
+	'save_sources',
+	'save_kind',
+	'clear_history',
+	'clear_images'
+];
 
 describe('error-block', () => {
 	test('a failure puts the block up about that action', () => {
