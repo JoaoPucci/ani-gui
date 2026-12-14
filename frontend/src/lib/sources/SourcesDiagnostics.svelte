@@ -12,7 +12,7 @@
 	import { sourcesDiagnostics, type SourceDiagnostics, type TrustRow } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
-	import { clockOf } from './source-rows';
+	import { clockOf } from './clock';
 	import {
 		cardLines,
 		checkLabel,

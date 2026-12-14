@@ -2,11 +2,14 @@
  * The words of one row of Settings' "Streaming sources" list, from the
  * data the backend sends for it (`GET /api/sources`): the sites it
  * contacts, the line saying what it brings, the notes under it, and
- * the times it gives. `$lib/sources/settings-list` runs the list.
+ * the times it gives (`$lib/sources/clock`). `$lib/sources/settings-list`
+ * runs the list.
  */
 
 import type { SourceRow } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
+
+export { clockOf } from './clock';
 
 /** What a source that is on and does not answer means for playing:
  *  skipped for the others, or, with no other source on, nothing plays
@@ -70,14 +73,4 @@ export function stillServedBy(rows: readonly SourceRow[], row: SourceRow): strin
 export function offAfter(off: readonly string[], id: string, on: boolean): string[] {
 	if (on) return off.filter((x) => x !== id);
 	return off.includes(id) ? [...off] : [...off, id];
-}
-
-/** `at` (milliseconds) as a row gives it, seen at `now`: the time on
- *  the same day, the day and the time before it. */
-export function clockOf(at: number, now: number, locale: string): string {
-	const sameDay = new Date(at).toDateString() === new Date(now).toDateString();
-	const options: Intl.DateTimeFormatOptions = sameDay
-		? { hour: '2-digit', minute: '2-digit' }
-		: { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-	return new Intl.DateTimeFormat(locale, options).format(at);
 }
