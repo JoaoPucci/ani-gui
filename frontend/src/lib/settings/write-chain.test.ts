@@ -203,3 +203,17 @@ describe('whether a write is out', () => {
 		expect(changed.mock.calls.slice(0, 2)).toEqual([[true], [true]]);
 	});
 });
+
+describe('a failure telling whether a write is out', () => {
+	it('stops no write: each still runs, and the chain settles', async () => {
+		const run = createWriteChain(() => {
+			throw new Error('the window is gone');
+		});
+		const ran: string[] = [];
+		await expect(run(async () => ran.push('first'))).resolves.toBe(1);
+		await expect(run(async () => ran.push('second'))).resolves.toBe(2);
+		await expect(run.last()).resolves.toBeUndefined();
+		expect(ran).toEqual(['first', 'second']);
+		expect(run.busy()).toBe(false);
+	});
+});
