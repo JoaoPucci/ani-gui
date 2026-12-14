@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 
 import type { SourceRow } from '$lib/api';
-import { newerHealth, onBusy } from './check-steps';
+import { newerHealth, onBusy, waited } from './check-steps';
 
 function row(id: string, on: boolean): SourceRow {
 	return {
@@ -67,5 +67,15 @@ describe("a row's newer health", () => {
 				expect(out).toEqual({ ...newer, on });
 			})
 		);
+	});
+});
+
+describe('a press that waited', () => {
+	it('switches a row the rows read after the saves before it free, and not a locked one', () => {
+		const rows = [row('a', true), { ...row('b', true), locked: true }, row('c', false)];
+		expect(waited(rows, 'a', false)).toBe('switch');
+		expect(waited(rows, 'b', false)).toBe('locked');
+		expect(waited(rows, 'c', false)).toBe('none');
+		expect(waited(rows, 'gone', false)).toBe('none');
 	});
 });

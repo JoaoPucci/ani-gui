@@ -17,6 +17,7 @@
  */
 
 import type { SourceRow } from '$lib/api';
+import { waited } from './check-steps';
 import { offAfter } from './source-rows';
 
 /** What the switches are run with. */
@@ -50,7 +51,7 @@ export function createSwitches(host: SwitchesHost) {
 	const lastPress: Record<string, number> = {};
 	let presses = 0;
 	// Sources whose last press switches them off and waits.
-	const held: Record<string, number> = {};
+	const held = new Set<string>();
 	// Moves when a switch's write starts and when it ends: rows asked
 	// for before it moved may predate that write, and are set aside.
 	let writes = 0;
@@ -80,10 +81,10 @@ export function createSwitches(host: SwitchesHost) {
 	 *  left. A later press of the same switch decides in its place. */
 	async function decide(id: string, on: boolean, press: number): Promise<void> {
 		if (lastPress[id] !== press) return;
-		hold(id, null);
-		const row = host.rows().find((r) => r.id === id);
-		if (row?.locked) host.nudge();
-		if (!row || row.on === on || row.locked) {
+		unhold(id);
+		const outcome = waited(host.rows(), id, on);
+		if (outcome === 'locked') host.nudge();
+		if (outcome !== 'switch') {
 			delete flips[id];
 			return;
 		}
@@ -91,12 +92,13 @@ export function createSwitches(host: SwitchesHost) {
 		await save(id, on, press);
 	}
 
-	/** Mark `id` as waiting on `press`, or as not waiting. */
-	function hold(id: string, press: number | null): void {
-		if (press === null && !(id in held)) return;
-		if (press === null) delete held[id];
-		else held[id] = press;
-		host.waiting(Object.keys(held));
+	function hold(id: string): void {
+		held.add(id);
+		host.waiting([...held]);
+	}
+
+	function unhold(id: string): void {
+		if (held.delete(id)) host.waiting([...held]);
 	}
 
 	function enqueue(step: () => Promise<void>): Promise<void> {
@@ -117,10 +119,10 @@ export function createSwitches(host: SwitchesHost) {
 		const press = ++presses;
 		lastPress[id] = press;
 		if (!on && waiting > 0) {
-			hold(id, press);
+			hold(id);
 			return enqueue(() => decide(id, on, press));
 		}
-		hold(id, null);
+		unhold(id);
 		flip(id, on);
 		return enqueue(() => save(id, on, press));
 	}

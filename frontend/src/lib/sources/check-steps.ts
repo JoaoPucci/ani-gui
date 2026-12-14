@@ -19,6 +19,19 @@ export function toCheck(view: SourcesView): string[] {
 	return onToCheck(view.rows, [...view.checking, ...view.waiting]);
 }
 
+/** What a press that waited to switch `id` to `on` does on `rows`,
+ *  read after the saves before it: switch it, say the switch is
+ *  locked, or nothing, the switch being gone or already so. */
+export function waited(
+	rows: readonly SourceRow[],
+	id: string,
+	on: boolean
+): 'switch' | 'locked' | 'none' {
+	const row = rows.find((r) => r.id === id);
+	if (!row || row.on === on) return 'none';
+	return row.locked ? 'locked' : 'switch';
+}
+
 /** Whether a source that is on is being asked: "Check now" is busy. */
 export function onBusy(rows: readonly SourceRow[], checking: readonly string[]): boolean {
 	return rows.some((r) => r.on && checking.includes(r.id));
