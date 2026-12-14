@@ -19,7 +19,7 @@ function page(start: Config | null) {
 			cfg = next;
 		}),
 		put: vi.fn<(cfg: Config) => Promise<void>>(async () => void calls.push('put')),
-		landed: vi.fn(() => void calls.push('landed')),
+		landed: vi.fn<(sent?: Config) => void>(() => void calls.push('landed')),
 		inTurn: createWriteChain()
 	} satisfies SourcesOffSaveDeps;
 	return { deps, calls, cfg: () => cfg };
@@ -31,6 +31,8 @@ describe('the switched-off list a Settings switch saves', () => {
 		await saveSourcesOff(p.deps, ['a']);
 		expect(p.calls).toEqual(['cancel', 'write', 'put', 'landed']);
 		expect(p.deps.put).toHaveBeenCalledWith(config(['a']));
+		// The page is told what landed: the whole settings sent.
+		expect(p.deps.landed).toHaveBeenCalledWith(config(['a']));
 		expect(p.cfg()?.sources_off).toEqual(['a']);
 	});
 
