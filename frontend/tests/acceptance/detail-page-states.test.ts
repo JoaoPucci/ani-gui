@@ -438,7 +438,7 @@ describe('a show page with the video sources on', () => {
 		});
 	});
 
-	it('opens Download on the last episode that plays while Play names a held one', async () => {
+	it('opens Download within the range its dialog offers while Play names a held one', async () => {
 		launchWithSources();
 		useBackend(() => elevenHeld(), { watched: 10 });
 		app = mount(DetailPage, { target });
@@ -460,10 +460,11 @@ describe('a show page with the video sources on', () => {
 			timeout: 5000
 		});
 		// Range opens on the episode Download was asked from until the
-		// season's range lands: the last one that plays, never one held.
+		// season's range lands: never one held, and never past the count,
+		// where the dialog's range ends.
 		button(m.download_mode_range())!.click();
 		await tick();
-		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('10');
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('4');
 	});
 
 	it('keeps the held mark on Play while where it goes is asked again', async () => {
@@ -629,7 +630,7 @@ describe('a show page with the video sources on', () => {
 		expect(actionsText()).not.toContain(m.detail_ep_held());
 	});
 
-	it('offers Download when episodes play past a gap though the first is held', async () => {
+	it('keeps Download off, without calling the show unaired, when the first episode is held', async () => {
 		launchWithSources();
 		useBackend(() => ({
 			...offer(false),
@@ -644,9 +645,54 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_held()), {
 			timeout: 5000
 		});
+		// The download dialog offers episodes up to the count, none here.
 		const download = actionButton(m.detail_download_button())!;
-		expect(download.disabled).toBe(false);
+		expect(download.disabled).toBe(true);
 		expect(download.getAttribute('title')).toBeNull();
+	});
+
+	it("carries no held mark from the show before onto the next show's Play", async () => {
+		launchWithSources();
+		useBackend(() => elevenHeld(), { watched: 10 });
+		const OTHER = '43';
+		let answerOther = () => {};
+		const otherGate = new Promise<void>((r) => (answerOther = r));
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${OTHER}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(OTHER, 'Other Show', 12),
+					status: 'finished'
+				})
+			),
+			http.get(`${API_BASE}/api/history/by-kitsu/${OTHER}`, () =>
+				HttpResponse.json<HistoryRowByKitsu | null>(null)
+			),
+			http.get(`${API_BASE}/api/kitsu/airing/${OTHER}`, () =>
+				HttpResponse.json<AiringStatus>({
+					aired: null,
+					next_episode: null,
+					next_airing_at: null,
+					upcoming: []
+				})
+			),
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.clone().json()) as { title?: string };
+				if (body.title === 'Other Show') await otherGate;
+			})
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		setParams({ id: OTHER });
+		setUrl(`/anime/${OTHER}`);
+		await vi.waitFor(() => expect(target.textContent).toContain('Other Show'), { timeout: 5000 });
+		for (const wait of [20, 100, 300]) {
+			await new Promise((r) => setTimeout(r, wait));
+			expect(actionsText(), `after ${wait} ms`).not.toContain(m.detail_ep_held());
+		}
+		answerOther();
 	});
 
 	it('says a held episode on the numbered grid a count of none falls back to', async () => {
