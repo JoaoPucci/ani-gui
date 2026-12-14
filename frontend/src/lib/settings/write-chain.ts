@@ -26,6 +26,25 @@ export function createWriteChain() {
 
 export type WriteChain = ReturnType<typeof createWriteChain>;
 
+/** How long a Settings page's first read waits for the writes still
+ *  out before it reads anyway. */
+export const READ_WAIT_MS = 3000;
+
+/** The writes of every Settings page of this run. */
+export function settingsWrites(): WriteChain {
+	return createWriteChain();
+}
+
+/** Once every write `run` has started settles, or after `boundMs`. */
+export function settled(run: WriteChain, boundMs: number): Promise<void> {
+	void run;
+	void boundMs;
+	return Promise.resolve();
+}
+
+/** A fresh chain of Settings writes, for a test scenario of its own. */
+export function __resetSettingsWritesForTests(): void {}
+
 /** Save the settings `read` gives at the write's turn, with `put`, and
  *  answer what was sent. Settings not read yet save nothing. */
 export function sendInTurn(

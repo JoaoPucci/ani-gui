@@ -1,7 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Config } from '$lib/api';
-import { createWriteChain, saveLanded, sendInTurn } from './write-chain';
+import {
+	__resetSettingsWritesForTests,
+	createWriteChain,
+	saveLanded,
+	sendInTurn,
+	settingsWrites,
+	settled
+} from './write-chain';
 import { failed } from './error-block';
 
 const config = (mode: 'sub' | 'dub') => ({ mode }) as Config;
@@ -109,5 +116,68 @@ describe('a save that lands', () => {
 		expect(
 			saveLanded({ savedOrder: null, errorBlock: fromClear, savedAt: 3 }, saved, 9).savedAt
 		).toBe(9);
+	});
+});
+
+describe("every Settings page's writes", () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('are one chain: a write of a page opened later goes after the last one’s', async () => {
+		__resetSettingsWritesForTests();
+		const order: string[] = [];
+		let release = () => {};
+		const first = settingsWrites()(
+			() =>
+				new Promise<void>((resolve) => {
+					release = () => {
+						order.push('first lands');
+						resolve();
+					};
+				})
+		);
+		const second = settingsWrites()(async () => {
+			order.push('second starts');
+		});
+		await Promise.resolve();
+		release();
+		await Promise.all([first, second]);
+		expect(order).toEqual(['first lands', 'second starts']);
+	});
+
+	it('settle for a page’s first read once the writes out land or fail', async () => {
+		const run = createWriteChain();
+		let fail = () => {};
+		const out = run(() => new Promise<void>((_, reject) => (fail = () => reject(new Error('x')))));
+		let read = false;
+		const waited = settled(run, 3000).then(() => (read = true));
+		await Promise.resolve();
+		expect(read).toBe(false);
+		fail();
+		await expect(out).rejects.toThrow('x');
+		await waited;
+		expect(read).toBe(true);
+	});
+
+	it('hold a page’s first read no longer than the bound, and a later write still goes after a hung one', async () => {
+		vi.useFakeTimers();
+		const run = createWriteChain();
+		let release = () => {};
+		void run(() => new Promise<void>((resolve) => (release = resolve)));
+		let read = false;
+		const waited = settled(run, 3000).then(() => (read = true));
+		await vi.advanceTimersByTimeAsync(2999);
+		expect(read).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		await waited;
+		expect(read).toBe(true);
+		let later = false;
+		const after = run(async () => {
+			later = true;
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		expect(later).toBe(false);
+		release();
+		await after;
+		expect(later).toBe(true);
 	});
 });
