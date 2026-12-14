@@ -205,6 +205,18 @@ describe('the list on the page', () => {
 		expect(t.last().rows).toEqual(rows);
 	});
 
+	it('a switch after one whose telling threw still saves', async () => {
+		const t = control([row('a'), row('b'), row('c')]);
+		await t.c.load();
+		t.deps.saveOff.mockRejectedValueOnce(new Error('refused'));
+		t.deps.failed.mockImplementationOnce(() => {
+			throw new Error('the page is gone');
+		});
+		await expect(t.c.toggle('a')).rejects.toThrow('the page is gone');
+		await t.c.toggle('b');
+		expect(t.deps.saveOff).toHaveBeenCalledTimes(2);
+	});
+
 	it('checks a source now: busy while it runs, then its answer and when', async () => {
 		const t = control([row('a', { reachable: false }), row('b')]);
 		await t.c.load();

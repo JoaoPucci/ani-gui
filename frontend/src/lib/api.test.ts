@@ -74,10 +74,15 @@ import {
 	refillsRelease,
 	settingsGet,
 	settingsPut,
+	sourcesCheck,
+	sourcesDiagnostics,
+	sourcesList,
 	watchedAtAll,
 	yearFromKitsuRef,
 	type AiringStatus,
 	type AniErrorPayload,
+	type SourcesDiagnostics,
+	type SourcesList,
 	type AppInfo,
 	type AvailabilityBatchResponse,
 	type AvailabilityResponse,
@@ -1912,6 +1917,41 @@ describe('settingsPut', () => {
 	});
 });
 
+describe('the streaming sources', () => {
+	it('sourcesList GETs /api/sources', async () => {
+		const fetchMock = mockFetchOnce<SourcesList>({ sources: [] });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await sourcesList()).toEqual({ sources: [] });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/sources`);
+		expect(init?.method ?? 'GET').toBe('GET');
+	});
+
+	it('sourcesCheck POSTs the one source to /api/sources/check', async () => {
+		const fetchMock = mockFetchOnce<SourcesList>({ sources: [] });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await sourcesCheck('first')).toEqual({ sources: [] });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/sources/check`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toEqual({ source: 'first' });
+	});
+
+	it('sourcesDiagnostics GETs /api/sources/diagnostics', async () => {
+		const told: SourcesDiagnostics = {
+			sources: [],
+			order: [],
+			self_check_readable: true,
+			recheck_of: 20,
+			unasked: []
+		};
+		const fetchMock = mockFetchOnce<SourcesDiagnostics>(told);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		expect(await sourcesDiagnostics()).toEqual(told);
+		expect(lastCall(fetchMock).url).toBe(`${BASE}/api/sources/diagnostics`);
+	});
+});
+
 describe('metaCacheClear', () => {
 	it('DELETEs /api/cache', async () => {
 		const fetchMock = mockFetchEmpty(204);
@@ -3024,7 +3064,9 @@ describe('reads a page can cancel', () => {
 		[
 			'availabilityOtherAudio',
 			(signal) => availabilityOtherAudio({ kitsu_id: '7', mode: 'sub' }, { signal })
-		]
+		],
+		['sourcesList', (signal) => sourcesList({ signal })],
+		['sourcesDiagnostics', (signal) => sourcesDiagnostics({ signal })]
 	];
 
 	it.each(reads)('%s hands its signal to the request', async (_name, read) => {
