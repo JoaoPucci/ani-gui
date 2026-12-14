@@ -120,6 +120,21 @@ describe('startAvailabilityLookup', () => {
 		expect(early.settledSaid).toEqual([false, true]);
 	});
 
+	it('waits out the read once more when writing the answer throws', async () => {
+		const h = harness();
+		h.deps.apply = () => {
+			throw new Error('the page could not take it');
+		};
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		// Answered, though the page could not take it; the reading behind
+		// it is still out.
+		expect(h.resolved).toEqual([false, true]);
+		expect(h.settledSaid).toEqual([false]);
+		h.ends[0]();
+		expect(h.settledSaid).toEqual([false, true]);
+	});
+
 	it('is settled when the lookup fails, and says nothing once cancelled', async () => {
 		const failed = harness(() => Promise.reject(new Error('down')));
 		startAvailabilityLookup(SUBJECT, 'sub', failed.deps);
