@@ -54,7 +54,15 @@ export async function checkOffered(
 		void refetchOnRefill(served, {
 			waiter: deps.waiter,
 			refetch: () => readAgain(args, opts.signal, deps),
-			apply: (again) => tell(asAvailability(again, deps.kinds)),
+			apply: (again) => {
+				// A page that cannot take the answer keeps what it has; the
+				// read once more is over all the same.
+				try {
+					tell(asAvailability(again, deps.kinds));
+				} catch {
+					/* nothing more comes of it */
+				}
+			},
 			signal: opts.signal
 		}).finally(() => opts.onRefillEnd?.());
 	} else {
