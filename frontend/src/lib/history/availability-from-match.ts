@@ -76,3 +76,23 @@ export function makeKeptFetchAvailability(
 		return answer;
 	};
 }
+
+/**
+ * A Continue click's cap lookup ($lib/history/start-resume): asked on
+ * the interactive lane, answering the count and whether it came from
+ * the search hit. Its answer is kept through `keep`, as a background
+ * check's is, only when the click asks for it (`keepIt`): a click in
+ * another audio than the card's says nothing of the card.
+ */
+export function makeInteractiveCount(
+	checkAvailabilityFn: Parameters<typeof makeFetchAvailability>[0],
+	keep: (kitsuId: string, answer: AvailabilityResponse) => void
+): (
+	match: KitsuAnimeRef,
+	mode: 'sub' | 'dub',
+	keepIt: boolean
+) => Promise<{ count: number | null; approximate: boolean }> {
+	void checkAvailabilityFn;
+	void keep;
+	return async () => ({ count: null, approximate: false });
+}

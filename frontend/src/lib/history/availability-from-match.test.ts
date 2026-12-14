@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { makeFetchAvailability, makeKeptFetchAvailability } from './availability-from-match';
+import {
+	makeFetchAvailability,
+	makeInteractiveCount,
+	makeKeptFetchAvailability
+} from './availability-from-match';
 import type { AvailabilityArgs, AvailabilityResponse, KitsuAnimeRef } from '$lib/api';
 
 import { availabilityAnswer, kitsuRefAnswer } from '$lib/testing/wire-answers';
@@ -179,5 +183,44 @@ describe('makeKeptFetchAvailability', () => {
 		const keep = vi.fn();
 		await expect(makeKeptFetchAvailability(ipc, keep)(makeMatch(), 'sub')).rejects.toThrow('down');
 		expect(keep).not.toHaveBeenCalled();
+	});
+});
+
+describe('makeInteractiveCount', () => {
+	it('answers the count on the interactive lane, keeping the answer only when told to', async () => {
+		const answer = availabilityAnswer({
+			available: true,
+			episode_count: 4,
+			episode_count_approximate: true
+		});
+		const ipc = vi.fn<Parameters<typeof makeFetchAvailability>[0]>().mockResolvedValue(answer);
+		const keep = vi.fn();
+		const count = makeInteractiveCount(ipc, keep);
+
+		await expect(count(makeMatch(), 'sub', false)).resolves.toEqual({
+			count: 4,
+			approximate: true
+		});
+		expect(keep).not.toHaveBeenCalled();
+
+		await expect(count(makeMatch(), 'dub', true)).resolves.toEqual({
+			count: 4,
+			approximate: true
+		});
+		expect(keep).toHaveBeenCalledWith('kitsu-id', answer);
+		for (const [args] of ipc.mock.calls) {
+			expect((args as AvailabilityArgs).background).toBe(false);
+		}
+		expect(ipc.mock.calls.map(([args]) => (args as AvailabilityArgs).mode)).toEqual(['sub', 'dub']);
+	});
+
+	it('answers no count, and an exact one, from an answer with none', async () => {
+		const ipc = vi
+			.fn<Parameters<typeof makeFetchAvailability>[0]>()
+			.mockResolvedValue(availabilityAnswer({ available: false, episode_count: null }));
+		await expect(makeInteractiveCount(ipc, vi.fn())(makeMatch(), 'sub', true)).resolves.toEqual({
+			count: null,
+			approximate: false
+		});
 	});
 });

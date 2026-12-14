@@ -357,9 +357,7 @@ for (const on of [false, true]) {
 			if (on) {
 				// Four was watched: Play names five, as the Continue card
 				// does, marked as its tile is.
-				await expect(play).toContainText('Continue · Episode 5', {
-					timeout: 30_000
-				});
+				await expect(play).toContainText('Continue · Episode 5', { timeout: 30_000 });
 				await expect(play).toContainText("Can't be played right now");
 				await expect(play).toContainText('Check again');
 			} else {
@@ -379,9 +377,7 @@ for (const on of [false, true]) {
 			await page.locator('.actions button.btn-outline').first().click();
 			// On: episodes 6 to 10 play past the hole at 5, and a range
 			// across the hole skips it. Off: the window ends at the count.
-			await expect(page.locator('#dl-confirm-title')).toBeVisible({
-				timeout: 30_000
-			});
+			await expect(page.locator('#dl-confirm-title')).toBeVisible({ timeout: 30_000 });
 			await expect(page.getByText(on ? 'all 10 episodes' : 'all 4 episodes')).toBeVisible();
 		} finally {
 			await stopApp(app);
@@ -413,9 +409,7 @@ for (const on of [false, true]) {
 				);
 				// The search box's live results mark it the same way.
 				await page.locator('input[type="search"]').first().fill('show');
-				await expect(page.locator('.topbar-hit-no-video')).toHaveCount(1, {
-					timeout: 30_000
-				});
+				await expect(page.locator('.topbar-hit-no-video')).toHaveCount(1, { timeout: 30_000 });
 				await expect(page.locator('.topbar-hit-no-video')).toContainText('No video');
 				await expect(page.locator('.topbar-hit')).toHaveCount(2);
 			} else {
@@ -512,9 +506,7 @@ test.describe('shots', () => {
 						// The Play button, which names the episode Continue names.
 						const play = page.locator('.actions button.btn-glass').first();
 						if (on) {
-							await expect(play.locator('.play-held')).toBeVisible({
-								timeout: 30_000
-							});
+							await expect(play.locator('.play-held')).toBeVisible({ timeout: 30_000 });
 						}
 						await centre(play);
 						await shot(page, `play-${on ? 'on' : 'off'}`, size);
