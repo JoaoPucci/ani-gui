@@ -42,7 +42,7 @@ export interface SourcesView {
 	checking: string[];
 	/** When "Check now" last asked a source's site and recorded what
 	 *  it found, an answer or a failure, in this visit; a check that
-	 *  asked nothing leaves no time. */
+	 *  recorded nothing leaves no time. */
 	checkedAt: Record<string, number>;
 	/** The locked switch was pressed: its line answers. */
 	nudged: boolean;

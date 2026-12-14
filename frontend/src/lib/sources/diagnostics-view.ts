@@ -3,7 +3,8 @@
  * (`$lib/sources/SourcesDiagnostics.svelte` draws it): the one place in
  * the app that names sources, their checks and their sites. What the
  * backend tells it (`GET /api/sources/diagnostics`) is turned into lines
- * here, the component only laying them out.
+ * here, a trust row's words in `$lib/sources/trust-view` (re-exported
+ * here), the component only laying them out.
  */
 
 import type { SelfCheckHit, SourceDiagnostics, SourcesDiagnostics, Unasked } from '$lib/api';

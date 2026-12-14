@@ -727,9 +727,10 @@ export interface SourcesList {
 }
 
 /** What "Check now" answers: the list as it then stands, and whether
- *  the source's site was asked at all. A source this build cannot make
- *  is asked nothing, and a request the app itself held back records
- *  nothing; either way the rows are the ones before the check. */
+ *  what the source's site said was recorded. A source this build
+ *  cannot make is asked nothing, and a request the app itself held
+ *  back, or an answer that says nothing of the site, records nothing.
+ *  Either way the rows are the ones before the check. */
 export interface SourceCheckAnswer {
 	sources: SourceRow[];
 	checked: boolean;
