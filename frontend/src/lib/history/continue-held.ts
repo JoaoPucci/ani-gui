@@ -18,6 +18,7 @@
 
 import type { KitsuAnimeRef } from '$lib/api';
 import type { PageAvailability } from '$lib/availability/offer';
+import { establishesNothing } from '$lib/availability/verdict';
 import {
 	beyondOffered,
 	heldEpisode,
@@ -43,14 +44,14 @@ export type HeldAnswer = Pick<
 };
 
 /** `book` with what the check of `kitsuId` answered. An answer that
- *  says nothing past its count (the switch off, a failed check) leaves
- *  the book as it was. */
+ *  says nothing past its count (the switch off, a failed check), or one
+ *  that settled nothing (nobody answered), leaves the book as it was. */
 export function withOffer(
 	book: ShowOffers,
 	kitsuId: string,
 	answer: Partial<HeldAnswer> | null | undefined
 ): ShowOffers {
-	if (!answer?.offered) return book;
+	if (!answer?.offered || establishesNothing(answer)) return book;
 	return {
 		...book,
 		[kitsuId]: { offered: answer.offered, extras: answer.extra_episodes ?? [] }
@@ -113,10 +114,12 @@ export interface CheckHeldDeps {
 /** A click on a card that cannot be played right now: the show is
  *  checked again, and the card plays at once when its episode is back,
  *  else the viewer is told it still cannot be played. A check that
- *  fails says the same: nothing changed that the viewer can act on. */
+ *  fails, or settles nothing, says the same and keeps nothing: nothing
+ *  changed that the viewer can act on. */
 export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Promise<boolean> {
 	deps.onBusy(true);
-	const answer = await deps.ask().catch(() => null);
+	const asked = await deps.ask().catch(() => null);
+	const answer = asked !== null && establishesNothing(asked) ? null : asked;
 	deps.onBusy(false);
 	if (deps.isCurrent?.() === false) return false;
 	if (answer !== null) deps.record(answer);

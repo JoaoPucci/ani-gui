@@ -1284,7 +1284,12 @@
 	// A click on a card that cannot be played right now: its show is
 	// checked again past what is kept, and the card plays at once when
 	// its episode is back ($lib/history/continue-held).
-	function checkCardAgain(entry: HistoryEntry, match: KitsuAnimeRef, episode: number) {
+	function checkCardAgain(
+		entry: HistoryEntry,
+		match: KitsuAnimeRef,
+		episode: number,
+		title: string
+	) {
 		if (heldBusy !== null || resumeBusy) return;
 		const here = navigationClaims.claim();
 		const mode = modeOf(match.id) ?? 'sub';
@@ -1303,7 +1308,7 @@
 			stillHeld: () =>
 				toastStore.push({
 					kind: 'info',
-					message: m.home_card_held_still({ title: match.canonical_title })
+					message: m.home_card_held_still({ title })
 				}),
 			onBusy: (busy) => {
 				heldBusy = busy ? entry.id : null;
@@ -1982,13 +1987,16 @@
 						class:resume-card-held={held}
 						style="--accent: {accent};"
 						aria-busy={card.look === null || heldChecking}
-						aria-label={held
-							? m.home_card_held_aria({ title: card.text?.show ?? target.displayTitle })
+						aria-label={held && nextEpisode !== null
+							? m.home_card_held_episode_aria({
+									title: card.text?.show ?? target.displayTitle,
+									episode: String(nextEpisode)
+								})
 							: undefined}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>
 							held && nextEpisode !== null
-								? checkCardAgain(entry, match, nextEpisode)
+								? checkCardAgain(entry, match, nextEpisode, card.text?.show ?? target.displayTitle)
 								: resumeCard(entry, match)}
 					>
 						{@render cardFace(card, initials)}
