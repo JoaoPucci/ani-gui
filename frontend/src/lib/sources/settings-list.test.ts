@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { SourceRow, SourcesList } from '$lib/api';
+import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
 import {
 	awayNote,
 	clockOf,
@@ -32,6 +32,7 @@ function row(id: string, over: Partial<SourceRow> = {}): SourceRow {
 }
 
 const list = (...sources: SourceRow[]): SourcesList => ({ sources });
+const checked = (...sources: SourceRow[]): SourceCheckAnswer => ({ sources, checked: true });
 
 describe('the lines a row says', () => {
 	it('names the sites, and the servers of the sources its list points at', () => {
@@ -75,6 +76,11 @@ describe('a source that is on and does not answer', () => {
 		expect(awayNote(rows, 'b')).toBeNull();
 		const alone = [row('a', { reachable: false, locked: true }), row('b', { on: false })];
 		expect(awayNote(alone, 'a')).toBe('alone');
+	});
+
+	it('plays nothing alone when the only other source on cannot be made here', () => {
+		const rows = [row('a', { reachable: false }), row('b', { usable_here: false })];
+		expect(awayNote(rows, 'a')).toBe('alone');
 	});
 
 	it('says nothing of a source switched off', () => {
@@ -134,7 +140,7 @@ function control(rows: SourceRow[], stored: string[] = []) {
 	const views: SourcesView[] = [];
 	const deps = {
 		read: vi.fn(async () => list(...rows)),
-		check: vi.fn<(id: string) => Promise<SourcesList>>(async () => list(...rows)),
+		check: vi.fn<(id: string) => Promise<SourceCheckAnswer>>(async () => checked(...rows)),
 		saveOff: vi.fn<(off: string[]) => Promise<void>>(async () => {}),
 		storedOff: () => stored,
 		now: () => 1_000,
@@ -220,7 +226,7 @@ describe('the list on the page', () => {
 	it('checks a source now: busy while it runs, then its answer and when', async () => {
 		const t = control([row('a', { reachable: false }), row('b')]);
 		await t.c.load();
-		t.deps.check.mockResolvedValueOnce(list(row('a'), row('b')));
+		t.deps.check.mockResolvedValueOnce(checked(row('a'), row('b')));
 		const done = t.c.checkNow('a');
 		expect(t.last().checking).toEqual(['a']);
 		await t.c.checkNow('a');
@@ -230,6 +236,19 @@ describe('the list on the page', () => {
 		expect(t.last().checkedAt).toEqual({ a: 1_000 });
 		expect(t.last().rows[0].reachable).toBe(true);
 		expect(t.last().said).toEqual({ kind: 'reachable', name: 'name-a', n: 1 });
+	});
+
+	it('a check that asked nothing says it could not check, and gives no time', async () => {
+		const t = control([row('a', { usable_here: false })]);
+		await t.c.load();
+		t.deps.check.mockResolvedValueOnce({
+			sources: [row('a', { usable_here: false })],
+			checked: false
+		});
+		await t.c.checkNow('a');
+		expect(t.last().said).toEqual({ kind: 'unchecked', name: 'name-a', n: 1 });
+		expect(t.last().checkedAt).toEqual({});
+		expect(t.last().checking).toEqual([]);
 	});
 
 	it('a check still down says so, and one that cannot run says that', async () => {

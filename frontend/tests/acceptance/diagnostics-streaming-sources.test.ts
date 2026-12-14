@@ -250,6 +250,21 @@ describe('with the rollout switch on', () => {
 		);
 	});
 
+	it('a source this build cannot make says so, and no health of a site nobody asks', async () => {
+		launchedWith(true);
+		serve({
+			...TOLD,
+			sources: TOLD.sources.map((s) =>
+				s.id === 'first' ? { ...s, usable_here: false, reachable: true } : s
+			)
+		});
+		app = mount(DiagnosticsPage, { target });
+		await vi.waitFor(() => expect(block('first')).not.toBeNull(), { timeout: 3000 });
+		expect(text(block('first'))).toContain(m.diagnostics_sources_not_here());
+		expect(text(block('first'))).not.toContain(m.diagnostics_sources_reachable());
+		expect(text(block('second'))).toContain(m.diagnostics_sources_reachable());
+	});
+
 	it('lists the shows that could not be asked by number once, naming the sources asked by number', async () => {
 		launchedWith(true);
 		serve(TOLD);

@@ -100,9 +100,9 @@ describe('a trust', () => {
 });
 
 describe('the counts', () => {
-	it('lists every count, the dub check with the self-check samples and hits', () => {
+	it('lists every count, the dub check with every count of the self-check', () => {
 		const row = source({
-			self_check: { seen: 30, sampled: 2, clean: 1, unknown: 0, hits: [] }
+			self_check: { seen: 30, sampled: 2, clean: 1, unknown: 4, hits: [] }
 		});
 		expect(dubLines(row)).toEqual([
 			[m.diagnostics_sources_dub_multi(), 1],
@@ -111,7 +111,10 @@ describe('the counts', () => {
 			[m.diagnostics_sources_dub_same(), 4],
 			[m.diagnostics_sources_dub_unknown(), 5],
 			[m.diagnostics_sources_dub_on_trust(), 6],
+			[m.diagnostics_sources_dub_seen(), 30],
 			[m.diagnostics_sources_dub_samples(), 2],
+			[m.diagnostics_sources_dub_clean(), 1],
+			[m.diagnostics_sources_dub_check_unknown(), 4],
 			[m.diagnostics_sources_dub_hits(), 0]
 		]);
 		expect(dubLines(source()).length).toBe(6);

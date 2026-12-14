@@ -37,6 +37,7 @@ import {
 	type AppInfo,
 	type Config,
 	type SourceRow,
+	type SourceCheckAnswer,
 	type SourcesList
 } from '../../src/lib/api';
 
@@ -128,7 +129,10 @@ function useBackend(
 		}),
 		http.post(`${API_BASE}/api/sources/check`, async ({ request }) => {
 			seen.checks.push(await request.json());
-			return HttpResponse.json<SourcesList>({ sources: opts.checked ?? lists[lists.length - 1] });
+			return HttpResponse.json<SourceCheckAnswer>({
+				sources: opts.checked ?? lists[lists.length - 1],
+				checked: true
+			});
 		})
 	);
 	return seen;
@@ -312,6 +316,17 @@ describe('with the rollout switch on', () => {
 		expect(rowOf('first')?.textContent).not.toContain(m.settings_sources_unreachable_note());
 		const checkedAt = rowOf('first')?.textContent ?? '';
 		expect(checkedAt).toMatch(new RegExp(m.settings_sources_checked_at({ time: '.+' })));
+	});
+
+	it('a source this build cannot make offers no check and says nothing of its site', async () => {
+		launchedWith(true);
+		useBackend([[row('first', { usable_here: false, on: false }), ALL_ON[1], ALL_ON[2]]]);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(rowOf('first')).not.toBeNull(), { timeout: 3000 });
+		expect(rowOf('first')?.textContent).toContain(m.settings_sources_not_here());
+		expect(rowOf('first')?.textContent).not.toContain(m.settings_sources_reachable());
+		expect(rowOf('first')?.textContent).not.toContain(m.settings_sources_check_now());
+		expect(checkOf('second')?.textContent).toContain(m.settings_sources_check_now());
 	});
 
 	it('says so when the list cannot be read', async () => {
