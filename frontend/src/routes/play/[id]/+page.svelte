@@ -2260,7 +2260,7 @@
 	function gotoPage(p: number) {
 		const cap = totalEpisodePages ?? p;
 		const next = Math.min(Math.max(1, p), cap);
-		const req = stripPager.userGoto(next, episodeNum);
+		const req = stripPager.userGoto(next, stripTile);
 		if (req.fetch) void fetchEpisodesPage(req.page, req.gen);
 	}
 
@@ -2271,9 +2271,15 @@
 	// paginated away to browse stays where they put it. The first run
 	// only records the mount episode — the mount path already opens
 	// the strip on the right page.
+	//
+	// The strip follows the card that stands for the episode: a joined
+	// file's first ($lib/availability/episode-joins). The show's answer
+	// lands after the mount, so a joined file's later episode moves the
+	// strip to the file's card once it has.
+	const stripTile = $derived(tileOf(episodeNum, offered));
 	let stripEpisode: number | null = null;
 	$effect(() => {
-		const ep = episodeNum;
+		const ep = stripTile;
 		const prev = stripEpisode;
 		stripEpisode = ep;
 		if (prev === null || prev === ep) return;
@@ -2291,7 +2297,9 @@
 		event.preventDefault();
 		const n = parseInt(jumpInput, 10);
 		if (Number.isNaN(n) || n < 1) return;
-		const target = Math.ceil(n / UI_PAGE_SIZE);
+		// The page of the card that stands for the episode: a joined
+		// file's first.
+		const target = Math.ceil(tileOf(n, offered) / UI_PAGE_SIZE);
 		// Set highlight first so the effect that watches it sees the
 		// target. If gotoPage triggers a fetch (different page), the
 		// effect re-runs once `episodes` updates; if same page, the
@@ -2316,9 +2324,13 @@
 		// eslint-disable-next-line @typescript-eslint/no-unused-expressions
 		episodes;
 
-		return spotlightEpisode(target, () => {
-			if (highlightEp === target) highlightEp = null;
-		});
+		// An episode a joined file holds is spotlighted on the file's card.
+		return spotlightEpisode(
+			untrack(() => tileOf(target, offered)),
+			() => {
+				if (highlightEp === target) highlightEp = null;
+			}
+		);
 	});
 
 	function teardown() {
@@ -5403,7 +5415,7 @@
 						     staggered in: still gives the new cards a settle
 						     feel as they land. -->
 							<li
-								class:ep-highlight={n === highlightEp}
+								class:ep-highlight={highlightEp !== null && n === tileOf(highlightEp, offered)}
 								data-ep-num={n}
 								in:settle={{ duration: 620, delay: i * 45 }}
 							>
