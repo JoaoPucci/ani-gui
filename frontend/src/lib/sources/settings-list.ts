@@ -40,7 +40,8 @@ export interface SourcesView {
 	rows: SourceRow[];
 	/** The sources whose "Check now" is out. */
 	checking: string[];
-	/** When "Check now" last answered for a source, in this visit. */
+	/** When "Check now" last asked a source's site and heard back, in
+	 *  this visit; a check that asked nothing leaves no time. */
 	checkedAt: Record<string, number>;
 	/** The locked switch was pressed: its line answers. */
 	nudged: boolean;

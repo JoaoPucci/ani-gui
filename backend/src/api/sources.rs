@@ -271,7 +271,8 @@ pub struct TrustRow {
     /// Trusted: days to that day, below zero once past it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days_left: Option<i64>,
-    /// Trusted and past its last good day: the gate refuses a release.
+    /// Trusted and past its last good day, or dated after today: the
+    /// gate refuses a release.
     pub expired: bool,
 }
 

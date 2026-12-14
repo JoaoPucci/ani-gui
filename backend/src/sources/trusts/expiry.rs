@@ -15,7 +15,8 @@ pub struct Expiry {
     /// The last day the release gate passes it, `YYYY-MM-DD`.
     pub good_through: String,
     /// Days from `today` to that day: 0 on the last good day, below 0
-    /// once it has expired.
+    /// once it is past (a line dated after today has expired with days
+    /// still left, [`Self::dated_ahead`]).
     pub days_left: i64,
     /// It was measured after `today`, which the gate refuses: a date
     /// written wrong would otherwise keep the trust fresh.

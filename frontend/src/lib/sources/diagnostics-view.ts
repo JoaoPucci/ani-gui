@@ -44,9 +44,12 @@ export function trustState(row: SourceDiagnostics, trust: TrustRow, readable: bo
 }
 
 /** The last day the release gate passes the trust; a checked one has
- *  no gate. */
+ *  no gate. A line the gate refuses before that day was dated after
+ *  today, and says so. */
 export function gateText(trust: TrustRow): string {
-	return trust.good_through ?? m.diagnostics_sources_no_gate();
+	if (trust.good_through === undefined) return m.diagnostics_sources_no_gate();
+	const datedAhead = trust.expired && (trust.days_left ?? -1) >= 0;
+	return datedAhead ? m.diagnostics_sources_dated_ahead() : trust.good_through;
 }
 
 /** The days left to that day, or, past it, plainly expired. */

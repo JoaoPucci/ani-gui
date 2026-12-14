@@ -2,8 +2,9 @@
   SourcesDiagnostics — Diagnostics' "Streaming sources" section, drawn
   only with the video sources' rollout switch on: the one place in the
   app that names the sources, their checks and their sites. Each source
-  in its order, with its switch, standing, trusts, counts, its dub
-  self-check and the shows it could not be asked for by number. The
+  in its order, with its switch, standing, trusts, counts and its dub
+  self-check, then one list of the shows a play could not ask the
+  sources asked by number about. The
   lines are $lib/sources/diagnostics-view's; this file lays them out.
 -->
 <script lang="ts">
@@ -131,13 +132,17 @@
 						{row.on ? m.diagnostics_sources_on() : m.diagnostics_sources_off()}</span
 					>
 					<span><span class="label">{m.diagnostics_sources_standing()}</span> {standing(row)}</span>
-					<span><span class="label">{m.diagnostics_sources_strikes()}</span> {row.strikes}</span>
-					<span
-						><span class="label">{m.diagnostics_sources_next_trial()}</span>
-						{row.next_trial_at === undefined
-							? m.diagnostics_sources_none()
-							: clock(row.next_trial_at)}</span
-					>
+					<!-- Nobody asks a source this build cannot make: the strikes and
+					     trial its health kept from a build that could are not drawn. -->
+					{#if row.usable_here}
+						<span><span class="label">{m.diagnostics_sources_strikes()}</span> {row.strikes}</span>
+						<span
+							><span class="label">{m.diagnostics_sources_next_trial()}</span>
+							{row.next_trial_at === undefined
+								? m.diagnostics_sources_none()
+								: clock(row.next_trial_at)}</span
+						>
+					{/if}
 				</p>
 				{@render trusts(
 					row.trusts,
