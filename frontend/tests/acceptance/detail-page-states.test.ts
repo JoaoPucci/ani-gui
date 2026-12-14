@@ -565,6 +565,143 @@ describe('a show page with the video sources on', () => {
 		expect(text(4)).toContain(m.detail_episode_placeholder_meta());
 	});
 
+	/** The airing route answering that `aired` episodes have aired. */
+	const airedSoFar = (aired: number | null) =>
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, () =>
+				HttpResponse.json<AiringStatus>({
+					aired,
+					next_episode: null,
+					next_airing_at: null,
+					upcoming: []
+				})
+			)
+		);
+	const actionsText = () => target.querySelector('.actions')?.textContent ?? '';
+	const actionButton = (label: string) =>
+		Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+			b.textContent?.includes(label)
+		);
+
+	it('opens Download on the last episode before a hole Play names', async () => {
+		launchWithSources();
+		useBackend(() => offer(false), { watched: 4 });
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		actionButton(m.detail_download_button())!.click();
+		await vi.waitFor(() => expect(actionButton(m.download_mode_range())).toBeDefined(), {
+			timeout: 5000
+		});
+		actionButton(m.download_mode_range())!.click();
+		await tick();
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('4');
+	});
+
+	it('draws an unaired film as unaired alone, with no held lines', async () => {
+		launchWithSources();
+		useBackend(() => ({
+			...offer(false),
+			episode_count: 0,
+			known_upto: 0,
+			also_playable: [],
+			withheld: [],
+			joined: []
+		}));
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, 'A Holed Show', 1),
+					subtype: 'movie',
+					status: 'upcoming'
+				})
+			)
+		);
+		airedSoFar(0);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_unaired()), {
+			timeout: 5000
+		});
+		await new Promise((r) => setTimeout(r, 200));
+		expect(actionsText()).not.toContain(m.detail_ep_held());
+	});
+
+	it('offers Download when episodes play past a gap though the first is held', async () => {
+		launchWithSources();
+		useBackend(() => ({
+			...offer(false),
+			episode_count: 0,
+			known_upto: 10,
+			also_playable: [{ from: 2, to: 10 }],
+			withheld: [{ from: 1, to: 1, reason: 'not_hosted_yet' }],
+			joined: []
+		}));
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		const download = actionButton(m.detail_download_button())!;
+		expect(download.disabled).toBe(false);
+		expect(download.getAttribute('title')).toBeNull();
+	});
+
+	it('says a held episode on the numbered grid a count of none falls back to', async () => {
+		launchWithSources();
+		useBackend(
+			() => ({
+				...offer(false),
+				episode_count: 0,
+				known_upto: 0,
+				also_playable: [],
+				withheld: [],
+				joined: []
+			}),
+			{ kitsuUpto: 0 }
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(held(3)).toBe(true), { timeout: 5000 });
+	});
+
+	it('keeps the held mark while the other audio is answered', async () => {
+		launchWithSources();
+		let answerDub = () => {};
+		const dubGate = new Promise<void>((r) => (answerDub = r));
+		useBackend(() => elevenHeld(), { watched: 10 });
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.clone().json()) as { mode?: string };
+				if (body.mode === 'dub') await dubGate;
+			})
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		Array.from(
+			target.querySelectorAll<HTMLButtonElement>(
+				`[aria-label="${m.detail_audio_group_aria_label()}"] button[aria-pressed="false"]`
+			)
+		)[0].click();
+		await vi.waitFor(
+			() =>
+				expect(
+					fetches.sent.some((r) => r.path === '/api/availability' && r.body.mode === 'dub')
+				).toBe(true),
+			{ timeout: 5000 }
+		);
+		for (const wait of [20, 100, 300]) {
+			await new Promise((r) => setTimeout(r, wait));
+			expect(actionsText(), `after ${wait} ms`).toContain(m.detail_ep_held());
+		}
+		answerDub();
+	});
+
 	it("spotlights the joined file's tile for an episode the file holds", async () => {
 		launchWithSources();
 		useBackend(() => offer(false));
