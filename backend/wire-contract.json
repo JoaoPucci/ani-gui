@@ -173,6 +173,10 @@
       "kind": "not_playable_now"
     },
     {
+      "key": "error.settings.sources_all_off",
+      "kind": "sources_all_off"
+    },
+    {
       "key": "error.play.no_dub",
       "kind": "no_dub",
       "sub_served": true

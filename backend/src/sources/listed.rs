@@ -6,7 +6,8 @@
 //! use it at all, and, switched off, the sources switched on whose own
 //! list still points at its servers. Nothing here reads a file or a
 //! clock: the list of switched-off labels, what this build can build
-//! and the rest are handed in.
+//! and the rest are handed in. [`usable_here`] reads the one of them
+//! the app's state answers.
 //!
 //! **On.** A source is on when the settings file does not list it, or
 //! when the rule that some source stays on keeps it
@@ -84,6 +85,13 @@ pub fn refused(was: &[String], now: &[String], can_build: impl Fn(SourceId) -> b
     let changed = ORDER.iter().any(|id| listed(was, *id) != listed(now, *id));
     let can: Vec<SourceId> = ORDER.iter().copied().filter(|id| can_build(*id)).collect();
     changed && !can.is_empty() && can.iter().all(|id| listed(now, *id))
+}
+
+/// Whether this build can build a source, as the offer seats them
+/// ([`crate::offer::standing`]): the one input of the rows and the
+/// refusal read from the app's state.
+pub fn usable_here(state: &std::sync::Arc<crate::app::AppState>) -> impl Fn(SourceId) -> bool + '_ {
+    move |id| super::registry::source(id, state).is_some()
 }
 
 #[cfg(test)]

@@ -627,12 +627,25 @@ async fn put_settings(
     State(state): State<Arc<AppState>>,
     Json(cfg): Json<Config>,
 ) -> Result<StatusCode, AniError> {
+    let sources = matches!(
+        crate::offer::mode::of(&state).await,
+        crate::offer::Mode::Sources(_)
+    );
     // One save at a time, so a save read before another's write does
     // not compare against what that write replaced.
     let _turn = SAVING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let was_off = crate::config::read_config(&state.config_path).map(|was| was.sources_off);
+    // Some video source stays on, whatever the page sent
+    // ([`crate::sources::listed`]).
+    if sources {
+        let was = was_off.as_ref().map_or(&[][..], Vec::as_slice);
+        let can_build = crate::sources::listed::usable_here(&state);
+        if crate::sources::listed::refused(was, &cfg.sources_off, can_build) {
+            return Err(AniError::SourcesAllOff);
+        }
+    }
     settings_inner::settings_put(&state, &cfg)?;
     // The steps route reads the joins of the sources switched on.
     crate::sources::kept_revision::moved_if(was_off.ok().as_ref() != Some(&cfg.sources_off));

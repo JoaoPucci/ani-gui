@@ -26,6 +26,7 @@
   "error.scraper.parse_failed",
   "error.scraper.timeout",
   "error.search.no_results",
+  "error.settings.sources_all_off",
   "error.stream.invalid_token",
   "error.syncplay.spawn_failed"
 ]
