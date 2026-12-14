@@ -361,7 +361,8 @@ for (const on of [false, true]) {
 			if (on) {
 				await expect(card).toHaveClass(/resume-card-held/, { timeout: 30_000 });
 				// Four was watched: the card names five, which is held back.
-				await expect(card).toContainText('Episode 5');
+				await expect(card).toContainText('EP 5');
+				await expect(card).toHaveAccessibleName(/episode 5\b/);
 				await expect(card).toContainText("Can't be played right now");
 				await expect(card).toContainText('Check again');
 			} else {
