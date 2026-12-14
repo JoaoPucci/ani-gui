@@ -12,7 +12,6 @@ function page(start: Config | null) {
 	let cfg = start;
 	const calls: string[] = [];
 	const deps = {
-		cancelPending: vi.fn(() => void calls.push('cancel')),
 		read: () => cfg,
 		write: vi.fn((next: Config) => {
 			calls.push('write');
