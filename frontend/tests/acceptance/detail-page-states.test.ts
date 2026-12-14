@@ -16,7 +16,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
@@ -57,6 +57,8 @@ import type { ShowOffer } from '../../src/lib/availability/offer';
 import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 import { rememberChoice } from '../../src/lib/versions/version-choice';
 import { pickAudio } from '../../src/lib/play/audio-choice';
+import { fakeSteps } from '../../src/test/steps-fake';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 
 const KITSU_ID = '42';
 
@@ -434,6 +436,134 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(fetches.sent.some(asksToPlay(11))).toBe(true), {
 			timeout: 5000
 		});
+	});
+
+	it('opens Download on the last episode that plays while Play names a held one', async () => {
+		launchWithSources();
+		useBackend(() => elevenHeld(), { watched: 10 });
+		app = mount(DetailPage, { target });
+
+		const resume = m.detail_play_button_resume({ episode: '11' });
+		await vi.waitFor(
+			() =>
+				expect(
+					Array.from(target.querySelectorAll('button')).some((b) => b.textContent?.includes(resume))
+				).toBe(true),
+			{ timeout: 5000 }
+		);
+		const button = (label: string) =>
+			Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+				b.textContent?.includes(label)
+			);
+		button(m.detail_download_button())!.click();
+		await vi.waitFor(() => expect(button(m.download_mode_range())).toBeDefined(), {
+			timeout: 5000
+		});
+		// Range opens on the episode Download was asked from until the
+		// season's range lands: the last one that plays, never one held.
+		button(m.download_mode_range())!.click();
+		await tick();
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('10');
+	});
+
+	it('keeps the held mark on Play while where it goes is asked again', async () => {
+		launchWithSources();
+		useBackend(() => elevenHeld(), { watched: 10 });
+		app = mount(DetailPage, { target });
+
+		const resume = m.detail_play_button_resume({ episode: '11' });
+		const play = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+				b.textContent?.includes(resume)
+			);
+		await vi.waitFor(() => expect(play()?.textContent).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		// The steps for the other audio do not answer yet.
+		let answerSteps = () => {};
+		const stepsGate = new Promise<void>((r) => (answerSteps = r));
+		let stepsOut = 0;
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				stepsOut += 1;
+				await stepsGate;
+				return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+			})
+		);
+		const other = Array.from(
+			target.querySelectorAll<HTMLButtonElement>(
+				`[aria-label="${m.detail_audio_group_aria_label()}"] button[aria-pressed="false"]`
+			)
+		)[0];
+		other.click();
+		await vi.waitFor(() => expect(stepsOut).toBeGreaterThan(0), { timeout: 5000 });
+		await new Promise((r) => setTimeout(r, 50));
+		expect(play()?.textContent).toContain(m.detail_ep_held());
+		answerSteps();
+	});
+
+	it("marks a film's Watch when the film cannot be played right now", async () => {
+		launchWithSources();
+		useBackend(() => ({
+			...offer(false),
+			episode_count: 0,
+			known_upto: 1,
+			also_playable: [],
+			withheld: [{ from: 1, to: 1, reason: 'not_hosted_yet' }],
+			joined: []
+		}));
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, 'A Holed Show', 1),
+					subtype: 'movie',
+					status: 'finished'
+				})
+			)
+		);
+		app = mount(DetailPage, { target });
+
+		const watch = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+				b.textContent?.includes(m.detail_play_button_watch())
+			);
+		await vi.waitFor(() => expect(watch()).toBeDefined(), { timeout: 5000 });
+		await vi.waitFor(() => expect(watch()?.textContent).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		expect(watch()?.textContent).toContain(m.detail_ep_held_again());
+	});
+
+	it('says a held episode on the numbered grid as on any other, and times a joined file', async () => {
+		launchWithSources();
+		useBackend(
+			() => ({
+				...joinedAt12(14),
+				episode_count: null,
+				known_upto: null,
+				withheld: [{ from: 5, to: 5, reason: 'not_hosted_yet' }],
+				joined: [{ first: 2, last: 3, secs: 2866 }]
+			}),
+			{ kitsuUpto: 0 }
+		);
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, 'A Holed Show', 14),
+					episode_count: null,
+					status: 'current'
+				})
+			)
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(2)?.getAttribute('data-joined')).toBe('2–3'), {
+			timeout: 5000
+		});
+		expect(text(2)).toContain(m.detail_episode_length_suffix({ minutes: '48' }));
+		await vi.waitFor(() => expect(held(5)).toBe(true), { timeout: 5000 });
+		expect(held(4)).toBe(false);
 	});
 
 	it("spotlights the joined file's tile for an episode the file holds", async () => {
