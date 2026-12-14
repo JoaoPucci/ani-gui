@@ -287,8 +287,8 @@ describe('with the rollout switch on', () => {
 		launchedWith(true);
 		const ahead = trusted({
 			measured_on: '2027-01-20',
-			good_through: '2027-04-30',
-			days_left: 137,
+			good_through: '2027-04-20',
+			days_left: 127,
 			expired: true
 		});
 		serve({
@@ -300,7 +300,7 @@ describe('with the rollout switch on', () => {
 		const [cells] = trustRows('first');
 		expect(cells[5]).toBe(m.diagnostics_sources_dated_ahead());
 		expect(cells[6]).toBe(m.diagnostics_sources_expired());
-		expect(text(block('first'))).not.toContain('2027-04-30');
+		expect(text(block('first'))).not.toContain('2027-04-20');
 	});
 
 	it('lists the shows that could not be asked by number once, naming the sources asked by number', async () => {
