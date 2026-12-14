@@ -1,0 +1,325 @@
+// Acceptance: Settings' "Streaming sources" list. With the video
+// sources' rollout switch off, Settings is as released: no section,
+// and nothing asked of the sources' routes. With it on, the list draws
+// what the backend answers: each source's line, the sites it contacts,
+// whether it answers, the line under a source switched off whose
+// servers another still plays from, and the locked last switch with
+// its line. A switch saves the settings' switched-off list and reads
+// the rows again; the locked one saves nothing; a write the backend
+// refuses is told; "Check now" asks the one source and says what it
+// found.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page } from './page-state.svelte';
+import { appConfig } from './home-handlers';
+import { appInfoAnswer, errorAnswer } from '../answers';
+import { m } from '../../src/lib/paraglide/messages';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import SettingsPage from '../../src/routes/settings/+page.svelte';
+import {
+	__resetApiBaseForTests,
+	type AppInfo,
+	type Config,
+	type SourceRow,
+	type SourcesList
+} from '../../src/lib/api';
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	target.remove();
+	delete (window as unknown as { aniGui?: unknown }).aniGui;
+});
+
+/** Open the window with the rollout switch `on` or off. */
+function launchedWith(on: boolean) {
+	(window as unknown as { aniGui?: unknown }).aniGui = { flags: { video_sources: on } };
+}
+
+function row(id: string, over: Partial<SourceRow> = {}): SourceRow {
+	return {
+		id,
+		name: `Source ${id}`,
+		on: true,
+		locked: false,
+		usable_here: true,
+		reachable: true,
+		strikes: 0,
+		sites: [`${id}.invalid`],
+		servers_of: [],
+		line: { key: 'settings_sources_line_most' },
+		still_served_by: [],
+		...over
+	};
+}
+
+/** The three rows as the backend draws them with everything on: the
+ *  second speaks of the first, the third's list points at both. */
+const ALL_ON: SourceRow[] = [
+	row('first'),
+	row('second', { line: { key: 'settings_sources_line_same', about: 'Source first' } }),
+	row('third', {
+		line: { key: 'settings_sources_line_listing' },
+		servers_of: ['Source first', 'Source second']
+	})
+];
+
+interface Seen {
+	puts: Config[];
+	checks: unknown[];
+	lists: number;
+}
+
+/** The backend: settings with `off` stored, `lists` answered in turn by
+ *  the list route (the last one again once they run out), `checked` by
+ *  "Check now", and a write answered `put`. */
+function useBackend(
+	lists: SourceRow[][],
+	opts: { off?: string[]; checked?: SourceRow[]; put?: () => HttpResponse<never> } = {}
+): Seen {
+	const seen: Seen = { puts: [], checks: [], lists: 0 };
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () =>
+			HttpResponse.json<Config>({ ...appConfig(), sources_off: opts.off ?? [] })
+		),
+		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+			seen.puts.push((await request.json()) as Config);
+			return opts.put ? opts.put() : new HttpResponse(null, { status: 204 });
+		}),
+		http.get(`${API_BASE}/api/app-info`, () =>
+			HttpResponse.json<AppInfo>(
+				appInfoAnswer({
+					version: '0.19.0',
+					history_path: '/home/u/.local/state/ani-gui/history',
+					proxy_base_url: API_BASE,
+					removed_legacy_paths: []
+				})
+			)
+		),
+		http.get(`${API_BASE}/api/sources`, () => {
+			const at = Math.min(seen.lists, lists.length - 1);
+			seen.lists += 1;
+			return HttpResponse.json<SourcesList>({ sources: lists[at] });
+		}),
+		http.post(`${API_BASE}/api/sources/check`, async ({ request }) => {
+			seen.checks.push(await request.json());
+			return HttpResponse.json<SourcesList>({ sources: opts.checked ?? lists[lists.length - 1] });
+		})
+	);
+	return seen;
+}
+
+const section = () => target.querySelector('[data-testid="source-list"]') as HTMLElement | null;
+const rowOf = (id: string) =>
+	section()?.querySelector(`[data-source="${id}"]`) as HTMLElement | null;
+const switchOf = (id: string) =>
+	rowOf(id)?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+const checkOf = (id: string) => rowOf(id)?.querySelector('button') as HTMLButtonElement | null;
+const said = () => section()?.querySelector('[role="status"]')?.textContent ?? '';
+
+async function settled() {
+	await vi.waitFor(() => expect(target.textContent).toContain(m.settings_section_library_title()), {
+		timeout: 3000
+	});
+}
+
+describe('with the rollout switch off', () => {
+	it('Settings has no Streaming sources section, and asks nothing of the sources', async () => {
+		launchedWith(false);
+		const seen = useBackend([ALL_ON]);
+		app = mount(SettingsPage, { target });
+		await settled();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(section()).toBeNull();
+		expect(target.textContent).not.toContain(m.settings_sources_section_title());
+		expect(seen.lists).toBe(0);
+	});
+});
+
+describe('with the rollout switch on', () => {
+	it('lists the sources in their order, each with its line and the sites it contacts', async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(rowOf('third')).not.toBeNull(), { timeout: 3000 });
+		expect(section()?.querySelector('h2')?.textContent).toContain(
+			m.settings_sources_section_title()
+		);
+		const ids = [...(section()?.querySelectorAll('[data-source]') ?? [])].map((el) =>
+			el.getAttribute('data-source')
+		);
+		expect(ids).toEqual(['first', 'second', 'third']);
+		expect(rowOf('first')?.textContent).toContain(m.settings_sources_line_most());
+		expect(rowOf('second')?.textContent).toContain(
+			m.settings_sources_line_same({ name: 'Source first' })
+		);
+		expect(rowOf('third')?.textContent).toContain(
+			m.settings_sources_contacts_and_servers({
+				sites: 'third.invalid',
+				others: m.settings_sources_list_and({ first: 'Source first', second: 'Source second' })
+			})
+		);
+		expect(rowOf('first')?.textContent).toContain(
+			m.settings_sources_contacts({ sites: 'first.invalid' })
+		);
+		expect(rowOf('first')?.textContent).toContain(m.settings_sources_reachable());
+		expect(switchOf('first')?.getAttribute('aria-label')).toBe(
+			m.settings_sources_switch_aria({ name: 'Source first' })
+		);
+	});
+
+	it('a switched-off source whose servers another still plays from says so', async () => {
+		launchedWith(true);
+		useBackend(
+			[[row('first', { on: false, still_served_by: ['Source third'] }), ALL_ON[1], ALL_ON[2]]],
+			{ off: ['first'] }
+		);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(rowOf('first')).not.toBeNull(), { timeout: 3000 });
+		expect(switchOf('first')?.checked).toBe(false);
+		expect(rowOf('first')?.textContent).toContain(
+			m.settings_sources_still_served({ other: 'Source third' })
+		);
+	});
+
+	it('a source that does not answer says since when, and that the app skips it', async () => {
+		launchedWith(true);
+		const since = Math.floor(Date.now() / 1000) - 900;
+		useBackend([[row('first', { reachable: false, since, strikes: 2 }), ALL_ON[1], ALL_ON[2]]]);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(rowOf('first')).not.toBeNull(), { timeout: 3000 });
+		const time = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit' }).format(
+			since * 1000
+		);
+		expect(rowOf('first')?.textContent).toContain(m.settings_sources_unreachable({ time }));
+		expect(rowOf('first')?.textContent).toContain(m.settings_sources_unreachable_note());
+	});
+
+	it('a switch saves the switched-off list, and the rows are read again', async () => {
+		launchedWith(true);
+		const after = [
+			ALL_ON[0],
+			row('second', {
+				on: false,
+				line: ALL_ON[1].line,
+				still_served_by: ['Source third']
+			}),
+			ALL_ON[2]
+		];
+		const seen = useBackend([ALL_ON, after]);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		switchOf('second')?.click();
+		await vi.waitFor(() => expect(seen.puts).toHaveLength(1), { timeout: 3000 });
+		expect(seen.puts[0].sources_off).toEqual(['second']);
+		await vi.waitFor(
+			() =>
+				expect(rowOf('second')?.textContent).toContain(
+					m.settings_sources_still_served({ other: 'Source third' })
+				),
+			{ timeout: 3000 }
+		);
+		expect(switchOf('second')?.checked).toBe(false);
+	});
+
+	it('the last source on keeps its switch: pressing it saves nothing and says why', async () => {
+		launchedWith(true);
+		const one = [
+			row('first', { on: false }),
+			row('second', { on: false, line: ALL_ON[1].line }),
+			row('third', { locked: true, line: ALL_ON[2].line, servers_of: ALL_ON[2].servers_of })
+		];
+		const seen = useBackend([one], { off: ['first', 'second'] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('third')).not.toBeNull(), { timeout: 3000 });
+		expect(switchOf('third')?.getAttribute('aria-disabled')).toBe('true');
+		expect(rowOf('third')?.textContent).toContain(m.settings_sources_locked());
+		switchOf('third')?.click();
+		await vi.waitFor(() => expect(said()).toContain(m.settings_sources_locked()), {
+			timeout: 3000
+		});
+		expect(switchOf('third')?.checked).toBe(true);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(seen.puts).toHaveLength(0);
+	});
+
+	it('a write the backend refuses is told, and the rows show what it kept', async () => {
+		launchedWith(true);
+		const seen = useBackend([ALL_ON], {
+			put: () =>
+				errorAnswer(409, {
+					kind: 'sources_all_off',
+					key: 'error.settings.sources_all_off',
+					detail: 'a video source stays on'
+				})
+		});
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('first')).not.toBeNull(), { timeout: 3000 });
+		switchOf('first')?.click();
+		await vi.waitFor(
+			() => expect(target.textContent).toContain(m.backend_error_settings_sources_all_off()),
+			{ timeout: 3000 }
+		);
+		expect(seen.puts).toHaveLength(1);
+		await vi.waitFor(() => expect(switchOf('first')?.checked).toBe(true), { timeout: 3000 });
+	});
+
+	it('"Check now" asks the one source, says what it found and when', async () => {
+		launchedWith(true);
+		const since = Math.floor(Date.now() / 1000) - 600;
+		const down = [row('first', { reachable: false, since, strikes: 1 }), ALL_ON[1], ALL_ON[2]];
+		const seen = useBackend([down], { checked: ALL_ON });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(checkOf('first')).not.toBeNull(), { timeout: 3000 });
+		expect(checkOf('first')?.textContent).toContain(m.settings_sources_check_now());
+		expect(checkOf('first')?.getAttribute('aria-label')).toBe(
+			m.settings_sources_check_now_aria({ name: 'Source first' })
+		);
+		checkOf('first')?.click();
+		await vi.waitFor(
+			() =>
+				expect(said()).toContain(m.settings_sources_check_said_reachable({ name: 'Source first' })),
+			{ timeout: 3000 }
+		);
+		expect(seen.checks).toEqual([{ source: 'first' }]);
+		expect(rowOf('first')?.textContent).toContain(m.settings_sources_reachable());
+		expect(rowOf('first')?.textContent).not.toContain(m.settings_sources_unreachable_note());
+		const checkedAt = rowOf('first')?.textContent ?? '';
+		expect(checkedAt).toMatch(new RegExp(m.settings_sources_checked_at({ time: '.+' })));
+	});
+
+	it('says so when the list cannot be read', async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		server.use(http.get(`${API_BASE}/api/sources`, () => errorAnswer(503)));
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(section()?.textContent).toContain(m.settings_sources_unread()), {
+			timeout: 3000
+		});
+	});
+});
