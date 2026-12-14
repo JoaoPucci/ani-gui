@@ -96,6 +96,7 @@
 	import { skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
+	import { failedSwitchShows } from '$lib/play/no-dub';
 	import {
 		beyondOffered,
 		joinStartingAt,
@@ -1084,6 +1085,9 @@
 	 *  share a slot with hard play-call failures. The failure shows in
 	 *  a fixed-position overlay regardless of scroll. */
 	let playFailure = $state<{ episode: number; message: string } | null>(null);
+	// A play of an episode with no dub, with the video sources on: told
+	// so, with one click to the subtitles ($lib/play/no-dub).
+	let noDubOffer = $state<{ episode: number; place: number | undefined } | null>(null);
 	// True while a play request is in flight. Buttons
 	// disable themselves to keep the user from double-clicking into a second resolve
 	// into a stack of concurrent spawns.
@@ -1689,13 +1693,15 @@
 		}
 	});
 
-	async function startPlay(ep: number, place?: number) {
+	async function startPlay(ep: number, place?: number, asked?: 'sub') {
 		const title = playTitle();
 		if (!title) {
 			notify(m.detail_notify_no_title());
 			return;
 		}
-		const mode = audio;
+		// The page's audio, or the subtitles the viewer took for an
+		// episode with no dub; the dub stays the show's choice.
+		const mode = asked ?? audio;
 		const version = versionChoice;
 		// A click still waiting for where it goes yields to this play.
 		actions.started();
@@ -1794,7 +1800,10 @@
 		// out of view of the page header, so the message needs to follow
 		// them. They dismiss explicitly. An abandoned failure says
 		// nothing: it is about a visit the viewer left.
-		if (outcome.kind === 'failed') playFailure = { episode: ep, message: outcome.message };
+		if (outcome.kind !== 'failed') return;
+		if (failedSwitchShows(outcome.error, { mode, sourcesOn }) === 'no-dub')
+			noDubOffer = { episode: ep, place };
+		else playFailure = { episode: ep, message: outcome.message };
 	}
 
 	// Not-yet-premiered shows can exist as searchable provider stubs,
@@ -2692,6 +2701,21 @@
 			: m.detail_error_play_headline({ episode: String(playFailure.episode) })}
 		body={playFailure.message}
 		onDismiss={() => (playFailure = null)}
+	/>
+{/if}
+
+{#if noDubOffer}
+	<!-- Not a failure: what is so, and the one way on. -->
+	<ErrorOverlay
+		headline={m.play_dub_none_headline()}
+		body={m.play_dub_none_body()}
+		onDismiss={() => (noDubOffer = null)}
+		pickLabel={m.play_dub_none_watch_subbed()}
+		onPick={() => {
+			const offer = noDubOffer;
+			noDubOffer = null;
+			if (offer) void startPlay(offer.episode, offer.place, 'sub');
+		}}
 	/>
 {/if}
 

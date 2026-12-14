@@ -185,6 +185,8 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo } from '$lib/detail/play-label';
 	import { continueAsk, continueAsks, drawnMatch } from '$lib/history/continue-ask';
+	import { failedSwitchShows } from '$lib/play/no-dub';
+	import { flagOn } from '$lib/flags';
 	import {
 		cardHeld,
 		checkHeldAgain,
@@ -613,7 +615,28 @@
 		/** A guessed card's failure: its row, guess and episode, for the
 		 *  overlay's "Pick the right show". */
 		guess?: { row: string; matchId: string; title: string; episode: number };
+		/** An episode with no dub, with the video sources on: the card
+		 *  it was, played again with subtitles by the overlay's button
+		 *  ($lib/play/no-dub). */
+		noDub?: { entry: HistoryEntry; match: KitsuAnimeRef };
 	} | null>(null);
+	// The card a Continue click is for, so a failure that offers the
+	// subtitles plays the same card again.
+	let lastResume: { entry: HistoryEntry; match: KitsuAnimeRef } | null = null;
+	/** A Continue card's click, as `startResume` plays it. */
+	function resumeCard(entry: HistoryEntry, match: KitsuAnimeRef, mode?: 'sub') {
+		lastResume = { entry, match };
+		return startResume(
+			entry,
+			match,
+			match.episode_count ?? null,
+			match.status === 'finished',
+			// The line the card stands for as the rows are now; null when
+			// it could not be read.
+			cardLines.settled().then(() => cardLines.clickLineOf(entry.id)),
+			mode
+		);
+	}
 
 	// A guessed card's way to the picker — its pill, and its failed
 	// resume's button. A link reads the cards again where they stand;
@@ -1276,14 +1299,7 @@
 				keepOffer(match.id, answer);
 				if (answer.episode_count !== null) setClickCap(entry.id, answer.episode_count, false);
 			},
-			play: () =>
-				startResume(
-					entry,
-					match,
-					match.episode_count ?? null,
-					match.status === 'finished',
-					cardLines.settled().then(() => cardLines.clickLineOf(entry.id))
-				),
+			play: () => resumeCard(entry, match),
 			stillHeld: () =>
 				toastStore.push({
 					kind: 'info',
@@ -1380,6 +1396,16 @@
 				}
 			);
 			if (guess === null) return;
+			// An episode with no dub is told so, with the subtitles one
+			// click away ($lib/play/no-dub).
+			const clicked = lastResume;
+			if (
+				clicked?.match.id === args.match.id &&
+				failedSwitchShows(e, { mode: args.mode, sourcesOn: flagOn('video_sources') }) === 'no-dub'
+			) {
+				resumeFailure = { title, message: m.play_dub_none_body(), noDub: clicked };
+				return;
+			}
 			resumeFailure = { title, message, guess };
 		},
 		getSettings: () => resolveResumeSettings(config, settingsPromise),
@@ -1963,15 +1989,7 @@
 						onclick={() =>
 							held && nextEpisode !== null
 								? checkCardAgain(entry, match, nextEpisode)
-								: startResume(
-										entry,
-										match,
-										match?.episode_count ?? null,
-										match?.status === 'finished',
-										// The line the card stands for as the rows are now;
-										// null when it could not be read.
-										cardLines.settled().then(() => cardLines.clickLineOf(entry.id))
-									)}
+								: resumeCard(entry, match)}
 					>
 						{@render cardFace(card, initials)}
 						{@render cardBody(
@@ -2061,15 +2079,27 @@
 <LoadingOverlay modal visible={resumeBusy !== null} progress={resumeProgress} />
 {#if resumeFailure}
 	<ErrorOverlay
-		headline={m.home_error_resume_headline({ title: resumeFailure.title })}
+		headline={resumeFailure.noDub
+			? m.play_dub_none_headline()
+			: m.home_error_resume_headline({ title: resumeFailure.title })}
 		body={resumeFailure.guess
 			? `${resumeFailure.message} ${m.home_resume_guess_note({ title: resumeFailure.guess.title })}`
 			: resumeFailure.message}
 		onDismiss={() => (resumeFailure = null)}
-		pickLabel={resumeFailure.guess ? m.home_link_pick_button() : undefined}
-		pickIcon={guessMarkIcon}
+		pickLabel={resumeFailure.noDub
+			? m.play_dub_none_watch_subbed()
+			: resumeFailure.guess
+				? m.home_link_pick_button()
+				: undefined}
+		pickIcon={resumeFailure.noDub ? undefined : guessMarkIcon}
 		onPick={() => {
-			const g = resumeFailure?.guess;
+			const failed = resumeFailure;
+			if (failed?.noDub) {
+				resumeFailure = null;
+				void resumeCard(failed.noDub.entry, failed.noDub.match, 'sub');
+				return;
+			}
+			const g = failed?.guess;
 			if (g) void openCardLink(g.row, g.matchId, g.episode);
 		}}
 	/>
