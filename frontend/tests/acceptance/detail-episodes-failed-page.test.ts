@@ -247,6 +247,24 @@ describe('detail route — a page Kitsu answers in part', () => {
 	});
 });
 
+describe('detail route — a page past the end', () => {
+	it('stops saying its episodes are loading once Kitsu answered with none', async () => {
+		// A bookmarked or hand-edited ?page= past the show's end: Kitsu
+		// answers with no episodes and there is nothing to pad. The
+		// range label used to read "loading" for as long as the page
+		// stayed open.
+		setUrl(`/anime/${KITSU_ID}`, { page: '9' });
+		const kitsu = serve(() => 'ok');
+
+		app = mount(DetailPage, { target });
+		await until(() => kitsu.asked(5) > 0, "the page's read");
+		await settle(200);
+		const range = target.querySelector('.ep-range')?.textContent?.trim();
+		expect(range).not.toBe(m.detail_episodes_range_loading());
+		expect(range).toBe(m.detail_episodes_range_unavailable());
+	});
+});
+
 describe('detail route — opening a show', () => {
 	it("asks Kitsu for the grid's episode page once", async () => {
 		// The page-driving effect starts the first fetch and re-runs on
