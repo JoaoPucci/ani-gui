@@ -5,6 +5,7 @@ import {
 	joinStartingAt,
 	joinedMinutes,
 	joinedRange,
+	tileOf,
 	withoutJoinedTails
 } from './episode-joins';
 import type { OfferedEpisodes } from './episode-offer';
@@ -54,6 +55,33 @@ describe('files that hold several episodes', () => {
 					const covering = kept.filter((n) => n >= join.first && n <= join.last);
 					expect(covering).toEqual([join.first]);
 					expect(kept.length).toBe(eps.length - extra);
+				}
+			)
+		);
+	});
+});
+
+describe('tileOf', () => {
+	it("is the file's first episode for an episode the file holds, else the episode", () => {
+		expect(tileOf(2, holed)).toBe(1);
+		expect(tileOf(1, holed)).toBe(1);
+		expect(tileOf(3, holed)).toBe(3);
+		expect(tileOf(1.5, holed)).toBe(1.5);
+		expect(tileOf(2, null)).toBe(2);
+	});
+
+	it('names a tile the grid draws, for every episode', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 30 }),
+				fc.integer({ min: 1, max: 4 }),
+				fc.integer({ min: 1, max: 40 }),
+				(first, extra, n) => {
+					const join = { first, last: first + extra, secs: 1440 * (extra + 1) };
+					const offered = { ...none, joined: [join] };
+					const tile = tileOf(n, offered);
+					expect(insideJoin(tile, offered)).toBe(false);
+					expect(tile).toBe(n >= first && n <= first + extra ? first : n);
 				}
 			)
 		);

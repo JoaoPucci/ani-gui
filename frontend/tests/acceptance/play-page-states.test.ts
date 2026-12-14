@@ -59,8 +59,9 @@ function launchWithSources(): void {
 	w.aniGui = { ...bridge, flags: { ...bridge?.flags, video_sources: true } };
 }
 
-function episodes(): KitsuEpisode[] {
-	return Array.from({ length: 10 }, (_, i) => ({
+/** The catalogue's episodes, to `upto`. */
+function episodes(upto = 10): KitsuEpisode[] {
+	return Array.from({ length: upto }, (_, i) => ({
 		id: `ep-${i + 1}`,
 		number: i + 1,
 		canonical_title: `Episode ${i + 1}`,
@@ -93,7 +94,10 @@ let app: ReturnType<typeof mount> | null = null;
 
 /** A backend answering every check with `answer(checked)`; the plays it
  *  was asked for are recorded. */
-function useBackend(answer: (checked: boolean) => ShowOffer | AvailabilityResponse) {
+function useBackend(
+	answer: (checked: boolean) => ShowOffer | AvailabilityResponse,
+	opts: { kitsuUpto?: number } = {}
+) {
 	let checked = false;
 	const checks: boolean[] = [];
 	const played: string[] = [];
@@ -115,7 +119,7 @@ function useBackend(answer: (checked: boolean) => ShowOffer | AvailabilityRespon
 		),
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
 			const p = new URL(request.url).searchParams.get('page') ?? '1';
-			return HttpResponse.json<KitsuEpisode[]>(p === '1' ? episodes() : []);
+			return HttpResponse.json<KitsuEpisode[]>(p === '1' ? episodes(opts.kitsuUpto) : []);
 		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
@@ -180,6 +184,30 @@ describe("the player's row, with the video sources on", () => {
 		expect(text(1)).toContain(m.play_episode_card_num({ episode: '1–2' }));
 		expect(card(5)?.getAttribute('title')).toBe(m.detail_ep_held_tooltip());
 		expect(held(4)).toBe(false);
+	});
+
+	it('draws the run past a gap where the catalogue lists no record of it', async () => {
+		launchWithSources();
+		// Six plays past the gap: its row is six to ten.
+		setUrl(`/play/${KITSU_ID}`, { episode: '6' });
+		useBackend(() => offer(false), { kitsuUpto: 4 });
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(7)).not.toBeNull(), { timeout: 8000 });
+		for (const n of [6, 7, 10]) expect(held(n), `episode ${n}`).toBe(false);
+	});
+
+	it("marks the joined file's card as playing while its later episode plays", async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '2' });
+		useBackend(() => offer(false));
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(1)?.getAttribute('data-joined')).toBe('1–2'), {
+			timeout: 8000
+		});
+		expect(card(1)?.classList.contains('ep-card-current')).toBe(true);
+		expect(card(2)).toBeNull();
 	});
 
 	it('takes Previous onto a hole as its card would: checks again, and plays it when it is back', async () => {

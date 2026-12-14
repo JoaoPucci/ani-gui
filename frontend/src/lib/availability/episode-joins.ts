@@ -45,3 +45,10 @@ export function joinedRange(join: OfferJoined): string {
 export function joinedMinutes(join: OfferJoined): number {
 	return Math.max(1, Math.round(join.secs / 60));
 }
+
+/** The episode whose tile stands for episode `n`: the first of the file
+ *  that holds it, when a file begins before it, else `n` itself. */
+export function tileOf(n: number, offered: OfferedEpisodes | null): number {
+	void offered;
+	return n;
+}

@@ -47,6 +47,7 @@ import type {
 	AvailabilityResponse,
 	Config,
 	CreateSessionResponse,
+	HistoryNumber,
 	HistoryRowByKitsu,
 	KitsuAnimeRef,
 	KitsuEpisode
@@ -107,9 +108,9 @@ function offer(fiveBack: boolean): ShowOffer {
 	};
 }
 
-/** The catalogue's twelve episodes. */
-function episodes(): KitsuEpisode[] {
-	return Array.from({ length: 12 }, (_, i) => i + 1).map((n) => ({
+/** The catalogue's episodes, to `upto`. */
+function episodes(upto = 12): KitsuEpisode[] {
+	return Array.from({ length: upto }, (_, i) => i + 1).map((n) => ({
 		id: `ep-${n}`,
 		number: n,
 		relative_number: n,
@@ -126,7 +127,7 @@ function episodes(): KitsuEpisode[] {
  *  `checked` says whether a check again has been asked. */
 function useBackend(
 	answer: (checked: boolean) => ShowOffer | AvailabilityResponse,
-	opts: { dubWithout?: number[] } = {}
+	opts: { dubWithout?: number[]; kitsuUpto?: number; watched?: number } = {}
 ) {
 	let checked = false;
 	server.use(
@@ -154,11 +155,26 @@ function useBackend(
 		),
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
 			const p = new URL(request.url).searchParams.get('page') ?? '1';
-			return HttpResponse.json<KitsuEpisode[]>(p === '1' ? episodes() : []);
+			return HttpResponse.json<KitsuEpisode[]>(p === '1' ? episodes(opts.kitsuUpto) : []);
 		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.get(`${API_BASE}/api/history/by-kitsu/${KITSU_ID}`, () =>
-			HttpResponse.json<HistoryRowByKitsu | null>(null)
+			HttpResponse.json<HistoryRowByKitsu | null>(
+				opts.watched === undefined
+					? null
+					: {
+							id: 'row-1',
+							ep_no: String(opts.watched),
+							title: 'A Holed Show',
+							kitsu_id: KITSU_ID
+						}
+			)
+		),
+		// The watched row read again before Play acts, as it was.
+		http.get(`${API_BASE}/api/history/:id/number`, () =>
+			HttpResponse.json<HistoryNumber | null>(
+				opts.watched === undefined ? null : { ep_no: String(opts.watched) }
+			)
 		),
 		http.get(`${API_BASE}/api/download/default-dir`, () =>
 			HttpResponse.json<string | null>('/tmp')
@@ -213,6 +229,57 @@ describe('a show page with the video sources on', () => {
 		// Past the gap, the episodes play.
 		for (const n of [3, 4, 6, 10]) expect(held(n), `episode ${n}`).toBe(false);
 		expect(text(7)).toContain(m.detail_episode_length_suffix({ minutes: '24' }));
+	});
+
+	it('draws the run past a gap where the catalogue lists no record of it', async () => {
+		launchWithSources();
+		// Nothing is held past the run, so only the run itself reaches past
+		// the count.
+		useBackend(
+			() => ({ ...offer(false), withheld: [{ from: 5, to: 5, reason: 'not_hosted_yet' }] }),
+			{ kitsuUpto: 4 }
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(held(5)).toBe(true), { timeout: 5000 });
+		await vi.waitFor(() => expect(tile(10)).not.toBeNull(), { timeout: 5000 });
+		for (const n of [6, 7, 10]) expect(held(n), `episode ${n}`).toBe(false);
+		expect(tile(11)).toBeNull();
+	});
+
+	it('sends Play on past a gap, to the next episode that plays', async () => {
+		launchWithSources();
+		useBackend(() => offer(false), { watched: 7 });
+		app = mount(DetailPage, { target });
+
+		const resume = m.detail_play_button_resume({ episode: '8' });
+		await vi.waitFor(
+			() =>
+				expect(
+					Array.from(target.querySelectorAll('button')).some((b) => b.textContent?.includes(resume))
+				).toBe(true),
+			{ timeout: 5000 }
+		);
+	});
+
+	it("spotlights the joined file's tile for an episode the file holds", async () => {
+		launchWithSources();
+		useBackend(() => offer(false));
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(1)?.getAttribute('data-joined')).toBe('1–2'), {
+			timeout: 5000
+		});
+		const jump = target.querySelector<HTMLInputElement>(
+			`input[aria-label="${m.detail_episodes_jump_placeholder()}"]`
+		)!;
+		jump.value = '2';
+		jump.dispatchEvent(new Event('input', { bubbles: true }));
+		jump.form!.requestSubmit();
+		await vi.waitFor(
+			() => expect(tile(1)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{ timeout: 5000 }
+		);
 	});
 
 	it('checks a held tile again on a click, and plays it at once when it is back', async () => {
