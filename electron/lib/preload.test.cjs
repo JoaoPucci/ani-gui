@@ -12,7 +12,7 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "preload.js"), "utf-8");
 
-function exposedWith(argv, { sendSync = () => undefined } = {}) {
+function exposedWith(argv, { sendSync = () => undefined, send = () => {}, on = () => {} } = {}) {
   const exposed = {};
   const electron = {
     contextBridge: {
@@ -20,7 +20,7 @@ function exposedWith(argv, { sendSync = () => undefined } = {}) {
         exposed[name] = value;
       },
     },
-    ipcRenderer: { invoke() {}, send() {}, sendSync, on() {}, removeListener() {} },
+    ipcRenderer: { invoke() {}, send, sendSync, on, removeListener() {} },
   };
   vm.runInNewContext(source, {
     require: (id) => {
@@ -204,4 +204,43 @@ test("the renderer can say its first page has mounted, once, on the app-mounted 
   exposed.aniGui.appMounted();
   exposed.aniGui.appMounted();
   assert.deepEqual(sent, ["ani-gui:app-mounted"]);
+});
+
+// Main holds the window's close while the renderer flushes its
+// Settings writes, and lets it go on the answer to that ask alone
+// (lib/settings-flush.cjs): the answer carries the ask's number, and
+// comes whether the flush worked or not.
+test("the Settings flush answers main with its ask's number, and settles, whether it worked or not", async () => {
+  const listeners = {};
+  const sent = [];
+  const bridge = exposedWith(["electron"], {
+    on: (channel, listener) => {
+      listeners[channel] = listener;
+    },
+    send: (...message) => sent.push(message),
+  });
+  let fails = false;
+  bridge.settings.onFlush(async () => {
+    if (fails) throw new Error("the page could not flush");
+  });
+  await listeners["ani-gui:settings:flush"]({}, 7);
+  fails = true;
+  await listeners["ani-gui:settings:flush"]({}, 8);
+  assert.deepEqual(sent, [
+    ["ani-gui:settings:flushed", 7],
+    ["ani-gui:settings:flushed", 8],
+  ]);
+});
+
+test("whether Settings writes wait is told to main as a boolean", () => {
+  const sent = [];
+  const bridge = exposedWith(["electron"], { send: (...message) => sent.push(message) });
+  bridge.settings.pending(true);
+  bridge.settings.pending("yes");
+  bridge.settings.pending(false);
+  assert.deepEqual(sent, [
+    ["ani-gui:settings:pending", true],
+    ["ani-gui:settings:pending", false],
+    ["ani-gui:settings:pending", false],
+  ]);
 });
