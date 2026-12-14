@@ -32,6 +32,7 @@ pub mod megaplay;
 pub mod zokoanime;
 
 pub mod cards;
+pub mod check;
 pub mod clients;
 pub mod guess;
 pub mod memory;
