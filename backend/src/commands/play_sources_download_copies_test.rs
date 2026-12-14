@@ -46,7 +46,18 @@ fn two_copies(
 fn two_copies_lacking(
     kitsu: &wiremock::MockServer,
     on: bool,
-    (lacks, lacking): (VersionKind, u32),
+    lacking: (VersionKind, u32),
+) -> Scratch<Arc<AppState>> {
+    copies_lacking(kitsu, on, 2, &[lacking])
+}
+
+/// [`two_copies`], `count` episodes each, the copy of every pair in
+/// `lacking` having nothing for its episode. No episode has a dub.
+fn copies_lacking(
+    kitsu: &wiremock::MockServer,
+    on: bool,
+    count: u32,
+    lacking: &[(VersionKind, u32)],
 ) -> Scratch<Arc<AppState>> {
     let card = |slug: &str, title: &str| BrowseHit {
         slug: slug.into(),
@@ -59,14 +70,17 @@ fn two_copies_lacking(
             card("show-1-1", "Show 1"),
             card("show-1-2", "Show 1 (Uncensored)"),
         ])
-        .listing(1, listing_of(1, 2))
-        .listing(2, listing_of(2, 2))
+        .listing(1, listing_of(1, count))
+        .listing(2, listing_of(2, count))
         .year(1, Some(1998))
         .year(2, Some(1998));
     for (listing, copy) in [(1, VersionKind::Standard), (2, VersionKind::Uncensored)] {
-        for episode in [1, 2] {
+        for episode in 1..=count {
             let id = listing * 1000 + u64::from(episode);
-            table = if episode == lacking && copy == lacks {
+            table = table
+                .stream_from(id, "dub", Answer::fails(|| AniError::NoResults))
+                .mode(id, "dub", false);
+            table = if lacking.contains(&(copy, episode)) {
                 table
                     .stream_from(id, "sub", Answer::fails(|| AniError::NoResults))
                     .mode(id, "sub", false)
@@ -117,6 +131,17 @@ async fn episodes(
     version: Option<VersionKind>,
     episode: &str,
 ) -> (Result<DownloadResponse>, String, Vec<String>) {
+    episodes_in(state, on, version, episode, ("sub", 2)).await
+}
+
+/// [`episodes`], in the audio `mode`, of a show of `count` episodes.
+async fn episodes_in(
+    state: &Arc<AppState>,
+    on: bool,
+    version: Option<VersionKind>,
+    episode: &str,
+    (mode, count): (&str, u32),
+) -> (Result<DownloadResponse>, String, Vec<String>) {
     let (bin, dest) = (
         tempfile::tempdir().expect("bin"),
         tempfile::tempdir().expect("dest"),
@@ -124,8 +149,8 @@ async fn episodes(
     let log = bin.path().join("calls.log");
     super::tests::stage_tool(bin.path(), &log);
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
-        "title": "Show 1", "episode": episode, "mode": "sub", "kitsu_id": "1", "locale": "",
-        "episode_count": 2, "year": 1998, "subtype": "TV", "version": version,
+        "title": "Show 1", "episode": episode, "mode": mode, "kitsu_id": "1", "locale": "",
+        "episode_count": count, "year": 1998, "subtype": "TV", "version": version,
         "download_dir": dest.path().to_string_lossy(),
     }))
     .expect("args");
@@ -272,4 +297,41 @@ async fn with_the_switch_on_a_range_of_only_an_episode_its_copy_lacks_fails() {
         progress.contains(&"status.download.unavailable 2".to_string()),
         "{progress:?}"
     );
+}
+
+/// The first episode served settles the copy, not the first the range
+/// names: a range naming a copy whose first episode nothing has keeps
+/// the copy its second was served in, and skips an episode that copy
+/// lacks though the numbered copy has it.
+#[tokio::test]
+async fn with_the_switch_on_a_range_keeps_the_copy_its_first_served_episode_came_from() {
+    let kitsu = kitsu().await;
+    let state = copies_lacking(
+        &kitsu,
+        true,
+        3,
+        &[
+            (VersionKind::Standard, 1),
+            (VersionKind::Uncensored, 1),
+            (VersionKind::Uncensored, 3),
+        ],
+    );
+    let (outcome, calls, progress) = episodes_in(
+        &state,
+        true,
+        Some(VersionKind::Uncensored),
+        "1-3",
+        ("sub", 3),
+    )
+    .await;
+    assert!(outcome.is_ok(), "{outcome:?}");
+    for skipped in [
+        "status.download.unavailable 1",
+        "status.download.unavailable 3",
+    ] {
+        assert!(progress.contains(&skipped.to_string()), "{progress:?}");
+    }
+    assert!(calls.contains(&url(VersionKind::Uncensored, 2)), "{calls}");
+    // Episode 3 is not taken from the numbered copy that has it.
+    assert!(!calls.contains(&url(VersionKind::Standard, 3)), "{calls}");
 }
