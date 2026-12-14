@@ -282,7 +282,9 @@ async fn with_the_switch_on_a_range_whose_numbered_copy_lacks_its_first_episode_
 }
 
 /// A range that skips every episode it names downloads nothing, and
-/// fails as the episode's own download would.
+/// fails with the failure its skip met. Not as the episode's own
+/// download would: that one, falling back from the numbered copy,
+/// takes the uncensored copy that has it.
 #[tokio::test]
 async fn with_the_switch_on_a_range_of_only_an_episode_its_copy_lacks_fails() {
     let kitsu = kitsu().await;
