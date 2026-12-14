@@ -583,6 +583,30 @@ describe('the player, a dub caught as the original audio', () => {
 		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
 	});
 
+	it('holds Look for the dub while a switch to another episode is under way', async () => {
+		launchedWith(true);
+		let answerPlay = () => {};
+		const played = backend({
+			noDub: [],
+			check: 'caught',
+			playHeld: { episode: '2', gate: new Promise<void>((r) => (answerPlay = r)) }
+		});
+		await openEpisodeOne(true);
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
+
+		next()!.click();
+		await vi.waitFor(() => expect(card(3)?.disabled).toBe(true), { timeout: 8000 });
+		// The switch is out: the look waits with the other actions.
+		const look = slipButton(m.play_dub_caught_look())!;
+		expect(look.getAttribute('aria-disabled')).toBe('true');
+		const before = played.length;
+		look.click();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(played.slice(before)).not.toContainEqual({ episode: '1', mode: 'dub' });
+		expect(slipText()).toBe(m.play_dub_caught());
+		answerPlay();
+	});
+
 	it('keeps saying a caught dub when a play of another episode fails', async () => {
 		launchedWith(true);
 		backend({ noDub: [], check: 'caught' });
