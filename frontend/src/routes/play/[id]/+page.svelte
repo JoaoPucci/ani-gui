@@ -2337,23 +2337,13 @@
 	// It waits for the show's answer while none is in; once one is in, a
 	// later one (the other audio, a check again) moves nothing. The aim
 	// belongs to the audio it was made in: picking the other one with an
-	// answer in drops it, and with none in yet it waits on the new one.
+	// answer in drops it (the lookup's reset, which runs ahead of this
+	// effect), and with none in yet it waits on the new one, the strip
+	// holding the show's last joins meanwhile.
 	let jumpAim = $state<JumpAim | null>(null);
-	let jumpAimKey: string | null = null;
 	$effect(() => {
 		const aim = jumpAim;
 		if (aim === null) return;
-		const key = rowKey;
-		if (key !== jumpAimKey) {
-			// This runs ahead of the lookup's own reset, so an answer for
-			// the audio left behind still reads as in.
-			const answered = untrack(() => availabilityResolved);
-			jumpAimKey = key;
-			if (answered) {
-				jumpAim = null;
-				return;
-			}
-		}
 		const tilePage = Math.ceil(tileOf(aim.episode, stripOffered) / UI_PAGE_SIZE);
 		const settled = availabilitySettled;
 		untrack(() => {
@@ -2383,7 +2373,6 @@
 		highlightEp = n;
 		// Only an answer still out can move the episode's card.
 		jumpAim = availabilitySettled ? null : { episode: n, page: target };
-		jumpAimKey = rowKey;
 		gotoPage(target);
 		jumpInput = '';
 	}
