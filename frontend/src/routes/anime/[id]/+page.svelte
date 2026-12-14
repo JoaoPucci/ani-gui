@@ -2678,8 +2678,10 @@
 								<!-- Fallback: Kitsu didn't have episode data, but episode_count
 						     gives us a usable count. Render numbered placeholder tiles
 						     so the user isn't blocked from poking the panel. -->
-								{#each Array.from({ length: epPlaceholderCount }, (_, k) => k + 1) as n, i (n)}
+								<!-- A file that holds several episodes is one tile here too. -->
+								{#each withoutJoinedTails( Array.from({ length: epPlaceholderCount }, (_, k) => k + 1), (k) => k, offered ) as n, i (n)}
 									{@const air = epAirState(n, airing)}
+									{@const join = joinStartingAt(n, offered)}
 									{@const capGated =
 										!air.unaired && beyondOffered(n, playableEpisodeCount, offered)}
 									<li
@@ -2695,13 +2697,16 @@
 											class:ep-tile-recheck={capGated && availability !== false}
 											class:ep-tile-unaired={air.unaired}
 											aria-disabled={availability === false || airingIsPending}
+											data-joined={join ? joinedRange(join) : undefined}
 											title={air.unaired
 												? m.detail_ep_unaired_recheck_tooltip()
 												: availability === false
 													? m.detail_ep_disabled_tooltip()
 													: capGated
 														? heldTooltip(sourcesOn)
-														: undefined}
+														: join
+															? m.detail_ep_joined_tooltip({ range: joinedRange(join) })
+															: undefined}
 											onclick={() => {
 												// `aria-disabled` is advisory — it does not stop a click, and a
 												// delisting leaves the tile cap-gated because it arrives without
@@ -2726,7 +2731,7 @@
 												{/if}
 												<span class="ep-tag" aria-hidden="true">
 													<span class="ep-tag-key">{m.detail_episode_frame_num_key()}</span>
-													<span class="ep-tag-num">{n}</span>
+													<span class="ep-tag-num">{join ? joinedRange(join) : n}</span>
 												</span>
 											</span>
 											<span class="ep-foot">
