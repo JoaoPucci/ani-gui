@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
-import { decideEpisodeFetchAction, parsePageParam } from './url-deeplink';
+import { decideEpisodeFetchAction, parsePageParam, settleEpisodeFetch } from './url-deeplink';
 
 const params = (qs: string) => new URLSearchParams(qs);
 
@@ -162,6 +162,108 @@ describe('decideEpisodeFetchAction (properties)', () => {
 						targetPage
 					});
 					return action === 'noop';
+				}
+			)
+		);
+	});
+});
+
+describe('settleEpisodeFetch', () => {
+	it('lands on the page it asked for with the rows it was answered', () => {
+		expect(settleEpisodeFetch(3, ['a', 'b'])).toEqual({ page: 3, rows: ['a', 'b'] });
+	});
+
+	it('lands on the page it asked for with no rows when it failed', () => {
+		// The grid then shows that page's playable episodes as
+		// placeholders, under the note that says Kitsu failed.
+		expect(settleEpisodeFetch(3, null)).toEqual({ page: 3, rows: [] });
+	});
+
+	it('leaves nothing for the page-driving effect to ask again after a failure', () => {
+		// Opened on ?page=2: the first fetch fails. Before, the grid
+		// stayed on page 1, the effect saw the URL still ahead of it,
+		// and asked for page 2 again — on every failure, for as long
+		// as the page was open.
+		const settled = settleEpisodeFetch(2, null);
+		const action = decideEpisodeFetchAction({
+			episodes: settled.rows,
+			episodesPage: settled.page,
+			episodesLoading: false,
+			targetPage: 2
+		});
+		expect(action).toBe('noop');
+	});
+});
+
+describe('settleEpisodeFetch (properties)', () => {
+	const answer = fc.option(fc.array(fc.integer(), { maxLength: 30 }), { nil: null });
+
+	it('always lands on the page it asked for', () => {
+		fc.assert(
+			fc.property(fc.integer({ min: 1, max: 1000 }), answer, (page, rows) => {
+				return settleEpisodeFetch(page, rows).page === page;
+			})
+		);
+	});
+
+	it('shows the answer it was given, and nothing when it failed', () => {
+		fc.assert(
+			fc.property(fc.integer({ min: 1, max: 1000 }), answer, (page, rows) => {
+				const got = settleEpisodeFetch(page, rows).rows;
+				return JSON.stringify(got) === JSON.stringify(rows ?? []);
+			})
+		);
+	});
+
+	// The loop itself: the page-driving effect re-runs whenever the
+	// state it reads changes, a fetch settling included. Driven against
+	// a Kitsu that fails every page, it may ask once per page the URL
+	// names, and then must stop.
+	it('asks at most once for a page the URL names while every fetch fails', () => {
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.integer({ min: 1, max: 10 }),
+				fc.integer({ min: 1, max: 10 }),
+				(startEmpty, startPage, targetPage) => {
+					let episodes: readonly unknown[] | null = startEmpty ? null : [];
+					let episodesPage = startPage;
+					let asked = 0;
+					for (let run = 0; run < 5; run++) {
+						const action = decideEpisodeFetchAction({
+							episodes,
+							episodesPage,
+							episodesLoading: false,
+							targetPage
+						});
+						if (action === 'noop') break;
+						asked += 1;
+						const settled = settleEpisodeFetch(targetPage, null);
+						episodes = settled.rows;
+						episodesPage = settled.page;
+					}
+					return asked <= 1;
+				}
+			)
+		);
+	});
+
+	it('still asks for another page the URL moves to after a failure', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 10 }),
+				fc.integer({ min: 1, max: 10 }),
+				(failedPage, nextPage) => {
+					fc.pre(failedPage !== nextPage);
+					const settled = settleEpisodeFetch(failedPage, null);
+					return (
+						decideEpisodeFetchAction({
+							episodes: settled.rows,
+							episodesPage: settled.page,
+							episodesLoading: false,
+							targetPage: nextPage
+						}) === 'fetch'
+					);
 				}
 			)
 		);

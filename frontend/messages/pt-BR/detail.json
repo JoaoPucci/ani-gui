@@ -25,6 +25,7 @@
 	"episode_title_fallback": "Episódio {num}",
 	"episode_extra_title_fallback": "Extra {num}",
 	"episodes_error_message": "Não foi possível carregar os detalhes dos episódios do Kitsu. A lista acima mostra os episódios que dá para assistir.",
+	"episodes_retry": "Tentar de novo",
 	"episodes_heading": "Episódios",
 	"episodes_jump_label": "ir para",
 	"episodes_jump_placeholder": "ep #",

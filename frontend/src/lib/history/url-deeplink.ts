@@ -31,3 +31,15 @@ export function decideEpisodeFetchAction(opts: {
 	if (opts.episodesLoading) return 'noop';
 	return 'fetch';
 }
+
+/** What a page fetch that settled leaves the grid showing: the page it
+ *  asked for, and the rows it was answered (`null` when it failed).
+ *  Stub. */
+export function settleEpisodeFetch<T>(
+	wantPage: number,
+	answer: readonly T[] | null
+): { page: number; rows: T[] } {
+	void wantPage;
+	void answer;
+	return { page: 1, rows: [] };
+}
