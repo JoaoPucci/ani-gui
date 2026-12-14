@@ -17,8 +17,9 @@ export function joinsInCopy(
 	offered: OfferedEpisodes | null,
 	copy: string | null | undefined
 ): OfferedEpisodes | null {
-	void copy;
-	return offered;
+	if (offered === null || copy === null || copy === undefined || copy === 'standard')
+		return offered;
+	return offered.joined.length === 0 ? offered : { ...offered, joined: [] };
 }
 
 /** The file that holds several episodes and begins at episode `n`;

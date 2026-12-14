@@ -99,9 +99,10 @@
 	import { failedSwitchShows } from '$lib/play/no-dub';
 	import { beyondOffered, playableTop } from '$lib/availability/episode-offer';
 	import {
-		joinStartingAt,
 		joinedMinutes,
 		joinedRange,
+		joinsInCopy,
+		joinStartingAt,
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
@@ -245,22 +246,26 @@
 	// streamable RIGHT NOW" number — Kitsu's episode_count lags real
 	// airing for ongoing shows (One Piece: Kitsu 1106, the provider 1161).
 	const playableEpisodeCount = $derived(knownRow.count);
+	// The copy the viewer chose for the show, if one was: the one the
+	// page's plays and downloads name.
+	let versionChoice = $state<VersionKind | undefined>(undefined);
 	// What the video sources' answer says past the count: runs that play
 	// past a gap, runs held back, files that hold several episodes
 	// ($lib/availability/episode-offer, the files drawn by
 	// $lib/availability/episode-joins). `null` with the switch off.
-	const offered = $derived(knownRow.offered);
+	// The joins are the numbered copy's: another copy draws none.
+	const offered = $derived(joinsInCopy(knownRow.offered, askedCopy(id, audio, versionChoice)));
 	const tileNumber = (ep: KitsuEpisode) => ep.number ?? ep.relative_number ?? null;
 	// The video sources' wording for a tile past what plays.
 	const sourcesOn = flagOn('video_sources');
 
 	// The show's versions, when the provider lists it twice ("Versions
 	// of one pick" in docs/title-resolution.md), as the availability
-	// answer names them; and the version remembered for the show,
-	// which every play and download request names. Nothing remembered
-	// leaves the backend's default (`unnamedCopy`).
+	// answer names them. The version remembered for the show
+	// (`versionChoice`, above) is the one every play and download
+	// request names; nothing remembered leaves the backend's default
+	// (`unnamedCopy`).
 	let showVersions = $state<VersionInfo[]>([]);
-	let versionChoice = $state<VersionKind | undefined>(undefined);
 	// The mode the versions were answered in: what they say of each
 	// version's mode is that mode's.
 	let versionsMode = $state<'sub' | 'dub'>('sub');

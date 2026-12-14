@@ -82,9 +82,10 @@
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { beyondOffered, playableTop } from '$lib/availability/episode-offer';
 	import {
-		joinStartingAt,
 		joinedMinutes,
 		joinedRange,
+		joinsInCopy,
+		joinStartingAt,
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
@@ -1514,7 +1515,9 @@
 	// past a gap, runs held back, files that hold several episodes
 	// ($lib/availability/episode-offer, the files drawn by
 	// $lib/availability/episode-joins). `null` with the switch off.
-	const offered = $derived(knownRow.offered);
+	// The joins are the numbered copy's: another copy draws none
+	// ($lib/availability/episode-joins).
+	const offered = $derived(joinsInCopy(knownRow.offered, servedCopy));
 	// The video sources' wording for an episode past what plays.
 	const sourcesOn = flagOn('video_sources');
 	const cardNumber = (ep: KitsuEpisode) => ep.number ?? ep.relative_number ?? null;
