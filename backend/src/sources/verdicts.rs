@@ -11,6 +11,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::cache::{meta_cache_get, meta_cache_put, SqlitePool};
+use crate::scraper::audio_track::Declared;
+use crate::sources::dub::kept::{FileKey, Kept};
 use crate::sources::SourceId;
 
 /// What one judging of a file served for a dub found.
@@ -30,6 +32,33 @@ pub enum Dub {
     /// Played unchecked: the master declared nothing, and the source's
     /// dub is trusted.
     OnTrust,
+}
+
+/// What judging a file served for a dub found, its master having
+/// declared `declared` and its source's dub `trusted` or checked. A
+/// comparison's finding is the verdict it kept, which `kept` reads; it
+/// is read only for a master that declared nothing from a checked
+/// source, the one case a comparison runs.
+pub fn dub_found(declared: Declared, trusted: bool, kept: impl FnOnce() -> Option<Kept>) -> Dub {
+    match (declared, trusted) {
+        (Declared::Yes, _) => Dub::TracksWithDub,
+        (Declared::No, _) => Dub::TracksNoDub,
+        (Declared::Unclear, _) => Dub::Unknown,
+        (Declared::Silent, true) => Dub::OnTrust,
+        (Declared::Silent, false) => match kept() {
+            Some(Kept::Real) => Dub::Real,
+            Some(Kept::SameAsSub) => Dub::SameAsSub,
+            Some(Kept::Unchecked) | None => Dub::Unknown,
+        },
+    }
+}
+
+/// Count for Diagnostics what judging `file` found ([`dub_found`]).
+pub fn count_judged(pool: &SqlitePool, file: &FileKey<'_>, declared: Declared, trusted: bool) {
+    let found = dub_found(declared, trusted, || {
+        crate::sources::dub::kept::read(pool, file)
+    });
+    count_dub(pool, file.source, found);
 }
 
 /// A source's dub counts.

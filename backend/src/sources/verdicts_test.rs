@@ -98,3 +98,24 @@ fn a_row_that_cannot_be_read_counts_from_nothing() {
     count_dub(&pool, ORDER[0], Dub::Real);
     assert_eq!(dub_kept(&pool, ORDER[0]).real, 1);
 }
+
+#[test]
+fn a_judging_is_counted_as_what_it_found() {
+    use crate::scraper::audio_track::Declared;
+    use crate::sources::dub::kept::Kept;
+    let never = || -> Option<Kept> { panic!("read only after a comparison") };
+    for trusted in [true, false] {
+        assert_eq!(dub_found(Declared::Yes, trusted, never), Dub::TracksWithDub);
+        assert_eq!(dub_found(Declared::No, trusted, never), Dub::TracksNoDub);
+        assert_eq!(dub_found(Declared::Unclear, trusted, never), Dub::Unknown);
+    }
+    assert_eq!(dub_found(Declared::Silent, true, never), Dub::OnTrust);
+    for (kept, found) in [
+        (Some(Kept::Real), Dub::Real),
+        (Some(Kept::SameAsSub), Dub::SameAsSub),
+        (Some(Kept::Unchecked), Dub::Unknown),
+        (None, Dub::Unknown),
+    ] {
+        assert_eq!(dub_found(Declared::Silent, false, || kept), found);
+    }
+}

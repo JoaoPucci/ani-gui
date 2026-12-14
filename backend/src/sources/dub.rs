@@ -202,7 +202,7 @@ pub async fn examine_trusting(judging: &Judging<'_>, served: &Served, trusted: b
             Judgment::of(judging.compared(&*files, &dub, &file, copy, left).await)
         }
     };
-    judging.counted(&file, declared, trusted);
+    crate::sources::verdicts::count_judged(judging.pool, &file, declared, trusted);
     Examined {
         judgment,
         declared: Some(declared),
@@ -254,25 +254,6 @@ impl Judgment {
 }
 
 impl Judging<'_> {
-    /// Count for Diagnostics what judging `file` found, its master
-    /// having declared `declared` and its source's dub `trusted` or
-    /// checked: a comparison's finding is what it kept.
-    fn counted(&self, file: &FileKey<'_>, declared: Declared, trusted: bool) {
-        use crate::sources::verdicts::{count_dub, Dub};
-        let found = match (declared, trusted) {
-            (Declared::Yes, _) => Dub::TracksWithDub,
-            (Declared::No, _) => Dub::TracksNoDub,
-            (Declared::Unclear, _) => Dub::Unknown,
-            (Declared::Silent, true) => Dub::OnTrust,
-            (Declared::Silent, false) => match kept::read(self.pool, file) {
-                Some(Kept::Real) => Dub::Real,
-                Some(Kept::SameAsSub) => Dub::SameAsSub,
-                Some(Kept::Unchecked) | None => Dub::Unknown,
-            },
-        };
-        count_dub(self.pool, file.source, found);
-    }
-
     /// Where the verdict of `served`, this play's file, is kept.
     fn file<'s>(&'s self, served: &'s Served) -> FileKey<'s> {
         FileKey {
