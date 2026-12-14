@@ -392,6 +392,125 @@ describe("the player's row, with the video sources on", () => {
 		expect(card(5)?.classList.contains('ep-card-current')).toBe(true);
 	});
 
+	it("leaves a viewer who paged on after a jump on their page when the show's answer lands", async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		let answer = () => {};
+		const { checks } = useBackend(() => joinedAcross(15), {
+			kitsuUpto: 15,
+			count: 15,
+			answerGate: new Promise<void>((r) => (answer = r))
+		});
+		const scrolled = watchScrolls();
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(1)).not.toBeNull(), { timeout: 8000 });
+		jumpTo(6);
+		await vi.waitFor(() => expect(scrolled).toContain('6'), { timeout: 8000 });
+		pagerNext()!.click();
+		await vi.waitFor(() => expect(card(11)).not.toBeNull(), { timeout: 8000 });
+		answer();
+		await vi.waitFor(() => expect(checks.length).toBeGreaterThan(0), { timeout: 8000 });
+		await new Promise((r) => setTimeout(r, 300));
+		expect(card(11)).not.toBeNull();
+		expect(card(5)).toBeNull();
+		// The spotlight ended with the paging.
+		expect(target.querySelector('li.ep-highlight')).toBeNull();
+	});
+
+	it("re-aims a jump whose spotlight ended before the show's answer landed", async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		let answer = () => {};
+		useBackend(() => joinedAcross(), { answerGate: new Promise<void>((r) => (answer = r)) });
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(1)).not.toBeNull(), { timeout: 8000 });
+		jumpTo(6);
+		await vi.waitFor(
+			() => expect(card(6)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{
+				timeout: 8000
+			}
+		);
+		// The spotlight runs its course on six's own card.
+		await vi.waitFor(() => expect(target.querySelector('li.ep-highlight')).toBeNull(), {
+			timeout: 6000
+		});
+		answer();
+		await vi.waitFor(() => expect(card(5)?.getAttribute('data-joined')).toBe('5–6'), {
+			timeout: 8000
+		});
+	});
+
+	it("keeps a spotlit joined card on screen while the show's answer is asked again in another audio", async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		let settle = () => {};
+		const { checks } = useBackend(() => joinedAcross(), {
+			settings: { gate: new Promise<void>((r) => (settle = r)), mode: 'dub' }
+		});
+		const scrolled = watchScrolls();
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(joinedOnFirstPage()).toBe(true), { timeout: 8000 });
+		jumpTo(6);
+		await vi.waitFor(() => expect(scrolled).toContain('5'), { timeout: 8000 });
+		let left = false;
+		const seen = new MutationObserver(() => {
+			if (card(7) !== null) left = true;
+		});
+		seen.observe(target, { childList: true, subtree: true });
+		const asked = checks.length;
+		settle();
+		await vi.waitFor(() => expect(checks.length).toBeGreaterThan(asked), { timeout: 8000 });
+		await new Promise((r) => setTimeout(r, 300));
+		seen.disconnect();
+		expect(left).toBe(false);
+	});
+
+	it('marks the episode playing on its own card when the answer asked again in another audio fails', async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '6' });
+		let settle = () => {};
+		useBackend(() => joinedAcross(), {
+			settings: { gate: new Promise<void>((r) => (settle = r)), mode: 'dub' }
+		});
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				if (body.mode === 'dub') return new HttpResponse(null, { status: 500 });
+				return HttpResponse.json<ShowOffer>(joinedAcross());
+			})
+		);
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(5)?.getAttribute('data-joined')).toBe('5–6'), {
+			timeout: 8000
+		});
+		settle();
+		// Nothing says six is joined any more: its own card plays.
+		await vi.waitFor(() => expect(card(6)?.classList.contains('ep-card-current')).toBe(true), {
+			timeout: 8000
+		});
+	});
+
+	it('ends the spotlight of a second jump into the same joined file', async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		useBackend(() => joinedAcross());
+		const scrolled = watchScrolls();
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(joinedOnFirstPage()).toBe(true), { timeout: 8000 });
+		jumpTo(6);
+		await vi.waitFor(() => expect(scrolled).toContain('5'), { timeout: 8000 });
+		jumpTo(5);
+		await vi.waitFor(() => expect(target.querySelector('li.ep-highlight')).toBeNull(), {
+			timeout: 6000
+		});
+	});
+
 	it('takes Previous onto a hole as its card would: checks again, and plays it when it is back', async () => {
 		launchWithSources();
 		setUrl(`/play/${KITSU_ID}`, { episode: '6' });

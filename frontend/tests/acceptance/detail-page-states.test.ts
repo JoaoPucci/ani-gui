@@ -76,6 +76,7 @@ beforeEach(() => {
 	__resetPlayCacheForTests();
 	localStorage.clear();
 	setParams({ id: KITSU_ID });
+	vi.mocked(goto).mockClear();
 	fetches = watchPageFetches();
 	target = document.createElement('div');
 	document.body.appendChild(target);
@@ -95,6 +96,52 @@ afterEach(() => {
 	// A case whose navigations land leaves no page behind it.
 	setUrl(page.url.pathname);
 });
+
+/** Every episode plays, twelve and thirteen from one file, across the
+ *  grid's pages of twelve. */
+function joinedAt12(count: number): ShowOffer {
+	return {
+		available: true,
+		episode_count: count,
+		extra_episodes: [],
+		known_upto: count,
+		also_playable: [],
+		withheld: [],
+		joined: [{ first: 12, last: 13, secs: 2866 }],
+		pending: false,
+		revision: `r${count}`
+	};
+}
+
+/** The catalogue counts `count` episodes, so the jump takes any. */
+function catalogueCounts(count: number) {
+	server.use(
+		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, 'A Holed Show', count),
+				status: 'finished'
+			})
+		)
+	);
+}
+
+/** The page's navigations land, as in the app. */
+function landNavigations() {
+	vi.mocked(goto).mockImplementation(async (to) => {
+		const url = new URL(String(to), 'http://127.0.0.1');
+		setUrl(url.pathname, Object.fromEntries(url.searchParams));
+	});
+}
+
+/** Submits the grid's jump form for `n`. */
+function jumpOn(n: number) {
+	const jump = target.querySelector<HTMLInputElement>(
+		`input[aria-label="${m.detail_episodes_jump_placeholder()}"]`
+	)!;
+	jump.value = String(n);
+	jump.dispatchEvent(new Event('input', { bubbles: true }));
+	jump.form!.requestSubmit();
+}
 
 /** The episodes whose tile a spotlight scrolled to. */
 function watchScrolls(): string[] {
@@ -430,6 +477,61 @@ describe('a show page with the video sources on', () => {
 			{ timeout: 5000 }
 		);
 		await vi.waitFor(() => expect(scrolled).toContain('12'), { timeout: 5000 });
+	});
+
+	it("re-aims a jump whose spotlight ended before the show's answer landed", async () => {
+		launchWithSources();
+		let answer = () => {};
+		useBackend(() => joinedAt12(14), {
+			kitsuUpto: 14,
+			answerGate: new Promise<void>((r) => (answer = r))
+		});
+		catalogueCounts(14);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		landNavigations();
+		jumpOn(13);
+		await vi.waitFor(
+			() => expect(tile(13)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{
+				timeout: 5000
+			}
+		);
+		await vi.waitFor(() => expect(target.querySelector('li.ep-highlight')).toBeNull(), {
+			timeout: 6000
+		});
+		answer();
+		await vi.waitFor(() => expect(tile(12)?.getAttribute('data-joined')).toBe('12–13'), {
+			timeout: 5000
+		});
+	});
+
+	it("leaves a viewer who paged on after a jump on their page when the show's answer lands", async () => {
+		launchWithSources();
+		let answer = () => {};
+		useBackend(() => joinedAt12(26), {
+			kitsuUpto: 26,
+			answerGate: new Promise<void>((r) => (answer = r))
+		});
+		catalogueCounts(26);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		landNavigations();
+		jumpOn(13);
+		await vi.waitFor(() => expect(tile(13)).not.toBeNull(), { timeout: 5000 });
+		target
+			.querySelector<HTMLButtonElement>(
+				`button[aria-label="${m.detail_episodes_pager_next_aria_label()}"]`
+			)!
+			.click();
+		await vi.waitFor(() => expect(tile(25)).not.toBeNull(), { timeout: 5000 });
+		answer();
+		await new Promise((r) => setTimeout(r, 500));
+		expect(tile(25)).not.toBeNull();
+		expect(tile(12)).toBeNull();
+		expect(target.querySelector('li.ep-highlight')).toBeNull();
 	});
 
 	it('checks a held tile again on a click, and plays it at once when it is back', async () => {
