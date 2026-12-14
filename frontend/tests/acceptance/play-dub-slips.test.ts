@@ -26,8 +26,14 @@ vi.mock('$app/state', () => ({
 		return page;
 	}
 }));
+// A navigation lands as it does in the app: the address the page reads
+// becomes the one it went to.
 vi.mock('$app/navigation', () => ({
-	goto: vi.fn(async () => {}),
+	goto: vi.fn(async (to: string) => {
+		const { setUrl } = await import('./page-state.svelte');
+		const url = new URL(to, 'http://127.0.0.1');
+		setUrl(url.pathname, Object.fromEntries(url.searchParams));
+	}),
 	invalidateAll: vi.fn(async () => {}),
 	beforeNavigate: vi.fn(),
 	afterNavigate: vi.fn()
@@ -43,6 +49,7 @@ import {
 	type DubCheck,
 	type KitsuAnimeRef,
 	type KitsuEpisode,
+	type PlayFinished,
 	type SkipInterval
 } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
@@ -117,6 +124,12 @@ function backend(opts: {
 	checkHeld?: Promise<void>;
 	playHeld?: { episode: string; gate: Promise<void> };
 	held?: number[];
+	/** The check again answers once this resolves, and still holds the
+	 *  episodes back. */
+	recheck?: { gate: Promise<void>; stillHeld: boolean };
+	finished?: Record<string, unknown>[];
+	/** Counts the reads of the dub check. */
+	dubChecks?: { n: number };
 }) {
 	const played: Played[] = [];
 	let checkedAgain = false;
@@ -145,7 +158,10 @@ function backend(opts: {
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const body = (await request.json()) as { bypass_cache?: boolean };
-			if (body.bypass_cache === true) checkedAgain = true;
+			if (body.bypass_cache === true) {
+				await opts.recheck?.gate;
+				if (!opts.recheck?.stillHeld) checkedAgain = true;
+			}
 			if (!opts.held || checkedAgain)
 				return HttpResponse.json<AvailabilityResponse | ShowOffer>(
 					availabilityAnswer({ available: true, episode_count: EPISODES })
@@ -180,12 +196,16 @@ function backend(opts: {
 			);
 		}),
 		http.get(`${API_BASE}/api/play/dub-check`, async () => {
+			if (opts.dubChecks) opts.dubChecks.n += 1;
 			await opts.checkHeld;
 			return HttpResponse.json<DubCheck>({ state: opts.check ?? 'clean' });
 		}),
 		http.post(`${API_BASE}/api/watch-order/:id/up-next`, () => errorAnswer(503)),
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
-		http.post(`${API_BASE}/api/play/finished`, () => new HttpResponse(null, { status: 204 })),
+		http.post(`${API_BASE}/api/play/finished`, async ({ request }) => {
+			opts.finished?.push((await request.json()) as Record<string, unknown>);
+			return HttpResponse.json<PlayFinished>({ marked: null });
+		}),
 		http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([]))
 	);
@@ -194,10 +214,11 @@ function backend(opts: {
 
 /** Opens episode 1, as a dub play, with or without the self-check, or
  *  as a play asked with subtitles in place of the dub. */
-async function openEpisodeOne(dubCheck = false, subbed = false) {
+async function openEpisodeOne(dubCheck = false, subbed = false, covers: number | null = null) {
 	const query: Record<string, string> = { session: 'session-1', episode: '1', kind: 'mp4' };
 	if (dubCheck) query.dubcheck = '1';
 	if (subbed) query.audio = 'sub';
+	if (covers !== null) query.covers = String(covers);
 	setUrl(`/play/${KITSU_ID}`, query);
 	app = mount(PlayRoute, { target });
 	await vi.waitFor(() => expect(playerVideoInSlot()).toBe(true), { timeout: 8000 });
@@ -233,6 +254,8 @@ const slipButton = (label: string) =>
 		(b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label
 	) ?? null;
 const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+const card = (n: number) =>
+	target.querySelector<HTMLButtonElement>(`li[data-ep-num="${n}"] button`);
 const next = () =>
 	target.querySelector<HTMLButtonElement>(
 		`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
@@ -304,6 +327,17 @@ describe('the player, an episode with no dub, with the video sources on', () => 
 		});
 		const reloaded = await reloadAfterFailure(video, played);
 		expect(reloaded.map((p) => p.mode)).toEqual(['sub']);
+	});
+
+	it('tells the backend a file finished in the subtitles it played in, so its row is found', async () => {
+		launchedWith(true);
+		const finished: Record<string, unknown>[] = [];
+		backend({ noDub: [1, 2], finished });
+		const video = await openEpisodeOne(false, true, 2);
+
+		await playToEnd(video);
+		await vi.waitFor(() => expect(finished.length).toBeGreaterThan(0), { timeout: 8000 });
+		expect(finished[0]).toMatchObject({ episode: '1', mode: 'sub' });
 	});
 
 	it('reloads a play asked with subtitles in place of the dub with the subtitles', async () => {
@@ -396,13 +430,43 @@ describe('the player, a dub caught as the original audio', () => {
 
 		await vi.waitFor(() => expect(next()?.disabled).toBe(false), { timeout: 8000 });
 		next()!.click();
-		await new Promise((r) => setTimeout(r, 100));
+		// The switch is under way: the other cards wait for it.
+		await vi.waitFor(() => expect(card(3)?.disabled).toBe(true), { timeout: 8000 });
 		// Episode 1's check answers while the switch to 2 is under way.
 		answerCheck();
 		await new Promise((r) => setTimeout(r, 50));
 		answerPlay();
-		await new Promise((r) => setTimeout(r, 300));
+		await vi.waitFor(() => expect(card(3)?.disabled).toBe(false), { timeout: 8000 });
+		await new Promise((r) => setTimeout(r, 100));
 		expect(slip()).toBeNull();
+	});
+
+	it('still says a caught dub for the episode on screen when a switch away did not happen', async () => {
+		launchedWith(true);
+		let answerCheck = () => {};
+		let answerRecheck = () => {};
+		const dubChecks = { n: 0 };
+		backend({
+			dubChecks,
+			noDub: [],
+			check: 'caught',
+			held: [2],
+			checkHeld: new Promise<void>((r) => (answerCheck = r)),
+			recheck: { gate: new Promise<void>((r) => (answerRecheck = r)), stillHeld: true }
+		});
+		await openEpisodeOne(true);
+
+		// Two is held back: the card checks it again, and the check is out.
+		await vi.waitFor(() => expect(card(2)).not.toBeNull(), { timeout: 8000 });
+		await vi.waitFor(() => expect(dubChecks.n).toBeGreaterThan(0), { timeout: 8000 });
+		card(2)!.click();
+		await vi.waitFor(() => expect(card(3)?.disabled).toBe(true), { timeout: 8000 });
+		// Episode 1's check answers while the check again of 2 is out.
+		answerCheck();
+		await new Promise((r) => setTimeout(r, 50));
+		answerRecheck();
+		// Two is still held: the viewer stays on 1, whose dub was caught.
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
 	});
 
 	it('says nothing for a play the check found clean', async () => {

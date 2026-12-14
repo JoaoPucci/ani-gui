@@ -72,6 +72,12 @@ describe('continueCap', () => {
 		).toEqual({ r1: 11, r2: 7, r3: 3 });
 	});
 
+	it('keeps a row whatever its id', () => {
+		const caps = continueCaps({ ['__proto__']: 4, constructor: 6 }, {}, {});
+		expect(Object.keys(caps).sort()).toEqual(['__proto__', 'constructor']);
+		expect(caps['__proto__']).toBe(4);
+	});
+
 	it('is the count for every row while nothing is said past one, as with the switch off', () => {
 		fc.assert(
 			fc.property(
@@ -135,6 +141,7 @@ describe('checkHeldAgain', () => {
 				record: vi.fn((a: HeldAnswer) => log.push(`record:${a.episode_count}`)),
 				play: () => log.push('play'),
 				stillHeld: () => log.push('still'),
+				couldNotCheck: () => log.push('unchecked'),
 				onBusy: (busy: boolean) => log.push(busy ? 'busy' : 'idle')
 			}
 		};
@@ -152,20 +159,20 @@ describe('checkHeldAgain', () => {
 		expect(h.log).toEqual(['busy', 'idle', 'record:4', 'still']);
 	});
 
-	it('says the same when the check fails, and keeps nothing', async () => {
+	it('says it could not be checked when the check fails, and keeps nothing', async () => {
 		const h = deps(async () => {
 			throw new Error('down');
 		});
 		expect(await checkHeldAgain(5, h.deps)).toBe(false);
-		expect(h.log).toEqual(['busy', 'idle', 'still']);
+		expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
 	});
 
-	it('says it still cannot be played when the check settles nothing, and keeps nothing', async () => {
+	it('says it could not be checked when the check settles nothing, and keeps nothing', async () => {
 		const h = deps(async () =>
 			answer({ episode_count: 10, offered: none, unsettled: 'unanswered' })
 		);
 		expect(await checkHeldAgain(5, h.deps)).toBe(false);
-		expect(h.log).toEqual(['busy', 'idle', 'still']);
+		expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
 	});
 
 	it('does nothing once the viewer has moved on', async () => {

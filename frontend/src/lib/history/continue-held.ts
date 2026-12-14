@@ -105,6 +105,9 @@ export interface CheckHeldDeps {
 	play: () => void;
 	/** Says the episode still cannot be played. */
 	stillHeld: () => void;
+	/** Says the episode could not be checked: the check failed, or
+	 *  nobody answered it. */
+	couldNotCheck?: () => void;
 	/** The card is checking, or done. */
 	onBusy: (busy: boolean) => void;
 	/** Whether the viewer is still where the click was made. */

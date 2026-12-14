@@ -208,7 +208,7 @@ describe('a Continue card that cannot be played right now', () => {
 		expect(held()).toBe(true);
 	});
 
-	it('keeps the card held when a check settles nothing', async () => {
+	it('keeps the card held, and says it could not be checked, when a check settles nothing', async () => {
 		launchedWith(true);
 		// Checked again, nobody answers: what is kept still stands.
 		const again = mountRow(4, (checked) =>
@@ -218,10 +218,7 @@ describe('a Continue card that cannot be played right now', () => {
 		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
 		card()!.click();
 		await vi.waitFor(
-			() =>
-				expect(toastStore.items.map((t) => t.message)).toContain(
-					m.home_card_held_still({ title: SHOW })
-				),
+			() => expect(toastStore.items.map((t) => t.message)).toContain(m.detail_ep_recheck_failed()),
 			{ timeout: 8000 }
 		);
 		expect(again).toEqual([true]);

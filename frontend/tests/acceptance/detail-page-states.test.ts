@@ -263,6 +263,29 @@ describe('a show page with the video sources on', () => {
 		);
 	});
 
+	it('checks a hole again when Play names it, as its tile does', async () => {
+		launchWithSources();
+		useBackend(() => offer(false), { watched: 4 });
+		app = mount(DetailPage, { target });
+
+		const resume = m.detail_play_button_resume({ episode: '5' });
+		const play = () =>
+			Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.includes(resume));
+		await vi.waitFor(() => expect(play()).toBeDefined(), { timeout: 5000 });
+		play()!.click();
+		await vi.waitFor(
+			() =>
+				expect(toastStore.items.map((t) => t.message)).toContain(
+					m.detail_ep_held_still({ episode: '5' })
+				),
+			{ timeout: 5000 }
+		);
+		expect(fetches.sent.some((r) => r.path === '/api/availability' && r.body.bypass_cache)).toBe(
+			true
+		);
+		expect(fetches.sent.some(asksToPlay(5))).toBe(false);
+	});
+
 	it("spotlights the joined file's tile for an episode the file holds", async () => {
 		launchWithSources();
 		useBackend(() => offer(false));
