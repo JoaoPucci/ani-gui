@@ -1,0 +1,234 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { SourceRow, SourcesList } from '$lib/api';
+import {
+	awayNote,
+	clockOf,
+	createSourcesControl,
+	joinNames,
+	lineText,
+	offAfter,
+	sitesText,
+	stillServedBy,
+	type SourcesView
+} from './settings-list';
+import { m } from '$lib/paraglide/messages';
+
+function row(id: string, over: Partial<SourceRow> = {}): SourceRow {
+	return {
+		id,
+		name: `name-${id}`,
+		on: true,
+		locked: false,
+		usable_here: true,
+		reachable: true,
+		strikes: 0,
+		sites: [`${id}.invalid`],
+		servers_of: [],
+		line: { key: 'settings_sources_line_most' },
+		still_served_by: [],
+		...over
+	};
+}
+
+const list = (...sources: SourceRow[]): SourcesList => ({ sources });
+
+describe('the lines a row says', () => {
+	it('names the sites, and the servers of the sources its list points at', () => {
+		expect(sitesText(row('a'))).toBe(m.settings_sources_contacts({ sites: 'a.invalid' }));
+		expect(sitesText(row('c', { sites: ['c.invalid'], servers_of: ['A', 'B'] }))).toBe(
+			m.settings_sources_contacts_and_servers({
+				sites: 'c.invalid',
+				others: m.settings_sources_list_and({ first: 'A', second: 'B' })
+			})
+		);
+	});
+
+	it('joins names with commas and one "and"', () => {
+		expect(joinNames(['A'])).toBe('A');
+		expect(joinNames(['A', 'B'])).toBe(m.settings_sources_list_and({ first: 'A', second: 'B' }));
+		expect(joinNames(['A', 'B', 'C'])).toBe(
+			m.settings_sources_list_and({ first: 'A, B', second: 'C' })
+		);
+	});
+
+	it('says what each line key says, with the name it speaks of', () => {
+		expect(lineText(row('a'))).toBe(m.settings_sources_line_most());
+		expect(lineText(row('b', { line: { key: 'settings_sources_line_same', about: 'A' } }))).toBe(
+			m.settings_sources_line_same({ name: 'A' })
+		);
+		expect(lineText(row('c', { line: { key: 'settings_sources_line_listing' } }))).toBe(
+			m.settings_sources_line_listing()
+		);
+	});
+
+	it('says nothing for a key it does not know, or a line missing its name', () => {
+		expect(lineText(row('a', { line: { key: 'settings_sources_line_next' } }))).toBeNull();
+		expect(lineText(row('b', { line: { key: 'settings_sources_line_same' } }))).toBeNull();
+	});
+});
+
+describe('a source that is on and does not answer', () => {
+	it('is skipped while another is on, and plays nothing alone', () => {
+		const rows = [row('a', { reachable: false }), row('b')];
+		expect(awayNote(rows, 'a')).toBe('skipped');
+		expect(awayNote(rows, 'b')).toBeNull();
+		const alone = [row('a', { reachable: false, locked: true }), row('b', { on: false })];
+		expect(awayNote(alone, 'a')).toBe('alone');
+	});
+
+	it('says nothing of a source switched off', () => {
+		expect(awayNote([row('a', { on: false, reachable: false }), row('b')], 'a')).toBeNull();
+	});
+});
+
+describe('a source switched off whose servers another still plays from', () => {
+	it('names the first source that is on and answers', () => {
+		const rows = [
+			row('a', { on: false, still_served_by: ['name-b', 'name-c'] }),
+			row('b', { reachable: false }),
+			row('c')
+		];
+		expect(stillServedBy(rows, rows[0])).toBe('name-c');
+	});
+
+	it('names nobody while it is on, or when nobody that answers plays from it', () => {
+		const rows = [row('a', { still_served_by: [] }), row('b', { on: false })];
+		expect(stillServedBy(rows, rows[0])).toBeNull();
+		const down = [
+			row('a', { on: false, still_served_by: ['name-b'] }),
+			row('b', { reachable: false })
+		];
+		expect(stillServedBy(down, down[0])).toBeNull();
+	});
+});
+
+describe('the switched-off list a switch leaves', () => {
+	it('adds a source switched off once, and takes one switched on out', () => {
+		expect(offAfter([], 'a', false)).toEqual(['a']);
+		expect(offAfter(['a'], 'a', false)).toEqual(['a']);
+		expect(offAfter(['a', 'b'], 'a', true)).toEqual(['b']);
+		expect(offAfter(['b'], 'a', true)).toEqual(['b']);
+	});
+});
+
+describe('the time a row gives', () => {
+	const at = new Date(2026, 11, 14, 9, 5).getTime();
+	it('is the time alone the same day, and the day with it before', () => {
+		expect(clockOf(at, at + 60_000, 'en')).toBe(
+			new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit' }).format(at)
+		);
+		expect(clockOf(at, at + 2 * 86_400_000, 'en')).toBe(
+			new Intl.DateTimeFormat('en', {
+				month: 'short',
+				day: 'numeric',
+				hour: '2-digit',
+				minute: '2-digit'
+			}).format(at)
+		);
+	});
+});
+
+/** A control over fakes, with every view it showed. */
+function control(rows: SourceRow[], stored: string[] = []) {
+	const views: SourcesView[] = [];
+	const deps = {
+		read: vi.fn(async () => list(...rows)),
+		check: vi.fn<(id: string) => Promise<SourcesList>>(async () => list(...rows)),
+		saveOff: vi.fn<(off: string[]) => Promise<void>>(async () => {}),
+		storedOff: () => stored,
+		now: () => 1_000,
+		show: (view: SourcesView) => views.push(view),
+		failed: vi.fn<(error: unknown) => void>()
+	};
+	const c = createSourcesControl(deps);
+	return { c, deps, views, last: () => views[views.length - 1] };
+}
+
+describe('the list on the page', () => {
+	it('loads the rows, and says so when it cannot', async () => {
+		const ok = control([row('a'), row('b')]);
+		await ok.c.load();
+		expect(ok.last().state).toBe('ready');
+		expect(ok.last().rows.map((r) => r.id)).toEqual(['a', 'b']);
+
+		const bad = control([]);
+		bad.deps.read.mockRejectedValueOnce(new Error('down'));
+		await bad.c.load();
+		expect(bad.last().state).toBe('failed');
+	});
+
+	it('refuses the locked switch with no write, and says why each time', async () => {
+		const t = control([row('a', { locked: true }), row('b', { on: false })], ['b']);
+		await t.c.load();
+		await t.c.toggle('a');
+		await t.c.toggle('a');
+		expect(t.deps.saveOff).not.toHaveBeenCalled();
+		expect(t.last().nudged).toBe(true);
+		expect(t.last().said).toEqual({ kind: 'locked', n: 2 });
+		expect(t.last().rows[0].on).toBe(true);
+	});
+
+	it('flips a switch at once, saves the list it leaves, then shows what the backend reads', async () => {
+		const t = control([row('a'), row('b')], ['c']);
+		await t.c.load();
+		const after = [row('a'), row('b', { on: false, still_served_by: ['name-a'] })];
+		t.deps.read.mockResolvedValueOnce(list(...after));
+		const done = t.c.toggle('b');
+		expect(t.last().rows[1].on).toBe(false);
+		await done;
+		expect(t.deps.saveOff).toHaveBeenCalledWith(['c', 'b']);
+		expect(t.last().rows).toEqual(after);
+		expect(t.last().nudged).toBe(false);
+	});
+
+	it('takes switches one at a time, each from where the last left the list', async () => {
+		let stored: string[] = [];
+		const t = control([row('a'), row('b'), row('c')]);
+		t.deps.saveOff.mockImplementation(async (off: string[]) => {
+			stored = off;
+		});
+		const c = createSourcesControl({ ...t.deps, storedOff: () => stored });
+		await c.load();
+		await Promise.all([c.toggle('a'), c.toggle('b')]);
+		expect(t.deps.saveOff.mock.calls).toEqual([[['a']], [['a', 'b']]]);
+	});
+
+	it('a write the backend refuses is told, and the rows are read again', async () => {
+		const rows = [row('a'), row('b')];
+		const t = control(rows);
+		await t.c.load();
+		const refused = { kind: 'sources_all_off', key: 'error.settings.sources_all_off' };
+		t.deps.saveOff.mockRejectedValueOnce(refused);
+		await t.c.toggle('a');
+		expect(t.deps.failed).toHaveBeenCalledWith(refused);
+		expect(t.last().rows).toEqual(rows);
+	});
+
+	it('checks a source now: busy while it runs, then its answer and when', async () => {
+		const t = control([row('a', { reachable: false }), row('b')]);
+		await t.c.load();
+		t.deps.check.mockResolvedValueOnce(list(row('a'), row('b')));
+		const done = t.c.checkNow('a');
+		expect(t.last().checking).toEqual(['a']);
+		await t.c.checkNow('a');
+		expect(t.deps.check).toHaveBeenCalledTimes(1);
+		await done;
+		expect(t.last().checking).toEqual([]);
+		expect(t.last().checkedAt).toEqual({ a: 1_000 });
+		expect(t.last().rows[0].reachable).toBe(true);
+		expect(t.last().said).toEqual({ kind: 'reachable', name: 'name-a', n: 1 });
+	});
+
+	it('a check still down says so, and one that cannot run says that', async () => {
+		const t = control([row('a', { reachable: false })]);
+		await t.c.load();
+		await t.c.checkNow('a');
+		expect(t.last().said).toEqual({ kind: 'unreachable', name: 'name-a', n: 1 });
+		t.deps.check.mockRejectedValueOnce(new Error('the backend went'));
+		await t.c.checkNow('a');
+		expect(t.last().said).toEqual({ kind: 'unchecked', name: 'name-a', n: 2 });
+		expect(t.last().checking).toEqual([]);
+		expect(t.last().checkedAt).toEqual({ a: 1_000 });
+	});
+});
