@@ -1,0 +1,441 @@
+/**
+ * What the pages draw of the video sources' answers, in each state of
+ * the rollout switch, on the packaged app.
+ *
+ * One show, 9101: episodes 1–4 play, 5 is a hole nobody has, 6–10 play
+ * past it, 11 and 12 are held by a source that did not answer, and the
+ * file at 1 holds episodes 1 and 2. A second show, 9102, is kept as
+ * having no video. The history says episode 4 of 9101 was watched.
+ *
+ * With the switch on:
+ * - the show page draws one "1–2" tile for the file, and the hole as an
+ *   episode that cannot be played right now, with "Check again";
+ * - search keeps 9102 where it stands, marked "No video", and so do the
+ *   search box's live results;
+ * - the Continue card names episode 5, dimmed, "Can't be played right
+ *   now";
+ * - the player opened on a dub play the self-check caught shows the slip
+ *   under the player, and "Look for the dub" ends on the subtitles when
+ *   no source has a dub.
+ * With it off every page draws as released.
+ *
+ * The pages' requests are stubbed, the steps route excepted, which is the
+ * backend's own. No play reaches a site: the play stream is answered
+ * here.
+ *
+ * With ANI_GUI_E2E_SHOTS naming a directory, each state is also shot in
+ * the four locales at 960×600 and 1440×900, into that directory.
+ *
+ * Pre-condition: `pnpm run package:e2e` has produced
+ * `dist-e2e/linux-unpacked/`.
+ */
+import type { ElectronApplication, Locator, Page, Route } from '@playwright/test';
+import { expect, test } from '../policy-guard';
+import fs, { existsSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { writeFlagsFile } from '../flags-file';
+import { appInfo, continueKitsuMatch, defaultSettings } from '../fixtures/kitsu';
+import {
+	appWindow,
+	launchPackagedApp,
+	packagedBinary,
+	remountFirstPage,
+	routerReady,
+	stopApp
+} from '../launch';
+import { answer } from '../stubs';
+
+const FLAG = 'video_sources';
+const SHOW_ID = '9101';
+const GONE_ID = '9102';
+const TITLE = 'Continue Test Show';
+const LOCALES = ['en', 'pt-BR', 'es-419', 'ru'] as const;
+const SIZES = [
+	{ width: 960, height: 600 },
+	{ width: 1440, height: 900 }
+] as const;
+const SHOTS = process.env.ANI_GUI_E2E_SHOTS ?? null;
+
+const show = { ...continueKitsuMatch, id: SHOW_ID, poster_image: null };
+const gone = {
+	...continueKitsuMatch,
+	id: GONE_ID,
+	slug: 'gone-show',
+	canonical_title: 'Gone Show',
+	english_title: 'Gone Show',
+	titles: { en_jp: 'Gone Show' },
+	start_date: '1997-04-01',
+	poster_image: null
+};
+const history = [{ id: 'row-1', ep_no: '4', title: TITLE }];
+const episodes = Array.from({ length: 12 }, (_, i) => ({
+	id: `ep-${i + 1}`,
+	number: i + 1,
+	relative_number: i + 1,
+	canonical_title: `Episode ${i + 1}`,
+	thumbnail: null,
+	synopsis: null,
+	season_number: null,
+	length: 24,
+	airdate: '2024-01-12'
+}));
+
+test.beforeAll(() => {
+	if (!existsSync(packagedBinary)) {
+		throw new Error(`prereq missing: ${packagedBinary}\nrun: cd electron && pnpm run package:e2e`);
+	}
+});
+
+/** The show's check as the backend answers it in each state. */
+function checked(on: boolean, kitsuId: string | undefined) {
+	if (kitsuId === GONE_ID) return { available: false, episode_count: null, extra_episodes: [] };
+	if (!on) return { available: true, episode_count: 4, extra_episodes: [] };
+	return {
+		available: true,
+		episode_count: 4,
+		extra_episodes: [],
+		known_upto: 12,
+		also_playable: [{ from: 6, to: 10 }],
+		withheld: [
+			{ from: 5, to: 5, reason: 'not_hosted_yet' },
+			{ from: 11, to: 12, reason: 'source_unreachable' }
+		],
+		joined: [{ first: 1, last: 2, secs: 2866 }],
+		pending: false,
+		revision: 'r4'
+	};
+}
+
+/** A play stream's one event, as the backend sends it. */
+function streamOf(route: Route, event: 'done' | 'error', data: unknown) {
+	return answer(route, {
+		status: 200,
+		contentType: 'text/event-stream',
+		body: `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+	});
+}
+
+/** Every request the pages make, answered for `on` in `locale`. */
+async function routePages(page: Page, on: boolean, locale: string): Promise<void> {
+	let homeAsked: (() => void) | null = null;
+	await page.route('**/api/**', async (r) => {
+		const u = new URL(r.request().url());
+		const p = u.pathname;
+		const j = (body: unknown) =>
+			answer(r, {
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify(body)
+			});
+		const body = () => JSON.parse(r.request().postData() ?? '{}') as Record<string, unknown>;
+		if (p === '/api/availability/steps') return r.continue();
+		if (p === '/api/home/hero') return r.continue();
+		if (p === '/api/app-info') return j(appInfo);
+		if (p === '/api/settings') {
+			return j({
+				...defaultSettings,
+				locale,
+				mode: 'dub',
+				use_custom_player_controls: true
+			});
+		}
+		if (p === '/api/kitsu/trending-anilist' || p === '/api/kitsu/top-rated') return j([]);
+		if (p.startsWith('/api/image')) return answer(r, { status: 503 });
+		if (p === '/api/history') {
+			homeAsked?.();
+			return j(history);
+		}
+		if (p === '/api/watched-at') return j({ 'row-1': 1_700_000_000 });
+		if (p.startsWith('/api/allmanga-kitsu-map/')) return j(SHOW_ID);
+		if (p.startsWith('/api/kitsu/anime/')) return j(p.endsWith(GONE_ID) ? gone : show);
+		if (p.startsWith('/api/kitsu/episodes/')) {
+			return j(u.searchParams.get('page') === '2' ? [] : episodes);
+		}
+		if (p.startsWith('/api/kitsu/airing/')) {
+			return j({
+				aired: null,
+				next_episode: null,
+				next_airing_at: null,
+				upcoming: []
+			});
+		}
+		if (p === '/api/kitsu/search') return j([show, gone]);
+		if (p === '/api/kitsu/search/page') return j({ hits: [show, gone], next_offset: null });
+		if (p === '/api/availability/batch') {
+			return j({ cached: { [GONE_ID]: false }, playable_episode_counts: {} });
+		}
+		if (p === '/api/availability') return j(checked(on, body().kitsu_id as string | undefined));
+		if (p === '/api/play/dub-check') return j({ state: 'caught' });
+		if (p === '/api/play/stream') {
+			// The look for the dub: none anywhere, then the subtitles.
+			if (u.searchParams.get('mode') === 'dub') {
+				return streamOf(r, 'error', {
+					kind: 'no_dub',
+					key: 'error.play.no_dub',
+					sub_served: true
+				});
+			}
+			return streamOf(r, 'done', {
+				session_id: 's-sub',
+				media_url: 'http://127.0.0.1:9/clip.mp4',
+				media_kind: 'mp4',
+				subtitles: []
+			});
+		}
+		if (p.startsWith('/api/aniskip/')) return j([]);
+		return j(null);
+	});
+	await remountFirstPage(page, () => new Promise<void>((resolve) => (homeAsked = resolve)));
+}
+
+async function launch(on: boolean, locale = 'en') {
+	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-states-'));
+	// The page's locale is the profile's, read at launch.
+	const config = path.join(profile, 'config', 'ani-gui');
+	fs.mkdirSync(config, { recursive: true });
+	fs.writeFileSync(path.join(config, 'config.toml'), `locale = "${locale}"\n`);
+	const flagsFile = on ? writeFlagsFile(profile, { [FLAG]: true }, 'test-run key') : undefined;
+	const app = await launchPackagedApp(
+		{
+			...(process.env as Record<string, string>),
+			HOME: profile,
+			XDG_STATE_HOME: path.join(profile, 'state'),
+			XDG_CONFIG_HOME: path.join(profile, 'config'),
+			XDG_CACHE_HOME: path.join(profile, 'cache'),
+			XDG_DATA_HOME: path.join(profile, 'data'),
+			ANI_GUI_UNATTENDED: '1'
+		},
+		{ profile, ...(flagsFile ? { flagsFile } : {}) }
+	);
+	const page = await appWindow(app);
+	await routerReady(app, page);
+	await page.waitForFunction(() => Boolean(window.aniGui?.apiBase));
+	expect(await page.evaluate(() => window.aniGui?.flags)).toMatchObject({
+		[FLAG]: on
+	});
+	await routePages(page, on, locale);
+	return { app, page };
+}
+
+/** Navigates inside the app, as a link the reader follows would. */
+async function follow(page: Page, href: string) {
+	await page.evaluate((h) => {
+		const a = document.createElement('a');
+		a.href = h;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+	}, href);
+}
+
+/** Resizes the window and waits until the page has kept the size. */
+async function resize(app: ElectronApplication, page: Page, width: number, height: number) {
+	const win = await app.browserWindow(page);
+	let held = 0;
+	for (let i = 0; i < 100; i++) {
+		const ok = await page.evaluate(
+			(s) => window.innerWidth === s.width && window.innerHeight === s.height,
+			{ width, height }
+		);
+		held = ok ? held + 1 : 0;
+		if (held === 5) return;
+		if (!ok) {
+			await win.evaluate(
+				(w, size) => {
+					if (w.isMaximized()) w.unmaximize();
+					w.setContentSize(size.width, size.height);
+				},
+				{ width, height }
+			);
+		}
+		await page.waitForTimeout(200);
+	}
+	throw new Error(`the window never held ${width}x${height}`);
+}
+
+/** Scrolls what `target` finds to the middle of the window, again if
+ *  the page draws it anew meanwhile. */
+async function centre(target: Locator) {
+	await expect(target).toBeVisible({ timeout: 30_000 });
+	await expect(async () => {
+		await target.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	}).toPass({ timeout: 10_000 });
+}
+
+const tile = (page: Page, n: number) => page.locator(`li[data-ep-num="${n}"] button`).first();
+
+async function showPage(page: Page) {
+	await follow(page, `/anime/${SHOW_ID}`);
+	await expect(tile(page, 4)).toBeVisible({ timeout: 30_000 });
+}
+
+async function searchPage(page: Page) {
+	await follow(page, '/search?q=show');
+	await expect(page.locator(`li.card[data-card-id="${GONE_ID}"]`)).toBeVisible({
+		timeout: 30_000
+	});
+}
+
+async function homePage(page: Page) {
+	await follow(page, '/');
+	await expect(page.locator('button.resume-card').first()).toBeVisible({
+		timeout: 30_000
+	});
+}
+
+async function caughtPlayer(page: Page) {
+	await follow(page, `/play/${SHOW_ID}?session=s-dub&episode=3&kind=mp4&dubcheck=1`);
+	await expect(page.getByTestId('dub-slip')).toBeVisible({ timeout: 30_000 });
+}
+
+for (const on of [false, true]) {
+	const state = on ? 'on' : 'off';
+
+	test(`${FLAG} ${state}: the show page draws holes, held episodes and a joined file`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			await showPage(page);
+			if (on) {
+				await expect(tile(page, 5)).toContainText("Can't be played right now");
+				await expect(tile(page, 5)).toContainText('Check again');
+				await expect(tile(page, 1)).toHaveAttribute('data-joined', '1–2');
+				await expect(page.locator('li[data-ep-num="2"]')).toHaveCount(0);
+				await expect(tile(page, 7)).not.toContainText("Can't be played right now");
+			} else {
+				await expect(tile(page, 5)).toContainText('Not listed yet');
+				await expect(tile(page, 1)).not.toHaveAttribute('data-joined', /.*/);
+				await expect(page.locator('li[data-ep-num="2"]')).toHaveCount(1);
+			}
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: search keeps a show with no video, marked, or leaves it out`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			if (on) {
+				await searchPage(page);
+				const card = page.locator(`li.card[data-card-id="${GONE_ID}"]`);
+				await expect(card).toHaveClass(/card-no-video/);
+				await expect(card.locator('.card-meta')).toContainText('No video');
+				await expect(page.locator(`li.card[data-card-id="${SHOW_ID}"]`)).not.toHaveClass(
+					/card-no-video/
+				);
+			} else {
+				await follow(page, '/search?q=show');
+				await expect(page.locator(`li.card[data-card-id="${SHOW_ID}"]`)).toBeVisible({
+					timeout: 30_000
+				});
+				await expect(page.locator(`li.card[data-card-id="${GONE_ID}"]`)).toHaveCount(0);
+				await expect(page.locator('.card-no-video')).toHaveCount(0);
+			}
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: a Continue card says when its episode cannot be played right now`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			await homePage(page);
+			const card = page.locator('button.resume-card').first();
+			if (on) {
+				await expect(card).toHaveClass(/resume-card-held/, { timeout: 30_000 });
+				await expect(card).toContainText("Can't be played right now");
+				await expect(card).toContainText('Check again');
+			} else {
+				await expect(card).toContainText('Episode 4', { timeout: 30_000 });
+				await expect(card).not.toHaveClass(/resume-card-held/);
+			}
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: the player says a caught dub, and where the look ends`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			if (on) {
+				await caughtPlayer(page);
+				const slip = page.getByTestId('dub-slip');
+				await expect(slip).toContainText('This episode is playing in Japanese.');
+				await slip.getByRole('button', { name: 'Look for the dub' }).click();
+				await expect(slip).toContainText('No dub for this episode. Playing with subtitles.', {
+					timeout: 30_000
+				});
+			} else {
+				await follow(page, `/play/${SHOW_ID}?session=s-dub&episode=3&kind=mp4&dubcheck=1`);
+				await expect(page.locator('.now-playing')).toBeVisible({
+					timeout: 30_000
+				});
+				await page.waitForTimeout(2_000);
+				await expect(page.getByTestId('dub-slip')).toHaveCount(0);
+			}
+		} finally {
+			await stopApp(app);
+		}
+	});
+}
+
+/** Each state shot in every locale at both sizes, with the switch on;
+ *  the show page with it off too, for the tile's released wording. */
+test.describe('shots', () => {
+	test.skip(SHOTS === null, 'ANI_GUI_E2E_SHOTS names no directory');
+	for (const locale of LOCALES) {
+		test(`${FLAG} shots in ${locale}`, async () => {
+			test.setTimeout(600_000);
+			const dir = SHOTS!;
+			fs.mkdirSync(dir, { recursive: true });
+			const shot = (page: Page, name: string, size: { width: number }) =>
+				page.screenshot({
+					path: path.join(dir, `${name}-${locale}-${size.width}.png`)
+				});
+			for (const on of [true, false]) {
+				const { app, page } = await launch(on, locale);
+				try {
+					for (const size of SIZES) {
+						await resize(app, page, size.width, size.height);
+						await showPage(page);
+						if (on) {
+							await expect(tile(page, 5).locator('.ep-held-again')).toBeVisible({
+								timeout: 30_000
+							});
+						}
+						await centre(tile(page, 5));
+						await shot(page, `show-${on ? 'on' : 'off'}`, size);
+						if (!on) continue;
+						await searchPage(page);
+						await shot(page, 'search', size);
+						const box = page.locator('input[type="search"]').first();
+						await box.fill('show');
+						await expect(page.locator('.topbar-hit').nth(1)).toBeVisible({
+							timeout: 30_000
+						});
+						await shot(page, 'topbar', size);
+						await box.fill('');
+						await page.keyboard.press('Escape');
+						await homePage(page);
+						await centre(page.locator('button.resume-card-held'));
+						await shot(page, 'continue', size);
+						await caughtPlayer(page);
+						await centre(page.getByTestId('dub-slip'));
+						await shot(page, 'slip-caught', size);
+						await page.getByTestId('dub-slip').locator('button.act').click();
+						await expect(page.getByTestId('dub-slip')).toHaveAttribute('data-state', 'not_found', {
+							timeout: 30_000
+						});
+						await shot(page, 'slip-no-dub', size);
+					}
+				} finally {
+					await stopApp(app);
+				}
+			}
+		});
+	}
+});
