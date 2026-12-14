@@ -120,9 +120,22 @@ export function createSwitches(host: SwitchesHost) {
 		if (held.delete(id)) host.waiting([...held]);
 	}
 
+	// A failure telling it stops no press: the next change tells again.
+	function changed(): void {
+		try {
+			host.changed?.();
+		} catch {
+			/* told next time */
+		}
+	}
+
 	function enqueue(step: () => Promise<void>): Promise<void> {
 		waiting += 1;
-		const run = queue.then(step).finally(() => (waiting -= 1));
+		changed();
+		const run = queue.then(step).finally(() => {
+			waiting -= 1;
+			changed();
+		});
 		queue = run.catch(() => {});
 		return run;
 	}
@@ -150,9 +163,13 @@ export function createSwitches(host: SwitchesHost) {
 		toggle,
 		flips,
 		writes: () => writes,
-		/** Stub: whether a press waits, or its save is still to finish. */
-		pending: () => false,
-		/** Stub: settles once every press made so far has finished. */
-		drained: async () => {}
+		/** Whether a press waits, or its save is still to finish. */
+		pending: () => waiting > 0,
+		/** Settles once every press made so far has finished: a press
+		 *  that waited enters the queue's tail only as the one before it
+		 *  ends, so the tail is awaited until none is left. */
+		async drained(): Promise<void> {
+			while (waiting > 0) await queue;
+		}
 	};
 }

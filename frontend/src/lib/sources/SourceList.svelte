@@ -13,7 +13,7 @@
   this file draws the view.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { sourcesCheck, sourcesList } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
@@ -22,6 +22,7 @@
 	import { saidText } from './said';
 	import { onBusy, toCheck } from './check-steps';
 	import { cancelsClick } from './switches';
+	import { pendingWrites } from '$lib/settings/pending-writes';
 
 	interface Props {
 		/** The switched-off list the settings hold now. */
@@ -56,9 +57,14 @@
 		show: (next) => {
 			if (!signal.aborted) view = next;
 		},
-		failed: (e) => failed(e)
+		failed: (e) => failed(e),
+		changed: () => pendingWrites.report()
 	});
 	onMount(() => void control.load());
+	// A close waits for the presses still queued ($lib/settings/pending-writes).
+	// Leaving the page does not stop them, so they stay held until done.
+	const releasePresses = pendingWrites.hold({ waiting: control.pending, close: control.drained });
+	onDestroy(() => void control.drained().then(releasePresses));
 
 	const clock = (secs: number) => clockOf(secs * 1000, Date.now(), getLocale());
 	const lockedRow = $derived(view.rows.find((r) => r.locked) ?? null);

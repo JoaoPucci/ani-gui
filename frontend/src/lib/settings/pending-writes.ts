@@ -3,26 +3,32 @@
  * the app's window, and the flush it asks for as it closes.
  *
  * Closing the window ends the page, and the quit that follows stops
- * the backend: a typed value's write still waiting, or a write still
- * out, was lost. So the window is told whenever that changes, the way
- * it is told the active downloads, and a close while something waits
- * is held while the page sends the typed value and the writes out
+ * the backend: a typed value's write still waiting, a source switch
+ * pressed and still queued, or a write still out, was lost. So the
+ * window is told whenever that changes, the way it is told the active
+ * downloads, and a close while something waits is held while the page
+ * sends the typed value, the queued presses save, and the writes out
  * land or fail (electron/lib/settings-flush.cjs).
  */
 
 import { settingsWrites, watchSettingsWrites, type WriteChain } from './write-chain';
 
-/** A page's typed value's write, while the page is open. */
-export interface TypedWrite {
+/** Writes a page holds back before they reach the chain: a typed
+ *  value's write, or the source switches' queue. `close` sends them,
+ *  and settles once they have entered the chain. */
+export interface HeldWrites {
 	waiting(): boolean;
-	close(): void;
+	close(): void | Promise<void>;
 }
 
+/** A page's typed value's write, while the page is open. */
+export type TypedWrite = HeldWrites;
+
 export function createPendingWrites(chain: () => WriteChain, tell: (pending: boolean) => void) {
-	let typed: TypedWrite | null = null;
+	const held = new Set<HeldWrites>();
 	let told = false;
 	function report(): void {
-		const now = chain().busy() || (typed?.waiting() ?? false);
+		const now = chain().busy() || [...held].some((h) => h.waiting());
 		if (now === told) return;
 		// A window that cannot be told stops nothing here: what stands
 		// is told at the next report.
@@ -36,19 +42,19 @@ export function createPendingWrites(chain: () => WriteChain, tell: (pending: boo
 	return {
 		/** Something changed: tell the window if whether writes wait did. */
 		report,
-		/** The open page's typed write; answers its release. */
-		hold(write: TypedWrite): () => void {
-			typed = write;
+		/** Writes an open page holds back; answers their release. */
+		hold(writes: HeldWrites): () => void {
+			held.add(writes);
 			report();
 			return () => {
-				if (typed === write) typed = null;
+				held.delete(writes);
 				report();
 			};
 		},
-		/** The window closes: the typed value waiting is sent, and every
-		 *  write out is waited for. */
+		/** The window closes: what the pages hold back is sent, and every
+		 *  write out is waited for, those it started included. */
 		async flush(): Promise<void> {
-			typed?.close();
+			await Promise.allSettled([...held].map(async (h) => h.close()));
 			await chain().last();
 		}
 	};

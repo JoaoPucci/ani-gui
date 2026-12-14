@@ -75,6 +75,8 @@ export interface SourcesDeps {
 	show(view: SourcesView): void;
 	/** A write that failed, for the page's error block. */
 	failed(error: unknown): void;
+	/** Whether a press waits, or its save is still to finish, changed. */
+	changed?(): void;
 }
 
 /**
@@ -110,7 +112,8 @@ export function createSourcesControl(deps: SourcesDeps) {
 		saveOff: deps.saveOff,
 		storedOff: deps.storedOff,
 		failed: deps.failed,
-		reread
+		reread,
+		changed: deps.changed
 	});
 	const { flips } = switches;
 
@@ -167,5 +170,12 @@ export function createSourcesControl(deps: SourcesDeps) {
 		set({ said: { kind: 'all', told: found.filter((t) => t !== null), n: ++spoken } });
 	}
 
-	return { load, toggle: switches.toggle, checkNow, checkOn };
+	return {
+		load,
+		toggle: switches.toggle,
+		checkNow,
+		checkOn,
+		pending: switches.pending,
+		drained: switches.drained
+	};
 }
