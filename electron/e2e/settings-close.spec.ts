@@ -69,6 +69,9 @@ test('a value typed just before the window closes is saved', async () => {
 			if (app.process().exitCode !== null) resolve();
 			else app.process().once('exit', () => resolve());
 		});
+		let closedAt = 0;
+		page.once('close', () => (closedAt = Date.now()));
+		const askedAt = Date.now();
 		// Typed and closed in one turn of the page: well inside the
 		// 300 ms the write would otherwise wait.
 		await cap.evaluate((input: HTMLInputElement) => {
@@ -80,6 +83,10 @@ test('a value typed just before the window closes is saved', async () => {
 		});
 		await exited;
 		expect(storedCap(config)).toBe(750);
+		// Let go on the renderer's answer to its ask, not after the 3 s
+		// bound: main matched the answer's number to the ask's.
+		expect(closedAt).toBeGreaterThan(0);
+		expect(closedAt - askedAt).toBeLessThan(2000);
 	} finally {
 		await stopApp(app);
 		removeAfterExit(dir);
