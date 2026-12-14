@@ -54,22 +54,26 @@ export async function checkOffered(
 		void refetchOnRefill(served, {
 			waiter: deps.waiter,
 			refetch: () => readAgain(args, opts.signal, deps),
-			apply: (again) => {
-				// A page that cannot take the answer keeps what it has; the
-				// read once more is over all the same.
-				try {
-					tell(asAvailability(again, deps.kinds));
-				} catch {
-					/* nothing more comes of it */
-				}
-			},
+			// A page that cannot take the answer keeps what it has; the read
+			// once more is over all the same (refetchOnRefill never rejects).
+			apply: (again) => tell(asAvailability(again, deps.kinds)),
 			signal: opts.signal
-		}).finally(() => opts.onRefillEnd?.());
+		}).then(() => endQuietly(opts.onRefillEnd));
 	} else {
 		if (served.refills.length > 0) deps.waiter.letGo(served.refills);
-		opts.onRefillEnd?.();
+		endQuietly(opts.onRefillEnd);
 	}
 	return asAvailability(served.data, deps.kinds);
+}
+
+/** Tell the page the read once more is over. A page that cannot take
+ *  it has nothing more coming: the answer it was given stands. */
+function endQuietly(end: (() => void) | undefined): void {
+	try {
+		end?.();
+	} catch {
+		/* nothing more comes of it */
+	}
 }
 
 /** The read made after a landing. What the reading kept is its
