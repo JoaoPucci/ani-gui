@@ -441,4 +441,11 @@ describe('play route — the load tip', () => {
 		expect(status).toBeDefined();
 		expect(frame().contains(status!)).toBe(false);
 	});
+
+	it('is announced from a region no other announcement shares a name with', async () => {
+		await openEpisode();
+		await until(() => loadTip() !== null, 'the load tip', 3000);
+		// The packaged app's tests find the tip's announcement by this name.
+		expect(target.querySelectorAll('.load-tip-said')).toHaveLength(1);
+	});
 });
