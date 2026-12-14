@@ -920,7 +920,8 @@
 	function gotoPage(p: number, against: 'drawn' | 'asked' = 'drawn') {
 		const cap = totalEpisodePages ?? p;
 		const next = Math.min(Math.max(1, p), cap);
-		const on = against === 'asked' ? parsePageParam(page.url.searchParams) : episodesPage;
+		const on =
+			against === 'asked' ? parsePageParam(page.url.searchParams, UI_PAGE_SIZE) : episodesPage;
 		if (next === on) return;
 		// Drive the URL — the `?page=` change wakes the $effect above,
 		// which calls fetchEpisodesPage. Calling fetchEpisodesPage
