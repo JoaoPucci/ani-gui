@@ -87,10 +87,13 @@ const ANSWERS: Record<string, string> = {
 };
 
 function serve(over: Partial<typeof CONFIG> = {}) {
+	// Read as the last write left them, as the backend does.
+	let stored: Config = { ...CONFIG, ...over };
 	server.use(
-		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>({ ...CONFIG, ...over })),
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
 		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
-			saved.push((await request.json()) as Record<string, unknown>);
+			stored = (await request.json()) as Config;
+			saved.push(stored as unknown as Record<string, unknown>);
 			return new HttpResponse(null, { status: 204 });
 		}),
 		http.get(`${API_BASE}/api/app-info`, () => HttpResponse.json<AppInfo>(APP_INFO)),

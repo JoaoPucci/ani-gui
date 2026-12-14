@@ -90,10 +90,10 @@ describe('settings — opened again while the last write is out', () => {
 		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 1000 });
 		app = mount(SettingsPage, { target });
 		await new Promise((r) => setTimeout(r, 100));
-		// The page opened again has not read the settings yet.
-		expect(backend.reads()).toBe(1);
+		// The page opened again has not read the settings yet: it draws
+		// none of them.
+		expect(cacheCap()).toBeNull();
 		backend.writes[0].release();
 		await vi.waitFor(() => expect(cacheCap()?.value).toBe('750'), { timeout: 3000 });
-		expect(backend.reads()).toBe(2);
 	});
 });

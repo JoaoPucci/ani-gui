@@ -107,13 +107,16 @@ function useBackend(
 	opts: { off?: string[]; checked?: SourceRow[]; put?: () => HttpResponse<never> } = {}
 ): Seen {
 	const seen: Seen = { puts: [], checks: [], lists: 0 };
+	// Read as the last write to land left them, as the backend does.
+	let stored: Config = { ...appConfig(), sources_off: opts.off ?? [] };
 	server.use(
-		http.get(`${API_BASE}/api/settings`, () =>
-			HttpResponse.json<Config>({ ...appConfig(), sources_off: opts.off ?? [] })
-		),
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
 		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
-			seen.puts.push((await request.json()) as Config);
-			return opts.put ? opts.put() : new HttpResponse(null, { status: 204 });
+			const body = (await request.json()) as Config;
+			seen.puts.push(body);
+			if (opts.put) return opts.put();
+			stored = body;
+			return new HttpResponse(null, { status: 204 });
 		}),
 		http.get(`${API_BASE}/api/app-info`, () =>
 			HttpResponse.json<AppInfo>(
@@ -143,11 +146,12 @@ function useBackend(
 
 /** The settings route's writes, each held until released, in the order
  *  they arrive: `landed` is the settings as the last write to finish
- *  left them. Taken over after `useBackend`. */
+ *  left them, and what a read answers. Taken over after `useBackend`. */
 function heldWrites(start: Config) {
 	const writes: { body: Config; release: (ok: boolean) => void }[] = [];
 	let landed = start;
 	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(landed)),
 		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
 			const body = (await request.json()) as Config;
 			const ok = await new Promise<boolean>((resolve) => writes.push({ body, release: resolve }));
