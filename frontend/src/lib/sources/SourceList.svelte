@@ -5,22 +5,16 @@
   answers, what it brings and the sites it contacts, and carries "Check
   now" and its switch. The last source on keeps a switch that cannot be
   turned off, with one line saying why. Everything it does is
-  $lib/sources/settings-list; this file draws the view.
+  $lib/sources/settings-list and its rows' words $lib/sources/source-rows;
+  this file draws the view.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { sourcesCheck, sourcesList } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
-	import {
-		awayNote,
-		clockOf,
-		createSourcesControl,
-		lineText,
-		sitesText,
-		stillServedBy,
-		type SourcesView
-	} from './settings-list';
+	import { createSourcesControl, type SourcesView } from './settings-list';
+	import { awayNote, clockOf, lineText, sitesText, stillServedBy } from './source-rows';
 
 	interface Props {
 		/** The switched-off list the settings hold now. */

@@ -11,7 +11,7 @@
 	import { sourcesDiagnostics, type SourceDiagnostics, type TrustRow } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
-	import { clockOf } from './settings-list';
+	import { clockOf } from './source-rows';
 	import {
 		cardLines,
 		checkLabel,
