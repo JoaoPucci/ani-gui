@@ -666,6 +666,46 @@ describe('a show page with the video sources on', () => {
 		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('2');
 	});
 
+	it('opens Download within its window when the run past a gap lies beyond it', async () => {
+		launchWithSources();
+		// Nothing plays up to the count, a run plays from 6, and only 4
+		// episodes of the airing show have aired, which ends the window
+		// there.
+		useBackend(
+			() => ({
+				...offer(false),
+				episode_count: 0,
+				known_upto: 10,
+				also_playable: [{ from: 6, to: 10 }],
+				withheld: [{ from: 1, to: 5, reason: 'not_hosted_yet' }],
+				joined: []
+			}),
+			{ kitsuUpto: 4 }
+		);
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, 'A Holed Show', 12),
+					status: 'current'
+				})
+			)
+		);
+		airedSoFar(4);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		actionButton(m.detail_download_button())!.click();
+		await vi.waitFor(() => expect(actionButton(m.download_mode_range())).toBeDefined(), {
+			timeout: 5000
+		});
+		expect(document.querySelector('.dl-mode')?.textContent).toContain('4');
+		actionButton(m.download_mode_range())!.click();
+		await tick();
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('1');
+	});
+
 	it('lets the download window reach the runs that play past a gap', async () => {
 		launchWithSources();
 		useBackend(() => offer(false), { watched: 4 });
