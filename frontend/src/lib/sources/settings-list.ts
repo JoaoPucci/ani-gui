@@ -162,6 +162,8 @@ export function createSourcesControl(deps: SourcesDeps) {
 		const fresh = asked === writes;
 		const { found, next } = afterCheck(view, row, answer, deps.now(), flips, fresh);
 		set({ ...next, checking: view.checking.filter((x) => x !== id) });
+		// Its rows were set aside: the row's health comes from a new read.
+		if (!fresh) await reread();
 		return found;
 	}
 
