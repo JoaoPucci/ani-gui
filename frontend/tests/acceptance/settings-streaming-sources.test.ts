@@ -163,6 +163,18 @@ const autoPlay = () =>
 		`input[aria-label="${m.settings_auto_play_next_aria_label()}"]`
 	) as HTMLInputElement | null;
 
+const cacheCap = () =>
+	target.querySelector(
+		`input[aria-label="${m.settings_image_cache_cap_aria_label()}"]`
+	) as HTMLInputElement | null;
+
+/** Type `value` into the image cache cap, whose write waits 300 ms. */
+function typeCacheCap(value: string) {
+	const input = cacheCap()!;
+	input.value = value;
+	input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 const section = () => target.querySelector('[data-testid="source-list"]') as HTMLElement | null;
 const rowOf = (id: string) =>
 	(section()?.querySelector(`[data-source="${id}"]`) ?? null) as HTMLElement | null;
@@ -379,6 +391,48 @@ describe('with the rollout switch on', () => {
 		});
 		expect(backend.landed().sources_off).toEqual([]);
 		await vi.waitFor(() => expect(switchOf('second')?.checked).toBe(true), { timeout: 3000 });
+	});
+
+	it("a value typed while a switch's write is out is saved with the list the backend kept when that write fails", async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		switchOf('second')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		typeCacheCap('750');
+		backend.writes[0].release(false);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.sources_off).toEqual([]);
+		expect(backend.writes[1].body.image_cache_cap_mb).toBe(750);
+		backend.writes[1].release(true);
+	});
+
+	it("a value typed while a switch's write waits for another is saved with the switch's list", async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		autoPlay()!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		switchOf('second')?.click();
+		// The switch's save is queued behind the auto-play write.
+		await new Promise((r) => setTimeout(r, 20));
+		typeCacheCap('750');
+		backend.writes[0].release(true);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.sources_off).toEqual(['second']);
+		backend.writes[1].release(true);
+		// The typed value's write, after the switch's: it carries the list.
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		expect(backend.writes[2].body.image_cache_cap_mb).toBe(750);
+		backend.writes[2].release(true);
+		await vi.waitFor(() => expect(backend.landed().image_cache_cap_mb).toBe(750), {
+			timeout: 3000
+		});
+		expect(backend.landed().sources_off).toEqual(['second']);
 	});
 
 	it('a write the backend refuses is told, and the rows show what it kept', async () => {
