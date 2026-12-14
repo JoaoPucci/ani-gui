@@ -511,6 +511,68 @@ describe("the player's row, with the video sources on", () => {
 		});
 	});
 
+	it('does not turn the row for an answer asked again in another audio after a jump', async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		let settle = () => {};
+		const { checks } = useBackend(() => joinedAcross(), {
+			settings: { gate: new Promise<void>((r) => (settle = r)), mode: 'dub' }
+		});
+		// The dub has no joined file.
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				checks.push(false);
+				return HttpResponse.json<ShowOffer>(
+					body.mode === 'dub' ? { ...joinedAcross(), joined: [], revision: 'd' } : joinedAcross()
+				);
+			})
+		);
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(joinedOnFirstPage()).toBe(true), { timeout: 8000 });
+		jumpTo(6);
+		await vi.waitFor(
+			() => expect(card(5)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{ timeout: 8000 }
+		);
+		const asked = checks.length;
+		settle();
+		await vi.waitFor(() => expect(checks.length).toBeGreaterThan(asked), { timeout: 8000 });
+		await new Promise((r) => setTimeout(r, 500));
+		expect(card(1)).not.toBeNull();
+		expect(card(7)).toBeNull();
+	});
+
+	it("draws the joined file's card, marked playing, while the answer is asked again in another audio", async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '6' });
+		let settle = () => {};
+		const { checks } = useBackend(() => joinedAcross(), {
+			settings: { gate: new Promise<void>((r) => (settle = r)), mode: 'dub' }
+		});
+		// The dub's answer never comes.
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				checks.push(false);
+				if (body.mode === 'dub') await new Promise(() => {});
+				return HttpResponse.json<ShowOffer>(joinedAcross());
+			})
+		);
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(5)?.getAttribute('data-joined')).toBe('5–6'), {
+			timeout: 8000
+		});
+		const asked = checks.length;
+		settle();
+		await vi.waitFor(() => expect(checks.length).toBeGreaterThan(asked), { timeout: 8000 });
+		await new Promise((r) => setTimeout(r, 300));
+		expect(card(5)?.getAttribute('data-joined')).toBe('5–6');
+		expect(card(5)?.classList.contains('ep-card-current')).toBe(true);
+	});
+
 	it('takes Previous onto a hole as its card would: checks again, and plays it when it is back', async () => {
 		launchWithSources();
 		setUrl(`/play/${KITSU_ID}`, { episode: '6' });
