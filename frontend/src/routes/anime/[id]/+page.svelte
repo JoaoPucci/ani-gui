@@ -964,8 +964,9 @@
 	// belongs to the audio it was made in: picking the other one with an
 	// answer in drops it, and with none in yet it waits on the new one.
 	// While the audio's row holds no answer it waits where it is; once
-	// the lookup is over without one (it failed) it turns to where the
-	// drawn grid puts the episode, and ends.
+	// the lookup is over without one (it failed, or established
+	// nothing) it turns to where the drawn grid puts the episode, and
+	// ends.
 	let jumpAim = $state<JumpAim | null>(null);
 	let jumpAimKey: string | null = null;
 	$effect(() => {
