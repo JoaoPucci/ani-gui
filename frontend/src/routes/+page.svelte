@@ -162,6 +162,7 @@
 	import { getOrFire, makeKey } from '$lib/play/play-cache';
 	import { buildPlayArgs } from '$lib/play/play-args';
 	import { storedChoice } from '$lib/versions/version-choice';
+	import { askedCopy } from '$lib/versions/served-copy';
 	import { storedCaption } from '$lib/play/caption-choice';
 	import { buildPlayQuery } from '$lib/play/play-url';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -187,6 +188,7 @@
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
+	import { openedInside } from '$lib/play/opened-inside';
 	import {
 		clearRowPositions,
 		clearShowPositions,
@@ -361,6 +363,18 @@
 	// An episode left part-way keeps its position; the Continue card
 	// goes back to it rather than on to the next one.
 	const leftPartWay = (kitsuId: string, episode: number) => readPosition(kitsuId, episode) !== null;
+	// The audio a card's show plays in, named in its steps ask so a file
+	// that holds several episodes is stepped past; unknown until the
+	// settings are in.
+	const modeOf = (kitsuId: string) =>
+		config ? audioFor(kitsuId, pickAvailabilityMode(config)) : null;
+	// With the video sources on, the copy a card's show was last served
+	// in, in its audio, while the choice at that play stands; else the
+	// one its play names: a copy
+	// other than the numbered one is stepped as without the files the
+	// sources keep ($lib/versions/served-copy).
+	const versionOf = (kitsuId: string, mode: string | null) =>
+		askedCopy(kitsuId, mode, storedChoice(kitsuId));
 	// Home's reads, cancelled when it is left: each holds an API
 	// connection until it answers, and what a cancelled one answers
 	// reaches nothing ($lib/navigation/visit). A Continue card's refill
@@ -388,6 +402,8 @@
 			if (ep && ep.id === episodeId && !ep.thumbnail?.original) ep.thumbnail = { ...thumbnail };
 		},
 		leftPartWay,
+		modeOf,
+		versionOf,
 		steps: (asks) => askSteps(asks, { signal: pageReads.signal })
 	});
 
@@ -1210,7 +1226,14 @@
 	$effect(() => {
 		void positionsMoved;
 		cardSteps.update(
-			continueAsks(dedupedHistory, historyMatches, historyPlayableCounts, leftPartWay)
+			continueAsks(
+				dedupedHistory,
+				historyMatches,
+				historyPlayableCounts,
+				leftPartWay,
+				modeOf,
+				versionOf
+			)
 		);
 	});
 	const playArgsFor = (a: ResumePlayArgs) =>
@@ -1246,6 +1269,7 @@
 		since: () => relink.since(),
 		leftPartWay,
 		markStarted: (kitsuId, episode, row) => markStarted(kitsuId, episode, undefined, row),
+		openInside: (kitsuId, last, steps) => openedInside(kitsuId, last, steps),
 		currentNumber: (entryId) => historyNumber(entryId),
 		movePosition: (kitsuId, from, to) => movePosition(kitsuId, from, to),
 		followPlayed: (kitsuId, session, requested) => followPlayed(kitsuId, session, requested),
@@ -1291,6 +1315,7 @@
 		getSettings: () => resolveResumeSettings(config, settingsPromise),
 		// A show with its own audio plays in it.
 		modeFor: (kitsuId, fallback) => audioFor(kitsuId, fallback),
+		versionOf,
 		getPlayableCount: (id) => historyPlayableCounts[id] ?? null,
 		isPlayableCountApproximate: (id) => historyApproximateCaps[id] === true,
 		setPlayableCount: (id, c, approximate) => {
@@ -1317,10 +1342,25 @@
 			const args = playArgsFor(a);
 			// Where the player goes from the episode, asked now, so it
 			// names its steps as it opens ($lib/play/player-steps).
-			void warmPlayerSteps(playerStepsAsk(null, [], a.episode));
+			void warmPlayerSteps(
+				playerStepsAsk(null, [], a.episode, {
+					kitsuId: a.match.id,
+					mode: a.mode,
+					version: versionOf(a.match.id, a.mode)
+				})
+			);
 			return getOrFire(
-				makeKey(a.match.id, a.episode, a.mode, args.version, a.row, args.caption, a.cardRow),
-				(emit, signal) => playStream(args, emit, signal),
+				makeKey(
+					a.match.id,
+					a.episode,
+					a.mode,
+					args.version,
+					a.row,
+					args.caption,
+					a.cardRow,
+					a.place
+				),
+				(emit, signal) => playStream({ ...args, place: a.place }, emit, signal),
 				(p) => onProgress(progressLabel(p))
 			);
 		},
@@ -1334,7 +1374,10 @@
 			void goto(
 				resolve('/play/[id]', { id }) +
 					withRow(
-						withGuess(buildPlayQuery(session as CreateSessionResponse, ep), guess === true),
+						withGuess(
+							buildPlayQuery(session as CreateSessionResponse, ep, storedChoice(id) ?? null),
+							guess === true
+						),
 						row ?? null
 					)
 			);
@@ -1743,7 +1786,9 @@
 							entry,
 							match.id,
 							historyPlayableCounts[entry.id] ?? match.episode_count ?? null,
-							leftPartWay
+							leftPartWay,
+							modeOf,
+							versionOf
 						)
 					)?.resume.episode ?? null)
 				: null}

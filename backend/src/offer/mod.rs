@@ -18,6 +18,10 @@
 //! what, [`merge`] unites what they said into one answer, and
 //! [`resume`] holds the rules for what follows from where the viewer
 //! stands, which [`steps`] answers the pages with in both ways.
+//! A source's file can hold two of Kitsu's episodes: [`joined`]
+//! decides from the evidence when it does, [`run`] gathers that
+//! evidence at a play, and [`steps_joined`] answers the steps route
+//! across the files kept as joined, in the new mode only.
 //! The availability check, its batch and the warm of a list's cards
 //! branch on the mode to reach it.
 //!
@@ -32,6 +36,7 @@
 pub mod answer;
 pub mod card;
 pub mod catalogue;
+pub mod joined;
 pub mod length_check;
 pub mod merge;
 pub mod mode;
@@ -41,6 +46,7 @@ pub mod resume;
 pub mod run;
 pub mod standing;
 pub mod steps;
+pub mod steps_joined;
 
 pub use mode::{Mode, SourcesOn};
 

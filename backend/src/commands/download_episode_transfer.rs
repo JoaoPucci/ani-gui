@@ -13,8 +13,20 @@ use super::download_place::EpisodePlace;
 /// How long one episode's transfer may take: a guard on a hung tool.
 const TRANSFER_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
+/// What is at an episode's name once its transfer ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Landed {
+    /// What the transfer fetched, or nothing when the tool wrote
+    /// nothing.
+    Fetched,
+    /// A file found there, before the transfer or as it published,
+    /// which stays: what the transfer fetched is not what is kept.
+    AlreadyHere,
+}
+
 /// Transfer `source` to `place` at `quality` in `mode`, reporting each
-/// line of the tool's output to `on_progress`.
+/// line of the tool's output to `on_progress`, and say what is at the
+/// episode's name once it ends.
 ///
 /// # Errors
 /// What the transfer failed with.
@@ -26,7 +38,7 @@ pub(crate) async fn transfer_episode<F>(
     path_env: &str,
     mode: &str,
     on_progress: &mut F,
-) -> Result<()>
+) -> Result<Landed>
 where
     F: FnMut(DownloadProgress) + Send,
 {
@@ -42,6 +54,9 @@ where
     // closes when the transfer is done with it.
     let download_relay = super::download::DownloadRelay::new(state, source);
     let relay = || download_relay.url();
+    // The transfer says when the file at the name was found there
+    // ([`super::download::ALREADY_HERE`]), whichever way it found it.
+    let mut found = false;
     let pacing = super::download_pacing::Pacing::new(
         &is_live,
         super::download_pacing::PACING_POLL,
@@ -60,6 +75,7 @@ where
         path_env,
         TRANSFER_DEADLINE,
         &mut |line| {
+            found |= line == super::download::ALREADY_HERE;
             super::download_tool_output::log_progress_line(line);
             on_progress(DownloadProgress {
                 line: line.to_string(),
@@ -69,5 +85,9 @@ where
         mode,
     )
     .await?;
-    Ok(())
+    Ok(if found {
+        Landed::AlreadyHere
+    } else {
+        Landed::Fetched
+    })
 }

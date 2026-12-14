@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { m } from '$lib/paraglide/messages';
 import { progressTitle, reportText, terminalReportText } from './report-copy';
-import type { DownloadItem } from './store.svelte';
+import { parseProgressStatus, type DownloadItem } from './store.svelte';
 
 function item(over: Partial<DownloadItem>): DownloadItem {
 	return {
@@ -48,6 +48,48 @@ describe('reportText', () => {
 		expect(reportText({ key: 'still_looking', path: null })).toBe(
 			m.download_status_still_looking()
 		);
+	});
+});
+
+describe('the included report', () => {
+	it('names the episode and the episode whose file holds it', () => {
+		expect(reportText({ key: 'included', path: '2 1' })).toBe(
+			m.download_status_included({ episode: '2', first: '1' })
+		);
+	});
+
+	it('is what a finished range that ended on it still says', () => {
+		const ended = item({ status: 'done', progressStatus: { key: 'included', path: '2 1' } });
+		expect(terminalReportText(ended)).toBe(
+			m.download_status_included({ episode: '2', first: '1' })
+		);
+	});
+
+	it('shows a report it cannot read as the backend sent it', () => {
+		expect(reportText({ key: 'included', path: '2' })).toBe('2');
+		expect(reportText({ key: 'included', path: null })).toBe('');
+	});
+});
+
+describe('the missing report', () => {
+	it('names the episode, and the file before it that may hold it', () => {
+		const s = parseProgressStatus('status.download.missing 2 1');
+		expect(s && reportText(s)).toBe(m.download_status_missing_from({ episode: '2', first: '1' }));
+	});
+
+	it('is what a finished range that ended on it still says', () => {
+		const ended = item({
+			status: 'done',
+			progressStatus: parseProgressStatus('status.download.missing 2 1')
+		});
+		expect(terminalReportText(ended)).toBe(
+			m.download_status_missing_from({ episode: '2', first: '1' })
+		);
+	});
+
+	it('shows a report it cannot read as the backend sent it', () => {
+		expect(reportText({ key: 'missing', path: '2' })).toBe('2');
+		expect(reportText({ key: 'missing', path: null })).toBe('');
 	});
 });
 

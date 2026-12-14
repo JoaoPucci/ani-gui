@@ -292,6 +292,7 @@
     }
   },
   "names": {
+    "FACTS_HEADER": "x-ani-gui-facts",
     "INTERNAL_SECRET_HEADER": "x-ani-gui-internal-secret",
     "REFILL_HEADER": "x-ani-gui-refill"
   },
@@ -676,11 +677,15 @@
     "StepsAsk": {
       "accepts": [
         "cap",
+        "covers",
         "download_max",
         "extras",
+        "kitsu_id",
         "last_watched",
         "left_part_way",
-        "playing"
+        "mode",
+        "playing",
+        "version"
       ],
       "requires": []
     },
@@ -999,6 +1004,8 @@
     "CreateSessionResponse": {
       "full": {
         "cache_hit": true,
+        "covers_split": 1440,
+        "covers_to": 13,
         "dub_check": true,
         "episode": "12.5",
         "episode_unverified": true,
@@ -2376,6 +2383,18 @@
         "kind": "unaired"
       }
     },
+    "OfferJoined": {
+      "full": {
+        "first": 1,
+        "last": 2,
+        "secs": 2868
+      },
+      "min": {
+        "first": 1,
+        "last": 2,
+        "secs": 2868
+      }
+    },
     "OfferSpan": {
       "full": {
         "from": 14,
@@ -2586,6 +2605,14 @@
       "min": {
         "episode": null,
         "show": null
+      }
+    },
+    "PlayFinished": {
+      "full": {
+        "marked": 2
+      },
+      "min": {
+        "marked": null
       }
     },
     "ProgressLine.links_fetched": {
@@ -3002,6 +3029,13 @@
         "extra_episodes": [
           "11.5"
         ],
+        "joined": [
+          {
+            "first": 1,
+            "last": 2,
+            "secs": 2868
+          }
+        ],
         "known_upto": 24,
         "pending": true,
         "revision": "9f3c1a0d5b7e2468",
@@ -3216,9 +3250,11 @@
           "from": 1,
           "to": 12
         },
+        "recheck_in": 60,
         "resume": {
           "episode": 12.5
-        }
+        },
+        "resume_at": 1440
       },
       "min": {
         "download": {
@@ -3248,9 +3284,11 @@
               "from": 1,
               "to": 12
             },
+            "recheck_in": 60,
             "resume": {
               "episode": 12.5
-            }
+            },
+            "resume_at": 1440
           }
         ]
       },

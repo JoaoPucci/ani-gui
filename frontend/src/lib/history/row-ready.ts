@@ -43,6 +43,14 @@ export interface ContinueRowReadyDeps {
 	 *  kept — the card then shows that episode, which its click plays.
 	 *  Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
+	/** The audio `kitsuId` plays in, when it is known: the card's ask
+	 *  names it ($lib/history/continue-ask). Omitted, none is named. */
+	modeOf?: (kitsuId: string) => string | null;
+	/** The copy a question about `kitsuId` in the audio `mode` names:
+	 *  with the video sources on, the one it was last served in while
+	 *  the choice at that play stands; else the one chosen ($lib/versions/served-copy
+	 *  `askedCopy`). Omitted, none is named. */
+	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
@@ -133,7 +141,7 @@ export function makeContinueRowReadyHandler(
 		const cap = playableCount ?? match.episode_count ?? null;
 		const call = ++calls;
 		void deps
-			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay)])
+			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf)])
 			.then(
 				(answers) => answers[0]?.resume.episode,
 				() => undefined

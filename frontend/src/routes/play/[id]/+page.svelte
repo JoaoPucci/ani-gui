@@ -56,6 +56,7 @@
 		kitsuEpisodes,
 		kitsuSearch,
 		markWatched,
+		playFinished,
 		playStream,
 		refillLanded,
 		guessSettleNow,
@@ -110,7 +111,16 @@
 	import { knownNow } from '$lib/play/guess-known';
 	import { createSettledRecord, settledPlay } from '$lib/play/settled-record';
 	import { storedChoice } from '$lib/versions/version-choice';
-	import { buildPlayQuery } from '$lib/play/play-url';
+	import {
+		buildPlayQuery,
+		choiceAskedOf,
+		coversOf,
+		servedCopyOf,
+		splitOf
+	} from '$lib/play/play-url';
+	import { askedCopy, rememberServedOnce } from '$lib/versions/served-copy';
+	import { flagOn } from '$lib/flags';
+	import { finishFile, finishedFileOf, forgetHeld } from '$lib/play/finished-file';
 	import { followPlayed } from '$lib/play/played-episode';
 	import { decideAutoPlayNext } from '$lib/play/auto-play-next';
 	import { pickActiveSkip } from '$lib/play/aniskip-active';
@@ -129,11 +139,11 @@
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
 	import { actWhenHeld, pageActions } from '$lib/navigation/held';
-	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
+	import { playerStepsAsk, stepsAudio, warmPlayerSteps } from '$lib/play/player-steps';
 	import { beginVisit, visitSeries, type Visit } from '$lib/navigation/visit';
 	import { createPlayerVideo, placePlayerVideo, releasePlayerVideo } from '$lib/play/player-video';
 	import { createSourceScope } from '$lib/play/source-scope';
-	import { keptEpisodes, markStarted } from '$lib/play/watch-position';
+	import { clearPosition, keptEpisodes, markStarted } from '$lib/play/watch-position';
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
 	import { switchEpisodeAsk } from '$lib/play/switch-plan';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
@@ -168,6 +178,7 @@
 	import { onMenuTabOrType, stepMenuFocus } from '$lib/menu/menu-dom';
 	import { playerSession } from '$lib/play/quality-session';
 	import { recoveryResume } from '$lib/play/resume-after-recovery';
+	import { recoveryPoint } from '$lib/play/recovery-place';
 	import { stallMachine } from '$lib/play/stall-machine';
 	import { createEpisodePageCache, resetEpisodePageCache } from '$lib/detail/episode-page-cache';
 	import { refillEpisodes } from '$lib/refill/apply';
@@ -385,6 +396,21 @@
 	// A fractional extra (a 7.5 recap) stays itself: see
 	// $lib/play/episode-number.
 	const episodeNum = $derived(parseEpisodeNumber(page.url.searchParams.get('episode')) ?? 1);
+	// How far the file playing goes when its play said it holds the
+	// episodes after this one too ($lib/play/play-url): Next steps past
+	// them, and finishing the file marks the last watched.
+	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
+	// The copy the session was served in, none or `standard` for the
+	// numbered copy ($lib/play/play-url): the copy the kept files and
+	// holes are read for, whatever was chosen. With the switch off the
+	// backend reads none, and the question names the choice, as the
+	// pages' warms do.
+	const servedCopy = $derived(
+		flagOn('video_sources') ? servedCopyOf(page.url.searchParams) : (storedChoice(id) ?? null)
+	);
+	// Where in the file the later episode it holds begins, as its play
+	// said: a place kept in a joined file opens there ($lib/play/file-place).
+	const coversSplit = $derived(splitOf(page.url.searchParams, episodeNum));
 	// kind defaults to hls — the legacy URL shape didn't carry one. The
 	// detail page now always appends &kind=<hls|mp4>, so this default
 	// only kicks in when a refresh on a stale URL drops the param.
@@ -434,6 +460,9 @@
 	let theaterMode = $state(false);
 	let similar = $state<KitsuAnimeRef[] | null>(null);
 	let config = $state<Config | null>(null);
+	// Whether the settings were read, or could not be: until then the
+	// Settings audio is not known.
+	let configRead = $state(false);
 	// The show's own Sub or Dub, read whenever the page turns to a show
 	// ($lib/play/audio-choice); a show never chosen on plays the
 	// Settings value, which is only the default.
@@ -1918,14 +1947,69 @@
 	// playing now.
 	const playerSteps = new StepsBook(askSteps);
 	onDestroy(() => playerSteps.end());
+	// The audio the question names: asked before the settings are read,
+	// it would name the sub for a viewer whose Settings say dub.
+	const stepsMode = $derived(stepsAudio(chosenAudio, switchedAudio, config, configRead));
 	$effect(() => {
-		playerSteps.update({ player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum) });
+		if (stepsMode === null) return;
+		playerSteps.update({
+			player: playerStepsAsk(totalEpisodes, extraEpisodes, episodeNum, {
+				kitsuId: id,
+				mode: stepsMode,
+				covers: coversTo,
+				// A copy other than the numbered one is stepped as without
+				// the files the sources keep.
+				version: servedCopy
+			})
+		});
+	});
+	// With the video sources on, kept as the copy this show was last
+	// served in, in its audio, for Continue and the show page's Play
+	// ($lib/versions/served-copy); with them off nothing is kept.
+	$effect(() => {
+		const session = page.url.searchParams.get('session');
+		if (stepsMode === null || !session) return;
+		// Stamped with the copy chosen when the play was asked, which the
+		// page opening the player carries, not the one chosen since.
+		const chosen = choiceAskedOf(page.url.searchParams);
+		rememberServedOnce(session, id, stepsMode, servedCopy, undefined, undefined, chosen);
 	});
 	const around = $derived(playerSteps.of('player')?.around);
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
 	const nextEpisodeNum = $derived(around?.next.episode ?? null);
 	const hasPrev = $derived(around?.previous.open === true);
 	const hasNext = $derived(around?.next.open === true);
+
+	/** What finishing the file of `episode` does when its play said it
+	 *  holds the episodes after it up to `covers` ($lib/play/finished-file):
+	 *  the backend records the last of them, and the trackers are told it
+	 *  as a start's episode is. Nothing for a file of one episode. */
+	function fileFinished(episode: number, covers: number | null): (() => void) | undefined {
+		if (covers === null || covers <= episode) return undefined;
+		return () => {
+			const file = finishedFileOf({
+				show: detail,
+				showId: id,
+				episode,
+				covers,
+				mode: audio,
+				version: storedChoice(id),
+				caption: storedCaption(id),
+				as: playingAs,
+				fromGuess
+			});
+			const forget = (showId: string, ep: number) => clearPosition(showId, ep);
+			// Nothing to tell the backend before the show's detail is read;
+			// the places in the episodes the file holds are forgotten still.
+			if (file) {
+				void finishFile(file, {
+					finished: playFinished,
+					syncTrackers: syncWatchedToTrackers,
+					forget
+				});
+			} else forgetHeld(id, episode, covers, forget);
+		};
+	}
 
 	// The "Up next" card at a finale: on the last episode of an entry
 	// that has finished airing, with no further episode of the entry to
@@ -2369,7 +2453,15 @@
 				resumeHolding = holding;
 			},
 			// Only hls.js is handed the start, below.
-			startedAtPoint: mediaKind !== 'mp4' && Hls.isSupported()
+			startedAtPoint: mediaKind !== 'mp4' && Hls.isSupported(),
+			// A file that holds the episodes after this one too, watched to
+			// its end, marks the last of them watched.
+			onFinished: fileFinished(
+				episodeNum,
+				untrack(() => coversTo)
+			),
+			// The file the play serves, which a kept place is opened in.
+			served: untrack(() => ({ covers: coversTo, split: coversSplit }))
 		});
 		endResumeHold = endHold;
 		startResumeAt = startAt;
@@ -2737,6 +2829,9 @@
 			})
 			.catch(() => {
 				config = null;
+			})
+			.finally(() => {
+				configRead = true;
 			});
 	});
 
@@ -2839,7 +2934,11 @@
 	 *  back. Forgotten when a stream attaches. */
 	let failedStreamError: string | null = null;
 
-	async function switchToEpisode(targetEp: number) {
+	/** Switch to `targetEp`; `place`, a later episode the file of
+	 *  `targetEp` is expected to hold the viewer's place in, which the
+	 *  backend plays instead when the file it serves holds `targetEp`
+	 *  alone. */
+	async function switchToEpisode(targetEp: number, place?: number) {
 		if (!detail || switchBusy) return;
 		// Single choke point for every navigation path — tile clicks,
 		// prev/next, auto-play-next: an unaired target is a doomed
@@ -2855,7 +2954,13 @@
 		if (!title) return;
 		// Where the viewer goes from the episode switched to, asked now,
 		// so the buttons name it as the switch lands ($lib/play/player-steps).
-		void warmPlayerSteps(playerStepsAsk(totalEpisodes, extraEpisodes, targetEp));
+		void warmPlayerSteps(
+			playerStepsAsk(totalEpisodes, extraEpisodes, targetEp, {
+				kitsuId: id,
+				mode: audio,
+				version: askedCopy(id, audio, storedChoice(id))
+			})
+		);
 		const mode = audio;
 		// The show, visit and flags this switch is for, and its request,
 		// taken at the click ($lib/play/owned-play): a late answer is
@@ -2918,9 +3023,13 @@
 							version,
 							playArgs.guess_row,
 							playArgs.caption,
-							playArgs.card_row
+							playArgs.card_row,
+							// A play asked with a place may be answered with that
+							// later episode, and is kept apart from the episode's own.
+							place
 						),
-						(emit, signal) => playStream(playArgs, emit, signal),
+						(emit, signal) =>
+							playStream(place === undefined ? playArgs : { ...playArgs, place }, emit, signal),
 						(p) => {
 							switchProgress = progressLabel(p);
 						}
@@ -3002,7 +3111,7 @@
 			// flag. A navigation that fails is not a failed play.
 			await goto(
 				resolve('/play/[id]', { id: owner.showId }) +
-					withRow(withGuess(buildPlayQuery(outcome.session, played), guess), row),
+					withRow(withGuess(buildPlayQuery(outcome.session, played, version ?? null), guess), row),
 				{ replaceState: true }
 			).catch(() => {
 				// Nothing replaced the stream on screen: its error stands —
@@ -3070,7 +3179,13 @@
 				// Where the player the switch opens goes from its episode,
 				// asked now, so it names its steps as it opens
 				// ($lib/play/player-steps).
-				void warmPlayerSteps(playerStepsAsk(null, [], Number(args.episode)));
+				void warmPlayerSteps(
+					playerStepsAsk(null, [], Number(args.episode), {
+						kitsuId: pickId,
+						mode: req.mode,
+						version: askedCopy(pickId, req.mode, req.version)
+					})
+				);
 				return getOrFire(
 					makeKey(pickId, Number(args.episode), req.mode, req.version, undefined, args.caption),
 					(emit, signal) => playStream(args, emit, signal),
@@ -3103,7 +3218,8 @@
 			open: (showId, session, episode, row) =>
 				/* eslint-disable svelte/no-navigation-without-resolve */
 				goto(
-					resolve('/play/[id]', { id: showId }) + withRow(buildPlayQuery(session, episode), row),
+					resolve('/play/[id]', { id: showId }) +
+						withRow(buildPlayQuery(session, episode, req.version ?? null), row),
 					{ replaceState: true }
 				).then(
 					() => true,
@@ -3162,7 +3278,14 @@
 		// made recoveries read as the app breaking).
 		// A stream a handoff let go of reads zero: its playhead is the
 		// one it was let go of at.
-		recoveryResume.capture(id, episodeNum, handoff.reloadPoint(videoEl?.currentTime ?? 0));
+		// In a file that holds a later episode too, the point carries what
+		// the file holds, and the replacement is asked with the later
+		// episode the point is in ($lib/play/recovery-place).
+		const from = recoveryPoint(episodeNum, handoff.reloadPoint(videoEl?.currentTime ?? 0), {
+			covers: coversTo,
+			split: coversSplit
+		});
+		recoveryResume.capture(id, episodeNum, from.point.seconds, from.point.holds);
 		// The fresh session gets its own same-stream retry budget.
 		stallMachine.reset();
 		const toast = stallRecoveryToast(reason);
@@ -3230,7 +3353,7 @@
 		// back out only for another show, which the viewer leaving has
 		// already turned away above.)
 		const switchesBefore = switchesStarted;
-		await switchToEpisode(episodeNum);
+		await switchToEpisode(episodeNum, from.place);
 		if (switchesStarted === switchesBefore) playerError ??= restore;
 	}
 

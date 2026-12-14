@@ -9,22 +9,33 @@
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { StepsAsk } from '$lib/availability/steps';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
+import { copyAsked } from './copy-asked';
 
 /** The ask for one row. A row whose episode does not read as one asks
  *  as a row with no history, which the backend answers with episode
- *  1; part-way is then not asked about. */
+ *  1; part-way is then not asked about. The ask names the show, and
+ *  the audio `modeOf` says it plays in, so a file that holds several
+ *  episodes is stepped past. */
 export function continueAsk(
 	row: Pick<HistoryEntry, 'ep_no'>,
 	kitsuId: string,
 	cap: number | null,
-	leftPartWay?: (kitsuId: string, episode: number) => boolean
+	leftPartWay?: (kitsuId: string, episode: number) => boolean,
+	modeOf?: (kitsuId: string) => string | null,
+	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined
 ): StepsAsk {
 	const last = parseHistoryEpisode(row.ep_no);
-	return {
+	const ask: StepsAsk = {
 		cap,
 		last_watched: last,
-		left_part_way: last !== null && (leftPartWay?.(kitsuId, last) ?? false)
+		left_part_way: last !== null && (leftPartWay?.(kitsuId, last) ?? false),
+		kitsu_id: kitsuId
 	};
+	const mode = modeOf?.(kitsuId) ?? null;
+	if (mode !== null) ask.mode = mode;
+	// With the video sources on, the copy the card's show was last served
+	// in while the choice at that play stands; else the one chosen.
+	return { ...ask, ...copyAsked(versionOf, kitsuId, mode) };
 }
 
 /** The asks for the Continue strip, by row id: one for each matched
@@ -34,7 +45,9 @@ export function continueAsks(
 	rows: readonly HistoryEntry[],
 	matches: Record<string, KitsuAnimeRef | null | undefined>,
 	counts: Record<string, number | undefined>,
-	leftPartWay: (kitsuId: string, episode: number) => boolean
+	leftPartWay: (kitsuId: string, episode: number) => boolean,
+	modeOf?: (kitsuId: string) => string | null,
+	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined
 ): Record<string, StepsAsk> {
 	const asks: Record<string, StepsAsk> = {};
 	for (const row of rows) {
@@ -44,7 +57,9 @@ export function continueAsks(
 			row,
 			match.id,
 			counts[row.id] ?? match.episode_count ?? null,
-			leftPartWay
+			leftPartWay,
+			modeOf,
+			versionOf
 		);
 	}
 	return asks;

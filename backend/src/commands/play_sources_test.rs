@@ -127,6 +127,7 @@ fn listed_row_served(row: &str, former: Option<&str>, unverified: bool) -> Resol
                     copy: None,
                 }),
             },
+            alone: false,
         },
     }
 }

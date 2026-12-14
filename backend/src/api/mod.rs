@@ -36,12 +36,27 @@ pub mod gate;
 pub(crate) mod hero;
 mod link_rules;
 mod onboarding;
+mod play_finished;
 pub(crate) mod play_routes;
 mod refill;
 mod sse_abort;
 mod syncplay;
 mod update;
 pub mod watch_order;
+
+/// The header every API response says the count of changes to what the
+/// steps route reads of the sources' keeping in
+/// ([`crate::sources::kept_revision`]).
+pub const FACTS_HEADER: &str = "x-ani-gui-facts";
+
+/// `response`, saying the count ([`FACTS_HEADER`]).
+async fn says_facts(mut response: axum::response::Response) -> axum::response::Response {
+    response.headers_mut().insert(
+        FACTS_HEADER,
+        axum::http::HeaderValue::from(crate::sources::kept_revision::now()),
+    );
+    response
+}
 
 use sse_abort::abort_on_drop;
 
@@ -188,6 +203,7 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .route("/api/play/syncplay", post(play_routes::syncplay))
         .route("/api/play/cache/evict", post(post_play_cache_evict))
         .route("/api/play/mark-watched", post(post_play_mark_watched))
+        .route("/api/play/finished", post(play_finished::finished))
         .route(
             "/api/allmanga-kitsu-map/:show_id",
             get(get_allmanga_kitsu_map).delete(delete_allmanga_kitsu_map),
@@ -210,6 +226,9 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .merge(watch_order::router())
         .merge(flag_overrides_router())
         .with_state(state.clone())
+        // Every answer says what the steps route read of the sources
+        // was last changed at, the moment it is sent.
+        .layer(axum::middleware::map_response(says_facts))
         // Every route answers only the app's own callers: a request
         // without the launch's secret is refused before any handler
         // runs (`gate`).
@@ -608,12 +627,25 @@ async fn put_settings(
     State(state): State<Arc<AppState>>,
     Json(cfg): Json<Config>,
 ) -> Result<StatusCode, AniError> {
+    // One save at a time, so a save read before another's write does
+    // not compare against what that write replaced.
+    let _turn = SAVING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let was_off = crate::config::read_config(&state.config_path).map(|was| was.sources_off);
     settings_inner::settings_put(&state, &cfg)?;
+    // The steps route reads the joins of the sources switched on.
+    crate::sources::kept_revision::moved_if(was_off.ok().as_ref() != Some(&cfg.sources_off));
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// One settings save at a time in this process.
+static SAVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 async fn delete_cache(State(state): State<Arc<AppState>>) -> Result<StatusCode, AniError> {
     crate::cache::meta_cache_clear(&state.cache_pool)?;
+    // The sources' holes and joins went with it.
+    crate::sources::kept_revision::moved();
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -855,11 +887,26 @@ async fn post_play_mark_watched(
     State(state): State<Arc<AppState>>,
     Json(args): Json<play_inner::PlayArgs>,
 ) -> StatusCode {
+    let _recorded = record_marked(&state, &args, None).await;
+    StatusCode::NO_CONTENT
+}
+
+/// Mark-watched's recording of the play `args`, read back from its
+/// resolution row: the watch at the episode the click played, or at
+/// `last` once a file that holds several episodes has been watched to
+/// its end, the last of them ([`play_finished`]).
+/// Whether the play `args` names had a resolution row to record from:
+/// `false` recorded nothing.
+async fn record_marked(
+    state: &Arc<AppState>,
+    args: &play_inner::PlayArgs,
+    last: Option<&str>,
+) -> bool {
     // The moment this watch is asked to be recorded, taken before the
     // resolution row is read: a removal of the show in between took
     // that row, and the watch read from it is not recorded after it.
     let begun = crate::history::guard::epoch(&state.history_path);
-    let key = crate::commands::play_sources::marked_key(&state, &args).await;
+    let key = crate::commands::play_sources::marked_key(state, args).await;
     if let Ok(Some(cached)) = crate::commands::play_resolution_cache::get(&state.cache_pool, &key) {
         if !cached.show_id.is_empty() {
             // The row, the watched-at stamp and, when the frontend
@@ -885,18 +932,21 @@ async fn post_play_mark_watched(
             // The watch is the cached row's, built the way the handoffs
             // build theirs: the episode the click played, as the app
             // numbers it.
-            let watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
+            let mut watch = crate::commands::play_cache::cached_watch(&cached, &args.episode);
+            if let Some(last) = last {
+                watch.ep_no = last.to_string();
+            }
             // A guessed card's watch carries the guessed id only onto
             // that card's own listing: a resolve since the session's may
             // have landed elsewhere.
             // A card's session, guessed or not, never replaces a show the
             // row records: a link made since the session began stands.
             crate::commands::play_native_record::record_watch_requested_at(
-                &state,
+                state,
                 &watch,
                 crate::commands::guess_guard::guarded(
-                    &state,
-                    &args,
+                    state,
+                    args,
                     &cached.show_id,
                     args.recordable_kitsu_id(&cached.show_id),
                 ),
@@ -906,9 +956,10 @@ async fn post_play_mark_watched(
                 args.card(),
             )
             .await;
+            return true;
         }
     }
-    StatusCode::NO_CONTENT
+    false
 }
 
 async fn get_allmanga_kitsu_map(
@@ -1075,6 +1126,10 @@ mod wire_probe;
 #[cfg(test)]
 #[path = "wire_contract_test.rs"]
 mod wire_contract_tests;
+
+#[cfg(test)]
+#[path = "facts_header_test.rs"]
+mod facts_header_tests;
 
 #[cfg(test)]
 mod tests {

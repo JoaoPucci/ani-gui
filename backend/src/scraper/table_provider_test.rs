@@ -290,6 +290,13 @@ impl TableProvider {
         self
     }
 
+    /// Forget every `hits` entry so far, so a search answers what is
+    /// set after.
+    pub(crate) fn no_hits(mut self) -> Self {
+        self.searches.clear();
+        self
+    }
+
     /// What every search no `hits` entry matches answers.
     pub(crate) fn search_default(mut self, answer: impl Into<Answer<Vec<BrowseHit>>>) -> Self {
         self.search_default = answer.into();

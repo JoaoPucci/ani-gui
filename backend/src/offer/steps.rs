@@ -15,7 +15,9 @@
 //! [`steps`] reads nothing and keeps nothing. It is the same in both
 //! of the app's ways of finding video: what differs between them is
 //! the answer the page holds, which it hands over as it drew it.
-//! Each rule is [`super::resume`]'s.
+//! Each rule is [`super::resume`]'s. The route reaches it through
+//! [`super::steps_joined`], which in the video sources' mode alone
+//! also reads the files kept as holding two episodes.
 
 use serde::{Deserialize, Serialize};
 

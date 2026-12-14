@@ -345,6 +345,21 @@ async fn a_card_every_source_denies_is_told_no_and_the_batch_lists_it_so() {
     assert_eq!(batch["cached"], json!({ "1": false }));
 }
 
+/// A card's check that notes a hole answers with the count of changes
+/// to what the steps read moved past the one said before it, so the
+/// renderer drops the steps answers it kept
+/// ([`crate::api::FACTS_HEADER`]).
+#[tokio::test]
+async fn a_cards_check_that_notes_a_hole_says_what_the_steps_read_changed() {
+    let kitsu = kitsu().await;
+    let (state, _, _) = seated_holding(&kitsu, true, &[listing()], &[]);
+    let app = test_router(Arc::clone(&state));
+    let facts = crate::api::facts_header_tests::facts_of;
+    let before = facts(&send(&app, "/api/availability/batch", BATCH).await);
+    let checked = send(&app, "/api/availability", &card()).await;
+    assert!(facts(&checked) > before);
+}
+
 #[tokio::test]
 async fn a_card_a_down_source_could_not_answer_for_is_not_known_and_absent_from_the_batch() {
     let kitsu = kitsu().await;

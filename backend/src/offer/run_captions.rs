@@ -49,6 +49,8 @@ impl Walk<'_, '_> {
             if !passes {
                 return (i, chosen);
             }
+            // Measured near Kitsu's length: it holds its episode alone.
+            self.judged = Some((j, true));
         }
         (j, next)
     }

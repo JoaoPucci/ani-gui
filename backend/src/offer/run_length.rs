@@ -68,6 +68,7 @@ impl Walk<'_, '_> {
         let mine = self.length(i, &first).await;
         if mine.is_some_and(|secs| !far(secs, kitsu)) {
             counts::count(self.pool, id, Length::Near);
+            self.judged = Some((i, true));
             return (i, first);
         }
         let which = self.steps[i].which;
@@ -81,6 +82,7 @@ impl Walk<'_, '_> {
             let kept = self.kept_length(j);
             if second(mine, kept, kitsu) == Second::Confirms {
                 counts::count(self.pool, id, Length::FarConfirmed);
+                self.judged = Some((i, false));
                 return (i, first);
             }
             if kept.is_some_and(|secs| far(secs, kitsu)) {
@@ -99,15 +101,19 @@ impl Walk<'_, '_> {
             match second(mine, theirs, kitsu) {
                 Second::Confirms => {
                     counts::count(self.pool, id, Length::FarConfirmed);
+                    self.judged = Some((i, false));
                     return (i, first);
                 }
                 Second::Replaces => {
                     if mine.is_some() {
                         if let Some(spot) = self.spot(i) {
                             notes::note_bad(self.pool, &spot, self.now);
+                            self.unjoined(&spot);
                         }
                         counts::count(self.pool, id, Length::FarLost);
                     }
+                    // Measured near Kitsu's length: it holds its episode alone.
+                    self.judged = Some((j, true));
                     return (j, next);
                 }
                 Second::SaysNothing => {}
