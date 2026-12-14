@@ -24,8 +24,14 @@ export function createPendingWrites(chain: () => WriteChain, tell: (pending: boo
 	function report(): void {
 		const now = chain().busy() || (typed?.waiting() ?? false);
 		if (now === told) return;
-		told = now;
-		tell(now);
+		// A window that cannot be told stops nothing here: what stands
+		// is told at the next report.
+		try {
+			tell(now);
+			told = now;
+		} catch {
+			/* told next time */
+		}
 	}
 	return {
 		/** Something changed: tell the window if whether writes wait did. */
