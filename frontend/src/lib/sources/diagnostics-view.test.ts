@@ -11,8 +11,10 @@ import {
 	gateText,
 	hitText,
 	lengthLines,
+	orderTrustState,
 	readDiagnostics,
 	selfCheckLines,
+	standingText,
 	trustState,
 	whyText
 } from './diagnostics-view';
@@ -107,6 +109,30 @@ describe('a trust', () => {
 		});
 		expect(gateText(ahead)).toBe(m.diagnostics_sources_dated_ahead());
 		expect(daysLeftText(ahead)).toBe(m.diagnostics_sources_expired());
+	});
+});
+
+describe("a source's standing", () => {
+	const clock = (secs: number) => `at ${secs}`;
+
+	it('answers, or does not since a time, or cannot be used on this build', () => {
+		expect(standingText(source(), clock)).toBe(m.diagnostics_sources_reachable());
+		expect(standingText(source({ reachable: false, since: 60 }), clock)).toBe(
+			m.diagnostics_sources_unreachable({ time: 'at 60' })
+		);
+		expect(standingText(source({ reachable: false }), clock)).toBe(
+			m.diagnostics_sources_unreachable({ time: 'at 0' })
+		);
+		expect(standingText(source({ usable_here: false, reachable: false }), clock)).toBe(
+			m.diagnostics_sources_not_here()
+		);
+	});
+
+	it("the order's own trust is trusted or checked, as it declares", () => {
+		expect(orderTrustState(trust())).toBe(m.diagnostics_sources_state_trusted());
+		expect(orderTrustState(trust({ standing: 'checked' }))).toBe(
+			m.diagnostics_sources_state_checked()
+		);
 	});
 });
 
