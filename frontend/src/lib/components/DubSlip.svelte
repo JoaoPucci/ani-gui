@@ -26,10 +26,14 @@
 
 	let {
 		slip,
+		waiting = false,
 		onlook,
 		onhide
 	}: {
 		slip: Exclude<DubSlip, 'hidden'>;
+		/** Another action holds the page (a switch to another episode):
+		 *  the look waits with the rest. */
+		waiting?: boolean;
 		/** "Look for the dub". */
 		onlook: () => void;
 		onhide: () => void;
@@ -114,9 +118,10 @@
 			<button
 				type="button"
 				class="act act-strong"
-				aria-disabled={looking}
+				aria-disabled={looking || waiting}
 				aria-busy={looking}
 				onclick={() => {
+					if (waiting) return;
 					if (keeper.press(slip)) onlook();
 				}}
 			>
