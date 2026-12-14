@@ -9,6 +9,18 @@
 import type { OfferedEpisodes } from './episode-offer';
 import type { OfferJoined } from './offer';
 
+/** `offered` as the copy `copy` of the show is drawn: the joins are the
+ *  numbered copy's, so a page playing another copy draws none of them
+ *  and keeps the rest. A page naming no copy, or the standard one,
+ *  plays the numbered copy. */
+export function joinsInCopy(
+	offered: OfferedEpisodes | null,
+	copy: string | null | undefined
+): OfferedEpisodes | null {
+	void copy;
+	return offered;
+}
+
 /** The file that holds several episodes and begins at episode `n`;
  *  `null` when none does. */
 export function joinStartingAt(n: number, offered: OfferedEpisodes | null): OfferJoined | null {

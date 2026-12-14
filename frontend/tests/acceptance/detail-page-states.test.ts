@@ -55,6 +55,7 @@ import type {
 } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
+import { rememberChoice } from '../../src/lib/versions/version-choice';
 
 const KITSU_ID = '42';
 
@@ -801,6 +802,25 @@ describe('a show page with the video sources on', () => {
 		);
 		await new Promise((r) => setTimeout(r, 500));
 		expect(page.url.searchParams.get('page')).toBe('2');
+	});
+
+	it("draws another copy's episodes apart: the joins are the numbered copy's", async () => {
+		launchWithSources();
+		rememberChoice(KITSU_ID, 'uncensored');
+		useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
+		catalogueCounts(14);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		await vi.waitFor(
+			() => expect(fetches.sent.some((r) => r.path === '/api/availability')).toBe(true),
+			{ timeout: 5000 }
+		);
+		await new Promise((r) => setTimeout(r, 300));
+		landNavigations();
+		jumpOn(13);
+		await vi.waitFor(() => expect(tile(13)).not.toBeNull(), { timeout: 5000 });
+		expect(tile(12)?.getAttribute('data-joined') ?? null).toBeNull();
 	});
 
 	it('does not turn the grid when the other audio is picked while the reading behind a jump is out', async () => {

@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import {
 	insideJoin,
 	joinStartingAt,
+	joinsInCopy,
 	joinedMinutes,
 	joinedRange,
 	tileOf,
@@ -82,6 +83,36 @@ describe('tileOf', () => {
 					const tile = tileOf(n, offered);
 					expect(insideJoin(tile, offered)).toBe(false);
 					expect(tile).toBe(n >= first && n <= first + extra ? first : n);
+				}
+			)
+		);
+	});
+});
+
+describe('the joins, in the copy a page plays', () => {
+	it("are the numbered copy's: kept for no copy named or the standard one", () => {
+		expect(joinsInCopy(holed, undefined)).toEqual(holed);
+		expect(joinsInCopy(holed, null)).toEqual(holed);
+		expect(joinsInCopy(holed, 'standard')).toEqual(holed);
+	});
+
+	it('are none for another copy, which keeps the rest of the offer', () => {
+		expect(joinsInCopy(holed, 'uncensored')).toEqual({ ...holed, joined: [] });
+		expect(joinsInCopy(null, 'uncensored')).toBeNull();
+	});
+
+	it('leave every other copy without joins and with the rest as offered', () => {
+		fc.assert(
+			fc.property(
+				fc.string({ minLength: 1 }).filter((s) => s !== 'standard'),
+				fc.array(fc.record({ first: fc.nat(40), last: fc.nat(40), secs: fc.nat(4000) })),
+				(copy, joined) => {
+					const offered: OfferedEpisodes = { ...holed, joined };
+					const drawn = joinsInCopy(offered, copy);
+					expect(drawn?.joined).toEqual([]);
+					expect(drawn?.alsoPlayable).toEqual(offered.alsoPlayable);
+					expect(drawn?.withheld).toEqual(offered.withheld);
+					expect(joinsInCopy(offered, 'standard')).toEqual(offered);
 				}
 			)
 		);
