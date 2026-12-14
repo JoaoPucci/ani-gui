@@ -77,3 +77,55 @@ describe("a page's changes, sent at a write's turn", () => {
 		);
 	});
 });
+
+describe("a page's changes whose write failed", () => {
+	it("stay the page's while it is open, so its next write carries them", () => {
+		const changes = createPageChanges();
+		changes.mark(cfg({}), cfg({ mode: 'dub' }));
+		changes.failed(changes.stamp());
+		expect(changes.onto(cfg({}), cfg({ mode: 'dub' })).mode).toBe('dub');
+	});
+
+	it("are the page's no longer once it closes: a write it left keeps what another page saved since", () => {
+		const changes = createPageChanges();
+		changes.mark(cfg({}), cfg({ mode: 'dub' }));
+		changes.failed(changes.stamp());
+		// A switch pressed before the page closed is still to go.
+		const page = cfg({ mode: 'dub', sources_off: ['a'] });
+		changes.mark(cfg({ mode: 'dub' }), page);
+		changes.close();
+		// Another page saved the mode as sub meanwhile.
+		expect(changes.onto(cfg({ mode: 'sub' }), page)).toEqual(
+			cfg({ mode: 'sub', sources_off: ['a'] })
+		);
+	});
+
+	it('made after the failed write was built are not taken with it', () => {
+		const changes = createPageChanges();
+		changes.mark(cfg({}), cfg({ mode: 'dub' }));
+		const at = changes.stamp();
+		// Typed while that write was out, for the next to carry.
+		const page = cfg({ mode: 'dub', image_cache_cap_mb: 750 });
+		changes.mark(cfg({ mode: 'dub' }), page);
+		changes.failed(at);
+		changes.close();
+		expect(changes.onto(cfg({}), page)).toEqual(cfg({ image_cache_cap_mb: 750 }));
+	});
+
+	it("made again after the failure are the page's, closed or not", () => {
+		const changes = createPageChanges();
+		changes.mark(cfg({}), cfg({ mode: 'dub' }));
+		changes.failed(changes.stamp());
+		changes.mark(cfg({ mode: 'dub' }), cfg({ mode: 'sub' }));
+		changes.close();
+		expect(changes.onto(cfg({ mode: 'dub' }), cfg({ mode: 'sub' })).mode).toBe('sub');
+	});
+
+	it('fail on a closed page are dropped at once', () => {
+		const changes = createPageChanges();
+		changes.close();
+		changes.mark(cfg({}), cfg({ mode: 'dub' }));
+		changes.failed(changes.stamp());
+		expect(changes.onto(cfg({ mode: 'sub' }), cfg({ mode: 'dub' })).mode).toBe('sub');
+	});
+});

@@ -16,6 +16,7 @@ import { API_BASE, server } from './setup';
 import { page } from './page-state.svelte';
 import { appConfig } from './home-handlers';
 import { appInfoAnswer } from '../answers';
+import { m } from '../../src/lib/paraglide/messages';
 
 const reload = vi.hoisted(() => ({ asked: [] as string[] }));
 
@@ -140,5 +141,24 @@ describe('a language change while a switch press is still queued', () => {
 		backend.writes[2].release();
 		await vi.waitFor(() => expect(reload.asked).toEqual(['ru']), { timeout: 3000 });
 		expect(backend.stored()).toMatchObject({ locale: 'ru', sources_off: ['first', 'second'] });
+	});
+
+	it('a language that could not be saved does not reload, and says the save failed', async () => {
+		const backend = heldSettings({ ...appConfig(), locale: 'en', sources_off: [] });
+		server.use(
+			http.put(`${API_BASE}/api/settings`, () => new HttpResponse('disk full', { status: 500 }))
+		);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(language()).not.toBeNull(), { timeout: 3000 });
+		const select = language()!;
+		select.value = 'ru';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		await vi.waitFor(() => expect(target.textContent).toContain(m.settings_error_save_headline()), {
+			timeout: 3000
+		});
+		// Nothing is left out for the drain to wait on.
+		await new Promise((r) => setTimeout(r, 100));
+		expect(reload.asked).toEqual([]);
+		expect(backend.stored().locale).toBe('en');
 	});
 });

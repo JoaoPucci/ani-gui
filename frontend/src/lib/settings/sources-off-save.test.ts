@@ -96,6 +96,25 @@ describe('the switched-off list a Settings switch saves', () => {
 		await expect(next).resolves.toEqual(['b']);
 	});
 
+	it('a write that fails leaves the page the list the backend kept', async () => {
+		// The page read its list before another page's save of it.
+		const p = page(config(['b']), config(['c']));
+		p.put.mockRejectedValueOnce(new Error('refused'));
+		await expect(saveSourcesOff(p.deps, ['a', 'b'])).rejects.toThrow('refused');
+		expect(p.cfg()?.sources_off).toEqual(['c']);
+	});
+
+	it("a write that fails says so of the page's other changes it carried", async () => {
+		const p = page(config([]));
+		p.deps.changes.mark(config([]), config([], { mode: 'dub' }));
+		p.deps.write(config([], { mode: 'dub' }));
+		p.put.mockRejectedValueOnce(new Error('refused'));
+		await expect(saveSourcesOff(p.deps, ['a'])).rejects.toThrow('refused');
+		// The page closes: the failed change is not sent over a later save.
+		p.deps.changes.close();
+		expect(p.deps.changes.onto(config([]), p.cfg()!).mode).toBe('sub');
+	});
+
 	it('settings not read yet save nothing', async () => {
 		const p = page(null);
 		await expect(saveSourcesOff(p.deps, ['a'])).rejects.toThrow();

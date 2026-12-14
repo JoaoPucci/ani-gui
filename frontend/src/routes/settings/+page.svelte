@@ -144,13 +144,19 @@
 	// Send the page's changes, as the page holds them at the write's
 	// turn, over the settings as the backend then holds them.
 	async function send(actions?: ErrorAction[]) {
+		// The changes the write carries: those made before it is built.
+		let at = pageChanges.stamp();
 		try {
 			const sent = await writeSettings(
 				(stored) => {
 					if (!cfg) throw new Error('the settings were not read');
+					at = pageChanges.stamp();
 					return pageChanges.onto(stored, cfg);
 				},
-				{ landed: (sent) => pageChanges.landed(sent, cfg ?? sent) }
+				{
+					failed: () => pageChanges.failed(at),
+					landed: (sent) => pageChanges.landed(sent, cfg ?? sent)
+				}
 			);
 			saveDone(sent, actions);
 		} catch (e) {
@@ -187,6 +193,9 @@
 	onDestroy(() => {
 		typedWrite.close();
 		releaseTyped();
+		// A change whose save failed goes with the page: a write the page
+		// leaves behind carries only what is still to be saved.
+		pageChanges.close();
 	});
 	// The Streaming sources list, with the video sources' rollout switch
 	// on ($lib/sources/SourceList.svelte). Its switches save the

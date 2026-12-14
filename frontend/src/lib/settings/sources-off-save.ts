@@ -33,6 +33,7 @@ export interface SourcesOffSaveDeps {
  */
 export function saveSourcesOff(deps: SourcesOffSaveDeps, off: string[]): Promise<void> {
 	let before: Config | null = null;
+	let at = deps.changes.stamp();
 	return deps
 		.save(
 			(stored) => {
@@ -40,6 +41,7 @@ export function saveSourcesOff(deps: SourcesOffSaveDeps, off: string[]): Promise
 				if (!before) throw new Error('the settings were not read');
 				const next = { ...before, sources_off: off };
 				deps.changes.mark(before, next);
+				at = deps.changes.stamp();
 				deps.write(next);
 				return deps.changes.onto(stored, next);
 			},
@@ -48,6 +50,7 @@ export function saveSourcesOff(deps: SourcesOffSaveDeps, off: string[]): Promise
 					const now = deps.read();
 					if (now && before) deps.write({ ...now, sources_off: before.sources_off });
 					deps.changes.drop('sources_off');
+					deps.changes.failed(at);
 				},
 				landed: (sent) => {
 					deps.changes.landed(sent, deps.read() ?? sent);

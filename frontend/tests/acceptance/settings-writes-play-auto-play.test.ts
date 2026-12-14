@@ -206,3 +206,99 @@ describe('the auto-play switch, pressed while a Settings write is out', () => {
 		expect(backend.stored().image_cache_cap_mb).toBe(750);
 	});
 });
+
+/** Settings whose writes are each held until released, landing or
+ *  refused, and a player type change whose answer is held too. */
+function heldWritesAndKind(start: Config) {
+	let stored = start;
+	const writes: { body: Config; release: (ok: boolean) => void }[] = [];
+	const kind: { answer: () => void }[] = [];
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
+		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+			const body = (await request.json()) as Config;
+			const ok = await new Promise<boolean>((resolve) => writes.push({ body, release: resolve }));
+			if (!ok) return new HttpResponse('refused', { status: 500 });
+			stored = body;
+			return new HttpResponse(null, { status: 204 });
+		}),
+		http.get(`${API_BASE}/api/external-player/after-kind-change`, async () => {
+			await new Promise<void>((resolve) => kind.push({ answer: resolve }));
+			return HttpResponse.json<string>('vlc');
+		}),
+		http.get(`${API_BASE}/api/app-info`, () =>
+			HttpResponse.json<AppInfo>(
+				appInfoAnswer({
+					version: '0.19.0',
+					history_path: '/home/u/.local/state/ani-gui/history',
+					proxy_base_url: API_BASE,
+					removed_legacy_paths: []
+				})
+			)
+		)
+	);
+	return { writes, kind, stored: () => stored };
+}
+
+const settingsAutoPlay = () =>
+	target.querySelector<HTMLInputElement>(
+		`input[aria-label="${m.settings_auto_play_next_aria_label()}"]`
+	);
+const playerType = (label: string) =>
+	Array.from(target.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find(
+		(b) => (b.textContent ?? '').trim() === label
+	);
+
+describe('a Settings change whose save failed, once the page is left', () => {
+	it('is not sent over the auto-play switch the play page saved since', async () => {
+		playHandlers();
+		const backend = heldWritesAndKind({
+			...appConfig(),
+			auto_play_next: false,
+			external_player: 'mpv',
+			external_player_kind: 'mpv'
+		});
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(settingsAutoPlay()).not.toBeNull(), { timeout: 3000 });
+		// Auto-play on, from Settings: its save is out.
+		settingsAutoPlay()!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		// The player type changed: the backend is asked about its command.
+		playerType(m.settings_external_player_kind_vlc())!.click();
+		await vi.waitFor(() => expect(backend.kind).toHaveLength(1), { timeout: 3000 });
+		unmount(app);
+		app = null;
+		// Settings' auto-play save fails, with the page gone.
+		backend.writes[0].release(false);
+
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-turn', episode: '6', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await vi.waitFor(() => expect(autoPlay()).not.toBeNull(), { timeout: 8000 });
+		// On, then off, from the player: each saved in turn.
+		await vi.waitFor(
+			() => {
+				if (autoPlay()!.getAttribute('aria-pressed') !== 'true') autoPlay()!.click();
+				expect(autoPlay()!.getAttribute('aria-pressed')).toBe('true');
+			},
+			{ timeout: 3000 }
+		);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		backend.writes[1].release(true);
+		await vi.waitFor(() => expect(backend.stored().auto_play_next).toBe(true), { timeout: 3000 });
+		autoPlay()!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		backend.writes[2].release(true);
+		await vi.waitFor(() => expect(backend.stored().auto_play_next).toBe(false), {
+			timeout: 3000
+		});
+
+		// The type change Settings left behind is answered, and saves.
+		backend.kind[0].answer();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(4), { timeout: 3000 });
+		backend.writes[3].release(true);
+		await vi.waitFor(() => expect(backend.stored().external_player_kind).toBe('vlc'), {
+			timeout: 3000
+		});
+		expect(backend.stored().auto_play_next).toBe(false);
+	});
+});

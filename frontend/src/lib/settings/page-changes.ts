@@ -38,7 +38,19 @@ export function createPageChanges() {
 		 *  still holds it is saved, and the page's no longer. */
 		landed(sent: Config, page: Config): void {
 			for (const key of [...keys]) if (same(sent[key], page[key])) keys.delete(key);
-		}
+		},
+		/** Where the page's changes stand: a write takes it as it is
+		 *  built, to say which changes it carried. Stub. */
+		stamp(): number {
+			return 0;
+		},
+		/** The write that carried every change made up to `at` failed.
+		 *  Stub. */
+		failed(at: number): void {
+			void at;
+		},
+		/** The page closed. Stub. */
+		close(): void {}
 	};
 }
 
