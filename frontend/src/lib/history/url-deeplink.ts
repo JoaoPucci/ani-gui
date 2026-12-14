@@ -39,8 +39,8 @@ export function decideEpisodeFetchAction(opts: {
  *  asked for, answered or not, with the rows it was answered. The show
  *  page passes `answeredRows`' rows, which on a failure are the part
  *  Kitsu did answer; `null` stands for a read that answered nothing.
- *  The grid pads the page's playable episodes as placeholders under
- *  the note that Kitsu failed.
+ *  The grid pads the page's playable episodes around them as
+ *  placeholders, under the note when Kitsu failed.
  *
  *  A failure lands on its page too. The page-driving effect re-runs
  *  whenever a fetch settles, and asks again for any page the URL names
