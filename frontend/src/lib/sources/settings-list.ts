@@ -144,7 +144,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 				told = said(after.reachable ? 'reachable' : 'unreachable', row.name);
 				set({ rows: answer.sources, checkedAt: { ...view.checkedAt, [id]: deps.now() } });
 			} else {
-				// Nothing was asked: the rows are as they were, and there
+				// Nothing was recorded: the rows are as they were, and there
 				// is no finding to tell or time to give.
 				told = said('unchecked', row.name);
 				set({ rows: answer.sources });
