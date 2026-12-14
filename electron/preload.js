@@ -184,8 +184,9 @@ contextBridge.exposeInMainWorld('aniGui', {
 			ipcRenderer.on('ani-gui:settings:flush', async (_event, seq) => {
 				try {
 					await flush();
-				} catch {
+				} catch (err) {
 					// Main lets the close go on the answer either way.
+					console.error('[preload] settings flush failed', err);
 				}
 				ipcRenderer.send('ani-gui:settings:flushed', seq);
 			});
