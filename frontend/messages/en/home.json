@@ -54,5 +54,6 @@
 	"card_held": "Can't be played right now",
 	"card_held_checking": "Checking…",
 	"card_held_still": "{title} still can't be played. Try again later.",
+	"card_held_aria": "{title}. Can't be played right now. Press to check again.",
 	"card_held_episode_aria": "{title}, episode {episode}. Can't be played right now. Press to check again."
 }

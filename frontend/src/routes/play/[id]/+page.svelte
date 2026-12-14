@@ -385,7 +385,7 @@
 			id,
 			show: detail,
 			episode: episodeNum,
-			mode: audio,
+			mode: playingAudio,
 			version: storedChoice(id),
 			caption: storedCaption(id),
 			as: playingAs,
@@ -424,7 +424,7 @@
 	// $lib/play/episode-number.
 	const episodeNum = $derived(parseEpisodeNumber(page.url.searchParams.get('episode')) ?? 1);
 	// How far the file playing goes when its play said it holds the
-	// episodes after this one too ($lib/play/play-url): Next steps past
+	// episodes after this one too ($lib/play/play-url-covers): Next steps past
 	// them, and finishing the file marks the last watched.
 	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
 	// The copy the session was served in, none or `standard` for the
@@ -498,15 +498,12 @@
 	// the storage refused it as the show's choice ($lib/play/switch-audio).
 	const switchedAudio = takeSwitchAudio(untrack(() => id));
 	const audio = $derived(chosenAudio ?? switchedAudio ?? playMode(config));
-	// The audio the episode on screen plays in, when it is not the
-	// show's: the subtitles a play fell back to for an episode with no
-	// dub ($lib/play/no-dub), carried here in the play's address or set
-	// by the switch that played it. Every request for the episode on
-	// screen asks for it again; the next episode asks for the show's.
-	let servedAudio = $state<'sub' | null>(
-		untrack(() => (subbedOf(page.url.searchParams) ? 'sub' : null))
-	);
-	const playingAudio = $derived(servedAudio ?? audio);
+	// The audio the episode on screen plays in: the subtitles a play fell
+	// back to for an episode with no dub ($lib/play/no-dub), which its
+	// address says (`audio=sub`, written by whichever page or switch
+	// opened it), else the show's. A request about the episode on screen
+	// asks in it; the next episode asks in the show's.
+	const playingAudio = $derived(subbedOf(page.url.searchParams) ? 'sub' : audio);
 	let detailError = $state<string | null>(null);
 	let playerError = $state<string | null>(null);
 	let switchBusy = $state(false);
@@ -2028,7 +2025,9 @@
 		// Stamped with the copy chosen when the play was asked, which the
 		// page opening the player carries, not the one chosen since.
 		const chosen = choiceAskedOf(page.url.searchParams);
-		rememberServedOnce(session, id, stepsMode, servedCopy, undefined, undefined, chosen);
+		// Kept for the audio the session plays in.
+		const mode = subbedOf(page.url.searchParams) ? 'sub' : stepsMode;
+		rememberServedOnce(session, id, mode, servedCopy, undefined, undefined, chosen);
 	});
 	const around = $derived(playerSteps.of('player')?.around);
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
@@ -2048,7 +2047,7 @@
 				showId: id,
 				episode,
 				covers,
-				mode: audio,
+				mode: playingAudio,
 				version: storedChoice(id),
 				caption: storedCaption(id),
 				as: playingAs,
@@ -2829,11 +2828,19 @@
 	const dubSlipUp = $derived(dubSlipDrawn(dubSlip, playLink.slip !== 'none', isFullscreen));
 	// A dub play the self-check may check: what it found opens the slip.
 	const dubChecked = $derived(dubCheckOf(page.url.searchParams));
+	// The session a caught dub was said for: asked again after a switch
+	// that did not happen, it is not said twice.
+	let caughtSaid = '';
+	// The watch waits out a switch, which may take the viewer elsewhere
+	// or leave them where they are, and asks again once it is over.
 	$effect(() => {
 		const session = sessionId;
-		if (!sourcesOn || !dubChecked || session === '') return;
+		if (!sourcesOn || !dubChecked || session === '' || switchBusy) return;
+		if (session === caughtSaid) return;
 		return watchDubCheck(session, dubCheckNow, () => {
-			dubSlip = slipOnCaught(dubSlip, session, sessionId, switchBusy);
+			const next = slipOnCaught(dubSlip, session, sessionId, switchBusy);
+			if (next === 'caught') caughtSaid = session;
+			dubSlip = next;
 		});
 	});
 	/** "Look for the dub": the episode again in the dub at the moment on
@@ -2877,7 +2884,7 @@
 		untrack(() => {
 			rawWindowed = null;
 			episodesError = null;
-			const req = stripPager.open(stripPager.pageOf(episodeNum));
+			const req = stripPager.open(stripPager.pageOf(tileOf(episodeNum, offered)));
 			if (req.fetch) void fetchEpisodesPage(req.page, req.gen, { initial: true });
 		});
 	});
@@ -2912,7 +2919,7 @@
 		// Open the ep grid at the page containing the current episode
 		// so the user lands on their session, not page 1 of a long
 		// show. Pagination is local — URL drives session/ep, not page.
-		const startReq = stripPager.open(stripPager.pageOf(episodeNum));
+		const startReq = stripPager.open(stripPager.pageOf(tileOf(episodeNum, offered)));
 		if (startReq.fetch) void fetchEpisodesPage(startReq.page, startReq.gen, { initial: true });
 
 		void pageReads
@@ -3039,13 +3046,9 @@
 		ask: SwitchAsk = {}
 	): Promise<SwitchEnd> {
 		const end = await switchOnce(targetEp, place, ask);
-		if (end.kind === 'played') servedAudio = ask.mode === 'sub' && audio !== 'sub' ? 'sub' : null;
 		if (end.kind !== 'failed' || !subtitlesFollow(end.error, end.asked)) return end;
 		const subbed = await switchOnce(targetEp, place, { mode: 'sub' });
-		if (subbed.kind === 'played') {
-			servedAudio = 'sub';
-			dubSlip = 'not_found';
-		}
+		if (subbed.kind === 'played') dubSlip = 'not_found';
 		return subbed;
 	}
 
@@ -3920,7 +3923,7 @@
 		// flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
 		if (!detail || airingIsPending) return;
-		const mode = playingAudio;
+		const mode = audio;
 		downloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,

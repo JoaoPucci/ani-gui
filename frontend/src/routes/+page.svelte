@@ -1310,6 +1310,8 @@
 					kind: 'info',
 					message: m.home_card_held_still({ title })
 				}),
+			couldNotCheck: () =>
+				toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
 			onBusy: (busy) => {
 				heldBusy = busy ? entry.id : null;
 			},
@@ -1989,12 +1991,14 @@
 						class:resume-card-held={held}
 						style="--accent: {accent};"
 						aria-busy={card.look === null || heldChecking}
-						aria-label={held && nextEpisode !== null
-							? m.home_card_held_episode_aria({
-									title: card.text?.show ?? target.displayTitle,
-									episode: String(nextEpisode)
-								})
-							: undefined}
+						aria-label={!held
+							? undefined
+							: card.text && card.text.tag !== null
+								? m.home_card_held_episode_aria({
+										title: card.text.show,
+										episode: String(card.text.tag)
+									})
+								: m.home_card_held_aria({ title: card.text?.show ?? target.displayTitle })}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>
 							held && nextEpisode !== null

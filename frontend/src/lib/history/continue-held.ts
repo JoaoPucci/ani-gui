@@ -71,12 +71,13 @@ export function continueCaps(
 	matches: Readonly<Record<string, KitsuAnimeRef | null | undefined>>,
 	book: ShowOffers
 ): Record<string, number> {
-	const caps: Record<string, number> = {};
-	for (const [rowId, count] of Object.entries(counts)) {
-		const kitsuId = matches[rowId]?.id;
-		caps[rowId] = kitsuId ? (continueCap(book, kitsuId, count) ?? count) : count;
-	}
-	return caps;
+	// Built from entries, so a row's id is a key whatever it reads as.
+	return Object.fromEntries(
+		Object.entries(counts).map(([rowId, count]) => {
+			const kitsuId = Object.hasOwn(matches, rowId) ? matches[rowId]?.id : undefined;
+			return [rowId, kitsuId ? (continueCap(book, kitsuId, count) ?? count) : count];
+		})
+	);
 }
 
 /** Whether the episode a card of `kitsuId` names cannot be played
@@ -107,7 +108,7 @@ export interface CheckHeldDeps {
 	stillHeld: () => void;
 	/** Says the episode could not be checked: the check failed, or
 	 *  nobody answered it. */
-	couldNotCheck?: () => void;
+	couldNotCheck: () => void;
 	/** The card is checking, or done. */
 	onBusy: (busy: boolean) => void;
 	/** Whether the viewer is still where the click was made. */
@@ -117,16 +118,20 @@ export interface CheckHeldDeps {
 /** A click on a card that cannot be played right now: the show is
  *  checked again, and the card plays at once when its episode is back,
  *  else the viewer is told it still cannot be played. A check that
- *  fails, or settles nothing, says the same and keeps nothing: nothing
- *  changed that the viewer can act on. */
+ *  fails, or settles nothing, keeps nothing and says the episode could
+ *  not be checked: nobody said whether it can be played. */
 export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Promise<boolean> {
 	deps.onBusy(true);
 	const asked = await deps.ask().catch(() => null);
 	const answer = asked !== null && establishesNothing(asked) ? null : asked;
 	deps.onBusy(false);
 	if (deps.isCurrent?.() === false) return false;
-	if (answer !== null) deps.record(answer);
-	const back = answer !== null && backAfterCheck(answer, episode);
+	if (answer === null) {
+		deps.couldNotCheck();
+		return false;
+	}
+	deps.record(answer);
+	const back = backAfterCheck(answer, episode);
 	if (back) deps.play();
 	else deps.stillHeld();
 	return back;

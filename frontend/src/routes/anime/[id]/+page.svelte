@@ -914,7 +914,9 @@
 		event.preventDefault();
 		const n = parseInt(jumpInput, 10);
 		if (Number.isNaN(n) || n < 1) return;
-		const target = Math.ceil(n / UI_PAGE_SIZE);
+		// The page of the tile that stands for the episode: a joined
+		// file's first.
+		const target = Math.ceil(tileOf(n, offered) / UI_PAGE_SIZE);
 		// Set highlightEp first so the effect that watches it picks up the
 		// target. If the page changes, the effect re-runs once the new
 		// `episodes` array lands; if we're already on the right page, the
@@ -939,9 +941,12 @@
 		episodes;
 
 		// An episode a joined file holds is spotlighted on the file's tile.
-		return spotlightEpisode(tileOf(target, offered), () => {
-			if (highlightEp === target) highlightEp = null;
-		});
+		return spotlightEpisode(
+			untrack(() => tileOf(target, offered)),
+			() => {
+				if (highlightEp === target) highlightEp = null;
+			}
+		);
 	});
 
 	let configError = $state<string | null>(null);
@@ -1872,6 +1877,11 @@
 		// A place kept inside a file that holds several episodes opens
 		// that file where the episode begins ($lib/play/opened-inside).
 		// The play is asked with the later episode whose place it opens.
+		// A hole Play names is checked again, as its tile does.
+		if (sourcesOn && beyondOffered(episode, playableEpisodeCount, offered)) {
+			onRecheckEpisode(episode);
+			return;
+		}
 		const steps = pageSteps.now('page');
 		const place =
 			steps?.resume.episode === episode
