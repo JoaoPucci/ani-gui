@@ -379,3 +379,75 @@ describe('a check beside the rest of the list', () => {
 		expect(t.last().rows.find((r) => r.id === 'b')?.on).toBe(true);
 	});
 });
+
+describe('rows read before a switch was saved', () => {
+	/** A backend over `rows` that keeps `stored` as its switched-off
+	 *  list: every read and check answer is taken when it is asked. */
+	function backed(rows: SourceRow[]) {
+		const stored = rows.filter((r) => !r.on).map((r) => r.id);
+		const t = control(rows, stored);
+		const now = () => rows.map((r) => ({ ...r, on: !stored.includes(r.id) }));
+		t.deps.read.mockImplementation(async () => list(...now()));
+		t.deps.check.mockImplementation(async () => checked(...now()));
+		t.deps.saveOff.mockImplementation(async (off: string[]) => {
+			stored.splice(0, stored.length, ...off);
+		});
+		/** Hold the next call's answer, taken now, until released. */
+		const held = <T>(answer: T) => {
+			let release = () => {};
+			const out = new Promise<T>((resolve) => (release = () => resolve(answer)));
+			return { out, release: () => release() };
+		};
+		return { ...t, now, held };
+	}
+	const onOf = (view: SourcesView, id: string) => view.rows.find((r) => r.id === id)?.on;
+
+	it("a row's check answered after a switch saved leaves the switch as saved, and Check now does not ask it", async () => {
+		const t = backed([row('a', { on: false }), row('b'), row('c')]);
+		await t.c.load();
+		const answer = t.held(checked(...t.now()));
+		t.deps.check.mockImplementationOnce(() => answer.out);
+		const checking = t.c.checkNow('a');
+		await t.c.toggle('b');
+		expect(onOf(t.last(), 'b')).toBe(false);
+		answer.release();
+		await checking;
+		expect(onOf(t.last(), 'b')).toBe(false);
+		t.deps.check.mockClear();
+		await t.c.checkOn();
+		expect(t.deps.check.mock.calls).toEqual([['c']]);
+	});
+
+	it('"Check now" answered after a switch saved leaves the switch as saved', async () => {
+		const t = backed([row('a'), row('b')]);
+		await t.c.load();
+		const answer = t.held(checked(...t.now()));
+		t.deps.check.mockImplementationOnce(() => answer.out);
+		const checking = t.c.checkOn();
+		await t.c.toggle('b');
+		answer.release();
+		await checking;
+		expect(onOf(t.last(), 'b')).toBe(false);
+	});
+
+	it('a read of the rows taken before a switch saved is set aside', async () => {
+		const t = backed([row('a'), row('b')]);
+		await t.c.load();
+		const read = t.held(list(...t.now()));
+		t.deps.read.mockImplementationOnce(() => read.out);
+		const checking = t.c.checkOn();
+		// Both answers are in and a read of the rows is out.
+		await vi.waitFor(() => expect(t.deps.read).toHaveBeenCalledTimes(2));
+		await t.c.toggle('b');
+		expect(onOf(t.last(), 'b')).toBe(false);
+		read.release();
+		await checking;
+		expect(onOf(t.last(), 'b')).toBe(false);
+	});
+
+	it('a switch pressed before the list is read saves nothing', async () => {
+		const t = backed([row('a'), row('b')]);
+		await t.c.toggle('b');
+		expect(t.deps.saveOff).not.toHaveBeenCalled();
+	});
+});
