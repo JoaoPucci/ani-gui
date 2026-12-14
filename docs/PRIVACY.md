@@ -31,7 +31,13 @@ ani-gui keeps the following on your computer only:
   Linux, equivalent paths on macOS and Windows).
 - **Metadata cache** — anime details, episode lists and similar
   information fetched from public APIs. Stored in a local SQLite
-  database under your OS's cache directory.
+  database under your OS's cache directory. With the `video_sources`
+  rollout switch on, which ships off, it also holds what Diagnostics
+  shows of each video site: whether it answers, counts of what the
+  app found of its files, and, for the last shows a play could not
+  ask the sites asked by number about, the show's Kitsu id and title,
+  why, the episode when that is the reason, and when. A show's row is
+  kept for thirty days.
 - **Image cache** — posters, covers, banners, episode thumbnails and,
   with an account connected, your tracker avatar, as files under your
   OS's cache directory (`$XDG_CACHE_HOME/ani-gui/images/` on Linux).
@@ -434,7 +440,19 @@ kind of request:
   entries, to tell which are the show's. A site listed in
   `sources_off` in the settings file is not asked, unless every source
   the app can build is listed: the first of those is then kept on and
-  asked, so there is always one to ask. Each request tells
+  asked, so there is always one to ask. Settings lists the sites with
+  this switch on, and a switch there writes `sources_off`; Settings
+  will not save a list that leaves none on. Switching megaplay or
+  zokoanime off stops the app asking that site by number, but not
+  hianime playing video kept on that site's servers: hianime's
+  listings name megaplay's and zokoanime's pages as their players
+  (see the streaming catalogue above), so hianime's row in Settings
+  lists those servers among the sites it contacts, and a switched-off
+  megaplay or zokoanime row says that hianime can still play video
+  there. "Check now" on a row asks that one site once, whether it is
+  switched on or off: megaplay or zokoanime for the first episode of
+  one fixed show (Cowboy Bebop, by its MyAnimeList id), hianime for a
+  search of that title. It carries nothing about what you watch. Each request tells
   the site your IP address, and carries no account information and no
   identifier of your install. About one dub play in twenty from a site
   whose dubs the app trusts, the first time a file is watched, is
