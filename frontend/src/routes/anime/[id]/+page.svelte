@@ -97,12 +97,7 @@
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
-	import {
-		beyondOffered,
-		heldTop,
-		playableTop,
-		playableUpTo
-	} from '$lib/availability/episode-offer';
+	import { beyondOffered, heldTop, playableTop } from '$lib/availability/episode-offer';
 	import {
 		joinedMinutes,
 		joinedRange,
@@ -1805,12 +1800,15 @@
 	const playHeld = $derived.by(() => {
 		// While the row for the audio now asked is out, the mark stays as
 		// the label does: the answer it waits on decides it.
-		if (knownRow === UNKNOWN_ROW && heldShown?.id === id) return heldShown.held;
+		// Keyed to the show the row is for, which turns with `detail`
+		// after the route's id has.
+		const show = detail?.id ?? null;
+		if (knownRow === UNKNOWN_ROW && show !== null && heldShown?.id === show) return heldShown.held;
 		const held =
 			sourcesOn &&
 			!playUnaired &&
 			beyondOffered(labelEpisode(playState), playableEpisodeCount, offered);
-		heldShown = { id, held };
+		heldShown = show === null ? null : { id: show, held };
 		return held;
 	});
 
@@ -1934,12 +1932,12 @@
 	// tiles and prefetch are gated by epAirState, but Continue with no
 	// history is episode 1 regardless of the cap — block the primary CTA
 	// too.
-	const nothingAiredYet = $derived(airedCap(playableTop(episodeCap, offered), airing) === 0);
+	const nothingAiredYet = $derived(airedCap(episodeCap, airing) === 0);
 	/** The same for Play, which also names an episode held back: a show
 	 *  whose every aired episode is held (a film no source carries yet)
 	 *  has something for Play to name and check again, while Download
-	 *  still has nothing to fetch. Download counts the runs that play
-	 *  past a gap; only Play's test says the show has not aired. */
+	 *  still has nothing to fetch: its dialog offers episodes up to the
+	 *  count. Only Play's test says the show has not aired. */
 	const playUnaired = $derived(airedCap(heldTop(episodeCap, offered), airing) === 0);
 
 	/** The primary button's words: when the show airs, before anything
@@ -2007,6 +2005,10 @@
 	// resolver) before kicking off the downloader. Active downloads then
 	// surface in the global topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
+	/** The last episode the download dialog offers. */
+	const downloadTop = $derived(
+		airedCap(minCap(knownAvailableEpisodes, playableEpisodeCount), airing)
+	);
 	let downloadArgs = $state<DownloadArgs | null>(null);
 	let downloadDefaultDir = $state('');
 	void pageReads
@@ -2023,12 +2025,11 @@
 		const known = whileHeld(defaultEpisode(), actions.click());
 		const named = known instanceof Promise ? await known : known;
 		if (named === null || !detail || nothingAiredYet || airingIsPending) return;
-		// Play may name an episode held back, past the last that plays or
-		// in a hole: the dialog opens on the last episode up to it that
-		// plays.
-		const top = airedCap(playableTop(episodeCap, offered), airing);
-		const capped = top !== null && top > 0 ? Math.min(named, top) : named;
-		const episode = playableUpTo(capped, playableEpisodeCount, offered) ?? capped;
+		// Play may name an episode held back, past the count or in a hole
+		// past it: the dialog opens within the range it offers, which
+		// ends at the count, where every episode plays.
+		const top = downloadTop;
+		const episode = top !== null && top > 0 ? Math.min(named, top) : named;
 		const mode = audio;
 		const quality = downloadQuality(config);
 		// `episode_count` must stay Kitsu's announced total — that's
@@ -2900,7 +2901,7 @@
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
-	availableEpisodes={airedCap(minCap(knownAvailableEpisodes, playableEpisodeCount), airing)}
+	availableEpisodes={downloadTop}
 	showThisEpisode={false}
 	onClose={() => (downloadModalOpen = false)}
 />
