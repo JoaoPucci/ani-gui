@@ -5,7 +5,8 @@
  * One show, 9101: episodes 1–4 play, 5 is a hole nobody has, 6–10 play
  * past it, 11 and 12 are held by a source that did not answer, and the
  * file at 1 holds episodes 1 and 2. A second show, 9102, is kept as
- * having no video. The history says episode 4 of 9101 was watched.
+ * having no video. The history says episode 4 of 9101 was watched, to
+ * Home and to the show page alike.
  *
  * With the switch on:
  * - the show page draws one "1–2" tile for the file, and the hole as an
@@ -13,7 +14,8 @@
  * - search keeps 9102 where it stands, marked "No video", and so do the
  *   search box's live results;
  * - the Continue card names episode 5, dimmed, "Can't be played right
- *   now" (episode 4 was watched);
+ *   now" (episode 4 was watched), and the show page's Play names it too,
+ *   marked the same way;
  * - the player opened on a dub play the self-check caught shows the slip
  *   under the player, and "Look for the dub" ends on the subtitles when
  *   no source has a dub.
@@ -153,6 +155,8 @@ async function routePages(
 			return j(history);
 		}
 		if (p === '/api/watched-at') return j({ 'row-1': 1_700_000_000 });
+		// The show page reads the same row: its Play goes on from it.
+		if (p === `/api/history/by-kitsu/${SHOW_ID}`) return j({ ...history[0], kitsu_id: SHOW_ID });
 		if (p.startsWith('/api/allmanga-kitsu-map/')) return j(SHOW_ID);
 		if (p.startsWith('/api/kitsu/anime/')) return j(p.endsWith(GONE_ID) ? gone : show);
 		if (p.startsWith('/api/kitsu/episodes/')) {
@@ -322,6 +326,27 @@ for (const on of [false, true]) {
 				await expect(tile(page, 5)).toContainText('Not listed yet');
 				await expect(tile(page, 1)).not.toHaveAttribute('data-joined', /.*/);
 				await expect(page.locator('li[data-ep-num="2"]')).toHaveCount(1);
+			}
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: the show page's Play names the episode Continue names`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			await showPage(page);
+			const play = page.locator('.actions button.btn-glass').first();
+			if (on) {
+				// Four was watched: Play names five, as the Continue card
+				// does, marked as its tile is.
+				await expect(play).toContainText('Continue · Episode 5', { timeout: 30_000 });
+				await expect(play).toContainText("Can't be played right now");
+				await expect(play).toContainText('Check again');
+			} else {
+				await expect(play).toContainText('Episode 4', { timeout: 30_000 });
+				await expect(play).not.toContainText("Can't be played right now");
 			}
 		} finally {
 			await stopApp(app);
