@@ -1,12 +1,14 @@
 <!--
   SourceList — Settings' "Streaming sources" section, drawn only with
-  the video sources' rollout switch on. One plain list in the order the
+  the video sources' rollout switch on. "Check now" above the list asks
+  the sources that are on. One plain list follows, in the order the
   sources are asked: each row says the source's name, whether it
-  answers, what it brings and the sites it contacts, and carries "Check
-  now" (where this build can make the source) and its switch. The last
-  source on keeps a switch that cannot be turned off, with one line
-  saying why. Everything it does is
-  $lib/sources/settings-list and its rows' words $lib/sources/source-rows;
+  answers, what it brings and the sites it contacts, and carries its
+  switch; a switched-off row this build can make also carries its own
+  "Check", the one way that site is asked. The last source on keeps a
+  switch that cannot be turned off, with one line saying why.
+  Everything it does is $lib/sources/settings-list, its rows' words
+  $lib/sources/source-rows and what it says aloud $lib/sources/said;
   this file draws the view.
 -->
 <script lang="ts">
@@ -16,6 +18,7 @@
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { createSourcesControl, type SourcesView } from './settings-list';
 	import { awayNote, clockOf, lineText, sitesText, stillServedBy } from './source-rows';
+	import { saidText } from './said';
 
 	interface Props {
 		/** The switched-off list the settings hold now. */
@@ -54,29 +57,36 @@
 	const clock = (secs: number) => clockOf(secs * 1000, Date.now(), getLocale());
 	const lockedRow = $derived(view.rows.find((r) => r.locked) ?? null);
 
-	const said = $derived.by(() => {
-		const s = view.said;
-		if (!s) return '';
-		// A live region speaks when its words change: every other time
-		// carries a zero-width space, so the same words said twice are.
-		const again = s.n % 2 === 0 ? '​' : '';
-		if (s.kind === 'locked') return m.settings_sources_locked() + again;
-		const name = s.name;
-		const words =
-			s.kind === 'reachable'
-				? m.settings_sources_check_said_reachable({ name })
-				: s.kind === 'unreachable'
-					? m.settings_sources_check_said_unreachable({ name })
-					: m.settings_sources_check_said_unchecked({ name });
-		return words + again;
-	});
+	const said = $derived(saidText(view.said));
+	// "Check now" has something to ask while a source that is on and
+	// can be made here is not already being asked.
+	const canCheckOn = $derived(
+		view.rows.some((r) => r.on && r.usable_here && !view.checking.includes(r.id))
+	);
 </script>
 
 <section class="section" data-testid="source-list">
 	<h2 class="section-eyebrow">
 		<span>{m.settings_sources_section_title()}</span>
 	</h2>
-	<p class="intro">{m.settings_sources_intro()}</p>
+	<div class="lead">
+		<p class="intro">{m.settings_sources_intro()}</p>
+		{#if view.state === 'ready'}
+			<!-- Asks the sources that are on, never one switched off: that
+			     takes the switched-off row's own check. -->
+			<button
+				type="button"
+				class="check"
+				data-testid="sources-check-on"
+				aria-disabled={!canCheckOn}
+				aria-busy={view.checking.length > 0}
+				aria-label={m.settings_sources_check_on_aria()}
+				onclick={() => void control.checkOn()}
+			>
+				{m.settings_sources_check_now()}
+			</button>
+		{/if}
+	</div>
 
 	{#if view.state === 'loading'}
 		<p class="quiet">{m.settings_loading()}</p>
@@ -144,16 +154,19 @@
 						{/if}
 					</div>
 					<div class="actions">
-						{#if row.usable_here}
+						<!-- A switched-off source is asked only from its own row: a
+						     deliberate press on that site's name. The rows that are on
+						     are asked by "Check now" above. -->
+						{#if row.usable_here && !row.on}
 							<button
 								type="button"
-								class="check"
+								class="check check-row"
 								aria-disabled={checking}
 								aria-busy={checking}
 								aria-label={m.settings_sources_check_now_aria({ name: row.name })}
 								onclick={() => void control.checkNow(row.id)}
 							>
-								{m.settings_sources_check_now()}
+								{m.settings_sources_check_row()}
 							</button>
 						{:else}
 							<!-- Holds the switch in its column. -->
@@ -243,6 +256,21 @@
 		color: var(--bone-300);
 		font-weight: 500;
 	}
+	/* The intro, with "Check now" for the sources that are on at its
+	   end. */
+	.lead {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-4);
+		margin-block-end: var(--space-2);
+	}
+
+	.lead .intro {
+		margin: 0;
+	}
+
 	.intro,
 	.quiet {
 		margin: 0 0 var(--space-2);
@@ -376,6 +404,12 @@
 			color var(--dur-fast) var(--ease-out-soft),
 			border-color var(--dur-fast) var(--ease-out-soft);
 	}
+	/* A switched-off row's own check is the smaller of the two: the list's
+	   "Check now" is the one to reach for. */
+	.check-row {
+		padding: 2px var(--space-2);
+	}
+
 	.check:hover:not([aria-disabled='true']) {
 		color: var(--bone-100);
 		border-color: var(--bone-300);

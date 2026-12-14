@@ -28,10 +28,18 @@ export {
 	type AwayNote
 } from './source-rows';
 
+/** What one check found of one source. */
+export interface Told {
+	kind: 'reachable' | 'unreachable' | 'unchecked';
+	name: string;
+}
+
 /** What the list last said aloud, with a count so that the same words
- *  said twice are said again. */
+ *  said twice are said again: one row's check, "Check now" over the
+ *  sources that are on, or the locked switch. */
 export type Said =
-	| { kind: 'reachable' | 'unreachable' | 'unchecked'; name: string; n: number }
+	| (Told & { n: number })
+	| { kind: 'all'; told: Told[]; n: number }
 	| { kind: 'locked'; n: number };
 
 /** What the page draws. */
@@ -87,11 +95,6 @@ export function createSourcesControl(deps: SourcesDeps) {
 		view = { ...view, ...next };
 		deps.show(view);
 	};
-	const said = (kind: 'reachable' | 'unreachable' | 'unchecked', name: string): Said => ({
-		kind,
-		name,
-		n: ++spoken
-	});
 
 	async function load(): Promise<void> {
 		try {
@@ -132,31 +135,51 @@ export function createSourcesControl(deps: SourcesDeps) {
 		return run;
 	}
 
-	async function checkNow(id: string): Promise<void> {
+	/** Ask `id`'s site once, and keep what it said. */
+	async function probe(id: string): Promise<Told | null> {
 		const row = view.rows.find((r) => r.id === id);
-		if (!row || view.checking.includes(id)) return;
+		if (!row || view.checking.includes(id)) return null;
 		set({ checking: [...view.checking, id] });
-		let told: Said;
+		const told = (kind: Told['kind']): Told => ({ kind, name: row.name });
+		let found: Told;
 		try {
 			const answer = await deps.check(id);
 			const after = answer.sources.find((r) => r.id === id) ?? row;
 			if (answer.checked) {
-				told = said(after.reachable ? 'reachable' : 'unreachable', row.name);
+				found = told(after.reachable ? 'reachable' : 'unreachable');
 				set({ rows: answer.sources, checkedAt: { ...view.checkedAt, [id]: deps.now() } });
 			} else {
 				// Nothing was recorded: the rows are as they were, and there
 				// is no finding to tell or time to give.
-				told = said('unchecked', row.name);
+				found = told('unchecked');
 				set({ rows: answer.sources });
 			}
 		} catch {
-			told = said('unchecked', row.name);
+			found = told('unchecked');
 		}
-		set({ checking: view.checking.filter((x) => x !== id), said: told });
+		set({ checking: view.checking.filter((x) => x !== id) });
+		return found;
 	}
 
-	/** "Check now" over the sources that are on: not built yet. */
-	async function checkOn(): Promise<void> {}
+	/** A row's own check: the one way a switched-off source is asked. */
+	async function checkNow(id: string): Promise<void> {
+		const found = await probe(id);
+		if (found) set({ said: { ...found, n: ++spoken } });
+	}
+
+	/** "Check now": every source that is on and can be made here,
+	 *  together, never a switched-off one. Each answer carries the rows
+	 *  as they stood when it was read, so they are read again once all
+	 *  are in. */
+	async function checkOn(): Promise<void> {
+		const ids = view.rows
+			.filter((r) => r.on && r.usable_here && !view.checking.includes(r.id))
+			.map((r) => r.id);
+		if (ids.length === 0) return;
+		const found = await Promise.all(ids.map(probe));
+		await reread();
+		set({ said: { kind: 'all', told: found.filter((t) => t !== null), n: ++spoken } });
+	}
 
 	return { load, toggle, checkNow, checkOn };
 }
