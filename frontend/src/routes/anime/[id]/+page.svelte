@@ -153,12 +153,11 @@
 	import type { DownloadArgs } from '$lib/api';
 	import { buildDownloadArgs } from '$lib/download/build-args';
 	import { downloadQuality } from '$lib/download/download-quality';
+	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
 	import {
-		answeredRows,
-		decideEpisodeFetchAction,
-		parsePageParam,
-		settleEpisodeFetch
-	} from '$lib/history/url-deeplink';
+		fetchEpisodePage,
+		kitsuPagesForUiPage as kitsuPagesOf
+	} from '$lib/detail/episode-page-fetch';
 	import { keepFocus } from '$lib/search/keep-focus';
 	import { guessedQuery, guessedRowOf } from '$lib/history/guessed-context';
 	import { LinkSession } from '$lib/history/link-session.svelte';
@@ -752,15 +751,9 @@
 	const pageWhole = $derived(episodes ? wholeEpisodeCount(episodes) : 0);
 	const epEnd = $derived((episodesPage - 1) * UI_PAGE_SIZE + pageWhole);
 
-	function kitsuPagesForUiPage(uiPage: number): number[] {
-		const start = (uiPage - 1) * UI_PAGE_SIZE + 1;
-		const end = uiPage * UI_PAGE_SIZE;
-		const first = Math.ceil(start / KITSU_PAGE_SIZE);
-		const last = Math.ceil(end / KITSU_PAGE_SIZE);
-		const out: number[] = [];
-		for (let k = first; k <= last; k++) out.push(k);
-		return out;
-	}
+	// Bounded for any page ($lib/detail/episode-page-fetch).
+	const kitsuPagesForUiPage = (uiPage: number) =>
+		kitsuPagesOf(uiPage, UI_PAGE_SIZE, KITSU_PAGE_SIZE);
 
 	// The reads the page makes once, whichever show it shows, ended
 	// when the page goes; and the reads of the show it shows, ended when
@@ -789,48 +782,29 @@
 		return eps;
 	}
 
-	// A fetch lands the grid on the page it asked for, failed or not
-	// ($lib/history/url-deeplink `settleEpisodeFetch`): a failure shows
-	// what Kitsu did answer and that page's playable episodes under the
-	// note, and is asked for again only by the viewer (`retryEpisodes`,
-	// or coming back to it).
+	// One read of the grid's page; its order of things is
+	// $lib/detail/episode-page-fetch's, and this is where its outcome
+	// goes. It lands the grid on the page it asked for, failed or not: a
+	// failure shows what Kitsu did answer and that page's playable
+	// episodes under the note, and is asked for again only by the viewer
+	// (`retryEpisodes`, or coming back to it). A show left meanwhile gets
+	// nothing, not even a failure.
 	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
-		const wantPage = Math.max(1, p);
-		// A show left meanwhile answers nothing here, not even a failure:
-		// `keep` never settles once its visit ended, and a read it had
-		// settled just before is dropped after the await, its loading
-		// flag left to the next show's read.
-		const reads = showReads;
-		episodesLoading = true;
-		try {
-			const start = (wantPage - 1) * UI_PAGE_SIZE + 1;
-			const end = wantPage * UI_PAGE_SIZE;
-			// A Kitsu page that fails drops only its own rows
-			// ($lib/history/url-deeplink `answeredRows`).
-			const settledReads = await reads.keep(
-				Promise.allSettled(kitsuPagesForUiPage(wantPage).map(getKitsuPage))
-			);
-			if (reads.ended) return;
-			const { rows, failed, reason } = answeredRows(settledReads);
-			const settled = settleEpisodeFetch(
-				wantPage,
-				rows.filter((ep) => {
-					const n = ep.number ?? ep.relative_number ?? -1;
-					return n >= start && n <= end;
-				})
-			);
-			rawWindowed = settled.rows;
-			episodesPage = settled.page;
-			if (failed) {
-				episodesError = describeError(reason);
-			} else {
-				episodesError = null;
-				void prefetchAdjacent(wantPage);
-			}
-		} finally {
-			if (!reads.ended) episodesLoading = false;
-		}
+		await fetchEpisodePage(p, {
+			uiPageSize: UI_PAGE_SIZE,
+			kitsuPageSize: KITSU_PAGE_SIZE,
+			visit: showReads,
+			readKitsuPage: getKitsuPage,
+			episodeNumber: (ep) => ep.number ?? ep.relative_number ?? -1,
+			setLoading: (loading) => (episodesLoading = loading),
+			land: (landing) => {
+				rawWindowed = landing.rows;
+				episodesPage = landing.page;
+				episodesError = landing.failed ? describeError(landing.reason) : null;
+			},
+			warm: prefetchAdjacent
+		});
 	}
 
 	/** The note's Try again: the page the grid landed on, asked again. */
@@ -1504,7 +1478,7 @@
 	// only once). The decision rule lives in $lib/history/url-deeplink.
 	$effect(() => {
 		if (!id) return;
-		const targetPage = parsePageParam(page.url.searchParams);
+		const targetPage = parsePageParam(page.url.searchParams, UI_PAGE_SIZE);
 		const action = decideEpisodeFetchAction({
 			episodes,
 			episodesPage,
@@ -2371,7 +2345,7 @@
 						<ul class="ep-grid" aria-busy={episodes === null ? 'true' : undefined}>
 							{#if episodes === null}
 								<!-- Skeleton while fetch is in flight -->
-								{#each Array.from({ length: skeletonTiles(stripCap, parsePageParam(page.url.searchParams), UI_PAGE_SIZE) }, (_, k) => k) as i (i)}
+								{#each Array.from({ length: skeletonTiles(stripCap, parsePageParam(page.url.searchParams, UI_PAGE_SIZE), UI_PAGE_SIZE) }, (_, k) => k) as i (i)}
 									<li>
 										<div class="ep-tile ep-tile-skel" aria-hidden="true">
 											<div class="ep-thumb ep-thumb-skel"></div>

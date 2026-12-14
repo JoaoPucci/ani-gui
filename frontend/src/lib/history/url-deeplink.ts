@@ -9,13 +9,16 @@
  * Companion to `lib/history/nav-depth.ts` — same extraction pattern.
  */
 
-/** Coerce a `?page=` query param into a 1-based UI page. Falls back
- *  to `1` for missing / non-numeric / non-positive values. */
+/** Coerce a `?page=` query param into a 1-based UI page of
+ *  `pageSize` episodes. Falls back to `1` for missing / non-numeric /
+ *  non-positive values, and for a page whose episode numbers are not
+ *  safe integers: past 2^53, n + 1 === n, and counting through the
+ *  page's episodes would never end. */
 export function parsePageParam(searchParams: URLSearchParams, pageSize = 1): number {
-	void pageSize;
 	const raw = searchParams.get('page') ?? '';
 	const n = parseInt(raw, 10);
-	return Number.isFinite(n) && n > 0 ? n : 1;
+	if (!Number.isSafeInteger(n) || n < 1) return 1;
+	return Number.isSafeInteger(n * pageSize) ? n : 1;
 }
 
 /** What the page-driving `$effect` should do given current state +
