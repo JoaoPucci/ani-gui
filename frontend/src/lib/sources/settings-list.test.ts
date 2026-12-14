@@ -336,6 +336,17 @@ describe('a check beside the rest of the list', () => {
 		expect(t.last().rows?.map((r) => r.id)).toEqual(['a']);
 	});
 
+	it('a recorded answer with no rows still ends the check, and says it could not check', async () => {
+		const t = control([row('a')]);
+		await t.c.load();
+		t.deps.check.mockResolvedValueOnce({ checked: true } as SourceCheckAnswer);
+		await t.c.checkNow('a');
+		expect(t.last().checking).toEqual([]);
+		expect(t.last().said).toEqual({ kind: 'unchecked', name: 'name-a', n: 1 });
+		expect(t.last().rows.map((r) => r.id)).toEqual(['a']);
+		expect(t.last().checkedAt).toEqual({});
+	});
+
 	it('a switch pressed while its write is out stays as pressed, and "Check now" leaves it', async () => {
 		const rows = [row('a'), row('b')];
 		const t = control(rows);
