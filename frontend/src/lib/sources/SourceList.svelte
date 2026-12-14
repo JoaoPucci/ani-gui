@@ -29,7 +29,7 @@
 		/** Save the settings with this switched-off list; throws when
 		 *  the write is refused or fails. `told` says whether the press
 		 *  came after every failed save of the list was told: only such
-		 *  a save carries what the viewer saw, and takes the failure down. */
+		 *  a save was decided seeing the failure, and takes it down. */
 		saveOff: (off: string[], told: boolean) => Promise<void>;
 		/** A write that failed, for the page's error block. */
 		failed: (error: unknown) => void;

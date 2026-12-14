@@ -32,9 +32,9 @@ export interface SwitchesHost {
 	waiting(ids: string[]): void;
 	/** Save the settings with `off` as their switched-off list.
 	 *  `told` says whether the press came after every failed save was
-	 *  told: a press made before then, its list taken from the list
-	 *  put back, does not carry the failed change, and its save landing
-	 *  must not take that failure down. */
+	 *  told. A press made before was decided without knowing that
+	 *  change failed, so its save landing must not take the failure
+	 *  down. One made after was decided seeing it. */
 	saveOff(off: string[], told: boolean): Promise<void>;
 	/** The switched-off list the settings hold now. */
 	storedOff(): readonly string[] | null;

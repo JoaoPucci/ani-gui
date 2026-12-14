@@ -143,6 +143,7 @@
 	// page closes ($lib/settings/typed-write). Either way it reads the
 	// settings at its turn: a read inside the page's teardown can
 	// answer a value from before a change Svelte has not flushed yet.
+	// Sent as the page closes, a failure has no page left to be told on.
 	const typedWrite = createTypedWrite(() => void send());
 	onDestroy(typedWrite.close);
 	// The Streaming sources list, with the video sources' rollout switch
