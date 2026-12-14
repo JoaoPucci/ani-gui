@@ -931,9 +931,20 @@
 	// fetch completes — that's when the matching <li data-ep-num=…> tile
 	// is actually in the DOM. The 3.2s clear timer only starts on the
 	// run that successfully finds the tile.
+	// The tile the jump's episode stands on: a joined file's first, once
+	// the show's answer says so.
+	const highlightTile = $derived(highlightEp === null ? null : tileOf(highlightEp, offered));
+	// A jump made before the show's answer turned to the episode's own
+	// page: once the answer puts its tile on another, the grid turns
+	// there.
 	$effect(() => {
-		const target = highlightEp;
-		if (target === null) return;
+		const tile = highlightTile;
+		if (tile === null) return;
+		untrack(() => gotoPage(Math.ceil(tile / UI_PAGE_SIZE)));
+	});
+	$effect(() => {
+		const tile = highlightTile;
+		if (tile === null) return;
 		// Track `episodes` reactively so we re-run after the right page
 		// loads. Without this, jumping to an episode on a different
 		// page would scroll once before the data lands.
@@ -941,12 +952,10 @@
 		episodes;
 
 		// An episode a joined file holds is spotlighted on the file's tile.
-		return spotlightEpisode(
-			untrack(() => tileOf(target, offered)),
-			() => {
-				if (highlightEp === target) highlightEp = null;
-			}
-		);
+		const target = untrack(() => highlightEp);
+		return spotlightEpisode(tile, () => {
+			if (highlightEp === target) highlightEp = null;
+		});
 	});
 
 	let configError = $state<string | null>(null);
@@ -2500,9 +2509,7 @@
 										length: join ? joinedMinutes(join) : (ep.length ?? null)
 									})}
 									<li
-										class:ep-highlight={num !== null &&
-											highlightEp !== null &&
-											num === tileOf(highlightEp, offered)}
+										class:ep-highlight={num !== null && num === highlightTile}
 										data-ep-num={num ?? ''}
 										in:settle={{ duration: 620, delay: i * 45 }}
 										out:settleOut={{ duration: 320, delay: i * 18 }}

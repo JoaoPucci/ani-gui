@@ -259,7 +259,13 @@
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
 	import { pageTrail } from '$lib/page-trail';
-	import { audioKey, mergeRow, rowFor, type AvailabilityRow } from '$lib/availability/row';
+	import {
+		audioKey,
+		mergeRow,
+		rowFor,
+		UNKNOWN_ROW,
+		type AvailabilityRow
+	} from '$lib/availability/row';
 	import { m } from '$lib/paraglide/messages';
 	import DownloadConfirm from '$lib/components/DownloadConfirm.svelte';
 	import ErrorOverlay from '$lib/components/ErrorOverlay.svelte';
@@ -2276,7 +2282,16 @@
 	// file's first ($lib/availability/episode-joins). The show's answer
 	// lands after the mount, so a joined file's later episode moves the
 	// strip to the file's card once it has.
-	const stripTile = $derived(tileOf(episodeNum, offered));
+	// While the show's answer is asked again (another audio once the
+	// settings land), the strip keeps the joins last answered for the
+	// show, so it does not turn to the episode's own page and back.
+	let joinsSeen: { show: string; offered: NonNullable<typeof offered> } | null = null;
+	const stripOffered = $derived.by(() => {
+		const last = joinsSeen?.show === id ? joinsSeen.offered : null;
+		if (offered !== null) joinsSeen = { show: id, offered };
+		return offered ?? (knownRow === UNKNOWN_ROW ? last : null);
+	});
+	const stripTile = $derived(tileOf(episodeNum, stripOffered));
 	let stripEpisode: number | null = null;
 	$effect(() => {
 		const ep = stripTile;
@@ -2292,6 +2307,17 @@
 	// pulses an accent ring; sibling cards dim to 0.35 then fade back as
 	// the highlight ends. Cleared on a 3.2s timeout once on screen.
 	let highlightEp = $state<number | null>(null);
+	// The card the jump's episode stands on: a joined file's first, once
+	// the show's answer says so.
+	const highlightTile = $derived(highlightEp === null ? null : tileOf(highlightEp, offered));
+	// A jump made before the show's answer turned to the episode's own
+	// page: once the answer puts its card on another, the strip turns
+	// there.
+	$effect(() => {
+		const tile = highlightTile;
+		if (tile === null) return;
+		untrack(() => gotoPage(Math.ceil(tile / UI_PAGE_SIZE)));
+	});
 
 	function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
@@ -2316,8 +2342,8 @@
 	// the run that successfully finds the tile (off-page targets wait
 	// silently for the next run).
 	$effect(() => {
-		const target = highlightEp;
-		if (target === null) return;
+		const tile = highlightTile;
+		if (tile === null) return;
 		// Track `episodes` reactively so we re-run after the right page
 		// loads. Without this, jumping to an episode on a different
 		// page would scroll once before the data lands.
@@ -2325,12 +2351,10 @@
 		episodes;
 
 		// An episode a joined file holds is spotlighted on the file's card.
-		return spotlightEpisode(
-			untrack(() => tileOf(target, offered)),
-			() => {
-				if (highlightEp === target) highlightEp = null;
-			}
-		);
+		const target = untrack(() => highlightEp);
+		return spotlightEpisode(tile, () => {
+			if (highlightEp === target) highlightEp = null;
+		});
 	});
 
 	function teardown() {
@@ -5415,7 +5439,7 @@
 						     staggered in: still gives the new cards a settle
 						     feel as they land. -->
 							<li
-								class:ep-highlight={highlightEp !== null && n === tileOf(highlightEp, offered)}
+								class:ep-highlight={n === highlightTile}
 								data-ep-num={n}
 								in:settle={{ duration: 620, delay: i * 45 }}
 							>
