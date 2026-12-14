@@ -14,16 +14,22 @@ import { watchOrderSaved } from '$lib/watch-order/session-memo';
 import { landed, saveFailed, type ErrorAction, type ErrorBlock } from './error-block';
 
 /** Run writes one at a time: `run(write)` starts `write` once every
- *  write run before it has settled, and answers what it answers. */
-export function createWriteChain() {
+ *  write run before it has settled, and answers what it answers.
+ *  `changed` hears each time whether a write is out changes. */
+export function createWriteChain(changed: () => void = () => {}) {
+	void changed;
 	let tail: Promise<unknown> = Promise.resolve();
 	function run<T>(write: () => Promise<T>): Promise<T> {
 		const turn = tail.then(write);
 		tail = turn.catch(() => {});
 		return turn;
 	}
-	/** Settles once every write started so far has settled. */
-	return Object.assign(run, { last: () => tail });
+	return Object.assign(run, {
+		/** Settles once every write started so far has settled. */
+		last: () => tail,
+		/** Whether a write run is still out. */
+		busy: () => false
+	});
 }
 
 export type WriteChain = ReturnType<typeof createWriteChain>;

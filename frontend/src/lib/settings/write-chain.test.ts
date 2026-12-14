@@ -181,3 +181,25 @@ describe("every Settings page's writes", () => {
 		expect(later).toBe(true);
 	});
 });
+
+describe('whether a write is out', () => {
+	it('is told as writes start and settle, landed or failed', async () => {
+		const changed = vi.fn();
+		const run = createWriteChain(() => changed(run.busy()));
+		expect(run.busy()).toBe(false);
+		let land = () => {};
+		const first = run(() => new Promise<void>((resolve) => (land = resolve)));
+		const second = run(async () => {
+			throw new Error('refused');
+		});
+		expect(run.busy()).toBe(true);
+		await Promise.resolve();
+		land();
+		await first;
+		await expect(second).rejects.toThrow('refused');
+		await run.last();
+		expect(run.busy()).toBe(false);
+		expect(changed.mock.calls.at(-1)).toEqual([false]);
+		expect(changed.mock.calls.slice(0, 2)).toEqual([[true], [true]]);
+	});
+});

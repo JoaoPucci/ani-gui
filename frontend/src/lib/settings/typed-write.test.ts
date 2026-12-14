@@ -65,4 +65,34 @@ describe("a typed value's write", () => {
 			)
 		);
 	});
+
+	it('says whether a write waits, and each time that changes', () => {
+		const changed = vi.fn();
+		const w = createTypedWrite(vi.fn(), 300, changed);
+		expect(w.waiting()).toBe(false);
+		w.typed();
+		expect(w.waiting()).toBe(true);
+		expect(changed).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(300);
+		expect(w.waiting()).toBe(false);
+		expect(changed).toHaveBeenCalledTimes(2);
+		w.typed();
+		w.close();
+		expect(w.waiting()).toBe(false);
+		expect(changed).toHaveBeenCalledTimes(4);
+		w.close();
+		expect(changed).toHaveBeenCalledTimes(4);
+	});
+
+	it('has sent its write by the time it says none waits', () => {
+		const order: string[] = [];
+		const w = createTypedWrite(
+			() => order.push('sent'),
+			300,
+			() => order.push(w.waiting() ? 'waits' : 'none waits')
+		);
+		w.typed();
+		vi.advanceTimersByTime(300);
+		expect(order).toEqual(['waits', 'sent', 'none waits']);
+	});
 });

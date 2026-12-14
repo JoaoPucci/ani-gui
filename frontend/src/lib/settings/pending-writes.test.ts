@@ -1,0 +1,109 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { createPendingWrites, type TypedWrite } from './pending-writes';
+import { createWriteChain, type WriteChain } from './write-chain';
+
+/** Pending writes over a chain of their own, with what the window was told. */
+function pending() {
+	const told: boolean[] = [];
+	let p: ReturnType<typeof createPendingWrites> | null = null;
+	const chain: WriteChain = createWriteChain(() => p?.report());
+	p = createPendingWrites(
+		() => chain,
+		(now) => told.push(now)
+	);
+	return { p, chain, told };
+}
+
+function typed(): TypedWrite & { set(waits: boolean): void; sent: number } {
+	let waits = false;
+	return {
+		sent: 0,
+		waiting: () => waits,
+		set(v: boolean) {
+			waits = v;
+		},
+		close() {
+			if (!waits) return;
+			waits = false;
+			this.sent += 1;
+		}
+	};
+}
+
+describe("the Settings writes' pending state, told to the window", () => {
+	it('is told when a typed value waits, and when it no longer does', () => {
+		const { p, told } = pending();
+		const w = typed();
+		const release = p.hold(w);
+		expect(told).toEqual([]);
+		w.set(true);
+		p.report();
+		p.report();
+		expect(told).toEqual([true]);
+		w.set(false);
+		p.report();
+		expect(told).toEqual([true, false]);
+		release();
+		expect(told).toEqual([true, false]);
+	});
+
+	it('stays pending while a write is out, and is told once it lands', async () => {
+		const { p, chain, told } = pending();
+		let land = () => {};
+		const out = chain(() => new Promise<void>((resolve) => (land = resolve)));
+		expect(told).toEqual([true]);
+		await Promise.resolve();
+		land();
+		await out;
+		await chain.last();
+		expect(told).toEqual([true, false]);
+		expect(p).toBeDefined();
+	});
+
+	it('a page released with its write still waiting is no longer counted', () => {
+		const { p, told } = pending();
+		const w = typed();
+		const release = p.hold(w);
+		w.set(true);
+		p.report();
+		release();
+		expect(told).toEqual([true, false]);
+	});
+
+	it('flushes as the window closes: sends the typed value, then waits for every write out', async () => {
+		const { p, chain } = pending();
+		const order: string[] = [];
+		let land = () => {};
+		const w = {
+			waiting: () => true,
+			close: () => {
+				order.push('typed value sent');
+				void chain(
+					() =>
+						new Promise<void>((resolve) => {
+							land = () => {
+								order.push('write landed');
+								resolve();
+							};
+						})
+				);
+			}
+		};
+		p.hold(w);
+		const flushed = p.flush().then(() => order.push('flushed'));
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(order).toEqual(['typed value sent']);
+		land();
+		await flushed;
+		expect(order).toEqual(['typed value sent', 'write landed', 'flushed']);
+	});
+
+	it('flushes at once with nothing waiting', async () => {
+		const { p } = pending();
+		const done = vi.fn();
+		await p.flush().then(done);
+		expect(done).toHaveBeenCalled();
+	});
+});
