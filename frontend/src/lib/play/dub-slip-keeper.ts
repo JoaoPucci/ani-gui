@@ -20,18 +20,19 @@ export function focusFollows(
 	body: Element | null,
 	slip: { contains(node: Node | null): boolean }
 ): boolean {
-	void active;
-	void body;
-	void slip;
-	return false;
+	return active === null || active === body || slip.contains(active);
 }
 
 /** The note's state between its renders. */
 export class DubSlipKeeper {
+	private floor = 0;
+	private pressed = false;
+
 	/** The viewer pressed "Look for the dub" on the note at `slip`:
 	 *  whether the press is taken. A press while it looks does nothing. */
 	press(slip: Exclude<DubSlip, 'hidden'>): boolean {
-		void slip;
+		if (slip === 'looking') return false;
+		this.pressed = true;
 		return true;
 	}
 
@@ -39,7 +40,9 @@ export class DubSlipKeeper {
 	 *  it keeps, and whether focus is to move to Hide, once, when the
 	 *  answer to a press lands. */
 	settle(slip: Exclude<DubSlip, 'hidden'>, tall: number): { floor: number; refocus: boolean } {
-		void slip;
-		return { floor: tall, refocus: false };
+		if (tall > this.floor) this.floor = tall;
+		const refocus = this.pressed && (slip === 'found' || slip === 'not_found');
+		if (refocus) this.pressed = false;
+		return { floor: this.floor, refocus };
 	}
 }

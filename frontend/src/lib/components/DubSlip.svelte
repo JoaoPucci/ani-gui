@@ -22,6 +22,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { slide } from '$lib/motion/transitions';
 	import { dubSlipCopy, type DubSlip } from '$lib/play/dub-caught';
+	import { DubSlipKeeper, focusFollows } from '$lib/play/dub-slip-keeper';
 
 	let {
 		slip,
@@ -40,21 +41,19 @@
 	let slipEl = $state<HTMLElement | null>(null);
 	let hideEl = $state<HTMLButtonElement | null>(null);
 	let floor = $state(0);
-	let pressed = false;
+	// Its height and the focus after a look ($lib/play/dub-slip-keeper).
+	const keeper = new DubSlipKeeper();
 	$effect(() => {
 		const now = slip;
 		const el = slipEl;
 		if (!el) return;
 		untrack(() => {
-			const tall = el.offsetHeight;
-			if (tall > floor) floor = tall;
-			if (pressed && (now === 'found' || now === 'not_found')) {
-				pressed = false;
+			const kept = keeper.settle(now, el.offsetHeight);
+			floor = kept.floor;
+			if (kept.refocus)
 				void tick().then(() => {
-					const at = document.activeElement;
-					if (at === null || at === document.body || el.contains(at)) hideEl?.focus();
+					if (focusFollows(document.activeElement, document.body, el)) hideEl?.focus();
 				});
-			}
 		});
 	});
 </script>
@@ -118,9 +117,7 @@
 				aria-disabled={looking}
 				aria-busy={looking}
 				onclick={() => {
-					if (looking) return;
-					pressed = true;
-					onlook();
+					if (keeper.press(slip)) onlook();
 				}}
 			>
 				{#if looking}
