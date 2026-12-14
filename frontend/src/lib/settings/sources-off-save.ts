@@ -16,8 +16,8 @@ export interface SourcesOffSaveDeps {
 	write(cfg: Config): void;
 	/** Save `cfg`; throws when the write is refused or fails. */
 	put(cfg: Config): Promise<void>;
-	/** The write landed: the page says it saved. */
-	landed(): void;
+	/** The write landed, carrying `sent`: the page says it saved. */
+	landed(sent: Config): void;
 	/** The page's writes, one at a time ($lib/settings/write-chain). */
 	inTurn: WriteChain;
 }
@@ -41,7 +41,7 @@ export function saveSourcesOff(deps: SourcesOffSaveDeps, off: string[]): Promise
 		deps.write(next);
 		try {
 			await deps.put(next);
-			deps.landed();
+			deps.landed(next);
 		} catch (e) {
 			const now = deps.read();
 			if (now) deps.write({ ...now, sources_off: before.sources_off });

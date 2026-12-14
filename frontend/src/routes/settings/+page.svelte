@@ -153,7 +153,8 @@
 				write: (next) => (cfg = next),
 				put: settingsPut,
 				inTurn,
-				landed: () => {
+				landed: (sent) => {
+					savedOrder = watchOrderSaved(savedOrder, sent.watch_order);
 					savedAt = Date.now();
 					errorBlock = landed(errorBlock, 'save');
 				}
