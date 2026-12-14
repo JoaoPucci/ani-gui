@@ -562,28 +562,18 @@ starting it, and delete it when you find it done.
   `startDate` and `averageRating` in either direction. Name any further
   filters wanted before starting, rather than reading this as filters
   being missing.
-- **A search result the provider turns out not to carry vanishes
-  from under the user, until the video sources ship, and a kept card
-  is not marked yet.** With the video sources' switch on the search
-  page no longer removes a card: every card paints at once and stays
-  where it is, a late "not carried" included, and carries its verdict
-  ([`sources.md`](./sources.md#a-cards-check)); the search box's live
-  results keep such shows too. What remains is drawing it. The
-  maintainer chose the look (2026-12-07): a medium dim, a "No video"
-  line under the title in place of the episode count and rating,
-  nothing on the poster, the card still opening its page, order and
-  count unchanged, and on the next visit the same, dimmed from the
-  first paint; Home's rows and the similar-titles strip keep leaving
-  such shows out. Until it is drawn, a kept card looks like any
-  other. With the switch off the released page still removes it.
-  Search's exclusion of music videos is still to be revisited
-  (maintainer, 2026-11-16): they are kept out because Kitsu lists far
-  more of them than the provider serves, so they would belong in
-  search only if that ratio were good, and how many the video
-  sources serve is not measured. The revisit covers the detail page
-  too, which holds every music video unavailable, the ones the
+- **Search leaves music videos out.** The exclusion is still to be
+  revisited (maintainer, 2026-11-16): they are kept out because Kitsu
+  lists far more of them than the provider serves, so they would
+  belong in search only if that ratio were good, and how many the
+  video sources serve is not measured. The revisit covers the detail
+  page too, which holds every music video unavailable, the ones the
   provider does play included, and the search page's type filters,
-  which offer none for music.
+  which offer none for music. (A search result the provider turns out
+  not to carry no longer vanishes with the video sources' switch on:
+  it stays where it is, marked "No video",
+  [`sources.md`](./sources.md#a-cards-check). With the switch off the
+  released page still removes it, which ends when the switch does.)
 - **Search has no title order.** Kitsu cannot sort a text search by
   title: `sort=canonicalTitle` and `sort=slug` answer 500, and
   `titles.en` is refused as a sort criterion. Sorting only the pages
