@@ -78,21 +78,19 @@ export function settingsWrites(): WriteChain {
  *  settings write has no timeout of its own, and a page must not wait
  *  on a hung one forever. Writes made after still go after it. */
 export function settled(run: WriteChain, boundMs: number): Promise<void> {
-	return new Promise<void>((resolve) => {
-		const bound = setTimeout(resolve, boundMs);
-		void run.last().then(() => {
-			clearTimeout(bound);
-			resolve();
-		});
-	});
+	return within(run.last(), boundMs);
 }
 
 /** Once `wait` settles, or after `boundMs`, whichever comes first. */
 export function within(wait: Promise<unknown>, boundMs: number): Promise<void> {
-	// Stub: does not wait.
-	void wait;
-	void boundMs;
-	return Promise.resolve();
+	return new Promise<void>((resolve) => {
+		const bound = setTimeout(resolve, boundMs);
+		const done = () => {
+			clearTimeout(bound);
+			resolve();
+		};
+		void wait.then(done, done);
+	});
 }
 
 /** A fresh chain of settings writes, for a test scenario of its own. */

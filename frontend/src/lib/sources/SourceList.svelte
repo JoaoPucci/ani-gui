@@ -23,6 +23,7 @@
 	import { onBusy, toCheck } from './check-steps';
 	import { cancelsClick } from './switches';
 	import { pendingWrites } from '$lib/settings/pending-writes';
+	import { READ_WAIT_MS, within } from '$lib/settings/write-chain';
 
 	interface Props {
 		/** The switched-off list the settings hold now. */
@@ -60,7 +61,9 @@
 		failed: (e) => failed(e),
 		changed: () => pendingWrites.report()
 	});
-	onMount(() => void control.load());
+	// The rows are read once the writes held back or still out have
+	// landed, a press a page closed before left queued included.
+	onMount(() => void within(pendingWrites.flush(), READ_WAIT_MS).then(() => control.load()));
 	// A close waits for the presses still queued ($lib/settings/pending-writes).
 	// Leaving the page does not stop them, so they stay held until done.
 	const releasePresses = pendingWrites.hold({ waiting: control.pending, close: control.drained });

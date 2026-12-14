@@ -51,7 +51,7 @@
 		saveLanded,
 		sendInTurn,
 		settingsWrites,
-		settled
+		within
 	} from '$lib/settings/write-chain';
 	import { createTypedWrite } from '$lib/settings/typed-write';
 	import { pendingWrites } from '$lib/settings/pending-writes';
@@ -112,9 +112,15 @@
 	onDestroy(reads.end);
 	onMount(() => {
 		// Read once the writes a page closed before left out have landed,
-		// so the page draws what they saved and its saves carry it.
+		// those it held back too (a switch press still queued, a type
+		// change still asked about), so the page draws what they saved
+		// and its saves carry it.
 		void reads
-			.keep(settled(inTurn, READ_WAIT_MS).then(() => settingsGet({ signal: reads.signal })))
+			.keep(
+				within(pendingWrites.flush(), READ_WAIT_MS).then(() =>
+					settingsGet({ signal: reads.signal })
+				)
+			)
 			.then((c) => {
 				cfg = c;
 				savedOrder = c.watch_order;
@@ -252,8 +258,16 @@
 		externalPlayerCommandAfterKindChange,
 		() => cfg,
 		(next) => persist(next, ['save', 'save_kind']),
-		(e) => (errorBlock = failed(errorBlock, 'save_kind', describeSettingsFailure(e)))
+		(e) => (errorBlock = failed(errorBlock, 'save_kind', describeSettingsFailure(e))),
+		() => pendingWrites.report()
 	);
+	// A close waits for a change still asked about or saving. Leaving
+	// the page does not stop it, so it stays held until done.
+	const releaseKind = pendingWrites.hold({
+		waiting: changeKind.pending,
+		close: changeKind.drained
+	});
+	onDestroy(() => void changeKind.drained().then(releaseKind));
 	function setExternalPlayerKind(kind: ExternalPlayerKind) {
 		void changeKind(kind);
 	}
