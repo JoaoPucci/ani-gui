@@ -38,6 +38,15 @@ describe('withOffer', () => {
 		expect(book).toEqual({ k1: { offered: holed, extras: ['7.5'] } });
 	});
 
+	it('keeps what it had when a check settles nothing', () => {
+		const book = withOffer({}, 'k1', answer());
+		expect(withOffer(book, 'k1', answer({ offered: none, unsettled: 'unanswered' }))).toBe(book);
+		// A refusal by name settles the show, and is kept as any answer.
+		expect(withOffer(book, 'k1', answer({ offered: none, unsettled: 'refused' }))).toEqual({
+			k1: { offered: none, extras: [] }
+		});
+	});
+
 	it('keeps nothing from an answer that says nothing past its count', () => {
 		const book: ShowOffers = { k1: { offered: holed, extras: [] } };
 		expect(withOffer(book, 'k1', { available: true, episode_count: 4 })).toBe(book);
@@ -147,6 +156,14 @@ describe('checkHeldAgain', () => {
 		const h = deps(async () => {
 			throw new Error('down');
 		});
+		expect(await checkHeldAgain(5, h.deps)).toBe(false);
+		expect(h.log).toEqual(['busy', 'idle', 'still']);
+	});
+
+	it('says it still cannot be played when the check settles nothing, and keeps nothing', async () => {
+		const h = deps(async () =>
+			answer({ episode_count: 10, offered: none, unsettled: 'unanswered' })
+		);
 		expect(await checkHeldAgain(5, h.deps)).toBe(false);
 		expect(h.log).toEqual(['busy', 'idle', 'still']);
 	});

@@ -165,7 +165,9 @@ describe('a Continue card that cannot be played right now', () => {
 		const again = mountRow(4, (checked) => offer(checked));
 
 		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
-		expect(card()?.getAttribute('aria-label')).toBe(m.home_card_held_aria({ title: SHOW }));
+		expect(card()?.getAttribute('aria-label')).toBe(
+			m.home_card_held_episode_aria({ title: SHOW, episode: '5' })
+		);
 		expect(played()).toEqual([]);
 
 		card()!.click();
@@ -176,6 +178,27 @@ describe('a Continue card that cannot be played right now', () => {
 	it('says the show still cannot be played when the check finds it still held', async () => {
 		launchedWith(true);
 		const again = mountRow(4, () => offer(false));
+
+		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
+		card()!.click();
+		await vi.waitFor(
+			() =>
+				expect(toastStore.items.map((t) => t.message)).toContain(
+					m.home_card_held_still({ title: SHOW })
+				),
+			{ timeout: 8000 }
+		);
+		expect(again).toEqual([true]);
+		expect(played()).toEqual([]);
+		expect(held()).toBe(true);
+	});
+
+	it('keeps the card held when a check settles nothing', async () => {
+		launchedWith(true);
+		// Checked again, nobody answers: what is kept still stands.
+		const again = mountRow(4, (checked) =>
+			checked ? { ...offer(true), unsettled: 'unanswered' } : offer(false)
+		);
 
 		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
 		card()!.click();
