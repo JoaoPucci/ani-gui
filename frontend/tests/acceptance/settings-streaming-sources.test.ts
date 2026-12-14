@@ -358,6 +358,57 @@ describe('with the rollout switch on', () => {
 		);
 	});
 
+	it("an answer read before another source's check recorded it does not draw that source back down", async () => {
+		launchedWith(true);
+		const since = Math.floor(Date.now() / 1000) - 600;
+		const at = (health_stamp: number, thirdUp: boolean): SourceRow[] => [
+			{ ...ALL_ON[0], health_stamp },
+			{ ...ALL_ON[1], health_stamp },
+			thirdUp
+				? { ...ALL_ON[2], health_stamp }
+				: { ...ALL_ON[2], reachable: false, since, strikes: 1, health_stamp }
+		];
+		useBackend([at(1, false), at(4, true)]);
+		// The first source's answer was read while the third was still
+		// down, and comes in after the third's check found it answering.
+		let releaseFirst = () => {};
+		const firstHeld = new Promise<void>((resolve) => (releaseFirst = resolve));
+		let releaseRead = () => {};
+		const readHeld = new Promise<void>((resolve) => (releaseRead = resolve));
+		let reads = 0;
+		server.use(
+			http.post(`${API_BASE}/api/sources/check`, async ({ request }) => {
+				const { source } = (await request.json()) as { source: string };
+				if (source === 'first') {
+					await firstHeld;
+					return HttpResponse.json<SourceCheckAnswer>({ sources: at(2, false), checked: true });
+				}
+				return HttpResponse.json<SourceCheckAnswer>({ sources: at(3, true), checked: true });
+			}),
+			http.get(`${API_BASE}/api/sources`, async () => {
+				reads += 1;
+				if (reads > 1) await readHeld;
+				return HttpResponse.json<SourcesList>({ sources: reads > 1 ? at(4, true) : at(1, false) });
+			})
+		);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(checkOn()).not.toBeNull(), { timeout: 3000 });
+		expect(rowOf('third')?.textContent).toContain(m.settings_sources_unreachable_note());
+		checkOn()?.click();
+		await vi.waitFor(
+			() => expect(rowOf('third')?.textContent).toContain(m.settings_sources_reachable()),
+			{ timeout: 3000 }
+		);
+		releaseFirst();
+		// Both answers are in; the read after them is held.
+		await vi.waitFor(() => expect(checkOn()?.getAttribute('aria-busy')).toBe('false'), {
+			timeout: 3000
+		});
+		expect(rowOf('third')?.textContent).toContain(m.settings_sources_reachable());
+		expect(rowOf('third')?.textContent).not.toContain(m.settings_sources_unreachable_note());
+		releaseRead();
+	});
+
 	it('a source this build cannot make offers no check and says nothing of its site', async () => {
 		launchedWith(true);
 		useBackend([[row('first', { usable_here: false, on: false }), ALL_ON[1], ALL_ON[2]]]);
