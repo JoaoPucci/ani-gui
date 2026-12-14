@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
 import {
@@ -510,6 +511,86 @@ describe('rows read before a switch was saved', () => {
 		expect(t.last().rows[0].reachable).toBe(true);
 		// The rest of that read is drawn: b's switch as saved.
 		expect(onOf(t.last(), 'b')).toBe(false);
+	});
+
+	/** Saves that wait until landed, oldest first. */
+	function deferredSaves(t: ReturnType<typeof backed>, stored: () => string[]) {
+		const out: (() => void)[] = [];
+		t.deps.saveOff.mockImplementation(
+			(off: string[]) =>
+				new Promise<void>((resolve) =>
+					out.push(() => {
+						stored().splice(0, stored().length, ...off);
+						resolve();
+					})
+				)
+		);
+		return {
+			pending: () => out.length,
+			land: () => out.shift()?.()
+		};
+	}
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+	it('off, on, off pressed before the first save lands stays off until the last save lands, and Check now does not ask it', async () => {
+		const t = backed([row('a'), row('b')]);
+		const saves = deferredSaves(t, () => t.deps.storedOff() as string[]);
+		await t.c.load();
+		const pressed = [t.c.toggle('a'), t.c.toggle('a'), t.c.toggle('a')];
+		expect(onOf(t.last(), 'a')).toBe(false);
+		await settle();
+		// The first save (off) lands, then the second (on).
+		saves.land();
+		await settle();
+		expect(onOf(t.last(), 'a')).toBe(false);
+		saves.land();
+		await settle();
+		expect(onOf(t.last(), 'a')).toBe(false);
+		t.deps.check.mockClear();
+		await t.c.checkOn();
+		expect(t.deps.check.mock.calls).toEqual([['b']]);
+		saves.land();
+		await Promise.all(pressed);
+		expect(onOf(t.last(), 'a')).toBe(false);
+		expect(t.deps.storedOff()).toEqual(['a']);
+	});
+
+	it('draws every switch as last pressed until its saves land, and Check now never asks one last pressed off', async () => {
+		const step = fc.constantFrom('press a', 'press b', 'land', 'check');
+		await fc.assert(
+			fc.asyncProperty(fc.array(step, { maxLength: 14 }), async (steps) => {
+				const t = backed([row('a'), row('b'), row('c')]);
+				const saves = deferredSaves(t, () => t.deps.storedOff() as string[]);
+				await t.c.load();
+				const last: Record<string, boolean> = {};
+				const runs: Promise<void>[] = [];
+				for (const s of steps) {
+					if (s === 'land') saves.land();
+					else if (s === 'check') {
+						t.deps.check.mockClear();
+						runs.push(t.c.checkOn());
+						const asked = t.deps.check.mock.calls.map(([id]) => id);
+						for (const id of asked) expect(last[id] ?? true).toBe(true);
+					} else {
+						const id = s.slice(-1);
+						runs.push(t.c.toggle(id));
+						last[id] = !(last[id] ?? true);
+					}
+					await settle();
+					for (const [id, on] of Object.entries(last)) expect(onOf(t.last(), id)).toBe(on);
+				}
+				while (saves.pending() > 0) {
+					saves.land();
+					await settle();
+				}
+				await Promise.all(runs);
+				for (const [id, on] of Object.entries(last)) {
+					expect(onOf(t.last(), id)).toBe(on);
+					expect(t.deps.storedOff().includes(id)).toBe(!on);
+				}
+			}),
+			{ numRuns: 200, examples: [[['press a', 'press a', 'press a', 'land', 'land', 'check']]] }
+		);
 	});
 
 	it('a switch pressed before the list is read saves nothing', async () => {
