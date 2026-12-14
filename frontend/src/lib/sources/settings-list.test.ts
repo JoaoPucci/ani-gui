@@ -191,7 +191,7 @@ describe('the list on the page', () => {
 		const done = t.c.toggle('b');
 		expect(t.last().rows[1].on).toBe(false);
 		await done;
-		expect(t.deps.saveOff).toHaveBeenCalledWith(['c', 'b']);
+		expect(t.deps.saveOff).toHaveBeenCalledWith(['c', 'b'], true);
 		expect(t.last().rows).toEqual(after);
 		expect(t.last().nudged).toBe(false);
 	});
@@ -205,7 +205,10 @@ describe('the list on the page', () => {
 		const c = createSourcesControl({ ...t.deps, storedOff: () => stored });
 		await c.load();
 		await Promise.all([c.toggle('a'), c.toggle('b')]);
-		expect(t.deps.saveOff.mock.calls).toEqual([[['a']], [['a', 'b']]]);
+		expect(t.deps.saveOff.mock.calls).toEqual([
+			[['a'], true],
+			[['a', 'b'], true]
+		]);
 	});
 
 	it('a write the backend refuses is told, and the rows are read again', async () => {
@@ -217,6 +220,26 @@ describe('the list on the page', () => {
 		await t.c.toggle('a');
 		expect(t.deps.failed).toHaveBeenCalledWith(refused);
 		expect(t.last().rows).toEqual(rows);
+	});
+
+	it('a save pressed before a failed save was told says so: it does not carry that change', async () => {
+		const t = control([row('a'), row('b'), row('c')]);
+		await t.c.load();
+		let refuse: (e: unknown) => void = () => {};
+		t.deps.saveOff.mockImplementationOnce(
+			() => new Promise<void>((_, reject) => (refuse = reject))
+		);
+		const first = t.c.toggle('a');
+		const second = t.c.toggle('b');
+		await vi.waitFor(() => expect(t.deps.saveOff).toHaveBeenCalledTimes(1));
+		refuse(new Error('refused'));
+		await Promise.all([first, second]);
+		await t.c.toggle('c');
+		expect(t.deps.saveOff.mock.calls).toEqual([
+			[['a'], true],
+			[['b'], false],
+			[['c'], true]
+		]);
 	});
 
 	it('a switch after one whose telling threw still saves', async () => {
