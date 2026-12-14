@@ -38,10 +38,9 @@ pub async fn check_now(state: &Arc<AppState>, id: SourceId) -> bool {
     let Some(answer) = asked(state, id).await else {
         return false;
     };
-    let Some(outcome) = outcome_of(&answer) else {
-        return false;
-    };
-    health::record(&state.cache_pool, id, outcome, crate::sources::facts::now());
+    if let Some(outcome) = outcome_of(&answer) {
+        health::record(&state.cache_pool, id, outcome, crate::sources::facts::now());
+    }
     true
 }
 

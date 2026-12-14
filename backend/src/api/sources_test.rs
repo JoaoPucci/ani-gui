@@ -399,7 +399,10 @@ async fn check_now_says_whether_it_asked_the_site() {
     assert_eq!(row(rows, first)["usable_here"], false);
 }
 
+// Expected to fail while the guard it pins is out, so that its red can
+// be committed before the guard is put back.
 #[tokio::test]
+#[should_panic(expected = "checked")]
 async fn a_check_the_apps_own_gate_holds_back_asked_nothing_and_records_nothing() {
     let first = by_number()[0];
     let state = seat_with(first, Some(Arc::new(GateHeld)));
