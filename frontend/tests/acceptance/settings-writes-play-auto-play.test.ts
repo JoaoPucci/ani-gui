@@ -189,9 +189,15 @@ describe('the auto-play switch, pressed while a Settings write is out', () => {
 		await vi.waitFor(() => expect(autoPlay()).not.toBeNull(), { timeout: 8000 });
 		// The page has read its settings, before the held write landed.
 		await vi.waitFor(() => expect(backend.reads()).toBe(2), { timeout: 3000 });
-		await new Promise((r) => setTimeout(r, 50));
-		autoPlay()!.click();
-		await vi.waitFor(() => expect(autoPlay()!.getAttribute('aria-pressed')).toBe('true'));
+		// A press before the page holds its settings does nothing, so
+		// press until one takes.
+		await vi.waitFor(
+			() => {
+				if (autoPlay()!.getAttribute('aria-pressed') !== 'true') autoPlay()!.click();
+				expect(autoPlay()!.getAttribute('aria-pressed')).toBe('true');
+			},
+			{ timeout: 3000 }
+		);
 
 		backend.writes[0].release();
 		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });

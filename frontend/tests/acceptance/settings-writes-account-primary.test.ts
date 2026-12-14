@@ -35,6 +35,7 @@ import AccountPage from '../../src/routes/account/+page.svelte';
 import { __resetApiBaseForTests, type AppInfo, type Config } from '../../src/lib/api';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import { primaryAccountStore } from '../../src/lib/account/primary-store.svelte';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
 import type { ListEntry, PersistedAccount, Provider } from '../../src/lib/account/types';
 
 const SAVED: PersistedAccount = {
@@ -72,12 +73,13 @@ afterEach(() => {
 	target.remove();
 	for (const p of ['anilist', 'mal', 'inhouse'] as const) accountStore.setDisconnected(p);
 	primaryAccountStore.set(null);
+	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
 	(window as unknown as { aniGui?: unknown }).aniGui = undefined;
 });
 
 /** A backend whose settings writes are held until released, and whose
  *  reads answer what the last write to land saved. */
-function heldSettings(start: Config) {
+function heldSettings(start: Config, failedRead?: (read: number) => Promise<void> | null) {
 	let stored = start;
 	let reads = 0;
 	const writes: { body: Config; release: () => void }[] = [];
@@ -91,8 +93,13 @@ function heldSettings(start: Config) {
 	);
 	// Used after the handlers above, these answer first.
 	server.use(
-		http.get(`${API_BASE}/api/settings`, () => {
+		http.get(`${API_BASE}/api/settings`, async () => {
 			reads += 1;
+			const failing = failedRead?.(reads);
+			if (failing) {
+				await failing;
+				return new HttpResponse(null, { status: 500 });
+			}
 			return HttpResponse.json<Config>(stored);
 		}),
 		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
@@ -130,6 +137,20 @@ function makePrimary(provider: Provider): HTMLButtonElement | undefined {
 	);
 }
 
+/** Pick `provider` as primary. A pick before the page holds its
+ *  settings does nothing, so pick until one takes: the card then
+ *  offers no "Make primary". */
+async function pick(provider: Provider) {
+	await vi.waitFor(() => expect(makePrimary(provider)).toBeDefined(), { timeout: 3000 });
+	await vi.waitFor(
+		() => {
+			makePrimary(provider)?.click();
+			expect(makePrimary(provider)).toBeUndefined();
+		},
+		{ timeout: 3000 }
+	);
+}
+
 describe('the primary tracker, picked while a Settings write is out', () => {
 	it('saves after that write, with what it saved', async () => {
 		const backend = heldSettings({ ...appConfig(), image_cache_cap_mb: 100, primary_account: '' });
@@ -146,9 +167,7 @@ describe('the primary tracker, picked while a Settings write is out', () => {
 		app = mount(AccountPage, { target });
 		// The page has read its settings, before the held write landed.
 		await vi.waitFor(() => expect(backend.reads()).toBe(2), { timeout: 3000 });
-		await vi.waitFor(() => expect(makePrimary('mal')).toBeDefined(), { timeout: 3000 });
-		await new Promise((r) => setTimeout(r, 50));
-		makePrimary('mal')!.click();
+		await pick('mal');
 
 		backend.writes[0].release();
 		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
@@ -157,5 +176,31 @@ describe('the primary tracker, picked while a Settings write is out', () => {
 			timeout: 3000
 		});
 		expect(backend.stored().image_cache_cap_mb).toBe(750);
+	});
+});
+
+describe('a primary pick whose settings cannot be read at its turn', () => {
+	it('saves nothing, puts the primary back, and says the save failed', async () => {
+		// The page's own read answers. The one at the pick's turn fails
+		// once let go, after the pick has shown.
+		let fail = () => {};
+		const failed = new Promise<void>((resolve) => (fail = resolve));
+		const backend = heldSettings({ ...appConfig(), primary_account: '' }, (read) =>
+			read > 1 ? failed : null
+		);
+		app = mount(AccountPage, { target });
+		await vi.waitFor(() => expect(backend.reads()).toBe(1), { timeout: 3000 });
+		await pick('mal');
+		expect(primaryAccountStore.value).toBe('mal');
+		fail();
+		await vi.waitFor(
+			() =>
+				expect(toastStore.items.map((t) => t.message)).toContain(m.account_primary_save_error()),
+			{ timeout: 3000 }
+		);
+		expect(backend.reads()).toBe(2);
+		expect(backend.writes).toHaveLength(0);
+		expect(makePrimary('mal')).toBeDefined();
+		expect(primaryAccountStore.value).toBeNull();
 	});
 });
