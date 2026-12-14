@@ -269,11 +269,12 @@ describe('a Continue card that cannot be played right now', () => {
 
 	it("shows the episode past the gap it leads to, with that episode's title", async () => {
 		launchedWith(true);
-		const asked: string[] = [];
+		// Home's own handlers answer no episodes; these, put in after
+		// them, answer ten.
+		mountRow(6, () => offer(false));
 		server.use(
-			http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
-				asked.push(new URL(request.url).searchParams.get('page') ?? '1');
-				return HttpResponse.json<KitsuEpisode[]>(
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, () =>
+				HttpResponse.json<KitsuEpisode[]>(
 					Array.from({ length: 10 }, (_, i) => ({
 						id: `ep-${i + 1}`,
 						number: i + 1,
@@ -285,13 +286,13 @@ describe('a Continue card that cannot be played right now', () => {
 						length: 24,
 						airdate: null
 					}))
-				);
-			})
+				)
+			)
 		);
-		mountRow(6, () => offer(false));
 
-		await vi.waitFor(() => expect(offers(7)).toBe(true), { timeout: 8000 });
 		await vi.waitFor(() => expect(text()).toContain('The Title of 7'), { timeout: 8000 });
+		card()!.click();
+		await vi.waitFor(() => expect(played()).toContain('7'), { timeout: 8000 });
 	});
 
 	it('replays the last episode with the switch off, as released', async () => {
