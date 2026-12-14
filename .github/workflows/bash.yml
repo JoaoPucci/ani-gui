@@ -47,7 +47,7 @@ jobs:
           # their resolved shape against the recorded snapshot, and the
           # composite actions because arch checks the bats cases run
           # read them and these jobs install through one.
-          if grep -qE '^(tests/bash/|tests/arch/|tests/tools/|tests/fixtures/|tools/workflow-snapshot\.py$|tools/rust-workflow-filter\.sh$|tools/packages-filter\.sh$|tools/package-shape\.sh$|tools/release-filter\.sh$|tools/trust-evidence-gate\.sh$|tools/rust-lcov\.sh$|tools/hostile-tmpdir\.sh$|tools/alongside\.sh$|tools/headless-wayland\.sh$|tools/appimage-catalog-check\.sh$|\.gitignore$|\.github/workflows/[^/]+\.ya?ml$|\.github/actions/)' <<<"$changed"; then
+          if grep -qE '^(tests/bash/|tests/arch/|tests/tools/|tests/fixtures/|tools/workflow-snapshot\.py$|tools/rust-workflow-filter\.sh$|tools/packages-filter\.sh$|tools/package-shape\.sh$|tools/release-filter\.sh$|tools/trust-evidence-gate\.sh$|tools/measure-trusts\.sh$|tools/rust-lcov\.sh$|tools/hostile-tmpdir\.sh$|tools/alongside\.sh$|tools/headless-wayland\.sh$|tools/appimage-catalog-check\.sh$|\.gitignore$|\.github/workflows/[^/]+\.ya?ml$|\.github/actions/)' <<<"$changed"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"

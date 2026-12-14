@@ -43,3 +43,29 @@ proptest! {
         prop_assert!(!far(file, minutes));
     }
 }
+
+proptest! {
+    /// What a second file says of a first is decided by the two
+    /// questions the check asks, in its order: the same length
+    /// confirms, else a second near Kitsu's length replaces, else
+    /// nothing.
+    #[test]
+    fn second_follows_same_then_far(
+        mine in proptest::option::of(secs()),
+        theirs in proptest::option::of(secs()),
+        minutes in 1u32..300,
+    ) {
+        let expected = match (mine, theirs) {
+            (Some(a), Some(b)) if same(a, b) => Second::Confirms,
+            (_, Some(b)) if !far(b, minutes) => Second::Replaces,
+            _ => Second::SaysNothing,
+        };
+        prop_assert_eq!(second(mine, theirs, minutes), expected);
+    }
+
+    /// A second file never replaces a first it is the same length as.
+    #[test]
+    fn the_same_length_never_replaces(a in secs(), minutes in 1u32..300) {
+        prop_assert_eq!(second(Some(a), Some(a), minutes), Second::Confirms);
+    }
+}

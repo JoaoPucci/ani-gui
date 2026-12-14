@@ -43,6 +43,7 @@ pub mod health;
 pub mod joins;
 pub mod kept_revision;
 pub mod listing;
+pub mod measure;
 pub mod notes;
 pub mod numbering;
 pub mod registry;

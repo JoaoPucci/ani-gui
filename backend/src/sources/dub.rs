@@ -140,16 +140,35 @@ pub struct Judgment {
 /// says: a source the self-check caught on this install is checked
 /// whatever its descriptor declares ([`install`]).
 pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: bool) -> Judgment {
+    examine_trusting(judging, served, trusted).await.judgment
+}
+
+/// What judging a file found, with what its master declared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Examined {
+    /// What [`judge_trusting`] answers.
+    pub judgment: Judgment,
+    /// What the file's master declared of its audio, when it was read:
+    /// `None` when a kept verdict answered, or the master could not be
+    /// read. A file that plays as a dub because it declares a track a
+    /// dub starts on ([`Declared::Yes`]) is told here from one the
+    /// comparison found real ([`Declared::Silent`]).
+    pub declared: Option<Declared>,
+}
+
+/// [`judge_trusting`], saying what the file's master declared: what the
+/// re-measure of the trusts reads.
+pub async fn examine_trusting(judging: &Judging<'_>, served: &Served, trusted: bool) -> Examined {
     let file = judging.file(served);
     let kept = kept::read(judging.pool, &file);
     if let Some(judged) = kept_answer(kept, trusted) {
-        return Judgment {
+        return Examined::unread(Judgment {
             judged,
             unchecked: kept == Some(Kept::Unchecked),
-        };
+        });
     }
     let Some(files) = judging.source.files() else {
-        return Judgment::of(Judged::Plays);
+        return Examined::unread(Judgment::of(Judged::Plays));
     };
     let started = tokio::time::Instant::now();
     let referer = served.stream.referer.as_deref();
@@ -158,12 +177,12 @@ pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: boo
         files.text(&judging.cx, &served.stream.url, referer),
     );
     let Ok(Ok((text, from))) = read.await else {
-        return Judgment::of(Judged::Plays);
+        return Examined::unread(Judgment::of(Judged::Plays));
     };
     let defines = defines(&text, &from);
     let text = as_read(&text, &from, &Variables::new());
     let declared = dub_declared(text.as_bytes());
-    match (declared, trusted) {
+    let judgment = match (declared, trusted) {
         (Declared::Yes, _) => Judgment::of(judging.kept(&file, Kept::Real)),
         (Declared::Unclear, _) => Judgment::of(Judged::Plays),
         (Declared::No, _) => Judgment::of(judging.no_dub(false)),
@@ -181,6 +200,20 @@ pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: boo
             let left = judging.reads.saturating_sub(started.elapsed());
             let copy = served.listed.as_ref().and_then(|row| row.copy);
             Judgment::of(judging.compared(&*files, &dub, &file, copy, left).await)
+        }
+    };
+    Examined {
+        judgment,
+        declared: Some(declared),
+    }
+}
+
+impl Examined {
+    /// `judgment`, reached with no master read.
+    const fn unread(judgment: Judgment) -> Self {
+        Self {
+            judgment,
+            declared: None,
         }
     }
 }

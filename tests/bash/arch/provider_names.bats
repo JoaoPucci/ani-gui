@@ -2,10 +2,12 @@
 #
 # What the provider-names check holds: a video source is named only
 # under its own directory, in the registry, in the trust files, under
-# its site client, and in the files of a list that only shrinks; no
-# source reaches into another's module; the offer names nothing of
-# the scraper; and no file under the frontend's code or its tests
-# names a source.
+# its site client, under the trusts' re-measure example, and in the
+# files of a list that only shrinks, and
+# that holds for the backend's examples, integration tests, benches
+# and build script as for its library; no source reaches into
+# another's module; the offer names nothing of the scraper; and no
+# file under the frontend's code or its tests names a source.
 #
 # Each case runs the real check against a repository it builds,
 # through the ARCH_REPO_ROOT seam every check in tests/arch/ takes.
@@ -44,6 +46,9 @@ planted_repo() {
     plant backend/src/scraper/direct/mod.rs '// reads beta by number'
     plant backend/src/scraper/embed_hosts/mod.rs '// decodes beta'
     plant backend/src/commands/play.rs "$(printf '// asks alpha\nfn alpha_first() {}\nfn other() {}')"
+    plant backend/examples/tool/main.rs '// no source here'
+    plant backend/examples/measure_trusts/main.rs '// measures alpha against beta'
+    plant backend/tests/flow.rs '// no source here'
     plant frontend/src/lib/keys.test.ts '// a key under omega, a label no source has'
     plant frontend/src/lib/keys.ts '// no source here'
     plant frontend/tests/acceptance/home.test.ts '// rows under omega'
@@ -116,6 +121,42 @@ planted_repo() {
     [[ "$output" == *"backend/src/commands/play_test.rs names alpha on 1 line(s) and is not on the list"* ]]
 }
 
+@test "an example that names a source is caught" {
+    root=$(planted_repo)
+    plant backend/examples/tool/main.rs "$(printf '// asks alpha\nconst SUBJECT: &str = "alpha";')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/examples/tool/main.rs names alpha on 2 line(s) and is not on the list"* ]]
+}
+
+@test "an integration test that names a source is caught" {
+    root=$(planted_repo)
+    plant backend/tests/flow.rs '// beta answers'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/tests/flow.rs names beta on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a bench or a build script that names a source is caught when there is one" {
+    root=$(planted_repo)
+    plant backend/benches/speed.rs '// times alpha'
+    plant backend/build.rs '// stages beta'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/benches/speed.rs names alpha on 1 line(s) and is not on the list"* ]]
+    [[ "$output" == *"backend/build.rs names beta on 1 line(s) and is not on the list"* ]]
+}
+
+@test "an example on the list passes at its count and fails past it" {
+    root=$(planted_repo)
+    plant backend/examples/tool/main.rs '// asks alpha'
+    printf 'alpha\t2\tbackend/src/commands/play.rs\nalpha\t1\tbackend/examples/tool/main.rs\n' \
+        >"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+
+    plant backend/examples/tool/main.rs "$(printf '// asks alpha\n// alpha again')"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/examples/tool/main.rs names alpha on 2 line(s) and its entry allows 1: the list only shrinks"* ]]
+}
+
 @test "a listed file that names its source on one more line is caught" {
     root=$(planted_repo)
     plant backend/src/commands/play.rs "$(printf '// asks alpha\nfn alpha_first() {}\nfn alpha_again() {}')"
@@ -147,6 +188,34 @@ planted_repo() {
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"backend/src/scraper/alpha/mod.rs is where alpha may be named with no entry: remove its entry"* ]]
     [[ "$output" != *"backend/src/scraper/alpha/mod.rs no longer names alpha"* ]]
+}
+
+@test "the trusts' re-measure example may name any source with no entry" {
+    # Picking the sources it measures is what the example is for, so
+    # its names are not debt the list could ever pay down.
+    root=$(planted_repo)
+    plant backend/examples/measure_trusts/main.rs "$(printf '// measures alpha\n// against beta')"
+    plant backend/examples/measure_trusts/args.rs '// alpha first'
+    plant backend/examples/measure_trusts/report/lines.rs '// beta second'
+    plant backend/examples/measure_trusts/shows.tsv "$(printf '1\talpha\n2\tbeta')"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    [ "$status" -eq 0 ]
+}
+
+@test "an entry for the trusts' re-measure example is called needless" {
+    root=$(planted_repo)
+    plant backend/examples/measure_trusts/main.rs '// measures alpha'
+    printf 'alpha\t1\tbackend/examples/measure_trusts/main.rs\n' \
+        >>"$root/tests/arch/provider_names.allow"
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/examples/measure_trusts/main.rs is where alpha may be named with no entry: remove its entry"* ]]
+}
+
+@test "only the re-measure's own directory is excused among the examples" {
+    root=$(planted_repo)
+    plant backend/examples/measure_trusts_extra/main.rs '// alpha'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"backend/examples/measure_trusts_extra/main.rs names alpha on 1 line(s) and is not on the list"* ]]
 }
 
 @test "an entry for a file that is gone must leave the list" {
@@ -419,6 +488,30 @@ TREE_UNREAD='not every file under backend/src can be read'
     [[ "$output" != *"An entry is lowered"* ]]
 }
 
+@test "an example that cannot be read stops the check too" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    plant backend/examples/tool/locked.rs '// alpha'
+    chmod 000 "$root/backend/examples/tool/locked.rs"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    chmod 644 "$root/backend/examples/tool/locked.rs"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"arch/provider_names FAIL: not every file under backend/examples can be read"* ]]
+    [[ "$output" == *"backend/examples/tool/locked.rs"* ]]
+}
+
+@test "a build script that cannot be read stops the check too" {
+    [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
+    root=$(planted_repo)
+    plant backend/build.rs '// alpha'
+    chmod 000 "$root/backend/build.rs"
+    ARCH_REPO_ROOT="$root" run sh "$CHECK"
+    chmod 644 "$root/backend/build.rs"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"arch/provider_names FAIL: not every file under backend/build.rs can be read"* ]]
+    [[ "$output" != *"is named outside its own directory"* ]]
+}
+
 @test "a frontend file that cannot be read stops the check too" {
     [ "$(id -u)" -ne 0 ] || skip "root reads a file whatever its mode"
     root=$(planted_repo)
@@ -501,6 +594,25 @@ TREE_UNREAD='not every file under backend/src can be read'
     mv "$root/backend/src" "$root/backend/gone"
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"arch/provider_names FAIL: backend/src is missing or cannot be reached"* ]]
+}
+
+@test "the backend's examples or integration tests not there fail the same way" {
+    for tree in backend/examples backend/tests; do
+        root=$(planted_repo)
+        rm -r "${root:?}/$tree"
+        ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+        [[ "$output" == *"arch/provider_names FAIL: $tree is missing or cannot be reached"* ]]
+    done
+}
+
+@test "a benches that is a file is refused as not a directory, not as missing" {
+    # Cargo takes no targets from such a file, so the run fails; it is
+    # there, so "missing" would send the reader looking for nothing.
+    root=$(planted_repo)
+    plant backend/benches '// not a directory'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"arch/provider_names FAIL: backend/benches is not a directory"* ]]
+    [[ "$output" != *"missing"* ]]
 }
 
 @test "a list that cannot be reached is not called missing and nothing more" {
@@ -794,6 +906,13 @@ linked_backend() {
     plant backend/src/commands/kitsu.rs '// only gamma has this'
     ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
     [[ "$output" == *"backend/src/commands/kitsu.rs names gamma on 1 line(s) and is not on the list"* ]]
+}
+
+@test "a name out of place is reported against every place it may be" {
+    root=$(planted_repo)
+    plant backend/src/commands/kitsu.rs '// beta'
+    ARCH_REPO_ROOT="$root" run ! sh "$CHECK"
+    [[ "$output" == *"a video source is named outside its own directory, the registry, the trust files, its site client and the trusts' re-measure example, or"* ]]
 }
 
 @test "every difference is reported in one run" {
