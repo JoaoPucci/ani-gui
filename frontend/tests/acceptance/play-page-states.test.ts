@@ -46,6 +46,7 @@ import type {
 	SkipInterval
 } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
+import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 
 const KITSU_ID = '4013';
 
@@ -184,6 +185,7 @@ afterEach(() => {
 	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
 	restoreScroll?.();
 	restoreScroll = null;
+	delete (globalThis as { EventSource?: unknown }).EventSource;
 	if (app) unmount(app);
 	app = null;
 	target.remove();
@@ -572,6 +574,66 @@ describe("the player's row, with the video sources on", () => {
 		expect(card(5)?.getAttribute('data-joined')).toBe('5–6');
 		expect(card(5)?.classList.contains('ep-card-current')).toBe(true);
 	});
+
+	for (const when of ['before', 'after'] as const) {
+		it(`re-aims a jump made ${when} the first answer when the reading behind it lands with the joined file`, async () => {
+			launchWithSources();
+			// The wait on the reading goes by POST here, not a stream.
+			(globalThis as { EventSource?: unknown }).EventSource = class {
+				addEventListener() {}
+				close() {}
+			};
+			setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+			let answer = () => {};
+			const answered = new Promise<void>((r) => (answer = r));
+			let land = () => {};
+			const landed = new Promise<void>((r) => (land = r));
+			let waits = 0;
+			useBackend(() => joinedAcross());
+			let asked = 0;
+			server.use(
+				// The first answer goes out ahead of a reading, joining
+				// nothing yet; the read once more has the joined file.
+				http.post(`${API_BASE}/api/availability`, async () => {
+					asked += 1;
+					if (asked === 1) {
+						await answered;
+						return HttpResponse.json<ShowOffer>(
+							{ ...joinedAcross(), joined: [], pending: true, revision: 'r0' },
+							{ headers: { 'x-ani-gui-refill': '9' } }
+						);
+					}
+					return HttpResponse.json<ShowOffer>(joinedAcross());
+				}),
+				http.post(`${API_BASE}/api/refills/wait`, async () => {
+					waits += 1;
+					await landed;
+					return HttpResponse.json<RefillEnded[]>([{ ticket: 9, landed: true }]);
+				}),
+				http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
+			);
+			app = mount(PlayRoute, { target });
+
+			await vi.waitFor(() => expect(card(1)).not.toBeNull(), { timeout: 8000 });
+			if (when === 'before') {
+				jumpTo(6);
+				await vi.waitFor(() => expect(card(6)).not.toBeNull(), { timeout: 8000 });
+				answer();
+				await vi.waitFor(() => expect(waits).toBeGreaterThan(0), { timeout: 8000 });
+			} else {
+				answer();
+				// The wait goes out only once the first answer is in.
+				await vi.waitFor(() => expect(waits).toBeGreaterThan(0), { timeout: 8000 });
+				jumpTo(6);
+				await vi.waitFor(() => expect(card(6)).not.toBeNull(), { timeout: 8000 });
+			}
+			land();
+			await vi.waitFor(() => expect(card(5)?.getAttribute('data-joined')).toBe('5–6'), {
+				timeout: 8000
+			});
+			expect(card(6)).toBeNull();
+		});
+	}
 
 	it('takes Previous onto a hole as its card would: checks again, and plays it when it is back', async () => {
 		launchWithSources();

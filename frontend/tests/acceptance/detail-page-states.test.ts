@@ -664,6 +664,7 @@ describe('a show page with the video sources on', () => {
 			useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
 			catalogueCounts(14);
 			let asked = 0;
+			let waits = 0;
 			server.use(
 				// The first answer goes out ahead of a reading, joining
 				// nothing yet; the read once more has the joined file.
@@ -679,6 +680,7 @@ describe('a show page with the video sources on', () => {
 					return HttpResponse.json<ShowOffer>(joinedAt12(14));
 				}),
 				http.post(`${API_BASE}/api/refills/wait`, async () => {
+					waits += 1;
 					await landed;
 					return HttpResponse.json<RefillEnded[]>([{ ticket: 9, landed: true }]);
 				}),
@@ -696,8 +698,8 @@ describe('a show page with the video sources on', () => {
 				answer();
 			} else {
 				answer();
-				await vi.waitFor(() => expect(asked).toBe(1), { timeout: 5000 });
-				await new Promise((r) => setTimeout(r, 200));
+				// The wait goes out only once the first answer is in.
+				await vi.waitFor(() => expect(waits).toBeGreaterThan(0), { timeout: 5000 });
 				jumpOn(13);
 				await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('2'), {
 					timeout: 5000
@@ -711,6 +713,95 @@ describe('a show page with the video sources on', () => {
 			expect(page.url.searchParams.get('page')).toBe('1');
 		});
 	}
+
+	/** A backend whose first answer, in the subtitles, goes out ahead of
+	 *  a reading that never lands and joins nothing; every other answer
+	 *  has the joined file. Both hold fourteen back. Counts the waits. */
+	function slowReading() {
+		const seen = { waits: 0 };
+		(globalThis as { EventSource?: unknown }).EventSource = class {
+			addEventListener() {}
+			close() {}
+		};
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string; bypass_cache?: boolean };
+				const held = {
+					episode_count: 13,
+					withheld: [{ from: 14, to: 14, reason: 'not_hosted_yet' as const }]
+				};
+				if (body.mode !== 'dub' && body.bypass_cache !== true)
+					return HttpResponse.json<ShowOffer>(
+						{ ...joinedAt12(14), ...held, joined: [], pending: true, revision: 'r0' },
+						{ headers: { 'x-ani-gui-refill': '9' } }
+					);
+				return HttpResponse.json<ShowOffer>({ ...joinedAt12(14), ...held });
+			}),
+			http.post(`${API_BASE}/api/refills/wait`, async () => {
+				seen.waits += 1;
+				await new Promise(() => {});
+				return HttpResponse.json<RefillEnded[]>([]);
+			}),
+			http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
+		);
+		return seen;
+	}
+
+	it('does not turn the grid for the other audio asked while the reading behind a jump is out', async () => {
+		launchWithSources();
+		useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
+		catalogueCounts(14);
+		const seen = slowReading();
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		await vi.waitFor(() => expect(seen.waits).toBeGreaterThan(0), { timeout: 5000 });
+		landNavigations();
+		jumpOn(13);
+		await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('2'), {
+			timeout: 5000
+		});
+		vi.mocked(goto).mockClear();
+		Array.from(target.querySelectorAll<HTMLButtonElement>('button.seg-btn'))
+			.find((b) => b.textContent?.trim() === m.app_audio_dub())!
+			.click();
+		await vi.waitFor(
+			() =>
+				expect(
+					fetches.sent.some((r) => r.path === '/api/availability' && r.body.mode === 'dub')
+				).toBe(true),
+			{ timeout: 5000 }
+		);
+		await new Promise((r) => setTimeout(r, 500));
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+		expect(page.url.searchParams.get('page')).toBe('2');
+	});
+
+	it('does not turn the grid for a check again made while the reading behind a jump is out', async () => {
+		launchWithSources();
+		useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
+		catalogueCounts(14);
+		const seen = slowReading();
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		await vi.waitFor(() => expect(seen.waits).toBeGreaterThan(0), { timeout: 5000 });
+		landNavigations();
+		jumpOn(13);
+		await vi.waitFor(() => expect(held(14)).toBe(true), { timeout: 5000 });
+		vi.mocked(goto).mockClear();
+		// Fourteen, held, is checked again: the answer has the joined file.
+		tile(14)!.click();
+		await vi.waitFor(
+			() =>
+				expect(
+					fetches.sent.some((r) => r.path === '/api/availability' && r.body.bypass_cache)
+				).toBe(true),
+			{ timeout: 5000 }
+		);
+		await new Promise((r) => setTimeout(r, 500));
+		expect(page.url.searchParams.get('page')).toBe('2');
+	});
 
 	it('turns nothing on another show for a jump made on the show before', async () => {
 		launchWithSources();
