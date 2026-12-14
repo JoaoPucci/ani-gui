@@ -13,6 +13,7 @@
  */
 
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
+import { afterCheck, onToCheck } from './check-steps';
 import { offAfter } from './source-rows';
 
 // The row's words live beside the control; the page and the tests
@@ -140,24 +141,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 		const row = view.rows.find((r) => r.id === id);
 		if (!row || view.checking.includes(id)) return null;
 		set({ checking: [...view.checking, id] });
-		const told = (kind: Told['kind']): Told => ({ kind, name: row.name });
-		let found: Told;
-		try {
-			const answer = await deps.check(id);
-			const after = answer.sources.find((r) => r.id === id) ?? row;
-			if (answer.checked) {
-				found = told(after.reachable ? 'reachable' : 'unreachable');
-				set({ rows: answer.sources, checkedAt: { ...view.checkedAt, [id]: deps.now() } });
-			} else {
-				// Nothing was recorded: the rows are as they were, and there
-				// is no finding to tell or time to give.
-				found = told('unchecked');
-				set({ rows: answer.sources });
-			}
-		} catch {
-			found = told('unchecked');
-		}
-		set({ checking: view.checking.filter((x) => x !== id) });
+		const answer = await deps.check(id).catch(() => null);
+		const { found, next } = afterCheck(view, row, answer, deps.now());
+		set({ ...next, checking: view.checking.filter((x) => x !== id) });
 		return found;
 	}
 
@@ -172,9 +158,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 	 *  as they stood when it was read, so they are read again once all
 	 *  are in. */
 	async function checkOn(): Promise<void> {
-		const ids = view.rows
-			.filter((r) => r.on && r.usable_here && !view.checking.includes(r.id))
-			.map((r) => r.id);
+		const ids = onToCheck(view.rows, view.checking);
 		if (ids.length === 0) return;
 		const found = await Promise.all(ids.map(probe));
 		await reread();
