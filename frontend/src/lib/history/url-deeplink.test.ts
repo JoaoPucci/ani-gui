@@ -19,6 +19,18 @@ describe('parsePageParam', () => {
 		expect(parsePageParam(params('page=42'))).toBe(42);
 	});
 
+	it('falls back to 1 for a page whose episode numbers are past the safe integers', () => {
+		// ?page=1000000000000000 on a 12-a-page grid names episodes near
+		// 1.2e16: past 2^53, where counting through them never ends.
+		expect(parsePageParam(params('page=1000000000000000'), 12)).toBe(1);
+		expect(parsePageParam(params('page=9007199254740993'))).toBe(1);
+		expect(parsePageParam(params('page=1e400'))).toBe(1);
+		// The last page whose episodes are all safe is kept.
+		const last = Math.floor(Number.MAX_SAFE_INTEGER / 12);
+		expect(parsePageParam(params(`page=${last}`), 12)).toBe(last);
+		expect(parsePageParam(params(`page=${last + 1}`), 12)).toBe(1);
+	});
+
 	it('falls back to 1 for non-numeric or non-positive values', () => {
 		expect(parsePageParam(params('page=foo'))).toBe(1);
 		expect(parsePageParam(params('page=0'))).toBe(1);
@@ -139,6 +151,27 @@ describe('parsePageParam (properties)', () => {
 					const sp = new URLSearchParams();
 					sp.set('page', raw);
 					return parsePageParam(sp) === 1;
+				}
+			)
+		);
+	});
+});
+
+describe('parsePageParam (properties over huge pages)', () => {
+	it('returns a page whose episode numbers are all safe integers, whatever the URL says', () => {
+		fc.assert(
+			fc.property(
+				fc.oneof(
+					fc.bigInt({ min: 1n, max: 10n ** 30n }).map(String),
+					fc.double({ min: 1, max: 1e300, noNaN: true }).map(String),
+					fc.string({ maxLength: 40 })
+				),
+				fc.integer({ min: 1, max: 40 }),
+				(raw, pageSize) => {
+					const sp = new URLSearchParams();
+					sp.set('page', raw);
+					const got = parsePageParam(sp, pageSize);
+					return got >= 1 && Number.isSafeInteger(got * pageSize);
 				}
 			)
 		);

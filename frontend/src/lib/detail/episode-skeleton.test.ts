@@ -65,6 +65,15 @@ describe('fallbackEpisodeNumbers', () => {
 		expect(fallbackEpisodeNumbers(0, 2, 12)).toEqual(fallbackEpisodeNumbers(null, 2, 12));
 	});
 
+	it('draws nothing for a page whose episode numbers are past the safe integers', () => {
+		// ?page=1000000000000000 with no count known: the episodes would be
+		// near 1.2e16, where n + 1 === n and counting to the page's end
+		// never finishes.
+		expect(fallbackEpisodeNumbers(null, 1e15, 12)).toEqual([]);
+		expect(fallbackEpisodeNumbers(0, 1e15, 12)).toEqual([]);
+		expect(fallbackEpisodeNumbers(null, 1e300, 12)).toEqual([]);
+	});
+
 	it('draws nothing for a page past the count', () => {
 		expect(fallbackEpisodeNumbers(30, 4, 12)).toEqual([]);
 	});
@@ -81,6 +90,23 @@ describe('fallbackEpisodeNumbers', () => {
 					return (
 						got.length <= pageSize && got.every((n, i) => n === first + i && (!count || n <= count))
 					);
+				}
+			)
+		);
+	});
+
+	it('never draws more than a page, and only safe integers, for any page', () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.integer({ min: 0, max: 500 }), { nil: null }),
+				fc.oneof(
+					fc.integer({ min: 1, max: 60 }),
+					fc.double({ min: 1, max: 1e300, noNaN: true }).map(Math.floor)
+				),
+				fc.integer({ min: 1, max: 30 }),
+				(count, page, pageSize) => {
+					const got = fallbackEpisodeNumbers(count, page, pageSize);
+					return got.length <= pageSize && got.every((n) => Number.isSafeInteger(n));
 				}
 			)
 		);

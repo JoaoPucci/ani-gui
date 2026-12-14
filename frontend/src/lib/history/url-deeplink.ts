@@ -11,7 +11,8 @@
 
 /** Coerce a `?page=` query param into a 1-based UI page. Falls back
  *  to `1` for missing / non-numeric / non-positive values. */
-export function parsePageParam(searchParams: URLSearchParams): number {
+export function parsePageParam(searchParams: URLSearchParams, pageSize = 1): number {
+	void pageSize;
 	const raw = searchParams.get('page') ?? '';
 	const n = parseInt(raw, 10);
 	return Number.isFinite(n) && n > 0 ? n : 1;
