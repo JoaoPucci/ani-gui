@@ -146,7 +146,13 @@
 	import { followPlayed } from '$lib/play/played-episode';
 	import { computePlayLabel, heldLabel, isSingleVideo } from '$lib/detail/play-label';
 	import { isMusicSubtype } from '$lib/history/resolve';
-	import { audioKey, mergeRow, rowFor, type AvailabilityRow } from '$lib/availability/row';
+	import {
+		audioKey,
+		mergeRow,
+		rowFor,
+		UNKNOWN_ROW,
+		type AvailabilityRow
+	} from '$lib/availability/row';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { StepsAsk } from '$lib/availability/steps';
@@ -957,6 +963,8 @@
 	// later one (the other audio, a check again) moves nothing. The aim
 	// belongs to the audio it was made in: picking the other one with an
 	// answer in drops it, and with none in yet it waits on the new one.
+	// While the audio's row holds no answer it turns nothing, only ends
+	// once the lookup is over (a failed one writes no row).
 	let jumpAim = $state<JumpAim | null>(null);
 	let jumpAimKey: string | null = null;
 	$effect(() => {
@@ -974,11 +982,12 @@
 			}
 		}
 		const tilePage = Math.ceil(tileOf(aim.episode, offered) / UI_PAGE_SIZE);
+		const known = knownRow !== UNKNOWN_ROW;
 		const settled = availabilitySettled;
 		untrack(() => {
 			const next = reaim(aim, tilePage, null);
-			if (next.turnTo !== null) gotoPage(next.turnTo, 'asked');
-			const kept = settled ? null : next.aim;
+			if (known && next.turnTo !== null) gotoPage(next.turnTo, 'asked');
+			const kept = settled ? null : known ? next.aim : aim;
 			if (kept !== aim) jumpAim = kept;
 		});
 	});
