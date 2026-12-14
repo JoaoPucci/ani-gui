@@ -445,6 +445,25 @@ describe('rows read before a switch was saved', () => {
 		expect(onOf(t.last(), 'b')).toBe(false);
 	});
 
+	it("a row's check answered after a switch saved shows that row's health from a new read", async () => {
+		const rows = [row('a', { reachable: false }), row('b'), row('c')];
+		const t = backed(rows);
+		await t.c.load();
+		let release: (answer: SourceCheckAnswer) => void = () => {};
+		t.deps.check.mockImplementationOnce(
+			() => new Promise<SourceCheckAnswer>((resolve) => (release = resolve))
+		);
+		const checking = t.c.checkNow('a');
+		await t.c.toggle('b');
+		expect(t.last().rows[0].reachable).toBe(false);
+		// The check recorded a as answering; its own rows are set aside.
+		rows[0].reachable = true;
+		release(checked(...t.now()));
+		await checking;
+		expect(t.last().rows[0].reachable).toBe(true);
+		expect(t.last().checkedAt).toEqual({ a: 1_000 });
+	});
+
 	it('a switch pressed before the list is read saves nothing', async () => {
 		const t = backed([row('a'), row('b')]);
 		await t.c.toggle('b');
