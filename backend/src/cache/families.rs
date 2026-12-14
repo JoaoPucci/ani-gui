@@ -199,8 +199,10 @@ pub(crate) const SOURCE_CARRIED: &str = "source-carried:v1:";
 /// video sources' mode.
 pub(crate) const SOURCE_NOTE: &str = "source-note:v1:";
 /// What the length check of plays found of a video source's files,
-/// counted for Diagnostics, one row per source. Written only in the
-/// video sources' mode.
+/// counted for Diagnostics, one row per source; beside it, under
+/// `dub:` and `card:`, what the dub check found of its files and what
+/// card checks heard from it (`sources::verdicts`). Written only in
+/// the video sources' mode.
 pub(crate) const SOURCE_COUNT: &str = "source-count:v1:";
 /// What the dub check found of a file a video source served for a
 /// dub, per source, show, episode and file: a dub, the source's sub

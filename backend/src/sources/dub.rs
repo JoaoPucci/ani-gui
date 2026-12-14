@@ -163,7 +163,7 @@ pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: boo
     let defines = defines(&text, &from);
     let text = as_read(&text, &from, &Variables::new());
     let declared = dub_declared(text.as_bytes());
-    match (declared, trusted) {
+    let judgment = match (declared, trusted) {
         (Declared::Yes, _) => Judgment::of(judging.kept(&file, Kept::Real)),
         (Declared::Unclear, _) => Judgment::of(Judged::Plays),
         (Declared::No, _) => Judgment::of(judging.no_dub(false)),
@@ -182,7 +182,9 @@ pub async fn judge_trusting(judging: &Judging<'_>, served: &Served, trusted: boo
             let copy = served.listed.as_ref().and_then(|row| row.copy);
             Judgment::of(judging.compared(&*files, &dub, &file, copy, left).await)
         }
-    }
+    };
+    judging.counted(&file, declared, trusted);
+    judgment
 }
 
 /// What a play does with `served`, a file served for a dub, its source
@@ -220,6 +222,25 @@ impl Judgment {
 }
 
 impl Judging<'_> {
+    /// Count for Diagnostics what judging `file` found, its master
+    /// having declared `declared` and its source's dub `trusted` or
+    /// checked: a comparison's finding is what it kept.
+    fn counted(&self, file: &FileKey<'_>, declared: Declared, trusted: bool) {
+        use crate::sources::verdicts::{count_dub, Dub};
+        let found = match (declared, trusted) {
+            (Declared::Yes, _) => Dub::TracksWithDub,
+            (Declared::No, _) => Dub::TracksNoDub,
+            (Declared::Unclear, _) => Dub::Unknown,
+            (Declared::Silent, true) => Dub::OnTrust,
+            (Declared::Silent, false) => match kept::read(self.pool, file) {
+                Some(Kept::Real) => Dub::Real,
+                Some(Kept::SameAsSub) => Dub::SameAsSub,
+                Some(Kept::Unchecked) | None => Dub::Unknown,
+            },
+        };
+        count_dub(self.pool, file.source, found);
+    }
+
     /// Where the verdict of `served`, this play's file, is kept.
     fn file<'s>(&'s self, served: &'s Served) -> FileKey<'s> {
         FileKey {

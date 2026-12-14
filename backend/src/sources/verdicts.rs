@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cache::SqlitePool;
+use crate::cache::{meta_cache_get, meta_cache_put, SqlitePool};
 use crate::sources::SourceId;
 
 /// What one judging of a file served for a dub found.
@@ -75,28 +75,83 @@ pub struct CardCounts {
 
 /// Count one judging of `id`'s file that found `found`.
 pub fn count_dub(pool: &SqlitePool, id: SourceId, found: Dub) {
-    let _ = (pool, id, found);
+    bump(pool, &key(DUB, id), |counts: &mut DubCounts| match found {
+        Dub::TracksWithDub => &mut counts.tracks_with_dub,
+        Dub::TracksNoDub => &mut counts.tracks_no_dub,
+        Dub::Real => &mut counts.real,
+        Dub::SameAsSub => &mut counts.same_as_sub,
+        Dub::Unknown => &mut counts.unknown,
+        Dub::OnTrust => &mut counts.on_trust,
+    });
 }
 
 /// `id`'s dub counts: all zeros when nothing was counted, or the row
 /// cannot be read.
 #[must_use]
 pub fn dub_kept(pool: &SqlitePool, id: SourceId) -> DubCounts {
-    let _ = (pool, id);
-    DubCounts::default()
+    read(pool, &key(DUB, id))
 }
 
 /// Count one answer `id` gave a card's check.
 pub fn count_card(pool: &SqlitePool, id: SourceId, said: Card) {
-    let _ = (pool, id, said);
+    bump(pool, &key(CARD, id), |counts: &mut CardCounts| match said {
+        Card::Yes => &mut counts.yes,
+        Card::No => &mut counts.no,
+        Card::NotKnown => &mut counts.not_known,
+    });
 }
 
 /// `id`'s card-check counts: all zeros when nothing was counted, or
 /// the row cannot be read.
 #[must_use]
 pub fn cards_kept(pool: &SqlitePool, id: SourceId) -> CardCounts {
-    let _ = (pool, id);
-    CardCounts::default()
+    read(pool, &key(CARD, id))
+}
+
+/// How long the counts are kept, as the length counts are.
+const KEPT_SECS: u64 = 365 * 24 * 60 * 60;
+
+/// The kinds' places under the counts' family, after the length
+/// counts' bare label.
+const DUB: &str = "dub:";
+const CARD: &str = "card:";
+
+/// One count at a time, so two that land together both stay.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn key(kind: &str, id: SourceId) -> String {
+    format!(
+        "{}{kind}{}",
+        crate::cache::families::SOURCE_COUNT,
+        id.label()
+    )
+}
+
+fn read<T: for<'de> Deserialize<'de> + Default>(pool: &SqlitePool, key: &str) -> T {
+    meta_cache_get(pool, key)
+        .ok()
+        .flatten()
+        .and_then(|body| serde_json::from_str(&body).ok())
+        .unwrap_or_default()
+}
+
+/// Add one to the line `line` picks of the counts at `key`.
+fn bump<T>(pool: &SqlitePool, key: &str, line: impl FnOnce(&mut T) -> &mut u64)
+where
+    T: for<'de> Deserialize<'de> + Serialize + Default,
+{
+    let _turn = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut counts: T = read(pool, key);
+    let one = line(&mut counts);
+    *one = one.saturating_add(1);
+    let written = serde_json::to_string(&counts)
+        .ok()
+        .is_some_and(|body| meta_cache_put(pool, key, &body, KEPT_SECS).is_ok());
+    if !written {
+        tracing::debug!(key, "sources: a check count not kept");
+    }
 }
 
 #[cfg(test)]

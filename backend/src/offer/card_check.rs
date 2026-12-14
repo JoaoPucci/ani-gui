@@ -11,7 +11,7 @@ use crate::foundation::{placing, Ask, Show};
 use crate::offer::merge::Standing;
 use crate::offer::standing::{self, Seated};
 use crate::offer::SourcesOn;
-use crate::sources::{Audio, Cx, Filing, RequestClass, ShowQuery, SiteAccess};
+use crate::sources::{Audio, Cx, Filing, RequestClass, ShowQuery, SiteAccess, SourceId};
 
 /// The verdict on the show `args` names, in the audio it names, from
 /// the sources switched on: where the show is asked for by number is
@@ -24,7 +24,11 @@ pub async fn check(state: &Arc<AppState>, on: SourcesOn, args: &AvailabilityArgs
     crate::meta::anilist_gate::in_background(async {
         let seated = standing::seated_for_cards(state, on);
         let show = placed(state, on, args).await;
-        traverse(&show.query, audio_of(args), &seated).await
+        let (verdict, heard) = heard(&show.query, audio_of(args), &seated).await;
+        for (id, said) in heard {
+            crate::sources::verdicts::count_card(&state.cache_pool, id, card_of(said));
+        }
+        verdict
     })
     .await
 }
@@ -79,12 +83,24 @@ fn handed(mut show: Show, args: &AvailabilityArgs) -> Show {
     show
 }
 
+/// [`heard`]'s verdict alone.
+#[cfg(test)]
+pub(crate) async fn traverse(show: &ShowQuery, audio: Audio, seated: &[Seated]) -> Verdict {
+    heard(show, audio, seated).await.0
+}
+
 /// The verdict on `show` in `audio` from the sources `seated`, asked
 /// in their order: a source that can be asked is asked, answering
 /// from what it kept where that settles it; one that cannot is read
-/// for what it kept. The first yes ends it.
-pub(crate) async fn traverse(show: &ShowQuery, audio: Audio, seated: &[Seated]) -> Verdict {
+/// for what it kept. The first yes ends it. With the verdict,
+/// what each source asked told the card.
+async fn heard(
+    show: &ShowQuery,
+    audio: Audio,
+    seated: &[Seated],
+) -> (Verdict, Vec<(SourceId, Said)>) {
     let mut said = Vec::new();
+    let mut heard = Vec::new();
     for seat in seated
         .iter()
         .filter(|seat| seat.source.descriptor().addressing.addresses(show))
@@ -101,11 +117,22 @@ pub(crate) async fn traverse(show: &ShowQuery, audio: Audio, seated: &[Seated]) 
         let answer = seat.source.carries(&cx, show, audio).await;
         let one = Said::of(&answer, usable);
         said.push(one);
+        heard.push((seat.source.descriptor().id, one));
         if one == Said::Yes {
             break;
         }
     }
-    verdict(&said)
+    (verdict(&said), heard)
+}
+
+/// What Diagnostics counts of `said`.
+const fn card_of(said: Said) -> crate::sources::verdicts::Card {
+    use crate::sources::verdicts::Card;
+    match said {
+        Said::Yes => Card::Yes,
+        Said::No => Card::No,
+        Said::NotKnown => Card::NotKnown,
+    }
 }
 
 #[cfg(test)]
