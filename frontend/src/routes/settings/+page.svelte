@@ -1,9 +1,9 @@
 <!--
   Settings — editorial register, sectioned. Loads via settingsGet on mount,
-  saves via settingsPut on blur (or on segmented-button click), debounced
-  300ms for free-text inputs to avoid hammering the IPC channel. The
-  oxblood "Clear history" and "Clear image cache" buttons are the page's
-  destructive actions.
+  saves via settingsPut on each change, one write at a time; a typed
+  value's write waits 300 ms after the last keystroke, or goes as the
+  page closes ($lib/settings/typed-write). The oxblood "Clear history"
+  and "Clear image cache" buttons are the page's destructive actions.
 -->
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
@@ -60,7 +60,7 @@
 	// The error block: the last failure of a save or a clear, until its
 	// own action lands ($lib/settings/error-block).
 	let errorBlock = $state<ErrorBlock>(null);
-	const errorHeadline = {
+	const errorHeadline: Record<ErrorAction, () => string> = {
 		save: () => m.settings_error_save_headline(),
 		save_sources: () => m.settings_error_save_headline(),
 		save_kind: () => m.settings_error_save_headline(),
