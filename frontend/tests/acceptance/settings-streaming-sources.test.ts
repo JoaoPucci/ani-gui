@@ -341,12 +341,9 @@ describe('with the rollout switch on', () => {
 		]);
 		app = mount(SettingsPage, { target });
 		await vi.waitFor(() => expect(rowOf('first')).not.toBeNull(), { timeout: 3000 });
-		const time = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit' }).format(
-			since * 1000
-		);
 		const text = rowOf('first')?.textContent ?? '';
 		expect(text).toContain(m.settings_sources_not_here());
-		expect(text).not.toContain(m.settings_sources_unreachable({ time }));
+		expect(text).not.toMatch(new RegExp(m.settings_sources_unreachable({ time: '.+' })));
 		expect(text).not.toContain(m.settings_sources_unreachable_note());
 		expect(text).not.toContain(m.settings_sources_alone_note());
 		expect(text).not.toContain(m.settings_sources_check_now());

@@ -415,5 +415,8 @@ async fn a_check_the_apps_own_gate_holds_back_asked_nothing_and_records_nothing(
 
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["checked"], false, "{body}");
+    // Made here, so the gate held it back, not a missing site.
+    let rows = body["sources"].as_array().unwrap();
+    assert_eq!(row(rows, first)["usable_here"], true, "{body}");
     assert_eq!(health::kept(&state.cache_pool, first), before);
 }

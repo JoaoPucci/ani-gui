@@ -283,6 +283,26 @@ describe('with the rollout switch on', () => {
 		expect(text(block('second'))).toContain(m.diagnostics_sources_strikes());
 	});
 
+	it('a trusted line dated after today says so where its last good day would be', async () => {
+		launchedWith(true);
+		const ahead = trusted({
+			measured_on: '2027-01-20',
+			good_through: '2027-04-30',
+			days_left: 137,
+			expired: true
+		});
+		serve({
+			...TOLD,
+			sources: TOLD.sources.map((s) => (s.id === 'first' ? { ...s, trusts: [ahead] } : s))
+		});
+		app = mount(DiagnosticsPage, { target });
+		await vi.waitFor(() => expect(trustRows('first')).toHaveLength(1), { timeout: 3000 });
+		const [cells] = trustRows('first');
+		expect(cells[5]).toBe(m.diagnostics_sources_dated_ahead());
+		expect(cells[6]).toBe(m.diagnostics_sources_expired());
+		expect(text(block('first'))).not.toContain('2027-04-30');
+	});
+
 	it('lists the shows that could not be asked by number once, naming the sources asked by number', async () => {
 		launchedWith(true);
 		serve(TOLD);

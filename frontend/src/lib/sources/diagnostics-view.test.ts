@@ -99,7 +99,12 @@ describe('a trust', () => {
 	});
 
 	it('a line dated after today fails the gate now, whatever day three months on is', () => {
-		const ahead = trust({ good_through: '2027-03-06', days_left: 82, expired: true });
+		const ahead = trust({
+			measured_on: '2027-01-20',
+			good_through: '2027-04-30',
+			days_left: 137,
+			expired: true
+		});
 		expect(gateText(ahead)).toBe(m.diagnostics_sources_dated_ahead());
 		expect(daysLeftText(ahead)).toBe(m.diagnostics_sources_expired());
 	});
