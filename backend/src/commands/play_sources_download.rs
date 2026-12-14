@@ -34,6 +34,7 @@ use crate::offer::plan::{range_after_first, Copies};
 use crate::offer::SourcesOn;
 use crate::scraper::provider::StreamSource;
 
+use super::download_episode_transfer::Landed;
 use super::play_sources::{copy_named, Request};
 
 /// [`super::download::download_with_tools`] in the video sources,
@@ -100,22 +101,43 @@ where
         Copies::FallBack
     };
     let (mut version, mut copies) = (copy_named(args.version), first_copies);
+    // The file last downloaded, and the last episode it holds when it
+    // holds more ([`crate::sources::joins`]).
+    let mut held: Option<(u32, u32)> = None;
+    // The file kept at the name of the episode before, found there and
+    // not known to hold more, and the last episode the file resolved
+    // for it holds: an episode in that is still asked for, and reported
+    // missing when nothing has it apart.
+    let mut unsure: Option<(u32, u32)> = None;
     for (i, episode) in episodes.iter().enumerate() {
+        if let Some(line) = included(held, episode) {
+            on_progress(DownloadProgress { line });
+            continue;
+        }
         if range.is_some() {
             on_progress(DownloadProgress {
                 line: format!("Playing episode {episode}"),
             });
         }
         let wanted = request.wanted(episode, version.clone(), copies);
-        let resolved = crate::offer::play::resolve(state, on, &wanted, &mut |id| {
+        let resolved = match crate::offer::play::resolve(state, on, &wanted, &mut |id| {
             on_progress(DownloadProgress {
                 line: super::play_sources::still_downloading(id),
             });
         })
-        .await?;
+        .await
+        {
+            Ok(resolved) => resolved,
+            Err(error) => {
+                let line = missing_when_none_has(unsure, episode, error)?;
+                on_progress(DownloadProgress { line });
+                continue;
+            }
+        };
         if i == 0 {
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
+        let holding = holds(state, kitsu, &wanted.ask, &resolved);
         let filed = resolved.played.served.listed.as_ref();
         let place = filing.place(filed, &resolved.show.title, episode);
         drop(visits.visit(&place.dir));
@@ -125,7 +147,7 @@ where
             referer: stream.referer,
             subtitles: stream.subtitles,
         };
-        super::download_episode_transfer::transfer_episode(
+        let landed = super::download_episode_transfer::transfer_episode(
             state,
             &source,
             &place,
@@ -135,12 +157,34 @@ where
             &mut on_progress,
         )
         .await?;
+        // What the resolved file holds says nothing of a file found at
+        // the name, which is the one kept: that holds what the range
+        // that fetched it kept.
+        (held, unsure) = match landed {
+            Landed::Fetched => {
+                held::keep_held(state, &place, holding);
+                (holding, None)
+            }
+            Landed::AlreadyHere => match held::held_at(state, &place) {
+                Some(kept) => (Some(kept), None),
+                None => (None, holding),
+            },
+        };
         reveal.note(&place.dir);
     }
     Ok(DownloadResponse {
         dest_dir: reveal.folder().to_string_lossy().into_owned(),
     })
 }
+
+#[path = "play_sources_download_included.rs"]
+mod included;
+#[cfg(test)]
+use included::INCLUDED;
+use included::{holds, included, missing_when_none_has};
+
+#[path = "play_sources_download_held.rs"]
+mod held;
 
 #[path = "play_sources_download_filing.rs"]
 mod filing;
@@ -160,3 +204,7 @@ mod tests;
 #[cfg(all(test, unix))]
 #[path = "play_sources_download_copies_test.rs"]
 mod copies_tests;
+
+#[cfg(test)]
+#[path = "play_sources_download_joined_test.rs"]
+mod joined_tests;

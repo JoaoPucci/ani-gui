@@ -10,7 +10,13 @@
  */
 
 import { m } from '$lib/paraglide/messages';
-import { terminalReport, type DownloadItem, type ProgressStatus } from './store.svelte';
+import {
+	includedIn,
+	missingFrom,
+	terminalReport,
+	type DownloadItem,
+	type ProgressStatus
+} from './store.svelte';
 
 /** The translated sentence for one parsed report. */
 export function reportText(s: ProgressStatus): string {
@@ -27,6 +33,14 @@ export function reportText(s: ProgressStatus): string {
 			return m.download_status_retry_ffmpeg();
 		case 'still_looking':
 			return m.download_status_still_looking();
+		case 'included': {
+			const named = includedIn(s);
+			return named ? m.download_status_included(named) : (s.path ?? '');
+		}
+		case 'missing': {
+			const named = missingFrom(s);
+			return named ? m.download_status_missing_from(named) : (s.path ?? '');
+		}
 	}
 }
 

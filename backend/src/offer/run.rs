@@ -82,6 +82,9 @@ pub struct Played {
     pub which: Which,
     /// The stream and what was read of the file.
     pub served: Served,
+    /// Whether the length check found the file near Kitsu's length of
+    /// the episode: a file that holds its episode alone.
+    pub alone: bool,
 }
 
 /// Why nothing was served.
@@ -158,6 +161,7 @@ async fn run_on(
         // No source seated is no source that said no.
         not_now: plan.skipped_unusable() || seats.is_empty(),
         no_dub: dub::passed_over(pool, seats, asked, &plan),
+        judged: None,
         now,
         install,
         watch: Watch {
@@ -169,14 +173,14 @@ async fn run_on(
     };
     for i in 0..walk.steps.len() {
         if let Some(served) = walk.served(i).await {
-            let (i, served) = walk.length_checked(i, served).await;
-            let (i, served) = walk.captions_checked(i, served).await;
+            let (i, served) = walk.taken(i, served).await;
             let sample = walk.sampled(i, &served);
             return Ok((
                 Played {
                     source: walk.steps[i].source,
                     which: walk.steps[i].which,
                     served,
+                    alone: walk.judged == Some((i, true)),
                 },
                 sample,
             ));
@@ -205,6 +209,10 @@ struct Walk<'a, 'f> {
     /// over, held no dub: `Some` with whether a source was seen serving
     /// the sub.
     no_dub: Option<bool>,
+    /// What the length check found of the file it let play, when it
+    /// judged one ([`length`]): the step, and whether the file was near
+    /// Kitsu's length (`true`) or a real long file (`false`).
+    judged: Option<(usize, bool)>,
     now: u64,
     /// Where the dub self-check keeps its record, and whether the play
     /// may be sampled.
@@ -346,6 +354,9 @@ pub use watch::{before, Since};
 #[path = "run_length.rs"]
 mod length;
 
+#[path = "run_joined.rs"]
+mod joined;
+
 #[path = "run_copies.rs"]
 mod copies;
 
@@ -393,6 +404,10 @@ mod captions_tests;
 #[cfg(test)]
 #[path = "run_dub_test.rs"]
 mod dub_tests;
+
+#[cfg(test)]
+#[path = "run_joined_test.rs"]
+mod joined_tests;
 
 #[cfg(test)]
 #[path = "run_sample_test.rs"]

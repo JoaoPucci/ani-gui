@@ -11,6 +11,7 @@ import { stallMachine } from './stall-machine';
 import { createSourceScope, type SourceScope } from './source-scope';
 import {
 	clearRowPositions,
+	readKept,
 	readPosition,
 	savePosition,
 	type PositionStorage
@@ -67,6 +68,126 @@ describe('armSourceScopedListeners', () => {
 		savePosition('show-a', 7, 0, 1420, positions);
 		expect(start('show-a', 7)).toBeNull();
 		expect(start('show-a', 8)).toBeNull();
+	});
+
+	it('starts a place kept in a joined file where the file served holds it', () => {
+		// Kept 5 minutes into episode 2 of a file of 1 and 2, 2 at 24:00.
+		const holds = { last: 2, split: 1440 };
+		const start = (served: { covers: number | null; split: number | null }) =>
+			armSourceScopedListeners({ video, showId: 'g', episode: 1, scope, positions, served })
+				.startAt;
+		savePosition('g', 1, 1740, 2868, positions, null, holds);
+		// Another source's file of 1 and 2, its 2 at 25:00.
+		expect(start({ covers: 2, split: 1500 })).toBe(1800);
+		// A file of 1 alone holds no place in 2: it starts at its top.
+		expect(start({ covers: 1, split: null })).toBeNull();
+		// A play that cannot say: the file kept.
+		expect(start({ covers: null, split: null })).toBe(1740);
+	});
+
+	it('opens a recovery inside a joined file at its place in the replacement for episode 2', () => {
+		// Thirty minutes into a file of episodes 1 and 2, the second
+		// beginning at 24:00: the replacement's play moved to episode 2,
+		// in a file of its own, which opens six minutes in.
+		recoveryResume.capture('show-a', 1, 1800, { last: 2, split: 1440 });
+		armSourceScopedListeners({
+			video,
+			showId: 'show-a',
+			episode: 2,
+			scope,
+			positions,
+			served: { covers: 2, split: null }
+		});
+		video.currentTime = 0;
+		video.dispatchEvent(new Event('loadedmetadata'));
+		expect(video.currentTime).toBe(360);
+	});
+
+	describe('a joined file rewound after its end recorded the later episode', () => {
+		// A file of episodes 1 and 2, the second beginning at 24:00, 48
+		// minutes long. Its end, the last 90 seconds reached, records 2
+		// watched; a place kept after that has to be found under 2, which
+		// Continue reads.
+		const armJoined = (onFinished = vi.fn()) => {
+			armSourceScopedListeners({
+				video,
+				showId: 'g',
+				episode: 1,
+				scope,
+				positions,
+				served: { covers: 2, split: 1440 },
+				onFinished
+			});
+			playAt(0, 2880);
+			video.dispatchEvent(new Event('loadedmetadata'));
+			return onFinished;
+		};
+
+		it('keeps a place rewound into episode 2 under 2 too', () => {
+			const onFinished = armJoined();
+			playAt(2800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(onFinished).toHaveBeenCalledOnce();
+			playAt(1800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(readPosition('g', 2, positions)).toBe(360);
+			expect(readKept('g', 1, positions)?.seconds).toBe(1800);
+		});
+
+		it('keeps none under 2 for a place rewound into episode 1, nor one in its last minutes', () => {
+			armJoined();
+			playAt(2800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			playAt(1800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			playAt(600, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(readPosition('g', 2, positions)).toBeNull();
+			playAt(1800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			playAt(2850, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(readPosition('g', 2, positions)).toBeNull();
+		});
+
+		it('keeps nothing under 2 before the end: the place is in the file kept for 1', () => {
+			armJoined();
+			playAt(1800, 2880);
+			video.dispatchEvent(new Event('pause'));
+			expect(readPosition('g', 2, positions)).toBeNull();
+		});
+	});
+
+	it('keeps a point in a joined file with what the file holds after the episode', () => {
+		armSourceScopedListeners({
+			video,
+			showId: 'g',
+			episode: 1,
+			scope,
+			positions,
+			served: { covers: 2, split: 1500 }
+		});
+		playAt(0, 2868);
+		video.dispatchEvent(new Event('loadedmetadata'));
+		playAt(1800, 2868);
+		video.dispatchEvent(new Event('pause'));
+		expect(readKept('g', 1, positions)).toEqual({
+			seconds: 1800,
+			holds: { last: 2, split: 1500 }
+		});
+		scope.flush();
+		armSourceScopedListeners({
+			video,
+			showId: 'g',
+			episode: 1,
+			scope,
+			positions,
+			served: { covers: 1, split: null }
+		});
+		video.dispatchEvent(new Event('loadedmetadata'));
+		playAt(600, 1440);
+		video.dispatchEvent(new Event('pause'));
+		expect(readKept('g', 1, positions)).toEqual({ seconds: 600 });
 	});
 
 	it('ends a resume hold when told, starting nothing, and is harmless with no hold', () => {
@@ -801,5 +922,44 @@ describe('a resume point holds the picture until the seek lands', () => {
 		vi.advanceTimersByTime(1);
 		expect(holding()).toBe(false);
 		expect(play).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('the end of an episode', () => {
+	function armed(onFinished: () => void) {
+		armSourceScopedListeners({ video, showId: 'show-a', episode: 1, scope, positions, onFinished });
+		playAt(0);
+		video.dispatchEvent(new Event('loadedmetadata'));
+	}
+
+	it('is told once, as its last minutes are reached', () => {
+		const onFinished = vi.fn();
+		armed(onFinished);
+		playAt(600);
+		video.dispatchEvent(new Event('timeupdate'));
+		expect(onFinished).not.toHaveBeenCalled();
+		playAt(1400);
+		video.dispatchEvent(new Event('timeupdate'));
+		playAt(1410);
+		video.dispatchEvent(new Event('timeupdate'));
+		video.dispatchEvent(new Event('ended'));
+		expect(onFinished).toHaveBeenCalledTimes(1);
+	});
+
+	it('is told when the stream ends before its last minutes were written', () => {
+		const onFinished = vi.fn();
+		armed(onFinished);
+		video.dispatchEvent(new Event('ended'));
+		expect(onFinished).toHaveBeenCalledTimes(1);
+	});
+
+	it('is not told for a stream whose length is not known, or one barely begun', () => {
+		const onFinished = vi.fn();
+		armed(onFinished);
+		playAt(10, 60);
+		video.dispatchEvent(new Event('pause'));
+		playAt(900, Number.NaN);
+		video.dispatchEvent(new Event('pause'));
+		expect(onFinished).not.toHaveBeenCalled();
 	});
 });

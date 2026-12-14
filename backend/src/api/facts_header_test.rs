@@ -1,0 +1,211 @@
+//! Every response says how many times what the steps route reads of
+//! the sources' keeping has changed ([`super::FACTS_HEADER`]), and each
+//! writer of it moves the count: a hole noted or dropped, a file kept
+//! as holding two episodes, or its own alone, or forgotten, and the
+//! cache cleared, and a Settings save that changes the list of sources
+//! switched off. A card's check that notes a hole is covered beside
+//! the other card checks (`availability_by_number_test`).
+//!
+//! The count is the process's, and tests running beside these move it
+//! too. A case asserts it moved across its write: a writer that stopped
+//! moving it still fails, unless another test wrote in that moment.
+
+use std::sync::Arc;
+
+use axum::response::Response;
+
+use crate::api::play_routes::tests::{kitsu, seated, send, Holding};
+use crate::api::test_router;
+use crate::sources::facts::ShowScope;
+use crate::sources::joins::{self, Join};
+use crate::sources::notes;
+use crate::sources::registry::ORDER;
+use crate::sources::Audio;
+
+/// The count `response` says.
+pub(super) fn facts_of(response: &Response) -> u64 {
+    response
+        .headers()
+        .get(super::FACTS_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .expect("the response says the count")
+}
+
+/// A writer, named.
+type Write<'a> = (&'static str, Box<dyn Fn() + 'a>);
+
+const JOIN: Join = Join {
+    first: 1,
+    last: 2,
+    secs: 2_868,
+    split: 1_440,
+};
+
+#[tokio::test]
+async fn every_response_says_the_count_and_each_writer_moves_it() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let pool = &seated.state.cache_pool;
+    let scope = ShowScope::new(ORDER[0], "1", Audio::Sub);
+    let at = || async { facts_of(&send(&app, "GET", "/api/app-info", None).await) };
+    let writes: [Write<'_>; 5] = [
+        (
+            "a hole noted",
+            Box::new(|| notes::note_not_there_at(pool, &scope, "", 2, 1)),
+        ),
+        (
+            "a hole dropped",
+            Box::new(|| notes::note_there_at(pool, &scope, "", 2)),
+        ),
+        (
+            "a join recorded",
+            Box::new(|| joins::record(pool, &scope, JOIN)),
+        ),
+        (
+            "a join forgotten",
+            Box::new(|| joins::forget(pool, &scope, 1)),
+        ),
+        (
+            "a file alone",
+            Box::new(|| joins::note_alone(pool, &scope, 1)),
+        ),
+    ];
+    for (what, write) in writes {
+        let before = at().await;
+        write();
+        assert!(at().await > before, "{what} moves the count");
+    }
+    let batch = r#"{"kitsu_ids":["1"],"mode":"sub"}"#;
+    let read = send(&app, "POST", "/api/availability/batch", Some(batch)).await;
+    let before = facts_of(&read);
+    let cleared = send(&app, "DELETE", "/api/cache", None).await;
+    assert!(
+        facts_of(&cleared) > before,
+        "the cache cleared moves the count"
+    );
+}
+
+/// The count moves once the change is written, never before it: a
+/// response that says the new count before the row lands would let the
+/// renderer ask the steps, read the old row, and keep that answer
+/// against the new count. Each writer's row is watched as it lands,
+/// and the count must move after that moment.
+#[tokio::test]
+async fn the_count_moves_once_the_change_is_written() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let pool = &seated.state.cache_pool;
+    let scope = ShowScope::new(ORDER[0], "1", Audio::Sub);
+    let writes: [Write<'_>; 3] = [
+        (
+            "a hole noted",
+            Box::new(|| notes::note_not_there_at(pool, &scope, "", 2, 1)),
+        ),
+        (
+            "a join recorded",
+            Box::new(|| joins::record(pool, &scope, JOIN)),
+        ),
+        (
+            "a file alone",
+            Box::new(|| joins::note_alone(pool, &scope, 1)),
+        ),
+    ];
+    for (what, write) in writes {
+        let at_put = Rc::new(Cell::new(None));
+        let seen = Rc::clone(&at_put);
+        let watching = crate::cache::put_observer::observe_puts(move |_| {
+            seen.set(Some(crate::sources::kept_revision::now()));
+        });
+        write();
+        drop(watching);
+        let at_put = at_put.get().expect("the writer stores its row");
+        assert!(
+            crate::sources::kept_revision::now() > at_put,
+            "{what} moves the count after its row is written"
+        );
+    }
+}
+
+/// Switching a source off or on changes which sources' joins the steps
+/// route reads, so the settings saved with a different list of sources
+/// off move the count, and saved with the same list do not need to.
+#[tokio::test]
+async fn a_source_switched_off_or_on_moves_the_count() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let app = test_router(Arc::clone(&seated.state));
+    let read =
+        crate::api::play_routes::tests::told(send(&app, "GET", "/api/settings", None).await).await;
+    let mut config: serde_json::Value = serde_json::from_str(&read.body).expect("the settings");
+    for off in [vec![ORDER[0].label()], vec![]] {
+        config["sources_off"] = serde_json::json!(off);
+        let body = config.to_string();
+        let before = facts_of(&send(&app, "GET", "/api/app-info", None).await);
+        let saved = send(&app, "PUT", "/api/settings", Some(&body)).await;
+        assert!(saved.status().is_success(), "the settings saved");
+        assert!(
+            facts_of(&saved) > before,
+            "the sources off as {off:?} move the count"
+        );
+    }
+}
+
+/// As [`the_count_moves_once_the_change_is_written`], for a change that
+/// drops its row: the count moves after the row is gone.
+#[tokio::test]
+async fn the_count_moves_once_a_dropped_row_is_gone() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let pool = &seated.state.cache_pool;
+    let scope = ShowScope::new(ORDER[0], "1", Audio::Sub);
+    // Each write sets the row up, then the drop is watched.
+    let drops: [(Write<'_>, Write<'_>); 3] = [
+        (
+            (
+                "",
+                Box::new(|| notes::note_not_there_at(pool, &scope, "", 2, 1)),
+            ),
+            (
+                "a hole dropped",
+                Box::new(|| notes::note_there_at(pool, &scope, "", 2)),
+            ),
+        ),
+        (
+            ("", Box::new(|| joins::record(pool, &scope, JOIN))),
+            (
+                "a join forgotten",
+                Box::new(|| joins::forget(pool, &scope, 1)),
+            ),
+        ),
+        (
+            ("", Box::new(|| joins::note_alone(pool, &scope, 1))),
+            (
+                "the last file alone dropped",
+                Box::new(|| joins::record(pool, &scope, JOIN)),
+            ),
+        ),
+    ];
+    for ((_, set_up), (what, drop_it)) in drops {
+        set_up();
+        let at_drop = Rc::new(Cell::new(None));
+        let seen = Rc::clone(&at_drop);
+        let watching = crate::cache::put_observer::observe_drops(move |_| {
+            seen.set(Some(crate::sources::kept_revision::now()));
+        });
+        drop_it();
+        drop(watching);
+        let at_drop = at_drop.get().expect("the writer drops its row");
+        assert!(
+            crate::sources::kept_revision::now() > at_drop,
+            "{what} moves the count after its row is dropped"
+        );
+    }
+}

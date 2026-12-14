@@ -183,6 +183,7 @@ fn contract() -> Value {
             "DOWNLOAD_FALLBACK_END": crate::offer::resume::DOWNLOAD_FALLBACK_END,
         },
         "names": {
+            "FACTS_HEADER": super::FACTS_HEADER,
             "INTERNAL_SECRET_HEADER": INTERNAL_SECRET_HEADER.as_str(),
             "REFILL_HEADER": REFILL_HEADER,
         },
@@ -228,7 +229,14 @@ fn responses() -> Value {
     );
     put(
         "CreateSessionResponse",
-        response(&session(true), &session(false)),
+        response(&covered(true), &covered(false)),
+    );
+    put(
+        "PlayFinished",
+        response(
+            &crate::api::play_finished::Finished { marked: Some(2) },
+            &crate::api::play_finished::Finished { marked: None },
+        ),
     );
     put("SessionSubtitle", response(&subtitle(), &subtitle()));
     put("VersionInfo", response(&version(true), &version(false)));
@@ -412,6 +420,16 @@ fn session(full: bool) -> CreateSessionResponse {
         line_kept: full,
         dub_check: full,
         guess_settle: some(full, offer::guess_settle(true)),
+    }
+}
+
+/// A play's answer: the session, and in the video sources' mode the
+/// last episode its file covers, and where in it that one begins.
+fn covered(full: bool) -> crate::commands::play_sources::Covered {
+    crate::commands::play_sources::Covered {
+        session: session(full),
+        covers_to: some(full, 13),
+        covers_split: some(full, 1_440),
     }
 }
 

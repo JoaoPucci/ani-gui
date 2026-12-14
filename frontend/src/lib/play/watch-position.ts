@@ -6,8 +6,16 @@
  * it; one left in its last minutes is finished and forgotten.
  */
 
+import type { Holds, KeptPoint } from './file-place';
 import { picks, writes } from './write-order';
-import { defaultStorage, keyOf, load, store, type PositionStorage } from './watch-position-storage';
+import {
+	defaultStorage,
+	entry,
+	keyOf,
+	load,
+	store,
+	type PositionStorage
+} from './watch-position-storage';
 
 export { MAX_POSITIONS, type PositionStorage } from './watch-position-storage';
 export {
@@ -33,7 +41,8 @@ export function savePosition(
 	seconds: number,
 	duration: number,
 	storage: PositionStorage | null = defaultStorage(),
-	row: string | null = null
+	row: string | null = null,
+	holds?: Holds
 ): void {
 	const key = keyOf(showId, episode);
 	const rest = load(storage).filter(([k]) => k !== key);
@@ -44,7 +53,7 @@ export function savePosition(
 		store(storage, rest);
 		return;
 	}
-	if (store(storage, [...rest, row ? [key, point, row] : [key, point]])) writes.note(storage, key);
+	if (store(storage, [...rest, entry(key, point, row, holds)])) writes.note(storage, key);
 }
 
 /** Marks `episode` of `showId` started, at zero, for `row` as
@@ -93,8 +102,8 @@ export function movePosition(
 		store(storage, rest);
 		return false;
 	}
-	const [, seconds, row] = moving;
-	if (store(storage, [...rest, row ? [toKey, seconds, row] : [toKey, seconds]])) {
+	const [, seconds, row, holds] = moving;
+	if (store(storage, [...rest, entry(toKey, seconds, row, holds)])) {
 		writes.note(storage, toKey);
 		return true;
 	}
@@ -123,4 +132,18 @@ export function readPosition(
 ): number | null {
 	const key = keyOf(showId, episode);
 	return load(storage).find(([k]) => k === key)?.[1] ?? null;
+}
+
+/** Where `episode` of `showId` was left, with what its file held after
+ *  it when that file held more, or null. */
+export function readKept(
+	showId: string,
+	episode: number,
+	storage: PositionStorage | null = defaultStorage()
+): KeptPoint | null {
+	const key = keyOf(showId, episode);
+	const kept = load(storage).find(([k]) => k === key);
+	if (!kept) return null;
+	const [, seconds, , holds] = kept;
+	return holds ? { seconds, holds } : { seconds };
 }

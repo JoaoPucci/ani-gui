@@ -289,6 +289,7 @@ fn of_the_sources(rows: &[String]) -> Vec<&String> {
         crate::cache::families::SOURCE_COUNT,
         crate::cache::families::SOURCE_HEALTH,
         crate::cache::families::SOURCE_DUB,
+        crate::cache::families::SOURCE_JOINED,
         crate::cache::families::DOWNLOAD_FILED,
     ];
     rows.iter()
@@ -346,6 +347,7 @@ async fn with_the_switch_off_every_route_is_the_released_handler_byte_for_byte()
         with(&json!({ "mode": "dub" })),
         with(&json!({ "kitsu_id": null })),
         with(&json!({ "guess_row": "show-1-7", "guess_id": "1" })),
+        with(&json!({ "place": "2" })),
         with(
             &json!({ "kitsu_id": null, "guess_row": "show-1-7", "guess_id": "2", "shown_id": "1" }),
         ),
@@ -805,4 +807,179 @@ async fn with_the_switch_on_a_play_with_no_source_seated_cannot_be_played_now() 
     );
     let response = axum::response::IntoResponse::into_response(error);
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+}
+
+/// Gintama's first file as a source keeps it: episodes 1 and 2, 2
+/// beginning at 24:00.
+const ONE_TWO: crate::sources::joins::Join = crate::sources::joins::Join {
+    first: 1,
+    last: 2,
+    secs: 2_868,
+    split: 1_440,
+};
+
+fn scope_of(id: SourceId) -> crate::sources::facts::ShowScope<'static> {
+    crate::sources::facts::ShowScope::new(id, "1", crate::sources::Audio::Sub)
+}
+
+/// Continue resuming a place in episode 2 inside the file of 1 it
+/// expects, `place=2` beside the play of 1.
+async fn placed(seated: &Seated) -> Told {
+    let app = test_router(Arc::clone(&seated.state));
+    let uri = format!(
+        "/api/play/stream?{}",
+        query_of(&with(&json!({ "place": "2" })))
+    );
+    told(send(&app, "GET", &uri, None).await).await
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_is_played_there_when_the_file_served_holds_the_first_alone() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    // The source that serves 1 holds it alone; another keeps 1 and 2
+    // as one file, which is why Continue opened 1.
+    crate::sources::joins::note_alone(&seated.state.cache_pool, &scope_of(ORDER[0]), 1);
+    crate::sources::joins::record(&seated.state.cache_pool, &scope_of(ORDER[1]), ONE_TWO);
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"2""#), "{}", told.body);
+    assert!(!told.body.contains("covers_split"), "{}", told.body);
+    let rows = history(&seated.state);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].ep_no, "2");
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_opens_the_joined_file_served_saying_where_that_one_begins() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    crate::sources::joins::record(&seated.state.cache_pool, &scope_of(ORDER[0]), ONE_TWO);
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"1""#), "{}", told.body);
+    assert!(told.body.contains(r#""covers_to":2"#), "{}", told.body);
+    assert!(
+        told.body.contains(r#""covers_split":1440"#),
+        "{}",
+        told.body
+    );
+    assert_eq!(history(&seated.state)[0].ep_no, "1");
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_opens_a_file_its_play_cannot_say_of_as_asked() {
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"1""#), "{}", told.body);
+    assert!(!told.body.contains("covers_to"), "{}", told.body);
+    assert_eq!(history(&seated.state)[0].ep_no, "1");
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_played_in_another_copys_file_plays_the_next_episode() {
+    // The listing source lists the show twice; its uncensored copy
+    // lists 1 and 2 apart. The numbered copy keeps 1 and 2 as one file,
+    // which is why Continue opened 1, but the play is served the
+    // uncensored copy's 1, which nothing kept says reaches 2.
+    const UNCENSORED: &str = "https://cdn.invalid/uncensored/master.m3u8";
+    let card = |slug: &str, title: &str| crate::scraper::provider::BrowseHit {
+        slug: slug.into(),
+        title: title.into(),
+        kind: None,
+        jname: None,
+    };
+    let kitsu = kitsu().await;
+    let holding = Holding {
+        sites: [Vec::new(), Vec::new()],
+        listing: vec![1, 2],
+    };
+    let seated = seated_with(&kitsu, true, &holding, "Show 1", |table| {
+        table
+            .no_hits()
+            .search_default(vec![
+                card("show-1-7", "Show 1"),
+                card("show-1-uncensored-8", "Show 1 (Uncensored)"),
+            ])
+            .listing(8, crate::scraper::table_provider::listing_of(8, 2))
+            .year(7, Some(1998))
+            .year(8, Some(1998))
+            .stream(8001, "sub", UNCENSORED)
+            .mode(8001, "sub", true)
+            .stream(8002, "sub", UNCENSORED)
+            .mode(8002, "sub", true)
+    });
+    for id in ORDER.iter().copied() {
+        crate::sources::joins::record(&seated.state.cache_pool, &scope_of(id), ONE_TWO);
+    }
+    let app = test_router(Arc::clone(&seated.state));
+    let uri = format!(
+        "/api/play/stream?{}",
+        query_of(&with(&json!({ "place": "2", "version": "uncensored" })))
+    );
+    let told = told(send(&app, "GET", &uri, None).await).await;
+    assert!(told.body.contains(r#""episode":"2""#), "{}", told.body);
+    assert!(
+        told.body.contains(r#""version":"uncensored""#),
+        "{}",
+        told.body
+    );
+    assert!(!told.body.contains("covers_to"), "{}", told.body);
+    assert_eq!(history(&seated.state)[0].ep_no, "2");
+}
+
+/// The site [`seated`] stands in for `id`.
+fn site_of(seated: &Seated, id: SourceId) -> &StoodIn {
+    let at = by_number()
+        .iter()
+        .position(|of| *of == id)
+        .expect("a source asked by number");
+    &seated.sites[at]
+}
+
+#[tokio::test]
+async fn a_history_cleared_while_the_first_episode_resolves_takes_the_later_one_played_instead() {
+    // The play of 2 for a file of 1 alone is the same play: a history
+    // cleared while it was out keeps no row of it.
+    let kitsu = kitsu().await;
+    let seated = seated(&kitsu, true, &Holding::everything());
+    crate::sources::joins::note_alone(&seated.state.cache_pool, &scope_of(ORDER[0]), 1);
+    crate::sources::joins::record(&seated.state.cache_pool, &scope_of(ORDER[1]), ONE_TWO);
+    site_of(&seated, ORDER[0]).clearing_history(&seated.state);
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"2""#), "{}", told.body);
+    assert_eq!(history(&seated.state), Vec::new());
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_no_source_has_plays_the_file_served_as_asked() {
+    let kitsu = kitsu().await;
+    let holding = Holding {
+        sites: [vec![1], vec![1]],
+        listing: vec![1],
+    };
+    let seated = seated(&kitsu, true, &holding);
+    crate::sources::joins::note_alone(&seated.state.cache_pool, &scope_of(ORDER[0]), 1);
+    let told = placed(&seated).await;
+    assert!(told.body.contains(r#""episode":"1""#), "{}", told.body);
+    assert_eq!(history(&seated.state)[0].ep_no, "1");
+}
+
+#[tokio::test]
+async fn a_place_in_the_next_episode_whose_sources_fail_now_fails_the_play_as_any_failing_play() {
+    // The later episode may be there: its sources failing is not that
+    // nothing has it, and playing the first instead would lose the place.
+    let kitsu = kitsu().await;
+    let holding = Holding {
+        sites: [vec![1, 2], vec![1, 2]],
+        listing: vec![1],
+    };
+    let seated = seated(&kitsu, true, &holding);
+    crate::sources::joins::note_alone(&seated.state.cache_pool, &scope_of(ORDER[0]), 1);
+    for site in &seated.sites {
+        site.failing_at(2);
+    }
+    let told = placed(&seated).await;
+    assert!(told.body.contains("event: error"), "{}", told.body);
+    assert!(!told.body.contains(r#""episode":"1""#), "{}", told.body);
+    assert_eq!(history(&seated.state), Vec::new());
 }

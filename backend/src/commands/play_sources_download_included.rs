@@ -1,0 +1,67 @@
+//! What a range download holds across files that hold several
+//! episodes ([`crate::sources::joins`]): which later episode a file
+//! holds, and the report that it is included in it. Split from
+//! [`super`] for the per-file complexity bar.
+
+use crate::app::AppState;
+use crate::error::{AniError, Result};
+
+/// The report for `episode` of a range when the file downloaded last,
+/// `held` as its first episode and the last it holds, holds it too:
+/// the stable key `status.download.included`, the episode and the
+/// episode whose file holds it.
+pub(super) fn included(held: Option<(u32, u32)>, episode: &str) -> Option<String> {
+    let (first, last) = held?;
+    let n: u32 = episode.parse().ok()?;
+    (first < n && n <= last).then(|| format!("{INCLUDED} {n} {first}"))
+}
+
+/// The report for `episode` when its play failed with `error`: missing,
+/// when the file found at the name of the episode before is not known
+/// to hold it, though the source's file for that episode, `unsure` as
+/// its first and last episode, holds it, and nothing has it apart
+/// ([`crate::commands::play_sources::nothing_has`]), naming that
+/// episode: the viewer is not sent to a file that may not hold it, and
+/// the range goes on.
+/// Otherwise the failure, which ends the range.
+pub(super) fn missing_when_none_has(
+    unsure: Option<(u32, u32)>,
+    episode: &str,
+    error: AniError,
+) -> Result<String> {
+    match unsure {
+        Some((first, _))
+            if crate::commands::play_sources::nothing_has(&error)
+                && included(unsure, episode).is_some() =>
+        {
+            Ok(format!("{MISSING} {episode} {first}"))
+        }
+        _ => Err(error),
+    }
+}
+
+/// The key of a range's report that an episode is had by no source
+/// apart and may be in the file of the episode before, which is not
+/// known to hold it: the episode, and that file's first episode.
+pub(crate) const MISSING: &str = "status.download.missing";
+
+/// The key of a range's report that an episode is held by an earlier
+/// episode's file, which was downloaded.
+pub(crate) const INCLUDED: &str = "status.download.included";
+
+/// The episode `resolved` served, and the last its file holds, when
+/// the source that served it keeps it as holding more. Nothing of a
+/// file another copy than the numbered one served
+/// ([`crate::commands::play_sources::numbered_file`]).
+pub(super) fn holds(
+    state: &AppState,
+    kitsu: &str,
+    ask: &crate::sources::EpisodeAsk,
+    resolved: &crate::offer::play::Resolved,
+) -> Option<(u32, u32)> {
+    let first = ask
+        .number()
+        .filter(|_| crate::commands::play_sources::numbered_file(resolved))?;
+    let scope = crate::sources::facts::ShowScope::new(resolved.played.source, kitsu, ask.audio);
+    crate::sources::joins::covers(&state.cache_pool, &scope, first).map(|last| (first, last))
+}

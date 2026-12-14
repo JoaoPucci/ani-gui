@@ -85,12 +85,49 @@ async fn the_next_source_with_the_language_plays_its_video_and_subtitles_togethe
     );
     let played = play(&pool, &seats).await;
     assert_eq!(played.source, ORDER[1]);
+    // It passed its own length check near Kitsu's length: it holds its
+    // episode alone, as the file it replaced did.
+    assert!(played.alone);
     assert_eq!(played.served.subtitle_languages(), vec!["en", "pt-BR"]);
     let now = crate::sources::facts::now();
     assert_eq!(
         notes::read(&pool, &spot_of(ORDER[1])).subtitles(now),
         Some(&["en".to_string(), "pt-BR".to_string()][..]),
         "its list is kept as an episode note"
+    );
+}
+
+#[tokio::test]
+async fn the_next_source_that_plays_near_kitsus_length_keeps_no_join_for_its_file() {
+    // Its source kept its file of 1 as holding 2 too, from a play that
+    // measured it long: the file now measured near Kitsu's length holds
+    // 1 alone, as one the length check takes does.
+    let (pool, log) = (pool(), log());
+    let scope = crate::sources::facts::ShowScope::new(ORDER[1], "7", crate::sources::Audio::Sub);
+    crate::sources::joins::record(
+        &pool,
+        &scope,
+        crate::sources::joins::Join {
+            first: 1,
+            last: 2,
+            secs: 2_868,
+            split: 1_440,
+        },
+    );
+    let seats = seats(
+        &log,
+        [
+            langs(NEAR, &["en"]),
+            langs(NEAR, &["en", "pt-BR"]),
+            serve(None),
+        ],
+    );
+    let played = play(&pool, &seats).await;
+    assert_eq!(played.source, ORDER[1]);
+    assert!(crate::sources::joins::kept(&pool, &scope).is_empty());
+    assert_eq!(
+        crate::sources::joins::reaches(&pool, &scope, 1, played.alone),
+        Some(1)
     );
 }
 

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guessPlayed, notePlayed, __resetGuessPlaysForTests } from '$lib/history/guess-plays';
 import { guessSettleOf, __resetGuessSettlesForTests } from './play/guess-session';
 import { readPosition, savePosition } from './play/watch-position';
+import { keepAll, keptBy, keptFor } from './availability/steps-kept';
+import { fakeSteps } from '../test/steps-fake';
 import { getLocale } from '$lib/paraglide/runtime';
 import type { RefillEnded } from './refill/refill-waiter';
 import type { PageAvailability, ShowOffer } from './availability/offer';
@@ -62,6 +64,7 @@ import {
 	onboardingSeen,
 	onboardingTips,
 	markWatched,
+	playFinished,
 	metaCacheClear,
 	play,
 	playExternal,
@@ -89,6 +92,8 @@ import {
 	type FirstHopAnswer,
 	type Config,
 	type CreateSessionResponse,
+	type PlayArgs,
+	type PlayFinished,
 	type DownloadProgress,
 	type DownloadResponse,
 	type HeroPick,
@@ -359,6 +364,39 @@ describe('play', () => {
 	});
 });
 
+describe('a play or a hand-off the sources resolve, asked over a fetch', () => {
+	const session: CreateSessionResponse = {
+		session_id: 'sid',
+		media_url: `${BASE}/s/sid/master.m3u8`,
+		media_kind: 'hls',
+		cache_hit: false,
+		subtitles: []
+	};
+	const args: PlayArgs = { title: 'Gintama', episode: '1', mode: 'sub' };
+	const asks: [string, () => Promise<unknown>, () => ReturnType<typeof vi.fn>][] = [
+		['play', () => play(args), () => mockFetchUnread(session)],
+		['playExternal', () => playExternal(args), () => mockFetchEmpty(202)],
+		['playSyncplay', () => playSyncplay(args), () => mockFetchEmpty(202)]
+	];
+
+	it.each(asks)(
+		'%s, with the switch on, drops the steps answers kept once it settles, served or not',
+		async (_, call, served) => {
+			for (const answered of [
+				served,
+				() => mockFetchOnce<AniErrorPayload>({ kind: 'io', key: 'error.io.generic' }, 500)
+			]) {
+				const open = () => {
+					globalThis.fetch = answered() as unknown as typeof fetch;
+					return call();
+				};
+				expect(await keptAcross(true, open, () => {}, 'done')).toBe(false);
+				expect(await keptAcross(false, open, () => {}, 'done')).toBe(true);
+			}
+		}
+	);
+});
+
 describe('playExternal', () => {
 	it('tolerates an empty 2xx body without throwing a JSON parse error', async () => {
 		// /api/play/external returns 202 Accepted with no body. expect2xx
@@ -498,6 +536,19 @@ describe('markWatched', () => {
 	});
 });
 
+describe('playFinished', () => {
+	it('POSTs the PlayArgs payload to /api/play/finished and answers what was marked', async () => {
+		const fetchMock = mockFetchOnce<PlayFinished>({ marked: 2 });
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+		const answer = await playFinished({ title: 'Gintama', episode: '1', mode: 'sub' });
+		const { url, init } = lastCall(fetchMock);
+		expect(url).toBe(`${BASE}/api/play/finished`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(init?.body as string)).toMatchObject({ title: 'Gintama', episode: '1' });
+		expect(answer).toEqual({ marked: 2 });
+	});
+});
+
 describe('evictPlayCache', () => {
 	it('POSTs the PlayArgs payload to /api/play/cache/evict', async () => {
 		// 204 No Content is the documented success status for the
@@ -520,6 +571,60 @@ describe('evictPlayCache', () => {
 		});
 	});
 });
+
+describe('the count of changes to what the steps read', () => {
+	// The backend says it on every response, whatever wrote the change:
+	// a card's check, the warm behind a list, a check refilled later.
+	it('drops the steps answers kept when any response says a new one, a failed one too', async () => {
+		for (const ok of [true, false]) {
+			const said = (count: string) => {
+				globalThis.fetch = vi.fn(
+					async () =>
+						new Response(ok ? '{"cached":{},"playable_episode_counts":{}}' : '{"kind":"http"}', {
+							status: ok ? 200 : 500,
+							headers: { 'x-ani-gui-facts': count }
+						})
+				) as unknown as typeof fetch;
+				return availabilityBatch(['1'], 'sub').catch(() => undefined);
+			};
+			const kept = keptBy(vi.fn(async (a: StepsAsk[]) => fakeSteps(a)));
+			const ask: StepsAsk = { cap: 12, last_watched: 5 };
+			await said('100');
+			keepAll(kept, [['a', ask]], fakeSteps([ask]));
+			await said('100');
+			expect(keptFor(kept, ask), `${ok}`).toBeDefined();
+			await said('101');
+			expect(keptFor(kept, ask), `${ok}`).toBeUndefined();
+		}
+	});
+});
+
+/** Whether a steps answer kept before a stream settles, `settle`
+ *  ending it served or failed, is still kept after, with the video
+ *  sources' switch `on`. */
+async function keptAcross(
+	on: boolean,
+	open: () => Promise<unknown>,
+	settle: (outcome: 'done' | 'error') => void,
+	outcome: 'done' | 'error'
+): Promise<boolean> {
+	const w = globalThis as unknown as { window?: unknown };
+	w.window = { aniGui: { flags: { video_sources: on } } };
+	try {
+		const reader = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const kept = keptBy(reader);
+		const ask: StepsAsk = { cap: 12, last_watched: 5 };
+		keepAll(kept, [['a', ask]], fakeSteps([ask]));
+		const promise = open().catch(() => undefined);
+		await Promise.resolve();
+		await Promise.resolve();
+		settle(outcome);
+		await promise;
+		return keptFor(kept, ask) !== undefined;
+	} finally {
+		delete w.window;
+	}
+}
 
 describe('playStream', () => {
 	// Minimal EventSource shim: enough surface area for `playStream` to
@@ -586,6 +691,31 @@ describe('playStream', () => {
 		expect(es.url).toBe(
 			`${BASE}/api/play/stream?title=One+Piece&episode=1&mode=sub&episode_count=1100&locale=${getLocale()}`
 		);
+		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+		await promise;
+	});
+
+	it('with the switch on, drops the steps answers kept once a play settles, served or not', async () => {
+		// What the sources keep may have changed: a file found holding
+		// two episodes, or one with nothing at an episode.
+		for (const outcome of ['done', 'error'] as const) {
+			const settle = (o: 'done' | 'error') => {
+				const es = FakeEventSource.instances.at(-1)!;
+				if (o === 'done') es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
+				else es.dispatch('error', JSON.stringify({ key: 'error.play.episode_unavailable' }));
+			};
+			const open = () => playStream({ title: 'Gintama', episode: '1', mode: 'sub' }, vi.fn());
+			expect(await keptAcross(true, open, settle, outcome)).toBe(false);
+			expect(await keptAcross(false, open, settle, outcome)).toBe(true);
+		}
+	});
+
+	it('names the episode whose place Continue resumes, when it names one', async () => {
+		const promise = playStream({ title: 'Gintama', episode: '1', mode: 'sub', place: 2 }, vi.fn());
+		await Promise.resolve();
+		await Promise.resolve();
+		const es = FakeEventSource.instances[0];
+		expect(new URL(es.url).searchParams.get('place')).toBe('2');
 		es.dispatch('done', wire<CreateSessionResponse>(donePayload()));
 		await promise;
 	});
@@ -2511,6 +2641,20 @@ describe('downloadStream', () => {
 		expect(es.url).toContain('download_dir=%2Ftmp%2Fdl');
 		es.dispatch('done', wire<DownloadResponse>(donePayload()));
 		await promise;
+	});
+
+	it('with the switch on, drops the steps answers kept once a download settles, done or not', async () => {
+		// A download resolves through the sources as a play does.
+		for (const outcome of ['done', 'error'] as const) {
+			const settle = (o: 'done' | 'error') => {
+				const es = FakeEventSource.instances.at(-1)!;
+				if (o === 'done') es.dispatch('done', wire<DownloadResponse>(donePayload()));
+				else es.dispatch('error', JSON.stringify({ key: 'error.download.failed' }));
+			};
+			const open = () => downloadStream({ title: 'Gintama', episode: '1-2', mode: 'sub' }, vi.fn());
+			expect(await keptAcross(true, open, settle, outcome)).toBe(false);
+			expect(await keptAcross(false, open, settle, outcome)).toBe(true);
+		}
 	});
 
 	it('names the version to download in the query when one is set, and only then', async () => {

@@ -111,6 +111,7 @@ import {
 	type HandoffMatch,
 	type LinkWire,
 	type NextWire,
+	type PlayFinished,
 	type PlayedRow,
 	type ProgressView,
 	type RailRequest,
@@ -177,6 +178,7 @@ import type { RefillEnded } from './refill/refill-waiter';
 import {
 	OFFER_UNSETTLED,
 	OFFER_WITHHELD_REASONS,
+	type OfferJoined,
 	type OfferSpan,
 	type OfferVersion,
 	type OfferWithheld,
@@ -217,6 +219,7 @@ import { RANGE_FALLBACK_CAP } from './download/default-range';
 import { SECRET_HEADER } from './backend/secret';
 import { LANES } from './backend/lanes';
 import { REFILL_HEADER } from './refill/refill';
+import { FACTS_HEADER } from './availability/steps-facts';
 import { buildMediaUrl } from './play/media-url';
 import type { SidecarTrack } from './play/sidecar-tracks';
 
@@ -453,9 +456,12 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		version: '?string',
 		own_listing: '?boolean',
 		line_kept: '?boolean',
+		covers_to: '?number',
+		covers_split: '?number',
 		dub_check: '?boolean',
 		guess_settle: '?object'
 	} satisfies Spec<CreateSessionResponse>,
+	PlayFinished: { marked: 'number|null' } satisfies Spec<PlayFinished>,
 	DubCheck: { state: 'string' } satisfies Spec<DubCheck>,
 	GuessSettle: { state: 'string', ticket: '?number' } satisfies Spec<GuessSettle>,
 	SessionSubtitle: {
@@ -785,6 +791,7 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		known_upto: 'number|null',
 		also_playable: 'object[]',
 		withheld: 'object[]',
+		joined: '?object[]',
 		pending: 'boolean',
 		revision: 'string'
 	} satisfies Spec<ShowOffer>,
@@ -794,13 +801,20 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		has_mode: '?boolean'
 	} satisfies Spec<OfferVersion>,
 	OfferSpan: { from: 'number', to: 'number' } satisfies Spec<OfferSpan>,
+	OfferJoined: { first: 'number', last: 'number', secs: 'number' } satisfies Spec<OfferJoined>,
 	OfferWithheld: {
 		from: 'number',
 		to: 'number',
 		reason: 'string'
 	} satisfies Spec<OfferWithheld>,
 	StepsAnswers: { steps: 'object[]' } satisfies Spec<StepsAnswers>,
-	Steps: { resume: 'object', around: '?object', download: 'object' } satisfies Spec<Steps>,
+	Steps: {
+		resume: 'object',
+		around: '?object',
+		download: 'object',
+		resume_at: '?number',
+		recheck_in: '?number'
+	} satisfies Spec<Steps>,
 	StepsResume: { episode: 'number' } satisfies Spec<StepsResume>,
 	StepsAround: { previous: 'object', next: 'object' } satisfies Spec<StepsAround>,
 	Step: { episode: 'number', open: 'boolean' } satisfies Spec<Step>,
@@ -1013,7 +1027,11 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 			last_watched: 'optional',
 			left_part_way: 'optional',
 			playing: 'optional',
-			download_max: 'optional'
+			download_max: 'optional',
+			kitsu_id: 'optional',
+			mode: 'optional',
+			covers: 'optional',
+			version: 'optional'
 		} satisfies BodySpec<StepsAsk>
 	},
 	GuessSettleAsk: {
@@ -1381,12 +1399,17 @@ describe('the renderer holds the backend wire contract', () => {
 		expect(RANGE_FALLBACK_CAP).toBe(CONTRACT.constants.DOWNLOAD_FALLBACK_END);
 	});
 
-	it('the secret and refill headers are the backend names, and the secret has no query name', () => {
-		expect({ SECRET_HEADER, REFILL_HEADER }).toEqual({
+	it('the secret, refill and facts headers are the backend names, and the secret has no query name', () => {
+		expect({ SECRET_HEADER, REFILL_HEADER, FACTS_HEADER }).toEqual({
 			SECRET_HEADER: CONTRACT.names.INTERNAL_SECRET_HEADER,
-			REFILL_HEADER: CONTRACT.names.REFILL_HEADER
+			REFILL_HEADER: CONTRACT.names.REFILL_HEADER,
+			FACTS_HEADER: CONTRACT.names.FACTS_HEADER
 		});
-		expect(Object.keys(CONTRACT.names).sort()).toEqual(['INTERNAL_SECRET_HEADER', 'REFILL_HEADER']);
+		expect(Object.keys(CONTRACT.names).sort()).toEqual([
+			'FACTS_HEADER',
+			'INTERNAL_SECRET_HEADER',
+			'REFILL_HEADER'
+		]);
 	});
 
 	it.each(MEDIA_KINDS)('a %s session plays at the URL the backend gives it', (kind) => {

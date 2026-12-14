@@ -89,6 +89,34 @@ async fn a_file_near_kitsus_length_plays_and_nobody_else_is_asked() {
 }
 
 #[tokio::test]
+async fn a_file_near_kitsus_length_is_played_as_holding_its_episode_alone() {
+    let (pool, log) = (pool(), log());
+    let seats = seats(&log, [serve(Some(NEAR)), serve(None), serve(None)]);
+    assert!(play(&pool, &seats).await.alone);
+}
+
+#[tokio::test]
+async fn a_far_file_or_one_never_checked_is_not_said_to_hold_its_episode_alone() {
+    let (pool, log) = (pool(), log());
+    let far = seats(
+        &log,
+        [
+            serve(Some(GINTAMA)),
+            serve(Some(GINTAMA + 1.0)),
+            serve(None),
+        ],
+    );
+    assert!(!play(&pool, &far).await.alone);
+    let (unread, log) = (super::fake::pool(), super::fake::log());
+    let show = ShowQuery {
+        episodes: Vec::new(),
+        ..show()
+    };
+    let unchecked = seats(&log, [serve(Some(NEAR)), serve(None), serve(None)]);
+    assert!(!play_on(&unread, &unchecked, &show).await.alone);
+}
+
+#[tokio::test]
 async fn a_length_noted_before_is_not_measured_again() {
     let (pool, log) = (pool(), log());
     notes::note_length(&pool, &spot_of(ORDER[0]), NEAR);
@@ -128,6 +156,9 @@ async fn a_far_file_loses_to_a_near_one_and_is_noted_as_the_wrong_file() {
     assert!(bad(&pool, ORDER[0]));
     assert!(!bad(&pool, ORDER[1]));
     assert_eq!(counts::kept(&pool, ORDER[0]).far_lost, 1);
+    // Measured near Kitsu's length, the file that won holds its episode
+    // alone, as the first one would have.
+    assert!(played.alone);
 }
 
 #[tokio::test]

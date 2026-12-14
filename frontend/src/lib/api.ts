@@ -13,6 +13,8 @@
 
 import { notePlayed } from '$lib/history/guess-plays';
 import { noteGuessSettle } from '$lib/play/guess-session';
+import { sourcesAsked } from '$lib/availability/steps-kept';
+import { FACTS_HEADER, factsSeen } from '$lib/availability/steps-facts';
 import type { RetiredSweepReport } from '$lib/diagnostics/retired-sweep';
 import type { CacheReclaimReport } from '$lib/diagnostics/cache-reclaim';
 import { clearAllPositions } from '$lib/play/watch-position';
@@ -214,6 +216,8 @@ function windowApiBase(): string {
  * becomes `{ kind: 'http', status }`.
  */
 async function expect2xx<T>(resp: Response): Promise<T> {
+	// A response built without headers (a test's stand-in) has none.
+	factsSeen((resp.headers as Headers | undefined)?.get(FACTS_HEADER));
 	if (!resp.ok) {
 		let detail: unknown;
 		try {
@@ -503,6 +507,15 @@ export interface CreateSessionResponse {
 	 *  line, which records another show: record no id, and write no
 	 *  tracker for it. */
 	line_kept?: boolean;
+	/** The last episode the played file holds, when the play can say.
+	 *  Past the one played, Next steps past them and finishing the file
+	 *  marks the last watched; the one played itself, for a file found
+	 *  holding it alone, Next goes on to the next whatever another
+	 *  source's file holds. Only the video sources' mode says it. */
+	covers_to?: number;
+	/** Where in the played file its last episode begins, in seconds,
+	 *  when it holds more than the one played. */
+	covers_split?: number;
 	/** Whether the dub self-check may check this play: the page asks
 	 *  what it found by the session (`GET /api/play/dub-check`,
 	 *  `dubCheckNow`), which answers `checking` until the player has
@@ -544,6 +557,13 @@ export function guessSettleNow(ask: GuessSettleAsk): Promise<GuessSettle> {
 export interface GuessSettle {
 	state: GuessSettleState;
 	ticket?: number;
+}
+
+/** The answer of `POST /api/play/finished`: the episode finishing a
+ *  file that holds several recorded as watched, the last of them, or
+ *  `null` when it recorded nothing. */
+export interface PlayFinished {
+	marked: number | null;
 }
 
 /** Where a play's dub self-check stands: still checking, nothing to
@@ -1160,12 +1180,14 @@ function uiLocale(): string {
 /** Play an episode in the embedded player. Returns the session URLs
  *  the renderer feeds to hls.js after navigating to /play. */
 export function play(args: PlayArgs): Promise<CreateSessionResponse> {
-	return postJson<CreateSessionResponse>('/api/play', withUiLocale(args), { lane: 'resolve' }).then(
-		(resp) => {
+	// Answered or failed, the sources may keep something new
+	// ($lib/availability/steps-kept).
+	return postJson<CreateSessionResponse>('/api/play', withUiLocale(args), { lane: 'resolve' })
+		.finally(() => sourcesAsked())
+		.then((resp) => {
 			noteGuessSettle(resp);
 			return resp;
-		}
-	);
+		});
 }
 
 /** Where the dub self-check of a play's `session` stands
@@ -1184,9 +1206,11 @@ export function dubCheckNow(session: string, opts: ReadOptions = {}): Promise<Du
  *  directly with the resolved Referer. */
 export function playExternal(args: PlayArgs): Promise<void> {
 	// Noted once its player started: a handoff that failed played nothing.
-	return postJson<void>('/api/play/external', withUiLocale(args), { lane: 'resolve' }).then(() =>
-		notePlayed(args)
-	);
+	// Answered or failed, the sources may keep something new
+	// ($lib/availability/steps-kept).
+	return postJson<void>('/api/play/external', withUiLocale(args), { lane: 'resolve' })
+		.finally(() => sourcesAsked())
+		.then(() => notePlayed(args));
 }
 
 /** Launch the resolved episode in the user's Syncplay binary. Same
@@ -1197,9 +1221,11 @@ export function playExternal(args: PlayArgs): Promise<void> {
  *  via the play page's `ErrorOverlay` with a syncplay.pl link. */
 export function playSyncplay(args: PlayArgs): Promise<void> {
 	// Noted once its player started: a handoff that failed played nothing.
-	return postJson<void>('/api/play/syncplay', withUiLocale(args), { lane: 'resolve' }).then(() =>
-		notePlayed(args)
-	);
+	// Answered or failed, the sources may keep something new
+	// ($lib/availability/steps-kept).
+	return postJson<void>('/api/play/syncplay', withUiLocale(args), { lane: 'resolve' })
+		.finally(() => sourcesAsked())
+		.then(() => notePlayed(args));
 }
 
 /** Drop the cached play resolution for `args` so the next play call
@@ -1222,6 +1248,13 @@ export function evictPlayCache(args: PlayArgs): Promise<void> {
  *
  *  Click handlers fire markWatched as a side-effect after getOrFire
  *  resolves. Best-effort: caller should `void markWatched(...).catch(()=>{})`. */
+/** Tell the backend the file `args` played was watched to its end. When
+ *  it holds several episodes, the backend records the watch at the
+ *  last of them and answers it; otherwise it records nothing. */
+export function playFinished(args: PlayArgs & { covers?: number }): Promise<PlayFinished> {
+	return postJson<PlayFinished>('/api/play/finished', args);
+}
+
 export function markWatched(args: PlayArgs): Promise<void> {
 	notePlayed(args);
 	return postJson<void>('/api/play/mark-watched', args);
@@ -1254,8 +1287,15 @@ export type PlayProgress =
  *  the stream opens, nothing is sent at all. Used by play-cache's
  *  `clearForShow` to cancel a show's abandoned plays when the user
  *  navigates away from it. */
+/** A play's stream request: the play, and the episode whose place
+ *  Continue resumes when that is later than the one asked for, inside
+ *  the file it expects that one's play to serve (`place`, read by the
+ *  stream route apart from the play): the backend plays it instead
+ *  when the file served holds the episode asked for alone. */
+export type PlayStreamArgs = PlayArgs & { place?: number };
+
 export function playStream(
-	args: PlayArgs,
+	args: PlayStreamArgs,
 	onProgress: (p: PlayProgress) => void,
 	signal?: AbortSignal
 ): Promise<CreateSessionResponse> {
@@ -1283,6 +1323,7 @@ export function playStream(
 	if (args.alt_titles && args.alt_titles.length > 0)
 		params.set('alt_titles', args.alt_titles.join('\n'));
 	if (args.prefetch === true) params.set('prefetch', '1');
+	if (typeof args.place === 'number') params.set('place', String(args.place));
 	if (args.record_later === true) params.set('record_later', '1');
 	if (args.version) params.set('version', args.version);
 	if (args.guess_row) params.set('guess_row', args.guess_row);
@@ -1308,6 +1349,9 @@ export function playStream(
 					if (settled) return;
 					settled = true;
 					es.close();
+					// Served or not, the sources may keep something new
+					// ($lib/availability/steps-kept).
+					sourcesAsked();
 					fn();
 				};
 				// Cancellation: abort during a streaming resolve closes
@@ -1446,6 +1490,9 @@ export function downloadStream(
 					if (settled) return;
 					settled = true;
 					es.close();
+					// Served or not, the sources may keep something new
+					// ($lib/availability/steps-kept).
+					sourcesAsked();
 					fn();
 				};
 				if (signal) {

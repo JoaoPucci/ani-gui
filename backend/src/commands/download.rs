@@ -469,7 +469,7 @@ where
 /// resolves the key; the sentence lives in the message bundles.
 /// Where a report carries a path, the path follows the key after
 /// the first space, verbatim, whatever the title brought with it.
-const ALREADY_HERE: &str = "status.download.already_here";
+pub(crate) const ALREADY_HERE: &str = "status.download.already_here";
 
 /// How long a claim has to sit untouched before it counts as
 /// abandoned.

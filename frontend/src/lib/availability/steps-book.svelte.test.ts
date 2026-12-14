@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Steps, StepsAsk } from './steps';
 import { StepsBook } from './steps-book.svelte';
+import { sourcesAsked } from './steps-kept';
 import { fakeSteps } from '../../test/steps-fake';
 
 /** An ask the test answers by hand, in any order. */
@@ -132,8 +133,8 @@ describe('StepsBook', () => {
 	});
 
 	it('answers at once what the same reader answered before, in any book', async () => {
-		// Where a viewer goes is the backend's answer to the ask alone, so
-		// a page come back to draws in its final look at once.
+		// An answer that does not say when to ask again is kept for the
+		// reader, so a page come back to draws in its final look at once.
 		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
 		const first = new StepsBook(ask);
 		first.update({ a: watched(5), b: watched(12) });
@@ -143,6 +144,36 @@ describe('StepsBook', () => {
 		expect(again.now('x')?.resume.episode).toBe(12);
 		expect(again.now('y')?.resume.episode).toBe(6);
 		expect(ask).toHaveBeenCalledTimes(1);
+	});
+
+	it('asks again, with the switch on, what it answered before a play asked the sources', async () => {
+		// A play may teach the backend a file holding two episodes,
+		// which moves the step back: an answer from before it is stale.
+		const ask = vi.fn((a: StepsAsk[]) => Promise.resolve(fakeSteps(a)));
+		const first = new StepsBook(ask);
+		first.update({ a: watched(5) });
+		await first.settled();
+		sourcesAsked({ aniGui: { flags: { video_sources: true } } });
+		const again = new StepsBook(ask);
+		again.update({ a: watched(5) });
+		await again.settled();
+		expect(again.now('a')?.resume.episode).toBe(6);
+		expect(ask).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps no answer to a question out while a play asked the sources', async () => {
+		const { ask, asks } = gated();
+		const first = new StepsBook(ask);
+		first.update({ a: watched(5) });
+		sourcesAsked({ aniGui: { flags: { video_sources: true } } });
+		asks[0].answer(true);
+		await first.settled();
+		// Drawn, since it is the answer there is, but not kept.
+		expect(first.now('a')?.resume.episode).toBe(6);
+		const again = new StepsBook(ask);
+		again.update({ a: watched(5) });
+		expect(again.now('a')).toBeUndefined();
+		expect(ask).toHaveBeenCalledTimes(2);
 	});
 
 	it('settles an action on an answer another book took after its own ask failed', async () => {
@@ -418,5 +449,116 @@ describe('StepsBook', () => {
 		expect(book.draw('a', watched(8))?.resume.episode).toBe(7);
 		const other = new StepsBook((a) => Promise.resolve(fakeSteps(a)));
 		expect(other.draw('a', watched(5))).toBeUndefined();
+	});
+});
+
+describe('StepsBook and an answer that says when to ask again', () => {
+	it('asks again once the answer has lapsed, in any book', async () => {
+		// A step on a plain hole closed reads notes that lapse: the
+		// backend says how long the answer holds.
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			vi.setSystemTime(1_000_000);
+			const ask = vi.fn((a: StepsAsk[]) =>
+				Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 60 })))
+			);
+			const first = new StepsBook(ask);
+			first.update({ a: watched(5) });
+			await first.settled();
+			const soon = new StepsBook(ask);
+			soon.update({ a: watched(5) });
+			expect(soon.now('a')?.resume.episode).toBe(6);
+			expect(ask).toHaveBeenCalledTimes(1);
+			vi.setSystemTime(1_000_000 + 60_000);
+			const later = new StepsBook(ask);
+			expect(later.draw('a', watched(5))).toBeUndefined();
+			later.update({ a: watched(5) });
+			await later.settled();
+			expect(ask).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe('StepsBook drawing an answer that says when to ask again', () => {
+	it('asks its own question again once the answer it draws has lapsed', async () => {
+		// A player left open on an episode whose Next a plain hole closed
+		// asks again once the backend's minute is up, and draws the new
+		// answer.
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(2_000_000);
+			let closed = true;
+			const ask = vi.fn((a: StepsAsk[]) =>
+				Promise.resolve(
+					fakeSteps(a).map((steps) => (closed ? { ...steps, recheck_in: 60 } : { ...steps }))
+				)
+			);
+			const book = new StepsBook(ask);
+			book.update({ a: { cap: 12, playing: 5 } });
+			await book.settled();
+			expect(ask).toHaveBeenCalledTimes(1);
+			expect(book.of('a')?.recheck_in).toBe(60);
+			closed = false;
+			await vi.advanceTimersByTimeAsync(59_000);
+			expect(ask).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(1_000);
+			await book.settled();
+			expect(ask).toHaveBeenCalledTimes(2);
+			expect(book.of('a')?.recheck_in).toBeUndefined();
+			expect(book.now('a')?.recheck_in).toBeUndefined();
+			// An answer that says nothing of asking again is asked no more.
+			await vi.advanceTimersByTimeAsync(10 * 60_000);
+			expect(ask).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('asks again for a place come back to whose answer lapsed while the page held another', async () => {
+		// The answer drawn lapses while the question for the place the
+		// page moved to keeps failing; back on the place drawn, the page
+		// asks for it again rather than go on drawing what lapsed.
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(3_000_000);
+			const ask = vi.fn((a: StepsAsk[]) =>
+				a[0].playing === 6
+					? Promise.reject(new Error('down'))
+					: Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 60 })))
+			);
+			const fives = () => ask.mock.calls.filter(([a]) => a[0].playing === 5).length;
+			const book = new StepsBook(ask);
+			book.update({ a: { cap: 12, playing: 5 } });
+			await book.settled();
+			book.update({ a: { cap: 12, playing: 6 } });
+			await vi.advanceTimersByTimeAsync(61_000);
+			expect(fives()).toBe(1);
+			book.update({ a: { cap: 12, playing: 5 } });
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(fives()).toBe(2);
+			expect(book.now('a')?.recheck_in).toBe(60);
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('asks nothing again once the page has gone', async () => {
+		vi.useFakeTimers();
+		try {
+			const ask = vi.fn((a: StepsAsk[]) =>
+				Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 60 })))
+			);
+			const book = new StepsBook(ask);
+			book.update({ a: { cap: 12, playing: 7 } });
+			await book.settled();
+			book.end();
+			await vi.advanceTimersByTimeAsync(120_000);
+			expect(ask).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
