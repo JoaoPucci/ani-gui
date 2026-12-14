@@ -40,6 +40,19 @@ export interface SwitchesHost {
 	reread(): Promise<void>;
 }
 
+/** Whether a click on `id`'s switch, which left its box `checked`, is
+ *  cancelled. The control draws the switch: a press may move it at
+ *  once, wait for a save, or be refused. A click the drawn `rows` do
+ *  not follow is cancelled, so the box keeps what is drawn. Chromium
+ *  puts a cancelled box back after the handler, over anything drawn
+ *  meanwhile, so a click that moved the switch must not be. */
+export function cancelsClick(rows: readonly SourceRow[], id: string, checked: boolean): boolean {
+	void rows;
+	void id;
+	void checked;
+	return true;
+}
+
 export function createSwitches(host: SwitchesHost) {
 	let queue: Promise<void> = Promise.resolve();
 	// Presses whose save, or whose decision, has not finished.

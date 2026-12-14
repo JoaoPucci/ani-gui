@@ -21,6 +21,7 @@
 	import { awayNote, clockOf, lineText, sitesText, stillServedBy } from './source-rows';
 	import { saidText } from './said';
 	import { onBusy, toCheck } from './check-steps';
+	import { cancelsClick } from './switches';
 
 	interface Props {
 		/** The switched-off list the settings hold now. */
@@ -185,8 +186,8 @@
 									// The control draws the switch: a press may move it
 									// at once, wait for a save, or be refused (the last
 									// source on stays on, and the line below says why).
-									e.preventDefault();
 									void control.toggle(row.id);
+									if (cancelsClick(view.rows, row.id, e.currentTarget.checked)) e.preventDefault();
 								}}
 							/>
 							<span class="switch-track" aria-hidden="true">
