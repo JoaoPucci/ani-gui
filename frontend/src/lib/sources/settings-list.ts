@@ -120,10 +120,12 @@ export function createSourcesControl(deps: SourcesDeps) {
 			await deps.saveOff(offAfter(deps.storedOff() ?? [], id, on));
 		} catch (e) {
 			deps.failed(e);
+		} finally {
+			// Written, refused, or told to a page that is gone: the reads
+			// that follow are what the backend kept, unless the switch was
+			// pressed again meanwhile.
+			if (flips[id] === on) delete flips[id];
 		}
-		// Written, or refused: the read that follows is what the backend
-		// kept, unless the switch was pressed again meanwhile.
-		if (flips[id] === on) delete flips[id];
 		await reread();
 	}
 
