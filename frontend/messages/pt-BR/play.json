@@ -162,5 +162,9 @@
 	"dub_caught_look": "Procurar a dublagem",
 	"dub_caught_looking": "Procurando…",
 	"dub_caught_found": "Agora com a dublagem em inglês.",
-	"dub_caught_not_found": "Este episódio não tem versão dublada. Reproduzindo legendado."
+	"dub_caught_not_found": "Este episódio não tem versão dublada. Reproduzindo legendado.",
+	"dub_none_headline": "Este episódio não tem dublagem",
+	"dub_none_body": "A dublagem continua ligada para os próximos episódios.",
+	"dub_none_watch_subbed": "Assistir legendado",
+	"dub_slip_aria": "Sobre o áudio deste episódio"
 }

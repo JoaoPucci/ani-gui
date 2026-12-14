@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlayQuery, choiceAskedOf, coversOf, servedCopyOf, splitOf } from './play-url';
+import {
+	buildPlayQuery,
+	choiceAskedOf,
+	coversOf,
+	dubCheckOf,
+	servedCopyOf,
+	splitOf
+} from './play-url';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
@@ -99,6 +106,17 @@ describe('the copy served', () => {
 		const unsaid = buildPlayQuery(baseSession(), 1);
 		expect(unsaid).not.toContain('chose');
 		expect(choiceAskedOf(params(unsaid))).toBeUndefined();
+	});
+});
+
+describe('the dub self-check', () => {
+	it('carries a play the check may check to the player, and no other', () => {
+		const checked = buildPlayQuery(baseSession({ dub_check: true }), 3);
+		expect(dubCheckOf(new URLSearchParams(checked.slice(1)))).toBe(true);
+		const plain = buildPlayQuery(baseSession(), 3);
+		expect(plain).not.toContain('dubcheck');
+		expect(dubCheckOf(new URLSearchParams(plain.slice(1)))).toBe(false);
+		expect(dubCheckOf(new URLSearchParams('dubcheck=0'))).toBe(false);
 	});
 });
 

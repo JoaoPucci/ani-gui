@@ -63,6 +63,20 @@ export async function dubCheckFound(
 	return 'clean';
 }
 
+/** Waits on what the check of `session` found, through `read`, and
+ *  calls `onCaught` once when it caught the dub. The returned stop
+ *  ends the wait: a session the page left says nothing. */
+export function watchDubCheck(
+	session: string,
+	read: DubCheckRead,
+	onCaught: () => void
+): () => void {
+	void session;
+	void read;
+	void onCaught;
+	return () => {};
+}
+
 /** The slip a finished check opens. */
 export function slipAfterCheck(found: DubCheckFound): DubSlip {
 	return found === 'caught' ? 'caught' : 'hidden';
@@ -72,6 +86,26 @@ export function slipAfterCheck(found: DubCheckFound): DubSlip {
  *  slip is not open. */
 export function dubSlipShown(slip: DubSlip, guessSlipOpen: boolean): boolean {
 	return slip !== 'hidden' && !guessSlipOpen;
+}
+
+/** Whether the slip is drawn now: shown (`dubSlipShown`), and the
+ *  player not in fullscreen. Fullscreen holds only the player, and
+ *  nothing is drawn over the picture: the slip waits, and appears
+ *  under the player when fullscreen ends. */
+export function dubSlipDrawn(slip: DubSlip, guessSlipOpen: boolean, fullscreen: boolean): boolean {
+	void slip;
+	void guessSlipOpen;
+	void fullscreen;
+	return false;
+}
+
+/** What the slip says to assistive tech as it stands: its sentence,
+ *  with what its button does while it looks. Said from a region that
+ *  is there before the slip is, since a slip created with its words in
+ *  it is not reliably announced. Empty while hidden. */
+export function dubSlipSaid(slip: DubSlip): string {
+	void slip;
+	return '';
 }
 
 /** The slip once the viewer closes it: gone, unless a look is under

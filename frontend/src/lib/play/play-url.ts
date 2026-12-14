@@ -32,6 +32,8 @@ export function buildPlayQuery(
 	// The copy the session was served in; none, or `standard`, for the
 	// numbered copy.
 	if (session.version) parts.push(`copy=${encodeURIComponent(session.version)}`);
+	// The dub self-check may check the play: the player asks what it
+	// found ($lib/play/dub-caught).
 	// The copy chosen when the play was asked, empty for none.
 	if (chosen !== undefined) parts.push(`chose=${encodeURIComponent(chosen ?? '')}`);
 	const covers = session.covers_to;
@@ -49,6 +51,13 @@ export function buildPlayQuery(
 export function choiceAskedOf(params: URLSearchParams): string | null | undefined {
 	const chosen = params.get('chose');
 	return chosen === null ? undefined : chosen || null;
+}
+
+/** Whether the dub self-check may check the play (`dubcheck=1` in the
+ *  play's query): the player then asks what it found. */
+export function dubCheckOf(params: URLSearchParams): boolean {
+	void params;
+	return false;
 }
 
 /** The copy the play's session was served in (`copy=` in the play's
