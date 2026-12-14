@@ -368,7 +368,9 @@ describe('with the rollout switch on', () => {
 				? { ...ALL_ON[2], health_stamp }
 				: { ...ALL_ON[2], reachable: false, since, strikes: 1, health_stamp }
 		];
-		useBackend([at(1, false), at(4, true)]);
+		// The settings and app info; the list and the checks are answered
+		// by the handlers below, which take precedence.
+		useBackend([at(1, false)]);
 		// The first source's answer was read while the third was still
 		// down, and comes in after the third's check found it answering.
 		let releaseFirst = () => {};
@@ -400,13 +402,21 @@ describe('with the rollout switch on', () => {
 			{ timeout: 3000 }
 		);
 		releaseFirst();
-		// Both answers are in; the read after them is held.
+		// Every answer is in; the read after them is held.
 		await vi.waitFor(() => expect(checkOn()?.getAttribute('aria-busy')).toBe('false'), {
 			timeout: 3000
 		});
 		expect(rowOf('third')?.textContent).toContain(m.settings_sources_reachable());
 		expect(rowOf('third')?.textContent).not.toContain(m.settings_sources_unreachable_note());
 		releaseRead();
+		// The read after the answers is drawn, and says what each found.
+		await vi.waitFor(
+			() =>
+				expect(said()).toContain(m.settings_sources_check_said_reachable({ name: 'Source third' })),
+			{ timeout: 3000 }
+		);
+		expect(reads).toBe(2);
+		expect(rowOf('third')?.textContent).toContain(m.settings_sources_reachable());
 	});
 
 	it('a source this build cannot make offers no check and says nothing of its site', async () => {
