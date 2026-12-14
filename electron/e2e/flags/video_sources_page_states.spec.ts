@@ -461,6 +461,13 @@ test.describe('shots', () => {
 								timeout: 30_000
 							});
 						}
+						// The Play button, which names the episode Continue names.
+						const play = page.locator('.actions button.btn-glass').first();
+						if (on) {
+							await expect(play.locator('.play-held')).toBeVisible({ timeout: 30_000 });
+						}
+						await centre(play);
+						await shot(page, `play-${on ? 'on' : 'off'}`, size);
 						await centre(tile(page, 5));
 						await shot(page, `show-${on ? 'on' : 'off'}`, size);
 						if (!on) continue;
