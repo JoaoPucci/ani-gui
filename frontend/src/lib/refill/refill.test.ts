@@ -297,6 +297,20 @@ describe('refetchOnRefill', () => {
 		expect(apply).toHaveBeenCalledWith('filled');
 	});
 
+	it('ends quietly when applying the read once more throws: the page keeps what it has', async () => {
+		const refetch = vi.fn(async () => 'filled');
+		const apply = vi.fn(() => {
+			throw new Error('the page could not take it');
+		});
+		await expect(
+			refetchOnRefill(
+				{ data: 'empty', refills: [1] },
+				{ waiter: landedWaiter(true), refetch, apply }
+			)
+		).resolves.toBeUndefined();
+		expect(apply).toHaveBeenCalledWith('filled');
+	});
+
 	it('does nothing for a read that waits on no refill', async () => {
 		const refetch = vi.fn(async () => 'x');
 		const apply = vi.fn();

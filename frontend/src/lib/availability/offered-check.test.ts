@@ -218,6 +218,43 @@ describe('checkOffered', () => {
 		}
 	});
 
+	it('lets nothing escape when being told the read once more is over throws', async () => {
+		const ending = () => {
+			throw new Error('the page is gone');
+		};
+		const escaped: unknown[] = [];
+		const onEscape = (reason: unknown) => escaped.push(reason);
+		process.on('unhandledRejection', onEscape);
+		try {
+			// After a read once more.
+			const h = harness([
+				{ data: offer(8, true), refills: [7] },
+				{ data: offer(12, false), refills: [] }
+			]);
+			const told = vi.fn();
+			await checkOffered(
+				ARGS,
+				{ signal: new AbortController().signal, onRefill: told, onRefillEnd: ending },
+				h.deps
+			);
+			h.land();
+			await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(1));
+			await new Promise((r) => setTimeout(r, 20));
+			// With nothing to read once more: the answer still comes back.
+			const plain = harness([{ data: offer(4, false), refills: [] }]);
+			await expect(
+				checkOffered(
+					ARGS,
+					{ signal: new AbortController().signal, onRefillEnd: ending },
+					plain.deps
+				)
+			).resolves.toMatchObject({ count: 4 });
+			expect(escaped).toEqual([]);
+		} finally {
+			process.off('unhandledRejection', onEscape);
+		}
+	});
+
 	it('does not read again when the reading ended without landing', async () => {
 		const h = harness([{ data: offer(8, true), refills: [7] }], false);
 		const onRefill = vi.fn();
