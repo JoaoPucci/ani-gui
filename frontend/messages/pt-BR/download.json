@@ -203,8 +203,8 @@
 			"declarations": ["input count", "input episodes"],
 			"selectors": ["count"],
 			"match": {
-				"count=1": "Episódio {episodes} pulado por não estar disponível para este download.",
-				"count=*": "Episódios {episodes} pulados por não estarem disponíveis para este download."
+				"count=1": "O episódio {episodes} foi pulado porque não está disponível para este download.",
+				"count=*": "Os episódios {episodes} foram pulados porque não estão disponíveis para este download."
 			}
 		}
 	],
