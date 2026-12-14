@@ -6,7 +6,9 @@
  * its turn instead: the settings as the backend holds them then, with
  * this page's changes on top, as the page holds them now
  * ($lib/settings/write-chain). A change whose save failed stays the
- * page's, so the next write carries it.
+ * page's while it is open, so its next write carries it. Once the page
+ * closes it is not: a write the page left behind would otherwise put
+ * it back over what another page saved since.
  */
 
 import type { Config } from '$lib/api';
