@@ -152,7 +152,12 @@
 	import type { DownloadArgs } from '$lib/api';
 	import { buildDownloadArgs } from '$lib/download/build-args';
 	import { downloadQuality } from '$lib/download/download-quality';
-	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
+	import {
+		decideEpisodeFetchAction,
+		parsePageParam,
+		settleEpisodeFetch
+	} from '$lib/history/url-deeplink';
+	import { keepFocus } from '$lib/search/keep-focus';
 	import { guessedQuery, guessedRowOf } from '$lib/history/guessed-context';
 	import { LinkSession } from '$lib/history/link-session.svelte';
 	import { appLinkDeps, onHistoryLinked } from '$lib/history/link-deps';
@@ -578,6 +583,10 @@
 	// Cleared on a 3.2s timeout once the tile is on screen so the
 	// accent ring isn't permanent.
 	let highlightEp = $state<number | null>(null);
+	// The episodes heading takes focus the note's Try again held when it
+	// leaves as the episodes land, instead of the page body.
+	let episodesHeading = $state<HTMLElement | null>(null);
+	const keepEpisodesFocus = (node: HTMLElement) => keepFocus(node, () => episodesHeading);
 	const UI_PAGE_SIZE = 12;
 	const KITSU_PAGE_SIZE = 20;
 	// Per-show — gets reset in the id-change effect below so a
@@ -773,7 +782,11 @@
 		return eps;
 	}
 
-	async function fetchEpisodesPage(p: number, opts: { initial?: boolean } = {}) {
+	// A fetch lands the grid on the page it asked for, failed or not
+	// ($lib/history/url-deeplink `settleEpisodeFetch`): a failure shows
+	// that page's playable episodes under the note, and is asked for
+	// again only by the viewer (`retryEpisodes`, or paging away and back).
+	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
 		const wantPage = Math.max(1, p);
 		// A show left meanwhile answers nothing here, not even a failure.
@@ -785,19 +798,31 @@
 			const merged = (
 				await reads.keep(Promise.all(kitsuPagesForUiPage(wantPage).map(getKitsuPage)))
 			).flat();
-			rawWindowed = merged.filter((ep) => {
-				const n = ep.number ?? ep.relative_number ?? -1;
-				return n >= start && n <= end;
-			});
-			episodesPage = wantPage;
+			const settled = settleEpisodeFetch(
+				wantPage,
+				merged.filter((ep) => {
+					const n = ep.number ?? ep.relative_number ?? -1;
+					return n >= start && n <= end;
+				})
+			);
+			rawWindowed = settled.rows;
+			episodesPage = settled.page;
 			episodesError = null;
 			void prefetchAdjacent(wantPage);
 		} catch (e) {
-			if (opts.initial) rawWindowed = [];
+			const settled = settleEpisodeFetch<KitsuEpisode>(wantPage, null);
+			rawWindowed = settled.rows;
+			episodesPage = settled.page;
 			episodesError = describeError(e);
 		} finally {
 			episodesLoading = false;
 		}
+	}
+
+	/** The note's Try again: the page the grid landed on, asked again. */
+	function retryEpisodes() {
+		if (episodesLoading) return;
+		void fetchEpisodesPage(episodesPage);
 	}
 
 	/** Synthetic episode record used to fill the gap between Kitsu's
@@ -1467,11 +1492,7 @@
 			episodesLoading,
 			targetPage
 		});
-		if (action === 'fetch-initial') {
-			void fetchEpisodesPage(targetPage, { initial: true });
-		} else if (action === 'fetch') {
-			void fetchEpisodesPage(targetPage);
-		}
+		if (action !== 'noop') void fetchEpisodesPage(targetPage);
 	});
 
 	/** Play-call failure copy: the shared mapper with this surface's
@@ -2179,7 +2200,9 @@
 					     same. -->
 						<div class="ep-toolbar">
 							<div class="ep-toolbar-left">
-								<h2 class="ep-section-heading">{m.detail_episodes_heading()}</h2>
+								<h2 class="ep-section-heading" tabindex="-1" bind:this={episodesHeading}>
+									{m.detail_episodes_heading()}
+								</h2>
 								<span class="ep-range">
 									{#if episodes && episodes.length > 0 && detail.episode_count}
 										{#if knownAvailableEpisodes !== null && knownAvailableEpisodes < detail.episode_count}
@@ -2505,6 +2528,19 @@
 							<p class="ep-grid-foot ep-grid-foot-warn">
 								{m.detail_episodes_error_message()}
 							</p>
+							<!-- Asked again only from here, or by paging away and
+							     back: the page never asks again on its own. The
+							     button leaves as the episodes land; focus it held
+							     goes to the section's heading. -->
+							<button
+								type="button"
+								class="ep-grid-retry"
+								aria-disabled={episodesLoading ? 'true' : undefined}
+								use:keepEpisodesFocus
+								onclick={retryEpisodes}
+							>
+								{m.detail_episodes_retry()}
+							</button>
 						{:else if episodes === null || episodes.length > 0}
 							<!-- Under the placeholder too: the credit's line is then
 							     already there when the episodes land, and what follows
@@ -3484,6 +3520,30 @@
 	.ep-grid-foot-warn {
 		color: var(--accent-oxblood);
 		font-weight: 500;
+	}
+	/* The note's Try again: the search folio's paging action, at the
+	   foot of the grid. */
+	.ep-grid-retry {
+		margin-block-start: var(--space-3);
+		padding: 6px var(--space-4);
+		background: transparent;
+		border: 1px solid var(--ink-300);
+		border-radius: var(--radius-pill);
+		font-family: var(--font-body);
+		font-size: var(--type-meta);
+		font-weight: 500;
+		color: var(--bone-100);
+		cursor: pointer;
+		transition:
+			border-color var(--dur-fast) var(--ease-out-soft),
+			background var(--dur-fast) var(--ease-out-soft);
+	}
+	.ep-grid-retry:hover {
+		border-color: var(--bone-300);
+	}
+	.ep-grid-retry[aria-disabled='true'] {
+		color: var(--bone-400);
+		cursor: progress;
 	}
 
 	/* Episode panel controls: jump-to-N input + prev/next pager. Sits

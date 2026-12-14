@@ -2,8 +2,9 @@
  * Pure helpers for the `/anime/[id]` page's URL deep-link effects.
  * The detail page opens on the episode page a `?page=N` names (no
  * link in the app builds one now; a bookmarked or pasted URL can
- * carry it); this module owns the parsing + decision rules so the
- * `$effect` blocks in the component become thin glue.
+ * carry it); this module owns the parsing, the decision rules and what
+ * a settled fetch leaves behind, so the `$effect` blocks in the
+ * component become thin glue.
  *
  * Companion to `lib/history/nav-depth.ts` — same extraction pattern.
  */
@@ -33,13 +34,19 @@ export function decideEpisodeFetchAction(opts: {
 }
 
 /** What a page fetch that settled leaves the grid showing: the page it
- *  asked for, and the rows it was answered (`null` when it failed).
- *  Stub. */
+ *  asked for, answered or not, with the rows it was answered (`null`
+ *  when it failed: none, and the grid pads the page's playable
+ *  episodes as placeholders under the note that Kitsu failed).
+ *
+ *  A failure lands on its page too. The page-driving effect re-runs
+ *  whenever a fetch settles, and asks again for any page the URL names
+ *  that the grid is not on: a failure that left the grid on the page
+ *  before would be asked for again on every failure, for as long as
+ *  the page stays open. Asking again is the viewer's — a Try again, or
+ *  paging away and back. */
 export function settleEpisodeFetch<T>(
 	wantPage: number,
 	answer: readonly T[] | null
 ): { page: number; rows: T[] } {
-	void wantPage;
-	void answer;
-	return { page: 1, rows: [] };
+	return { page: wantPage, rows: answer ? answer.slice() : [] };
 }
