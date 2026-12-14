@@ -76,7 +76,7 @@ export interface DropdownVisibilityState {
 
 /** Re-pull settings before the dropdown's next cache filter pass so
  *  it sees the current default Sub/Dub. The Settings page mutates its
- *  page-local config and calls settingsPut, but the layout's copy
+ *  page-local config and writes the settings, but the layout's copy
  *  never refreshes — without this, the topbar keeps filtering with the
  *  older default until a reload. Falls back to the
  *  last-known config on IPC failure so the dropdown stays usable. */

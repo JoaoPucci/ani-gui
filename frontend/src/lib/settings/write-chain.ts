@@ -11,7 +11,7 @@
  * included.
  */
 
-import type { Config } from '$lib/api';
+import { settingsGet, settingsPut, type Config } from '$lib/api';
 import { watchOrderSaved } from '$lib/watch-order/session-memo';
 import { landed, saveFailed, type ErrorAction, type ErrorBlock } from './error-block';
 
@@ -106,23 +106,46 @@ export function sendInTurn(
 	});
 }
 
-/** Save one change to the settings from a page other than Settings
- *  (the play page's auto-play switch, the account page's primary
- *  tracker), in turn with every Settings write: at the write's turn,
- *  read the settings as they stand with `get`, apply `change`, and put
- *  the result, so it carries what every write before it saved. Answers
- *  what was sent. */
+/** What a write hears of itself, inside its turn, before the next
+ *  write's: `failed` when its put failed, `landed` with what it sent. */
+export interface WriteHooks {
+	failed?(error: unknown): void;
+	landed?(sent: Config): void;
+}
+
+/** Save one change to the settings in turn with every other write: at
+ *  the write's turn, read the settings as they stand with `get`, apply
+ *  `change`, and put the result, so it carries what every write before
+ *  it saved. Answers what was sent. */
 export function changeInTurn(
 	run: WriteChain,
 	get: () => Promise<Config>,
 	change: (cfg: Config) => Config,
-	put: (cfg: Config) => Promise<void>
+	put: (cfg: Config) => Promise<void>,
+	hooks: WriteHooks = {}
 ): Promise<Config> {
 	return run(async () => {
 		const next = change(await get());
-		await put(next);
+		try {
+			await put(next);
+		} catch (e) {
+			hooks.failed?.(e);
+			throw e;
+		}
+		hooks.landed?.(next);
 		return next;
 	});
+}
+
+/** The one way to write the settings: `change`, applied at its turn to
+ *  the settings as the backend then holds them, on the run's chain. A
+ *  write takes a change, never a whole settings file, so none sends a
+ *  copy read before its turn over what another write saved. */
+export function writeSettings(
+	change: (cfg: Config) => Config,
+	hooks: WriteHooks = {}
+): Promise<Config> {
+	return changeInTurn(shared, () => settingsGet(), change, settingsPut, hooks);
 }
 
 /** What the page holds once a save of `sent` landed at `now`: the

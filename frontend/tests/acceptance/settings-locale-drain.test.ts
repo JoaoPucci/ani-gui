@@ -1,0 +1,144 @@
+// Acceptance: a language change reloads the page only once every
+// settings write held back or still out has landed.
+//
+// Changing the language saves it, then reloads the page so every word
+// is drawn again. The reload ends the page, and what it had not yet
+// sent with it. A switch pressed off while another switch's save is
+// out waits for that save before it joins the writes, so a reload that
+// followed the language's own write alone could come before that
+// press was saved, and lose it.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page } from './page-state.svelte';
+import { appConfig } from './home-handlers';
+import { appInfoAnswer } from '../answers';
+
+const reload = vi.hoisted(() => ({ asked: [] as string[] }));
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+// The language's runtime flip reloads the page: here it is only noted.
+vi.mock('$lib/paraglide/runtime', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../src/lib/paraglide/runtime')>()),
+	setLocale: (locale: string) => void reload.asked.push(locale)
+}));
+
+import SettingsPage from '../../src/routes/settings/+page.svelte';
+import {
+	__resetApiBaseForTests,
+	type AppInfo,
+	type Config,
+	type SourceRow,
+	type SourcesList
+} from '../../src/lib/api';
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	reload.asked = [];
+	(window as unknown as { aniGui?: unknown }).aniGui = { flags: { video_sources: true } };
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	target.remove();
+	delete (window as unknown as { aniGui?: unknown }).aniGui;
+});
+
+function sourceRow(id: string, off: readonly string[]): SourceRow {
+	return {
+		id,
+		name: `Source ${id}`,
+		on: !off.includes(id),
+		locked: false,
+		usable_here: true,
+		reachable: true,
+		strikes: 0,
+		health_stamp: 0,
+		sites: [`${id}.invalid`],
+		servers_of: [],
+		line: { key: 'settings_sources_line_most' },
+		still_served_by: []
+	};
+}
+
+/** Settings whose writes are held until released, read as last saved. */
+function heldSettings(start: Config) {
+	let stored = start;
+	const writes: { body: Config; release: () => void }[] = [];
+	server.use(
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
+		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+			const body = (await request.json()) as Config;
+			await new Promise<void>((resolve) => writes.push({ body, release: resolve }));
+			stored = body;
+			return new HttpResponse(null, { status: 204 });
+		}),
+		http.get(`${API_BASE}/api/app-info`, () =>
+			HttpResponse.json<AppInfo>(
+				appInfoAnswer({
+					version: '0.19.0',
+					history_path: '/home/u/.local/state/ani-gui/history',
+					proxy_base_url: API_BASE,
+					removed_legacy_paths: []
+				})
+			)
+		),
+		http.get(`${API_BASE}/api/sources`, () =>
+			HttpResponse.json<SourcesList>({
+				sources: ['first', 'second', 'third'].map((id) => sourceRow(id, stored.sources_off ?? []))
+			})
+		)
+	);
+	return { writes, stored: () => stored };
+}
+
+const switchOf = (id: string) =>
+	target.querySelector<HTMLInputElement>(
+		`[data-testid="source-list"] [data-source="${id}"] input[type="checkbox"]`
+	);
+const language = () => target.querySelector<HTMLSelectElement>('select.select-input');
+
+describe('a language change while a switch press is still queued', () => {
+	it('reloads the page only once that press has saved', async () => {
+		const backend = heldSettings({ ...appConfig(), locale: 'en', sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		switchOf('first')!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		// Pressed off while first's save is out: it waits for it.
+		switchOf('second')!.click();
+		const select = language()!;
+		select.value = 'ru';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		backend.writes[0].release();
+		// The language's write goes next.
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.locale).toBe('ru');
+		backend.writes[1].release();
+		// The queued press's write follows, and the page has not reloaded.
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		expect(reload.asked).toEqual([]);
+		backend.writes[2].release();
+		await vi.waitFor(() => expect(reload.asked).toEqual(['ru']), { timeout: 3000 });
+		expect(backend.stored()).toMatchObject({ locale: 'ru', sources_off: ['first', 'second'] });
+	});
+});

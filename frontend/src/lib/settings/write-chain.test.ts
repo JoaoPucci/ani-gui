@@ -1,3 +1,6 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 
@@ -5,6 +8,7 @@ import type { Config } from '$lib/api';
 import {
 	__resetSettingsWritesForTests,
 	changeInTurn,
+	writeSettings,
 	createWriteChain,
 	saveLanded,
 	sendInTurn,
@@ -12,6 +16,18 @@ import {
 	within
 } from './write-chain';
 import { failed } from './error-block';
+
+const api = vi.hoisted(() => ({
+	stored: {} as Record<string, unknown>,
+	puts: [] as unknown[]
+}));
+vi.mock('$lib/api', () => ({
+	settingsGet: async () => api.stored,
+	settingsPut: async (cfg: Record<string, unknown>) => {
+		api.puts.push(cfg);
+		api.stored = cfg;
+	}
+}));
 
 const config = (mode: 'sub' | 'dub') => ({ mode }) as Config;
 
@@ -336,5 +352,73 @@ describe('a wait with a bound', () => {
 		await vi.advanceTimersByTimeAsync(1);
 		await waited;
 		expect(done).toBe(true);
+	});
+});
+
+describe("a write's hooks", () => {
+	it('hear a failed put inside its turn, before the next write starts', async () => {
+		const run = createWriteChain();
+		const order: string[] = [];
+		const failing = changeInTurn(
+			run,
+			async () => config('sub'),
+			(cfg) => cfg,
+			async () => {
+				throw new Error('refused');
+			},
+			{ failed: () => order.push('failed heard') }
+		);
+		const next = run(async () => void order.push('next starts'));
+		await expect(failing).rejects.toThrow('refused');
+		await next;
+		expect(order).toEqual(['failed heard', 'next starts']);
+	});
+
+	it('hear what landed inside its turn', async () => {
+		const run = createWriteChain();
+		const order: string[] = [];
+		const landing = changeInTurn(
+			run,
+			async () => config('sub'),
+			(cfg) => ({ ...cfg, mode: 'dub' }),
+			async () => {},
+			{ landed: (sent) => order.push(`landed ${sent.mode}`) }
+		);
+		const next = run(async () => void order.push('next starts'));
+		await landing;
+		await next;
+		expect(order).toEqual(['landed dub', 'next starts']);
+	});
+});
+
+describe('the one way to write the settings', () => {
+	it('applies its change to the settings the backend holds at its turn', async () => {
+		__resetSettingsWritesForTests();
+		api.stored = { mode: 'sub', primary_account: 'mal' };
+		const sent = await writeSettings((cfg) => ({ ...cfg, mode: 'dub' }));
+		expect(sent).toEqual({ mode: 'dub', primary_account: 'mal' });
+		expect(api.stored).toEqual(sent);
+	});
+});
+
+/** Every source file under `dir`, by its path from `root`. */
+function sources(root: string, dir: string): string[] {
+	return readdirSync(dir).flatMap((name) => {
+		const path = join(dir, name);
+		if (statSync(path).isDirectory()) return name === 'paraglide' ? [] : sources(root, path);
+		return /\.(ts|svelte)$/.test(name) && !/\.test\.ts$/.test(name) ? [relative(root, path)] : [];
+	});
+}
+
+describe('the settings file', () => {
+	// A syntactic constraint, not a reading of what the code means: the
+	// settings' put is named nowhere but where it is defined and in the
+	// one write that wraps it, comments included.
+	it("is put only by the write chain's one write, which takes a change", () => {
+		const root = join(__dirname, '..', '..');
+		const naming = sources(root, root).filter((file) =>
+			/\bsettingsPut\b/.test(readFileSync(join(root, file), 'utf8'))
+		);
+		expect(naming.sort()).toEqual(['lib/api.ts', 'lib/settings/write-chain.ts']);
 	});
 });

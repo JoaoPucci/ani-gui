@@ -32,7 +32,13 @@ vi.mock('$app/navigation', () => ({
 
 import SettingsPage from '../../src/routes/settings/+page.svelte';
 import AccountPage from '../../src/routes/account/+page.svelte';
-import { __resetApiBaseForTests, type AppInfo, type Config } from '../../src/lib/api';
+import {
+	__resetApiBaseForTests,
+	type AppInfo,
+	type Config,
+	type SourceRow,
+	type SourcesList
+} from '../../src/lib/api';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import { primaryAccountStore } from '../../src/lib/account/primary-store.svelte';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
@@ -202,5 +208,66 @@ describe('a primary pick whose settings cannot be read at its turn', () => {
 		expect(backend.writes).toHaveLength(0);
 		expect(makePrimary('mal')).toBeDefined();
 		expect(primaryAccountStore.value).toBeNull();
+	});
+});
+
+/** A source's row as the backend draws it, on unless `off` says so. */
+function sourceRow(id: string, off: readonly string[]): SourceRow {
+	return {
+		id,
+		name: `Source ${id}`,
+		on: !off.includes(id),
+		locked: false,
+		usable_here: true,
+		reachable: true,
+		strikes: 0,
+		health_stamp: 0,
+		sites: [`${id}.invalid`],
+		servers_of: [],
+		line: { key: 'settings_sources_line_most' },
+		still_served_by: []
+	};
+}
+
+const switchOf = (id: string) =>
+	target.querySelector<HTMLInputElement>(
+		`[data-testid="source-list"] [data-source="${id}"] input[type="checkbox"]`
+	);
+
+describe('a switch press still queued when the primary tracker is picked', () => {
+	it('saves after the pick, keeping it', async () => {
+		(window as unknown as { aniGui: { flags?: unknown } }).aniGui.flags = { video_sources: true };
+		const backend = heldSettings({ ...appConfig(), primary_account: '', sources_off: [] });
+		server.use(
+			http.get(`${API_BASE}/api/sources`, () =>
+				HttpResponse.json<SourcesList>({
+					sources: ['first', 'second', 'third'].map((id) =>
+						sourceRow(id, backend.stored().sources_off ?? [])
+					)
+				})
+			)
+		);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		switchOf('first')!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		// Pressed off while first's save is out: it waits for it.
+		switchOf('second')!.click();
+		// On to the account page, where the primary tracker is picked
+		// while first's save is still out.
+		unmount(app);
+		app = mount(AccountPage, { target });
+		await pick('mal');
+		backend.writes[0].release();
+		// The pick's write goes next, then the queued press's.
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.primary_account).toBe('mal');
+		backend.writes[1].release();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		backend.writes[2].release();
+		await vi.waitFor(() => expect(backend.stored().sources_off).toEqual(['first', 'second']), {
+			timeout: 3000
+		});
+		expect(backend.stored().primary_account).toBe('mal');
 	});
 });

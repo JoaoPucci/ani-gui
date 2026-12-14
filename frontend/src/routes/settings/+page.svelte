@@ -51,8 +51,10 @@
 		saveLanded,
 		sendInTurn,
 		settingsWrites,
-		within
+		within,
+		writeSettings
 	} from '$lib/settings/write-chain';
+	import { createPageChanges } from '$lib/settings/page-changes';
 	import { createTypedWrite } from '$lib/settings/typed-write';
 	import { pendingWrites } from '$lib/settings/pending-writes';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
@@ -138,6 +140,9 @@
 	// its turn, in one chain with every Settings page of the run
 	// ($lib/settings/write-chain).
 	const inTurn = settingsWrites();
+	// The settings this page changed and has not yet seen saved
+	// ($lib/settings/page-changes).
+	const pageChanges = createPageChanges();
 	// A save landed, whichever control made it ($lib/settings/write-chain).
 	function saveDone(sent: Config, actions?: ErrorAction[]) {
 		const next = saveLanded({ savedOrder, errorBlock, savedAt }, sent, Date.now(), actions);
@@ -187,8 +192,8 @@
 			{
 				read: () => cfg,
 				write: (next) => (cfg = next),
-				put: settingsPut,
-				inTurn,
+				changes: pageChanges,
+				save: writeSettings,
 				// Carrying the page's settings, it stands for any save, and
 				// for a failed save of the list only when pressed after it
 				// was told ($lib/sources/switches).
@@ -218,6 +223,9 @@
 		// every `m.foo()` call in the SPA.
 		void applyLocale(l, cfg, {
 			persist,
+			// The reload ends the page: what it holds back, and every write
+			// out, lands first, within the same bound as a close's.
+			drain: () => within(pendingWrites.flush(), READ_WAIT_MS),
 			setRuntimeLocale: (next) => {
 				try {
 					paraglideSetLocale(next as Parameters<typeof paraglideSetLocale>[0]);

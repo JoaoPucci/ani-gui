@@ -17,6 +17,10 @@ import type { Config } from '$lib/api';
  */
 export interface ApplyLocaleDeps {
 	persist: (cfg: Config) => Promise<void>;
+	/** Every write held back or still out lands, or its bound passes:
+	 *  the reload that follows ends the page, and a write not yet sent
+	 *  with it ($lib/settings/pending-writes). */
+	drain?: () => Promise<void>;
 	setRuntimeLocale: (l: string) => void;
 }
 

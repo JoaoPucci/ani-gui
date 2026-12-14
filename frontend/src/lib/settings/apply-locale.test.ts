@@ -63,4 +63,26 @@ describe('applyLocale', () => {
 		);
 		expect(setRuntimeLocale).not.toHaveBeenCalled();
 	});
+
+	test('reloads only once every write held back or still out has landed', async () => {
+		const calls: string[] = [];
+		let drained = () => {};
+		const run = applyLocale('ru', cfg(), {
+			persist: async () => void calls.push('persist'),
+			drain: () =>
+				new Promise<void>((resolve) => {
+					calls.push('drain');
+					drained = () => {
+						calls.push('drained');
+						resolve();
+					};
+				}),
+			setRuntimeLocale: () => void calls.push('runtime')
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		expect(calls).toEqual(['persist', 'drain']);
+		drained();
+		await run;
+		expect(calls).toEqual(['persist', 'drain', 'drained', 'runtime']);
+	});
 });
