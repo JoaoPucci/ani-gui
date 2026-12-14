@@ -635,6 +635,128 @@ describe("the player's row, with the video sources on", () => {
 		});
 	}
 
+	it('does not turn the row for a check again made while the reading behind a jump is out', async () => {
+		launchWithSources();
+		(globalThis as { EventSource?: unknown }).EventSource = class {
+			addEventListener() {}
+			close() {}
+		};
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		useBackend(() => joinedAcross());
+		let waits = 0;
+		let bypassed = 0;
+		const heldBack = {
+			episode_count: 9,
+			withheld: [{ from: 10, to: 10, reason: 'not_hosted_yet' as const }]
+		};
+		server.use(
+			// The first answer joins nothing yet, ahead of a reading that
+			// never lands; a check again's answer joins five and six.
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { bypass_cache?: boolean };
+				if (body.bypass_cache === true) {
+					bypassed += 1;
+					return HttpResponse.json<ShowOffer>({ ...joinedAcross(), ...heldBack });
+				}
+				return HttpResponse.json<ShowOffer>(
+					{ ...joinedAcross(), ...heldBack, joined: [], pending: true, revision: 'r0' },
+					{ headers: { 'x-ani-gui-refill': '9' } }
+				);
+			}),
+			http.post(`${API_BASE}/api/refills/wait`, async () => {
+				waits += 1;
+				await new Promise(() => {});
+				return HttpResponse.json<RefillEnded[]>([]);
+			}),
+			http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
+		);
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(1)).not.toBeNull(), { timeout: 8000 });
+		await vi.waitFor(() => expect(waits).toBe(1), { timeout: 8000 });
+		jumpTo(6);
+		await vi.waitFor(() => expect(held(10)).toBe(true), { timeout: 8000 });
+		card(10)!.click();
+		await vi.waitFor(() => expect(bypassed).toBe(1), { timeout: 8000 });
+		await new Promise((r) => setTimeout(r, 500));
+		expect(card(10)).not.toBeNull();
+		expect(card(1)).toBeNull();
+	});
+
+	it('does not turn the row for the settings naming the other audio while the reading behind a jump is out', async () => {
+		launchWithSources();
+		(globalThis as { EventSource?: unknown }).EventSource = class {
+			addEventListener() {}
+			close() {}
+		};
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		let settle = () => {};
+		useBackend(() => joinedAcross(), {
+			settings: { gate: new Promise<void>((r) => (settle = r)), mode: 'dub' }
+		});
+		let waits = 0;
+		let dubAsked = 0;
+		server.use(
+			// The subtitles' answer joins the file, ahead of a reading that
+			// never lands; the dub's joins nothing.
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				if (body.mode === 'dub') {
+					dubAsked += 1;
+					return HttpResponse.json<ShowOffer>({ ...joinedAcross(), joined: [], revision: 'd' });
+				}
+				return HttpResponse.json<ShowOffer>(
+					{ ...joinedAcross(), pending: true, revision: 'r0' },
+					{ headers: { 'x-ani-gui-refill': '9' } }
+				);
+			}),
+			http.post(`${API_BASE}/api/refills/wait`, async () => {
+				waits += 1;
+				await new Promise(() => {});
+				return HttpResponse.json<RefillEnded[]>([]);
+			}),
+			http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
+		);
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(joinedOnFirstPage()).toBe(true), { timeout: 8000 });
+		await vi.waitFor(() => expect(waits).toBe(1), { timeout: 8000 });
+		jumpTo(6);
+		settle();
+		await vi.waitFor(() => expect(dubAsked).toBe(1), { timeout: 8000 });
+		await new Promise((r) => setTimeout(r, 500));
+		expect(card(1)).not.toBeNull();
+		expect(card(7)).toBeNull();
+	});
+
+	it('carries a jump made before any answer to the answer for the audio the settings name', async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		let settle = () => {};
+		useBackend(() => joinedAcross(), {
+			settings: { gate: new Promise<void>((r) => (settle = r)), mode: 'dub' }
+		});
+		server.use(
+			// The subtitles are asked first and never answer; the dub,
+			// asked once the settings say so, joins five and six.
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				if (body.mode !== 'dub') await new Promise(() => {});
+				return HttpResponse.json<ShowOffer>(joinedAcross());
+			})
+		);
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(1)).not.toBeNull(), { timeout: 8000 });
+		jumpTo(6);
+		await vi.waitFor(() => expect(card(6)).not.toBeNull(), { timeout: 8000 });
+		settle();
+		await vi.waitFor(() => expect(card(5)?.getAttribute('data-joined')).toBe('5–6'), {
+			timeout: 8000
+		});
+		expect(card(6)).toBeNull();
+	});
+
 	it('takes Previous onto a hole as its card would: checks again, and plays it when it is back', async () => {
 		launchWithSources();
 		setUrl(`/play/${KITSU_ID}`, { episode: '6' });

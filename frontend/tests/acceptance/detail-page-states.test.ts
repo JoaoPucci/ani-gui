@@ -803,6 +803,102 @@ describe('a show page with the video sources on', () => {
 		expect(page.url.searchParams.get('page')).toBe('2');
 	});
 
+	it('does not turn the grid when the other audio is picked while the reading behind a jump is out', async () => {
+		launchWithSources();
+		(globalThis as { EventSource?: unknown }).EventSource = class {
+			addEventListener() {}
+			close() {}
+		};
+		useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
+		catalogueCounts(14);
+		let waits = 0;
+		let answerDub = () => {};
+		const dubAnswered = new Promise<void>((r) => (answerDub = r));
+		server.use(
+			// The subtitles' answer joins the file, ahead of a reading that
+			// never lands; the dub's answers once let.
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				if (body.mode !== 'dub')
+					return HttpResponse.json<ShowOffer>(
+						{ ...joinedAt12(14), pending: true, revision: 'r0' },
+						{ headers: { 'x-ani-gui-refill': '9' } }
+					);
+				await dubAnswered;
+				return HttpResponse.json<ShowOffer>(joinedAt12(14));
+			}),
+			http.post(`${API_BASE}/api/refills/wait`, async () => {
+				waits += 1;
+				await new Promise(() => {});
+				return HttpResponse.json<RefillEnded[]>([]);
+			}),
+			http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)?.getAttribute('data-joined')).toBe('12–13'), {
+			timeout: 5000
+		});
+		await vi.waitFor(() => expect(waits).toBe(1), { timeout: 5000 });
+		landNavigations();
+		jumpOn(13);
+		await vi.waitFor(
+			() => expect(tile(12)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{ timeout: 5000 }
+		);
+		vi.mocked(goto).mockClear();
+		Array.from(target.querySelectorAll<HTMLButtonElement>('button.seg-btn'))
+			.find((b) => b.textContent?.trim() === m.app_audio_dub())!
+			.click();
+		await vi.waitFor(
+			() =>
+				expect(
+					fetches.sent.some((r) => r.path === '/api/availability' && r.body.mode === 'dub')
+				).toBe(true),
+			{ timeout: 5000 }
+		);
+		await new Promise((r) => setTimeout(r, 300));
+		answerDub();
+		await new Promise((r) => setTimeout(r, 300));
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+	});
+
+	it('carries a jump made before any answer to the answer for the audio the settings name', async () => {
+		launchWithSources();
+		useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
+		catalogueCounts(14);
+		let settle = () => {};
+		const settingsIn = new Promise<void>((r) => (settle = r));
+		server.use(
+			http.get(`${API_BASE}/api/settings`, async () => {
+				await settingsIn;
+				return HttpResponse.json<Config>(appConfig('dub'));
+			}),
+			// The subtitles are asked first and never answer; the dub,
+			// asked once the settings say so, joins the file.
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				if (body.mode !== 'dub') await new Promise(() => {});
+				return HttpResponse.json<ShowOffer>(joinedAt12(14));
+			})
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		landNavigations();
+		jumpOn(13);
+		await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('2'), {
+			timeout: 5000
+		});
+		settle();
+		await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('1'), {
+			timeout: 5000
+		});
+		await vi.waitFor(() => expect(tile(12)?.getAttribute('data-joined')).toBe('12–13'), {
+			timeout: 5000
+		});
+	});
+
 	it('turns nothing on another show for a jump made on the show before', async () => {
 		launchWithSources();
 		let answer = () => {};
