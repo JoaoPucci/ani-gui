@@ -83,6 +83,12 @@ describe('a source that is on and does not answer', () => {
 		expect(awayNote(rows, 'a')).toBe('alone');
 	});
 
+	it('says nothing of a source this build cannot make, which nobody asks', () => {
+		expect(
+			awayNote([row('a', { reachable: false, usable_here: false }), row('b')], 'a')
+		).toBeNull();
+	});
+
 	it('says nothing of a source switched off', () => {
 		expect(awayNote([row('a', { on: false, reachable: false }), row('b')], 'a')).toBeNull();
 	});

@@ -950,8 +950,10 @@ fn counted(pool: &SqlitePool, source: &Teller) -> crate::sources::verdicts::DubC
     crate::sources::verdicts::dub_kept(pool, source.id)
 }
 
+/// Counted per judging, not per file: a file whose verdict is not kept
+/// is counted again at its next judging.
 #[tokio::test]
-async fn each_judging_that_reads_a_file_is_counted_once_by_what_it_found() {
+async fn each_judging_that_reads_a_file_is_counted_by_what_it_found() {
     use crate::sources::verdicts::DubCounts;
     let all_japanese = "#EXTM3U\n\
         #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Japanese\",LANGUAGE=\"ja\",URI=\"ja.m3u8\"\n\

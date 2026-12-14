@@ -7,7 +7,7 @@
  * backend lists; a switch is written to the profile's config.toml and
  * the list read again; once one source is left on, its switch is
  * locked, a press on it says why and writes nothing; and Diagnostics
- * draws a block for every source, the one switched off said so.
+ * draws a block for every source, in the list's order.
  *
  * Nothing is stubbed: the backend answers every route from the scratch
  * profile, and a test launch lets it reach no host. No "Check now" is
