@@ -166,7 +166,7 @@ const TOLD: SourcesDiagnostics = {
 const section = () =>
 	target.querySelector('[data-testid="sources-diagnostics"]') as HTMLElement | null;
 const block = (id: string) =>
-	section()?.querySelector(`[data-source="${id}"]`) as HTMLElement | null;
+	(section()?.querySelector(`[data-source="${id}"]`) ?? null) as HTMLElement | null;
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ');
 const trustRows = (id: string) =>
 	[...(block(id)?.querySelectorAll('[data-testid="trust-row"]') ?? [])].map((tr) =>

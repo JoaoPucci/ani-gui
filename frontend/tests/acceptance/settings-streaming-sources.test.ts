@@ -136,10 +136,11 @@ function useBackend(
 
 const section = () => target.querySelector('[data-testid="source-list"]') as HTMLElement | null;
 const rowOf = (id: string) =>
-	section()?.querySelector(`[data-source="${id}"]`) as HTMLElement | null;
+	(section()?.querySelector(`[data-source="${id}"]`) ?? null) as HTMLElement | null;
 const switchOf = (id: string) =>
-	rowOf(id)?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
-const checkOf = (id: string) => rowOf(id)?.querySelector('button') as HTMLButtonElement | null;
+	(rowOf(id)?.querySelector('input[type="checkbox"]') ?? null) as HTMLInputElement | null;
+const checkOf = (id: string) =>
+	(rowOf(id)?.querySelector('button') ?? null) as HTMLButtonElement | null;
 const said = () => section()?.querySelector('[role="status"]')?.textContent ?? '';
 
 async function settled() {

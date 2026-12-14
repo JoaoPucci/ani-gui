@@ -38,6 +38,8 @@
 	import { applyLocale } from '$lib/settings/apply-locale';
 	import type { WatchOrder } from '$lib/api';
 	import { watchOrderSaved } from '$lib/watch-order/session-memo';
+	import { flagOn } from '$lib/flags';
+	import SourceList from '$lib/sources/SourceList.svelte';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
 		{ key: 'released', label: m.watchorder_setting_released }
@@ -129,6 +131,29 @@
 			errorBlock = landed(errorBlock, 'save');
 		} catch (e) {
 			errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e));
+		}
+	}
+	// The Streaming sources list, with the video sources' rollout switch
+	// on ($lib/sources/SourceList.svelte). Its switches save the
+	// settings with their switched-off list; a refused write puts the
+	// list back as it was and throws, for the list to read its rows
+	// again and the error block to say why.
+	const sourcesShown = flagOn('video_sources');
+	async function saveSourcesOff(off: string[]): Promise<void> {
+		if (debounceHandle) {
+			clearTimeout(debounceHandle);
+			debounceHandle = null;
+		}
+		const before = cfg;
+		if (!before) throw new Error('the settings were not read');
+		cfg = { ...before, sources_off: off };
+		try {
+			await settingsPut(cfg);
+			savedAt = Date.now();
+			errorBlock = landed(errorBlock, 'save');
+		} catch (e) {
+			if (cfg) cfg = { ...cfg, sources_off: before.sources_off };
+			throw e;
 		}
 	}
 	function persistDebounced(next: Config) {
@@ -734,6 +759,18 @@
 				</label>
 			</div>
 		</section>
+
+		{#if sourcesShown}
+			<hr class="manga-rule" aria-hidden="true" />
+
+			<!-- STREAMING SOURCES -->
+			<SourceList
+				storedOff={() => cfg?.sources_off ?? []}
+				saveOff={saveSourcesOff}
+				failed={(e) => (errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e)))}
+				signal={reads.signal}
+			/>
+		{/if}
 
 		<hr class="manga-rule" aria-hidden="true" />
 

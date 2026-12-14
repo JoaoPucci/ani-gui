@@ -52,6 +52,8 @@
 	import { loadRowPrefs, saveRowPrefs } from '$lib/rows/prefs';
 	import { loadStartLook, saveStartLook, type StartLook } from '$lib/play/start-look';
 	import { m } from '$lib/paraglide/messages';
+	import { flagOn } from '$lib/flags';
+	import SourcesDiagnostics from '$lib/sources/SourcesDiagnostics.svelte';
 	import { describeError } from '$lib/play/error-copy';
 
 	// The page's actions and what they leave on show live in
@@ -59,6 +61,9 @@
 	let view = $state<DiagnosticsState>({ ...INITIAL_DIAGNOSTICS });
 	// Its reads are cancelled when the page goes ($lib/navigation/visit).
 	const reads = beginVisit();
+	// The video sources' section, with their rollout switch on alone
+	// ($lib/sources/SourcesDiagnostics.svelte).
+	const sourcesShown = flagOn('video_sources');
 	onDestroy(reads.end);
 	const actions = createDiagnosticsActions({
 		appInfo: () => appInfo({ signal: reads.signal }),
@@ -165,6 +170,10 @@
 			<p>{m.diagnostics_app_info_loading()}</p>
 		{/if}
 	</section>
+
+	{#if sourcesShown}
+		<SourcesDiagnostics signal={reads.signal} />
+	{/if}
 
 	{#if cacheReclaim.visible}
 		<section>
