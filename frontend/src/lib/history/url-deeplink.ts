@@ -52,3 +52,14 @@ export function settleEpisodeFetch<T>(
 ): { page: number; rows: T[] } {
 	return { page: wantPage, rows: answer ? answer.slice() : [] };
 }
+
+/** The rows of a UI page read from several Kitsu pages, and whether
+ *  any of them failed, with the first failure's reason. Stub. */
+export function answeredRows<T>(results: readonly PromiseSettledResult<T[]>[]): {
+	rows: T[];
+	failed: boolean;
+	reason: unknown;
+} {
+	void results;
+	return { rows: [], failed: false, reason: undefined };
+}

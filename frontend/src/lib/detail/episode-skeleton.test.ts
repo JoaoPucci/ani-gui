@@ -60,6 +60,11 @@ describe('fallbackEpisodeNumbers', () => {
 		expect(fallbackEpisodeNumbers(5, 1, 12)).toEqual([1, 2, 3, 4, 5]);
 	});
 
+	it('takes a count of 0 as no count, as the placeholder does', () => {
+		expect(fallbackEpisodeNumbers(0, 1, 12)).toEqual(fallbackEpisodeNumbers(null, 1, 12));
+		expect(fallbackEpisodeNumbers(0, 2, 12)).toEqual(fallbackEpisodeNumbers(null, 2, 12));
+	});
+
 	it('draws nothing for a page past the count', () => {
 		expect(fallbackEpisodeNumbers(30, 4, 12)).toEqual([]);
 	});
@@ -67,15 +72,14 @@ describe('fallbackEpisodeNumbers', () => {
 	it('every number is on the page and within the count, in order', () => {
 		fc.assert(
 			fc.property(
-				fc.option(fc.integer({ min: 1, max: 500 }), { nil: null }),
+				fc.option(fc.integer({ min: 0, max: 500 }), { nil: null }),
 				fc.integer({ min: 1, max: 60 }),
 				fc.integer({ min: 1, max: 30 }),
 				(count, page, pageSize) => {
 					const got = fallbackEpisodeNumbers(count, page, pageSize);
 					const first = (page - 1) * pageSize + 1;
 					return (
-						got.length <= pageSize &&
-						got.every((n, i) => n === first + i && (count === null || n <= count))
+						got.length <= pageSize && got.every((n, i) => n === first + i && (!count || n <= count))
 					);
 				}
 			)

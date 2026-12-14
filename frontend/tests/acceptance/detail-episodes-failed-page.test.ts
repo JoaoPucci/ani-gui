@@ -75,7 +75,7 @@ function episode(n: number): KitsuEpisode {
 		number: n,
 		relative_number: n,
 		season_number: 1,
-		canonical_title: `Episode ${n}`,
+		canonical_title: `Kitsu title ${n}`,
 		synopsis: null,
 		airdate: '2020-01-01',
 		length: 24,
@@ -193,7 +193,7 @@ describe('detail route — an episode page that fails to load', () => {
 		tryAgain()!.click();
 		await until(() => note() === null, 'the note to leave');
 		expect(kitsu.asked(2)).toBeGreaterThan(before);
-		expect(tile(13)?.textContent).toContain('Episode 13');
+		expect(tile(13)?.textContent).toContain('Kitsu title 13');
 		expect(tryAgain()).toBeNull();
 	});
 
@@ -227,6 +227,23 @@ describe('detail route — an episode page that fails to load', () => {
 		expect(tile(1)).toBeNull();
 		expect(tile(24)).not.toBeNull();
 		expect(tile(25)).toBeNull();
+	});
+});
+
+describe('detail route — a page Kitsu answers in part', () => {
+	it('shows the episodes Kitsu did answer, under the note', async () => {
+		// UI page 2 holds episodes 13 to 24, read from Kitsu's pages 1
+		// (episodes 1 to 20) and 2 (21 to 30). Page 2 fails: 13 to 20
+		// are Kitsu's, 21 to 24 placeholders.
+		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
+		serve((p) => (p === 2 ? 'fail' : 'ok'));
+
+		app = mount(DetailPage, { target });
+		await until(() => note() !== null, 'the episodes note');
+		expect(tile(13)?.textContent).toContain('Kitsu title 13');
+		expect(tile(20)?.textContent).toContain('Kitsu title 20');
+		expect(tile(21)).not.toBeNull();
+		expect(tile(21)?.textContent).not.toContain('Kitsu title 21');
 	});
 });
 

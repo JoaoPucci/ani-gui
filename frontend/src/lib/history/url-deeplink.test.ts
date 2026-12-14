@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
-import { decideEpisodeFetchAction, parsePageParam, settleEpisodeFetch } from './url-deeplink';
+import {
+	answeredRows,
+	decideEpisodeFetchAction,
+	parsePageParam,
+	settleEpisodeFetch
+} from './url-deeplink';
 
 const params = (qs: string) => new URLSearchParams(qs);
 
@@ -277,6 +282,66 @@ describe('settleEpisodeFetch (properties)', () => {
 							episodesLoading: false,
 							targetPage: nextPage
 						}) === 'fetch'
+					);
+				}
+			)
+		);
+	});
+});
+
+describe('answeredRows', () => {
+	const ok = <T>(value: T): PromiseSettledResult<T> => ({ status: 'fulfilled', value });
+	const failed = (reason: unknown): PromiseSettledResult<never> => ({ status: 'rejected', reason });
+
+	it('keeps every row when every Kitsu page answered', () => {
+		expect(answeredRows([ok([1, 2]), ok([3])])).toEqual({
+			rows: [1, 2, 3],
+			failed: false,
+			reason: undefined
+		});
+	});
+
+	it('keeps the rows of the pages that answered when another failed', () => {
+		// A UI page can span two Kitsu pages: the one that answered is
+		// shown, not dropped with the one that failed.
+		const boom = new Error('kitsu');
+		expect(answeredRows([ok([13, 14]), failed(boom)])).toEqual({
+			rows: [13, 14],
+			failed: true,
+			reason: boom
+		});
+	});
+
+	it('names the first failure when every page failed', () => {
+		const first = new Error('first');
+		expect(answeredRows([failed(first), failed(new Error('second'))])).toEqual({
+			rows: [],
+			failed: true,
+			reason: first
+		});
+	});
+
+	it('counts a page that failed with no reason as failed', () => {
+		// The API client rejects an error answer with no body with null.
+		expect(answeredRows([failed(null)])).toEqual({ rows: [], failed: true, reason: null });
+	});
+});
+
+describe('answeredRows (properties)', () => {
+	it('keeps the answered rows in order and fails iff a page failed', () => {
+		fc.assert(
+			fc.property(
+				fc.array(fc.option(fc.array(fc.integer(), { maxLength: 5 }), { nil: null }), {
+					maxLength: 4
+				}),
+				(pages) => {
+					const settled: PromiseSettledResult<number[]>[] = pages.map((p) =>
+						p === null ? { status: 'rejected', reason: 'x' } : { status: 'fulfilled', value: p }
+					);
+					const got = answeredRows(settled);
+					const rows = pages.flatMap((p) => p ?? []);
+					return (
+						JSON.stringify(got.rows) === JSON.stringify(rows) && got.failed === pages.includes(null)
 					);
 				}
 			)
