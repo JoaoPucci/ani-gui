@@ -2319,22 +2319,25 @@
 	// lands later and puts the episode's card on another page turns the
 	// strip there, while the strip is still on the jump's page
 	// ($lib/availability/jump-aim). Paging drops it.
+	// It waits only for the answer that was out when the jump was made:
+	// once that answer is in, a later one (another audio, a check again)
+	// moves nothing.
 	let jumpAim = $state<JumpAim | null>(null);
 	$effect(() => {
 		const aim = jumpAim;
 		if (aim === null) return;
 		const tilePage = Math.ceil(tileOf(aim.episode, stripOffered) / UI_PAGE_SIZE);
+		const settled = availabilityResolved;
 		untrack(() => {
 			const next = reaim(aim, tilePage, stripPager.current());
-			if (next.aim !== aim) jumpAim = next.aim;
 			if (next.turnTo !== null) gotoPage(next.turnTo);
+			const kept = settled ? null : next.aim;
+			if (kept !== aim) jumpAim = kept;
 		});
 	});
-	/** The pager's arrows: the viewer browses, and a jump's spotlight
-	 *  and aim end. */
+	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
 	function pageBy(step: number) {
 		jumpAim = null;
-		highlightEp = null;
 		gotoPage(episodesPage + step);
 	}
 
@@ -2350,7 +2353,8 @@
 		// effect re-runs once `episodes` updates; if same page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
-		jumpAim = { episode: n, page: target };
+		// Only an answer still out can move the episode's card.
+		jumpAim = availabilityResolved ? null : { episode: n, page: target };
 		gotoPage(target);
 		jumpInput = '';
 	}
@@ -2938,6 +2942,8 @@
 		if (current === stripShow) return;
 		stripShow = current;
 		untrack(() => {
+			jumpAim = null;
+			highlightEp = null;
 			rawWindowed = null;
 			episodesError = null;
 			const req = stripPager.open(stripPager.pageOf(tileOf(episodeNum, offered)));
@@ -5429,21 +5435,21 @@
 						class="ep-row"
 						aria-label={m.play_episodes_section_aria_label()}
 						style:--ep-columns={stripColumns(
-							withoutJoinedTails(episodes, cardNumber, offered).length,
+							withoutJoinedTails(episodes, cardNumber, stripOffered).length,
 							UI_PAGE_SIZE
 						)}
 					>
 						<!-- A file that holds several episodes is one card, at its
 						     first: the others draw none of their own, and it is the
 						     card playing while any episode it holds plays. -->
-						{#each withoutJoinedTails(episodes, cardNumber, offered) as ep, i (ep.id)}
+						{#each withoutJoinedTails(episodes, cardNumber, stripOffered) as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
 							{@const isCurrent = n === stripTile}
 							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
 							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}
 							{@const capGated = !air.unaired && beyondOffered(n, playableEpisodeCount, offered)}
-							{@const join = joinStartingAt(n, offered)}
+							{@const join = joinStartingAt(n, stripOffered)}
 							{@const meta = tileMeta({
 								unaired: air.unaired,
 								hasThumb: Boolean(epThumb),

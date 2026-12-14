@@ -881,7 +881,9 @@
 	function gotoPage(p: number) {
 		const cap = totalEpisodePages ?? p;
 		const next = Math.min(Math.max(1, p), cap);
-		if (next === episodesPage) return;
+		// Against the page asked for, which a turn still loading has
+		// moved past the page drawn.
+		if (next === parsePageParam(page.url.searchParams)) return;
 		// Drive the URL — the `?page=` change wakes the $effect above,
 		// which calls fetchEpisodesPage. Calling fetchEpisodesPage
 		// directly here would race the effect: the effect re-runs on
@@ -923,7 +925,8 @@
 		// `episodes` array lands; if we're already on the right page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
-		jumpAim = { episode: n, page: target };
+		// Only an answer still out can move the episode's tile.
+		jumpAim = availabilityResolved ? null : { episode: n, page: target };
 		gotoPage(target);
 		jumpInput = '';
 	}
@@ -940,22 +943,25 @@
 	// lands later and puts the episode's tile on another page turns the
 	// grid there ($lib/availability/jump-aim). The grid moves only by
 	// the viewer's hand, and the pager's arrows drop the aim.
+	// It waits only for the answer that was out when the jump was made:
+	// once that answer is in, a later one (the other audio, a check
+	// again) moves nothing.
 	let jumpAim = $state<JumpAim | null>(null);
 	$effect(() => {
 		const aim = jumpAim;
 		if (aim === null) return;
 		const tilePage = Math.ceil(tileOf(aim.episode, offered) / UI_PAGE_SIZE);
+		const settled = availabilityResolved;
 		untrack(() => {
 			const next = reaim(aim, tilePage, null);
-			if (next.aim !== aim) jumpAim = next.aim;
 			if (next.turnTo !== null) gotoPage(next.turnTo);
+			const kept = settled ? null : next.aim;
+			if (kept !== aim) jumpAim = kept;
 		});
 	});
-	/** The pager's arrows: the viewer browses, and a jump's spotlight
-	 *  and aim end. */
+	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
 	function pageBy(step: number) {
 		jumpAim = null;
-		highlightEp = null;
 		gotoPage(episodesPage + step);
 	}
 	$effect(() => {
@@ -1304,6 +1310,8 @@
 		error = null;
 		availabilityRow = null;
 		availabilityResolved = false;
+		jumpAim = null;
+		highlightEp = null;
 		warmListed = null;
 		showVersions = [];
 		versionChoice = storedChoice(currentId);
