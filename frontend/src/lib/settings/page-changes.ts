@@ -16,41 +16,62 @@ import type { Config } from '$lib/api';
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function createPageChanges() {
-	const keys = new Set<keyof Config>();
+	/** Each changed setting, with the stamp of its last change. */
+	const keys = new Map<keyof Config, number>();
+	/** The changes whose write failed. */
+	const failedKeys = new Set<keyof Config>();
+	let stamped = 0;
+	let closed = false;
+	const forget = (key: keyof Config) => {
+		keys.delete(key);
+		failedKeys.delete(key);
+	};
 	return {
 		/** The page went from `from` to `to`: what differs is its change. */
 		mark(from: Config, to: Config): void {
 			for (const key of Object.keys(to) as (keyof Config)[]) {
-				if (!same(from[key], to[key])) keys.add(key);
+				if (same(from[key], to[key])) continue;
+				keys.set(key, ++stamped);
+				failedKeys.delete(key);
 			}
 		},
 		/** `key` is the page's no longer: it holds what is stored again. */
 		drop(key: keyof Config): void {
-			keys.delete(key);
+			forget(key);
 		},
 		/** `stored` with the page's changes on top, as `page` holds them. */
 		onto(stored: Config, page: Config): Config {
 			const next: Record<string, unknown> = { ...stored };
-			for (const key of keys) next[key] = page[key];
+			for (const key of keys.keys()) next[key] = page[key];
 			return next as unknown as Config;
 		},
 		/** A write of `sent` landed: each change it carried as `page`
 		 *  still holds it is saved, and the page's no longer. */
 		landed(sent: Config, page: Config): void {
-			for (const key of [...keys]) if (same(sent[key], page[key])) keys.delete(key);
+			for (const key of [...keys.keys()]) if (same(sent[key], page[key])) forget(key);
 		},
 		/** Where the page's changes stand: a write takes it as it is
-		 *  built, to say which changes it carried. Stub. */
+		 *  built, to say which changes it carried. */
 		stamp(): number {
-			return 0;
+			return stamped;
 		},
 		/** The write that carried every change made up to `at` failed.
-		 *  Stub. */
+		 *  While the page is open they stay its, for its next write to
+		 *  carry. A closed page drops them at once. */
 		failed(at: number): void {
-			void at;
+			for (const [key, stamp] of [...keys]) {
+				if (stamp > at) continue;
+				if (closed) forget(key);
+				else failedKeys.add(key);
+			}
 		},
-		/** The page closed. Stub. */
-		close(): void {}
+		/** The page closed: a change whose save failed goes with it, so a
+		 *  write it left behind sends only what is still to be saved, and
+		 *  never puts back a value another page saved since. */
+		close(): void {
+			closed = true;
+			for (const key of [...failedKeys]) forget(key);
+		}
 	};
 }
 

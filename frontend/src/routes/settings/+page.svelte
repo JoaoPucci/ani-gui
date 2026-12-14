@@ -46,7 +46,13 @@
 	import { flagOn } from '$lib/flags';
 	import SourceList from '$lib/sources/SourceList.svelte';
 	import { saveSourcesOff } from '$lib/settings/sources-off-save';
-	import { READ_WAIT_MS, saveLanded, within, writeSettings } from '$lib/settings/write-chain';
+	import {
+		READ_WAIT_MS,
+		saveLanded,
+		settingsWrites,
+		within,
+		writeSettings
+	} from '$lib/settings/write-chain';
 	import { createPageChanges } from '$lib/settings/page-changes';
 	import { createTypedWrite } from '$lib/settings/typed-write';
 	import { pendingWrites } from '$lib/settings/pending-writes';
@@ -159,8 +165,10 @@
 				}
 			);
 			saveDone(sent, actions);
+			return true;
 		} catch (e) {
 			errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e));
+			return false;
 		}
 	}
 	// The page holds `next`, and what differs from what it held is its
@@ -193,9 +201,12 @@
 	onDestroy(() => {
 		typedWrite.close();
 		releaseTyped();
-		// A change whose save failed goes with the page: a write the page
-		// leaves behind carries only what is still to be saved.
-		pageChanges.close();
+		// A change whose save failed goes with the page, once the writes
+		// already out have run (the typed value just sent among them, which
+		// carries it, being built before any other page's next write). A
+		// write the page leaves behind, a switch press or a type change
+		// still held, then carries only what is still to be saved.
+		void settingsWrites()(async () => pageChanges.close());
 	});
 	// The Streaming sources list, with the video sources' rollout switch
 	// on ($lib/sources/SourceList.svelte). Its switches save the
@@ -236,7 +247,11 @@
 		// `reload: true`, which is the only reliable way to re-render
 		// every `m.foo()` call in the SPA.
 		void applyLocale(l, cfg, {
-			persist,
+			// A language that could not be saved is not reloaded into: the
+			// error block says so, and the page stays.
+			persist: async (next) => {
+				if (!(await persist(next))) throw new Error('the language was not saved');
+			},
 			// The reload ends the page: what it holds back, and every write
 			// out, lands first, within the same bound as a close's.
 			drain: () => within(pendingWrites.flush(), READ_WAIT_MS),
@@ -248,6 +263,8 @@
 					   guard should keep this branch unreachable. */
 				}
 			}
+		}).catch(() => {
+			/* not saved: the error block already says so */
 		});
 	}
 	function setExternalPlayer(value: string) {
@@ -279,7 +296,7 @@
 	const changeKind = createKindChange(
 		externalPlayerCommandAfterKindChange,
 		() => cfg,
-		(next) => persist(next, ['save', 'save_kind']),
+		(next) => persist(next, ['save', 'save_kind']).then(() => {}),
 		(e) => (errorBlock = failed(errorBlock, 'save_kind', describeSettingsFailure(e))),
 		() => pendingWrites.report()
 	);

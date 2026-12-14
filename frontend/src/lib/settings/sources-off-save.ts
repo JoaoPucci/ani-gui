@@ -27,18 +27,21 @@ export interface SourcesOffSaveDeps {
  * still waiting on the page's debounce included, which goes after it.
  * At its turn the page holds the list, and the write sends the
  * settings as the backend then holds them with the page's changes on
- * top. A write that fails puts the page's list back before the next
- * write's turn, keeping whatever else changed meanwhile, and throws:
+ * top. A write that fails puts back, before the next write's turn,
+ * the list the backend kept, keeping whatever else changed meanwhile,
+ * says the page's other changes it carried failed, and throws:
  * the caller reads its rows again and the page's error block says why.
  */
 export function saveSourcesOff(deps: SourcesOffSaveDeps, off: string[]): Promise<void> {
 	let before: Config | null = null;
+	let kept: string[] | undefined;
 	let at = deps.changes.stamp();
 	return deps
 		.save(
 			(stored) => {
 				before = deps.read();
 				if (!before) throw new Error('the settings were not read');
+				kept = stored.sources_off;
 				const next = { ...before, sources_off: off };
 				deps.changes.mark(before, next);
 				at = deps.changes.stamp();
@@ -48,7 +51,7 @@ export function saveSourcesOff(deps: SourcesOffSaveDeps, off: string[]): Promise
 			{
 				failed: () => {
 					const now = deps.read();
-					if (now && before) deps.write({ ...now, sources_off: before.sources_off });
+					if (now && before) deps.write({ ...now, sources_off: kept ?? before.sources_off });
 					deps.changes.drop('sources_off');
 					deps.changes.failed(at);
 				},
