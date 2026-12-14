@@ -643,6 +643,8 @@ describe('rows read before a switch was saved', () => {
 				});
 				const held: (() => void)[] = [];
 				const runs: Promise<void>[] = [];
+				// What the list had said when a press began to wait.
+				const spokenAt: Record<string, number> = {};
 				const checkNow = () => {
 					t.deps.check.mockClear();
 					runs.push(t.c.checkOn());
@@ -683,13 +685,21 @@ describe('rows read before a switch was saved', () => {
 						else {
 							expect(t.last().waiting).toContain(id);
 							last[id] = 'waits';
+							spokenAt[id] = t.last().said?.n ?? 0;
 						}
 					}
 					await settle();
 					for (const [id, on] of Object.entries(last)) {
-						// A press that waited is decided once it waits no more.
-						if (on === 'waits' && !t.last().waiting.includes(id)) last[id] = onOf(t.last(), id)!;
-						else if (on === 'waits') expect(onOf(t.last(), id)).toBe(true);
+						// A press that waited is decided once it waits no more:
+						// it switched, or it was refused for the lock and said so.
+						if (on === 'waits' && !t.last().waiting.includes(id)) {
+							last[id] = onOf(t.last(), id)!;
+							if (last[id]) {
+								expect(t.last().rows.find((r) => r.id === id)?.locked).toBe(true);
+								expect(t.last().said?.kind).toBe('locked');
+								expect(t.last().said?.n).toBeGreaterThan(spokenAt[id]);
+							}
+						} else if (on === 'waits') expect(onOf(t.last(), id)).toBe(true);
 						else expect(onOf(t.last(), id)).toBe(on);
 					}
 				}
