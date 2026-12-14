@@ -13,7 +13,7 @@
  */
 
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
-import { afterCheck, onToCheck } from './check-steps';
+import { afterCheck, onToCheck, withFlips } from './check-steps';
 import { offAfter } from './source-rows';
 
 // The row's words live beside the control; the page and the tests
@@ -47,9 +47,9 @@ export type Said =
 export interface SourcesView {
 	state: 'loading' | 'failed' | 'ready';
 	rows: SourceRow[];
-	/** The sources whose "Check now" is out. */
+	/** The sources being asked, by "Check now" or a row's own check. */
 	checking: string[];
-	/** When "Check now" last asked a source's site and recorded what
+	/** When a check last asked a source's site and recorded what
 	 *  it found, an answer or a failure, in this visit; a check that
 	 *  recorded nothing leaves no time. */
 	checkedAt: Record<string, number>;
@@ -92,6 +92,8 @@ export function createSourcesControl(deps: SourcesDeps) {
 	};
 	let spoken = 0;
 	let queue: Promise<void> = Promise.resolve();
+	// Switches pressed whose write is still out, as pressed.
+	const flips: Record<string, boolean> = {};
 	const set = (next: Partial<SourcesView>) => {
 		view = { ...view, ...next };
 		deps.show(view);
@@ -107,7 +109,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 
 	async function reread(): Promise<void> {
 		try {
-			set({ rows: (await deps.read()).sources });
+			set({ rows: withFlips((await deps.read()).sources, flips) });
 		} catch {
 			/* The rows stay as drawn; the next read corrects them. */
 		}
@@ -119,6 +121,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 		} catch (e) {
 			deps.failed(e);
 		}
+		// Written, or refused: the read that follows is what the backend
+		// kept, unless the switch was pressed again meanwhile.
+		if (flips[id] === on) delete flips[id];
 		await reread();
 	}
 
@@ -130,6 +135,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 			return queue;
 		}
 		const on = !row.on;
+		flips[id] = on;
 		set({ nudged: false, rows: view.rows.map((r) => (r.id === id ? { ...r, on } : r)) });
 		const run = queue.then(() => save(id, on));
 		queue = run.catch(() => {});
@@ -142,7 +148,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 		if (!row || view.checking.includes(id)) return null;
 		set({ checking: [...view.checking, id] });
 		const answer = await deps.check(id).catch(() => null);
-		const { found, next } = afterCheck(view, row, answer, deps.now());
+		const { found, next } = afterCheck(view, row, answer, deps.now(), flips);
 		set({ ...next, checking: view.checking.filter((x) => x !== id) });
 		return found;
 	}

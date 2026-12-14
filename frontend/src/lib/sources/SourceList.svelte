@@ -19,6 +19,7 @@
 	import { createSourcesControl, type SourcesView } from './settings-list';
 	import { awayNote, clockOf, lineText, sitesText, stillServedBy } from './source-rows';
 	import { saidText } from './said';
+	import { onBusy, onToCheck } from './check-steps';
 
 	interface Props {
 		/** The switched-off list the settings hold now. */
@@ -60,9 +61,7 @@
 	const said = $derived(saidText(view.said));
 	// "Check now" has something to ask while a source that is on and
 	// can be made here is not already being asked.
-	const canCheckOn = $derived(
-		view.rows.some((r) => r.on && r.usable_here && !view.checking.includes(r.id))
-	);
+	const canCheckOn = $derived(onToCheck(view.rows, view.checking).length > 0);
 </script>
 
 <section class="section" data-testid="source-list">
@@ -79,7 +78,7 @@
 				class="check"
 				data-testid="sources-check-on"
 				aria-disabled={!canCheckOn}
-				aria-busy={view.checking.length > 0}
+				aria-busy={onBusy(view.rows, view.checking)}
 				aria-label={m.settings_sources_check_on_aria()}
 				onclick={() => void control.checkOn()}
 			>
@@ -155,7 +154,7 @@
 					</div>
 					<div class="actions">
 						<!-- A switched-off source is asked only from its own row: a
-						     deliberate press on that site's name. The rows that are on
+						     deliberate press on its own Check. The rows that are on
 						     are asked by "Check now" above. -->
 						{#if row.usable_here && !row.on}
 							<button

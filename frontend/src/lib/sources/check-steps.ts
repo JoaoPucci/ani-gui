@@ -15,26 +15,37 @@ export function onToCheck(rows: readonly SourceRow[], checking: readonly string[
 
 /** Whether a source that is on is being asked: "Check now" is busy. */
 export function onBusy(rows: readonly SourceRow[], checking: readonly string[]): boolean {
-	void rows;
-	void checking;
-	return false;
+	return rows.some((r) => r.on && checking.includes(r.id));
+}
+
+/** `rows` as the backend read them, with each switch pressed whose
+ *  write is still out shown as pressed: a read taken before the write
+ *  landed does not flip it back. */
+export function withFlips(
+	rows: readonly SourceRow[],
+	flips: Readonly<Record<string, boolean>>
+): SourceRow[] {
+	return rows.map((r) => (r.id in flips ? { ...r, on: flips[r.id] } : r));
 }
 
 /** What `answer` to the check of `row` found, and what it leaves in
- *  the view at `at`. No answer (the check could not run) and an answer
- *  that recorded nothing both find nothing to tell and give no time. */
+ *  the view at `at`, with the switches still being written as pressed.
+ *  No answer (the check could not run), one with no rows, and one that
+ *  recorded nothing find nothing to tell and give no time. */
 export function afterCheck(
 	view: SourcesView,
 	row: SourceRow,
 	answer: SourceCheckAnswer | null,
-	at: number
+	at: number,
+	flips: Readonly<Record<string, boolean>>
 ): { found: Told; next: Partial<SourcesView> } {
 	const told = (kind: Told['kind']): Told => ({ kind, name: row.name });
-	if (!answer) return { found: told('unchecked'), next: {} };
-	if (!answer.checked) return { found: told('unchecked'), next: { rows: answer.sources } };
+	if (!Array.isArray(answer?.sources)) return { found: told('unchecked'), next: {} };
+	const rows = withFlips(answer.sources, flips);
+	if (!answer.checked) return { found: told('unchecked'), next: { rows } };
 	const after = answer.sources.find((r) => r.id === row.id) ?? row;
 	return {
 		found: told(after.reachable ? 'reachable' : 'unreachable'),
-		next: { rows: answer.sources, checkedAt: { ...view.checkedAt, [row.id]: at } }
+		next: { rows, checkedAt: { ...view.checkedAt, [row.id]: at } }
 	};
 }
