@@ -3180,8 +3180,10 @@
 		// subtitles for an episode with no dub, $lib/play/no-dub).
 		const mode = ask.mode ?? audio;
 		const asked: SwitchAsked = { ...ask, mode, sourcesOn };
-		// A note about another episode's audio does not stay with this one.
-		if (targetEp !== episodeNum) dubSlip = 'hidden';
+		// A note about the episode on screen's audio leaves with it: once
+		// the switch has taken the viewer to another episode, not before,
+		// as a switch that fails leaves them where the note is about.
+		const leaving = targetEp !== episodeNum;
 		// The show, visit and flags this switch is for, and its request,
 		// taken at the click ($lib/play/owned-play): a late answer is
 		// judged against them, as the visit it was for may be over. (The
@@ -3343,11 +3345,16 @@
 						row
 					),
 				{ replaceState: true }
-			).catch(() => {
-				// Nothing replaced the stream on screen: its error stands —
-				// unless the rejection came from the viewer navigating away.
-				if (owner.isCurrent()) playerError ??= errorBefore;
-			});
+			).then(
+				() => {
+					if (leaving) dubSlip = 'hidden';
+				},
+				() => {
+					// Nothing replaced the stream on screen: its error stands —
+					// unless the rejection came from the viewer navigating away.
+					if (owner.isCurrent()) playerError ??= errorBefore;
+				}
+			);
 			/* eslint-enable svelte/no-navigation-without-resolve */
 			return PLAYED;
 		} finally {
