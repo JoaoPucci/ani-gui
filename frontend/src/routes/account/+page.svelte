@@ -90,9 +90,9 @@
 	});
 
 	// True while a primary-tracker write is in flight. Gates the radios
-	// so a second pick can't race the first: without it, clicking again
-	// before settingsPut resolves passes a stale `config` into the
-	// helper and the slower response wins.
+	// so a second pick waits for the first: the writes go in turn on the
+	// settings chain, but a pick made while one is out would roll back to
+	// a `config` the first had not yet settled.
 	let savingPrimary = $state(false);
 
 	async function setPrimary(value: string) {

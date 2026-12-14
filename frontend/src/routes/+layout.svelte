@@ -97,7 +97,7 @@
 		const count = downloadStore.active.length;
 		if (typeof window !== 'undefined') window.aniGui?.notifyActiveDownloads?.(count);
 	});
-	// The window's close waits for the Settings writes still to send
+	// The window's close waits for the settings writes still to send
 	// ($lib/settings/pending-writes): main asks, the writes are flushed.
 	onMount(() => {
 		window.aniGui?.settings?.onFlush(() => pendingWrites.flush());

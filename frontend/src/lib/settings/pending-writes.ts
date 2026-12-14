@@ -1,5 +1,5 @@
 /**
- * Whether the Settings writes still have something to send, told to
+ * Whether the settings writes still have something to send, told to
  * the app's window, and the flush it asks for as it closes.
  *
  * Closing the window ends the page, and the quit that follows stops
@@ -54,7 +54,7 @@ export function createPendingWrites(chain: () => WriteChain, tell: (pending: boo
 	};
 }
 
-/** The run's pending Settings writes, told to the window. */
+/** The run's pending settings writes, told to the window. */
 export const pendingWrites = createPendingWrites(settingsWrites, (pending) => {
 	if (typeof window !== 'undefined') window.aniGui?.settings?.pending(pending);
 });

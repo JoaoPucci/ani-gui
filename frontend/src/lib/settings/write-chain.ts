@@ -1,13 +1,14 @@
 /**
  * The writes of the settings, one at a time, in the order they were
- * made: the Settings page's, and the one change each the play page's
- * auto-play switch and the account page's primary tracker save. Every write sends the whole settings file, so
- * two out at once can land in either order and the one to land last
- * wins whole: a write made earlier, carrying a value a later one
- * changed, could put that value back. Taken in turn, each write starts
- * once the one before has landed or failed, reads the page's settings
- * at its turn, and so carries what the writes before it left, a failed
- * one's taken back included.
+ * made: the Settings page's, and the one change each that the play
+ * page's auto-play switch and the account page's primary tracker
+ * save. Every write sends the whole settings file, so two out at once
+ * can land in either order and the one to land last wins whole: a
+ * write made earlier, carrying a value a later one changed, could put
+ * that value back. Taken in turn, each write starts once the one
+ * before has landed or failed, reads the settings at its turn, and so
+ * carries what the writes before it left, a failed one's taken back
+ * included.
  */
 
 import type { Config } from '$lib/api';
@@ -54,20 +55,21 @@ export type WriteChain = ReturnType<typeof createWriteChain>;
  *  out before it reads anyway. */
 export const READ_WAIT_MS = 3000;
 
-// One chain for every Settings page of the run (the app runs one
+// One chain for every settings write of the run (the app runs one
 // instance): a page opened while the last one's write is still out
 // reads, and writes, after it.
 let sharedChanged = () => {};
 const sharedChain = () => createWriteChain(() => sharedChanged());
 let shared = sharedChain();
 
-/** `changed` hears each time whether a Settings write is out changes
+/** `changed` hears each time whether a settings write is out changes
  *  ($lib/settings/pending-writes). */
 export function watchSettingsWrites(changed: () => void): void {
 	sharedChanged = changed;
 }
 
-/** The writes of every Settings page of this run. */
+/** The settings writes of this run: every Settings page's, and the
+ *  play and account pages' one change each. */
 export function settingsWrites(): WriteChain {
 	return shared;
 }
@@ -85,7 +87,7 @@ export function settled(run: WriteChain, boundMs: number): Promise<void> {
 	});
 }
 
-/** A fresh chain of Settings writes, for a test scenario of its own. */
+/** A fresh chain of settings writes, for a test scenario of its own. */
 export function __resetSettingsWritesForTests(): void {
 	shared = sharedChain();
 }
