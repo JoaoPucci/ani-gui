@@ -48,8 +48,9 @@ export const READ_WAIT_MS = 3000;
 // One chain for every Settings page of the run (the app runs one
 // instance): a page opened while the last one's write is still out
 // reads, and writes, after it.
-let shared = createWriteChain(() => sharedChanged());
 let sharedChanged = () => {};
+const sharedChain = () => createWriteChain(() => sharedChanged());
+let shared = sharedChain();
 
 /** `changed` hears each time whether a Settings write is out changes
  *  ($lib/settings/pending-writes). */
@@ -77,7 +78,7 @@ export function settled(run: WriteChain, boundMs: number): Promise<void> {
 
 /** A fresh chain of Settings writes, for a test scenario of its own. */
 export function __resetSettingsWritesForTests(): void {
-	shared = createWriteChain(() => sharedChanged());
+	shared = sharedChain();
 }
 
 /** Save the settings `read` gives at the write's turn, with `put`, and
