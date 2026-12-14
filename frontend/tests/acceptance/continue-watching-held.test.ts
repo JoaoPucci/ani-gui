@@ -189,6 +189,14 @@ describe('a Continue card that cannot be played right now', () => {
 		expect(again).toEqual([true]);
 	});
 
+	it("says its check from a region of its own, beside the watch-later list's", async () => {
+		launchedWith(true);
+		mountRow(4, (checked) => offer(checked));
+
+		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
+		expect(target.querySelectorAll('.wl-announce')).toHaveLength(1);
+	});
+
 	it('names the show alone to assistive tech for a film, whose card shows no episode', async () => {
 		launchedWith(true);
 		mountRow(
