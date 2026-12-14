@@ -963,8 +963,9 @@
 	// later one (the other audio, a check again) moves nothing. The aim
 	// belongs to the audio it was made in: picking the other one with an
 	// answer in drops it, and with none in yet it waits on the new one.
-	// While the audio's row holds no answer it turns nothing, only ends
-	// once the lookup is over (a failed one writes no row).
+	// While the audio's row holds no answer it waits where it is; once
+	// the lookup is over without one (it failed) it turns to where the
+	// drawn grid puts the episode, and ends.
 	let jumpAim = $state<JumpAim | null>(null);
 	let jumpAimKey: string | null = null;
 	$effect(() => {
@@ -973,7 +974,9 @@
 		const key = rowKey;
 		if (key !== jumpAimKey) {
 			// This runs ahead of the lookup's own reset, so an answer for
-			// the audio left behind still reads as in.
+			// the audio left behind still reads as in. The reset ends an
+			// answered aim too; this keeps the rule from hanging on the
+			// order of the two effects.
 			const answered = untrack(() => availabilityResolved);
 			jumpAimKey = key;
 			if (answered) {
@@ -986,7 +989,7 @@
 		const settled = availabilitySettled;
 		untrack(() => {
 			const next = reaim(aim, tilePage, null);
-			if (known && next.turnTo !== null) gotoPage(next.turnTo, 'asked');
+			if ((known || settled) && next.turnTo !== null) gotoPage(next.turnTo, 'asked');
 			const kept = settled ? null : known ? next.aim : aim;
 			if (kept !== aim) jumpAim = kept;
 		});
