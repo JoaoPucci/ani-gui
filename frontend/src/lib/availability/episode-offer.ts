@@ -51,24 +51,6 @@ export function playableTop(count: number | null, offered: OfferedEpisodes | nul
 	return (offered?.alsoPlayable ?? []).reduce((top, span) => Math.max(top, span.to), count);
 }
 
-/** The last episode at or below `episode` that plays: `episode` when
- *  it plays, else the count or the end of a run past a gap below it,
- *  whichever is later. `null` when none below it plays. */
-export function playableUpTo(
-	episode: number,
-	count: number | null,
-	offered: OfferedEpisodes | null
-): number | null {
-	if (!beyondOffered(episode, count, offered)) return episode;
-	// Past the count: the count plays, and so does every run past a gap
-	// up to where it ends, all below the episode.
-	let best = count !== null && count >= 1 ? count : null;
-	for (const span of offered?.alsoPlayable ?? []) {
-		if (span.to < episode && span.to >= 1) best = Math.max(best ?? span.to, span.to);
-	}
-	return best;
-}
-
 /** The last episode a Continue card or a show page's Play may name: as
  *  far as episodes play, and on through every one held back, so the episode the viewer's
  *  history leads to is named while it cannot be played right now (an

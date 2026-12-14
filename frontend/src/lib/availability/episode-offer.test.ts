@@ -6,7 +6,6 @@ import {
 	inSpans,
 	heldTop,
 	playableTop,
-	playableUpTo,
 	type OfferedEpisodes
 } from './episode-offer';
 import { beyondPlayable } from '$lib/detail/episode-caps';
@@ -154,56 +153,6 @@ describe('heldEpisode', () => {
 				(runs, n) => {
 					const withheld = runs.map((r) => ({ from: r.from, to: r.from + r.len }));
 					expect(heldEpisode(n, { ...none, withheld }, [])).toBe(inSpans(n, withheld));
-				}
-			)
-		);
-	});
-});
-
-describe('playableUpTo', () => {
-	it('is the episode itself when it plays', () => {
-		expect(playableUpTo(3, 4, holed)).toBe(3);
-		expect(playableUpTo(8, 4, holed)).toBe(8);
-		expect(playableUpTo(7, 4, null)).toBe(4);
-	});
-
-	it('steps back from a hole to the count, and from the held tail to the run past the gap', () => {
-		expect(playableUpTo(5, 4, holed)).toBe(4);
-		expect(playableUpTo(11, 4, holed)).toBe(10);
-		expect(playableUpTo(12, 4, holed)).toBe(10);
-	});
-
-	it('is null when nothing at or below it plays', () => {
-		expect(playableUpTo(1, 0, { ...none, withheld: [{ from: 1, to: 1 }] })).toBeNull();
-		expect(
-			playableUpTo(1, 0, {
-				...none,
-				alsoPlayable: [{ from: 2, to: 10 }],
-				withheld: [{ from: 1, to: 1 }]
-			})
-		).toBeNull();
-	});
-
-	it('is never above the episode, always plays, and nothing between it and the episode plays', () => {
-		const span = fc
-			.tuple(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 0, max: 8 }))
-			.map(([from, len]) => ({ from, to: from + len }));
-		fc.assert(
-			fc.property(
-				fc.integer({ min: 1, max: 60 }),
-				fc.integer({ min: 0, max: 30 }),
-				fc.array(span, { maxLength: 4 }),
-				(episode, count, runs) => {
-					const offered: OfferedEpisodes = { ...none, alsoPlayable: runs };
-					const got = playableUpTo(episode, count, offered);
-					const plays = (n: number) => n >= 1 && !beyondOffered(n, count, offered);
-					if (got === null) {
-						for (let n = 1; n <= episode; n++) expect(plays(n), `episode ${n}`).toBe(false);
-						return;
-					}
-					expect(got).toBeLessThanOrEqual(episode);
-					expect(plays(got)).toBe(true);
-					for (let n = got + 1; n <= episode; n++) expect(plays(n), `episode ${n}`).toBe(false);
 				}
 			)
 		);
