@@ -10,6 +10,12 @@
 # name belongs in the source's own directory or in the registry
 # (backend/src/sources/), and code that needs to tell sources apart
 # is handed the name by its caller.
+#
+# The entries under backend/tests were added when the rule was
+# widened from backend/src to the rest of the backend's code, seeded
+# the way the first entries were. The integration tests name the
+# source a stub stands in for, the host whose master a stub copies,
+# and the rows they key under the source's label.
 hianime	8	backend/src/api/guess_ruled_out_test.rs
 hianime	2	backend/src/api/history_guessed_from_test.rs
 hianime	4	backend/src/api/history_key_year_test.rs
@@ -117,6 +123,11 @@ hianime	6	backend/src/scraper/show_key_term_test.rs
 hianime	18	backend/src/scraper/show_key_test.rs
 hianime	11	backend/src/scraper/show_key_year_test.rs
 hianime	1	backend/src/scraper/table_provider_test.rs
+hianime	25	backend/tests/api_play.rs
+hianime	1	backend/tests/backend_stop.rs
+hianime	1	backend/tests/lanes.rs
+hianime	8	backend/tests/play_dub_audio.rs
+hianime	3	backend/tests/play_stream_origin.rs
 megaplay	1	backend/src/commands/audio_hint_test.rs
 megaplay	1	backend/src/commands/command_line_test.rs
 megaplay	1	backend/src/commands/download_audio_flow_test.rs
@@ -133,6 +144,7 @@ megaplay	2	backend/src/scraper/mod.rs
 megaplay	2	backend/src/scraper/provider_test.rs
 megaplay	1	backend/src/scraper/subtitle_language.rs
 megaplay	1	backend/src/scraper/track_preference.rs
+megaplay	2	backend/tests/play_dub_audio.rs
 zokoanime	9	backend/src/commands/play_native_episode_test.rs
 zokoanime	1	backend/src/commands/play_native_outcome_test.rs
 zokoanime	1	backend/src/commands/play_native_resolve_test.rs

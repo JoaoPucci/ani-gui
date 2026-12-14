@@ -227,13 +227,15 @@ if [ -n "$stale" ]; then
     printf 'trust-evidence-gate FAIL: on %s these trusted lines rest on evidence more than three calendar months old:\n%s\n' \
         "$today" "$stale" >&2
     cat >&2 <<'EOF'
-Re-measure, then write the new date into the source's trusts.rs, the
-listing and the table in docs/sources.md ("Changing a trust" there).
-A measurement that finds the fault the trust was granted against does
-not move the date: it makes the trust `checked`. The one command that
-re-measures is tools/measure-trusts.sh, and it does not exist yet in
-this repository. Until it does, the measurement a line names has to
-be re-run by hand.
+Re-measure with tools/measure-trusts.sh, by hand from a home
+connection, never in CI (docs/sources.md, "The re-measure"). It
+re-measures megaplay's dub trust and the order's, and prints the lines
+to paste into the listing, the table in docs/sources.md and the
+trusts.rs that declares each ("Changing a trust" there). A trusted line
+it does not re-measure has to be measured again by its own study. A
+measurement that finds the fault the trust was granted against does not
+move the date: it makes the trust `checked`, and the command prints the
+lines that do.
 EOF
 fi
 if [ -n "$bad" ] || [ -n "$future" ] || [ -n "$stale" ]; then

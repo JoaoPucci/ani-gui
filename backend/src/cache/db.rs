@@ -164,9 +164,11 @@ fn migration_lock(db: &Path) -> Result<std::fs::File> {
     Ok(file)
 }
 
-/// Open a pool against an in-memory database. Tests only — `:memory:` is
-/// per-connection in SQLite, so the pool is forced to `max_size(1)` so
-/// the migration writes are visible to subsequent reads.
+/// Open a pool against an in-memory database: tests, and the scratch
+/// database of the trusts' re-measure (`backend/examples/measure_trusts`)
+/// that ends with its run. `:memory:` is per-connection in SQLite, so
+/// the pool is forced to `max_size(1)` so the migration writes are
+/// visible to subsequent reads.
 ///
 /// # Errors
 /// - [`AniError::Cache`] when the pool can't be built or migrations fail.

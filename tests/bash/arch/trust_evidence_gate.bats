@@ -157,12 +157,13 @@ EOF
     [[ "$stderr" == *"line 4: registry megaplay_first, measured on 2026-12-06"* ]]
 }
 
-@test "a refusal names the command that re-measures, and says it is not built yet" {
+@test "a refusal names the command that re-measures, and where it is described" {
     trusted_on 2026-12-06
     run --separate-stderr gate "$listing" 2027-03-07
     [ "$status" -eq 1 ]
     [[ "$stderr" == *"tools/measure-trusts.sh"* ]]
-    [[ "$stderr" == *"does not exist yet"* ]]
+    [[ "$stderr" == *'docs/sources.md, "The re-measure"'* ]]
+    [[ "$stderr" != *"does not exist yet"* ]]
 }
 
 @test "a checked line is not judged by its age" {
