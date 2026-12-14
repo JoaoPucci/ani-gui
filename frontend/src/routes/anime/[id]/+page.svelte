@@ -106,7 +106,7 @@
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
-	import { reaim, type JumpAim } from '$lib/availability/jump-aim';
+	import { followAim, type JumpAim } from '$lib/availability/jump-aim';
 	import { flagOn } from '$lib/flags';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -978,26 +978,27 @@
 		const aim = jumpAim;
 		if (aim === null) return;
 		const key = rowKey;
-		if (key !== jumpAimKey) {
-			// This runs ahead of the lookup's own reset, so an answer for
-			// the audio left behind still reads as in. The reset ends an
-			// answered aim too; this keeps the rule from hanging on the
-			// order of the two effects.
-			const answered = untrack(() => availabilityResolved);
-			jumpAimKey = key;
-			if (answered) {
-				jumpAim = null;
-				return;
-			}
-		}
 		const tilePage = Math.ceil(tileOf(aim.episode, offered) / UI_PAGE_SIZE);
 		const known = knownRow !== UNKNOWN_ROW;
 		const settled = availabilitySettled;
 		untrack(() => {
-			const next = reaim(aim, tilePage, null);
-			if ((known || settled) && next.turnTo !== null) gotoPage(next.turnTo, 'asked');
-			const kept = settled ? null : known ? next.aim : aim;
-			if (kept !== aim) jumpAim = kept;
+			// This runs ahead of the lookup's own reset, so an answer for
+			// the audio left behind still reads as in. The reset ends an
+			// answered aim too; reading it here keeps the rule from
+			// hanging on the order of the two effects.
+			const next = followAim({
+				aim,
+				aimKey: jumpAimKey,
+				key,
+				answered: availabilityResolved,
+				tilePage,
+				onPage: null,
+				known,
+				settled
+			});
+			jumpAimKey = next.aimKey;
+			if (next.turnTo !== null) gotoPage(next.turnTo, 'asked');
+			if (next.aim !== aim) jumpAim = next.aim;
 		});
 	});
 	/** The pager's arrows: the viewer browses, and a jump's aim ends. */

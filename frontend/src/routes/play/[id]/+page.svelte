@@ -89,7 +89,7 @@
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
-	import { reaim, type JumpAim } from '$lib/availability/jump-aim';
+	import { followAim, type JumpAim } from '$lib/availability/jump-aim';
 	import {
 		capGateAnswerFrom,
 		createCapGateProbe,
@@ -2350,10 +2350,21 @@
 		const tilePage = Math.ceil(tileOf(aim.episode, stripOffered) / UI_PAGE_SIZE);
 		const settled = availabilitySettled;
 		untrack(() => {
-			const next = reaim(aim, tilePage, stripPager.current());
+			// The row holds the show's last joins while it is asked again,
+			// so it reads as known; the lookup's reset ends an aim whose
+			// answer was in when the audio changed.
+			const next = followAim({
+				aim,
+				aimKey: null,
+				key: null,
+				answered: false,
+				tilePage,
+				onPage: stripPager.current(),
+				known: true,
+				settled
+			});
 			if (next.turnTo !== null) gotoPage(next.turnTo);
-			const kept = settled ? null : next.aim;
-			if (kept !== aim) jumpAim = kept;
+			if (next.aim !== aim) jumpAim = next.aim;
 		});
 	});
 	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
