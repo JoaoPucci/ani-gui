@@ -88,8 +88,9 @@ pub fn noted(pool: &SqlitePool, show: &ShowQuery, episode: Option<u32>) {
         return;
     }
     let Some(why) = why(show, episode) else {
-        // Asked by number now: whatever kept it off the list before
-        // holds no longer.
+        // The episode reads to a number now: whatever kept the show
+        // off the sources asked by number holds no longer, whether or
+        // not one of them is on to ask.
         if matches!(show.numbered(episode.unwrap_or(1)), Numbered::At { .. }) {
             let _ = crate::cache::meta_cache_delete(pool, &key_of(&show.kitsu_id));
         }

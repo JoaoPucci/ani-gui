@@ -38,8 +38,8 @@ ani-gui keeps the following on your computer only:
   for each show a play could not ask the sites asked by number about,
   the show's Kitsu id and title, why, the episode when that is the
   reason, and when. A show's row is kept for thirty days, or until a
-  later play asks the show by number. Diagnostics shows the newest
-  twenty.
+  later play finds a MyAnimeList number for the episode it plays.
+  Diagnostics shows the newest twenty.
 - **Image cache** — posters, covers, banners, episode thumbnails and,
   with an account connected, your tracker avatar, as files under your
   OS's cache directory (`$XDG_CACHE_HOME/ani-gui/images/` on Linux).
@@ -445,26 +445,26 @@ kind of request:
   asked, so there is always one to ask. Settings lists the sites with
   this switch on, and a switch there writes `sources_off`; Settings
   will not save a change to that list that leaves no site the app can
-  use switched on. Switching megaplay or
-  zokoanime off stops the app asking that site by number, but not
-  hianime playing video kept on that site's servers: hianime's
-  listings name megaplay's and zokoanime's pages as their players
-  (see the streaming catalogue above), so hianime's row in Settings
-  lists those servers among the sites it contacts, and, while hianime
-  is on and answering, a switched-off megaplay or zokoanime row says
-  that hianime can still play video there. "Check now" on a row asks that one site once, whether it is
-  switched on or off: megaplay or zokoanime for the first episode of
-  one fixed show (Cowboy Bebop, by its MyAnimeList id), hianime for a
-  search of that title. It carries nothing about what you watch.
-  Each request tells
-  the site your IP address, and carries no account information and no
-  identifier of your install. About one dub play in twenty from a site
-  whose dubs the app trusts, the first time a file is watched, is
-  checked once it starts playing in the app's own player: the app asks the
-  same site for the episode's sub, as it would for a play, and reads
-  the two files' playlists and, when those match, a few of their
-  segments, to tell whether the dub is a copy of the sub. The site
-  learns the show and episode as it does for any play.
+  use switched on. Switching megaplay or zokoanime off stops the app
+  asking that site by number, but not hianime playing video kept on
+  that site's servers: hianime's listings name megaplay's and
+  zokoanime's pages as their players (see the streaming catalogue
+  above), so hianime's row in Settings lists those servers among the
+  sites it contacts, and, while hianime is on and answering, a
+  switched-off megaplay or zokoanime row says that hianime can still
+  play video there. "Check now" on a row asks that one site once,
+  whether it is switched on or off: megaplay or zokoanime for the
+  first episode of one fixed show (Cowboy Bebop, by its MyAnimeList
+  id), hianime for a search of that title. It carries nothing about
+  what you watch. Each request tells the site your IP address, and
+  carries no account information and no identifier of your install.
+  About one dub play in twenty from a site whose dubs the app trusts,
+  the first time a file is watched, is checked once it starts playing
+  in the app's own player: the app asks the same site for the
+  episode's sub, as it would for a play, and reads the two files'
+  playlists and, when those match, a few of their segments, to tell
+  whether the dub is a copy of the sub. The site learns the show and
+  episode as it does for any play.
 - **Aniskip OP/ED timing (automatic, when an episode plays in the
   app)** — once an episode playing in the app's own player has a
   known length, ani-gui asks the Aniskip community service
