@@ -791,7 +791,10 @@
 	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
 		const wantPage = Math.max(1, p);
-		// A show left meanwhile answers nothing here, not even a failure.
+		// A show left meanwhile answers nothing here, not even a failure:
+		// `keep` never settles once its visit ended, and a read it had
+		// settled just before is dropped after the await, its loading
+		// flag left to the next show's read.
 		const reads = showReads;
 		episodesLoading = true;
 		try {
@@ -799,9 +802,11 @@
 			const end = wantPage * UI_PAGE_SIZE;
 			// A Kitsu page that fails drops only its own rows
 			// ($lib/history/url-deeplink `answeredRows`).
-			const { rows, failed, reason } = answeredRows(
-				await reads.keep(Promise.allSettled(kitsuPagesForUiPage(wantPage).map(getKitsuPage)))
+			const settledReads = await reads.keep(
+				Promise.allSettled(kitsuPagesForUiPage(wantPage).map(getKitsuPage))
 			);
+			if (reads.ended) return;
+			const { rows, failed, reason } = answeredRows(settledReads);
 			const settled = settleEpisodeFetch(
 				wantPage,
 				rows.filter((ep) => {
@@ -818,7 +823,7 @@
 				void prefetchAdjacent(wantPage);
 			}
 		} finally {
-			episodesLoading = false;
+			if (!reads.ended) episodesLoading = false;
 		}
 	}
 
@@ -2254,7 +2259,9 @@
 										{/if}
 									{:else if episodes && episodes.length > 0}
 										{m.detail_episodes_range_page({ page: String(episodesPage) })}
-									{:else if episodesError}
+									{:else if episodesError || episodes !== null}
+										<!-- Failed, or answered with none (a page past the
+										     end): not loading any more. -->
 										{m.detail_episodes_range_unavailable()}
 									{:else}
 										{m.detail_episodes_range_loading()}
