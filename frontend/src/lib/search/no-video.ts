@@ -14,10 +14,7 @@ import { verdictAttr, type Verdicts } from '$lib/availability/card-verdicts';
 
 /** Whether the card for `id` is drawn as having no video. */
 export function noVideo(verdicts: Verdicts, id: string): boolean {
-	void verdicts;
-	void id;
-	void verdictAttr;
-	return false;
+	return verdictAttr(verdicts, id) === 'no';
 }
 
 /** What a search card's line under its title holds. */
@@ -37,8 +34,8 @@ export function cardLine(
 	marked: boolean,
 	line: { type: string; year: string | null; episodes: number | null; rating: string | null }
 ): CardLine {
-	void marked;
-	return { mark: false, ...line };
+	if (!marked) return { mark: false, ...line };
+	return { mark: true, type: line.type, year: line.year, episodes: null, rating: null };
 }
 
 /** The parts of a live result's line, in order: "No video" first when
@@ -49,7 +46,6 @@ export function liveHitLine(
 	year: string | null,
 	type: string
 ): string[] {
-	void marked;
-	void noVideoWords;
-	return year ? [year, type] : [type];
+	const line = year ? [year, type] : [type];
+	return marked ? [noVideoWords, ...line] : line;
 }
