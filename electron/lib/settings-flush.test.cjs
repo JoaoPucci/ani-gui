@@ -22,7 +22,10 @@ function setup() {
       t.cleared = true;
     },
   });
-  const seen = { asked: 0, closed: 0, last: undefined };
+  const seen = { asked: 0, closed: 0, last: undefined, reclosed: [] };
+  // `close` closes the window again the way Electron's win.close()
+  // does: the window's close event runs inside it, and what it decided
+  // is recorded.
   const close = (quitting = false) => {
     const event = {
       prevented: false,
@@ -36,7 +39,10 @@ function setup() {
         seen.asked += 1;
         seen.last = n;
       },
-      close: () => (seen.closed += 1),
+      close: () => {
+        seen.closed += 1;
+        seen.reclosed.push(close(quitting));
+      },
     });
     assert.equal(held, event.prevented);
     return held;
@@ -61,7 +67,7 @@ test("a close with writes waiting is held until the renderer has flushed, then g
   assert.equal(seen.closed, 1);
   assert.equal(timers[0].cleared, true);
   // The close it makes again goes through.
-  assert.equal(close(), false);
+  assert.deepEqual(seen.reclosed, [false]);
 });
 
 test("a renderer that never answers holds the close no longer than the bound", () => {
@@ -70,7 +76,7 @@ test("a renderer that never answers holds the close no longer than the bound", (
   close();
   timers[0].fn();
   assert.equal(seen.closed, 1);
-  assert.equal(close(), false);
+  assert.deepEqual(seen.reclosed, [false]);
   // A late answer closes nothing again.
   flush.flushed(seen.last);
   assert.equal(seen.closed, 1);
@@ -155,7 +161,7 @@ test("an answer to an earlier ask does not let a later held close go", () => {
   // The renderer does not answer in time: the close goes.
   timers[0].fn();
   assert.equal(seen.closed, 1);
-  assert.equal(close(), false);
+  assert.deepEqual(seen.reclosed, [false]);
   // A later close is held; the first ask's late answer arrives.
   assert.equal(close(), true);
   flush.flushed(first);
