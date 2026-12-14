@@ -94,6 +94,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 	let queue: Promise<void> = Promise.resolve();
 	// Switches pressed whose write is still out, as pressed.
 	const flips: Record<string, boolean> = {};
+	// Moves when a switch's write starts and when it ends: rows asked
+	// for before it moved may predate that write, and are set aside.
+	let writes = 0;
 	const set = (next: Partial<SourcesView>) => {
 		view = { ...view, ...next };
 		deps.show(view);
@@ -108,14 +111,18 @@ export function createSourcesControl(deps: SourcesDeps) {
 	}
 
 	async function reread(): Promise<void> {
+		const asked = writes;
 		try {
-			set({ rows: withFlips((await deps.read()).sources, flips) });
+			const read = await deps.read();
+			// A write started or ended meanwhile, and reads again itself.
+			if (asked === writes) set({ rows: withFlips(read.sources, flips) });
 		} catch {
 			/* The rows stay as drawn; the next read corrects them. */
 		}
 	}
 
 	async function save(id: string, on: boolean): Promise<void> {
+		writes += 1;
 		try {
 			await deps.saveOff(offAfter(deps.storedOff() ?? [], id, on));
 		} catch (e) {
@@ -125,6 +132,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 			// that follow are what the backend kept, unless the switch was
 			// pressed again meanwhile.
 			if (flips[id] === on) delete flips[id];
+			writes += 1;
 		}
 		await reread();
 	}
@@ -149,9 +157,13 @@ export function createSourcesControl(deps: SourcesDeps) {
 		const row = view.rows.find((r) => r.id === id);
 		if (!row || view.checking.includes(id)) return null;
 		set({ checking: [...view.checking, id] });
+		const asked = writes;
 		const answer = await deps.check(id).catch(() => null);
-		const { found, next } = afterCheck(view, row, answer, deps.now(), flips);
+		const fresh = asked === writes;
+		const { found, next } = afterCheck(view, row, answer, deps.now(), flips, fresh);
 		set({ ...next, checking: view.checking.filter((x) => x !== id) });
+		// Its rows were set aside: the row's health comes from a new read.
+		if (!fresh) await reread();
 		return found;
 	}
 
