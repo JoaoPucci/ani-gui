@@ -3,8 +3,9 @@
   the video sources' rollout switch on. One plain list in the order the
   sources are asked: each row says the source's name, whether it
   answers, what it brings and the sites it contacts, and carries "Check
-  now" (where this build can make the source) and its switch. The last source on keeps a switch that cannot be
-  turned off, with one line saying why. Everything it does is
+  now" (where this build can make the source) and its switch. The last
+  source on keeps a switch that cannot be turned off, with one line
+  saying why. Everything it does is
   $lib/sources/settings-list and its rows' words $lib/sources/source-rows;
   this file draws the view.
 -->

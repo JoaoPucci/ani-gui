@@ -4,8 +4,8 @@
   app that names the sources, their checks and their sites. Each source
   in its order, with its switch, standing, trusts, counts and its dub
   self-check, then one list of the shows a play could not ask the
-  sources asked by number about. The
-  lines are $lib/sources/diagnostics-view's; this file lays them out.
+  sources asked by number about. The lines are
+  $lib/sources/diagnostics-view's; this file lays them out.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
