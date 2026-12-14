@@ -19,10 +19,19 @@ pub struct Line {
 /// What `id` brings, as the Settings list says it.
 #[must_use]
 pub const fn line(id: SourceId) -> Line {
-    let _ = id;
-    Line {
-        key: "",
-        about: None,
+    match id {
+        SourceId::Megaplay => Line {
+            key: "settings_sources_line_most",
+            about: None,
+        },
+        SourceId::Zokoanime => Line {
+            key: "settings_sources_line_same",
+            about: Some(SourceId::Megaplay),
+        },
+        SourceId::Hianime => Line {
+            key: "settings_sources_line_listing",
+            about: None,
+        },
     }
 }
 
@@ -31,8 +40,12 @@ pub const fn line(id: SourceId) -> Line {
 /// say (decision 3).
 #[must_use]
 pub const fn servers_listed(id: SourceId) -> &'static [SourceId] {
-    let _ = id;
-    &[]
+    match id {
+        // Its rows are megaplay's and zokoanime's own addresses
+        // (`docs/sources.md`, "hianime's memory").
+        SourceId::Hianime => &[SourceId::Megaplay, SourceId::Zokoanime],
+        SourceId::Megaplay | SourceId::Zokoanime => &[],
+    }
 }
 
 #[cfg(test)]

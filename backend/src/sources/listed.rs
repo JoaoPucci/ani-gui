@@ -50,15 +50,25 @@ pub struct Listed {
 /// build that can build what `can_build` says.
 #[must_use]
 pub fn listed(off: &[String], can_build: impl Fn(SourceId) -> bool) -> Vec<Listed> {
-    let _ = (off, &can_build, switches, servers_listed);
+    let switches = switches(off);
+    let seated = switches.buildable(&can_build);
+    let on = |id: SourceId| switches.is_on(id) || seated.contains(&id);
     ORDER
         .iter()
         .map(|id| Listed {
             id: *id,
-            on: true,
-            locked: false,
-            usable_here: true,
-            still_served_by: Vec::new(),
+            on: on(*id),
+            locked: seated == [*id],
+            usable_here: can_build(*id),
+            still_served_by: if on(*id) {
+                Vec::new()
+            } else {
+                ORDER
+                    .iter()
+                    .copied()
+                    .filter(|other| on(*other) && servers_listed(*other).contains(id))
+                    .collect()
+            },
         })
         .collect()
 }
@@ -70,8 +80,10 @@ pub fn listed(off: &[String], can_build: impl Fn(SourceId) -> bool) -> Vec<Liste
 /// can build one.
 #[must_use]
 pub fn refused(was: &[String], now: &[String], can_build: impl Fn(SourceId) -> bool) -> bool {
-    let _ = (was, now, can_build);
-    false
+    let listed = |list: &[String], id: SourceId| list.iter().any(|label| label == id.label());
+    let changed = ORDER.iter().any(|id| listed(was, *id) != listed(now, *id));
+    let can: Vec<SourceId> = ORDER.iter().copied().filter(|id| can_build(*id)).collect();
+    changed && !can.is_empty() && can.iter().all(|id| listed(now, *id))
 }
 
 #[cfg(test)]
