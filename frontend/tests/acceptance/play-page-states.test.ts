@@ -89,6 +89,22 @@ function offer(fiveBack: boolean): ShowOffer {
 	};
 }
 
+/** Every episode plays, five and six from one file: a file across the
+ *  row's pages of five. */
+function joinedAcross(): ShowOffer {
+	return {
+		available: true,
+		episode_count: 10,
+		extra_episodes: [],
+		known_upto: 10,
+		also_playable: [],
+		withheld: [],
+		joined: [{ first: 5, last: 6, secs: 2866 }],
+		pending: false,
+		revision: 'r10'
+	};
+}
+
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 
@@ -208,6 +224,37 @@ describe("the player's row, with the video sources on", () => {
 		});
 		expect(card(1)?.classList.contains('ep-card-current')).toBe(true);
 		expect(card(2)).toBeNull();
+	});
+
+	it("opens the row on the joined file's card when the file's later episode plays across a page", async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '6' });
+		useBackend(() => joinedAcross());
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(5)?.getAttribute('data-joined')).toBe('5–6'), {
+			timeout: 8000
+		});
+		expect(card(5)?.classList.contains('ep-card-current')).toBe(true);
+	});
+
+	it("spotlights the joined file's card for a jump to its later episode, on the file's page", async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		useBackend(() => joinedAcross());
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(card(1)).not.toBeNull(), { timeout: 8000 });
+		const jump = target.querySelector<HTMLInputElement>(
+			`input[aria-label="${m.play_episodes_jump_placeholder()}"]`
+		)!;
+		jump.value = '6';
+		jump.dispatchEvent(new Event('input', { bubbles: true }));
+		jump.form!.requestSubmit();
+		await vi.waitFor(
+			() => expect(card(5)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{ timeout: 8000 }
+		);
 	});
 
 	it('takes Previous onto a hole as its card would: checks again, and plays it when it is back', async () => {
