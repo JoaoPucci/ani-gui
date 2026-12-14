@@ -85,12 +85,12 @@ test('a value typed just before the window closes is saved', async () => {
 		expect(storedCap(config)).toBe(750);
 		// Let go on the renderer's answer to its ask, not after the bound
 		// (SETTINGS_FLUSH_MS, 3 s, in main.js): main matched the answer's
-		// number to the ask's. 2 s leaves a second below the bound for a
-		// slow runner.
+		// number to the ask's. A slow runner gets the 2 s itself, and the
+		// second left below the bound keeps the two apart.
 		expect(closedAt).toBeGreaterThan(0);
 		expect(
 			closedAt - askedAt,
-			"the window closed this late: on the 3 s bound, not the renderer's answer, or a write this slow"
+			"the window closed this late: the renderer's answer did not let it go, or the runner was this slow"
 		).toBeLessThan(2000);
 	} finally {
 		await stopApp(app);

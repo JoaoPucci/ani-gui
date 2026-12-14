@@ -263,8 +263,9 @@ test("a Settings flush that failed is logged, not swallowed", async () => {
   });
   const before = logged.length;
   await listeners["ani-gui:settings:flush"]({}, 1);
-  // Lines logged as the preload loads (no secret in this stand-in)
-  // are not the flush's: it adds one, ending with the failure.
+  // The preload logs a line as it loads, because this stand-in passes
+  // no API-base flag. That line is not the flush's: the flush adds one,
+  // ending with the failure.
   assert.equal(logged.length, before + 1);
   assert.equal(logged.at(-1).at(-1), failure);
 });
