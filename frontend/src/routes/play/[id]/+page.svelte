@@ -4827,7 +4827,7 @@
 	<p class="load-tip-said" role="status">{loadTipSaid}</p>
 	<!-- The audio note's words, said from a region there before the note
 	     is: a note created with its words in it is not reliably read. -->
-	<p class="load-tip-said" role="status">{dubSlipUp ? dubSlipSaid(dubSlip) : ''}</p>
+	<p class="dub-slip-said" role="status">{dubSlipUp ? dubSlipSaid(dubSlip) : ''}</p>
 
 	<div class="watch-column">
 		{#if playLink.slip !== 'none'}
@@ -7603,8 +7603,9 @@
 			background: Highlight;
 		}
 	}
-	/* Heard, not seen: the load tip's announcement. */
-	.load-tip-said {
+	/* Heard, not seen: the load tip's and the audio note's announcements. */
+	.load-tip-said,
+	.dub-slip-said {
 		position: absolute;
 		inline-size: 1px;
 		block-size: 1px;
