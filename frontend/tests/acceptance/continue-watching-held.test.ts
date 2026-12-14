@@ -131,12 +131,15 @@ function offer(back: boolean): ShowOffer {
 }
 
 /** Home with one row, watched to `watched`; each check answered by
- *  `answer(checkedAgain)`. Returns the checks asked past what is kept. */
+ *  `answer(checkedAgain)`, a background one only once `backgroundGate`
+ *  resolves when one is given. Returns the checks asked past what is
+ *  kept. */
 function mountRow(
 	watched: number,
 	answer: (checkedAgain: boolean) => ShowOffer | AvailabilityResponse,
 	mode: 'sub' | 'dub' = 'sub',
-	show: KitsuAnimeRef = kitsuRef('1', SHOW, 10)
+	show: KitsuAnimeRef = kitsuRef('1', SHOW, 10),
+	backgroundGate?: Promise<void>
 ) {
 	const again: boolean[] = [];
 	let checked = false;
@@ -147,7 +150,8 @@ function mountRow(
 			),
 			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([show])),
 			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
-				const body = (await request.json()) as { bypass_cache?: boolean };
+				const body = (await request.json()) as { bypass_cache?: boolean; background?: boolean };
+				if (body.background !== false) await backgroundGate;
 				if (body.bypass_cache === true) {
 					checked = true;
 					again.push(true);
@@ -257,6 +261,33 @@ describe('a Continue card that cannot be played right now', () => {
 		expect(held()).toBe(true);
 	});
 
+	it('says it could not be checked when only a source that did not answer holds the episode', async () => {
+		launchedWith(true);
+		// Checked again, the show is settled, but episode 5 is held only
+		// because the source that has it did not answer.
+		const again = mountRow(4, (checked) =>
+			checked
+				? {
+						...offer(false),
+						withheld: [{ from: 5, to: 5, reason: 'source_unreachable' as const }]
+					}
+				: offer(false)
+		);
+
+		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
+		card()!.click();
+		await vi.waitFor(
+			() => expect(toastStore.items.map((t) => t.message)).toContain(m.detail_ep_recheck_failed()),
+			{ timeout: 8000 }
+		);
+		expect(toastStore.items.map((t) => t.message)).not.toContain(
+			m.home_card_held_still({ title: SHOW })
+		);
+		expect(again).toEqual([true]);
+		expect(played()).toEqual([]);
+		expect(held()).toBe(true);
+	});
+
 	it('leads a viewer past the gap on to the next episode, which plays', async () => {
 		launchedWith(true);
 		mountRow(6, () => offer(false));
@@ -265,6 +296,17 @@ describe('a Continue card that cannot be played right now', () => {
 		expect(held()).toBe(false);
 		card()!.click();
 		await vi.waitFor(() => expect(played()).toContain('7'), { timeout: 8000 });
+	});
+
+	it('leads past the gap from a click made before the background check answers', async () => {
+		launchedWith(true);
+		// The background check never answers: the click asks its own.
+		mountRow(6, () => offer(false), 'sub', kitsuRef('1', SHOW, 10), new Promise<void>(() => {}));
+
+		await vi.waitFor(() => expect(card()).not.toBeNull(), { timeout: 8000 });
+		card()!.click();
+		await vi.waitFor(() => expect(played().length).toBeGreaterThan(0), { timeout: 8000 });
+		expect(played()).toEqual(['7']);
 	});
 
 	it("shows the episode past the gap it leads to, with that episode's title", async () => {

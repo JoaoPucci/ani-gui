@@ -175,6 +175,20 @@ describe('checkHeldAgain', () => {
 		expect(h.log).toEqual(['busy', 'idle', 'unchecked']);
 	});
 
+	it('says it could not be checked when only a source that did not answer holds the episode', async () => {
+		// Other sources answered, so the show is settled; the one that has
+		// episode 5 did not, and nobody said whether it can be played.
+		const h = deps(async () => answer({ unreachable: [{ from: 5, to: 5 }] }));
+		expect(await checkHeldAgain(5, h.deps)).toBe(false);
+		expect(h.log).toEqual(['busy', 'idle', 'record:4', 'unchecked']);
+	});
+
+	it('says it still cannot be played when the source that did not answer holds another episode', async () => {
+		const h = deps(async () => answer({ unreachable: [{ from: 8, to: 9 }] }));
+		expect(await checkHeldAgain(5, h.deps)).toBe(false);
+		expect(h.log).toEqual(['busy', 'idle', 'record:4', 'still']);
+	});
+
 	it('does nothing once the viewer has moved on', async () => {
 		const h = deps(async () => answer({ episode_count: 10, offered: none }));
 		expect(await checkHeldAgain(5, { ...h.deps, isCurrent: () => false })).toBe(false);

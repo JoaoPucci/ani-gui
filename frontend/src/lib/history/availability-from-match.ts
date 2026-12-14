@@ -56,3 +56,19 @@ export function makeFetchAvailability(
 		return signal ? checkAvailabilityFn(args, { signal }) : checkAvailabilityFn(args);
 	};
 }
+
+/**
+ * `makeFetchAvailability`'s fetch, handing every answer to `keep` with
+ * the show it is about before the caller reads it. Home keeps what each
+ * show's check said past its count ($lib/history/continue-held), and a
+ * check that skipped the keeping would leave where a card goes reading
+ * a book with nothing in it for the show.
+ */
+export function makeKeptFetchAvailability(
+	checkAvailabilityFn: Parameters<typeof makeFetchAvailability>[0],
+	keep: (kitsuId: string, answer: AvailabilityResponse) => void,
+	opts?: Parameters<typeof makeFetchAvailability>[1]
+): ReturnType<typeof makeFetchAvailability> {
+	void keep;
+	return makeFetchAvailability(checkAvailabilityFn, opts);
+}

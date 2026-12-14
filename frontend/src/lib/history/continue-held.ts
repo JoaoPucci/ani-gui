@@ -38,7 +38,7 @@ export type ShowOffers = Readonly<Record<string, ShowOffer>>;
 /** The part of a check's answer this reads. */
 export type HeldAnswer = Pick<
 	PageAvailability,
-	'available' | 'episode_count' | 'extra_episodes' | 'unsettled'
+	'available' | 'episode_count' | 'extra_episodes' | 'unsettled' | 'unreachable'
 > & {
 	offered?: OfferedEpisodes;
 };
