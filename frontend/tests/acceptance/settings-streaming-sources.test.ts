@@ -158,6 +158,11 @@ function heldWrites(start: Config) {
 	return { writes, landed: () => landed };
 }
 
+const autoPlay = () =>
+	target.querySelector(
+		`input[aria-label="${m.settings_auto_play_next_aria_label()}"]`
+	) as HTMLInputElement | null;
+
 const section = () => target.querySelector('[data-testid="source-list"]') as HTMLElement | null;
 const rowOf = (id: string) =>
 	(section()?.querySelector(`[data-source="${id}"]`) ?? null) as HTMLElement | null;
@@ -327,6 +332,53 @@ describe('with the rollout switch on', () => {
 		expect(backend.writes).toHaveLength(1);
 		// No second write: nothing was refused for leaving no source on.
 		expect(backend.landed().sources_off).toEqual(['third', 'second']);
+	});
+
+	it('a setting changed while a write is out is saved after it, so neither lands over the other', async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		const autoPlayWas = autoPlay()!.checked;
+		autoPlay()!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		// The switch is pressed while that write is out.
+		switchOf('second')?.click();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(backend.writes).toHaveLength(1);
+		backend.writes[0].release(true);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		backend.writes[1].release(true);
+		await vi.waitFor(() => expect(backend.landed().sources_off).toEqual(['second']), {
+			timeout: 3000
+		});
+		expect(backend.landed().auto_play_next).toBe(!autoPlayWas);
+	});
+
+	it("a setting changed while a switch's write is out carries the list the backend kept when that write fails", async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		switchOf('second')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		expect(backend.writes[0].body.sources_off).toEqual(['second']);
+		const autoPlayWas = autoPlay()!.checked;
+		autoPlay()!.click();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(backend.writes).toHaveLength(1);
+		backend.writes[0].release(false);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.sources_off).toEqual([]);
+		expect(backend.writes[1].body.auto_play_next).toBe(!autoPlayWas);
+		backend.writes[1].release(true);
+		await vi.waitFor(() => expect(backend.landed().auto_play_next).toBe(!autoPlayWas), {
+			timeout: 3000
+		});
+		expect(backend.landed().sources_off).toEqual([]);
+		await vi.waitFor(() => expect(switchOf('second')?.checked).toBe(true), { timeout: 3000 });
 	});
 
 	it('a write the backend refuses is told, and the rows show what it kept', async () => {
