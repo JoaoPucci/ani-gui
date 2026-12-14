@@ -50,33 +50,39 @@
 			: m.diagnostics_sources_unreachable({ time: clock(row.since ?? 0) });
 </script>
 
-{#snippet trusts(rows: TrustRow[], stateOf: (trust: TrustRow) => string)}
-	<table class="table">
-		<thead>
-			<tr>
-				<th scope="col">{m.diagnostics_sources_col_check()}</th>
-				<th scope="col">{m.diagnostics_sources_col_state()}</th>
-				<th scope="col">{m.diagnostics_sources_col_study()}</th>
-				<th scope="col">{m.diagnostics_sources_col_sample()}</th>
-				<th scope="col">{m.diagnostics_sources_col_measured()}</th>
-				<th scope="col">{m.diagnostics_sources_col_gate()}</th>
-				<th scope="col">{m.diagnostics_sources_col_left()}</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each rows as trust (trust.check)}
-				<tr data-testid="trust-row" data-expired={trust.expired ? '' : undefined}>
-					<td>{checkLabel(trust.check)}</td>
-					<td>{stateOf(trust)}</td>
-					<td>{trust.study}</td>
-					<td>{trust.sample}</td>
-					<td class="num">{trust.measured_on}</td>
-					<td class="num">{gateText(trust)}</td>
-					<td class="num">{daysLeftText(trust)}</td>
+{#snippet trusts(rows: TrustRow[], stateOf: (trust: TrustRow) => string, heading: string)}
+	<!-- Seven columns outgrow a narrow window in some languages: the
+	     table scrolls inside its own region, which the keyboard reaches
+	     so that it can be scrolled without a pointer. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div class="scroll" role="region" aria-labelledby={heading} tabindex="0">
+		<table class="table">
+			<thead>
+				<tr>
+					<th scope="col">{m.diagnostics_sources_col_check()}</th>
+					<th scope="col">{m.diagnostics_sources_col_state()}</th>
+					<th scope="col">{m.diagnostics_sources_col_study()}</th>
+					<th scope="col">{m.diagnostics_sources_col_sample()}</th>
+					<th scope="col">{m.diagnostics_sources_col_measured()}</th>
+					<th scope="col">{m.diagnostics_sources_col_gate()}</th>
+					<th scope="col">{m.diagnostics_sources_col_left()}</th>
 				</tr>
-			{/each}
-		</tbody>
-	</table>
+			</thead>
+			<tbody>
+				{#each rows as trust (trust.check)}
+					<tr data-testid="trust-row" data-expired={trust.expired ? '' : undefined}>
+						<td>{checkLabel(trust.check)}</td>
+						<td>{stateOf(trust)}</td>
+						<td>{trust.study}</td>
+						<td>{trust.sample}</td>
+						<td class="num">{trust.measured_on}</td>
+						<td class="num">{gateText(trust)}</td>
+						<td class="num">{daysLeftText(trust)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 {/snippet}
 
 {#snippet counts(title: string, lines: [string, number][])}
@@ -106,16 +112,16 @@
 			<p class="unreadable">{m.diagnostics_sources_record_unreadable()}</p>
 		{/if}
 		<div data-testid="sources-order">
-			<h3>{m.diagnostics_sources_order()}</h3>
+			<h3 id="sources-diagnostics-order">{m.diagnostics_sources_order()}</h3>
 			<p>{told.sources.map((s) => s.name).join(', ')}</p>
 			{#if told.order.length > 0}
-				{@render trusts(told.order, orderState)}
+				{@render trusts(told.order, orderState, 'sources-diagnostics-order')}
 			{/if}
 		</div>
 		{#each told.sources as row (row.id)}
 			{@const lines = selfCheckLines(row, told.self_check_readable, told.recheck_of)}
 			<div class="source" data-source={row.id}>
-				<h3>{row.name}</h3>
+				<h3 id="sources-diagnostics-{row.id}">{row.name}</h3>
 				<p class="facts">
 					<span
 						><span class="label">{m.diagnostics_sources_switch()}</span>
@@ -130,7 +136,11 @@
 							: clock(row.next_trial_at)}</span
 					>
 				</p>
-				{@render trusts(row.trusts, (trust) => trustState(row, trust, told.self_check_readable))}
+				{@render trusts(
+					row.trusts,
+					(trust) => trustState(row, trust, told.self_check_readable),
+					`sources-diagnostics-${row.id}`
+				)}
 				<div class="count-grid">
 					{@render counts(m.diagnostics_sources_dub(), dubLines(row))}
 					{@render counts(m.diagnostics_sources_length(), lengthLines(row))}
@@ -143,20 +153,30 @@
 						{/each}
 					</ul>
 				{/if}
-				{#if row.by_number}
-					<p class="label">{m.diagnostics_sources_by_number()}</p>
-					{#if told.unasked.length === 0}
-						<p>{m.diagnostics_sources_by_number_none()}</p>
-					{:else}
-						<ul>
-							{#each told.unasked as unasked (unasked.kitsu_id)}
-								<li>{whyText(unasked)}</li>
-							{/each}
-						</ul>
-					{/if}
-				{/if}
 			</div>
 		{/each}
+		<!-- One list for every source asked by number: a play asks them
+		     all or none, so the same shows stand for each. -->
+		{@const byNumber = told.sources.filter((s) => s.by_number)}
+		{#if byNumber.length > 0}
+			<div data-testid="sources-unasked">
+				<h3>{m.diagnostics_sources_by_number()}</h3>
+				<p class="label">
+					{m.diagnostics_sources_by_number_sources({
+						names: byNumber.map((s) => s.name).join(', ')
+					})}
+				</p>
+				{#if told.unasked.length === 0}
+					<p>{m.diagnostics_sources_by_number_none()}</p>
+				{:else}
+					<ul>
+						{#each told.unasked as unasked (unasked.kitsu_id)}
+							<li>{whyText(unasked)}</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
 	{/if}
 </section>
 
@@ -189,6 +209,19 @@
 	}
 	.num {
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.scroll {
+		max-inline-size: 100%;
+		overflow-x: auto;
+		margin-block-end: var(--space-3);
+	}
+	.scroll .table {
+		margin-block-end: 0;
+	}
+	.scroll:focus-visible {
+		outline: none;
+		box-shadow: var(--ring);
 	}
 	.counts td {
 		text-align: end;
