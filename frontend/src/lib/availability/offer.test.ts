@@ -1,7 +1,8 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { VERSION_KINDS, type AvailabilityResponse } from '$lib/api';
-import { asAvailability, isOffer, type ShowOffer } from './offer';
+import { asAvailability, isOffer, unreached, type ShowOffer } from './offer';
 
 const offer = (over: Partial<ShowOffer> = {}): ShowOffer => ({
 	available: true,
@@ -150,5 +151,36 @@ describe('asAvailability', () => {
 		const read = asAvailability(offer({ versions }), VERSION_KINDS);
 		expect('versions' in read).toBe(false);
 		expect('versions' in asAvailability(offer({ versions: [] }), VERSION_KINDS)).toBe(false);
+	});
+});
+
+describe('unreached', () => {
+	it('holds an episode inside a run a source did not answer for, its half episodes too', () => {
+		const runs = [{ from: 5, to: 6 }];
+		expect(unreached(5, runs)).toBe(true);
+		expect(unreached(6, runs)).toBe(true);
+		expect(unreached(5.5, runs)).toBe(true);
+		expect(unreached(4, runs)).toBe(false);
+		expect(unreached(7, runs)).toBe(false);
+		expect(unreached(5, [])).toBe(false);
+		expect(unreached(5, undefined)).toBe(false);
+	});
+
+	it('is whether a run holds the whole episode at or before it', () => {
+		const run = fc
+			.tuple(fc.integer({ min: 0, max: 30 }), fc.integer({ min: 0, max: 5 }))
+			.map(([from, len]) => ({ from, to: from + len }));
+		fc.assert(
+			fc.property(
+				fc.array(run, { maxLength: 4 }),
+				fc.integer({ min: 0, max: 40 }),
+				fc.boolean(),
+				(runs, n, half) => {
+					const episode = half ? n + 0.5 : n;
+					const inside = runs.some((r) => r.from <= n && n <= r.to);
+					expect(unreached(episode, runs)).toBe(inside);
+				}
+			)
+		);
 	});
 });

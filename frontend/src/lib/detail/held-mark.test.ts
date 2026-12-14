@@ -1,7 +1,7 @@
 // The held mark on a show page's Play button, kept while the audio's
 // row is out and worked out again once it is in.
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { heldMark, type KeptMark } from './held-mark';
 
@@ -9,8 +9,12 @@ describe('heldMark', () => {
 	it('keeps the mark while the row for the audio now asked is out', () => {
 		// Held on the dub; the viewer picks the sub, whose row is out.
 		const kept: KeptMark = { show: '42', held: true };
-		const mark = heldMark(kept, '42', false, () => false);
+		// Nothing is worked out while the mark is kept: the page's
+		// reactive reads happen only on the path that works it out.
+		const heldNow = vi.fn(() => false);
+		const mark = heldMark(kept, '42', false, heldNow);
 		expect(mark).toEqual({ held: true, kept });
+		expect(heldNow).not.toHaveBeenCalled();
 	});
 
 	it('works the mark out again once the row for that audio is in', () => {

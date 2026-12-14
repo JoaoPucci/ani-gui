@@ -106,7 +106,10 @@ export interface StartResumeDeps {
 	 *  approximate answer be recorded as confirmed. */
 	fetchInteractiveCount: (
 		match: KitsuAnimeRef,
-		mode: 'sub' | 'dub'
+		mode: 'sub' | 'dub',
+		/** Whether what the lookup says may be kept for the card: only
+		 *  when it was asked in the card's own audio. */
+		keep: boolean
 	) => Promise<{ count: number | null; approximate: boolean }>;
 	/** getOrFire + playStream, reporting progress labels. */
 	resolvePlay: (
@@ -235,7 +238,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const resolved = await resolveResumeCap(
 			deps.getPlayableCount(entry.id),
 			match.episode_count ?? null,
-			() => deps.fetchInteractiveCount(match, mode),
+			() => deps.fetchInteractiveCount(match, mode, true),
 			// Re-read rather than reuse the snapshot above: the
 			// background probe can publish an exact cap while the
 			// interactive lookup is in flight, and that beats falling

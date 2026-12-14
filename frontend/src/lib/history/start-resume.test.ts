@@ -458,6 +458,36 @@ describe("makeStartResume — the episode is the backend's", () => {
 		expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[5]).toBe(true);
 	});
 
+	it("keeps nothing for the card from a click asked in another audio than the card's", async () => {
+		// The subtitles taken for an episode with no dub: what they answer
+		// says nothing of the dub the card asks in.
+		const h = makeHarness({
+			getSettings: async () => ({ mode: 'dub' as const })
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false, null, 'sub');
+		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'sub', false);
+		expect(h.counts).toEqual([]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ mode: 'sub' }),
+			expect.any(Function)
+		);
+
+		// The subtitles asked for a show whose audio is the subtitles are
+		// its own: kept as any click's.
+		const own = makeHarness();
+		await makeStartResume(own.deps)(
+			makeEntry('h1', '5', 'Show'),
+			makeMatch('k1', 24),
+			24,
+			false,
+			null,
+			'sub'
+		);
+		expect(own.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'sub', true);
+		expect(own.counts).toEqual([['h1', 12]]);
+	});
+
 	it("asks with Kitsu's count when no cap was measured, and with the row left part-way", async () => {
 		const steps = vi.fn(askFakeSteps);
 		const h = makeHarness({
@@ -1172,7 +1202,7 @@ describe('makeStartResume (moved on while a failure is worded)', () => {
 			expect.objectContaining({ mode: 'dub' }),
 			expect.any(Function)
 		);
-		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'dub');
+		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'dub', true);
 
 		const other = makeHarness({
 			modeFor: (kitsuId, fallback) => (kitsuId === 'k1' ? 'dub' : fallback)

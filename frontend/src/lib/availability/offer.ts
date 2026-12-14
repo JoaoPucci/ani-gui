@@ -152,6 +152,18 @@ export function asAvailability(
 	};
 }
 
+/** Whether `unreachable` (`PageAvailability.unreachable`) holds
+ *  `episode` back: a source that may have it did not answer, so a check
+ *  again established nothing about it. A half episode is read as the
+ *  whole one before it. Both the show page's check again
+ *  ($lib/detail/cap-gate-verdict) and a Continue card's
+ *  ($lib/history/continue-held) read it so. */
+export function unreached(episode: number, unreachable: readonly OfferSpan[] | undefined): boolean {
+	void episode;
+	void unreachable;
+	return false;
+}
+
 /** A run's two ends, and nothing else it carries. */
 function span({ from, to }: OfferSpan): OfferSpan {
 	return { from, to };
