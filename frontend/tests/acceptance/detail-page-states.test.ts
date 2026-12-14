@@ -700,7 +700,8 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(actionButton(m.download_mode_range())).toBeDefined(), {
 			timeout: 5000
 		});
-		expect(document.querySelector('.dl-mode')?.textContent).toContain('4');
+		const all = actionButton(m.download_mode_all());
+		expect(all?.querySelector('.dl-mode-num')?.textContent).toBe('4');
 		actionButton(m.download_mode_range())!.click();
 		await tick();
 		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('1');

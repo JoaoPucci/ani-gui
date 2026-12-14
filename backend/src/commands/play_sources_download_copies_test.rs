@@ -2,7 +2,7 @@
 //! it on, a range is one copy throughout: the copy named, or the
 //! numbered one, and an episode that copy lacks is skipped, reported
 //! as unavailable, and the range goes on. A download of that episode
-//! alone fails. With it off, the released range takes such an episode
+//! alone falls back to the copy that has it. With it off, the released range takes such an episode
 //! from the other copy, as it always has.
 
 use std::sync::Arc;
@@ -299,6 +299,9 @@ async fn with_the_switch_on_a_range_of_only_an_episode_its_copy_lacks_fails() {
         progress.contains(&"status.download.unavailable 2".to_string()),
         "{progress:?}"
     );
+    let (alone, calls, _) = episodes(&state, true, None, "2").await;
+    assert!(alone.is_ok(), "{alone:?}");
+    assert!(calls.contains(&url(VersionKind::Uncensored, 2)), "{calls}");
 }
 
 /// The first episode served settles the copy, not the first the range
@@ -392,16 +395,30 @@ async fn with_the_switch_on_a_range_that_skips_every_episode_fails_as_its_first_
 
 /// The mirror of the case above: episode 1's dub no source has, and
 /// episode 2's was found to be the sub. The range fails as episode 1
-/// does, with no dub said.
+/// does, as unavailable, not as having no dub.
 #[tokio::test]
 async fn with_the_switch_on_a_range_that_skips_every_episode_fails_as_its_first_skip_not_its_last()
 {
     let kitsu = kitsu().await;
     let state = copies_lacking(&kitsu, true, 2, &[]);
     dubs_found_to_be_the_sub(&state, &[2]);
-    let (outcome, _, _) = episodes_in(&state, true, None, "1-2", ("dub", 2)).await;
+    let (outcome, _, progress) = episodes_in(&state, true, None, "1-2", ("dub", 2)).await;
     assert!(
         matches!(outcome, Err(AniError::EpisodeUnavailable)),
         "{outcome:?}"
     );
+    for skipped in [
+        "status.download.unavailable 1",
+        "status.download.unavailable 2",
+    ] {
+        assert!(progress.contains(&skipped.to_string()), "{progress:?}");
+    }
+    // Each skip as set up: episode 1 unavailable, episode 2 with no dub.
+    let (first, _, _) = episodes_in(&state, true, None, "1", ("dub", 2)).await;
+    assert!(
+        matches!(first, Err(AniError::EpisodeUnavailable)),
+        "{first:?}"
+    );
+    let (second, _, _) = episodes_in(&state, true, None, "2", ("dub", 2)).await;
+    assert!(matches!(second, Err(AniError::NoDub { .. })), "{second:?}");
 }
