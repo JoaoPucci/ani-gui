@@ -56,6 +56,7 @@ import type {
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 import { rememberChoice } from '../../src/lib/versions/version-choice';
+import { pickAudio } from '../../src/lib/play/audio-choice';
 
 const KITSU_ID = '42';
 
@@ -1089,6 +1090,56 @@ describe('a show page with the video sources on', () => {
 		});
 		catalogueCounts(14);
 		const OTHER = '777';
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${OTHER}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(OTHER, 'Other Show', 14),
+					status: 'finished'
+				})
+			),
+			http.get(`${API_BASE}/api/history/by-kitsu/${OTHER}`, () =>
+				HttpResponse.json<HistoryRowByKitsu | null>(null)
+			),
+			http.get(`${API_BASE}/api/kitsu/airing/${OTHER}`, () =>
+				HttpResponse.json<AiringStatus>({
+					aired: null,
+					next_episode: null,
+					next_airing_at: null,
+					upcoming: []
+				})
+			)
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		landNavigations();
+		// A jump on the first show, its answer still out.
+		jumpOn(13);
+		await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('2'), {
+			timeout: 5000
+		});
+		vi.mocked(goto).mockClear();
+		setParams({ id: OTHER });
+		setUrl(`/anime/${OTHER}`);
+		answer();
+		await vi.waitFor(() => expect(target.textContent).toContain('Other Show'), { timeout: 5000 });
+		await new Promise((r) => setTimeout(r, 500));
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+		expect(target.querySelector('li.ep-highlight')).toBeNull();
+	});
+
+	it('turns nothing on another show, played in the other audio, for a jump made on the show before', async () => {
+		launchWithSources();
+		let answer = () => {};
+		useBackend(() => joinedAt12(14), {
+			kitsuUpto: 14,
+			answerGate: new Promise<void>((r) => (answer = r))
+		});
+		catalogueCounts(14);
+		const OTHER = '777';
+		// The other show is played in the dub: the row's audio changes
+		// with the show, in the same turn.
+		pickAudio(OTHER, 'dub');
 		server.use(
 			http.get(`${API_BASE}/api/kitsu/anime/${OTHER}`, () =>
 				HttpResponse.json<KitsuAnimeRef>({
