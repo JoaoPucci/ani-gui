@@ -197,6 +197,7 @@
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { StepsAround } from '$lib/availability/steps';
+	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
@@ -2107,15 +2108,10 @@
 	const pageWhole = $derived(episodes ? wholeEpisodeCount(episodes) : 0);
 	const epEnd = $derived((episodesPage - 1) * UI_PAGE_SIZE + pageWhole);
 
-	function kitsuPagesForUiPage(uiPage: number): number[] {
-		const start = (uiPage - 1) * UI_PAGE_SIZE + 1;
-		const end = uiPage * UI_PAGE_SIZE;
-		const first = Math.ceil(start / KITSU_PAGE_SIZE);
-		const last = Math.ceil(end / KITSU_PAGE_SIZE);
-		const out: number[] = [];
-		for (let k = first; k <= last; k++) out.push(k);
-		return out;
-	}
+	// Bounded for any page, a jump far past the end included
+	// ($lib/detail/episode-page-fetch).
+	const kitsuPagesForUiPage = (uiPage: number) =>
+		kitsuPagesOf(uiPage, UI_PAGE_SIZE, KITSU_PAGE_SIZE);
 
 	// The reads the page makes once, ended when the page goes; and the
 	// reads of the show it plays, ended when the page closes or moves to
