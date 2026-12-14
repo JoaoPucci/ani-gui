@@ -407,6 +407,9 @@
 		}
 	}
 	function applyCapGateRefresh(refresh: CapGateRefresh) {
+		// A check again is not the answer a jump waited on: it moves no
+		// jump.
+		jumpAim = null;
 		applyAvailabilityPatch(writeback.refresh(refresh));
 		// The re-probe paid for a listing: the resume row is read again.
 		resumeRefresh.again();
@@ -1038,6 +1041,9 @@
 					apply: applyAvailabilityPatch,
 					setSettled: (s) => (availabilitySettled = s),
 					setResolved: (r) => {
+						// A lookup given way to another (the other audio) after
+						// it answered ends the jump that waited on it.
+						if (!r && availabilityResolved) jumpAim = null;
 						availabilityResolved = r;
 						if (r) resumeRefresh.resolved();
 						else resumeRefresh.unresolved();

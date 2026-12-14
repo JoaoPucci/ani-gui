@@ -1647,6 +1647,9 @@
 		if (patch.available !== undefined) warmListed = patch.available;
 	}
 	function applyCapGateRefresh(refresh: CapGateRefresh) {
+		// A check again is not the answer a jump waited on: it moves no
+		// jump.
+		jumpAim = null;
 		applyAvailabilityPatch(writeback.refresh(refresh));
 	}
 	const capGate = createCapGateProbe({
@@ -1843,7 +1846,12 @@
 					check: checkAvailability,
 					begin: () => writeback.begin(),
 					apply: applyAvailabilityPatch,
-					setResolved: (r) => (availabilityResolved = r),
+					setResolved: (r) => {
+						// A lookup given way to another (the other audio) after
+						// it answered ends the jump that waited on it.
+						if (!r && availabilityResolved) jumpAim = null;
+						availabilityResolved = r;
+					},
 					setSettled: (s) => (availabilitySettled = s),
 					setListed: (l) => (warmListed = l)
 				}
