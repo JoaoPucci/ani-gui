@@ -55,6 +55,9 @@ export interface SourcesView {
 	checkedAt: Record<string, number>;
 	/** The locked switch was pressed: its line answers. */
 	nudged: boolean;
+	/** Sources whose switch was pressed off while a save was out, and
+	 *  that wait for it. */
+	waiting: string[];
 	said: Said | null;
 }
 
@@ -88,6 +91,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 		checking: [],
 		checkedAt: {},
 		nudged: false,
+		waiting: [],
 		said: null
 	};
 	let spoken = 0;

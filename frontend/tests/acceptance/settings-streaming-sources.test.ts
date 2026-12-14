@@ -140,6 +140,24 @@ function useBackend(
 	return seen;
 }
 
+/** The settings route's writes, each held until released, in the order
+ *  they arrive: `landed` is the settings as the last write to finish
+ *  left them. Taken over after `useBackend`. */
+function heldWrites(start: Config) {
+	const writes: { body: Config; release: (ok: boolean) => void }[] = [];
+	let landed = start;
+	server.use(
+		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+			const body = (await request.json()) as Config;
+			const ok = await new Promise<boolean>((resolve) => writes.push({ body, release: resolve }));
+			if (!ok) return errorAnswer(500);
+			landed = body;
+			return new HttpResponse(null, { status: 204 });
+		})
+	);
+	return { writes, landed: () => landed };
+}
+
 const section = () => target.querySelector('[data-testid="source-list"]') as HTMLElement | null;
 const rowOf = (id: string) =>
 	(section()?.querySelector(`[data-source="${id}"]`) ?? null) as HTMLElement | null;
@@ -276,6 +294,39 @@ describe('with the rollout switch on', () => {
 		expect(switchOf('third')?.checked).toBe(true);
 		await new Promise((r) => setTimeout(r, 50));
 		expect(seen.puts).toHaveLength(0);
+	});
+
+	it('a switch drawn free, pressed while a save leaves it the last on, waits and then says why, saving nothing', async () => {
+		launchedWith(true);
+		const before = [ALL_ON[0], ALL_ON[1], row('third', { on: false, line: ALL_ON[2].line })];
+		const after = [
+			row('first', { locked: true }),
+			row('second', { on: false, line: ALL_ON[1].line }),
+			row('third', { on: false, line: ALL_ON[2].line })
+		];
+		useBackend([before, after], { off: ['third'] });
+		const backend = heldWrites({ ...appConfig(), sources_off: ['third'] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		switchOf('second')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		// Drawn free: the second's save is still out.
+		expect(switchOf('first')?.getAttribute('aria-disabled')).toBe('false');
+		switchOf('first')?.click();
+		await vi.waitFor(() => expect(switchOf('first')?.getAttribute('aria-busy')).toBe('true'), {
+			timeout: 3000
+		});
+		expect(switchOf('first')?.checked).toBe(true);
+		backend.writes[0].release(true);
+		await vi.waitFor(() => expect(said()).toContain(m.settings_sources_locked()), {
+			timeout: 3000
+		});
+		expect(switchOf('first')?.checked).toBe(true);
+		expect(switchOf('first')?.getAttribute('aria-busy')).toBe('false');
+		await new Promise((r) => setTimeout(r, 50));
+		expect(backend.writes).toHaveLength(1);
+		// No second write: nothing was refused for leaving no source on.
+		expect(backend.landed().sources_off).toEqual(['third', 'second']);
 	});
 
 	it('a write the backend refuses is told, and the rows show what it kept', async () => {

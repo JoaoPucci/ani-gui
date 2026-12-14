@@ -41,6 +41,7 @@
 		checking: [],
 		checkedAt: {},
 		nudged: false,
+		waiting: [],
 		said: null
 	});
 	const control = createSourcesControl({
