@@ -127,14 +127,15 @@
 		coversOf,
 		dubCheckOf,
 		servedCopyOf,
-		splitOf
+		splitOf,
+		subbedOf
 	} from '$lib/play/play-url';
 	import {
 		dismissed as dubSlipDismissed,
 		lookForDub,
 		type DubSlip as DubSlipState
 	} from '$lib/play/dub-caught';
-	import { dubSlipDrawn, dubSlipSaid, watchDubCheck } from '$lib/play/dub-slip';
+	import { dubSlipDrawn, dubSlipSaid, slipOnCaught, watchDubCheck } from '$lib/play/dub-slip';
 	import {
 		PLAYED,
 		SKIPPED,
@@ -498,6 +499,15 @@
 	// the storage refused it as the show's choice ($lib/play/switch-audio).
 	const switchedAudio = takeSwitchAudio(untrack(() => id));
 	const audio = $derived(chosenAudio ?? switchedAudio ?? playMode(config));
+	// The audio the episode on screen plays in, when it is not the
+	// show's: the subtitles a play fell back to for an episode with no
+	// dub ($lib/play/no-dub), carried here in the play's address or set
+	// by the switch that played it. Every request for the episode on
+	// screen asks for it again; the next episode asks for the show's.
+	let servedAudio = $state<'sub' | null>(
+		untrack(() => (subbedOf(page.url.searchParams) ? 'sub' : null))
+	);
+	const playingAudio = $derived(servedAudio ?? audio);
 	let detailError = $state<string | null>(null);
 	let playerError = $state<string | null>(null);
 	let switchBusy = $state(false);
@@ -1669,7 +1679,7 @@
 			applyCapGateRefresh(refresh);
 			switchBusy = false;
 			comeBackWith();
-			void switchToEpisode(episode);
+			void switchToEpisode(episode, undefined, recheckAsk);
 		},
 		onStillGated: (_episode, refresh) => {
 			applyCapGateRefresh(refresh);
@@ -1746,9 +1756,15 @@
 		});
 	}
 
-	/** Tile click for an episode the cap is currently hiding. */
-	function onRecheckEpisode(n: number) {
+	/** Who asked the check again of the episode the cap is hiding, and
+	 *  in which audio: the play it clears is asked the same way, so
+	 *  auto-play keeps its subtitle fallback ($lib/play/no-dub). */
+	let recheckAsk: SwitchAsk = {};
+
+	/** Tile click, or a step, for an episode the cap is currently hiding. */
+	function onRecheckEpisode(n: number, ask: SwitchAsk = {}) {
 		if (switchBusy) return;
+		recheckAsk = ask;
 		switchBusy = true;
 		actions.started();
 		// Set, not cleared. `switchToEpisode` leaves its last caption
@@ -2818,7 +2834,7 @@
 		const session = sessionId;
 		if (!sourcesOn || !dubChecked || session === '') return;
 		return watchDubCheck(session, dubCheckNow, () => {
-			if (dubSlip === 'hidden') dubSlip = 'caught';
+			dubSlip = slipOnCaught(dubSlip, session, sessionId, switchBusy);
 		});
 	});
 	/** "Look for the dub": the episode again in the dub at the moment on
@@ -3024,9 +3040,13 @@
 		ask: SwitchAsk = {}
 	): Promise<SwitchEnd> {
 		const end = await switchOnce(targetEp, place, ask);
+		if (end.kind === 'played') servedAudio = ask.mode === 'sub' && audio !== 'sub' ? 'sub' : null;
 		if (end.kind !== 'failed' || !subtitlesFollow(end.error, end.asked)) return end;
 		const subbed = await switchOnce(targetEp, place, { mode: 'sub' });
-		if (subbed.kind === 'played') dubSlip = 'not_found';
+		if (subbed.kind === 'played') {
+			servedAudio = 'sub';
+			dubSlip = 'not_found';
+		}
 		return subbed;
 	}
 
@@ -3051,7 +3071,7 @@
 		// A step onto an episode that cannot be played right now does what
 		// its card does: it checks again, and plays it if it is back.
 		if (end === 'beyond-playable' && sourcesOn) {
-			void onRecheckEpisode(targetEp);
+			void onRecheckEpisode(targetEp, ask);
 			return SKIPPED;
 		}
 		if (end !== null) return SKIPPED;
@@ -3223,7 +3243,15 @@
 			// flag. A navigation that fails is not a failed play.
 			await goto(
 				resolve('/play/[id]', { id: owner.showId }) +
-					withRow(withGuess(buildPlayQuery(outcome.session, played, version ?? null), guess), row),
+					withRow(
+						withGuess(
+							buildPlayQuery(outcome.session, played, version ?? null, {
+								subbed: mode === 'sub' && audio !== 'sub'
+							}),
+							guess
+						),
+						row
+					),
 				{ replaceState: true }
 			).catch(() => {
 				// Nothing replaced the stream on screen: its error stands —
@@ -3407,7 +3435,9 @@
 		// Settings is intentionally NOT a precondition — falling back to
 		// sub matches switchToEpisode's pattern. A permanently null
 		// config (settingsGet rejected) shouldn't leave Reload no-op.
-		const mode = audio;
+		// The audio the episode on screen plays in: the subtitles it fell
+		// back to, when it did.
+		const mode = playingAudio;
 		console.info('[play] stale-stream recovery:', reason);
 		try {
 			// The resolution cache keys on the version, so the eviction
@@ -3466,7 +3496,7 @@
 		// back out only for another show, which the viewer leaving has
 		// already turned away above.)
 		const switchesBefore = switchesStarted;
-		await switchToEpisode(episodeNum, from.place);
+		await switchToEpisode(episodeNum, from.place, { mode });
 		if (switchesStarted === switchesBefore) playerError ??= restore;
 	}
 
@@ -3735,7 +3765,7 @@
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
 		const cfg = config;
-		const mode = audio;
+		const mode = playingAudio;
 		const launch = { kitsuId: id, mode, episode: ep };
 		// What the session's own plays name: the card's row and its guess
 		// (the pick, once one was made here).
@@ -3816,7 +3846,7 @@
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
-		const mode = audio;
+		const mode = playingAudio;
 		const launch = { kitsuId: id, mode, episode: ep };
 		// What the session's own plays name: the card's row and its guess
 		// (the pick, once one was made here).
@@ -3891,7 +3921,7 @@
 		// flight the modal's cap would fall back to the announced
 		// total and an All download could range into unaired episodes.
 		if (!detail || airingIsPending) return;
-		const mode = audio;
+		const mode = playingAudio;
 		downloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,

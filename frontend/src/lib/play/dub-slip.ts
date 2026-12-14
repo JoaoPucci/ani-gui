@@ -47,15 +47,17 @@ export function dubSlipSaid(slip: DubSlip): string {
 }
 
 /** The slip once the check of `watched` caught its dub, with `current`
- *  the session on screen and `switching` whether a switch is under way. */
+ *  the session on screen and `switching` whether a switch is under way.
+ *  A session the page has left, or is leaving, says nothing of the
+ *  episode that follows it. A dub "Look for the dub" found and caught
+ *  itself is said again; a look under way and the subtitles it ended on
+ *  are left as they are. */
 export function slipOnCaught(
 	slip: DubSlip,
 	watched: string,
 	current: string,
 	switching: boolean
 ): DubSlip {
-	void watched;
-	void current;
-	void switching;
-	return slip === 'hidden' ? 'caught' : slip;
+	if (switching || watched !== current) return slip;
+	return slip === 'hidden' || slip === 'found' ? 'caught' : slip;
 }

@@ -342,7 +342,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 				deps.onBusy(null);
 				return;
 			}
-			deps.navigateToSession(match.id, session, played, guess, line);
+			deps.navigateToSession(match.id, session, played, guess, line, modeAsked === 'sub');
 		} catch (e) {
 			deps.onProgress(null);
 			// A failure about a page the viewer has moved on from says

@@ -22,7 +22,6 @@ export function buildPlayQuery(
 	chosen?: string | null,
 	opts: { subbed?: boolean } = {}
 ): string {
-	void opts;
 	const parts: string[] = [
 		`session=${encodeURIComponent(session.session_id)}`,
 		`episode=${episode}`,
@@ -37,6 +36,9 @@ export function buildPlayQuery(
 	// The dub self-check may check the play: the player asks what it
 	// found ($lib/play/dub-slip).
 	if (session.dub_check === true) parts.push('dubcheck=1');
+	// Asked with subtitles in place of the show's audio: a reload of the
+	// episode asks for them again.
+	if (opts.subbed === true) parts.push('audio=sub');
 	// The copy chosen when the play was asked, empty for none.
 	if (chosen !== undefined) parts.push(`chose=${encodeURIComponent(chosen ?? '')}`);
 	const covers = session.covers_to;
@@ -65,8 +67,7 @@ export function dubCheckOf(params: URLSearchParams): boolean {
 /** Whether the play was asked with subtitles in place of the show's
  *  audio (`audio=sub` in the play's query). */
 export function subbedOf(params: URLSearchParams): boolean {
-	void params;
-	return false;
+	return params.get('audio') === 'sub';
 }
 
 /** The copy the play's session was served in (`copy=` in the play's

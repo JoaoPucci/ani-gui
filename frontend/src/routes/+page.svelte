@@ -1461,13 +1461,15 @@
 		// (mode-independent), NOT the dub/sub playable cap, and only
 		// for a finished series — see /play/[id] for the rationale.
 		syncTrackers: (id, ep, total, finished) => syncWatchedToTrackers(id, ep, total, finished),
-		navigateToSession: (id, session, ep, guess, row) => {
+		navigateToSession: (id, session, ep, guess, row, subbed) => {
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			void goto(
 				resolve('/play/[id]', { id }) +
 					withRow(
 						withGuess(
-							buildPlayQuery(session as CreateSessionResponse, ep, storedChoice(id) ?? null),
+							buildPlayQuery(session as CreateSessionResponse, ep, storedChoice(id) ?? null, {
+								subbed
+							}),
 							guess === true
 						),
 						row ?? null

@@ -1794,7 +1794,9 @@
 				/* eslint-disable svelte/no-navigation-without-resolve */
 				void goto(
 					resolve('/play/[id]', { id: owner.showId }) +
-						buildPlayQuery(outcome.session, played, storedChoice(owner.showId) ?? null)
+						buildPlayQuery(outcome.session, played, storedChoice(owner.showId) ?? null, {
+							subbed: asked === 'sub'
+						})
 				);
 				/* eslint-enable svelte/no-navigation-without-resolve */
 				return;
