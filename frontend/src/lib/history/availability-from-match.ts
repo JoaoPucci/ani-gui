@@ -69,6 +69,10 @@ export function makeKeptFetchAvailability(
 	keep: (kitsuId: string, answer: AvailabilityResponse) => void,
 	opts?: Parameters<typeof makeFetchAvailability>[1]
 ): ReturnType<typeof makeFetchAvailability> {
-	void keep;
-	return makeFetchAvailability(checkAvailabilityFn, opts);
+	const fetch = makeFetchAvailability(checkAvailabilityFn, opts);
+	return async (match, mode, signal) => {
+		const answer = await fetch(match, mode, signal);
+		keep(match.id, answer);
+		return answer;
+	};
 }

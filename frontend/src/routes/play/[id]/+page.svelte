@@ -231,6 +231,7 @@
 	import { describePlayFailureFromCache, otherAudioForFailure } from '$lib/play/other-audio';
 	import {
 		deadEnd,
+		standingIn,
 		deadEndMessage,
 		watchDeadEndOtherAudio,
 		type EpisodeStanding
@@ -1903,23 +1904,22 @@
 		return reads.end;
 	});
 	const airingIsPending = $derived(airingPending(airingResolved, detail?.status));
-	/** What the page knows about episode `n`, for the plays it refuses
-	 *  ($lib/play/reload-offer). */
-	function standingOf(n: number): EpisodeStanding {
-		// The verdict and the count are read through the row, which
-		// holds them only for the show and audio on screen
-		// ($lib/availability/row).
-		return {
-			listed: showListed,
-			unaired: epAirState(n, airing).unaired,
-			beyondPlayable: beyondOffered(n, playableEpisodeCount, offered)
-		};
+	/** What the page knows about episode `n` for a play asked in `mode`,
+	 *  for the plays it refuses ($lib/play/reload-offer): the verdict and
+	 *  the count are read through the row only when its answers were
+	 *  about that audio ($lib/availability/row). */
+	function standingOf(n: number, mode: 'sub' | 'dub'): EpisodeStanding {
+		return standingIn(availabilityRow, detail?.id, mode, n, epAirState(n, airing).unaired, (o) =>
+			joinsInCopy(o, servedCopy)
+		);
 	}
-	/** Whether the episode on screen is one a play cannot reach. The
-	 *  player-error overlay's Reload, and the automatic recovery, would
-	 *  re-resolve it through the switch that refuses it, so neither is
-	 *  offered then: the overlay says why instead ($lib/play/reload-offer). */
-	const reloadEnd = $derived(deadEnd(standingOf(episodeNum)));
+	/** Whether the episode on screen is one a play cannot reach, in the
+	 *  audio it plays in: the subtitles a play fell back to, when it did.
+	 *  The player-error overlay's Reload, and the automatic recovery,
+	 *  would re-resolve it through the switch that refuses it, so neither
+	 *  is offered then: the overlay says why instead
+	 *  ($lib/play/reload-offer). */
+	const reloadEnd = $derived(deadEnd(standingOf(episodeNum, playingAudio)));
 	// What the cache says about the other audio while the overlay names
 	// a dead end; a late answer to an old question is dropped.
 	let deadEndOtherAudio = $state<OtherAudio>(null);
@@ -1927,7 +1927,7 @@
 		const end = reloadEnd;
 		const q = {
 			kitsuId: id,
-			mode: availabilityMode,
+			mode: playingAudio,
 			episode: episodeNum,
 			music: isMusicSubtype(detail?.subtype ?? null),
 			refused: showRefused
@@ -3166,7 +3166,10 @@
 		// delisted show ($lib/play/reload-offer). Every path lands here,
 		// including auto-play-next, which no card state would cover.
 		if (airingIsPending) return SKIPPED;
-		const end = deadEnd(standingOf(targetEp));
+		// Judged in the audio the switch asks in: a recovery of a
+		// subtitled episode asks in the subtitles, whatever the dub's
+		// answer says.
+		const end = deadEnd(standingOf(targetEp, ask.mode ?? audio));
 		// A step onto an episode that cannot be played right now does what
 		// its card does: it checks again, and plays it if it is back.
 		if (end === 'beyond-playable' && sourcesOn) {
@@ -4173,7 +4176,7 @@
 					     refused, so the overlay says why and sends the viewer
 					     to the show's page, where the audio switch is. -->
 					<p class="player-error-body">
-						{deadEndMessage(reloadEnd, availabilityMode, deadEndOtherAudio)}
+						{deadEndMessage(reloadEnd, playingAudio, deadEndOtherAudio)}
 					</p>
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolve() plus the guessed card's query -->
 					<a

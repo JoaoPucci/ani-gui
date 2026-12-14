@@ -36,8 +36,7 @@ export function heldMark(
 	rowIn: boolean,
 	heldNow: () => boolean
 ): HeldMark {
-	void kept;
-	void rowIn;
+	if (!rowIn && show !== null && kept?.show === show) return { held: kept.held, kept };
 	const held = heldNow();
 	return { held, kept: show === null ? null : { show, held } };
 }

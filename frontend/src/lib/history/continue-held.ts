@@ -119,7 +119,9 @@ export interface CheckHeldDeps {
  *  checked again, and the card plays at once when its episode is back,
  *  else the viewer is told it still cannot be played. A check that
  *  fails, or settles nothing, keeps nothing and says the episode could
- *  not be checked: nobody said whether it can be played. */
+ *  not be checked: nobody said whether it can be played. Nor did a
+ *  check that holds the episode back only because the source that has
+ *  it did not answer; what it did establish is kept. */
 export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Promise<boolean> {
 	deps.onBusy(true);
 	const asked = await deps.ask().catch(() => null);
@@ -133,6 +135,17 @@ export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Prom
 	deps.record(answer);
 	const back = backAfterCheck(answer, episode);
 	if (back) deps.play();
+	// Held only because the source that has it did not answer: nobody
+	// said whether it can be played.
+	else if (unreached(episode, answer)) deps.couldNotCheck();
 	else deps.stillHeld();
 	return back;
+}
+
+/** Whether `answer` holds `episode` back because a source that may
+ *  have it did not answer, as a show page's check again reads it
+ *  ($lib/detail/cap-gate-verdict). */
+function unreached(episode: number, answer: HeldAnswer): boolean {
+	const n = Math.floor(episode);
+	return (answer.unreachable ?? []).some((run) => run.from <= n && n <= run.to);
 }

@@ -1000,8 +1000,9 @@
 	   at a little over a third, most of its colour gone and still
 	   recognisable, the title a tier down. It still opens its page, so
 	   the pointer and the keyboard lift it a little. The hover poster
-	   would undo the dim and stays away. */
-	.card-no-video .poster img,
+	   would undo the dim and stays away in every state: dimmed with the
+	   other, the two would stack to more than either. */
+	.card-no-video .poster img:not(.poster-hover),
 	.card-no-video .poster-placeholder {
 		opacity: 0.38;
 		filter: saturate(0.25);
@@ -1012,6 +1013,7 @@
 	.card-no-video .card-link:is(:hover, :focus-visible) .poster img:not(.poster-hover) {
 		opacity: 0.58;
 	}
+	.card-no-video .poster .poster-hover,
 	.card-no-video .card-link:is(:hover, :focus-visible) .poster .poster-hover {
 		opacity: 0;
 	}

@@ -54,7 +54,7 @@ import type { OtherAudio } from './error-copy';
 import { lookupOtherAudio, lookupOtherAudioShow, type OtherAudioRead } from './other-audio';
 import { beginVisit } from '$lib/navigation/visit';
 import { beyondOffered, type OfferedEpisodes } from '$lib/availability/episode-offer';
-import { UNKNOWN_ROW, type AvailabilityRow } from '$lib/availability/row';
+import { audioKey, rowFor, type AvailabilityRow } from '$lib/availability/row';
 
 /** Why a play cannot reach the episode. */
 export type DeadEnd = 'delisted' | 'unaired' | 'beyond-playable';
@@ -86,9 +86,7 @@ export function standingIn(
 	unaired: boolean,
 	inCopy: (offered: OfferedEpisodes | null) => OfferedEpisodes | null = (o) => o
 ): EpisodeStanding {
-	void show;
-	void mode;
-	const known = row ?? UNKNOWN_ROW;
+	const known = rowFor(row, audioKey(show, mode));
 	return {
 		listed: known.listed,
 		unaired,

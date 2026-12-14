@@ -121,7 +121,10 @@
 	import type { Provider, ProviderState } from '$lib/account/types';
 	import { accentFor } from '$lib/design/accent';
 	import { resolveHistoryEntry } from '$lib/history/resolve';
-	import { makeFetchAvailability } from '$lib/history/availability-from-match';
+	import {
+		makeFetchAvailability,
+		makeKeptFetchAvailability
+	} from '$lib/history/availability-from-match';
 	import { probeScope } from '$lib/availability/probe-scope';
 	import { resolveResumeSettings } from '$lib/history/resume-settings';
 	import { audioFor } from '$lib/play/audio-choice';
@@ -864,10 +867,7 @@
 					// this page. checkAvailability is already cache-first
 					// on the backend; per-row calls are cheap for cached
 					// rows and only pay the provider roundtrip on misses.
-					fetchAvailability: (m, mode, signal) =>
-						makeFetchAvailability(checkAvailability)(m, mode, signal).then((r) =>
-							keepOffer(m.id, r)
-						),
+					fetchAvailability: makeKeptFetchAvailability(checkAvailability, keepOffer),
 					signal: continueProbes.signal,
 					shouldProbe: fromLoad,
 					getMode: () => settingsPromise.then(pickAvailabilityMode),
@@ -904,8 +904,13 @@
 						// straight past the gate that exists to keep
 						// background work from poisoning the connection
 						// the user's next click depends on.
+						// Its answers are kept as the first pass's are.
 						fetchAvailability: (m, mode) =>
-							makeFetchAvailability(checkAvailability)(m, mode, continueProbes.signal),
+							makeKeptFetchAvailability(checkAvailability, keepOffer)(
+								m,
+								mode,
+								continueProbes.signal
+							),
 						mode,
 						// A show with its own audio is asked about in it.
 						modeFor: (kitsuId, fallback) => audioFor(kitsuId, fallback),
@@ -1428,11 +1433,15 @@
 		// bypasses the gate, but its detail fetch can still fail, and
 		// the backend then answers with the search-hit count marked
 		// approximate.
+		// What the answer says past the count is kept first, so where the
+		// card goes reaches through it as after a background check.
 		fetchInteractiveCount: (m, mode) =>
-			makeFetchAvailability(checkAvailability, { background: false })(m, mode).then((r) => ({
-				count: r?.episode_count ?? null,
-				approximate: r?.episode_count_approximate === true
-			})),
+			makeKeptFetchAvailability(checkAvailability, keepOffer, { background: false })(m, mode).then(
+				(r) => ({
+					count: r?.episode_count ?? null,
+					approximate: r?.episode_count_approximate === true
+				})
+			),
 		resolvePlay: (a, onProgress) => {
 			const args = playArgsFor(a);
 			// Where the player goes from the episode, asked now, so it

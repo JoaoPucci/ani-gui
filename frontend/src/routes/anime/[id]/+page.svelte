@@ -96,6 +96,7 @@
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
+	import { heldMark, type KeptMark } from '$lib/detail/held-mark';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
 	import {
@@ -1816,20 +1817,22 @@
 	 *  on the button as its tile draws it, and checked again on a click.
 	 *  Read from the label the button shows, so the mark stays with the
 	 *  words while where Play goes is asked again. */
-	let heldShown: { id: string; held: boolean } | null = null;
+	// While the row for the audio now asked is out, the mark stays as
+	// the label does ($lib/detail/held-mark). Keyed to the show the row
+	// is for, which turns with `detail` after the route's id has.
+	let keptMark: KeptMark | null = null;
 	const playHeld = $derived.by(() => {
-		// While the row for the audio now asked is out, the mark stays as
-		// the label does: the answer it waits on decides it.
-		// Keyed to the show the row is for, which turns with `detail`
-		// after the route's id has.
-		const show = detail?.id ?? null;
-		if (knownRow === UNKNOWN_ROW && show !== null && heldShown?.id === show) return heldShown.held;
-		const held =
-			sourcesOn &&
-			!playUnaired &&
-			beyondOffered(labelEpisode(playState), playableEpisodeCount, offered);
-		heldShown = show === null ? null : { id: show, held };
-		return held;
+		const mark = heldMark(
+			keptMark,
+			detail?.id ?? null,
+			knownRow !== UNKNOWN_ROW,
+			() =>
+				sourcesOn &&
+				!playUnaired &&
+				beyondOffered(labelEpisode(playState), playableEpisodeCount, offered)
+		);
+		keptMark = mark.kept;
+		return mark.held;
 	});
 
 	async function startPlay(ep: number, place?: number, asked?: 'sub') {
