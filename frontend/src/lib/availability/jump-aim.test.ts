@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { reaim, type JumpAim } from './jump-aim';
+import { followAim, reaim, type JumpAim } from './jump-aim';
 
 describe('reaim', () => {
 	it('does nothing without an aim', () => {
@@ -50,6 +50,92 @@ describe('reaim', () => {
 					// Asked again with what it became, it rests.
 					if (next.aim !== null)
 						expect(reaim(next.aim, tilePage, next.turnTo ?? onPage).turnTo).toBeNull();
+				}
+			)
+		);
+	});
+});
+
+describe('followAim', () => {
+	const aim: JumpAim = { episode: 13, page: 2 };
+	const reading = {
+		aim,
+		aimKey: 'sub',
+		key: 'sub',
+		answered: false,
+		tilePage: 1,
+		onPage: null,
+		known: true,
+		settled: false
+	};
+
+	it("turns to the card's page and waits on while the lookup is out", () => {
+		expect(followAim(reading)).toEqual({
+			aim: { episode: 13, page: 1 },
+			aimKey: 'sub',
+			turnTo: 1
+		});
+	});
+
+	it('turns, and ends, once the lookup is over', () => {
+		expect(followAim({ ...reading, settled: true })).toEqual({
+			aim: null,
+			aimKey: 'sub',
+			turnTo: 1
+		});
+	});
+
+	it('ends without turning when the other audio is picked with an answer in', () => {
+		expect(followAim({ ...reading, key: 'dub', answered: true })).toEqual({
+			aim: null,
+			aimKey: 'dub',
+			turnTo: null
+		});
+	});
+
+	it('moves to the other audio, picked before any answer, and waits on its answer', () => {
+		expect(followAim({ ...reading, key: 'dub', known: false })).toEqual({
+			aim,
+			aimKey: 'dub',
+			turnTo: null
+		});
+	});
+
+	it('waits where it is while the row holds no answer', () => {
+		expect(followAim({ ...reading, known: false })).toEqual({ aim, aimKey: 'sub', turnTo: null });
+	});
+
+	it('turns to where the drawn row puts the episode when the lookup ends with no answer', () => {
+		expect(followAim({ ...reading, known: false, settled: true })).toEqual({
+			aim: null,
+			aimKey: 'sub',
+			turnTo: 1
+		});
+	});
+
+	it('never turns while unknown and unsettled, never outlives the lookup, and always takes the key', () => {
+		fc.assert(
+			fc.property(
+				fc.record({
+					episode: fc.integer({ min: 1, max: 200 }),
+					page: fc.integer({ min: 1, max: 10 })
+				}),
+				fc.constantFrom('sub', 'dub', null),
+				fc.constantFrom('sub', 'dub', null),
+				fc.boolean(),
+				fc.integer({ min: 1, max: 10 }),
+				fc.option(fc.integer({ min: 1, max: 10 }), { nil: null }),
+				fc.boolean(),
+				fc.boolean(),
+				(a, aimKey, key, answered, tilePage, onPage, known, settled) => {
+					const r = { aim: a, aimKey, key, answered, tilePage, onPage, known, settled };
+					const next = followAim(r);
+					expect(next.aimKey).toBe(key);
+					if (!known && !settled) expect(next.turnTo).toBeNull();
+					if (settled) expect(next.aim).toBeNull();
+					if (key !== aimKey && answered)
+						expect(next).toEqual({ aim: null, aimKey: key, turnTo: null });
+					if (next.turnTo !== null) expect(next.turnTo).toBe(tilePage);
 				}
 			)
 		);
