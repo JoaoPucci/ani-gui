@@ -149,7 +149,7 @@ function control(rows: SourceRow[], stored: string[] = []) {
 	const deps = {
 		read: vi.fn(async () => list(...rows)),
 		check: vi.fn<(id: string) => Promise<SourceCheckAnswer>>(async () => checked(...rows)),
-		saveOff: vi.fn<(off: string[]) => Promise<void>>(async () => {}),
+		saveOff: vi.fn<(off: string[], told?: boolean) => Promise<void>>(async () => {}),
 		storedOff: () => stored,
 		now: () => 1_000,
 		show: (view: SourcesView) => views.push(view),
@@ -659,9 +659,22 @@ describe('rows read before a switch was saved', () => {
 				const out: { id: string; at: number }[] = [];
 				t.deps.saveOff.mock.calls.length = 0;
 				const sent = t.deps.saveOff.getMockImplementation()!;
-				t.deps.saveOff.mockImplementation((off: string[]) => {
-					const id = ids.find((x) => off.includes(x) !== stored().includes(x))!;
-					out.push({ id, at: pressed[id] ?? 0 });
+				// The failures told by each of a source's presses not yet
+				// saved. Saves go in the order pressed, so a save's press is
+				// one of its source's, and any older one will never save.
+				const failsAt: Record<string, number[]> = {};
+				const fails = () => t.deps.failed.mock.calls.length;
+				// Counted, not thrown: a throw here would read as a failed save.
+				let wrongTold = 0;
+				t.deps.saveOff.mockImplementation((off: string[], told?: boolean) => {
+					const id = ids.find((x) => off.includes(x) !== stored().includes(x));
+					out.push({ id: id!, at: pressed[id!] ?? 0 });
+					// Told: no failure was told since its press was made. A
+					// save that leaves the list as it is names no source.
+					if (id !== undefined) {
+						if (!(failsAt[id] ?? []).map((f) => f === fails()).includes(told!)) wrongTold += 1;
+						failsAt[id]?.shift();
+					}
 					return sent(off);
 				});
 				const held: (() => void)[] = [];
@@ -710,6 +723,8 @@ describe('rows read before a switch was saved', () => {
 							last[id] = 'waits';
 							spokenAt[id] = t.last().said?.n ?? 0;
 						}
+						// A press that moved or waits may save; a locked one never.
+						if (now !== was || last[id] === 'waits') (failsAt[id] ??= []).push(fails());
 					}
 					await settle();
 					for (const [id, on] of Object.entries(last)) {
@@ -740,6 +755,7 @@ describe('rows read before a switch was saved', () => {
 				for (const [error] of t.deps.failed.mock.calls) {
 					expect((error as Error).message).not.toBe(ALL_OFF);
 				}
+				expect(wrongTold).toBe(0);
 			}),
 			{
 				numRuns: 300,
