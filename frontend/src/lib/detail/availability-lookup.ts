@@ -144,14 +144,24 @@ export function startAvailabilityLookup(
 				}
 			}
 		)
-		.then(write)
-		.catch(() => {
-			// No answer, so nothing is read once more either.
-			readAgainOver = true;
-			// Nothing established. The page keeps what it had for this
-			// audio, and the lazy failure path in the click handler still
-			// surfaces it.
-		})
+		.then(
+			(r) => {
+				// Answered: a page that cannot take the answer keeps what it
+				// had, and the read once more behind it goes on.
+				try {
+					write(r);
+				} catch {
+					/* nothing established */
+				}
+			},
+			() => {
+				// No answer, so nothing is read once more either.
+				readAgainOver = true;
+				// Nothing established. The page keeps what it had for this
+				// audio, and the lazy failure path in the click handler still
+				// surfaces it.
+			}
+		)
 		.finally(() => {
 			if (!cancelled) deps.setResolved(true);
 			answered = true;
