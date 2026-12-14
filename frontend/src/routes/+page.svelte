@@ -1434,14 +1434,15 @@
 		// the backend then answers with the search-hit count marked
 		// approximate.
 		// What the answer says past the count is kept first, so where the
-		// card goes reaches through it as after a background check.
-		fetchInteractiveCount: (m, mode) =>
-			makeKeptFetchAvailability(checkAvailability, keepOffer, { background: false })(m, mode).then(
-				(r) => ({
-					count: r?.episode_count ?? null,
-					approximate: r?.episode_count_approximate === true
-				})
-			),
+		// card goes reaches through it as after a background check; not
+		// when the click asked in another audio than the card's.
+		fetchInteractiveCount: (m, mode, keep) =>
+			(keep
+				? makeKeptFetchAvailability(checkAvailability, keepOffer, { background: false })
+				: makeFetchAvailability(checkAvailability, { background: false }))(m, mode).then((r) => ({
+				count: r?.episode_count ?? null,
+				approximate: r?.episode_count_approximate === true
+			})),
 		resolvePlay: (a, onProgress) => {
 			const args = playArgsFor(a);
 			// Where the player goes from the episode, asked now, so it

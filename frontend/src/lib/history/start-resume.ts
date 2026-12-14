@@ -228,6 +228,9 @@ export function makeStartResume(deps: StartResumeDeps): (
 
 		const settings = await deps.getSettings();
 		const mode = clickMode(modeAsked, deps.modeFor, match.id, settings.mode);
+		// What a click asked in another audio than the card's finds says
+		// nothing of the card: neither its lookup nor its count is kept.
+		const own = mode === clickMode(undefined, deps.modeFor, match.id, settings.mode);
 		// The viewer moved on while settings loaded: nothing of the
 		// click's provider work, the cap lookup included, is theirs.
 		if (!stillHere()) {
@@ -238,7 +241,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const resolved = await resolveResumeCap(
 			deps.getPlayableCount(entry.id),
 			match.episode_count ?? null,
-			() => deps.fetchInteractiveCount(match, mode, true),
+			() => deps.fetchInteractiveCount(match, mode, own),
 			// Re-read rather than reuse the snapshot above: the
 			// background probe can publish an exact cap while the
 			// interactive lookup is in flight, and that beats falling
@@ -287,7 +290,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 				}
 			])
 			.catch(() => null);
-		if (typeof count === 'number' && asFound(entry.id)) {
+		if (own && typeof count === 'number' && asFound(entry.id)) {
 			deps.setPlayableCount(entry.id, count, approximate);
 		}
 		const episode = answered?.[0]?.resume.episode;

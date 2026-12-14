@@ -159,9 +159,8 @@ export function asAvailability(
  *  ($lib/detail/cap-gate-verdict) and a Continue card's
  *  ($lib/history/continue-held) read it so. */
 export function unreached(episode: number, unreachable: readonly OfferSpan[] | undefined): boolean {
-	void episode;
-	void unreachable;
-	return false;
+	const n = Math.floor(episode);
+	return (unreachable ?? []).some((run) => run.from <= n && n <= run.to);
 }
 
 /** A run's two ends, and nothing else it carries. */
