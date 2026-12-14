@@ -93,6 +93,15 @@ describe('rowState', () => {
 		expect(rowState(failed)).toEqual({ state: m.download_dock_state_failed(), note: null });
 	});
 
+	it('keeps why a failed range failed beside the episodes it skipped', () => {
+		// The episodes a range skipped are no report of why it failed.
+		const why = m.download_failure_tool_spawn();
+		expect(rowState(item({ status: 'error', error: why, skipped: ['3'] }))).toEqual({
+			state: m.download_dock_state_failed(),
+			note: why
+		});
+	});
+
 	it('answers a state for every download, and a running one’s note only from a report', () => {
 		const keys: ProgressStatusKey[] = [
 			'already_here',

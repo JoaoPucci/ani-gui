@@ -51,14 +51,17 @@ export function playableTop(count: number | null, offered: OfferedEpisodes | nul
 	return (offered?.alsoPlayable ?? []).reduce((top, span) => Math.max(top, span.to), count);
 }
 
-/** The episode a download opens on for `episode`: it, when it plays;
+/** The episode a download opens on for `episode`, within a window
+ *  that ends at `top` when that is known: it, when it plays;
  *  else the last that plays before it; else the first that plays past
  *  it; else `episode` itself. */
 export function downloadOpening(
-	episode: number,
+	asked: number,
 	count: number | null,
-	offered: OfferedEpisodes | null
+	offered: OfferedEpisodes | null,
+	top: number | null = null
 ): number {
+	const episode = top !== null && top > 0 ? Math.min(asked, top) : asked;
 	if (!beyondOffered(episode, count, offered)) return episode;
 	const runs = offered?.alsoPlayable ?? [];
 	// Before it: the count, or the end of a run past a gap.

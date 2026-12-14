@@ -15,6 +15,7 @@ import { mount, unmount, flushSync } from 'svelte';
 
 import { downloadStore } from '../../src/lib/download/store.svelte';
 import { m } from '../../src/lib/paraglide/messages';
+import { terminalReportText } from '../../src/lib/download/report-copy';
 import DownloadDock from '../../src/lib/components/DownloadDock.svelte';
 
 let target: HTMLElement;
@@ -79,6 +80,30 @@ describe('terminal download reports are visible in the dock', () => {
 
 		const pop = openDock();
 		expect(pop.textContent).toContain(m.download_status_skipped({ episodes: '5' }));
+	});
+
+	it('a failed range that skipped episodes still says why it failed', () => {
+		const id = downloadStore.add({
+			title: 'Frieren',
+			episode: '4-8',
+			mode: 'sub',
+			quality: '1080',
+			destDir: '/dl'
+		});
+		downloadStore.markActive(id, new AbortController());
+		downloadStore.setProgress(id, 'status.download.unavailable 5');
+		downloadStore.markError(id, 'error.io');
+
+		const pop = openDock();
+		const why = downloadStore.items.find((i) => i.id === id)?.error;
+		expect(why, 'the failure has a reason').toBeTruthy();
+		const note = document.getElementById(`${id}-note`);
+		expect(note?.textContent).toBe(why);
+		const dismiss = pop.querySelector(`[aria-describedby~="${id}-note"]`);
+		expect(dismiss, "the row's action is described by the reason").not.toBeNull();
+		expect(document.getElementById(`${id}-report`)?.textContent).toContain(
+			terminalReportText(downloadStore.items.find((i) => i.id === id)!)
+		);
 	});
 
 	it('an abandoned-claim failure shows the path the user must delete', () => {

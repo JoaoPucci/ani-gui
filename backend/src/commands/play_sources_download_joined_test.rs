@@ -319,23 +319,21 @@ fn a_range_skips_an_episode_nothing_has_and_goes_on() {
 
 proptest::proptest! {
     /// A range goes on exactly when nothing has the episode: missing when
-    /// the file before may hold it, unavailable otherwise. Anything else,
-    /// and any failure of a single episode, ends the download.
+    /// the file before may hold it, unavailable otherwise. Any other
+    /// failure the backend has, and any failure of a single episode,
+    /// ends the download.
     #[test]
     fn a_range_goes_on_exactly_when_nothing_has_the_episode(
         range in proptest::bool::ANY,
         unsure in proptest::option::of((1u32..40, 0u32..4)),
         n in 1u32..50,
-        kind in 0usize..4,
+        error in proptest::sample::select(crate::error::variants::every_variant()),
     ) {
         let unsure = unsure.map(|(first, more)| (first, first + more));
-        let error = match kind {
-            0 => AniError::EpisodeUnavailable,
-            1 => AniError::NoDub { sub_served: false },
-            2 => AniError::NotPlayableNow,
-            _ => AniError::Upstream { status: 503 },
-        };
-        let nothing_has = kind < 2;
+        // Written out rather than asked of `nothing_has`, which the
+        // report is made by: the two failures that say nothing has the
+        // episode in the audio asked.
+        let nothing_has = matches!(error, AniError::EpisodeUnavailable | AniError::NoDub { .. });
         let may_hold = unsure.is_some_and(|(first, last)| first < n && n <= last);
         let reported = range_report(range, unsure, &n.to_string(), error);
         if !(range && nothing_has) {

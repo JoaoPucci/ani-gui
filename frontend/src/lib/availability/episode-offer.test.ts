@@ -161,6 +161,37 @@ describe('heldEpisode', () => {
 });
 
 describe('downloadOpening', () => {
+	it('opens within the window, though the first past a gap lies beyond it', () => {
+		// Nothing plays up to the count, a run plays from 6, and the
+		// window, which the catalogue's listing ends, stops at 4.
+		const late: OfferedEpisodes = { ...none, alsoPlayable: [{ from: 6, to: 10 }] };
+		expect(downloadOpening(1, 0, late, 4)).toBe(1);
+		expect(downloadOpening(9, 0, late, 4)).toBe(4);
+		expect(downloadOpening(1, 0, late, null)).toBe(6);
+	});
+
+	it('is the episode itself whenever it plays within the window, and never opens past it', () => {
+		const span = fc
+			.tuple(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 0, max: 8 }))
+			.map(([from, len]) => ({ from, to: from + len }));
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 60 }),
+				fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
+				fc.array(span, { maxLength: 4 }),
+				fc.option(fc.integer({ min: 0, max: 60 }), { nil: null }),
+				(episode, count, runs, top) => {
+					const offered: OfferedEpisodes = { ...none, alsoPlayable: runs };
+					const got = downloadOpening(episode, count, offered, top);
+					const windowed = top !== null && top > 0;
+					if (windowed) expect(got).toBeLessThanOrEqual(top);
+					if ((!windowed || episode <= top) && !beyondOffered(episode, count, offered))
+						expect(got).toBe(episode);
+				}
+			)
+		);
+	});
+
 	it('is the episode itself when it plays', () => {
 		expect(downloadOpening(3, 4, holed)).toBe(3);
 		expect(downloadOpening(8, 4, holed)).toBe(8);

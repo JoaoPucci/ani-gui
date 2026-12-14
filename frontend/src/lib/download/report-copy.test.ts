@@ -93,6 +93,18 @@ describe('the missing report', () => {
 	});
 });
 
+/** The sentence listing `episodes` a range skipped, said of `count`
+ *  of them. Assembled rather than written as one literal so the
+ *  message's inputs are checked as a whole. */
+function skippedAs(episodes: string, count: number): string {
+	return m.download_status_skipped(Object.assign({ episodes }, { count }));
+}
+
+/** The sentence listing the episodes a range skipped. */
+function skipped(episodes: string[]): string {
+	return skippedAs(episodes.join(', '), episodes.length);
+}
+
 describe('the unavailable report', () => {
 	it('names the episode a range skipped', () => {
 		const s = parseProgressStatus('status.download.unavailable 5');
@@ -102,9 +114,7 @@ describe('the unavailable report', () => {
 
 	it('lists every episode a finished or failed range skipped', () => {
 		for (const status of ['done', 'error'] as const) {
-			expect(terminalReportText(item({ status, skipped: ['5', '7'] }))).toBe(
-				m.download_status_skipped({ episodes: '5, 7' })
-			);
+			expect(terminalReportText(item({ status, skipped: ['5', '7'] }))).toBe(skipped(['5', '7']));
 		}
 		// Beside what the range ended by saying.
 		const both = item({
@@ -113,10 +123,16 @@ describe('the unavailable report', () => {
 			progressStatus: parseProgressStatus('status.download.included 2 1')
 		});
 		expect(terminalReportText(both)).toBe(
-			`${m.download_status_included({ episode: '2', first: '1' })} ${m.download_status_skipped({ episodes: '5' })}`
+			`${m.download_status_included({ episode: '2', first: '1' })} ${skipped(['5'])}`
 		);
 		expect(terminalReportText(item({ status: 'active', skipped: ['5'] }))).toBeNull();
 		expect(terminalReportText(item({ status: 'done', skipped: [] }))).toBeNull();
+	});
+
+	it('names one skipped episode in the singular, and several in the plural', () => {
+		expect(terminalReportText(item({ status: 'done', skipped: ['5'] }))).toBe(skipped(['5']));
+		// The one-episode sentence is not the several-episode one.
+		expect(skipped(['5'])).not.toBe(skippedAs('5', 2));
 	});
 });
 

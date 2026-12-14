@@ -2036,12 +2036,7 @@
 		// Play may name an episode held back, past the last that plays or
 		// in a hole: the dialog opens within its window, on an episode
 		// that plays ($lib/availability/episode-offer).
-		const top = downloadTop;
-		const episode = downloadOpening(
-			top !== null && top > 0 ? Math.min(named, top) : named,
-			playableEpisodeCount,
-			offered
-		);
+		const episode = downloadOpening(named, playableEpisodeCount, offered, downloadTop);
 		const mode = audio;
 		const quality = downloadQuality(config);
 		// `episode_count` must stay Kitsu's announced total — that's

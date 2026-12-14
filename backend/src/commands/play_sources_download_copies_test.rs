@@ -335,3 +335,27 @@ async fn with_the_switch_on_a_range_keeps_the_copy_its_first_served_episode_came
     // Episode 3 is not taken from the numbered copy that has it.
     assert!(!calls.contains(&url(VersionKind::Standard, 3)), "{calls}");
 }
+
+/// A range that skips every episode it names fails as its first
+/// episode's own download would: a dub range of a show nothing has a
+/// dub of says the episode has no dub.
+#[tokio::test]
+async fn with_the_switch_on_a_dub_range_nothing_has_a_dub_of_fails_as_no_dub() {
+    let kitsu = kitsu().await;
+    let state = copies_lacking(&kitsu, true, 2, &[]);
+    let (outcome, calls, progress) = episodes_in(&state, true, None, "1-2", ("dub", 2)).await;
+    assert!(
+        matches!(outcome, Err(AniError::NoDub { .. })),
+        "{outcome:?}"
+    );
+    assert_eq!(calls, "");
+    for skipped in [
+        "status.download.unavailable 1",
+        "status.download.unavailable 2",
+    ] {
+        assert!(progress.contains(&skipped.to_string()), "{progress:?}");
+    }
+    // As the first episode's own download fails.
+    let (alone, _, _) = episodes_in(&state, true, None, "1", ("dub", 2)).await;
+    assert!(matches!(alone, Err(AniError::NoDub { .. })), "{alone:?}");
+}
