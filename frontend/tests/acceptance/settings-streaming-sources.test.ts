@@ -467,6 +467,42 @@ describe('with the rollout switch on', () => {
 		backend.writes[1].release(true);
 	});
 
+	it("a switch's failed save stays told when a typed value's write lands after it", async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		typeCacheCap('750');
+		switchOf('second')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		backend.writes[0].release(false);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		backend.writes[1].release(true);
+		await vi.waitFor(() => expect(backend.landed().image_cache_cap_mb).toBe(750), {
+			timeout: 3000
+		});
+		await new Promise((r) => setTimeout(r, 50));
+		// The typed value saved, but the switch's change did not.
+		expect(target.querySelector('[role="alert"] .state-headline')?.textContent?.trim()).toBe(
+			m.settings_error_save_headline()
+		);
+	});
+
+	it('a typed value is sent as the page closes, not after it', async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(cacheCap()).not.toBeNull(), { timeout: 3000 });
+		typeCacheCap('750');
+		unmount(app);
+		app = null;
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 100 });
+		expect(backend.writes[0].body.image_cache_cap_mb).toBe(750);
+		backend.writes[0].release(true);
+	});
+
 	it('a write the backend refuses is told, and the rows show what it kept', async () => {
 		launchedWith(true);
 		const seen = useBackend([ALL_ON], {
