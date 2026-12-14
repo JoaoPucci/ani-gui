@@ -10,6 +10,14 @@ import {
 } from './episode-number';
 
 describe('parseEpisodeNumber', () => {
+	it('reads no episode past the safe integers', () => {
+		// The player pages its strip from the URL's episode: an episode
+		// near 1e300 names Kitsu pages where counting never ends.
+		expect(parseEpisodeNumber('9007199254740993')).toBeNull();
+		expect(parseEpisodeNumber('1e300')).toBeNull();
+		expect(parseEpisodeNumber(String(Number.MAX_SAFE_INTEGER))).toBe(Number.MAX_SAFE_INTEGER);
+	});
+
 	it('keeps a fractional extra as the number it is', () => {
 		// Play URLs carry `episode=7.5` for a recap; read as a whole
 		// number it became episode 7, and everything keyed by it with it.

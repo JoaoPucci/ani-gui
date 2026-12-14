@@ -93,7 +93,8 @@
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
 	import { airedCap, beyondPlayable, displayCap, minCap } from '$lib/detail/episode-caps';
-	import { skeletonTiles } from '$lib/detail/episode-skeleton';
+	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
+	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -153,6 +154,11 @@
 	import { buildDownloadArgs } from '$lib/download/build-args';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import { decideEpisodeFetchAction, parsePageParam } from '$lib/history/url-deeplink';
+	import {
+		fetchEpisodePage,
+		kitsuPagesForUiPage as kitsuPagesOf
+	} from '$lib/detail/episode-page-fetch';
+	import { keepFocus } from '$lib/search/keep-focus';
 	import { guessedQuery, guessedRowOf } from '$lib/history/guessed-context';
 	import { LinkSession } from '$lib/history/link-session.svelte';
 	import { appLinkDeps, onHistoryLinked } from '$lib/history/link-deps';
@@ -578,6 +584,15 @@
 	// Cleared on a 3.2s timeout once the tile is on screen so the
 	// accent ring isn't permanent.
 	let highlightEp = $state<number | null>(null);
+	// The episodes heading takes focus the note's Try again held when it
+	// leaves as the episodes land, instead of the page body.
+	let episodesHeading = $state<HTMLElement | null>(null);
+	const keepEpisodesFocus = (node: HTMLElement) => keepFocus(node, () => episodesHeading);
+	// What the grid's status region says: each failed read, a failed
+	// Try again included ($lib/detail/episodes-status).
+	const episodesSaid = $derived(
+		episodesStatus({ loading: episodesLoading, failed: episodesError !== null })
+	);
 	const UI_PAGE_SIZE = 12;
 	const KITSU_PAGE_SIZE = 20;
 	// Per-show — gets reset in the id-change effect below so a
@@ -736,15 +751,9 @@
 	const pageWhole = $derived(episodes ? wholeEpisodeCount(episodes) : 0);
 	const epEnd = $derived((episodesPage - 1) * UI_PAGE_SIZE + pageWhole);
 
-	function kitsuPagesForUiPage(uiPage: number): number[] {
-		const start = (uiPage - 1) * UI_PAGE_SIZE + 1;
-		const end = uiPage * UI_PAGE_SIZE;
-		const first = Math.ceil(start / KITSU_PAGE_SIZE);
-		const last = Math.ceil(end / KITSU_PAGE_SIZE);
-		const out: number[] = [];
-		for (let k = first; k <= last; k++) out.push(k);
-		return out;
-	}
+	// Bounded for any page ($lib/detail/episode-page-fetch).
+	const kitsuPagesForUiPage = (uiPage: number) =>
+		kitsuPagesOf(uiPage, UI_PAGE_SIZE, KITSU_PAGE_SIZE);
 
 	// The reads the page makes once, whichever show it shows, ended
 	// when the page goes; and the reads of the show it shows, ended when
@@ -773,31 +782,35 @@
 		return eps;
 	}
 
-	async function fetchEpisodesPage(p: number, opts: { initial?: boolean } = {}) {
+	// One read of the grid's page; its order of things is
+	// $lib/detail/episode-page-fetch's, and this is where its outcome
+	// goes. It lands the grid on the page it asked for, failed or not: a
+	// failure shows what Kitsu did answer and that page's playable
+	// episodes under the note, and is asked for again only by the viewer
+	// (`retryEpisodes`, or coming back to it). A show left meanwhile gets
+	// nothing, not even a failure.
+	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
-		const wantPage = Math.max(1, p);
-		// A show left meanwhile answers nothing here, not even a failure.
-		const reads = showReads;
-		episodesLoading = true;
-		try {
-			const start = (wantPage - 1) * UI_PAGE_SIZE + 1;
-			const end = wantPage * UI_PAGE_SIZE;
-			const merged = (
-				await reads.keep(Promise.all(kitsuPagesForUiPage(wantPage).map(getKitsuPage)))
-			).flat();
-			rawWindowed = merged.filter((ep) => {
-				const n = ep.number ?? ep.relative_number ?? -1;
-				return n >= start && n <= end;
-			});
-			episodesPage = wantPage;
-			episodesError = null;
-			void prefetchAdjacent(wantPage);
-		} catch (e) {
-			if (opts.initial) rawWindowed = [];
-			episodesError = describeError(e);
-		} finally {
-			episodesLoading = false;
-		}
+		await fetchEpisodePage(p, {
+			uiPageSize: UI_PAGE_SIZE,
+			kitsuPageSize: KITSU_PAGE_SIZE,
+			visit: showReads,
+			readKitsuPage: getKitsuPage,
+			episodeNumber: (ep) => ep.number ?? ep.relative_number ?? -1,
+			setLoading: (loading) => (episodesLoading = loading),
+			land: (landing) => {
+				rawWindowed = landing.rows;
+				episodesPage = landing.page;
+				episodesError = landing.failed ? describeError(landing.reason) : null;
+			},
+			warm: prefetchAdjacent
+		});
+	}
+
+	/** The note's Try again: the page the grid landed on, asked again. */
+	function retryEpisodes() {
+		if (episodesLoading) return;
+		void fetchEpisodesPage(episodesPage);
 	}
 
 	/** Synthetic episode record used to fill the gap between Kitsu's
@@ -1175,8 +1188,9 @@
 
 	// Episodes-fallback derivations live in script so they can be used in
 	// the markup without {@const} (which only accepts Svelte-block parents).
-	const epPlaceholderCount = $derived(
-		detail?.episode_count ? Math.min(UI_PAGE_SIZE, detail.episode_count) : UI_PAGE_SIZE
+	// The page's own numbers, not the first page's ($lib/detail/episode-skeleton).
+	const epPlaceholderNumbers = $derived(
+		fallbackEpisodeNumbers(detail?.episode_count ?? null, episodesPage, UI_PAGE_SIZE)
 	);
 	const showEpPlaceholders = $derived(episodes !== null && episodes.length === 0);
 
@@ -1223,6 +1237,10 @@
 		detail = null;
 		rawWindowed = null;
 		episodesError = null;
+		// A fetch of the show left is never answered here (its reads end
+		// with it), so nothing else would clear the flag it set, and the
+		// next show's first fetch waits on it.
+		episodesLoading = false;
 		similar = null;
 		error = null;
 		availabilityRow = null;
@@ -1460,18 +1478,14 @@
 	// only once). The decision rule lives in $lib/history/url-deeplink.
 	$effect(() => {
 		if (!id) return;
-		const targetPage = parsePageParam(page.url.searchParams);
+		const targetPage = parsePageParam(page.url.searchParams, UI_PAGE_SIZE);
 		const action = decideEpisodeFetchAction({
 			episodes,
 			episodesPage,
 			episodesLoading,
 			targetPage
 		});
-		if (action === 'fetch-initial') {
-			void fetchEpisodesPage(targetPage, { initial: true });
-		} else if (action === 'fetch') {
-			void fetchEpisodesPage(targetPage);
-		}
+		if (action !== 'noop') void fetchEpisodesPage(targetPage);
 	});
 
 	/** Play-call failure copy: the shared mapper with this surface's
@@ -2179,7 +2193,9 @@
 					     same. -->
 						<div class="ep-toolbar">
 							<div class="ep-toolbar-left">
-								<h2 class="ep-section-heading">{m.detail_episodes_heading()}</h2>
+								<h2 class="ep-section-heading" tabindex="-1" bind:this={episodesHeading}>
+									{m.detail_episodes_heading()}
+								</h2>
 								<span class="ep-range">
 									{#if episodes && episodes.length > 0 && detail.episode_count}
 										{#if knownAvailableEpisodes !== null && knownAvailableEpisodes < detail.episode_count}
@@ -2223,7 +2239,9 @@
 										{/if}
 									{:else if episodes && episodes.length > 0}
 										{m.detail_episodes_range_page({ page: String(episodesPage) })}
-									{:else if episodesError}
+									{:else if episodesError || episodes !== null}
+										<!-- Failed, or answered with none (a page past the
+										     end): not loading any more. -->
 										{m.detail_episodes_range_unavailable()}
 									{:else}
 										{m.detail_episodes_range_loading()}
@@ -2327,7 +2345,7 @@
 						<ul class="ep-grid" aria-busy={episodes === null ? 'true' : undefined}>
 							{#if episodes === null}
 								<!-- Skeleton while fetch is in flight -->
-								{#each Array.from({ length: skeletonTiles(stripCap, parsePageParam(page.url.searchParams), UI_PAGE_SIZE) }, (_, k) => k) as i (i)}
+								{#each Array.from({ length: skeletonTiles(stripCap, parsePageParam(page.url.searchParams, UI_PAGE_SIZE), UI_PAGE_SIZE) }, (_, k) => k) as i (i)}
 									<li>
 										<div class="ep-tile ep-tile-skel" aria-hidden="true">
 											<div class="ep-thumb ep-thumb-skel"></div>
@@ -2437,10 +2455,12 @@
 									</li>
 								{/each}
 							{:else if showEpPlaceholders}
-								<!-- Fallback: Kitsu didn't have episode data, but episode_count
-						     gives us a usable count. Render numbered placeholder tiles
-						     so the user isn't blocked from poking the panel. -->
-								{#each Array.from({ length: epPlaceholderCount }, (_, k) => k + 1) as n, i (n)}
+								<!-- Fallback: no episodes to show and nothing to pad them
+						     with (no count known, or a read that failed). Numbered
+						     tiles for the page's own episodes, up to the announced
+						     count when there is one, so the user isn't blocked from
+						     poking the panel ($lib/detail/episode-skeleton). -->
+								{#each epPlaceholderNumbers as n, i (n)}
 									{@const air = epAirState(n, airing)}
 									{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
 									<li
@@ -2501,10 +2521,29 @@
 								{/each}
 							{/if}
 						</ul>
+						<!-- Mounted with the grid, so a screen reader hears each
+						     failed read: the note below reads the same after a Try
+						     again that fails again. -->
+						<p class="ep-grid-status" role="status" aria-live="polite" aria-atomic="true">
+							{#if episodesSaid === 'failed'}{m.detail_episodes_error_message()}{/if}
+						</p>
 						{#if episodesError}
 							<p class="ep-grid-foot ep-grid-foot-warn">
 								{m.detail_episodes_error_message()}
 							</p>
+							<!-- Asked again only from here, or by coming back to
+							     the page: the page never asks again on its own. The
+							     button leaves as the episodes land; focus it held
+							     goes to the section's heading. -->
+							<button
+								type="button"
+								class="ep-grid-retry"
+								aria-disabled={episodesLoading ? 'true' : undefined}
+								use:keepEpisodesFocus
+								onclick={retryEpisodes}
+							>
+								{m.detail_episodes_retry()}
+							</button>
 						{:else if episodes === null || episodes.length > 0}
 							<!-- Under the placeholder too: the credit's line is then
 							     already there when the episodes land, and what follows
@@ -3484,6 +3523,40 @@
 	.ep-grid-foot-warn {
 		color: var(--accent-oxblood);
 		font-weight: 500;
+	}
+	/* The status region is heard, not seen: the note says the same on
+	   screen. */
+	.ep-grid-status {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	/* The note's Try again: the search folio's paging action, at the
+	   foot of the grid. */
+	.ep-grid-retry {
+		margin-block-start: var(--space-3);
+		padding: 6px var(--space-4);
+		background: transparent;
+		border: 1px solid var(--ink-300);
+		border-radius: var(--radius-pill);
+		font-family: var(--font-body);
+		font-size: var(--type-meta);
+		font-weight: 500;
+		color: var(--bone-100);
+		cursor: pointer;
+		transition:
+			border-color var(--dur-fast) var(--ease-out-soft),
+			background var(--dur-fast) var(--ease-out-soft);
+	}
+	.ep-grid-retry:hover {
+		border-color: var(--bone-300);
+	}
+	.ep-grid-retry[aria-disabled='true'] {
+		color: var(--bone-400);
+		cursor: progress;
 	}
 
 	/* Episode panel controls: jump-to-N input + prev/next pager. Sits
