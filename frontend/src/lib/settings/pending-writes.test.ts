@@ -107,3 +107,22 @@ describe("the Settings writes' pending state, told to the window", () => {
 		expect(done).toHaveBeenCalled();
 	});
 });
+
+describe("the run's pending Settings writes", () => {
+	it("tell the app's window through its bridge as a Settings write goes out and lands", async () => {
+		const { pendingWrites } = await import('./pending-writes');
+		const { __resetSettingsWritesForTests, settingsWrites } = await import('./write-chain');
+		const told = vi.fn();
+		const bridge = { settings: { pending: told, onFlush: vi.fn() } };
+		vi.stubGlobal('window', { aniGui: bridge });
+		try {
+			__resetSettingsWritesForTests();
+			pendingWrites.report();
+			await settingsWrites()(async () => {});
+			await settingsWrites().last();
+			expect(told.mock.calls).toEqual([[true], [false]]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
