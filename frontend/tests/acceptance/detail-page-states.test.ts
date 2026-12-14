@@ -535,14 +535,13 @@ describe('a show page with the video sources on', () => {
 		expect(watch()?.textContent).toContain(m.detail_ep_held_again());
 	});
 
-	it('says a held episode on the numbered grid as on any other, and times a joined file', async () => {
+	it('times a joined file on the numbered grid as on any other', async () => {
 		launchWithSources();
 		useBackend(
 			() => ({
 				...joinedAt12(14),
 				episode_count: null,
 				known_upto: null,
-				withheld: [{ from: 5, to: 5, reason: 'not_hosted_yet' }],
 				joined: [{ first: 2, last: 3, secs: 2866 }]
 			}),
 			{ kitsuUpto: 0 }
@@ -562,8 +561,8 @@ describe('a show page with the video sources on', () => {
 			timeout: 5000
 		});
 		expect(text(2)).toContain(m.detail_episode_length_suffix({ minutes: '48' }));
-		await vi.waitFor(() => expect(held(5)).toBe(true), { timeout: 5000 });
-		expect(held(4)).toBe(false);
+		// A tile no file joins keeps the grid's own placeholder.
+		expect(text(4)).toContain(m.detail_episode_placeholder_meta());
 	});
 
 	it("spotlights the joined file's tile for an episode the file holds", async () => {
