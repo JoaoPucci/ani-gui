@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Config } from '$lib/api';
 import { createWriteChain, saveLanded, sendInTurn } from './write-chain';
+import { failed } from './error-block';
 
 const config = (mode: 'sub' | 'dub') => ({ mode }) as Config;
 
@@ -69,5 +70,23 @@ describe('a save that lands', () => {
 		expect(saveLanded({ savedOrder: null, errorBlock: fromClear }, saved, 6).errorBlock).toBe(
 			fromClear
 		);
+	});
+
+	it('takes down only the failures of the actions the save stands for', () => {
+		const saved = { watch_order: 'released' } as Config;
+		const fromList = failed(null, 'save_sources', 'refused');
+		const fromSave = failed(null, 'save', 'offline');
+		// A typed value's save leaves the switched-off list's failure up.
+		expect(saveLanded({ savedOrder: null, errorBlock: fromList }, saved, 7).errorBlock).toBe(
+			fromList
+		);
+		// The list's save carries the page's settings: it takes down both.
+		const both = ['save', 'save_sources'] as const;
+		expect(
+			saveLanded({ savedOrder: null, errorBlock: fromList }, saved, 8, both).errorBlock
+		).toBeNull();
+		expect(
+			saveLanded({ savedOrder: null, errorBlock: fromSave }, saved, 9, both).errorBlock
+		).toBeNull();
 	});
 });
