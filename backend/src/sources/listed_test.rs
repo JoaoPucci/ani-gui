@@ -64,6 +64,18 @@ fn a_source_this_build_cannot_build_is_shown_as_such_and_never_locked() {
 }
 
 #[test]
+fn a_file_with_every_source_off_keeps_the_first_this_build_can_build_on() {
+    let first = ORDER[0];
+    let rows = listed(&labels(ORDER), |id| id != first);
+    // The file switches the first off, and this build cannot build it
+    // anyway: it is shown off, and the first it can build is the one
+    // kept on.
+    assert!(!rows[0].on && !rows[0].locked);
+    assert!(rows[1].on && rows[1].locked);
+    assert!(rows[2..].iter().all(|r| !r.on && !r.locked));
+}
+
+#[test]
 fn a_switched_off_source_names_who_still_plays_from_its_servers() {
     let (lister, served) = lister_and_listed();
     let rows = listed(&labels(&[served]), every);
