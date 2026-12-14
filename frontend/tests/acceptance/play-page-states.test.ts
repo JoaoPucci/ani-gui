@@ -732,11 +732,15 @@ describe("the player's row, with the video sources on", () => {
 	it("draws another copy's episodes apart: the joins are the numbered copy's", async () => {
 		launchWithSources();
 		setUrl(`/play/${KITSU_ID}`, { episode: '5', copy: 'uncensored' });
-		useBackend(() => joinedAcross());
+		const { checks } = useBackend(() => joinedAcross());
 		app = mount(PlayRoute, { target });
 
-		await vi.waitFor(() => expect(card(6)).not.toBeNull(), { timeout: 8000 });
+		await vi.waitFor(() => expect(card(5)).not.toBeNull(), { timeout: 8000 });
+		await vi.waitFor(() => expect(checks.length).toBeGreaterThan(0), { timeout: 8000 });
+		await new Promise((r) => setTimeout(r, 300));
 		expect(card(5)?.getAttribute('data-joined')).toBeNull();
+		pagerNext()!.click();
+		await vi.waitFor(() => expect(card(6)).not.toBeNull(), { timeout: 8000 });
 	});
 
 	it("keeps a jump on the show's last joins while the audio the settings name is asked", async () => {
