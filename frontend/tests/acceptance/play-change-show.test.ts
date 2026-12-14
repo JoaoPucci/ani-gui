@@ -808,6 +808,20 @@ describe('switching to the pick', () => {
 		expect(asked).toBeGreaterThanOrEqual(6);
 	});
 
+	it("carries the copy chosen for the pick when its play was asked into the pick's player", async () => {
+		rememberChoice(RIGHT, 'uncensored');
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		videoAt(0);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		expect(new URL(pickPlay()?.url ?? '', 'http://x').searchParams.get('version') ?? 'none').toBe(
+			'uncensored'
+		);
+		const url = new URL(await answerSwitch(), 'http://x');
+		expect(url.searchParams.get('chose')).toBe('uncensored');
+	});
+
 	it('starts the pick at 0:00 when the switch was made there, over a point the pick kept', async () => {
 		// The pick's episode 2 was left at ten minutes on an earlier visit.
 		savePosition(RIGHT, 2, 600, 1420);

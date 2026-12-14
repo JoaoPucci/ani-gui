@@ -383,6 +383,27 @@ describe('the player across a file that holds two episodes', () => {
 		await playToEnd(video);
 		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
 		expect(playsOf(2)).toEqual([]);
+		// The play of 3 is asked with the copy chosen, and the player
+		// opening it carries that choice, whatever copy serves it.
+		const three = playsOf(3).find((s) => !s.url.includes('prefetch=1')) ?? playsOf(3)[0];
+		expect(new URL(three.url).searchParams.get('version')).toBe('uncensored');
+		vi.mocked(goto).mockClear();
+		three.dispatch(
+			'done',
+			wire<CreateSessionResponse>(
+				sessionAnswer({
+					session_id: 's-3',
+					media_url: `${API_BASE}/s/s-3/file.mp4`,
+					media_kind: 'mp4',
+					episode: '3'
+				})
+			)
+		);
+		await until(() => vi.mocked(goto).mock.calls.length > 0, 'the navigation to 3');
+		const query = new URLSearchParams(String(vi.mocked(goto).mock.calls.at(-1)?.[0]).split('?')[1]);
+		expect(query.get('episode')).toBe('3');
+		expect(query.get('chose')).toBe('uncensored');
+		expect(query.get('copy')).toBeNull();
 	});
 
 	it('with the switch on, a play opened again after another copy was chosen keeps the choice it was asked with', async () => {
