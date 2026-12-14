@@ -115,6 +115,7 @@ function source(id: string, over: Partial<SourceDiagnostics> = {}): SourceDiagno
 		id,
 		name: `Source ${id}`,
 		on: true,
+		usable_here: true,
 		reachable: true,
 		strikes: 0,
 		by_number: true,

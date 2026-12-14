@@ -36,6 +36,7 @@ function source(over: Partial<SourceDiagnostics> = {}): SourceDiagnostics {
 		id: 'a',
 		name: 'A',
 		on: true,
+		usable_here: true,
 		reachable: true,
 		strikes: 0,
 		by_number: true,

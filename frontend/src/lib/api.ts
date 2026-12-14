@@ -726,6 +726,15 @@ export interface SourcesList {
 	sources: SourceRow[];
 }
 
+/** What "Check now" answers: the list as it then stands, and whether
+ *  the source's site was asked at all. A source this build cannot make
+ *  is asked nothing, and a request the app itself held back records
+ *  nothing; either way the rows are the ones before the check. */
+export interface SourceCheckAnswer {
+	sources: SourceRow[];
+	checked: boolean;
+}
+
 /** A source's row in the Streaming sources list. Every word that
  *  tells one source from another is data: its name, its sites, the
  *  key of its line and the names it speaks of. The renderer names no
@@ -800,6 +809,9 @@ export interface SourceDiagnostics {
 	id: string;
 	name: string;
 	on: boolean;
+	/** This build can make it. One it cannot is never asked, and its
+	 *  health says nothing. */
+	usable_here: boolean;
 	reachable: boolean;
 	since?: number;
 	strikes: number;
@@ -3037,9 +3049,9 @@ export function sourcesList(opts: ReadOptions = {}): Promise<SourcesList> {
 
 /** "Check now": one request to the source's site, its health recorded
  *  from the answer, and the list as it then stands. Up to six seconds. */
-export function sourcesCheck(source: string): Promise<SourcesList> {
+export function sourcesCheck(source: string): Promise<SourceCheckAnswer> {
 	const body: SourceCheckBody = { source };
-	return postJson<SourcesList>('/api/sources/check', body);
+	return postJson<SourceCheckAnswer>('/api/sources/check', body);
 }
 
 /** What Diagnostics shows of the video sources. */

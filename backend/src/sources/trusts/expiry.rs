@@ -5,7 +5,8 @@
 //! calendar months after it was measured, cut to that month's last day
 //! where the month has no such day (measured on 30 November, good
 //! through 28 February, or the 29th in a leap year). The gate passes on
-//! the last good day and refuses a release from the day after. A
+//! the last good day and refuses a release from the day after, and
+//! refuses a line measured after the day it is given. A
 //! checked line has no gate: nothing is left out on its word.
 
 /// How long one trusted line's evidence holds.
@@ -25,7 +26,7 @@ impl Expiry {
     /// Whether the gate refuses a release on it today.
     #[must_use]
     pub const fn expired(&self) -> bool {
-        self.days_left < 0
+        self.days_left < 0 || self.dated_ahead
     }
 }
 
@@ -50,7 +51,7 @@ pub fn expiry(measured_on: &str, today: i64) -> Option<Expiry> {
     Some(Expiry {
         good_through,
         days_left: last - today,
-        dated_ahead: false,
+        dated_ahead: crate::account::episode_map_rules::days::days(Some(measured_on))? > today,
     })
 }
 

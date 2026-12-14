@@ -87,6 +87,18 @@ pub struct SourceLine {
     pub about: Option<String>,
 }
 
+/// What "Check now" answers: the list as it then stands, and whether
+/// the source's site was asked at all. A source this build cannot make
+/// is asked nothing, and a request the app itself held back records
+/// nothing: either way the list is the one before the check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CheckAnswer {
+    /// Every source, in the order they are asked.
+    pub sources: Vec<SourceRow>,
+    /// The site answered or failed, and its health records which.
+    pub checked: bool,
+}
+
 /// What "Check now" is sent: the source, by its label.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CheckBody {
@@ -113,15 +125,19 @@ pub(super) async fn list(State(state): State<Arc<AppState>>) -> Json<SourcesList
 pub(super) async fn check(
     State(state): State<Arc<AppState>>,
     Json(body): Json<CheckBody>,
-) -> Result<Json<SourcesList>, AniError> {
+) -> Result<Json<CheckAnswer>, AniError> {
     if offer::mode::of(&state).await == Mode::Legacy {
-        return Ok(Json(SourcesList {
+        return Ok(Json(CheckAnswer {
             sources: Vec::new(),
+            checked: false,
         }));
     }
     let id = SourceId::from_label(&body.source).ok_or(AniError::InvalidRequestBody)?;
-    check::check_now(&state, id).await;
-    Ok(Json(rows(&state)))
+    let checked = check::check_now(&state, id).await;
+    Ok(Json(CheckAnswer {
+        sources: rows(&state).sources,
+        checked,
+    }))
 }
 
 /// The list as it stands: the settings file's switches and each
@@ -207,6 +223,9 @@ pub struct SourceDiagnostics {
     pub name: String,
     /// Switched on, kept on included.
     pub on: bool,
+    /// This build can make it. One it cannot is never asked, and its
+    /// health says nothing.
+    pub usable_here: bool,
     /// It answers, as its health has it.
     pub reachable: bool,
     /// Down: since when; up: since it came back, absent when never down.
@@ -318,6 +337,7 @@ pub(super) async fn diagnostics(State(state): State<Arc<AppState>>) -> Json<Sour
             id: row.id,
             name: row.name,
             on: row.on,
+            usable_here: row.usable_here,
             reachable: row.reachable,
             since: row.since,
             strikes: row.strikes,

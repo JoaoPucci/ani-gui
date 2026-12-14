@@ -88,6 +88,7 @@ import {
 	type SourceLine,
 	type SourceRow,
 	type SourcesList,
+	type SourceCheckAnswer,
 	type DownloadProgress,
 	type DownloadResponse,
 	type ExternalPlayerKind,
@@ -478,6 +479,7 @@ const RESPONSES: Record<string, Record<string, string>> = {
 	PlayFinished: { marked: 'number|null' } satisfies Spec<PlayFinished>,
 	DubCheck: { state: 'string' } satisfies Spec<DubCheck>,
 	SourcesList: { sources: 'object[]' } satisfies Spec<SourcesList>,
+	SourceCheckAnswer: { sources: 'object[]', checked: 'boolean' } satisfies Spec<SourceCheckAnswer>,
 	SourceRow: {
 		id: 'string',
 		name: 'string',
@@ -505,6 +507,7 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		id: 'string',
 		name: 'string',
 		on: 'boolean',
+		usable_here: 'boolean',
 		reachable: 'boolean',
 		since: '?number',
 		strikes: 'number',

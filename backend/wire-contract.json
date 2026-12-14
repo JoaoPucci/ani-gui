@@ -3314,6 +3314,41 @@
         "start_time": 90.5
       }
     },
+    "SourceCheckAnswer": {
+      "full": {
+        "checked": true,
+        "sources": [
+          {
+            "id": "a-source",
+            "line": {
+              "about": "another",
+              "key": "settings_sources_line_same"
+            },
+            "locked": true,
+            "name": "a-source",
+            "next_trial_at": 1765000060,
+            "on": false,
+            "reachable": false,
+            "servers_of": [
+              "another"
+            ],
+            "since": 1765000000,
+            "sites": [
+              "a-source.invalid"
+            ],
+            "still_served_by": [
+              "another"
+            ],
+            "strikes": 1,
+            "usable_here": true
+          }
+        ]
+      },
+      "min": {
+        "checked": false,
+        "sources": []
+      }
+    },
     "SourceDiagnostics": {
       "full": {
         "by_number": true,
@@ -3371,7 +3406,8 @@
             "standing": "trusted",
             "study": "a-study"
           }
-        ]
+        ],
+        "usable_here": false
       },
       "min": {
         "by_number": false,
@@ -3409,7 +3445,8 @@
             "standing": "checked",
             "study": "a-study"
           }
-        ]
+        ],
+        "usable_here": true
       }
     },
     "SourceLine": {
@@ -3537,7 +3574,8 @@
                 "standing": "trusted",
                 "study": "a-study"
               }
-            ]
+            ],
+            "usable_here": false
           }
         ],
         "unasked": [

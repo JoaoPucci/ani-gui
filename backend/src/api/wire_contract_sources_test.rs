@@ -6,8 +6,8 @@ use serde_json::{json, Map, Value};
 
 use super::{request, response, some};
 use crate::api::sources::{
-    CheckBody, SelfCheckRow, SourceDiagnostics, SourceLine, SourceRow, SourcesDiagnostics,
-    SourcesList, TrustRow,
+    CheckAnswer, CheckBody, SelfCheckRow, SourceDiagnostics, SourceLine, SourceRow,
+    SourcesDiagnostics, SourcesList, TrustRow,
 };
 use crate::sources::counts::LengthCounts;
 use crate::sources::dub::install::Hit;
@@ -112,6 +112,7 @@ fn source_diagnostics(full: bool) -> SourceDiagnostics {
         id: "a-source".into(),
         name: "a-source".into(),
         on: true,
+        usable_here: !full,
         reachable: !full,
         since: some(full, 1_765_000_000),
         strikes: u32::from(full),
@@ -151,6 +152,19 @@ pub(super) fn responses(out: &mut Map<String, Value>) {
             },
             &SourcesList {
                 sources: Vec::new(),
+            },
+        ),
+    );
+    put(
+        "SourceCheckAnswer",
+        response(
+            &CheckAnswer {
+                sources: vec![source_row(true)],
+                checked: true,
+            },
+            &CheckAnswer {
+                sources: Vec::new(),
+                checked: false,
             },
         ),
     );

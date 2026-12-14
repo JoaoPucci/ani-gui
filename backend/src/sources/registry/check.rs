@@ -30,16 +30,19 @@ use crate::sources::health::{self, failure_of, Outcome};
 use crate::sources::{Audio, SourceId};
 
 /// Ask `id`'s site the check's one question and record in its health
-/// what the answer says of the site. Nothing is recorded where the
-/// source cannot be built on this build, or the answer says nothing of
-/// the site (the app's own gate held the request, say).
-pub async fn check_now(state: &Arc<AppState>, id: SourceId) {
+/// what the answer says of the site; whether anything was recorded.
+/// Nothing is where the source cannot be built on this build, or the
+/// answer says nothing of the site (the app's own gate held the
+/// request, say).
+pub async fn check_now(state: &Arc<AppState>, id: SourceId) -> bool {
     let Some(answer) = asked(state, id).await else {
-        return;
+        return false;
     };
-    if let Some(outcome) = outcome_of(&answer) {
-        health::record(&state.cache_pool, id, outcome, crate::sources::facts::now());
-    }
+    let Some(outcome) = outcome_of(&answer) else {
+        return false;
+    };
+    health::record(&state.cache_pool, id, outcome, crate::sources::facts::now());
+    true
 }
 
 /// The site's answer to the check, or `None` when there is no site to

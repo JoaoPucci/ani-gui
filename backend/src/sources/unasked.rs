@@ -59,16 +59,17 @@ pub fn why(show: &ShowQuery, episode: Option<u32>) -> Option<Why> {
     }
 }
 
+/// Where the row of the show `kitsu_id` is kept.
+fn key_of(kitsu_id: &str) -> String {
+    format!("{}{kitsu_id}", crate::cache::families::SOURCE_UNASKED)
+}
+
 /// How long a row is kept: a month, as long as the episode notes.
 const KEPT_SECS: u64 = 30 * 24 * 60 * 60;
 
 /// Keep `unasked`, over what was kept of its show.
 pub fn note(pool: &SqlitePool, unasked: &Unasked) {
-    let key = format!(
-        "{}{}",
-        crate::cache::families::SOURCE_UNASKED,
-        unasked.kitsu_id
-    );
+    let key = key_of(&unasked.kitsu_id);
     let written = serde_json::to_string(unasked)
         .ok()
         .is_some_and(|body| meta_cache_put(pool, &key, &body, KEPT_SECS).is_ok());
@@ -83,12 +84,17 @@ pub fn note(pool: &SqlitePool, unasked: &Unasked) {
 /// Keep why `show`, read for a play of `episode`, was not asked by
 /// number, when it was not.
 pub fn noted(pool: &SqlitePool, show: &ShowQuery, episode: Option<u32>) {
-    let Some(why) = why(show, episode) else {
-        return;
-    };
     if show.kitsu_id.is_empty() {
         return;
     }
+    let Some(why) = why(show, episode) else {
+        // Asked by number now: whatever kept it off the list before
+        // holds no longer.
+        if matches!(show.numbered(episode.unwrap_or(1)), Numbered::At { .. }) {
+            let _ = crate::cache::meta_cache_delete(pool, &key_of(&show.kitsu_id));
+        }
+        return;
+    };
     note(
         pool,
         &Unasked {
