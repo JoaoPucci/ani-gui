@@ -53,7 +53,11 @@ pub struct Listed {
 pub fn listed(off: &[String], can_build: impl Fn(SourceId) -> bool) -> Vec<Listed> {
     let switches = switches(off);
     let seated = switches.buildable(&can_build);
-    let on = |id: SourceId| switches.is_on(id) || seated.contains(&id);
+    // On as the file has it, or kept on: a file that lists every
+    // source keeps one on, and that one is the first this build can
+    // build, which is the one seated.
+    let listed_off = |id: SourceId| off.iter().any(|label| label == id.label());
+    let on = |id: SourceId| !listed_off(id) || seated.contains(&id);
     ORDER
         .iter()
         .map(|id| Listed {
