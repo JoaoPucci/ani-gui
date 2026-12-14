@@ -88,6 +88,7 @@
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
+	import { reaim, type JumpAim } from '$lib/availability/jump-aim';
 	import {
 		capGateAnswerFrom,
 		createCapGateProbe,
@@ -2285,11 +2286,14 @@
 	// While the show's answer is asked again (another audio once the
 	// settings land), the strip keeps the joins last answered for the
 	// show, so it does not turn to the episode's own page and back.
+	// Only while that question is out: an answer that fails leaves the
+	// row to the episode's own card.
 	let joinsSeen: { show: string; offered: NonNullable<typeof offered> } | null = null;
 	const stripOffered = $derived.by(() => {
-		const last = joinsSeen?.show === id ? joinsSeen.offered : null;
-		if (offered !== null) joinsSeen = { show: id, offered };
-		return offered ?? (knownRow === UNKNOWN_ROW ? last : null);
+		const show = detail?.id ?? null;
+		const last = joinsSeen !== null && joinsSeen.show === show ? joinsSeen.offered : null;
+		if (offered !== null && show !== null) joinsSeen = { show, offered };
+		return offered ?? (knownRow === UNKNOWN_ROW && !availabilityResolved ? last : null);
 	});
 	const stripTile = $derived(tileOf(episodeNum, stripOffered));
 	let stripEpisode: number | null = null;
@@ -2308,16 +2312,31 @@
 	// the highlight ends. Cleared on a 3.2s timeout once on screen.
 	let highlightEp = $state<number | null>(null);
 	// The card the jump's episode stands on: a joined file's first, once
-	// the show's answer says so.
-	const highlightTile = $derived(highlightEp === null ? null : tileOf(highlightEp, offered));
-	// A jump made before the show's answer turned to the episode's own
-	// page: once the answer puts its card on another, the strip turns
-	// there.
+	// the show's answer says so (held, as the strip's page is, while the
+	// answer is asked again).
+	const highlightTile = $derived(highlightEp === null ? null : tileOf(highlightEp, stripOffered));
+	// The page the last jump turned to, for its episode: an answer that
+	// lands later and puts the episode's card on another page turns the
+	// strip there, while the strip is still on the jump's page
+	// ($lib/availability/jump-aim). Paging drops it.
+	let jumpAim = $state<JumpAim | null>(null);
 	$effect(() => {
-		const tile = highlightTile;
-		if (tile === null) return;
-		untrack(() => gotoPage(Math.ceil(tile / UI_PAGE_SIZE)));
+		const aim = jumpAim;
+		if (aim === null) return;
+		const tilePage = Math.ceil(tileOf(aim.episode, stripOffered) / UI_PAGE_SIZE);
+		untrack(() => {
+			const next = reaim(aim, tilePage, stripPager.current());
+			if (next.aim !== aim) jumpAim = next.aim;
+			if (next.turnTo !== null) gotoPage(next.turnTo);
+		});
 	});
+	/** The pager's arrows: the viewer browses, and a jump's spotlight
+	 *  and aim end. */
+	function pageBy(step: number) {
+		jumpAim = null;
+		highlightEp = null;
+		gotoPage(episodesPage + step);
+	}
 
 	function jumpToEpisode(event: SubmitEvent) {
 		event.preventDefault();
@@ -2325,12 +2344,13 @@
 		if (Number.isNaN(n) || n < 1) return;
 		// The page of the card that stands for the episode: a joined
 		// file's first.
-		const target = Math.ceil(tileOf(n, offered) / UI_PAGE_SIZE);
+		const target = Math.ceil(tileOf(n, stripOffered) / UI_PAGE_SIZE);
 		// Set highlight first so the effect that watches it sees the
 		// target. If gotoPage triggers a fetch (different page), the
 		// effect re-runs once `episodes` updates; if same page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
+		jumpAim = { episode: n, page: target };
 		gotoPage(target);
 		jumpInput = '';
 	}
@@ -2342,8 +2362,9 @@
 	// the run that successfully finds the tile (off-page targets wait
 	// silently for the next run).
 	$effect(() => {
+		const target = highlightEp;
 		const tile = highlightTile;
-		if (tile === null) return;
+		if (target === null || tile === null) return;
 		// Track `episodes` reactively so we re-run after the right page
 		// loads. Without this, jumping to an episode on a different
 		// page would scroll once before the data lands.
@@ -2351,7 +2372,6 @@
 		episodes;
 
 		// An episode a joined file holds is spotlighted on the file's card.
-		const target = untrack(() => highlightEp);
 		return spotlightEpisode(tile, () => {
 			if (highlightEp === target) highlightEp = null;
 		});
@@ -5362,7 +5382,7 @@
 								<button
 									type="button"
 									class="ep-pager-mini-btn"
-									onclick={() => gotoPage(episodesPage - 1)}
+									onclick={() => pageBy(-1)}
 									disabled={episodesPage <= 1 || episodesLoading}
 									aria-label={m.play_episodes_pager_previous_aria_label()}
 								>
@@ -5380,7 +5400,7 @@
 								<button
 									type="button"
 									class="ep-pager-mini-btn"
-									onclick={() => gotoPage(episodesPage + 1)}
+									onclick={() => pageBy(1)}
 									disabled={(totalEpisodePages !== null && episodesPage >= totalEpisodePages) ||
 										episodesLoading ||
 										(episodes !== null && pageWhole < UI_PAGE_SIZE)}
@@ -5418,7 +5438,7 @@
 						     card playing while any episode it holds plays. -->
 						{#each withoutJoinedTails(episodes, cardNumber, offered) as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
-							{@const isCurrent = n === tileOf(episodeNum, offered)}
+							{@const isCurrent = n === stripTile}
 							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
 							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}

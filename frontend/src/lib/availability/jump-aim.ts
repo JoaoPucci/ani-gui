@@ -23,7 +23,7 @@ export function reaim(
 	tilePage: number,
 	onPage: number | null
 ): { aim: JumpAim | null; turnTo: number | null } {
-	void tilePage;
-	void onPage;
-	return { aim, turnTo: null };
+	if (aim === null || tilePage === aim.page) return { aim, turnTo: null };
+	if (onPage !== null && onPage !== aim.page) return { aim: null, turnTo: null };
+	return { aim: { episode: aim.episode, page: tilePage }, turnTo: tilePage };
 }

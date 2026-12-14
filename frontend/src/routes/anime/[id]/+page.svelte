@@ -105,6 +105,7 @@
 		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
+	import { reaim, type JumpAim } from '$lib/availability/jump-aim';
 	import { flagOn } from '$lib/flags';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -922,6 +923,7 @@
 		// `episodes` array lands; if we're already on the right page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
+		jumpAim = { episode: n, page: target };
 		gotoPage(target);
 		jumpInput = '';
 	}
@@ -934,17 +936,32 @@
 	// The tile the jump's episode stands on: a joined file's first, once
 	// the show's answer says so.
 	const highlightTile = $derived(highlightEp === null ? null : tileOf(highlightEp, offered));
-	// A jump made before the show's answer turned to the episode's own
-	// page: once the answer puts its tile on another, the grid turns
-	// there.
+	// The page the last jump turned to, for its episode: an answer that
+	// lands later and puts the episode's tile on another page turns the
+	// grid there ($lib/availability/jump-aim). The grid moves only by
+	// the viewer's hand, and the pager's arrows drop the aim.
+	let jumpAim = $state<JumpAim | null>(null);
 	$effect(() => {
-		const tile = highlightTile;
-		if (tile === null) return;
-		untrack(() => gotoPage(Math.ceil(tile / UI_PAGE_SIZE)));
+		const aim = jumpAim;
+		if (aim === null) return;
+		const tilePage = Math.ceil(tileOf(aim.episode, offered) / UI_PAGE_SIZE);
+		untrack(() => {
+			const next = reaim(aim, tilePage, null);
+			if (next.aim !== aim) jumpAim = next.aim;
+			if (next.turnTo !== null) gotoPage(next.turnTo);
+		});
 	});
+	/** The pager's arrows: the viewer browses, and a jump's spotlight
+	 *  and aim end. */
+	function pageBy(step: number) {
+		jumpAim = null;
+		highlightEp = null;
+		gotoPage(episodesPage + step);
+	}
 	$effect(() => {
+		const target = highlightEp;
 		const tile = highlightTile;
-		if (tile === null) return;
+		if (target === null || tile === null) return;
 		// Track `episodes` reactively so we re-run after the right page
 		// loads. Without this, jumping to an episode on a different
 		// page would scroll once before the data lands.
@@ -952,7 +969,6 @@
 		episodes;
 
 		// An episode a joined file holds is spotlighted on the file's tile.
-		const target = untrack(() => highlightEp);
 		return spotlightEpisode(tile, () => {
 			if (highlightEp === target) highlightEp = null;
 		});
@@ -2425,7 +2441,7 @@
 										<button
 											type="button"
 											class="ep-pager-mini-btn"
-											onclick={() => gotoPage(episodesPage - 1)}
+											onclick={() => pageBy(-1)}
 											disabled={episodesPage <= 1 || episodesLoading}
 											aria-label={m.detail_episodes_pager_previous_aria_label()}
 										>
@@ -2443,7 +2459,7 @@
 										<button
 											type="button"
 											class="ep-pager-mini-btn"
-											onclick={() => gotoPage(episodesPage + 1)}
+											onclick={() => pageBy(1)}
 											disabled={(totalEpisodePages !== null && episodesPage >= totalEpisodePages) ||
 												episodesLoading ||
 												(episodes !== null && pageWhole < UI_PAGE_SIZE)}
@@ -2611,7 +2627,7 @@
 									{@const capGated =
 										!air.unaired && beyondOffered(n, playableEpisodeCount, offered)}
 									<li
-										class:ep-highlight={n === highlightEp}
+										class:ep-highlight={n === highlightTile}
 										data-ep-num={n}
 										in:settle={{ duration: 580, delay: i * 40 }}
 										out:settleOut={{ duration: 300, delay: i * 16 }}
