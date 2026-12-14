@@ -99,6 +99,53 @@ describe('checkOffered', () => {
 		expect(onRefill).toHaveBeenCalledTimes(1);
 	});
 
+	it('says the read once more is over once it has been handed on', async () => {
+		const h = harness([
+			{ data: offer(8, true), refills: [7] },
+			{ data: offer(12, false), refills: [] }
+		]);
+		const log: string[] = [];
+		await checkOffered(
+			ARGS,
+			{
+				signal: new AbortController().signal,
+				onRefill: () => log.push('again'),
+				onRefillEnd: () => log.push('over')
+			},
+			h.deps
+		);
+		await settled();
+		expect(log).toEqual([]);
+		h.land();
+		await vi.waitFor(() => expect(log).toEqual(['again', 'over']));
+	});
+
+	it('says the read once more is over when none follows, or the reading did not land', async () => {
+		const none = harness([{ data: offer(8, false), refills: [] }]);
+		const told: string[] = [];
+		await checkOffered(
+			ARGS,
+			{
+				signal: new AbortController().signal,
+				onRefill: () => {},
+				onRefillEnd: () => told.push('none')
+			},
+			none.deps
+		);
+		const lost = harness([{ data: offer(8, true), refills: [7] }], false);
+		await checkOffered(
+			ARGS,
+			{
+				signal: new AbortController().signal,
+				onRefill: () => {},
+				onRefillEnd: () => told.push('lost')
+			},
+			lost.deps
+		);
+		lost.land();
+		await vi.waitFor(() => expect(told.sort()).toEqual(['lost', 'none']));
+	});
+
 	it('does not read again when the reading ended without landing', async () => {
 		const h = harness([{ data: offer(8, true), refills: [7] }], false);
 		const onRefill = vi.fn();

@@ -54,6 +54,7 @@ import type {
 	KitsuEpisode
 } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
+import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 
 const KITSU_ID = '42';
 
@@ -93,6 +94,7 @@ afterEach(() => {
 	restoreScroll?.();
 	restoreScroll = null;
 	vi.mocked(goto).mockImplementation(async () => {});
+	delete (globalThis as { EventSource?: unknown }).EventSource;
 	// A case whose navigations land leaves no page behind it.
 	setUrl(page.url.pathname);
 });
@@ -645,6 +647,116 @@ describe('a show page with the video sources on', () => {
 			() => expect(tile(13)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
 			{ timeout: 5000 }
 		);
+	});
+
+	for (const when of ['before', 'after'] as const) {
+		it(`re-aims a jump made ${when} the first answer when the reading behind it lands with the joined file`, async () => {
+			launchWithSources();
+			// The wait on the reading goes by POST here, not a stream.
+			(globalThis as { EventSource?: unknown }).EventSource = class {
+				addEventListener() {}
+				close() {}
+			};
+			let answer = () => {};
+			const answered = new Promise<void>((r) => (answer = r));
+			let land = () => {};
+			const landed = new Promise<void>((r) => (land = r));
+			useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
+			catalogueCounts(14);
+			let asked = 0;
+			server.use(
+				// The first answer goes out ahead of a reading, joining
+				// nothing yet; the read once more has the joined file.
+				http.post(`${API_BASE}/api/availability`, async () => {
+					asked += 1;
+					if (asked === 1) {
+						await answered;
+						return HttpResponse.json<ShowOffer>(
+							{ ...joinedAt12(14), joined: [], pending: true, revision: 'r0' },
+							{ headers: { 'x-ani-gui-refill': '9' } }
+						);
+					}
+					return HttpResponse.json<ShowOffer>(joinedAt12(14));
+				}),
+				http.post(`${API_BASE}/api/refills/wait`, async () => {
+					await landed;
+					return HttpResponse.json<RefillEnded[]>([{ ticket: 9, landed: true }]);
+				}),
+				http.post(`${API_BASE}/api/refills/release`, () => new HttpResponse(null, { status: 204 }))
+			);
+			app = mount(DetailPage, { target });
+
+			await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+			landNavigations();
+			if (when === 'before') {
+				jumpOn(13);
+				await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('2'), {
+					timeout: 5000
+				});
+				answer();
+			} else {
+				answer();
+				await vi.waitFor(() => expect(asked).toBe(1), { timeout: 5000 });
+				await new Promise((r) => setTimeout(r, 200));
+				jumpOn(13);
+				await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('2'), {
+					timeout: 5000
+				});
+			}
+			await new Promise((r) => setTimeout(r, 200));
+			land();
+			await vi.waitFor(() => expect(tile(12)?.getAttribute('data-joined')).toBe('12–13'), {
+				timeout: 5000
+			});
+			expect(page.url.searchParams.get('page')).toBe('1');
+		});
+	}
+
+	it('turns nothing on another show for a jump made on the show before', async () => {
+		launchWithSources();
+		let answer = () => {};
+		useBackend(() => joinedAt12(14), {
+			kitsuUpto: 14,
+			answerGate: new Promise<void>((r) => (answer = r))
+		});
+		catalogueCounts(14);
+		const OTHER = '777';
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${OTHER}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(OTHER, 'Other Show', 14),
+					status: 'finished'
+				})
+			),
+			http.get(`${API_BASE}/api/history/by-kitsu/${OTHER}`, () =>
+				HttpResponse.json<HistoryRowByKitsu | null>(null)
+			),
+			http.get(`${API_BASE}/api/kitsu/airing/${OTHER}`, () =>
+				HttpResponse.json<AiringStatus>({
+					aired: null,
+					next_episode: null,
+					next_airing_at: null,
+					upcoming: []
+				})
+			)
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		landNavigations();
+		// A jump on the first show, its answer still out.
+		jumpOn(13);
+		await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('2'), {
+			timeout: 5000
+		});
+		vi.mocked(goto).mockClear();
+		setParams({ id: OTHER });
+		setUrl(`/anime/${OTHER}`);
+		answer();
+		await vi.waitFor(() => expect(target.textContent).toContain('Other Show'), { timeout: 5000 });
+		await new Promise((r) => setTimeout(r, 500));
+		expect(vi.mocked(goto)).not.toHaveBeenCalled();
+		expect(target.querySelector('li.ep-highlight')).toBeNull();
 	});
 
 	it('checks a held tile again on a click, and plays it at once when it is back', async () => {

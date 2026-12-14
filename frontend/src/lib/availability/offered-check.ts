@@ -36,6 +36,9 @@ export interface OfferedCheckOptions {
 	/** Handed the answer read once more after a reading landed. Left
 	 *  out, the ticket is let go and nothing more is read. */
 	onRefill?: (answer: PageAvailability) => void;
+	/** Told once the read once more for `onRefill` is over: read and
+	 *  handed on, given up, or never needed. */
+	onRefillEnd?: () => void;
 }
 
 /** Ask the backend `args`, and read once more for `opts.onRefill`

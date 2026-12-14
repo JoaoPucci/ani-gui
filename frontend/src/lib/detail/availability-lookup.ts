@@ -34,7 +34,11 @@ export interface AvailabilitySubject {
 export interface AvailabilityLookupDeps {
 	check: (
 		args: AvailabilityArgs,
-		opts?: { signal?: AbortSignal; onRefill?: (answer: PageAvailability) => void }
+		opts?: {
+			signal?: AbortSignal;
+			onRefill?: (answer: PageAvailability) => void;
+			onRefillEnd?: () => void;
+		}
 	) => Promise<PageAvailability>;
 	/** Opens the writeback ticket. Called before the request goes out,
 	 *  so what it captures describes the moment the question was asked. */
@@ -44,6 +48,10 @@ export interface AvailabilityLookupDeps {
 	 *  including when it failed, since "we asked and could not tell" is
 	 *  an answer the page acts on. */
 	setResolved: (resolved: boolean) => void;
+	/** Says whether the show's answer is all in: false as the question
+	 *  goes out, true once it is answered and any reading behind the
+	 *  answer has been read once more or given up. */
+	setSettled?: (settled: boolean) => void;
 	/** The verdict on whether the provider carries the show, as a gate
 	 *  that must not act on a stale one — the warm — reads it: reset to
 	 *  null when the question opens, and left there when the lookup
