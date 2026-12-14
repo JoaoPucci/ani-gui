@@ -4,13 +4,8 @@ import {
 	beyondOffered,
 	heldEpisode,
 	inSpans,
-	insideJoin,
-	joinStartingAt,
-	joinedMinutes,
-	joinedRange,
 	heldTop,
 	playableTop,
-	withoutJoinedTails,
 	type OfferedEpisodes
 } from './episode-offer';
 import { beyondPlayable } from '$lib/detail/episode-caps';
@@ -124,44 +119,6 @@ describe('playableTop', () => {
 					expect(top).not.toBeNull();
 					expect(top!).toBeGreaterThanOrEqual(count);
 					for (const run of alsoPlayable) expect(top!).toBeGreaterThanOrEqual(run.to);
-				}
-			)
-		);
-	});
-});
-
-describe('files that hold several episodes', () => {
-	it('draw one tile at their first episode and none for the others', () => {
-		expect(joinStartingAt(1, holed)).toEqual({ first: 1, last: 2, secs: 2866 });
-		expect(joinStartingAt(2, holed)).toBeNull();
-		expect(insideJoin(1, holed)).toBe(false);
-		expect(insideJoin(2, holed)).toBe(true);
-		expect(insideJoin(3, holed)).toBe(false);
-		expect(insideJoin(1.5, holed)).toBe(false);
-		const eps = [1, 1.5, 2, 3].map((n) => ({ n }));
-		expect(withoutJoinedTails(eps, (e) => e.n, holed).map((e) => e.n)).toEqual([1, 1.5, 3]);
-		expect(withoutJoinedTails(eps, (e) => e.n, null).map((e) => e.n)).toEqual([1, 1.5, 2, 3]);
-	});
-
-	it('are numbered by their first and last episode and timed in whole minutes', () => {
-		expect(joinedRange({ first: 1, last: 2, secs: 2866 })).toBe('1–2');
-		expect(joinedMinutes({ first: 1, last: 2, secs: 2866 })).toBe(48);
-		expect(joinedMinutes({ first: 1, last: 2, secs: 10 })).toBe(1);
-	});
-
-	it('keep exactly one tile for every episode they hold', () => {
-		fc.assert(
-			fc.property(
-				fc.integer({ min: 1, max: 30 }),
-				fc.integer({ min: 1, max: 4 }),
-				(first, extra) => {
-					const join = { first, last: first + extra, secs: 1440 * (extra + 1) };
-					const offered = { ...none, joined: [join] };
-					const eps = Array.from({ length: first + extra + 3 }, (_, i) => i + 1);
-					const kept = withoutJoinedTails(eps, (n) => n, offered);
-					const covering = kept.filter((n) => n >= join.first && n <= join.last);
-					expect(covering).toEqual([join.first]);
-					expect(kept.length).toBe(eps.length - extra);
 				}
 			)
 		);

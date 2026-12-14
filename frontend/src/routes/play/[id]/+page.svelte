@@ -80,14 +80,13 @@
 	import { airedCap, displayCap, heldCap } from '$lib/detail/episode-caps';
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
+	import { beyondOffered, playableTop } from '$lib/availability/episode-offer';
 	import {
-		beyondOffered,
 		joinStartingAt,
 		joinedMinutes,
 		joinedRange,
-		playableTop,
 		withoutJoinedTails
-	} from '$lib/availability/episode-offer';
+	} from '$lib/availability/episode-joins';
 	import {
 		capGateAnswerFrom,
 		createCapGateProbe,
@@ -131,12 +130,10 @@
 	} from '$lib/play/play-url';
 	import {
 		dismissed as dubSlipDismissed,
-		dubSlipDrawn,
-		dubSlipSaid,
 		lookForDub,
-		watchDubCheck,
 		type DubSlip as DubSlipState
 	} from '$lib/play/dub-caught';
+	import { dubSlipDrawn, dubSlipSaid, watchDubCheck } from '$lib/play/dub-slip';
 	import {
 		PLAYED,
 		SKIPPED,
@@ -1501,7 +1498,8 @@
 	const playableEpisodeCount = $derived(knownRow.count);
 	// What the video sources' answer says past the count: runs that play
 	// past a gap, runs held back, files that hold several episodes
-	// ($lib/availability/episode-offer). `null` with the switch off.
+	// ($lib/availability/episode-offer, the files drawn by
+	// $lib/availability/episode-joins). `null` with the switch off.
 	const offered = $derived(knownRow.offered);
 	// The video sources' wording for an episode past what plays.
 	const sourcesOn = flagOn('video_sources');
@@ -2807,7 +2805,7 @@
 	// ($lib/play/no-dub).
 	let noDubOffer = $state<{ episode: number; place: number | undefined } | null>(null);
 	// The note under the player about the episode's audio
-	// ($lib/play/dub-caught): a dub caught as the original audio and the
+	// ($lib/play/dub-caught, drawn by $lib/play/dub-slip): a dub caught as the original audio and the
 	// look for a real one, or auto-play's subtitles for an episode with
 	// no dub. It waits for the guess slip, and out fullscreen.
 	let dubSlip = $state<DubSlipState>('hidden');

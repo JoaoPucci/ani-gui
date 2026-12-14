@@ -62,43 +62,6 @@ export function heldTop(count: number | null, offered: OfferedEpisodes | null): 
 	return (offered?.withheld ?? []).reduce((end, span) => Math.max(end, span.to), top);
 }
 
-/** The file that holds several episodes and begins at episode `n`;
- *  `null` when none does. */
-export function joinStartingAt(n: number, offered: OfferedEpisodes | null): OfferJoined | null {
-	return offered?.joined.find((join) => join.first === n) ?? null;
-}
-
-/** Whether episode `n` is held inside a file that begins before it:
- *  its tile is the file's, and it draws none of its own. */
-export function insideJoin(n: number, offered: OfferedEpisodes | null): boolean {
-	if (!Number.isInteger(n)) return false;
-	return (offered?.joined ?? []).some((join) => join.first < n && n <= join.last);
-}
-
-/** `episodes` less those inside a file that begins before them. */
-export function withoutJoinedTails<T>(
-	episodes: readonly T[],
-	numberOf: (episode: T) => number | null,
-	offered: OfferedEpisodes | null
-): T[] {
-	if (offered === null || offered.joined.length === 0) return [...episodes];
-	return episodes.filter((episode) => {
-		const n = numberOf(episode);
-		return n === null || !insideJoin(n, offered);
-	});
-}
-
-/** How a file that holds several episodes is numbered on its tile:
- *  its first and last episode. */
-export function joinedRange(join: OfferJoined): string {
-	return `${join.first}–${join.last}`;
-}
-
-/** A file's length in whole minutes, at least one. */
-export function joinedMinutes(join: OfferJoined): number {
-	return Math.max(1, Math.round(join.secs / 60));
-}
-
 /**
  * Whether `episode`, the one a card would play, cannot be played right
  * now by what the offer says: a whole episode in a withheld run, or an

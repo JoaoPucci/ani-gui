@@ -33,7 +33,7 @@ export function buildPlayQuery(
 	// numbered copy.
 	if (session.version) parts.push(`copy=${encodeURIComponent(session.version)}`);
 	// The dub self-check may check the play: the player asks what it
-	// found ($lib/play/dub-caught).
+	// found ($lib/play/dub-slip).
 	if (session.dub_check === true) parts.push('dubcheck=1');
 	// The copy chosen when the play was asked, empty for none.
 	if (chosen !== undefined) parts.push(`chose=${encodeURIComponent(chosen ?? '')}`);

@@ -97,13 +97,13 @@
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
+	import { beyondOffered } from '$lib/availability/episode-offer';
 	import {
-		beyondOffered,
 		joinStartingAt,
 		joinedMinutes,
 		joinedRange,
 		withoutJoinedTails
-	} from '$lib/availability/episode-offer';
+	} from '$lib/availability/episode-joins';
 	import { flagOn } from '$lib/flags';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
@@ -235,7 +235,8 @@
 	const playableEpisodeCount = $derived(knownRow.count);
 	// What the video sources' answer says past the count: runs that play
 	// past a gap, runs held back, files that hold several episodes
-	// ($lib/availability/episode-offer). `null` with the switch off.
+	// ($lib/availability/episode-offer, the files drawn by
+	// $lib/availability/episode-joins). `null` with the switch off.
 	const offered = $derived(knownRow.offered);
 	const tileNumber = (ep: KitsuEpisode) => ep.number ?? ep.relative_number ?? null;
 	// The video sources' wording for a tile past what plays.

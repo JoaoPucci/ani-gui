@@ -22,6 +22,7 @@
  *   once the failure is worded.
  */
 
+import { clickMode, stepsCapOf } from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { resolveResumeCap } from './resume-episode';
@@ -221,8 +222,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const line = asked ?? entry.id;
 
 		const settings = await deps.getSettings();
-		const mode =
-			modeAsked ?? (deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode);
+		const mode = clickMode(modeAsked, deps.modeFor, match.id, settings.mode);
 		// The viewer moved on while settings loaded: nothing of the
 		// click's provider work, the cap lookup included, is theirs.
 		if (!stillHere()) {
@@ -273,7 +273,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const answered = await deps
 			.steps([
 				{
-					cap: deps.stepsCap ? deps.stepsCap(match.id, resolved.cap) : resolved.cap,
+					cap: stepsCapOf(deps.stepsCap, match.id, resolved.cap),
 					last_watched: last,
 					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
 					kitsu_id: match.id,
