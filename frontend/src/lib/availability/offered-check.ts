@@ -56,9 +56,12 @@ export async function checkOffered(
 			refetch: () => readAgain(args, opts.signal, deps),
 			apply: (again) => tell(asAvailability(again, deps.kinds)),
 			signal: opts.signal
-		});
-	} else if (served.refills.length > 0) {
-		deps.waiter.letGo(served.refills);
+		})
+			.catch(() => {})
+			.finally(() => opts.onRefillEnd?.());
+	} else {
+		if (served.refills.length > 0) deps.waiter.letGo(served.refills);
+		opts.onRefillEnd?.();
 	}
 	return asAvailability(served.data, deps.kinds);
 }

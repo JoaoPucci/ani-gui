@@ -1782,6 +1782,10 @@
 	// beyondPlayable reads it as unbounded, so the warm would resolve
 	// aired-but-uncatalogued padded tiles.
 	let availabilityResolved = $state(false);
+	// Whether the show's answer is all in: answered, and any reading
+	// behind the answer read once more or given up
+	// ($lib/detail/availability-lookup). A jump's aim waits for it.
+	let availabilitySettled = $state(false);
 	// The current lookup's own verdict, for the warm: null while the
 	// question is open or after it failed, never one retained from an
 	// earlier lookup — `showListed` keeps an earlier answer in the same
@@ -1840,6 +1844,7 @@
 					begin: () => writeback.begin(),
 					apply: applyAvailabilityPatch,
 					setResolved: (r) => (availabilityResolved = r),
+					setSettled: (s) => (availabilitySettled = s),
 					setListed: (l) => (warmListed = l)
 				}
 			)
@@ -2287,7 +2292,9 @@
 	// settings land), the strip keeps the joins last answered for the
 	// show, so it does not turn to the episode's own page and back.
 	// Only while that question is out: an answer that fails leaves the
-	// row to the episode's own card.
+	// row to the episode's own card. Only the joins are held: a hole the
+	// last answer drew shows as playable meanwhile, as before the joins
+	// were held, and the steps read the answer on screen.
 	let joinsSeen: { show: string; offered: NonNullable<typeof offered> } | null = null;
 	const stripOffered = $derived.by(() => {
 		const show = detail?.id ?? null;
@@ -2327,7 +2334,7 @@
 		const aim = jumpAim;
 		if (aim === null) return;
 		const tilePage = Math.ceil(tileOf(aim.episode, stripOffered) / UI_PAGE_SIZE);
-		const settled = availabilityResolved;
+		const settled = availabilitySettled;
 		untrack(() => {
 			const next = reaim(aim, tilePage, stripPager.current());
 			if (next.turnTo !== null) gotoPage(next.turnTo);
@@ -2354,7 +2361,7 @@
 		// effect runs on the next microtask.
 		highlightEp = n;
 		// Only an answer still out can move the episode's card.
-		jumpAim = availabilityResolved ? null : { episode: n, page: target };
+		jumpAim = availabilitySettled ? null : { episode: n, page: target };
 		gotoPage(target);
 		jumpInput = '';
 	}

@@ -80,6 +80,14 @@ export function startAvailabilityLookup(
 	// mode or show on the same page — stops its probe too.
 	const run = probeScope.begin();
 	deps.setResolved(false);
+	deps.setSettled?.(false);
+	// Settled once the question is answered and the read once more
+	// behind the answer is over, which may come first.
+	let answered = false;
+	let readAgainOver = false;
+	const sayIfSettled = () => {
+		if (!cancelled && answered && readAgainOver) deps.setSettled?.(true);
+	};
 	deps.setListed(null);
 	const settle = deps.begin();
 	/** Write what `r` establishes, for the page this lookup is for. */
@@ -127,16 +135,27 @@ export function startAvailabilityLookup(
 			// An answer that went out ahead of a source still being read
 			// is read once more when the reading lands, and written the
 			// same way: the question was answered by the first.
-			{ signal: run.signal, onRefill: write }
+			{
+				signal: run.signal,
+				onRefill: write,
+				onRefillEnd: () => {
+					readAgainOver = true;
+					sayIfSettled();
+				}
+			}
 		)
 		.then(write)
 		.catch(() => {
+			// No answer, so nothing is read once more either.
+			readAgainOver = true;
 			// Nothing established. The page keeps what it had for this
 			// audio, and the lazy failure path in the click handler still
 			// surfaces it.
 		})
 		.finally(() => {
 			if (!cancelled) deps.setResolved(true);
+			answered = true;
+			sayIfSettled();
 		});
 	return () => {
 		cancelled = true;

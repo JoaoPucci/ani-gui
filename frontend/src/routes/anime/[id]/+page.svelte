@@ -223,6 +223,10 @@
 	// playableEpisodeCount is still null would treat the cap as
 	// unbounded and resolve aired-but-uncatalogued padded tiles.
 	let availabilityResolved = $state(false);
+	// Whether the show's answer is all in: answered, and any reading
+	// behind the answer read once more or given up
+	// ($lib/detail/availability-lookup). A jump's aim waits for it.
+	let availabilitySettled = $state(false);
 	// The current lookup's own verdict, for the warm: null while the
 	// question is open or after it failed, never one retained from
 	// an earlier lookup — `availability` above keeps an earlier answer
@@ -878,12 +882,14 @@
 		}
 	}
 
-	function gotoPage(p: number) {
+	/** Turns the grid to page `p`, unless it is on it already: the page
+	 *  drawn, or for a jump's re-aim the page asked for, which a turn
+	 *  still loading has moved past the page drawn. */
+	function gotoPage(p: number, against: 'drawn' | 'asked' = 'drawn') {
 		const cap = totalEpisodePages ?? p;
 		const next = Math.min(Math.max(1, p), cap);
-		// Against the page asked for, which a turn still loading has
-		// moved past the page drawn.
-		if (next === parsePageParam(page.url.searchParams)) return;
+		const on = against === 'asked' ? parsePageParam(page.url.searchParams) : episodesPage;
+		if (next === on) return;
 		// Drive the URL — the `?page=` change wakes the $effect above,
 		// which calls fetchEpisodesPage. Calling fetchEpisodesPage
 		// directly here would race the effect: the effect re-runs on
@@ -926,7 +932,7 @@
 		// effect runs on the next microtask.
 		highlightEp = n;
 		// Only an answer still out can move the episode's tile.
-		jumpAim = availabilityResolved ? null : { episode: n, page: target };
+		jumpAim = availabilitySettled ? null : { episode: n, page: target };
 		gotoPage(target);
 		jumpInput = '';
 	}
@@ -951,10 +957,10 @@
 		const aim = jumpAim;
 		if (aim === null) return;
 		const tilePage = Math.ceil(tileOf(aim.episode, offered) / UI_PAGE_SIZE);
-		const settled = availabilityResolved;
+		const settled = availabilitySettled;
 		untrack(() => {
 			const next = reaim(aim, tilePage, null);
-			if (next.turnTo !== null) gotoPage(next.turnTo);
+			if (next.turnTo !== null) gotoPage(next.turnTo, 'asked');
 			const kept = settled ? null : next.aim;
 			if (kept !== aim) jumpAim = kept;
 		});
@@ -1030,6 +1036,7 @@
 					check: checkAvailability,
 					begin: () => writeback.begin(),
 					apply: applyAvailabilityPatch,
+					setSettled: (s) => (availabilitySettled = s),
 					setResolved: (r) => {
 						availabilityResolved = r;
 						if (r) resumeRefresh.resolved();
@@ -1310,6 +1317,7 @@
 		error = null;
 		availabilityRow = null;
 		availabilityResolved = false;
+		availabilitySettled = false;
 		jumpAim = null;
 		highlightEp = null;
 		warmListed = null;
@@ -1383,6 +1391,7 @@
 					// fuzzy-match an unrelated anime and play the wrong show. The lookup
 					// effect below stands down for these.
 					availabilityResolved = true;
+					availabilitySettled = true;
 				}
 				// Override the layout's URL-only default with the
 				// loaded title so the breadcrumb reads the show
