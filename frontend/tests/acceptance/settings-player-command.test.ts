@@ -321,30 +321,43 @@ describe('settings — the backend decides what the command becomes', () => {
 
 describe('settings — a close while the player type changes', () => {
 	it('is held until the change has been asked about and saved', async () => {
-		await open();
-		let answer = () => {};
-		server.use(
-			http.get(`${API_BASE}/api/external-player/after-kind-change`, async () => {
-				await new Promise<void>((resolve) => (answer = resolve));
-				return HttpResponse.json<string>('vlc');
-			})
-		);
-		type(m.settings_external_player_kind_vlc()).click();
-		await settle();
-		// The window closes while the backend is still asked.
-		let flushed = false;
-		const flush = pendingWrites.flush().then(() => (flushed = true));
-		await settle();
-		expect(flushed).toBe(false);
-		answer();
-		await flush;
-		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+		// What the window is told: main holds a close only once told
+		// that writes wait.
+		const told: boolean[] = [];
+		(window as unknown as { aniGui?: unknown }).aniGui = {
+			settings: { pending: (p: boolean) => told.push(p), onFlush: () => {} }
+		};
+		try {
+			await open();
+			let answer: (() => void) | null = null;
+			server.use(
+				http.get(`${API_BASE}/api/external-player/after-kind-change`, async () => {
+					await new Promise<void>((resolve) => (answer = resolve));
+					return HttpResponse.json<string>('vlc');
+				})
+			);
+			type(m.settings_external_player_kind_vlc()).click();
+			await vi.waitFor(() => expect(answer).not.toBeNull(), { timeout: 3000 });
+			// The backend is still asked: the window was told writes wait.
+			expect(told.at(-1)).toBe(true);
+			// The window closes.
+			let flushed = false;
+			const flush = pendingWrites.flush().then(() => (flushed = true));
+			await settle();
+			expect(flushed).toBe(false);
+			answer!();
+			await flush;
+			expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+			await vi.waitFor(() => expect(told.at(-1)).toBe(false));
+		} finally {
+			delete (window as unknown as { aniGui?: unknown }).aniGui;
+		}
 	});
 
 	it('a page opened again while a type change is still asked about reads after it saves', async () => {
 		let stored: Config = { ...CONFIG };
 		await open();
-		let answer = () => {};
+		let answer: (() => void) | null = null;
 		server.use(
 			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
 			http.put(`${API_BASE}/api/settings`, async ({ request }) => {
@@ -358,12 +371,12 @@ describe('settings — a close while the player type changes', () => {
 			})
 		);
 		type(m.settings_external_player_kind_vlc()).click();
-		await settle();
+		await vi.waitFor(() => expect(answer).not.toBeNull(), { timeout: 3000 });
 		// Left while the backend is still asked, and opened again.
 		unmount(app!);
 		app = mount(SettingsPage, { target });
 		await settle();
-		answer();
+		answer!();
 		await vi.waitFor(() => expect(command()?.value).toBe('vlc'), { timeout: 3000 });
 		expect(type(m.settings_external_player_kind_vlc()).getAttribute('aria-pressed')).toBe('true');
 	});
