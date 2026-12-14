@@ -51,8 +51,8 @@ export function playableTop(count: number | null, offered: OfferedEpisodes | nul
 	return (offered?.alsoPlayable ?? []).reduce((top, span) => Math.max(top, span.to), count);
 }
 
-/** The last episode a Continue card may name: as far as episodes play,
- *  and on through every one held back, so the episode the viewer's
+/** The last episode a Continue card or a show page's Play may name: as
+ *  far as episodes play, and on through every one held back, so the episode the viewer's
  *  history leads to is named while it cannot be played right now (an
  *  episode just aired that no source carries yet, a hole). `null`
  *  while the count is not known. */

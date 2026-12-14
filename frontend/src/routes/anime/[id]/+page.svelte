@@ -145,7 +145,7 @@
 	import { askedCopy } from '$lib/versions/served-copy';
 	import { versionLabel } from '$lib/versions/version-label';
 	import { followPlayed } from '$lib/play/played-episode';
-	import { computePlayLabel, heldLabel, isSingleVideo } from '$lib/detail/play-label';
+	import { computePlayLabel, heldLabel, isSingleVideo, labelEpisode } from '$lib/detail/play-label';
 	import { isMusicSubtype } from '$lib/history/resolve';
 	import {
 		audioKey,
@@ -1701,9 +1701,9 @@
 	 *  episodes gets Replay of the last aired one instead of Continue
 	 *  into an unaired episode, and reaches the runs that play past a
 	 *  gap ($lib/availability/episode-offer), as the player's steps do.
-	 *  Home's Continue card asks on through the episodes held back too
-	 *  ($lib/history/continue-held), so it can name one this page draws
-	 *  as a held tile. */
+	 *  It asks on through the episodes held back too, as Home's Continue
+	 *  card does ($lib/history/continue-held), so Play names the episode
+	 *  the card names, held or not. */
 	const pageSteps = new StepsBook(askSteps);
 	onDestroy(() => pageSteps.end());
 	/** The copy a steps question about the show in `mode` names. */
@@ -1764,15 +1764,18 @@
 	// While the answer for the page as it is now is out, the button keeps
 	// the label it had ($lib/detail/play-label).
 	const holdLabel = heldLabel();
-	const playLabel = $derived.by(() => {
-		const state = holdLabel(
+	const playState = $derived(
+		holdLabel(
 			computePlayLabel({
 				isSingleVideo: singleVideo,
 				resumeEntry,
 				defaultEpisode: pageSteps.now('page')?.resume.episode ?? null,
 				leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null)
 			})
-		);
+		)
+	);
+	const playLabel = $derived.by(() => {
+		const state = playState;
 		switch (state.kind) {
 			case 'watch':
 				return m.detail_play_button_watch();
@@ -1790,13 +1793,12 @@
 	});
 
 	/** Whether the episode Play names cannot be played right now: drawn
-	 *  on the button as its tile draws it, and checked again on a click. */
-	const playHeld = $derived.by(() => {
-		const ep = pageSteps.now('page')?.resume.episode ?? null;
-		return (
-			sourcesOn && !singleVideo && ep !== null && beyondOffered(ep, playableEpisodeCount, offered)
-		);
-	});
+	 *  on the button as its tile draws it, and checked again on a click.
+	 *  Read from the label the button shows, so the mark stays with the
+	 *  words while where Play goes is asked again. */
+	const playHeld = $derived(
+		sourcesOn && beyondOffered(labelEpisode(playState), playableEpisodeCount, offered)
+	);
 
 	async function startPlay(ep: number, place?: number, asked?: 'sub') {
 		const title = playTitle();
@@ -1919,14 +1921,17 @@
 	// history is episode 1 regardless of the cap — block the primary CTA
 	// too.
 	const nothingAiredYet = $derived(airedCap(episodeCap, airing) === 0);
+	/** The same for Play, which also names an episode held back: a show
+	 *  whose every aired episode is held (a film no source carries yet)
+	 *  has something for Play to name and check again, while Download
+	 *  still has nothing to fetch. */
+	const playUnaired = $derived(airedCap(heldTop(episodeCap, offered), airing) === 0);
 
 	/** The primary button's words: when the show airs, before anything
 	 *  has, and its play label after. The row's placeholder sets them
 	 *  too, so it wraps where the buttons will; the answer it waits for
 	 *  can still change them, where it changes the count they name. */
-	const playText = $derived(
-		nothingAiredYet ? unairedLabel(airing?.next_airing_at ?? null) : playLabel
-	);
+	const playText = $derived(playUnaired ? unairedLabel(airing?.next_airing_at ?? null) : playLabel);
 
 	/** Waits, busy, while the resume row is being read again — it is
 	 *  the one a click goes on from — for at most a bound; whether the
@@ -1959,14 +1964,14 @@
 	}
 
 	async function onPlay() {
-		if (nothingAiredYet || airingIsPending) return;
+		if (playUnaired || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
-		if (nothingAiredYet || airingIsPending) return;
+		if (playUnaired || airingIsPending) return;
 		// The episode may be asked for first: the click acts on its
 		// answer only while it still holds the page.
 		const known = whileHeld(defaultEpisode(), actions.click());
 		const episode = known instanceof Promise ? await known : known;
-		if (episode === null || nothingAiredYet || airingIsPending) return;
+		if (episode === null || playUnaired || airingIsPending) return;
 		// A place kept inside a file that holds several episodes opens
 		// that file where the episode begins ($lib/play/opened-inside).
 		// The play is asked with the later episode whose place it opens.
@@ -2001,8 +2006,12 @@
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		const known = whileHeld(defaultEpisode(), actions.click());
-		const episode = known instanceof Promise ? await known : known;
-		if (episode === null || !detail || nothingAiredYet || airingIsPending) return;
+		const named = known instanceof Promise ? await known : known;
+		if (named === null || !detail || nothingAiredYet || airingIsPending) return;
+		// Play may name an episode held back; the dialog opens on the last
+		// episode that plays, the furthest it can fetch.
+		const top = airedCap(playableTop(episodeCap, offered), airing);
+		const episode = top !== null && top > 0 ? Math.min(named, top) : named;
 		const mode = audio;
 		const quality = downloadQuality(config);
 		// `episode_count` must stay Kitsu's announced total — that's
@@ -2201,7 +2210,16 @@
 								>
 									<span class="btn action-skel" aria-hidden="true">
 										<span aria-hidden="true">▸</span>
-										<span>{playText}</span>
+										{#if playHeld}
+											<span class="play-words">
+												<span>{playText}</span>
+												<span class="play-held"
+													>{m.detail_ep_held()} · {m.detail_ep_held_again()}</span
+												>
+											</span>
+										{:else}
+											<span>{playText}</span>
+										{/if}
 									</span>
 									<span class="btn action-skel" aria-hidden="true">
 										<span aria-hidden="true">↓</span>
@@ -2215,8 +2233,8 @@
 									class:btn-held={playHeld}
 									style:--btn-glow="var(--accent)"
 									onclick={onPlay}
-									disabled={actionBusy || resumeWaiting || nothingAiredYet || airingIsPending}
-									title={nothingAiredYet ? m.detail_ep_unaired_tooltip() : undefined}
+									disabled={actionBusy || resumeWaiting || playUnaired || airingIsPending}
+									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
 								>
 									<span aria-hidden="true">▸</span>
 									{#if playHeld}
@@ -2708,6 +2726,10 @@
 									{@const join = joinStartingAt(n, offered)}
 									{@const capGated =
 										!air.unaired && beyondOffered(n, playableEpisodeCount, offered)}
+									<!-- A joined file is timed as on the main grid. The grid is
+									     drawn only while no count is known, so nothing on it is
+									     held past one. -->
+									{@const fileMinutes = join ? joinedMinutes(join) : null}
 									<li
 										class:ep-highlight={n === highlightTile}
 										data-ep-num={n}
@@ -2762,7 +2784,11 @@
 												<span class="ep-title"
 													>{m.detail_episode_placeholder_title({ num: String(n) })}</span
 												>
-												<span class="ep-meta">{m.detail_episode_placeholder_meta()}</span>
+												<span class="ep-meta"
+													>{fileMinutes
+														? m.detail_episode_length_suffix({ minutes: String(fileMinutes) })
+														: m.detail_episode_placeholder_meta()}</span
+												>
 											</span>
 										</button>
 									</li>
