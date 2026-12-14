@@ -365,4 +365,17 @@ describe('a check beside the rest of the list', () => {
 		release();
 		await toggled;
 	});
+
+	it('a switch whose write failed and whose telling threw is read as the backend keeps it', async () => {
+		const t = control([row('a'), row('b')]);
+		await t.c.load();
+		t.deps.saveOff.mockRejectedValueOnce(new Error('refused'));
+		t.deps.failed.mockImplementationOnce(() => {
+			throw new Error('the page is gone');
+		});
+		await expect(t.c.toggle('b')).rejects.toThrow('the page is gone');
+		// The backend kept b on; the next read says so.
+		await t.c.checkOn();
+		expect(t.last().rows.find((r) => r.id === 'b')?.on).toBe(true);
+	});
 });
