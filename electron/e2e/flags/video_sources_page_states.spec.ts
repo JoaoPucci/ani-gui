@@ -122,9 +122,9 @@ async function routePages(
 	page: Page,
 	on: boolean,
 	locale: string
-): Promise<{ dubChecks: number; checks: number }> {
+): Promise<{ dubChecks: number; playerChecks: number }> {
 	let homeAsked: (() => void) | null = null;
-	const asked = { dubChecks: 0, checks: 0 };
+	const asked = { dubChecks: 0, playerChecks: 0 };
 	await page.route('**/api/**', async (r) => {
 		const u = new URL(r.request().url());
 		const p = u.pathname;
@@ -172,7 +172,9 @@ async function routePages(
 			return j({ cached: { [GONE_ID]: false }, playable_episode_counts: {} });
 		}
 		if (p === '/api/availability') {
-			asked.checks += 1;
+			// A page's own check; Home's Continue probes ask in the
+			// background.
+			if (body().background !== true) asked.playerChecks += 1;
 			return j(checked(on, body().kitsu_id as string | undefined));
 		}
 		if (p === '/api/play/dub-check') {
@@ -391,8 +393,7 @@ for (const on of [false, true]) {
 					timeout: 30_000
 				});
 			} else {
-				// The checks Home asked before the player opened.
-				const before = asked.checks;
+				const before = asked.playerChecks;
 				await follow(page, `/play/${SHOW_ID}?session=s-dub&episode=3&kind=mp4&dubcheck=1`);
 				await expect(page.locator('.now-playing')).toBeVisible({
 					timeout: 30_000
@@ -401,7 +402,7 @@ for (const on of [false, true]) {
 				// session, and asks for the show's check only once the show's
 				// detail is in: once its own check has come, the dub check was
 				// never asked, and no slip is drawn.
-				await expect.poll(() => asked.checks, { timeout: 30_000 }).toBeGreaterThan(before);
+				await expect.poll(() => asked.playerChecks, { timeout: 30_000 }).toBeGreaterThan(before);
 				expect(asked.dubChecks).toBe(0);
 				await expect(page.getByTestId('dub-slip')).toHaveCount(0);
 			}

@@ -19,7 +19,7 @@ import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
-import { page, setParams } from './page-state.svelte';
+import { page, setParams, setUrl } from './page-state.svelte';
 import { appConfig, kitsuRef } from './home-handlers';
 import { watchPageFetches, type PageFetch } from './page-fetches';
 import { m } from '../../src/lib/paraglide/messages';
@@ -89,7 +89,28 @@ afterEach(() => {
 	localStorage.clear();
 	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge;
 	bridge = null;
+	restoreScroll?.();
+	restoreScroll = null;
+	vi.mocked(goto).mockImplementation(async () => {});
+	// A case whose navigations land leaves no page behind it.
+	setUrl(page.url.pathname);
 });
+
+/** The episodes whose tile a spotlight scrolled to. */
+function watchScrolls(): string[] {
+	const scrolled: string[] = [];
+	const proto = Element.prototype as { scrollIntoView?: (o?: unknown) => void };
+	const before = proto.scrollIntoView;
+	proto.scrollIntoView = function (this: Element) {
+		const n = this.getAttribute('data-ep-num');
+		if (n !== null) scrolled.push(n);
+	};
+	restoreScroll = () => {
+		proto.scrollIntoView = before;
+	};
+	return scrolled;
+}
+let restoreScroll: (() => void) | null = null;
 
 /** The sources' offer: as above, or with five back once checked. */
 function offer(fiveBack: boolean): ShowOffer {
@@ -128,7 +149,13 @@ function episodes(upto = 12): KitsuEpisode[] {
  *  `checked` says whether a check again has been asked. */
 function useBackend(
 	answer: (checked: boolean) => ShowOffer | AvailabilityResponse,
-	opts: { dubWithout?: number[]; kitsuUpto?: number; watched?: number } = {}
+	opts: {
+		dubWithout?: number[];
+		kitsuUpto?: number;
+		watched?: number;
+		/** The show's check answers once this resolves. */
+		answerGate?: Promise<void>;
+	} = {}
 ) {
 	let checked = false;
 	server.use(
@@ -143,6 +170,7 @@ function useBackend(
 		),
 		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 			const body = (await request.json()) as { bypass_cache?: boolean };
+			await opts.answerGate;
 			if (body.bypass_cache === true) checked = true;
 			return HttpResponse.json<ShowOffer | AvailabilityResponse>(answer(checked));
 		}),
@@ -308,6 +336,7 @@ describe('a show page with the video sources on', () => {
 
 	it("turns to the joined file's page for a jump to its later episode across a page", async () => {
 		launchWithSources();
+		const scrolled = watchScrolls();
 		useBackend(
 			() => ({
 				available: true,
@@ -346,8 +375,61 @@ describe('a show page with the video sources on', () => {
 			() => expect(tile(12)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
 			{ timeout: 5000 }
 		);
+		await vi.waitFor(() => expect(scrolled).toContain('12'), { timeout: 5000 });
 		// The file's page, not the one 13 alone would be on.
 		expect(goto).not.toHaveBeenCalledWith(expect.stringContaining('page=2'), expect.anything());
+	});
+
+	it("re-aims a jump made before the show's answer at the joined file's tile once it lands", async () => {
+		launchWithSources();
+		const scrolled = watchScrolls();
+		let answer = () => {};
+		useBackend(
+			() => ({
+				available: true,
+				episode_count: 14,
+				extra_episodes: [],
+				known_upto: 14,
+				also_playable: [],
+				withheld: [],
+				joined: [{ first: 12, last: 13, secs: 2866 }],
+				pending: false,
+				revision: 'r14'
+			}),
+			{ kitsuUpto: 14, answerGate: new Promise<void>((r) => (answer = r)) }
+		);
+		// The catalogue counts fourteen, so the jump takes 13.
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, 'A Holed Show', 14),
+					status: 'finished'
+				})
+			)
+		);
+		app = mount(DetailPage, { target });
+
+		// The grid is in, the show's answer not yet.
+		await vi.waitFor(() => expect(tile(12)).not.toBeNull(), { timeout: 5000 });
+		// The jump's turn of the page lands, as in the app.
+		vi.mocked(goto).mockImplementation(async (to) => {
+			const url = new URL(String(to), 'http://127.0.0.1');
+			setUrl(url.pathname, Object.fromEntries(url.searchParams));
+		});
+		const jump = target.querySelector<HTMLInputElement>(
+			`input[aria-label="${m.detail_episodes_jump_placeholder()}"]`
+		)!;
+		jump.value = '13';
+		jump.dispatchEvent(new Event('input', { bubbles: true }));
+		jump.form!.requestSubmit();
+		// Thirteen alone is on page two, where the jump turned.
+		await vi.waitFor(() => expect(tile(13)).not.toBeNull(), { timeout: 5000 });
+		answer();
+		await vi.waitFor(
+			() => expect(tile(12)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{ timeout: 5000 }
+		);
+		await vi.waitFor(() => expect(scrolled).toContain('12'), { timeout: 5000 });
 	});
 
 	it('checks a held tile again on a click, and plays it at once when it is back', async () => {
