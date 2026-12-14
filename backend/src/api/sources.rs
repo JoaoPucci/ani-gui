@@ -163,7 +163,6 @@ fn rows(state: &Arc<AppState>) -> SourcesList {
     }
 }
 
-/// The wire's row for `listed`, whose health is `health`.
 /// The present moment, in wall-clock milliseconds since 1970-01-01.
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -171,6 +170,8 @@ fn now_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// The wire's row for `listed`, whose health is `health`, read at
+/// `health_stamp`.
 fn row(listed: Listed, health: Health, health_stamp: u64) -> SourceRow {
     let descriptor = listed.id.descriptor();
     let names = |ids: &[SourceId]| -> Vec<String> {

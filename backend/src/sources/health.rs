@@ -236,8 +236,9 @@ static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static LAST_STAMP: AtomicU64 = AtomicU64::new(0);
 
 /// The stamp for a reading taken at `now_ms`, wall-clock milliseconds,
-/// after one stamped `last`: past it, and never behind the clock, so a
-/// process started later stamps past every reading of one before it.
+/// after one stamped `last`: past it, and never behind the clock. Stamps
+/// are compared only within one backend's life: the page that reads
+/// them does not outlive the backend that drew them.
 #[must_use]
 pub const fn next_stamp(last: u64, now_ms: u64) -> u64 {
     let past = last.saturating_add(1);
