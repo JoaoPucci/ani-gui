@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { UNKNOWN_COUNT_TILES, skeletonTiles } from './episode-skeleton';
+import { UNKNOWN_COUNT_TILES, fallbackEpisodeNumbers, skeletonTiles } from './episode-skeleton';
 
 describe("the episode list's placeholder", () => {
 	it('draws a whole page of tiles for a show with more episodes than a page', () => {
@@ -41,6 +41,56 @@ describe("the episode list's placeholder", () => {
 						drawn += tiles;
 					}
 					expect(drawn).toBe(count);
+				}
+			)
+		);
+	});
+});
+
+describe('fallbackEpisodeNumbers', () => {
+	it("numbers a page's tiles from the page's first episode", () => {
+		expect(fallbackEpisodeNumbers(null, 1, 12)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+		expect(fallbackEpisodeNumbers(null, 2, 12)).toEqual([
+			13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+		]);
+	});
+
+	it('stops at the count when one is known', () => {
+		expect(fallbackEpisodeNumbers(30, 3, 12)).toEqual([25, 26, 27, 28, 29, 30]);
+		expect(fallbackEpisodeNumbers(5, 1, 12)).toEqual([1, 2, 3, 4, 5]);
+	});
+
+	it('draws nothing for a page past the count', () => {
+		expect(fallbackEpisodeNumbers(30, 4, 12)).toEqual([]);
+	});
+
+	it('every number is on the page and within the count, in order', () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.integer({ min: 1, max: 500 }), { nil: null }),
+				fc.integer({ min: 1, max: 60 }),
+				fc.integer({ min: 1, max: 30 }),
+				(count, page, pageSize) => {
+					const got = fallbackEpisodeNumbers(count, page, pageSize);
+					const first = (page - 1) * pageSize + 1;
+					return (
+						got.length <= pageSize &&
+						got.every((n, i) => n === first + i && (count === null || n <= count))
+					);
+				}
+			)
+		);
+	});
+
+	it('draws a full page while the count reaches past it', () => {
+		fc.assert(
+			fc.property(
+				fc.option(fc.integer({ min: 1, max: 500 }), { nil: null }),
+				fc.integer({ min: 1, max: 60 }),
+				fc.integer({ min: 1, max: 30 }),
+				(count, page, pageSize) => {
+					fc.pre(count === null || count >= page * pageSize);
+					return fallbackEpisodeNumbers(count, page, pageSize).length === pageSize;
 				}
 			)
 		);

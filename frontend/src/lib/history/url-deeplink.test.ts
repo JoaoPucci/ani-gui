@@ -44,6 +44,18 @@ describe('decideEpisodeFetchAction', () => {
 		expect(got).toBe('fetch-initial');
 	});
 
+	it("returns 'noop' while the first fetch is out", () => {
+		// The page-driving effect re-runs on the loading flag the first
+		// fetch sets; asked again then, it sent that fetch twice.
+		const got = decideEpisodeFetchAction({
+			episodes: null,
+			episodesPage: 1,
+			episodesLoading: true,
+			targetPage: 2
+		});
+		expect(got).toBe('noop');
+	});
+
 	it("returns 'noop' when the target matches the current page", () => {
 		const got = decideEpisodeFetchAction({
 			episodes: [],
@@ -129,7 +141,7 @@ describe('parsePageParam (properties)', () => {
 });
 
 describe('decideEpisodeFetchAction (properties)', () => {
-	it("returns 'fetch-initial' iff episodes is null", () => {
+	it("returns 'fetch-initial' iff episodes is null and no fetch is out", () => {
 		fc.assert(
 			fc.property(
 				fc.boolean(),
@@ -143,20 +155,22 @@ describe('decideEpisodeFetchAction (properties)', () => {
 						episodesLoading,
 						targetPage
 					});
-					return episodesNull ? action === 'fetch-initial' : action !== 'fetch-initial';
+					const initial = episodesNull && !episodesLoading;
+					return initial ? action === 'fetch-initial' : action !== 'fetch-initial';
 				}
 			)
 		);
 	});
 
-	it("never returns 'fetch' while a fetch is already in flight", () => {
+	it('never asks while a fetch is already in flight', () => {
 		fc.assert(
 			fc.property(
+				fc.boolean(),
 				fc.integer({ min: 1, max: 10 }),
 				fc.integer({ min: 1, max: 10 }),
-				(episodesPage, targetPage) => {
+				(episodesNull, episodesPage, targetPage) => {
 					const action = decideEpisodeFetchAction({
-						episodes: [],
+						episodes: episodesNull ? null : [],
 						episodesPage,
 						episodesLoading: true,
 						targetPage

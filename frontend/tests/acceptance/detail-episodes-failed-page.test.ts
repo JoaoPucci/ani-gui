@@ -94,12 +94,21 @@ function kitsuPage(p: number): KitsuEpisode[] {
  * The show's reads, with Kitsu's episode pages answered by `answer`,
  * and every episode-page request counted by its Kitsu page.
  */
-function serve(answer: (kitsuPage: number) => 'ok' | 'fail') {
+function serve(
+	answer: (kitsuPage: number) => 'ok' | 'fail',
+	show: { announced: boolean; availability: 'ok' | 'fail' } = {
+		announced: true,
+		availability: 'ok'
+	}
+) {
 	const asked = new Map<number, number>();
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig())),
 		http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
-			HttpResponse.json<KitsuAnimeRef>(kitsuRef(KITSU_ID, TITLE, EPISODE_COUNT))
+			HttpResponse.json<KitsuAnimeRef>({
+				...kitsuRef(KITSU_ID, TITLE, EPISODE_COUNT),
+				episode_count: show.announced ? EPISODE_COUNT : null
+			})
 		),
 		http.get(`${API_BASE}/api/kitsu/episodes/:id`, async ({ request }) => {
 			const p = Number(new URL(request.url).searchParams.get('page') ?? '1');
@@ -114,13 +123,15 @@ function serve(answer: (kitsuPage: number) => 'ok' | 'fail') {
 			return HttpResponse.json<KitsuEpisode[]>(kitsuPage(p));
 		}),
 		http.post(`${API_BASE}/api/availability`, () =>
-			HttpResponse.json<AvailabilityResponse>(
-				availabilityAnswer({
-					available: true,
-					episode_count: EPISODE_COUNT,
-					extra_episodes: []
-				})
-			)
+			show.availability === 'fail'
+				? errorAnswer(503)
+				: HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({
+							available: true,
+							episode_count: EPISODE_COUNT,
+							extra_episodes: []
+						})
+					)
 		)
 	);
 	return { asked: (p: number) => asked.get(p) ?? 0 };
@@ -184,5 +195,53 @@ describe('detail route — an episode page that fails to load', () => {
 		expect(kitsu.asked(2)).toBeGreaterThan(before);
 		expect(tile(13)?.textContent).toContain('Episode 13');
 		expect(tryAgain()).toBeNull();
+	});
+
+	it('hands the focus its Try again held to the episodes heading as the episodes land', async () => {
+		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
+		let kitsuUp = false;
+		serve(() => (kitsuUp ? 'ok' : 'fail'));
+
+		app = mount(DetailPage, { target });
+		await until(() => tryAgain() !== null, 'the Try again button');
+
+		kitsuUp = true;
+		const button = tryAgain()!;
+		button.focus();
+		expect(document.activeElement).toBe(button);
+		button.click();
+		await until(() => note() === null, 'the note to leave');
+		expect(document.activeElement).toBe(target.querySelector('h2.ep-section-heading'));
+	});
+
+	it('numbers its placeholder tiles from the page it is on when no count is known', async () => {
+		// No announced count and no answer from the provider: the grid
+		// has nothing to pad the page with and falls back to numbered
+		// tiles. Those are the page's own, not the first page's.
+		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
+		serve(() => 'fail', { announced: false, availability: 'fail' });
+
+		app = mount(DetailPage, { target });
+		await until(() => note() !== null, 'the episodes note');
+		await until(() => tile(13) !== null, 'the page-2 placeholder tiles');
+		expect(tile(1)).toBeNull();
+		expect(tile(24)).not.toBeNull();
+		expect(tile(25)).toBeNull();
+	});
+});
+
+describe('detail route — opening a show', () => {
+	it("asks Kitsu for the grid's episode page once", async () => {
+		// The page-driving effect starts the first fetch and re-runs on
+		// that fetch's own loading flag; asked again then, it sent every
+		// show's first episode page twice, and the second answer could
+		// land after a Try again had already put the grid right.
+		setUrl(`/anime/${KITSU_ID}`);
+		const kitsu = serve(() => 'ok');
+
+		app = mount(DetailPage, { target });
+		await until(() => tile(1) !== null, 'the first page');
+		await settle(300);
+		expect(kitsu.asked(1)).toBe(1);
 	});
 });

@@ -24,3 +24,16 @@ export function skeletonTiles(count: number | null, page: number, pageSize: numb
 	const left = count - (Math.max(1, page) - 1) * pageSize;
 	return Math.min(pageSize, Math.max(1, left));
 }
+
+/** The episode numbers the grid's numbered fallback draws for `page`
+ *  (from 1) when it has no episodes to show, of a list of `count`
+ *  episodes (null when not known), `pageSize` to a page. Stub. */
+export function fallbackEpisodeNumbers(
+	count: number | null,
+	page: number,
+	pageSize: number
+): number[] {
+	void page;
+	const n = count ? Math.min(pageSize, count) : pageSize;
+	return Array.from({ length: n }, (_, k) => k + 1);
+}
