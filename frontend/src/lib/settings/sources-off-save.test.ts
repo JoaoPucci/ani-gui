@@ -48,6 +48,29 @@ describe('the switched-off list a Settings switch saves', () => {
 		expect(p.deps.landed).not.toHaveBeenCalled();
 	});
 
+	it('waits for a write still out, then holds and sends the list over the settings as they then stand', async () => {
+		const p = page(config([]));
+		let release = () => {};
+		void p.deps.inTurn(() => new Promise<void>((resolve) => (release = resolve)));
+		const saving = saveSourcesOff(p.deps, ['a']);
+		await Promise.resolve();
+		expect(p.deps.put).not.toHaveBeenCalled();
+		// The write still out changed another setting.
+		p.deps.write({ ...p.cfg()!, mode: 'dub' });
+		release();
+		await saving;
+		expect(p.deps.put).toHaveBeenCalledWith({ ...config(['a']), mode: 'dub' });
+	});
+
+	it('a write that fails puts the list back before the next write takes its turn', async () => {
+		const p = page(config(['b']));
+		p.deps.put.mockRejectedValueOnce(new Error('refused'));
+		const saving = saveSourcesOff(p.deps, ['a', 'b']);
+		const next = p.deps.inTurn(async () => p.cfg()?.sources_off);
+		await expect(saving).rejects.toThrow('refused');
+		await expect(next).resolves.toEqual(['b']);
+	});
+
 	it('settings not read yet save nothing', async () => {
 		const p = page(null);
 		await expect(saveSourcesOff(p.deps, ['a'])).rejects.toThrow();
