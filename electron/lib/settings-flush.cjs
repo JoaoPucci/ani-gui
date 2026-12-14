@@ -17,13 +17,23 @@
  * `setTimer(fn, ms)` and `clearTimer(handle)` run the bound.
  */
 function createSettingsFlush({ boundMs, setTimer, clearTimer }) {
-  void boundMs;
-  void setTimer;
-  void clearTimer;
+  let pending = false;
+  // The close held while the renderer flushes, until it answers or the
+  // bound passes; then the close made again goes through, once.
+  let held = null;
+  let letThrough = false;
+  function goAhead() {
+    if (!held) return;
+    const { timer, close } = held;
+    held = null;
+    clearTimer(timer);
+    letThrough = true;
+    close();
+  }
   return {
     /** What the renderer said: whether it has writes waiting. */
     setPending(flag) {
-      void flag;
+      pending = flag === true;
     },
     /**
      * A close of the window. `quitting` says a quit has gone ahead
@@ -32,14 +42,24 @@ function createSettingsFlush({ boundMs, setTimer, clearTimer }) {
      * whether this close was held.
      */
     closing(event, { quitting, ask, close }) {
-      void event;
-      void quitting;
-      void ask;
-      void close;
-      return false;
+      if (letThrough) {
+        letThrough = false;
+        return false;
+      }
+      if (held) {
+        event.preventDefault();
+        return true;
+      }
+      if (quitting || !pending) return false;
+      event.preventDefault();
+      held = { timer: setTimer(goAhead, boundMs), close };
+      ask();
+      return true;
     },
     /** The renderer has flushed. */
-    flushed() {},
+    flushed() {
+      goAhead();
+    },
   };
 }
 

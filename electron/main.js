@@ -86,6 +86,7 @@ const envs = childEnvs.userEnvs(process, LAUNCH_ENV);
 const { asUser } = envs;
 const openExternal = (url) => asUser(() => shell.openExternal(url));
 const { closePromptOptions, handleBeforeQuit } = require("./lib/quit.cjs");
+const { createSettingsFlush } = require("./lib/settings-flush.cjs");
 const { bootFailureDialog, showBounded } = require("./lib/boot-failure.cjs");
 const { messagesFor, resolveLocale } = require("./lib/main-messages.cjs");
 const { splashWords, stallTexts } = require("./lib/splash-progress.cjs");
@@ -717,7 +718,19 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   // Catch the X-button / window-close path. The before-quit hook
   // below covers Cmd+Q / dock-quit / OS shutdown; both reuse the
   // same guard so wording stays consistent across exit paths.
-  win.on("close", (e) => maybePromptOnClose(win, e));
+  win.on("close", (e) => {
+    if (maybePromptOnClose(win, e)) return;
+    // Then the Settings writes still to send. A quit that has gone
+    // ahead has already stopped the backend: nothing could land, and
+    // holding its close would cancel the quit.
+    settingsFlush.closing(e, {
+      quitting: quitGoingAhead,
+      ask: () => win.webContents.send("ani-gui:settings:flush"),
+      close: () => {
+        if (!win.isDestroyed()) win.close();
+      },
+    });
+  });
 
   // Keep the renderer's custom maximize/restore button in sync with the
   // real window state — the user can also maximize via the WM (super+up,
@@ -980,6 +993,20 @@ ipc.on("ani-gui:active-downloads", (_event, count) => {
   if (typeof count !== "number" || !Number.isFinite(count) || count < 0) return;
   activeDownloadCount = Math.floor(count);
 });
+
+// The Settings writes the renderer still has to send (see preload's
+// `settings`): a close while it has them is held until the renderer has
+// flushed, for at most SETTINGS_FLUSH_MS (lib/settings-flush.cjs).
+const SETTINGS_FLUSH_MS = 3000;
+const settingsFlush = createSettingsFlush({
+  boundMs: SETTINGS_FLUSH_MS,
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (timer) => clearTimeout(timer),
+});
+ipc.on("ani-gui:settings:pending", (_event, pending) => {
+  settingsFlush.setPending(pending === true);
+});
+ipc.on("ani-gui:settings:flushed", () => settingsFlush.flushed());
 
 // Synchronous read of the current locale from config.toml. The renderer
 // needs this on EVERY load (not just at first window creation) because

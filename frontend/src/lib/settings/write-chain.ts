@@ -17,18 +17,25 @@ import { landed, saveFailed, type ErrorAction, type ErrorBlock } from './error-b
  *  write run before it has settled, and answers what it answers.
  *  `changed` hears each time whether a write is out changes. */
 export function createWriteChain(changed: () => void = () => {}) {
-	void changed;
 	let tail: Promise<unknown> = Promise.resolve();
+	let out = 0;
 	function run<T>(write: () => Promise<T>): Promise<T> {
+		out += 1;
+		changed();
 		const turn = tail.then(write);
-		tail = turn.catch(() => {});
+		tail = turn
+			.catch(() => {})
+			.then(() => {
+				out -= 1;
+				changed();
+			});
 		return turn;
 	}
 	return Object.assign(run, {
 		/** Settles once every write started so far has settled. */
 		last: () => tail,
 		/** Whether a write run is still out. */
-		busy: () => false
+		busy: () => out > 0
 	});
 }
 
@@ -41,7 +48,14 @@ export const READ_WAIT_MS = 3000;
 // One chain for every Settings page of the run (the app runs one
 // instance): a page opened while the last one's write is still out
 // reads, and writes, after it.
-let shared = createWriteChain();
+let shared = createWriteChain(() => sharedChanged());
+let sharedChanged = () => {};
+
+/** `changed` hears each time whether a Settings write is out changes
+ *  ($lib/settings/pending-writes). */
+export function watchSettingsWrites(changed: () => void): void {
+	sharedChanged = changed;
+}
 
 /** The writes of every Settings page of this run. */
 export function settingsWrites(): WriteChain {
@@ -63,7 +77,7 @@ export function settled(run: WriteChain, boundMs: number): Promise<void> {
 
 /** A fresh chain of Settings writes, for a test scenario of its own. */
 export function __resetSettingsWritesForTests(): void {
-	shared = createWriteChain();
+	shared = createWriteChain(() => sharedChanged());
 }
 
 /** Save the settings `read` gives at the write's turn, with `put`, and

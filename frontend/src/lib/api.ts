@@ -106,6 +106,13 @@ declare global {
 			 *  Electron main so the close handler can decide whether
 			 *  to prompt the user before quitting. Fire-and-forget. */
 			notifyActiveDownloads?: (count: number) => void;
+			/** The Settings writes still to send: told to Electron main,
+			 *  which holds the window's close while the renderer flushes
+			 *  them ($lib/settings/pending-writes). */
+			settings?: {
+				pending: (pending: boolean) => void;
+				onFlush: (flush: () => Promise<void>) => void;
+			};
 			/** Open an https URL in the OS browser. Used by the
 			 *  /account page's Privacy Policy link. */
 			openExternal?: (url: string) => Promise<boolean>;

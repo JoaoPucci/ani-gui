@@ -54,6 +54,7 @@
 		settled
 	} from '$lib/settings/write-chain';
 	import { createTypedWrite } from '$lib/settings/typed-write';
+	import { pendingWrites } from '$lib/settings/pending-writes';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
 		{ key: 'released', label: m.watchorder_setting_released }
@@ -159,8 +160,18 @@
 	// settings at its turn: a read inside the page's teardown can
 	// answer a value from before a change Svelte has not flushed yet.
 	// Sent as the page closes, a failure has no page left to be told on.
-	const typedWrite = createTypedWrite(() => void send());
-	onDestroy(typedWrite.close);
+	const typedWrite = createTypedWrite(
+		() => void send(),
+		300,
+		() => pendingWrites.report()
+	);
+	// While the page is open, a close of the window sends its typed
+	// value first ($lib/settings/pending-writes).
+	const releaseTyped = pendingWrites.hold(typedWrite);
+	onDestroy(() => {
+		typedWrite.close();
+		releaseTyped();
+	});
 	// The Streaming sources list, with the video sources' rollout switch
 	// on ($lib/sources/SourceList.svelte). Its switches save the
 	// settings with their switched-off list ($lib/settings/sources-off-save).

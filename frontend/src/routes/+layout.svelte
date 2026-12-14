@@ -18,6 +18,7 @@
 <script lang="ts">
 	import '$lib/design/tokens.css';
 	import { onDestroy, onMount } from 'svelte';
+	import { pendingWrites } from '$lib/settings/pending-writes';
 	import { createLiveSearch } from '$lib/topbar/live-search';
 	import { signalAppReady } from '$lib/app-ready';
 	import { markRouterReady } from '$lib/router-ready';
@@ -95,6 +96,9 @@
 		const count = downloadStore.active.length;
 		if (typeof window !== 'undefined') window.aniGui?.notifyActiveDownloads?.(count);
 	});
+	// The window's close waits for the Settings writes still to send
+	// ($lib/settings/pending-writes): main asks, the writes are flushed.
+	onMount(() => window.aniGui?.settings?.onFlush(() => pendingWrites.flush()));
 
 	// Routes where the chrome should yield to content.
 	// Use the route id (e.g. "/", "/search", "/anime/[id]") instead of the

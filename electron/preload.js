@@ -172,6 +172,25 @@ contextBridge.exposeInMainWorld('aniGui', {
 		ipcRenderer.send('ani-gui:active-downloads', count);
 	},
 
+	// The Settings writes the renderer still has to send: a typed
+	// value's write waiting, or a write out. Main holds the window's
+	// close while they are, asks the renderer to flush, and closes once
+	// it answers or its bound passes (lib/settings-flush.cjs).
+	settings: {
+		pending(flag) {
+			ipcRenderer.send('ani-gui:settings:pending', flag === true);
+		},
+		onFlush(flush) {
+			ipcRenderer.on('ani-gui:settings:flush', async () => {
+				try {
+					await flush();
+				} finally {
+					ipcRenderer.send('ani-gui:settings:flushed');
+				}
+			});
+		}
+	},
+
 	// Open an https URL in the OS browser. Used by the /account
 	// page's Privacy Policy link. Main's handler rejects non-http(s)
 	// schemes so a compromised renderer can't redirect to file://.
