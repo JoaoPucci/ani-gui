@@ -340,4 +340,31 @@ describe('settings — a close while the player type changes', () => {
 		await flush;
 		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
 	});
+
+	it('a page opened again while a type change is still asked about reads after it saves', async () => {
+		let stored: Config = { ...CONFIG };
+		await open();
+		let answer = () => {};
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
+			http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+				stored = (await request.json()) as Config;
+				saved.push(stored as unknown as Record<string, unknown>);
+				return new HttpResponse(null, { status: 204 });
+			}),
+			http.get(`${API_BASE}/api/external-player/after-kind-change`, async () => {
+				await new Promise<void>((resolve) => (answer = resolve));
+				return HttpResponse.json<string>('vlc');
+			})
+		);
+		type(m.settings_external_player_kind_vlc()).click();
+		await settle();
+		// Left while the backend is still asked, and opened again.
+		unmount(app!);
+		app = mount(SettingsPage, { target });
+		await settle();
+		answer();
+		await vi.waitFor(() => expect(command()?.value).toBe('vlc'), { timeout: 3000 });
+		expect(type(m.settings_external_player_kind_vlc()).getAttribute('aria-pressed')).toBe('true');
+	});
 });
