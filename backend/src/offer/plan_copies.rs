@@ -43,8 +43,8 @@ pub fn taken(which: Which, named: bool, copies: Copies, copy: CopyServed) -> Opt
     }
 }
 
-/// How the rest of a range asks, from the copy its first episode was
-/// served in: the copy named, kept for every episode, or the numbered
+/// How the rest of a range asks, from the copy its first served episode
+/// came from: the copy named, kept for every episode, or the numbered
 /// copy, asked for with no copy named and served in no other. One
 /// download is one copy throughout.
 #[must_use]

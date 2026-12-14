@@ -3,14 +3,15 @@
 //! ([`crate::offer::play`]) and transferred as the released download
 //! transfers it ([`super::download_episode_transfer`]).
 //!
-//! A range is one copy throughout. Its first episode is asked for in
-//! the copy named, falling back to the numbered copy, and never served
-//! in another; every episode after it is asked for in the copy the
-//! first was served in ([`crate::offer::plan::range_after_first`]).
-//! The range ends at an episode that copy does not have, with
-//! [`AniError::EpisodeUnavailable`], as a released range ends at an
-//! episode it cannot get; a dub range likewise ends at an episode with
-//! no dub, with [`AniError::NoDub`].
+//! A range is one copy throughout. Until an episode is served, each is
+//! asked for in the copy named, falling back to the numbered copy, and
+//! never served in another; every episode after the first served is
+//! asked for in the copy that one was served in
+//! ([`crate::offer::plan::range_after_first`]). An episode nothing has,
+//! in the copy it is asked for and the range's audio, is skipped and
+//! reported, and the range goes on (`included::range_report`); any
+//! other failure ends it. A range that skipped every episode fails as
+//! its first episode's own download would.
 //!
 //! The files are named by the Kitsu entry, as the history is: its
 //! catalogue title, and the episode in the app's own numbering. A
@@ -113,6 +114,9 @@ where
     // the copy the rest of the range keeps. One the range skipped
     // settles nothing.
     let mut served_one = false;
+    // The failure of the first episode the range skipped, which a range
+    // that served none fails with.
+    let mut first_skip: Option<AniError> = None;
     for episode in &episodes {
         if let Some(line) = included(held, episode) {
             on_progress(DownloadProgress { line });
@@ -135,7 +139,9 @@ where
             Err(error) => {
                 // An episode nothing has is skipped, said, and the range
                 // goes on ([`included::range_report`]).
+                let kept = error.clone();
                 let line = range_report(range.is_some(), unsure, episode, error)?;
+                first_skip.get_or_insert(kept);
                 on_progress(DownloadProgress { line });
                 continue;
             }
@@ -180,9 +186,9 @@ where
         reveal.note(&place.dir);
     }
     // A range that skipped every episode it names has downloaded
-    // nothing, and fails as that episode's own download would.
+    // nothing, and fails as its first episode's own download would.
     if !served_one {
-        return Err(AniError::EpisodeUnavailable);
+        return Err(first_skip.unwrap_or(AniError::EpisodeUnavailable));
     }
     Ok(DownloadResponse {
         dest_dir: reveal.folder().to_string_lossy().into_owned(),

@@ -63,12 +63,15 @@ export function progressTitle(item: DownloadItem): string {
  *  retry. */
 export function terminalReportText(item: DownloadItem): string | null {
 	const s = terminalReport(item.progressStatus);
-	// Every episode a range skipped, once it has ended, however.
+	// Every episode a range skipped, once the range has ended, whether
+	// it finished or failed.
 	const ended = item.status === 'done' || item.status === 'error';
 	const skipped = ended ? (item.skipped ?? []) : [];
 	const said = [
 		s ? reportText(s) : null,
-		skipped.length > 0 ? m.download_status_skipped({ episodes: skipped.join(', ') }) : null
+		skipped.length > 0
+			? m.download_status_skipped({ count: skipped.length, episodes: skipped.join(', ') })
+			: null
 	].filter((line): line is string => line !== null);
 	return said.length > 0 ? said.join(' ') : null;
 }
