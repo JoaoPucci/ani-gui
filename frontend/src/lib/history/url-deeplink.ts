@@ -36,9 +36,10 @@ export function decideEpisodeFetchAction(opts: {
 }
 
 /** What a page fetch that settled leaves the grid showing: the page it
- *  asked for, answered or not, with the rows it was answered (`null`
- *  when it failed: none, and the grid pads the page's playable
- *  episodes as placeholders under the note that Kitsu failed).
+ *  asked for, answered or not, with the rows it was answered: when it
+ *  failed, the part Kitsu did answer (`answeredRows`), or none for
+ *  `null`, and the grid pads the page's playable episodes as
+ *  placeholders under the note that Kitsu failed.
  *
  *  A failure lands on its page too. The page-driving effect re-runs
  *  whenever a fetch settles, and asks again for any page the URL names
@@ -53,13 +54,26 @@ export function settleEpisodeFetch<T>(
 	return { page: wantPage, rows: answer ? answer.slice() : [] };
 }
 
-/** The rows of a UI page read from several Kitsu pages, and whether
- *  any of them failed, with the first failure's reason. Stub. */
+/** The rows of a UI page read from several Kitsu pages, in page
+ *  order, and whether any of them failed, with the first failure's
+ *  reason. A page that failed drops only its own rows: the grid shows
+ *  the others' under the note, and pads the rest. `failed` is its own
+ *  flag because a reason can be null (the API client rejects an error
+ *  answer with no body with `null`). */
 export function answeredRows<T>(results: readonly PromiseSettledResult<T[]>[]): {
 	rows: T[];
 	failed: boolean;
 	reason: unknown;
 } {
-	void results;
-	return { rows: [], failed: false, reason: undefined };
+	const rows: T[] = [];
+	let failed = false;
+	let reason: unknown = undefined;
+	for (const r of results) {
+		if (r.status === 'fulfilled') rows.push(...r.value);
+		else if (!failed) {
+			failed = true;
+			reason = r.reason;
+		}
+	}
+	return { rows, failed, reason };
 }

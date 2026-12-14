@@ -153,6 +153,7 @@
 	import { buildDownloadArgs } from '$lib/download/build-args';
 	import { downloadQuality } from '$lib/download/download-quality';
 	import {
+		answeredRows,
 		decideEpisodeFetchAction,
 		parsePageParam,
 		settleEpisodeFetch
@@ -784,8 +785,9 @@
 
 	// A fetch lands the grid on the page it asked for, failed or not
 	// ($lib/history/url-deeplink `settleEpisodeFetch`): a failure shows
-	// that page's playable episodes under the note, and is asked for
-	// again only by the viewer (`retryEpisodes`, or coming back to it).
+	// what Kitsu did answer and that page's playable episodes under the
+	// note, and is asked for again only by the viewer (`retryEpisodes`,
+	// or coming back to it).
 	async function fetchEpisodesPage(p: number) {
 		if (!id) return;
 		const wantPage = Math.max(1, p);
@@ -795,25 +797,26 @@
 		try {
 			const start = (wantPage - 1) * UI_PAGE_SIZE + 1;
 			const end = wantPage * UI_PAGE_SIZE;
-			const merged = (
-				await reads.keep(Promise.all(kitsuPagesForUiPage(wantPage).map(getKitsuPage)))
-			).flat();
+			// A Kitsu page that fails drops only its own rows
+			// ($lib/history/url-deeplink `answeredRows`).
+			const { rows, failed, reason } = answeredRows(
+				await reads.keep(Promise.allSettled(kitsuPagesForUiPage(wantPage).map(getKitsuPage)))
+			);
 			const settled = settleEpisodeFetch(
 				wantPage,
-				merged.filter((ep) => {
+				rows.filter((ep) => {
 					const n = ep.number ?? ep.relative_number ?? -1;
 					return n >= start && n <= end;
 				})
 			);
 			rawWindowed = settled.rows;
 			episodesPage = settled.page;
-			episodesError = null;
-			void prefetchAdjacent(wantPage);
-		} catch (e) {
-			const settled = settleEpisodeFetch<KitsuEpisode>(wantPage, null);
-			rawWindowed = settled.rows;
-			episodesPage = settled.page;
-			episodesError = describeError(e);
+			if (failed) {
+				episodesError = describeError(reason);
+			} else {
+				episodesError = null;
+				void prefetchAdjacent(wantPage);
+			}
 		} finally {
 			episodesLoading = false;
 		}
@@ -2465,9 +2468,11 @@
 									</li>
 								{/each}
 							{:else if showEpPlaceholders}
-								<!-- Fallback: Kitsu didn't have episode data, but episode_count
-						     gives us a usable count. Render numbered placeholder tiles
-						     so the user isn't blocked from poking the panel. -->
+								<!-- Fallback: no episodes to show and nothing to pad them
+						     with (no count known, or a read that failed). Numbered
+						     tiles for the page's own episodes, up to the announced
+						     count when there is one, so the user isn't blocked from
+						     poking the panel ($lib/detail/episode-skeleton). -->
 								{#each epPlaceholderNumbers as n, i (n)}
 									{@const air = epAirState(n, airing)}
 									{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
