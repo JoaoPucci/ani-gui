@@ -475,6 +475,31 @@ describe('the player, a dub caught as the original audio', () => {
 		expect(dialog()).toBeNull();
 	});
 
+	it('looks for the dub at the place on screen in a file that holds the next episode too', async () => {
+		launchedWith(true);
+		const played = backend({ noDub: [1], check: 'caught' });
+		const places: (number | null)[] = [];
+		server.use(
+			http.post(`${API_BASE}/api/play`, async ({ request }) => {
+				const body = (await request.clone().json()) as { prefetch?: boolean; place?: number };
+				if (!body.prefetch) places.push(body.place ?? null);
+			})
+		);
+		// The file on screen holds 1 and 2, with 2 from 1400 s; the
+		// viewer is 100 s into 2.
+		const video = await openEpisodeOne(true, false, 2, { split: '1400' });
+		video.currentTime = 1500;
+		const before = places.length;
+
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
+		slipButton(m.play_dub_caught_look())!.click();
+		await vi.waitFor(() => expect(played).toContainEqual({ episode: '1', mode: 'sub' }), {
+			timeout: 8000
+		});
+		// The dub, then the subtitles, each asked with the later episode.
+		expect(places.slice(before)).toEqual([2, 2]);
+	});
+
 	it('says the dub plays now when the look finds one', async () => {
 		launchedWith(true);
 		const played = backend({ noDub: [], check: 'caught' });
