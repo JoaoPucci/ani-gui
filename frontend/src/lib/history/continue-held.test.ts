@@ -1,0 +1,159 @@
+import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
+import {
+	backAfterCheck,
+	cardHeld,
+	checkHeldAgain,
+	continueCap,
+	continueCaps,
+	withOffer,
+	type HeldAnswer,
+	type ShowOffers
+} from './continue-held';
+import type { OfferedEpisodes } from '$lib/availability/episode-offer';
+import type { KitsuAnimeRef } from '$lib/api';
+
+const none: OfferedEpisodes = { alsoPlayable: [], withheld: [], joined: [] };
+/** 1–4 play, 5 is held back, 6–10 play past it, 11 just aired. */
+const holed: OfferedEpisodes = {
+	alsoPlayable: [{ from: 6, to: 10 }],
+	withheld: [
+		{ from: 5, to: 5 },
+		{ from: 11, to: 11 }
+	],
+	joined: []
+};
+const answer = (over: Partial<HeldAnswer> = {}): HeldAnswer => ({
+	available: true,
+	episode_count: 4,
+	extra_episodes: [],
+	offered: holed,
+	...over
+});
+const match = (id: string) => ({ id }) as KitsuAnimeRef;
+
+describe('withOffer', () => {
+	it('keeps what a check said past its count, by show', () => {
+		const book = withOffer({}, 'k1', answer({ extra_episodes: ['7.5'] }));
+		expect(book).toEqual({ k1: { offered: holed, extras: ['7.5'] } });
+	});
+
+	it('keeps nothing from an answer that says nothing past its count', () => {
+		const book: ShowOffers = { k1: { offered: holed, extras: [] } };
+		expect(withOffer(book, 'k1', { available: true, episode_count: 4 })).toBe(book);
+		expect(withOffer(book, 'k2', null)).toBe(book);
+	});
+});
+
+describe('continueCap', () => {
+	const book: ShowOffers = { k1: { offered: holed, extras: [] } };
+
+	it('reaches past a gap and through the episodes held back', () => {
+		expect(continueCap(book, 'k1', 4)).toBe(11);
+	});
+
+	it('is the cap as it was for a show nothing was said about', () => {
+		expect(continueCap(book, 'k2', 4)).toBe(4);
+		expect(continueCap(book, 'k1', null)).toBeNull();
+	});
+
+	it('maps every row with a count, through its show', () => {
+		expect(
+			continueCaps({ r1: 4, r2: 7, r3: 3 }, { r1: match('k1'), r2: match('k2'), r3: null }, book)
+		).toEqual({ r1: 11, r2: 7, r3: 3 });
+	});
+
+	it('is the count for every row while nothing is said past one, as with the switch off', () => {
+		fc.assert(
+			fc.property(
+				fc.dictionary(fc.string({ minLength: 1 }), fc.nat(500)),
+				fc.boolean(),
+				(counts, said) => {
+					const matches = Object.fromEntries(Object.keys(counts).map((k) => [k, match(`k-${k}`)]));
+					const book: ShowOffers = said
+						? Object.fromEntries(
+								Object.keys(counts).map((k) => [`k-${k}`, { offered: none, extras: [] }])
+							)
+						: {};
+					expect(continueCaps(counts, matches, book)).toEqual(counts);
+				}
+			)
+		);
+	});
+});
+
+describe('cardHeld', () => {
+	const book: ShowOffers = { k1: { offered: holed, extras: [] } };
+
+	it('holds a card whose episode is held back, and no other', () => {
+		expect(cardHeld(book, 'k1', 5)).toBe(true);
+		expect(cardHeld(book, 'k1', 11)).toBe(true);
+		expect(cardHeld(book, 'k1', 4)).toBe(false);
+		expect(cardHeld(book, 'k1', 7)).toBe(false);
+		expect(cardHeld(book, 'k2', 5)).toBe(false);
+		expect(cardHeld(book, 'k1', null)).toBe(false);
+	});
+});
+
+describe('backAfterCheck', () => {
+	it('has the episode back once the check plays it, in the run from 1 or past a gap', () => {
+		expect(backAfterCheck(answer({ episode_count: 10, offered: none }), 5)).toBe(true);
+		expect(
+			backAfterCheck(answer({ offered: { ...holed, alsoPlayable: [{ from: 5, to: 10 }] } }), 5)
+		).toBe(false);
+		expect(
+			backAfterCheck(
+				answer({ offered: { ...none, alsoPlayable: [{ from: 5, to: 10 }], withheld: [] } }),
+				5
+			)
+		).toBe(true);
+	});
+
+	it('does not have it back while held, past what plays, or the show not carried', () => {
+		expect(backAfterCheck(answer(), 5)).toBe(false);
+		expect(backAfterCheck(answer({ offered: none }), 12)).toBe(false);
+		expect(backAfterCheck(answer({ available: false, episode_count: null }), 3)).toBe(false);
+	});
+});
+
+describe('checkHeldAgain', () => {
+	function deps(ask: () => Promise<HeldAnswer>) {
+		const log: string[] = [];
+		return {
+			log,
+			deps: {
+				ask,
+				record: vi.fn((a: HeldAnswer) => log.push(`record:${a.episode_count}`)),
+				play: () => log.push('play'),
+				stillHeld: () => log.push('still'),
+				onBusy: (busy: boolean) => log.push(busy ? 'busy' : 'idle')
+			}
+		};
+	}
+
+	it('plays at once when the episode is back, the answer kept first', async () => {
+		const h = deps(async () => answer({ episode_count: 10, offered: none }));
+		expect(await checkHeldAgain(5, h.deps)).toBe(true);
+		expect(h.log).toEqual(['busy', 'idle', 'record:10', 'play']);
+	});
+
+	it('says it still cannot be played when it is not', async () => {
+		const h = deps(async () => answer());
+		expect(await checkHeldAgain(5, h.deps)).toBe(false);
+		expect(h.log).toEqual(['busy', 'idle', 'record:4', 'still']);
+	});
+
+	it('says the same when the check fails, and keeps nothing', async () => {
+		const h = deps(async () => {
+			throw new Error('down');
+		});
+		expect(await checkHeldAgain(5, h.deps)).toBe(false);
+		expect(h.log).toEqual(['busy', 'idle', 'still']);
+	});
+
+	it('does nothing once the viewer has moved on', async () => {
+		const h = deps(async () => answer({ episode_count: 10, offered: none }));
+		expect(await checkHeldAgain(5, { ...h.deps, isCurrent: () => false })).toBe(false);
+		expect(h.log).toEqual(['busy', 'idle']);
+	});
+});

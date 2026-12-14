@@ -1,0 +1,201 @@
+// Acceptance: a Continue card whose episode cannot be played right now.
+//
+// With the video sources' switch on, a show's check says more than its
+// count. Here episodes 1–4 play and 5, just aired, is held back: no
+// source carries it yet. A viewer who watched 4 is led to 5, so the
+// card names it, its still dimmed, and says "Can't be played right
+// now" and "Check again". A click checks the show again past what is
+// kept: when 5 is back the card plays it at once, else a notice says
+// the show still cannot be played. A viewer who watched 6, past a gap,
+// is led to 7, which plays. With the switch off the check says only
+// the count: the card replays 4, as released.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { mount, unmount } from 'svelte';
+
+import { API_BASE, server } from './setup';
+import { page } from './page-state.svelte';
+import { homeHandlers, kitsuRef } from './home-handlers';
+
+vi.mock('$app/state', () => ({
+	get page() {
+		return page;
+	}
+}));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	invalidateAll: vi.fn(async () => {}),
+	beforeNavigate: vi.fn(),
+	afterNavigate: vi.fn()
+}));
+
+import HomePage from '../../src/routes/+page.svelte';
+import { __resetApiBaseForTests } from '../../src/lib/api';
+import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
+import { m } from '../../src/lib/paraglide/messages';
+
+import type {
+	AvailabilityBatchResponse,
+	AvailabilityResponse,
+	KitsuAnimeRef
+} from '../../src/lib/api';
+import type { ShowOffer } from '../../src/lib/availability/offer';
+import { availabilityAnswer } from '../answers';
+
+const SHOW = 'Cowboy Bebop';
+
+class FakeEventSource {
+	static instances: FakeEventSource[] = [];
+	url: string;
+	constructor(url: string) {
+		this.url = url;
+		FakeEventSource.instances.push(this);
+	}
+	addEventListener() {}
+	close() {}
+}
+type GlobalLike = { EventSource?: typeof FakeEventSource };
+const g = globalThis as unknown as GlobalLike;
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+	__resetApiBaseForTests(API_BASE);
+	__resetPlayCacheForTests();
+	window.localStorage.clear();
+	FakeEventSource.instances.length = 0;
+	g.EventSource = FakeEventSource;
+	target = document.createElement('div');
+	document.body.appendChild(target);
+});
+
+afterEach(() => {
+	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
+	if (app) unmount(app);
+	app = null;
+	delete g.EventSource;
+	target.remove();
+	window.localStorage.clear();
+	(window as unknown as FlagsBridge).aniGui = undefined;
+});
+
+function launchedWith(on: boolean) {
+	(window as unknown as FlagsBridge).aniGui = { flags: { video_sources: on } };
+}
+
+/** The sources' offer: 1–4 play, 5 held back unless `back`, 6–10 play
+ *  past it. */
+function offer(back: boolean): ShowOffer {
+	return {
+		available: true,
+		episode_count: back ? 10 : 4,
+		extra_episodes: [],
+		known_upto: 10,
+		also_playable: back ? [] : [{ from: 6, to: 10 }],
+		withheld: back ? [] : [{ from: 5, to: 5, reason: 'not_hosted_yet' }],
+		joined: [],
+		pending: false,
+		revision: back ? 'r10' : 'r4'
+	};
+}
+
+/** Home with one row, watched to `watched`; each check answered by
+ *  `answer(checkedAgain)`. Returns the checks asked past what is kept. */
+function mountRow(
+	watched: number,
+	answer: (checkedAgain: boolean) => ShowOffer | AvailabilityResponse
+) {
+	const again: boolean[] = [];
+	let checked = false;
+	server.use(
+		...homeHandlers({ history: [{ ep_no: String(watched), id: 'row-1', title: SHOW }] }, [
+			http.post(`${API_BASE}/api/availability/batch`, () =>
+				HttpResponse.json<AvailabilityBatchResponse>({ cached: {}, playable_episode_counts: {} })
+			),
+			http.post(`${API_BASE}/api/kitsu/search`, () =>
+				HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 10)])
+			),
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { bypass_cache?: boolean };
+				if (body.bypass_cache === true) {
+					checked = true;
+					again.push(true);
+				}
+				return HttpResponse.json<ShowOffer | AvailabilityResponse>(answer(checked));
+			}),
+			http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 }))
+		])
+	);
+	app = mount(HomePage, { target });
+	return again;
+}
+
+const card = () => target.querySelector<HTMLButtonElement>('button.resume-card');
+const text = () => card()?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+const held = () =>
+	card()?.classList.contains('resume-card-held') === true &&
+	text().includes(m.home_card_held()) &&
+	text().includes(m.detail_ep_held_again());
+const offers = (episode: number) => text().includes(m.home_resume_episode_label({ episode }));
+const played = () =>
+	FakeEventSource.instances
+		.map((es) => new URL(es.url, 'http://x').searchParams)
+		.filter((p) => p.get('prefetch') === null)
+		.map((p) => p.get('episode'));
+
+describe('a Continue card that cannot be played right now', () => {
+	it('names the episode held back, says so, and plays it at once when a check finds it back', async () => {
+		launchedWith(true);
+		const again = mountRow(4, (checked) => offer(checked));
+
+		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
+		expect(card()?.getAttribute('aria-label')).toBe(m.home_card_held_aria({ title: SHOW }));
+		expect(played()).toEqual([]);
+
+		card()!.click();
+		await vi.waitFor(() => expect(played()).toContain('5'), { timeout: 8000 });
+		expect(again).toEqual([true]);
+	});
+
+	it('says the show still cannot be played when the check finds it still held', async () => {
+		launchedWith(true);
+		const again = mountRow(4, () => offer(false));
+
+		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
+		card()!.click();
+		await vi.waitFor(
+			() =>
+				expect(toastStore.items.map((t) => t.message)).toContain(
+					m.home_card_held_still({ title: SHOW })
+				),
+			{ timeout: 8000 }
+		);
+		expect(again).toEqual([true]);
+		expect(played()).toEqual([]);
+		expect(held()).toBe(true);
+	});
+
+	it('leads a viewer past the gap on to the next episode, which plays', async () => {
+		launchedWith(true);
+		mountRow(6, () => offer(false));
+
+		await vi.waitFor(() => expect(offers(7)).toBe(true), { timeout: 8000 });
+		expect(held()).toBe(false);
+		card()!.click();
+		await vi.waitFor(() => expect(played()).toContain('7'), { timeout: 8000 });
+	});
+
+	it('replays the last episode with the switch off, as released', async () => {
+		launchedWith(false);
+		mountRow(4, () => availabilityAnswer({ available: true, episode_count: 4 }));
+
+		await vi.waitFor(() => expect(offers(4)).toBe(true), { timeout: 8000 });
+		expect(held()).toBe(false);
+		expect(card()?.hasAttribute('aria-label')).toBe(false);
+	});
+});

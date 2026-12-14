@@ -25,7 +25,7 @@ export function makeFetchAvailability(
 		args: AvailabilityArgs,
 		opts?: { signal?: AbortSignal }
 	) => Promise<AvailabilityResponse>,
-	opts?: { background: boolean }
+	opts?: { background: boolean; bypassCache?: boolean }
 ): (
 	match: KitsuAnimeRef,
 	mode: 'sub' | 'dub',
@@ -48,6 +48,9 @@ export function makeFetchAvailability(
 			// being paced or refused.
 			background: opts?.background ?? true
 		};
+		// A check again past what is kept: a card that cannot be played
+		// right now asks whether it is back ($lib/history/continue-held).
+		void opts?.bypassCache;
 		// The caller's page, when it names one; otherwise the probe
 		// takes the page it is asked on.
 		return signal ? checkAvailabilityFn(args, { signal }) : checkAvailabilityFn(args);

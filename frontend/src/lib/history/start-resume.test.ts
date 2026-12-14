@@ -420,6 +420,22 @@ describe("makeStartResume — the episode is the backend's", () => {
 		);
 	});
 
+	it('asks with the cap the card draws with, past a gap and through the episodes held back', async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			getPlayableCount: () => 4,
+			stepsCap: (kitsuId, cap) => (kitsuId === 'k1' && cap === 4 ? 12 : cap),
+			steps
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '6', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 12, last_watched: 6, left_part_way: false, kitsu_id: 'k1', mode: 'sub' }
+		]);
+		// The count settled is still the one recorded.
+		expect(h.counts).toEqual([['h1', 4]]);
+	});
+
 	it("asks with Kitsu's count when no cap was measured, and with the row left part-way", async () => {
 		const steps = vi.fn(askFakeSteps);
 		const h = makeHarness({

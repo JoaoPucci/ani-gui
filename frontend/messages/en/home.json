@@ -50,5 +50,9 @@
 	"link_not_watched": "Not what you watched?",
 	"link_pick_button": "Pick the right show",
 	"link_on_card": "On the card",
-	"link_check_failed": "Couldn't check this show. Try again."
+	"link_check_failed": "Couldn't check this show. Try again.",
+	"card_held": "Can't be played right now",
+	"card_held_checking": "Checking…",
+	"card_held_still": "{title} still can't be played. Try again later.",
+	"card_held_aria": "{title}. Can't be played right now. Press to check again."
 }

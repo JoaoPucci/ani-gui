@@ -84,6 +84,11 @@ export interface StartResumeDeps {
 	 *  `askedCopy`). Omitted, none is named. */
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
 	getPlayableCount: (entryId: string) => number | null;
+	/** The cap Continue's steps are asked with, from the settled one:
+	 *  with the video sources on, on through the episodes that play past
+	 *  a gap and the ones held back, as the card draws it
+	 *  ($lib/history/continue-held). Omitted, the settled cap. */
+	stepsCap?: (kitsuId: string, cap: number | null) => number | null;
 	/** Whether the stored cap came from the search hit rather than the
 	 *  detail fetch. An approximate cap is revalidated before use —
 	 *  provenance decides, not the episode's position, because the

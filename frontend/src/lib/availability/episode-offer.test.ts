@@ -8,6 +8,7 @@ import {
 	joinStartingAt,
 	joinedMinutes,
 	joinedRange,
+	heldTop,
 	playableTop,
 	withoutJoinedTails,
 	type OfferedEpisodes
@@ -68,6 +69,36 @@ describe('beyondOffered', () => {
 					const offered = { ...none, alsoPlayable: [span] };
 					const n = from + (k % (length + 1));
 					expect(beyondOffered(n, count, offered)).toBe(false);
+				}
+			)
+		);
+	});
+});
+
+describe('heldTop', () => {
+	it('reaches past what plays through every episode held back', () => {
+		expect(heldTop(4, holed)).toBe(12);
+		expect(heldTop(4, { ...none, withheld: [{ from: 5, to: 5 }] })).toBe(5);
+		expect(heldTop(4, null)).toBe(4);
+		expect(heldTop(4, none)).toBe(4);
+		expect(heldTop(null, holed)).toBeNull();
+	});
+
+	it('is never below what plays, and never below a run held back', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 0, max: 100 }),
+				fc.array(fc.record({ from: fc.integer({ min: 1, max: 200 }), len: fc.nat(20) })),
+				fc.array(fc.record({ from: fc.integer({ min: 1, max: 200 }), len: fc.nat(20) })),
+				(count, plays, held) => {
+					const offered = {
+						...none,
+						alsoPlayable: plays.map((r) => ({ from: r.from, to: r.from + r.len })),
+						withheld: held.map((r) => ({ from: r.from, to: r.from + r.len }))
+					};
+					const top = heldTop(count, offered);
+					expect(top!).toBeGreaterThanOrEqual(playableTop(count, offered)!);
+					for (const run of offered.withheld) expect(top!).toBeGreaterThanOrEqual(run.to);
 				}
 			)
 		);
