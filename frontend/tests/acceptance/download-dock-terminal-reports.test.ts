@@ -79,7 +79,11 @@ describe('terminal download reports are visible in the dock', () => {
 		downloadStore.markDone(id, '/dl');
 
 		const pop = openDock();
-		expect(pop.textContent).toContain(m.download_status_skipped({ episodes: '5' }));
+		// Not a literal, whose inputs TypeScript checks: the call held
+		// before the message took a count, and holds now.
+		expect(pop.textContent).toContain(
+			m.download_status_skipped(Object.assign({ episodes: '5' }, { count: 1 }))
+		);
 	});
 
 	it('a failed range that skipped episodes still says why it failed', () => {
