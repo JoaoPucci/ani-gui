@@ -312,6 +312,16 @@ async function searchPage(page: Page) {
 	});
 }
 
+/** Puts the page at rest: the pointer on the window's top-left corner,
+ *  over no card, and focus on nothing. Where the pointer sits otherwise
+ *  is the machine's (a headless display parks it mid-screen, over
+ *  whatever card lands there), and a card under it draws its hover
+ *  state. */
+async function atRest(page: Page) {
+	await page.mouse.move(1, 1);
+	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
 async function homePage(page: Page) {
 	await follow(page, '/');
 	await expect(page.locator('button.resume-card').first()).toBeVisible({
@@ -398,12 +408,16 @@ for (const on of [false, true]) {
 				const poster = card.locator('.poster img:not(.poster-hover)');
 				const hoverPoster = card.locator('.poster img.poster-hover');
 				await expect(hoverPoster).toHaveCount(1);
+				// At rest whatever the pointer was over; the assertion waits
+				// out the transition back.
+				await atRest(page);
 				await expect(poster).toHaveCSS('opacity', '0.38');
 				await expect(hoverPoster).toHaveCSS('opacity', '0');
 				await card.locator('.card-link').hover();
 				await expect(poster).toHaveCSS('opacity', '0.58');
 				await expect(hoverPoster).toHaveCSS('opacity', '0');
-				await page.mouse.move(0, 0);
+				await atRest(page);
+				await expect(poster).toHaveCSS('opacity', '0.38');
 				await expect(page.locator(`li.card[data-card-id="${SHOW_ID}"]`)).not.toHaveClass(
 					/card-no-video/
 				);
@@ -488,10 +502,19 @@ test.describe('shots', () => {
 			test.setTimeout(600_000);
 			const dir = SHOTS!;
 			fs.mkdirSync(dir, { recursive: true });
-			const shot = (page: Page, name: string, size: { width: number }) =>
-				page.screenshot({
-					path: path.join(dir, `${name}-${locale}-${size.width}.png`)
+			// Each shot with the pointer over no card, so a card the
+			// headless display's pointer happens to rest on is not shot in
+			// its hover state, nor half way out of it: transitions are
+			// finished, and looping animations stopped, for the shot.
+			// Focus stays: the top bar's live results close when the box
+			// loses it.
+			const shot = async (page: Page, name: string, size: { width: number }) => {
+				await page.mouse.move(1, 1);
+				await page.screenshot({
+					path: path.join(dir, `${name}-${locale}-${size.width}.png`),
+					animations: 'disabled'
 				});
+			};
 			for (const on of [true, false]) {
 				const { app, page } = await launch(on, locale);
 				try {
