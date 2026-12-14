@@ -755,6 +755,10 @@ describe("the player's row, with the video sources on", () => {
 		settle();
 		await vi.waitFor(() => expect(dubAsked).toBe(1), { timeout: 8000 });
 		jumpTo(6);
+		await vi.waitFor(
+			() => expect(card(5)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{ timeout: 8000 }
+		);
 		await new Promise((r) => setTimeout(r, 500));
 		expect(card(6)).toBeNull();
 		expect(joinedOnFirstPage()).toBe(true);
