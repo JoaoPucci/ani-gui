@@ -49,6 +49,7 @@ pub mod numbering;
 pub mod registry;
 pub mod switches;
 pub mod trusts;
+pub mod verdicts;
 
 pub use contract::{
     Audio, Budget, Captions, Ceiling, CopyServed, Cx, EpisodeAsk, KeptPlayable, RequestClass,
