@@ -124,12 +124,11 @@
 	import {
 		buildPlayQuery,
 		choiceAskedOf,
-		coversOf,
 		dubCheckOf,
 		servedCopyOf,
-		splitOf,
 		subbedOf
 	} from '$lib/play/play-url';
+	import { coversOf, splitOf } from '$lib/play/play-url-covers';
 	import {
 		dismissed as dubSlipDismissed,
 		lookForDub,

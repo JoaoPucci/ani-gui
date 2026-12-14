@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import {
-	buildPlayQuery,
-	choiceAskedOf,
-	coversOf,
-	dubCheckOf,
-	servedCopyOf,
-	splitOf,
-	subbedOf
-} from './play-url';
+import { buildPlayQuery, choiceAskedOf, dubCheckOf, servedCopyOf, subbedOf } from './play-url';
+import { coversOf, splitOf } from './play-url-covers';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
