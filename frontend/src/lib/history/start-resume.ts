@@ -135,7 +135,9 @@ export interface StartResumeDeps {
 		session: { session_id: string },
 		episode: number,
 		guess?: boolean,
-		row?: string
+		row?: string,
+		/** Asked with subtitles in place of the show's audio. */
+		subbed?: boolean
 	) => void;
 	/** Claims navigation as the click starts ($lib/navigation/claims).
 	 *  A click whose claim lapsed while it worked — its page left, or a

@@ -294,7 +294,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			{ session_id: 's1' },
 			6,
 			true,
-			'h1'
+			'h1',
+			false
 		);
 	});
 
@@ -369,7 +370,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			{ session_id: 's1' },
 			6,
 			true,
-			'h-card'
+			'h-card',
+			false
 		);
 		// The cap is the shown row's, as its progress is.
 		expect(h.counts).toEqual([['h-played', 12]]);
@@ -392,7 +394,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			{ session_id: 's1' },
 			6,
 			false,
-			'h1'
+			'h1',
+			false
 		);
 	});
 });
@@ -450,6 +453,9 @@ describe("makeStartResume — the episode is the backend's", () => {
 			expect.objectContaining({ mode: 'sub', episode: 6 }),
 			expect.any(Function)
 		);
+		// The player is told the episode plays with subtitles in place of
+		// the show's audio.
+		expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[5]).toBe(true);
 	});
 
 	it("asks with Kitsu's count when no cap was measured, and with the row left part-way", async () => {
@@ -611,7 +617,8 @@ describe('makeStartResume — an episode left part-way', () => {
 			{ session_id: 's1' },
 			5,
 			false,
-			'h1'
+			'h1',
+			false
 		);
 	});
 
@@ -669,7 +676,8 @@ describe('makeStartResume — the episode is marked started before its watch is 
 			{ session_id: 's1' },
 			6,
 			true,
-			'h1'
+			'h1',
+			false
 		);
 	});
 });
@@ -804,7 +812,8 @@ describe('makeStartResume (the row as it reads now)', () => {
 			expect.anything(),
 			12.5,
 			false,
-			'h1'
+			'h1',
+			false
 		);
 		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 12.5, 36, false);
 	});

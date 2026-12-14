@@ -40,10 +40,12 @@ import type {
 	AniErrorPayload,
 	AvailabilityBatchResponse,
 	AvailabilityResponse,
+	CreateSessionResponse,
 	KitsuAnimeRef
 } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
-import { availabilityAnswer, wire } from '../answers';
+import { availabilityAnswer, sessionAnswer, wire } from '../answers';
+import { goto } from '$app/navigation';
 
 const SHOW = 'Cowboy Bebop';
 
@@ -60,6 +62,19 @@ class FakeEventSource {
 		(this.listeners[name] ??= []).push(handler);
 	}
 	close() {}
+	/** The play opens a session, as the backend's stream says. */
+	done() {
+		const session = sessionAnswer({
+			session_id: 'session-5',
+			media_url: `${API_BASE}/s/session-5/master.m3u8`,
+			media_kind: 'hls'
+		});
+		const ev = {
+			data: wire<CreateSessionResponse>(session),
+			type: 'done'
+		} as unknown as MessageEvent;
+		for (const h of this.listeners.done ?? []) h(ev);
+	}
 	/** The play fails with `payload`, as the backend's stream says. */
 	fail(payload: AniErrorPayload) {
 		const ev = { data: wire<AniErrorPayload>(payload), type: 'error' } as unknown as MessageEvent;
@@ -260,6 +275,12 @@ describe('a Continue card onto an episode with no dub', () => {
 			timeout: 8000
 		});
 		expect(plays()[1].get('episode')).toBe('5');
+		// The player is told the episode plays with subtitles in place of
+		// the dub, so it asks for them again on a reload.
+		FakeEventSource.instances[1].done();
+		await vi.waitFor(() =>
+			expect(vi.mocked(goto).mock.calls.some(([to]) => String(to).includes('audio=sub'))).toBe(true)
+		);
 	});
 
 	it('is the failure it was with the sources off', async () => {

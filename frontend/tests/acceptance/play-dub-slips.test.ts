@@ -46,6 +46,7 @@ import {
 	type SkipInterval
 } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import type { ShowOffer } from '../../src/lib/availability/offer';
 import { m } from '../../src/lib/paraglide/messages';
 
 const KITSU_ID = '1';
@@ -106,9 +107,19 @@ interface Played {
 
 /** The backend: a viewer in the dub with auto-play on. A play of an
  *  episode in `noDub` in the dub fails with no dub; every other plays.
- *  The dub check of `session-1` answers `check`. */
-function backend(opts: { noDub: number[]; check?: DubCheck['state'] }) {
+ *  The dub check of `session-1` answers `check`, once `checkHeld`
+ *  resolves; a play of episode `playHeld.episode` answers once its gate
+ *  resolves. With `held`, the show's check holds those episodes back
+ *  until it is asked again past what is kept. */
+function backend(opts: {
+	noDub: number[];
+	check?: DubCheck['state'];
+	checkHeld?: Promise<void>;
+	playHeld?: { episode: string; gate: Promise<void> };
+	held?: number[];
+}) {
 	const played: Played[] = [];
+	let checkedAgain = false;
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () =>
 			HttpResponse.json<Config>({ ...appConfig('dub'), auto_play_next: true })
@@ -132,14 +143,32 @@ function backend(opts: { noDub: number[]; check?: DubCheck['state'] }) {
 			return HttpResponse.json<KitsuEpisode[]>(p === '1' ? episodes() : []);
 		}),
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
-		http.post(`${API_BASE}/api/availability`, () =>
-			HttpResponse.json<AvailabilityResponse>(
-				availabilityAnswer({ available: true, episode_count: EPISODES })
-			)
-		),
+		http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+			const body = (await request.json()) as { bypass_cache?: boolean };
+			if (body.bypass_cache === true) checkedAgain = true;
+			if (!opts.held || checkedAgain)
+				return HttpResponse.json<AvailabilityResponse | ShowOffer>(
+					availabilityAnswer({ available: true, episode_count: EPISODES })
+				);
+			const first = Math.min(...opts.held);
+			return HttpResponse.json<AvailabilityResponse | ShowOffer>({
+				available: true,
+				episode_count: first - 1,
+				extra_episodes: [],
+				known_upto: EPISODES,
+				also_playable: [{ from: Math.max(...opts.held) + 1, to: EPISODES }],
+				withheld: [{ from: first, to: Math.max(...opts.held), reason: 'not_hosted_yet' }],
+				joined: [],
+				pending: false,
+				revision: 'r1'
+			});
+		}),
 		http.post(`${API_BASE}/api/play`, async ({ request }) => {
 			const body = (await request.json()) as { episode: string; mode: string; prefetch?: boolean };
 			if (!body.prefetch) played.push({ episode: body.episode, mode: body.mode });
+			// The warm-up of the next episode is held too: the step onto it
+			// takes that play over.
+			if (opts.playHeld?.episode === body.episode) await opts.playHeld.gate;
 			if (body.mode === 'dub' && opts.noDub.includes(Number(body.episode)))
 				return errorAnswer(404, NO_DUB);
 			return HttpResponse.json<CreateSessionResponse>(
@@ -150,9 +179,10 @@ function backend(opts: { noDub: number[]; check?: DubCheck['state'] }) {
 				})
 			);
 		}),
-		http.get(`${API_BASE}/api/play/dub-check`, () =>
-			HttpResponse.json<DubCheck>({ state: opts.check ?? 'clean' })
-		),
+		http.get(`${API_BASE}/api/play/dub-check`, async () => {
+			await opts.checkHeld;
+			return HttpResponse.json<DubCheck>({ state: opts.check ?? 'clean' });
+		}),
 		http.post(`${API_BASE}/api/watch-order/:id/up-next`, () => errorAnswer(503)),
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
 		http.post(`${API_BASE}/api/play/finished`, () => new HttpResponse(null, { status: 204 })),
@@ -162,10 +192,12 @@ function backend(opts: { noDub: number[]; check?: DubCheck['state'] }) {
 	return played;
 }
 
-/** Opens episode 1, as a dub play, with or without the self-check. */
-async function openEpisodeOne(dubCheck = false) {
+/** Opens episode 1, as a dub play, with or without the self-check, or
+ *  as a play asked with subtitles in place of the dub. */
+async function openEpisodeOne(dubCheck = false, subbed = false) {
 	const query: Record<string, string> = { session: 'session-1', episode: '1', kind: 'mp4' };
 	if (dubCheck) query.dubcheck = '1';
+	if (subbed) query.audio = 'sub';
 	setUrl(`/play/${KITSU_ID}`, query);
 	app = mount(PlayRoute, { target });
 	await vi.waitFor(() => expect(playerVideoInSlot()).toBe(true), { timeout: 8000 });
@@ -201,6 +233,25 @@ const slipButton = (label: string) =>
 		(b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label
 	) ?? null;
 const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+const next = () =>
+	target.querySelector<HTMLButtonElement>(
+		`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
+	);
+
+/** The stream on screen fails as a network error does, and the viewer
+ *  reloads it. Returns the plays asked from then on. */
+async function reloadAfterFailure(video: HTMLVideoElement, played: Played[]) {
+	const before = played.length;
+	Object.defineProperty(video, 'error', { value: { code: 2 }, configurable: true });
+	video.dispatchEvent(new Event('error'));
+	const reload = () => target.querySelector<HTMLButtonElement>('button.player-error-reload');
+	await vi.waitFor(() => expect(reload() !== null || played.length > before).toBe(true), {
+		timeout: 8000
+	});
+	reload()?.click();
+	await vi.waitFor(() => expect(played.length).toBeGreaterThan(before), { timeout: 8000 });
+	return played.slice(before);
+}
 
 describe('the player, an episode with no dub, with the video sources on', () => {
 	it('plays it with subtitles on auto-play, and the slip under the player says so until hidden', async () => {
@@ -242,15 +293,48 @@ describe('the player, an episode with no dub, with the video sources on', () => 
 		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught_not_found()));
 	});
 
+	it('reloads the episode on screen with the subtitles it plays with, not the dub', async () => {
+		launchedWith(true);
+		const played = backend({ noDub: [2] });
+		const video = await openEpisodeOne();
+
+		await playToEnd(video);
+		await vi.waitFor(() => expect(played).toContainEqual({ episode: '2', mode: 'sub' }), {
+			timeout: 8000
+		});
+		const reloaded = await reloadAfterFailure(video, played);
+		expect(reloaded.map((p) => p.mode)).toEqual(['sub']);
+	});
+
+	it('reloads a play asked with subtitles in place of the dub with the subtitles', async () => {
+		launchedWith(true);
+		const played = backend({ noDub: [1] });
+		const video = await openEpisodeOne(false, true);
+
+		const reloaded = await reloadAfterFailure(video, played);
+		expect(reloaded).toEqual([{ episode: '1', mode: 'sub' }]);
+	});
+
+	it('plays it with subtitles at once when auto-play had to check it again first', async () => {
+		launchedWith(true);
+		const played = backend({ noDub: [2], held: [2] });
+		const video = await openEpisodeOne();
+
+		await playToEnd(video);
+		await vi.waitFor(() => expect(played).toContainEqual({ episode: '2', mode: 'sub' }), {
+			timeout: 8000
+		});
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught_not_found()), {
+			timeout: 5000
+		});
+		expect(dialog()).toBeNull();
+	});
+
 	it('tells a viewer who stepped onto it, and plays it with subtitles in one click', async () => {
 		launchedWith(true);
 		const played = backend({ noDub: [2] });
 		await openEpisodeOne();
 
-		const next = () =>
-			target.querySelector<HTMLButtonElement>(
-				`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
-			);
 		await vi.waitFor(() => expect(next()?.disabled).toBe(false), { timeout: 8000 });
 		next()!.click();
 		await vi.waitFor(() => expect(dialog()?.textContent).toContain(m.play_dub_none_headline()), {
@@ -296,6 +380,29 @@ describe('the player, a dub caught as the original audio', () => {
 			timeout: 8000
 		});
 		expect(played).toEqual([{ episode: '1', mode: 'dub' }]);
+	});
+
+	it('says nothing on the next episode of what the check of the one left found', async () => {
+		launchedWith(true);
+		let answerCheck = () => {};
+		let answerPlay = () => {};
+		backend({
+			noDub: [],
+			check: 'caught',
+			checkHeld: new Promise<void>((r) => (answerCheck = r)),
+			playHeld: { episode: '2', gate: new Promise<void>((r) => (answerPlay = r)) }
+		});
+		await openEpisodeOne(true);
+
+		await vi.waitFor(() => expect(next()?.disabled).toBe(false), { timeout: 8000 });
+		next()!.click();
+		await new Promise((r) => setTimeout(r, 100));
+		// Episode 1's check answers while the switch to 2 is under way.
+		answerCheck();
+		await new Promise((r) => setTimeout(r, 50));
+		answerPlay();
+		await new Promise((r) => setTimeout(r, 300));
+		expect(slip()).toBeNull();
 	});
 
 	it('says nothing for a play the check found clean', async () => {

@@ -45,3 +45,17 @@ export function dubSlipSaid(slip: DubSlip): string {
 	if (copy === null) return '';
 	return copy.busy && copy.action !== null ? `${copy.text} ${copy.action}` : copy.text;
 }
+
+/** The slip once the check of `watched` caught its dub, with `current`
+ *  the session on screen and `switching` whether a switch is under way. */
+export function slipOnCaught(
+	slip: DubSlip,
+	watched: string,
+	current: string,
+	switching: boolean
+): DubSlip {
+	void watched;
+	void current;
+	void switching;
+	return slip === 'hidden' ? 'caught' : slip;
+}

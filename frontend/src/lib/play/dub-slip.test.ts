@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { m } from '$lib/paraglide/messages';
 import type { DubCheck, DubCheckState } from '$lib/api';
 import { dubSlipShown, type DubCheckRead, type DubSlip } from './dub-caught';
-import { dubSlipDrawn, dubSlipSaid, watchDubCheck } from './dub-slip';
+import fc from 'fast-check';
+import { dubSlipDrawn, dubSlipSaid, slipOnCaught, watchDubCheck } from './dub-slip';
 
 /** A read answering `states` in turn, then the last one for good. */
 function answering(...states: DubCheckState[]) {
@@ -72,5 +73,31 @@ describe('watchDubCheck', () => {
 		answer('caught');
 		await new Promise((r) => setTimeout(r, 0));
 		expect(caught).not.toHaveBeenCalled();
+	});
+});
+
+describe('slipOnCaught', () => {
+	it('opens the slip for the session on screen, or again over a dub found to be caught too', () => {
+		expect(slipOnCaught('hidden', 's1', 's1', false)).toBe('caught');
+		expect(slipOnCaught('found', 's2', 's2', false)).toBe('caught');
+	});
+
+	it('leaves the slip as it is for a session the page has left or is leaving', () => {
+		expect(slipOnCaught('hidden', 's1', 's2', false)).toBe('hidden');
+		expect(slipOnCaught('hidden', 's1', 's1', true)).toBe('hidden');
+		expect(slipOnCaught('found', 's1', 's1', true)).toBe('found');
+	});
+
+	it('never interrupts a look or its outcome on the subtitles', () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom<DubSlip>('caught', 'looking', 'not_found'),
+				fc.boolean(),
+				fc.boolean(),
+				(slip, same, switching) => {
+					expect(slipOnCaught(slip, 's1', same ? 's1' : 's2', switching)).toBe(slip);
+				}
+			)
+		);
 	});
 });

@@ -37,6 +37,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
+import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { availabilityAnswer, errorAnswer, sessionAnswer } from '../answers';
@@ -334,6 +335,11 @@ describe('a show page, an episode with no dub', () => {
 		await vi.waitFor(() => expect(fetches.sent.some(asksToPlayIn(3, 'sub'))).toBe(true), {
 			timeout: 5000
 		});
+		// The player is told the episode plays with subtitles in place of
+		// the dub, so it asks for them again on a reload.
+		await vi.waitFor(() =>
+			expect(vi.mocked(goto).mock.calls.some(([to]) => String(to).includes('audio=sub'))).toBe(true)
+		);
 	});
 
 	it('is the failure it was with the sources off', async () => {

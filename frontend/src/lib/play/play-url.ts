@@ -19,8 +19,10 @@ import type { CreateSessionResponse } from '$lib/api';
 export function buildPlayQuery(
 	session: CreateSessionResponse,
 	episode: number,
-	chosen?: string | null
+	chosen?: string | null,
+	opts: { subbed?: boolean } = {}
 ): string {
+	void opts;
 	const parts: string[] = [
 		`session=${encodeURIComponent(session.session_id)}`,
 		`episode=${episode}`,
@@ -58,6 +60,13 @@ export function choiceAskedOf(params: URLSearchParams): string | null | undefine
  *  play's query): the player then asks what it found. */
 export function dubCheckOf(params: URLSearchParams): boolean {
 	return params.get('dubcheck') === '1';
+}
+
+/** Whether the play was asked with subtitles in place of the show's
+ *  audio (`audio=sub` in the play's query). */
+export function subbedOf(params: URLSearchParams): boolean {
+	void params;
+	return false;
 }
 
 /** The copy the play's session was served in (`copy=` in the play's
