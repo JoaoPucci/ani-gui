@@ -1043,7 +1043,7 @@ When the play or detail page goes, it clears the play cache of every show it sho
 
 ## User settings
 
-User-editable settings live in `$XDG_CONFIG_HOME/ani-gui/config.toml`. The Settings page reads/writes via the backend (`GET / PUT /api/settings`); changes apply immediately to the surfaces that observe them. Available fields:
+User-editable settings live in `$XDG_CONFIG_HOME/ani-gui/config.toml`. The Settings page reads/writes via the backend (`GET / PUT /api/settings`); changes apply immediately to the surfaces that observe them. Each write sends the whole file, so the page sends its writes one at a time, each with the settings as they stand when the write before it has landed or failed (`$lib/settings/write-chain`): a write made earlier never lands over a later one. Available fields:
 
 | Field | Default | Effect |
 |---|---|---|
