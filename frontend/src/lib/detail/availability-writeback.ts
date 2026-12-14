@@ -24,6 +24,7 @@
 
 import type { VersionInfo } from '$lib/api';
 import type { CapGateRefresh } from './cap-gate-probe';
+import type { OfferedEpisodes } from '$lib/availability/episode-offer';
 
 /** What an ordinary, cache-reading lookup came back with. */
 export interface AvailabilityAnswer {
@@ -38,6 +39,9 @@ export interface AvailabilityAnswer {
 	/** The last episode the answer holds back, `null` for none; absent
 	 *  from an answer that says nothing of it ($lib/availability/offer). */
 	heldUpto?: number | null;
+	/** What the answer says of the episodes beyond its count; absent
+	 *  from an answer that says nothing of it. */
+	offered?: OfferedEpisodes;
 }
 
 /**
@@ -57,6 +61,8 @@ export interface AvailabilityPatch {
 	refused?: boolean;
 	/** The last episode held back, `null` for none. */
 	heldUpto?: number | null;
+	/** What an offer says of the episodes beyond the count. */
+	offered?: OfferedEpisodes | null;
 }
 
 export interface AvailabilityWriteback {
@@ -104,6 +110,7 @@ export function createAvailabilityWriteback(currentContext: () => string): Avail
 					patch.versions = answer.versions;
 					// Held back by the answer that counted: owned with the count.
 					if (answer.heldUpto !== undefined) patch.heldUpto = answer.heldUpto;
+					if (answer.offered !== undefined) patch.offered = answer.offered;
 				}
 				return patch;
 			};
@@ -118,6 +125,7 @@ export function createAvailabilityWriteback(currentContext: () => string): Avail
 				patch.extraEpisodes = refresh.extraEpisodes;
 				patch.versions = refresh.versions;
 				if (refresh.heldUpto !== undefined) patch.heldUpto = refresh.heldUpto;
+				if (refresh.offered !== undefined) patch.offered = refresh.offered;
 			}
 			return patch;
 		}

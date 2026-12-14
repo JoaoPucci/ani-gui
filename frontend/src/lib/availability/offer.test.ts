@@ -1,7 +1,8 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { VERSION_KINDS, type AvailabilityResponse } from '$lib/api';
-import { asAvailability, isOffer, type ShowOffer } from './offer';
+import { asAvailability, isOffer, unreached, type ShowOffer } from './offer';
 
 const offer = (over: Partial<ShowOffer> = {}): ShowOffer => ({
 	available: true,
@@ -42,12 +43,39 @@ describe('asAvailability', () => {
 			extra_episodes: ['7.5'],
 			episode_count_approximate: false,
 			provider: null,
-			heldUpto: null,
-			unreachable: []
+			// Nine and ten exist and nobody has them: drawn held back.
+			heldUpto: 10,
+			unreachable: [],
+			offered: {
+				alsoPlayable: [{ from: 11, to: 12 }],
+				withheld: [{ from: 9, to: 10 }],
+				joined: []
+			}
 		});
 	});
 
-	it('says how far the episodes a silent source held go, so the page keeps them drawn', () => {
+	it('hands the pages the runs past a gap, every run held back and the joined files', () => {
+		const joined = offer({
+			episode_count: 4,
+			also_playable: [{ from: 6, to: 10 }],
+			withheld: [
+				{ from: 5, to: 5, reason: 'not_hosted_yet' },
+				{ from: 11, to: 12, reason: 'source_unreachable' }
+			],
+			joined: [{ first: 1, last: 2, secs: 2866 }]
+		});
+		expect(asAvailability(joined, VERSION_KINDS).offered).toEqual({
+			alsoPlayable: [{ from: 6, to: 10 }],
+			withheld: [
+				{ from: 5, to: 5 },
+				{ from: 11, to: 12 }
+			],
+			joined: [{ first: 1, last: 2, secs: 2866 }]
+		});
+		expect('offered' in asAvailability(released, VERSION_KINDS)).toBe(false);
+	});
+
+	it('says how far the episodes held back go, so the page keeps them drawn', () => {
 		// Episodes a source that did not answer held stay in the grid,
 		// dimmed: the last of them is as far as the grid goes, whatever
 		// the count of those that play.
@@ -59,8 +87,8 @@ describe('asAvailability', () => {
 			]
 		});
 		expect(asAvailability(withheld, VERSION_KINDS).heldUpto).toBe(12);
-		// Episodes withheld for any other reason are drawn as they always
-		// were: an ordinary load draws no further than it did.
+		// Episodes withheld because every source answered and none has
+		// them are drawn the same way: dimmed, to be checked again.
 		const notYet = offer({
 			episode_count: 8,
 			withheld: [
@@ -68,7 +96,7 @@ describe('asAvailability', () => {
 				{ from: 11, to: 12, reason: 'not_hosted_yet' }
 			]
 		});
-		expect(asAvailability(notYet, VERSION_KINDS).heldUpto).toBe(10);
+		expect(asAvailability(notYet, VERSION_KINDS).heldUpto).toBe(12);
 		// An offer that withholds nothing says so, so an earlier answer's
 		// held episodes are not kept drawn past what this one knows.
 		expect(asAvailability(offer({ withheld: [] }), VERSION_KINDS).heldUpto).toBeNull();
@@ -123,5 +151,36 @@ describe('asAvailability', () => {
 		const read = asAvailability(offer({ versions }), VERSION_KINDS);
 		expect('versions' in read).toBe(false);
 		expect('versions' in asAvailability(offer({ versions: [] }), VERSION_KINDS)).toBe(false);
+	});
+});
+
+describe('unreached', () => {
+	it('holds an episode inside a run a source did not answer for, its half episodes too', () => {
+		const runs = [{ from: 5, to: 6 }];
+		expect(unreached(5, runs)).toBe(true);
+		expect(unreached(6, runs)).toBe(true);
+		expect(unreached(5.5, runs)).toBe(true);
+		expect(unreached(4, runs)).toBe(false);
+		expect(unreached(7, runs)).toBe(false);
+		expect(unreached(5, [])).toBe(false);
+		expect(unreached(5, undefined)).toBe(false);
+	});
+
+	it('is whether a run holds the whole episode at or before it', () => {
+		const run = fc
+			.tuple(fc.integer({ min: 0, max: 30 }), fc.integer({ min: 0, max: 5 }))
+			.map(([from, len]) => ({ from, to: from + len }));
+		fc.assert(
+			fc.property(
+				fc.array(run, { maxLength: 4 }),
+				fc.integer({ min: 0, max: 40 }),
+				fc.boolean(),
+				(runs, n, half) => {
+					const episode = half ? n + 0.5 : n;
+					const inside = runs.some((r) => r.from <= n && n <= r.to);
+					expect(unreached(episode, runs)).toBe(inside);
+				}
+			)
+		);
 	});
 });

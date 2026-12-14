@@ -294,7 +294,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			{ session_id: 's1' },
 			6,
 			true,
-			'h1'
+			'h1',
+			false
 		);
 	});
 
@@ -369,7 +370,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			{ session_id: 's1' },
 			6,
 			true,
-			'h-card'
+			'h-card',
+			false
 		);
 		// The cap is the shown row's, as its progress is.
 		expect(h.counts).toEqual([['h-played', 12]]);
@@ -392,7 +394,8 @@ describe('makeStartResume — progress and best-effort fan-out', () => {
 			{ session_id: 's1' },
 			6,
 			false,
-			'h1'
+			'h1',
+			false
 		);
 	});
 });
@@ -418,6 +421,71 @@ describe("makeStartResume — the episode is the backend's", () => {
 			expect.objectContaining({ episode: 9 }),
 			expect.any(Function)
 		);
+	});
+
+	it('asks with the cap the card draws with, past a gap and through the episodes held back', async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			getPlayableCount: () => 4,
+			stepsCap: (kitsuId, cap) => (kitsuId === 'k1' && cap === 4 ? 12 : cap),
+			steps
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '6', 'Show'), makeMatch('k1', 24), 24, false);
+		expect(steps).toHaveBeenCalledWith([
+			{ cap: 12, last_watched: 6, left_part_way: false, kitsu_id: 'k1', mode: 'sub' }
+		]);
+		// The count settled is still the one recorded.
+		expect(h.counts).toEqual([['h1', 4]]);
+	});
+
+	it('plays in the audio the click asked for, as the subtitles for an episode with no dub', async () => {
+		const steps = vi.fn(askFakeSteps);
+		const h = makeHarness({
+			getPlayableCount: () => 12,
+			getSettings: async () => ({ mode: 'dub' as const }),
+			steps
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false, null, 'sub');
+		expect(steps).toHaveBeenCalledWith([expect.objectContaining({ mode: 'sub' })]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ mode: 'sub', episode: 6 }),
+			expect.any(Function)
+		);
+		// The player is told the episode plays with subtitles in place of
+		// the show's audio.
+		expect(vi.mocked(h.deps.navigateToSession).mock.calls[0]?.[5]).toBe(true);
+	});
+
+	it("keeps nothing for the card from a click asked in another audio than the card's", async () => {
+		// The subtitles taken for an episode with no dub: what they answer
+		// says nothing of the dub the card asks in.
+		const h = makeHarness({
+			getSettings: async () => ({ mode: 'dub' as const })
+		});
+		const start = makeStartResume(h.deps);
+		await start(makeEntry('h1', '5', 'Show'), makeMatch('k1', 24), 24, false, null, 'sub');
+		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'sub', false);
+		expect(h.counts).toEqual([]);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ mode: 'sub' }),
+			expect.any(Function)
+		);
+
+		// The subtitles asked for a show whose audio is the subtitles are
+		// its own: kept as any click's.
+		const own = makeHarness();
+		await makeStartResume(own.deps)(
+			makeEntry('h1', '5', 'Show'),
+			makeMatch('k1', 24),
+			24,
+			false,
+			null,
+			'sub'
+		);
+		expect(own.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'sub', true);
+		expect(own.counts).toEqual([['h1', 12]]);
 	});
 
 	it("asks with Kitsu's count when no cap was measured, and with the row left part-way", async () => {
@@ -579,7 +647,8 @@ describe('makeStartResume — an episode left part-way', () => {
 			{ session_id: 's1' },
 			5,
 			false,
-			'h1'
+			'h1',
+			false
 		);
 	});
 
@@ -637,7 +706,8 @@ describe('makeStartResume — the episode is marked started before its watch is 
 			{ session_id: 's1' },
 			6,
 			true,
-			'h1'
+			'h1',
+			false
 		);
 	});
 });
@@ -772,7 +842,8 @@ describe('makeStartResume (the row as it reads now)', () => {
 			expect.anything(),
 			12.5,
 			false,
-			'h1'
+			'h1',
+			false
 		);
 		expect(h.deps.syncTrackers).toHaveBeenCalledWith('k1', 12.5, 36, false);
 	});
@@ -1131,7 +1202,7 @@ describe('makeStartResume (moved on while a failure is worded)', () => {
 			expect.objectContaining({ mode: 'dub' }),
 			expect.any(Function)
 		);
-		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'dub');
+		expect(h.deps.fetchInteractiveCount).toHaveBeenCalledWith(expect.anything(), 'dub', true);
 
 		const other = makeHarness({
 			modeFor: (kitsuId, fallback) => (kitsuId === 'k1' ? 'dub' : fallback)

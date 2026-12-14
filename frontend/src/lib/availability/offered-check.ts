@@ -36,6 +36,9 @@ export interface OfferedCheckOptions {
 	/** Handed the answer read once more after a reading landed. Left
 	 *  out, the ticket is let go and nothing more is read. */
 	onRefill?: (answer: PageAvailability) => void;
+	/** Told once the read once more for `onRefill` is over: read and
+	 *  handed on, given up, or never needed. */
+	onRefillEnd?: () => void;
 }
 
 /** Ask the backend `args`, and read once more for `opts.onRefill`
@@ -51,13 +54,26 @@ export async function checkOffered(
 		void refetchOnRefill(served, {
 			waiter: deps.waiter,
 			refetch: () => readAgain(args, opts.signal, deps),
+			// A page that cannot take the answer keeps what it has; the read
+			// once more is over all the same (refetchOnRefill never rejects).
 			apply: (again) => tell(asAvailability(again, deps.kinds)),
 			signal: opts.signal
-		});
-	} else if (served.refills.length > 0) {
-		deps.waiter.letGo(served.refills);
+		}).then(() => endQuietly(opts.onRefillEnd));
+	} else {
+		if (served.refills.length > 0) deps.waiter.letGo(served.refills);
+		endQuietly(opts.onRefillEnd);
 	}
 	return asAvailability(served.data, deps.kinds);
+}
+
+/** Tell the page the read once more is over. A page that cannot take
+ *  it has nothing more coming: the answer it was given stands. */
+function endQuietly(end: (() => void) | undefined): void {
+	try {
+		end?.();
+	} catch {
+		/* nothing more comes of it */
+	}
 }
 
 /** The read made after a landing. What the reading kept is its

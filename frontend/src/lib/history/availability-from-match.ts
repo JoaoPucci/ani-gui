@@ -25,7 +25,7 @@ export function makeFetchAvailability(
 		args: AvailabilityArgs,
 		opts?: { signal?: AbortSignal }
 	) => Promise<AvailabilityResponse>,
-	opts?: { background: boolean }
+	opts?: { background: boolean; bypassCache?: boolean }
 ): (
 	match: KitsuAnimeRef,
 	mode: 'sub' | 'dub',
@@ -48,8 +48,55 @@ export function makeFetchAvailability(
 			// being paced or refused.
 			background: opts?.background ?? true
 		};
+		// A check again past what is kept: a card that cannot be played
+		// right now asks whether it is back ($lib/history/continue-held).
+		if (opts?.bypassCache === true) args.bypass_cache = true;
 		// The caller's page, when it names one; otherwise the probe
 		// takes the page it is asked on.
 		return signal ? checkAvailabilityFn(args, { signal }) : checkAvailabilityFn(args);
 	};
+}
+
+/**
+ * `makeFetchAvailability`'s fetch, handing every answer to `keep` with
+ * the show it is about before the caller reads it. Home keeps what each
+ * show's check said past its count ($lib/history/continue-held), and a
+ * check that skipped the keeping would leave where a card goes reading
+ * a book with nothing in it for the show.
+ */
+export function makeKeptFetchAvailability(
+	checkAvailabilityFn: Parameters<typeof makeFetchAvailability>[0],
+	keep: (kitsuId: string, answer: AvailabilityResponse) => void,
+	opts?: Parameters<typeof makeFetchAvailability>[1]
+): ReturnType<typeof makeFetchAvailability> {
+	const fetch = makeFetchAvailability(checkAvailabilityFn, opts);
+	return async (match, mode, signal) => {
+		const answer = await fetch(match, mode, signal);
+		keep(match.id, answer);
+		return answer;
+	};
+}
+
+/**
+ * A Continue click's cap lookup ($lib/history/start-resume): asked on
+ * the interactive lane, answering the count and whether it came from
+ * the search hit. Its answer is kept through `keep`, as a background
+ * check's is, only when the click asks for it (`keepIt`): a click in
+ * another audio than the card's says nothing of the card.
+ */
+export function makeInteractiveCount(
+	checkAvailabilityFn: Parameters<typeof makeFetchAvailability>[0],
+	keep: (kitsuId: string, answer: AvailabilityResponse) => void
+): (
+	match: KitsuAnimeRef,
+	mode: 'sub' | 'dub',
+	keepIt: boolean
+) => Promise<{ count: number | null; approximate: boolean }> {
+	const kept = makeKeptFetchAvailability(checkAvailabilityFn, keep, { background: false });
+	const plain = makeFetchAvailability(checkAvailabilityFn, { background: false });
+	return (match, mode, keepIt) =>
+		(keepIt ? kept : plain)(match, mode).then((r) => ({
+			count: r?.episode_count ?? null,
+			approximate: r?.episode_count_approximate === true
+		}));
 }

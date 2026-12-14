@@ -188,6 +188,17 @@
 	"status_still_looking": "Seguimos buscando el episodio…",
 	"status_included": "El episodio {episode} está incluido en el episodio {first}, que ya se descargó.",
 	"status_missing_from": "El episodio {episode} no está disponible por separado. Puede estar dentro del archivo del episodio {first}, que ya estaba en la carpeta.",
+	"status_unavailable": "El episodio {episode} no está disponible para esta descarga, así que se omitió.",
+	"status_skipped": [
+		{
+			"declarations": ["input count", "input episodes"],
+			"selectors": ["count"],
+			"match": {
+				"count=1": "Se omitió el episodio {episodes} porque no está disponible para esta descarga.",
+				"count=*": "Se omitieron los episodios {episodes} porque no están disponibles para esta descarga."
+			}
+		}
+	],
 	"range_error_not_a_number": "Ingresa los dos números de episodio.",
 	"range_error_below_one": "Los episodios empiezan en 1.",
 	"range_error_start_over_max": "El primer episodio no puede pasar de {max}, el último disponible.",

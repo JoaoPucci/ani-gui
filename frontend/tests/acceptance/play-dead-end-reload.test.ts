@@ -302,6 +302,40 @@ describe('play route — the player-error overlay offers Reload only where it ca
 		expectDeadEnd();
 	});
 
+	it("a subtitled session keeps its Reload where only the show's dub is delisted", async () => {
+		// The play fell back to the subtitles for an episode with no dub
+		// (`audio=sub`); the dub is still the show's choice, and the
+		// provider no longer lists the show in it. That says nothing of
+		// the subtitles the episode on screen plays in.
+		const seen = useHandlers({
+			mode: 'dub',
+			availability: { available: false, episode_count: null },
+			reloadResolves: true
+		});
+		await failStream(1, DECODE, { audio: 'sub' });
+		await until(() => reloadButton() !== null, 'the Reload');
+		expect(body()).not.toBe(m.detail_unavailable_message());
+		// And the Reload goes through: the switch asks in the subtitles,
+		// which nothing refuses.
+		(reloadButton() as HTMLButtonElement).click();
+		await until(() => seen.resolves === 1, 'the Reload to resolve the episode again');
+	});
+
+	it("a subtitled session keeps its Reload where the episode is past the dub's count", async () => {
+		useHandlers({ mode: 'dub', availability: { available: true, episode_count: 8 } });
+		await failStream(10, DECODE, { audio: 'sub' });
+		await until(() => reloadButton() !== null, 'the Reload');
+	});
+
+	it('a subtitled session of a show delisted in sub is a dead end', async () => {
+		// The show's audio is the subtitles here, so the answer is about
+		// the audio on screen.
+		useHandlers({ mode: 'sub', availability: { available: false, episode_count: null } });
+		await failStream(1, DECODE, { audio: 'sub' });
+		await bodyBecomes(m.detail_unavailable_message());
+		expectDeadEnd();
+	});
+
 	it('a network failure on a delisted show is not sent on a recovery that cannot land', async () => {
 		const seen = useHandlers({ availability: { available: false, episode_count: null } });
 		const toastsBefore = toastStore.items.length;

@@ -92,10 +92,29 @@
 	import { latestLookup, readResume } from '$lib/detail/resume-lookup';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { runUnairedClick } from '$lib/detail/unaired-click';
-	import { airedCap, beyondPlayable, displayCap, heldCap, minCap } from '$lib/detail/episode-caps';
+	import { airedCap, displayCap, heldCap, minCap } from '$lib/detail/episode-caps';
 	import { fallbackEpisodeNumbers, skeletonTiles } from '$lib/detail/episode-skeleton';
 	import { episodesStatus } from '$lib/detail/episodes-status';
 	import { tileMeta } from '$lib/detail/tile-meta';
+	import { heldMark, type KeptMark } from '$lib/detail/held-mark';
+	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
+	import { failedSwitchShows } from '$lib/play/no-dub';
+	import {
+		beyondOffered,
+		downloadOpening,
+		heldTop,
+		playableTop
+	} from '$lib/availability/episode-offer';
+	import {
+		joinedMinutes,
+		joinedRange,
+		joinsInCopy,
+		joinStartingAt,
+		tileOf,
+		withoutJoinedTails
+	} from '$lib/availability/episode-joins';
+	import { followAim, type JumpAim } from '$lib/availability/jump-aim';
+	import { flagOn } from '$lib/flags';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { filterAvailable } from '$lib/availability/filter';
 	import { spotlightEpisode } from '$lib/detail/episode-spotlight';
@@ -133,9 +152,15 @@
 	import { askedCopy } from '$lib/versions/served-copy';
 	import { versionLabel } from '$lib/versions/version-label';
 	import { followPlayed } from '$lib/play/played-episode';
-	import { computePlayLabel, heldLabel, isSingleVideo } from '$lib/detail/play-label';
+	import { computePlayLabel, heldLabel, isSingleVideo, labelEpisode } from '$lib/detail/play-label';
 	import { isMusicSubtype } from '$lib/history/resolve';
-	import { audioKey, mergeRow, rowFor, type AvailabilityRow } from '$lib/availability/row';
+	import {
+		audioKey,
+		mergeRow,
+		rowFor,
+		UNKNOWN_ROW,
+		type AvailabilityRow
+	} from '$lib/availability/row';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { StepsAsk } from '$lib/availability/steps';
@@ -217,6 +242,10 @@
 	// playableEpisodeCount is still null would treat the cap as
 	// unbounded and resolve aired-but-uncatalogued padded tiles.
 	let availabilityResolved = $state(false);
+	// Whether the show's answer is all in: answered, and any reading
+	// behind the answer read once more or given up
+	// ($lib/detail/availability-lookup). A jump's aim waits for it.
+	let availabilitySettled = $state(false);
 	// The current lookup's own verdict, for the warm: null while the
 	// question is open or after it failed, never one retained from
 	// an earlier lookup — `availability` above keeps an earlier answer
@@ -229,14 +258,26 @@
 	// streamable RIGHT NOW" number — Kitsu's episode_count lags real
 	// airing for ongoing shows (One Piece: Kitsu 1106, the provider 1161).
 	const playableEpisodeCount = $derived(knownRow.count);
+	// The copy the viewer chose for the show, if one was: the one the
+	// page's plays and downloads name.
+	let versionChoice = $state<VersionKind | undefined>(undefined);
+	// What the video sources' answer says past the count: runs that play
+	// past a gap, runs held back, files that hold several episodes
+	// ($lib/availability/episode-offer, the files drawn by
+	// $lib/availability/episode-joins). `null` with the switch off.
+	// The joins are the numbered copy's: another copy draws none.
+	const offered = $derived(joinsInCopy(knownRow.offered, askedCopy(id, audio, versionChoice)));
+	const tileNumber = (ep: KitsuEpisode) => ep.number ?? ep.relative_number ?? null;
+	// The video sources' wording for a tile past what plays.
+	const sourcesOn = flagOn('video_sources');
 
 	// The show's versions, when the provider lists it twice ("Versions
 	// of one pick" in docs/title-resolution.md), as the availability
-	// answer names them; and the version remembered for the show,
-	// which every play and download request names. Nothing remembered
-	// leaves the backend's default (`unnamedCopy`).
+	// answer names them. The version remembered for the show
+	// (`versionChoice`, above) is the one every play and download
+	// request names; nothing remembered leaves the backend's default
+	// (`unnamedCopy`).
 	let showVersions = $state<VersionInfo[]>([]);
-	let versionChoice = $state<VersionKind | undefined>(undefined);
 	// The mode the versions were answered in: what they say of each
 	// version's mode is that mode's.
 	let versionsMode = $state<'sub' | 'dub'>('sub');
@@ -389,6 +430,9 @@
 		}
 	}
 	function applyCapGateRefresh(refresh: CapGateRefresh) {
+		// A check again is not the answer a jump waited on: it moves no
+		// jump.
+		jumpAim = null;
 		applyAvailabilityPatch(writeback.refresh(refresh));
 		// The re-probe paid for a listing: the resume row is read again.
 		resumeRefresh.again();
@@ -431,7 +475,7 @@
 			applyCapGateRefresh(refresh);
 			actionBusy = false;
 			actionProgress = null;
-			toastStore.push({ kind: 'info', message: m.detail_ep_recheck_still_gated() });
+			toastStore.push({ kind: 'info', message: stillHeldNotice(sourcesOn, _episode) });
 		},
 		onFailed: (_episode, refresh) => {
 			// An unconfirmed answer still settled whether the show is
@@ -493,7 +537,7 @@
 				kitsuPageCache.set(page, eps);
 			},
 			isAired: () => !epAirState(n, airing).unaired,
-			beyondPlayable: () => beyondPlayable(n, playableEpisodeCount),
+			beyondPlayable: () => beyondOffered(n, playableEpisodeCount, offered),
 			currentContext: () => (gone ? GONE : `${visit}:${navigationClaims.epoch}:${id ?? ''}`),
 			play: () => onPickEpisode(n),
 			recheckProvider: () => onRecheckEpisode(n),
@@ -703,10 +747,11 @@
 	// unaired tail as greyed dated tiles. It reaches as well the episodes
 	// the answer holds back, which exist and cannot be played now, so
 	// they are drawn dimmed past the playable count rather than not at
-	// all. Actions keep `episodeCap`.
+	// all, and the runs that play past a gap, which the catalogue may not
+	// list yet. Actions keep `episodeCap`.
 	const stripCap = $derived(
 		heldCap(
-			displayCap(playableEpisodeCount, detail?.episode_count ?? null, airing),
+			displayCap(playableTop(playableEpisodeCount, offered), detail?.episode_count ?? null, airing),
 			knownRow.heldUpto
 		)
 	);
@@ -870,10 +915,15 @@
 		}
 	}
 
-	function gotoPage(p: number) {
+	/** Turns the grid to page `p`, unless it is on it already: the page
+	 *  drawn, or for a jump's re-aim the page asked for, which a turn
+	 *  still loading has moved past the page drawn. */
+	function gotoPage(p: number, against: 'drawn' | 'asked' = 'drawn') {
 		const cap = totalEpisodePages ?? p;
 		const next = Math.min(Math.max(1, p), cap);
-		if (next === episodesPage) return;
+		const on =
+			against === 'asked' ? parsePageParam(page.url.searchParams, UI_PAGE_SIZE) : episodesPage;
+		if (next === on) return;
 		// Drive the URL — the `?page=` change wakes the $effect above,
 		// which calls fetchEpisodesPage. Calling fetchEpisodesPage
 		// directly here would race the effect: the effect re-runs on
@@ -907,12 +957,17 @@
 		event.preventDefault();
 		const n = parseInt(jumpInput, 10);
 		if (Number.isNaN(n) || n < 1) return;
-		const target = Math.ceil(n / UI_PAGE_SIZE);
+		// The page of the tile that stands for the episode: a joined
+		// file's first.
+		const target = Math.ceil(tileOf(n, offered) / UI_PAGE_SIZE);
 		// Set highlightEp first so the effect that watches it picks up the
 		// target. If the page changes, the effect re-runs once the new
 		// `episodes` array lands; if we're already on the right page, the
 		// effect runs on the next microtask.
 		highlightEp = n;
+		// Only an answer still out can move the episode's tile.
+		jumpAim = availabilitySettled ? null : { episode: n, page: target };
+		jumpAimKey = rowKey;
 		gotoPage(target);
 		jumpInput = '';
 	}
@@ -922,16 +977,67 @@
 	// fetch completes — that's when the matching <li data-ep-num=…> tile
 	// is actually in the DOM. The 3.2s clear timer only starts on the
 	// run that successfully finds the tile.
+	// The tile the jump's episode stands on: a joined file's first, once
+	// the show's answer says so.
+	const highlightTile = $derived(highlightEp === null ? null : tileOf(highlightEp, offered));
+	// The page the last jump turned to, for its episode: an answer that
+	// lands later and puts the episode's tile on another page turns the
+	// grid there ($lib/availability/jump-aim). The grid moves only by
+	// the viewer's hand, and the pager's arrows drop the aim.
+	// It waits for the show's answer while none is in; once one is in, a
+	// later one (the other audio, a check again) moves nothing. The aim
+	// belongs to the audio it was made in: picking the other one with an
+	// answer in drops it, and with none in yet it waits on the new one.
+	// While the audio's row holds no answer it waits where it is; once
+	// the lookup is over without one (it failed, or established
+	// nothing) it turns to where the drawn grid puts the episode, and
+	// ends.
+	let jumpAim = $state<JumpAim | null>(null);
+	let jumpAimKey: string | null = null;
+	$effect(() => {
+		const aim = jumpAim;
+		if (aim === null) return;
+		const key = rowKey;
+		const tilePage = Math.ceil(tileOf(aim.episode, offered) / UI_PAGE_SIZE);
+		const known = knownRow !== UNKNOWN_ROW;
+		const settled = availabilitySettled;
+		untrack(() => {
+			// This runs ahead of the lookup's own reset, so an answer for
+			// the audio left behind still reads as in. The reset ends an
+			// answered aim too; reading it here keeps the rule from
+			// hanging on the order of the two effects.
+			const next = followAim({
+				aim,
+				aimKey: jumpAimKey,
+				key,
+				answered: availabilityResolved,
+				tilePage,
+				onPage: null,
+				known,
+				settled
+			});
+			jumpAimKey = next.aimKey;
+			if (next.turnTo !== null) gotoPage(next.turnTo, 'asked');
+			if (next.aim !== aim) jumpAim = next.aim;
+		});
+	});
+	/** The pager's arrows: the viewer browses, and a jump's aim ends. */
+	function pageBy(step: number) {
+		jumpAim = null;
+		gotoPage(episodesPage + step);
+	}
 	$effect(() => {
 		const target = highlightEp;
-		if (target === null) return;
+		const tile = highlightTile;
+		if (target === null || tile === null) return;
 		// Track `episodes` reactively so we re-run after the right page
 		// loads. Without this, jumping to an episode on a different
 		// page would scroll once before the data lands.
 		// eslint-disable-next-line @typescript-eslint/no-unused-expressions
 		episodes;
 
-		return spotlightEpisode(target, () => {
+		// An episode a joined file holds is spotlighted on the file's tile.
+		return spotlightEpisode(tile, () => {
 			if (highlightEp === target) highlightEp = null;
 		});
 	});
@@ -986,7 +1092,11 @@
 					check: checkAvailability,
 					begin: () => writeback.begin(),
 					apply: applyAvailabilityPatch,
+					setSettled: (s) => (availabilitySettled = s),
 					setResolved: (r) => {
+						// A lookup given way to another (the other audio) after
+						// it answered ends the jump that waited on it.
+						if (!r && availabilityResolved) jumpAim = null;
 						availabilityResolved = r;
 						if (r) resumeRefresh.resolved();
 						else resumeRefresh.unresolved();
@@ -1081,6 +1191,9 @@
 	 *  share a slot with hard play-call failures. The failure shows in
 	 *  a fixed-position overlay regardless of scroll. */
 	let playFailure = $state<{ episode: number; message: string } | null>(null);
+	// A play of an episode with no dub, with the video sources on: told
+	// so, with one click to the subtitles ($lib/play/no-dub).
+	let noDubOffer = $state<{ episode: number; place: number | undefined } | null>(null);
 	// True while a play request is in flight. Buttons
 	// disable themselves to keep the user from double-clicking into a second resolve
 	// into a stack of concurrent spawns.
@@ -1268,6 +1381,9 @@
 		error = null;
 		availabilityRow = null;
 		availabilityResolved = false;
+		availabilitySettled = false;
+		jumpAim = null;
+		highlightEp = null;
 		warmListed = null;
 		showVersions = [];
 		versionChoice = storedChoice(currentId);
@@ -1339,6 +1455,7 @@
 					// fuzzy-match an unrelated anime and play the wrong show. The lookup
 					// effect below stands down for these.
 					availabilityResolved = true;
+					availabilitySettled = true;
 				}
 				// Override the layout's URL-only default with the
 				// loaded title so the breadcrumb reads the show
@@ -1603,8 +1720,11 @@
 	 *  the last watched again (Replay); left part-way, back to it. The
 	 *  cap clamps to the aired count so a user watched through the aired
 	 *  episodes gets Replay of the last aired one instead of Continue
-	 *  into an unaired episode. The same answer as the home Continue
-	 *  card's for the same row and cap. */
+	 *  into an unaired episode, and reaches the runs that play past a
+	 *  gap ($lib/availability/episode-offer), as the player's steps do.
+	 *  It asks on through the episodes held back too, as Home's Continue
+	 *  card does ($lib/history/continue-held), so Play names the episode
+	 *  the card names, held or not. */
 	const pageSteps = new StepsBook(askSteps);
 	onDestroy(() => pageSteps.end());
 	/** The copy a steps question about the show in `mode` names. */
@@ -1615,7 +1735,10 @@
 	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
 		return {
-			cap: airedCap(episodeCap, airing),
+			// On through the episodes held back, as Continue's card asks:
+			// Play names the episode the history leads to even while it
+			// cannot be played right now, and checks it again on a click.
+			cap: airedCap(heldTop(episodeCap, offered), airing),
 			last_watched: last,
 			left_part_way: leftPartWay(last),
 			// The show and its audio: a file that holds several episodes
@@ -1662,15 +1785,18 @@
 	// While the answer for the page as it is now is out, the button keeps
 	// the label it had ($lib/detail/play-label).
 	const holdLabel = heldLabel();
-	const playLabel = $derived.by(() => {
-		const state = holdLabel(
+	const playState = $derived(
+		holdLabel(
 			computePlayLabel({
 				isSingleVideo: singleVideo,
 				resumeEntry,
 				defaultEpisode: pageSteps.now('page')?.resume.episode ?? null,
 				leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null)
 			})
-		);
+		)
+	);
+	const playLabel = $derived.by(() => {
+		const state = playState;
 		switch (state.kind) {
 			case 'watch':
 				return m.detail_play_button_watch();
@@ -1687,13 +1813,37 @@
 		}
 	});
 
-	async function startPlay(ep: number, place?: number) {
+	/** Whether the episode Play names cannot be played right now: drawn
+	 *  on the button as its tile draws it, and checked again on a click.
+	 *  Read from the label the button shows, so the mark stays with the
+	 *  words while where Play goes is asked again. */
+	// While the row for the audio now asked is out, the mark stays as
+	// the label does ($lib/detail/held-mark). Keyed to the show the row
+	// is for, which turns with `detail` after the route's id has.
+	let keptMark: KeptMark | null = null;
+	const playHeld = $derived.by(() => {
+		const mark = heldMark(
+			keptMark,
+			detail?.id ?? null,
+			knownRow !== UNKNOWN_ROW,
+			() =>
+				sourcesOn &&
+				!playUnaired &&
+				beyondOffered(labelEpisode(playState), playableEpisodeCount, offered)
+		);
+		keptMark = mark.kept;
+		return mark.held;
+	});
+
+	async function startPlay(ep: number, place?: number, asked?: 'sub') {
 		const title = playTitle();
 		if (!title) {
 			notify(m.detail_notify_no_title());
 			return;
 		}
-		const mode = audio;
+		// The page's audio, or the subtitles the viewer took for an
+		// episode with no dub; the dub stays the show's choice.
+		const mode = asked ?? audio;
 		const version = versionChoice;
 		// A click still waiting for where it goes yields to this play.
 		actions.started();
@@ -1779,7 +1929,9 @@
 				/* eslint-disable svelte/no-navigation-without-resolve */
 				void goto(
 					resolve('/play/[id]', { id: owner.showId }) +
-						buildPlayQuery(outcome.session, played, storedChoice(owner.showId) ?? null)
+						buildPlayQuery(outcome.session, played, storedChoice(owner.showId) ?? null, {
+							subbed: asked === 'sub'
+						})
 				);
 				/* eslint-enable svelte/no-navigation-without-resolve */
 				return;
@@ -1792,7 +1944,10 @@
 		// out of view of the page header, so the message needs to follow
 		// them. They dismiss explicitly. An abandoned failure says
 		// nothing: it is about a visit the viewer left.
-		if (outcome.kind === 'failed') playFailure = { episode: ep, message: outcome.message };
+		if (outcome.kind !== 'failed') return;
+		if (failedSwitchShows(outcome.error, { mode, sourcesOn }) === 'no-dub')
+			noDubOffer = { episode: ep, place };
+		else playFailure = { episode: ep, message: outcome.message };
 	}
 
 	// Not-yet-premiered shows can exist as searchable provider stubs,
@@ -1800,15 +1955,20 @@
 	// tiles and prefetch are gated by epAirState, but Continue with no
 	// history is episode 1 regardless of the cap — block the primary CTA
 	// too.
-	const nothingAiredYet = $derived(airedCap(episodeCap, airing) === 0);
+	const nothingAiredYet = $derived(airedCap(playableTop(episodeCap, offered), airing) === 0);
+	/** The same for Play, which also names an episode held back: a show
+	 *  whose every aired episode is held (a film no source carries yet)
+	 *  has something for Play to name and check again, while Download
+	 *  still has nothing to fetch. Download counts the runs that play
+	 *  past a gap, which its window reaches. Only Play's test says the
+	 *  show has not aired. */
+	const playUnaired = $derived(airedCap(heldTop(episodeCap, offered), airing) === 0);
 
 	/** The primary button's words: when the show airs, before anything
 	 *  has, and its play label after. The row's placeholder sets them
 	 *  too, so it wraps where the buttons will; the answer it waits for
 	 *  can still change them, where it changes the count they name. */
-	const playText = $derived(
-		nothingAiredYet ? unairedLabel(airing?.next_airing_at ?? null) : playLabel
-	);
+	const playText = $derived(playUnaired ? unairedLabel(airing?.next_airing_at ?? null) : playLabel);
 
 	/** Waits, busy, while the resume row is being read again — it is
 	 *  the one a click goes on from — for at most a bound; whether the
@@ -1841,17 +2001,22 @@
 	}
 
 	async function onPlay() {
-		if (nothingAiredYet || airingIsPending) return;
+		if (playUnaired || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
-		if (nothingAiredYet || airingIsPending) return;
+		if (playUnaired || airingIsPending) return;
 		// The episode may be asked for first: the click acts on its
 		// answer only while it still holds the page.
 		const known = whileHeld(defaultEpisode(), actions.click());
 		const episode = known instanceof Promise ? await known : known;
-		if (episode === null || nothingAiredYet || airingIsPending) return;
+		if (episode === null || playUnaired || airingIsPending) return;
 		// A place kept inside a file that holds several episodes opens
 		// that file where the episode begins ($lib/play/opened-inside).
 		// The play is asked with the later episode whose place it opens.
+		// A hole Play names is checked again, as its tile does.
+		if (sourcesOn && beyondOffered(episode, playableEpisodeCount, offered)) {
+			onRecheckEpisode(episode);
+			return;
+		}
 		const steps = pageSteps.now('page');
 		const place =
 			steps?.resume.episode === episode
@@ -1864,6 +2029,12 @@
 	// resolver) before kicking off the downloader. Active downloads then
 	// surface in the global topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
+	/** The last episode the download dialog offers. With the sources on
+	 *  it reaches the runs that play past a gap: a range across a hole
+	 *  no source holds yet skips it and goes on. */
+	const downloadTop = $derived(
+		airedCap(minCap(knownAvailableEpisodes, playableTop(playableEpisodeCount, offered)), airing)
+	);
 	let downloadArgs = $state<DownloadArgs | null>(null);
 	let downloadDefaultDir = $state('');
 	void pageReads
@@ -1878,8 +2049,12 @@
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		const known = whileHeld(defaultEpisode(), actions.click());
-		const episode = known instanceof Promise ? await known : known;
-		if (episode === null || !detail || nothingAiredYet || airingIsPending) return;
+		const named = known instanceof Promise ? await known : known;
+		if (named === null || !detail || nothingAiredYet || airingIsPending) return;
+		// Play may name an episode held back, past the last that plays or
+		// in a hole: the dialog opens within its window, on an episode
+		// that plays ($lib/availability/episode-offer).
+		const episode = downloadOpening(named, playableEpisodeCount, offered, downloadTop);
 		const mode = audio;
 		const quality = downloadQuality(config);
 		// `episode_count` must stay Kitsu's announced total — that's
@@ -2078,7 +2253,16 @@
 								>
 									<span class="btn action-skel" aria-hidden="true">
 										<span aria-hidden="true">▸</span>
-										<span>{playText}</span>
+										{#if playHeld}
+											<span class="play-words">
+												<span>{playText}</span>
+												<span class="play-held"
+													>{m.detail_ep_held()} · {m.detail_ep_held_again()}</span
+												>
+											</span>
+										{:else}
+											<span>{playText}</span>
+										{/if}
 									</span>
 									<span class="btn action-skel" aria-hidden="true">
 										<span aria-hidden="true">↓</span>
@@ -2089,20 +2273,32 @@
 								<button
 									type="button"
 									class="btn btn-glass"
+									class:btn-held={playHeld}
 									style:--btn-glow="var(--accent)"
 									onclick={onPlay}
-									disabled={actionBusy || resumeWaiting || nothingAiredYet || airingIsPending}
-									title={nothingAiredYet ? m.detail_ep_unaired_tooltip() : undefined}
+									disabled={actionBusy || resumeWaiting || playUnaired || airingIsPending}
+									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
 								>
 									<span aria-hidden="true">▸</span>
-									<span>{playText}</span>
+									{#if playHeld}
+										<!-- The episode Play names cannot be played right now: said
+										     as its tile says it, and a press checks it again. -->
+										<span class="play-words">
+											<span>{playText}</span>
+											<span class="play-held"
+												>{m.detail_ep_held()} · {m.detail_ep_held_again()}</span
+											>
+										</span>
+									{:else}
+										<span>{playText}</span>
+									{/if}
 								</button>
 								<button
 									type="button"
 									class="btn btn-outline"
 									onclick={onDownload}
 									disabled={nothingAiredYet || airingIsPending}
-									title={nothingAiredYet ? m.detail_ep_unaired_tooltip() : undefined}
+									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
 								>
 									<span aria-hidden="true">↓</span>
 									<span>{m.detail_download_button()}</span>
@@ -2390,7 +2586,7 @@
 										<button
 											type="button"
 											class="ep-pager-mini-btn"
-											onclick={() => gotoPage(episodesPage - 1)}
+											onclick={() => pageBy(-1)}
 											disabled={episodesPage <= 1 || episodesLoading}
 											aria-label={m.detail_episodes_pager_previous_aria_label()}
 										>
@@ -2408,7 +2604,7 @@
 										<button
 											type="button"
 											class="ep-pager-mini-btn"
-											onclick={() => gotoPage(episodesPage + 1)}
+											onclick={() => pageBy(1)}
 											disabled={(totalEpisodePages !== null && episodesPage >= totalEpisodePages) ||
 												episodesLoading ||
 												(episodes !== null && pageWhole < UI_PAGE_SIZE)}
@@ -2453,22 +2649,28 @@
 							{:else if episodes.length > 0}
 								<!-- Real Kitsu data path; per-tile staggered enter for a
 						     premium feel — tiles flow in left-to-right, top-to-bottom. -->
-								{#each episodes as ep, i (ep.id)}
+								<!-- A file that holds several episodes is one tile, at its
+								     first: the others draw none of their own. -->
+								{#each withoutJoinedTails(episodes, tileNumber, offered) as ep, i (ep.id)}
 									{@const still = firstUnfailed([ep.thumbnail?.original], failedImages)}
 									{@const thumb = imageProxyUrl(still)}
 									{@const num = ep.number ?? ep.relative_number ?? null}
 									{@const air =
 										num !== null ? epAirState(num, airing) : { unaired: false as const }}
 									{@const capGated =
-										!air.unaired && num !== null && beyondPlayable(num, playableEpisodeCount)}
+										!air.unaired &&
+										num !== null &&
+										beyondOffered(num, playableEpisodeCount, offered)}
+									{@const join = num === null ? null : joinStartingAt(num, offered)}
 									{@const meta = tileMeta({
 										unaired: air.unaired,
 										hasThumb: Boolean(thumb),
 										notListed: capGated && availability !== false,
-										length: ep.length ?? null
+										held: sourcesOn,
+										length: join ? joinedMinutes(join) : (ep.length ?? null)
 									})}
 									<li
-										class:ep-highlight={num !== null && num === highlightEp}
+										class:ep-highlight={num !== null && num === highlightTile}
 										data-ep-num={num ?? ''}
 										in:settle={{ duration: 620, delay: i * 45 }}
 										out:settleOut={{ duration: 320, delay: i * 18 }}
@@ -2480,13 +2682,16 @@
 											class:ep-tile-recheck={capGated && availability !== false}
 											class:ep-tile-unaired={air.unaired}
 											aria-disabled={availability === false || airingIsPending}
+											data-joined={join ? joinedRange(join) : undefined}
 											title={air.unaired
 												? m.detail_ep_unaired_recheck_tooltip()
 												: availability === false
 													? m.detail_ep_disabled_tooltip()
 													: capGated
-														? m.detail_ep_recheck_idle()
-														: undefined}
+														? heldTooltip(sourcesOn)
+														: join
+															? m.detail_ep_joined_tooltip({ range: joinedRange(join) })
+															: undefined}
 											onclick={() => {
 												// `aria-disabled` is advisory — it does not stop a click, and a
 												// delisting leaves the tile cap-gated because it arrives without
@@ -2524,7 +2729,9 @@
 												{/if}
 												<span class="ep-frame-num" aria-hidden="true">
 													<span class="ep-frame-num-key">{m.detail_episode_frame_num_key()}</span>
-													<span class="ep-frame-num-val">{num ?? '?'}</span>
+													<span class="ep-frame-num-val"
+														>{join ? joinedRange(join) : (num ?? '?')}</span
+													>
 												</span>
 											</span>
 											<span class="ep-foot">
@@ -2541,6 +2748,11 @@
 														<span class="ep-unaired-label">{unairedLabel(air.airsAt)}</span>
 													{:else if meta?.kind === 'not-listed'}
 														<span class="ep-not-listed-label">{m.detail_ep_not_listed()}</span>
+													{:else if meta?.kind === 'held'}
+														<span class="ep-not-listed-label ep-held-label">
+															<span>{m.detail_ep_held()}</span>
+															<span class="ep-held-again">{m.detail_ep_held_again()}</span>
+														</span>
 													{:else if meta?.kind === 'length'}<span
 															>{m.detail_episode_length_suffix({
 																minutes: String(meta.minutes)
@@ -2557,11 +2769,18 @@
 						     tiles for the page's own episodes, up to the announced
 						     count when there is one, so the user isn't blocked from
 						     poking the panel ($lib/detail/episode-skeleton). -->
-								{#each epPlaceholderNumbers as n, i (n)}
+								<!-- A file that holds several episodes is one tile here too. -->
+								{#each withoutJoinedTails(epPlaceholderNumbers, (k) => k, offered) as n, i (n)}
 									{@const air = epAirState(n, airing)}
-									{@const capGated = !air.unaired && beyondPlayable(n, playableEpisodeCount)}
+									{@const join = joinStartingAt(n, offered)}
+									{@const capGated =
+										!air.unaired && beyondOffered(n, playableEpisodeCount, offered)}
+									<!-- With the sources on, a held episode and a joined file
+									     say what they say on the main grid. -->
+									{@const heldHere = sourcesOn && capGated && availability !== false}
+									{@const fileMinutes = join ? joinedMinutes(join) : null}
 									<li
-										class:ep-highlight={n === highlightEp}
+										class:ep-highlight={n === highlightTile}
 										data-ep-num={n}
 										in:settle={{ duration: 580, delay: i * 40 }}
 										out:settleOut={{ duration: 300, delay: i * 16 }}
@@ -2573,13 +2792,16 @@
 											class:ep-tile-recheck={capGated && availability !== false}
 											class:ep-tile-unaired={air.unaired}
 											aria-disabled={availability === false || airingIsPending}
+											data-joined={join ? joinedRange(join) : undefined}
 											title={air.unaired
 												? m.detail_ep_unaired_recheck_tooltip()
 												: availability === false
 													? m.detail_ep_disabled_tooltip()
 													: capGated
-														? m.detail_ep_recheck_idle()
-														: undefined}
+														? heldTooltip(sourcesOn)
+														: join
+															? m.detail_ep_joined_tooltip({ range: joinedRange(join) })
+															: undefined}
 											onclick={() => {
 												// `aria-disabled` is advisory — it does not stop a click, and a
 												// delisting leaves the tile cap-gated because it arrives without
@@ -2604,14 +2826,23 @@
 												{/if}
 												<span class="ep-tag" aria-hidden="true">
 													<span class="ep-tag-key">{m.detail_episode_frame_num_key()}</span>
-													<span class="ep-tag-num">{n}</span>
+													<span class="ep-tag-num">{join ? joinedRange(join) : n}</span>
 												</span>
 											</span>
 											<span class="ep-foot">
 												<span class="ep-title"
 													>{m.detail_episode_placeholder_title({ num: String(n) })}</span
 												>
-												<span class="ep-meta">{m.detail_episode_placeholder_meta()}</span>
+												<span class="ep-meta">
+													{#if heldHere}
+														<span class="ep-not-listed-label ep-held-label">
+															<span>{m.detail_ep_held()}</span>
+															<span class="ep-held-again">{m.detail_ep_held_again()}</span>
+														</span>
+													{:else if fileMinutes}{m.detail_episode_length_suffix({
+															minutes: String(fileMinutes)
+														})}{:else}{m.detail_episode_placeholder_meta()}{/if}
+												</span>
 											</span>
 										</button>
 									</li>
@@ -2701,11 +2932,26 @@
 	/>
 {/if}
 
+{#if noDubOffer}
+	<!-- Not a failure: what is so, and the one way on. -->
+	<ErrorOverlay
+		headline={m.play_dub_none_headline()}
+		body={m.play_dub_none_body()}
+		onDismiss={() => (noDubOffer = null)}
+		pickLabel={m.play_dub_none_watch_subbed()}
+		onPick={() => {
+			const offer = noDubOffer;
+			noDubOffer = null;
+			if (offer) void startPlay(offer.episode, offer.place, 'sub');
+		}}
+	/>
+{/if}
+
 <DownloadConfirm
 	bind:open={downloadModalOpen}
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
-	availableEpisodes={airedCap(minCap(knownAvailableEpisodes, playableEpisodeCount), airing)}
+	availableEpisodes={downloadTop}
 	showThisEpisode={false}
 	onClose={() => (downloadModalOpen = false)}
 />
@@ -3393,6 +3639,18 @@
 	.ep-not-listed-label {
 		text-transform: uppercase;
 	}
+	/* A tile that cannot be played right now says so, and says what a
+	   click does, both always written: a dimmed tile alone reads as
+	   dead. What is so is the line's faint tier; what a click does
+	   takes the title's. */
+	.ep-held-label {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.ep-held-again {
+		color: var(--bone-200);
+	}
 	/* Center-of-tile variant: the airs info takes the number's place
 	   (the episode number stays visible in the corner tag). Sized to
 	   read at a glance without shouting like the display-size digits. */
@@ -3998,5 +4256,22 @@
 		.ep-foot-skel {
 			border: 1px solid GrayText;
 		}
+	}
+	/* Play naming an episode that cannot be played right now: its words
+	   over the tile's held line, the button a step back as the tile is. */
+	.play-words {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: flex-start;
+		line-height: 1.15;
+		text-align: start;
+	}
+	.play-held {
+		font-size: 0.75em;
+		font-weight: 500;
+		opacity: 0.8;
+	}
+	.btn-held {
+		opacity: 0.86;
 	}
 </style>

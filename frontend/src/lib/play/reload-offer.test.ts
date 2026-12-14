@@ -2,7 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AvailabilityBatchResponse } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 import { otherAudioThrough } from '../../test/steps-fake';
-import { deadEnd, deadEndMessage, watchDeadEndOtherAudio, type DeadEndQuery } from './reload-offer';
+import {
+	deadEnd,
+	deadEndMessage,
+	standingIn,
+	watchDeadEndOtherAudio,
+	type DeadEndQuery
+} from './reload-offer';
+import * as fc from 'fast-check';
+import { UNKNOWN_ROW, type AvailabilityRow } from '$lib/availability/row';
 
 const OPEN = { listed: true, unaired: false, beyondPlayable: false };
 
@@ -24,6 +32,53 @@ describe('deadEnd — the episodes a play cannot reach', () => {
 		// standing says nothing about why the play is refused.
 		expect(deadEnd({ listed: false, unaired: true, beyondPlayable: true })).toBe('delisted');
 		expect(deadEnd({ listed: true, unaired: true, beyondPlayable: true })).toBe('unaired');
+	});
+});
+
+describe('standingIn — the episode as the audio a play asks in has it', () => {
+	const dubGone: AvailabilityRow = { ...UNKNOWN_ROW, key: '42:dub', listed: false };
+	const dubTo8: AvailabilityRow = { ...UNKNOWN_ROW, key: '42:dub', listed: true, count: 8 };
+
+	it('reads the row for the audio its answers were about', () => {
+		expect(standingIn(dubGone, '42', 'dub', 1, false)).toEqual({
+			listed: false,
+			unaired: false,
+			beyondPlayable: false
+		});
+		expect(standingIn(dubTo8, '42', 'dub', 10, false).beyondPlayable).toBe(true);
+	});
+
+	it('knows nothing of the subtitles from an answer about the dub', () => {
+		expect(standingIn(dubGone, '42', 'sub', 1, false)).toEqual({
+			listed: null,
+			unaired: false,
+			beyondPlayable: false
+		});
+		expect(standingIn(dubTo8, '42', 'sub', 10, false).beyondPlayable).toBe(false);
+		// Nor of another show's.
+		expect(standingIn(dubGone, '43', 'dub', 1, false).listed).toBeNull();
+	});
+
+	it('keeps the schedule whatever the audio', () => {
+		expect(standingIn(dubGone, '42', 'sub', 1, true).unaired).toBe(true);
+	});
+
+	it('refuses nothing but an unaired episode in an audio the row is not about', () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom<'sub' | 'dub'>('sub', 'dub'),
+				fc.boolean(),
+				fc.option(fc.integer({ min: 0, max: 30 }), { nil: null }),
+				fc.integer({ min: 1, max: 40 }),
+				fc.boolean(),
+				(rowAudio, listed, count, n, unaired) => {
+					const row: AvailabilityRow = { ...UNKNOWN_ROW, key: `42:${rowAudio}`, listed, count };
+					const other = rowAudio === 'dub' ? 'sub' : 'dub';
+					const end = deadEnd(standingIn(row, '42', other, n, unaired));
+					expect(end).toBe(unaired ? 'unaired' : null);
+				}
+			)
+		);
 	});
 });
 

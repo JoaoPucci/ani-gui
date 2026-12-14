@@ -13,7 +13,8 @@ import {
 	terminalReport,
 	parseRateReport,
 	includedIn,
-	missingFrom
+	missingFrom,
+	unavailableEpisode
 } from './store.svelte';
 
 describe('downloadStore', () => {
@@ -282,6 +283,35 @@ describe('parseProgressStatus', () => {
 			expect(odd && missingFrom(odd)).toBeNull();
 		}
 		expect(missingFrom({ key: 'included', path: '2 1' })).toBeNull();
+	});
+
+	it('reads the episode a range skipped as unavailable, and keeps every one it skipped', () => {
+		const s = parseProgressStatus('status.download.unavailable 5');
+		expect(s).toEqual({ key: 'unavailable', path: '5' });
+		expect(s && unavailableEpisode(s)).toBe('5');
+		// The list of every episode skipped says it at the end, not the
+		// last report.
+		expect(terminalReport(s)).toBeNull();
+		for (const rest of ['', ' 5 1']) {
+			const odd = parseProgressStatus(`status.download.unavailable${rest}`);
+			expect(odd && unavailableEpisode(odd)).toBeNull();
+		}
+		expect(unavailableEpisode({ key: 'missing', path: '5' })).toBeNull();
+
+		const id = downloadStore.add({
+			title: 'Frieren',
+			episode: '4-8',
+			mode: 'sub',
+			quality: '1080',
+			destDir: '/dl'
+		});
+		downloadStore.setProgress(id, 'Playing episode 5');
+		downloadStore.setProgress(id, 'status.download.unavailable 5');
+		downloadStore.setProgress(id, 'Playing episode 6');
+		downloadStore.setProgress(id, 'status.download.unavailable 7');
+		downloadStore.setProgress(id, 'Playing episode 8');
+		expect(downloadStore.items.find((i) => i.id === id)?.skipped).toEqual(['5', '7']);
+		downloadStore.dismiss(id);
 	});
 
 	it('leaves tool output and unknown report names to the raw line', () => {

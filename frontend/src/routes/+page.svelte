@@ -121,7 +121,11 @@
 	import type { Provider, ProviderState } from '$lib/account/types';
 	import { accentFor } from '$lib/design/accent';
 	import { resolveHistoryEntry } from '$lib/history/resolve';
-	import { makeFetchAvailability } from '$lib/history/availability-from-match';
+	import {
+		makeFetchAvailability,
+		makeKeptFetchAvailability,
+		makeInteractiveCount
+	} from '$lib/history/availability-from-match';
 	import { probeScope } from '$lib/availability/probe-scope';
 	import { resolveResumeSettings } from '$lib/history/resume-settings';
 	import { audioFor } from '$lib/play/audio-choice';
@@ -185,6 +189,16 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { isSingleVideo } from '$lib/detail/play-label';
 	import { continueAsk, continueAsks, drawnMatch } from '$lib/history/continue-ask';
+	import { failedSwitchShows } from '$lib/play/no-dub';
+	import { flagOn } from '$lib/flags';
+	import {
+		cardHeld,
+		checkHeldAgain,
+		continueCap,
+		continueCaps,
+		withOffer,
+		type ShowOffers
+	} from '$lib/history/continue-held';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
@@ -316,6 +330,17 @@
 	// the provider's truthful count, not Kitsu's sometimes-stale announced
 	// total). Falls back to match?.episode_count when absent.
 	let historyPlayableCounts = $state<Record<string, number>>({});
+	// What each show's check said past its count, with the video sources
+	// on: where a card goes reaches through it, and a card whose episode
+	// is held back says it cannot be played right now
+	// ($lib/history/continue-held). Empty with the switch off.
+	let showOffers = $state<ShowOffers>({});
+	const keepOffer = <A extends Parameters<typeof withOffer>[2]>(kitsuId: string, answer: A) => {
+		showOffers = withOffer(showOffers, kitsuId, answer);
+		return answer;
+	};
+	// The card checking again, by row id.
+	let heldBusy = $state<string | null>(null);
 
 	// Entry ids whose stored cap came from the search hit rather than
 	// the detail fetch. Such a count can run high, so the resume click
@@ -404,6 +429,7 @@
 		leftPartWay,
 		modeOf,
 		versionOf,
+		stepsCap: (kitsuId, cap) => continueCap(showOffers, kitsuId, cap),
 		steps: (asks) => askSteps(asks, { signal: pageReads.signal })
 	});
 
@@ -594,7 +620,28 @@
 		/** A guessed card's failure: its row, guess and episode, for the
 		 *  overlay's "Pick the right show". */
 		guess?: { row: string; matchId: string; title: string; episode: number };
+		/** An episode with no dub, with the video sources on: the card
+		 *  it was, played again with subtitles by the overlay's button
+		 *  ($lib/play/no-dub). */
+		noDub?: { entry: HistoryEntry; match: KitsuAnimeRef };
 	} | null>(null);
+	// The card a Continue click is for, so a failure that offers the
+	// subtitles plays the same card again.
+	let lastResume: { entry: HistoryEntry; match: KitsuAnimeRef } | null = null;
+	/** A Continue card's click, as `startResume` plays it. */
+	function resumeCard(entry: HistoryEntry, match: KitsuAnimeRef, mode?: 'sub') {
+		lastResume = { entry, match };
+		return startResume(
+			entry,
+			match,
+			match.episode_count ?? null,
+			match.status === 'finished',
+			// The line the card stands for as the rows are now; null when
+			// it could not be read.
+			cardLines.settled().then(() => cardLines.clickLineOf(entry.id)),
+			mode
+		);
+	}
 
 	// A guessed card's way to the picker — its pill, and its failed
 	// resume's button. A link reads the cards again where they stand;
@@ -821,7 +868,7 @@
 					// this page. checkAvailability is already cache-first
 					// on the backend; per-row calls are cheap for cached
 					// rows and only pay the provider roundtrip on misses.
-					fetchAvailability: makeFetchAvailability(checkAvailability),
+					fetchAvailability: makeKeptFetchAvailability(checkAvailability, keepOffer),
 					signal: continueProbes.signal,
 					shouldProbe: fromLoad,
 					getMode: () => settingsPromise.then(pickAvailabilityMode),
@@ -858,8 +905,13 @@
 						// straight past the gate that exists to keep
 						// background work from poisoning the connection
 						// the user's next click depends on.
+						// Its answers are kept as the first pass's are.
 						fetchAvailability: (m, mode) =>
-							makeFetchAvailability(checkAvailability)(m, mode, continueProbes.signal),
+							makeKeptFetchAvailability(checkAvailability, keepOffer)(
+								m,
+								mode,
+								continueProbes.signal
+							),
 						mode,
 						// A show with its own audio is asked about in it.
 						modeFor: (kitsuId, fallback) => audioFor(kitsuId, fallback),
@@ -1229,13 +1281,50 @@
 			continueAsks(
 				dedupedHistory,
 				historyMatches,
-				historyPlayableCounts,
+				continueCaps(historyPlayableCounts, historyMatches, showOffers),
 				leftPartWay,
 				modeOf,
 				versionOf
 			)
 		);
 	});
+	// A click on a card that cannot be played right now: its show is
+	// checked again past what is kept, and the card plays at once when
+	// its episode is back ($lib/history/continue-held).
+	function checkCardAgain(
+		entry: HistoryEntry,
+		match: KitsuAnimeRef,
+		episode: number,
+		title: string
+	) {
+		if (heldBusy !== null || resumeBusy) return;
+		const here = navigationClaims.claim();
+		const mode = modeOf(match.id) ?? 'sub';
+		void checkHeldAgain(episode, {
+			ask: () =>
+				makeFetchAvailability(checkAvailability, { background: false, bypassCache: true })(
+					match,
+					mode === 'dub' ? 'dub' : 'sub',
+					pageReads.signal
+				),
+			record: (answer) => {
+				keepOffer(match.id, answer);
+				if (answer.episode_count !== null) setClickCap(entry.id, answer.episode_count, false);
+			},
+			play: () => resumeCard(entry, match),
+			stillHeld: () =>
+				toastStore.push({
+					kind: 'info',
+					message: m.home_card_held_still({ title })
+				}),
+			couldNotCheck: () =>
+				toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() }),
+			onBusy: (busy) => {
+				heldBusy = busy ? entry.id : null;
+			},
+			isCurrent: here
+		});
+	}
 	const playArgsFor = (a: ResumePlayArgs) =>
 		buildPlayArgs({
 			title: a.title,
@@ -1263,6 +1352,17 @@
 	const navigationClaims = createNavigationClaims();
 	beforeNavigate((nav) => navigationClaims.started(nav));
 	onDestroy(() => navigationClaims.left());
+	function setClickCap(id: string, c: number, approximate: boolean) {
+		capAuthority.recordClickCap(id, c, approximate);
+		// Record what the lookup actually reported. An interactive
+		// lookup usually reaches the detail fetch and confirms the
+		// cap, but a failed one answers approximate — marking it
+		// exact here would let every later click trust it.
+		historyApproximateCaps = { ...historyApproximateCaps, [id]: approximate };
+		const m = historyMatches[id];
+		if (m) rowReady(id, m, c);
+		else historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
+	}
 	const startResume = makeStartResume({
 		steps: (asks) => askSteps(asks, { signal: pageReads.signal }),
 		claimNavigation: () => navigationClaims.claim(),
@@ -1310,6 +1410,16 @@
 				}
 			);
 			if (guess === null) return;
+			// An episode with no dub is told so, with the subtitles one
+			// click away ($lib/play/no-dub).
+			const clicked = lastResume;
+			if (
+				clicked?.match.id === args.match.id &&
+				failedSwitchShows(e, { mode: args.mode, sourcesOn: flagOn('video_sources') }) === 'no-dub'
+			) {
+				resumeFailure = { title, message: m.play_dub_none_body(), noDub: clicked };
+				return;
+			}
 			resumeFailure = { title, message, guess };
 		},
 		getSettings: () => resolveResumeSettings(config, settingsPromise),
@@ -1317,27 +1427,17 @@
 		modeFor: (kitsuId, fallback) => audioFor(kitsuId, fallback),
 		versionOf,
 		getPlayableCount: (id) => historyPlayableCounts[id] ?? null,
+		stepsCap: (kitsuId, cap) => continueCap(showOffers, kitsuId, cap),
 		isPlayableCountApproximate: (id) => historyApproximateCaps[id] === true,
-		setPlayableCount: (id, c, approximate) => {
-			capAuthority.recordClickCap(id, c, approximate);
-			// Record what the lookup actually reported. An interactive
-			// lookup usually reaches the detail fetch and confirms the
-			// cap, but a failed one answers approximate — marking it
-			// exact here would let every later click trust it.
-			historyApproximateCaps = { ...historyApproximateCaps, [id]: approximate };
-			const m = historyMatches[id];
-			if (m) rowReady(id, m, c);
-			else historyPlayableCounts = { ...historyPlayableCounts, [id]: c };
-		},
+		setPlayableCount: (id, c, approximate) => setClickCap(id, c, approximate),
 		// Provenance is carried, not collapsed: the interactive lane
 		// bypasses the gate, but its detail fetch can still fail, and
 		// the backend then answers with the search-hit count marked
 		// approximate.
-		fetchInteractiveCount: (m, mode) =>
-			makeFetchAvailability(checkAvailability, { background: false })(m, mode).then((r) => ({
-				count: r?.episode_count ?? null,
-				approximate: r?.episode_count_approximate === true
-			})),
+		// What the answer says past the count is kept first, so where the
+		// card goes reaches through it as after a background check; not
+		// when the click asked in another audio than the card's.
+		fetchInteractiveCount: makeInteractiveCount(checkAvailability, keepOffer),
 		resolvePlay: (a, onProgress) => {
 			const args = playArgsFor(a);
 			// Where the player goes from the episode, asked now, so it
@@ -1369,13 +1469,15 @@
 		// (mode-independent), NOT the dub/sub playable cap, and only
 		// for a finished series — see /play/[id] for the rationale.
 		syncTrackers: (id, ep, total, finished) => syncWatchedToTrackers(id, ep, total, finished),
-		navigateToSession: (id, session, ep, guess, row) => {
+		navigateToSession: (id, session, ep, guess, row, subbed) => {
 			/* eslint-disable svelte/no-navigation-without-resolve */
 			void goto(
 				resolve('/play/[id]', { id }) +
 					withRow(
 						withGuess(
-							buildPlayQuery(session as CreateSessionResponse, ep, storedChoice(id) ?? null),
+							buildPlayQuery(session as CreateSessionResponse, ep, storedChoice(id) ?? null, {
+								subbed
+							}),
 							guess === true
 						),
 						row ?? null
@@ -1711,7 +1813,12 @@
      "Episode N", or an empty reservation — so the card's box is the
      same before and after it settles and the rail never reflows as
      cards land. -->
-{#snippet cardBody(card: CardLookState, knownTitle: string)}
+{#snippet cardBody(
+	card: CardLookState,
+	knownTitle: string,
+	heldLine: string | null = null,
+	heldAgain: string | null = null
+)}
 	{#if card.look === null || card.text === null}
 		<!-- Still named for assistive tech, by the title known so far. -->
 		<span class="resume-sr-name">{knownTitle}</span>
@@ -1722,7 +1829,16 @@
 	{:else}
 		<span class="resume-body" class:look-landed={!card.instant}>
 			<span class="resume-show">{card.text.show}</span>
-			{#if card.text.title}
+			{#if heldLine !== null}
+				<!-- A card that cannot be played right now: the episode line
+				     gives its two rows to saying so, and to what a press does. -->
+				<span class="resume-title resume-title-held">
+					<span>{heldLine}</span>
+					{#if heldAgain !== null}
+						<span class="resume-held-again">{heldAgain}</span>
+					{/if}
+				</span>
+			{:else if card.text.title}
 				<span class="resume-title">{card.text.title}</span>
 			{:else if card.text.episodeLabel !== null}
 				<span class="resume-title resume-title-faint"
@@ -1785,7 +1901,11 @@
 						continueAsk(
 							entry,
 							match.id,
-							historyPlayableCounts[entry.id] ?? match.episode_count ?? null,
+							continueCap(
+								showOffers,
+								match.id,
+								historyPlayableCounts[entry.id] ?? match.episode_count ?? null
+							),
 							leftPartWay,
 							modeOf,
 							versionOf
@@ -1800,6 +1920,11 @@
 			     reads as it does before its match lands, its text and its look
 			     alike ($lib/history/continue-ask drawnMatch). -->
 			{@const drawn = drawnMatch(match, Boolean(resumable) && nextEpisode === null)}
+			<!-- The episode it names cannot be played right now: the still
+			     steps back and the episode line says so, and a click checks
+			     again ($lib/history/continue-held). -->
+			{@const held = match ? cardHeld(showOffers, match.id, nextEpisode) : false}
+			{@const heldChecking = held && heldBusy === entry.id}
 			{@const card = lookBook.look(entry.id, lookKey(entry), {
 				match: drawn,
 				episode: ep,
@@ -1869,22 +1994,30 @@
 						type="button"
 						class="resume-card"
 						class:resume-card-busy={isResuming}
+						class:resume-card-held={held}
 						style="--accent: {accent};"
-						aria-busy={card.look === null}
+						aria-busy={card.look === null || heldChecking}
+						aria-label={!held
+							? undefined
+							: card.text && card.text.tag !== null
+								? m.home_card_held_episode_aria({
+										title: card.text.show,
+										episode: String(card.text.tag)
+									})
+								: m.home_card_held_aria({ title: card.text?.show ?? target.displayTitle })}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>
-							startResume(
-								entry,
-								match,
-								match?.episode_count ?? null,
-								match?.status === 'finished',
-								// The line the card stands for as the rows are now;
-								// null when it could not be read.
-								cardLines.settled().then(() => cardLines.clickLineOf(entry.id))
-							)}
+							held && nextEpisode !== null
+								? checkCardAgain(entry, match, nextEpisode, card.text?.show ?? target.displayTitle)
+								: resumeCard(entry, match)}
 					>
 						{@render cardFace(card, initials)}
-						{@render cardBody(card, target.displayTitle)}
+						{@render cardBody(
+							card,
+							target.displayTitle,
+							held ? (heldChecking ? m.home_card_held_checking() : m.home_card_held()) : null,
+							held && !heldChecking ? m.detail_ep_held_again() : null
+						)}
 					</button>
 				{:else if match === undefined}
 					<div class="resume-card resume-card-loading" style="--accent: {accent};" aria-busy="true">
@@ -1966,15 +2099,27 @@
 <LoadingOverlay modal visible={resumeBusy !== null} progress={resumeProgress} />
 {#if resumeFailure}
 	<ErrorOverlay
-		headline={m.home_error_resume_headline({ title: resumeFailure.title })}
+		headline={resumeFailure.noDub
+			? m.play_dub_none_headline()
+			: m.home_error_resume_headline({ title: resumeFailure.title })}
 		body={resumeFailure.guess
 			? `${resumeFailure.message} ${m.home_resume_guess_note({ title: resumeFailure.guess.title })}`
 			: resumeFailure.message}
 		onDismiss={() => (resumeFailure = null)}
-		pickLabel={resumeFailure.guess ? m.home_link_pick_button() : undefined}
-		pickIcon={guessMarkIcon}
+		pickLabel={resumeFailure.noDub
+			? m.play_dub_none_watch_subbed()
+			: resumeFailure.guess
+				? m.home_link_pick_button()
+				: undefined}
+		pickIcon={resumeFailure.noDub ? undefined : guessMarkIcon}
 		onPick={() => {
-			const g = resumeFailure?.guess;
+			const failed = resumeFailure;
+			if (failed?.noDub) {
+				resumeFailure = null;
+				void resumeCard(failed.noDub.entry, failed.noDub.match, 'sub');
+				return;
+			}
+			const g = failed?.guess;
 			if (g) void openCardLink(g.row, g.matchId, g.episode);
 		}}
 	/>
@@ -2107,6 +2252,9 @@
 
 <!-- The Watch Later refresh's announcement; see watch-later-freshness. -->
 <p class="wl-announce" role="status">{wl.announce}</p>
+<!-- A held card checking again, said from outside the card: a button's
+     own content is not announced when it changes. -->
+<p class="held-announce" role="status">{heldBusy !== null ? m.home_card_held_checking() : ''}</p>
 
 <!-- Trending strip (the tail; the head is the hero) -->
 {#if rows.trending === 'skeleton'}
@@ -2614,7 +2762,8 @@
 	.wl-phrase:not([data-shown]) {
 		visibility: hidden;
 	}
-	.wl-announce {
+	.wl-announce,
+	.held-announce {
 		position: absolute;
 		inline-size: 1px;
 		block-size: 1px;
@@ -2850,6 +2999,43 @@
 	}
 	.resume-title-faint {
 		color: var(--bone-300);
+	}
+	/* A card that cannot be played right now: the still steps back the
+	   way the show page dims a tile that cannot be played, and the
+	   episode line says so in its own two rows, so the card keeps its
+	   box. Caps by text-transform: Cyrillic has no small caps in this
+	   face, and the line reads as a state in every locale. */
+	.resume-title-held {
+		display: grid;
+		align-content: start;
+		font-family: var(--font-mono);
+		font-size: var(--type-micro);
+		line-height: 1.7;
+		text-transform: uppercase;
+		letter-spacing: var(--tracking-meta);
+		font-weight: 500;
+		color: var(--bone-300);
+	}
+	/* What a press does, in the title's own colour. */
+	.resume-held-again {
+		color: var(--bone-100);
+	}
+	.resume-card-held .resume-poster :global(img[data-revealed]) {
+		opacity: 0.5;
+		filter: brightness(0.85) saturate(0.5);
+	}
+	.resume-card-held:is(:hover, :focus-visible) .resume-poster :global(img[data-revealed]) {
+		filter: brightness(1) saturate(0.5);
+	}
+	.resume-card-held .resume-poster-placeholder {
+		background: var(--ink-100);
+		color: var(--bone-400);
+	}
+	.resume-card-held .resume-show {
+		color: var(--bone-400);
+	}
+	.resume-card-held[aria-busy='true'] {
+		cursor: progress;
 	}
 	/* Empty, so it needs the line box it is standing in for — both
 	   lines of it. `lh` rather than a number so the reservation tracks

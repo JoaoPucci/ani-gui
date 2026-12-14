@@ -1652,12 +1652,16 @@ export type UnsettledReason =
  *  (`$lib/availability/offered-check`). */
 export function checkAvailability(
 	args: AvailabilityArgs,
-	opts: { signal?: AbortSignal; onRefill?: (answer: PageAvailability) => void } = {}
+	opts: {
+		signal?: AbortSignal;
+		onRefill?: (answer: PageAvailability) => void;
+		onRefillEnd?: () => void;
+	} = {}
 ): Promise<PageAvailability> {
 	const signal = opts.signal ?? probeScope.signal();
 	return checkOffered(
 		args,
-		{ signal, onRefill: opts.onRefill },
+		{ signal, onRefill: opts.onRefill, onRefillEnd: opts.onRefillEnd },
 		{ post: postAvailability, waiter: refillWaiter, kinds: VERSION_KINDS }
 	);
 }

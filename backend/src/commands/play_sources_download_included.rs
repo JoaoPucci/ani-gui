@@ -23,7 +23,7 @@ pub(super) fn included(held: Option<(u32, u32)>, episode: &str) -> Option<String
 /// ([`crate::commands::play_sources::nothing_has`]), naming that
 /// episode: the viewer is not sent to a file that may not hold it, and
 /// the range goes on.
-/// Otherwise the failure, which ends the range.
+/// Otherwise the failure, for [`range_report`] to weigh.
 pub(super) fn missing_when_none_has(
     unsure: Option<(u32, u32)>,
     episode: &str,
@@ -39,6 +39,35 @@ pub(super) fn missing_when_none_has(
         _ => Err(error),
     }
 }
+
+/// What a range download does with `episode` when its play failed
+/// with `error`: the report it goes on with, or the failure that ends
+/// it. An episode nothing has, in the range's audio and copy
+/// ([`crate::commands::play_sources::nothing_has`]), is reported
+/// missing from the file before it when that may hold it, and
+/// unavailable otherwise; the range goes on either way. Any other
+/// failure ends the range, and a single episode's failure, `range`
+/// false, is the download's.
+pub(super) fn range_report(
+    range: bool,
+    unsure: Option<(u32, u32)>,
+    episode: &str,
+    error: AniError,
+) -> Result<String> {
+    if !range {
+        return Err(error);
+    }
+    match missing_when_none_has(unsure, episode, error) {
+        Err(error) if crate::commands::play_sources::nothing_has(&error) => {
+            Ok(format!("{UNAVAILABLE} {episode}"))
+        }
+        reported => reported,
+    }
+}
+
+/// The key of a range's report that an episode no source has in the
+/// range's audio and copy was skipped, the range going on: the episode.
+pub(crate) const UNAVAILABLE: &str = "status.download.unavailable";
 
 /// The key of a range's report that an episode is had by no source
 /// apart and may be in the file of the episode before, which is not

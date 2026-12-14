@@ -14,6 +14,7 @@ import {
 	includedIn,
 	missingFrom,
 	terminalReport,
+	unavailableEpisode,
 	type DownloadItem,
 	type ProgressStatus
 } from './store.svelte';
@@ -41,6 +42,10 @@ export function reportText(s: ProgressStatus): string {
 			const named = missingFrom(s);
 			return named ? m.download_status_missing_from(named) : (s.path ?? '');
 		}
+		case 'unavailable': {
+			const episode = unavailableEpisode(s);
+			return episode ? m.download_status_unavailable({ episode }) : (s.path ?? '');
+		}
 	}
 }
 
@@ -58,5 +63,15 @@ export function progressTitle(item: DownloadItem): string {
  *  retry. */
 export function terminalReportText(item: DownloadItem): string | null {
 	const s = terminalReport(item.progressStatus);
-	return s ? reportText(s) : null;
+	// Every episode a range skipped, once the range has ended, whether
+	// it finished or failed.
+	const ended = item.status === 'done' || item.status === 'error';
+	const skipped = ended ? (item.skipped ?? []) : [];
+	const said = [
+		s ? reportText(s) : null,
+		skipped.length > 0
+			? m.download_status_skipped({ count: skipped.length, episodes: skipped.join(', ') })
+			: null
+	].filter((line): line is string => line !== null);
+	return said.length > 0 ? said.join(' ') : null;
 }

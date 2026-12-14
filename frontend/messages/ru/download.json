@@ -204,6 +204,17 @@
 	"status_still_looking": "Всё ещё ищем эпизод…",
 	"status_included": "Эпизод {episode} входит в эпизод {first}, он уже скачан.",
 	"status_missing_from": "Эпизод {episode} недоступен отдельно. Он может быть внутри файла эпизода {first}, который уже был в папке.",
+	"status_unavailable": "Эпизод {episode} недоступен для этой загрузки, поэтому пропущен.",
+	"status_skipped": [
+		{
+			"declarations": ["input count", "input episodes"],
+			"selectors": ["count"],
+			"match": {
+				"count=1": "Эпизод {episodes} недоступен для этой загрузки и пропущен.",
+				"count=*": "Эпизоды {episodes} недоступны для этой загрузки и пропущены."
+			}
+		}
+	],
 	"range_error_not_a_number": "Укажите оба номера эпизодов.",
 	"range_error_below_one": "Нумерация эпизодов начинается с 1.",
 	"range_error_start_over_max": "Первый эпизод не может быть позже {max}, последнего доступного.",

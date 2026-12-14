@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { makeFetchAvailability } from './availability-from-match';
+import {
+	makeFetchAvailability,
+	makeInteractiveCount,
+	makeKeptFetchAvailability
+} from './availability-from-match';
 import type { AvailabilityArgs, AvailabilityResponse, KitsuAnimeRef } from '$lib/api';
 
 import { availabilityAnswer, kitsuRefAnswer } from '$lib/testing/wire-answers';
@@ -19,6 +23,18 @@ function makeMatch(overrides: Partial<KitsuAnimeRef> = {}): KitsuAnimeRef {
 }
 
 describe('makeFetchAvailability', () => {
+	it('asks past what is kept only when told to, as a check again does', async () => {
+		const ipc = vi
+			.fn<Parameters<typeof makeFetchAvailability>[0]>()
+			.mockResolvedValue(availabilityAnswer({ available: true, episode_count: 4 }));
+		await makeFetchAvailability(ipc)(makeMatch(), 'sub');
+		await makeFetchAvailability(ipc, { background: false, bypassCache: true })(makeMatch(), 'sub');
+		expect((ipc.mock.calls[0][0] as AvailabilityArgs).bypass_cache).toBeUndefined();
+		const again = ipc.mock.calls[1][0] as AvailabilityArgs;
+		expect(again.bypass_cache).toBe(true);
+		expect(again.background).toBe(false);
+	});
+
 	it('maps a match into AvailabilityArgs and forwards to the IPC fn', async () => {
 		const ipc = vi.fn<Parameters<typeof makeFetchAvailability>[0]>().mockResolvedValue({
 			available: true,
@@ -142,5 +158,69 @@ describe('interactive click-time lookups (render-then-refine)', () => {
 		const ctrl = new AbortController();
 		await fetcher(makeMatch(), 'sub', ctrl.signal);
 		expect(ipc.mock.calls[0][1]).toEqual({ signal: ctrl.signal });
+	});
+});
+
+describe('makeKeptFetchAvailability', () => {
+	it('keeps every answer for the show it is about before handing it on', async () => {
+		const answer = availabilityAnswer({ available: true, episode_count: 4 });
+		const ipc = vi.fn<Parameters<typeof makeFetchAvailability>[0]>().mockResolvedValue(answer);
+		const kept: [string, AvailabilityResponse][] = [];
+		const fetch = makeKeptFetchAvailability(ipc, (id, a) => kept.push([id, a]), {
+			background: false
+		});
+		const got = await fetch(makeMatch(), 'sub');
+		expect(got).toBe(answer);
+		expect(kept).toEqual([['kitsu-id', answer]]);
+		// Asked as the fetch it wraps asks.
+		expect((ipc.mock.calls[0][0] as AvailabilityArgs).background).toBe(false);
+	});
+
+	it('keeps nothing when the check fails', async () => {
+		const ipc = vi
+			.fn<Parameters<typeof makeFetchAvailability>[0]>()
+			.mockRejectedValue(new Error('down'));
+		const keep = vi.fn();
+		await expect(makeKeptFetchAvailability(ipc, keep)(makeMatch(), 'sub')).rejects.toThrow('down');
+		expect(keep).not.toHaveBeenCalled();
+	});
+});
+
+describe('makeInteractiveCount', () => {
+	it('answers the count on the interactive lane, keeping the answer only when told to', async () => {
+		const answer = availabilityAnswer({
+			available: true,
+			episode_count: 4,
+			episode_count_approximate: true
+		});
+		const ipc = vi.fn<Parameters<typeof makeFetchAvailability>[0]>().mockResolvedValue(answer);
+		const keep = vi.fn();
+		const count = makeInteractiveCount(ipc, keep);
+
+		await expect(count(makeMatch(), 'sub', false)).resolves.toEqual({
+			count: 4,
+			approximate: true
+		});
+		expect(keep).not.toHaveBeenCalled();
+
+		await expect(count(makeMatch(), 'dub', true)).resolves.toEqual({
+			count: 4,
+			approximate: true
+		});
+		expect(keep).toHaveBeenCalledWith('kitsu-id', answer);
+		for (const [args] of ipc.mock.calls) {
+			expect((args as AvailabilityArgs).background).toBe(false);
+		}
+		expect(ipc.mock.calls.map(([args]) => (args as AvailabilityArgs).mode)).toEqual(['sub', 'dub']);
+	});
+
+	it('answers no count, and an exact one, from an answer with none', async () => {
+		const ipc = vi
+			.fn<Parameters<typeof makeFetchAvailability>[0]>()
+			.mockResolvedValue(availabilityAnswer({ available: false, episode_count: null }));
+		await expect(makeInteractiveCount(ipc, vi.fn())(makeMatch(), 'sub', true)).resolves.toEqual({
+			count: null,
+			approximate: false
+		});
 	});
 });

@@ -19,7 +19,7 @@ import { mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
-import { homeHandlers, kitsuRef } from './home-handlers';
+import { appConfig, homeHandlers, kitsuRef } from './home-handlers';
 import { watchPageFetches } from './page-fetches';
 import { m } from '../../src/lib/paraglide/messages';
 
@@ -48,6 +48,7 @@ import type { Provider } from '../../src/lib/account/types';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
+	Config,
 	CreateSessionResponse,
 	GuessSettle,
 	HistoryEntry,
@@ -339,6 +340,23 @@ describe('with the video sources switched on', () => {
 		expect(recordedAsShow()[0]).toMatchObject({ guess_row: CARD, episode: stamps[0].episode });
 		await until(() => trackerWrites().length === TRACKERS.length, 'the trackers written');
 		await until(() => slipState() === 'gone', 'the slip withdrawn');
+	});
+
+	it('records a settled episode playing with subtitles in place of the dub in the subtitles', async () => {
+		// The show plays dubbed; this episode came with subtitles.
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(appConfig('dub')))
+		);
+		await playFromHome(
+			{ guess_settle: { state: 'settling', ticket: TICKET } },
+			{
+				beforePlayer: () =>
+					setUrl(page.url.pathname, { ...Object.fromEntries(page.url.searchParams), audio: 'sub' })
+			}
+		);
+		endRead(true);
+		await until(() => recordedAsShow().length > 0, 'the episode recorded as the show');
+		expect(recordedAsShow()[0]).toMatchObject({ mode: 'sub' });
 	});
 
 	it('a read that ends unsettled asks at once', async () => {

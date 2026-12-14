@@ -26,6 +26,9 @@ const answer = (over: Partial<AvailabilityResponse> = {}): AvailabilityResponse 
 function harness(respond?: () => Promise<PageAvailability>) {
 	const applied: AvailabilityPatch[] = [];
 	const resolved: boolean[] = [];
+	const settledSaid: boolean[] = [];
+	/** What the lookup asked to be told when the read once more ends. */
+	const ends: (() => void)[] = [];
 	const listed: (boolean | null)[] = [];
 	const sent: unknown[] = [];
 	/** What the lookup asked to be told when a reading lands. */
@@ -34,6 +37,7 @@ function harness(respond?: () => Promise<PageAvailability>) {
 		check: (args, opts) => {
 			sent.push(args);
 			if (opts?.onRefill) landings.push(opts.onRefill);
+			if (opts?.onRefillEnd) ends.push(opts.onRefillEnd);
 			return respond ? respond() : Promise.resolve(answer());
 		},
 		// Passes the answer through, so the assertions are about the
@@ -47,11 +51,12 @@ function harness(respond?: () => Promise<PageAvailability>) {
 		}),
 		apply: (p) => applied.push(p),
 		setResolved: (r) => resolved.push(r),
+		setSettled: (s) => settledSaid.push(s),
 		setListed: (l) => listed.push(l)
 	};
 	/** The versions each applied patch carried. */
 	const versions = () => applied.map((p) => p.versions);
-	return { deps, applied, resolved, listed, versions, sent, landings };
+	return { deps, applied, resolved, listed, versions, sent, landings, settledSaid, ends };
 }
 
 const settled = () => new Promise((r) => setTimeout(r, 0));
@@ -94,6 +99,54 @@ describe('startAvailabilityLookup', () => {
 
 		await settled();
 		expect(h.resolved).toEqual([false, true]);
+	});
+
+	it('is settled once answered and the read once more is over, in either order', async () => {
+		const h = harness();
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		expect(h.settledSaid).toEqual([false]);
+		await settled();
+		// Answered, the reading behind it still out.
+		expect(h.resolved).toEqual([false, true]);
+		expect(h.settledSaid).toEqual([false]);
+		h.ends[0]();
+		expect(h.settledSaid).toEqual([false, true]);
+
+		const early = harness();
+		startAvailabilityLookup(SUBJECT, 'sub', early.deps);
+		early.ends[0]();
+		expect(early.settledSaid).toEqual([false]);
+		await settled();
+		expect(early.settledSaid).toEqual([false, true]);
+	});
+
+	it('waits out the read once more when writing the answer throws', async () => {
+		const h = harness();
+		h.deps.apply = () => {
+			throw new Error('the page could not take it');
+		};
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		// Answered, though the page could not take it; the reading behind
+		// it is still out.
+		expect(h.resolved).toEqual([false, true]);
+		expect(h.settledSaid).toEqual([false]);
+		h.ends[0]();
+		expect(h.settledSaid).toEqual([false, true]);
+	});
+
+	it('is settled when the lookup fails, and says nothing once cancelled', async () => {
+		const failed = harness(() => Promise.reject(new Error('down')));
+		startAvailabilityLookup(SUBJECT, 'sub', failed.deps);
+		await settled();
+		expect(failed.settledSaid).toEqual([false, true]);
+
+		const gone = harness();
+		const cancel = startAvailabilityLookup(SUBJECT, 'sub', gone.deps);
+		cancel();
+		gone.ends[0]();
+		await settled();
+		expect(gone.settledSaid).toEqual([false]);
 	});
 
 	it('writes what the writeback allows', async () => {
@@ -440,6 +493,26 @@ describe("startAvailabilityLookup — the show's versions", () => {
 
 		expect(answers.map((a) => a.heldUpto)).toEqual([12, undefined]);
 		expect('heldUpto' in answers[1]).toBe(false);
+	});
+
+	it('hands the writeback what an offer says past the count, when it says', async () => {
+		const offered = {
+			alsoPlayable: [{ from: 6, to: 10 }],
+			withheld: [{ from: 5, to: 5 }],
+			joined: []
+		};
+		const h = harness(() => Promise.resolve({ ...answer({ episode_count: 4 }), offered }));
+		const answers: AvailabilityAnswer[] = [];
+		h.deps.begin = () => (a) => {
+			answers.push(a);
+			return {};
+		};
+		startAvailabilityLookup(SUBJECT, 'sub', h.deps);
+		await settled();
+		h.landings[0](answer({ episode_count: 12 }));
+
+		expect(answers[0].offered).toEqual(offered);
+		expect('offered' in answers[1]).toBe(false);
 	});
 
 	it('writes nothing from a landing once the lookup was cancelled', async () => {
