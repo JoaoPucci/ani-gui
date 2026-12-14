@@ -564,6 +564,48 @@ describe('with the rollout switch on', () => {
 		expect(told).toEqual([true, false]);
 	});
 
+	it('a page opened again while a switch press is still queued reads after that press saves', async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: [] });
+		// The settings and the rows answer what the writes landed.
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(backend.landed())),
+			http.get(`${API_BASE}/api/sources`, () =>
+				HttpResponse.json<SourcesList>({
+					sources: ALL_ON.map((r) => ({
+						...r,
+						on: !(backend.landed().sources_off ?? []).includes(r.id)
+					}))
+				})
+			)
+		);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		switchOf('first')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		// Pressed off while first's save is out: it waits for it.
+		switchOf('second')?.click();
+		unmount(app);
+		app = mount(SettingsPage, { target });
+		await new Promise((r) => setTimeout(r, 50));
+		backend.writes[0].release(true);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.sources_off).toEqual(['first', 'second']);
+		backend.writes[1].release(true);
+		// The page opened again draws what that press saved…
+		await vi.waitFor(() => expect(switchOf('second')?.checked).toBe(false), { timeout: 3000 });
+		expect(switchOf('first')?.checked).toBe(false);
+		// …and its saves carry it.
+		typeCacheCap('750');
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		expect(backend.writes[2].body.sources_off).toEqual(['first', 'second']);
+		backend.writes[2].release(true);
+		await vi.waitFor(() => expect(backend.landed().image_cache_cap_mb).toBe(750), {
+			timeout: 3000
+		});
+	});
+
 	it('a write the backend refuses is told, and the rows show what it kept', async () => {
 		launchedWith(true);
 		const seen = useBackend([ALL_ON], {

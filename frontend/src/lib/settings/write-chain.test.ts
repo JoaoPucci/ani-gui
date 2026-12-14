@@ -9,7 +9,8 @@ import {
 	saveLanded,
 	sendInTurn,
 	settingsWrites,
-	settled
+	settled,
+	within
 } from './write-chain';
 import { failed } from './error-block';
 
@@ -309,5 +310,32 @@ describe('a change to the settings made outside the Settings page', () => {
 			),
 			{ numRuns: 60 }
 		);
+	});
+});
+
+describe('a wait with a bound', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('settles once what it waits for settles, failed included', async () => {
+		let fail = () => {};
+		const wait = new Promise<void>((_, reject) => (fail = () => reject(new Error('x'))));
+		let done = false;
+		const waited = within(wait, 3000).then(() => (done = true));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(done).toBe(false);
+		fail();
+		await waited;
+		expect(done).toBe(true);
+	});
+
+	it('settles after the bound when what it waits for hangs', async () => {
+		vi.useFakeTimers();
+		let done = false;
+		const waited = within(new Promise(() => {}), 3000).then(() => (done = true));
+		await vi.advanceTimersByTimeAsync(2999);
+		expect(done).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		await waited;
+		expect(done).toBe(true);
 	});
 });

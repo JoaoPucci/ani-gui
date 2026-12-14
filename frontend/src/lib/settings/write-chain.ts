@@ -87,6 +87,14 @@ export function settled(run: WriteChain, boundMs: number): Promise<void> {
 	});
 }
 
+/** Once `wait` settles, or after `boundMs`, whichever comes first. */
+export function within(wait: Promise<unknown>, boundMs: number): Promise<void> {
+	// Stub: does not wait.
+	void wait;
+	void boundMs;
+	return Promise.resolve();
+}
+
 /** A fresh chain of settings writes, for a test scenario of its own. */
 export function __resetSettingsWritesForTests(): void {
 	shared = sharedChain();

@@ -31,14 +31,23 @@ export function createKindChange(
 	ask: AskCommand,
 	current: () => Config | null,
 	save: (next: Config) => Promise<void>,
-	onFail: (error: unknown) => void = () => {}
-): (to: ExternalPlayerKind) => Promise<void> {
+	onFail: (error: unknown) => void = () => {},
+	// Stub: not told yet.
+	changed: () => void = () => {}
+) {
+	void changed;
 	let queue: Promise<void> = Promise.resolve();
-	return (to) => {
-		const run = queue.then(() => change(to));
-		queue = run.catch(() => {});
-		return run;
+	const run = (to: ExternalPlayerKind): Promise<void> => {
+		const step = queue.then(() => change(to));
+		queue = step.catch(() => {});
+		return step;
 	};
+	return Object.assign(run, {
+		/** Stub: whether a change has not finished. */
+		pending: () => false,
+		/** Stub: settles once every change made so far has finished. */
+		drained: async () => {}
+	});
 
 	async function change(to: ExternalPlayerKind): Promise<void> {
 		const before = current();

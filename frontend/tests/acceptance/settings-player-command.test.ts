@@ -37,6 +37,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import SettingsPage from '../../src/routes/settings/+page.svelte';
+import { pendingWrites } from '../../src/lib/settings/pending-writes';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import type { AppInfo, Config, StandardProgram } from '../../src/lib/api';
 import { appInfoAnswer, configAnswer } from '../answers';
@@ -316,4 +317,27 @@ describe('settings — the backend decides what the command becomes', () => {
 		expect(target.querySelector('[role="alert"]')).toBeNull();
 		expect(savedShown()).toBe(true);
 	}, 10_000);
+});
+
+describe('settings — a close while the player type changes', () => {
+	it('is held until the change has been asked about and saved', async () => {
+		await open();
+		let answer = () => {};
+		server.use(
+			http.get(`${API_BASE}/api/external-player/after-kind-change`, async () => {
+				await new Promise<void>((resolve) => (answer = resolve));
+				return HttpResponse.json<string>('vlc');
+			})
+		);
+		type(m.settings_external_player_kind_vlc()).click();
+		await settle();
+		// The window closes while the backend is still asked.
+		let flushed = false;
+		const flush = pendingWrites.flush().then(() => (flushed = true));
+		await settle();
+		expect(flushed).toBe(false);
+		answer();
+		await flush;
+		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+	});
 });
