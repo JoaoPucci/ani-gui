@@ -13,7 +13,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
@@ -601,6 +601,10 @@ describe('the player, a dub caught as the original audio', () => {
 		expect(look.getAttribute('aria-disabled')).toBe('true');
 		const before = played.length;
 		look.click();
+		await tick();
+		// Nothing starts: the slip never says it is looking.
+		expect(look.getAttribute('aria-busy')).not.toBe('true');
+		expect(slipText()).toBe(m.play_dub_caught());
 		await new Promise((r) => setTimeout(r, 100));
 		expect(played.slice(before)).not.toContainEqual({ episode: '1', mode: 'dub' });
 		expect(slipText()).toBe(m.play_dub_caught());
