@@ -13,7 +13,7 @@
  */
 
 import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
-import { afterCheck, onToCheck, withFlips } from './check-steps';
+import { afterCheck, newerHealth, onToCheck, withFlips } from './check-steps';
 import { offAfter } from './source-rows';
 
 // The row's words live beside the control; the page and the tests
@@ -115,7 +115,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 		try {
 			const read = await deps.read();
 			// A write started or ended meanwhile, and reads again itself.
-			if (asked === writes) set({ rows: withFlips(read.sources, flips) });
+			if (asked === writes) set({ rows: withFlips(newerHealth(view.rows, read.sources), flips) });
 		} catch {
 			/* The rows stay as drawn; the next read corrects them. */
 		}

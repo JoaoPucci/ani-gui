@@ -22,9 +22,13 @@
 //! [`record`]), in wall-clock seconds, so a source that was down when
 //! the app closed is down when it opens again. A source with no
 //! record is up, and an answer from a source that is up writes
-//! nothing.
+//! nothing. A reading for the Settings list ([`kept_stamped`]) carries
+//! a stamp that orders it among every other reading, so the page can
+//! tell which of two rows of a source was read later.
 //!
 //! The machine knows sources only by their id, and names none.
+
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -229,21 +233,32 @@ pub fn kept(pool: &SqlitePool, id: SourceId) -> Health {
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The stamp the last reading of a record ([`kept_stamped`]) was given.
-static LAST_STAMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static LAST_STAMP: AtomicU64 = AtomicU64::new(0);
 
 /// The stamp for a reading taken at `now_ms`, wall-clock milliseconds,
-/// after one stamped `last`.
+/// after one stamped `last`: past it, and never behind the clock, so a
+/// process started later stamps past every reading of one before it.
 #[must_use]
 pub const fn next_stamp(last: u64, now_ms: u64) -> u64 {
-    let _ = now_ms;
-    last
+    let past = last.saturating_add(1);
+    if now_ms > past {
+        now_ms
+    } else {
+        past
+    }
 }
 
 /// `id`'s health as recorded ([`kept`]), with the stamp of this
-/// reading.
+/// reading. The reading is taken in the same turn as the writes
+/// ([`record`]), so a reading with a later stamp carries every record
+/// written before one with an earlier stamp was taken.
 pub fn kept_stamped(pool: &SqlitePool, id: SourceId, now_ms: u64) -> (Health, u64) {
-    let _ = (&LAST_STAMP, now_ms);
-    (kept(pool, id), 0)
+    let _turn = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let stamp = next_stamp(LAST_STAMP.load(Ordering::Relaxed), now_ms);
+    LAST_STAMP.store(stamp, Ordering::Relaxed);
+    (kept(pool, id), stamp)
 }
 
 /// Whether a request cut past its budget says the source's site

@@ -28,8 +28,23 @@ export function withFlips(
 	return rows.map((r) => (r.id in flips ? { ...r, on: flips[r.id] } : r));
 }
 
+/** `rows` as the backend read them, each with the health of the same
+ *  row in `drawn` where that was read later: a reading taken before a
+ *  check recorded a source's health never draws the older health over
+ *  the newer. */
+export function newerHealth(drawn: readonly SourceRow[], rows: readonly SourceRow[]): SourceRow[] {
+	const later = new Map(drawn.map((r) => [r.id, r]));
+	return rows.map((r) => {
+		const had = later.get(r.id);
+		if (!had || had.health_stamp <= r.health_stamp) return r;
+		const { reachable, since, strikes, next_trial_at, health_stamp } = had;
+		return { ...r, reachable, since, strikes, next_trial_at, health_stamp };
+	});
+}
+
 /** What `answer` to the check of `row` found, and what it leaves in
- *  the view at `at`, with the switches still being written as pressed.
+ *  the view at `at`, with the switches still being written as pressed
+ *  and each row's newer health kept.
  *  An answer asked for before a switch's write started or ended is
  *  `fresh` no longer: its rows are left out.
  *  No answer (the check could not run), one with no rows, and one that
@@ -45,7 +60,7 @@ export function afterCheck(
 	const told = (kind: Told['kind']): Told => ({ kind, name: row.name });
 	if (!Array.isArray(answer?.sources)) return { found: told('unchecked'), next: {} };
 	// Rows read before a switch's write moved are not drawn.
-	const rows = fresh ? { rows: withFlips(answer.sources, flips) } : {};
+	const rows = fresh ? { rows: withFlips(newerHealth(view.rows, answer.sources), flips) } : {};
 	if (!answer.checked) return { found: told('unchecked'), next: rows };
 	const after = answer.sources.find((r) => r.id === row.id) ?? row;
 	return {
