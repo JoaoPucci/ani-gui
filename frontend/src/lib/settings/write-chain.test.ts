@@ -89,4 +89,25 @@ describe('a save that lands', () => {
 			saveLanded({ savedOrder: null, errorBlock: fromSave }, saved, 9, both).errorBlock
 		).toBeNull();
 	});
+
+	it('says "Saved" only once no failed save stands beside it', () => {
+		const saved = { watch_order: 'released' } as Config;
+		const fromList = failed(null, 'save_sources', 'refused');
+		const fromClear = failed(null, 'clear_history', 'refused');
+		// The list's failure stands after a typed value's save lands: the
+		// time "Saved" was last said is kept, so it is not said again.
+		expect(
+			saveLanded({ savedOrder: null, errorBlock: fromList, savedAt: 3 }, saved, 7).savedAt
+		).toBe(3);
+		expect(saveLanded({ savedOrder: null, errorBlock: fromList }, saved, 7).savedAt).toBeNull();
+		// The list's own save takes it down, and "Saved" is said.
+		const both = ['save', 'save_sources'] as const;
+		expect(
+			saveLanded({ savedOrder: null, errorBlock: fromList, savedAt: 3 }, saved, 8, both).savedAt
+		).toBe(8);
+		// A clear's failure is not a save's: "Saved" is said beside it.
+		expect(
+			saveLanded({ savedOrder: null, errorBlock: fromClear, savedAt: 3 }, saved, 9).savedAt
+		).toBe(9);
+	});
 });

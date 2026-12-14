@@ -281,4 +281,39 @@ describe('settings — the backend decides what the command becomes', () => {
 		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
 		expect(target.querySelector('[role="alert"]')).toBeNull();
 	});
+
+	it('never says "Saved" beside a standing failure, and stops saying it when one comes', async () => {
+		const savedShown = () => target.querySelector('.saved')?.classList.contains('visible') ?? false;
+		const autoPlay = () =>
+			target.querySelector<HTMLInputElement>(
+				`input[aria-label="${m.settings_auto_play_next_aria_label()}"]`
+			)!;
+		await open();
+		// A save lands and says so, then a type change fails beside it.
+		autoPlay().click();
+		await settle();
+		expect(savedShown()).toBe(true);
+		server.use(
+			http.get(
+				`${API_BASE}/api/external-player/after-kind-change`,
+				() => new HttpResponse(null, { status: 500 })
+			)
+		);
+		await choose(m.settings_external_player_kind_vlc());
+		expect(target.querySelector('[role="alert"]')).not.toBeNull();
+		expect(savedShown()).toBe(false);
+		// Once "Saved" has faded, another setting's save lands beside the
+		// standing failure and does not say it.
+		await new Promise((r) => setTimeout(r, 1700));
+		autoPlay().click();
+		await settle();
+		expect(saved.at(-1)).toMatchObject({ auto_play_next: true });
+		expect(target.querySelector('[role="alert"]')).not.toBeNull();
+		expect(savedShown()).toBe(false);
+		// The type change saved takes the failure down and says "Saved".
+		serve();
+		await choose(m.settings_external_player_kind_vlc());
+		expect(target.querySelector('[role="alert"]')).toBeNull();
+		expect(savedShown()).toBe(true);
+	}, 10_000);
 });

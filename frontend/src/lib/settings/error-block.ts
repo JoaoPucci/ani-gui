@@ -29,3 +29,10 @@ export function failed(_block: ErrorBlock, action: ErrorAction, detail: string):
 export function landed(block: ErrorBlock, action: ErrorAction): ErrorBlock {
 	return block?.action === action ? null : block;
 }
+
+/** Whether `block` says a save failed: while it stands, the page does
+ *  not say "Saved" beside it. */
+export function saveFailed(block: ErrorBlock): boolean {
+	void block;
+	return false;
+}

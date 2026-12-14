@@ -49,11 +49,11 @@ export function sendInTurn(
  *  Every save of the page lands through it, whichever control made it,
  *  since a write carries what a failed one before it left. */
 export function saveLanded(
-	page: { savedOrder: string | null; errorBlock: ErrorBlock },
+	page: { savedOrder: string | null; errorBlock: ErrorBlock; savedAt?: number | null },
 	sent: Config,
 	now: number,
 	actions: readonly ErrorAction[] = ['save']
-): { savedOrder: string; savedAt: number; errorBlock: ErrorBlock } {
+): { savedOrder: string; savedAt: number | null; errorBlock: ErrorBlock } {
 	return {
 		savedOrder: watchOrderSaved(page.savedOrder, sent.watch_order),
 		savedAt: now,
