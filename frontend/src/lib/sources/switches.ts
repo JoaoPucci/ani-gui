@@ -19,6 +19,7 @@
 import type { SourceRow } from '$lib/api';
 import { waited } from './check-steps';
 import { offAfter } from './source-rows';
+import { createPressQueue } from './press-queue';
 
 /** What the switches are run with. */
 export interface SwitchesHost {
@@ -57,9 +58,7 @@ export function cancelsClick(rows: readonly SourceRow[], id: string, checked: bo
 }
 
 export function createSwitches(host: SwitchesHost) {
-	let queue: Promise<void> = Promise.resolve();
-	// Presses whose save, or whose decision, has not finished.
-	let waiting = 0;
+	const queue = createPressQueue(() => host.changed?.());
 	// Switches pressed whose write is still out, as pressed, and each
 	// source's last press, kept after its write lands: a save clears
 	// its source's flip only when it is that press's own.
@@ -120,43 +119,24 @@ export function createSwitches(host: SwitchesHost) {
 		if (held.delete(id)) host.waiting([...held]);
 	}
 
-	// A failure telling it stops no press: the next change tells again.
-	function changed(): void {
-		try {
-			host.changed?.();
-		} catch {
-			/* told next time */
-		}
-	}
-
-	function enqueue(step: () => Promise<void>): Promise<void> {
-		waiting += 1;
-		changed();
-		const run = queue.then(step).finally(() => {
-			waiting -= 1;
-			changed();
-		});
-		queue = run.catch(() => {});
-		return run;
-	}
-
 	function toggle(id: string): Promise<void> {
 		const row = host.rows().find((r) => r.id === id);
-		if (!row) return queue;
+		if (!row) return queue.tail();
 		const on = !row.on;
+		const waiting = queue.waiting();
 		if (row.locked && waiting === 0) {
 			host.nudge();
-			return queue;
+			return queue.tail();
 		}
 		const press = ++presses;
 		lastPress[id] = press;
 		if (!on && waiting > 0) {
 			hold(id);
-			return enqueue(() => decide(id, on, press));
+			return queue.enqueue(() => decide(id, on, press));
 		}
 		unhold(id);
 		flip(id, on);
-		return enqueue(() => save(id, on, press));
+		return queue.enqueue(() => save(id, on, press));
 	}
 
 	return {
@@ -164,12 +144,8 @@ export function createSwitches(host: SwitchesHost) {
 		flips,
 		writes: () => writes,
 		/** Whether a press waits, or its save is still to finish. */
-		pending: () => waiting > 0,
-		/** Settles once every press made so far has finished: a press
-		 *  that waited enters the queue's tail only as the one before it
-		 *  ends, so the tail is awaited until none is left. */
-		async drained(): Promise<void> {
-			while (waiting > 0) await queue;
-		}
+		pending: () => queue.waiting() > 0,
+		/** Settles once every press made so far has finished. */
+		drained: queue.drained
 	};
 }
