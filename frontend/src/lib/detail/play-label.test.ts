@@ -12,7 +12,8 @@
  * Svelte derived value maps to one of five i18n message keys.
  */
 import { describe, it, expect } from 'vitest';
-import { isSingleVideo, computePlayLabel, heldLabel } from './play-label';
+import fc from 'fast-check';
+import { isSingleVideo, computePlayLabel, heldLabel, labelEpisode } from './play-label';
 
 describe('isSingleVideo', () => {
 	it('returns true for movies regardless of episode_count or status', () => {
@@ -243,5 +244,41 @@ describe('heldLabel', () => {
 		expect(held({ kind: 'resume', episode: 6 })).toEqual({ kind: 'resume', episode: 6 });
 		expect(held(null)).toEqual({ kind: 'resume', episode: 6 });
 		expect(held({ kind: 'replay', episode: 12 })).toEqual({ kind: 'replay', episode: 12 });
+	});
+});
+
+describe('labelEpisode', () => {
+	it('is the episode a resume or a replay names', () => {
+		expect(labelEpisode({ kind: 'resume', episode: 11 })).toBe(11);
+		expect(labelEpisode({ kind: 'replay', episode: 4 })).toBe(4);
+	});
+
+	it('is the first for the labels that name none', () => {
+		for (const kind of ['watch', 'watch_again', 'episode_one', 'continue'] as const) {
+			expect(labelEpisode({ kind }), kind).toBe(1);
+		}
+	});
+
+	it('names what the computed label names, whatever the history', () => {
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.option(fc.integer({ min: 1, max: 500 }), { nil: undefined }),
+				fc.integer({ min: 1, max: 500 }),
+				fc.boolean(),
+				(single, last, next, partWay) => {
+					const state = computePlayLabel({
+						isSingleVideo: single,
+						resumeEntry: last === undefined ? null : { ep_no: String(last) },
+						defaultEpisode: next,
+						leftPartWay: partWay
+					});
+					expect(state).not.toBeNull();
+					const named = labelEpisode(state!);
+					if (single || last === undefined) expect(named).toBe(1);
+					else expect(named).toBe(next);
+				}
+			)
+		);
 	});
 });

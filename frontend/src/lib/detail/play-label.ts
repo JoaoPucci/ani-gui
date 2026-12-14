@@ -120,3 +120,12 @@ export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
 		return last;
 	};
 }
+
+/**
+ * The episode a label names: its number, or the first for the labels
+ * that name none (a film, a show never started), which is the one
+ * their play asks for.
+ */
+export function labelEpisode(state: PlayLabelState): number {
+	return state.kind === 'resume' || state.kind === 'replay' ? state.episode : 1;
+}

@@ -51,5 +51,10 @@
 	"link_not_watched": "Não foi o que você assistiu?",
 	"link_pick_button": "Escolher o anime certo",
 	"link_on_card": "No card",
-	"link_check_failed": "Não foi possível verificar o anime. Tente de novo."
+	"link_check_failed": "Não foi possível verificar o anime. Tente de novo.",
+	"card_held": "Indisponível no momento",
+	"card_held_checking": "Verificando…",
+	"card_held_still": "{title} continua indisponível. Tente de novo mais tarde.",
+	"card_held_aria": "{title}. Indisponível no momento. Pressione para verificar de novo.",
+	"card_held_episode_aria": "{title}, episódio {episode}. Indisponível no momento. Pressione para verificar de novo."
 }

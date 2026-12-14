@@ -142,5 +142,10 @@
 	"link_failed_gone": "That show is no longer on Kitsu.",
 	"link_failed": "Couldn’t save the show. Try again.",
 	"link_linking": "Saving…",
-	"link_confirm_rows": "Its other entries in your history change too."
+	"link_confirm_rows": "Its other entries in your history change too.",
+	"ep_held": "Can't be played right now",
+	"ep_held_again": "Check again",
+	"ep_held_tooltip": "Can't be played right now. Click to check again.",
+	"ep_held_still": "Episode {episode} still can't be played. Try again later.",
+	"ep_joined_tooltip": "Episodes {range} in one video"
 }

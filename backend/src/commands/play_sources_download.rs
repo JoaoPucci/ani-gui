@@ -3,14 +3,15 @@
 //! ([`crate::offer::play`]) and transferred as the released download
 //! transfers it ([`super::download_episode_transfer`]).
 //!
-//! A range is one copy throughout. Its first episode is asked for in
-//! the copy named, falling back to the numbered copy, and never served
-//! in another; every episode after it is asked for in the copy the
-//! first was served in ([`crate::offer::plan::range_after_first`]).
-//! The range ends at an episode that copy does not have, with
-//! [`AniError::EpisodeUnavailable`], as a released range ends at an
-//! episode it cannot get; a dub range likewise ends at an episode with
-//! no dub, with [`AniError::NoDub`].
+//! A range is one copy throughout. Until an episode is served, each is
+//! asked for in the copy named, falling back to the numbered copy, and
+//! never served in another; every episode after the first served is
+//! asked for in the copy that one was served in
+//! ([`crate::offer::plan::range_after_first`]). An episode nothing has,
+//! in the copy it is asked for and the range's audio, is skipped and
+//! reported, and the range goes on (`included::range_report`); any
+//! other failure ends it. A range that skipped every episode fails
+//! with the failure its first skipped episode met in the range.
 //!
 //! The files are named by the Kitsu entry, as the history is: its
 //! catalogue title, and the episode in the app's own numbering. A
@@ -93,8 +94,8 @@ where
     let mut visits = super::download::OldScratchVisits::default();
     drop(visits.visit(&dest));
     let mut reveal = RevealFolder::new(&dest);
-    // A range is one copy throughout: its first episode in the copy
-    // named, or the numbered copy it falls back to.
+    // A range is one copy throughout: until an episode is served, each
+    // in the copy named, or the numbered copy it falls back to.
     let first_copies = if range.is_some() {
         Copies::KeepNumbered
     } else {
@@ -109,7 +110,14 @@ where
     // for it holds: an episode in that is still asked for, and reported
     // missing when nothing has it apart.
     let mut unsure: Option<(u32, u32)> = None;
-    for (i, episode) in episodes.iter().enumerate() {
+    // Whether an episode has been served: the first one served settles
+    // the copy the rest of the range keeps. One the range skipped
+    // settles nothing.
+    let mut served_one = false;
+    // The failure of the first episode the range skipped, which a range
+    // that served none fails with.
+    let mut first_skip: Option<AniError> = None;
+    for episode in &episodes {
         if let Some(line) = included(held, episode) {
             on_progress(DownloadProgress { line });
             continue;
@@ -129,12 +137,17 @@ where
         {
             Ok(resolved) => resolved,
             Err(error) => {
-                let line = missing_when_none_has(unsure, episode, error)?;
+                // An episode nothing has is skipped, said, and the range
+                // goes on ([`included::range_report`]).
+                let kept = error.clone();
+                let line = range_report(range.is_some(), unsure, episode, error)?;
+                first_skip.get_or_insert(kept);
                 on_progress(DownloadProgress { line });
                 continue;
             }
         };
-        if i == 0 {
+        if !served_one {
+            served_one = true;
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
         let holding = holds(state, kitsu, &wanted.ask, &resolved);
@@ -172,6 +185,11 @@ where
         };
         reveal.note(&place.dir);
     }
+    // A range that skipped every episode it names has downloaded
+    // nothing, and fails with the failure its first skipped episode met.
+    if !served_one {
+        return Err(first_skip.unwrap_or(AniError::EpisodeUnavailable));
+    }
     Ok(DownloadResponse {
         dest_dir: reveal.folder().to_string_lossy().into_owned(),
     })
@@ -181,7 +199,9 @@ where
 mod included;
 #[cfg(test)]
 use included::INCLUDED;
-use included::{holds, included, missing_when_none_has};
+use included::{holds, included, range_report};
+#[cfg(test)]
+use included::{missing_when_none_has, UNAVAILABLE};
 
 #[path = "play_sources_download_held.rs"]
 mod held;

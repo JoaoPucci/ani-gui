@@ -22,6 +22,7 @@
  *   once the failure is worded.
  */
 
+import { clickMode, stepsCapOf } from './resume-asks';
 import { askPlaceOf } from '$lib/play/opened-inside';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import { resolveResumeCap } from './resume-episode';
@@ -84,6 +85,11 @@ export interface StartResumeDeps {
 	 *  `askedCopy`). Omitted, none is named. */
 	versionOf?: (kitsuId: string, mode: string | null) => string | null | undefined;
 	getPlayableCount: (entryId: string) => number | null;
+	/** The cap Continue's steps are asked with, from the settled one:
+	 *  with the video sources on, on through the episodes that play past
+	 *  a gap and the ones held back, as the card draws it
+	 *  ($lib/history/continue-held). Omitted, the settled cap. */
+	stepsCap?: (kitsuId: string, cap: number | null) => number | null;
 	/** Whether the stored cap came from the search hit rather than the
 	 *  detail fetch. An approximate cap is revalidated before use —
 	 *  provenance decides, not the episode's position, because the
@@ -100,7 +106,10 @@ export interface StartResumeDeps {
 	 *  approximate answer be recorded as confirmed. */
 	fetchInteractiveCount: (
 		match: KitsuAnimeRef,
-		mode: 'sub' | 'dub'
+		mode: 'sub' | 'dub',
+		/** Whether what the lookup says may be kept for the card: only
+		 *  when it was asked in the card's own audio. */
+		keep: boolean
 	) => Promise<{ count: number | null; approximate: boolean }>;
 	/** getOrFire + playStream, reporting progress labels. */
 	resolvePlay: (
@@ -129,7 +138,9 @@ export interface StartResumeDeps {
 		session: { session_id: string },
 		episode: number,
 		guess?: boolean,
-		row?: string
+		row?: string,
+		/** Asked with subtitles in place of the show's audio. */
+		subbed?: boolean
 	) => void;
 	/** Claims navigation as the click starts ($lib/navigation/claims).
 	 *  A click whose claim lapsed while it worked — its page left, or a
@@ -193,9 +204,12 @@ export function makeStartResume(deps: StartResumeDeps): (
 	 *  one it shows ($lib/history/card-lines.svelte.ts): the play is a guess of
 	 *  that line, from the shown row's progress. Home hands it while it may
 	 *  still be asking; `null` when it could not be read. */
-	cardRow?: string | null | Promise<string | null>
+	cardRow?: string | null | Promise<string | null>,
+	/** The audio the viewer took for this click: the subtitles, for an
+	 *  episode with no dub ($lib/play/no-dub). Omitted, the show's. */
+	modeAsked?: 'sub' | 'dub'
 ) => Promise<void> {
-	return async (entry, match, seriesTotal, seriesFinished, cardRow) => {
+	return async (entry, match, seriesTotal, seriesFinished, cardRow, modeAsked) => {
 		if (deps.isBusy()) return;
 		const title = match.canonical_title;
 		if (!title) return;
@@ -213,7 +227,10 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const line = asked ?? entry.id;
 
 		const settings = await deps.getSettings();
-		const mode = deps.modeFor ? deps.modeFor(match.id, settings.mode) : settings.mode;
+		const mode = clickMode(modeAsked, deps.modeFor, match.id, settings.mode);
+		// What a click asked in another audio than the card's finds says
+		// nothing of the card: neither its lookup nor its count is kept.
+		const own = mode === clickMode(undefined, deps.modeFor, match.id, settings.mode);
 		// The viewer moved on while settings loaded: nothing of the
 		// click's provider work, the cap lookup included, is theirs.
 		if (!stillHere()) {
@@ -224,7 +241,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const resolved = await resolveResumeCap(
 			deps.getPlayableCount(entry.id),
 			match.episode_count ?? null,
-			() => deps.fetchInteractiveCount(match, mode),
+			() => deps.fetchInteractiveCount(match, mode, own),
 			// Re-read rather than reuse the snapshot above: the
 			// background probe can publish an exact cap while the
 			// interactive lookup is in flight, and that beats falling
@@ -264,7 +281,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 		const answered = await deps
 			.steps([
 				{
-					cap: resolved.cap,
+					cap: stepsCapOf(deps.stepsCap, match.id, resolved.cap),
 					last_watched: last,
 					left_part_way: last !== null && (deps.leftPartWay?.(match.id, last) ?? false),
 					kitsu_id: match.id,
@@ -273,7 +290,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 				}
 			])
 			.catch(() => null);
-		if (typeof count === 'number' && asFound(entry.id)) {
+		if (own && typeof count === 'number' && asFound(entry.id)) {
 			deps.setPlayableCount(entry.id, count, approximate);
 		}
 		const episode = answered?.[0]?.resume.episode;
@@ -331,7 +348,7 @@ export function makeStartResume(deps: StartResumeDeps): (
 				deps.onBusy(null);
 				return;
 			}
-			deps.navigateToSession(match.id, session, played, guess, line);
+			deps.navigateToSession(match.id, session, played, guess, line, modeAsked === 'sub');
 		} catch (e) {
 			deps.onProgress(null);
 			// A failure about a page the viewer has moved on from says

@@ -34,7 +34,11 @@ export interface AvailabilitySubject {
 export interface AvailabilityLookupDeps {
 	check: (
 		args: AvailabilityArgs,
-		opts?: { signal?: AbortSignal; onRefill?: (answer: PageAvailability) => void }
+		opts?: {
+			signal?: AbortSignal;
+			onRefill?: (answer: PageAvailability) => void;
+			onRefillEnd?: () => void;
+		}
 	) => Promise<PageAvailability>;
 	/** Opens the writeback ticket. Called before the request goes out,
 	 *  so what it captures describes the moment the question was asked. */
@@ -44,6 +48,10 @@ export interface AvailabilityLookupDeps {
 	 *  including when it failed, since "we asked and could not tell" is
 	 *  an answer the page acts on. */
 	setResolved: (resolved: boolean) => void;
+	/** Says whether the show's answer is all in: false as the question
+	 *  goes out, true once it is answered and any reading behind the
+	 *  answer has been read once more or given up. */
+	setSettled?: (settled: boolean) => void;
 	/** The verdict on whether the provider carries the show, as a gate
 	 *  that must not act on a stale one — the warm — reads it: reset to
 	 *  null when the question opens, and left there when the lookup
@@ -72,6 +80,14 @@ export function startAvailabilityLookup(
 	// mode or show on the same page — stops its probe too.
 	const run = probeScope.begin();
 	deps.setResolved(false);
+	deps.setSettled?.(false);
+	// Settled once the question is answered and the read once more
+	// behind the answer is over, which may come first.
+	let answered = false;
+	let readAgainOver = false;
+	const sayIfSettled = () => {
+		if (!cancelled && answered && readAgainOver) deps.setSettled?.(true);
+	};
 	deps.setListed(null);
 	const settle = deps.begin();
 	/** Write what `r` establishes, for the page this lookup is for. */
@@ -98,7 +114,8 @@ export function startAvailabilityLookup(
 			...(refusedByName(r) ? { refused: true } : {}),
 			// An offer says how far the episodes it holds back go; the
 			// released answer says nothing of it, and writes nothing.
-			...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {})
+			...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {}),
+			...(r.offered !== undefined ? { offered: r.offered } : {})
 		});
 		if (patch.available !== undefined) deps.setListed(patch.available);
 		deps.apply(patch);
@@ -118,16 +135,37 @@ export function startAvailabilityLookup(
 			// An answer that went out ahead of a source still being read
 			// is read once more when the reading lands, and written the
 			// same way: the question was answered by the first.
-			{ signal: run.signal, onRefill: write }
+			{
+				signal: run.signal,
+				onRefill: write,
+				onRefillEnd: () => {
+					readAgainOver = true;
+					sayIfSettled();
+				}
+			}
 		)
-		.then(write)
-		.catch(() => {
-			// Nothing established. The page keeps what it had for this
-			// audio, and the lazy failure path in the click handler still
-			// surfaces it.
-		})
+		.then(
+			(r) => {
+				// Answered: a page that cannot take the answer keeps what it
+				// had, and the read once more behind it goes on.
+				try {
+					write(r);
+				} catch {
+					/* nothing established */
+				}
+			},
+			() => {
+				// No answer, so nothing is read once more either.
+				readAgainOver = true;
+				// Nothing established. The page keeps what it had for this
+				// audio, and the lazy failure path in the click handler still
+				// surfaces it.
+			}
+		)
 		.finally(() => {
 			if (!cancelled) deps.setResolved(true);
+			answered = true;
+			sayIfSettled();
 		});
 	return () => {
 		cancelled = true;

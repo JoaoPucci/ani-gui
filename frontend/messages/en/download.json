@@ -179,6 +179,17 @@
 	"status_still_looking": "Still looking for the episode…",
 	"status_included": "Episode {episode} is included in episode {first}, already downloaded.",
 	"status_missing_from": "Episode {episode} isn't available on its own. It may be inside episode {first}'s file, which was already in the folder.",
+	"status_unavailable": "Episode {episode} isn't available for this download, so it was skipped.",
+	"status_skipped": [
+		{
+			"declarations": ["input count", "input episodes"],
+			"selectors": ["count"],
+			"match": {
+				"count=1": "Skipped episode {episodes}, which isn't available for this download.",
+				"count=*": "Skipped episodes {episodes}, which aren't available for this download."
+			}
+		}
+	],
 	"range_error_not_a_number": "Enter both episode numbers.",
 	"range_error_below_one": "Episode numbers start at 1.",
 	"range_error_start_over_max": "The first episode can't be past {max}, the last one available.",

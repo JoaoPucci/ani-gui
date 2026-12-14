@@ -53,6 +53,8 @@ import { m } from '$lib/paraglide/messages';
 import type { OtherAudio } from './error-copy';
 import { lookupOtherAudio, lookupOtherAudioShow, type OtherAudioRead } from './other-audio';
 import { beginVisit } from '$lib/navigation/visit';
+import { beyondOffered, type OfferedEpisodes } from '$lib/availability/episode-offer';
+import { audioKey, rowFor, type AvailabilityRow } from '$lib/availability/row';
 
 /** Why a play cannot reach the episode. */
 export type DeadEnd = 'delisted' | 'unaired' | 'beyond-playable';
@@ -66,6 +68,30 @@ export interface EpisodeStanding {
 	unaired: boolean;
 	/** Whether the episode is past the provider's playable count. */
 	beyondPlayable: boolean;
+}
+
+/**
+ * What the page knows about episode `n` for a play asked in `mode`:
+ * read through the row only when its answers were about this show in
+ * that audio ($lib/availability/row). A subtitled session of a show
+ * whose audio is the dub asks in the subtitles, and an answer about
+ * the dub says nothing of them. `unaired` is the schedule's, whatever
+ * the audio; `inCopy` reads an offer as the copy on screen has it.
+ */
+export function standingIn(
+	row: AvailabilityRow | null,
+	show: string | null | undefined,
+	mode: 'sub' | 'dub',
+	n: number,
+	unaired: boolean,
+	inCopy: (offered: OfferedEpisodes | null) => OfferedEpisodes | null = (o) => o
+): EpisodeStanding {
+	const known = rowFor(row, audioKey(show, mode));
+	return {
+		listed: known.listed,
+		unaired,
+		beyondPlayable: beyondOffered(n, known.count, inCopy(known.offered))
+	};
 }
 
 /** The state that keeps a play from the episode, or `null` when

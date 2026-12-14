@@ -40,6 +40,7 @@
  */
 
 import type { AvailabilityPatch } from '$lib/detail/availability-writeback';
+import type { OfferedEpisodes } from './episode-offer';
 
 /** The show and audio an answer is about, or `null` before the page
  *  knows the show. */
@@ -61,6 +62,10 @@ export interface RowView {
 	/** The last episode an answer holds back, one that exists and
 	 *  cannot be played now; `null` when none is, or nothing said. */
 	heldUpto: number | null;
+	/** What an offer says of the episodes beyond the count
+	 *  ($lib/availability/episode-offer); `null` when nothing said it,
+	 *  as the released answer never does. */
+	offered: OfferedEpisodes | null;
 }
 
 /** The row as stored: the view plus the key its answers were for. */
@@ -76,7 +81,8 @@ export const UNKNOWN_ROW: RowView = Object.freeze({
 	refused: false,
 	count: null,
 	extraEpisodes: NO_EXTRAS,
-	heldUpto: null
+	heldUpto: null,
+	offered: null
 });
 
 /** The row after `patch`, an answer about `key`. */
@@ -97,6 +103,7 @@ export function mergeRow(
 	if (patch.count !== undefined) next.count = patch.count;
 	if (patch.extraEpisodes !== undefined) next.extraEpisodes = patch.extraEpisodes;
 	if (patch.heldUpto !== undefined) next.heldUpto = patch.heldUpto;
+	if (patch.offered !== undefined) next.offered = patch.offered;
 	return next;
 }
 

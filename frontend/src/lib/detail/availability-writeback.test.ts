@@ -76,6 +76,26 @@ describe('createAvailabilityWriteback', () => {
 		expect(wb.begin()(answer(true, 6))).not.toHaveProperty('heldUpto');
 	});
 
+	it('writes what an offer says past the count with the count, whoever owns it', () => {
+		const offered = {
+			alsoPlayable: [{ from: 6, to: 10 }],
+			withheld: [{ from: 5, to: 5 }],
+			joined: []
+		};
+		const wb = createAvailabilityWriteback(() => 'show-1:sub');
+		expect(wb.begin()({ ...answer(true, 4), offered })).toMatchObject({ count: 4, offered });
+		expect(
+			wb.refresh({ available: true, count: 4, extraEpisodes: [], versions: [], offered })
+		).toMatchObject({ count: 4, offered });
+		// A lookup out while a re-ask confirmed the count leaves it to the
+		// re-ask.
+		const settle = wb.begin();
+		wb.refresh({ available: true, count: 4, extraEpisodes: [], versions: [], offered });
+		expect(settle({ ...answer(true, 2), offered })).toEqual({});
+		// The released answer says nothing of it.
+		expect(wb.begin()(answer(true, 6))).not.toHaveProperty('offered');
+	});
+
 	it('does not let a lookup overwrite a count a re-ask confirmed', () => {
 		const wb = createAvailabilityWriteback(() => 'show-1:sub');
 		const settle = wb.begin();

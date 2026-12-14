@@ -27,11 +27,13 @@ const read = (count: number): AvailabilityResponse => ({
 });
 
 /** An offer as the pages read it: the released answer's fields, and
- *  no episode held back by the offers here, which withhold none. */
+ *  no episode held back by the offers here, which withhold none and
+ *  say nothing past their count. */
 const readOffer = (count: number): PageAvailability => ({
 	...read(count),
 	heldUpto: null,
-	unreachable: []
+	unreachable: [],
+	offered: { alsoPlayable: [], withheld: [], joined: [] }
 });
 
 type Answer = Served<AvailabilityResponse | ShowOffer>;
@@ -95,6 +97,162 @@ describe('checkOffered', () => {
 		// would start the reading over.
 		expect(h.sent).toEqual([asked, ARGS]);
 		expect(onRefill).toHaveBeenCalledTimes(1);
+	});
+
+	it('says the read once more is over once it has been handed on', async () => {
+		const h = harness([
+			{ data: offer(8, true), refills: [7] },
+			{ data: offer(12, false), refills: [] }
+		]);
+		const log: string[] = [];
+		await checkOffered(
+			ARGS,
+			{
+				signal: new AbortController().signal,
+				onRefill: () => log.push('again'),
+				onRefillEnd: () => log.push('over')
+			},
+			h.deps
+		);
+		await settled();
+		expect(log).toEqual([]);
+		h.land();
+		await vi.waitFor(() => expect(log).toEqual(['again', 'over']));
+	});
+
+	it('says the read once more is over when none follows, or the reading did not land', async () => {
+		const none = harness([{ data: offer(8, false), refills: [] }]);
+		const told: string[] = [];
+		await checkOffered(
+			ARGS,
+			{
+				signal: new AbortController().signal,
+				onRefill: () => {},
+				onRefillEnd: () => told.push('none')
+			},
+			none.deps
+		);
+		const lost = harness([{ data: offer(8, true), refills: [7] }], false);
+		await checkOffered(
+			ARGS,
+			{
+				signal: new AbortController().signal,
+				onRefill: () => {},
+				onRefillEnd: () => told.push('lost')
+			},
+			lost.deps
+		);
+		lost.land();
+		await vi.waitFor(() => expect(told.sort()).toEqual(['lost', 'none']));
+	});
+
+	it('says the read once more is over at once when nobody asked to hear of a landing', async () => {
+		const h = harness([{ data: offer(8, true), refills: [7] }]);
+		const over = vi.fn();
+		await checkOffered(ARGS, { signal: new AbortController().signal, onRefillEnd: over }, h.deps);
+		expect(over).toHaveBeenCalledTimes(1);
+		expect(h.released).toEqual([[7]]);
+		expect(h.wait).not.toHaveBeenCalled();
+	});
+
+	it('says the read once more is over when it lands and the read fails', async () => {
+		const h = harness([{ data: offer(8, true), refills: [7] }]);
+		const onRefill = vi.fn();
+		const over = vi.fn();
+		await checkOffered(
+			ARGS,
+			{ signal: new AbortController().signal, onRefill, onRefillEnd: over },
+			h.deps
+		);
+		// The read once more finds no answer: the harness has none left.
+		h.land();
+		await vi.waitFor(() => expect(over).toHaveBeenCalledTimes(1));
+		// It was asked, and failed.
+		expect(h.sent).toHaveLength(2);
+		expect(onRefill).not.toHaveBeenCalled();
+	});
+
+	it('says the read once more is over for a page that left before the reading landed', async () => {
+		const h = harness([
+			{ data: offer(8, true), refills: [7] },
+			{ data: offer(12, false), refills: [] }
+		]);
+		const onRefill = vi.fn();
+		const over = vi.fn();
+		const page = new AbortController();
+		await checkOffered(ARGS, { signal: page.signal, onRefill, onRefillEnd: over }, h.deps);
+		await vi.waitFor(() => expect(h.wait).toHaveBeenCalled());
+		page.abort();
+		h.land();
+		await vi.waitFor(() => expect(over).toHaveBeenCalledTimes(1));
+		expect(onRefill).not.toHaveBeenCalled();
+	});
+
+	it('says the read once more is over, and lets nothing escape, when handing it on throws', async () => {
+		const h = harness([
+			{ data: offer(8, true), refills: [7] },
+			{ data: offer(12, false), refills: [] }
+		]);
+		const escaped: unknown[] = [];
+		const onEscape = (reason: unknown) => escaped.push(reason);
+		process.on('unhandledRejection', onEscape);
+		try {
+			const over = vi.fn();
+			await checkOffered(
+				ARGS,
+				{
+					signal: new AbortController().signal,
+					onRefill: () => {
+						throw new Error('the page could not take it');
+					},
+					onRefillEnd: over
+				},
+				h.deps
+			);
+			h.land();
+			await vi.waitFor(() => expect(over).toHaveBeenCalledTimes(1));
+			await new Promise((r) => setTimeout(r, 20));
+			expect(escaped).toEqual([]);
+		} finally {
+			process.off('unhandledRejection', onEscape);
+		}
+	});
+
+	it('lets nothing escape when being told the read once more is over throws', async () => {
+		const ending = () => {
+			throw new Error('the page is gone');
+		};
+		const escaped: unknown[] = [];
+		const onEscape = (reason: unknown) => escaped.push(reason);
+		process.on('unhandledRejection', onEscape);
+		try {
+			// After a read once more.
+			const h = harness([
+				{ data: offer(8, true), refills: [7] },
+				{ data: offer(12, false), refills: [] }
+			]);
+			const told = vi.fn();
+			await checkOffered(
+				ARGS,
+				{ signal: new AbortController().signal, onRefill: told, onRefillEnd: ending },
+				h.deps
+			);
+			h.land();
+			await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(1));
+			await new Promise((r) => setTimeout(r, 20));
+			// With nothing to read once more: the answer still comes back.
+			const plain = harness([{ data: offer(4, false), refills: [] }]);
+			await expect(
+				checkOffered(
+					ARGS,
+					{ signal: new AbortController().signal, onRefillEnd: ending },
+					plain.deps
+				)
+			).resolves.toMatchObject({ episode_count: 4 });
+			expect(escaped).toEqual([]);
+		} finally {
+			process.off('unhandledRejection', onEscape);
+		}
 	});
 
 	it('does not read again when the reading ended without landing', async () => {

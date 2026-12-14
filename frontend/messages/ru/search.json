@@ -51,5 +51,6 @@
 	"paging_keep_looking": "Искать дальше",
 	"paging_load_more": "Загрузить ещё результаты",
 	"count_more": "{count}+",
-	"count_word_open": "результатов"
+	"count_word_open": "результатов",
+	"card_no_video": "Нет видео"
 }

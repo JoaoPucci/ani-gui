@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlayQuery, choiceAskedOf, coversOf, servedCopyOf, splitOf } from './play-url';
+import fc from 'fast-check';
+import { buildPlayQuery, choiceAskedOf, dubCheckOf, servedCopyOf, subbedOf } from './play-url';
+import { coversOf, splitOf } from './play-url-covers';
 import type { CreateSessionResponse } from '$lib/api';
 
 const baseSession = (over: Partial<CreateSessionResponse> = {}): CreateSessionResponse => ({
@@ -99,6 +101,45 @@ describe('the copy served', () => {
 		const unsaid = buildPlayQuery(baseSession(), 1);
 		expect(unsaid).not.toContain('chose');
 		expect(choiceAskedOf(params(unsaid))).toBeUndefined();
+	});
+});
+
+describe('the dub self-check', () => {
+	it('carries a play the check may check to the player, and no other', () => {
+		const checked = buildPlayQuery(baseSession({ dub_check: true }), 3);
+		expect(dubCheckOf(new URLSearchParams(checked.slice(1)))).toBe(true);
+		const plain = buildPlayQuery(baseSession(), 3);
+		expect(plain).not.toContain('dubcheck');
+		expect(dubCheckOf(new URLSearchParams(plain.slice(1)))).toBe(false);
+		expect(dubCheckOf(new URLSearchParams('dubcheck=0'))).toBe(false);
+	});
+});
+
+describe('the subtitles in place of the dub', () => {
+	it("carries a play asked with subtitles in place of the show's audio to the player, and no other", () => {
+		const subbed = buildPlayQuery(baseSession(), 3, undefined, { subbed: true });
+		expect(subbed).toContain('audio=sub');
+		expect(subbedOf(new URLSearchParams(subbed.slice(1)))).toBe(true);
+		const plain = buildPlayQuery(baseSession(), 3);
+		expect(plain).not.toContain('audio=');
+		expect(subbedOf(new URLSearchParams(plain.slice(1)))).toBe(false);
+		expect(subbedOf(new URLSearchParams('audio=dub'))).toBe(false);
+	});
+
+	it('is read back as written, whatever else the play carries', () => {
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.boolean(),
+				fc.option(fc.string(), { nil: undefined }),
+				(subbed, dubCheck, chosen) => {
+					const q = buildPlayQuery(baseSession({ dub_check: dubCheck }), 4, chosen, { subbed });
+					const params = new URLSearchParams(q.slice(1));
+					expect(subbedOf(params)).toBe(subbed);
+					expect(dubCheckOf(params)).toBe(dubCheck);
+				}
+			)
+		);
 	});
 });
 

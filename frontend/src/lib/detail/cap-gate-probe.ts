@@ -1,6 +1,7 @@
 import { probeScope, type ProbeRun } from '$lib/availability/probe-scope';
 import type { VersionInfo } from '$lib/api';
 import type { OfferSpan, PageAvailability } from '$lib/availability/offer';
+import type { OfferedEpisodes } from '$lib/availability/episode-offer';
 import { availabilityVerdict, refusedByName } from '$lib/availability/verdict';
 import { verdictFor } from './cap-gate-verdict';
 
@@ -65,6 +66,9 @@ export interface CapGateAnswer {
 	 *  or may, could not be asked or did not answer; absent from an
 	 *  answer that says nothing of it. */
 	unreachable?: OfferSpan[];
+	/** What the answer says of the episodes beyond its count; absent
+	 *  from an answer that says nothing of it. */
+	offered?: OfferedEpisodes;
 }
 
 /**
@@ -107,6 +111,9 @@ export interface CapGateRefresh {
 	/** The last episode held back, `null` for none. Absent when the
 	 *  answer said nothing of it, or was unconfirmed. */
 	heldUpto?: number | null;
+	/** What the answer says of the episodes beyond the count. Absent
+	 *  when it said nothing of it, or was unconfirmed. */
+	offered?: OfferedEpisodes;
 }
 
 /**
@@ -135,7 +142,8 @@ export function capGateAnswerFrom(r: PageAvailability): CapGateAnswer | null {
 		...(refusedByName(r) ? { refused: true } : {}),
 		// Present only when the answer says it: an offer does.
 		...(r.heldUpto !== undefined ? { heldUpto: r.heldUpto } : {}),
-		...(r.unreachable !== undefined ? { unreachable: r.unreachable } : {})
+		...(r.unreachable !== undefined ? { unreachable: r.unreachable } : {}),
+		...(r.offered !== undefined ? { offered: r.offered } : {})
 	};
 }
 

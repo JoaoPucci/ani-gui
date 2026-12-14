@@ -59,5 +59,6 @@
 	"paging_keep_looking": "Keep looking",
 	"paging_load_more": "Load more results",
 	"count_more": "{count}+",
-	"count_word_open": "results"
+	"count_word_open": "results",
+	"card_no_video": "No video"
 }

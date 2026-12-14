@@ -41,6 +41,7 @@
 	} from '$lib/api';
 	import { liveResultsFilter } from '$lib/availability/surface-filters';
 	import { createCardVerdicts, verdictAttr } from '$lib/availability/card-verdicts';
+	import { liveHitLine, noVideo } from '$lib/search/no-video';
 	import { flagOn } from '$lib/flags';
 	import { secretHeaders } from '$lib/backend/secret';
 	import AccountChip from '$lib/components/AccountChip.svelte';
@@ -494,10 +495,13 @@
 			hit.poster_image?.small ?? hit.poster_image?.medium ?? hit.poster_image?.original ?? null;
 		return imageProxyUrl(url);
 	}
-	function hitMeta(hit: KitsuAnimeRef): string {
+	// A show no source has leads its line with "No video"
+	// ($lib/search/no-video).
+	function hitMeta(hit: KitsuAnimeRef, marked: boolean): string {
 		const year = hit.start_date ? hit.start_date.slice(0, 4) : null;
-		const subtype = subtypeLabel(hit.subtype);
-		return year ? `${year} · ${subtype}` : subtype;
+		return liveHitLine(marked, m.search_card_no_video(), year, subtypeLabel(hit.subtype)).join(
+			' · '
+		);
 	}
 </script>
 
@@ -691,6 +695,7 @@
 								<a
 									class="topbar-hit"
 									class:selected={i === selectedIdx}
+									class:topbar-hit-no-video={noVideo($liveVerdicts, hit.id)}
 									data-verdict={verdictAttr($liveVerdicts, hit.id)}
 									href={resolve('/anime/[id]', { id: hit.id })}
 									role="option"
@@ -709,7 +714,9 @@
 									</span>
 									<span class="topbar-hit-text">
 										<span class="topbar-hit-title">{hit.canonical_title}</span>
-										<span class="topbar-hit-meta">{hitMeta(hit)}</span>
+										<span class="topbar-hit-meta"
+											>{hitMeta(hit, noVideo($liveVerdicts, hit.id))}</span
+										>
 									</span>
 								</a>
 							{/each}
@@ -1614,6 +1621,16 @@
 		font-size: var(--type-micro);
 		letter-spacing: var(--tracking-micro);
 		text-transform: uppercase;
+		color: var(--bone-300);
+	}
+	/* A show no source has, as the search page draws it: the poster
+	   steps back to a little over a third, most of its colour gone, and
+	   the title a tier down. It still opens its page. */
+	.topbar-hit-no-video .topbar-hit-poster img {
+		opacity: 0.38;
+		filter: saturate(0.25);
+	}
+	.topbar-hit-no-video .topbar-hit-title {
 		color: var(--bone-300);
 	}
 	.topbar-dropdown-empty {

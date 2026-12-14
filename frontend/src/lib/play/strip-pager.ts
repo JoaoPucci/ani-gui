@@ -75,8 +75,9 @@ export class StripPager {
 	}
 
 	/** Page decisions compare against: requested while a fetch is in
-	 *  flight (or after one settled), rendered before the first. */
-	private current(): number {
+	 *  flight (or after one settled), rendered before the first. The page
+	 *  the strip is on or heading to, as a jump's aim reads it. */
+	current(): number {
 		return this.requestedPage ?? this.renderedPage;
 	}
 
