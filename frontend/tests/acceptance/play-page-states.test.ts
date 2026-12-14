@@ -729,6 +729,37 @@ describe("the player's row, with the video sources on", () => {
 		expect(card(7)).toBeNull();
 	});
 
+	it("keeps a jump on the show's last joins while the audio the settings name is asked", async () => {
+		launchWithSources();
+		setUrl(`/play/${KITSU_ID}`, { episode: '1' });
+		let settle = () => {};
+		useBackend(() => joinedAcross(), {
+			settings: { gate: new Promise<void>((r) => (settle = r)), mode: 'dub' }
+		});
+		let dubAsked = 0;
+		server.use(
+			// The subtitles' answer joins five and six; the dub's never
+			// answers.
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				if (body.mode === 'dub') {
+					dubAsked += 1;
+					await new Promise(() => {});
+				}
+				return HttpResponse.json<ShowOffer>(joinedAcross());
+			})
+		);
+		app = mount(PlayRoute, { target });
+
+		await vi.waitFor(() => expect(joinedOnFirstPage()).toBe(true), { timeout: 8000 });
+		settle();
+		await vi.waitFor(() => expect(dubAsked).toBe(1), { timeout: 8000 });
+		jumpTo(6);
+		await new Promise((r) => setTimeout(r, 500));
+		expect(card(6)).toBeNull();
+		expect(joinedOnFirstPage()).toBe(true);
+	});
+
 	it('carries a jump made before any answer to the answer for the audio the settings name', async () => {
 		launchWithSources();
 		setUrl(`/play/${KITSU_ID}`, { episode: '1' });

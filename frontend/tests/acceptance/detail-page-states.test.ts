@@ -922,6 +922,73 @@ describe('a show page with the video sources on', () => {
 		expect(vi.mocked(goto)).not.toHaveBeenCalled();
 	});
 
+	/**
+	 * The subtitles' first answer joins twelve and thirteen and later asks
+	 * never answer; the viewer asks for the dub and back, jumps to thirteen
+	 * while the second subtitles answer is out, and picks the dub, whose
+	 * second ask answers as `dub` says once let go.
+	 */
+	async function jumpThenOtherAudio(dub: () => Response) {
+		launchWithSources();
+		useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
+		catalogueCounts(14);
+		let subAsked = 0;
+		let dubAsked = 0;
+		let answerDub = () => {};
+		const dubAnswered = new Promise<void>((r) => (answerDub = r));
+		server.use(
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { mode?: string };
+				if (body.mode === 'dub') {
+					dubAsked += 1;
+					if (dubAsked === 1) await new Promise(() => {});
+					await dubAnswered;
+					return dub();
+				}
+				subAsked += 1;
+				if (subAsked > 1) await new Promise(() => {});
+				return HttpResponse.json<ShowOffer>(joinedAt12(14));
+			})
+		);
+		app = mount(DetailPage, { target });
+		const pick = (label: string) =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button.seg-btn'))
+				.find((b) => b.textContent?.trim() === label)!
+				.click();
+		await vi.waitFor(() => expect(tile(12)?.getAttribute('data-joined')).toBe('12–13'), {
+			timeout: 5000
+		});
+		pick(m.app_audio_dub());
+		await vi.waitFor(() => expect(dubAsked).toBe(1), { timeout: 5000 });
+		pick(m.app_audio_sub());
+		await vi.waitFor(() => expect(subAsked).toBe(2), { timeout: 5000 });
+		landNavigations();
+		jumpOn(13);
+		await vi.waitFor(
+			() => expect(tile(12)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{ timeout: 5000 }
+		);
+		pick(m.app_audio_dub());
+		await vi.waitFor(() => expect(dubAsked).toBe(2), { timeout: 5000 });
+		answerDub();
+	}
+
+	it("turns the grid to the jump's episode when the other audio's answer joins nothing", async () => {
+		await jumpThenOtherAudio(() => HttpResponse.json<ShowOffer>({ ...joinedAt12(14), joined: [] }));
+		await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('2'), {
+			timeout: 5000
+		});
+		await vi.waitFor(() => expect(tile(13)).not.toBeNull(), { timeout: 5000 });
+	});
+
+	it("turns the grid to the jump's episode when the other audio's lookup fails", async () => {
+		await jumpThenOtherAudio(() => new HttpResponse(null, { status: 500 }));
+		await vi.waitFor(() => expect(page.url.searchParams.get('page')).toBe('2'), {
+			timeout: 5000
+		});
+		await vi.waitFor(() => expect(tile(13)).not.toBeNull(), { timeout: 5000 });
+	});
+
 	it('carries a jump made before any answer to the answer for the audio the settings name', async () => {
 		launchWithSources();
 		useBackend(() => joinedAt12(14), { kitsuUpto: 14 });
