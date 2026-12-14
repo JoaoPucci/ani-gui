@@ -352,6 +352,24 @@ describe("a write's hooks", () => {
 		expect(order).toEqual(['failed heard', 'next starts']);
 	});
 
+	it('hear a read that failed at the turn, with nothing put', async () => {
+		const run = createWriteChain();
+		const heard: unknown[] = [];
+		const put = vi.fn(async () => {});
+		const reading = changeInTurn(
+			run,
+			async () => {
+				throw new Error('unreadable');
+			},
+			(cfg) => cfg,
+			put,
+			{ failed: (e) => heard.push(e) }
+		);
+		await expect(reading).rejects.toThrow('unreadable');
+		expect(heard).toEqual([new Error('unreadable')]);
+		expect(put).not.toHaveBeenCalled();
+	});
+
 	it('hear what landed inside its turn', async () => {
 		const run = createWriteChain();
 		const order: string[] = [];

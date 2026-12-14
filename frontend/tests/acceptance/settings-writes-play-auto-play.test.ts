@@ -209,12 +209,17 @@ describe('the auto-play switch, pressed while a Settings write is out', () => {
 
 /** Settings whose writes are each held until released, landing or
  *  refused, and a player type change whose answer is held too. */
-function heldWritesAndKind(start: Config) {
+function heldWritesAndKind(start: Config, unreadable: number[] = []) {
 	let stored = start;
+	let reads = 0;
 	const writes: { body: Config; release: (ok: boolean) => void }[] = [];
 	const kind: { answer: () => void }[] = [];
 	server.use(
-		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
+		http.get(`${API_BASE}/api/settings`, () => {
+			reads += 1;
+			if (unreadable.includes(reads)) return new HttpResponse('unreadable', { status: 500 });
+			return HttpResponse.json<Config>(stored);
+		}),
 		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
 			const body = (await request.json()) as Config;
 			const ok = await new Promise<boolean>((resolve) => writes.push({ body, release: resolve }));
@@ -296,6 +301,62 @@ describe('a Settings change whose save failed, once the page is left', () => {
 		backend.kind[0].answer();
 		await vi.waitFor(() => expect(backend.writes).toHaveLength(4), { timeout: 3000 });
 		backend.writes[3].release(true);
+		await vi.waitFor(() => expect(backend.stored().external_player_kind).toBe('vlc'), {
+			timeout: 3000
+		});
+		expect(backend.stored().auto_play_next).toBe(false);
+	});
+
+	it('is not sent over it either when its write failed reading the settings', async () => {
+		playHandlers();
+		const backend = heldWritesAndKind(
+			{
+				...appConfig(),
+				auto_play_next: false,
+				external_player: 'mpv',
+				external_player_kind: 'mpv'
+			},
+			[2]
+		);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(settingsAutoPlay()).not.toBeNull(), { timeout: 3000 });
+		// Auto-play on, from Settings: its write cannot read the settings
+		// at its turn, and puts nothing.
+		settingsAutoPlay()!.click();
+		await vi.waitFor(() => expect(target.textContent).toContain(m.settings_error_save_headline()), {
+			timeout: 3000
+		});
+		// The player type changed: the backend is asked about its command.
+		playerType(m.settings_external_player_kind_vlc())!.click();
+		await vi.waitFor(() => expect(backend.kind).toHaveLength(1), { timeout: 3000 });
+		unmount(app);
+		app = null;
+
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-turn', episode: '6', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await vi.waitFor(() => expect(autoPlay()).not.toBeNull(), { timeout: 8000 });
+		// On, then off, from the player: each saved in turn.
+		await vi.waitFor(
+			() => {
+				if (autoPlay()!.getAttribute('aria-pressed') !== 'true') autoPlay()!.click();
+				expect(autoPlay()!.getAttribute('aria-pressed')).toBe('true');
+			},
+			{ timeout: 3000 }
+		);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		backend.writes[0].release(true);
+		await vi.waitFor(() => expect(backend.stored().auto_play_next).toBe(true), { timeout: 3000 });
+		autoPlay()!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		backend.writes[1].release(true);
+		await vi.waitFor(() => expect(backend.stored().auto_play_next).toBe(false), {
+			timeout: 3000
+		});
+
+		// The type change Settings left behind is answered, and saves.
+		backend.kind[0].answer();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		backend.writes[2].release(true);
 		await vi.waitFor(() => expect(backend.stored().external_player_kind).toBe('vlc'), {
 			timeout: 3000
 		});

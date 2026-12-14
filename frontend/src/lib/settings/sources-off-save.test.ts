@@ -104,6 +104,15 @@ describe('the switched-off list a Settings switch saves', () => {
 		expect(p.cfg()?.sources_off).toEqual(['c']);
 	});
 
+	it('a write that fails leaves the page an empty list the backend kept, which it leaves out', async () => {
+		const kept = config([]);
+		delete kept.sources_off;
+		const p = page(config(['b']), kept);
+		p.put.mockRejectedValueOnce(new Error('refused'));
+		await expect(saveSourcesOff(p.deps, ['a', 'b'])).rejects.toThrow('refused');
+		expect(p.cfg()?.sources_off).toEqual([]);
+	});
+
 	it("a write that fails says so of the page's other changes it carried", async () => {
 		const p = page(config([]));
 		p.deps.changes.mark(config([]), config([], { mode: 'dub' }));

@@ -145,8 +145,14 @@ describe('a language change while a switch press is still queued', () => {
 
 	it('a language that could not be saved does not reload, and says the save failed', async () => {
 		const backend = heldSettings({ ...appConfig(), locale: 'en', sources_off: [] });
+		let refused = 0;
 		server.use(
-			http.put(`${API_BASE}/api/settings`, () => new HttpResponse('disk full', { status: 500 }))
+			http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+				if (refused > 0) return undefined; // the held writes, which land
+				refused += 1;
+				await request.text();
+				return new HttpResponse('disk full', { status: 500 });
+			})
 		);
 		app = mount(SettingsPage, { target });
 		await vi.waitFor(() => expect(language()).not.toBeNull(), { timeout: 3000 });
@@ -160,5 +166,16 @@ describe('a language change while a switch press is still queued', () => {
 		await new Promise((r) => setTimeout(r, 100));
 		expect(reload.asked).toEqual([]);
 		expect(backend.stored().locale).toBe('en');
+		// The language picked is not the page's: the select shows the one
+		// in use, and the next save does not carry the other.
+		expect(language()!.value).toBe('en');
+		switchOf('first')!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		backend.writes[0].release();
+		await vi.waitFor(() => expect(backend.stored().sources_off).toEqual(['first']), {
+			timeout: 3000
+		});
+		expect(backend.stored().locale).toBe('en');
+		expect(reload.asked).toEqual([]);
 	});
 });
