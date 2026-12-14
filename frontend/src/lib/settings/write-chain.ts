@@ -91,21 +91,6 @@ export function __resetSettingsWritesForTests(): void {
 	shared = sharedChain();
 }
 
-/** Save the settings `read` gives at the write's turn, with `put`, and
- *  answer what was sent. Settings not read yet save nothing. */
-export function sendInTurn(
-	run: WriteChain,
-	read: () => Config | null,
-	put: (cfg: Config) => Promise<void>
-): Promise<Config> {
-	return run(async () => {
-		const cfg = read();
-		if (!cfg) throw new Error('the settings were not read');
-		await put(cfg);
-		return cfg;
-	});
-}
-
 /** What a write hears of itself, inside its turn, before the next
  *  write's: `failed` when its put failed, `landed` with what it sent. */
 export interface WriteHooks {

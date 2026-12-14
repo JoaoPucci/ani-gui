@@ -11,26 +11,33 @@
 
 import type { Config } from '$lib/api';
 
+/** Whether two values of a setting are the same. Settings are plain
+ *  values and lists, so their JSON says. */
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 export function createPageChanges() {
+	const keys = new Set<keyof Config>();
 	return {
-		/** Stub: the page went from `from` to `to`. */
+		/** The page went from `from` to `to`: what differs is its change. */
 		mark(from: Config, to: Config): void {
-			void from;
-			void to;
+			for (const key of Object.keys(to) as (keyof Config)[]) {
+				if (!same(from[key], to[key])) keys.add(key);
+			}
 		},
-		/** Stub: `key` is the page's no longer. */
+		/** `key` is the page's no longer: it holds what is stored again. */
 		drop(key: keyof Config): void {
-			void key;
+			keys.delete(key);
 		},
-		/** Stub: the page's own copy, whole. */
+		/** `stored` with the page's changes on top, as `page` holds them. */
 		onto(stored: Config, page: Config): Config {
-			void stored;
-			return page;
+			const next: Record<string, unknown> = { ...stored };
+			for (const key of keys) next[key] = page[key];
+			return next as unknown as Config;
 		},
-		/** Stub: a write of `sent` landed. */
+		/** A write of `sent` landed: each change it carried as `page`
+		 *  still holds it is saved, and the page's no longer. */
 		landed(sent: Config, page: Config): void {
-			void sent;
-			void page;
+			for (const key of [...keys]) if (same(sent[key], page[key])) keys.delete(key);
 		}
 	};
 }

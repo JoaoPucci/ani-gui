@@ -1,6 +1,7 @@
 <!--
   Settings — editorial register, sectioned. Loads via settingsGet on mount,
-  saves via settingsPut on each change, one write at a time; a typed
+  saves each change through the settings' write chain, one write at a
+  time, each its changes over the settings as then stored; a typed
   value's write waits 300 ms after the last keystroke, or goes as the
   page closes ($lib/settings/typed-write). The oxblood "Clear history"
   and "Clear image cache" buttons are the page's destructive actions.
@@ -16,7 +17,6 @@
 		historyClear,
 		imageCacheClear,
 		settingsGet,
-		settingsPut,
 		type AppInfo,
 		type Config,
 		type ExternalPlayerKind
@@ -46,14 +46,7 @@
 	import { flagOn } from '$lib/flags';
 	import SourceList from '$lib/sources/SourceList.svelte';
 	import { saveSourcesOff } from '$lib/settings/sources-off-save';
-	import {
-		READ_WAIT_MS,
-		saveLanded,
-		sendInTurn,
-		settingsWrites,
-		within,
-		writeSettings
-	} from '$lib/settings/write-chain';
+	import { READ_WAIT_MS, saveLanded, within, writeSettings } from '$lib/settings/write-chain';
 	import { createPageChanges } from '$lib/settings/page-changes';
 	import { createTypedWrite } from '$lib/settings/typed-write';
 	import { pendingWrites } from '$lib/settings/pending-writes';
@@ -136,12 +129,10 @@
 			});
 	});
 
-	// One write at a time, each sending the settings as they stand at
-	// its turn, in one chain with every Settings page of the run
-	// ($lib/settings/write-chain).
-	const inTurn = settingsWrites();
 	// The settings this page changed and has not yet seen saved
-	// ($lib/settings/page-changes).
+	// ($lib/settings/page-changes). Every write goes in one chain with
+	// every other of the run, each sending them over the settings as
+	// stored at its turn ($lib/settings/write-chain).
 	const pageChanges = createPageChanges();
 	// A save landed, whichever control made it ($lib/settings/write-chain).
 	function saveDone(sent: Config, actions?: ErrorAction[]) {
@@ -150,20 +141,34 @@
 		savedAt = next.savedAt;
 		errorBlock = next.errorBlock;
 	}
-	// Send the settings as they stand at the write's turn.
+	// Send the page's changes, as the page holds them at the write's
+	// turn, over the settings as the backend then holds them.
 	async function send(actions?: ErrorAction[]) {
 		try {
-			saveDone(await sendInTurn(inTurn, () => cfg, settingsPut), actions);
+			const sent = await writeSettings(
+				(stored) => {
+					if (!cfg) throw new Error('the settings were not read');
+					return pageChanges.onto(stored, cfg);
+				},
+				{ landed: (sent) => pageChanges.landed(sent, cfg ?? sent) }
+			);
+			saveDone(sent, actions);
 		} catch (e) {
 			errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e));
 		}
 	}
+	// The page holds `next`, and what differs from what it held is its
+	// change ($lib/settings/page-changes).
+	function change(next: Config) {
+		if (cfg) pageChanges.mark(cfg, next);
+		cfg = next;
+	}
 	function persist(next: Config, actions?: ErrorAction[]) {
 		// A typed value's write still waiting is left to go: it sends
-		// the settings as they stand when it fires, after this one, so
-		// it saves the typed value even if this write fails, along
-		// with the value this failed write left on the page.
-		cfg = next;
+		// the page's changes as they stand when it fires, after this
+		// one, so it saves the typed value even if this write fails,
+		// along with the value this failed write left on the page.
+		change(next);
 		return send(actions);
 	}
 	// A typed value's write, 300 ms after the last keystroke, or as the
@@ -202,7 +207,7 @@
 			off
 		);
 	function persistDebounced(next: Config) {
-		cfg = next; // optimistic
+		change(next); // optimistic
 		typedWrite.typed();
 	}
 

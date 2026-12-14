@@ -15,13 +15,13 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { beginVisit } from '$lib/navigation/visit';
 	import { m } from '$lib/paraglide/messages';
-	import { imageProxyUrl, settingsGet, settingsPut, type Config } from '$lib/api';
+	import { imageProxyUrl, settingsGet, type Config } from '$lib/api';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import { parsePrimaryProvider } from '$lib/account/chip-descriptor';
 	import { primaryAccountStore } from '$lib/account/primary-store.svelte';
 	import { applyPrimarySelection } from '$lib/account/set-primary';
-	import { changeInTurn, settingsWrites } from '$lib/settings/write-chain';
+	import { writeSettings } from '$lib/settings/write-chain';
 	import { seedConnectedList } from '$lib/account/connect-seed';
 	import { pkceForProvider } from '$lib/account/pkce-for-provider';
 	import {
@@ -106,12 +106,9 @@
 				// In turn with every Settings write, on the settings as they
 				// stand at its turn ($lib/settings/write-chain).
 				persist: (next) =>
-					changeInTurn(
-						settingsWrites(),
-						() => settingsGet(),
-						(cur) => ({ ...cur, primary_account: next.primary_account }),
-						settingsPut
-					).then(() => {}),
+					writeSettings((cur) => ({ ...cur, primary_account: next.primary_account })).then(
+						() => {}
+					),
 				applyToStore: (p) => primaryAccountStore.set(p),
 				onError: () => toastStore.push({ kind: 'error', message: m.account_primary_save_error() })
 			});

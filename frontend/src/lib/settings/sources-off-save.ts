@@ -35,20 +35,24 @@ export function saveSourcesOff(deps: SourcesOffSaveDeps, off: string[]): Promise
 	let before: Config | null = null;
 	return deps
 		.save(
-			// Stub: the page's own copy, whole.
-			() => {
+			(stored) => {
 				before = deps.read();
 				if (!before) throw new Error('the settings were not read');
 				const next = { ...before, sources_off: off };
+				deps.changes.mark(before, next);
 				deps.write(next);
-				return next;
+				return deps.changes.onto(stored, next);
 			},
 			{
 				failed: () => {
 					const now = deps.read();
 					if (now && before) deps.write({ ...now, sources_off: before.sources_off });
+					deps.changes.drop('sources_off');
 				},
-				landed: (sent) => deps.landed(sent)
+				landed: (sent) => {
+					deps.changes.landed(sent, deps.read() ?? sent);
+					deps.landed(sent);
+				}
 			}
 		)
 		.then(() => {});

@@ -30,5 +30,6 @@ export async function applyLocale(
 	deps: ApplyLocaleDeps
 ): Promise<void> {
 	await deps.persist({ ...cfg, locale: newLocale });
+	await deps.drain?.();
 	deps.setRuntimeLocale(newLocale);
 }
