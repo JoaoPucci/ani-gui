@@ -40,11 +40,15 @@ vi.mock('$app/navigation', () => ({
 vi.mock('$lib/navigation/visit', async (importOriginal) => {
 	const real = await importOriginal<typeof import('../../src/lib/navigation/visit')>();
 	// An episode page's read settles to the settled results of its
-	// Kitsu pages; nothing else the page keeps looks like that.
+	// Kitsu pages. A list of shows carries a `status` too, so the shape
+	// is checked whole: a settled result has a value or a reason.
+	const isSettled = (r: unknown) =>
+		typeof r === 'object' &&
+		r !== null &&
+		'status' in r &&
+		((r.status === 'fulfilled' && 'value' in r) || (r.status === 'rejected' && 'reason' in r));
 	const isEpisodeRead = (value: unknown) =>
-		Array.isArray(value) &&
-		value.length > 0 &&
-		value.every((r) => typeof r === 'object' && r !== null && 'status' in r);
+		Array.isArray(value) && value.length > 0 && value.every(isSettled);
 	return {
 		...real,
 		beginVisit: () => {
