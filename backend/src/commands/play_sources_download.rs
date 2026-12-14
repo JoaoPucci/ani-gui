@@ -109,7 +109,11 @@ where
     // for it holds: an episode in that is still asked for, and reported
     // missing when nothing has it apart.
     let mut unsure: Option<(u32, u32)> = None;
-    for (i, episode) in episodes.iter().enumerate() {
+    // Whether an episode has been served: the first one served settles
+    // the copy the rest of the range keeps. One the range skipped
+    // settles nothing.
+    let mut served_one = false;
+    for episode in &episodes {
         if let Some(line) = included(held, episode) {
             on_progress(DownloadProgress { line });
             continue;
@@ -129,12 +133,15 @@ where
         {
             Ok(resolved) => resolved,
             Err(error) => {
-                let line = missing_when_none_has(unsure, episode, error)?;
+                // An episode nothing has is skipped, said, and the range
+                // goes on ([`included::range_report`]).
+                let line = range_report(range.is_some(), unsure, episode, error)?;
                 on_progress(DownloadProgress { line });
                 continue;
             }
         };
-        if i == 0 {
+        if !served_one {
+            served_one = true;
             (version, copies) = range_after_first(version.as_deref(), resolved.played.which);
         }
         let holding = holds(state, kitsu, &wanted.ask, &resolved);
@@ -172,6 +179,11 @@ where
         };
         reveal.note(&place.dir);
     }
+    // A range that skipped every episode it names has downloaded
+    // nothing, and fails as that episode's own download would.
+    if !served_one {
+        return Err(AniError::EpisodeUnavailable);
+    }
     Ok(DownloadResponse {
         dest_dir: reveal.folder().to_string_lossy().into_owned(),
     })
@@ -181,9 +193,9 @@ where
 mod included;
 #[cfg(test)]
 use included::INCLUDED;
-use included::{holds, included, missing_when_none_has};
+use included::{holds, included, range_report};
 #[cfg(test)]
-use included::{range_report, UNAVAILABLE};
+use included::{missing_when_none_has, UNAVAILABLE};
 
 #[path = "play_sources_download_held.rs"]
 mod held;

@@ -161,11 +161,10 @@ export function missingFrom(s: ProgressStatus): { episode: string; first: string
 }
 
 /** The episode an `unavailable` report names: `status.download.
- *  unavailable <episode>`. Null for a report that does not read as one.
- *  Stubbed. */
+ *  unavailable <episode>`. Null for a report that does not read as one. */
 export function unavailableEpisode(s: ProgressStatus): string | null {
-	void s;
-	return null;
+	const match = s.key === 'unavailable' ? (s.path ?? '').match(/^(\S+)$/) : null;
+	return match ? match[1] : null;
 }
 
 /** The bytes a second a backend `status.download.rate N` report
@@ -270,9 +269,17 @@ class DownloadStore {
 		const match = line.match(/^Playing episode\s+(\d+(?:\.\d+)?)/i);
 		const currentEp = match ? Number.parseFloat(match[1]) : null;
 		const progressStatus = parseProgressStatus(line);
+		// An episode a range skipped is kept for the row's last word.
+		const skippedNow = progressStatus ? unavailableEpisode(progressStatus) : null;
 		this.items = this.items.map((i) =>
 			i.id === id
-				? { ...i, progress: line, currentEp: currentEp ?? i.currentEp, progressStatus }
+				? {
+						...i,
+						progress: line,
+						currentEp: currentEp ?? i.currentEp,
+						progressStatus,
+						...(skippedNow ? { skipped: [...(i.skipped ?? []), skippedNow] } : {})
+					}
 				: i
 		);
 	}

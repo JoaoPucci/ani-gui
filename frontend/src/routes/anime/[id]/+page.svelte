@@ -97,7 +97,12 @@
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
-	import { beyondOffered, heldTop, playableTop } from '$lib/availability/episode-offer';
+	import {
+		beyondOffered,
+		downloadOpening,
+		heldTop,
+		playableTop
+	} from '$lib/availability/episode-offer';
 	import {
 		joinedMinutes,
 		joinedRange,
@@ -1932,12 +1937,13 @@
 	// tiles and prefetch are gated by epAirState, but Continue with no
 	// history is episode 1 regardless of the cap — block the primary CTA
 	// too.
-	const nothingAiredYet = $derived(airedCap(episodeCap, airing) === 0);
+	const nothingAiredYet = $derived(airedCap(playableTop(episodeCap, offered), airing) === 0);
 	/** The same for Play, which also names an episode held back: a show
 	 *  whose every aired episode is held (a film no source carries yet)
 	 *  has something for Play to name and check again, while Download
-	 *  still has nothing to fetch: its dialog offers episodes up to the
-	 *  count. Only Play's test says the show has not aired. */
+	 *  still has nothing to fetch. Download counts the runs that play
+	 *  past a gap, which its window reaches. Only Play's test says the
+	 *  show has not aired. */
 	const playUnaired = $derived(airedCap(heldTop(episodeCap, offered), airing) === 0);
 
 	/** The primary button's words: when the show airs, before anything
@@ -2006,8 +2012,10 @@
 	// surface in the global topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
 	/** The last episode the download dialog offers. */
+	/** With the sources on it reaches the runs that play past a gap: a
+	 *  range across a hole skips the hole and goes on. */
 	const downloadTop = $derived(
-		airedCap(minCap(knownAvailableEpisodes, playableEpisodeCount), airing)
+		airedCap(minCap(knownAvailableEpisodes, playableTop(playableEpisodeCount, offered)), airing)
 	);
 	let downloadArgs = $state<DownloadArgs | null>(null);
 	let downloadDefaultDir = $state('');
@@ -2025,11 +2033,15 @@
 		const known = whileHeld(defaultEpisode(), actions.click());
 		const named = known instanceof Promise ? await known : known;
 		if (named === null || !detail || nothingAiredYet || airingIsPending) return;
-		// Play may name an episode held back, past the count or in a hole
-		// past it: the dialog opens within the range it offers, which
-		// ends at the count, where every episode plays.
+		// Play may name an episode held back, past the last that plays or
+		// in a hole: the dialog opens within its window, on an episode
+		// that plays ($lib/availability/episode-offer).
 		const top = downloadTop;
-		const episode = top !== null && top > 0 ? Math.min(named, top) : named;
+		const episode = downloadOpening(
+			top !== null && top > 0 ? Math.min(named, top) : named,
+			playableEpisodeCount,
+			offered
+		);
 		const mode = audio;
 		const quality = downloadQuality(config);
 		// `episode_count` must stay Kitsu's announced total — that's
