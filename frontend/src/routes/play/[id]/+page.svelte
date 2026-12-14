@@ -2939,9 +2939,9 @@
 	 *  screen, else with subtitles there ($lib/play/dub-caught). Its
 	 *  plays say nothing of their own: the slip says how it went. */
 	async function onLookForDub() {
-		// A switch holds the page: the look would drop the show's warmed
-		// plays and then be turned away by it.
-		if (dubSlip !== 'caught' || switchBusy) return;
+		// A switch holds the page: the slip draws its look as waiting and
+		// turns a press away (`waiting`), before it drops anything.
+		if (dubSlip !== 'caught') return;
 		dubSlip = 'looking';
 		const ep = episodeNum;
 		// What the file on screen holds, as Reload reads it: in a file that
