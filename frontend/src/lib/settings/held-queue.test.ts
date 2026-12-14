@@ -25,7 +25,7 @@ describe('writes held back before the chain', () => {
 		expect(told).toBe(4);
 	});
 
-	it('a failed press stops none after it', async () => {
+	it('a failed step stops none after it', async () => {
 		const q = createHeldQueue();
 		const failed = q.enqueue(async () => {
 			throw new Error('refused');
@@ -40,7 +40,7 @@ describe('writes held back before the chain', () => {
 		await q.drained();
 	});
 
-	it('a failure telling them stops no press', async () => {
+	it('a failure telling them stops no step', async () => {
 		const q = createHeldQueue(() => {
 			throw new Error('window gone');
 		});
@@ -52,7 +52,7 @@ describe('writes held back before the chain', () => {
 		expect(q.waiting()).toBe(0);
 	});
 
-	it('drain only once a press queued during the drain has finished too', async () => {
+	it('drain only once a step queued during the drain has finished too', async () => {
 		const q = createHeldQueue();
 		let release = () => {};
 		void q.enqueue(() => new Promise<void>((resolve) => (release = resolve)));

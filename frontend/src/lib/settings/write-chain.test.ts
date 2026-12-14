@@ -9,7 +9,6 @@ import {
 	saveLanded,
 	sendInTurn,
 	settingsWrites,
-	settled,
 	within
 } from './write-chain';
 import { failed } from './error-block';
@@ -152,7 +151,7 @@ describe("every Settings page's writes", () => {
 		let fail = () => {};
 		const out = run(() => new Promise<void>((_, reject) => (fail = () => reject(new Error('x')))));
 		let read = false;
-		const waited = settled(run, 3000).then(() => (read = true));
+		const waited = within(run.last(), 3000).then(() => (read = true));
 		await Promise.resolve();
 		expect(read).toBe(false);
 		fail();
@@ -167,7 +166,7 @@ describe("every Settings page's writes", () => {
 		let release = () => {};
 		void run(() => new Promise<void>((resolve) => (release = resolve)));
 		let read = false;
-		const waited = settled(run, 3000).then(() => (read = true));
+		const waited = within(run.last(), 3000).then(() => (read = true));
 		await vi.advanceTimersByTimeAsync(2999);
 		expect(read).toBe(false);
 		await vi.advanceTimersByTimeAsync(1);

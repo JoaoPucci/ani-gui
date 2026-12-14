@@ -5,11 +5,12 @@
  * Closing the window ends the page, and the quit that follows stops
  * the backend: a typed value's write still waiting, a source switch
  * pressed and still queued, a player type change still asked about,
- * or a write still out, was lost. So the
- * window is told whenever that changes, the way it is told the active
- * downloads, and a close while something waits is held while the page
- * sends the typed value, the queued presses save, and the writes out
- * land or fail (electron/lib/settings-flush.cjs).
+ * or a write still out, was lost. So the window is told whenever that
+ * changes, the way it is told the active downloads, and a close while
+ * something waits is held while the page sends the typed value, the
+ * queued presses and type changes save, and the writes out land or
+ * fail (electron/lib/settings-flush.cjs). A Settings page opened again
+ * waits for the same before it reads.
  */
 
 import { settingsWrites, watchSettingsWrites, type WriteChain } from './write-chain';
@@ -53,8 +54,9 @@ export function createPendingWrites(chain: () => WriteChain, tell: (pending: boo
 				report();
 			};
 		},
-		/** The window closes: what the pages hold back is sent, and every
-		 *  write out is waited for, those it started included. */
+		/** What the pages hold back is sent, and every write out is
+		 *  waited for, those it started included: as the window closes,
+		 *  and before a Settings page's first read. */
 		async flush(): Promise<void> {
 			await Promise.allSettled([...held].map(async (h) => h.close()));
 			await chain().last();

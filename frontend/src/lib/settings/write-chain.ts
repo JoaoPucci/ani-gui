@@ -52,7 +52,7 @@ export function createWriteChain(changed: () => void = () => {}) {
 export type WriteChain = ReturnType<typeof createWriteChain>;
 
 /** How long a Settings page's first read waits for the writes still
- *  out before it reads anyway. */
+ *  out, and those held back before them, before it reads anyway. */
 export const READ_WAIT_MS = 3000;
 
 // One chain for every settings write of the run (the app runs one
@@ -72,13 +72,6 @@ export function watchSettingsWrites(changed: () => void): void {
  *  play and account pages' one change each. */
 export function settingsWrites(): WriteChain {
 	return shared;
-}
-
-/** Once every write `run` has started settles, or after `boundMs`: a
- *  settings write has no timeout of its own, and a page must not wait
- *  on a hung one forever. Writes made after still go after it. */
-export function settled(run: WriteChain, boundMs: number): Promise<void> {
-	return within(run.last(), boundMs);
 }
 
 /** Once `wait` settles, or after `boundMs`, whichever comes first. */

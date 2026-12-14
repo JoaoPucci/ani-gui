@@ -1,6 +1,7 @@
 /**
  * Writes held back before the settings chain, one at a time, in the
- * order made: the source switches' presses (`$lib/sources/switches`).
+ * order made: the source switches' presses (`$lib/sources/switches`)
+ * and the player type's changes (`./kind-change`).
  * Each counts from when it is made until its step finishes, so a close
  * can wait for every one made ($lib/settings/pending-writes).
  */
