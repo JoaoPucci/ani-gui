@@ -1,6 +1,7 @@
 /**
- * The Settings page's writes of its settings, one at a time, in the
- * order they were made. Every write sends the whole settings file, so
+ * The writes of the settings, one at a time, in the order they were
+ * made: the Settings page's, and the one change each the play page's
+ * auto-play switch and the account page's primary tracker save. Every write sends the whole settings file, so
  * two out at once can land in either order and the one to land last
  * wins whole: a write made earlier, carrying a value a later one
  * changed, could put that value back. Taken in turn, each write starts
@@ -116,10 +117,8 @@ export function changeInTurn(
 	change: (cfg: Config) => Config,
 	put: (cfg: Config) => Promise<void>
 ): Promise<Config> {
-	// Stub: reads the settings when the change is made, not at its turn.
-	const read = get();
 	return run(async () => {
-		const next = change(await read);
+		const next = change(await get());
 		await put(next);
 		return next;
 	});

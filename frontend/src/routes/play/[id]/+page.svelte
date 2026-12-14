@@ -269,6 +269,7 @@
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
 	import { holdPlayback } from '$lib/play/hold-playback';
+	import { changeInTurn, settingsWrites } from '$lib/settings/write-chain';
 	import GuessSlip from '$lib/components/GuessSlip.svelte';
 	import GuessMark from '$lib/components/GuessMark.svelte';
 	import LinkShowDialog from '$lib/components/LinkShowDialog.svelte';
@@ -3419,9 +3420,16 @@
 		if (!config) return;
 		const next = !autoPlayNext;
 		autoPlayNext = next;
-		const merged: Config = { ...config, auto_play_next: next };
-		config = merged;
-		void settingsPut(merged).catch(() => {
+		config = { ...config, auto_play_next: next };
+		// In turn with every Settings write, on the settings as they
+		// stand at its turn, so it puts back nothing a write before it
+		// saved ($lib/settings/write-chain).
+		void changeInTurn(
+			settingsWrites(),
+			() => settingsGet(),
+			(cur) => ({ ...cur, auto_play_next: next }),
+			settingsPut
+		).catch(() => {
 			// Persist failure doesn't undo the local toggle — the user
 			// asked for it now, and the next play action still runs the
 			// updated decision. The settings file will be re-attempted

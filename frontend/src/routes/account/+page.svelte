@@ -21,6 +21,7 @@
 	import { parsePrimaryProvider } from '$lib/account/chip-descriptor';
 	import { primaryAccountStore } from '$lib/account/primary-store.svelte';
 	import { applyPrimarySelection } from '$lib/account/set-primary';
+	import { changeInTurn, settingsWrites } from '$lib/settings/write-chain';
 	import { seedConnectedList } from '$lib/account/connect-seed';
 	import { pkceForProvider } from '$lib/account/pkce-for-provider';
 	import {
@@ -102,7 +103,15 @@
 			// rollback-on-failure) lives in the tested helper; the page
 			// just adopts whichever config it returns.
 			config = await applyPrimarySelection(config, value, {
-				persist: settingsPut,
+				// In turn with every Settings write, on the settings as they
+				// stand at its turn ($lib/settings/write-chain).
+				persist: (next) =>
+					changeInTurn(
+						settingsWrites(),
+						() => settingsGet(),
+						(cur) => ({ ...cur, primary_account: next.primary_account }),
+						settingsPut
+					).then(() => {}),
 				applyToStore: (p) => primaryAccountStore.set(p),
 				onError: () => toastStore.push({ kind: 'error', message: m.account_primary_save_error() })
 			});
