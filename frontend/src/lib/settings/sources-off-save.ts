@@ -19,8 +19,26 @@ export interface SourcesOffSaveDeps {
 	landed(): void;
 }
 
+/**
+ * Save the settings with `off` as their switched-off list. The write
+ * waiting on the page's debounce is dropped first, since this one
+ * carries the page's settings too, and the list is held at once. A
+ * write that fails puts the stored list back, keeping whatever else
+ * changed meanwhile, and throws: the caller reads its rows again and
+ * the page's error block says why.
+ */
 export async function saveSourcesOff(deps: SourcesOffSaveDeps, off: string[]): Promise<void> {
-	void deps;
-	void off;
-	throw new Error('not built');
+	deps.cancelPending();
+	const before = deps.read();
+	if (!before) throw new Error('the settings were not read');
+	const next = { ...before, sources_off: off };
+	deps.write(next);
+	try {
+		await deps.put(next);
+		deps.landed();
+	} catch (e) {
+		const now = deps.read();
+		if (now) deps.write({ ...now, sources_off: before.sources_off });
+		throw e;
+	}
 }

@@ -40,6 +40,7 @@
 	import { watchOrderSaved } from '$lib/watch-order/session-memo';
 	import { flagOn } from '$lib/flags';
 	import SourceList from '$lib/sources/SourceList.svelte';
+	import { saveSourcesOff } from '$lib/settings/sources-off-save';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
 		{ key: 'released', label: m.watchorder_setting_released }
@@ -135,27 +136,25 @@
 	}
 	// The Streaming sources list, with the video sources' rollout switch
 	// on ($lib/sources/SourceList.svelte). Its switches save the
-	// settings with their switched-off list; a refused write puts the
-	// list back as it was and throws, for the list to read its rows
-	// again and the error block to say why.
+	// settings with their switched-off list ($lib/settings/sources-off-save).
 	const sourcesShown = flagOn('video_sources');
-	async function saveSourcesOff(off: string[]): Promise<void> {
-		if (debounceHandle) {
-			clearTimeout(debounceHandle);
-			debounceHandle = null;
-		}
-		const before = cfg;
-		if (!before) throw new Error('the settings were not read');
-		cfg = { ...before, sources_off: off };
-		try {
-			await settingsPut(cfg);
-			savedAt = Date.now();
-			errorBlock = landed(errorBlock, 'save');
-		} catch (e) {
-			if (cfg) cfg = { ...cfg, sources_off: before.sources_off };
-			throw e;
-		}
-	}
+	const saveOff = (off: string[]) =>
+		saveSourcesOff(
+			{
+				cancelPending: () => {
+					if (debounceHandle) clearTimeout(debounceHandle);
+					debounceHandle = null;
+				},
+				read: () => cfg,
+				write: (next) => (cfg = next),
+				put: settingsPut,
+				landed: () => {
+					savedAt = Date.now();
+					errorBlock = landed(errorBlock, 'save');
+				}
+			},
+			off
+		);
 	function persistDebounced(next: Config) {
 		cfg = next; // optimistic
 		if (debounceHandle) clearTimeout(debounceHandle);
@@ -766,7 +765,7 @@
 			<!-- STREAMING SOURCES -->
 			<SourceList
 				storedOff={() => cfg?.sources_off ?? []}
-				saveOff={saveSourcesOff}
+				{saveOff}
 				failed={(e) => (errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e)))}
 				signal={reads.signal}
 			/>
