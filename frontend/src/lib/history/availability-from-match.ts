@@ -92,7 +92,11 @@ export function makeInteractiveCount(
 	mode: 'sub' | 'dub',
 	keepIt: boolean
 ) => Promise<{ count: number | null; approximate: boolean }> {
-	void checkAvailabilityFn;
-	void keep;
-	return async () => ({ count: null, approximate: false });
+	const kept = makeKeptFetchAvailability(checkAvailabilityFn, keep, { background: false });
+	const plain = makeFetchAvailability(checkAvailabilityFn, { background: false });
+	return (match, mode, keepIt) =>
+		(keepIt ? kept : plain)(match, mode).then((r) => ({
+			count: r?.episode_count ?? null,
+			approximate: r?.episode_count_approximate === true
+		}));
 }
