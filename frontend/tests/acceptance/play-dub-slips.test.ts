@@ -513,6 +513,23 @@ describe('the player, a dub caught as the original audio', () => {
 		expect(played).toEqual([{ episode: '1', mode: 'dub' }]);
 	});
 
+	it("moves the viewer's focus to Hide when the look's answer lands", async () => {
+		launchedWith(true);
+		backend({ noDub: [], check: 'caught' });
+		await openEpisodeOne(true);
+
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
+		const look = slipButton(m.play_dub_caught_look())!;
+		look.focus();
+		look.click();
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught_found()), {
+			timeout: 8000
+		});
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(slipButton(m.play_link_hide_aria()))
+		);
+	});
+
 	it('says nothing on the next episode of what the check of the one left found', async () => {
 		launchedWith(true);
 		let answerCheck = () => {};
