@@ -181,11 +181,11 @@ contextBridge.exposeInMainWorld('aniGui', {
 			ipcRenderer.send('ani-gui:settings:pending', flag === true);
 		},
 		onFlush(flush) {
-			ipcRenderer.on('ani-gui:settings:flush', async () => {
+			ipcRenderer.on('ani-gui:settings:flush', async (_event, seq) => {
 				try {
 					await flush();
 				} finally {
-					ipcRenderer.send('ani-gui:settings:flushed');
+					ipcRenderer.send('ani-gui:settings:flushed', seq);
 				}
 			});
 		}

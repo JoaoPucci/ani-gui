@@ -19,15 +19,23 @@ import { landed, saveFailed, type ErrorAction, type ErrorBlock } from './error-b
 export function createWriteChain(changed: () => void = () => {}) {
 	let tail: Promise<unknown> = Promise.resolve();
 	let out = 0;
+	// A failure telling it stops no write: the next change tells again.
+	const tell = () => {
+		try {
+			changed();
+		} catch {
+			/* told next time */
+		}
+	};
 	function run<T>(write: () => Promise<T>): Promise<T> {
 		out += 1;
-		changed();
+		tell();
 		const turn = tail.then(write);
 		tail = turn
 			.catch(() => {})
 			.then(() => {
 				out -= 1;
-				changed();
+				tell();
 			});
 		return turn;
 	}

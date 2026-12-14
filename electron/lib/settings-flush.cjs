@@ -18,17 +18,27 @@
  */
 function createSettingsFlush({ boundMs, setTimer, clearTimer }) {
   let pending = false;
-  // The close held while the renderer flushes, until it answers or the
-  // bound passes; then the close made again goes through, once.
+  // The close held while the renderer flushes, until it answers the
+  // ask numbered `seq` or the bound passes.
   let held = null;
+  let asks = 0;
+  // Set only while the close made again runs: Electron emits a
+  // window's close inside win.close(), so the flag never outlives it.
   let letThrough = false;
-  function goAhead() {
-    if (!held) return;
-    const { timer, close } = held;
+  function release() {
+    clearTimer(held.timer);
     held = null;
-    clearTimer(timer);
+  }
+  function goAhead(seq) {
+    if (!held || held.seq !== seq) return;
+    const { close } = held;
+    release();
     letThrough = true;
-    close();
+    try {
+      close();
+    } finally {
+      letThrough = false;
+    }
   }
   return {
     /** What the renderer said: whether it has writes waiting. */
@@ -37,28 +47,38 @@ function createSettingsFlush({ boundMs, setTimer, clearTimer }) {
     },
     /**
      * A close of the window. `quitting` says a quit has gone ahead
-     * (the backend is being stopped: nothing could land). `ask` asks
-     * the renderer to flush; `close` closes the window again. Returns
-     * whether this close was held.
+     * (the backend is being stopped: nothing could land, and holding
+     * the close would cancel the quit). `ask(seq)` asks the renderer to
+     * flush; `close` closes the window again. Returns whether this
+     * close was held.
      */
     closing(event, { quitting, ask, close }) {
-      if (letThrough) {
-        letThrough = false;
+      if (quitting) {
+        if (held) release();
         return false;
       }
+      if (letThrough) return false;
       if (held) {
         event.preventDefault();
         return true;
       }
-      if (quitting || !pending) return false;
+      if (!pending) return false;
       event.preventDefault();
-      held = { timer: setTimer(goAhead, boundMs), close };
-      ask();
+      asks += 1;
+      const seq = asks;
+      held = { seq, timer: setTimer(() => goAhead(seq), boundMs), close };
+      ask(seq);
       return true;
     },
-    /** The renderer has flushed. */
-    flushed() {
-      goAhead();
+    /** The renderer has flushed for the ask numbered `seq`. */
+    flushed(seq) {
+      goAhead(seq);
+    },
+    /** The renderer loads again or is gone: it has no writes waiting,
+     *  and a close held for it goes. */
+    rendererGone() {
+      pending = false;
+      if (held) goAhead(held.seq);
     },
   };
 }

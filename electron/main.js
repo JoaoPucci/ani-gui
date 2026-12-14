@@ -714,6 +714,10 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
     win.once("show", () => keeper.shown(win));
   };
   win.on("closed", () => keeper.closed(win));
+  // A renderer that loads a new document (a language change reloads
+  // it) or is gone has no Settings writes waiting any more.
+  win.webContents.on("did-navigate", () => settingsFlush.rendererGone());
+  win.webContents.on("render-process-gone", () => settingsFlush.rendererGone());
 
   // Catch the X-button / window-close path. The before-quit hook
   // below covers Cmd+Q / dock-quit / OS shutdown; both reuse the
@@ -725,7 +729,7 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
     // holding its close would cancel the quit.
     settingsFlush.closing(e, {
       quitting: quitGoingAhead,
-      ask: () => win.webContents.send("ani-gui:settings:flush"),
+      ask: (seq) => win.webContents.send("ani-gui:settings:flush", seq),
       close: () => {
         if (!win.isDestroyed()) win.close();
       },
@@ -1006,7 +1010,7 @@ const settingsFlush = createSettingsFlush({
 ipc.on("ani-gui:settings:pending", (_event, pending) => {
   settingsFlush.setPending(pending === true);
 });
-ipc.on("ani-gui:settings:flushed", () => settingsFlush.flushed());
+ipc.on("ani-gui:settings:flushed", (_event, seq) => settingsFlush.flushed(seq));
 
 // Synchronous read of the current locale from config.toml. The renderer
 // needs this on EVERY load (not just at first window creation) because
