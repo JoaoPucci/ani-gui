@@ -9,10 +9,12 @@ import type { CreateSessionResponse } from '$lib/api';
 /**
  * Compose the `?…` portion of a `/play/[id]` URL from a session
  * resolution + episode number. Always includes `session`, `episode`,
- * `kind`. Conditionally includes `cache_hit=1`, `copy=<copy>` for the
- * copy the session was served in, and `covers=<n>` when
- * the play said its file holds up to `n`: the episode itself for a
- * file found holding it alone.
+ * `kind`. Conditionally includes `cache_hit=1`; `copy=<copy>` for the
+ * copy the session was served in; `chose=<copy>` for the copy chosen
+ * when the play was asked (`chosen`, empty for none, left out when not
+ * given); and `covers=<n>` when the play said its file holds up to
+ * `n`, the episode itself for a file found holding it alone, with
+ * `split=<s>` where its later episode begins.
  */
 export function buildPlayQuery(
 	session: CreateSessionResponse,
@@ -41,8 +43,6 @@ export function buildPlayQuery(
 	return `?${parts.join('&')}`;
 }
 
-/** The copy the play's session was served in (`copy=` in the play's
- *  query), `null` when it names none. */
 /** The copy chosen when the play was asked (`chose=` in the play's
  *  query): `null` for none chosen, `undefined` when the query does not
  *  say. */
@@ -51,6 +51,8 @@ export function choiceAskedOf(params: URLSearchParams): string | null | undefine
 	return chosen === null ? undefined : chosen || null;
 }
 
+/** The copy the play's session was served in (`copy=` in the play's
+ *  query), `null` when it names none. */
 export function servedCopyOf(params: URLSearchParams): string | null {
 	return params.get('copy') || null;
 }

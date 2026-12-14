@@ -1963,8 +1963,9 @@
 			})
 		});
 	});
-	// Kept as the copy this show was last served in, in its audio, for
-	// Continue and the show page's Play ($lib/versions/served-copy).
+	// With the video sources on, kept as the copy this show was last
+	// served in, in its audio, for Continue and the show page's Play
+	// ($lib/versions/served-copy); with them off nothing is kept.
 	$effect(() => {
 		const session = page.url.searchParams.get('session');
 		if (stepsMode === null || !session) return;

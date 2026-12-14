@@ -22,8 +22,11 @@ export interface PlayerShow {
 	kitsuId: string;
 	mode: string;
 	covers?: number | null;
-	/** The copy the player's file was served in: a copy other than the
-	 *  numbered one is stepped as without the files the sources keep. */
+	/** The copy the question names: with the video sources on, the one
+	 *  the player's file was served in, or for a warm the one
+	 *  `askedCopy` names; with them off, the copy chosen. A copy other
+	 *  than the numbered one is stepped as without the files the
+	 *  sources keep. */
 	version?: string | null;
 }
 
