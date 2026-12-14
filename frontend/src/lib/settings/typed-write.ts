@@ -15,7 +15,12 @@ export function createTypedWrite(send: () => void, ms = 300) {
 				send();
 			}, ms);
 		},
-		/** The page closes. */
-		close(): void {}
+		/** The page closes: a write still waiting is sent now. */
+		close(): void {
+			if (!waiting) return;
+			clearTimeout(waiting);
+			waiting = null;
+			send();
+		}
 	};
 }

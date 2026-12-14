@@ -41,6 +41,7 @@
 	import SourceList from '$lib/sources/SourceList.svelte';
 	import { saveSourcesOff } from '$lib/settings/sources-off-save';
 	import { createWriteChain, saveLanded, sendInTurn } from '$lib/settings/write-chain';
+	import { createTypedWrite } from '$lib/settings/typed-write';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
 		{ key: 'released', label: m.watchorder_setting_released }
@@ -96,18 +97,6 @@
 	// after reaches it ($lib/navigation/visit).
 	const reads = beginVisit();
 	onDestroy(reads.end);
-	// A typed value's write still waiting goes as the page closes, not
-	// from a page already gone, where a page opened again could read
-	// the settings first and send them back without it. The settings
-	// are read at its turn: read while the page tears down, they answer
-	// with their value from before the typing. A failure has no page
-	// left to be told on.
-	onDestroy(() => {
-		if (!debounceHandle) return;
-		clearTimeout(debounceHandle);
-		debounceHandle = null;
-		void sendInTurn(inTurn, () => cfg, settingsPut).catch(() => {});
-	});
 	onMount(() => {
 		void reads
 			.keep(settingsGet({ signal: reads.signal }))
@@ -124,7 +113,6 @@
 			});
 	});
 
-	let debounceHandle: ReturnType<typeof setTimeout> | null = null;
 	// One write at a time, each sending the settings as they stand at
 	// its turn ($lib/settings/write-chain).
 	const inTurn = createWriteChain();
@@ -135,18 +123,28 @@
 		savedAt = next.savedAt;
 		errorBlock = next.errorBlock;
 	}
-	async function persist(next: Config, actions?: ErrorAction[]) {
-		// A typed value's write still waiting is left to go: it sends
-		// the settings as they stand when it fires, after this one, so
-		// it saves the typed value even if this write fails, along
-		// with the value this failed write left on the page.
-		cfg = next;
+	// Send the settings as they stand at the write's turn.
+	async function send(actions?: ErrorAction[]) {
 		try {
 			saveDone(await sendInTurn(inTurn, () => cfg, settingsPut), actions);
 		} catch (e) {
 			errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e));
 		}
 	}
+	function persist(next: Config, actions?: ErrorAction[]) {
+		// A typed value's write still waiting is left to go: it sends
+		// the settings as they stand when it fires, after this one, so
+		// it saves the typed value even if this write fails, along
+		// with the value this failed write left on the page.
+		cfg = next;
+		return send(actions);
+	}
+	// A typed value's write, 300 ms after the last keystroke, or as the
+	// page closes ($lib/settings/typed-write). Either way it reads the
+	// settings at its turn: a read inside the page's teardown can
+	// answer a value from before a change Svelte has not flushed yet.
+	const typedWrite = createTypedWrite(() => void send());
+	onDestroy(typedWrite.close);
 	// The Streaming sources list, with the video sources' rollout switch
 	// on ($lib/sources/SourceList.svelte). Its switches save the
 	// settings with their switched-off list ($lib/settings/sources-off-save).
@@ -167,13 +165,7 @@
 		);
 	function persistDebounced(next: Config) {
 		cfg = next; // optimistic
-		if (debounceHandle) clearTimeout(debounceHandle);
-		// The settings as they stand when the timer fires: a write that
-		// went out or failed meanwhile left them, the typed value held.
-		debounceHandle = setTimeout(() => {
-			debounceHandle = null;
-			if (cfg) void persist(cfg);
-		}, 300);
+		typedWrite.typed();
 	}
 
 	function setMode(mode: 'sub' | 'dub') {
