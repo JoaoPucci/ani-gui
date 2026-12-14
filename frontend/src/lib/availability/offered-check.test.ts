@@ -248,7 +248,7 @@ describe('checkOffered', () => {
 					{ signal: new AbortController().signal, onRefillEnd: ending },
 					plain.deps
 				)
-			).resolves.toMatchObject({ count: 4 });
+			).resolves.toMatchObject({ episode_count: 4 });
 			expect(escaped).toEqual([]);
 		} finally {
 			process.off('unhandledRejection', onEscape);
