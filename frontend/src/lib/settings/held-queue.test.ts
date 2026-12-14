@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { createPressQueue } from './press-queue';
+import { createHeldQueue } from './held-queue';
 
-describe("the switches' presses", () => {
+describe('writes held back before the chain', () => {
 	it('run one at a time, and are told as each is made and finishes', async () => {
 		let told = 0;
-		const q = createPressQueue(() => (told += 1));
+		const q = createHeldQueue(() => (told += 1));
 		const order: string[] = [];
 		let release = () => {};
 		const first = q.enqueue(
@@ -26,7 +26,7 @@ describe("the switches' presses", () => {
 	});
 
 	it('a failed press stops none after it', async () => {
-		const q = createPressQueue();
+		const q = createHeldQueue();
 		const failed = q.enqueue(async () => {
 			throw new Error('refused');
 		});
@@ -41,7 +41,7 @@ describe("the switches' presses", () => {
 	});
 
 	it('a failure telling them stops no press', async () => {
-		const q = createPressQueue(() => {
+		const q = createHeldQueue(() => {
 			throw new Error('window gone');
 		});
 		let ran = false;
@@ -53,7 +53,7 @@ describe("the switches' presses", () => {
 	});
 
 	it('drain only once a press queued during the drain has finished too', async () => {
-		const q = createPressQueue();
+		const q = createHeldQueue();
 		let release = () => {};
 		void q.enqueue(() => new Promise<void>((resolve) => (release = resolve)));
 		let drained = false;

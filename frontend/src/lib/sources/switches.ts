@@ -19,7 +19,7 @@
 import type { SourceRow } from '$lib/api';
 import { waited } from './check-steps';
 import { offAfter } from './source-rows';
-import { createPressQueue } from './press-queue';
+import { createHeldQueue } from '$lib/settings/held-queue';
 
 /** What the switches are run with. */
 export interface SwitchesHost {
@@ -58,7 +58,7 @@ export function cancelsClick(rows: readonly SourceRow[], id: string, checked: bo
 }
 
 export function createSwitches(host: SwitchesHost) {
-	const queue = createPressQueue(() => host.changed?.());
+	const queue = createHeldQueue(() => host.changed?.());
 	// Switches pressed whose write is still out, as pressed, and each
 	// source's last press, kept after its write lands: a save clears
 	// its source's flip only when it is that press's own.
