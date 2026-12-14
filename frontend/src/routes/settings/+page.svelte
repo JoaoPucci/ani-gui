@@ -137,7 +137,8 @@
 	async function persist(next: Config) {
 		// A typed value's write still waiting is left to go: it sends
 		// the settings as they stand when it fires, after this one, so
-		// it saves the typed value even if this write fails.
+		// it saves the typed value even if this write fails, along
+		// with the value this failed write left on the page.
 		cfg = next;
 		try {
 			saveDone(await sendInTurn(inTurn, () => cfg, settingsPut));

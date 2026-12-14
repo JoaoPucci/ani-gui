@@ -23,8 +23,9 @@ export interface SourcesOffSaveDeps {
 /**
  * Save the settings with `off` as their switched-off list. The write
  * takes its turn among the page's writes, a typed value's write still
- * waiting on the page's debounce included, which goes after it: the list is held, and the settings sent, as they
- * stand when a write still out before it has landed or failed. A write
+ * waiting on the page's debounce included, which goes after it: the
+ * list is held, and the settings sent, as they stand when a write
+ * still out before it has landed or failed. A write
  * that fails puts the stored list back before the next write's turn,
  * keeping whatever else changed meanwhile, and throws: the caller
  * reads its rows again and the page's error block says why.
