@@ -83,9 +83,7 @@ describe('a source that is on and does not answer', () => {
 		expect(awayNote(rows, 'a')).toBe('alone');
 	});
 
-	// Expected to fail while the guard it pins is out, so that its red
-	// can be committed before the guard is put back.
-	it.fails('says nothing of a source this build cannot make, which nobody asks', () => {
+	it('says nothing of a source this build cannot make, which nobody asks', () => {
 		expect(
 			awayNote([row('a', { reachable: false, usable_here: false }), row('b')], 'a')
 		).toBeNull();
