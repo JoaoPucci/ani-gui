@@ -715,9 +715,12 @@ async function createWindow(backend, launchFlags = launchFlagsOf(backend)) {
   };
   win.on("closed", () => keeper.closed(win));
   // A renderer that loads a new document (a language change reloads
-  // it) or is gone has no Settings writes waiting any more.
-  win.webContents.on("did-navigate", () => settingsFlush.rendererGone());
-  win.webContents.on("render-process-gone", () => settingsFlush.rendererGone());
+  // it) or is gone has no Settings writes waiting any more. Told in a
+  // task of its own: a close it lets go is not made from inside
+  // Chromium's own navigation or renderer-gone callback.
+  const rendererGone = () => setImmediate(() => settingsFlush.rendererGone());
+  win.webContents.on("did-navigate", rendererGone);
+  win.webContents.on("render-process-gone", rendererGone);
 
   // Catch the X-button / window-close path. The before-quit hook
   // below covers Cmd+Q / dock-quit / OS shutdown; both reuse the
