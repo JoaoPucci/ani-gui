@@ -2,7 +2,8 @@
  * A typed value's write on the Settings page: sent 300 ms after the
  * last keystroke, so typing does not send a write per key, or at once
  * when the page closes, so it is not sent from a page already gone.
- * `send` sends the settings as they stand at the write's turn.
+ * `send` sends the page's changes over the settings as stored at the
+ * write's turn.
  * `changed` hears each time whether a write waits changes, once a
  * write that stopped waiting has been sent.
  */
