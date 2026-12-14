@@ -1099,6 +1099,10 @@ mod flags_tests;
 #[path = "settings_write_test.rs"]
 mod settings_write_tests;
 
+#[cfg(test)]
+#[path = "settings_sources_test.rs"]
+mod settings_sources_tests;
+
 #[cfg(all(test, feature = "flag-overrides"))]
 #[path = "flag_overrides_test.rs"]
 mod flag_overrides_tests;
