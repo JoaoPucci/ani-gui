@@ -6,12 +6,13 @@
  * last failure until its own action lands: a save that lands does not
  * take down a clear's failure, since nothing was cleared, and a clear
  * that lands does not take down a save's. A switched-off list's save
- * fails as its own action: a save that lands without it (a typed
- * value's, say) does not take its failure down, and one of the list
- * takes down both.
+ * and a change of the external player's type fail as actions of their
+ * own: a save that lands without their change (a typed value's, say)
+ * does not take their failure down. Each lands with the page's
+ * settings too, so it takes down a save's failure as well.
  */
 
-export type ErrorAction = 'save' | 'save_sources' | 'clear_history' | 'clear_images';
+export type ErrorAction = 'save' | 'save_sources' | 'save_kind' | 'clear_history' | 'clear_images';
 
 /** What the block shows, or null when it is down. */
 export type ErrorBlock = { action: ErrorAction; detail: string } | null;

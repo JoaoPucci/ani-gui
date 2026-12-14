@@ -62,6 +62,7 @@
 	const errorHeadline = {
 		save: () => m.settings_error_save_headline(),
 		save_sources: () => m.settings_error_save_headline(),
+		save_kind: () => m.settings_error_save_headline(),
 		clear_history: () => m.settings_clear_history_failed(),
 		clear_images: () => m.settings_clear_images_failed()
 	};
@@ -134,14 +135,14 @@
 		savedAt = next.savedAt;
 		errorBlock = next.errorBlock;
 	}
-	async function persist(next: Config) {
+	async function persist(next: Config, actions?: ErrorAction[]) {
 		// A typed value's write still waiting is left to go: it sends
 		// the settings as they stand when it fires, after this one, so
 		// it saves the typed value even if this write fails, along
 		// with the value this failed write left on the page.
 		cfg = next;
 		try {
-			saveDone(await sendInTurn(inTurn, () => cfg, settingsPut));
+			saveDone(await sendInTurn(inTurn, () => cfg, settingsPut), actions);
 		} catch (e) {
 			errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e));
 		}
@@ -150,15 +151,17 @@
 	// on ($lib/sources/SourceList.svelte). Its switches save the
 	// settings with their switched-off list ($lib/settings/sources-off-save).
 	const sourcesShown = flagOn('video_sources');
-	const saveOff = (off: string[]) =>
+	const saveOff = (off: string[], told: boolean) =>
 		saveSourcesOff(
 			{
 				read: () => cfg,
 				write: (next) => (cfg = next),
 				put: settingsPut,
 				inTurn,
-				// Carrying the page's settings, it stands for any save.
-				landed: (sent) => saveDone(sent, ['save', 'save_sources'])
+				// Carrying the page's settings, it stands for any save, and
+				// for a failed save of the list only when pressed after it
+				// was told ($lib/sources/switches).
+				landed: (sent) => saveDone(sent, told ? ['save', 'save_sources'] : ['save'])
 			},
 			off
 		);
@@ -229,8 +232,8 @@
 	const changeKind = createKindChange(
 		externalPlayerCommandAfterKindChange,
 		() => cfg,
-		persist,
-		(e) => (errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e)))
+		(next) => persist(next, ['save', 'save_kind']),
+		(e) => (errorBlock = failed(errorBlock, 'save_kind', describeSettingsFailure(e)))
 	);
 	function setExternalPlayerKind(kind: ExternalPlayerKind) {
 		void changeKind(kind);

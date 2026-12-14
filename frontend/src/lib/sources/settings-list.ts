@@ -66,8 +66,9 @@ export interface SourcesDeps {
 	read(): Promise<SourcesList>;
 	check(id: string): Promise<SourceCheckAnswer>;
 	/** Save the settings with `off` as their switched-off list; throws
-	 *  when the write is refused or fails. */
-	saveOff(off: string[]): Promise<void>;
+	 *  when the write is refused or fails. `told` says whether the press
+	 *  came after every failed save of the list was told. */
+	saveOff(off: string[], told: boolean): Promise<void>;
 	/** The switched-off list the settings hold now. */
 	storedOff(): readonly string[] | null;
 	now(): number;

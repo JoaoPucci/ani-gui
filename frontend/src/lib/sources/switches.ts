@@ -30,8 +30,12 @@ export interface SwitchesHost {
 	nudge(): void;
 	/** The sources whose switch was pressed off and waits. */
 	waiting(ids: string[]): void;
-	/** Save the settings with `off` as their switched-off list. */
-	saveOff(off: string[]): Promise<void>;
+	/** Save the settings with `off` as their switched-off list.
+	 *  `told` says whether the press came after every failed save was
+	 *  told: a press made before then, its list taken from the list
+	 *  put back, does not carry the failed change, and its save landing
+	 *  must not take that failure down. */
+	saveOff(off: string[], told: boolean): Promise<void>;
 	/** The switched-off list the settings hold now. */
 	storedOff(): readonly string[] | null;
 	/** A write that failed, for the page's error block. */
@@ -60,6 +64,8 @@ export function createSwitches(host: SwitchesHost) {
 	const flips: Record<string, boolean> = {};
 	const lastPress: Record<string, number> = {};
 	let presses = 0;
+	// The presses made by the time the last failed save was told.
+	let toldAt = 0;
 	// Sources whose last press switches them off and waits.
 	const held = new Set<string>();
 	// Moves when a switch's write starts and when it ends: rows asked
@@ -69,8 +75,9 @@ export function createSwitches(host: SwitchesHost) {
 	async function save(id: string, on: boolean, press: number): Promise<void> {
 		writes += 1;
 		try {
-			await host.saveOff(offAfter(host.storedOff() ?? [], id, on));
+			await host.saveOff(offAfter(host.storedOff() ?? [], id, on), press > toldAt);
 		} catch (e) {
+			toldAt = presses;
 			host.failed(e);
 		} finally {
 			// Written, refused, or told to a page that is gone: the reads

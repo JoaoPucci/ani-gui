@@ -27,8 +27,10 @@
 		/** The switched-off list the settings hold now. */
 		storedOff: () => readonly string[] | null;
 		/** Save the settings with this switched-off list; throws when
-		 *  the write is refused or fails. */
-		saveOff: (off: string[]) => Promise<void>;
+		 *  the write is refused or fails. `told` says whether the press
+		 *  came after every failed save of the list was told: only such
+		 *  a save carries what the viewer saw, and takes the failure down. */
+		saveOff: (off: string[], told: boolean) => Promise<void>;
 		/** A write that failed, for the page's error block. */
 		failed: (error: unknown) => void;
 		/** The page's visit: its reads end with it. */
@@ -48,7 +50,7 @@
 	const control = createSourcesControl({
 		read: () => sourcesList({ signal }),
 		check: (id) => sourcesCheck(id),
-		saveOff: (off) => saveOff(off),
+		saveOff: (off, told) => saveOff(off, told),
 		storedOff: () => storedOff(),
 		now: () => Date.now(),
 		show: (next) => {
