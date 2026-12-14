@@ -82,8 +82,8 @@ export interface SourcesDeps {
  * each: what the backend reads is what the page shows, a refused or
  * failed write included. A row flips as it is pressed, before the
  * write lands, but for a press that switches a source off while a
- * save is out, which waits for it (`./switches`). The locked switch
- * writes nothing, and says why on every press.
+ * save is out, which waits for it (`./switches`). A switch drawn
+ * locked, pressed with no save out, writes nothing and says why.
  */
 export function createSourcesControl(deps: SourcesDeps) {
 	let view: SourcesView = {
