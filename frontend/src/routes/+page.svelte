@@ -2248,7 +2248,7 @@
 <p class="wl-announce" role="status">{wl.announce}</p>
 <!-- A held card checking again, said from outside the card: a button's
      own content is not announced when it changes. -->
-<p class="wl-announce" role="status">{heldBusy !== null ? m.home_card_held_checking() : ''}</p>
+<p class="held-announce" role="status">{heldBusy !== null ? m.home_card_held_checking() : ''}</p>
 
 <!-- Trending strip (the tail; the head is the hero) -->
 {#if rows.trending === 'skeleton'}
@@ -2756,7 +2756,8 @@
 	.wl-phrase:not([data-shown]) {
 		visibility: hidden;
 	}
-	.wl-announce {
+	.wl-announce,
+	.held-announce {
 		position: absolute;
 		inline-size: 1px;
 		block-size: 1px;
