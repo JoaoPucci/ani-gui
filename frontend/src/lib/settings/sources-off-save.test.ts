@@ -42,7 +42,7 @@ function page(start: Config | null, stored: Config = start ?? config([])) {
 }
 
 describe('the switched-off list a Settings switch saves', () => {
-	it("holds the list, saves it, then says it saved, leaving a typed value's write to go", async () => {
+	it('holds the list, saves it, then says it saved', async () => {
 		const p = page(config([]));
 		await saveSourcesOff(p.deps, ['a']);
 		expect(p.calls).toEqual(['write', 'put', 'landed']);

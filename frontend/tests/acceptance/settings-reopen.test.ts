@@ -51,13 +51,9 @@ const cacheCap = () =>
  *  reads answer what the last write to land saved. */
 function heldBackend(start: Config) {
 	let stored = start;
-	let reads = 0;
 	const writes: { body: Config; release: () => void }[] = [];
 	server.use(
-		http.get(`${API_BASE}/api/settings`, () => {
-			reads += 1;
-			return HttpResponse.json<Config>(stored);
-		}),
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
 		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
 			const body = (await request.json()) as Config;
 			await new Promise<void>((resolve) => writes.push({ body, release: resolve }));
@@ -75,7 +71,7 @@ function heldBackend(start: Config) {
 			)
 		)
 	);
-	return { writes, reads: () => reads };
+	return { writes };
 }
 
 describe('settings — opened again while the last write is out', () => {
