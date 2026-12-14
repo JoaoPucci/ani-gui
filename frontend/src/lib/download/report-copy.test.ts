@@ -94,10 +94,9 @@ describe('the missing report', () => {
 });
 
 /** The sentence listing `episodes` a range skipped, said of `count`
- *  of them. Not a literal, whose inputs TypeScript checks: the call
- *  held before the message took a count, and holds now. */
+ *  of them. */
 function skippedAs(episodes: string, count: number): string {
-	return m.download_status_skipped(Object.assign({ episodes }, { count }));
+	return m.download_status_skipped({ count, episodes });
 }
 
 /** The sentence listing the episodes a range skipped. */
