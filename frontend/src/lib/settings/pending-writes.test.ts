@@ -171,3 +171,39 @@ describe('a window that cannot be told', () => {
 		expect(told).toEqual([true]);
 	});
 });
+
+describe('a tell that failed', () => {
+	function bridge() {
+		let fails = false;
+		const told: boolean[] = [];
+		const chain: WriteChain = createWriteChain();
+		const p = createPendingWrites(
+			() => chain,
+			(now) => {
+				if (fails) throw new Error('the bridge is gone');
+				told.push(now);
+			}
+		);
+		return { p, told, fail: (v: boolean) => (fails = v) };
+	}
+
+	it('is tried again at the next report, with nothing changed: writes waiting', () => {
+		const { p, told, fail } = bridge();
+		fail(true);
+		p.hold({ waiting: () => true, close: () => {} });
+		fail(false);
+		p.report();
+		expect(told).toEqual([true]);
+	});
+
+	it('is tried again at the next report, with nothing changed: none waiting any more', () => {
+		const { p, told, fail } = bridge();
+		const release = p.hold({ waiting: () => true, close: () => {} });
+		expect(told).toEqual([true]);
+		fail(true);
+		release();
+		fail(false);
+		p.report();
+		expect(told).toEqual([true, false]);
+	});
+});
