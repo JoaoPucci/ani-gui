@@ -803,7 +803,11 @@ starting it, and delete it when you find it done.
 - **Per-episode audio-mode caps.** Availability answers whether a
   show carries the requested mode, not which of its episodes do, so
   a partly dubbed show advertises its whole listing under the dub
-  key and an undubbed episode fails when clicked.
+  key and an undubbed episode fails when clicked. With the video
+  sources' switch on the failure is softened, not removed: the click
+  is told the episode has no dub and offered the subtitles, and
+  auto-play plays them at once ([A play](sources.md#a-play)). The
+  tile still draws the episode as one the dub plays.
 
   This is a regression the move away from allanime introduced, not
   longstanding behaviour. allanime returned `availableEpisodesDetail`

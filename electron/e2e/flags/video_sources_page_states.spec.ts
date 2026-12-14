@@ -13,7 +13,7 @@
  * - search keeps 9102 where it stands, marked "No video", and so do the
  *   search box's live results;
  * - the Continue card names episode 5, dimmed, "Can't be played right
- *   now";
+ *   now" (episode 4 was watched);
  * - the player opened on a dub play the self-check caught shows the slip
  *   under the player, and "Look for the dub" ends on the subtitles when
  *   no source has a dub.
@@ -116,9 +116,11 @@ function streamOf(route: Route, event: 'done' | 'error', data: unknown) {
 	});
 }
 
-/** Every request the pages make, answered for `on` in `locale`. */
-async function routePages(page: Page, on: boolean, locale: string): Promise<void> {
+/** Every request the pages make, answered for `on` in `locale`. Counts
+ *  the reads of a play's dub check. */
+async function routePages(page: Page, on: boolean, locale: string): Promise<{ dubChecks: number }> {
 	let homeAsked: (() => void) | null = null;
+	const asked = { dubChecks: 0 };
 	await page.route('**/api/**', async (r) => {
 		const u = new URL(r.request().url());
 		const p = u.pathname;
@@ -166,7 +168,10 @@ async function routePages(page: Page, on: boolean, locale: string): Promise<void
 			return j({ cached: { [GONE_ID]: false }, playable_episode_counts: {} });
 		}
 		if (p === '/api/availability') return j(checked(on, body().kitsu_id as string | undefined));
-		if (p === '/api/play/dub-check') return j({ state: 'caught' });
+		if (p === '/api/play/dub-check') {
+			asked.dubChecks += 1;
+			return j({ state: 'caught' });
+		}
 		if (p === '/api/play/stream') {
 			// The look for the dub: none anywhere, then the subtitles.
 			if (u.searchParams.get('mode') === 'dub') {
@@ -187,6 +192,7 @@ async function routePages(page: Page, on: boolean, locale: string): Promise<void
 		return j(null);
 	});
 	await remountFirstPage(page, () => new Promise<void>((resolve) => (homeAsked = resolve)));
+	return asked;
 }
 
 async function launch(on: boolean, locale = 'en') {
@@ -214,8 +220,8 @@ async function launch(on: boolean, locale = 'en') {
 	expect(await page.evaluate(() => window.aniGui?.flags)).toMatchObject({
 		[FLAG]: on
 	});
-	await routePages(page, on, locale);
-	return { app, page };
+	const asked = await routePages(page, on, locale);
+	return { app, page, asked };
 }
 
 /** Navigates inside the app, as a link the reader follows would. */
@@ -325,6 +331,11 @@ for (const on of [false, true]) {
 				await expect(page.locator(`li.card[data-card-id="${SHOW_ID}"]`)).not.toHaveClass(
 					/card-no-video/
 				);
+				// The search box's live results mark it the same way.
+				await page.locator('input[type="search"]').first().fill('show');
+				await expect(page.locator('.topbar-hit-no-video')).toHaveCount(1, { timeout: 30_000 });
+				await expect(page.locator('.topbar-hit-no-video')).toContainText('No video');
+				await expect(page.locator('.topbar-hit')).toHaveCount(2);
 			} else {
 				await follow(page, '/search?q=show');
 				await expect(page.locator(`li.card[data-card-id="${SHOW_ID}"]`)).toBeVisible({
@@ -346,6 +357,8 @@ for (const on of [false, true]) {
 			const card = page.locator('button.resume-card').first();
 			if (on) {
 				await expect(card).toHaveClass(/resume-card-held/, { timeout: 30_000 });
+				// Four was watched: the card names five, which is held back.
+				await expect(card).toContainText('Episode 5');
 				await expect(card).toContainText("Can't be played right now");
 				await expect(card).toContainText('Check again');
 			} else {
@@ -359,7 +372,7 @@ for (const on of [false, true]) {
 
 	test(`${FLAG} ${state}: the player says a caught dub, and where the look ends`, async () => {
 		test.setTimeout(120_000);
-		const { app, page } = await launch(on);
+		const { app, page, asked } = await launch(on);
 		try {
 			if (on) {
 				await caughtPlayer(page);
@@ -374,7 +387,10 @@ for (const on of [false, true]) {
 				await expect(page.locator('.now-playing')).toBeVisible({
 					timeout: 30_000
 				});
-				await page.waitForTimeout(2_000);
+				// Once the page has settled it has not asked what the check
+				// found, and draws no slip.
+				await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+				expect(asked.dubChecks).toBe(0);
 				await expect(page.getByTestId('dub-slip')).toHaveCount(0);
 			}
 		} finally {
