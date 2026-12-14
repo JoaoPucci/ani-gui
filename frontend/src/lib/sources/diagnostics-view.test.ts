@@ -97,6 +97,12 @@ describe('a trust', () => {
 		expect(gateText(checked)).toBe(m.diagnostics_sources_no_gate());
 		expect(daysLeftText(checked)).toBe('');
 	});
+
+	it('a line dated after today fails the gate now, whatever day three months on is', () => {
+		const ahead = trust({ good_through: '2027-03-06', days_left: 82, expired: true });
+		expect(gateText(ahead)).toBe(m.diagnostics_sources_dated_ahead());
+		expect(daysLeftText(ahead)).toBe(m.diagnostics_sources_expired());
+	});
 });
 
 describe('the counts', () => {

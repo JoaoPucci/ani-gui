@@ -148,6 +148,7 @@
 	"sources_check_dub": "dublagem é o áudio legendado",
 	"sources_check_length": "duração do arquivo",
 	"sources_no_gate": "sem trava",
+	"sources_dated_ahead": "data posterior a hoje",
 	"sources_expired": "vencida",
 	"sources_dub": "Dublagem",
 	"sources_dub_multi": "Várias faixas de áudio, com dublagem",

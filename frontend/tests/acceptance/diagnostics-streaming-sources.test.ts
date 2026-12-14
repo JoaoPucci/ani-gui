@@ -265,6 +265,24 @@ describe('with the rollout switch on', () => {
 		expect(text(block('second'))).toContain(m.diagnostics_sources_reachable());
 	});
 
+	it('a source this build cannot make shows no strikes or trial it will never have', async () => {
+		launchedWith(true);
+		serve({
+			...TOLD,
+			sources: TOLD.sources.map((s) =>
+				s.id === 'first'
+					? { ...s, usable_here: false, reachable: false, strikes: 3, next_trial_at: NOON }
+					: s
+			)
+		});
+		app = mount(DiagnosticsPage, { target });
+		await vi.waitFor(() => expect(block('first')).not.toBeNull(), { timeout: 3000 });
+		expect(text(block('first'))).toContain(m.diagnostics_sources_not_here());
+		expect(text(block('first'))).not.toContain(m.diagnostics_sources_strikes());
+		expect(text(block('first'))).not.toContain(m.diagnostics_sources_next_trial());
+		expect(text(block('second'))).toContain(m.diagnostics_sources_strikes());
+	});
+
 	it('lists the shows that could not be asked by number once, naming the sources asked by number', async () => {
 		launchedWith(true);
 		serve(TOLD);
