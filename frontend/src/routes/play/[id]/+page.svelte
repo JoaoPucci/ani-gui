@@ -3111,13 +3111,7 @@
 			// flag. A navigation that fails is not a failed play.
 			await goto(
 				resolve('/play/[id]', { id: owner.showId }) +
-					withRow(
-						withGuess(
-							buildPlayQuery(outcome.session, played, storedChoice(owner.showId) ?? null),
-							guess
-						),
-						row
-					),
+					withRow(withGuess(buildPlayQuery(outcome.session, played, version ?? null), guess), row),
 				{ replaceState: true }
 			).catch(() => {
 				// Nothing replaced the stream on screen: its error stands —
@@ -3225,7 +3219,7 @@
 				/* eslint-disable svelte/no-navigation-without-resolve */
 				goto(
 					resolve('/play/[id]', { id: showId }) +
-						withRow(buildPlayQuery(session, episode, storedChoice(showId) ?? null), row),
+						withRow(buildPlayQuery(session, episode, req.version ?? null), row),
 					{ replaceState: true }
 				).then(
 					() => true,
