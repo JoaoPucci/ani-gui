@@ -12,7 +12,7 @@
  * again, and "Check now".
  */
 
-import type { SourceRow, SourcesList } from '$lib/api';
+import type { SourceCheckAnswer, SourceRow, SourcesList } from '$lib/api';
 import { offAfter } from './source-rows';
 
 // The row's words live beside the control; the page and the tests
@@ -50,7 +50,7 @@ export interface SourcesView {
 /** What the list is run with. */
 export interface SourcesDeps {
 	read(): Promise<SourcesList>;
-	check(id: string): Promise<SourcesList>;
+	check(id: string): Promise<SourceCheckAnswer>;
 	/** Save the settings with `off` as their switched-off list; throws
 	 *  when the write is refused or fails. */
 	saveOff(off: string[]): Promise<void>;
@@ -136,10 +136,17 @@ export function createSourcesControl(deps: SourcesDeps) {
 		set({ checking: [...view.checking, id] });
 		let told: Said;
 		try {
-			const rows = (await deps.check(id)).sources;
-			const after = rows.find((r) => r.id === id) ?? row;
-			told = said(after.reachable ? 'reachable' : 'unreachable', row.name);
-			set({ rows, checkedAt: { ...view.checkedAt, [id]: deps.now() } });
+			const answer = await deps.check(id);
+			const after = answer.sources.find((r) => r.id === id) ?? row;
+			if (answer.checked) {
+				told = said(after.reachable ? 'reachable' : 'unreachable', row.name);
+				set({ rows: answer.sources, checkedAt: { ...view.checkedAt, [id]: deps.now() } });
+			} else {
+				// Nothing was asked: the rows are as they were, and there
+				// is no finding to tell or time to give.
+				told = said('unchecked', row.name);
+				set({ rows: answer.sources });
+			}
 		} catch {
 			told = said('unchecked', row.name);
 		}

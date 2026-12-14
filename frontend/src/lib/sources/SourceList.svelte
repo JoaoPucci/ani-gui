@@ -89,7 +89,9 @@
 				{@const away = awayNote(view.rows, row.id)}
 				{@const servedBy = stillServedBy(view.rows, row)}
 				{@const line = lineText(row)}
-				{@const quiet = !row.on && checkedAt === undefined && !checking}
+				<!-- A source this build cannot make is never asked: no health
+				     to show, and no check to offer. -->
+				{@const quiet = !row.usable_here || (!row.on && checkedAt === undefined && !checking)}
 				<li
 					class="row"
 					class:row-off={!row.on}
@@ -141,16 +143,21 @@
 						{/if}
 					</div>
 					<div class="actions">
-						<button
-							type="button"
-							class="check"
-							aria-disabled={checking}
-							aria-busy={checking}
-							aria-label={m.settings_sources_check_now_aria({ name: row.name })}
-							onclick={() => void control.checkNow(row.id)}
-						>
-							{m.settings_sources_check_now()}
-						</button>
+						{#if row.usable_here}
+							<button
+								type="button"
+								class="check"
+								aria-disabled={checking}
+								aria-busy={checking}
+								aria-label={m.settings_sources_check_now_aria({ name: row.name })}
+								onclick={() => void control.checkNow(row.id)}
+							>
+								{m.settings_sources_check_now()}
+							</button>
+						{:else}
+							<!-- Holds the switch in its column. -->
+							<span aria-hidden="true"></span>
+						{/if}
 						<label class="switch" class:switch-locked={row.locked}>
 							<input
 								type="checkbox"

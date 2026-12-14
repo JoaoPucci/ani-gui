@@ -49,8 +49,9 @@ export function lineText(row: SourceRow): string | null {
 /** The note under `id` when it is on and does not answer. */
 export function awayNote(rows: readonly SourceRow[], id: string): AwayNote | null {
 	const self = rows.find((r) => r.id === id);
-	if (!self || !self.on || self.reachable) return null;
-	return rows.some((r) => r.id !== id && r.on) ? 'skipped' : 'alone';
+	if (!self || !self.on || self.reachable || !self.usable_here) return null;
+	// A source this build cannot make is never asked, on or not.
+	return rows.some((r) => r.id !== id && r.on && r.usable_here) ? 'skipped' : 'alone';
 }
 
 /** The name of the source that still plays video kept on `row`'s

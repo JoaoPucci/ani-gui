@@ -55,8 +55,8 @@ export function daysLeftText(trust: TrustRow): string {
 	return trust.days_left === undefined ? '' : String(trust.days_left);
 }
 
-/** What the dub check found, with the self-check's samples and hits
- *  where the source has an entry in its record. */
+/** What the dub check found, with the self-check's counts where the
+ *  source has an entry in its record. */
 export function dubLines(row: SourceDiagnostics): Line[] {
 	const lines: Line[] = [
 		[m.diagnostics_sources_dub_multi(), row.dub.tracks_with_dub],
@@ -67,9 +67,13 @@ export function dubLines(row: SourceDiagnostics): Line[] {
 		[m.diagnostics_sources_dub_on_trust(), row.dub.on_trust]
 	];
 	if (row.self_check) {
+		const record = row.self_check;
 		lines.push(
-			[m.diagnostics_sources_dub_samples(), row.self_check.sampled],
-			[m.diagnostics_sources_dub_hits(), row.self_check.hits.length]
+			[m.diagnostics_sources_dub_seen(), record.seen],
+			[m.diagnostics_sources_dub_samples(), record.sampled],
+			[m.diagnostics_sources_dub_clean(), record.clean],
+			[m.diagnostics_sources_dub_check_unknown(), record.unknown],
+			[m.diagnostics_sources_dub_hits(), record.hits.length]
 		);
 	}
 	return lines;

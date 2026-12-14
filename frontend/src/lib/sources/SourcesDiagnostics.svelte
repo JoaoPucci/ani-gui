@@ -44,10 +44,13 @@
 		trust.standing === 'trusted'
 			? m.diagnostics_sources_state_trusted()
 			: m.diagnostics_sources_state_checked();
+	// A source this build cannot make is never asked: it has no health.
 	const standing = (row: SourceDiagnostics) =>
-		row.reachable
-			? m.diagnostics_sources_reachable()
-			: m.diagnostics_sources_unreachable({ time: clock(row.since ?? 0) });
+		!row.usable_here
+			? m.diagnostics_sources_not_here()
+			: row.reachable
+				? m.diagnostics_sources_reachable()
+				: m.diagnostics_sources_unreachable({ time: clock(row.since ?? 0) });
 </script>
 
 {#snippet trusts(rows: TrustRow[], stateOf: (trust: TrustRow) => string, heading: string)}
