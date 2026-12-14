@@ -197,6 +197,48 @@ describe('detail route — an episode page that fails to load', () => {
 		expect(tryAgain()).toBeNull();
 	});
 
+	it('says each failed attempt through a polite status region, the same failure again included', async () => {
+		// The note on screen reads the same after a Try again that fails
+		// again, so it tells a screen reader nothing. The status region
+		// empties while the retry is out and says the failure again when
+		// it settles.
+		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
+		serve(() => 'fail');
+
+		app = mount(DetailPage, { target });
+		await until(() => tryAgain() !== null, 'the Try again button');
+		const region = target.querySelector<HTMLElement>('.body-col-episodes [role="status"]');
+		expect(region).not.toBeNull();
+		expect(region!.getAttribute('aria-live')).toBe('polite');
+		await until(
+			() => region!.textContent?.trim() === m.detail_episodes_error_message(),
+			'the region to say the first failure'
+		);
+
+		// Every time the region comes to say the failure is one
+		// announcement.
+		const message = m.detail_episodes_error_message();
+		let last = region!.textContent?.trim() ?? '';
+		let announced = 0;
+		const watch = new MutationObserver(() => {
+			const now = region!.textContent?.trim() ?? '';
+			if (now === message && last !== message) announced += 1;
+			last = now;
+		});
+		watch.observe(region!, { childList: true, characterData: true, subtree: true });
+
+		for (const attempt of [1, 2]) {
+			tryAgain()!.click();
+			await until(() => announced === attempt, `the failure said again (attempt ${attempt})`);
+			await until(
+				() => tryAgain()?.getAttribute('aria-disabled') !== 'true',
+				'the retry to settle'
+			);
+		}
+		watch.disconnect();
+		expect(announced).toBe(2);
+	});
+
 	it('hands the focus its Try again held to the episodes heading as the episodes land', async () => {
 		setUrl(`/anime/${KITSU_ID}`, { page: '2' });
 		let kitsuUp = false;
