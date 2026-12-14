@@ -804,6 +804,42 @@ describe('a show page with the video sources on', () => {
 		expect(page.url.searchParams.get('page')).toBe('2');
 	});
 
+	it('draws a joined file as one tile on the numbered grid it falls back to with no catalogue', async () => {
+		launchWithSources();
+		// Neither the catalogue nor the answer states a count, and the
+		// catalogue lists no episodes: the page draws its numbered grid.
+		useBackend(
+			() => ({
+				...joinedAt12(14),
+				episode_count: null,
+				known_upto: null,
+				joined: [{ first: 2, last: 3, secs: 2866 }]
+			}),
+			{ kitsuUpto: 0 }
+		);
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, 'A Holed Show', 14),
+					episode_count: null,
+					status: 'current'
+				})
+			)
+		);
+		setUrl(`/anime/${KITSU_ID}`, { ep: '3' });
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(2)?.getAttribute('data-joined')).toBe('2–3'), {
+			timeout: 5000
+		});
+		expect(tile(3)).toBeNull();
+		expect(tile(4)).not.toBeNull();
+		// The episode asked for in the address is spotlit on its file's tile.
+		await vi.waitFor(() =>
+			expect(tile(2)?.closest('li')?.classList.contains('ep-highlight')).toBe(true)
+		);
+	});
+
 	it("draws another copy's episodes apart: the joins are the numbered copy's", async () => {
 		launchWithSources();
 		rememberChoice(KITSU_ID, 'uncensored');
