@@ -41,6 +41,7 @@
 	import { flagOn } from '$lib/flags';
 	import SourceList from '$lib/sources/SourceList.svelte';
 	import { saveSourcesOff } from '$lib/settings/sources-off-save';
+	import { createWriteChain, sendInTurn } from '$lib/settings/write-chain';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
 		{ key: 'released', label: m.watchorder_setting_released }
@@ -111,6 +112,9 @@
 	});
 
 	let debounceHandle: ReturnType<typeof setTimeout> | null = null;
+	// One write at a time, each sending the settings as they stand at
+	// its turn ($lib/settings/write-chain).
+	const inTurn = createWriteChain();
 	async function persist(next: Config) {
 		// Cancel any pending debounced write before the explicit
 		// save lands. Otherwise a user who types into a text input
@@ -124,10 +128,10 @@
 		}
 		cfg = next;
 		try {
-			await settingsPut(next);
+			const sent = await sendInTurn(inTurn, () => cfg, settingsPut);
 			// The shows remembered this session were read in the order
 			// saved before ($lib/watch-order/session-memo).
-			savedOrder = watchOrderSaved(savedOrder, next.watch_order);
+			savedOrder = watchOrderSaved(savedOrder, sent.watch_order);
 			savedAt = Date.now();
 			errorBlock = landed(errorBlock, 'save');
 		} catch (e) {
@@ -148,6 +152,7 @@
 				read: () => cfg,
 				write: (next) => (cfg = next),
 				put: settingsPut,
+				inTurn,
 				landed: () => {
 					savedAt = Date.now();
 					errorBlock = landed(errorBlock, 'save');

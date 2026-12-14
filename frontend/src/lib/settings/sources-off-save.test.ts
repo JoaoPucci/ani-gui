@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Config } from '$lib/api';
 import { saveSourcesOff, type SourcesOffSaveDeps } from './sources-off-save';
+import { createWriteChain } from './write-chain';
 
 function config(sources_off: string[]): Config {
 	return { mode: 'sub', sources_off } as Config;
@@ -18,7 +19,8 @@ function page(start: Config | null) {
 			cfg = next;
 		}),
 		put: vi.fn<(cfg: Config) => Promise<void>>(async () => void calls.push('put')),
-		landed: vi.fn(() => void calls.push('landed'))
+		landed: vi.fn(() => void calls.push('landed')),
+		inTurn: createWriteChain()
 	} satisfies SourcesOffSaveDeps;
 	return { deps, calls, cfg: () => cfg };
 }

@@ -1,0 +1,40 @@
+/**
+ * The Settings page's writes of its settings, one at a time, in the
+ * order they were made. Every write sends the whole settings file, so
+ * two out at once can land in either order and the one to land last
+ * wins whole: a write made earlier, carrying a value a later one
+ * changed, could put that value back. Taken in turn, each write starts
+ * once the one before has landed or failed, reads the page's settings
+ * at its turn, and so carries what the writes before it left, a failed
+ * one's taken back included.
+ */
+
+import type { Config } from '$lib/api';
+
+/** Run writes one at a time: `run(write)` starts `write` once every
+ *  write run before it has settled, and answers what it answers. */
+export function createWriteChain() {
+	let tail: Promise<unknown> = Promise.resolve();
+	return function run<T>(write: () => Promise<T>): Promise<T> {
+		const turn = tail.then(write);
+		tail = turn.catch(() => {});
+		return turn;
+	};
+}
+
+export type WriteChain = ReturnType<typeof createWriteChain>;
+
+/** Save the settings `read` gives at the write's turn, with `put`, and
+ *  answer what was sent. Settings not read yet save nothing. */
+export function sendInTurn(
+	run: WriteChain,
+	read: () => Config | null,
+	put: (cfg: Config) => Promise<void>
+): Promise<Config> {
+	return run(async () => {
+		const cfg = read();
+		if (!cfg) throw new Error('the settings were not read');
+		await put(cfg);
+		return cfg;
+	});
+}
