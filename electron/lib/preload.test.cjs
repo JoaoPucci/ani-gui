@@ -12,7 +12,10 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "preload.js"), "utf-8");
 
-function exposedWith(argv, { sendSync = () => undefined, send = () => {}, on = () => {} } = {}) {
+function exposedWith(
+  argv,
+  { sendSync = () => undefined, send = () => {}, on = () => {}, error = () => {} } = {},
+) {
   const exposed = {};
   const electron = {
     contextBridge: {
@@ -28,7 +31,7 @@ function exposedWith(argv, { sendSync = () => undefined, send = () => {}, on = (
       return electron;
     },
     process: { argv, platform: "linux" },
-    console: { error() {} },
+    console: { error },
   });
   return exposed.aniGui;
 }
@@ -243,4 +246,22 @@ test("whether Settings writes wait is told to main as a boolean", () => {
     ["ani-gui:settings:pending", false],
     ["ani-gui:settings:pending", false],
   ]);
+});
+
+test("a Settings flush that failed is logged, not swallowed", async () => {
+  const listeners = {};
+  const logged = [];
+  const bridge = exposedWith(["electron"], {
+    on: (channel, listener) => {
+      listeners[channel] = listener;
+    },
+    error: (...line) => logged.push(line),
+  });
+  const failure = new Error("the page could not flush");
+  bridge.settings.onFlush(async () => {
+    throw failure;
+  });
+  await listeners["ani-gui:settings:flush"]({}, 1);
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0].at(-1), failure);
 });
