@@ -365,6 +365,90 @@ describe('a show page with the video sources on', () => {
 		expect(fetches.sent.some(asksToPlay(5))).toBe(false);
 	});
 
+	it('names the held episode the history leads to on Play, as Continue does, and marks it', async () => {
+		launchWithSources();
+		useBackend(() => offer(false), { watched: 10 });
+		app = mount(DetailPage, { target });
+
+		// Ten is the last that plays; eleven cannot be played right now.
+		const resume = m.detail_play_button_resume({ episode: '11' });
+		const play = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+				b.textContent?.includes(resume)
+			);
+		await vi.waitFor(() => expect(play()).toBeDefined(), { timeout: 5000 });
+		expect(play()!.textContent).toContain(m.detail_ep_held());
+		expect(play()!.textContent).toContain(m.detail_ep_held_again());
+
+		play()!.click();
+		await vi.waitFor(
+			() =>
+				expect(toastStore.items.map((t) => t.message)).toContain(
+					m.detail_ep_held_still({ episode: '11' })
+				),
+			{ timeout: 5000 }
+		);
+		expect(fetches.sent.some((r) => r.path === '/api/availability' && r.body.bypass_cache)).toBe(
+			true
+		);
+		expect(fetches.sent.some(asksToPlay(11))).toBe(false);
+	});
+
+	it('plays the held episode Play names at once when the check finds it back', async () => {
+		launchWithSources();
+		useBackend(
+			(checked) =>
+				checked
+					? {
+							...offer(false),
+							also_playable: [{ from: 6, to: 11 }],
+							withheld: [
+								{ from: 5, to: 5, reason: 'not_hosted_yet' as const },
+								{ from: 12, to: 12, reason: 'source_unreachable' as const }
+							],
+							revision: 'r11'
+						}
+					: offer(false),
+			{ watched: 10 }
+		);
+		app = mount(DetailPage, { target });
+
+		const resume = m.detail_play_button_resume({ episode: '11' });
+		const play = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+				b.textContent?.includes(resume)
+			);
+		await vi.waitFor(() => expect(play()?.textContent).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		play()!.click();
+		await vi.waitFor(() => expect(fetches.sent.some(asksToPlay(11))).toBe(true), {
+			timeout: 5000
+		});
+	});
+
+	it('opens Download on the last episode that plays while Play names a held one', async () => {
+		launchWithSources();
+		useBackend(() => offer(false), { watched: 10 });
+		app = mount(DetailPage, { target });
+
+		const resume = m.detail_play_button_resume({ episode: '11' });
+		await vi.waitFor(
+			() =>
+				expect(
+					Array.from(target.querySelectorAll('button')).some((b) => b.textContent?.includes(resume))
+				).toBe(true),
+			{ timeout: 5000 }
+		);
+		Array.from(target.querySelectorAll<HTMLButtonElement>('button'))
+			.find((b) => b.textContent?.includes(m.detail_download_button()))!
+			.click();
+		await vi.waitFor(
+			() => expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('10'),
+			{ timeout: 5000 }
+		);
+	});
+
 	it("spotlights the joined file's tile for an episode the file holds", async () => {
 		launchWithSources();
 		useBackend(() => offer(false));
@@ -1258,6 +1342,28 @@ describe('a show page, an episode with no dub', () => {
 });
 
 describe('a show page with the video sources off', () => {
+	it('replays the last episode on Play, unmarked, as released', async () => {
+		useBackend(
+			() =>
+				availabilityAnswer({
+					available: true,
+					episode_count: 10,
+					extra_episodes: [],
+					episode_count_approximate: false
+				}),
+			{ watched: 10 }
+		);
+		app = mount(DetailPage, { target });
+
+		const replay = m.detail_play_button_replay({ episode: '10' });
+		const play = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+				b.textContent?.includes(replay)
+			);
+		await vi.waitFor(() => expect(play()).toBeDefined(), { timeout: 5000 });
+		expect(play()!.textContent).not.toContain(m.detail_ep_held());
+	});
+
 	it('draws past the count as not listed yet, as released', async () => {
 		useBackend(() =>
 			availabilityAnswer({
