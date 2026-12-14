@@ -40,7 +40,10 @@
 		type Found
 	} from '$lib/settings/standard-program';
 	import { DOWNLOAD_QUALITIES, downloadQuality } from '$lib/download/download-quality';
-	import { setLocale as paraglideSetLocale } from '$lib/paraglide/runtime';
+	import {
+		getLocale as paraglideGetLocale,
+		setLocale as paraglideSetLocale
+	} from '$lib/paraglide/runtime';
 	import { applyLocale } from '$lib/settings/apply-locale';
 	import type { WatchOrder } from '$lib/api';
 	import { flagOn } from '$lib/flags';
@@ -241,7 +244,6 @@
 	}
 	function setLocale(l: string) {
 		if (!cfg) return;
-		const was = cfg.locale;
 		// Order (persist → runtime flip) is load-bearing for the
 		// preload's "config wins" policy — see $lib/settings/apply-locale
 		// and its tests for the why. paraglideSetLocale defaults to
@@ -252,10 +254,16 @@
 			// error block says so, and the page stays.
 			persist: async (next) => {
 				if (await persist(next)) return;
-				// The language in use stays the page's: the select shows it,
-				// and no later save carries the one not saved.
-				if (cfg) cfg = { ...cfg, locale: was };
-				pageChanges.drop('locale');
+				// A write built after the pick carried it and landed: it is
+				// saved, and the page reloads into it.
+				if (!pageChanges.has('locale')) return;
+				// A newer pick's own write answers for that one.
+				if (cfg?.locale === next.locale) {
+					// The language in use stays the page's: the select shows it,
+					// and no later save carries the one not saved.
+					cfg = { ...cfg, locale: paraglideGetLocale() };
+					pageChanges.drop('locale');
+				}
 				throw new Error('the language was not saved');
 			},
 			// The reload ends the page: what it holds back, and every write
