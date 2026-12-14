@@ -97,7 +97,7 @@
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
-	import { beyondOffered, playableTop } from '$lib/availability/episode-offer';
+	import { beyondOffered, heldTop, playableTop } from '$lib/availability/episode-offer';
 	import {
 		joinedMinutes,
 		joinedRange,
@@ -1714,7 +1714,10 @@
 	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
 		return {
-			cap: airedCap(playableTop(episodeCap, offered), airing),
+			// On through the episodes held back, as Continue's card asks:
+			// Play names the episode the history leads to even while it
+			// cannot be played right now, and checks it again on a click.
+			cap: airedCap(heldTop(episodeCap, offered), airing),
 			last_watched: last,
 			left_part_way: leftPartWay(last),
 			// The show and its audio: a file that holds several episodes
@@ -1784,6 +1787,15 @@
 			case 'continue':
 				return m.detail_play_button_continue();
 		}
+	});
+
+	/** Whether the episode Play names cannot be played right now: drawn
+	 *  on the button as its tile draws it, and checked again on a click. */
+	const playHeld = $derived.by(() => {
+		const ep = pageSteps.now('page')?.resume.episode ?? null;
+		return (
+			sourcesOn && !singleVideo && ep !== null && beyondOffered(ep, playableEpisodeCount, offered)
+		);
 	});
 
 	async function startPlay(ep: number, place?: number, asked?: 'sub') {
@@ -2200,13 +2212,25 @@
 								<button
 									type="button"
 									class="btn btn-glass"
+									class:btn-held={playHeld}
 									style:--btn-glow="var(--accent)"
 									onclick={onPlay}
 									disabled={actionBusy || resumeWaiting || nothingAiredYet || airingIsPending}
 									title={nothingAiredYet ? m.detail_ep_unaired_tooltip() : undefined}
 								>
 									<span aria-hidden="true">▸</span>
-									<span>{playText}</span>
+									{#if playHeld}
+										<!-- The episode Play names cannot be played right now: said
+										     as its tile says it, and a press checks it again. -->
+										<span class="play-words">
+											<span>{playText}</span>
+											<span class="play-held"
+												>{m.detail_ep_held()} · {m.detail_ep_held_again()}</span
+											>
+										</span>
+									{:else}
+										<span>{playText}</span>
+									{/if}
 								</button>
 								<button
 									type="button"
@@ -4099,5 +4123,22 @@
 		.ep-foot-skel {
 			border: 1px solid GrayText;
 		}
+	}
+	/* Play naming an episode that cannot be played right now: its words
+	   over the tile's held line, the button a step back as the tile is. */
+	.play-words {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: flex-start;
+		line-height: 1.15;
+		text-align: start;
+	}
+	.play-held {
+		font-size: 0.75em;
+		font-weight: 500;
+		opacity: 0.8;
+	}
+	.btn-held {
+		opacity: 0.86;
 	}
 </style>
