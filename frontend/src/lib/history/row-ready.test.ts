@@ -427,6 +427,24 @@ describe("makeContinueRowReadyHandler — the episode is the backend's", () => {
 		expect(spy.calls.setEpisode[0]).toEqual(['hist-a', expect.objectContaining({ number: 9 })]);
 	});
 
+	it('asks with the cap Continue reads past a gap, as the card asks', async () => {
+		const entry = makeEntry('hist-a', '6', 'Show A');
+		const spy = makeSpy([entry]);
+		const steps = vi.fn(askFakeSteps);
+		const stepsCap = vi.fn((kitsuId: string, cap: number | null) =>
+			kitsuId === 'k-a' && cap === 4 ? 10 : cap
+		);
+		makeContinueRowReadyHandler({ ...spy.deps, steps, stepsCap })(
+			'hist-a',
+			makeMatch('k-a', 24),
+			4
+		);
+		await flush();
+		expect(steps).toHaveBeenCalledWith([
+			expect.objectContaining({ cap: 10, last_watched: 6, kitsu_id: 'k-a' })
+		]);
+	});
+
 	it("asks with Kitsu's count until the playable count is in", async () => {
 		const entry = makeEntry('hist-a', '5', 'Show A');
 		const spy = makeSpy([entry]);

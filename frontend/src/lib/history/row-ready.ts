@@ -54,6 +54,10 @@ export interface ContinueRowReadyDeps {
 	/** Where Continue goes from where the viewer stands, as the backend
 	 *  answers it ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
+	/** The cap Continue reads for `kitsuId` past a gap and through the
+	 *  episodes held back ($lib/history/continue-held `continueCap`), as
+	 *  the card asks with it. Omitted, the count is the cap. */
+	stepsCap?: (kitsuId: string, cap: number | null) => number | null;
 }
 
 /**

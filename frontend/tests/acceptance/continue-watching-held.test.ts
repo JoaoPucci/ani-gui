@@ -41,7 +41,8 @@ import type {
 	AvailabilityBatchResponse,
 	AvailabilityResponse,
 	CreateSessionResponse,
-	KitsuAnimeRef
+	KitsuAnimeRef,
+	KitsuEpisode
 } from '../../src/lib/api';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import { availabilityAnswer, sessionAnswer, wire } from '../answers';
@@ -264,6 +265,33 @@ describe('a Continue card that cannot be played right now', () => {
 		expect(held()).toBe(false);
 		card()!.click();
 		await vi.waitFor(() => expect(played()).toContain('7'), { timeout: 8000 });
+	});
+
+	it("shows the episode past the gap it leads to, with that episode's title", async () => {
+		launchedWith(true);
+		const asked: string[] = [];
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/episodes/:id`, ({ request }) => {
+				asked.push(new URL(request.url).searchParams.get('page') ?? '1');
+				return HttpResponse.json<KitsuEpisode[]>(
+					Array.from({ length: 10 }, (_, i) => ({
+						id: `ep-${i + 1}`,
+						number: i + 1,
+						canonical_title: `The Title of ${i + 1}`,
+						thumbnail: null,
+						synopsis: null,
+						season_number: null,
+						relative_number: i + 1,
+						length: 24,
+						airdate: null
+					}))
+				);
+			})
+		);
+		mountRow(6, () => offer(false));
+
+		await vi.waitFor(() => expect(offers(7)).toBe(true), { timeout: 8000 });
+		await vi.waitFor(() => expect(text()).toContain('The Title of 7'), { timeout: 8000 });
 	});
 
 	it('replays the last episode with the switch off, as released', async () => {
