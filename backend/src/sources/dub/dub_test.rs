@@ -944,3 +944,89 @@ async fn a_dub_listed_once_is_compared_with_the_standard_sub() {
         Judged::NotADub { sub_served: true }
     );
 }
+
+/// Examine the dub file at `DUB_MASTER` from `source`, checked or
+/// trusted as `trusted` says, with nothing noted.
+async fn examined(pool: &SqlitePool, source: &Teller, trusted: bool) -> Examined {
+    let show = show();
+    let ask = dub_ask();
+    let judging = Judging {
+        pool,
+        source,
+        cx: cx(),
+        show: &show,
+        ask: &ask,
+        spot: None,
+        now: NOW,
+        reads: READS,
+    };
+    let served = Served::stood_in(DUB_MASTER.into(), None, Vec::new());
+    examine_trusting(&judging, &served, trusted).await
+}
+
+#[tokio::test]
+async fn an_examination_says_what_the_master_declared() {
+    // A file with a track a dub starts on plays, kept as a dub: the
+    // same as a file the comparison found real, but for the
+    // declaration.
+    let pool = pool();
+    let host = Arc::new(Host::default().with(DUB_MASTER, Reply::Text(THREE_TRACKS.into())));
+    let source = Teller::new(false, &host);
+    let seen = examined(&pool, &source, false).await;
+    assert_eq!(seen.judgment.judged, Judged::Plays);
+    assert_eq!(seen.declared, Some(Declared::Yes));
+    assert_eq!(kept_of(&pool, source.id), Some(Kept::Real));
+
+    let pool = self::pool();
+    let source = Teller::new(false, &Arc::new(alike((7, 8), (9, 9))));
+    let seen = examined(&pool, &source, false).await;
+    assert_eq!(seen.judgment.judged, Judged::Plays);
+    assert_eq!(seen.declared, Some(Declared::Silent));
+    assert_eq!(kept_of(&pool, source.id), Some(Kept::Real));
+}
+
+#[tokio::test]
+async fn an_examination_judges_as_the_judge_does() {
+    // The sub's audio served as a dub, from a checked source.
+    let pool = pool();
+    let source = Teller::new(false, &Arc::new(alike((7, 7), (9, 9))));
+    let seen = examined(&pool, &source, false).await;
+    assert_eq!(seen.judgment.judged, Judged::NotADub { sub_served: true });
+    assert_eq!(seen.declared, Some(Declared::Silent));
+    assert!(!seen.judgment.unchecked);
+
+    // The same file from a trusted source plays unchecked.
+    let pool = self::pool();
+    let source = Teller::new(true, &Arc::new(alike((7, 7), (9, 9))));
+    let seen = examined(&pool, &source, true).await;
+    assert_eq!(seen.judgment.judged, Judged::Plays);
+    assert!(seen.judgment.unchecked);
+    assert_eq!(seen.declared, Some(Declared::Silent));
+}
+
+#[tokio::test]
+async fn an_examination_that_read_no_master_declares_nothing() {
+    // Answered from the verdict kept: nothing read.
+    let pool = pool();
+    let host = Arc::new(Host::default());
+    let source = Teller::new(false, &host);
+    kept::keep(&pool, &file_key(source.id), Kept::Real);
+    let seen = examined(&pool, &source, false).await;
+    assert_eq!(seen.judgment.judged, Judged::Plays);
+    assert_eq!(seen.declared, None);
+    assert!(host.asked().is_empty());
+
+    // A master that could not be read.
+    let pool = self::pool();
+    let source = Teller::new(false, &Arc::new(Host::default()));
+    let seen = examined(&pool, &source, false).await;
+    assert_eq!(seen.judgment.judged, Judged::Plays);
+    assert_eq!(seen.declared, None);
+
+    // A source that hands out nothing to read with.
+    let pool = self::pool();
+    let mut source = Teller::new(false, &Arc::new(Host::default()));
+    source.host = None;
+    let seen = examined(&pool, &source, false).await;
+    assert_eq!(seen.declared, None);
+}

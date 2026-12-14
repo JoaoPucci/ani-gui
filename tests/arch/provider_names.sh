@@ -18,7 +18,8 @@
 # branches on a source's name, or shared code that carries one
 # source's quirk under its name, makes the next source a change to
 # all of it. So a source's name stays in its own directory, the
-# registry, the trust files and the docs.
+# registry, the trust files, the example that re-measures the trusts
+# and the docs.
 #
 # The names are the labels the listing of trusts files its lines
 # under (`backend/src/sources/trusts.tsv`, first field, the
@@ -31,7 +32,7 @@
 # matched without regard to case, anywhere in a line: code, comment,
 # string or part of a longer word.
 #
-#   1. Under `backend/src`, a source's name appears only
+#   1. In the backend's Rust, a source's name appears only
 #        - under its own directory, `backend/src/sources/<name>/`,
 #        - in the registry: `backend/src/sources/registry.rs`, its
 #          tests beside it and `backend/src/sources/registry/`,
@@ -39,6 +40,9 @@
 #          `backend/src/sources/trusts_test.rs` and every
 #          `backend/src/sources/*/trusts.rs`, which quote
 #          measurements that name other sources,
+#        - under the trusts' re-measure example,
+#          `backend/examples/measure_trusts/`, which exists to pick
+#          the sources it measures,
 #        - under its site client: `backend/src/scraper/<name>/`, or
 #          the one file `backend/src/scraper/<name>.rs` with the
 #          files named `<name>_*.rs` in the same directory, and for
@@ -48,7 +52,16 @@
 #          read megaplay's and zokoanime's pages,
 #        - in a file on the list (`tests/arch/provider_names.allow`),
 #          on exactly as many lines as its entry says.
-#      Test files are held like any other file.
+#      The backend's Rust is every file under `backend/src`,
+#      `backend/examples` and `backend/tests`, which the run
+#      requires, and under `backend/benches` and in
+#      `backend/build.rs`, which it reads once there are any: the
+#      places Cargo takes a crate's targets from. A `backend/benches`
+#      that is not a directory fails the run.
+#      Every place above where a name is permitted with no entry sits
+#      under `backend/src`, the re-measure example aside, so anywhere
+#      else in the other trees only the list excuses one. Test files
+#      are held like any other file.
 #   2. Under a source's directory, no file reaches into another
 #      source's module: the texts `::<other>` and `<other>::` do not
 #      appear. The list cannot excuse this.
@@ -73,9 +86,9 @@
 # code written after the rule has no excuse. An entry for any other
 # path where its source may be named anyway fails as needless.
 #
-# Before anything is searched, every tree is read whole. A tree that
-# is missing, or one with a file or a directory under it that cannot
-# be read, fails the run there: what a search of it found would not
+# Before anything is searched, every tree is read whole. A tree the
+# run requires that is missing, or any tree with a file or a
+# directory under it that cannot be read, fails the run there: what a search of it found would not
 # be all it holds, and nothing is then said about the list, the
 # sources or the offer. So does a path with a tab or a line break in
 # it, which the check would take for another path, and a list that
@@ -126,13 +139,14 @@
 #   - a source referred to by another spelling than its label: an
 #     abbreviation, or a name assembled at run time;
 #   - how many times a line names a source. Lines are counted;
-#   - anything outside `backend/src`, `frontend/src` and
-#     `frontend/tests`: the integration tests under `backend/tests`,
-#     the end-to-end tests and fixtures under `tests/`, tools, the
-#     Electron shell, workflows, and the docs, where a source's name
-#     belongs.
-# A green run means that no file under those three trees names a
-# source outside the places above and the list as committed.
+#   - a target `backend/Cargo.toml` declares at a path outside the
+#     trees above. Cargo's own places are read; the manifest is not;
+#   - anything else outside the backend's Rust, `frontend/src` and
+#     `frontend/tests`: the end-to-end tests and fixtures under
+#     `tests/`, tools, the Electron shell, workflows, and the docs,
+#     where a source's name belongs.
+# A green run means that no file under those trees names a source
+# outside the places above and the list as committed.
 
 set -eu
 
@@ -161,11 +175,32 @@ fail() {
 tab=$(printf '\t')
 nl='
 '
-for tree in backend/src frontend/src frontend/tests; do
-    if [ ! -d "$tree" ]; then
-        fail "$tree is missing or cannot be reached: the check would pass about nothing there"
-        exit 1
-    fi
+# The backend's Rust, as rule 1 names it: the trees this crate has,
+# then those Cargo would also take targets from, when they are there.
+backend_rust='backend/src backend/examples backend/tests'
+for place in backend/benches backend/build.rs; do
+    [ ! -e "$place" ] || backend_rust="$backend_rust $place"
+done
+for tree in $backend_rust frontend/src frontend/tests; do
+    # Every place is a directory but the build script. The places
+    # read only once they are there are not missing when absent, and
+    # one that is there as something else than a directory holds no
+    # target Cargo would take.
+    case "$tree" in
+        backend/build.rs) ;;
+        backend/benches)
+            if [ ! -d "$tree" ]; then
+                fail "$tree is not a directory: Cargo takes no bench from it"
+                exit 1
+            fi
+            ;;
+        *)
+            if [ ! -d "$tree" ]; then
+                fail "$tree is missing or cannot be reached: the check would pass about nothing there"
+                exit 1
+            fi
+            ;;
+    esac
     # `-H`: a tree that is itself a symbolic link is read, as a grep
     # that is handed it searches it.
     if ! unread=$(find -H "$tree" -type f -exec cat {} + 2>&1 >/dev/null); then
@@ -235,6 +270,7 @@ permitted() {
         backend/src/sources/registry_test.rs | backend/src/sources/registry_prop_test.rs) return 0 ;;
         backend/src/sources/trusts.tsv | backend/src/sources/trusts_test.rs) return 0 ;;
         backend/src/sources/*/trusts.rs) return 0 ;;
+        backend/examples/measure_trusts/*) return 0 ;;
         "backend/src/scraper/$1/"* | "backend/src/scraper/$1.rs") return 0 ;;
         "backend/src/scraper/$1_"*.rs)
             # The one-file client's test files, in its directory and
@@ -296,7 +332,9 @@ occurrences() {
 
 observed=$(
     for name in $names; do
-        occurrences "$name" backend/src
+        for tree in $backend_rust; do
+            occurrences "$name" "$tree"
+        done
         occurrences "$name" frontend/src
         occurrences "$name" frontend/tests
     done | sort
@@ -377,7 +415,7 @@ differences=$(
         ' | sort
 )
 if [ -n "$differences" ]; then
-    fail "a video source is named outside its own directory, the registry and the trust files, or $ALLOW no longer says what the tree holds:"
+    fail "a video source is named outside its own directory, the registry, the trust files, its site client and the trusts' re-measure example, or $ALLOW no longer says what the tree holds:"
     printf '%s\n' "$differences" >&2
     printf '  Move what needs the name into the source'"'"'s directory or the registry, or have the caller pass it in.\n' >&2
     printf '  An entry is lowered or removed when its file names the source less. It is never raised and none is added.\n' >&2

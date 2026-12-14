@@ -47,6 +47,34 @@ pub fn same(a_secs: f64, b_secs: f64) -> bool {
     (a_secs - b_secs).abs() <= SAME_FLOOR_SECS.max(a_secs.min(b_secs) * SAME_SHARE)
 }
 
+/// What a second source's file says of a first file far from Kitsu's
+/// length, or one that could not be measured (section 4.5, step 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Second {
+    /// Both were measured and are the same length: the first is the
+    /// real episode, a long premiere, and plays.
+    Confirms,
+    /// The second is near Kitsu's length and is not the first's: the
+    /// first is the wrong file, and the second plays.
+    Replaces,
+    /// The second is far too and not the same, or was not measured:
+    /// the next source is asked.
+    SaysNothing,
+}
+
+/// What a second file of `theirs` seconds says of a first of `mine`,
+/// against Kitsu's length of `kitsu_min` minutes: the same length
+/// confirms the first, else a second near Kitsu's replaces it, else it
+/// says nothing. `None` is a file that could not be measured.
+#[must_use]
+pub fn second(mine: Option<f64>, theirs: Option<f64>, kitsu_min: u32) -> Second {
+    match (mine, theirs) {
+        (Some(a), Some(b)) if same(a, b) => Second::Confirms,
+        (_, Some(b)) if !far(b, kitsu_min) => Second::Replaces,
+        _ => Second::SaysNothing,
+    }
+}
+
 #[cfg(test)]
 #[path = "length_check_test.rs"]
 mod tests;
