@@ -148,7 +148,7 @@
 	"sources_check_dub": "дубляж совпадает со звуком субтитров",
 	"sources_check_length": "длина файла",
 	"sources_no_gate": "без блокировки",
-	"sources_dated_ahead": "дата позже сегодняшней",
+	"sources_dated_ahead": "уже, дата позже сегодняшней",
 	"sources_expired": "просрочено",
 	"sources_dub": "Дубляж",
 	"sources_dub_multi": "Несколько звуковых дорожек, есть дубляж",

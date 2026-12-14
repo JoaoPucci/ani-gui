@@ -148,7 +148,7 @@
 	"sources_check_dub": "dub is the sub's audio",
 	"sources_check_length": "file length",
 	"sources_no_gate": "no gate",
-	"sources_dated_ahead": "dated after today",
+	"sources_dated_ahead": "now, dated after today",
 	"sources_expired": "expired",
 	"sources_dub": "Dub",
 	"sources_dub_multi": "Several audio tracks, with a dub",
