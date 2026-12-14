@@ -39,6 +39,7 @@ mod onboarding;
 mod play_finished;
 pub(crate) mod play_routes;
 mod refill;
+pub(crate) mod sources;
 mod sse_abort;
 mod syncplay;
 mod update;
@@ -182,6 +183,8 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
             get(get_title_match).put(put_title_match),
         )
         .route("/api/settings", get(get_settings).put(put_settings))
+        .route("/api/sources", get(sources::list))
+        .route("/api/sources/check", post(sources::check))
         .route("/api/cache", delete(delete_cache))
         .route("/api/cache/images", delete(delete_image_cache))
         .route("/api/image", get(get_image))

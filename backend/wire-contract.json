@@ -678,6 +678,14 @@
         "kitsu_id"
       ]
     },
+    "SourceCheckBody": {
+      "accepts": [
+        "source"
+      ],
+      "requires": [
+        "source"
+      ]
+    },
     "StepsAsk": {
       "accepts": [
         "cap",
@@ -3214,6 +3222,91 @@
         "end_time": 180.5,
         "skip_type": "op",
         "start_time": 90.5
+      }
+    },
+    "SourceLine": {
+      "full": {
+        "about": "another",
+        "key": "settings_sources_line_same"
+      },
+      "min": {
+        "key": "settings_sources_line_same"
+      }
+    },
+    "SourceRow": {
+      "full": {
+        "id": "a-source",
+        "line": {
+          "about": "another",
+          "key": "settings_sources_line_same"
+        },
+        "locked": true,
+        "name": "a-source",
+        "next_trial_at": 1765000060,
+        "on": false,
+        "reachable": false,
+        "servers_of": [
+          "another"
+        ],
+        "since": 1765000000,
+        "sites": [
+          "a-source.invalid"
+        ],
+        "still_served_by": [
+          "another"
+        ],
+        "strikes": 1,
+        "usable_here": true
+      },
+      "min": {
+        "id": "a-source",
+        "line": {
+          "key": "settings_sources_line_same"
+        },
+        "locked": false,
+        "name": "a-source",
+        "on": true,
+        "reachable": true,
+        "servers_of": [],
+        "sites": [
+          "a-source.invalid"
+        ],
+        "still_served_by": [],
+        "strikes": 0,
+        "usable_here": true
+      }
+    },
+    "SourcesList": {
+      "full": {
+        "sources": [
+          {
+            "id": "a-source",
+            "line": {
+              "about": "another",
+              "key": "settings_sources_line_same"
+            },
+            "locked": true,
+            "name": "a-source",
+            "next_trial_at": 1765000060,
+            "on": false,
+            "reachable": false,
+            "servers_of": [
+              "another"
+            ],
+            "since": 1765000000,
+            "sites": [
+              "a-source.invalid"
+            ],
+            "still_served_by": [
+              "another"
+            ],
+            "strikes": 1,
+            "usable_here": true
+          }
+        ]
+      },
+      "min": {
+        "sources": []
       }
     },
     "StandardProgram": {

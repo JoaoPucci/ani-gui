@@ -74,6 +74,10 @@ import {
 	type CreateSessionResponse,
 	type DownloadArgs,
 	type DubCheck,
+	type SourceCheckBody,
+	type SourceLine,
+	type SourceRow,
+	type SourcesList,
 	type DownloadProgress,
 	type DownloadResponse,
 	type ExternalPlayerKind,
@@ -463,6 +467,23 @@ const RESPONSES: Record<string, Record<string, string>> = {
 	} satisfies Spec<CreateSessionResponse>,
 	PlayFinished: { marked: 'number|null' } satisfies Spec<PlayFinished>,
 	DubCheck: { state: 'string' } satisfies Spec<DubCheck>,
+	SourcesList: { sources: 'object[]' } satisfies Spec<SourcesList>,
+	SourceRow: {
+		id: 'string',
+		name: 'string',
+		on: 'boolean',
+		locked: 'boolean',
+		usable_here: 'boolean',
+		reachable: 'boolean',
+		since: '?number',
+		strikes: 'number',
+		next_trial_at: '?number',
+		sites: 'string[]',
+		servers_of: 'string[]',
+		line: 'object',
+		still_served_by: 'string[]'
+	} satisfies Spec<SourceRow>,
+	SourceLine: { key: 'string', about: '?string' } satisfies Spec<SourceLine>,
 	GuessSettle: { state: 'string', ticket: '?number' } satisfies Spec<GuessSettle>,
 	SessionSubtitle: {
 		lang: 'string',
@@ -1088,6 +1109,7 @@ const REQUESTS: Record<string, { spec: Record<string, string>; unsent?: string[]
 		} satisfies BodySpec<TitleMatchBody>
 	},
 	SearchBody: { spec: { query: 'required' } satisfies BodySpec<KitsuSearchBody> },
+	SourceCheckBody: { spec: { source: 'required' } satisfies BodySpec<SourceCheckBody> },
 	KitsuByMalIdsBody: { spec: { mal_ids: 'required' } satisfies BodySpec<KitsuByMalIdsBody> },
 	WatchOrderDayBody: {
 		spec: { today: 'required' } satisfies BodySpec<WatchOrderDayBody>

@@ -719,6 +719,61 @@ export interface Config {
 	sources_off?: string[];
 }
 
+/** The video sources as the Settings list draws them
+ *  (`GET /api/sources`): one row per source, in the order they are
+ *  asked in. Empty with the video sources' rollout switch off. */
+export interface SourcesList {
+	sources: SourceRow[];
+}
+
+/** A source's row in the Streaming sources list. Every word that
+ *  tells one source from another is data: its name, its sites, the
+ *  key of its line and the names it speaks of. The renderer names no
+ *  source. */
+export interface SourceRow {
+	/** The stable label the settings list it by when switched off,
+	 *  and "Check now" names it by. */
+	id: string;
+	/** Its name, a brand, never translated. */
+	name: string;
+	/** Switched on, kept on by the rule that some source stays on
+	 *  included. */
+	on: boolean;
+	/** Its switch cannot be turned off. */
+	locked: boolean;
+	/** This build can use it. */
+	usable_here: boolean;
+	/** It answers, as its health has it. */
+	reachable: boolean;
+	/** Down: since when; up: since it came back, absent when never
+	 *  down. Seconds since 1970-01-01. */
+	since?: number;
+	/** Down: its failures since it went down. Up: zero. */
+	strikes: number;
+	/** Down: when it may be tried again, seconds since 1970-01-01. */
+	next_trial_at?: number;
+	/** The sites its own requests start at. */
+	sites: string[];
+	/** The names of the sources whose video servers its list points at. */
+	servers_of: string[];
+	/** The line saying what it brings. */
+	line: SourceLine;
+	/** Switched off: the names of the sources switched on that still
+	 *  play video kept on its servers. */
+	still_served_by: string[];
+}
+
+/** A source's line, as a message key and the name it speaks of. */
+export interface SourceLine {
+	key: string;
+	about?: string;
+}
+
+/** What "Check now" sends: the source's label. */
+export interface SourceCheckBody {
+	source: string;
+}
+
 /** Single-size thumbnail Kitsu exposes for episodes (no tiny/small variants). */
 export interface KitsuEpisodeThumbnail {
 	original: string | null;
