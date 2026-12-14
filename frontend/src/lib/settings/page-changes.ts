@@ -67,6 +67,11 @@ export function createPageChanges() {
 				else failedKeys.add(key);
 			}
 		},
+		/** Whether `key` is still one of the page's changes. Stub. */
+		has(key: keyof Config): boolean {
+			void key;
+			return true;
+		},
 		/** The page closed: a change whose save failed goes with it, so a
 		 *  write it left behind sends only what is still to be saved, and
 		 *  never puts back a value another page saved since. */

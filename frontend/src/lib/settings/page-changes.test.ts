@@ -129,3 +129,21 @@ describe("a page's changes whose write failed", () => {
 		expect(changes.onto(cfg({ mode: 'sub' }), cfg({ mode: 'dub' })).mode).toBe('sub');
 	});
 });
+
+describe("whether a setting is still one of a page's changes", () => {
+	it('is so from its change until a write carrying it lands', () => {
+		const changes = createPageChanges();
+		expect(changes.has('mode')).toBe(false);
+		changes.mark(cfg({}), cfg({ mode: 'dub' }));
+		expect(changes.has('mode')).toBe(true);
+		changes.landed(cfg({ mode: 'dub' }), cfg({ mode: 'dub' }));
+		expect(changes.has('mode')).toBe(false);
+	});
+
+	it('is not, once dropped', () => {
+		const changes = createPageChanges();
+		changes.mark(cfg({}), cfg({ mode: 'dub' }));
+		changes.drop('mode');
+		expect(changes.has('mode')).toBe(false);
+	});
+});

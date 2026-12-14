@@ -84,12 +84,15 @@ function sourceRow(id: string, off: readonly string[]): SourceRow {
 /** Settings whose writes are held until released, read as last saved. */
 function heldSettings(start: Config) {
 	let stored = start;
-	const writes: { body: Config; release: () => void }[] = [];
+	const writes: { body: Config; release: (ok?: boolean) => void }[] = [];
 	server.use(
 		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
 		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
 			const body = (await request.json()) as Config;
-			await new Promise<void>((resolve) => writes.push({ body, release: resolve }));
+			const ok = await new Promise<boolean>((resolve) =>
+				writes.push({ body, release: (ok = true) => resolve(ok) })
+			);
+			if (!ok) return new HttpResponse('refused', { status: 500 });
 			stored = body;
 			return new HttpResponse(null, { status: 204 });
 		}),
@@ -117,6 +120,15 @@ const switchOf = (id: string) =>
 		`[data-testid="source-list"] [data-source="${id}"] input[type="checkbox"]`
 	);
 const language = () => target.querySelector<HTMLSelectElement>('select.select-input');
+const autoPlay = () =>
+	target.querySelector<HTMLInputElement>(
+		`input[aria-label="${m.settings_auto_play_next_aria_label()}"]`
+	);
+function pick(locale: string) {
+	const select = language()!;
+	select.value = locale;
+	select.dispatchEvent(new Event('change', { bubbles: true }));
+}
 
 describe('a language change while a switch press is still queued', () => {
 	it('reloads the page only once that press has saved', async () => {
@@ -177,5 +189,40 @@ describe('a language change while a switch press is still queued', () => {
 		});
 		expect(backend.stored().locale).toBe('en');
 		expect(reload.asked).toEqual([]);
+	});
+
+	it('a language an earlier write already saved reloads, though its own write fails', async () => {
+		const backend = heldSettings({ ...appConfig(), locale: 'en', sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(autoPlay()).not.toBeNull(), { timeout: 3000 });
+		autoPlay()!.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		// Pressed again, then the language picked, both behind that write.
+		autoPlay()!.click();
+		pick('ru');
+		backend.writes[0].release();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		// Built at its turn, the second press's write carries the language.
+		expect(backend.writes[1].body.locale).toBe('ru');
+		backend.writes[1].release();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		backend.writes[2].release(false);
+		await vi.waitFor(() => expect(reload.asked).toEqual(['ru']), { timeout: 3000 });
+		expect(backend.stored().locale).toBe('ru');
+	});
+
+	it('a language picked while another is saving is kept when that one fails', async () => {
+		const backend = heldSettings({ ...appConfig(), locale: 'en', sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(language()).not.toBeNull(), { timeout: 3000 });
+		pick('ru');
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		pick('es-419');
+		backend.writes[0].release(false);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.locale).toBe('es-419');
+		backend.writes[1].release();
+		await vi.waitFor(() => expect(reload.asked).toEqual(['es-419']), { timeout: 3000 });
+		expect(backend.stored().locale).toBe('es-419');
 	});
 });
