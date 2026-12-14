@@ -92,8 +92,12 @@ export function createSourcesControl(deps: SourcesDeps) {
 	};
 	let spoken = 0;
 	let queue: Promise<void> = Promise.resolve();
-	// Switches pressed whose write is still out, as pressed.
+	// Switches pressed whose write is still out, as pressed, and the
+	// press each was last pressed by: a save clears its source's flip
+	// only when it is that press's own.
 	const flips: Record<string, boolean> = {};
+	const lastPress: Record<string, number> = {};
+	let presses = 0;
 	// Moves when a switch's write starts and when it ends: rows asked
 	// for before it moved may predate that write, and are set aside.
 	let writes = 0;
@@ -121,7 +125,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 		}
 	}
 
-	async function save(id: string, on: boolean): Promise<void> {
+	async function save(id: string, on: boolean, press: number): Promise<void> {
 		writes += 1;
 		try {
 			await deps.saveOff(offAfter(deps.storedOff() ?? [], id, on));
@@ -130,8 +134,8 @@ export function createSourcesControl(deps: SourcesDeps) {
 		} finally {
 			// Written, refused, or told to a page that is gone: the reads
 			// that follow are what the backend kept, unless the switch was
-			// pressed again meanwhile.
-			if (flips[id] === on) delete flips[id];
+			// pressed again meanwhile, to either side.
+			if (lastPress[id] === press) delete flips[id];
 			writes += 1;
 		}
 		await reread();
@@ -146,8 +150,10 @@ export function createSourcesControl(deps: SourcesDeps) {
 		}
 		const on = !row.on;
 		flips[id] = on;
+		const press = ++presses;
+		lastPress[id] = press;
 		set({ nudged: false, rows: view.rows.map((r) => (r.id === id ? { ...r, on } : r)) });
-		const run = queue.then(() => save(id, on));
+		const run = queue.then(() => save(id, on, press));
 		queue = run.catch(() => {});
 		return run;
 	}
