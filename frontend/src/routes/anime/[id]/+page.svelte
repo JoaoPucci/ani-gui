@@ -97,7 +97,12 @@
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
-	import { beyondOffered, heldTop, playableTop } from '$lib/availability/episode-offer';
+	import {
+		beyondOffered,
+		heldTop,
+		playableTop,
+		playableUpTo
+	} from '$lib/availability/episode-offer';
 	import {
 		joinedMinutes,
 		joinedRange,
@@ -1796,9 +1801,18 @@
 	 *  on the button as its tile draws it, and checked again on a click.
 	 *  Read from the label the button shows, so the mark stays with the
 	 *  words while where Play goes is asked again. */
-	const playHeld = $derived(
-		sourcesOn && beyondOffered(labelEpisode(playState), playableEpisodeCount, offered)
-	);
+	let heldShown: { id: string; held: boolean } | null = null;
+	const playHeld = $derived.by(() => {
+		// While the row for the audio now asked is out, the mark stays as
+		// the label does: the answer it waits on decides it.
+		if (knownRow === UNKNOWN_ROW && heldShown?.id === id) return heldShown.held;
+		const held =
+			sourcesOn &&
+			!playUnaired &&
+			beyondOffered(labelEpisode(playState), playableEpisodeCount, offered);
+		heldShown = { id, held };
+		return held;
+	});
 
 	async function startPlay(ep: number, place?: number, asked?: 'sub') {
 		const title = playTitle();
@@ -1920,11 +1934,12 @@
 	// tiles and prefetch are gated by epAirState, but Continue with no
 	// history is episode 1 regardless of the cap — block the primary CTA
 	// too.
-	const nothingAiredYet = $derived(airedCap(episodeCap, airing) === 0);
+	const nothingAiredYet = $derived(airedCap(playableTop(episodeCap, offered), airing) === 0);
 	/** The same for Play, which also names an episode held back: a show
 	 *  whose every aired episode is held (a film no source carries yet)
 	 *  has something for Play to name and check again, while Download
-	 *  still has nothing to fetch. */
+	 *  still has nothing to fetch. Download counts the runs that play
+	 *  past a gap; only Play's test says the show has not aired. */
 	const playUnaired = $derived(airedCap(heldTop(episodeCap, offered), airing) === 0);
 
 	/** The primary button's words: when the show airs, before anything
@@ -2008,10 +2023,12 @@
 		const known = whileHeld(defaultEpisode(), actions.click());
 		const named = known instanceof Promise ? await known : known;
 		if (named === null || !detail || nothingAiredYet || airingIsPending) return;
-		// Play may name an episode held back; the dialog opens on the last
-		// episode that plays, the furthest it can fetch.
+		// Play may name an episode held back, past the last that plays or
+		// in a hole: the dialog opens on the last episode up to it that
+		// plays.
 		const top = airedCap(playableTop(episodeCap, offered), airing);
-		const episode = top !== null && top > 0 ? Math.min(named, top) : named;
+		const capped = top !== null && top > 0 ? Math.min(named, top) : named;
+		const episode = playableUpTo(capped, playableEpisodeCount, offered) ?? capped;
 		const mode = audio;
 		const quality = downloadQuality(config);
 		// `episode_count` must stay Kitsu's announced total — that's
@@ -2255,7 +2272,7 @@
 									class="btn btn-outline"
 									onclick={onDownload}
 									disabled={nothingAiredYet || airingIsPending}
-									title={nothingAiredYet ? m.detail_ep_unaired_tooltip() : undefined}
+									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
 								>
 									<span aria-hidden="true">↓</span>
 									<span>{m.detail_download_button()}</span>
@@ -2726,9 +2743,9 @@
 									{@const join = joinStartingAt(n, offered)}
 									{@const capGated =
 										!air.unaired && beyondOffered(n, playableEpisodeCount, offered)}
-									<!-- A joined file is timed as on the main grid. The grid is
-									     drawn only while no count is known, so nothing on it is
-									     held past one. -->
+									<!-- With the sources on, a held episode and a joined file
+									     say what they say on the main grid. -->
+									{@const heldHere = sourcesOn && capGated && availability !== false}
 									{@const fileMinutes = join ? joinedMinutes(join) : null}
 									<li
 										class:ep-highlight={n === highlightTile}
@@ -2784,11 +2801,16 @@
 												<span class="ep-title"
 													>{m.detail_episode_placeholder_title({ num: String(n) })}</span
 												>
-												<span class="ep-meta"
-													>{fileMinutes
-														? m.detail_episode_length_suffix({ minutes: String(fileMinutes) })
-														: m.detail_episode_placeholder_meta()}</span
-												>
+												<span class="ep-meta">
+													{#if heldHere}
+														<span class="ep-not-listed-label ep-held-label">
+															<span>{m.detail_ep_held()}</span>
+															<span class="ep-held-again">{m.detail_ep_held_again()}</span>
+														</span>
+													{:else if fileMinutes}{m.detail_episode_length_suffix({
+															minutes: String(fileMinutes)
+														})}{:else}{m.detail_episode_placeholder_meta()}{/if}
+												</span>
 											</span>
 										</button>
 									</li>

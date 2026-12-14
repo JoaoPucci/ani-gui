@@ -59,9 +59,14 @@ export function playableUpTo(
 	count: number | null,
 	offered: OfferedEpisodes | null
 ): number | null {
-	void count;
-	void offered;
-	return episode;
+	if (!beyondOffered(episode, count, offered)) return episode;
+	// Past the count: the count plays, and so does every run past a gap
+	// up to where it ends, all below the episode.
+	let best = count !== null && count >= 1 ? count : null;
+	for (const span of offered?.alsoPlayable ?? []) {
+		if (span.to < episode && span.to >= 1) best = Math.max(best ?? span.to, span.to);
+	}
+	return best;
 }
 
 /** The last episode a Continue card or a show page's Play may name: as
