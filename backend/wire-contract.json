@@ -3319,6 +3319,7 @@
         "checked": true,
         "sources": [
           {
+            "health_stamp": 1765000000000,
             "id": "a-source",
             "line": {
               "about": "another",
@@ -3460,6 +3461,7 @@
     },
     "SourceRow": {
       "full": {
+        "health_stamp": 1765000000000,
         "id": "a-source",
         "line": {
           "about": "another",
@@ -3484,6 +3486,7 @@
         "usable_here": true
       },
       "min": {
+        "health_stamp": 1765000000000,
         "id": "a-source",
         "line": {
           "key": "settings_sources_line_same"
@@ -3600,6 +3603,7 @@
       "full": {
         "sources": [
           {
+            "health_stamp": 1765000000000,
             "id": "a-source",
             "line": {
               "about": "another",

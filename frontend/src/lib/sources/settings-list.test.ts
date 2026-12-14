@@ -23,6 +23,7 @@ function row(id: string, over: Partial<SourceRow> = {}): SourceRow {
 		usable_here: true,
 		reachable: true,
 		strikes: 0,
+		health_stamp: 0,
 		sites: [`${id}.invalid`],
 		servers_of: [],
 		line: { key: 'settings_sources_line_most' },
@@ -382,11 +383,16 @@ describe('a check beside the rest of the list', () => {
 
 describe('rows read before a switch was saved', () => {
 	/** A backend over `rows` that keeps `stored` as its switched-off
-	 *  list: every read and check answer is taken when it is asked. */
+	 *  list: every read and check answer is taken when it is asked, and
+	 *  each reading is stamped past the one before it. */
 	function backed(rows: SourceRow[]) {
 		const stored = rows.filter((r) => !r.on).map((r) => r.id);
 		const t = control(rows, stored);
-		const now = () => rows.map((r) => ({ ...r, on: !stored.includes(r.id) }));
+		let stamp = 0;
+		const now = () => {
+			stamp += 1;
+			return rows.map((r) => ({ ...r, on: !stored.includes(r.id), health_stamp: stamp }));
+		};
 		t.deps.read.mockImplementation(async () => list(...now()));
 		t.deps.check.mockImplementation(async () => checked(...now()));
 		t.deps.saveOff.mockImplementation(async (off: string[]) => {
@@ -462,6 +468,48 @@ describe('rows read before a switch was saved', () => {
 		await checking;
 		expect(t.last().rows[0].reachable).toBe(true);
 		expect(t.last().checkedAt).toEqual({ a: 1_000 });
+	});
+
+	it("a check's answer read before another row's check recorded its health leaves that health as recorded", async () => {
+		const rows = [row('a', { reachable: false }), row('b')];
+		const t = backed(rows);
+		await t.c.load();
+		// b's answer is read while a is still down, and held.
+		const answer = t.held(checked(...t.now()));
+		t.deps.check.mockImplementationOnce(() => answer.out);
+		const checking = t.c.checkNow('b');
+		// a's check records it answering, and its answer comes first.
+		rows[0].reachable = true;
+		await t.c.checkNow('a');
+		expect(t.last().rows[0].reachable).toBe(true);
+		answer.release();
+		await checking;
+		expect(t.last().rows[0].reachable).toBe(true);
+		expect(t.last().rows[0].health_stamp).toBe(3);
+	});
+
+	it("a read of the rows taken before a row's check recorded its health leaves that health as recorded", async () => {
+		const rows = [row('a', { reachable: false }), row('b')];
+		const t = backed(rows);
+		await t.c.load();
+		// The read after b's switch is saved is taken at once and held.
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		t.deps.read.mockImplementationOnce(async () => {
+			const read = list(...t.now());
+			await gate;
+			return read;
+		});
+		const toggling = t.c.toggle('b');
+		await vi.waitFor(() => expect(t.deps.read).toHaveBeenCalledTimes(2));
+		rows[0].reachable = true;
+		await t.c.checkNow('a');
+		expect(t.last().rows[0].reachable).toBe(true);
+		release();
+		await toggling;
+		expect(t.last().rows[0].reachable).toBe(true);
+		// The rest of that read is drawn: b's switch as saved.
+		expect(onOf(t.last(), 'b')).toBe(false);
 	});
 
 	it('a switch pressed before the list is read saves nothing', async () => {

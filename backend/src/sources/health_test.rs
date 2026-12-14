@@ -254,3 +254,26 @@ fn a_record_that_cannot_be_read_is_taken_for_a_source_that_is_up() {
     crate::cache::meta_cache_put(&pool, &key, "not a record", 3_600).expect("spoil");
     assert_eq!(kept(&pool, ORDER[0]), Health::default());
 }
+
+#[test]
+fn each_reading_of_a_record_is_stamped_past_every_reading_before_it() {
+    let pool = pool();
+    let (_, first) = kept_stamped(&pool, ORDER[0], 5_000);
+    // The same millisecond, and a clock that went back.
+    let (_, second) = kept_stamped(&pool, ORDER[1], 5_000);
+    let (_, third) = kept_stamped(&pool, ORDER[0], 10);
+    assert!(first >= 5_000, "{first}");
+    assert!(second > first, "{first} then {second}");
+    assert!(third > second, "{second} then {third}");
+}
+
+#[test]
+fn a_reading_stamped_after_a_record_carries_it() {
+    let pool = pool();
+    let (before, early) = kept_stamped(&pool, ORDER[0], 1_000);
+    record(&pool, ORDER[0], Outcome::Failed(Failure::AtOnce), 1);
+    let (after, late) = kept_stamped(&pool, ORDER[0], 1_000);
+    assert_eq!(before, Health::default());
+    assert_eq!(after, down(1, 1, 1 + MIN));
+    assert!(late > early, "{early} then {late}");
+}

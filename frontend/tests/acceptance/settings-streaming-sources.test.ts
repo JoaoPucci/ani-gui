@@ -72,6 +72,7 @@ function row(id: string, over: Partial<SourceRow> = {}): SourceRow {
 		usable_here: true,
 		reachable: true,
 		strikes: 0,
+		health_stamp: 0,
 		sites: [`${id}.invalid`],
 		servers_of: [],
 		line: { key: 'settings_sources_line_most' },

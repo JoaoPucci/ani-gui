@@ -35,6 +35,7 @@ fn source_row(full: bool) -> SourceRow {
         since: some(full, 1_765_000_000),
         strikes: u32::from(full),
         next_trial_at: some(full, 1_765_000_060),
+        health_stamp: 1_765_000_000_000,
         sites: vec!["a-source.invalid".into()],
         servers_of: another(),
         line: source_line(full),

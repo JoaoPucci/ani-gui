@@ -420,3 +420,26 @@ async fn a_check_the_apps_own_gate_holds_back_asked_nothing_and_records_nothing(
     assert_eq!(row(rows, first)["usable_here"], true, "{body}");
     assert_eq!(health::kept(&state.cache_pool, first), before);
 }
+
+#[tokio::test]
+async fn each_row_carries_the_stamp_of_its_health_reading_and_a_check_reads_past_a_list_before_it()
+{
+    let seated = seat(true, &[], false, TableProvider::new());
+    let first = by_number()[0];
+    let before = list(&seated.state).await;
+
+    let (status, body) = check(&seated.state, first).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let after = body["sources"].as_array().expect("a list");
+    let stamp = |rows: &[Value], id| row(rows, id)["health_stamp"].as_u64().expect("a stamp");
+    for &id in ORDER {
+        assert!(
+            stamp(after, id) > stamp(&before, id),
+            "{id:?}: {} then {}",
+            stamp(&before, id),
+            stamp(after, id)
+        );
+    }
+    assert!(stamp(&before, first) > 0);
+}

@@ -762,6 +762,10 @@ export interface SourceRow {
 	strikes: number;
 	/** Down: when it may be tried again, seconds since 1970-01-01. */
 	next_trial_at?: number;
+	/** The stamp of the reading its health was taken from: of two rows
+	 *  of one source, the one with the later stamp was read after every
+	 *  record the other carries. */
+	health_stamp: number;
 	/** The sites its own requests start at. */
 	sites: string[];
 	/** The names of the sources whose video servers its list points at. */

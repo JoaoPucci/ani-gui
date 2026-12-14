@@ -490,6 +490,7 @@ const RESPONSES: Record<string, Record<string, string>> = {
 		since: '?number',
 		strikes: 'number',
 		next_trial_at: '?number',
+		health_stamp: 'number',
 		sites: 'string[]',
 		servers_of: 'string[]',
 		line: 'object',

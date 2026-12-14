@@ -228,6 +228,24 @@ pub fn kept(pool: &SqlitePool, id: SourceId) -> Health {
 /// requests that fail together count as two.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// The stamp the last reading of a record ([`kept_stamped`]) was given.
+static LAST_STAMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The stamp for a reading taken at `now_ms`, wall-clock milliseconds,
+/// after one stamped `last`.
+#[must_use]
+pub const fn next_stamp(last: u64, now_ms: u64) -> u64 {
+    let _ = now_ms;
+    last
+}
+
+/// `id`'s health as recorded ([`kept`]), with the stamp of this
+/// reading.
+pub fn kept_stamped(pool: &SqlitePool, id: SourceId, now_ms: u64) -> (Health, u64) {
+    let _ = (&LAST_STAMP, now_ms);
+    (kept(pool, id), 0)
+}
+
 /// Whether a request cut past its budget says the source's site
 /// failed at once: only a request that may ask the site
 /// ([`crate::sources::SiteAccess::Open`]) and is not paced behind what

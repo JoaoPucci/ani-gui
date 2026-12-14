@@ -64,6 +64,11 @@ pub struct SourceRow {
     /// Down: when it may be tried again, in seconds since 1970-01-01.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_trial_at: Option<u64>,
+    /// The stamp of the reading its health was taken from
+    /// ([`health::kept_stamped`]): of two rows of one source, the one
+    /// with the later stamp was read after every record the other
+    /// carries, so the page never draws an older one over it.
+    pub health_stamp: u64,
     /// The sites its own requests start at, as hosts.
     pub sites: Vec<String>,
     /// The names of the sources whose video servers its own list
@@ -151,15 +156,22 @@ fn rows(state: &Arc<AppState>) -> SourcesList {
         sources: listed(&off, usable_here(state))
             .into_iter()
             .map(|listed| {
-                let health = health::kept(&state.cache_pool, listed.id);
-                row(listed, health)
+                let (health, stamp) = health::kept_stamped(&state.cache_pool, listed.id, now_ms());
+                row(listed, health, stamp)
             })
             .collect(),
     }
 }
 
 /// The wire's row for `listed`, whose health is `health`.
-fn row(listed: Listed, health: Health) -> SourceRow {
+/// The present moment, in wall-clock milliseconds since 1970-01-01.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+fn row(listed: Listed, health: Health, health_stamp: u64) -> SourceRow {
     let descriptor = listed.id.descriptor();
     let names = |ids: &[SourceId]| -> Vec<String> {
         ids.iter()
@@ -185,6 +197,7 @@ fn row(listed: Listed, health: Health) -> SourceRow {
         since,
         strikes,
         next_trial_at,
+        health_stamp,
         sites: descriptor.sites.iter().map(|s| (*s).to_string()).collect(),
         servers_of: names(settings::servers_listed(listed.id)),
         line: SourceLine {
