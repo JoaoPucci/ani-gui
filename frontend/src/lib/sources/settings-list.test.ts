@@ -324,3 +324,34 @@ describe('"Check now" over the sources that are on', () => {
 		expect(t.last().said).toEqual({ kind: 'reachable', name: 'name-b', n: 1 });
 	});
 });
+
+describe('a check beside the rest of the list', () => {
+	it('an answer it cannot read still ends the check, and says it could not check', async () => {
+		const t = control([row('a')]);
+		await t.c.load();
+		t.deps.check.mockResolvedValueOnce({} as SourceCheckAnswer);
+		await t.c.checkNow('a');
+		expect(t.last().checking).toEqual([]);
+		expect(t.last().said).toEqual({ kind: 'unchecked', name: 'name-a', n: 1 });
+		expect(t.last().rows?.map((r) => r.id)).toEqual(['a']);
+	});
+
+	it('a switch pressed while its write is out stays as pressed, and "Check now" leaves it', async () => {
+		const rows = [row('a'), row('b')];
+		const t = control(rows);
+		await t.c.load();
+		let release = () => {};
+		t.deps.saveOff.mockImplementationOnce(
+			() => new Promise<void>((resolve) => (release = resolve))
+		);
+		const toggled = t.c.toggle('b');
+		// The answer was read before the write landed: it has b on.
+		await t.c.checkNow('a');
+		expect(t.last().rows.find((r) => r.id === 'b')?.on).toBe(false);
+		await t.c.checkOn();
+		expect(t.deps.check.mock.calls).toEqual([['a'], ['a']]);
+		expect(t.last().rows.find((r) => r.id === 'b')?.on).toBe(false);
+		release();
+		await toggled;
+	});
+});

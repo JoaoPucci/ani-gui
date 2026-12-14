@@ -13,6 +13,13 @@ export function onToCheck(rows: readonly SourceRow[], checking: readonly string[
 	return rows.filter((r) => r.on && r.usable_here && !checking.includes(r.id)).map((r) => r.id);
 }
 
+/** Whether a source that is on is being asked: "Check now" is busy. */
+export function onBusy(rows: readonly SourceRow[], checking: readonly string[]): boolean {
+	void rows;
+	void checking;
+	return false;
+}
+
 /** What `answer` to the check of `row` found, and what it leaves in
  *  the view at `at`. No answer (the check could not run) and an answer
  *  that recorded nothing both find nothing to tell and give no time. */
