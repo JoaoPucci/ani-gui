@@ -3,7 +3,8 @@
  * page's buttons unmount with the state they belong to — the paging
  * folio's Try again as its page loads and Load more at the search's
  * end, the discovery notice's Try again as the rows load again — and
- * focus that sat on one would otherwise fall to the page body.
+ * focus that sat on one would otherwise fall to the page body. The show
+ * page's episode note keeps its Try again the same way.
  */
 
 /** A control that can report focus, and a destination that takes it. */

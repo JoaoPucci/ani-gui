@@ -25,6 +25,7 @@
 	"episode_title_fallback": "Episode {num}",
 	"episode_extra_title_fallback": "Extra {num}",
 	"episodes_error_message": "Couldn't load episode details from Kitsu. The list above shows the playable episodes instead.",
+	"episodes_retry": "Try again",
 	"episodes_heading": "Episodes",
 	"episodes_jump_label": "jump",
 	"episodes_jump_placeholder": "ep #",

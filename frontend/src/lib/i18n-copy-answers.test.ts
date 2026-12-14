@@ -305,6 +305,7 @@ describe('one phrase per term', () => {
 describe('a retry button has one label per locale', () => {
 	const RETRY_KEYS = [
 		'account_signin_unknown_action',
+		'detail_episodes_retry',
 		'search_discovery_retry',
 		'search_paging_retry',
 		'watchorder_franchise_retry'
