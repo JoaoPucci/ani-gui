@@ -261,4 +261,22 @@ describe('a Continue card onto an episode with no dub', () => {
 		});
 		expect(plays()[1].get('episode')).toBe('5');
 	});
+
+	it('is the failure it was with the sources off', async () => {
+		launchedWith(false);
+		mountRow(4, () => availabilityAnswer({ available: true, episode_count: 10 }), 'dub');
+
+		await vi.waitFor(() => expect(offers(5)).toBe(true), { timeout: 8000 });
+		card()!.click();
+		await vi.waitFor(() => expect(plays().length).toBe(1), { timeout: 8000 });
+		FakeEventSource.instances[0].fail({
+			kind: 'no_dub',
+			key: 'error.play.no_dub',
+			sub_served: true
+		});
+		await vi.waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 8000 });
+		// The released failure: no offer to watch with subtitles.
+		expect(dialog()?.textContent).not.toContain(m.play_dub_none_watch_subbed());
+		expect(plays().map((p) => p.get('mode'))).toEqual(['dub']);
+	});
 });
