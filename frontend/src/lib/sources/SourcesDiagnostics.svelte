@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { sourcesDiagnostics, type SourceDiagnostics, type TrustRow } from '$lib/api';
+	import { sourcesDiagnostics, type TrustRow } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { clockOf } from './clock';
@@ -20,8 +20,10 @@
 		dubLines,
 		gateText,
 		lengthLines,
+		orderTrustState,
 		readDiagnostics,
 		selfCheckLines,
+		standingText,
 		trustState,
 		whyText,
 		type DiagnosticsState
@@ -41,17 +43,6 @@
 	});
 
 	const clock = (secs: number) => clockOf(secs * 1000, Date.now(), getLocale());
-	const orderState = (trust: TrustRow) =>
-		trust.standing === 'trusted'
-			? m.diagnostics_sources_state_trusted()
-			: m.diagnostics_sources_state_checked();
-	// A source this build cannot make is never asked: it has no health.
-	const standing = (row: SourceDiagnostics) =>
-		!row.usable_here
-			? m.diagnostics_sources_not_here()
-			: row.reachable
-				? m.diagnostics_sources_reachable()
-				: m.diagnostics_sources_unreachable({ time: clock(row.since ?? 0) });
 </script>
 
 {#snippet trusts(rows: TrustRow[], stateOf: (trust: TrustRow) => string, heading: string)}
@@ -119,7 +110,7 @@
 			<h3 id="sources-diagnostics-order">{m.diagnostics_sources_order()}</h3>
 			<p>{told.sources.map((s) => s.name).join(', ')}</p>
 			{#if told.order.length > 0}
-				{@render trusts(told.order, orderState, 'sources-diagnostics-order')}
+				{@render trusts(told.order, orderTrustState, 'sources-diagnostics-order')}
 			{/if}
 		</div>
 		{#each told.sources as row (row.id)}
@@ -131,7 +122,10 @@
 						><span class="label">{m.diagnostics_sources_switch()}</span>
 						{row.on ? m.diagnostics_sources_on() : m.diagnostics_sources_off()}</span
 					>
-					<span><span class="label">{m.diagnostics_sources_standing()}</span> {standing(row)}</span>
+					<span
+						><span class="label">{m.diagnostics_sources_standing()}</span>
+						{standingText(row, clock)}</span
+					>
 					<!-- Nobody asks a source this build cannot make: the strikes and
 					     trial its health kept from a build that could are not drawn. -->
 					{#if row.usable_here}

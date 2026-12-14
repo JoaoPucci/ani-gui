@@ -10,7 +10,7 @@
 import type { SelfCheckHit, SourceDiagnostics, SourcesDiagnostics, Unasked } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
 
-export { checkLabel, daysLeftText, gateText, trustState } from './trust-view';
+export { checkLabel, daysLeftText, gateText, orderTrustState, trustState } from './trust-view';
 
 /** One count: its label and its value. */
 export type Line = [string, number];
@@ -20,6 +20,15 @@ export type DiagnosticsState =
 	| { kind: 'loading' }
 	| { kind: 'failed' }
 	| { kind: 'ready'; told: SourcesDiagnostics };
+
+/** The source's standing, its time given by `clock`. A source this
+ *  build cannot make is never asked: it has no health, and says so. */
+export function standingText(row: SourceDiagnostics, clock: (secs: number) => string): string {
+	if (!row.usable_here) return m.diagnostics_sources_not_here();
+	return row.reachable
+		? m.diagnostics_sources_reachable()
+		: m.diagnostics_sources_unreachable({ time: clock(row.since ?? 0) });
+}
 
 /** What the dub check found, with the self-check's counts where the
  *  source has an entry in its record. */

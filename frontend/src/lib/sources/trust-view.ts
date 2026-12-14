@@ -16,6 +16,14 @@ export function checkLabel(check: string): string {
 	return check;
 }
 
+/** The state of the order's own trust: trusted or checked, as it
+ *  declares it. */
+export function orderTrustState(trust: TrustRow): string {
+	return trust.standing === 'trusted'
+		? m.diagnostics_sources_state_trusted()
+		: m.diagnostics_sources_state_checked();
+}
+
 /** The trust's state: trusted, checked, or, for a trusted dub check,
  *  checked here all the same once this install caught the source, or
  *  while the self-check's record cannot be read. */
