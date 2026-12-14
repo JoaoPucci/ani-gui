@@ -37,11 +37,10 @@
 	import { setLocale as paraglideSetLocale } from '$lib/paraglide/runtime';
 	import { applyLocale } from '$lib/settings/apply-locale';
 	import type { WatchOrder } from '$lib/api';
-	import { watchOrderSaved } from '$lib/watch-order/session-memo';
 	import { flagOn } from '$lib/flags';
 	import SourceList from '$lib/sources/SourceList.svelte';
 	import { saveSourcesOff } from '$lib/settings/sources-off-save';
-	import { createWriteChain, sendInTurn } from '$lib/settings/write-chain';
+	import { createWriteChain, saveLanded, sendInTurn } from '$lib/settings/write-chain';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
 		{ key: 'released', label: m.watchorder_setting_released }
@@ -115,6 +114,13 @@
 	// One write at a time, each sending the settings as they stand at
 	// its turn ($lib/settings/write-chain).
 	const inTurn = createWriteChain();
+	// A save landed, whichever control made it ($lib/settings/write-chain).
+	function saveDone(sent: Config) {
+		const next = saveLanded({ savedOrder, errorBlock }, sent, Date.now());
+		savedOrder = next.savedOrder;
+		savedAt = next.savedAt;
+		errorBlock = next.errorBlock;
+	}
 	async function persist(next: Config) {
 		// Cancel any pending debounced write before the explicit
 		// save lands. Otherwise a user who types into a text input
@@ -128,12 +134,7 @@
 		}
 		cfg = next;
 		try {
-			const sent = await sendInTurn(inTurn, () => cfg, settingsPut);
-			// The shows remembered this session were read in the order
-			// saved before ($lib/watch-order/session-memo).
-			savedOrder = watchOrderSaved(savedOrder, sent.watch_order);
-			savedAt = Date.now();
-			errorBlock = landed(errorBlock, 'save');
+			saveDone(await sendInTurn(inTurn, () => cfg, settingsPut));
 		} catch (e) {
 			errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e));
 		}
@@ -153,11 +154,7 @@
 				write: (next) => (cfg = next),
 				put: settingsPut,
 				inTurn,
-				landed: (sent) => {
-					savedOrder = watchOrderSaved(savedOrder, sent.watch_order);
-					savedAt = Date.now();
-					errorBlock = landed(errorBlock, 'save');
-				}
+				landed: saveDone
 			},
 			off
 		);

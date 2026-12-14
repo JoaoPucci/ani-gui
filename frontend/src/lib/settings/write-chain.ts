@@ -10,6 +10,8 @@
  */
 
 import type { Config } from '$lib/api';
+import { watchOrderSaved } from '$lib/watch-order/session-memo';
+import { landed, type ErrorBlock } from './error-block';
 
 /** Run writes one at a time: `run(write)` starts `write` once every
  *  write run before it has settled, and answers what it answers. */
@@ -37,4 +39,22 @@ export function sendInTurn(
 		await put(cfg);
 		return cfg;
 	});
+}
+
+/** What the page holds once a save of `sent` landed at `now`: the
+ *  order the shows are read in is the one saved (a new one forgets the
+ *  answers remembered in the old, $lib/watch-order/session-memo), the
+ *  time it saved, and the error block down if it was about a save.
+ *  Every save of the page lands through it, whichever control made it,
+ *  since a write carries what a failed one before it left. */
+export function saveLanded(
+	page: { savedOrder: string | null; errorBlock: ErrorBlock },
+	sent: Config,
+	now: number
+): { savedOrder: string; savedAt: number; errorBlock: ErrorBlock } {
+	return {
+		savedOrder: watchOrderSaved(page.savedOrder, sent.watch_order),
+		savedAt: now,
+		errorBlock: landed(page.errorBlock, 'save')
+	};
 }

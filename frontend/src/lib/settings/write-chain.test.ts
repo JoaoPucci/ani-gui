@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Config } from '$lib/api';
-import { createWriteChain, sendInTurn } from './write-chain';
+import { createWriteChain, saveLanded, sendInTurn } from './write-chain';
 
 const config = (mode: 'sub' | 'dub') => ({ mode }) as Config;
 
@@ -53,5 +53,21 @@ describe("the Settings page's writes", () => {
 		const put = vi.fn(async () => {});
 		await expect(sendInTurn(createWriteChain(), () => null, put)).rejects.toThrow();
 		expect(put).not.toHaveBeenCalled();
+	});
+});
+
+describe('a save that lands', () => {
+	it('keeps the order saved, its time, and takes down a save failure, not a clear failure', () => {
+		const saved = { ...config('sub'), watch_order: 'released' } as Config;
+		const fromSave = { action: 'save' as const, detail: 'refused' };
+		const fromClear = { action: 'clear_history' as const, detail: 'refused' };
+		expect(saveLanded({ savedOrder: 'linked', errorBlock: fromSave }, saved, 5)).toEqual({
+			savedOrder: 'released',
+			savedAt: 5,
+			errorBlock: null
+		});
+		expect(saveLanded({ savedOrder: null, errorBlock: fromClear }, saved, 6).errorBlock).toBe(
+			fromClear
+		);
 	});
 });
