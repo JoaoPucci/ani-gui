@@ -337,12 +337,30 @@ async fn with_the_switch_on_a_range_keeps_the_copy_its_first_served_episode_came
 }
 
 /// A range that skips every episode it names fails as its first
-/// episode's own download would: a dub range of a show nothing has a
-/// dub of says the episode has no dub.
+/// episode's own download would: a dub range of a show whose every
+/// dub file was found to be the sub says the episode has no dub.
 #[tokio::test]
 async fn with_the_switch_on_a_dub_range_nothing_has_a_dub_of_fails_as_no_dub() {
     let kitsu = kitsu().await;
     let state = copies_lacking(&kitsu, true, 2, &[]);
+    // The listing source's dub file of each episode was found to hold
+    // the sub, and is noted so: the plan passes it over for that.
+    let now = crate::sources::facts::now();
+    let listing = *ORDER
+        .iter()
+        .find(|id| id.descriptor().addressing != Addressing::ByTrackerNumber)
+        .expect("a listing source");
+    for episode in [1, 2] {
+        let spot = crate::sources::notes::Spot {
+            source: listing,
+            kitsu_id: "1".into(),
+            audio: crate::sources::Audio::Dub,
+            at: String::new(),
+            episode,
+        };
+        crate::sources::notes::note_bad(&state.cache_pool, &spot, now);
+        crate::sources::dub::kept::mark_no_dub(&state.cache_pool, &spot, true);
+    }
     let (outcome, calls, progress) = episodes_in(&state, true, None, "1-2", ("dub", 2)).await;
     assert!(
         matches!(outcome, Err(AniError::NoDub { .. })),
