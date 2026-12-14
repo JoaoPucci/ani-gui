@@ -425,6 +425,7 @@
 		leftPartWay,
 		modeOf,
 		versionOf,
+		stepsCap: (kitsuId, cap) => continueCap(showOffers, kitsuId, cap),
 		steps: (asks) => askSteps(asks, { signal: pageReads.signal })
 	});
 

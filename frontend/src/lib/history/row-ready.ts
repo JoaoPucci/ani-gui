@@ -1,6 +1,7 @@
 import type { HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import { EPISODES_KITSU_PAGE_SIZE } from './resolve';
 import { continueAsk } from './continue-ask';
+import { stepsCapOf } from './resume-asks';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 
 export interface ContinueRowReadyDeps {
@@ -142,7 +143,9 @@ export function makeContinueRowReadyHandler(
 		// to episode 2 (last+1=1+1) instead of reading as a no-history
 		// row. The home card reads the raw ep_no the same way
 		// ($lib/history/continue-ask).
-		const cap = playableCount ?? match.episode_count ?? null;
+		// The cap the card's click asks with: past a gap and through the
+		// episodes held back, so the details fetched are the card's.
+		const cap = stepsCapOf(deps.stepsCap, match.id, playableCount ?? match.episode_count ?? null);
 		const call = ++calls;
 		void deps
 			.steps([continueAsk(entry, match.id, cap, deps.leftPartWay, deps.modeOf, deps.versionOf)])
