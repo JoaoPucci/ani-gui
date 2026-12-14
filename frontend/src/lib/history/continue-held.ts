@@ -17,7 +17,7 @@
  */
 
 import type { KitsuAnimeRef } from '$lib/api';
-import type { PageAvailability } from '$lib/availability/offer';
+import { unreached, type PageAvailability } from '$lib/availability/offer';
 import { establishesNothing } from '$lib/availability/verdict';
 import {
 	beyondOffered,
@@ -137,15 +137,7 @@ export async function checkHeldAgain(episode: number, deps: CheckHeldDeps): Prom
 	if (back) deps.play();
 	// Held only because the source that has it did not answer: nobody
 	// said whether it can be played.
-	else if (unreached(episode, answer)) deps.couldNotCheck();
+	else if (unreached(episode, answer.unreachable)) deps.couldNotCheck();
 	else deps.stillHeld();
 	return back;
-}
-
-/** Whether `answer` holds `episode` back because a source that may
- *  have it did not answer, as a show page's check again reads it
- *  ($lib/detail/cap-gate-verdict). */
-function unreached(episode: number, answer: HeldAnswer): boolean {
-	const n = Math.floor(episode);
-	return (answer.unreachable ?? []).some((run) => run.from <= n && n <= run.to);
 }

@@ -8,6 +8,7 @@
 
 import type { CapGateAnswer, CapGateRefresh } from './cap-gate-probe';
 import { beyondOffered } from '$lib/availability/episode-offer';
+import { unreached } from '$lib/availability/offer';
 
 /** What an answer comes to for the episode clicked. */
 export type CapGateVerdict =
@@ -38,7 +39,7 @@ export function verdictFor(episode: number, answer: CapGateAnswer | null): CapGa
 	// An episode held back because the source that had it did not
 	// answer was not read for: saying it is still not there would
 	// claim the catalogue was.
-	if (unreached(episode, answer)) return { kind: 'failed', refresh };
+	if (unreached(episode, answer.unreachable)) return { kind: 'failed', refresh };
 	// `beyondOffered` decides the rest, rather than a
 	// fresh comparison: the rule that dimmed the tile has
 	// to be the rule that un-dims it, half-episode
@@ -55,13 +56,6 @@ export function verdictFor(episode: number, answer: CapGateAnswer | null): CapGa
 		return { kind: 'still-gated', refresh };
 	}
 	return { kind: 'cleared', count: refresh.count, refresh };
-}
-
-/** Whether `answer` holds `episode` back because a source that may
- *  have it did not answer. */
-function unreached(episode: number, answer: CapGateAnswer): boolean {
-	const n = Math.floor(episode);
-	return (answer.unreachable ?? []).some((run) => run.from <= n && n <= run.to);
 }
 
 /**
