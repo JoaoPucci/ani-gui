@@ -1302,6 +1302,8 @@ test("every IPC channel refuses a sender that is not the app's document", async 
         "ani-gui:window:close",
         "ani-gui:window:is-maximized",
         "ani-gui:active-downloads",
+        "ani-gui:settings:pending",
+        "ani-gui:settings:flushed",
         "ani-gui:read-config-locale",
         "ani-gui:internal-secret",
       ]),

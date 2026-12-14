@@ -48,6 +48,10 @@ test('a value typed just before the window closes is saved', async () => {
 		XDG_CACHE_HOME: path.join(dir, 'cache'),
 		XDG_DATA_HOME: path.join(dir, 'data'),
 		ANI_GUI_UNATTENDED: '1'
+	}).catch((err: unknown) => {
+		// A launch that never starts leaves the profile to remove here.
+		removeAfterExit(dir);
+		throw err;
 	});
 	try {
 		const page = await appWindow(app);
