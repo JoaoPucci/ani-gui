@@ -145,6 +145,9 @@ const switchOf = (id: string) =>
 	(rowOf(id)?.querySelector('input[type="checkbox"]') ?? null) as HTMLInputElement | null;
 const checkOf = (id: string) =>
 	(rowOf(id)?.querySelector('button') ?? null) as HTMLButtonElement | null;
+const checkOn = () =>
+	(section()?.querySelector('[data-testid="sources-check-on"]') ??
+		null) as HTMLButtonElement | null;
 const said = () => section()?.querySelector('[role="status"]')?.textContent ?? '';
 
 async function settled() {
@@ -294,28 +297,63 @@ describe('with the rollout switch on', () => {
 		await vi.waitFor(() => expect(switchOf('first')?.checked).toBe(true), { timeout: 3000 });
 	});
 
-	it('"Check now" asks the one source, says what it found and when', async () => {
+	it('"Check now" asks each source that is on, says what each said and when', async () => {
 		launchedWith(true);
 		const since = Math.floor(Date.now() / 1000) - 600;
-		const down = [row('first', { reachable: false, since, strikes: 1 }), ALL_ON[1], ALL_ON[2]];
-		const seen = useBackend([down], { checked: ALL_ON });
+		const down = [
+			row('first', { reachable: false, since, strikes: 1 }),
+			row('second', { on: false }),
+			ALL_ON[2]
+		];
+		const after = [ALL_ON[0], row('second', { on: false }), ALL_ON[2]];
+		const seen = useBackend([down, after], { checked: after });
 		app = mount(SettingsPage, { target });
-		await vi.waitFor(() => expect(checkOf('first')).not.toBeNull(), { timeout: 3000 });
-		expect(checkOf('first')?.textContent).toContain(m.settings_sources_check_now());
-		expect(checkOf('first')?.getAttribute('aria-label')).toBe(
-			m.settings_sources_check_now_aria({ name: 'Source first' })
-		);
-		checkOf('first')?.click();
+		await vi.waitFor(() => expect(checkOn()).not.toBeNull(), { timeout: 3000 });
+		expect(checkOn()?.textContent).toContain(m.settings_sources_check_now());
+		expect(checkOn()?.getAttribute('aria-label')).toBe(m.settings_sources_check_on_aria());
+		// The rows that are on carry no check of their own.
+		expect(checkOf('first')).toBeNull();
+		expect(checkOf('third')).toBeNull();
+		checkOn()?.click();
 		await vi.waitFor(
 			() =>
-				expect(said()).toContain(m.settings_sources_check_said_reachable({ name: 'Source first' })),
+				expect(said()).toContain(m.settings_sources_check_said_reachable({ name: 'Source third' })),
 			{ timeout: 3000 }
 		);
-		expect(seen.checks).toEqual([{ source: 'first' }]);
+		expect(said()).toContain(m.settings_sources_check_said_reachable({ name: 'Source first' }));
+		// The switched-off source is never asked by it.
+		expect(seen.checks.map((c) => (c as { source: string }).source).sort()).toEqual([
+			'first',
+			'third'
+		]);
 		expect(rowOf('first')?.textContent).toContain(m.settings_sources_reachable());
 		expect(rowOf('first')?.textContent).not.toContain(m.settings_sources_unreachable_note());
 		const checkedAt = rowOf('first')?.textContent ?? '';
 		expect(checkedAt).toMatch(new RegExp(m.settings_sources_checked_at({ time: '.+' })));
+	});
+
+	it("a switched-off source is asked only by its own row's check, once", async () => {
+		launchedWith(true);
+		const rows = [ALL_ON[0], row('second', { on: false }), ALL_ON[2]];
+		const seen = useBackend([rows], { checked: rows });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(checkOf('second')).not.toBeNull(), { timeout: 3000 });
+		expect(checkOf('second')?.textContent).toContain(m.settings_sources_check_row());
+		expect(checkOf('second')?.getAttribute('aria-label')).toBe(
+			m.settings_sources_check_now_aria({ name: 'Source second' })
+		);
+		checkOf('second')?.click();
+		await vi.waitFor(
+			() =>
+				expect(said()).toContain(
+					m.settings_sources_check_said_reachable({ name: 'Source second' })
+				),
+			{ timeout: 3000 }
+		);
+		expect(seen.checks).toEqual([{ source: 'second' }]);
+		expect(rowOf('second')?.textContent).toMatch(
+			new RegExp(m.settings_sources_checked_at({ time: '.+' }))
+		);
 	});
 
 	it('a source this build cannot make offers no check and says nothing of its site', async () => {
@@ -325,8 +363,8 @@ describe('with the rollout switch on', () => {
 		await vi.waitFor(() => expect(rowOf('first')).not.toBeNull(), { timeout: 3000 });
 		expect(rowOf('first')?.textContent).toContain(m.settings_sources_not_here());
 		expect(rowOf('first')?.textContent).not.toContain(m.settings_sources_reachable());
-		expect(rowOf('first')?.textContent).not.toContain(m.settings_sources_check_now());
-		expect(checkOf('second')?.textContent).toContain(m.settings_sources_check_now());
+		expect(checkOf('first')).toBeNull();
+		expect(rowOf('first')?.textContent).not.toContain(m.settings_sources_check_row());
 	});
 
 	it('a source left on that this build cannot make shows no health and no note of it', async () => {

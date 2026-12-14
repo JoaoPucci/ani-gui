@@ -269,3 +269,58 @@ describe('the list on the page', () => {
 		expect(t.last().checkedAt).toEqual({ a: 1_000 });
 	});
 });
+
+describe('"Check now" over the sources that are on', () => {
+	it('asks each source on that can be made here, together, and no other', async () => {
+		const rows = [
+			row('a', { reachable: false }),
+			row('b', { on: false }),
+			row('c'),
+			row('d', { usable_here: false })
+		];
+		const t = control(rows);
+		await t.c.load();
+		const done = t.c.checkOn();
+		expect(t.last().checking).toEqual(['a', 'c']);
+		expect(t.deps.check.mock.calls).toEqual([['a'], ['c']]);
+		await done;
+		expect(t.last().checking).toEqual([]);
+		expect(t.last().checkedAt).toEqual({ a: 1_000, c: 1_000 });
+		expect(t.last().said).toEqual({
+			kind: 'all',
+			told: [
+				{ kind: 'unreachable', name: 'name-a' },
+				{ kind: 'reachable', name: 'name-c' }
+			],
+			n: 1
+		});
+		// The answers came back one by one: the rows are read again once
+		// they all have.
+		expect(t.deps.read).toHaveBeenCalledTimes(2);
+	});
+
+	it('a press while its checks are out asks nothing more', async () => {
+		const t = control([row('a'), row('b')]);
+		await t.c.load();
+		const first = t.c.checkOn();
+		await t.c.checkOn();
+		await first;
+		expect(t.deps.check).toHaveBeenCalledTimes(2);
+	});
+
+	it('with no source on that can be made here, asks nothing and says nothing', async () => {
+		const t = control([row('a', { on: false }), row('b', { usable_here: false })]);
+		await t.c.load();
+		await t.c.checkOn();
+		expect(t.deps.check).not.toHaveBeenCalled();
+		expect(t.last().said).toBeNull();
+	});
+
+	it("a switched-off source is asked by its own row's check alone, once", async () => {
+		const t = control([row('a'), row('b', { on: false })]);
+		await t.c.load();
+		await t.c.checkNow('b');
+		expect(t.deps.check.mock.calls).toEqual([['b']]);
+		expect(t.last().said).toEqual({ kind: 'reachable', name: 'name-b', n: 1 });
+	});
+});

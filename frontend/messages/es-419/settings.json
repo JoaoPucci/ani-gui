@@ -117,6 +117,8 @@
 	"sources_checked_at": "Revisada: {time}",
 	"sources_check_now": "Revisar ahora",
 	"sources_check_now_aria": "Revisar {name} ahora",
+	"sources_check_on_aria": "Revisar ahora las fuentes encendidas",
+	"sources_check_row": "Revisar",
 	"sources_checking": "Revisando…",
 	"sources_check_said_reachable": "{name} está en línea.",
 	"sources_check_said_unreachable": "{name} no responde.",

@@ -117,6 +117,8 @@
 	"sources_checked_at": "Checked at {time}",
 	"sources_check_now": "Check now",
 	"sources_check_now_aria": "Check {name} now",
+	"sources_check_on_aria": "Check the sources that are on now",
+	"sources_check_row": "Check",
 	"sources_checking": "Checking…",
 	"sources_check_said_reachable": "{name} is reachable.",
 	"sources_check_said_unreachable": "{name} is not reachable.",

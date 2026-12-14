@@ -155,5 +155,8 @@ export function createSourcesControl(deps: SourcesDeps) {
 		set({ checking: view.checking.filter((x) => x !== id), said: told });
 	}
 
-	return { load, toggle, checkNow };
+	/** "Check now" over the sources that are on: not built yet. */
+	async function checkOn(): Promise<void> {}
+
+	return { load, toggle, checkNow, checkOn };
 }
