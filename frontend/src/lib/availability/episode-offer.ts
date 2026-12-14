@@ -51,6 +51,19 @@ export function playableTop(count: number | null, offered: OfferedEpisodes | nul
 	return (offered?.alsoPlayable ?? []).reduce((top, span) => Math.max(top, span.to), count);
 }
 
+/** The episode a download opens on for `episode`: it, when it plays;
+ *  else the last that plays before it; else the first that plays past
+ *  it; else `episode` itself. Stubbed. */
+export function downloadOpening(
+	episode: number,
+	count: number | null,
+	offered: OfferedEpisodes | null
+): number {
+	void count;
+	void offered;
+	return episode;
+}
+
 /** The last episode a Continue card or a show page's Play may name: as
  *  far as episodes play, and on through every one held back, so the episode the viewer's
  *  history leads to is named while it cannot be played right now (an

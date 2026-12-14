@@ -93,6 +93,33 @@ describe('the missing report', () => {
 	});
 });
 
+describe('the unavailable report', () => {
+	it('names the episode a range skipped', () => {
+		const s = parseProgressStatus('status.download.unavailable 5');
+		expect(s && reportText(s)).toBe(m.download_status_unavailable({ episode: '5' }));
+		expect(reportText({ key: 'unavailable', path: '5 1' })).toBe('5 1');
+	});
+
+	it('lists every episode a finished or failed range skipped', () => {
+		for (const status of ['done', 'error'] as const) {
+			expect(terminalReportText(item({ status, skipped: ['5', '7'] }))).toBe(
+				m.download_status_skipped({ episodes: '5, 7' })
+			);
+		}
+		// Beside what the range ended by saying.
+		const both = item({
+			status: 'done',
+			skipped: ['5'],
+			progressStatus: parseProgressStatus('status.download.included 2 1')
+		});
+		expect(terminalReportText(both)).toBe(
+			`${m.download_status_included({ episode: '2', first: '1' })} ${m.download_status_skipped({ episodes: '5' })}`
+		);
+		expect(terminalReportText(item({ status: 'active', skipped: ['5'] }))).toBeNull();
+		expect(terminalReportText(item({ status: 'done', skipped: [] }))).toBeNull();
+	});
+});
+
 describe('progressTitle', () => {
 	it('prefers the translated report over the raw line', () => {
 		const it_ = item({

@@ -40,6 +40,23 @@ pub(super) fn missing_when_none_has(
     }
 }
 
+/// What a range download does with `episode` when its play failed
+/// with `error`: the report it goes on with, or the failure that ends
+/// it. Stubbed: the range's report as before.
+pub(super) fn range_report(
+    range: bool,
+    unsure: Option<(u32, u32)>,
+    episode: &str,
+    error: AniError,
+) -> Result<String> {
+    let _ = range;
+    missing_when_none_has(unsure, episode, error)
+}
+
+/// The key of a range's report that an episode no source has in the
+/// range's audio and copy was skipped, the range going on: the episode.
+pub(crate) const UNAVAILABLE: &str = "status.download.unavailable";
+
 /// The key of a range's report that an episode is had by no source
 /// apart and may be in the file of the episode before, which is not
 /// known to hold it: the episode, and that file's first episode.

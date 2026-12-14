@@ -16,6 +16,7 @@
  * - the Continue card names episode 5, dimmed, "Can't be played right
  *   now" (episode 4 was watched), and the show page's Play names it too,
  *   marked the same way;
+ * - the show page's download window reaches episode 10, past the hole;
  * - the player opened on a dub play the self-check caught shows the slip
  *   under the player, and "Look for the dub" ends on the subtitles when
  *   no source has a dub.
@@ -348,6 +349,21 @@ for (const on of [false, true]) {
 				await expect(play).toContainText('Episode 4', { timeout: 30_000 });
 				await expect(play).not.toContainText("Can't be played right now");
 			}
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: the show page's download window reaches the runs past a gap`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			await showPage(page);
+			await page.locator('.actions button.btn-outline').first().click();
+			// On: episodes 6 to 10 play past the hole at 5, and a range
+			// across the hole skips it. Off: the window ends at the count.
+			await expect(page.locator('#dl-confirm-title')).toBeVisible({ timeout: 30_000 });
+			await expect(page.getByText(on ? 'all 10 episodes' : 'all 4 episodes')).toBeVisible();
 		} finally {
 			await stopApp(app);
 		}

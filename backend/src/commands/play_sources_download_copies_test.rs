@@ -1,9 +1,9 @@
 //! The copy a range download keeps, in each state of the switch. With
 //! it on, a range is one copy throughout: the copy named, or the
-//! numbered one, and an episode that copy lacks ends the range as a
-//! released range ends at an episode it cannot get. With it off, the
-//! released range takes such an episode from the other copy, as it
-//! always has.
+//! numbered one, and an episode that copy lacks is skipped, reported
+//! as unavailable, and the range goes on. A download of that episode
+//! alone fails. With it off, the released range takes such an episode
+//! from the other copy, as it always has.
 
 use std::sync::Arc;
 
@@ -107,6 +107,16 @@ async fn range(
     on: bool,
     version: Option<VersionKind>,
 ) -> (Result<DownloadResponse>, String, Vec<String>) {
+    episodes(state, on, version, "1-2").await
+}
+
+/// [`range`], of the episodes `episode` names: a range, or one.
+async fn episodes(
+    state: &Arc<AppState>,
+    on: bool,
+    version: Option<VersionKind>,
+    episode: &str,
+) -> (Result<DownloadResponse>, String, Vec<String>) {
     let (bin, dest) = (
         tempfile::tempdir().expect("bin"),
         tempfile::tempdir().expect("dest"),
@@ -114,7 +124,7 @@ async fn range(
     let log = bin.path().join("calls.log");
     super::tests::stage_tool(bin.path(), &log);
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
-        "title": "Show 1", "episode": "1-2", "mode": "sub", "kitsu_id": "1", "locale": "",
+        "title": "Show 1", "episode": episode, "mode": "sub", "kitsu_id": "1", "locale": "",
         "episode_count": 2, "year": 1998, "subtype": "TV", "version": version,
         "download_dir": dest.path().to_string_lossy(),
     }))
@@ -138,13 +148,14 @@ async fn range(
 }
 
 #[tokio::test]
-async fn with_the_switch_on_a_range_in_the_numbered_copy_ends_at_an_episode_that_copy_lacks() {
+async fn with_the_switch_on_a_range_in_the_numbered_copy_skips_an_episode_that_copy_lacks() {
     let kitsu = kitsu().await;
     let state = two_copies(&kitsu, true, VersionKind::Standard);
     let (outcome, calls, progress) = range(&state, true, None).await;
+    assert!(outcome.is_ok(), "{outcome:?}");
     assert!(
-        matches!(outcome, Err(AniError::EpisodeUnavailable)),
-        "{outcome:?}"
+        progress.contains(&"status.download.unavailable 2".to_string()),
+        "{progress:?}"
     );
     assert!(calls.contains(&url(VersionKind::Standard, 1)), "{calls}");
     // Episode 2 is not taken from the uncensored copy that has it.
@@ -156,13 +167,14 @@ async fn with_the_switch_on_a_range_in_the_numbered_copy_ends_at_an_episode_that
 }
 
 #[tokio::test]
-async fn with_the_switch_on_a_range_in_the_named_copy_ends_at_an_episode_that_copy_lacks() {
+async fn with_the_switch_on_a_range_in_the_named_copy_skips_an_episode_that_copy_lacks() {
     let kitsu = kitsu().await;
     let state = two_copies(&kitsu, true, VersionKind::Uncensored);
     let (outcome, calls, progress) = range(&state, true, Some(VersionKind::Uncensored)).await;
+    assert!(outcome.is_ok(), "{outcome:?}");
     assert!(
-        matches!(outcome, Err(AniError::EpisodeUnavailable)),
-        "{outcome:?}"
+        progress.contains(&"status.download.unavailable 2".to_string()),
+        "{progress:?}"
     );
     assert!(calls.contains(&url(VersionKind::Uncensored, 1)), "{calls}");
     // Episode 2 is not taken from the plain copy that has it.
@@ -227,16 +239,37 @@ async fn with_the_switch_off_a_range_takes_an_episode_its_copy_lacks_from_the_ot
 }
 
 #[tokio::test]
-async fn with_the_switch_on_a_range_whose_numbered_copy_lacks_its_first_episode_downloads_nothing()
-{
+async fn with_the_switch_on_a_range_whose_numbered_copy_lacks_its_first_episode_downloads_the_rest_in_it(
+) {
     let kitsu = kitsu().await;
     let state = two_copies_lacking(&kitsu, true, (VersionKind::Standard, 1));
-    let (outcome, calls, _) = range(&state, true, None).await;
+    let (outcome, calls, progress) = range(&state, true, None).await;
+    assert!(outcome.is_ok(), "{outcome:?}");
+    assert!(
+        progress.contains(&"status.download.unavailable 1".to_string()),
+        "{progress:?}"
+    );
+    // The first episode is not taken from the uncensored copy, and the
+    // second comes from the numbered copy the range keeps.
+    assert!(!calls.contains(&url(VersionKind::Uncensored, 1)), "{calls}");
+    assert!(calls.contains(&url(VersionKind::Standard, 2)), "{calls}");
+    assert!(!calls.contains(&url(VersionKind::Uncensored, 2)), "{calls}");
+}
+
+/// A range that skips every episode it names downloads nothing, and
+/// fails as the episode's own download would.
+#[tokio::test]
+async fn with_the_switch_on_a_range_of_only_an_episode_its_copy_lacks_fails() {
+    let kitsu = kitsu().await;
+    let state = two_copies(&kitsu, true, VersionKind::Standard);
+    let (outcome, calls, progress) = episodes(&state, true, None, "2-2").await;
     assert!(
         matches!(outcome, Err(AniError::EpisodeUnavailable)),
         "{outcome:?}"
     );
-    // Not the uncensored copy's first episode, then the standard
-    // copy's second: nothing is transferred.
     assert_eq!(calls, "");
+    assert!(
+        progress.contains(&"status.download.unavailable 2".to_string()),
+        "{progress:?}"
+    );
 }

@@ -62,6 +62,25 @@ describe('terminal download reports are visible in the dock', () => {
 		expect(pop.textContent).toContain(m.download_status_already_here());
 	});
 
+	it('a range that skipped episodes no source has lists them on its done row', () => {
+		const id = downloadStore.add({
+			title: 'Frieren',
+			episode: '4-8',
+			mode: 'sub',
+			quality: '1080',
+			destDir: '/dl'
+		});
+		downloadStore.markActive(id, new AbortController());
+		downloadStore.setProgress(id, 'Playing episode 5');
+		downloadStore.setProgress(id, 'status.download.unavailable 5');
+		downloadStore.setProgress(id, 'Playing episode 6');
+		downloadStore.setProgress(id, '[download] 100%');
+		downloadStore.markDone(id, '/dl');
+
+		const pop = openDock();
+		expect(pop.textContent).toContain(m.download_status_skipped({ episodes: '5' }));
+	});
+
 	it('an abandoned-claim failure shows the path the user must delete', () => {
 		const path = '/dl/Frieren Episode 7.mp4';
 		const id = downloadStore.add({

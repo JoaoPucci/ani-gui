@@ -182,6 +182,8 @@ mod included;
 #[cfg(test)]
 use included::INCLUDED;
 use included::{holds, included, missing_when_none_has};
+#[cfg(test)]
+use included::{range_report, UNAVAILABLE};
 
 #[path = "play_sources_download_held.rs"]
 mod held;

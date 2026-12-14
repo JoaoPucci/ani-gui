@@ -445,7 +445,7 @@ describe('a show page with the video sources on', () => {
 		});
 	});
 
-	it('opens Download within the range its dialog offers while Play names a held one', async () => {
+	it('opens Download on the end of the run past a gap while Play names a held one', async () => {
 		launchWithSources();
 		useBackend(() => elevenHeld(), { watched: 10 });
 		app = mount(DetailPage, { target });
@@ -467,11 +467,11 @@ describe('a show page with the video sources on', () => {
 			timeout: 5000
 		});
 		// Range opens on the episode Download was asked from until the
-		// season's range lands: never one held, and never past the count,
-		// where the dialog's range ends.
+		// season's range lands: never one held. The dialog reaches the
+		// runs past a gap, so that is the last episode of the run.
 		button(m.download_mode_range())!.click();
 		await tick();
-		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('4');
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('10');
 	});
 
 	it('keeps the held mark on Play while where it goes is asked again', async () => {
@@ -637,7 +637,7 @@ describe('a show page with the video sources on', () => {
 		expect(actionsText()).not.toContain(m.detail_ep_held());
 	});
 
-	it('keeps Download off, without calling the show unaired, when the first episode is held', async () => {
+	it('offers Download from the first episode that plays when the first is held', async () => {
 		launchWithSources();
 		useBackend(() => ({
 			...offer(false),
@@ -652,10 +652,34 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_held()), {
 			timeout: 5000
 		});
-		// The download dialog offers episodes up to the count, none here.
+		// The download window reaches the run past the gap: a range across
+		// the held first episode skips it and goes on.
 		const download = actionButton(m.detail_download_button())!;
-		expect(download.disabled).toBe(true);
+		expect(download.disabled).toBe(false);
 		expect(download.getAttribute('title')).toBeNull();
+		download.click();
+		await vi.waitFor(() => expect(actionButton(m.download_mode_range())).toBeDefined(), {
+			timeout: 5000
+		});
+		actionButton(m.download_mode_range())!.click();
+		await tick();
+		expect(document.querySelector<HTMLInputElement>('#dl-start-ep')?.value).toBe('2');
+	});
+
+	it('lets the download window reach the runs that play past a gap', async () => {
+		launchWithSources();
+		useBackend(() => offer(false), { watched: 4 });
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(actionsText()).toContain(m.detail_ep_held()), {
+			timeout: 5000
+		});
+		actionButton(m.detail_download_button())!.click();
+		await vi.waitFor(
+			() =>
+				expect(document.body.textContent).toContain(m.download_eyebrow_value_all({ count: 10 })),
+			{ timeout: 5000 }
+		);
 	});
 
 	it("carries no held mark from the show before onto the next show's Play", async () => {
@@ -1649,6 +1673,29 @@ describe('a show page, an episode with no dub', () => {
 });
 
 describe('a show page with the video sources off', () => {
+	it('ends the download window at the count, as released', async () => {
+		useBackend(() =>
+			availabilityAnswer({
+				available: true,
+				episode_count: 4,
+				extra_episodes: [],
+				episode_count_approximate: false
+			})
+		);
+		app = mount(DetailPage, { target });
+
+		const download = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+				b.textContent?.includes(m.detail_download_button())
+			);
+		await vi.waitFor(() => expect(download()?.disabled).toBe(false), { timeout: 5000 });
+		download()!.click();
+		await vi.waitFor(
+			() => expect(document.body.textContent).toContain(m.download_eyebrow_value_all({ count: 4 })),
+			{ timeout: 5000 }
+		);
+	});
+
 	it('replays the last episode on Play, unmarked, as released', async () => {
 		useBackend(
 			() =>

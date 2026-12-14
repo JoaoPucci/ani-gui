@@ -61,6 +61,9 @@ export interface DownloadItem {
 	 *  rate report leaves the progress line the dock shows as it was,
 	 *  but for the still-looking report, which it ends. */
 	speed: number | null;
+	/** The episodes a range skipped as no source has them, in the order
+	 *  it reported them. */
+	skipped?: string[];
 }
 
 /** One of the backend's own progress reports, as a stable key the UI
@@ -83,7 +86,8 @@ export type ProgressStatusKey =
 	| 'retry_ffmpeg'
 	| 'still_looking'
 	| 'included'
-	| 'missing';
+	| 'missing'
+	| 'unavailable';
 
 const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'already_here',
@@ -93,7 +97,8 @@ const PROGRESS_STATUS_KEYS: readonly ProgressStatusKey[] = [
 	'retry_ffmpeg',
 	'still_looking',
 	'included',
-	'missing'
+	'missing',
+	'unavailable'
 ];
 
 /** The reports that explain an ended download — the last thing the
@@ -116,6 +121,9 @@ export function terminalReport(status: ProgressStatus | null): ProgressStatus | 
 		case 'repackage_retry':
 		case 'retry_ffmpeg':
 		case 'still_looking':
+		case 'unavailable':
+			// An episode a range skipped is said by the list of every one
+			// it skipped, not by the last report.
 			return null;
 	}
 }
@@ -150,6 +158,14 @@ export function includedIn(s: ProgressStatus): { episode: string; first: string 
 export function missingFrom(s: ProgressStatus): { episode: string; first: string } | null {
 	const match = s.key === 'missing' ? (s.path ?? '').match(/^(\S+) (\S+)$/) : null;
 	return match ? { episode: match[1], first: match[2] } : null;
+}
+
+/** The episode an `unavailable` report names: `status.download.
+ *  unavailable <episode>`. Null for a report that does not read as one.
+ *  Stubbed. */
+export function unavailableEpisode(s: ProgressStatus): string | null {
+	void s;
+	return null;
 }
 
 /** The bytes a second a backend `status.download.rate N` report

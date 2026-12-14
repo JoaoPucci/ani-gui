@@ -41,6 +41,8 @@ export function reportText(s: ProgressStatus): string {
 			const named = missingFrom(s);
 			return named ? m.download_status_missing_from(named) : (s.path ?? '');
 		}
+		case 'unavailable':
+			return s.path ?? '';
 	}
 }
 

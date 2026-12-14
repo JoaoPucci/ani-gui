@@ -279,6 +279,76 @@ fn an_episode_nothing_has_beside_a_file_that_may_hold_it_is_reported_missing_fro
     }
 }
 
+/// What a range does with an episode whose play failed: missing from
+/// the file before it, when that may hold it; skipped as unavailable,
+/// the range going on, when nothing has it; any other failure ends it.
+/// A single episode is never skipped: its failure is the download's.
+#[test]
+fn a_range_skips_an_episode_nothing_has_and_goes_on() {
+    assert_eq!(
+        range_report(true, None, "5", AniError::EpisodeUnavailable).ok(),
+        Some(format!("{UNAVAILABLE} 5"))
+    );
+    assert_eq!(
+        range_report(true, None, "5", AniError::NoDub { sub_served: true }).ok(),
+        Some("status.download.unavailable 5".to_string())
+    );
+    // An episode the file before may hold is still reported missing
+    // from it.
+    assert_eq!(
+        range_report(true, Some((1, 2)), "2", AniError::EpisodeUnavailable).ok(),
+        Some("status.download.missing 2 1".to_string())
+    );
+    // Past what that file may hold, it is skipped as any other.
+    assert_eq!(
+        range_report(true, Some((1, 2)), "3", AniError::EpisodeUnavailable).ok(),
+        Some("status.download.unavailable 3".to_string())
+    );
+    for (range, error) in [
+        (true, AniError::NotPlayableNow),
+        (true, AniError::Upstream { status: 503 }),
+        (false, AniError::EpisodeUnavailable),
+        (false, AniError::NoDub { sub_served: false }),
+    ] {
+        assert!(
+            range_report(range, None, "5", error.clone()).is_err(),
+            "{range} {error:?}"
+        );
+    }
+}
+
+proptest::proptest! {
+    /// A range goes on exactly when nothing has the episode: missing when
+    /// the file before may hold it, unavailable otherwise. Anything else,
+    /// and any failure of a single episode, ends the download.
+    #[test]
+    fn a_range_goes_on_exactly_when_nothing_has_the_episode(
+        range in proptest::bool::ANY,
+        unsure in proptest::option::of((1u32..40, 0u32..4)),
+        n in 1u32..50,
+        kind in 0usize..4,
+    ) {
+        let unsure = unsure.map(|(first, more)| (first, first + more));
+        let error = match kind {
+            0 => AniError::EpisodeUnavailable,
+            1 => AniError::NoDub { sub_served: false },
+            2 => AniError::NotPlayableNow,
+            _ => AniError::Upstream { status: 503 },
+        };
+        let nothing_has = kind < 2;
+        let may_hold = unsure.is_some_and(|(first, last)| first < n && n <= last);
+        let reported = range_report(range, unsure, &n.to_string(), error);
+        if !(range && nothing_has) {
+            proptest::prop_assert!(reported.is_err());
+        } else if may_hold {
+            let first = unsure.map(|(first, _)| first).unwrap_or_default();
+            proptest::prop_assert_eq!(reported.ok(), Some(format!("status.download.missing {n} {first}")));
+        } else {
+            proptest::prop_assert_eq!(reported.ok(), Some(format!("status.download.unavailable {n}")));
+        }
+    }
+}
+
 proptest::proptest! {
     /// An episode is reported included exactly when the last file holds
     /// it besides its own first episode, and the report names both.
