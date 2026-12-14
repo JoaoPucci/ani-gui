@@ -2011,9 +2011,9 @@
 	// resolver) before kicking off the downloader. Active downloads then
 	// surface in the global topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
-	/** The last episode the download dialog offers. */
-	/** With the sources on it reaches the runs that play past a gap: a
-	 *  range across a hole skips the hole and goes on. */
+	/** The last episode the download dialog offers. With the sources on
+	 *  it reaches the runs that play past a gap: a range across a hole
+	 *  no source holds yet skips it and goes on. */
 	const downloadTop = $derived(
 		airedCap(minCap(knownAvailableEpisodes, playableTop(playableEpisodeCount, offered)), airing)
 	);
