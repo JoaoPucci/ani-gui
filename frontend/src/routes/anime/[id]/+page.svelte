@@ -97,11 +97,12 @@
 	import { tileMeta } from '$lib/detail/tile-meta';
 	import { heldTooltip, stillHeldNotice } from '$lib/detail/held-copy';
 	import { failedSwitchShows } from '$lib/play/no-dub';
-	import { beyondOffered } from '$lib/availability/episode-offer';
+	import { beyondOffered, playableTop } from '$lib/availability/episode-offer';
 	import {
 		joinStartingAt,
 		joinedMinutes,
 		joinedRange,
+		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
 	import { flagOn } from '$lib/flags';
@@ -706,10 +707,11 @@
 	// unaired tail as greyed dated tiles. It reaches as well the episodes
 	// the answer holds back, which exist and cannot be played now, so
 	// they are drawn dimmed past the playable count rather than not at
-	// all. Actions keep `episodeCap`.
+	// all, and the runs that play past a gap, which the catalogue may not
+	// list yet. Actions keep `episodeCap`.
 	const stripCap = $derived(
 		heldCap(
-			displayCap(playableEpisodeCount, detail?.episode_count ?? null, airing),
+			displayCap(playableTop(playableEpisodeCount, offered), detail?.episode_count ?? null, airing),
 			knownRow.heldUpto
 		)
 	);
@@ -936,7 +938,8 @@
 		// eslint-disable-next-line @typescript-eslint/no-unused-expressions
 		episodes;
 
-		return spotlightEpisode(target, () => {
+		// An episode a joined file holds is spotlighted on the file's tile.
+		return spotlightEpisode(tileOf(target, offered), () => {
 			if (highlightEp === target) highlightEp = null;
 		});
 	});
@@ -1610,8 +1613,11 @@
 	 *  the last watched again (Replay); left part-way, back to it. The
 	 *  cap clamps to the aired count so a user watched through the aired
 	 *  episodes gets Replay of the last aired one instead of Continue
-	 *  into an unaired episode. The same answer as the home Continue
-	 *  card's for the same row and cap. */
+	 *  into an unaired episode, and reaches the runs that play past a
+	 *  gap ($lib/availability/episode-offer), as the player's steps do.
+	 *  Home's Continue card asks on through the episodes held back too
+	 *  ($lib/history/continue-held), so it can name one this page draws
+	 *  as a held tile. */
 	const pageSteps = new StepsBook(askSteps);
 	onDestroy(() => pageSteps.end());
 	/** The copy a steps question about the show in `mode` names. */
@@ -1622,7 +1628,7 @@
 	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
 		return {
-			cap: airedCap(episodeCap, airing),
+			cap: airedCap(playableTop(episodeCap, offered), airing),
 			last_watched: last,
 			left_part_way: leftPartWay(last),
 			// The show and its audio: a file that holds several episodes
@@ -2482,7 +2488,9 @@
 										length: join ? joinedMinutes(join) : (ep.length ?? null)
 									})}
 									<li
-										class:ep-highlight={num !== null && num === highlightEp}
+										class:ep-highlight={num !== null &&
+											highlightEp !== null &&
+											num === tileOf(highlightEp, offered)}
 										data-ep-num={num ?? ''}
 										in:settle={{ duration: 620, delay: i * 45 }}
 										out:settleOut={{ duration: 320, delay: i * 18 }}

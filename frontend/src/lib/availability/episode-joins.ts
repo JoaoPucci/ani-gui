@@ -49,6 +49,6 @@ export function joinedMinutes(join: OfferJoined): number {
 /** The episode whose tile stands for episode `n`: the first of the file
  *  that holds it, when a file begins before it, else `n` itself. */
 export function tileOf(n: number, offered: OfferedEpisodes | null): number {
-	void offered;
-	return n;
+	if (!insideJoin(n, offered)) return n;
+	return offered?.joined.find((join) => join.first < n && n <= join.last)?.first ?? n;
 }

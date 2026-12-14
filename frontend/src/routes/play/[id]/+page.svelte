@@ -85,6 +85,7 @@
 		joinStartingAt,
 		joinedMinutes,
 		joinedRange,
+		tileOf,
 		withoutJoinedTails
 	} from '$lib/availability/episode-joins';
 	import {
@@ -1904,10 +1905,11 @@
 	// extends past the provider's count to the announced total, so the
 	// unaired tail shows as greyed dated tiles (same treatment as the
 	// detail page) instead of being absent, and reaches the episodes the
-	// answer holds back, drawn dimmed past the playable count.
+	// answer holds back, drawn dimmed past the playable count, and the
+	// runs that play past a gap, which the catalogue may not list yet.
 	const stripCap = $derived(
 		heldCap(
-			displayCap(playableEpisodeCount, detail?.episode_count ?? null, airing),
+			displayCap(playableTop(playableEpisodeCount, offered), detail?.episode_count ?? null, airing),
 			knownRow.heldUpto
 		)
 	);
@@ -5338,13 +5340,17 @@
 					<ol
 						class="ep-row"
 						aria-label={m.play_episodes_section_aria_label()}
-						style:--ep-columns={stripColumns(episodes.length, UI_PAGE_SIZE)}
+						style:--ep-columns={stripColumns(
+							withoutJoinedTails(episodes, cardNumber, offered).length,
+							UI_PAGE_SIZE
+						)}
 					>
 						<!-- A file that holds several episodes is one card, at its
-						     first: the others draw none of their own. -->
+						     first: the others draw none of their own, and it is the
+						     card playing while any episode it holds plays. -->
 						{#each withoutJoinedTails(episodes, cardNumber, offered) as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
-							{@const isCurrent = n === episodeNum}
+							{@const isCurrent = n === tileOf(episodeNum, offered)}
 							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
 							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}
