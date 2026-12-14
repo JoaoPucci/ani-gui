@@ -58,6 +58,7 @@ import type { RefillEnded } from '../../src/lib/refill/refill-waiter';
 import { rememberChoice } from '../../src/lib/versions/version-choice';
 import { pickAudio } from '../../src/lib/play/audio-choice';
 import { fakeSteps } from '../../src/test/steps-fake';
+import { animationsInFlight } from './stubs/element-animate';
 import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 
 const KITSU_ID = '42';
@@ -285,6 +286,8 @@ const text = (n: number) => tile(n)?.textContent?.replace(/\s+/g, ' ').trim() ??
 const held = (n: number) =>
 	text(n).includes(m.detail_ep_held()) && text(n).includes(m.detail_ep_held_again());
 /** A play of episode `n` the viewer asked for. */
+/** Until no transition is running: a tile an outro holds has left. */
+const motionOver = () => vi.waitFor(() => expect(animationsInFlight()).toBe(0), { timeout: 5000 });
 const asksToPlay = (n: number) => (r: PageFetch) =>
 	r.path === '/api/play' && r.body.episode === String(n) && !r.body.prefetch;
 
@@ -326,6 +329,10 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(held(5)).toBe(true), { timeout: 5000 });
 		await vi.waitFor(() => expect(tile(10)).not.toBeNull(), { timeout: 5000 });
 		for (const n of [6, 7, 10]) expect(held(n), `episode ${n}`).toBe(false);
+		// The strip drawn to the catalogue's count before the answer
+		// landed may still be leaving: its tiles are gone once their
+		// motion is over.
+		await motionOver();
 		expect(tile(11)).toBeNull();
 	});
 
@@ -1215,6 +1222,7 @@ describe('a show page with the video sources on', () => {
 		await vi.waitFor(() => expect(tile(2)?.getAttribute('data-joined')).toBe('2–3'), {
 			timeout: 5000
 		});
+		await motionOver();
 		expect(tile(3)).toBeNull();
 		expect(tile(4)).not.toBeNull();
 		// The grid offers no jump: nothing spotlights a tile there.
