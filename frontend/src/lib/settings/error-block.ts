@@ -33,6 +33,7 @@ export function landed(block: ErrorBlock, action: ErrorAction): ErrorBlock {
 /** Whether `block` says a save failed: while it stands, the page does
  *  not say "Saved" beside it. */
 export function saveFailed(block: ErrorBlock): boolean {
-	void block;
-	return false;
+	return (
+		block?.action === 'save' || block?.action === 'save_sources' || block?.action === 'save_kind'
+	);
 }

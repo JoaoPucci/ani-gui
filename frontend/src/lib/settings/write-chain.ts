@@ -11,7 +11,7 @@
 
 import type { Config } from '$lib/api';
 import { watchOrderSaved } from '$lib/watch-order/session-memo';
-import { landed, type ErrorAction, type ErrorBlock } from './error-block';
+import { landed, saveFailed, type ErrorAction, type ErrorBlock } from './error-block';
 
 /** Run writes one at a time: `run(write)` starts `write` once every
  *  write run before it has settled, and answers what it answers. */
@@ -44,8 +44,10 @@ export function sendInTurn(
 /** What the page holds once a save of `sent` landed at `now`: the
  *  order the shows are read in is the one saved (a new one forgets the
  *  answers remembered in the old, $lib/watch-order/session-memo), the
- *  time it saved, and the error block down if it was about one of the
- *  `actions` the save stands for.
+ *  error block down if it was about one of the `actions` the save
+ *  stands for, and the time "Saved" is said: now, or, while a failed
+ *  save still stands, the time it was last said, so it is not said
+ *  beside that failure.
  *  Every save of the page lands through it, whichever control made it,
  *  since a write carries what a failed one before it left. */
 export function saveLanded(
@@ -54,9 +56,11 @@ export function saveLanded(
 	now: number,
 	actions: readonly ErrorAction[] = ['save']
 ): { savedOrder: string; savedAt: number | null; errorBlock: ErrorBlock } {
+	const errorBlock = actions.reduce(landed, page.errorBlock);
 	return {
 		savedOrder: watchOrderSaved(page.savedOrder, sent.watch_order),
-		savedAt: now,
-		errorBlock: actions.reduce(landed, page.errorBlock)
+		// "Saved" is not said beside a failed save still standing.
+		savedAt: saveFailed(errorBlock) ? (page.savedAt ?? null) : now,
+		errorBlock
 	};
 }

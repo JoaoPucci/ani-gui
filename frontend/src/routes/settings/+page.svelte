@@ -23,7 +23,13 @@
 	} from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { externalOpenLabel } from '$lib/play/external-label';
-	import { failed, landed, type ErrorAction, type ErrorBlock } from '$lib/settings/error-block';
+	import {
+		failed,
+		landed,
+		saveFailed,
+		type ErrorAction,
+		type ErrorBlock
+	} from '$lib/settings/error-block';
 	import { describeError } from '$lib/play/error-copy';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
 	import { createKindChange } from '$lib/settings/kind-change';
@@ -118,7 +124,7 @@
 	const inTurn = createWriteChain();
 	// A save landed, whichever control made it ($lib/settings/write-chain).
 	function saveDone(sent: Config, actions?: ErrorAction[]) {
-		const next = saveLanded({ savedOrder, errorBlock }, sent, Date.now(), actions);
+		const next = saveLanded({ savedOrder, errorBlock, savedAt }, sent, Date.now(), actions);
 		savedOrder = next.savedOrder;
 		savedAt = next.savedAt;
 		errorBlock = next.errorBlock;
@@ -377,7 +383,8 @@
 			<!-- Saved indicator now lives inline with the eyebrow rather
 			     than in a per-route topbar (the global topbar from
 			     +layout.svelte already owns the back button). -->
-			<span class="saved" class:visible={showSaved} aria-live="polite">
+			<!-- Never beside a failed save's error ($lib/settings/error-block). -->
+			<span class="saved" class:visible={showSaved && !saveFailed(errorBlock)} aria-live="polite">
 				<span class="saved-mark" aria-hidden="true">✓</span>
 				<span>{m.settings_saved_label()}</span>
 			</span>
