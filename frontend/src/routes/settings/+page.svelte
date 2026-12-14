@@ -241,6 +241,7 @@
 	}
 	function setLocale(l: string) {
 		if (!cfg) return;
+		const was = cfg.locale;
 		// Order (persist → runtime flip) is load-bearing for the
 		// preload's "config wins" policy — see $lib/settings/apply-locale
 		// and its tests for the why. paraglideSetLocale defaults to
@@ -250,7 +251,12 @@
 			// A language that could not be saved is not reloaded into: the
 			// error block says so, and the page stays.
 			persist: async (next) => {
-				if (!(await persist(next))) throw new Error('the language was not saved');
+				if (await persist(next)) return;
+				// The language in use stays the page's: the select shows it,
+				// and no later save carries the one not saved.
+				if (cfg) cfg = { ...cfg, locale: was };
+				pageChanges.drop('locale');
+				throw new Error('the language was not saved');
 			},
 			// The reload ends the page: what it holds back, and every write
 			// out, lands first, within the same bound as a close's.

@@ -92,7 +92,8 @@ export function __resetSettingsWritesForTests(): void {
 }
 
 /** What a write hears of itself, inside its turn, before the next
- *  write's: `failed` when its put failed, `landed` with what it sent. */
+ *  write's: `failed` when its read or its put failed, `landed` with
+ *  what it sent. */
 export interface WriteHooks {
 	failed?(error: unknown): void;
 	landed?(sent: Config): void;
@@ -110,8 +111,11 @@ export function changeInTurn(
 	hooks: WriteHooks = {}
 ): Promise<Config> {
 	return run(async () => {
-		const next = change(await get());
+		let next: Config;
 		try {
+			// A read that fails at the turn fails the write, which puts
+			// nothing.
+			next = change(await get());
 			await put(next);
 		} catch (e) {
 			hooks.failed?.(e);

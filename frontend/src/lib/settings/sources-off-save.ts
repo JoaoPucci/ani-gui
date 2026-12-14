@@ -41,7 +41,8 @@ export function saveSourcesOff(deps: SourcesOffSaveDeps, off: string[]): Promise
 			(stored) => {
 				before = deps.read();
 				if (!before) throw new Error('the settings were not read');
-				kept = stored.sources_off;
+				// The backend leaves an empty list out of its answer.
+				kept = stored.sources_off ?? [];
 				const next = { ...before, sources_off: off };
 				deps.changes.mark(before, next);
 				at = deps.changes.stamp();
