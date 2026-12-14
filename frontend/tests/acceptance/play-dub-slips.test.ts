@@ -566,6 +566,51 @@ describe('the player, a dub caught as the original audio', () => {
 		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
 	});
 
+	it('keeps saying a caught dub when a play of another episode fails', async () => {
+		launchedWith(true);
+		backend({ noDub: [], check: 'caught' });
+		server.use(
+			http.post(`${API_BASE}/api/play`, async ({ request }) => {
+				const body = (await request.clone().json()) as { episode: string };
+				if (body.episode === '2')
+					return errorAnswer(502, { kind: 'upstream', status: 503, key: 'error.network.upstream' });
+			})
+		);
+		await openEpisodeOne(true);
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
+
+		card(2)!.click();
+		await vi.waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 8000 });
+		// The viewer is still on 1, whose dub was caught.
+		expect(slipText()).toBe(m.play_dub_caught());
+		expect(slipButton(m.play_dub_caught_look())).not.toBeNull();
+	});
+
+	it('keeps saying the subtitles play in place of the dub when a play of another episode fails', async () => {
+		launchedWith(true);
+		const played = backend({ noDub: [2] });
+		server.use(
+			http.post(`${API_BASE}/api/play`, async ({ request }) => {
+				const body = (await request.clone().json()) as { episode: string };
+				if (body.episode === '3')
+					return errorAnswer(502, { kind: 'upstream', status: 503, key: 'error.network.upstream' });
+			})
+		);
+		const video = await openEpisodeOne();
+		await playToEnd(video);
+		await vi.waitFor(() => expect(played).toContainEqual({ episode: '2', mode: 'sub' }), {
+			timeout: 8000
+		});
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught_not_found()), {
+			timeout: 5000
+		});
+
+		await vi.waitFor(() => expect(card(3)?.disabled).toBe(false), { timeout: 8000 });
+		card(3)!.click();
+		await vi.waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 8000 });
+		expect(slipText()).toBe(m.play_dub_caught_not_found());
+	});
+
 	it('says a caught dub once: a switch that leaves the viewer where they were does not say it again', async () => {
 		launchedWith(true);
 		const dubChecks = { n: 0 };
