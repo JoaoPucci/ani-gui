@@ -92,9 +92,9 @@ export function createSourcesControl(deps: SourcesDeps) {
 	};
 	let spoken = 0;
 	let queue: Promise<void> = Promise.resolve();
-	// Switches pressed whose write is still out, as pressed, and the
-	// press each was last pressed by: a save clears its source's flip
-	// only when it is that press's own.
+	// Switches pressed whose write is still out, as pressed, and each
+	// source's last press, kept after its write lands: a save clears
+	// its source's flip only when it is that press's own.
 	const flips: Record<string, boolean> = {};
 	const lastPress: Record<string, number> = {};
 	let presses = 0;
