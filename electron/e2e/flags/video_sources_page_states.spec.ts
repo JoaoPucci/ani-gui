@@ -118,7 +118,11 @@ function streamOf(route: Route, event: 'done' | 'error', data: unknown) {
 
 /** Every request the pages make, answered for `on` in `locale`. Counts
  *  the reads of a play's dub check. */
-async function routePages(page: Page, on: boolean, locale: string): Promise<{ dubChecks: number }> {
+async function routePages(
+	page: Page,
+	on: boolean,
+	locale: string
+): Promise<{ dubChecks: number; checks: number }> {
 	let homeAsked: (() => void) | null = null;
 	const asked = { dubChecks: 0, checks: 0 };
 	await page.route('**/api/**', async (r) => {
@@ -387,15 +391,17 @@ for (const on of [false, true]) {
 					timeout: 30_000
 				});
 			} else {
+				// The checks Home asked before the player opened.
+				const before = asked.checks;
 				await follow(page, `/play/${SHOW_ID}?session=s-dub&episode=3&kind=mp4&dubcheck=1`);
 				await expect(page.locator('.now-playing')).toBeVisible({
 					timeout: 30_000
 				});
 				// The player would watch the dub check as it first shows the
 				// session, and asks for the show's check only once the show's
-				// detail is in: once that has come, the dub check was never
-				// asked, and no slip is drawn.
-				await expect.poll(() => asked.checks, { timeout: 30_000 }).toBeGreaterThan(0);
+				// detail is in: once its own check has come, the dub check was
+				// never asked, and no slip is drawn.
+				await expect.poll(() => asked.checks, { timeout: 30_000 }).toBeGreaterThan(before);
 				expect(asked.dubChecks).toBe(0);
 				await expect(page.getByTestId('dub-slip')).toHaveCount(0);
 			}

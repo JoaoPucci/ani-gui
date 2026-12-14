@@ -55,6 +55,8 @@ import {
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import type { ShowOffer } from '../../src/lib/availability/offer';
 import { m } from '../../src/lib/paraglide/messages';
+import { servedCopy } from '../../src/lib/versions/served-copy';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -89,6 +91,8 @@ afterEach(() => {
 	bridge = null;
 	setFullscreen(false);
 	target.remove();
+	delete (globalThis as { EventSource?: unknown }).EventSource;
+	for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
 });
 
 function episodes(): KitsuEpisode[] {
@@ -214,8 +218,18 @@ function backend(opts: {
 
 /** Opens episode 1, as a dub play, with or without the self-check, or
  *  as a play asked with subtitles in place of the dub. */
-async function openEpisodeOne(dubCheck = false, subbed = false, covers: number | null = null) {
-	const query: Record<string, string> = { session: 'session-1', episode: '1', kind: 'mp4' };
+async function openEpisodeOne(
+	dubCheck = false,
+	subbed = false,
+	covers: number | null = null,
+	extra: Record<string, string> = {}
+) {
+	const query: Record<string, string> = {
+		session: 'session-1',
+		episode: '1',
+		kind: 'mp4',
+		...extra
+	};
 	if (dubCheck) query.dubcheck = '1';
 	if (subbed) query.audio = 'sub';
 	if (covers !== null) query.covers = String(covers);
@@ -338,6 +352,64 @@ describe('the player, an episode with no dub, with the video sources on', () => 
 		await playToEnd(video);
 		await vi.waitFor(() => expect(finished.length).toBeGreaterThan(0), { timeout: 8000 });
 		expect(finished[0]).toMatchObject({ episode: '1', mode: 'sub' });
+	});
+
+	it('keeps the copy a play with subtitles in place of the dub was served in for the subtitles', async () => {
+		launchedWith(true);
+		backend({ noDub: [1] });
+		await openEpisodeOne(false, true, null, { copy: 'uncensored' });
+
+		await vi.waitFor(() => expect(servedCopy(KITSU_ID, 'sub')).toBe('uncensored'), {
+			timeout: 8000
+		});
+		expect(servedCopy(KITSU_ID, 'dub')).toBeUndefined();
+	});
+
+	it("downloads in the show's audio while the episode on screen plays with subtitles", async () => {
+		launchedWith(true);
+		backend({ noDub: [1] });
+		await openEpisodeOne(false, true);
+
+		// The download's stream, once it starts.
+		const streams: string[] = [];
+		(globalThis as { EventSource?: unknown }).EventSource = class {
+			onmessage = null;
+			onerror = null;
+			constructor(url: string) {
+				streams.push(url);
+			}
+			addEventListener() {}
+			close() {}
+		};
+		const more = target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_more_aria_label()}"]`
+		)!;
+		more.click();
+		await vi.waitFor(() =>
+			expect(
+				Array.from(target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).some(
+					(b) => b.textContent?.includes(m.play_controls_menu_download())
+				)
+			).toBe(true)
+		);
+		Array.from(target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'))
+			.find((b) => b.textContent?.includes(m.play_controls_menu_download()))!
+			.click();
+		const dir = await vi.waitFor(() => {
+			const input = document.querySelector<HTMLInputElement>('#dl-dir-input');
+			expect(input).not.toBeNull();
+			return input!;
+		});
+		dir.value = '/dl';
+		dir.dispatchEvent(new Event('input', { bubbles: true }));
+		const confirm = () =>
+			Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+				(b) => b.textContent?.trim() === m.download_button_confirm()
+			);
+		await vi.waitFor(() => expect(confirm()?.disabled).toBe(false));
+		confirm()!.click();
+		await vi.waitFor(() => expect(streams.length).toBeGreaterThan(0), { timeout: 8000 });
+		expect(new URL(streams[0], 'http://127.0.0.1').searchParams.get('mode')).toBe('dub');
 	});
 
 	it('reloads a play asked with subtitles in place of the dub with the subtitles', async () => {
@@ -467,6 +539,38 @@ describe('the player, a dub caught as the original audio', () => {
 		answerRecheck();
 		// Two is still held: the viewer stays on 1, whose dub was caught.
 		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
+	});
+
+	it('says a caught dub once: a switch that leaves the viewer where they were does not say it again', async () => {
+		launchedWith(true);
+		const dubChecks = { n: 0 };
+		backend({
+			dubChecks,
+			noDub: [],
+			check: 'caught',
+			held: [2],
+			recheck: { gate: Promise.resolve(), stillHeld: true }
+		});
+		await openEpisodeOne(true);
+
+		await vi.waitFor(() => expect(slipText()).toBe(m.play_dub_caught()), { timeout: 8000 });
+		slipButton(m.play_link_hide_aria())!.click();
+		await vi.waitFor(() => expect(slip()).toBeNull());
+		const asked = dubChecks.n;
+
+		// Two is still held: the check again leaves the viewer on 1.
+		card(2)!.click();
+		await vi.waitFor(
+			() =>
+				expect(toastStore.items.map((t) => t.message)).toContain(
+					m.detail_ep_held_still({ episode: '2' })
+				),
+			{ timeout: 8000 }
+		);
+		await vi.waitFor(() => expect(card(3)?.disabled).toBe(false), { timeout: 8000 });
+		await new Promise((r) => setTimeout(r, 200));
+		expect(slip()).toBeNull();
+		expect(dubChecks.n).toBe(asked);
 	});
 
 	it('says nothing for a play the check found clean', async () => {

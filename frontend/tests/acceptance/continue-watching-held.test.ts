@@ -134,7 +134,8 @@ function offer(back: boolean): ShowOffer {
 function mountRow(
 	watched: number,
 	answer: (checkedAgain: boolean) => ShowOffer | AvailabilityResponse,
-	mode: 'sub' | 'dub' = 'sub'
+	mode: 'sub' | 'dub' = 'sub',
+	show: KitsuAnimeRef = kitsuRef('1', SHOW, 10)
 ) {
 	const again: boolean[] = [];
 	let checked = false;
@@ -143,9 +144,7 @@ function mountRow(
 			http.post(`${API_BASE}/api/availability/batch`, () =>
 				HttpResponse.json<AvailabilityBatchResponse>({ cached: {}, playable_episode_counts: {} })
 			),
-			http.post(`${API_BASE}/api/kitsu/search`, () =>
-				HttpResponse.json<KitsuAnimeRef[]>([kitsuRef('1', SHOW, 10)])
-			),
+			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([show])),
 			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
 				const body = (await request.json()) as { bypass_cache?: boolean };
 				if (body.bypass_cache === true) {
@@ -188,6 +187,29 @@ describe('a Continue card that cannot be played right now', () => {
 		card()!.click();
 		await vi.waitFor(() => expect(played()).toContain('5'), { timeout: 8000 });
 		expect(again).toEqual([true]);
+	});
+
+	it('names the show alone to assistive tech for a film, whose card shows no episode', async () => {
+		launchedWith(true);
+		mountRow(
+			0,
+			() => ({
+				available: true,
+				episode_count: 0,
+				extra_episodes: [],
+				known_upto: 1,
+				also_playable: [],
+				withheld: [{ from: 1, to: 1, reason: 'not_hosted_yet' }],
+				joined: [],
+				pending: false,
+				revision: 'r0'
+			}),
+			'sub',
+			{ ...kitsuRef('1', SHOW, 1), subtype: 'movie' }
+		);
+
+		await vi.waitFor(() => expect(held()).toBe(true), { timeout: 8000 });
+		expect(card()?.getAttribute('aria-label')).toBe(m.home_card_held_aria({ title: SHOW }));
 	});
 
 	it('says the show still cannot be played when the check finds it still held', async () => {

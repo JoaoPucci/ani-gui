@@ -306,6 +306,50 @@ describe('a show page with the video sources on', () => {
 		);
 	});
 
+	it("turns to the joined file's page for a jump to its later episode across a page", async () => {
+		launchWithSources();
+		useBackend(
+			() => ({
+				available: true,
+				episode_count: 14,
+				extra_episodes: [],
+				known_upto: 14,
+				also_playable: [],
+				withheld: [],
+				joined: [{ first: 12, last: 13, secs: 2866 }],
+				pending: false,
+				revision: 'r14'
+			}),
+			{ kitsuUpto: 14 }
+		);
+		// The catalogue counts fourteen, so the jump takes 13.
+		server.use(
+			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+				HttpResponse.json<KitsuAnimeRef>({
+					...kitsuRef(KITSU_ID, 'A Holed Show', 14),
+					status: 'finished'
+				})
+			)
+		);
+		app = mount(DetailPage, { target });
+
+		await vi.waitFor(() => expect(tile(12)?.getAttribute('data-joined')).toBe('12–13'), {
+			timeout: 5000
+		});
+		const jump = target.querySelector<HTMLInputElement>(
+			`input[aria-label="${m.detail_episodes_jump_placeholder()}"]`
+		)!;
+		jump.value = '13';
+		jump.dispatchEvent(new Event('input', { bubbles: true }));
+		jump.form!.requestSubmit();
+		await vi.waitFor(
+			() => expect(tile(12)?.closest('li')?.classList.contains('ep-highlight')).toBe(true),
+			{ timeout: 5000 }
+		);
+		// The file's page, not the one 13 alone would be on.
+		expect(goto).not.toHaveBeenCalledWith(expect.stringContaining('page=2'), expect.anything());
+	});
+
 	it('checks a held tile again on a click, and plays it at once when it is back', async () => {
 		launchWithSources();
 		useBackend((checked) => offer(checked));
