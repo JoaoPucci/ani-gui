@@ -163,7 +163,12 @@
 	function persistDebounced(next: Config) {
 		cfg = next; // optimistic
 		if (debounceHandle) clearTimeout(debounceHandle);
-		debounceHandle = setTimeout(() => void persist(next), 300);
+		// The settings as they stand when the timer fires: a write that
+		// went out or failed meanwhile left them, the typed value held.
+		debounceHandle = setTimeout(() => {
+			debounceHandle = null;
+			if (cfg) void persist(cfg);
+		}, 300);
 	}
 
 	function setMode(mode: 'sub' | 'dub') {
