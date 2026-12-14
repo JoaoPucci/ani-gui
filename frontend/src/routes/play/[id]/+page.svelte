@@ -2931,12 +2931,17 @@
 		if (dubSlip !== 'caught') return;
 		dubSlip = 'looking';
 		const ep = episodeNum;
+		// What the file on screen holds, as Reload reads it: in a file that
+		// holds a later episode too, each play is asked with the episode
+		// the moment is in ($lib/play/recovery-place).
+		const served = { covers: coversTo, split: coversSplit };
 		dubSlip = await lookForDub({
 			at: () => videoEl?.currentTime ?? currentTime,
 			forget: () => clearForShow(id),
 			play: async (mode, at) => {
-				recoveryResume.carry(id, ep, at);
-				const end = await switchToEpisode(ep, undefined, { mode, quiet: true });
+				const from = recoveryPoint(ep, at, served);
+				recoveryResume.capture(id, ep, from.point.seconds, from.point.holds);
+				const end = await switchToEpisode(ep, from.place, { mode, quiet: true });
 				if (end.kind === 'failed') throw end.error;
 				if (end.kind !== 'played') throw new Error('not played');
 			}
