@@ -61,7 +61,7 @@ export function clock(seconds: number): string {
  *  less than a second in would read "Resuming at 0:00": the veil says
  *  it is loading from the start instead. */
 export function veilResumeAt(point: number | null): number | null {
-	return point;
+	return point !== null && point >= 1 ? point : null;
 }
 
 /** The title card's numeral: a whole episode under ten pads to two

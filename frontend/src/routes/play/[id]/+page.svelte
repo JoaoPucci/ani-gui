@@ -282,7 +282,7 @@
 	import LoadTipHost from '$lib/onboarding/LoadTipHost.svelte';
 	import StartVeil from '$lib/play/StartVeil.svelte';
 	import StartAnnounce from '$lib/play/StartAnnounce.svelte';
-	import { episodeInPages, loadVeil, veilMode } from '$lib/play/start-veil';
+	import { episodeInPages, loadVeil, veilMode, veilResumeAt } from '$lib/play/start-veil';
 	import { loadStartLook } from '$lib/play/start-look';
 	import { browserStorage } from '$lib/hero/prefs';
 	import { HandoffGate } from '$lib/play/handoff-gate';
@@ -4352,7 +4352,7 @@
 				last={veilLast}
 				episodeTitle={veilEpisodeMeta?.canonical_title ?? null}
 				showTitle={detail?.canonical_title ?? null}
-				resumeAt={switchBusy ? null : startResumeAt()}
+				resumeAt={switchBusy ? null : veilResumeAt(startResumeAt())}
 				fullscreen={isFullscreen}
 			/>
 
