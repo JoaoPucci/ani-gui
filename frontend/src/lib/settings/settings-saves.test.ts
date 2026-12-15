@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Config } from '$lib/api';
+import type { ErrorAction } from './error-block';
+import { createPendingWrites } from './pending-writes';
+import { createSettingsSaves } from './settings-saves';
+import { changeInTurn, createWriteChain, type WriteHooks } from './write-chain';
+
+const settings = (over: Partial<Config> = {}) =>
+	({
+		locale: 'en',
+		mode: 'sub',
+		auto_play_next: false,
+		image_cache_cap_mb: 500,
+		primary_account: '',
+		external_player: 'mpv',
+		external_player_kind: 'mpv',
+		sources_off: [],
+		...over
+	}) as Config;
+
+/** A Settings page over a backend of its own, whose writes are each
+ *  held until released, landing or refused. */
+function page(start: Config = settings()) {
+	let stored = start;
+	let cfg: Config | null = start;
+	const puts: { body: Config; release: (ok?: boolean) => void }[] = [];
+	const chain = createWriteChain();
+	const pending = createPendingWrites(
+		() => chain,
+		() => {}
+	);
+	const landed: { sent: Config; actions?: ErrorAction[] }[] = [];
+	const failures: ErrorAction[] = [];
+	const reloads: string[] = [];
+	let kindAnswer: (command: string) => void = () => {};
+	const saves = createSettingsSaves({
+		read: () => cfg,
+		write: (next) => (cfg = next),
+		landed: (sent, actions) => landed.push({ sent, actions }),
+		failed: (action) => failures.push(action),
+		save: (change: (stored: Config) => Config, hooks?: WriteHooks) =>
+			changeInTurn(
+				chain,
+				async () => stored,
+				change,
+				(body) =>
+					new Promise<void>((resolve, reject) =>
+						puts.push({
+							body,
+							release: (ok = true) => {
+								if (!ok) return reject(new Error('refused'));
+								stored = body;
+								resolve();
+							}
+						})
+					),
+				hooks
+			),
+		chain: () => chain,
+		pending,
+		askKind: () => new Promise<string>((resolve) => (kindAnswer = resolve)),
+		locale: {
+			inUse: () => 'en',
+			known: (l) => ['en', 'ru', 'es-419'].includes(l),
+			reload: (l) => reloads.push(l)
+		},
+		typedMs: 20
+	});
+	return {
+		saves,
+		puts,
+		landed,
+		failures,
+		reloads,
+		pending,
+		cfg: () => cfg!,
+		stored: () => stored,
+		/** Another page saves `over` into the backend meanwhile. */
+		elsewhere: (over: Partial<Config>) => (stored = { ...stored, ...over }),
+		answerKind: (command: string) => kindAnswer(command)
+	};
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+async function until(check: () => boolean) {
+	for (let i = 0; i < 200 && !check(); i += 1) await tick();
+	expect(check()).toBe(true);
+}
+
+describe("the Settings page's saves", () => {
+	it('send its change over the settings as stored at the turn, and say what landed', async () => {
+		const p = page();
+		const saving = p.saves.persist({ ...p.cfg(), mode: 'dub' }, ['save']);
+		await until(() => p.puts.length === 1);
+		p.puts[0].release();
+		await expect(saving).resolves.toBe(true);
+		expect(p.stored().mode).toBe('dub');
+		expect(p.landed).toEqual([{ sent: p.stored(), actions: ['save'] }]);
+	});
+
+	it('queued behind a write out, keep what another page saved meanwhile', async () => {
+		const p = page();
+		void p.saves.persist({ ...p.cfg(), mode: 'dub' });
+		await until(() => p.puts.length === 1);
+		const second = p.saves.persist({ ...p.cfg(), auto_play_next: true });
+		p.elsewhere({ primary_account: 'mal' });
+		p.puts[0].release();
+		await until(() => p.puts.length === 2);
+		p.puts[1].release();
+		await second;
+		expect(p.stored()).toMatchObject({ mode: 'dub', auto_play_next: true, primary_account: 'mal' });
+	});
+
+	it('that fail say so, and the next write carries the change', async () => {
+		const p = page();
+		const failing = p.saves.persist({ ...p.cfg(), mode: 'dub' });
+		await until(() => p.puts.length === 1);
+		p.puts[0].release(false);
+		await expect(failing).resolves.toBe(false);
+		expect(p.failures).toEqual(['save']);
+		void p.saves.persist({ ...p.cfg(), auto_play_next: true });
+		await until(() => p.puts.length === 2);
+		expect(p.puts[1].body).toMatchObject({ mode: 'dub', auto_play_next: true });
+	});
+
+	it('of a typed value go once the typing stops, or at once as the page closes', async () => {
+		const p = page();
+		p.saves.typed({ ...p.cfg(), image_cache_cap_mb: 600 });
+		p.saves.typed({ ...p.cfg(), image_cache_cap_mb: 750 });
+		await until(() => p.puts.length === 1);
+		expect(p.puts[0].body.image_cache_cap_mb).toBe(750);
+		p.puts[0].release();
+		p.saves.typed({ ...p.cfg(), image_cache_cap_mb: 800 });
+		p.saves.close();
+		await until(() => p.puts.length === 2);
+		expect(p.puts[1].body.image_cache_cap_mb).toBe(800);
+	});
+
+	it('left behind by a closed page carry no change whose save failed', async () => {
+		const p = page();
+		void p.saves.persist({ ...p.cfg(), auto_play_next: true });
+		await until(() => p.puts.length === 1);
+		// A type change, still asked about as the page closes.
+		p.saves.setKind('vlc');
+		await tick();
+		p.saves.close();
+		p.puts[0].release(false);
+		// Another page saves auto-play off meanwhile.
+		p.elsewhere({ auto_play_next: false });
+		p.answerKind('vlc');
+		await until(() => p.puts.length === 2);
+		expect(p.puts[1].body).toMatchObject({ external_player_kind: 'vlc', auto_play_next: false });
+	});
+
+	it("of a switch's list stand for a failed list save only when pressed after it was told", async () => {
+		const p = page();
+		const first = p.saves.saveOff(['a'], false);
+		await until(() => p.puts.length === 1);
+		p.puts[0].release();
+		await first;
+		const second = p.saves.saveOff(['a', 'b'], true);
+		await until(() => p.puts.length === 2);
+		p.puts[1].release();
+		await second;
+		expect(p.landed.map((l) => l.actions)).toEqual([['save'], ['save', 'save_sources']]);
+		expect(p.stored().sources_off).toEqual(['a', 'b']);
+	});
+
+	it('of a language reload into it once saved and drained, and not when not saved', async () => {
+		const p = page();
+		p.saves.setLocale('ru');
+		await until(() => p.puts.length === 1);
+		p.puts[0].release();
+		await until(() => p.reloads.length === 1);
+		expect(p.reloads).toEqual(['ru']);
+		p.saves.setLocale('es-419');
+		await until(() => p.puts.length === 2);
+		p.puts[1].release(false);
+		await tick();
+		await tick();
+		expect(p.reloads).toEqual(['ru']);
+		expect(p.cfg().locale).toBe('en');
+	});
+
+	it('of a type change say so when the backend cannot answer, and save nothing', async () => {
+		const p = page();
+		p.saves.setKind('vlc');
+		await tick();
+		p.answerKind(42 as unknown as string);
+		await until(() => p.failures.length === 1);
+		expect(p.failures).toEqual(['save_kind']);
+		expect(p.puts).toHaveLength(0);
+	});
+});
