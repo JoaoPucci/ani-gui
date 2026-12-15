@@ -75,9 +75,11 @@ describe("the Settings writes' pending state, told to the window", () => {
 		const { p, chain } = pending();
 		const order: string[] = [];
 		let land = () => {};
+		let waits = true;
 		const w = {
-			waiting: () => true,
+			waiting: () => waits,
 			close: () => {
+				waits = false;
 				order.push('typed value sent');
 				void chain(
 					() =>
@@ -122,13 +124,15 @@ describe("the Settings writes' pending state, told to the window", () => {
 		let drain = () => {};
 		let land = () => {};
 		p.hold(typed());
+		let waits = true;
 		p.hold({
-			waiting: () => true,
+			waiting: () => waits,
 			// The switches' queue: its last press enters the chain only
 			// once the press before it has landed.
 			close: () =>
 				new Promise<void>((resolve) => {
 					drain = () => {
+						waits = false;
 						order.push('last press saving');
 						void chain(
 							() =>
@@ -212,9 +216,11 @@ describe('a window that cannot be told', () => {
 		);
 		let land = () => {};
 		const order: string[] = [];
+		let waits = true;
 		const w = {
-			waiting: () => true,
+			waiting: () => waits,
 			close: () => {
+				waits = false;
 				void chain(
 					() =>
 						new Promise<void>((resolve) => {
