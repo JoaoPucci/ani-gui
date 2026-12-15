@@ -25,11 +25,16 @@ const renewed = (tokens: Tokens) => Response.json(tokens);
 /** A refusal: `status`, with the error envelope the backend sends. */
 const refused = (status: number, envelope: AniErrorPayload) =>
 	new Response(JSON.stringify(envelope), { status });
+/** An expiry a year past the clock the file loads on. A fixed epoch
+ *  here would turn from valid to expired on its date, and every case
+ *  that expects a connected account would fail from then on. */
+const VALID_UNTIL = Math.floor(Date.now() / 1000) + 365 * 86_400;
+
 function payload(overrides: Partial<PersistedAccount> = {}): PersistedAccount {
 	return {
 		access_token: 'a',
 		refresh_token: null,
-		expires_at_epoch_s: 1_999_999_999,
+		expires_at_epoch_s: VALID_UNTIL,
 		user_id: '7',
 		username: 'pucci',
 		avatar_url: null,
@@ -682,7 +687,7 @@ describe('accountStore.hydrate after a refused bearer', () => {
 	it('keeps a sign-in expired when the keychain hands back the bearer the tracker refused', async () => {
 		// The token's date says valid, but the tracker refused it: reading
 		// it from the keychain again must not make it look healthy.
-		const refused = payload({ refresh_token: 'rt', expires_at_epoch_s: 1_999_999_999 });
+		const refused = payload({ refresh_token: 'rt', expires_at_epoch_s: VALID_UNTIL });
 		(globalThis as { window?: { aniGui?: unknown } }).window = {
 			aniGui: {
 				account: {
@@ -816,7 +821,7 @@ describe('a renewal that a hydrate overtakes', () => {
 			renewed({
 				access_token: 'old-renewed',
 				refresh_token: 'rt2',
-				expires_at_epoch_s: 1_999_999_999
+				expires_at_epoch_s: VALID_UNTIL
 			})
 		);
 		accountStore.setExpired(
@@ -842,7 +847,7 @@ describe('a renewal that a hydrate overtakes', () => {
 			renewed({
 				access_token: 'old-renewed',
 				refresh_token: 'rt2',
-				expires_at_epoch_s: 1_999_999_999
+				expires_at_epoch_s: VALID_UNTIL
 			})
 		);
 		accountStore.setExpired(
@@ -867,13 +872,13 @@ describe('a renewal that a hydrate overtakes', () => {
 			renewed({
 				access_token: 'renewed',
 				refresh_token: 'rt2',
-				expires_at_epoch_s: 1_999_999_999
+				expires_at_epoch_s: VALID_UNTIL
 			})
 		);
 		const soon = payload({
 			access_token: 'old',
 			refresh_token: 'rt',
-			expires_at_epoch_s: 1_999_999_999
+			expires_at_epoch_s: VALID_UNTIL
 		});
 		accountStore.setConnected('mal', soon);
 		const renewal = refreshAccount(
@@ -902,7 +907,7 @@ describe('a renewal that a hydrate overtakes', () => {
 			renewed({
 				access_token: 'old-renewed',
 				refresh_token: 'rt2',
-				expires_at_epoch_s: 1_999_999_999
+				expires_at_epoch_s: VALID_UNTIL
 			})
 		);
 		let releaseWrite: () => void = () => {};
@@ -953,7 +958,7 @@ describe('a renewal that a hydrate overtakes', () => {
 			renewed({
 				access_token: 'renewed',
 				refresh_token: 'rt2',
-				expires_at_epoch_s: 1_999_999_999
+				expires_at_epoch_s: VALID_UNTIL
 			})
 		);
 		let releaseWrite: () => void = () => {};
