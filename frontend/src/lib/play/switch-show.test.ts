@@ -161,12 +161,18 @@ describe('switching to the picked show', () => {
 
 	it('abandons, rather than fails, a stream that cannot be had once the viewer left', async () => {
 		// A failure said on the page the viewer went to would be about a
-		// player they are no longer on.
+		// player they are no longer on. They leave while the stream is on
+		// its way.
+		let here = true;
 		const { d, calls } = deps({
-			resolve: vi.fn(async () => Promise.reject(new Error('no stream'))),
-			isCurrent: () => false
+			resolve: vi.fn(async () => {
+				here = false;
+				return Promise.reject(new Error('no stream'));
+			}),
+			isCurrent: () => here
 		});
 		expect(await switchShow(d, request())).toBe('abandoned');
+		expect(d.resolve).toHaveBeenCalledTimes(1);
 		expect(calls).toEqual([]);
 	});
 
