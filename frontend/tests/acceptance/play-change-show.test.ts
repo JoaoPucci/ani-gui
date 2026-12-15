@@ -1202,14 +1202,18 @@ describe('switching to the pick', () => {
 			},
 			// A play of the same episode again (a Reload, or the player's own
 			// recovery) that says, as the one before did not, where 2 begins
-			// in its file: the moment is in 2.
+			// in its file. It carries the point it was asked from, as a
+			// recovery does, and stands there: the moment is in 2.
 			'a play of the same episode again that says where the later one begins': {
 				opens: { episode: '1', time: 1500, at: 1500 },
 				moves: { episode: '1', covers: '2', split: '1440' },
-				plays: 2
+				plays: 2,
+				carries: 1500
 			}
 		} as const;
-		for (const [move, { opens, moves, plays }] of Object.entries(MOVES)) {
+		for (const [move, entry] of Object.entries(MOVES)) {
+			const { opens, moves, plays } = entry;
+			const carries = 'carries' in entry ? entry.carries : null;
 			it(`keeps the place it opened at through ${move} under it, while the player names the file on screen`, async () => {
 				answerWith({ episode: null });
 				await openPlayer({ guess: '1', row: CARD, episode: opens.episode });
@@ -1221,6 +1225,7 @@ describe('switching to the pick', () => {
 					() => (dialog()?.textContent ?? '').includes(body),
 					`the picker naming ${opens.episode}`
 				);
+				if (carries !== null) recoveryResume.capture(GUESS, Number(opens.episode), carries);
 				setUrl(`/play/${GUESS}`, {
 					session: 'session-2',
 					kind: 'mp4',
@@ -1230,13 +1235,7 @@ describe('switching to the pick', () => {
 				});
 				const bar = () => target.querySelector('.np-ep')?.textContent?.trim();
 				const playing = m.play_now_playing_episode_label({ episode: String(plays) });
-				// The new play's stream plays on from where the video stands, its
-				// time updates going on as it attaches.
-				const video = target.querySelector<HTMLVideoElement>('.player-video-slot video')!;
-				await until(() => {
-					video.dispatchEvent(new Event('timeupdate'));
-					return bar() === playing;
-				}, `the bar naming ${plays}`);
+				await until(() => bar() === playing, `the bar naming ${plays}`);
 				expect(dialog()?.open).toBe(true);
 				expect(dialog()!.textContent).toContain(body);
 				const row = () =>
