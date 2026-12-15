@@ -175,6 +175,18 @@ describe("the Settings writes' pending state, told to the window", () => {
 		await flushing;
 	});
 
+	it('lets the page run between passes, so a bound set on the flush can end it', async () => {
+		const { p } = pending();
+		const order: string[] = [];
+		// A holder still waiting after it was closed, for a while.
+		let asked = 0;
+		p.hold({ waiting: () => (asked += 1) < 50, close: () => {} });
+		setTimeout(() => order.push('a timer'), 0);
+		await p.flush().then(() => order.push('flushed'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(order[0]).toBe('a timer');
+	});
+
 	it('flushes at once with nothing waiting', async () => {
 		const { p } = pending();
 		const done = vi.fn();
