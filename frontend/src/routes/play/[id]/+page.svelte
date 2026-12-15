@@ -183,6 +183,7 @@
 		pointInFile,
 		previousPress,
 		streamStateOf,
+		veilResumeTime,
 		type MoveInFile,
 		type StreamState
 	} from '$lib/play/playing-spot';
@@ -2303,12 +2304,9 @@
 	// Where the attached stream resumes, as the time into the episode the
 	// veil names: in a file that holds a later episode too, past where
 	// that one begins, the time into the later one.
-	const veilResumeAt = $derived.by(() => {
-		const point = startResumeAt();
-		return point === null
-			? null
-			: playingSpot({ episode: episodeNum, served: servedFile, point, held: null }).seconds;
-	});
+	const veilResumeAt = $derived(
+		veilResumeTime({ episode: episodeNum, served: servedFile, point: startResumeAt() })
+	);
 	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), spotEpisode));
 
 	const totalEpisodePages = $derived.by(() => {
