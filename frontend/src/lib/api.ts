@@ -515,8 +515,9 @@ export interface CreateSessionResponse {
 	 *  tracker for it. */
 	line_kept?: boolean;
 	/** The last episode the played file holds, when the play can say.
-	 *  Past the one played, Next steps past them and finishing the file
-	 *  marks the last watched; the one played itself, for a file found
+	 *  Past the one played, Next steps past them (from where the later
+	 *  one begins, when the play says where; before it, Next moves to it
+	 *  within the file) and finishing the file marks the last watched; the one played itself, for a file found
 	 *  holding it alone, Next goes on to the next whatever another
 	 *  source's file holds. Only the video sources' mode says it. */
 	covers_to?: number;
