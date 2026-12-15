@@ -306,6 +306,7 @@
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
 	import { holdPlayback } from '$lib/play/hold-playback';
+	import { standingAt } from '$lib/play/resume-hold';
 	import { saveField } from '$lib/settings/field-writes';
 	import { createAutoPlayToggle } from '$lib/play/auto-play-toggle';
 	import GuessSlip from '$lib/components/GuessSlip.svelte';
@@ -689,9 +690,13 @@
 	// moving past a split while it opens changes none of them.
 	let pickerPlace = $state<Place | null>(null);
 	const switchFrom = $derived(playLink.open && pickerPlace ? pickerPlace : placeOf(currentTime));
+	/** Where playback stands now, in the file on screen: a stream on its
+	 *  way to its resume point stands at that point ($lib/play/resume-hold). */
+	const standsAt = () =>
+		standingAt(resumeHolding, startResumeAt, videoEl?.currentTime ?? currentTime);
 	/** Open the picker on the place playback stands at now. */
 	function openLinkPicker() {
-		pickerPlace = placeOf(videoEl?.currentTime ?? currentTime);
+		pickerPlace = placeOf(standsAt());
 		void playLink.start(pickerPlace.episode);
 	}
 	let duration = $state(0);
@@ -3432,7 +3437,7 @@
 					}
 				},
 				playback: () => ({
-					at: videoEl?.currentTime ?? currentTime,
+					at: standsAt(),
 					playing: videoEl ? !videoEl.paused : false,
 					rate: videoEl?.playbackRate ?? playbackRate
 				}),

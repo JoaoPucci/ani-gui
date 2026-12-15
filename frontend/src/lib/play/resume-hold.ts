@@ -47,11 +47,13 @@ export function resumeStartAt(recovered: number | null, kept: number | null): nu
 }
 
 /** Where playback stands, in the file on screen, for a question asked
- *  of it now. */
+ *  of it now: while the hold keeps a stream's picture back for its
+ *  resume seek the playhead reads zero, or the stream's start, and the
+ *  point it is on its way to is where the viewer is; otherwise the
+ *  playhead. A stream the hold's bound revealed before its seek could
+ *  issue plays from where it is until the seek comes, and reads so. */
 export function standingAt(holding: boolean, resumeAt: number | null, playhead: number): number {
-	void holding;
-	void resumeAt;
-	return playhead;
+	return holding && resumeAt !== null ? resumeAt : playhead;
 }
 
 /** `HTMLMediaElement.HAVE_CURRENT_DATA`: the frame at the playhead is in. */
