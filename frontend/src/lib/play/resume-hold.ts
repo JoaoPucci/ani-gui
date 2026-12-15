@@ -46,6 +46,14 @@ export function resumeStartAt(recovered: number | null, kept: number | null): nu
 	return point !== null && point > 0 ? point : null;
 }
 
+/** Where playback stands, in the file on screen, for a question asked
+ *  of it now. */
+export function standingAt(holding: boolean, resumeAt: number | null, playhead: number): number {
+	void holding;
+	void resumeAt;
+	return playhead;
+}
+
 /** `HTMLMediaElement.HAVE_CURRENT_DATA`: the frame at the playhead is in. */
 const HAVE_CURRENT_DATA = 2;
 

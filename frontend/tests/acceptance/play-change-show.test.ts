@@ -1174,6 +1174,60 @@ describe('switching to the pick', () => {
 			expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
 		});
 
+		/** Opens the picker from the ⋯ menu. */
+		async function openFromMenu() {
+			await until(() => slipText().includes(guessNote()), 'the slip');
+			await moreMenu();
+			await until(() => button(m.play_link_menu_item()) !== null, 'the menu entry');
+			button(m.play_link_menu_item())!.click();
+			await until(() => dialog()?.open === true, 'the picker');
+		}
+
+		for (const [entry, open] of [
+			['the ⋯ menu', openFromMenu],
+			['the slip', openPicker]
+		] as const) {
+			it(`opened from ${entry} while the stream is on its way to its resume point, asks from that point`, async () => {
+				// Episode 1 was left 60 s into 2, in a file holding 1 and 2.
+				// The stream is still on its way there: its resume hold is on,
+				// and the video reads zero.
+				savePosition(GUESS, 1, 1500, Number.NaN, undefined, null, { last: 2, split: 1440 });
+				answerWith({ episode: null });
+				await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+				await until(() => target.querySelector('.player-resuming') !== null, 'the resume hold');
+				await open();
+				await until(
+					() =>
+						(dialog()?.textContent ?? '').includes(
+							m.play_link_dialog_body({ episode: '2', title: TITLE })
+						),
+					'the picker naming 2 as playing'
+				);
+				await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+				await until(() => pickPlay() !== undefined, 'the play of the pick');
+				expect(asked.map((a) => a.episode)).toEqual(asked.map(() => 2));
+				expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe('2');
+				await land();
+				expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
+			});
+		}
+
+		it('switched to from the slip while the stream is on its way to its resume point, picks up at that point', async () => {
+			savePosition(GUESS, 1, 1500, Number.NaN, undefined, null, { last: 2, split: 1440 });
+			answerWith({ episode: null });
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-resuming') !== null, 'the resume hold');
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE);
+			await until(() => button(m.play_link_switch_now(), slip() ?? target) !== null, 'Switch');
+			expect(target.querySelector('.player-resuming')).not.toBeNull();
+			button(m.play_link_switch_now(), slip()!)!.click();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe('2');
+			await land();
+			expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
+		});
+
 		it("carries the card's point into the pick's file that holds the card's episode", async () => {
 			answerWith({ episode: null, opens: OPENS });
 			await openPlayer();
