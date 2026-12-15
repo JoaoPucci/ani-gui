@@ -963,3 +963,85 @@ describe('the end of an episode', () => {
 		expect(onFinished).not.toHaveBeenCalled();
 	});
 });
+
+describe('where the stream is on its way to', () => {
+	// The point a stream opened at a resume point is on its way to, while
+	// the element still reads zero or its start: the place a question asked
+	// of playback now is answered from (the change-show picker, its switch).
+	beforeEach(() => {
+		video.play = vi.fn(() => Promise.resolve()) as unknown as HTMLVideoElement['play'];
+		video.pause = vi.fn() as unknown as HTMLVideoElement['pause'];
+	});
+
+	function armed(extra: Record<string, unknown> = {}) {
+		const input = { video, showId: 'show-a', episode: 6, scope, positions, ...extra };
+		return armSourceScopedListeners(input);
+	}
+
+	function metadataWith(duration: number) {
+		Object.defineProperty(video, 'duration', { configurable: true, get: () => duration });
+		video.dispatchEvent(new Event('loadedmetadata'));
+	}
+
+	function seekedAt(seconds: number) {
+		video.currentTime = seconds;
+		video.dispatchEvent(new Event('seeked'));
+	}
+
+	it('is the kept point from the attach until its seek lands there, then nothing', () => {
+		savePosition('show-a', 6, 600, 1420, positions);
+		const start = armed();
+		expect(start.heading()).toBe(600);
+		metadataWith(1420);
+		expect(start.heading()).toBe(600);
+		seekedAt(300);
+		expect(start.heading()).toBe(600);
+		seekedAt(600);
+		expect(start.heading()).toBeNull();
+	});
+
+	it("is a pending recovery's point until its seek lands", () => {
+		savePosition('show-a', 6, 600, 1420, positions);
+		recoveryResume.capture('show-a', 6, 42);
+		const start = armed();
+		expect(start.heading()).toBe(42);
+		metadataWith(1420);
+		seekedAt(42);
+		expect(start.heading()).toBeNull();
+	});
+
+	it('is nothing with nowhere to seek to', () => {
+		expect(armed().heading()).toBeNull();
+	});
+
+	it('is the start once the length forgets a point in its last 90 seconds, on a stream started at it', () => {
+		savePosition('show-a', 6, 1400, Number.NaN, positions);
+		const start = armed({ startedAtPoint: true });
+		expect(start.heading()).toBe(1400);
+		metadataWith(1420);
+		expect(start.heading()).toBe(0);
+		seekedAt(0);
+		expect(start.heading()).toBeNull();
+	});
+
+	it('is nothing once a forgotten point leaves a stream not started at it where it opened', () => {
+		savePosition('show-a', 6, 1400, Number.NaN, positions);
+		const start = armed();
+		metadataWith(1420);
+		expect(start.heading()).toBeNull();
+	});
+
+	it('stays the point when the hold ends before the seek, as a handoff ends it', () => {
+		savePosition('show-a', 6, 600, 1420, positions);
+		const start = armed();
+		start.endHold();
+		expect(start.heading()).toBe(600);
+	});
+
+	it('is the point it waits to judge while the length is unknown', () => {
+		savePosition('show-a', 6, 600, Number.NaN, positions);
+		const start = armed();
+		metadataWith(Number.NaN);
+		expect(start.heading()).toBe(600);
+	});
+});

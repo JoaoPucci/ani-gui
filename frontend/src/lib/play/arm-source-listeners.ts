@@ -39,6 +39,8 @@ export interface SourceStart {
 	 *  anything: the viewer took the episode to another player, and
 	 *  the hold must not start this one once its seek lands. */
 	endHold(): void;
+	/** Where the stream is on its way to. */
+	heading(): number | null;
 }
 
 export function armSourceScopedListeners(input: {
@@ -202,5 +204,5 @@ export function armSourceScopedListeners(input: {
 	video.addEventListener('timeupdate', onTime);
 	video.addEventListener('pause', save);
 	video.addEventListener('ended', onEnded);
-	return { startAt, endHold: () => hold.end() };
+	return { startAt, endHold: () => hold.end(), heading: () => startAt };
 }
