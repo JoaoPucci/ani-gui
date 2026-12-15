@@ -147,6 +147,10 @@
 	const pageChanges = createPageChanges();
 	// The language the last save this page saw land left stored.
 	let storedLocale: string | undefined;
+	// The page has been left: a language pick settling later reloads
+	// nothing ($lib/settings/locale-picks).
+	let left = false;
+	onDestroy(() => (left = true));
 	// A save landed, whichever control made it ($lib/settings/write-chain).
 	function saveDone(sent: Config, actions?: ErrorAction[]) {
 		storedLocale = sent.locale;
@@ -254,6 +258,7 @@
 		inUse: () => paraglideGetLocale(),
 		stored: () => storedLocale,
 		known: (l) => paraglideIsLocale(l),
+		left: () => left,
 		putBack: (locale) => {
 			if (cfg) cfg = { ...cfg, locale };
 			pageChanges.drop('locale');

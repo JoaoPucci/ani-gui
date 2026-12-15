@@ -12,12 +12,13 @@ function page() {
 	const changes = createPageChanges();
 	let held = cfg('en');
 	const putBack = vi.fn();
-	const landed = { stored: undefined as string | undefined };
+	const landed = { stored: undefined as string | undefined, left: false };
 	const picks = createLocalePicks({
 		changes,
 		inUse: () => 'en',
 		stored: () => landed.stored,
 		known: (l) => ['en', 'ru', 'es-419'].includes(l),
+		left: () => landed.left,
 		putBack
 	});
 	return {
@@ -66,6 +67,17 @@ describe('a language pick', () => {
 		await expect(ru.reload).rejects.toThrow();
 		await expect(en.reload).resolves.toBe('ru');
 		expect(p.putBack).toHaveBeenCalledExactlyOnceWith('ru');
+	});
+
+	it('whose write fails after an older pick saved, Settings left, reloads nothing', async () => {
+		const p = page();
+		const ru = p.pick('ru');
+		const en = p.pick('en');
+		p.landed.left = true;
+		p.landed.stored = 'ru';
+		ru.settle(true);
+		en.settle(false);
+		await expect(en.reload).rejects.toThrow();
 	});
 
 	it('is put back to the language in use when what is stored is not one the app has', async () => {

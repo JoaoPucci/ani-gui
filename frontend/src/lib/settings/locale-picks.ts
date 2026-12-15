@@ -20,6 +20,8 @@ export interface LocalePicksDeps {
 	stored(): string | undefined;
 	/** Whether the app has `locale`. */
 	known(locale: string): boolean;
+	/** Whether the Settings page has been left. */
+	left(): boolean;
 	/** Make `locale` the page's language, as stored: no longer one of
 	 *  its changes. */
 	putBack(locale: string): void;
