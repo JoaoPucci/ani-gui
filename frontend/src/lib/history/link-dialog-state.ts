@@ -155,7 +155,12 @@ export function switchHint(o: {
 	range?: string | null;
 }): string {
 	if (o.own === 'pending') return '';
-	if (o.own) return m.play_link_switch_hint_own({ episode: o.own.episode });
+	const range = o.range ?? null;
+	if (o.own)
+		return range === null
+			? m.play_link_switch_hint_own({ episode: o.own.episode })
+			: m.play_link_switch_hint_own_range({ range });
+	if (range !== null) return m.play_link_switch_hint_range({ range, time: o.time });
 	return single(o.to)
 		? m.play_link_switch_hint_single({ time: o.time })
 		: m.play_link_switch_hint({ episode: o.episode, time: o.time });

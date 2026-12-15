@@ -4,6 +4,7 @@
  * ($lib/play/switch-show), and the change-show picker's step says it.
  */
 import type { SwitchEpisode, SwitchOpens } from '$lib/api';
+import { playingUnit, unitRange } from './playing-unit';
 import type { SwitchOwn } from './switch-preview.svelte';
 
 export interface SwitchOpening {
@@ -46,6 +47,14 @@ export function switchStep(
 	from: { episode: number; seconds: number }
 ): SwitchStep {
 	if (answer === 'pending') return { own: 'pending', range: null, seconds: from.seconds };
+	const { file, asked } = switchOpening(answer, from.episode);
 	const own = answer.episode === null ? null : { episode: String(answer.episode) };
-	return { own, range: null, seconds: from.seconds };
+	// The video the play asks for, as the player will name it.
+	const range = unitRange(playingUnit(asked, answer.holds_to ?? null));
+	if (range === null) return { own, range: null, seconds: from.seconds };
+	// The card's place is carried into the video from where its file
+	// begins, as the switch carries it; the pick's own is where it was
+	// left, which the step names without a time.
+	const seconds = own === null ? (file?.at ?? 0) + from.seconds : from.seconds;
+	return { own, range, seconds };
 }
