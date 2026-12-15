@@ -139,18 +139,14 @@ describe('switchToPick', () => {
 		expect(w.log).toContain('run:sub:true');
 	});
 
-	it('says a failed switch failed, plays the episode on again if it was playing, and leaves nothing carried', async () => {
+	it('says a failed switch failed, releases the episode on screen to play on, and leaves nothing carried', async () => {
+		// The hold plays only what was playing or started meanwhile
+		// ($lib/play/hold-playback).
 		const w = world({}, 'failed');
 		expect(await switchToPick(PICK, w.deps)).toBe('failed');
 		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
 		expect(w.carried).toBeNull();
 		expect(w.busy).toBe(false);
-	});
-
-	it('lets the hold play a failed switch on, whether or not it was playing: the hold plays only what was playing or started meanwhile', async () => {
-		const w = world({}, 'failed');
-		await switchToPick(PICK, w.deps);
-		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
 	});
 
 	it('lets go of the episode on screen, to go on as it was, when a step before the switch throws', async () => {
