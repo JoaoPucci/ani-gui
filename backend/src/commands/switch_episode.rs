@@ -170,8 +170,12 @@ fn continue_ask(own: f64, cap: Option<u32>, left_part_way: bool) -> ShowAsk {
 /// [`switch_episode`]'s.
 ///
 /// # Errors
-/// History and cache read errors: a switch that cannot tell where the
-/// pick stands does not guess.
+/// A pick that is no Kitsu id, and the errors of reading the history
+/// with the caches it is read with
+/// ([`crate::commands::history::history_by_kitsu_except`]): a switch
+/// that cannot tell where the pick stands does not guess. The joined
+/// files are read as the steps route reads them: one that cannot be
+/// read is none.
 pub async fn plan(state: &Arc<AppState>, args: &SwitchArgs) -> Result<SwitchEpisode> {
     let kitsu_id = crate::kitsu_id::require(&args.pick)?;
     let own = crate::commands::history::history_by_kitsu_except(state, kitsu_id, |row| {
