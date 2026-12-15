@@ -132,9 +132,31 @@ describe('switching to the picked show', () => {
 	});
 
 	it('changes nothing for a viewer who left the player meanwhile', async () => {
-		const { d, calls } = deps({ isCurrent: () => false });
+		// Left while the stream was on its way: the play was asked, and
+		// nothing follows it.
+		let here = true;
+		const { d, calls } = deps({
+			resolve: vi.fn(async () => {
+				calls.push('resolve');
+				here = false;
+				return SESSION;
+			}),
+			isCurrent: () => here
+		});
 		expect(await switchShow(d, request())).toBe('abandoned');
 		expect(calls).toEqual(['resolve']);
+	});
+
+	it('asks for no stream and keeps nothing for a viewer who left while where the pick stands was read', async () => {
+		// As Continue checks the viewer is still there before it keeps a
+		// place and asks for the play.
+		const { d, calls } = deps({
+			plan: vi.fn(async () => ({ episode: 2, opens: { episode: 1, at: 1440 } })),
+			isCurrent: () => false
+		});
+		expect(await switchShow(d, request({ episode: 1 }))).toBe('abandoned');
+		expect(calls).toEqual([]);
+		expect(d.openInside).not.toHaveBeenCalled();
 	});
 
 	it('abandons, rather than fails, a stream that cannot be had once the viewer left', async () => {
