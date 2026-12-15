@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import {
 	cardPress,
 	playingSpot,
-	previousInFile,
+	previousPress,
 	type PressAt,
 	type StreamState
 } from './playing-spot';
@@ -125,10 +125,11 @@ describe('cardPress', () => {
 		expect(cardPress(3, at(100, JOINED, 'starting'))).toEqual({ kind: 'play' });
 	});
 
-	it('plays the other episode the file holds while the stream was let go of at a handoff', () => {
-		expect(cardPress(2, at(100, JOINED, 'away'))).toEqual({ kind: 'play' });
-		expect(cardPress(1, at(1500, JOINED, 'away'))).toEqual({ kind: 'play' });
+	it('brings the viewer back to the stream, where the other episode the file holds begins, while it is handed to another player', () => {
+		expect(cardPress(2, at(100, JOINED, 'away'))).toEqual({ kind: 'back', to: 1440 });
+		expect(cardPress(1, at(1500, JOINED, 'away'))).toEqual({ kind: 'back', to: 0 });
 		expect(cardPress(2, at(1500, JOINED, 'away'))).toEqual({ kind: 'playing' });
+		expect(cardPress(3, at(1500, JOINED, 'away'))).toEqual({ kind: 'play' });
 	});
 
 	it('plays any other episode', () => {
@@ -177,31 +178,37 @@ describe('cardPress', () => {
 	});
 });
 
-describe('previousInFile', () => {
+describe('previousPress', () => {
 	const spotAt = (point: number, served: ServedFile = JOINED) =>
 		playingSpot({ episode: 1, served, point, held: null });
 
-	it("goes back to the file's own episode from the later one it holds", () => {
-		expect(previousInFile({ episode: 1, spot: spotAt(1500), stream: 'live' })).toBe(1);
+	it("goes back to the file's start from the later episode it holds, within the stream", () => {
+		expect(previousPress({ episode: 1, spot: spotAt(1500), stream: 'live' })).toEqual({
+			kind: 'seek',
+			to: 0
+		});
 	});
 
-	it('is none while the stream is starting, or was let go of at a handoff', () => {
-		expect(previousInFile({ episode: 1, spot: spotAt(1500), stream: 'starting' })).toBeNull();
-		expect(previousInFile({ episode: 1, spot: spotAt(1500), stream: 'away' })).toBeNull();
+	it('does nothing while the stream is starting, and brings the viewer back to its start while it is away', () => {
+		expect(previousPress({ episode: 1, spot: spotAt(1500), stream: 'starting' })).toEqual({
+			kind: 'wait'
+		});
+		expect(previousPress({ episode: 1, spot: spotAt(1500), stream: 'away' })).toEqual({
+			kind: 'back',
+			to: 0
+		});
 	});
 
-	it("is none in the file's own episode, and where nothing later is known", () => {
-		expect(previousInFile({ episode: 1, spot: spotAt(100), stream: 'live' })).toBeNull();
-		expect(
-			previousInFile({
-				episode: 1,
-				spot: spotAt(1500, { covers: 2, split: null }),
-				stream: 'live'
-			})
-		).toBeNull();
+	it("is none in the file's own episode, and where nothing later is known, in any state", () => {
+		for (const stream of ['live', 'starting', 'away'] as const) {
+			expect(previousPress({ episode: 1, spot: spotAt(100), stream })).toBeNull();
+			expect(
+				previousPress({ episode: 1, spot: spotAt(1500, { covers: 2, split: null }), stream })
+			).toBeNull();
+		}
 	});
 
-	it("is the file's episode exactly where the spot is past the split", () => {
+	it("moves to the file's start exactly where the spot is past the split, as the stream stands", () => {
 		fc.assert(
 			fc.property(
 				fc.integer({ min: 1, max: 200 }),
@@ -215,9 +222,16 @@ describe('previousInFile', () => {
 						point,
 						held: null
 					});
-					expect(previousInFile({ episode, spot, stream: 'live' })).toBe(
-						point >= split ? episode : null
-					);
+					const moves = {
+						live: { kind: 'seek', to: 0 },
+						starting: { kind: 'wait' },
+						away: { kind: 'back', to: 0 }
+					} as const;
+					for (const stream of ['live', 'starting', 'away'] as const) {
+						expect(previousPress({ episode, spot, stream })).toEqual(
+							point >= split ? moves[stream] : null
+						);
+					}
 				}
 			)
 		);
@@ -225,7 +239,7 @@ describe('previousInFile', () => {
 });
 
 describe('cardPress, in any state of the stream', () => {
-	it('never seeks unless the stream is live, and never plays the card marked current', () => {
+	it('seeks only while the stream is live, waits while it starts, brings the viewer back while it is away, and never plays the card marked current', () => {
 		fc.assert(
 			fc.property(
 				fc.integer({ min: 1, max: 200 }),
@@ -243,8 +257,10 @@ describe('cardPress, in any state of the stream', () => {
 								const press = cardPress(n, { episode, served, spot, current, stream });
 								if (n === current || n === spot.episode) expect(press).toEqual({ kind: 'playing' });
 								else if (n === episode || n === episode + 1) {
-									if (stream === 'live') expect(press.kind).toBe('seek');
-									else expect(press).toEqual({ kind: stream === 'starting' ? 'wait' : 'play' });
+									const to = n === episode ? 0 : split;
+									if (stream === 'live') expect(press).toEqual({ kind: 'seek', to });
+									else if (stream === 'away') expect(press).toEqual({ kind: 'back', to });
+									else expect(press).toEqual({ kind: 'wait' });
 								} else expect(press).toEqual({ kind: 'play' });
 							}
 						}

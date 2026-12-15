@@ -33,6 +33,61 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: vi.fn()
 }));
 
+// An hls.js engine for a play served as HLS: it attaches, loads when
+// told, and stops when told, counting each. A play served as an mp4
+// never builds one.
+vi.mock('hls.js', () => {
+	type Handler = (event: string, data: unknown) => void;
+	class FakeHls {
+		static instances: FakeHls[] = [];
+		static Events = {
+			ERROR: 'hlsError',
+			FRAG_LOADED: 'hlsFragLoaded',
+			MANIFEST_LOADING: 'hlsManifestLoading',
+			MANIFEST_PARSED: 'hlsManifestParsed'
+		};
+		static isSupported() {
+			return true;
+		}
+		handlers: Record<string, Handler[]> = {};
+		startLoadCalls = 0;
+		stopLoadCalls = 0;
+		levels: unknown[] = [];
+		startLevel = -1;
+		loadLevel = -1;
+		nextLevel = -1;
+		currentLevel = -1;
+		autoLevelEnabled = true;
+		subtitleTracks: unknown[] = [];
+		allSubtitleTracks: unknown[] = [];
+		subtitleTrack = -1;
+		subtitleDisplay = true;
+		media: HTMLMediaElement | null = null;
+		constructor() {
+			FakeHls.instances.push(this);
+		}
+		loadSource() {}
+		attachMedia(media: HTMLMediaElement) {
+			this.media = media;
+		}
+		on(event: string, handler: Handler) {
+			(this.handlers[event] ??= []).push(handler);
+		}
+		startLoad() {
+			this.startLoadCalls += 1;
+		}
+		stopLoad() {
+			this.stopLoadCalls += 1;
+		}
+		destroy() {}
+		emit(event: string, data: unknown) {
+			for (const h of this.handlers[event] ?? []) h(event, data);
+		}
+	}
+	return { default: FakeHls };
+});
+
+import Hls from 'hls.js';
 import { goto } from '$app/navigation';
 import HomePage from '../../src/routes/+page.svelte';
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
@@ -68,6 +123,13 @@ import { breadcrumb } from '../../src/lib/breadcrumb';
 import { externalOpenLabel } from '../../src/lib/play/external-label';
 import { saveStartLook } from '../../src/lib/play/start-look';
 import { episodeNumeral } from '../../src/lib/play/start-veil';
+
+type FakeHlsT = {
+	startLoadCalls: number;
+	stopLoadCalls: number;
+	emit: (event: string, data: unknown) => void;
+};
+const hlsInstances = () => (Hls as unknown as { instances: FakeHlsT[] }).instances;
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -209,11 +271,14 @@ const playsOf = (episode: number) =>
 	);
 
 describe('the player across a file that holds two episodes', () => {
-	/** Opens episode 1 of show 1, as a play whose answer said its file
-	 *  goes to `covers` (none with the switch off), with auto-play on. */
+	/** Opens episode 1 of show 1 (`episode`, another), as a play whose
+	 *  answer said its file goes to `covers` (none with the switch off),
+	 *  with auto-play on, served as an mp4 (`kind`, as HLS). */
 	async function openEpisodeOne(
 		covers: number | null,
 		{
+			episode = 1,
+			kind = 'mp4' as 'mp4' | 'hls',
 			detail = true,
 			split = null as number | null,
 			on = covers !== null,
@@ -281,7 +346,11 @@ describe('the player across a file that holds two episodes', () => {
 				HttpResponse.json<string | null>('/dl')
 			)
 		);
-		const query: Record<string, string> = { session: 'session-1', episode: '1', kind: 'mp4' };
+		const query: Record<string, string> = {
+			session: 'session-1',
+			episode: String(episode),
+			kind
+		};
 		if (covers !== null) query.covers = String(covers);
 		if (split !== null) query.split = String(split);
 		// The copy the session says served, as the page opening the
@@ -303,7 +372,7 @@ describe('the player across a file that holds two episodes', () => {
 		video.dispatchEvent(new Event('durationchange'));
 		// Not started: the start veil stays up.
 		if (started) video.dispatchEvent(new Event('playing'));
-		await until(() => asked.some((a) => a.playing === 1), 'where the episode playing goes');
+		await until(() => asked.some((a) => a.playing === episode), 'where the episode playing goes');
 		return { video, finished, asked };
 	}
 
@@ -535,12 +604,10 @@ describe('the player across a file that holds two episodes', () => {
 		expect(asks()).toBe(before);
 	});
 
-	it('with the switch on, a press on the other episode the file holds plays it while the stream is handed to another player', async () => {
-		freshSteps('named-press-away');
-		server.use(
-			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
-		);
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
+	/** The episode handed to the external player at `seconds` into the
+	 *  file, as an mp4 is: unloaded, its element reading zero. Answers
+	 *  the element's playhead from then on. */
+	async function handOffAt(video: HTMLVideoElement, seconds: number) {
 		let at = 0;
 		Object.defineProperty(video, 'currentTime', {
 			configurable: true,
@@ -552,8 +619,16 @@ describe('the player across a file that holds two episodes', () => {
 		});
 		video.pause = vi.fn();
 		video.play = vi.fn(async () => {});
-		moveTo(video, 100, 'timeupdate');
-		await namesEpisode(1, 'before the split');
+		moveTo(video, seconds, 'timeupdate');
+		await handToExternal();
+		await until(() => video.getAttribute('src') === null, 'the stream let go of');
+		return () => at;
+	}
+	/** Hands the episode to the external player from the player's menu. */
+	async function handToExternal() {
+		server.use(
+			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
+		);
 		target
 			.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`)!
 			.click();
@@ -563,11 +638,120 @@ describe('the player across a file that holds two episodes', () => {
 			);
 		await until(() => item() !== undefined, 'the external player menu item');
 		item()!.click();
-		await until(() => at === 0, 'the stream let go of');
-		// A seek would land on the unloaded element: the press plays 2, as
-		// a press on another episode while handed off always did.
+	}
+	/** The stream let go of attaches again, and its metadata comes in. */
+	async function attachedAgain(video: HTMLVideoElement) {
+		await until(() => video.getAttribute('src') !== null, 'the stream attached again');
+		video.dispatchEvent(new Event('loadedmetadata'));
+		video.dispatchEvent(new Event('durationchange'));
+		await settle();
+	}
+	const previousButton = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_episode_nav_previous_aria_label()}"]`
+		);
+	/** A shortcut key as the page sees it, from the page's body. */
+	const pressKey = (key: string) =>
+		document.body.dispatchEvent(
+			new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+		);
+
+	it('with the switch on, a press on the other episode the file holds, while it is handed to another player, comes back to the stream where that episode begins', async () => {
+		freshSteps('named-press-away');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		const time = await handOffAt(video, 100);
+		await namesEpisode(1, 'let go of before the split');
+		const before = asks();
 		card(2)!.click();
-		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+		await attachedAgain(video);
+		expect(time()).toBe(SPLIT);
+		await namesEpisode(2, 'back where 2 begins');
+		expect(asks()).toBe(before);
+	});
+
+	it("with the switch on, 1's card past the split, while the file is handed to another player, comes back to the file's start, not where it was let go of", async () => {
+		freshSteps('named-press-away-back');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		const time = await handOffAt(video, SPLIT + 30);
+		await namesEpisode(2, 'let go of past the split');
+		const before = asks();
+		card(1)!.click();
+		await attachedAgain(video);
+		expect(time()).toBe(0);
+		await namesEpisode(1, "back at the file's start");
+		expect(asks()).toBe(before);
+	});
+
+	it("with the switch on, 1's card past the split, while a stream served as HLS is handed to another player, loads it again from the file's start and plays it", async () => {
+		freshSteps('named-press-away-hls');
+		const { video } = await openEpisodeOne(2, { split: SPLIT, kind: 'hls' });
+		await until(() => hlsInstances().length > 0, 'the hls engine');
+		const engine = hlsInstances().at(-1)!;
+		engine.emit('hlsManifestParsed', { levels: [{ height: 720, width: 1280, bitrate: 2e6 }] });
+		video.play = vi.fn(async () => {});
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await namesEpisode(2, 'past the split');
+		await handToExternal();
+		await until(() => engine.stopLoadCalls > 0, 'the engine stopped');
+		const loads = engine.startLoadCalls;
+		const before = asks();
+		card(1)!.click();
+		expect(engine.startLoadCalls).toBeGreaterThan(loads);
+		expect(video.currentTime).toBe(0);
+		expect(video.play).toHaveBeenCalled();
+		video.dispatchEvent(new Event('seeking'));
+		await namesEpisode(1, "back at the file's start");
+		await settle();
+		expect(asks()).toBe(before);
+	});
+
+	it('with the switch on, in a file holding 5 and 6, Previous past the split is closed while the stream is on its way, and names 5, not 4', async () => {
+		freshSteps('named-previous-starting');
+		savePosition(KITSU_ID, 5, SPLIT + 300, LENGTH, undefined, null, { last: 6, split: SPLIT });
+		const { video } = await openEpisodeOne(6, { split: SPLIT, episode: 5, started: false });
+		await namesEpisode(6, 'on its way');
+		await until(() => previousButton() !== null, 'Previous');
+		expect(previousButton()!.textContent).toContain(
+			m.play_episode_nav_prev_label({ episode: '5' })
+		);
+		expect(previousButton()!.disabled).toBe(true);
+		const at = video.currentTime;
+		const before = asks();
+		pressKey('p');
+		await settle();
+		expect(video.currentTime).toBe(at);
+		expect(asks()).toBe(before);
+	});
+
+	it('with the switch on, in a file holding 5 and 6, Previous past the split while it is handed to another player comes back to the start of 5, not a play of 4', async () => {
+		freshSteps('named-previous-away');
+		const { video } = await openEpisodeOne(6, { split: SPLIT, episode: 5 });
+		const time = await handOffAt(video, SPLIT + 30);
+		await namesEpisode(6, 'let go of past the split');
+		await until(() => previousButton()?.disabled === false, 'Previous open');
+		expect(previousButton()!.textContent).toContain(
+			m.play_episode_nav_prev_label({ episode: '5' })
+		);
+		const before = asks();
+		previousButton()!.click();
+		await attachedAgain(video);
+		expect(time()).toBe(0);
+		await namesEpisode(5, "back at the file's start");
+		expect(asks()).toBe(before);
+	});
+
+	it("with the switch on, Previous's key does nothing while a switch to another episode is on its way, as its button", async () => {
+		freshSteps('named-previous-busy');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		await until(() => card(3) !== null, 'the card of 3');
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await namesEpisode(2, 'past the split');
+		card(3)!.click();
+		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
+		await until(() => previousButton()?.disabled === true, 'Previous closed under the switch');
+		pressKey('p');
+		await settle();
+		expect(video.currentTime).toBe(SPLIT + 30);
 	});
 
 	it('with the switch on, a press on a card the file does not hold plays that episode', async () => {

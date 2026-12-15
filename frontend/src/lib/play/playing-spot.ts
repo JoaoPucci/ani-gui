@@ -84,3 +84,14 @@ export function previousInFile(at: {
 }): number | null {
 	return at.stream === 'live' && at.spot.episode !== at.episode ? at.episode : null;
 }
+
+/** What Previous does within the file on screen, as a move: a seek to
+ *  the file's start from a spot in the later episode it holds, while
+ *  the stream is live; none elsewhere. */
+export function previousPress(at: {
+	episode: number;
+	spot: Place;
+	stream: StreamState;
+}): { kind: 'seek'; to: number } | null {
+	return previousInFile(at) !== null ? { kind: 'seek', to: 0 } : null;
+}
