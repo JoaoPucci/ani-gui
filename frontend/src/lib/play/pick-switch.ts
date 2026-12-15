@@ -92,6 +92,30 @@ export async function switchToPick(
 	// The place handed in, the picker's, else where playback stands.
 	const from = at ?? placeAt(playing, playback.at, served ? holdsOf(playing, served) : undefined);
 	const release = deps.hold();
+	let outcome: SwitchOutcome;
+	try {
+		outcome = await runHeld(pick, deps, from, playback);
+	} catch (err) {
+		// A step before the switch threw: nothing switched, and the
+		// episode on screen goes on as it was.
+		release(true);
+		throw err;
+	}
+	if (outcome === 'failed') deps.failed(pick);
+	// A failed switch leaves the episode on screen going on as it was;
+	// any other lets go of it playing nothing: the pick's player has the
+	// screen, or the viewer left.
+	release(outcome === 'failed');
+	return outcome;
+}
+
+/** The switch, with the episode on screen held. */
+async function runHeld(
+	pick: Pick,
+	deps: PickSwitchDeps,
+	from: Place,
+	playback: Playback
+): Promise<SwitchOutcome> {
 	const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
 	deps.carryAudio(pick.id, mode);
 	const { version, caption } = deps.choices(pick.id);
@@ -120,10 +144,5 @@ export async function switchToPick(
 		deps.takeAudio(pick.id);
 		deps.setBusy(false);
 	}
-	if (outcome === 'failed') deps.failed(pick);
-	// A failed switch leaves the episode on screen going on as it was;
-	// any other lets go of it playing nothing: the pick's player has the
-	// screen, or the viewer left.
-	release(outcome === 'failed');
 	return outcome;
 }
