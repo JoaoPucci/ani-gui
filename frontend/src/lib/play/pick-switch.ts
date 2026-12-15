@@ -16,8 +16,9 @@
  * failed — one whose own effects threw among them — says so, and the
  * episode on screen goes on as it was: playing again if it was playing,
  * or something started it meanwhile. One abandoned — the viewer left —
- * does neither, and so does one that threw once the viewer had left: the
- * player is claimed as the switch runs, and the switch gets that claim.
+ * does neither, and so does one that threw once the viewer had left, or
+ * when whether they had left could not be told: the player is claimed
+ * as the switch runs, and the switch gets that claim.
  *
  * The page is an adapter: it hands in the video, the lock, the audio
  * stores and the switch with its own effects.
@@ -137,7 +138,7 @@ function stillHere(here: () => boolean): boolean {
 /** The switch, with the episode on screen held: what came of it, also
  *  put in `ran` as soon as it settles. Whatever throws before the
  *  audio is taken back, the audio is not left carried; whatever
- *  throws, the lock, once taken, is freed. */
+ *  throws before the lock is freed, the lock, once taken, is freed. */
 async function runHeld(
 	pick: Pick,
 	deps: PickSwitchDeps,
@@ -151,6 +152,7 @@ async function runHeld(
 		const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
 		deps.carryAudio(pick.id, mode);
 		const { version, caption } = deps.choices(pick.id);
+		const row = deps.row();
 		locked = true;
 		deps.setBusy(true);
 		const here = deps.claim();
@@ -160,7 +162,7 @@ async function runHeld(
 					to: pick.show,
 					episode: from.episode,
 					at: from.seconds,
-					row: deps.row(),
+					row,
 					mode,
 					version,
 					caption,
