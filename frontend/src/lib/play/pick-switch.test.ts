@@ -182,8 +182,9 @@ describe('switchToPick', () => {
 			expect(w.requests).toEqual([]);
 			// The audio, the choices and the row are read before the lock is
 			// taken and the player claimed: one that threw neither starts the
-			// switch's band nor outdates the play holding the player. The
-			// claim is asked for once.
+			// switch's band nor outdates the play holding the player. When
+			// the claim itself throws, it was asked for once; otherwise not
+			// at all.
 			expect(w.busyLog).toEqual(busyLog);
 			expect(claims).toBe(step === 'claim' ? 1 : 0);
 		}
