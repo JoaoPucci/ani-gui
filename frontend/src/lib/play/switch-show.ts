@@ -39,9 +39,12 @@
  * resolve asks the backend to write no history (`record_later`), at a
  * click's priority. A stream that cannot
  * be had, or a player that cannot be opened on it, is a failed switch
- * that records nothing and leaves nothing for a later page: the
- * episode on screen goes on, and the caller says so. A viewer who left the player while
- * the stream was on its way is not taken back to it, and a switch that
+ * that records nothing and leaves no point, speed or note for a later
+ * page (the pick's own place stays kept, as Continue's failed play
+ * keeps it): the episode on screen goes on, and the caller says so. A
+ * viewer who left the player while where the pick stands was read is
+ * asked for no stream; one who left while the stream was on its way is
+ * not taken back to it, and a switch that
  * failed after they left is abandoned, not failed: nothing is said or
  * played on the page they went to.
  *
@@ -147,6 +150,9 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	} catch {
 		return deps.isCurrent() ? 'failed' : 'abandoned';
 	}
+	// A viewer who left while that was read is asked for nothing and has
+	// nothing kept, as Continue checks before it keeps a place.
+	if (!deps.isCurrent()) return 'abandoned';
 	const own = planned.episode;
 	// The episode whose place the switch opens: the pick's own, or the
 	// card's. Inside a file a source keeps as holding it after an
