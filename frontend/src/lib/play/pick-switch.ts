@@ -100,15 +100,28 @@ export async function switchToPick(
 		// A step threw: before the switch, nothing switched and the
 		// episode on screen goes on as it was; after it, it goes as the
 		// switch left it.
-		release(ran.outcome === undefined || ran.outcome === 'failed');
+		settle(pick, deps, release, ran.outcome);
 		throw err;
 	}
-	if (outcome === 'failed') deps.failed(pick);
-	// A failed switch leaves the episode on screen going on as it was;
-	// any other lets go of it playing nothing: the pick's player has the
-	// screen, or the viewer left.
-	release(outcome === 'failed');
+	settle(pick, deps, release, outcome);
 	return outcome;
+}
+
+/** Say a failed switch failed, and let go of the episode on screen
+ *  whatever saying it does: a failed switch, or none at all, leaves it
+ *  going on as it was; any other lets go of it playing nothing, as the
+ *  pick's player has the screen, or the viewer left. */
+function settle(
+	pick: Pick,
+	deps: PickSwitchDeps,
+	release: (play: boolean) => void,
+	outcome: SwitchOutcome | undefined
+): void {
+	try {
+		if (outcome === 'failed') deps.failed(pick);
+	} finally {
+		release(outcome === undefined || outcome === 'failed');
+	}
 }
 
 /** The switch, with the episode on screen held: what came of it, also
@@ -121,11 +134,11 @@ async function runHeld(
 	playback: Playback,
 	ran: { outcome?: SwitchOutcome }
 ): Promise<SwitchOutcome> {
-	const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
-	deps.carryAudio(pick.id, mode);
 	let locked = false;
 	let outcome: SwitchOutcome;
 	try {
+		const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
+		deps.carryAudio(pick.id, mode);
 		const { version, caption } = deps.choices(pick.id);
 		locked = true;
 		deps.setBusy(true);
@@ -151,8 +164,11 @@ async function runHeld(
 		}
 		ran.outcome = outcome;
 	} finally {
-		deps.takeAudio(pick.id);
-		if (locked) deps.setBusy(false);
+		try {
+			deps.takeAudio(pick.id);
+		} finally {
+			if (locked) deps.setBusy(false);
+		}
 	}
 	return outcome;
 }
