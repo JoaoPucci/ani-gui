@@ -2236,6 +2236,15 @@
 	// its way, else the one playing.
 	const veilEpisode = $derived(switchBusy && switchTarget !== null ? switchTarget : spotEpisode);
 	const veilEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), veilEpisode));
+	// Where the attached stream resumes, as the time into the episode the
+	// veil names: in a file that holds a later episode too, past where
+	// that one begins, the time into the later one.
+	const veilResumeAt = $derived(
+		startResumeAt === null
+			? null
+			: playingSpot({ episode: episodeNum, served: servedFile, point: startResumeAt, held: null })
+					.seconds
+	);
 	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), spotEpisode));
 
 	const totalEpisodePages = $derived.by(() => {
@@ -4326,7 +4335,7 @@
 				episode={veilEpisode}
 				episodeTitle={veilEpisodeMeta?.canonical_title ?? null}
 				showTitle={detail?.canonical_title ?? null}
-				resumeAt={switchBusy ? null : startResumeAt}
+				resumeAt={switchBusy ? null : veilResumeAt}
 				fullscreen={isFullscreen}
 			/>
 
