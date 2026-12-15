@@ -80,7 +80,7 @@ fn the_answer_and_request_speak_the_renderers_wire() {
 #[test]
 fn the_request_names_the_audio_and_the_copy_the_pick_plays() {
     let args: SwitchArgs = serde_json::from_value(serde_json::json!({
-        "pick": "8063", "card": "hianime:jojo-diu-1388", "episode": 2,
+        "pick": "8063", "card": "listing:jojo-diu-1388", "episode": 2,
         "mode": "dub", "version": "uncensored"
     }))
     .unwrap();
