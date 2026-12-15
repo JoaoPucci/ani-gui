@@ -420,6 +420,62 @@ describe('the player across a file that holds two episodes', () => {
 		);
 	});
 
+	const card = (n: number) =>
+		target.querySelector<HTMLButtonElement>(`li[data-ep-num="${n}"] button.ep-card`);
+	/** Plays asked, and navigations, so far: a press that seeks asks none. */
+	const asks = () => FakeEventSource.instances.length + vi.mocked(goto).mock.calls.length;
+
+	it("with the switch on, a press on the other episode's card the file holds seeks to where it begins, and on the one playing does nothing", async () => {
+		freshSteps('named-cards');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		await until(() => card(1) !== null && card(2) !== null, 'the cards of 1 and 2');
+		await namesEpisode(1, 'at the start');
+		const before = asks();
+		// Before the split, 2's card seeks to where 2 begins.
+		card(2)!.click();
+		expect(video.currentTime).toBe(SPLIT);
+		video.dispatchEvent(new Event('seeking'));
+		await namesEpisode(2, 'after the seek to 2');
+		// Past it, 2's card is the one playing: nothing.
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		card(2)!.click();
+		expect(video.currentTime).toBe(SPLIT + 30);
+		// And 1's card seeks back to the file's start.
+		card(1)!.click();
+		expect(video.currentTime).toBe(0);
+		video.dispatchEvent(new Event('seeking'));
+		await namesEpisode(1, 'after the seek to 1');
+		// 1's card, playing: nothing.
+		moveTo(video, 60, 'timeupdate');
+		card(1)!.click();
+		expect(video.currentTime).toBe(60);
+		await settle();
+		expect(asks()).toBe(before);
+	});
+
+	it('with the switch on, a press on a card the file does not hold plays that episode', async () => {
+		freshSteps('named-cards-other');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		await until(() => card(3) !== null, 'the card of 3');
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		card(3)!.click();
+		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
+	});
+
+	it("with the switch off, a press on the next episode's card plays it, and on the one playing does nothing", async () => {
+		freshSteps('named-cards-off');
+		const { video } = await openEpisodeOne(null);
+		await until(() => card(1) !== null && card(2) !== null, 'the cards of 1 and 2');
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		const before = asks();
+		card(1)!.click();
+		await settle();
+		expect(video.currentTime).toBe(SPLIT + 30);
+		expect(asks()).toBe(before);
+		card(2)!.click();
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+	});
+
 	it('with the switch on, a file whose split is not known is named for its own episode throughout', async () => {
 		freshSteps('named-unknown');
 		const { video } = await openEpisodeOne(2);

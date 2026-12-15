@@ -25,3 +25,19 @@ export function playingSpot(r: SpotReading): Place {
 	if (r.held) return r.held;
 	return placeAt(r.episode, r.point, holdsOf(r.episode, r.served));
 }
+
+/** What a press on an episode's card does: nothing for the episode
+ *  playing; a seek within the stream to where the episode begins, for
+ *  the other episode the file on screen holds; a play of it otherwise. */
+export type CardPress = { kind: 'playing' } | { kind: 'seek'; to: number } | { kind: 'play' };
+
+/** What a press on the card of episode `n` does, with the file of
+ *  `episode` on screen, holding what `served` says, and playback at
+ *  `spot`. */
+export function cardPress(
+	n: number,
+	at: { episode: number; served: ServedFile; spot: Place }
+): CardPress {
+	// Not yet: the episode the file was opened for is the one playing.
+	return n === at.episode ? { kind: 'playing' } : { kind: 'play' };
+}
