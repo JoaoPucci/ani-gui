@@ -20,7 +20,7 @@ export interface Playable {
 
 /** Pause `media` (when there is one), hold it paused, and return what
  *  releases the hold. Released twice, it plays at most once. */
-export function holdPlayback(media: Playable | null | undefined): () => void {
+export function holdPlayback(media: Playable | null | undefined): (play?: boolean) => void {
 	if (media === null || media === undefined) return () => {};
 	let plays = !media.paused;
 	if (plays) media.pause();

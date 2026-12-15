@@ -1231,6 +1231,53 @@ describe('switching to the pick', () => {
 			expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
 		});
 
+		it('holds the episode on screen through the switch while the stream reaches its resume point, and plays it on when the switch fails', async () => {
+			savePosition(GUESS, 1, 1500, Number.NaN, undefined, null, { last: 2, split: 1440 });
+			answerWith({ episode: null });
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-resuming') !== null, 'the resume hold');
+			// The element as a browser plays it: a play is reported, and the
+			// seek moves the playhead.
+			const v = target.querySelector<HTMLVideoElement>('.player-video-slot video')!;
+			let paused = true;
+			let at = 0;
+			Object.defineProperty(v, 'paused', { configurable: true, get: () => paused });
+			Object.defineProperty(v, 'duration', { configurable: true, get: () => 2880 });
+			Object.defineProperty(v, 'currentTime', {
+				configurable: true,
+				get: () => at,
+				set: (t: number) => (at = t)
+			});
+			const pause = vi.fn(() => {
+				paused = true;
+			});
+			const play = vi.fn(async () => {
+				paused = false;
+				v.dispatchEvent(new Event('play'));
+			});
+			v.pause = pause;
+			v.play = play;
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE);
+			await until(() => button(m.play_link_switch_now(), slip() ?? target) !== null, 'Switch');
+			button(m.play_link_switch_now(), slip()!)!.click();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			// While the pick's stream is asked for, the stream on screen
+			// reaches its point, and its resume hold starts it there.
+			v.dispatchEvent(new Event('loadedmetadata'));
+			v.dispatchEvent(new Event('seeked'));
+			await until(() => play.mock.calls.length > 0, 'the resume hold starting it');
+			expect(paused).toBe(true);
+			pickPlay()!.dispatch('error', JSON.stringify({ kind: 'timeout' }));
+			await until(
+				() => toastWith(m.play_link_switch_failed({ title: RIGHT_TITLE })) !== undefined,
+				'the failure'
+			);
+			// The episode goes on where it was on its way to.
+			await until(() => !paused, 'playback again');
+			expect(at).toBe(1500);
+		});
+
 		it("carries the card's point into the pick's file that holds the card's episode", async () => {
 			answerWith({ episode: null, opens: OPENS });
 			await openPlayer();

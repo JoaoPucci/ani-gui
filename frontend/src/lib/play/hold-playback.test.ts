@@ -66,6 +66,16 @@ describe('holdPlayback', () => {
 		expect(v.pause).toHaveBeenCalledTimes(1);
 	});
 
+	it('released without play, lets go and plays nothing, even what started while held', () => {
+		const v = media(true);
+		const release = holdPlayback(v);
+		v.start();
+		release(false);
+		expect(v.play).not.toHaveBeenCalled();
+		expect(v.paused).toBe(true);
+		expect(v.listeners.size).toBe(0);
+	});
+
 	it('holds nothing without a video', () => {
 		expect(() => holdPlayback(null)()).not.toThrow();
 		expect(() => holdPlayback(undefined)()).not.toThrow();

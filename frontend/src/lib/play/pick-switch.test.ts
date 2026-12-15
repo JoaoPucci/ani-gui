@@ -43,9 +43,7 @@ function world(
 		playback: () => ({ at: 74, playing, rate: 1.5 }),
 		hold: () => {
 			w.log.push('pause');
-			return (play) => {
-				if (play) w.log.push('resume');
-			};
+			return (play) => w.log.push(play ? 'resume' : 'let go');
 		},
 		storedAudio: () => undefined,
 		sessionAudio: () => 'dub',
@@ -84,7 +82,8 @@ describe('switchToPick', () => {
 	it('pauses, carries the audio, holds the lock while it runs, and asks for the same episode and point', async () => {
 		const w = world();
 		expect(await switchToPick(PICK, w.deps)).toBe('switched');
-		expect(w.log).toEqual(['pause', 'run:dub:true']);
+		// The pick's player has the screen: the hold lets go, playing nothing.
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
 		expect(w.requests).toEqual([
 			{
 				to: PICK.show,
@@ -149,17 +148,16 @@ describe('switchToPick', () => {
 		expect(w.busy).toBe(false);
 	});
 
-	it('leaves a paused episode paused when its switch fails', async () => {
+	it('lets the hold play a failed switch on, whether or not it was playing: the hold plays only what was playing or started meanwhile', async () => {
 		const w = world({}, 'failed', false);
 		await switchToPick(PICK, w.deps);
-		expect(w.log).not.toContain('resume');
-		expect(w.log).toContain(`failed:${PICK.id}`);
+		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
 	});
 
 	it('says nothing and resumes nothing once the viewer left', async () => {
 		const w = world({}, 'abandoned', true);
 		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
-		expect(w.log).toEqual(['pause', 'run:dub:true']);
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
 		expect(w.carried).toBeNull();
 		expect(w.busy).toBe(false);
 	});
@@ -189,7 +187,7 @@ describe('switchToPick', () => {
 			throw new Error('storage refused');
 		});
 		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
-		expect(w.log).toEqual(['pause', 'run:dub:true']);
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
 		expect(w.carried).toBeNull();
 		expect(w.busy).toBe(false);
 	});
