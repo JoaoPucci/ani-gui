@@ -16,14 +16,19 @@ export interface SpotReading {
 	served: ServedFile;
 	/** Where playback stands in the file. */
 	point: number;
-	/** The place the change-show picker holds while it is open. */
+	/** The place the change-show picker holds while it is open, in the
+	 *  file it opened in. */
 	held: Place | null;
 }
 
-/** The spot playback is at. */
+/** The spot playback is at: the place the picker holds while it lies
+ *  in the file on screen (a step that landed under the picker leaves it
+ *  in another), else where playback stands in that file. */
 export function playingSpot(r: SpotReading): Place {
-	if (r.held) return r.held;
-	return placeAt(r.episode, r.point, holdsOf(r.episode, r.served));
+	const holds = holdsOf(r.episode, r.served);
+	const held = r.held;
+	if (held && (held.episode === r.episode || held.episode === holds?.last)) return held;
+	return placeAt(r.episode, r.point, holds);
 }
 
 /** The time the start veil says a stream resumes at: the time into the
