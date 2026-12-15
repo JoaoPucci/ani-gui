@@ -151,7 +151,7 @@ describe('switching to the picked show', () => {
 		// As Continue checks the viewer is still there before it keeps a
 		// place and asks for the play.
 		const { d, calls } = deps({
-			plan: vi.fn(async () => ({ episode: 2, opens: { episode: 1, at: 1440 } })),
+			plan: vi.fn(async () => ({ episode: 2, opens: { episode: 1, at: 1440 }, holds_to: 2 })),
 			isCurrent: () => false
 		});
 		expect(await switchShow(d, request({ episode: 1 }))).toBe('abandoned');

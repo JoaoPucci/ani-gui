@@ -1440,7 +1440,7 @@ describe('switching to the pick', () => {
 		});
 
 		it("carries the card's point into the pick's file that holds the card's episode", async () => {
-			answerWith({ episode: null, opens: OPENS });
+			answerWith({ episode: null, opens: OPENS, holds_to: 2 });
 			await openPlayer();
 			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
 			videoAt(74);
