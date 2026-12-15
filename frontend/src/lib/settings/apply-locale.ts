@@ -31,7 +31,7 @@ export async function applyLocale(
 	cfg: Config,
 	deps: ApplyLocaleDeps
 ): Promise<void> {
-	await deps.persist({ ...cfg, locale: newLocale });
+	const into = (await deps.persist({ ...cfg, locale: newLocale })) || newLocale;
 	await deps.drain?.();
-	deps.setRuntimeLocale(newLocale);
+	deps.setRuntimeLocale(into);
 }
