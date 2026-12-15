@@ -175,6 +175,7 @@
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
+	import { holdsOf, placeAt } from '$lib/play/file-place';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -344,13 +345,13 @@
 			version ? { mode, version } : { mode }
 		);
 	};
-	// What the switch step says of the pick chosen, for the episode
-	// playing ($lib/play/switch-preview).
-	const switchKey = (to: KitsuAnimeRef) => `${to.id}@${episodeNum}`;
+	// What the switch step says of the pick chosen, for the episode it
+	// picks up ($lib/play/switch-preview).
+	const switchKey = (to: KitsuAnimeRef) => `${to.id}@${switchFrom.episode}`;
 	const switchPreview = new SwitchPreview((key) => {
 		const to = playLink.chosen?.ref;
 		return to && switchKey(to) === key
-			? switchEpisodeOf(to, episodeNum).then((answer) => answer.episode)
+			? switchEpisodeOf(to, switchFrom.episode).then((answer) => answer.episode)
 			: Promise.resolve(null);
 	});
 	$effect(() => {
@@ -674,6 +675,12 @@
 	const isPaused = $derived(!chromeReadsPlaying(startPhase));
 	const streamLoading = $derived(startPhase === 'starting' || startPhase === 'stalled');
 	let currentTime = $state(0);
+	// Where the switch picks up: the episode playing and the moment, or,
+	// in a file that holds a later episode too, the episode the moment
+	// is in and how far into it ($lib/play/pick-switch).
+	const switchFrom = $derived(
+		placeAt(episodeNum, currentTime, holdsOf(episodeNum, { covers: coversTo, split: coversSplit }))
+	);
 	let duration = $state(0);
 	// The element is in its ended state, as its `ended` event, every
 	// `timeupdate` and the start of every seek report it: the Up next
@@ -3422,6 +3429,7 @@
 			takeAudio: (showId) => void takeSwitchAudio(showId),
 			choices: (showId) => ({ version: storedChoice(showId), caption: storedCaption(showId) }),
 			episode: () => episodeNum,
+			served: () => ({ covers: coversTo, split: coversSplit }),
 			row: () => fromRow,
 			claim: () => {
 				const claimed = navigationClaims.claim();
@@ -5688,7 +5696,8 @@
 			onChoose={(c) => playLink.choose(c)}
 			onConfirm={() => void playLink.confirm()}
 			onCancel={() => playLink.cancel()}
-			switchAt={formatTime(currentTime)}
+			switchAt={formatTime(switchFrom.seconds)}
+			switchEpisode={String(switchFrom.episode)}
 			switchOwn={playLink.chosen ? switchPreview.ownFor(switchKey(playLink.chosen.ref)) : null}
 			shown={detail}
 			onSwitch={async () => {

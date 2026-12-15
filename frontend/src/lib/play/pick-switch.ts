@@ -5,7 +5,8 @@
  * One switch at a time, and none while another play of the page holds
  * the switch lock. Where playback stands is taken first — the point,
  * whether it was playing, the speed — and the video is paused for the
- * between-episodes band. The pick plays in its own Sub or Dub, or the
+ * between-episodes band. In a file that holds a later episode too, the
+ * point is taken in the episode the moment is in. The pick plays in its own Sub or Dub, or the
  * session's when it has none stored ($lib/history/carry-audio.ts), and
  * that audio is handed to the next player of the pick
  * ($lib/play/switch-audio.ts) before the switch runs; whatever the
@@ -24,7 +25,7 @@
 import type { KitsuAnimeRef, VersionKind } from '$lib/api';
 import type { AudioMode } from './audio-choice';
 import type { SwitchOutcome, SwitchRequest } from './switch-show';
-import type { ServedFile } from './file-place';
+import { holdsOf, placeAt, type ServedFile } from './file-place';
 
 /** The show picked for the card, while the player still plays the one
  *  before. */
@@ -59,7 +60,9 @@ export interface PickSwitchDeps {
 	choices: (showId: string) => { version?: VersionKind; caption?: string };
 	/** The episode playing, and the card row the session is for. */
 	episode: () => number;
-	/** What the file on screen holds, as its play said. */
+	/** What the file on screen holds, as its play said: in a file that
+	 *  holds a later episode too, the switch asks from the episode and
+	 *  point the moment is in, as a reload does ($lib/play/file-place). */
 	served?: () => ServedFile;
 	row: () => string | null;
 	/** Claim the player for this switch: whether the viewer is still on
@@ -80,6 +83,9 @@ export async function switchToPick(
 ): Promise<SwitchOutcome | 'skipped'> {
 	if (!pick || deps.busy()) return 'skipped';
 	const playback = deps.playback();
+	const playing = deps.episode();
+	const served = deps.served?.();
+	const from = placeAt(playing, playback.at, served ? holdsOf(playing, served) : undefined);
 	deps.pause();
 	const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
 	deps.carryAudio(pick.id, mode);
@@ -91,8 +97,8 @@ export async function switchToPick(
 		outcome = await deps.run(
 			{
 				to: pick.show,
-				episode: deps.episode(),
-				at: playback.at,
+				episode: from.episode,
+				at: from.seconds,
 				row: deps.row(),
 				mode,
 				version,

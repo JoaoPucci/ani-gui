@@ -23,10 +23,14 @@
  * episodes, and the later is held by no source on its own. The backend
  * then names the file the place opens in (`opens`): the play asks for
  * the file's first episode, with the place's beside it (`place`), as
- * Continue's does. The pick's own place is kept as Continue keeps it
- * ($lib/play/opened-inside); the card's point is carried as a point
- * that far past where its episode begins in the file, with what the
- * file holds.
+ * Continue's does. The pick's own place is kept as Continue keeps it,
+ * before the stream is asked for ($lib/play/opened-inside), which also
+ * opens a point kept for the pick's episode past where its file's later
+ * episode begins at that later episode; the card's point is carried as
+ * a point that far past where its episode begins in the file, with what
+ * the file holds. The card's episode and point are where the moment on
+ * screen is, in a card's file that holds a later episode too
+ * ($lib/play/pick-switch).
  *
  * The episode is the one the session says it plays, which a renumbered
  * recap may name by another number than the one asked for, and the
@@ -55,6 +59,7 @@ import type {
 } from '$lib/api';
 import type { Holds } from './file-place';
 import { playArgsFor } from './owned-play';
+import { playedEpisode } from './played-episode';
 import type { SwitchAudio } from './switch-plan';
 
 export interface SwitchShowDeps {
@@ -151,6 +156,21 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	const place = own ?? req.episode;
 	const file = planned.opens ?? null;
 	const asked = file?.episode ?? place;
+	// The pick's own place is kept as Continue keeps it, before the
+	// stream is asked for, as Continue's play keeps it: the file the
+	// backend names, or a point kept for the episode past where its
+	// file's later episode begins. Either way the play is asked with that
+	// later episode beside it.
+	let sent: number | undefined;
+	if (own !== null) {
+		const later = deps.openInside(req.to.id, own, {
+			resume: { episode: asked },
+			...(file ? { resume_at: file.at } : {})
+		});
+		if (later !== null && later > asked) sent = later;
+	} else if (file && place > file.episode) {
+		sent = place;
+	}
 	const args = playArgsFor({
 		title,
 		episode: asked,
@@ -171,7 +191,7 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 		session = await deps.resolve({
 			...args,
 			record_later: true,
-			...(file && place > file.episode ? { place } : {})
+			...(sent !== undefined ? { place: sent } : {})
 		});
 	} catch {
 		// A failure is the player's to say, and only while the viewer is
@@ -179,21 +199,24 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 		return deps.isCurrent() ? 'failed' : 'abandoned';
 	}
 	if (!deps.isCurrent()) return 'abandoned';
-	// The session may name the episode by the number it has now.
-	const episode = deps.played(req.to.id, session, asked);
+	// The session may name the episode by the number it has now. A play
+	// of the card's place that the backend answered with the place's own
+	// episode played that episode, not the file's first under a new
+	// number: what the pick keeps for the first, its own progress there,
+	// stays where it is. The pick's own place was kept as Continue keeps
+	// it, and is followed as Continue's play follows it.
+	const requested =
+		own === null && sent !== undefined && playedEpisode(session, asked) === sent ? sent : asked;
+	const episode = deps.played(req.to.id, session, requested);
 	// What the next page takes as it mounts goes first. The point is the
-	// card's episode's: the pick's own episode starts as Continue would,
-	// its place inside a file kept as Continue keeps it. The card's point
-	// inside such a file is that far past where its episode begins, in
-	// the file of the episode asked for, read back in whichever file
-	// serves the place ($lib/play/resume-after-recovery).
+	// card's episode's: the pick's own episode starts as Continue would.
+	// The card's point inside a file of the pick is that far past where
+	// its episode begins, in the file of the episode asked for, read back
+	// in whichever file serves the place ($lib/play/resume-after-recovery).
 	if (own === null && file) {
 		deps.carry(req.to.id, file.episode, file.at + req.at, { last: place, split: file.at });
 	} else if (own === null) {
 		deps.carry(req.to.id, episode, req.at);
-	} else if (file) {
-		// Stub: not yet before the stream.
-		deps.openInside(req.to.id, own, { resume: { episode: file.episode }, resume_at: file.at });
 	}
 	if (req.rate !== undefined) deps.carryRate(req.to.id, req.rate);
 	if (req.row) deps.noteSwitch(req.row, title);

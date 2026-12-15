@@ -72,6 +72,10 @@
 		/** On the player: where playback stands, as the switch question
 		 *  says it; null anywhere else. */
 		switchAt?: string | null;
+		/** On the player: the episode the switch picks up, when it is not
+		 *  `episode` — the later one a file on screen holds, which the
+		 *  moment is in. */
+		switchEpisode?: string | null;
 		/** "Switch to it now": save the pick and switch to it. */
 		onSwitch?: () => void;
 		/** On the player: where the switch opens the pick, as the backend
@@ -100,6 +104,7 @@
 		onConfirm,
 		onCancel,
 		switchAt = null,
+		switchEpisode = null,
 		onSwitch,
 		switchOwn = null,
 		shown = null
@@ -177,7 +182,12 @@
 						{m.play_link_switch_heading({ title: chosen.ref.canonical_title })}
 					</h2>
 					<p class="ls-body">
-						{switchHint({ episode, time: switchAt ?? '', to: chosen.ref, own: switchOwn })}
+						{switchHint({
+							episode: switchEpisode ?? episode,
+							time: switchAt ?? '',
+							to: chosen.ref,
+							own: switchOwn
+						})}
 					</p>
 				{:else if chosen}
 					<h2 id="ls-title" class="ls-title">
