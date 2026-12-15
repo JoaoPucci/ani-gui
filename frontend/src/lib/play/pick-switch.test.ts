@@ -182,6 +182,22 @@ describe('switchToPick', () => {
 		}
 	);
 
+	it('frees the lock when taking it throws partway', async () => {
+		// Taking the lock runs the page's own effects after the flag is
+		// set; one that threw must not leave the next switch turned away.
+		const w = world();
+		const take = w.deps.setBusy;
+		w.deps.setBusy = (b) => {
+			take(b);
+			if (b) throw new Error('refused');
+		};
+		await expect(switchToPick(PICK, w.deps)).rejects.toThrow('refused');
+		expect(w.log).toEqual(['pause', 'resume']);
+		expect(w.busy).toBe(false);
+		expect(w.carried).toBeNull();
+		expect(w.requests).toEqual([]);
+	});
+
 	it('lets go playing nothing when tidying up after a switch that played throws', async () => {
 		const w = world({
 			takeAudio: () => {
