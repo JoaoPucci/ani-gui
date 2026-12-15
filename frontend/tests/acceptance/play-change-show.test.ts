@@ -1131,6 +1131,38 @@ describe('switching to the pick', () => {
 			);
 		});
 
+		it('warns of a pick that lists fewer than the video playing holds, before the later episode too', async () => {
+			// The same file, 60 s in: the place is 1, which the pick lists,
+			// but the video playing holds 2 as well.
+			answerWith({ episode: null });
+			const oneEpisode = { ...show(RIGHT), episode_count: 1, subtype: 'TV' };
+			server.use(
+				http.post(`${API_BASE}/api/kitsu/search`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([show(GUESS), oneEpisode])
+				),
+				http.get(`${API_BASE}/api/kitsu/anime/${RIGHT}`, () =>
+					HttpResponse.json<KitsuAnimeRef>(oneEpisode)
+				)
+			);
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(60).dispatchEvent(new Event('timeupdate'));
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			row()!.click();
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_warning_episodes({ range: '1–2', count: '1' })
+					),
+				'the warning naming the video playing'
+			);
+		});
+
 		/** Opens the picker from the ⋯ menu. */
 		async function openFromMenu() {
 			await until(() => slipText().includes(guessNote()), 'the slip');

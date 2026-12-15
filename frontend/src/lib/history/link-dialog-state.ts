@@ -114,6 +114,19 @@ export function listBody(o: {
 /** The warning that the pick lists fewer episodes (`count`) than the
  *  one the card is at: on the player the one playing, or the video's
  *  episodes when it holds more than one. */
+/** Whether the picker warns that the pick lists fewer episodes than
+ *  the viewer is at: as the backend measured it against the episode the
+ *  surface offers (`warned`), or, on the player in a video that holds
+ *  several episodes, against the last of them (`last`), wherever
+ *  playback is in it. `count` is the pick's, null when not known. */
+export function warnsOfCount(o: {
+	warned: boolean;
+	last: number | null;
+	count: number | null;
+}): boolean {
+	return o.warned;
+}
+
 export function episodeWarning(o: {
 	playing: boolean;
 	episode: string;
