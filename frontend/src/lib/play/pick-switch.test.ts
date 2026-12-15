@@ -269,6 +269,25 @@ describe('switchToPick', () => {
 		expect(w.busy).toBe(false);
 	});
 
+	it('treats a switch that threw as abandoned when asking whether the viewer is still on the player throws too', async () => {
+		// Not known to happen: the claim reads the page's own state. If it
+		// did, whether the viewer is still there is unknown, and the old
+		// episode is not played again under them.
+		const w = world(
+			{
+				claim: () => () => {
+					throw new Error('claim refused');
+				}
+			},
+			async () => {
+				throw new Error('storage refused');
+			}
+		);
+		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
+		expect(w.busy).toBe(false);
+	});
+
 	it('claims the player once, as the switch runs, and hands the switch that claim', async () => {
 		const claims: Array<() => boolean> = [];
 		const seen: Array<() => boolean> = [];
