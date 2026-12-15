@@ -263,7 +263,8 @@ describe('the player across a file that holds two episodes', () => {
 			copy = null as string | null,
 			chose = undefined as string | undefined,
 			started = true,
-			oneCard = false
+			oneCard = false,
+			extras = [] as string[]
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
@@ -306,7 +307,11 @@ describe('the player across a file that holds two episodes', () => {
 								pending: false,
 								revision: 'r1'
 							} as AvailabilityResponse)
-						: availabilityAnswer({ available: true, episode_count: EPISODES })
+						: availabilityAnswer({
+								available: true,
+								episode_count: EPISODES,
+								extra_episodes: extras
+							})
 				)
 			),
 			http.post(
@@ -613,6 +618,22 @@ describe('the player across a file that holds two episodes', () => {
 			expect(named()).toEqual(namingUnit());
 		});
 	}
+
+	it('with the switch on, an extra a source lists between the episodes of the video playing is not playing, and a press plays it', async () => {
+		freshSteps('unit-cards-extra');
+		const { video } = await openEpisodeOne(2, { split: SPLIT, extras: ['1.5'] });
+		await until(() => card(1.5) !== null, 'the card of the extra 1.5');
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await until(
+			() =>
+				!!card(1)?.classList.contains('ep-card-current') &&
+				!!card(2)?.classList.contains('ep-card-current'),
+			'the cards of 1 and 2 marked playing'
+		);
+		expect(card(1.5)!.classList.contains('ep-card-current')).toBe(false);
+		card(1.5)!.click();
+		await until(() => playsOf(1.5).length > 0, 'the extra asked for');
+	});
 
 	it('with the switch on, a press on the card of a video drawn as one does nothing', async () => {
 		freshSteps('unit-cards-one');

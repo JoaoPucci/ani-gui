@@ -25,6 +25,14 @@ describe('playingUnit', () => {
 		expect([0, 1, 2].map((n) => unitHolds(playingUnit(1, null), n))).toEqual([false, true, false]);
 	});
 
+	it('holds no extra numbered between the episodes it holds, but is the extra it plays', () => {
+		// A source lists 1.5 apart from the file of 1 and 2: the file does
+		// not hold it.
+		const unit = playingUnit(1, 2);
+		expect([1, 1.5, 2, 2.5].map((n) => unitHolds(unit, n))).toEqual([true, false, true, false]);
+		expect(unitHolds(playingUnit(1.5, null), 1.5)).toBe(true);
+	});
+
 	it('names a range exactly when it holds more than its first episode, first to last', () => {
 		fc.assert(
 			fc.property(
@@ -46,10 +54,16 @@ describe('playingUnit', () => {
 			fc.property(
 				fc.integer({ min: 0, max: 500 }),
 				fc.integer({ min: 0, max: 3 }),
-				fc.integer({ min: -2, max: 505 }),
-				(episode, more, n) => {
+				// Whole episodes and halves around the unit, its extras between.
+				fc.integer({ min: -4, max: 10 }),
+				(episode, more, halves) => {
+					const n = episode + halves / 2;
 					const unit = playingUnit(episode, episode + more);
-					expect(unitHolds(unit, n)).toBe(n >= episode && n <= episode + more);
+					// Its own episode, and the whole episodes after it up to its
+					// last: never an extra between them.
+					expect(unitHolds(unit, n)).toBe(
+						n === episode || (Number.isInteger(n) && n > episode && n <= episode + more)
+					);
 				}
 			)
 		);
