@@ -694,8 +694,10 @@
 	let pickerPlace = $state<Place | null>(null);
 	const switchFrom = $derived(playLink.open && pickerPlace ? pickerPlace : placeOf(currentTime));
 	/** Where playback stands now, in the file on screen: a stream on its
-	 *  way to its resume point stands at that point until its seek lands. */
-	const standsAt = () => startHeading() ?? videoEl?.currentTime ?? currentTime;
+	 *  way to its resume point stands at that point until its seek lands,
+	 *  and one a handoff let go of where it was let go of, as a Reload
+	 *  reads it. */
+	const standsAt = () => startHeading() ?? handoff.reloadPoint(videoEl?.currentTime ?? currentTime);
 	/** Open the picker on the place playback stands at now. */
 	function openLinkPicker() {
 		pickerPlace = placeOf(standsAt());
