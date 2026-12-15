@@ -179,7 +179,6 @@
 	import {
 		cardPress,
 		nextPress,
-		pickerHeld,
 		playingSpot,
 		pointInFile,
 		previousPress,
@@ -188,6 +187,7 @@
 		type MoveInFile,
 		type StreamState
 	} from '$lib/play/playing-spot';
+	import { pickerHeld } from '$lib/play/picker-hold';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';

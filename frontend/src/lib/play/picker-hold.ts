@@ -1,0 +1,27 @@
+/**
+ * The place the change-show picker holds the player's spot at
+ * ($lib/play/playing-spot): the one it opened at, while it is open on
+ * the file it opened in.
+ */
+
+import type { Place } from './file-place';
+
+/** What the picker holds the spot at. */
+export interface PickerHold {
+	/** Whether the picker is open. */
+	open: boolean;
+	/** The place it opened at. */
+	place: Place | null;
+	/** The file on screen when it opened. */
+	openedIn: string | null;
+	/** The file on screen now. */
+	file: string;
+}
+
+/** The place the picker holds the spot at: the one it opened at, while
+ *  it is open on the file it opened in. A move of the player under it
+ *  leaves the spot to the file on screen; the picker itself keeps the
+ *  place it opened at. */
+export function pickerHeld(h: PickerHold): Place | null {
+	return h.open && h.openedIn === h.file ? h.place : null;
+}
