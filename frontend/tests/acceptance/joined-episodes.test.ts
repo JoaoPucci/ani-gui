@@ -1127,6 +1127,54 @@ describe('the player across a file that holds two episodes', () => {
 		);
 	});
 
+	it("with the switch on, a skip's seek the element never reported is not taken for the viewer's seek on the stream attached next", async () => {
+		freshSteps('named-stale-own-seek');
+		const { steps, answer, asks } = lapsingSteps();
+		const { video } = await openEpisodeOne(2, {
+			split: SPLIT,
+			steps,
+			skips: [{ skip_type: 'ed', start_time: 100, end_time: 200 }],
+			autoSkipEd: true
+		});
+		// The page skips the interval; the element reports no seek (as one
+		// let go of before its seek ran does not).
+		moveTo(video, 150, 'timeupdate');
+		await until(() => video.currentTime > 200, "the skip's seek");
+		// Another session of the file attaches.
+		setUrl(`/play/${KITSU_ID}`, {
+			session: 'session-2',
+			episode: '1',
+			kind: 'mp4',
+			covers: '2',
+			split: String(SPLIT)
+		});
+		await until(
+			() => (video.getAttribute('src') ?? '').includes('session-2'),
+			'the other session attached'
+		);
+		video.dispatchEvent(new Event('loadedmetadata'));
+		video.dispatchEvent(new Event('durationchange'));
+		video.dispatchEvent(new Event('seeked'));
+		moveTo(video, SPLIT + 60, 'timeupdate');
+		await namesEpisode(2, 'past the split');
+		await until(() => asks() > 1, 'the lapsed answer asked for again');
+		await until(
+			() =>
+				(nextButton()?.textContent ?? '').includes(
+					m.play_episode_nav_next_label({ episode: '3' })
+				) && nextButton()?.disabled === false,
+			'Next naming 3, open'
+		);
+		nextButton()!.click();
+		// The viewer seeks into 1, near where the skip's seek went.
+		moveTo(video, 200.3, 'seeking');
+		answer();
+		await settle();
+		await settle();
+		const stepped = playsOf(3).filter((p) => new URL(p.url).searchParams.get('prefetch') === null);
+		expect(stepped).toEqual([]);
+	});
+
 	it("with the switch on, the viewer's seek back into 1 while the stream is on its way to a place in 2 passes over a Next that waits for the steps' answer", async () => {
 		freshSteps('named-seek-while-starting');
 		savePosition(KITSU_ID, 1, SPLIT + 60, LENGTH, undefined, null, { last: 2, split: SPLIT });
