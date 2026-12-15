@@ -175,7 +175,8 @@
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
-	import { holdsOf, placeAt, type Place } from '$lib/play/file-place';
+	import type { Place, ServedFile } from '$lib/play/file-place';
+	import { playingSpot } from '$lib/play/playing-spot';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -594,7 +595,7 @@
 	let startResumeAt = $state<number | null>(null);
 	// Where the attached stream is on its way to, until its resume seek
 	// lands ($lib/play/arm-source-listeners).
-	let startHeading: () => number | null = () => null;
+	let startHeading = $state.raw<() => number | null>(() => null);
 	// Watches the page's own video for as long as the page has it, not
 	// the slot the video sits in: a stream can attach while the error
 	// panel stands in for the slot.
@@ -680,27 +681,46 @@
 	const isPaused = $derived(!chromeReadsPlaying(startPhase));
 	const streamLoading = $derived(startPhase === 'starting' || startPhase === 'stalled');
 	let currentTime = $state(0);
-	// Where the switch picks up: the episode playing and the moment, or,
-	// in a file that holds a later episode too, the episode the moment
-	// is in and how far into it ($lib/play/pick-switch). The picker
-	// opened on the player names that episode throughout: as playing,
-	// in its warnings and in what its candidates are measured against.
-	const placeOf = (at: number) =>
-		placeAt(episodeNum, at, holdsOf(episodeNum, { covers: coversTo, split: coversSplit }));
+	// What the file on screen holds, as its play said: only a play with
+	// the switch on says where a later episode begins, so with it off
+	// the file's episode is the one named.
+	const servedFile = $derived<ServedFile>({ covers: coversTo, split: coversSplit });
 	// The place the picker opened at, read from where playback stood
 	// then, which the picker, its step and its switch keep while it is
 	// open: a moment moving past a split while it opens changes none of
 	// them, and the picker holds back a stream that starts under it.
 	let pickerPlace = $state<Place | null>(null);
-	const switchFrom = $derived(playLink.open && pickerPlace ? pickerPlace : placeOf(currentTime));
-	/** Where playback stands now, in the file on screen: a stream on its
-	 *  way to its resume point stands at that point until its seek lands,
-	 *  and one a handoff let go of where it was let go of, as a Reload
-	 *  reads it. */
-	const standsAt = () => startHeading() ?? handoff.reloadPoint(videoEl?.currentTime ?? currentTime);
+	/** Where playback stands in the file on screen, at `playhead`: a
+	 *  stream on its way to its resume point stands at that point until
+	 *  its seek lands, and one a handoff let go of where it was let go
+	 *  of, as a Reload reads it. */
+	const pointAt = (playhead: number) => startHeading() ?? handoff.reloadPoint(playhead);
+	/** Where playback stands now, read from the element itself. */
+	const standsAt = () => pointAt(videoEl?.currentTime ?? currentTime);
+	// The spot playback is at: the episode the player names everywhere
+	// (its bar, its buttons, the strip, the window's title, the
+	// breadcrumb), and where the switch picks up ($lib/play/pick-switch).
+	// In a file that holds a later episode too, that is the episode the
+	// moment is in; while the picker is open, the place it opened at
+	// ($lib/play/playing-spot).
+	const spot = $derived(
+		playingSpot({
+			episode: episodeNum,
+			served: servedFile,
+			point: pointAt(currentTime),
+			held: playLink.open ? pickerPlace : null
+		})
+	);
+	const spotEpisode = $derived(spot.episode);
+	const switchFrom = $derived(spot);
 	/** Open the picker on the place playback stands at now. */
 	function openLinkPicker() {
-		pickerPlace = placeOf(standsAt());
+		pickerPlace = playingSpot({
+			episode: episodeNum,
+			served: servedFile,
+			point: standsAt(),
+			held: null
+		});
 		void playLink.start(pickerPlace.episode);
 	}
 	let duration = $state(0);
@@ -2214,9 +2234,9 @@
 	// has paginated away from the page that contains their current ep.
 	// The episode the start veil shows: a switch's target while it is on
 	// its way, else the one playing.
-	const veilEpisode = $derived(switchBusy && switchTarget !== null ? switchTarget : episodeNum);
+	const veilEpisode = $derived(switchBusy && switchTarget !== null ? switchTarget : spotEpisode);
 	const veilEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), veilEpisode));
-	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), episodeNum));
+	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), spotEpisode));
 
 	const totalEpisodePages = $derived.by(() => {
 		// Display bound (stripCap), not the action cap — the pager must
@@ -2353,7 +2373,7 @@
 		if (offered !== null && show !== null) joinsSeen = { show, offered };
 		return offered ?? (knownRow === UNKNOWN_ROW && !availabilityResolved ? last : null);
 	});
-	const stripTile = $derived(tileOf(episodeNum, stripOffered));
+	const stripTile = $derived(tileOf(spotEpisode, stripOffered));
 	let stripEpisode: number | null = null;
 	$effect(() => {
 		const ep = stripTile;
@@ -3087,7 +3107,7 @@
 		pageTrail.name(page.url.pathname, [
 			{ label: m.breadcrumb_home(), href: '/' },
 			{ label: title ?? m.breadcrumb_anime(), href: showHref, show: true },
-			{ label: m.play_head_title_episode_prefix({ episode: String(episodeNum) }) }
+			{ label: m.play_head_title_episode_prefix({ episode: String(spotEpisode) }) }
 		]);
 	});
 
@@ -4199,7 +4219,7 @@
 		{detail
 			? singleVideo
 				? `${currentEpisodeMeta?.canonical_title ? `${currentEpisodeMeta.canonical_title} · ` : ''}${detail.canonical_title} · ani-gui`
-				: `${m.play_head_title_episode_prefix({ episode: String(episodeNum) })}${currentEpisodeMeta?.canonical_title ? ` · ${currentEpisodeMeta.canonical_title}` : ''} · ${detail.canonical_title} · ani-gui`
+				: `${m.play_head_title_episode_prefix({ episode: String(spotEpisode) })}${currentEpisodeMeta?.canonical_title ? ` · ${currentEpisodeMeta.canonical_title}` : ''} · ${detail.canonical_title} · ani-gui`
 			: m.play_head_title_loading()}
 	</title>
 </svelte:head>
@@ -5003,7 +5023,7 @@
 							{/if}
 						{:else}
 							<span class="np-ep"
-								>{m.play_now_playing_episode_label({ episode: String(episodeNum) })}</span
+								>{m.play_now_playing_episode_label({ episode: String(spotEpisode) })}</span
 							>
 							{#if currentEpisodeMeta?.canonical_title}
 								<span class="np-em-dash" aria-hidden="true">—</span>
@@ -5058,7 +5078,7 @@
 							>
 						</button>
 						<button type="button" class="ep-btn ep-current-btn" disabled aria-current="true">
-							<span>{m.play_episode_nav_current_label({ episode: String(episodeNum) })}</span>
+							<span>{m.play_episode_nav_current_label({ episode: String(spotEpisode) })}</span>
 							<span class="bars" aria-hidden="true">
 								<span></span><span></span><span></span>
 							</span>

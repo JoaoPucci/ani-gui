@@ -11,7 +11,7 @@
 
 import { recoveryResume } from '$lib/play/resume-after-recovery';
 import { holdForResume, noHold, resumeStartAt, type ResumeHold } from '$lib/play/resume-hold';
-import { resumeHeading } from '$lib/play/resume-heading';
+import { resumeHeading } from '$lib/play/resume-heading.svelte';
 import { stallMachine } from '$lib/play/stall-machine';
 import { episodeEnd } from '$lib/play/episode-end';
 import type { SourceScope } from '$lib/play/source-scope';

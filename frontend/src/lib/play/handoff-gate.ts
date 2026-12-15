@@ -1,4 +1,4 @@
-import { SrcLetGo } from './src-letgo';
+import { SrcLetGo } from './src-letgo.svelte';
 
 /**
  * Whether the episode on the play page has been handed to another

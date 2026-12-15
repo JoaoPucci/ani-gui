@@ -7,7 +7,9 @@
  */
 export class SrcLetGo {
 	private url: string | null = null;
-	private at: number | null = null;
+	// Read where playback stands: the player's names follow it
+	// ($lib/play/playing-spot).
+	private at = $state<number | null>(null);
 
 	/** Let go of `url` at `playhead`; a playhead at zero (before the
 	 *  first frame) gives nothing back. */

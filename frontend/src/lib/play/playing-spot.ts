@@ -6,7 +6,7 @@
  * change-show picker is open, the place it opened at is the spot.
  */
 
-import type { Place, ServedFile } from './file-place';
+import { holdsOf, placeAt, type Place, type ServedFile } from './file-place';
 
 /** What the spot is read from. */
 export interface SpotReading {
@@ -22,6 +22,6 @@ export interface SpotReading {
 
 /** The spot playback is at. */
 export function playingSpot(r: SpotReading): Place {
-	// Not yet: the file's episode throughout.
-	return { episode: r.episode, seconds: r.point };
+	if (r.held) return r.held;
+	return placeAt(r.episode, r.point, holdsOf(r.episode, r.served));
 }

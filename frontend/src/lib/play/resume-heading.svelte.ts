@@ -32,7 +32,9 @@ export interface ResumeHeading {
 
 /** Watch `video`, on its way to `startAt` (null: nowhere). */
 export function resumeHeading(video: Seekable, startAt: number | null): ResumeHeading {
-	let heading = startAt;
+	// Read where playback stands: the player's names follow it
+	// ($lib/play/playing-spot).
+	let heading = $state(startAt);
 	// Whether a seek of the attach's own is out: wherever it lands, the
 	// stream is there. Before it, only a seek landing near the point —
 	// the engine starting at it — is the way there.
