@@ -103,6 +103,7 @@
 	"episodes_loading_message": "Loading episodes…",
 	"similar_strip_eyebrow": "More like this",
 	"error_play_headline": "Couldn't play episode {episode}",
+	"error_play_headline_range": "Couldn't play episodes {range}",
 	"error_play_headline_single": "Couldn't play this",
 	"error_external_headline": "Couldn't open episode {episode} externally",
 	"error_external_headline_range": "Couldn't open episodes {range} externally",

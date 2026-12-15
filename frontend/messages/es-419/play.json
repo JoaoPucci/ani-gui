@@ -103,6 +103,7 @@
 	"episodes_loading_message": "Cargando episodios…",
 	"similar_strip_eyebrow": "Animes similares",
 	"error_play_headline": "No se pudo reproducir el episodio {episode}",
+	"error_play_headline_range": "No se pudieron reproducir los episodios {range}",
 	"error_play_headline_single": "No se pudo reproducir",
 	"error_external_headline": "No se pudo abrir el episodio {episode} en el reproductor externo",
 	"error_external_headline_range": "No se pudieron abrir los episodios {range} en el reproductor externo",

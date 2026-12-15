@@ -76,6 +76,7 @@ import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import {
 	__resetApiBaseForTests,
+	type AniErrorPayload,
 	type AiringStatus,
 	type AvailabilityResponse,
 	type Config,
@@ -724,6 +725,38 @@ describe('the player across a file that holds two episodes', () => {
 		video.dispatchEvent(new Event('timeupdate'));
 		await settle();
 		expect(named()).toEqual(namingUnit());
+	});
+
+	it('with the switch on, a Reload past where 2 begins that fails names the video as one', async () => {
+		freshSteps('unit-reload-failed');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await names(namingUnit(), 'the video named as one');
+		const before = playsOf(1).length;
+		// The stream fails under playback: the player's own recovery, or a
+		// Reload the viewer presses, asks the video again.
+		Object.defineProperty(video, 'error', { value: { code: 2 }, configurable: true });
+		video.dispatchEvent(new Event('error'));
+		const reload = () =>
+			target.querySelector<HTMLButtonElement>('.player-error button.player-error-reload');
+		await until(
+			() => playsOf(1).length > before || reload() !== null,
+			'a recovery or a Reload offered'
+		);
+		if (playsOf(1).length === before) reload()!.click();
+		await until(() => playsOf(1).length > before, 'the video asked again');
+		playsOf(1)
+			.at(-1)!
+			.dispatch(
+				'error',
+				wire<AniErrorPayload>({ kind: 'upstream', status: 503, key: 'error.network.upstream' })
+			);
+		const headline = m.play_error_play_headline_range({ range: '1–2' });
+		await until(
+			() =>
+				Array.from(target.querySelectorAll('.headline')).some((h) => h.textContent === headline),
+			'the failure naming the video as one'
+		);
 	});
 
 	it("with the switch on, the file's end forgets the place in 2 though the show's detail never came", async () => {

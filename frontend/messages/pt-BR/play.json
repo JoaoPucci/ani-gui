@@ -104,6 +104,7 @@
 	"episodes_loading_message": "Carregando episódios…",
 	"similar_strip_eyebrow": "Animes parecidos",
 	"error_play_headline": "Não foi possível reproduzir o episódio {episode}",
+	"error_play_headline_range": "Não foi possível reproduzir os episódios {range}",
 	"error_play_headline_single": "Não foi possível reproduzir este vídeo",
 	"error_external_headline": "Não foi possível abrir o episódio {episode} externamente",
 	"error_external_headline_range": "Não foi possível abrir os episódios {range} externamente",

@@ -104,6 +104,7 @@
 	"episodes_loading_message": "Загрузка эпизодов…",
 	"similar_strip_eyebrow": "Похожее",
 	"error_play_headline": "Не удалось воспроизвести эпизод {episode}",
+	"error_play_headline_range": "Не удалось воспроизвести эпизоды {range}",
 	"error_play_headline_single": "Не удалось воспроизвести",
 	"error_external_headline": "Не удалось открыть эпизод {episode} во внешнем плеере",
 	"error_external_headline_range": "Не удалось открыть эпизоды {range} во внешнем плеере",
