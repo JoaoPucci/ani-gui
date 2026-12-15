@@ -32,9 +32,10 @@ function page() {
 			held = next;
 			let settle: (ok: boolean) => void = () => {};
 			const saving = new Promise<boolean>((resolve) => (settle = resolve));
-			const reload = picks.pick(saving);
+			const mine = picks.begin();
+			const reload = mine.settle(saving);
 			reload.catch(() => {});
-			return { settle, reload, sent: () => held };
+			return { settle, reload, current: mine.current, sent: () => held };
 		}
 	};
 }
@@ -120,5 +121,16 @@ describe('a language pick', () => {
 		expect(p.putBack).not.toHaveBeenCalled();
 		again.settle(true);
 		await expect(again.reload).resolves.toBeUndefined();
+	});
+
+	it('saved is still current until another pick is made, landed or not', async () => {
+		const p = page();
+		const ru = p.pick('ru');
+		ru.settle(true);
+		await ru.reload;
+		expect(ru.current()).toBe(true);
+		const es = p.pick('es-419');
+		expect(ru.current()).toBe(false);
+		expect(es.current()).toBe(true);
 	});
 });

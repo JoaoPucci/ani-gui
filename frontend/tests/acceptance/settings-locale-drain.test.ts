@@ -289,4 +289,28 @@ describe('a language change while a switch press is still queued', () => {
 		expect(reload.asked).toEqual([]);
 		expect(backend.stored().locale).toBe('ru');
 	});
+
+	it('a pick saved and draining does not reload once a newer pick is made', async () => {
+		const backend = heldSettings({ ...appConfig(), locale: 'en', sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(autoPlay()).not.toBeNull(), { timeout: 3000 });
+		pick('ru');
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		// Another save, behind ru's.
+		autoPlay()!.click();
+		// ru's write lands: ru waits for the auto-play save to drain.
+		backend.writes[0].release();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		// Spanish picked while that save is out.
+		pick('es-419');
+		backend.writes[1].release();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		expect(backend.writes[2].body.locale).toBe('es-419');
+		// The Russian reload must not come while Spanish is pending.
+		await new Promise((r) => setTimeout(r, 50));
+		expect(reload.asked).toEqual([]);
+		backend.writes[2].release();
+		await vi.waitFor(() => expect(reload.asked).toEqual(['es-419']), { timeout: 3000 });
+		expect(backend.stored().locale).toBe('es-419');
+	});
 });

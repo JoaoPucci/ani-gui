@@ -91,4 +91,17 @@ describe('applyLocale', () => {
 		await applyLocale('en', cfg(), { persist: async () => 'ru', setRuntimeLocale });
 		expect(setRuntimeLocale).toHaveBeenCalledExactlyOnceWith('ru');
 	});
+
+	test('does not reload when the pick stopped being the latest while the writes drained', async () => {
+		const setRuntimeLocale = vi.fn<NonNullable<ApplyLocaleDeps['setRuntimeLocale']>>();
+		let latest = true;
+		await applyLocale('ru', cfg(), {
+			persist: async () => {},
+			// A newer pick is made while the writes drain.
+			drain: async () => void (latest = false),
+			current: () => latest,
+			setRuntimeLocale
+		});
+		expect(setRuntimeLocale).not.toHaveBeenCalled();
+	});
 });

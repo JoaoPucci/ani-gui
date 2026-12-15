@@ -271,10 +271,12 @@
 		// and its tests for the why. paraglideSetLocale defaults to
 		// `reload: true`, which is the only reliable way to re-render
 		// every `m.foo()` call in the SPA.
+		const pick = localePicks.begin();
 		void applyLocale(l, cfg, {
 			// Only the latest pick, once saved, reloads; one not saved is
 			// put back, and the error block says why ($lib/settings/locale-picks).
-			persist: (next) => localePicks.pick(persist(next)),
+			persist: (next) => pick.settle(persist(next)),
+			current: pick.current,
 			// The reload ends the page: what it holds back, and every write
 			// out, lands first, within the same bound as a close's.
 			drain: () => within(pendingWrites.flush(), READ_WAIT_MS),

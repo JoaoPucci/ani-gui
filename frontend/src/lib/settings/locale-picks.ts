@@ -31,32 +31,44 @@ export function createLocalePicks(deps: LocalePicksDeps) {
 	const { changes } = deps;
 	let latest = 0;
 	return {
-		/** A pick whose write, `saving`, was just asked for, its change
-		 *  already marked. Resolves when the page is to reload into it,
-		 *  and rejects when not. Only the latest pick reloads, or is put
-		 *  back: a newer one answers for the language. A pick is saved
-		 *  when its own write lands, or a landed write carried the
-		 *  language as changed since the pick. One not saved is put back:
-		 *  to the language stored, when an older pick saved one the app
-		 *  has and the page is still open, and the page reloads into it
-		 *  (it answers that language); otherwise to the language in use,
-		 *  and the page stays. */
-		async pick(saving: Promise<boolean>): Promise<string | void> {
+		/** A pick, its change already marked: `settle` takes its write,
+		 *  `current` says whether it is still the latest pick. */
+		begin() {
 			const mine = ++latest;
-			const at = changes.stampOf('locale');
-			const ok = await saving;
-			if (mine !== latest) throw new Error('a newer pick answers for the language');
-			if (ok || changes.savedSince('locale', at)) return;
-			// An older pick may have saved another language meanwhile:
-			// the page, and the app, go to the one stored.
-			const stored = deps.stored();
-			// A page left meanwhile reloads nothing.
-			if (!deps.left() && stored !== undefined && stored !== deps.inUse() && deps.known(stored)) {
-				deps.putBack(stored);
-				return stored;
-			}
-			deps.putBack(deps.inUse());
-			throw new Error('the language was not saved');
+			return {
+				/** Resolves when the page is to reload into the pick, and
+				 *  rejects when not. Only the latest pick reloads, or is put
+				 *  back: a newer one answers for the language. A pick is saved
+				 *  when its own write lands, or a landed write carried the
+				 *  language as changed since the pick. One not saved is put
+				 *  back: to the language stored, when an older pick saved one
+				 *  the app has and the page is still open, and the page
+				 *  reloads into it (it answers that language); otherwise to the
+				 *  language in use, and the page stays. */
+				async settle(saving: Promise<boolean>): Promise<string | void> {
+					const at = changes.stampOf('locale');
+					const ok = await saving;
+					if (mine !== latest) throw new Error('a newer pick answers for the language');
+					if (ok || changes.savedSince('locale', at)) return;
+					// An older pick may have saved another language meanwhile:
+					// the page, and the app, go to the one stored. A page left
+					// meanwhile reloads nothing.
+					const stored = deps.stored();
+					if (
+						!deps.left() &&
+						stored !== undefined &&
+						stored !== deps.inUse() &&
+						deps.known(stored)
+					) {
+						deps.putBack(stored);
+						return stored;
+					}
+					deps.putBack(deps.inUse());
+					throw new Error('the language was not saved');
+				},
+				/** Whether no pick has been made since. Stub. */
+				current: () => true
+			};
 		}
 	};
 }

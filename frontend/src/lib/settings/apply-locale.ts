@@ -23,6 +23,9 @@ export interface ApplyLocaleDeps {
 	 *  the reload that follows ends the page, and a write not yet sent
 	 *  with it ($lib/settings/pending-writes). */
 	drain?: () => Promise<void>;
+	/** Whether the pick is still the one to reload into, asked once the
+	 *  writes have drained, just before the reload. */
+	current?: () => boolean;
 	setRuntimeLocale: (l: string) => void;
 }
 

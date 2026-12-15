@@ -154,6 +154,23 @@ describe("the Settings writes' pending state, told to the window", () => {
 		expect(order).toEqual(['last press saving', 'last press landed', 'flushed']);
 	});
 
+	it('flushes only once a write made while it waited has landed too', async () => {
+		const { p, chain } = pending();
+		let releaseFirst = () => {};
+		let releaseSecond = () => {};
+		void chain(() => new Promise<void>((r) => (releaseFirst = r)));
+		let flushed = false;
+		const flushing = p.flush().then(() => (flushed = true));
+		await Promise.resolve();
+		// Made while the flush waits on the first.
+		void chain(() => new Promise<void>((r) => (releaseSecond = r)));
+		releaseFirst();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(flushed).toBe(false);
+		releaseSecond();
+		await flushing;
+	});
+
 	it('flushes at once with nothing waiting', async () => {
 		const { p } = pending();
 		const done = vi.fn();
