@@ -1131,7 +1131,9 @@ describe('the player across a file that holds two episodes', () => {
 		freshSteps('named-seek-while-starting');
 		savePosition(KITSU_ID, 1, SPLIT + 60, LENGTH, undefined, null, { last: 2, split: SPLIT });
 		const { steps, answer, asks } = lapsingSteps();
-		const { video } = await openEpisodeOne(2, { split: SPLIT, steps, metadata: false });
+		// Its metadata in, the stream's seek to its resume point is out and
+		// has not landed (no `seeked`).
+		const { video } = await openEpisodeOne(2, { split: SPLIT, steps });
 		await namesEpisode(2, 'on its way to 1:00 into 2');
 		await until(() => asks() > 1, 'the lapsed answer asked for again');
 		await until(
