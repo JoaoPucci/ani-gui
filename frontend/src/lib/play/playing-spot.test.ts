@@ -412,20 +412,32 @@ describe('veilResumeTime', () => {
 		expect(veilResumeTime({ episode: 1, served: JOINED, point: 1440 })).toBeNull();
 	});
 
-	it("is a time past an episode's start exactly, or none", () => {
+	it("is none within an episode's first second, which reads as 0:00", () => {
+		expect(veilResumeTime({ episode: 1, served: JOINED, point: 1440.4 })).toBeNull();
+		expect(veilResumeTime({ episode: 1, served: JOINED, point: 1441 })).toBe(1);
+	});
+
+	it('is the point itself in a file that says nothing of a later episode, as with the switch off', () => {
+		const alone = { covers: null, split: null };
+		expect(veilResumeTime({ episode: 1, served: alone, point: 1740 })).toBe(1740);
+		expect(veilResumeTime({ episode: 1, served: alone, point: 0.5 })).toBeNull();
+	});
+
+	it('is a time a second or more into an episode, or none, in a joined file or not', () => {
 		fc.assert(
 			fc.property(
 				fc.integer({ min: 1, max: 200 }),
 				fc.integer({ min: 1, max: 3000 }),
 				fc.option(fc.double({ min: 0, max: 6000, noNaN: true }), { nil: null }),
-				(episode, split, point) => {
-					const served = { covers: episode + 1, split };
+				fc.boolean(),
+				(episode, split, point, joined) => {
+					const served = joined ? { covers: episode + 1, split } : { covers: null, split: null };
 					const time = veilResumeTime({ episode, served, point });
 					if (point === null) {
 						expect(time).toBeNull();
 					} else {
-						const seconds = point >= split ? point - split : point;
-						expect(time).toBe(seconds > 0 ? seconds : null);
+						const seconds = joined && point >= split ? point - split : point;
+						expect(time).toBe(seconds >= 1 ? seconds : null);
 					}
 				}
 			)
