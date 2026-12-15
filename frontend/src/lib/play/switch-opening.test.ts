@@ -58,6 +58,16 @@ describe('switchStep', () => {
 		).toEqual({ own: { episode: '2' }, range: '1–2', seconds: 74 });
 	});
 
+	it('names a file the place opens inside as holding the place, whatever else the answer says', () => {
+		// `opens` says the place lies inside the file, past its first
+		// episode: the file holds it, `holds_to` said or not.
+		expect(switchStep({ episode: null, opens: file }, from)).toEqual({
+			own: null,
+			range: '1–2',
+			seconds: 1514
+		});
+	});
+
 	it('names a range exactly when the video asked for holds more, and its time from where its file begins', () => {
 		fc.assert(
 			fc.property(
@@ -72,8 +82,10 @@ describe('switchStep', () => {
 					const asked = opens?.episode ?? place;
 					const holds_to = more === null ? undefined : asked + more;
 					const step = switchStep({ episode: own, opens, holds_to }, { episode: card, seconds });
-					const several = holds_to !== undefined && holds_to > asked;
-					expect(step.range).toBe(several ? `${asked}–${holds_to}` : null);
+					// A file the place opens inside holds the place at least.
+					const last = Math.max(holds_to ?? asked, opens ? place : asked);
+					const several = last > asked;
+					expect(step.range).toBe(several ? `${asked}–${last}` : null);
 					expect(step.seconds).toBe(several && own === null ? (opens?.at ?? 0) + seconds : seconds);
 				}
 			)

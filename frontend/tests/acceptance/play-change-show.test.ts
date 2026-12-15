@@ -987,7 +987,7 @@ describe('switching to the pick', () => {
 				{ ep_no: '2', id: PICK_OWN, title: RIGHT_TITLE, kitsu_id: RIGHT }
 			];
 			savePosition(RIGHT, 2, 300, 1420);
-			answerWith({ episode: 2, opens: OPENS });
+			answerWith({ episode: 2, opens: OPENS, holds_to: 2 });
 			await openPlayer({ guess: '1', row: CARD, episode: '1' });
 			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
 			videoAt(74);
@@ -998,9 +998,13 @@ describe('switching to the pick', () => {
 				);
 			await until(() => row() !== undefined, 'the pick among the candidates');
 			row()!.click();
-			// The step names the place: episode 2, where the viewer left it.
+			// The step names the video the switch opens, the file of 1 and 2,
+			// where the viewer left it.
 			await until(
-				() => (dialog()?.textContent ?? '').includes(m.play_link_switch_hint_own({ episode: '2' })),
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_switch_hint_own_range({ range: '1–2' })
+					),
 				'the step saying where the pick picks up'
 			);
 			button(m.play_link_switch_now(), dialog()!)!.click();
