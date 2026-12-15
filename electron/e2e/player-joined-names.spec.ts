@@ -3,7 +3,9 @@
  * two episodes, in the packaged app's own Chromium: its top bar, its
  * episode buttons and the window's title say the first episode before
  * where the second begins in the file, the second past it, and the
- * first again after a seek back.
+ * first again after a seek back. A press on the card of the other
+ * episode the file holds seeks to where that one begins, in the same
+ * stream, and one on the card playing does nothing.
  *
  * A play says where the later episode begins (`split=` in the player's
  * address, $lib/play/play-url) only with the video sources switched on,
@@ -32,6 +34,8 @@ import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp } from './launch';
+import { continueKitsuEpisode6 } from './fixtures/kitsu';
+import { answer } from './stubs';
 import { CONTINUE_EPISODE, playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 
 const clip = path.join(__dirname, 'fixtures', 'mp4', 'clip.mp4');
@@ -152,6 +156,24 @@ for (const joined of [false, true]) {
 				settings,
 				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
 			});
+			if (joined) {
+				// The show's episode list holds 7 beside 6, so the strip has
+				// a card for each episode the file holds.
+				const seven = {
+					...continueKitsuEpisode6,
+					id: 'ep-7',
+					number: LATER,
+					relative_number: LATER,
+					canonical_title: 'Episode Seven'
+				};
+				await page.route('**/api/kitsu/episodes/**', (r) =>
+					answer(r, {
+						status: 200,
+						contentType: 'application/json',
+						body: JSON.stringify([continueKitsuEpisode6, seven])
+					})
+				);
+			}
 			await playFromContinue(page, play);
 			if (joined) {
 				const url = new URL(page.url());
@@ -167,6 +189,23 @@ for (const joined of [false, true]) {
 			await seek(page, 0);
 			await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeLessThan(SPLIT);
 			await namesEpisode(page, CONTINUE_EPISODE);
+			if (joined) {
+				// A press on 7's card seeks to where 7 begins, in the same
+				// stream; one on the card playing does nothing; one on 6's
+				// goes back to the file's start.
+				const address = page.url();
+				const card = (n: number) => page.locator(`li[data-ep-num="${n}"] button.ep-card`);
+				await card(LATER).click();
+				await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(SPLIT);
+				await namesEpisode(page, LATER);
+				await card(LATER).click();
+				await page.waitForTimeout(500);
+				expect(await playhead(page)).toBeGreaterThanOrEqual(SPLIT);
+				await card(CONTINUE_EPISODE).click();
+				await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeLessThan(SPLIT);
+				await namesEpisode(page, CONTINUE_EPISODE);
+				expect(page.url()).toBe(address);
+			}
 		} finally {
 			await stopApp(app);
 			host.close();
