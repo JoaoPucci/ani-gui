@@ -158,6 +158,16 @@ export class LinkSession extends LinkPicker {
 		if (!this.busy) this.open = false;
 	}
 
+	/** Save the pick, as `confirm` does; whether it was saved for the
+	 *  arrival still on the surface, so what follows a pick there — the
+	 *  player's switch — follows only one made on it. A save that lands
+	 *  after the surface moved to another arrival, or was left, answers
+	 *  no. */
+	async confirmHere(): Promise<boolean> {
+		const arrival = this.arrivals;
+		return (await this.confirm()) && arrival === this.arrivals;
+	}
+
 	/** Link the card's guessed rows to the chosen show; whether it did.
 	 *  True means saved, not saved for the visit now on screen: a link
 	 *  that lands after a later arrival leaves that visit as it is. */

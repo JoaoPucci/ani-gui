@@ -212,15 +212,6 @@ export class InPlaceLinkSession extends LinkSession {
 		if (this.error) this.#notify({ kind: 'error', message: this.error });
 	}
 
-	/** Save the pick, as `confirm` does; whether it was saved for the
-	 *  session on screen, so the player's switch follows only a pick made
-	 *  on the session it would switch from. A save that lands after the
-	 *  player moved to another session, or left, answers no. */
-	async confirmHere(): Promise<boolean> {
-		const arrival = this.arrivals;
-		return (await this.confirm()) && arrival === this.arrivals;
-	}
-
 	/** Save the pick; whether it was saved, so a switch follows only a
 	 *  pick that was. */
 	override async confirm(): Promise<boolean> {
