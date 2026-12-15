@@ -612,6 +612,47 @@ describe('with the rollout switch on', () => {
 		});
 	});
 
+	it('a switch pressed off behind a save that leaves it the last on, with Settings left, saves nothing', async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: ['third'] });
+		let lists = 0;
+		server.use(
+			http.get(`${API_BASE}/api/sources`, () => {
+				lists += 1;
+				const off = backend.landed().sources_off ?? [];
+				const on = ALL_ON.filter((r) => !off.includes(r.id));
+				return HttpResponse.json<SourcesList>({
+					sources: ALL_ON.map((r) => ({
+						...r,
+						on: !off.includes(r.id),
+						locked: on.length === 1 && on[0].id === r.id
+					}))
+				});
+			})
+		);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		// first off: its save is out, and second, pressed off, waits for
+		// it. Drawn free, second is not drawn locked.
+		switchOf('first')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		switchOf('second')?.click();
+		await vi.waitFor(() => expect(switchOf('second')?.getAttribute('aria-busy')).toBe('true'), {
+			timeout: 3000
+		});
+		unmount(app);
+		app = null;
+		const listsAtLeave = lists;
+		backend.writes[0].release(true);
+		// The rows are read after first's save, the page gone: second is
+		// the last on, and its press saves nothing.
+		await vi.waitFor(() => expect(lists).toBeGreaterThan(listsAtLeave), { timeout: 3000 });
+		await new Promise((r) => setTimeout(r, 50));
+		expect(backend.writes).toHaveLength(1);
+		expect(backend.landed().sources_off).toEqual(['third', 'first']);
+	});
+
 	it('a page opened again while a switch press is still queued reads after that press saves', async () => {
 		launchedWith(true);
 		useBackend([ALL_ON]);
