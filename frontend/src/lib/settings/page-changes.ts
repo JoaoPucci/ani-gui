@@ -22,6 +22,9 @@ export function createPageChanges() {
 	const keys = new Map<keyof Config, number>();
 	/** The changes whose write failed. */
 	const failedKeys = new Set<keyof Config>();
+	/** Each setting a landed write saved, with the stamp of the change
+	 *  it carried. */
+	const saved = new Map<keyof Config, number>();
 	let stamped = 0;
 	let closed = false;
 	const forget = (key: keyof Config) => {
@@ -50,7 +53,11 @@ export function createPageChanges() {
 		/** A write of `sent` landed: each change it carried as `page`
 		 *  still holds it is saved, and the page's no longer. */
 		landed(sent: Config, page: Config): void {
-			for (const key of [...keys.keys()]) if (same(sent[key], page[key])) forget(key);
+			for (const [key, stamp] of [...keys]) {
+				if (!same(sent[key], page[key])) continue;
+				saved.set(key, stamp);
+				forget(key);
+			}
 		},
 		/** Where the page's changes stand: a write takes it as it is
 		 *  built, to say which changes it carried. */
@@ -68,17 +75,14 @@ export function createPageChanges() {
 			}
 		},
 		/** The stamp of `key`'s last change, or where the changes stand
-		 *  when it has none. Stub. */
+		 *  when it has none. */
 		stampOf(key: keyof Config): number {
-			void key;
-			return stamped;
+			return keys.get(key) ?? stamped;
 		},
 		/** Whether a write that landed carried `key` as changed at `at` or
-		 *  later. Stub. */
+		 *  later. A drop, or a close, saves nothing. */
 		savedSince(key: keyof Config, at: number): boolean {
-			void key;
-			void at;
-			return false;
+			return (saved.get(key) ?? -1) >= at;
 		},
 		/** Whether `key` is still one of the page's changes: changed, and
 		 *  no write carrying it as the page holds it has landed. */

@@ -45,6 +45,7 @@
 		setLocale as paraglideSetLocale
 	} from '$lib/paraglide/runtime';
 	import { applyLocale } from '$lib/settings/apply-locale';
+	import { createLocalePicks } from '$lib/settings/locale-picks';
 	import type { WatchOrder } from '$lib/api';
 	import { flagOn } from '$lib/flags';
 	import SourceList from '$lib/sources/SourceList.svelte';
@@ -242,6 +243,12 @@
 		if (!cfg) return;
 		void persist({ ...cfg, download_quality: q });
 	}
+	// The language in use is the page's again: the select shows it, and
+	// no later save carries a pick not saved.
+	const localePicks = createLocalePicks(pageChanges, () => {
+		if (cfg) cfg = { ...cfg, locale: paraglideGetLocale() };
+		pageChanges.drop('locale');
+	});
 	function setLocale(l: string) {
 		if (!cfg) return;
 		// Order (persist → runtime flip) is load-bearing for the
@@ -250,22 +257,9 @@
 		// `reload: true`, which is the only reliable way to re-render
 		// every `m.foo()` call in the SPA.
 		void applyLocale(l, cfg, {
-			// A language that could not be saved is not reloaded into: the
-			// error block says so, and the page stays.
-			persist: async (next) => {
-				if (await persist(next)) return;
-				// A write built after the pick carried it and landed: it is
-				// saved, and the page reloads into it.
-				if (!pageChanges.has('locale')) return;
-				// A newer pick's own write answers for that one.
-				if (cfg?.locale === next.locale) {
-					// The language in use stays the page's: the select shows it,
-					// and no later save carries the one not saved.
-					cfg = { ...cfg, locale: paraglideGetLocale() };
-					pageChanges.drop('locale');
-				}
-				throw new Error('the language was not saved');
-			},
+			// Only the latest pick, once saved, reloads; one not saved is
+			// put back, and the error block says why ($lib/settings/locale-picks).
+			persist: (next) => localePicks.pick(persist(next)),
 			// The reload ends the page: what it holds back, and every write
 			// out, lands first, within the same bound as a close's.
 			drain: () => within(pendingWrites.flush(), READ_WAIT_MS),

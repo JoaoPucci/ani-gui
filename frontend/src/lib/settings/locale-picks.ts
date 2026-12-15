@@ -10,13 +10,21 @@
 import type { PageChanges } from './page-changes';
 
 export function createLocalePicks(changes: PageChanges, putBack: () => void) {
+	let latest = 0;
 	return {
 		/** A pick whose write, `saving`, was just asked for, its change
 		 *  already marked. Resolves when the page is to reload into it,
-		 *  and rejects when not. Stub: as each pick did alone. */
+		 *  and rejects when not. Only the latest pick reloads, or is put
+		 *  back: a newer one answers for the language. A pick is saved
+		 *  when its own write lands, or a landed write carried the
+		 *  language as changed since the pick. One not saved is put back,
+		 *  `putBack` making the language in use the page's again. */
 		async pick(saving: Promise<boolean>): Promise<void> {
-			void changes;
-			if (await saving) return;
+			const mine = ++latest;
+			const at = changes.stampOf('locale');
+			const ok = await saving;
+			if (mine !== latest) throw new Error('a newer pick answers for the language');
+			if (ok || changes.savedSince('locale', at)) return;
 			putBack();
 			throw new Error('the language was not saved');
 		}
