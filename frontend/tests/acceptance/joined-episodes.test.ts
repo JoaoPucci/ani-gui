@@ -296,13 +296,16 @@ describe('the player across a file that holds two episodes', () => {
 			chose = undefined as string | undefined,
 			started = true,
 			metadata = true,
-			oneCard = false
+			oneCard = false,
+			// The steps route in place of the plain one, noting what is asked
+			// in `asked` as that does.
+			steps = null as ((asked: StepsAsk[]) => ReturnType<typeof http.post>) | null
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
 		const asked: StepsAsk[] = [];
 		server.use(
-			stepsRoute(on, asked),
+			steps ? steps(asked) : stepsRoute(on, asked),
 			http.get(`${API_BASE}/api/settings`, () =>
 				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: true })
 			),
@@ -1039,6 +1042,97 @@ describe('the player across a file that holds two episodes', () => {
 		await namesEpisode(2, 'back where 2 begins');
 		expect(asks()).toBe(before);
 	});
+
+	/** What waits for the steps' answer: Next pressed past the split, or
+	 *  auto-play at the file's end. */
+	type Waits = 'Next' | 'auto-play';
+	const MOVES_OVER_A_WAITING_STEP: Record<
+		string,
+		{ waits: Waits; away: boolean; press: (video: HTMLVideoElement) => void }
+	> = {
+		'a press on the card of 1': { waits: 'Next', away: false, press: () => card(1)!.click() },
+		'Previous, back to the file start': {
+			waits: 'Next',
+			away: false,
+			press: () => previousButton()!.click()
+		},
+		"Previous's key": { waits: 'Next', away: false, press: () => pressKey('p') },
+		'a press on the card of 1, handed to another player': {
+			waits: 'Next',
+			away: true,
+			press: () => card(1)!.click()
+		},
+		'a press on the card of 1, auto-play waiting at the end': {
+			waits: 'auto-play',
+			away: false,
+			press: () => card(1)!.click()
+		},
+		// No step, but the episode named is another: what waited was
+		// decided for the one named before.
+		'a seek back into 1': {
+			waits: 'Next',
+			away: false,
+			press: (video) => moveTo(video, 100, 'seeking')
+		}
+	};
+	for (const [move, { waits, away, press }] of Object.entries(MOVES_OVER_A_WAITING_STEP)) {
+		it(`with the switch on, ${move} within the file passes over ${waits} waiting for the steps' answer`, async () => {
+			freshSteps(`named-move-over-step-${move}`);
+			// The first answer says to ask again soon (it read something that
+			// lapses); the answer to that is held: once it lapses, Next,
+			// still open from the answer drawn, waits for the new one, as
+			// auto-play does.
+			let answer: () => void = () => {};
+			const held = new Promise<void>((resolve) => {
+				answer = resolve;
+			});
+			let asks = 0;
+			const steps = (asked: StepsAsk[]) =>
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					asked.push(...body.asks);
+					const first = asks++ === 0;
+					if (!first) await held;
+					return HttpResponse.json<{ steps: Steps[] }>({
+						steps: body.asks.map((a) => ({
+							...joinedStep(a, true),
+							...(first ? { recheck_in: 0.2 } : {})
+						}))
+					});
+				});
+			const { video } = await openEpisodeOne(2, { split: SPLIT, steps });
+			const at = away ? await handOffAt(video, SPLIT + 60) : null;
+			if (!away) moveTo(video, waits === 'auto-play' ? LENGTH : SPLIT + 60, 'timeupdate');
+			await namesEpisode(2, 'past the split');
+			await until(() => asks > 1, 'the lapsed answer asked for again');
+			await until(
+				() =>
+					(nextButton()?.textContent ?? '').includes(
+						m.play_episode_nav_next_label({ episode: '3' })
+					) && nextButton()?.disabled === false,
+				'Next naming 3, open'
+			);
+			if (waits === 'Next') nextButton()!.click();
+			else video.dispatchEvent(new Event('ended'));
+			// The viewer then moves within the file, back into 1.
+			press(video);
+			if (at) {
+				await attachedAgain(video);
+				expect(at()).toBe(0);
+			} else {
+				expect(video.currentTime).toBeLessThan(SPLIT);
+			}
+			answer();
+			await settle();
+			await settle();
+			// The later move stands: what waited takes the viewer nowhere.
+			// (A warm of 3 asked ahead is no step.)
+			const stepped = playsOf(3).filter(
+				(p) => new URL(p.url).searchParams.get('prefetch') === null
+			);
+			expect(stepped).toEqual([]);
+		});
+	}
 
 	it('with the switch off, Next plays the next episode', async () => {
 		freshSteps('named-next-off');
