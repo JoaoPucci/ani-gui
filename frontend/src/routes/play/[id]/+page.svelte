@@ -306,7 +306,6 @@
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
 	import { holdPlayback } from '$lib/play/hold-playback';
-	import { standingAt } from '$lib/play/resume-hold';
 	import { saveField } from '$lib/settings/field-writes';
 	import { createAutoPlayToggle } from '$lib/play/auto-play-toggle';
 	import GuessSlip from '$lib/components/GuessSlip.svelte';
@@ -593,6 +592,9 @@
 	// fullscreen; and where the attached stream resumes, which it names.
 	let switchTarget = $state<number | null>(null);
 	let startResumeAt = $state<number | null>(null);
+	// Where the attached stream is on its way to, until its resume seek
+	// lands ($lib/play/arm-source-listeners).
+	let startHeading: () => number | null = () => null;
 	// Watches the page's own video for as long as the page has it, not
 	// the slot the video sits in: a stream can attach while the error
 	// panel stands in for the slot.
@@ -692,9 +694,8 @@
 	let pickerPlace = $state<Place | null>(null);
 	const switchFrom = $derived(playLink.open && pickerPlace ? pickerPlace : placeOf(currentTime));
 	/** Where playback stands now, in the file on screen: a stream on its
-	 *  way to its resume point stands at that point ($lib/play/resume-hold). */
-	const standsAt = () =>
-		standingAt(resumeHolding, startResumeAt, videoEl?.currentTime ?? currentTime);
+	 *  way to its resume point stands at that point until its seek lands. */
+	const standsAt = () => startHeading() ?? videoEl?.currentTime ?? currentTime;
 	/** Open the picker on the place playback stands at now. */
 	function openLinkPicker() {
 		pickerPlace = placeOf(standsAt());
@@ -2627,7 +2628,7 @@
 		// It also says where the stream starts: an hls engine begins
 		// loading at a resume point's fragment, below, so nothing
 		// before that fragment is fetched or shown.
-		const { startAt, endHold } = armSourceScopedListeners({
+		const { startAt, endHold, heading } = armSourceScopedListeners({
 			video: videoEl,
 			showId: id,
 			episode: episodeNum,
@@ -2649,6 +2650,7 @@
 		});
 		endResumeHold = endHold;
 		startResumeAt = startAt;
+		startHeading = heading;
 		// Handed off: a resume hold would start the stream itself once
 		// its seek lands. The seek still goes to the point.
 		if (handoff.handedOff) endHold();
