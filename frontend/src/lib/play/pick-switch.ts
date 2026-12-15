@@ -12,14 +12,14 @@
  * none stored ($lib/history/carry-audio.ts), and that audio is handed to
  * the next player of the pick ($lib/play/switch-audio.ts) before the
  * switch runs; whatever the switch did, nothing is left carried once it
- * is over: the pick's player takes it as it mounts, and the switch takes
- * back whatever is left. A switch that
- * failed — one whose own effects threw among them — says so, and the
- * episode on screen goes on as it was: playing again if it was playing,
- * or something started it meanwhile. One abandoned — the viewer left —
- * does neither, and so does one that threw once the viewer had left, or
- * when whether they had left could not be told: the player is claimed
- * as the switch runs, and the switch gets that claim.
+ * is over: the pick's player takes it as it mounts, and the switch
+ * takes back whatever is left. A switch that failed — one whose own
+ * effects threw among them — says so, and the episode on screen goes on
+ * as it was: playing again if it was playing, or something started it
+ * meanwhile. One abandoned — the viewer left — does neither, and so
+ * does one that threw once the viewer had left, or when whether they had
+ * left could not be told: the player is claimed as the switch runs, and
+ * the switch gets that claim.
  *
  * The page is an adapter: it hands in the video, the lock, the audio
  * stores and the switch with its own effects.
