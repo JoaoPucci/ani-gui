@@ -176,7 +176,13 @@
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
 	import type { Place, ServedFile } from '$lib/play/file-place';
-	import { cardPress, playingSpot, previousInFile, type StreamState } from '$lib/play/playing-spot';
+	import {
+		cardPress,
+		playingSpot,
+		previousPress,
+		type MoveInFile,
+		type StreamState
+	} from '$lib/play/playing-spot';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -714,9 +720,10 @@
 		})
 	);
 	const spotEpisode = $derived(spot.episode);
-	/** How the stream on screen stands to a seek of the viewer's within
-	 *  it ($lib/play/playing-spot): let go of at a handoff, on its way to
-	 *  its resume point, or live. */
+	/** How the stream on screen stands to a move of the viewer's within
+	 *  it ($lib/play/playing-spot): handed to another player, on its way
+	 *  to its resume point, or live. Read as a press is made: the handoff
+	 *  is no state the page follows. */
 	function streamState(): StreamState {
 		if (handoff.handedOff) return 'away';
 		return resumeHolding || startHeading() !== null ? 'starting' : 'live';
@@ -2130,11 +2137,16 @@
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
 	const nextEpisodeNum = $derived(around?.next.episode ?? null);
 	// Past where the later episode begins in the file on screen, Previous
-	// goes back to the file's own, within the stream ($lib/play/playing-spot).
+	// goes back to the file's own start, within the stream: closed while
+	// the stream is on its way to its resume point, and bringing the
+	// viewer back to it while it is handed to another player
+	// ($lib/play/playing-spot). Live or handed off, it reads the same.
 	const previousHere = $derived(
-		previousInFile({ episode: episodeNum, spot, stream: streamState() })
+		previousPress({ episode: episodeNum, spot, stream: streamState() })
 	);
-	const hasPrev = $derived(previousHere !== null || around?.previous.open === true);
+	const hasPrev = $derived(
+		previousHere !== null ? previousHere.kind !== 'wait' : around?.previous.open === true
+	);
 	const hasNext = $derived(around?.next.open === true);
 
 	/** What finishing the file of `episode` does when its play said it
@@ -3746,10 +3758,12 @@
 	// the answer it waited for leaves it nowhere to go: it counts as
 	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
-		if (!hasPrev) return;
-		// Read again as pressed: a handoff is not state the label follows.
-		if (previousInFile({ episode: episodeNum, spot, stream: streamState() }) !== null) {
-			if (videoEl) videoEl.currentTime = 0;
+		// Its shortcut as its button: closed while a switch is on its way.
+		if (!hasPrev || switchBusy) return;
+		// Read again as pressed: the handoff is no state the label follows.
+		const here = previousPress({ episode: episodeNum, spot, stream: streamState() });
+		if (here !== null) {
+			moveInFile(here);
 			return;
 		}
 		withSteps((around) => {
@@ -3773,8 +3787,8 @@
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
 		if (n === null) return;
-		// The episode playing does nothing; the other episode the file on
-		// screen holds is a seek within it ($lib/play/playing-spot).
+		// The card marked playing does nothing; the other episode the file
+		// on screen holds is a move within it ($lib/play/playing-spot).
 		const press = cardPress(n, {
 			episode: episodeNum,
 			served: servedFile,
@@ -3782,14 +3796,39 @@
 			current: stripTile,
 			stream: streamState()
 		});
-		if (press.kind === 'playing' || press.kind === 'wait') return;
-		if (press.kind === 'seek') {
-			if (videoEl) videoEl.currentTime = press.to;
+		if (press.kind === 'playing') return;
+		if (press.kind !== 'play') {
+			moveInFile(press);
 			return;
 		}
 		comeBackWith();
 		actions.started();
 		void switchToEpisode(n);
+	}
+
+	/** A move within the file on screen ($lib/play/playing-spot): a seek
+	 *  while its stream is live, nothing while it starts, and the viewer
+	 *  back on it from another player there. */
+	function moveInFile(move: MoveInFile) {
+		if (move.kind === 'wait' || !videoEl) return;
+		if (move.kind === 'back') comeBackAt(move.to);
+		else videoEl.currentTime = move.to;
+	}
+	/** The viewer back on the embedded player from another, at `to` in
+	 *  the file on screen: a stream the handoff unloaded attaches again
+	 *  there, exactly, 0:00 included, where its return would resume at
+	 *  the playhead it was let go of at; one whose engine only stopped
+	 *  loads again, and plays from there. */
+	function comeBackAt(to: number) {
+		if (!videoEl) return;
+		const unloaded = hls === null;
+		comeBack();
+		if (unloaded) {
+			recoveryResume.carry(id, episodeNum, to);
+			return;
+		}
+		videoEl.currentTime = to;
+		videoEl.play().catch(() => {});
 	}
 
 	// The "Auto-play on/off" button next to the episode-nav cluster
@@ -5116,7 +5155,7 @@
 							</svg>
 							<span class="ep-btn-label"
 								>{m.play_episode_nav_prev_label({
-									episode: String(previousHere ?? prevEpisodeNum ?? '')
+									episode: String(previousHere !== null ? episodeNum : (prevEpisodeNum ?? ''))
 								})}</span
 							>
 						</button>
