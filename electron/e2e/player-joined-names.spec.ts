@@ -5,8 +5,10 @@
  * where the second begins in the file, the second past it, and the
  * first again after a seek back. A press on the card of the other
  * episode the file holds seeks to where that one begins, in the same
- * stream, and one on the card playing does nothing; past the split,
- * Previous names the first episode and goes back to the file's start.
+ * stream, and one on the card playing does nothing; before the split,
+ * Next names the second episode and goes on to where it begins; past
+ * it, Previous names the first episode and goes back to the file's
+ * start.
  * Handed to the external player past the split, a press on the first
  * episode's card brings the stream back at the file's start, with no
  * new play.
@@ -196,6 +198,19 @@ for (const joined of [false, true]) {
 			if (joined) await openJoined(page);
 			await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThan(1);
 			await namesEpisode(page, CONTINUE_EPISODE);
+			if (joined) {
+				// Before the split, Next names 7 and goes on to where 7
+				// begins, in the same stream.
+				const next = page.locator('button[aria-label="Next episode"]');
+				await expect(next).toContainText(`Ep ${LATER}`);
+				const address = page.url();
+				await next.click();
+				await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(SPLIT);
+				await namesEpisode(page, LATER);
+				expect(page.url()).toBe(address);
+				await seek(page, 0);
+				await namesEpisode(page, CONTINUE_EPISODE);
+			}
 			await seek(page, SPLIT + 20);
 			await namesEpisode(page, joined ? LATER : CONTINUE_EPISODE);
 			if (joined) {
