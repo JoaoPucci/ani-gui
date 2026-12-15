@@ -1114,8 +1114,12 @@ describe('the player across a file that holds two episodes', () => {
 			);
 			if (waits === 'Next') nextButton()!.click();
 			else video.dispatchEvent(new Event('ended'));
-			// The viewer then moves within the file, back into 1.
+			// The viewer then moves within the file, back into 1. A seek the
+			// element makes reports itself, as Chromium's does (jsdom's sends
+			// nothing), which on its own takes the element out of its ended
+			// state: auto-play then declines whatever the move started.
 			press(video);
+			if (!away) video.dispatchEvent(new Event('seeking'));
 			if (at) {
 				await attachedAgain(video);
 				expect(at()).toBe(0);
