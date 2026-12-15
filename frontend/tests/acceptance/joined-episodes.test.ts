@@ -397,6 +397,19 @@ describe('the player across a file that holds two episodes', () => {
 		expect(named()).toEqual(naming(2));
 	});
 
+	it("with the switch on, a stream's resume seek landing before the split names 1, though the time read before it landed", async () => {
+		freshSteps('named-heading-lands');
+		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		await namesEpisode(2, 'on its way');
+		// The player reads the time as the seek starts; the seek's landing
+		// comes after, with no time update behind it while paused.
+		moveTo(video, 100, 'seeking');
+		await settle();
+		video.dispatchEvent(new Event('seeked'));
+		await namesEpisode(1, 'landed before the split');
+	});
+
 	it('with the switch on, the start veil of a stream on its way to a place in 2 names 2, and resumes at the time into 2', async () => {
 		freshSteps('named-veil');
 		// The card look names the episode; the still look only the time.
