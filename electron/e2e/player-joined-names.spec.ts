@@ -7,6 +7,9 @@
  * episode the file holds seeks to where that one begins, in the same
  * stream, and one on the card playing does nothing; past the split,
  * Previous names the first episode and goes back to the file's start.
+ * Handed to the external player past the split, a press on the first
+ * episode's card brings the stream back at the file's start, with no
+ * new play.
  *
  * A play says where the later episode begins (`split=` in the player's
  * address, $lib/play/play-url) only with the video sources switched on,
@@ -142,6 +145,37 @@ async function follow(page: Page, href: string) {
 	}, href);
 }
 
+/** The show's episode list holds 7 beside 6, so the strip has a card
+ *  for each episode the file holds. */
+async function routeSeven(page: Page) {
+	const seven = {
+		...continueKitsuEpisode6,
+		id: 'ep-7',
+		number: LATER,
+		relative_number: LATER,
+		canonical_title: 'Episode Seven'
+	};
+	await page.route('**/api/kitsu/episodes/**', (r) =>
+		answer(r, {
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify([continueKitsuEpisode6, seven])
+		})
+	);
+}
+
+/** Opens the player on the same session at the address a play with the
+ *  switch on writes for the file of 6 and 7. */
+async function openJoined(page: Page) {
+	const url = new URL(page.url());
+	url.searchParams.set('covers', String(LATER));
+	url.searchParams.set('split', String(SPLIT));
+	await follow(page, `${url.pathname}${url.search}`);
+	await page.waitForURL(/split=/, { timeout: 15_000 });
+}
+
+const card = (page: Page, n: number) => page.locator(`li[data-ep-num="${n}"] button.ep-card`);
+
 for (const joined of [false, true]) {
 	const what = joined
 		? `a file that says it holds ${CONTINUE_EPISODE} and ${LATER} names the episode playback is in`
@@ -157,32 +191,9 @@ for (const joined of [false, true]) {
 				settings,
 				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
 			});
-			if (joined) {
-				// The show's episode list holds 7 beside 6, so the strip has
-				// a card for each episode the file holds.
-				const seven = {
-					...continueKitsuEpisode6,
-					id: 'ep-7',
-					number: LATER,
-					relative_number: LATER,
-					canonical_title: 'Episode Seven'
-				};
-				await page.route('**/api/kitsu/episodes/**', (r) =>
-					answer(r, {
-						status: 200,
-						contentType: 'application/json',
-						body: JSON.stringify([continueKitsuEpisode6, seven])
-					})
-				);
-			}
+			if (joined) await routeSeven(page);
 			await playFromContinue(page, play);
-			if (joined) {
-				const url = new URL(page.url());
-				url.searchParams.set('covers', String(LATER));
-				url.searchParams.set('split', String(SPLIT));
-				await follow(page, `${url.pathname}${url.search}`);
-				await page.waitForURL(/split=/, { timeout: 15_000 });
-			}
+			if (joined) await openJoined(page);
 			await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThan(1);
 			await namesEpisode(page, CONTINUE_EPISODE);
 			await seek(page, SPLIT + 20);
@@ -203,14 +214,13 @@ for (const joined of [false, true]) {
 				// stream; one on the card playing does nothing; one on 6's
 				// goes back to the file's start.
 				const address = page.url();
-				const card = (n: number) => page.locator(`li[data-ep-num="${n}"] button.ep-card`);
-				await card(LATER).click();
+				await card(page, LATER).click();
 				await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(SPLIT);
 				await namesEpisode(page, LATER);
-				await card(LATER).click();
+				await card(page, LATER).click();
 				await page.waitForTimeout(500);
 				expect(await playhead(page)).toBeGreaterThanOrEqual(SPLIT);
-				await card(CONTINUE_EPISODE).click();
+				await card(page, CONTINUE_EPISODE).click();
 				await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeLessThan(SPLIT);
 				await namesEpisode(page, CONTINUE_EPISODE);
 				expect(page.url()).toBe(address);
@@ -221,3 +231,65 @@ for (const joined of [false, true]) {
 		}
 	});
 }
+
+test(`the player: handed to the external player past the split, a press on ${CONTINUE_EPISODE}'s card brings the stream back at the file's start`, async () => {
+	test.setTimeout(120_000);
+	const host = await clipServer();
+	const { app, page, profile } = await launch();
+	try {
+		const play = await routeRealPlay(page, {
+			profile,
+			settings,
+			stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
+		});
+		await routeSeven(page);
+		await playFromContinue(page, play);
+		await openJoined(page);
+		await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThan(1);
+		await seek(page, SPLIT + 20);
+		await namesEpisode(page, LATER);
+		const address = page.url();
+		const plays = play.seeded.length;
+
+		// Hand it to the external player: the mp4 is let go of. The stub
+		// answers that the player did not start, which the app says.
+		await page.locator('button[aria-label="More actions"]').click();
+		await page.getByRole('menuitem', { name: /Open in mpv/ }).click();
+		const src = () =>
+			page.evaluate(
+				() =>
+					(
+						document.querySelector('.player-video-slot video') as HTMLVideoElement | null
+					)?.getAttribute('src') ?? null
+			);
+		await expect.poll(src).toBeNull();
+		const dialog = page.getByRole('alertdialog');
+		await dialog.waitFor({ timeout: 15_000 });
+		await page.keyboard.press('Escape');
+		await expect(dialog).toHaveCount(0);
+		// Let go of past the split, it is still named 7.
+		await namesEpisode(page, LATER);
+
+		// 6's card brings the stream back, at the file's start, and plays
+		// it: no new play is asked, and the address stays.
+		await card(page, CONTINUE_EPISODE).click();
+		await expect.poll(src, { timeout: 15_000 }).toContain('/s/');
+		await expect
+			.poll(
+				() =>
+					page.evaluate(
+						() => (document.querySelector('.player-video-slot video') as HTMLVideoElement).paused
+					),
+				{ timeout: 30_000 }
+			)
+			.toBe(false);
+		await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThan(0);
+		expect(await playhead(page)).toBeLessThan(SPLIT);
+		await namesEpisode(page, CONTINUE_EPISODE);
+		expect(page.url()).toBe(address);
+		expect(play.seeded.length).toBe(plays);
+	} finally {
+		await stopApp(app);
+		host.close();
+	}
+});
