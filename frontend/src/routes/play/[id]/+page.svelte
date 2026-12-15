@@ -178,6 +178,7 @@
 	import type { Place, ServedFile } from '$lib/play/file-place';
 	import {
 		cardPress,
+		nextPress,
 		playingSpot,
 		previousPress,
 		streamStateOf,
@@ -2159,6 +2160,13 @@
 		previousHere !== null ? previousHere.kind !== 'wait' : around?.previous.open === true
 	);
 	const hasNext = $derived(around?.next.open === true);
+	// Before where the later episode begins in the file on screen, Next
+	// goes on to it, within the stream, as its card does: closed while
+	// the stream is on its way to its resume point ($lib/play/playing-spot).
+	// Auto-play, at the file's end, is past it.
+	const nextHere = $derived(
+		nextPress({ episode: episodeNum, served: servedFile, spot, stream: streamState() })
+	);
 
 	/** What finishing the file of `episode` does when its play said it
 	 *  holds the episodes after it up to `covers` ($lib/play/finished-file):
@@ -3786,6 +3794,17 @@
 		});
 	}
 	function onNext() {
+		// Read again as pressed, as Previous is.
+		const here = nextPress({
+			episode: episodeNum,
+			served: servedFile,
+			spot,
+			stream: streamState()
+		});
+		if (here !== null) {
+			if (!switchBusy) moveInFile(here.move);
+			return;
+		}
 		if (!nextOpen) return;
 		withSteps((around) => {
 			actions.started();
@@ -5183,12 +5202,16 @@
 							type="button"
 							class="ep-btn"
 							onclick={onNext}
-							disabled={!nextOpen || switchBusy || airingIsPending}
+							disabled={nextHere !== null
+								? nextHere.move.kind === 'wait' || switchBusy
+								: !nextOpen || switchBusy || airingIsPending}
 							aria-label={m.play_episode_nav_next_aria_label()}
 							title={m.play_episode_nav_next_aria_label()}
 						>
 							<span class="ep-btn-label"
-								>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum ?? '') })}</span
+								>{m.play_episode_nav_next_label({
+									episode: String(nextHere?.episode ?? nextEpisodeNum ?? '')
+								})}</span
 							>
 							<svg
 								class="ep-btn-icon"

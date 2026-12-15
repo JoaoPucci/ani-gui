@@ -109,14 +109,17 @@ export function previousPress(at: {
 	return at.spot.episode === at.episode ? null : moveIn(0, at.stream);
 }
 
-/** What Next does within the file on screen: none yet, where Next
- *  steps past the file. */
+/** What Next does within the file on screen: from a spot in the file's
+ *  own episode, where the later episode it holds is known to begin, a
+ *  move to there, naming that episode; none past it, or where nothing
+ *  later is known, where Next steps past the file. */
 export function nextPress(at: {
 	episode: number;
 	served: ServedFile;
 	spot: Place;
 	stream: StreamState;
 }): { episode: number; move: MoveInFile } | null {
-	void at;
-	return null;
+	if (at.spot.episode !== at.episode) return null;
+	const holds = holdsOf(at.episode, at.served);
+	return holds ? { episode: holds.last, move: moveIn(holds.split, at.stream) } : null;
 }
