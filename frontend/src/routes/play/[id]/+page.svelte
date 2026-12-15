@@ -176,7 +176,7 @@
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
 	import type { Place, ServedFile } from '$lib/play/file-place';
-	import { cardPress, playingSpot } from '$lib/play/playing-spot';
+	import { cardPress, playingSpot, previousInFile } from '$lib/play/playing-spot';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -2120,7 +2120,10 @@
 	const around = $derived(playerSteps.of('player')?.around);
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
 	const nextEpisodeNum = $derived(around?.next.episode ?? null);
-	const hasPrev = $derived(around?.previous.open === true);
+	// Past where the later episode begins in the file on screen, Previous
+	// goes back to the file's own, within the stream ($lib/play/playing-spot).
+	const previousHere = $derived(previousInFile({ episode: episodeNum, spot }));
+	const hasPrev = $derived(previousHere !== null || around?.previous.open === true);
 	const hasNext = $derived(around?.next.open === true);
 
 	/** What finishing the file of `episode` does when its play said it
@@ -3733,6 +3736,10 @@
 	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
 		if (!hasPrev) return;
+		if (previousHere !== null) {
+			if (videoEl) videoEl.currentTime = 0;
+			return;
+		}
 		withSteps((around) => {
 			actions.started();
 			const step = around?.previous;
@@ -5090,7 +5097,9 @@
 								/>
 							</svg>
 							<span class="ep-btn-label"
-								>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum ?? '') })}</span
+								>{m.play_episode_nav_prev_label({
+									episode: String(previousHere ?? prevEpisodeNum ?? '')
+								})}</span
 							>
 						</button>
 						<button type="button" class="ep-btn ep-current-btn" disabled aria-current="true">

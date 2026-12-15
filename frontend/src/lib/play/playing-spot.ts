@@ -49,7 +49,5 @@ export function cardPress(
  *  own, from a spot in the later episode it holds; none elsewhere, where
  *  Previous plays the episode before. */
 export function previousInFile(at: { episode: number; spot: Place }): number | null {
-	// Not yet: Previous always plays the episode before.
-	void at;
-	return null;
+	return at.spot.episode !== at.episode ? at.episode : null;
 }
