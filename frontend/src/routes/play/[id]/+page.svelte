@@ -2990,7 +2990,7 @@
 	 *  *during* playback). This one fires when the play *call* itself
 	 *  fails (switchToEpisode catch); the overlay must follow the user
 	 *  even if they've scrolled to the episode strip. */
-	let playFailure = $state<{ episode: number; message: string } | null>(null);
+	let playFailure = $state<{ episode: number; range: string | null; message: string } | null>(null);
 	// A step the viewer took onto an episode with no dub, with the
 	// video sources on: told so, with one click to the subtitles
 	// ($lib/play/no-dub).
@@ -3364,7 +3364,14 @@
 			// failure says nothing: it is about a visit the viewer left.
 			if (outcome.kind === 'failed') {
 				const shows = failedSwitchShows(outcome.error, asked);
-				if (shows === 'failure') playFailure = { episode: targetEp, message: outcome.message };
+				// A play of the video playing again (a Reload, or the player's
+				// own recovery) names it as the player does, all its episodes.
+				if (shows === 'failure')
+					playFailure = {
+						episode: targetEp,
+						range: targetEp === episodeNum ? unitLabel : null,
+						message: outcome.message
+					};
 				if (shows === 'no-dub') noDubOffer = { episode: targetEp, place };
 				// Nothing replaced the stream on screen: its error still
 				// stands, with its Reload, or with the dead end it is at
@@ -5812,7 +5819,9 @@
 	<ErrorOverlay
 		headline={singleVideo
 			? m.play_error_play_headline_single()
-			: m.play_error_play_headline({ episode: String(playFailure.episode) })}
+			: playFailure.range
+				? m.play_error_play_headline_range({ range: playFailure.range })
+				: m.play_error_play_headline({ episode: String(playFailure.episode) })}
 		body={playFailure.message}
 		onDismiss={() => (playFailure = null)}
 	/>
