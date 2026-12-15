@@ -75,20 +75,20 @@ export interface PickSwitchDeps {
 	failed: (pick: Pick) => void;
 }
 
-/** Switch to `pick`; what came of it, or `skipped` when there was no
- *  pick or the lock was held. */
+/** Switch to `pick`, from the place `at` when given — the one the
+ *  picker opened at — else from where playback stands; what came of
+ *  it, or `skipped` when there was no pick or the lock was held. */
 export async function switchToPick(
 	pick: Pick | null,
 	deps: PickSwitchDeps,
-	// Stub: not read yet.
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	at?: Place
 ): Promise<SwitchOutcome | 'skipped'> {
 	if (!pick || deps.busy()) return 'skipped';
 	const playback = deps.playback();
 	const playing = deps.episode();
 	const served = deps.served?.();
-	const from = placeAt(playing, playback.at, served ? holdsOf(playing, served) : undefined);
+	// The place handed in, the picker's, else where playback stands.
+	const from = at ?? placeAt(playing, playback.at, served ? holdsOf(playing, served) : undefined);
 	deps.pause();
 	const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
 	deps.carryAudio(pick.id, mode);

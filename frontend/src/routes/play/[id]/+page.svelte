@@ -175,7 +175,7 @@
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
-	import { holdsOf, placeAt } from '$lib/play/file-place';
+	import { holdsOf, placeAt, type Place } from '$lib/play/file-place';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -356,7 +356,9 @@
 	});
 	$effect(() => {
 		const chosen = playLink.chosen;
-		if (chosen && !chosen.current) switchPreview.ask(switchKey(chosen.ref));
+		// Asked only while the picker shows its step, from the place it
+		// opened at.
+		if (playLink.open && chosen && !chosen.current) switchPreview.ask(switchKey(chosen.ref));
 	});
 	// The show page a guessed card's session goes up to says which
 	// history title the card was matched from ($lib/history/guessed-context).
@@ -680,9 +682,18 @@
 	// is in and how far into it ($lib/play/pick-switch). The picker
 	// opened on the player names that episode throughout: as playing,
 	// in its warnings and in what its candidates are measured against.
-	const switchFrom = $derived(
-		placeAt(episodeNum, currentTime, holdsOf(episodeNum, { covers: coversTo, split: coversSplit }))
-	);
+	const placeOf = (at: number) =>
+		placeAt(episodeNum, at, holdsOf(episodeNum, { covers: coversTo, split: coversSplit }));
+	// The place the picker opened at, read from the video then, which the
+	// picker, its step and its switch keep while it is open: a moment
+	// moving past a split while it opens changes none of them.
+	let pickerPlace = $state<Place | null>(null);
+	const switchFrom = $derived(playLink.open && pickerPlace ? pickerPlace : placeOf(currentTime));
+	/** Open the picker on the place playback stands at now. */
+	function openLinkPicker() {
+		pickerPlace = placeOf(videoEl?.currentTime ?? currentTime);
+		void playLink.start(pickerPlace.episode);
+	}
 	let duration = $state(0);
 	// The element is in its ended state, as its `ended` event, every
 	// `timeupdate` and the start of every seek report it: the Up next
@@ -3408,42 +3419,46 @@
 	 *  the other show (./+layout.svelte); a stream that cannot be had
 	 *  leaves the episode on screen and says so, while the viewer is
 	 *  still on the player. */
-	async function switchToPick() {
-		await runPickSwitch(playLink.linked, {
-			busy: () => switchBusy,
-			setBusy: (busy) => {
-				switchBusy = busy;
-				if (busy) {
-					switchProgress = null;
-					actions.started();
-				}
+	async function switchToPick(at?: Place) {
+		await runPickSwitch(
+			playLink.linked,
+			{
+				busy: () => switchBusy,
+				setBusy: (busy) => {
+					switchBusy = busy;
+					if (busy) {
+						switchProgress = null;
+						actions.started();
+					}
+				},
+				playback: () => ({
+					at: videoEl?.currentTime ?? currentTime,
+					playing: videoEl ? !videoEl.paused : false,
+					rate: videoEl?.playbackRate ?? playbackRate
+				}),
+				pause: () => videoEl?.pause(),
+				resume: () => void videoEl?.play().catch(() => {}),
+				storedAudio,
+				sessionAudio: () => audio,
+				carryAudio: carrySwitchAudio,
+				takeAudio: (showId) => void takeSwitchAudio(showId),
+				choices: (showId) => ({ version: storedChoice(showId), caption: storedCaption(showId) }),
+				episode: () => episodeNum,
+				served: () => ({ covers: coversTo, split: coversSplit }),
+				row: () => fromRow,
+				claim: () => {
+					const claimed = navigationClaims.claim();
+					return () => !gone && claimed();
+				},
+				run: (req, here) => switchShow(pickSwitchEffects(req, here), req),
+				failed: (pick) =>
+					toastStore.push({
+						kind: 'error',
+						message: m.play_link_switch_failed({ title: pick.title })
+					})
 			},
-			playback: () => ({
-				at: videoEl?.currentTime ?? currentTime,
-				playing: videoEl ? !videoEl.paused : false,
-				rate: videoEl?.playbackRate ?? playbackRate
-			}),
-			pause: () => videoEl?.pause(),
-			resume: () => void videoEl?.play().catch(() => {}),
-			storedAudio,
-			sessionAudio: () => audio,
-			carryAudio: carrySwitchAudio,
-			takeAudio: (showId) => void takeSwitchAudio(showId),
-			choices: (showId) => ({ version: storedChoice(showId), caption: storedCaption(showId) }),
-			episode: () => episodeNum,
-			served: () => ({ covers: coversTo, split: coversSplit }),
-			row: () => fromRow,
-			claim: () => {
-				const claimed = navigationClaims.claim();
-				return () => !gone && claimed();
-			},
-			run: (req, here) => switchShow(pickSwitchEffects(req, here), req),
-			failed: (pick) =>
-				toastStore.push({
-					kind: 'error',
-					message: m.play_link_switch_failed({ title: pick.title })
-				})
-		});
+			at
+		);
 	}
 
 	/** The app's effects for a switch to `req.to` ($lib/play/switch-show). */
@@ -4906,7 +4921,7 @@
 				switchedTitle={playLink.switchedTitle}
 				busy={playLink.busy}
 				switching={switchBusy}
-				onchange={() => void playLink.start(switchFrom.episode)}
+				onchange={openLinkPicker}
 				onright={() => void playLink.answerYes()}
 				onswitch={() => void switchToPick()}
 				onhide={() => playLink.hide()}
@@ -5188,7 +5203,7 @@
 											role="menuitem"
 											onclick={() => {
 												closeMore();
-												void playLink.start(switchFrom.episode);
+												openLinkPicker();
 											}}
 										>
 											<GuessMark class="more-icon" />
@@ -5707,7 +5722,9 @@
 			onSwitch={async () => {
 				// Only a pick that was saved: a failed one leaves its error in
 				// the picker, and an earlier pick's switch is not this one.
-				if (await playLink.confirm()) void switchToPick();
+				// From the place the picker opened at.
+				const from = pickerPlace ?? undefined;
+				if (await playLink.confirm()) void switchToPick(from);
 			}}
 		/>
 	{/if}
