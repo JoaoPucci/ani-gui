@@ -28,8 +28,8 @@ export function playingSpot(r: SpotReading): Place {
 
 /** The time the start veil says a stream resumes at: the time into the
  *  episode its resume point `point` is in, in the file of `episode`
- *  holding what `served` says; none at that episode's start, which the
- *  stream opens at rather than resumes at, as with no point. */
+ *  holding what `served` says; none within that episode's first second,
+ *  which the stream opens at rather than resumes at, as with no point. */
 export function veilResumeTime(at: {
 	episode: number;
 	served: ServedFile;
@@ -37,7 +37,8 @@ export function veilResumeTime(at: {
 }): number | null {
 	if (at.point === null) return null;
 	const { seconds } = playingSpot({ ...at, point: at.point, held: null });
-	return seconds > 0 ? seconds : null;
+	// The veil's clock counts whole seconds: under one reads as 0:00.
+	return seconds >= 1 ? seconds : null;
 }
 
 /** Where playback stands in the file of `episode`, from `point`, read
