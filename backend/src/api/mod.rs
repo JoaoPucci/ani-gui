@@ -45,9 +45,9 @@ mod syncplay;
 mod update;
 pub mod watch_order;
 
-/// The header every API response says the count of changes to what the
-/// steps route reads of the sources' keeping in
-/// ([`crate::sources::kept_revision`]).
+/// The header every API response the gate lets through says the count
+/// of changes to what the steps route reads of the sources' keeping in
+/// ([`crate::sources::kept_revision`]): the responses the pages read.
 pub const FACTS_HEADER: &str = "x-ani-gui-facts";
 
 /// `response`, saying the count ([`FACTS_HEADER`]).
