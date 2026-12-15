@@ -3443,8 +3443,12 @@
 					playing: videoEl ? !videoEl.paused : false,
 					rate: videoEl?.playbackRate ?? playbackRate
 				}),
-				pause: () => videoEl?.pause(),
-				resume: () => void videoEl?.play().catch(() => {}),
+				hold: () => {
+					videoEl?.pause();
+					return (play) => {
+						if (play) void videoEl?.play().catch(() => {});
+					};
+				},
 				storedAudio,
 				sessionAudio: () => audio,
 				carryAudio: carrySwitchAudio,

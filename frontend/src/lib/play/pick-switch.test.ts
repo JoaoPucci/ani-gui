@@ -41,8 +41,12 @@ function world(
 			w.busyLog.push(b);
 		},
 		playback: () => ({ at: 74, playing, rate: 1.5 }),
-		pause: () => w.log.push('pause'),
-		resume: () => w.log.push('resume'),
+		hold: () => {
+			w.log.push('pause');
+			return (play) => {
+				if (play) w.log.push('resume');
+			};
+		},
 		storedAudio: () => undefined,
 		sessionAudio: () => 'dub',
 		carryAudio: (showId, audio) => {

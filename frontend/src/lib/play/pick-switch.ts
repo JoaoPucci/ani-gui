@@ -49,9 +49,9 @@ export interface PickSwitchDeps {
 	busy: () => boolean;
 	setBusy: (busy: boolean) => void;
 	playback: () => Playback;
-	pause: () => void;
-	/** Play the episode on screen again. */
-	resume: () => void;
+	/** Hold the episode on screen paused through the switch: what it
+	 *  returns lets go of it, and plays it again when `play` says so. */
+	hold: () => (play: boolean) => void;
 	/** The pick's own stored Sub or Dub, if any. */
 	storedAudio: (showId: string) => AudioMode | undefined;
 	/** The Sub or Dub the session plays in. */
@@ -91,7 +91,7 @@ export async function switchToPick(
 	const served = deps.served?.();
 	// The place handed in, the picker's, else where playback stands.
 	const from = at ?? placeAt(playing, playback.at, served ? holdsOf(playing, served) : undefined);
-	deps.pause();
+	const release = deps.hold();
 	const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
 	deps.carryAudio(pick.id, mode);
 	const { version, caption } = deps.choices(pick.id);
@@ -122,7 +122,7 @@ export async function switchToPick(
 	}
 	if (outcome === 'failed') {
 		deps.failed(pick);
-		if (playback.playing) deps.resume();
+		if (playback.playing) release(true);
 	}
 	return outcome;
 }
