@@ -96,7 +96,8 @@ describe('switchToPick', () => {
 			}
 		]);
 		expect(w.busyLog).toEqual([true, false]);
-		// The pick's player took the audio as it mounted: none is left.
+		// Taken by the pick's player as it mounts, or back by the switch:
+		// none is left.
 		expect(w.carried).toBeNull();
 	});
 
@@ -149,47 +150,42 @@ describe('switchToPick', () => {
 		expect(w.busy).toBe(false);
 	});
 
-	it('lets go of the episode on screen, to go on as it was, when a step before the switch throws', async () => {
-		// Defensive: the steps before the switch read and write the page's
-		// own stores, none known to throw today; one that did must not
-		// leave the element held for the life of the page.
-		const w = world({
-			storedAudio: () => {
-				throw new Error('storage refused');
-			}
-		});
-		await expect(switchToPick(PICK, w.deps)).rejects.toThrow('storage refused');
-		expect(w.log).toEqual(['pause', 'resume']);
-		expect(w.requests).toEqual([]);
-	});
-
 	it.each([
-		['the claim', 'claim', [true, false]],
+		['the stored audio', 'storedAudio', []],
+		['carrying the audio', 'carryAudio', []],
 		['the remembered choices', 'choices', []],
-		['the card row', 'row', []]
+		['the card row', 'row', []],
+		['the claim', 'claim', [true, false]]
 	] as const)(
-		'leaves the lock free and carries nothing when %s throws before the switch',
+		'lets go of the episode on screen, to go on as it was, with the lock free and nothing carried, when %s throws before the switch',
 		async (_what, step, busyLog) => {
+			// Defensive: the steps before the switch read and write the
+			// page's own stores, none known to throw today; one that did
+			// must not leave the element held for the life of the page.
 			let claims = 0;
 			const w = world({
 				claim: () => {
 					claims += 1;
+					if (step === 'claim') throw new Error('refused');
 					return () => true;
 				}
 			});
-			w.deps[step] = () => {
-				throw new Error('refused');
-			};
+			if (step !== 'claim') {
+				w.deps[step] = () => {
+					throw new Error('refused');
+				};
+			}
 			await expect(switchToPick(PICK, w.deps)).rejects.toThrow('refused');
 			expect(w.log).toEqual(['pause', 'resume']);
 			expect(w.busy).toBe(false);
 			expect(w.carried).toBeNull();
 			expect(w.requests).toEqual([]);
-			// The choices and the row are read before the lock is taken and
-			// the player claimed: one that threw neither starts the switch's
-			// band nor outdates the play holding the player.
+			// The audio, the choices and the row are read before the lock is
+			// taken and the player claimed: one that threw neither starts the
+			// switch's band nor outdates the play holding the player. The
+			// claim is asked for once.
 			expect(w.busyLog).toEqual(busyLog);
-			expect(claims).toBe(0);
+			expect(claims).toBe(step === 'claim' ? 1 : 0);
 		}
 	);
 
@@ -220,7 +216,7 @@ describe('switchToPick', () => {
 		expect(w.busy).toBe(false);
 	});
 
-	it('says a failed switch failed and plays on when tidying up after it throws', async () => {
+	it('says a failed switch failed and releases the episode on screen to play on when tidying up after it throws', async () => {
 		const w = world(
 			{
 				takeAudio: () => {
@@ -234,7 +230,7 @@ describe('switchToPick', () => {
 		expect(w.busy).toBe(false);
 	});
 
-	it('plays the episode on screen on when saying a switch failed throws', async () => {
+	it('releases the episode on screen to play on when saying a switch failed throws', async () => {
 		const w = world(
 			{
 				failed: () => {
@@ -266,7 +262,7 @@ describe('switchToPick', () => {
 		expect(w.busy).toBe(false);
 	});
 
-	it('treats a switch that threw as failed: says so, plays on, leaves nothing carried and frees the lock', async () => {
+	it('treats a switch that threw as failed: says so, releases the episode on screen to play on, leaves nothing carried and frees the lock', async () => {
 		// Defensive: none of the switch's effects is known to throw today
 		// (switch-show.ts catches what its own steps can), but a switch
 		// that rejected must not leave the page paused and locked.
