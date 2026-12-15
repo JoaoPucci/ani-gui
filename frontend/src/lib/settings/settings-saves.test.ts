@@ -34,34 +34,36 @@ function page(start: Config = settings()) {
 	const failures: ErrorAction[] = [];
 	const reloads: string[] = [];
 	let kindAnswer: (command: string) => void = () => {};
+	const save = (change: (stored: Config) => Config, hooks?: WriteHooks) =>
+		changeInTurn(
+			chain,
+			async () => stored,
+			change,
+			(body) =>
+				new Promise<void>((resolve, reject) =>
+					puts.push({
+						body,
+						release: (ok = true) => {
+							if (!ok) return reject(new Error('refused'));
+							stored = body;
+							resolve();
+						}
+					})
+				),
+			hooks
+		);
 	const saves = createSettingsSaves({
 		read: () => cfg,
 		write: (next) => (cfg = next),
 		landed: (sent, actions) => landed.push({ sent, actions }),
 		failed: (action) => failures.push(action),
-		save: (change: (stored: Config) => Config, hooks?: WriteHooks) =>
-			changeInTurn(
-				chain,
-				async () => stored,
-				change,
-				(body) =>
-					new Promise<void>((resolve, reject) =>
-						puts.push({
-							body,
-							release: (ok = true) => {
-								if (!ok) return reject(new Error('refused'));
-								stored = body;
-								resolve();
-							}
-						})
-					),
-				hooks
-			),
+		save,
 		chain: () => chain,
 		pending,
 		askKind: () => new Promise<string>((resolve) => (kindAnswer = resolve)),
 		locale: {
-			inUse: () => 'en',
+			// The app is in the language it last reloaded into.
+			inUse: () => reloads.at(-1) ?? 'en',
 			known: (l) => ['en', 'ru', 'es-419'].includes(l),
 			reload: (l) => reloads.push(l)
 		},
@@ -76,8 +78,9 @@ function page(start: Config = settings()) {
 		pending,
 		cfg: () => cfg!,
 		stored: () => stored,
-		/** Another page saves `over` into the backend meanwhile. */
-		elsewhere: (over: Partial<Config>) => (stored = { ...stored, ...over }),
+		/** Another page saves `over` into the backend meanwhile: a
+		 *  write of its own, on the run's chain. */
+		elsewhere: (over: Partial<Config>) => void save((cfg) => ({ ...cfg, ...over })),
 		answerKind: (command: string) => kindAnswer(command)
 	};
 }
@@ -103,12 +106,14 @@ describe("the Settings page's saves", () => {
 		const p = page();
 		void p.saves.persist({ ...p.cfg(), mode: 'dub' });
 		await until(() => p.puts.length === 1);
-		const second = p.saves.persist({ ...p.cfg(), auto_play_next: true });
 		p.elsewhere({ primary_account: 'mal' });
+		const third = p.saves.persist({ ...p.cfg(), auto_play_next: true });
 		p.puts[0].release();
 		await until(() => p.puts.length === 2);
 		p.puts[1].release();
-		await second;
+		await until(() => p.puts.length === 3);
+		p.puts[2].release();
+		await third;
 		expect(p.stored()).toMatchObject({ mode: 'dub', auto_play_next: true, primary_account: 'mal' });
 	});
 
@@ -148,9 +153,11 @@ describe("the Settings page's saves", () => {
 		p.puts[0].release(false);
 		// Another page saves auto-play off meanwhile.
 		p.elsewhere({ auto_play_next: false });
-		p.answerKind('vlc');
 		await until(() => p.puts.length === 2);
-		expect(p.puts[1].body).toMatchObject({ external_player_kind: 'vlc', auto_play_next: false });
+		p.puts[1].release();
+		p.answerKind('vlc');
+		await until(() => p.puts.length === 3);
+		expect(p.puts[2].body).toMatchObject({ external_player_kind: 'vlc', auto_play_next: false });
 	});
 
 	it("of a switch's list stand for a failed list save only when pressed after it was told", async () => {
@@ -180,7 +187,8 @@ describe("the Settings page's saves", () => {
 		await tick();
 		await tick();
 		expect(p.reloads).toEqual(['ru']);
-		expect(p.cfg().locale).toBe('en');
+		// Put back to the language the app is in.
+		expect(p.cfg().locale).toBe('ru');
 	});
 
 	it('of a type change say so when the backend cannot answer, and save nothing', async () => {
