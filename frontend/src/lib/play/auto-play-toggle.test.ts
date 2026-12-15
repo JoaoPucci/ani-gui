@@ -174,16 +174,20 @@ describe("the play page's auto-play switch", () => {
 		await tick();
 		t.saves[0].release(false);
 		await until(() => t.reads().length === 1);
-		// Pressed again while the read is out: this press answers.
+		// Pressed again while the read is out, back off: this press
+		// answers. The read then finds on, saved by another page meanwhile.
 		const second = t.press();
+		expect(t.shown()).toBe(false);
+		t.elsewhere(true);
 		t.reads()[0].answer();
 		await first;
 		expect(t.told()).toBe(0);
-		expect(t.shown()).toBe(true);
+		expect(t.shown()).toBe(false);
 		await tick();
 		t.saves[1].release(true);
 		await second;
-		expect(t.shown()).toBe(true);
+		expect(t.shown()).toBe(false);
+		expect(t.stored()).toBe(false);
 	});
 });
 
