@@ -747,6 +747,36 @@ describe('the player across a file that holds two episodes', () => {
 		expect(asks()).toBe(before);
 	});
 
+	for (const parsed of [
+		'after the viewer comes back',
+		'while the episode is handed off'
+	] as const) {
+		it(`with the switch on, a press within the file brings an HLS stream handed off before its manifest was in back at that point, the manifest parsed ${parsed}`, async () => {
+			freshSteps(
+				`named-press-away-manifest-${parsed === 'after the viewer comes back' ? 'after' : 'held'}`
+			);
+			const { video } = await openEpisodeOne(2, { split: SPLIT, kind: 'hls' });
+			await until(() => hlsInstances().length > 0, 'the hls engine');
+			const engine = hlsInstances().at(-1)!;
+			video.play = vi.fn(async () => {});
+			await namesEpisode(1, 'at the start');
+			await handToExternal();
+			await until(() => engine.stopLoadCalls > 0, 'the engine stopped');
+			const levels = { levels: [{ height: 720, width: 1280, bitrate: 2e6 }] };
+			// Held for the viewer: the engine starts when they come back.
+			if (parsed === 'while the episode is handed off') engine.emit('hlsManifestParsed', levels);
+			const before = asks();
+			card(2)!.click();
+			// The manifest the handoff cut off is asked for again, and the
+			// engine starts once it is in.
+			if (parsed === 'after the viewer comes back') engine.emit('hlsManifestParsed', levels);
+			await settle();
+			expect(engine.startLoadAt).toEqual([SPLIT]);
+			expect(video.currentTime).toBe(SPLIT);
+			expect(asks()).toBe(before);
+		});
+	}
+
 	it('with the switch on, a stream served as HLS handed to another player before its resume seek went out takes no move within the file, and resumes where it was kept', async () => {
 		freshSteps('named-press-away-early');
 		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
