@@ -186,6 +186,8 @@
 	"link_dialog_body_single": "Salvo como “{title}” no seu histórico. Está passando agora.",
 	"link_switch_hint_single": "Continua em {time}.",
 	"link_switch_hint_own": "Continua no episódio {episode}, onde você parou.",
+	"link_switch_hint_range": "Os episódios {range} continuam em {time}.",
+	"link_switch_hint_own_range": "Continuam os episódios {range}, onde você parou.",
 	"dub_caught": "Este episódio está em japonês. A dublagem em inglês não foi encontrada.",
 	"dub_caught_look": "Procurar a dublagem",
 	"dub_caught_looking": "Procurando…",

@@ -9,14 +9,16 @@
  * pick back.
  */
 
+import type { SwitchEpisode } from '$lib/api';
+
 export type SwitchOwn = { episode: string } | null | 'pending';
 
 export class SwitchPreview {
-	#ask: (pickId: string) => Promise<number | null>;
+	#ask: (pickId: string) => Promise<SwitchEpisode>;
 	#asked = $state<string | null>(null);
-	#answer = $state<{ pick: string; own: { episode: string } | null } | null>(null);
+	#answer = $state<{ pick: string; answer: SwitchEpisode } | null>(null);
 
-	constructor(ask: (pickId: string) => Promise<number | null>) {
+	constructor(ask: (pickId: string) => Promise<SwitchEpisode>) {
 		this.#ask = ask;
 	}
 
@@ -25,11 +27,11 @@ export class SwitchPreview {
 		if (this.#asked === pickId) return;
 		this.#asked = pickId;
 		this.#answer = null;
-		const settle = (own: { episode: string } | null) => {
-			if (this.#asked === pickId) this.#answer = { pick: pickId, own };
+		const settle = (answer: SwitchEpisode) => {
+			if (this.#asked === pickId) this.#answer = { pick: pickId, answer };
 		};
 		this.#ask(pickId).then(
-			(episode) => settle(episode === null ? null : { episode: String(episode) }),
+			settle,
 			// A read that fails claims nothing: the switch asks again.
 			() => undefined
 		);
@@ -38,7 +40,14 @@ export class SwitchPreview {
 	/** What the step says of `pickId`: its own episode, the card's line
 	 *  (null), or nothing yet. */
 	ownFor(pickId: string): SwitchOwn {
+		const a = this.answerFor(pickId);
+		if (a === 'pending') return 'pending';
+		return a.episode === null ? null : { episode: String(a.episode) };
+	}
+
+	/** The backend's whole answer on `pickId`, or nothing yet. */
+	answerFor(pickId: string): SwitchEpisode | 'pending' {
 		const a = this.#answer;
-		return a !== null && a.pick === pickId ? a.own : 'pending';
+		return a !== null && a.pick === pickId ? a.answer : 'pending';
 	}
 }

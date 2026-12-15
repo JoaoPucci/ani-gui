@@ -173,6 +173,7 @@
 	import { createSourceScope } from '$lib/play/source-scope';
 	import { clearPosition, keptEpisodes, markStarted } from '$lib/play/watch-position';
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
+	import { switchStep } from '$lib/play/switch-opening';
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
 	import { holdsOf, placeAt, type Place, type ServedFile } from '$lib/play/file-place';
@@ -352,8 +353,8 @@
 	const switchPreview = new SwitchPreview((key) => {
 		const to = playLink.chosen?.ref;
 		return to && switchKey(to) === key
-			? switchEpisodeOf(to, switchFrom.episode).then((answer) => answer.episode)
-			: Promise.resolve(null);
+			? switchEpisodeOf(to, switchFrom.episode)
+			: Promise.resolve({ episode: null });
 	});
 	$effect(() => {
 		const chosen = playLink.chosen;
@@ -719,6 +720,13 @@
 	// moved under it.
 	const switchFrom = $derived(
 		playLink.open && pickerPlace ? pickerPlace : placeIn(pointAt(currentTime))
+	);
+	// What the step says of the pick chosen: the video the switch opens,
+	// read as the switch reads it ($lib/play/switch-opening).
+	const switchStepNow = $derived(
+		playLink.chosen
+			? switchStep(switchPreview.answerFor(switchKey(playLink.chosen.ref)), switchFrom)
+			: { own: null, range: null, seconds: switchFrom.seconds }
 	);
 	/** Open the picker on the place playback stands at now. */
 	function openLinkPicker() {
@@ -5778,11 +5786,12 @@
 			onChoose={(c) => playLink.choose(c)}
 			onConfirm={() => void playLink.confirm()}
 			onCancel={() => playLink.cancel()}
-			switchAt={formatTime(switchFrom.seconds)}
+			switchAt={formatTime(switchStepNow.seconds)}
 			switchEpisode={String(switchFrom.episode)}
+			switchRange={switchStepNow.range}
 			playingRange={pickerRange}
 			playingLast={pickerLast}
-			switchOwn={playLink.chosen ? switchPreview.ownFor(switchKey(playLink.chosen.ref)) : null}
+			switchOwn={switchStepNow.own}
 			shown={detail}
 			onSwitch={async () => {
 				// Only a pick that was saved, on the session still on screen: a

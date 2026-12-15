@@ -262,6 +262,15 @@ describe("the picker's warning of a pick that lists fewer episodes", () => {
 describe("the switch step's line", () => {
 	const series = candidate({ subtype: 'TV', episode_count: 26 }).ref;
 
+	it('names the video of several the switch opens, at the time in it', () => {
+		expect(switchHint({ episode: '2', time: '25:14', to: series, own: null, range: '1–2' })).toBe(
+			m.play_link_switch_hint_range({ range: '1–2', time: '25:14' })
+		);
+		expect(
+			switchHint({ episode: '2', time: '1:14', to: series, own: { episode: '2' }, range: '1–2' })
+		).toBe(m.play_link_switch_hint_own_range({ range: '1–2' }));
+	});
+
 	it('says the pick picks up where the viewer left it, on the episode the backend opens', () => {
 		expect(switchHint({ episode: '2', time: '1:14', to: series, own: { episode: '7' } })).toBe(
 			m.play_link_switch_hint_own({ episode: '7' })

@@ -89,6 +89,10 @@
 		/** On the player: where the switch opens the pick, as the backend
 		 *  answers it for the pick chosen ($lib/play/switch-preview). */
 		switchOwn?: SwitchOwn;
+		/** On the player: the episodes of the video the switch opens, when
+		 *  it holds several ($lib/play/switch-opening), `switchAt` being
+		 *  the time in it. */
+		switchRange?: string | null;
 		/** On the player: the show playing, known before the candidates
 		 *  are. */
 		shown?: KitsuAnimeRef | null;
@@ -123,6 +127,7 @@
 		switchEpisode = null,
 		onSwitch,
 		switchOwn = null,
+		switchRange = null,
 		shown = null,
 		playingRange = null,
 		playingLast = null
@@ -204,7 +209,8 @@
 							episode: switchEpisode ?? episode,
 							time: switchAt ?? '',
 							to: chosen.ref,
-							own: switchOwn
+							own: switchOwn,
+							range: switchRange
 						})}
 					</p>
 				{:else if chosen}

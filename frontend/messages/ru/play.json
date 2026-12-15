@@ -166,6 +166,8 @@
 	"link_dialog_body_single": "В истории записан как «{title}». Сейчас идёт этот тайтл.",
 	"link_switch_hint_single": "Продолжится с {time}.",
 	"link_switch_hint_own": "Продолжится с эпизода {episode}, где вы остановились.",
+	"link_switch_hint_range": "Эпизоды {range} продолжатся с {time}.",
+	"link_switch_hint_own_range": "Продолжатся эпизоды {range}, где вы остановились.",
 	"dub_caught": "Этот эпизод идёт на японском. Его английский дубляж не найден.",
 	"dub_caught_look": "Искать дубляж",
 	"dub_caught_looking": "Поиск…",

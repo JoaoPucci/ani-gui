@@ -183,6 +183,8 @@
 	"link_dialog_body_single": "Guardado como «{title}» en tu historial. Se está reproduciendo ahora.",
 	"link_switch_hint_single": "Sigue en {time}.",
 	"link_switch_hint_own": "Sigue en el episodio {episode}, donde lo dejaste.",
+	"link_switch_hint_range": "Los episodios {range} siguen en {time}.",
+	"link_switch_hint_own_range": "Siguen los episodios {range}, donde los dejaste.",
 	"dub_caught": "Este episodio se está reproduciendo en japonés. No se encontró su doblaje en inglés.",
 	"dub_caught_look": "Buscar el doblaje",
 	"dub_caught_looking": "Buscando…",

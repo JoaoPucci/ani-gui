@@ -1131,6 +1131,39 @@ describe('switching to the pick', () => {
 			);
 		});
 
+		it("names the pick's video of several the switch opens, at the time in it", async () => {
+			// The card stands 60 s into 2, in its file of 1 and 2. The pick
+			// keeps 2 inside its own file of 1 and 2, from 1440 s: the switch
+			// opens that file, 25 minutes in.
+			answerWith({ episode: null, opens: OPENS, holds_to: 2 });
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(1500);
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			row()!.click();
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_switch_hint_range({ range: '1–2', time: formatTime(1500) })
+					),
+				'the step naming the video the switch opens'
+			);
+			button(m.play_link_switch_now(), dialog()!)!.click();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			// What the step named is what the switch plays: the file of 1 and
+			// 2, at 1500 s.
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			expect(params.get('episode')).toBe('1');
+			expect(params.get('place')).toBe('2');
+			await land();
+			expect(recoveryResume.consume(RIGHT, 1, { covers: 2, split: 1440 })).toBe(1500);
+		});
+
 		it('warns of a pick that lists fewer than the video playing holds, before the later episode too', async () => {
 			// The same file, 60 s in: the place is 1, which the pick lists,
 			// but the video playing holds 2 as well.

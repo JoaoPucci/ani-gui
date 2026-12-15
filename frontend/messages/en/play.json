@@ -183,6 +183,8 @@
 	"link_dialog_body_single": "Saved in your history as “{title}”. It’s playing now.",
 	"link_switch_hint_single": "It picks up at {time}.",
 	"link_switch_hint_own": "It picks up episode {episode}, where you left it.",
+	"link_switch_hint_range": "It picks up episodes {range} at {time}.",
+	"link_switch_hint_own_range": "It picks up episodes {range}, where you left it.",
 	"dub_caught": "This episode is playing in Japanese. Its English dub was not found.",
 	"dub_caught_look": "Look for the dub",
 	"dub_caught_looking": "Looking…",

@@ -150,6 +150,9 @@ export function switchHint(o: {
 	time: string;
 	to: KitsuAnimeRef;
 	own?: { episode: string } | null | 'pending';
+	/** The episodes of the video the switch opens, when it holds
+	 *  several: named in place of the episode, `time` being in it. */
+	range?: string | null;
 }): string {
 	if (o.own === 'pending') return '';
 	if (o.own) return m.play_link_switch_hint_own({ episode: o.own.episode });
