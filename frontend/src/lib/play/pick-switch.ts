@@ -124,9 +124,20 @@ function settle(
 	}
 }
 
+/** Whether the viewer is still on the player: unknown, and so taken
+ *  as gone, when asking throws. */
+function stillHere(here: () => boolean): boolean {
+	try {
+		return here();
+	} catch {
+		return false;
+	}
+}
+
 /** The switch, with the episode on screen held: what came of it, also
- *  put in `ran` as soon as it settles. Whatever throws, the audio is
- *  not left carried, and the lock, once taken, is freed. */
+ *  put in `ran` as soon as it settles. Whatever throws before the
+ *  audio is taken back, the audio is not left carried; whatever
+ *  throws, the lock, once taken, is freed. */
 async function runHeld(
 	pick: Pick,
 	deps: PickSwitchDeps,
@@ -160,7 +171,7 @@ async function runHeld(
 		} catch {
 			// A switch whose own effects threw switched to nothing, and is the
 			// player's to say only while the viewer is still on it.
-			outcome = here() ? 'failed' : 'abandoned';
+			outcome = stillHere(here) ? 'failed' : 'abandoned';
 		}
 		ran.outcome = outcome;
 	} finally {
