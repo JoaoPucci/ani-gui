@@ -738,7 +738,7 @@ describe('the player across a file that holds two episodes', () => {
 				(b.textContent ?? '').includes(externalOpenLabel('mpv'))
 			);
 		await until(() => item() !== undefined, 'the external player menu item');
-		item()?.click();
+		item()!.click();
 	}
 	/** The stream let go of attaches again, and its metadata comes in. */
 	async function attachedAgain(video: HTMLVideoElement) {
