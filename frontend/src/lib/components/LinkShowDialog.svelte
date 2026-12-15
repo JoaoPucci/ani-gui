@@ -41,7 +41,9 @@
 		/** The title the history row saved. */
 		savedTitle: string;
 		/** The episode the card offers, as the card shows it — or, on the
-		 *  player (`playing`), the episode playing. */
+		 *  player (`playing`), the episode of the place playback stood at
+		 *  as the picker opened, which the body names where the video
+		 *  holds that episode alone (else `playingRange`). */
 		episode: string;
 		/** Whether `episode` is the one playing now, not the one Continue
 		 *  Watching picks up at. */
