@@ -145,10 +145,16 @@ pub fn switch_across(
         // The card's place, in the file of the pick that holds it.
         _ => crate::offer::joined::opened_at(joins, card_episode),
     };
+    // The video the play asks for is the file that begins at `first`,
+    // when a source keeps one as holding the episodes after it too.
+    let holds_to = joins
+        .iter()
+        .find(|join| f64::from(join.first) == first)
+        .map(|join| f64::from(join.last));
     SwitchEpisode {
         episode,
         opens: at.map(|at| Opens { episode: first, at }),
-        holds_to: None,
+        holds_to,
     }
 }
 
