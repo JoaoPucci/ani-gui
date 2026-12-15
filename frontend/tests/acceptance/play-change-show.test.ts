@@ -1010,7 +1010,9 @@ describe('switching to the pick', () => {
 			answerWith({ episode: null });
 			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
 			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
-			videoAt(1500);
+			// The step reads where playback stands as the player last heard
+			// it, from the video's time updates.
+			videoAt(1500).dispatchEvent(new Event('timeupdate'));
 			await openPicker();
 			const row = () =>
 				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
