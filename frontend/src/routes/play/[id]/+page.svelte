@@ -727,8 +727,11 @@
 	// file on screen, and the picker the place it opened at.
 	let pickerPlace = $state<Place | null>(null);
 	let pickerFile = $state<string | null>(null);
-	/** The file on screen: the episode the play of this show opened. */
-	const fileOnScreen = $derived(`${id}#${episodeNum}`);
+	/** The play on screen: of this show's episode, in its session. A
+	 *  new play of the same episode (a Reload, a recovery) is another,
+	 *  which can say what the one before did not, as where a later
+	 *  episode begins in its file. */
+	const fileOnScreen = $derived(`${id}#${episodeNum}#${sessionId}`);
 	/** Where playback stands in the file on screen, at `playhead`: a
 	 *  stream on its way to its resume point stands at that point until
 	 *  its seek lands, and one a handoff let go of where it was let go
