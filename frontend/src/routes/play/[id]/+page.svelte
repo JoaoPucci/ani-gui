@@ -1743,17 +1743,19 @@
 	const navigationClaims = createNavigationClaims();
 	beforeNavigate((nav) => navigationClaims.started(nav));
 	/** The player's steps that wait, and the viewer's actions that pass
-	 *  them over (a switch to another episode or show, a recheck, a
-	 *  hand-off): a step holds the page while the visit and the episode
-	 *  are the same, the page is still here, no navigation away started
-	 *  and no other step or action started since ($lib/navigation/held).
-	 *  A recovery the player starts by itself is not the viewer's, and
-	 *  passes over nothing. */
+	 *  them over (a switch to another episode or show, a move within the
+	 *  file, a recheck, a hand-off): a step holds the page while the
+	 *  visit, the episode and the one named are the same (in a file that
+	 *  holds two, a seek across where the later begins names another),
+	 *  the page is still here, no navigation away started and no other
+	 *  step or action started since ($lib/navigation/held). A recovery
+	 *  the player starts by itself is not the viewer's, and passes over
+	 *  nothing. */
 	const actions = pageActions({
 		visit: () => visit,
 		gone: () => gone,
 		claim: () => navigationClaims.claim(),
-		place: () => episodeNum
+		place: () => `${episodeNum}:${spotEpisode}`
 	});
 	/**
 	 * Write back what the re-ask learned about the show.
@@ -3882,9 +3884,12 @@
 
 	/** A move within the file on screen ($lib/play/playing-spot): a seek
 	 *  while its stream is live, nothing while it starts, and the viewer
-	 *  back on it from another player there. */
+	 *  back on it from another player there. A move made is the viewer's
+	 *  step, as a switch to another episode is: a step that waits for the
+	 *  steps' answer passes over it ($lib/navigation/held). */
 	function moveInFile(move: MoveInFile) {
 		if (move.kind === 'wait' || !videoEl) return;
+		actions.started();
 		if (move.kind === 'back') comeBackAt(move.to);
 		else videoEl.currentTime = move.to;
 	}
