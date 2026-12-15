@@ -230,8 +230,8 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
         .merge(watch_order::router())
         .merge(flag_overrides_router())
         .with_state(state.clone())
-        // Every answer says what the steps route read of the sources
-        // was last changed at, the moment it is sent.
+        // Every answer the gate lets through says what the steps route
+        // read of the sources was last changed at, the moment it is sent.
         .layer(axum::middleware::map_response(says_facts))
         // Every route answers only the app's own callers: a request
         // without the launch's secret is refused before any handler

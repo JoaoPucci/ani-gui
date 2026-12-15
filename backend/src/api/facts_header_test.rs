@@ -1,4 +1,4 @@
-//! Every response says how many times what the steps route reads of
+//! Every response the gate lets through says how many times what the steps route reads of
 //! the sources' keeping has changed ([`super::FACTS_HEADER`]), and each
 //! writer of it moves the count: a hole noted or dropped, a file kept
 //! as holding two episodes, or its own alone, or forgotten, and the
