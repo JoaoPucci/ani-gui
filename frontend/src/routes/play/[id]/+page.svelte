@@ -615,8 +615,16 @@
 	// Ends the attached stream's resume hold, if it has one.
 	let endResumeHold: () => void = () => {};
 	// Where a press within the file brings the viewer back to from
-	// another player, while its return restarts the engine (comeBackAt).
+	// another player (comeBackAt), for the engine to load from: taken by
+	// whichever start of the stream comes first, the return's restart,
+	// the start held for the viewer, or the one after a manifest asked
+	// for again; dropped by another handoff or another stream attaching.
 	let backTo: number | null = null;
+	const takeBackTo = () => {
+		const at = backTo;
+		backTo = null;
+		return at;
+	};
 	// Whether the episode went to another player ($lib/play/handoff-gate).
 	// Until the viewer comes back to the embedded player nothing starts
 	// it again by itself: the engine is stopped, the element does not
@@ -632,7 +640,7 @@
 	const handoff = new HandoffGate(
 		// From where a move within the file brings the viewer back to, if
 		// one does; else from where the engine left off.
-		() => hls?.startLoad(backTo ?? -1),
+		() => hls?.startLoad(takeBackTo() ?? -1),
 		// A manifest the handoff cut off is asked for again; the engine,
 		// its listeners and the fragment-loop guard stay as they are,
 		// and so do the cues of any sidecar track on the video
@@ -657,6 +665,7 @@
 	 *  engine to stop, is unloaded, and attached again on the viewer's
 	 *  return, exactly where it was. */
 	function stopForHandoff() {
+		backTo = null;
 		endResumeHold();
 		ownVideo.autoplay = false;
 		startWatch.cancel();
@@ -2700,6 +2709,7 @@
 		attachedUrl = mediaUrl;
 		lengthFor = untrack(() => sessionId);
 		playheadOf = untrack(() => episodeNum);
+		backTo = null;
 		// A new engine, not started yet; and a stream the viewer picked
 		// while the episode was handed off ends the handoff: it plays
 		// here, as any pick does.
@@ -2873,7 +2883,7 @@
 			// the viewer comes back.
 			const startHere = () => {
 				handoff.engineStarted();
-				startEngine(engine, startAt);
+				startEngine(engine, takeBackTo() ?? startAt);
 			};
 			hls.on(Hls.Events.MANIFEST_PARSED, () => {
 				handoff.manifestParsed();
@@ -3859,14 +3869,13 @@
 	 *  the file on screen: a stream the handoff unloaded (none attached)
 	 *  attaches again there, exactly, 0:00 included, where its return
 	 *  would resume at the playhead it was let go of at; an attached one
-	 *  (an engine the handoff stopped loads again from `to`) is sought
-	 *  there and plays. */
+	 *  is sought there and plays, its engine, however it starts again,
+	 *  told to load from `to`. */
 	function comeBackAt(to: number) {
 		if (!videoEl) return;
 		const unloaded = attachedUrl === null;
-		backTo = to;
+		backTo = unloaded ? null : to;
 		comeBack();
-		backTo = null;
 		if (unloaded) {
 			recoveryResume.carry(id, episodeNum, to);
 			return;
