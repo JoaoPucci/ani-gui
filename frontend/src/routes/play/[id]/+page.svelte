@@ -180,6 +180,7 @@
 		cardPress,
 		playingSpot,
 		previousPress,
+		streamStateOf,
 		type MoveInFile,
 		type StreamState
 	} from '$lib/play/playing-spot';
@@ -607,19 +608,25 @@
 	// panel stands in for the slot.
 	// Ends the attached stream's resume hold, if it has one.
 	let endResumeHold: () => void = () => {};
+	// Where a press within the file brings the viewer back to from
+	// another player, while its return restarts the engine (comeBackAt).
+	let backTo: number | null = null;
 	// Whether the episode went to another player ($lib/play/handoff-gate).
 	// Until the viewer comes back to the embedded player nothing starts
 	// it again by itself: the engine is stopped, the element does not
 	// autoplay, a stream attaching meanwhile does not load, and the
 	// recoveries, retries and auto-play stand down. Coming back is the
 	// element's own `play` (its button, Space, a click, a media key,
-	// picture-in-picture), picking an episode, or Reload.
+	// picture-in-picture), picking an episode, a move within a file that
+	// holds two episodes ($lib/play/playing-spot), or Reload.
 	// The handoff's state ($lib/play/handoff-gate): the episode handed
 	// off, a start held for the viewer, a pick waiting for its stream,
 	// and whether the attached engine was started. The page only wires
 	// it to the element and the engine.
 	const handoff = new HandoffGate(
-		() => hls?.startLoad(),
+		// From where a move within the file brings the viewer back to, if
+		// one does; else from where the engine left off.
+		() => hls?.startLoad(backTo ?? -1),
 		// A manifest the handoff cut off is asked for again; the engine,
 		// its listeners and the fragment-loop guard stay as they are,
 		// and so do the cues of any sidecar track on the video
@@ -721,12 +728,16 @@
 	);
 	const spotEpisode = $derived(spot.episode);
 	/** How the stream on screen stands to a move of the viewer's within
-	 *  it ($lib/play/playing-spot): handed to another player, on its way
-	 *  to its resume point, or live. Read as a press is made: the handoff
-	 *  is no state the page follows. */
+	 *  it ($lib/play/playing-spot): on its way to its resume point, handed
+	 *  to another player, or live. The handoff is no state the page
+	 *  follows, but only a press tells handed off from live: Previous
+	 *  reads the same either way. */
 	function streamState(): StreamState {
-		if (handoff.handedOff) return 'away';
-		return resumeHolding || startHeading() !== null ? 'starting' : 'live';
+		return streamStateOf({
+			handedOff: handoff.handedOff,
+			holding: resumeHolding,
+			heading: startHeading()
+		});
 	}
 	const switchFrom = $derived(spot);
 	/** Open the picker on the place playback stands at now. */
@@ -3758,14 +3769,14 @@
 	// the answer it waited for leaves it nowhere to go: it counts as
 	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
-		// Its shortcut as its button: closed while a switch is on its way.
-		if (!hasPrev || switchBusy) return;
 		// Read again as pressed: the handoff is no state the label follows.
+		// Its shortcut as its button: no move while a switch is on its way.
 		const here = previousPress({ episode: episodeNum, spot, stream: streamState() });
 		if (here !== null) {
-			moveInFile(here);
+			if (!switchBusy) moveInFile(here);
 			return;
 		}
+		if (!hasPrev) return;
 		withSteps((around) => {
 			actions.started();
 			const step = around?.previous;
@@ -3815,14 +3826,17 @@
 		else videoEl.currentTime = move.to;
 	}
 	/** The viewer back on the embedded player from another, at `to` in
-	 *  the file on screen: a stream the handoff unloaded attaches again
-	 *  there, exactly, 0:00 included, where its return would resume at
-	 *  the playhead it was let go of at; one whose engine only stopped
-	 *  loads again, and plays from there. */
+	 *  the file on screen: a stream the handoff unloaded (none attached)
+	 *  attaches again there, exactly, 0:00 included, where its return
+	 *  would resume at the playhead it was let go of at; an attached one
+	 *  (an engine the handoff stopped loads again from `to`) is sought
+	 *  there and plays. */
 	function comeBackAt(to: number) {
 		if (!videoEl) return;
-		const unloaded = hls === null;
+		const unloaded = attachedUrl === null;
+		backTo = to;
 		comeBack();
+		backTo = null;
 		if (unloaded) {
 			recoveryResume.carry(id, episodeNum, to);
 			return;

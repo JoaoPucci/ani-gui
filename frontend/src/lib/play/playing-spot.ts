@@ -35,14 +35,17 @@ export type StreamState = 'live' | 'starting' | 'away';
 
 /** How the stream on screen stands, from whether the episode is handed
  *  to another player, whether its resume hold is up, and where it is on
- *  its way to (null: there, or nowhere to go). */
+ *  its way to (null: there, or nowhere to go): starting while its resume
+ *  is to come, handed off or not. */
 export function streamStateOf(s: {
 	handedOff: boolean;
 	holding: boolean;
 	heading: number | null;
 }): StreamState {
-	if (s.handedOff) return 'away';
-	return s.holding || s.heading !== null ? 'starting' : 'live';
+	// A resume still to come would override a move, wherever the
+	// viewer is watching.
+	if (s.holding || s.heading !== null) return 'starting';
+	return s.handedOff ? 'away' : 'live';
 }
 
 /** Where a press is read: the file of `episode` on screen, holding what
