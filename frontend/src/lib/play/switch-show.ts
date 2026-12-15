@@ -19,6 +19,15 @@
  * route mounts its page afresh for the other show
  * (`routes/play/[id]/+layout.svelte`).
  *
+ * With the video sources on, a source can keep a file as holding two
+ * episodes, and the later is held by no source on its own. The backend
+ * then names the file the place opens in (`opens`): the play asks for
+ * the file's first episode, with the place's beside it (`place`), as
+ * Continue's does. The pick's own place is kept as Continue keeps it
+ * ($lib/play/opened-inside); the card's point is carried as a point
+ * that far past where its episode begins in the file, with what the
+ * file holds.
+ *
  * The episode is the one the session says it plays, which a renumbered
  * recap may name by another number than the one asked for, and the
  * playback speed goes along ($lib/play/rate-carry). The watch is
@@ -116,13 +125,24 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// Where the pick stands: a pick watched further on its own opens
 	// where the viewer left it, never back at the card's episode. One
 	// that cannot be read is no switch, rather than a guess.
-	let own: number | null;
+	let planned: SwitchEpisode;
 	try {
-		own = (await deps.plan(req.to, req.episode)).episode;
+		planned = await deps.plan(req.to, req.episode, {
+			mode: req.mode,
+			...(req.version ? { version: req.version } : {})
+		});
 	} catch {
 		return deps.isCurrent() ? 'failed' : 'abandoned';
 	}
-	const asked = own ?? req.episode;
+	const own = planned.episode;
+	// The episode whose place the switch opens: the pick's own, or the
+	// card's. Inside a file a source keeps as holding it after an
+	// earlier episode, the play asks for the file's first episode, with
+	// the place's beside it, which the backend plays instead when the
+	// file served holds the first alone ($lib/play/opened-inside).
+	const place = own ?? req.episode;
+	const file = planned.opens ?? null;
+	const asked = file?.episode ?? place;
 	const args = playArgsFor({
 		title,
 		episode: asked,
@@ -140,7 +160,11 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	try {
 		// The backend writes no history as it resolves: the watch is
 		// recorded below, once the player opened on the stream.
-		session = await deps.resolve({ ...args, record_later: true });
+		session = await deps.resolve({
+			...args,
+			record_later: true,
+			...(file && place > file.episode ? { place } : {})
+		});
 	} catch {
 		// A failure is the player's to say, and only while the viewer is
 		// still on it.
@@ -150,8 +174,18 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// The session may name the episode by the number it has now.
 	const episode = deps.played(req.to.id, session, asked);
 	// What the next page takes as it mounts goes first. The point is the
-	// card's episode's: the pick's own episode starts as Continue would.
-	if (own === null) deps.carry(req.to.id, episode, req.at);
+	// card's episode's: the pick's own episode starts as Continue would,
+	// its place inside a file kept as Continue keeps it. The card's point
+	// inside such a file is that far past where its episode begins, in
+	// the file of the episode asked for, read back in whichever file
+	// serves the place ($lib/play/resume-after-recovery).
+	if (own === null && file) {
+		deps.carry(req.to.id, file.episode, file.at + req.at, { last: place, split: file.at });
+	} else if (own === null) {
+		deps.carry(req.to.id, episode, req.at);
+	} else if (file) {
+		deps.openInside(req.to.id, own, file);
+	}
 	if (req.rate !== undefined) deps.carryRate(req.to.id, req.rate);
 	if (req.row) deps.noteSwitch(req.row, title);
 	// A player that could not be opened, one whose opening threw among

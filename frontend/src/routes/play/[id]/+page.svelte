@@ -325,10 +325,10 @@
 	// show it names by then; every URL this page builds carries it on.
 	const fromRow = $derived(openedFromRow(page.url.searchParams));
 	/** Where "Switch to it now" opens `to` from the card's row, as the
-	 *  backend decides it from the history and the pick's kept positions,
-	 *  in the audio and copy the pick plays: the switch's own, or, for
-	 *  the step's preview, the ones it will take ($lib/play/pick-switch)
-	 *  ($lib/play/switch-show). */
+	 *  backend decides it from the history and the pick's kept positions
+	 *  ($lib/play/switch-show), in the audio and copy the pick plays: the
+	 *  switch's own, or, for the step's preview, the ones the switch takes
+	 *  ($lib/play/pick-switch). */
 	const switchEpisodeOf = (
 		to: KitsuAnimeRef,
 		episode: number,
