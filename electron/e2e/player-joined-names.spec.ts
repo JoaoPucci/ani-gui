@@ -4,11 +4,12 @@
  * window's title name both episodes ("Episodes 6–7", "Ep 6–7") wherever
  * playback is, before where the second begins in the file, past it, and
  * after a seek back. Both episodes' cards are the one playing, and a
- * press on either does nothing. Next, before the split, leaves the file
- * for a play of the episode it names rather than moving to where 7
- * begins in the stream. Handed to the external player
- * past the split, the file is still named as one, and so is it in the
- * notice that the player did not start.
+ * press on either does nothing: no play is asked and the stream stays
+ * where it is. Next, before the split, leaves the file for a play of
+ * the episode it names rather than moving to where 7 begins in the
+ * stream. Handed to the external player past the split, the file is
+ * still named as one, and so is it in the notice that the player did
+ * not start.
  *
  * A play says how far its file goes (`covers=` in the player's address,
  * $lib/play/play-url) only with the video sources switched on, and such
@@ -253,8 +254,8 @@ for (const joined of [false, true]) {
 			await names();
 			if (!joined) return;
 
-			// A press on either card the file holds does nothing: the
-			// stream stays where it is, at the same address.
+			// A press on either card the file holds does nothing: no play is
+			// asked, and the stream stays where it is, at the same address.
 			const address = page.url();
 			await seek(page, SPLIT + 20);
 			for (const n of [LATER, CONTINUE_EPISODE]) {
@@ -263,6 +264,7 @@ for (const joined of [false, true]) {
 				expect(await playhead(page)).toBeGreaterThanOrEqual(SPLIT);
 			}
 			expect(page.url()).toBe(address);
+			expect(otherPlays()).toEqual([]);
 			await names();
 
 			// Before the split, Next asks for a play of another episode, and
@@ -271,8 +273,9 @@ for (const joined of [false, true]) {
 			await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeLessThan(SPLIT);
 			const next = page.locator('button[aria-label="Next episode"]');
 			await expect(next).toBeEnabled({ timeout: 15_000 });
+			const before = otherPlays().length;
 			await next.click();
-			await expect.poll(() => otherPlays().length, { timeout: 15_000 }).toBeGreaterThan(0);
+			await expect.poll(() => otherPlays().length, { timeout: 15_000 }).toBeGreaterThan(before);
 			expect(await playhead(page)).toBeLessThan(SPLIT);
 		} finally {
 			await stopApp(app);
