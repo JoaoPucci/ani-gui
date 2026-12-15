@@ -16,7 +16,9 @@ import type { Config } from '$lib/api';
  * reactivity (toast, etc.) after both writes complete.
  */
 export interface ApplyLocaleDeps {
-	persist: (cfg: Config) => Promise<void>;
+	/** Saves `cfg`. May answer another language to reload into, when
+	 *  that is the one stored. */
+	persist: (cfg: Config) => Promise<string | void>;
 	/** Every write held back or still out lands, or its bound passes:
 	 *  the reload that follows ends the page, and a write not yet sent
 	 *  with it ($lib/settings/pending-writes). */

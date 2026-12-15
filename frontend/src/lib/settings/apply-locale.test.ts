@@ -85,4 +85,10 @@ describe('applyLocale', () => {
 		await run;
 		expect(calls).toEqual(['persist', 'drain', 'drained', 'runtime']);
 	});
+
+	test('reloads into the language the save names, when it names one', async () => {
+		const setRuntimeLocale = vi.fn<NonNullable<ApplyLocaleDeps['setRuntimeLocale']>>();
+		await applyLocale('en', cfg(), { persist: async () => 'ru', setRuntimeLocale });
+		expect(setRuntimeLocale).toHaveBeenCalledExactlyOnceWith('ru');
+	});
 });

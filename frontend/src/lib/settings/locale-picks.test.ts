@@ -6,15 +6,24 @@ import { createPageChanges } from './page-changes';
 
 const cfg = (locale: string) => ({ locale, mode: 'sub' }) as unknown as Config;
 
-/** A page holding `en`, its picks, and each write's outcome to settle. */
+/** A page holding `en`, in an app in `en`, its picks, and each write's
+ *  outcome to settle. `stored` is what the last landed write left. */
 function page() {
 	const changes = createPageChanges();
 	let held = cfg('en');
 	const putBack = vi.fn();
-	const picks = createLocalePicks(changes, putBack);
+	const landed = { stored: undefined as string | undefined };
+	const picks = createLocalePicks({
+		changes,
+		inUse: () => 'en',
+		stored: () => landed.stored,
+		known: (l) => ['en', 'ru', 'es-419'].includes(l),
+		putBack
+	});
 	return {
 		changes,
 		putBack,
+		landed,
 		/** The user picks `locale`; answers the pick's write to settle. */
 		pick(locale: string) {
 			const next = cfg(locale);
@@ -43,7 +52,29 @@ describe('a language pick', () => {
 		const ru = p.pick('ru');
 		ru.settle(false);
 		await expect(ru.reload).rejects.toThrow();
-		expect(p.putBack).toHaveBeenCalledOnce();
+		expect(p.putBack).toHaveBeenCalledExactlyOnceWith('en');
+	});
+
+	it('whose write fails after an older pick saved reloads into the one stored', async () => {
+		const p = page();
+		const ru = p.pick('ru');
+		const en = p.pick('en');
+		// ru's write, built before en was picked, lands.
+		p.landed.stored = 'ru';
+		ru.settle(true);
+		en.settle(false);
+		await expect(ru.reload).rejects.toThrow();
+		await expect(en.reload).resolves.toBe('ru');
+		expect(p.putBack).toHaveBeenCalledExactlyOnceWith('ru');
+	});
+
+	it('is put back to the language in use when what is stored is not one the app has', async () => {
+		const p = page();
+		const ru = p.pick('ru');
+		p.landed.stored = 'xx';
+		ru.settle(false);
+		await expect(ru.reload).rejects.toThrow();
+		expect(p.putBack).toHaveBeenCalledExactlyOnceWith('en');
 	});
 
 	it('another write saved reloads, though its own write fails', async () => {

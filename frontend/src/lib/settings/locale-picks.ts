@@ -9,7 +9,24 @@
 
 import type { PageChanges } from './page-changes';
 
-export function createLocalePicks(changes: PageChanges, putBack: () => void) {
+/** What the picks are run with. */
+export interface LocalePicksDeps {
+	/** The page's changes not yet saved ($lib/settings/page-changes). */
+	changes: PageChanges;
+	/** The language the app is in. */
+	inUse(): string;
+	/** The language the last write the page saw land left stored, if
+	 *  one has landed. */
+	stored(): string | undefined;
+	/** Whether the app has `locale`. */
+	known(locale: string): boolean;
+	/** Make `locale` the page's language, as stored: no longer one of
+	 *  its changes. */
+	putBack(locale: string): void;
+}
+
+export function createLocalePicks(deps: LocalePicksDeps) {
+	const { changes } = deps;
 	let latest = 0;
 	return {
 		/** A pick whose write, `saving`, was just asked for, its change
@@ -19,13 +36,14 @@ export function createLocalePicks(changes: PageChanges, putBack: () => void) {
 		 *  when its own write lands, or a landed write carried the
 		 *  language as changed since the pick. One not saved is put back,
 		 *  `putBack` making the language in use the page's again. */
-		async pick(saving: Promise<boolean>): Promise<void> {
+		async pick(saving: Promise<boolean>): Promise<string | void> {
 			const mine = ++latest;
 			const at = changes.stampOf('locale');
 			const ok = await saving;
 			if (mine !== latest) throw new Error('a newer pick answers for the language');
 			if (ok || changes.savedSince('locale', at)) return;
-			putBack();
+			// Stub: the language in use, whatever is stored.
+			deps.putBack(deps.inUse());
 			throw new Error('the language was not saved');
 		}
 	};

@@ -42,6 +42,7 @@
 	import { DOWNLOAD_QUALITIES, downloadQuality } from '$lib/download/download-quality';
 	import {
 		getLocale as paraglideGetLocale,
+		isLocale as paraglideIsLocale,
 		setLocale as paraglideSetLocale
 	} from '$lib/paraglide/runtime';
 	import { applyLocale } from '$lib/settings/apply-locale';
@@ -144,8 +145,11 @@
 	// every other of the run, each sending them over the settings as
 	// stored at its turn ($lib/settings/write-chain).
 	const pageChanges = createPageChanges();
+	// The language the last save this page saw land left stored.
+	let storedLocale: string | undefined;
 	// A save landed, whichever control made it ($lib/settings/write-chain).
 	function saveDone(sent: Config, actions?: ErrorAction[]) {
+		storedLocale = sent.locale;
 		const next = saveLanded({ savedOrder, errorBlock, savedAt }, sent, Date.now(), actions);
 		savedOrder = next.savedOrder;
 		savedAt = next.savedAt;
@@ -245,9 +249,15 @@
 	}
 	// The language in use is the page's again: the select shows it, and
 	// no later save carries a pick not saved.
-	const localePicks = createLocalePicks(pageChanges, () => {
-		if (cfg) cfg = { ...cfg, locale: paraglideGetLocale() };
-		pageChanges.drop('locale');
+	const localePicks = createLocalePicks({
+		changes: pageChanges,
+		inUse: () => paraglideGetLocale(),
+		stored: () => storedLocale,
+		known: (l) => paraglideIsLocale(l),
+		putBack: (locale) => {
+			if (cfg) cfg = { ...cfg, locale };
+			pageChanges.drop('locale');
+		}
 	});
 	function setLocale(l: string) {
 		if (!cfg) return;

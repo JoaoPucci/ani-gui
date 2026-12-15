@@ -256,4 +256,20 @@ describe('a language change while a switch press is still queued', () => {
 		await vi.waitFor(() => expect(reload.asked).toEqual(['ru']), { timeout: 3000 });
 		expect(backend.stored().locale).toBe('ru');
 	});
+
+	it('a latest pick that fails after an older one saved reloads into the one stored', async () => {
+		const backend = heldSettings({ ...appConfig(), locale: 'en', sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(language()).not.toBeNull(), { timeout: 3000 });
+		pick('ru');
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		pick('en');
+		backend.writes[0].release();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		backend.writes[1].release(false);
+		// The app, its select and config.toml end on the same language.
+		await vi.waitFor(() => expect(reload.asked).toEqual(['ru']), { timeout: 3000 });
+		expect(language()!.value).toBe('ru');
+		expect(backend.stored().locale).toBe('ru');
+	});
 });
