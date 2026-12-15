@@ -847,6 +847,74 @@ describe('the player across a file that holds two episodes', () => {
 		expect(video.currentTime).toBe(SPLIT + 30);
 	});
 
+	const nextButton = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
+		);
+
+	it('with the switch on, Next before the split goes on to where 2 begins, within the stream, and past it plays 3', async () => {
+		freshSteps('named-next');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		await namesEpisode(1, 'at the start');
+		await until(() => nextButton()?.disabled === false, 'Next open');
+		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
+		const before = asks();
+		nextButton()!.click();
+		expect(video.currentTime).toBe(SPLIT);
+		video.dispatchEvent(new Event('seeking'));
+		await namesEpisode(2, 'where 2 begins');
+		await settle();
+		expect(asks()).toBe(before);
+		// Past the split, Next steps past the file.
+		await until(
+			() =>
+				(nextButton()?.textContent ?? '').includes(m.play_episode_nav_next_label({ episode: '3' })),
+			'Next naming 3'
+		);
+		nextButton()!.click();
+		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
+	});
+
+	it('with the switch on, Next before the split is closed while the stream is on its way to its resume point, and its key does nothing', async () => {
+		freshSteps('named-next-starting');
+		savePosition(KITSU_ID, 1, 300, LENGTH);
+		const { video } = await openEpisodeOne(2, { split: SPLIT, started: false });
+		await namesEpisode(1, 'on its way to 5:00');
+		await until(() => nextButton() !== null, 'Next');
+		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
+		expect(nextButton()!.disabled).toBe(true);
+		const at = video.currentTime;
+		const before = asks();
+		pressKey('n');
+		await settle();
+		expect(video.currentTime).toBe(at);
+		expect(asks()).toBe(before);
+	});
+
+	it('with the switch on, Next before the split while the file is handed to another player comes back to the stream where 2 begins', async () => {
+		freshSteps('named-next-away');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		const time = await handOffAt(video, 100);
+		await namesEpisode(1, 'let go of before the split');
+		await until(() => nextButton()?.disabled === false, 'Next open');
+		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
+		const before = asks();
+		nextButton()!.click();
+		await attachedAgain(video);
+		expect(time()).toBe(SPLIT);
+		await namesEpisode(2, 'back where 2 begins');
+		expect(asks()).toBe(before);
+	});
+
+	it('with the switch off, Next plays the next episode', async () => {
+		freshSteps('named-next-off');
+		await openEpisodeOne(null);
+		await until(() => nextButton()?.disabled === false, 'Next open');
+		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
+		nextButton()!.click();
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+	});
+
 	it('with the switch on, a press on a card the file does not hold plays that episode', async () => {
 		freshSteps('named-cards-other');
 		const { video } = await openEpisodeOne(2, { split: SPLIT });

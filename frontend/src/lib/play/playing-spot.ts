@@ -108,3 +108,15 @@ export function previousPress(at: {
 }): MoveInFile | null {
 	return at.spot.episode === at.episode ? null : moveIn(0, at.stream);
 }
+
+/** What Next does within the file on screen: none yet, where Next
+ *  steps past the file. */
+export function nextPress(at: {
+	episode: number;
+	served: ServedFile;
+	spot: Place;
+	stream: StreamState;
+}): { episode: number; move: MoveInFile } | null {
+	void at;
+	return null;
+}

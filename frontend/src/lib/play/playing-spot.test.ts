@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import {
 	cardPress,
 	playingSpot,
+	nextPress,
 	previousPress,
 	streamStateOf,
 	type PressAt,
@@ -296,6 +297,65 @@ describe('streamStateOf', () => {
 					const state = streamStateOf({ handedOff, holding, heading });
 					if (holding || heading !== null) expect(state).toBe('starting');
 					else expect(state).toBe(handedOff ? 'away' : 'live');
+				}
+			)
+		);
+	});
+});
+
+describe('nextPress', () => {
+	const spotAt = (point: number, served: ServedFile = JOINED) =>
+		playingSpot({ episode: 1, served, point, held: null });
+
+	it('goes on to where the later episode the file holds begins, within the stream, as it stands', () => {
+		const at = { episode: 1, served: JOINED, spot: spotAt(100) };
+		expect(nextPress({ ...at, stream: 'live' })).toEqual({
+			episode: 2,
+			move: { kind: 'seek', to: 1440 }
+		});
+		expect(nextPress({ ...at, stream: 'starting' })).toEqual({
+			episode: 2,
+			move: { kind: 'wait' }
+		});
+		expect(nextPress({ ...at, stream: 'away' })).toEqual({
+			episode: 2,
+			move: { kind: 'back', to: 1440 }
+		});
+	});
+
+	it('is none past the split, and where nothing later is known, in any state', () => {
+		for (const stream of ['live', 'starting', 'away'] as const) {
+			expect(nextPress({ episode: 1, served: JOINED, spot: spotAt(1500), stream })).toBeNull();
+			for (const served of [
+				{ covers: 2, split: null },
+				{ covers: null, split: null },
+				{ covers: 1, split: 1440 }
+			]) {
+				expect(nextPress({ episode: 1, served, spot: spotAt(100, served), stream })).toBeNull();
+			}
+		}
+	});
+
+	it('moves to the later episode exactly where the spot is before the split, as the stream stands', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 200 }),
+				fc.integer({ min: 1, max: 3 }),
+				fc.integer({ min: 1, max: 3000 }),
+				fc.double({ min: 0, max: 6000, noNaN: true }),
+				(episode, more, split, point) => {
+					const served = { covers: episode + more, split };
+					const spot = playingSpot({ episode, served, point, held: null });
+					const moves = {
+						live: { kind: 'seek', to: split },
+						starting: { kind: 'wait' },
+						away: { kind: 'back', to: split }
+					} as const;
+					for (const stream of ['live', 'starting', 'away'] as const) {
+						expect(nextPress({ episode, served, spot, stream })).toEqual(
+							point < split ? { episode: episode + more, move: moves[stream] } : null
+						);
+					}
 				}
 			)
 		);
