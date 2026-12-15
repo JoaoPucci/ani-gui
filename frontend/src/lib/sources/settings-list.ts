@@ -114,7 +114,7 @@ export function createSourcesControl(deps: SourcesDeps) {
 		saveOff: deps.saveOff,
 		storedOff: deps.storedOff,
 		failed: deps.failed,
-		reread,
+		reread: () => reread(true),
 		changed: deps.changed
 	});
 	const { flips } = switches;
@@ -127,10 +127,12 @@ export function createSourcesControl(deps: SourcesDeps) {
 		}
 	}
 
-	async function reread(): Promise<boolean> {
+	// `lasting` for the switches' queue, whose presses are decided on
+	// what it reads even once the page is left.
+	async function reread(lasting = false): Promise<boolean> {
 		const asked = switches.writes();
 		try {
-			const read = await deps.read();
+			const read = await (lasting ? deps.read(true) : deps.read());
 			// A write started or ended meanwhile, and reads again itself.
 			if (asked === switches.writes())
 				set({ rows: withFlips(newerHealth(view.rows, read.sources), flips) });

@@ -10,7 +10,9 @@
  * drawn free that the save leaves the last on. So a press that would
  * switch a source off while a save is out waits for the saves before
  * it to land and is decided on the rows read after them: it switches
- * if the backend now allows it, and says why not if not. Until then
+ * if the backend now allows it, and says why not if not. When those
+ * rows could not be read, the press is sent and the backend decides:
+ * it refuses a list that leaves no source on. Until then
  * the switch stays as drawn and "Check now" leaves the source out. A
  * press that switches a source on can never leave none on, and flips
  * at once.
@@ -73,6 +75,9 @@ export function createSwitches(host: SwitchesHost) {
 	// Moves when a switch's write starts and when it ends: rows asked
 	// for before it moved may predate that write, and are set aside.
 	let writes = 0;
+	// The rows could not be read after the last save: they may predate
+	// it, so a waiting press is not decided on them.
+	let unread = false;
 
 	async function save(id: string, on: boolean, press: number): Promise<void> {
 		writes += 1;
@@ -88,7 +93,7 @@ export function createSwitches(host: SwitchesHost) {
 			if (lastPress[id] === press) delete flips[id];
 			writes += 1;
 		}
-		await host.reread();
+		unread = !(await host.reread());
 	}
 
 	function flip(id: string, on: boolean): void {
@@ -101,7 +106,11 @@ export function createSwitches(host: SwitchesHost) {
 	async function decide(id: string, on: boolean, press: number): Promise<void> {
 		if (lastPress[id] !== press) return;
 		unhold(id);
-		const outcome = waited(host.rows(), id, on);
+		let outcome = waited(host.rows(), id, on);
+		// Rows not read since the save before may say a lock that save
+		// lifted: the backend decides, and refuses a list that leaves no
+		// source on.
+		if (outcome === 'locked' && unread) outcome = 'switch';
 		if (outcome === 'locked') host.nudge();
 		if (outcome !== 'switch') {
 			delete flips[id];

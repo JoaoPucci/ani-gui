@@ -34,7 +34,8 @@
 		saveOff: (off: string[], told: boolean) => Promise<void>;
 		/** A write that failed, for the page's error block. */
 		failed: (error: unknown) => void;
-		/** The page's visit: its reads end with it. */
+		/** The page's visit: its reads end with it, but for those the
+		 *  switches' queue decides its presses on, which outlives it. */
 		signal: AbortSignal;
 	}
 	let { storedOff, saveOff, failed, signal }: Props = $props();
@@ -49,7 +50,7 @@
 		said: null
 	});
 	const control = createSourcesControl({
-		read: () => sourcesList({ signal }),
+		read: (lasting) => sourcesList(lasting ? {} : { signal }),
 		check: (id) => sourcesCheck(id),
 		saveOff: (off, told) => saveOff(off, told),
 		storedOff: () => storedOff(),
