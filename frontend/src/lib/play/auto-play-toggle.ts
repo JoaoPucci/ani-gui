@@ -3,10 +3,13 @@
  * saves it in turn with every settings write ($lib/settings/field-writes).
  *
  * Only the latest press answers for the switch. When its save fails,
- * the switch goes back to the value stored (the one the last landed
- * save sent, or the one shown before the first press) and the viewer
- * is told. A save superseded by a later press leaves the answer to
- * that press's save, which lands or fails after it.
+ * the switch goes back to the value the settings hold, read again, and
+ * the viewer is told. The page's own value may be older than what the
+ * settings hold: it read them as it opened. When they cannot be read,
+ * the switch goes back to the last value known (the one the last landed
+ * save sent, or the one shown before the first press). A save
+ * superseded by a later press, or a read made after a failure while a
+ * later press was made, leaves the answer to that press.
  */
 
 import type { Config } from '$lib/api';
@@ -18,7 +21,7 @@ export interface AutoPlayToggleDeps {
 	save(value: boolean): Promise<Config>;
 	/** The save failed and the switch went back: tell the viewer. */
 	failed(): void;
-	/** The value the settings hold, read again. Stub: unused. */
+	/** The value the settings hold, read again. */
 	stored(): Promise<boolean>;
 }
 
@@ -36,6 +39,12 @@ export function createAutoPlayToggle(deps: AutoPlayToggleDeps) {
 		try {
 			stored = (await deps.save(next)).auto_play_next;
 		} catch {
+			if (mine !== latest) return;
+			try {
+				stored = await deps.stored();
+			} catch {
+				// Unreadable: the last value known.
+			}
 			if (mine !== latest) return;
 			deps.show(stored);
 			deps.failed();
