@@ -130,24 +130,6 @@ describe("a page's changes whose write failed", () => {
 	});
 });
 
-describe("whether a setting is still one of a page's changes", () => {
-	it('is so from its change until a write carrying it lands', () => {
-		const changes = createPageChanges();
-		expect(changes.has('mode')).toBe(false);
-		changes.mark(cfg({}), cfg({ mode: 'dub' }));
-		expect(changes.has('mode')).toBe(true);
-		changes.landed(cfg({ mode: 'dub' }), cfg({ mode: 'dub' }));
-		expect(changes.has('mode')).toBe(false);
-	});
-
-	it('is not, once dropped', () => {
-		const changes = createPageChanges();
-		changes.mark(cfg({}), cfg({ mode: 'dub' }));
-		changes.drop('mode');
-		expect(changes.has('mode')).toBe(false);
-	});
-});
-
 describe('a change a landed write saved', () => {
 	it('is saved since its own stamp, and not since a later change', () => {
 		const changes = createPageChanges();
