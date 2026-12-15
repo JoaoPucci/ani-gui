@@ -745,7 +745,8 @@
 	// (its bar, the episode buttons' current one, the strip, the window's
 	// title, the breadcrumb, the start veil), what a press on an
 	// episode's card or Previous does in the file on screen, and where
-	// the switch picks up ($lib/play/pick-switch).
+	// the switch picks up when the picker is closed, as from the slip
+	// ($lib/play/pick-switch).
 	// In a file that holds a later episode too, that is the episode the
 	// moment is in; while the picker is open on the file it opened in,
 	// the place it opened at ($lib/play/playing-spot).
