@@ -165,7 +165,8 @@ describe('switchToPick', () => {
 
 	it.each([
 		['the claim', 'claim'],
-		['the remembered choices', 'choices']
+		['the remembered choices', 'choices'],
+		['the card row', 'row']
 	] as const)(
 		'frees the lock and carries nothing when %s throws before the switch',
 		async (_what, step) => {
@@ -302,6 +303,7 @@ describe('switchToPick', () => {
 		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
 		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
 		expect(w.busy).toBe(false);
+		expect(w.carried).toBeNull();
 	});
 
 	it('claims the player once, as the switch runs, and hands the switch that claim', async () => {
