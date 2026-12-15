@@ -51,7 +51,7 @@ import { StepsBook } from '../../src/lib/availability/steps-book.svelte';
 import { askSteps } from '../../src/lib/availability/steps-ask';
 import { goto } from '$app/navigation';
 import { __resetApiBaseForTests } from '../../src/lib/api';
-import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
+import { __resetPlayCacheForTests, getOrFireNow, makeKey } from '../../src/lib/play/play-cache';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { rememberAudio, storedAudio } from '../../src/lib/play/audio-choice';
 import { __resetSwitchAudioForTests } from '../../src/lib/play/switch-audio';
@@ -764,6 +764,25 @@ describe('switching to the pick', () => {
 		expect(url.searchParams.get('guess')).toBeNull();
 		expect(recoveryResume.consume(RIGHT, 2)).toBe(74);
 		expect(toastStore.items).toEqual([]);
+	});
+
+	it("asks its own play of the pick, not one some other page warmed for the pick's episode", async () => {
+		// A warm of the pick's episode fired without the card, answered: it
+		// never asked whether its row keeps the card's line.
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		await getOrFireNow(makeKey(RIGHT, 2, 'sub'), async () => ({
+			session_id: 'warmed',
+			media_url: '/s/w/file.mp4',
+			media_kind: 'mp4',
+			cache_hit: false,
+			subtitles: []
+		}));
+		videoAt(74);
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+		await until(() => pickPlay() !== undefined, "the switch's own play of the pick");
+		expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('card_row')).toBe(CARD);
 	});
 
 	it("asks the pick's steps in the copy the pick's play names", async () => {
