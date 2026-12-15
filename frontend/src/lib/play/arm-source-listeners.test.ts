@@ -988,13 +988,33 @@ describe('where the stream is on its way to', () => {
 		video.dispatchEvent(new Event('seeked'));
 	}
 
-	it('is the kept point from the attach until its seek lands there, then nothing', () => {
+	it('is the kept point from the attach until its seek lands, then nothing', () => {
 		savePosition('show-a', 6, 600, 1420, positions);
 		const start = armed();
 		expect(start.heading()).toBe(600);
+		// A seek before its own, landing elsewhere, leaves it on its way.
+		seekedAt(300);
+		expect(start.heading()).toBe(600);
 		metadataWith(1420);
 		expect(start.heading()).toBe(600);
-		seekedAt(300);
+		seekedAt(600);
+		expect(start.heading()).toBeNull();
+	});
+
+	it('is nothing once its own seek lands, even off the point: the playhead is where it went', () => {
+		savePosition('show-a', 6, 600, 1420, positions);
+		const start = armed();
+		metadataWith(1420);
+		seekedAt(603);
+		expect(start.heading()).toBeNull();
+	});
+
+	it("is the point while the engine's own start lands near it, then its own seek's", () => {
+		savePosition('show-a', 6, 600, 1420, positions);
+		const start = armed({ startedAtPoint: true });
+		seekedAt(599);
+		expect(start.heading()).toBeNull();
+		metadataWith(1420);
 		expect(start.heading()).toBe(600);
 		seekedAt(600);
 		expect(start.heading()).toBeNull();
