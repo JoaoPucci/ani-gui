@@ -5725,11 +5725,13 @@
 			switchOwn={playLink.chosen ? switchPreview.ownFor(switchKey(playLink.chosen.ref)) : null}
 			shown={detail}
 			onSwitch={async () => {
-				// Only a pick that was saved: a failed one leaves its error in
-				// the picker, and an earlier pick's switch is not this one.
-				// From the place the picker opened at.
+				// Only a pick that was saved, on the session still on screen: a
+				// failed one leaves its error in the picker, an earlier pick's
+				// switch is not this one, and a session the player moved to
+				// meanwhile is not the one the pick was made on. From the place
+				// the picker opened at.
 				const from = pickerPlace ?? undefined;
-				if (await playLink.confirm()) void switchToPick(from);
+				if (await playLink.confirmHere()) void switchToPick(from);
 			}}
 		/>
 	{/if}
