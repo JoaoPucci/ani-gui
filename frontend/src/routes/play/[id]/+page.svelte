@@ -3680,10 +3680,10 @@
 		// stand at its turn, so it puts back nothing a write before it
 		// saved ($lib/settings/write-chain).
 		void saveField('auto_play_next', next).catch(() => {
-			// Persist failure doesn't undo the local toggle — the user
-			// asked for it now, and the next play action still runs the
-			// updated decision. The settings file will be re-attempted
-			// on the next change.
+			// A failed save doesn't undo the local toggle: the user asked
+			// for it now, and this page's next play action still runs the
+			// updated decision. It is not tried again: a later write sends
+			// only its own change, so the stored setting stays as it was.
 		});
 	}
 
