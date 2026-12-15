@@ -1744,18 +1744,18 @@
 	beforeNavigate((nav) => navigationClaims.started(nav));
 	/** The player's steps that wait, and the viewer's actions that pass
 	 *  them over (a switch to another episode or show, a move within the
-	 *  file, a recheck, a hand-off): a step holds the page while the
-	 *  visit, the episode and the one named are the same (in a file that
-	 *  holds two, a seek across where the later begins names another),
-	 *  the page is still here, no navigation away started and no other
-	 *  step or action started since ($lib/navigation/held). A recovery
-	 *  the player starts by itself is not the viewer's, and passes over
-	 *  nothing. */
+	 *  file or a seek that leaves the player naming another episode, a
+	 *  recheck, a hand-off): a step holds the page while the visit and
+	 *  the episode are the same, the page is still here, no navigation
+	 *  away started and no other step or action started since
+	 *  ($lib/navigation/held). Playback passing into the later episode by
+	 *  itself passes over nothing, nor does a recovery the player starts
+	 *  by itself: neither is the viewer's. */
 	const actions = pageActions({
 		visit: () => visit,
 		gone: () => gone,
 		claim: () => navigationClaims.claim(),
-		place: () => `${episodeNum}:${spotEpisode}`
+		place: () => episodeNum
 	});
 	/**
 	 * Write back what the re-ask learned about the show.
@@ -2616,8 +2616,12 @@
 		// A seek reports its new point at once; its `timeupdate` waits
 		// for the media there. The Up next card goes as the seek starts.
 		const onSeeking = () => {
+			const named = spotEpisode;
 			currentTime = v.currentTime;
 			videoEnded = v.ended;
+			// A seek that leaves the player naming another episode is the
+			// viewer's step: what waited was decided for the one named.
+			if (spotEpisode !== named) actions.started();
 		};
 		const onDuration = () => {
 			duration = isFinite(v.duration) ? v.duration : 0;
@@ -3885,8 +3889,8 @@
 	/** A move within the file on screen ($lib/play/playing-spot): a seek
 	 *  while its stream is live, nothing while it starts, and the viewer
 	 *  back on it from another player there. A move made is the viewer's
-	 *  step, as a switch to another episode is: a step that waits for the
-	 *  steps' answer passes over it ($lib/navigation/held). */
+	 *  step, as a switch to another episode is: it passes over a step
+	 *  that waits for the steps' answer ($lib/navigation/held). */
 	function moveInFile(move: MoveInFile) {
 		if (move.kind === 'wait' || !videoEl) return;
 		actions.started();
