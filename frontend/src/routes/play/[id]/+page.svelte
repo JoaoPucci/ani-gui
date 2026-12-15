@@ -179,6 +179,7 @@
 	import {
 		cardPress,
 		nextPress,
+		pickerHeld,
 		playingSpot,
 		pointInFile,
 		previousPress,
@@ -720,8 +721,14 @@
 	// The place the picker opened at, read from where playback stood
 	// then, which the picker, its step and its switch keep while it is
 	// open: a moment moving past a split while it opens changes none of
-	// them, and the picker holds back a stream that starts under it.
+	// them, and the picker holds back a stream that starts under it. The
+	// player names it while the file it opened in is on screen; a move
+	// under the picker (auto-play's step) leaves the player naming the
+	// file on screen, and the picker the place it opened at.
 	let pickerPlace = $state<Place | null>(null);
+	let pickerFile = $state<string | null>(null);
+	/** The file on screen: the episode the play of this show opened. */
+	const fileOnScreen = $derived(`${id}#${episodeNum}`);
 	/** Where playback stands in the file on screen, at `playhead`: a
 	 *  stream on its way to its resume point stands at that point until
 	 *  its seek lands, and one a handoff let go of where it was let go
@@ -740,14 +747,19 @@
 	// episode's card or Previous does in the file on screen, and where
 	// the switch picks up ($lib/play/pick-switch).
 	// In a file that holds a later episode too, that is the episode the
-	// moment is in; while the picker is open, the place it opened at
-	// ($lib/play/playing-spot).
+	// moment is in; while the picker is open on the file it opened in,
+	// the place it opened at ($lib/play/playing-spot).
 	const spot = $derived(
 		playingSpot({
 			episode: episodeNum,
 			served: servedFile,
 			point: standsIn(currentTime),
-			held: playLink.open ? pickerPlace : null
+			held: pickerHeld({
+				open: playLink.open,
+				place: pickerPlace,
+				openedIn: pickerFile,
+				file: fileOnScreen
+			})
 		})
 	);
 	const spotEpisode = $derived(spot.episode);
@@ -763,7 +775,10 @@
 			heading: startHeading()
 		});
 	}
-	const switchFrom = $derived(spot);
+	// Where the picker's step says the switch picks up, and where it
+	// does: while the picker is open, the place it opened at, whatever
+	// moved under it.
+	const switchFrom = $derived(playLink.open && pickerPlace ? pickerPlace : spot);
 	/** Open the picker on the place playback stands at now. */
 	function openLinkPicker() {
 		pickerPlace = playingSpot({
@@ -772,6 +787,7 @@
 			point: standsAt(),
 			held: null
 		});
+		pickerFile = fileOnScreen;
 		void playLink.start(pickerPlace.episode);
 	}
 	let duration = $state(0);
@@ -5893,8 +5909,8 @@
 				// failed one leaves its error in the picker, an earlier pick's
 				// switch is not this one, and a session the player moved to
 				// meanwhile is not the one the pick was made on. From the place
-				// the picker opened at.
-				const from = pickerPlace ?? undefined;
+				// the step names: the one the picker opened at.
+				const from = switchFrom;
 				if (await playLink.confirmHere()) void switchToPick(from);
 			}}
 		/>
