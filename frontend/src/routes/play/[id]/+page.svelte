@@ -188,6 +188,7 @@
 		type StreamState
 	} from '$lib/play/playing-spot';
 	import { pickerHeld } from '$lib/play/picker-hold';
+	import { seekIsStep } from '$lib/play/seek-step';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -755,17 +756,20 @@
 	// moment is in ($lib/play/playing-spot); while the picker is open on
 	// the play it opened in, the place it opened at
 	// ($lib/play/picker-hold).
+	const heldSpot = $derived(
+		pickerHeld({
+			open: playLink.open,
+			place: pickerPlace,
+			openedIn: pickerPlay,
+			play: playOnScreen
+		})
+	);
 	const spot = $derived(
 		playingSpot({
 			episode: episodeNum,
 			served: servedFile,
 			point: standsIn(currentTime),
-			held: pickerHeld({
-				open: playLink.open,
-				place: pickerPlace,
-				openedIn: pickerPlay,
-				play: playOnScreen
-			})
+			held: heldSpot
 		})
 	);
 	const spotEpisode = $derived(spot.episode);
@@ -885,6 +889,9 @@
 	// transitions to null (we left the interval naturally or via
 	// the click).
 	let lastAutoSkipped = $state<string | null>(null);
+	// Where the page's own seek goes, until the element reports a seek:
+	// a seek reported elsewhere is not that one.
+	let ownSeekTo: number | null = null;
 	$effect(() => {
 		// A resume seek on its way is not to be moved off its point;
 		// the skip comes once the hold reveals.
@@ -900,7 +907,9 @@
 			(activeSkip.skip_type === 'ed' && config.auto_skip_ed);
 		if (enabled) {
 			lastAutoSkipped = key;
-			videoEl.currentTime = activeSkip.end_time + 0.05;
+			// The page's own seek: no step of the viewer's.
+			ownSeekTo = activeSkip.end_time + 0.05;
+			videoEl.currentTime = ownSeekTo;
 		}
 	});
 
@@ -2617,11 +2626,23 @@
 		// for the media there. The Up next card goes as the seek starts.
 		const onSeeking = () => {
 			const named = spotEpisode;
+			const own = ownSeekTo !== null && Math.abs(v.currentTime - ownSeekTo) < 0.5;
+			ownSeekTo = null;
 			currentTime = v.currentTime;
 			videoEnded = v.ended;
-			// A seek that leaves the player naming another episode is the
-			// viewer's step: what waited was decided for the one named.
-			if (spotEpisode !== named) actions.started();
+			// A seek of the viewer's whose point names another episode is
+			// their step: what waited was decided for the one named
+			// ($lib/play/seek-step).
+			const step = seekIsStep({
+				episode: episodeNum,
+				served: servedFile,
+				held: heldSpot,
+				readIn: playheadOf,
+				named,
+				to: v.currentTime,
+				own
+			});
+			if (step) actions.started();
 		};
 		const onDuration = () => {
 			duration = isFinite(v.duration) ? v.duration : 0;

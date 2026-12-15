@@ -27,6 +27,7 @@ export interface SeekReading {
 
 /** Whether the seek `s` leaves the player naming another episode. */
 export function seekIsStep(s: SeekReading): boolean {
+	if (s.own) return false;
 	const point = pointInFile({ episode: s.episode, readIn: s.readIn, point: s.to });
 	return (
 		playingSpot({ episode: s.episode, served: s.served, held: s.held, point }).episode !== s.named
