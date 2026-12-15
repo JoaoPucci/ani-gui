@@ -57,7 +57,25 @@ afterEach(() => {
 	app = null;
 	target.remove();
 	delete (window as unknown as { aniGui?: unknown }).aniGui;
+	vi.useRealTimers();
 });
+
+/** Start the clock at `at`, this computer's time, and let it run on.
+ *  A row gives the time alone on the day it is read and the day with
+ *  it before, so a case that reads the real clock draws the other form
+ *  when it runs just past midnight. Only `Date` is faked: the page's
+ *  timers and the waits below stay real. Each poll of `vi.waitFor`
+ *  also moves the faked clock on 50 ms, which no case here is near a
+ *  day's edge to notice. */
+function clockFrom(at: Date) {
+	vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+	vi.setSystemTime(at);
+}
+
+/** `secs` as the row gives it: `options` say which form. */
+function timeOf(secs: number, options: Intl.DateTimeFormatOptions): string {
+	return new Intl.DateTimeFormat('en', options).format(secs * 1000);
+}
 
 /** Open the window with the rollout switch `on` or off. */
 function launchedWith(on: boolean) {
@@ -259,15 +277,37 @@ describe('with the rollout switch on', () => {
 
 	it('a source that does not answer says since when, and that the app skips it', async () => {
 		launchedWith(true);
+		clockFrom(new Date(2026, 11, 16, 12, 0));
 		const since = Math.floor(Date.now() / 1000) - 900;
 		useBackend([[row('first', { reachable: false, since, strikes: 2 }), ALL_ON[1], ALL_ON[2]]]);
 		app = mount(SettingsPage, { target });
 		await vi.waitFor(() => expect(rowOf('first')).not.toBeNull(), { timeout: 3000 });
-		const time = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit' }).format(
-			since * 1000
-		);
+		const time = timeOf(since, { hour: '2-digit', minute: '2-digit' });
 		expect(rowOf('first')?.textContent).toContain(m.settings_sources_unreachable({ time }));
 		expect(rowOf('first')?.textContent).toContain(m.settings_sources_unreachable_note());
+	});
+
+	it('a source that has not answered since before midnight gives the day with the time', async () => {
+		launchedWith(true);
+		clockFrom(new Date(2026, 11, 16, 0, 5));
+		const since = Math.floor(Date.now() / 1000) - 900;
+		useBackend([[row('first', { reachable: false, since, strikes: 2 }), ALL_ON[1], ALL_ON[2]]]);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(rowOf('first')).not.toBeNull(), { timeout: 3000 });
+		const dated = timeOf(since, {
+			month: 'short',
+			day: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit'
+		});
+		const text = rowOf('first')?.textContent ?? '';
+		expect(text).toContain(m.settings_sources_unreachable({ time: dated }));
+		expect(text).not.toContain(
+			m.settings_sources_unreachable({
+				time: timeOf(since, { hour: '2-digit', minute: '2-digit' })
+			})
+		);
+		expect(text).toContain(m.settings_sources_unreachable_note());
 	});
 
 	it('a switch saves the switched-off list, and the rows are read again', async () => {
