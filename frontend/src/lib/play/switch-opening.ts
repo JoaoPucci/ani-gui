@@ -47,10 +47,12 @@ export function switchStep(
 	from: { episode: number; seconds: number }
 ): SwitchStep {
 	if (answer === 'pending') return { own: 'pending', range: null, seconds: from.seconds };
-	const { file, asked } = switchOpening(answer, from.episode);
+	const { place, file, asked } = switchOpening(answer, from.episode);
 	const own = answer.episode === null ? null : { episode: String(answer.episode) };
-	// The video the play asks for, as the player will name it.
-	const range = unitRange(playingUnit(asked, answer.holds_to ?? null));
+	// The video the play asks for, as the player will name it. A file
+	// the place opens inside holds the place at least.
+	const last = Math.max(answer.holds_to ?? asked, file ? place : asked);
+	const range = unitRange(playingUnit(asked, last));
 	if (range === null) return { own, range: null, seconds: from.seconds };
 	// The card's place is carried into the video from where its file
 	// begins, as the switch carries it; the pick's own is where it was
