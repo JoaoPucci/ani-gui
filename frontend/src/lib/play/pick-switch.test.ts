@@ -163,6 +163,35 @@ describe('switchToPick', () => {
 		expect(w.requests).toEqual([]);
 	});
 
+	it.each([
+		['the claim', 'claim'],
+		['the remembered choices', 'choices']
+	] as const)(
+		'frees the lock and carries nothing when %s throws before the switch',
+		async (_what, step) => {
+			const w = world({
+				[step]: () => {
+					throw new Error('refused');
+				}
+			});
+			await expect(switchToPick(PICK, w.deps)).rejects.toThrow('refused');
+			expect(w.log).toEqual(['pause', 'resume']);
+			expect(w.busy).toBe(false);
+			expect(w.carried).toBeNull();
+			expect(w.requests).toEqual([]);
+		}
+	);
+
+	it('lets go playing nothing when tidying up after a switch that played throws', async () => {
+		const w = world({
+			takeAudio: () => {
+				throw new Error('refused');
+			}
+		});
+		await expect(switchToPick(PICK, w.deps)).rejects.toThrow('refused');
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
+	});
+
 	it('says nothing and resumes nothing once the viewer left', async () => {
 		const w = world({}, 'abandoned');
 		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
