@@ -3467,7 +3467,9 @@
 						req.version,
 						undefined,
 						args.caption,
-						undefined,
+						// A play naming the card's row is kept apart from one
+						// fired without it ($lib/play/play-cache).
+						args.card_row,
 						args.place
 					),
 					(emit, signal) => playStream(args, emit, signal),
