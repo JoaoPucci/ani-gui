@@ -42,10 +42,10 @@ export interface SourceStart {
 	endHold(): void;
 	/** Where the stream is on its way to: the point its resume seek
 	 *  goes to — the start, when a point is forgotten on a stream started
-	 *  at it — from the attach until that seek lands there; null once it
-	 *  has, or with nowhere to seek. Until then the element reads zero,
-	 *  or its start, wherever the hold stands: a handoff ends the hold
-	 *  with the seek still to come. */
+	 *  at it — from the attach until that seek lands; null once it has,
+	 *  or with nowhere to seek ($lib/play/resume-heading). Before the
+	 *  seek is issued the element reads zero, or its start, wherever the
+	 *  hold stands: a handoff ends the hold with the seek still to come. */
 	heading(): number | null;
 }
 

@@ -1,10 +1,12 @@
 /**
  * Where a stream attached at a resume point is on its way to: the point
- * its resume seek goes to, from the attach until a seek lands within
- * reach of it ($lib/play/resume-hold's `SEEK_LANDED_WITHIN_S`). The
- * element reads zero, or the stream's start, until then, whatever the
- * resume hold does. The attach ($lib/play/arm-source-listeners) says
- * where each seek of its own goes, and when none is coming.
+ * its resume seek goes to, from the attach until that seek lands,
+ * wherever it lands, or, before it is issued, until a seek lands within
+ * reach of the point ($lib/play/resume-hold's `SEEK_LANDED_WITHIN_S`):
+ * the engine starting there. Before its seek is issued the element reads
+ * zero, or the stream's start, whatever the resume hold does. The attach
+ * ($lib/play/arm-source-listeners) says where each seek of its own goes,
+ * and when none is coming.
  */
 
 import { SEEK_LANDED_WITHIN_S } from './resume-hold';
@@ -31,14 +33,20 @@ export interface ResumeHeading {
 /** Watch `video`, on its way to `startAt` (null: nowhere). */
 export function resumeHeading(video: Seekable, startAt: number | null): ResumeHeading {
 	let heading = startAt;
+	// Whether a seek of the attach's own is out: wherever it lands, the
+	// stream is there. Before it, only a seek landing near the point —
+	// the engine starting at it — is the way there.
+	let own = false;
 	const landed = () => {
-		if (heading !== null && Math.abs(video.currentTime - heading) <= SEEK_LANDED_WITHIN_S) {
-			heading = null;
-		}
+		if (heading === null) return;
+		if (own || Math.abs(video.currentTime - heading) <= SEEK_LANDED_WITHIN_S) heading = null;
 	};
 	video.addEventListener('seeked', landed);
 	return {
-		seeking: (seconds) => void (heading = seconds),
+		seeking: (seconds) => {
+			heading = seconds;
+			own = true;
+		},
 		none: () => void (heading = null),
 		read: () => heading,
 		stop: () => video.removeEventListener('seeked', landed)
