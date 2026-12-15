@@ -2594,6 +2594,9 @@
 		currentTime = 0;
 		duration = 0;
 		videoEnded = false;
+		// A seek of the page's the element never reported went with the
+		// stream: a seek on the next one is not it.
+		ownSeekTo = null;
 		if (videoEl) {
 			videoEl.removeAttribute('src');
 			videoEl.load();
