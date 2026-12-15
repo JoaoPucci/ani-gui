@@ -7,17 +7,15 @@
  * not yet seen saved on top ($lib/settings/page-changes). A typed
  * value's write waits for the typing to stop ($lib/settings/typed-write);
  * a switch saves its switched-off list ($lib/settings/sources-off-save);
- * a language pick saves and then reloads ($lib/settings/locale-picks,
- * $lib/settings/apply-locale); a player type change asks the backend
+ * a language pick saves and then reloads ($lib/settings/locale-saves); a player type change asks the backend
  * first ($lib/settings/kind-change). A close of the window waits for
  * what is held back ($lib/settings/pending-writes).
  */
 
 import type { Config, ExternalPlayerKind } from '$lib/api';
-import { applyLocale } from './apply-locale';
 import type { ErrorAction } from './error-block';
 import { createKindChange, type AskCommand } from './kind-change';
-import { createLocalePicks } from './locale-picks';
+import { createLocaleSaves } from './locale-saves';
 import { createPageChanges } from './page-changes';
 import type { HeldWrites } from './pending-writes';
 import { saveSourcesOff } from './sources-off-save';
@@ -125,19 +123,15 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 	// While the page is open, a close of the window sends it first.
 	const releaseTyped = deps.pending.hold(typedWrite);
 
-	const picks = createLocalePicks({
+	const setLocale = createLocaleSaves({
 		changes,
-		inUse: deps.locale.inUse,
+		read: deps.read,
+		write: deps.write,
+		persist: (next) => persist(next),
 		stored: () => storedLocale,
-		known: deps.locale.known,
 		left: () => left,
-		// The language in use is the page's again: the select shows it,
-		// and no later save carries a pick not saved.
-		putBack: (locale) => {
-			const cfg = deps.read();
-			if (cfg) deps.write({ ...cfg, locale });
-			changes.drop('locale');
-		}
+		drain: () => within(deps.pending.flush(), READ_WAIT_MS),
+		locale: deps.locale
 	});
 
 	// What the command becomes is the backend's to say.
@@ -178,24 +172,8 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 				off
 			);
 		},
-		/** The language picked: saved, then the app reloads into it, once
-		 *  every write held back or still out has landed, within the same
-		 *  bound as a close's. Only the latest pick, once saved, reloads;
-		 *  one not saved is put back, and the error block says why. Order
-		 *  (save, then reload) is load-bearing ($lib/settings/apply-locale). */
-		setLocale(locale: string): void {
-			const cfg = deps.read();
-			if (!cfg) return;
-			const pick = picks.begin();
-			void applyLocale(locale, cfg, {
-				persist: (next) => pick.settle(persist(next)),
-				current: pick.current,
-				drain: () => within(deps.pending.flush(), READ_WAIT_MS),
-				setRuntimeLocale: deps.locale.reload
-			}).catch(() => {
-				/* not saved: the error block already says so */
-			});
-		},
+		/** The language picked ($lib/settings/locale-saves). */
+		setLocale,
 		/** The player type picked. */
 		setKind(kind: ExternalPlayerKind): void {
 			void changeKind(kind);
