@@ -463,10 +463,11 @@
 	// $lib/play/episode-number.
 	const episodeNum = $derived(parseEpisodeNumber(page.url.searchParams.get('episode')) ?? 1);
 	// How far the file playing goes when its play said it holds the
-	// episodes after this one too ($lib/play/play-url-covers): Next, from
-	// past where the later one begins, steps past them (before it, Next
-	// moves to it within the file, $lib/play/playing-spot), and finishing
-	// the file marks the last watched.
+	// episodes after this one too ($lib/play/play-url-covers): Next steps
+	// past them (where the play says where the later one begins, only from
+	// past that point; before it, Next moves to it within the file,
+	// $lib/play/playing-spot), and finishing the file marks the last
+	// watched.
 	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
 	// The copy the session was served in, none or `standard` for the
 	// numbered copy ($lib/play/play-url): the copy the kept files and
