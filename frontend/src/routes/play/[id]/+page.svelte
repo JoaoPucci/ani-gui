@@ -303,7 +303,7 @@
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
 	import { holdPlayback } from '$lib/play/hold-playback';
-	import { writeSettings } from '$lib/settings/write-chain';
+	import { saveField } from '$lib/settings/field-writes';
 	import GuessSlip from '$lib/components/GuessSlip.svelte';
 	import DubSlip from '$lib/components/DubSlip.svelte';
 	import GuessMark from '$lib/components/GuessMark.svelte';
@@ -3679,7 +3679,7 @@
 		// In turn with every Settings write, on the settings as they
 		// stand at its turn, so it puts back nothing a write before it
 		// saved ($lib/settings/write-chain).
-		void writeSettings((cur) => ({ ...cur, auto_play_next: next })).catch(() => {
+		void saveField('auto_play_next', next).catch(() => {
 			// Persist failure doesn't undo the local toggle — the user
 			// asked for it now, and the next play action still runs the
 			// updated decision. The settings file will be re-attempted

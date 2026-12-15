@@ -32,7 +32,6 @@
 	} from '$lib/settings/error-block';
 	import { describeError } from '$lib/play/error-copy';
 	import { describeSettingsFailure } from '$lib/settings/failure-copy';
-	import { createKindChange } from '$lib/settings/kind-change';
 	import {
 		createStandardLookup,
 		standardHint,
@@ -45,12 +44,9 @@
 		isLocale as paraglideIsLocale,
 		setLocale as paraglideSetLocale
 	} from '$lib/paraglide/runtime';
-	import { applyLocale } from '$lib/settings/apply-locale';
-	import { createLocalePicks } from '$lib/settings/locale-picks';
 	import type { WatchOrder } from '$lib/api';
 	import { flagOn } from '$lib/flags';
 	import SourceList from '$lib/sources/SourceList.svelte';
-	import { saveSourcesOff } from '$lib/settings/sources-off-save';
 	import {
 		READ_WAIT_MS,
 		saveLanded,
@@ -58,9 +54,8 @@
 		within,
 		writeSettings
 	} from '$lib/settings/write-chain';
-	import { createPageChanges } from '$lib/settings/page-changes';
-	import { createTypedWrite } from '$lib/settings/typed-write';
 	import { pendingWrites } from '$lib/settings/pending-writes';
+	import { createSettingsSaves } from '$lib/settings/settings-saves';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
 		{ key: 'released', label: m.watchorder_setting_released }
@@ -140,108 +135,47 @@
 			});
 	});
 
-	// The settings this page changed and has not yet seen saved
-	// ($lib/settings/page-changes). Every write goes in one chain with
-	// every other of the run, each sending them over the settings as
-	// stored at its turn ($lib/settings/write-chain).
-	const pageChanges = createPageChanges();
-	// The language the last save this page saw land left stored.
-	let storedLocale: string | undefined;
-	// The page has been left: a language pick settling later reloads
-	// nothing ($lib/settings/locale-picks).
-	let left = false;
-	onDestroy(() => (left = true));
 	// A save landed, whichever control made it ($lib/settings/write-chain).
 	function saveDone(sent: Config, actions?: ErrorAction[]) {
-		storedLocale = sent.locale;
 		const next = saveLanded({ savedOrder, errorBlock, savedAt }, sent, Date.now(), actions);
 		savedOrder = next.savedOrder;
 		savedAt = next.savedAt;
 		errorBlock = next.errorBlock;
 	}
-	// Send the page's changes, as the page holds them at the write's
-	// turn, over the settings as the backend then holds them.
-	async function send(actions?: ErrorAction[]) {
-		// The changes the write carries: those made before it is built.
-		let at = pageChanges.stamp();
-		try {
-			const sent = await writeSettings(
-				(stored) => {
-					if (!cfg) throw new Error('the settings were not read');
-					at = pageChanges.stamp();
-					return pageChanges.onto(stored, cfg);
-				},
-				{
-					failed: () => pageChanges.failed(at),
-					landed: (sent) => pageChanges.landed(sent, cfg ?? sent)
+	// The page's saves ($lib/settings/settings-saves): the page holds the
+	// settings and the error block, and hands every change to it.
+	const saves = createSettingsSaves({
+		read: () => cfg,
+		write: (next) => (cfg = next),
+		landed: saveDone,
+		failed: (action, e) => (errorBlock = failed(errorBlock, action, describeSettingsFailure(e))),
+		save: writeSettings,
+		chain: settingsWrites,
+		pending: pendingWrites,
+		askKind: externalPlayerCommandAfterKindChange,
+		locale: {
+			inUse: () => paraglideGetLocale(),
+			known: (l) => paraglideIsLocale(l),
+			// paraglideSetLocale defaults to `reload: true`, the only
+			// reliable way to draw every `m.foo()` call again.
+			reload: (next) => {
+				try {
+					paraglideSetLocale(next as Parameters<typeof paraglideSetLocale>[0]);
+				} catch {
+					/* unknown locale — fall through; the picker's `disabled`
+					   guard should keep this branch unreachable. */
 				}
-			);
-			saveDone(sent, actions);
-			return true;
-		} catch (e) {
-			errorBlock = failed(errorBlock, 'save', describeSettingsFailure(e));
-			return false;
+			}
 		}
-	}
-	// The page holds `next`, and what differs from what it held is its
-	// change ($lib/settings/page-changes).
-	function change(next: Config) {
-		if (cfg) pageChanges.mark(cfg, next);
-		cfg = next;
-	}
-	function persist(next: Config, actions?: ErrorAction[]) {
-		// A typed value's write still waiting is left to go: it sends
-		// the page's changes as they stand when it fires, after this
-		// one, so it saves the typed value even if this write fails,
-		// along with the value this failed write left on the page.
-		change(next);
-		return send(actions);
-	}
-	// A typed value's write, 300 ms after the last keystroke, or as the
-	// page closes ($lib/settings/typed-write). Either way it reads the
-	// settings at its turn: a read inside the page's teardown can
-	// answer a value from before a change Svelte has not flushed yet.
-	// Sent as the page closes, a failure has no page left to be told on.
-	const typedWrite = createTypedWrite(
-		() => void send(),
-		300,
-		() => pendingWrites.report()
-	);
-	// While the page is open, a close of the window sends its typed
-	// value first ($lib/settings/pending-writes).
-	const releaseTyped = pendingWrites.hold(typedWrite);
-	onDestroy(() => {
-		typedWrite.close();
-		releaseTyped();
-		// A change whose save failed goes with the page, once the writes
-		// already out have run (the typed value just sent among them, which
-		// carries it, being built before any other page's next write). A
-		// write the page leaves behind, a switch press or a type change
-		// still held, then carries only what is still to be saved.
-		void settingsWrites()(async () => pageChanges.close());
 	});
+	onDestroy(saves.close);
+	const persist = saves.persist;
 	// The Streaming sources list, with the video sources' rollout switch
 	// on ($lib/sources/SourceList.svelte). Its switches save the
-	// settings with their switched-off list ($lib/settings/sources-off-save).
+	// settings with their switched-off list.
 	const sourcesShown = flagOn('video_sources');
-	const saveOff = (off: string[], told: boolean) =>
-		saveSourcesOff(
-			{
-				read: () => cfg,
-				write: (next) => (cfg = next),
-				changes: pageChanges,
-				save: writeSettings,
-				// Carrying the page's settings, it stands for any save, and
-				// for a failed save of the list only when pressed after it
-				// was told ($lib/sources/switches).
-				landed: (sent) => saveDone(sent, told ? ['save', 'save_sources'] : ['save'])
-			},
-			off
-		);
-	function persistDebounced(next: Config) {
-		change(next); // optimistic
-		typedWrite.typed();
-	}
+	const saveOff = saves.saveOff;
+	const persistDebounced = saves.typed;
 
 	function setMode(mode: 'sub' | 'dub') {
 		if (!cfg) return;
@@ -251,46 +185,8 @@
 		if (!cfg) return;
 		void persist({ ...cfg, download_quality: q });
 	}
-	// The language in use is the page's again: the select shows it, and
-	// no later save carries a pick not saved.
-	const localePicks = createLocalePicks({
-		changes: pageChanges,
-		inUse: () => paraglideGetLocale(),
-		stored: () => storedLocale,
-		known: (l) => paraglideIsLocale(l),
-		left: () => left,
-		putBack: (locale) => {
-			if (cfg) cfg = { ...cfg, locale };
-			pageChanges.drop('locale');
-		}
-	});
 	function setLocale(l: string) {
-		if (!cfg) return;
-		// Order (persist → runtime flip) is load-bearing for the
-		// preload's "config wins" policy — see $lib/settings/apply-locale
-		// and its tests for the why. paraglideSetLocale defaults to
-		// `reload: true`, which is the only reliable way to re-render
-		// every `m.foo()` call in the SPA.
-		const pick = localePicks.begin();
-		void applyLocale(l, cfg, {
-			// Only the latest pick, once saved, reloads; one not saved is
-			// put back, and the error block says why ($lib/settings/locale-picks).
-			persist: (next) => pick.settle(persist(next)),
-			current: pick.current,
-			// The reload ends the page: what it holds back, and every write
-			// out, lands first, within the same bound as a close's.
-			drain: () => within(pendingWrites.flush(), READ_WAIT_MS),
-			setRuntimeLocale: (next) => {
-				try {
-					paraglideSetLocale(next as Parameters<typeof paraglideSetLocale>[0]);
-				} catch {
-					/* unknown locale — fall through; the picker's `disabled`
-					   guard should keep this branch unreachable. */
-				}
-			}
-		}).catch(() => {
-			/* not saved: the error block already says so */
-		});
+		saves.setLocale(l);
 	}
 	function setExternalPlayer(value: string) {
 		if (!cfg) return;
@@ -316,24 +212,8 @@
 		iina: m.settings_external_player_kind_iina,
 		custom: m.settings_external_player_kind_custom
 	};
-	// What the command becomes is the backend's to say
-	// ($lib/settings/kind-change.ts).
-	const changeKind = createKindChange(
-		externalPlayerCommandAfterKindChange,
-		() => cfg,
-		(next) => persist(next, ['save', 'save_kind']).then(() => {}),
-		(e) => (errorBlock = failed(errorBlock, 'save_kind', describeSettingsFailure(e))),
-		() => pendingWrites.report()
-	);
-	// A close waits for a change still asked about or saving. Leaving
-	// the page does not stop it, so it stays held until done.
-	const releaseKind = pendingWrites.hold({
-		waiting: changeKind.pending,
-		close: changeKind.drained
-	});
-	onDestroy(() => void changeKind.drained().then(releaseKind));
 	function setExternalPlayerKind(kind: ExternalPlayerKind) {
-		void changeKind(kind);
+		saves.setKind(kind);
 	}
 	function setExternalPlayerCustomArgs(value: string) {
 		if (!cfg) return;

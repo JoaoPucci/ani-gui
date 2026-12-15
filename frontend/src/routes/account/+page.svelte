@@ -21,7 +21,7 @@
 	import { parsePrimaryProvider } from '$lib/account/chip-descriptor';
 	import { primaryAccountStore } from '$lib/account/primary-store.svelte';
 	import { applyPrimarySelection } from '$lib/account/set-primary';
-	import { writeSettings } from '$lib/settings/write-chain';
+	import { saveField } from '$lib/settings/field-writes';
 	import { seedConnectedList } from '$lib/account/connect-seed';
 	import { pkceForProvider } from '$lib/account/pkce-for-provider';
 	import {
@@ -105,10 +105,7 @@
 			config = await applyPrimarySelection(config, value, {
 				// In turn with every Settings write, on the settings as they
 				// stand at its turn ($lib/settings/write-chain).
-				persist: (next) =>
-					writeSettings((cur) => ({ ...cur, primary_account: next.primary_account })).then(
-						() => {}
-					),
+				persist: (next) => saveField('primary_account', next.primary_account).then(() => {}),
 				applyToStore: (p) => primaryAccountStore.set(p),
 				onError: () => toastStore.push({ kind: 'error', message: m.account_primary_save_error() })
 			});

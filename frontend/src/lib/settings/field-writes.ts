@@ -1,6 +1,6 @@
 /**
  * One setting saved from a page other than Settings: the play page's
- * auto-play switch, the account page's primary tracker. Stub.
+ * auto-play switch, the account page's primary tracker.
  */
 
 import type { Config } from '$lib/api';
@@ -13,7 +13,5 @@ export function saveField<K extends keyof Config>(
 	value: Config[K],
 	save: typeof writeSettings = writeSettings
 ): Promise<Config> {
-	void key;
-	void value;
-	return save((stored) => stored);
+	return save((stored) => ({ ...stored, [key]: value }));
 }
