@@ -333,10 +333,12 @@ fn responses() -> Value {
             &SwitchEpisode {
                 episode: Some(7.0),
                 opens: Some(opens),
+                holds_to: Some(2.0),
             },
             &SwitchEpisode {
                 episode: None,
                 opens: None,
+                holds_to: None,
             },
         ),
     );

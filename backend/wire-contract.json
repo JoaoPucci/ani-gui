@@ -3960,6 +3960,7 @@
     "SwitchEpisode": {
       "full": {
         "episode": 7.0,
+        "holds_to": 2.0,
         "opens": {
           "at": 1440,
           "episode": 1.0

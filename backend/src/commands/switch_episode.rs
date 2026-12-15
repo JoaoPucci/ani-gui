@@ -85,6 +85,11 @@ pub struct SwitchEpisode {
     /// earlier episode.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opens: Option<Opens>,
+    /// The last episode of the video the switch's play asks for, when a
+    /// source keeps that video as holding the episodes after it too: the
+    /// player names it for all of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holds_to: Option<f64>,
 }
 
 /// A file that holds the episode a switch opens after an earlier one.
@@ -143,6 +148,7 @@ pub fn switch_across(
     SwitchEpisode {
         episode,
         opens: at.map(|at| Opens { episode: first, at }),
+        holds_to: None,
     }
 }
 

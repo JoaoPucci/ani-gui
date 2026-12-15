@@ -225,12 +225,12 @@ mod across_joined_files {
                 body(serde_json::json!({ "mode": "sub" }))
             )
             .await,
-            serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 } })
+            serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 }, "holds_to": 2.0 })
         );
         // No audio named reads the sub, as the steps route does.
         assert_eq!(
             ask_in(&state, &at_two(), body(serde_json::json!({}))).await,
-            serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 } })
+            serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 }, "holds_to": 2.0 })
         );
     }
 
@@ -243,7 +243,7 @@ mod across_joined_files {
         });
         assert_eq!(
             ask_in(&state, &rows, body).await,
-            serde_json::json!({ "episode": null, "opens": { "episode": 1.0, "at": 1440 } })
+            serde_json::json!({ "episode": null, "opens": { "episode": 1.0, "at": 1440 }, "holds_to": 2.0 })
         );
     }
 
@@ -268,7 +268,7 @@ mod across_joined_files {
                 body(serde_json::json!({ "mode": "sub", "version": "standard" }))
             )
             .await,
-            serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 } })
+            serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 }, "holds_to": 2.0 })
         );
     }
 

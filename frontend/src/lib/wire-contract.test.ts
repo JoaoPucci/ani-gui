@@ -993,7 +993,8 @@ const RESPONSES: Record<string, Record<string, string>> = {
 	} satisfies Spec<LinkVerdict>,
 	SwitchEpisode: {
 		episode: 'number|null',
-		opens: '?object'
+		opens: '?object',
+		holds_to: '?number'
 	} satisfies Spec<SwitchEpisode>,
 	SwitchOpens: { episode: 'number', at: 'number' } satisfies Spec<SwitchOpens>,
 	HeroPick: { hero: 'string[]', row: 'string[]', walk: 'object' } satisfies Spec<HeroPick>,

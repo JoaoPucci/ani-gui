@@ -1230,6 +1230,10 @@ export interface SwitchOpens {
 export interface SwitchEpisode {
 	episode: number | null;
 	opens?: SwitchOpens;
+	/** The last episode of the video the switch's play asks for, when a
+	 *  source keeps it as holding the ones after its own too: the player
+	 *  names it for all of them. Only the video sources' mode says it. */
+	holds_to?: number;
 }
 
 /** Where a switch opens the show picked for a card, as the backend

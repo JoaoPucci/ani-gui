@@ -51,7 +51,8 @@ fn the_answer_and_request_speak_the_renderers_wire() {
     assert_eq!(
         serde_json::to_value(SwitchEpisode {
             episode: Some(7.0),
-            opens: None
+            opens: None,
+            holds_to: None
         })
         .unwrap(),
         serde_json::json!({ "episode": 7.0 })
@@ -59,7 +60,8 @@ fn the_answer_and_request_speak_the_renderers_wire() {
     assert_eq!(
         serde_json::to_value(SwitchEpisode {
             episode: None,
-            opens: None
+            opens: None,
+            holds_to: None
         })
         .unwrap(),
         serde_json::json!({ "episode": null })
@@ -70,10 +72,15 @@ fn the_answer_and_request_speak_the_renderers_wire() {
             opens: Some(Opens {
                 episode: 1.0,
                 at: 1_440
-            })
+            }),
+            holds_to: Some(2.0)
         })
         .unwrap(),
-        serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 } })
+        serde_json::json!({
+            "episode": 2.0,
+            "opens": { "episode": 1.0, "at": 1440 },
+            "holds_to": 2.0
+        })
     );
 }
 
@@ -174,6 +181,29 @@ fn the_cards_episode_inside_a_joined_file_of_the_pick_opens_that_file_where_it_b
     }
 }
 
+#[test]
+fn a_switch_names_how_far_the_video_it_opens_goes() {
+    // The card's 2, inside the file of 1 and 2: the file, which holds 2.
+    let inside = switch_across(2.0, None, Some(24), &[], &[GINTAMA]);
+    assert_eq!(
+        (inside.opens, inside.holds_to),
+        (opens(1.0, 1_440), Some(2.0))
+    );
+    // The card's 1, the file's own episode: no place to open past its
+    // start, but the video it plays still holds 2.
+    let first = switch_across(1.0, None, Some(24), &[], &[GINTAMA]);
+    assert_eq!((first.opens, first.holds_to), (None, Some(2.0)));
+    // The pick's own place inside the file, as Continue opens it.
+    let own = switch_across(1.0, Some(2.0), Some(24), &[2.0], &[GINTAMA]);
+    assert_eq!((own.opens, own.holds_to), (opens(1.0, 1_440), Some(2.0)));
+    // An episode no file holds with others, and one Continue goes on to
+    // past the file: a video of its own.
+    for (card, own) in [(3.0, None), (2.5, None), (1.0, Some(2.0))] {
+        let alone = switch_across(card, own, Some(24), &[], &[GINTAMA]);
+        assert_eq!(alone.holds_to, None, "card {card}, own {own:?}");
+    }
+}
+
 proptest! {
     /// Files that hold two episodes, as the sources keep them read
     /// together.
@@ -198,6 +228,17 @@ proptest! {
         // The episode is master's, joins or none.
         prop_assert_eq!(switched.episode, switch_episode(card, own, cap, &part_way));
         let place = switched.episode.unwrap_or(card);
+        // The video the play asks for goes as far as the file kept as
+        // beginning at its episode, and no further than its own episode
+        // where none is.
+        let asked = switched.opens.map_or(place, |file| file.episode);
+        prop_assert_eq!(
+            switched.holds_to,
+            joins
+                .iter()
+                .find(|j| f64::from(j.first) == asked)
+                .map(|j| f64::from(j.last))
+        );
         match switched.opens {
             // A file opened holds the place after its first episode,
             // and opens where the file's own record says it begins.
@@ -244,7 +285,7 @@ proptest! {
         let part_way: Vec<f64> = own.filter(|_| part).into_iter().collect();
         prop_assert_eq!(
             switch_across(card, own, cap, &part_way, &[]),
-            SwitchEpisode { episode: switch_episode(card, own, cap, &part_way), opens: None }
+            SwitchEpisode { episode: switch_episode(card, own, cap, &part_way), opens: None, holds_to: None }
         );
     }
 
