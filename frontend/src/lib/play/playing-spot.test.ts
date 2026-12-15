@@ -47,9 +47,44 @@ describe('playingSpot', () => {
 	it('names the place the picker holds while it is open, wherever the point is', () => {
 		const held = { episode: 2, seconds: 60 };
 		expect(playingSpot({ episode: 1, served: JOINED, point: 10, held })).toEqual(held);
+		// In a file of its episode alone, a place the picker opened at in it.
+		const own = { episode: 1, seconds: 60 };
 		expect(
-			playingSpot({ episode: 1, served: { covers: null, split: null }, point: 10, held })
-		).toBe(held);
+			playingSpot({ episode: 1, served: { covers: null, split: null }, point: 10, held: own })
+		).toBe(own);
+	});
+
+	it('names the file on screen, not a place the picker holds in another file, as after a step under it', () => {
+		// The picker opened at 1, 60 s in; auto-play then stepped to 3.
+		const held = { episode: 1, seconds: 60 };
+		expect(playingSpot({ episode: 3, served: JOINED, point: 10, held })).toEqual({
+			episode: 3,
+			seconds: 10
+		});
+		expect(
+			playingSpot({ episode: 2, served: { covers: null, split: null }, point: 10, held })
+		).toEqual({ episode: 2, seconds: 10 });
+	});
+
+	it('names the place the picker holds exactly while it lies in the file on screen', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 200 }),
+				fc.integer({ min: 1, max: 3000 }),
+				fc.boolean(),
+				fc.integer({ min: -3, max: 3 }),
+				fc.double({ min: 0, max: 6000, noNaN: true }),
+				(episode, split, joined, d, point) => {
+					const heldEpisode = episode + d;
+					fc.pre(heldEpisode >= 1);
+					const served = joined ? { covers: episode + 1, split } : { covers: null, split: null };
+					const held = { episode: heldEpisode, seconds: 60 };
+					const spot = playingSpot({ episode, served, point, held });
+					const inFile = heldEpisode === episode || (joined && heldEpisode === episode + 1);
+					expect(spot).toEqual(inFile ? held : playingSpot({ episode, served, point, held: null }));
+				}
+			)
+		);
 	});
 
 	it('is in the later episode exactly from the split on, and back in the first before it', () => {
