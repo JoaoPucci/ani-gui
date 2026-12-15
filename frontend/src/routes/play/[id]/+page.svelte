@@ -621,7 +621,8 @@
 	// another player (comeBackAt), for the engine to load from: taken by
 	// whichever start of the stream comes first, the return's restart,
 	// the start held for the viewer, or the one after a manifest asked
-	// for again; dropped by another handoff or another stream attaching.
+	// for again, a later handoff meanwhile included: the element still
+	// stands there. Dropped by another stream attaching.
 	let backTo: number | null = null;
 	const takeBackTo = () => {
 		const at = backTo;
@@ -668,7 +669,6 @@
 	 *  engine to stop, is unloaded, and attached again on the viewer's
 	 *  return, exactly where it was. */
 	function stopForHandoff() {
-		backTo = null;
 		endResumeHold();
 		ownVideo.autoplay = false;
 		startWatch.cancel();
