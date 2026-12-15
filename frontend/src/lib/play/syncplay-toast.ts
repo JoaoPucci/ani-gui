@@ -28,7 +28,9 @@ export function syncplayLaunchSuccessToast(args: {
 		kind: 'success',
 		message: args.isSingleVideo
 			? m.play_syncplay_sent_toast_single()
-			: m.play_syncplay_sent_toast({ episode: args.episode }),
+			: args.range
+				? m.play_syncplay_sent_toast_range({ range: args.range })
+				: m.play_syncplay_sent_toast({ episode: args.episode }),
 		duration: 4000
 	};
 }

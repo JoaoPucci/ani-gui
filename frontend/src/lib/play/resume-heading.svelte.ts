@@ -38,8 +38,8 @@ export interface ResumeHeading {
 
 /** Watch `video`, on its way to `startAt` (null: nowhere). */
 export function resumeHeading(video: Seekable, startAt: number | null): ResumeHeading {
-	// Read where playback stands: the player's names follow it
-	// ($lib/play/playing-spot).
+	// Read where playback stands: the change-show picker and its switch
+	// pick up from it.
 	let heading = $state(startAt);
 	// The point the stream resumes at, read by the start veil.
 	let resumes = $state(startAt);

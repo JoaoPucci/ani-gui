@@ -69,8 +69,8 @@ export function episodeNumeral(episode: number): string {
  *  ($lib/play/playing-unit): each end as `episodeNumeral` writes it,
  *  joined as the pages write a joined file's; one episode's alone. */
 export function unitNumeral(first: number, last: number | null): string {
-	void last;
-	return episodeNumeral(first);
+	if (last === null || last <= first) return episodeNumeral(first);
+	return `${episodeNumeral(first)}–${episodeNumeral(last)}`;
 }
 
 /** The episode numbered `episode` on any of the cached episode `pages`

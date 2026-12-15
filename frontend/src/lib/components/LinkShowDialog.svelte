@@ -29,6 +29,7 @@
 	import {
 		candidateMeta,
 		createDialogFocus,
+		episodeWarning,
 		listBody,
 		listStatus,
 		switchHint
@@ -88,6 +89,10 @@
 		/** On the player: the show playing, known before the candidates
 		 *  are. */
 		shown?: KitsuAnimeRef | null;
+		/** On the player: the episodes the video playing holds, when it
+		 *  holds more than one ("1–2", $lib/play/playing-unit), as the
+		 *  picker opened: its body and its warning name them. */
+		playingRange?: string | null;
 	}
 	let {
 		open,
@@ -111,7 +116,8 @@
 		switchEpisode = null,
 		onSwitch,
 		switchOwn = null,
-		shown = null
+		shown = null,
+		playingRange = null
 	}: Props = $props();
 
 	/** Whether the answer is "switch now or keep watching". */
@@ -205,7 +211,8 @@
 							playing,
 							episode,
 							savedTitle,
-							current: shown ?? candidates?.find((c) => c.current)?.ref ?? null
+							current: shown ?? candidates?.find((c) => c.current)?.ref ?? null,
+							range: playingRange
 						})}
 					</p>
 				{/if}
@@ -222,9 +229,11 @@
 						{/if}
 						{#if warnings.includes('episode')}
 							<li>
-								{(playing ? m.play_link_warning_episode : m.detail_link_warning_episode)({
+								{episodeWarning({
+									playing,
 									episode,
-									count: String(chosen.ref.episode_count ?? '')
+									count: String(chosen.ref.episode_count ?? ''),
+									range: playingRange
 								})}
 							</li>
 						{/if}

@@ -104,8 +104,9 @@ export function listBody(o: {
 }): string {
 	const title = o.savedTitle;
 	if (!o.playing) return m.detail_link_dialog_body({ episode: o.episode, title });
-	return single(o.current)
-		? m.play_link_dialog_body_single({ title })
+	if (single(o.current)) return m.play_link_dialog_body_single({ title });
+	return o.range
+		? m.play_link_dialog_body_range({ range: o.range, title })
 		: m.play_link_dialog_body({ episode: o.episode, title });
 }
 
@@ -118,10 +119,10 @@ export function episodeWarning(o: {
 	count: string;
 	range?: string | null;
 }): string {
-	return (o.playing ? m.play_link_warning_episode : m.detail_link_warning_episode)({
-		episode: o.episode,
-		count: o.count
-	});
+	if (!o.playing) return m.detail_link_warning_episode({ episode: o.episode, count: o.count });
+	return o.range
+		? m.play_link_warning_episodes({ range: o.range, count: o.count })
+		: m.play_link_warning_episode({ episode: o.episode, count: o.count });
 }
 
 /** Where a switch to `to` picks up: the episode and the time, or the

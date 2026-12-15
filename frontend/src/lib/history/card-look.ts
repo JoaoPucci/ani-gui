@@ -135,7 +135,15 @@ export function cardText(
 	 *  holds the ones after `episodeNumber` too. */
 	last: number | null = null
 ): CardText {
-	void last;
+	if (!singleVideo && last !== null && last > episodeNumber) {
+		return {
+			show,
+			tag: episodeNumber,
+			title: null,
+			episodeLabel: null,
+			range: `${episodeNumber}–${last}`
+		};
+	}
 	const title = episode?.canonical_title ?? null;
 	return {
 		show,

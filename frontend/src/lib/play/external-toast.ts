@@ -52,7 +52,9 @@ export function externalLaunchSuccessToast(args: {
 		kind: 'success',
 		message: args.isSingleVideo
 			? m.play_external_sent_toast_single({ player })
-			: m.play_external_sent_toast({ episode: args.episode, player }),
+			: args.range
+				? m.play_external_sent_toast_range({ range: args.range, player })
+				: m.play_external_sent_toast({ episode: args.episode, player }),
 		duration: 4000
 	};
 }

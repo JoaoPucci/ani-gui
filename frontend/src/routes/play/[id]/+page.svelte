@@ -175,20 +175,8 @@
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
-	import type { Place, ServedFile } from '$lib/play/file-place';
-	import {
-		cardPress,
-		nextPress,
-		playingSpot,
-		pointInFile,
-		previousPress,
-		streamStateOf,
-		veilResumeTime,
-		type MoveInFile,
-		type StreamState
-	} from '$lib/play/playing-spot';
-	import { pickerHeld } from '$lib/play/picker-hold';
-	import { seekIsStep } from '$lib/play/seek-step';
+	import { holdsOf, placeAt, type Place, type ServedFile } from '$lib/play/file-place';
+	import { playingUnit, unitHolds, unitRange } from '$lib/play/playing-unit';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -465,12 +453,16 @@
 	// $lib/play/episode-number.
 	const episodeNum = $derived(parseEpisodeNumber(page.url.searchParams.get('episode')) ?? 1);
 	// How far the file playing goes when its play said it holds the
-	// episodes after this one too ($lib/play/play-url-covers): Next steps
-	// past them (where the play says where the later one begins, only from
-	// past that point; before it, Next moves to it within the file,
-	// $lib/play/playing-spot), and finishing the file marks the last
+	// episodes after this one too ($lib/play/play-url-covers): the player
+	// plays it as one, named for all it holds ($lib/play/playing-unit),
+	// Next steps past them, and finishing the file marks the last
 	// watched.
 	const coversTo = $derived(coversOf(page.url.searchParams, episodeNum));
+	// The video playing, as one unit: its episodes, and their range as
+	// every place the player names what plays says it ("1–2"), or null
+	// for a video of one episode.
+	const unit = $derived(playingUnit(episodeNum, coversTo));
+	const unitLabel = $derived(unitRange(unit));
 	// The copy the session was served in, none or `standard` for the
 	// numbered copy ($lib/play/play-url): the copy the kept files and
 	// holes are read for, whatever was chosen. With the switch off the
@@ -580,9 +572,6 @@
 	// attaches: across a switch the URL names the new session before
 	// its stream is on the element.
 	let lengthFor = $state<string | null>(null);
-	// The episode whose stream the playhead is read from, set as one
-	// attaches: across a step the address names the next episode first.
-	let playheadOf = $state<number | null>(null);
 
 	// Settings-driven: whether to use our custom controls bar in
 	// place of Chromium's native one. Custom gives the timeline
@@ -620,34 +609,19 @@
 	// panel stands in for the slot.
 	// Ends the attached stream's resume hold, if it has one.
 	let endResumeHold: () => void = () => {};
-	// Where a press within the file brings the viewer back to from
-	// another player (comeBackAt), for the engine to load from: taken by
-	// whichever start of the stream comes first, the return's restart,
-	// the start held for the viewer, or the one after a manifest asked
-	// for again, a later handoff meanwhile included: the element still
-	// stands there. Dropped by another stream attaching.
-	let backTo: number | null = null;
-	const takeBackTo = () => {
-		const at = backTo;
-		backTo = null;
-		return at;
-	};
 	// Whether the episode went to another player ($lib/play/handoff-gate).
 	// Until the viewer comes back to the embedded player nothing starts
 	// it again by itself: the engine is stopped, the element does not
 	// autoplay, a stream attaching meanwhile does not load, and the
 	// recoveries, retries and auto-play stand down. Coming back is the
 	// element's own `play` (its button, Space, a click, a media key,
-	// picture-in-picture), picking an episode, a move within a file that
-	// holds two episodes ($lib/play/playing-spot), or Reload.
+	// picture-in-picture), picking an episode, or Reload.
 	// The handoff's state ($lib/play/handoff-gate): the episode handed
 	// off, a start held for the viewer, a pick waiting for its stream,
 	// and whether the attached engine was started. The page only wires
 	// it to the element and the engine.
 	const handoff = new HandoffGate(
-		// From where a move within the file brings the viewer back to, if
-		// one does; else from where the engine left off.
-		() => hls?.startLoad(takeBackTo() ?? -1),
+		() => hls?.startLoad(),
 		// A manifest the handoff cut off is asked for again; the engine,
 		// its listeners and the fragment-loop guard stay as they are,
 		// and so do the cues of any sidecar track on the video
@@ -716,88 +690,39 @@
 	const streamLoading = $derived(startPhase === 'starting' || startPhase === 'stalled');
 	let currentTime = $state(0);
 	// What the file on screen holds, as its play said: only a play with
-	// the switch on says where a later episode begins, so with it off
-	// the file's episode is the one named.
+	// the switch on says where a later episode begins.
 	const servedFile = $derived<ServedFile>({ covers: coversTo, split: coversSplit });
 	// The place the picker opened at, read from where playback stood
-	// then, which the picker, its step and its switch keep while it is
-	// open: a moment moving past a split while it opens changes none of
-	// them, and the picker holds back a stream that starts under it. The
-	// player names it while the play it opened in is on screen; a move
-	// under the picker (auto-play's step, or a new play of the same
-	// episode) leaves the player naming the file on screen, and the
-	// picker the place it opened at.
+	// then, and the episodes the video playing held, which the picker,
+	// its step and its switch keep while it is open: a moment moving on
+	// while it opens changes none of them, nor does a move of the player
+	// under it (auto-play's step, or a new play of the same episode),
+	// and the picker holds back a stream that starts under it.
 	let pickerPlace = $state<Place | null>(null);
-	let pickerPlay = $state<string | null>(null);
-	/** The play on screen: of this show's episode, in its session. A
-	 *  new play of the same episode (a Reload, a recovery) is another,
-	 *  which can say what the one before did not, as where a later
-	 *  episode begins in its file. */
-	const playOnScreen = $derived(`${id}#${episodeNum}#${sessionId}`);
+	let pickerRange = $state<string | null>(null);
 	/** Where playback stands in the file on screen, at `playhead`: a
 	 *  stream on its way to its resume point stands at that point until
 	 *  its seek lands, and one a handoff let go of where it was let go
 	 *  of, as a Reload reads it. */
 	const pointAt = (playhead: number) => startHeading() ?? handoff.reloadPoint(playhead);
-	/** Where playback stands in the file on screen at `playhead`: its
-	 *  start while the playhead is another episode's stream's
-	 *  ($lib/play/playing-spot). */
-	const standsIn = (playhead: number) =>
-		pointInFile({ episode: episodeNum, readIn: playheadOf, point: pointAt(playhead) });
 	/** Where playback stands now, read from the element itself. */
-	const standsAt = () => standsIn(videoEl?.currentTime ?? currentTime);
-	// The spot playback is at: the episode the player names everywhere
-	// (its bar, the episode buttons' current one, the strip, the window's
-	// title, the breadcrumb, the start veil), what a press on an
-	// episode's card or Previous does in the file on screen, and, with
-	// the picker closed, the same reading the slip's switch makes of
-	// where it picks up ($lib/play/pick-switch).
-	// In a file that holds a later episode too, that is the episode the
-	// moment is in ($lib/play/playing-spot); while the picker is open on
-	// the play it opened in, the place it opened at
-	// ($lib/play/picker-hold).
-	const heldSpot = $derived(
-		pickerHeld({
-			open: playLink.open,
-			place: pickerPlace,
-			openedIn: pickerPlay,
-			play: playOnScreen
-		})
-	);
-	const spot = $derived(
-		playingSpot({
-			episode: episodeNum,
-			served: servedFile,
-			point: standsIn(currentTime),
-			held: heldSpot
-		})
-	);
-	const spotEpisode = $derived(spot.episode);
-	/** How the stream on screen stands to a move of the viewer's within
-	 *  it ($lib/play/playing-spot): on its way to its resume point, handed
-	 *  to another player, or live. The handoff is no state the page
-	 *  follows, but only a press tells handed off from live: Previous
-	 *  reads the same either way. */
-	function streamState(): StreamState {
-		return streamStateOf({
-			handedOff: handoff.handedOff,
-			holding: resumeHolding,
-			heading: startHeading()
-		});
-	}
+	const standsAt = () => pointAt(videoEl?.currentTime ?? currentTime);
+	/** The place a point `seconds` into the file on screen is at: in a
+	 *  file that holds a later episode too, past where that begins, the
+	 *  time into it, which a switch picks up from
+	 *  ($lib/play/file-place). */
+	const placeIn = (seconds: number): Place =>
+		placeAt(episodeNum, seconds, holdsOf(episodeNum, servedFile));
 	// Where the picker's step says the switch picks up, and where it
 	// does: while the picker is open, the place it opened at, whatever
 	// moved under it.
-	const switchFrom = $derived(playLink.open && pickerPlace ? pickerPlace : spot);
+	const switchFrom = $derived(
+		playLink.open && pickerPlace ? pickerPlace : placeIn(pointAt(currentTime))
+	);
 	/** Open the picker on the place playback stands at now. */
 	function openLinkPicker() {
-		pickerPlace = playingSpot({
-			episode: episodeNum,
-			served: servedFile,
-			point: standsAt(),
-			held: null
-		});
-		pickerPlay = playOnScreen;
+		pickerPlace = placeIn(standsAt());
+		pickerRange = unitLabel;
 		void playLink.start(pickerPlace.episode);
 	}
 	let duration = $state(0);
@@ -889,9 +814,6 @@
 	// transitions to null (we left the interval naturally or via
 	// the click).
 	let lastAutoSkipped = $state<string | null>(null);
-	// Where the page's own seek goes, until the element reports a seek:
-	// a seek reported elsewhere is not that one.
-	let ownSeekTo: number | null = null;
 	$effect(() => {
 		// A resume seek on its way is not to be moved off its point;
 		// the skip comes once the hold reveals.
@@ -907,9 +829,7 @@
 			(activeSkip.skip_type === 'ed' && config.auto_skip_ed);
 		if (enabled) {
 			lastAutoSkipped = key;
-			// The page's own seek: no step of the viewer's.
-			ownSeekTo = activeSkip.end_time + 0.05;
-			videoEl.currentTime = ownSeekTo;
+			videoEl.currentTime = activeSkip.end_time + 0.05;
 		}
 	});
 
@@ -1752,15 +1672,12 @@
 	const navigationClaims = createNavigationClaims();
 	beforeNavigate((nav) => navigationClaims.started(nav));
 	/** The player's steps that wait, and the viewer's actions that pass
-	 *  them over (a switch to another episode or show, a move within the
-	 *  file or a seek of the viewer's into another episode than the one
-	 *  named, a recheck, a hand-off): a step holds the page while the
-	 *  visit and the episode are the same, the page is still here, no
-	 *  navigation away started and no other step or action started
-	 *  since ($lib/navigation/held). Playback passing into the later
-	 *  episode by itself passes over nothing, nor does the page's own
-	 *  skip of an opening or ending, nor a recovery the player starts by
-	 *  itself: none is the viewer's. */
+	 *  them over (a switch to another episode or show, a recheck, a
+	 *  hand-off): a step holds the page while the visit and the episode
+	 *  are the same, the page is still here, no navigation away started
+	 *  and no other step or action started since ($lib/navigation/held).
+	 *  A recovery the player starts by itself is not the viewer's, and
+	 *  passes over nothing. */
 	const actions = pageActions({
 		visit: () => visit,
 		gone: () => gone,
@@ -2205,25 +2122,8 @@
 	const around = $derived(playerSteps.of('player')?.around);
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
 	const nextEpisodeNum = $derived(around?.next.episode ?? null);
-	// Past where the later episode begins in the file on screen, Previous
-	// goes back to the file's own start, within the stream: closed while
-	// the stream is on its way to its resume point, and bringing the
-	// viewer back to it while it is handed to another player
-	// ($lib/play/playing-spot). Live or handed off, it reads the same.
-	const previousHere = $derived(
-		previousPress({ episode: episodeNum, spot, stream: streamState() })
-	);
-	const hasPrev = $derived(
-		previousHere !== null ? previousHere.kind !== 'wait' : around?.previous.open === true
-	);
+	const hasPrev = $derived(around?.previous.open === true);
 	const hasNext = $derived(around?.next.open === true);
-	// Before where the later episode begins in the file on screen, Next
-	// goes on to it, within the stream, as its card does: closed while
-	// the stream is on its way to its resume point ($lib/play/playing-spot).
-	// Auto-play, at the file's end, is past it.
-	const nextHere = $derived(
-		nextPress({ episode: episodeNum, served: servedFile, spot, stream: streamState() })
-	);
 
 	/** What finishing the file of `episode` does when its play said it
 	 *  holds the episodes after it up to `covers` ($lib/play/finished-file):
@@ -2336,15 +2236,19 @@
 	// has paginated away from the page that contains their current ep.
 	// The episode the start veil shows: a switch's target while it is on
 	// its way, else the one playing.
-	const veilEpisode = $derived(switchBusy && switchTarget !== null ? switchTarget : spotEpisode);
+	const veilEpisode = $derived(switchBusy && switchTarget !== null ? switchTarget : episodeNum);
+	// The last episode the video it shows holds, named with it as one.
+	const veilLast = $derived(switchBusy && switchTarget !== null ? null : unit.last);
 	const veilEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), veilEpisode));
-	// Where the attached stream resumes, as the time into the episode the
-	// veil names: in a file that holds a later episode too, past where
-	// that one begins, the time into the later one.
-	const veilResumeAt = $derived(
-		veilResumeTime({ episode: episodeNum, served: servedFile, point: startResumeAt() })
+	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), episodeNum));
+	// The episode's own title, where the video is that episode's alone:
+	// one that holds several is named for all of them.
+	const currentEpisodeTitle = $derived(
+		unitLabel === null ? (currentEpisodeMeta?.canonical_title ?? null) : null
 	);
-	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), spotEpisode));
+	// What the player names as playing, where it names it in short (the
+	// episode buttons, the window's title, the breadcrumb).
+	const playingShort = $derived(unitLabel ?? String(episodeNum));
 
 	const totalEpisodePages = $derived.by(() => {
 		// Display bound (stripCap), not the action cap — the pager must
@@ -2481,7 +2385,7 @@
 		if (offered !== null && show !== null) joinsSeen = { show, offered };
 		return offered ?? (knownRow === UNKNOWN_ROW && !availabilityResolved ? last : null);
 	});
-	const stripTile = $derived(tileOf(spotEpisode, stripOffered));
+	const stripTile = $derived(tileOf(episodeNum, stripOffered));
 	let stripEpisode: number | null = null;
 	$effect(() => {
 		const ep = stripTile;
@@ -2594,9 +2498,6 @@
 		currentTime = 0;
 		duration = 0;
 		videoEnded = false;
-		// A seek of the page's the element never reported went with the
-		// stream: a seek on the next one is not it.
-		ownSeekTo = null;
 		if (videoEl) {
 			videoEl.removeAttribute('src');
 			videoEl.load();
@@ -2629,24 +2530,8 @@
 		// A seek reports its new point at once; its `timeupdate` waits
 		// for the media there. The Up next card goes as the seek starts.
 		const onSeeking = () => {
-			const named = spotEpisode;
-			const own = ownSeekTo !== null && Math.abs(v.currentTime - ownSeekTo) < 0.5;
-			ownSeekTo = null;
 			currentTime = v.currentTime;
 			videoEnded = v.ended;
-			// A seek of the viewer's whose point names another episode is
-			// their step: what waited was decided for the one named
-			// ($lib/play/seek-step).
-			const step = seekIsStep({
-				episode: episodeNum,
-				served: servedFile,
-				held: heldSpot,
-				readIn: playheadOf,
-				named,
-				to: v.currentTime,
-				own
-			});
-			if (step) actions.started();
 		};
 		const onDuration = () => {
 			duration = isFinite(v.duration) ? v.duration : 0;
@@ -2762,8 +2647,6 @@
 		teardown();
 		attachedUrl = mediaUrl;
 		lengthFor = untrack(() => sessionId);
-		playheadOf = untrack(() => episodeNum);
-		backTo = null;
 		// A new engine, not started yet; and a stream the viewer picked
 		// while the episode was handed off ends the handoff: it plays
 		// here, as any pick does.
@@ -2937,7 +2820,7 @@
 			// the viewer comes back.
 			const startHere = () => {
 				handoff.engineStarted();
-				startEngine(engine, takeBackTo() ?? startAt);
+				startEngine(engine, startAt);
 			};
 			hls.on(Hls.Events.MANIFEST_PARSED, () => {
 				handoff.manifestParsed();
@@ -3236,7 +3119,7 @@
 		pageTrail.name(page.url.pathname, [
 			{ label: m.breadcrumb_home(), href: '/' },
 			{ label: title ?? m.breadcrumb_anime(), href: showHref, show: true },
-			{ label: m.play_head_title_episode_prefix({ episode: String(spotEpisode) }) }
+			{ label: m.play_head_title_episode_prefix({ episode: playingShort }) }
 		]);
 	});
 
@@ -3852,13 +3735,6 @@
 	// the answer it waited for leaves it nowhere to go: it counts as
 	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
-		// Read again as pressed: the handoff is no state the label follows.
-		// Its shortcut as its button: no move while a switch is on its way.
-		const here = previousPress({ episode: episodeNum, spot, stream: streamState() });
-		if (here !== null) {
-			if (!switchBusy) moveInFile(here);
-			return;
-		}
 		if (!hasPrev) return;
 		withSteps((around) => {
 			actions.started();
@@ -3869,17 +3745,6 @@
 		});
 	}
 	function onNext() {
-		// Read again as pressed, as Previous is.
-		const here = nextPress({
-			episode: episodeNum,
-			served: servedFile,
-			spot,
-			stream: streamState()
-		});
-		if (here !== null) {
-			if (!switchBusy) moveInFile(here.move);
-			return;
-		}
 		if (!nextOpen) return;
 		withSteps((around) => {
 			actions.started();
@@ -3892,53 +3757,12 @@
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
 		if (n === null) return;
-		// The card marked playing does nothing; the other episode the file
-		// on screen holds is a move within it ($lib/play/playing-spot).
-		const press = cardPress(n, {
-			episode: episodeNum,
-			served: servedFile,
-			spot,
-			current: stripTile,
-			stream: streamState()
-		});
-		if (press.kind === 'playing') return;
-		if (press.kind !== 'play') {
-			moveInFile(press);
-			return;
-		}
+		// The video playing holds it: its card is the one playing, and a
+		// press does nothing ($lib/play/playing-unit).
+		if (n === episodeNum || n === stripTile || unitHolds(unit, n)) return;
 		comeBackWith();
 		actions.started();
 		void switchToEpisode(n);
-	}
-
-	/** A move within the file on screen ($lib/play/playing-spot): a seek
-	 *  while its stream is live, nothing while it starts, and the viewer
-	 *  back on it from another player there. A move made is the viewer's
-	 *  step, as a switch to another episode is: it passes over a step
-	 *  that waits for the steps' answer ($lib/navigation/held). */
-	function moveInFile(move: MoveInFile) {
-		if (move.kind === 'wait' || !videoEl) return;
-		actions.started();
-		if (move.kind === 'back') comeBackAt(move.to);
-		else videoEl.currentTime = move.to;
-	}
-	/** The viewer back on the embedded player from another, at `to` in
-	 *  the file on screen: a stream the handoff unloaded (none attached)
-	 *  attaches again there, exactly, 0:00 included, where its return
-	 *  would resume at the playhead it was let go of at; an attached one
-	 *  is sought there and plays, its engine, however it starts again,
-	 *  told to load from `to`. */
-	function comeBackAt(to: number) {
-		if (!videoEl) return;
-		const unloaded = attachedUrl === null;
-		backTo = unloaded ? null : to;
-		comeBack();
-		if (unloaded) {
-			recoveryResume.carry(id, episodeNum, to);
-			return;
-		}
-		videoEl.currentTime = to;
-		videoEl.play().catch(() => {});
 	}
 
 	// The "Auto-play on/off" button next to the episode-nav cluster
@@ -3991,7 +3815,9 @@
 	// the `externalBusy` flag (existing m.play_external_launching()
 	// label) so the user has feedback even before the toast lands.
 	let externalBusy = $state(false);
-	let externalError = $state<{ episode: number; message: string } | null>(null);
+	let externalError = $state<{ episode: number; range: string | null; message: string } | null>(
+		null
+	);
 
 	// Syncplay launch — mirrors the external-player flow: pause the
 	// embedded video, hand the URL to Syncplay's binary (Syncplay
@@ -4007,6 +3833,7 @@
 	// syncplay.pl wouldn't recover those.
 	let syncplayError = $state<{
 		episode: number;
+		range: string | null;
 		message: string;
 		isSpawnFailure: boolean;
 	} | null>(null);
@@ -4148,6 +3975,8 @@
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
+		// The episodes the video holds, as the player names them.
+		const range = unitLabel;
 		const cfg = config;
 		const mode = playingAudio;
 		const launch = { kitsuId: id, mode, episode: ep };
@@ -4202,14 +4031,15 @@
 					externalLaunchSuccessToast({
 						episode: ep,
 						kind: cfg.external_player_kind,
-						isSingleVideo: singleVideo
+						isSingleVideo: singleVideo,
+						range
 					})
 				);
 			} else if (outcome.kind === 'failed') {
 				// The ErrorOverlay modal, so the user can't miss it — the
 				// player_spawn_failed case (the configured binary isn't on
 				// PATH) was easy to scroll past as an inline notice.
-				externalError = { episode: ep, message: outcome.message };
+				externalError = { episode: ep, range, message: outcome.message };
 			}
 		} finally {
 			externalBusy = false;
@@ -4230,6 +4060,8 @@
 		// switch while a slow launch is out must not re-head its failure,
 		// re-aim its lookup, or re-word its success toast.
 		const ep = episodeNum;
+		// The episodes the video holds, as the player names them.
+		const range = unitLabel;
 		const mode = playingAudio;
 		const launch = { kitsuId: id, mode, episode: ep };
 		// What the session's own plays name: the card's row and its guess
@@ -4268,13 +4100,16 @@
 				async (e) => describeSyncplayLaunchFailure(e, await otherAudioForFailure(e, launch))
 			);
 			if (outcome.kind === 'played') {
-				toastStore.push(syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo }));
+				toastStore.push(
+					syncplayLaunchSuccessToast({ episode: ep, isSingleVideo: singleVideo, range })
+				);
 			} else if (outcome.kind === 'failed') {
 				// Same routing as onOpenExternal. `isSpawnFailure` drives
 				// whether the modal renders the "Get Syncplay" install link —
 				// only when the binary itself was the problem.
 				syncplayError = {
 					episode: ep,
+					range,
 					message: outcome.message,
 					isSpawnFailure: isSyncplaySpawnFailure(outcome.error)
 				};
@@ -4409,7 +4244,7 @@
 		{detail
 			? singleVideo
 				? `${currentEpisodeMeta?.canonical_title ? `${currentEpisodeMeta.canonical_title} · ` : ''}${detail.canonical_title} · ani-gui`
-				: `${m.play_head_title_episode_prefix({ episode: String(spotEpisode) })}${currentEpisodeMeta?.canonical_title ? ` · ${currentEpisodeMeta.canonical_title}` : ''} · ${detail.canonical_title} · ani-gui`
+				: `${m.play_head_title_episode_prefix({ episode: playingShort })}${currentEpisodeTitle ? ` · ${currentEpisodeTitle}` : ''} · ${detail.canonical_title} · ani-gui`
 			: m.play_head_title_loading()}
 	</title>
 </svelte:head>
@@ -4514,9 +4349,10 @@
 				still={imageProxyUrl(veilEpisodeMeta?.thumbnail?.original ?? null)}
 				poster={npPoster}
 				episode={veilEpisode}
+				last={veilLast}
 				episodeTitle={veilEpisodeMeta?.canonical_title ?? null}
 				showTitle={detail?.canonical_title ?? null}
-				resumeAt={switchBusy ? null : veilResumeAt}
+				resumeAt={switchBusy ? null : startResumeAt()}
 				fullscreen={isFullscreen}
 			/>
 
@@ -5213,7 +5049,9 @@
 							{/if}
 						{:else}
 							<span class="np-ep"
-								>{m.play_now_playing_episode_label({ episode: String(spotEpisode) })}</span
+								>{unitLabel
+									? m.play_now_playing_episodes_label({ range: unitLabel })
+									: m.play_now_playing_episode_label({ episode: String(episodeNum) })}</span
 							>
 							{#if currentEpisodeMeta?.canonical_title}
 								<span class="np-em-dash" aria-hidden="true">—</span>
@@ -5264,13 +5102,11 @@
 								/>
 							</svg>
 							<span class="ep-btn-label"
-								>{m.play_episode_nav_prev_label({
-									episode: String(previousHere !== null ? episodeNum : (prevEpisodeNum ?? ''))
-								})}</span
+								>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum ?? '') })}</span
 							>
 						</button>
 						<button type="button" class="ep-btn ep-current-btn" disabled aria-current="true">
-							<span>{m.play_episode_nav_current_label({ episode: String(spotEpisode) })}</span>
+							<span>{m.play_episode_nav_current_label({ episode: playingShort })}</span>
 							<span class="bars" aria-hidden="true">
 								<span></span><span></span><span></span>
 							</span>
@@ -5279,16 +5115,12 @@
 							type="button"
 							class="ep-btn"
 							onclick={onNext}
-							disabled={nextHere !== null
-								? nextHere.move.kind === 'wait' || switchBusy
-								: !nextOpen || switchBusy || airingIsPending}
+							disabled={!nextOpen || switchBusy || airingIsPending}
 							aria-label={m.play_episode_nav_next_aria_label()}
 							title={m.play_episode_nav_next_aria_label()}
 						>
 							<span class="ep-btn-label"
-								>{m.play_episode_nav_next_label({
-									episode: String(nextHere?.episode ?? nextEpisodeNum ?? '')
-								})}</span
+								>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum ?? '') })}</span
 							>
 							<svg
 								class="ep-btn-icon"
@@ -5771,7 +5603,9 @@
 						     card playing while any episode it holds plays. -->
 						{#each withoutJoinedTails(episodes, cardNumber, stripOffered) as ep, i (ep.id)}
 							{@const n = ep.number ?? ep.relative_number ?? 0}
-							{@const isCurrent = n === stripTile}
+							<!-- Every card of an episode the video playing holds is the
+							     one playing, where the strip draws them apart. -->
+							{@const isCurrent = n === stripTile || unitHolds(unit, n)}
 							{@const epStill = firstUnfailed([ep.thumbnail?.original], failedImages)}
 							{@const epThumb = imageProxyUrl(epStill)}
 							{@const air = epAirState(n, airing)}
@@ -5942,6 +5776,7 @@
 			onCancel={() => playLink.cancel()}
 			switchAt={formatTime(switchFrom.seconds)}
 			switchEpisode={String(switchFrom.episode)}
+			playingRange={pickerRange}
 			switchOwn={playLink.chosen ? switchPreview.ownFor(switchKey(playLink.chosen.ref)) : null}
 			shown={detail}
 			onSwitch={async () => {
@@ -5989,7 +5824,9 @@
 	<ErrorOverlay
 		headline={singleVideo
 			? m.play_error_external_headline_single()
-			: m.play_error_external_headline({ episode: String(externalError.episode) })}
+			: externalError.range
+				? m.play_error_external_headline_range({ range: externalError.range })
+				: m.play_error_external_headline({ episode: String(externalError.episode) })}
 		body={externalError.message}
 		onDismiss={() => (externalError = null)}
 	/>
@@ -6008,7 +5845,9 @@
 	<ErrorOverlay
 		headline={singleVideo
 			? m.play_error_syncplay_headline_single()
-			: m.play_error_syncplay_headline({ episode: String(syncplayError.episode) })}
+			: syncplayError.range
+				? m.play_error_syncplay_headline_range({ range: syncplayError.range })
+				: m.play_error_syncplay_headline({ episode: String(syncplayError.episode) })}
 		body={syncplayError.message}
 		actionLabel={syncplayError.isSpawnFailure
 			? m.play_error_syncplay_get_action_label()

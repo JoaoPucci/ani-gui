@@ -18,18 +18,16 @@ export interface PlayingUnit {
 /** The unit a play of `episode` plays, its file going to `covers` as
  *  its play said (null: it said nothing). */
 export function playingUnit(episode: number, covers: number | null): PlayingUnit {
-	void covers;
-	return { first: episode, last: episode };
+	return { first: episode, last: covers !== null && covers > episode ? covers : episode };
 }
 
 /** The unit's episodes as the pages write a joined file's ("1–2"), or
  *  null for a video of one episode, which is named as before. */
 export function unitRange(unit: PlayingUnit): string | null {
-	void unit;
-	return null;
+	return unit.last > unit.first ? `${unit.first}–${unit.last}` : null;
 }
 
 /** Whether episode `n` is one the unit's video holds. */
 export function unitHolds(unit: PlayingUnit, n: number): boolean {
-	return n === unit.first;
+	return n >= unit.first && n <= unit.last;
 }

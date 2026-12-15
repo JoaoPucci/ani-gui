@@ -25,6 +25,7 @@ import {
 	heldTop,
 	type OfferedEpisodes
 } from '$lib/availability/episode-offer';
+import { joinsInCopy, joinStartingAt } from '$lib/availability/episode-joins';
 
 /** What a show's check said past its count. */
 export interface ShowOffer {
@@ -100,11 +101,9 @@ export function cardUnitLast(
 	episode: number | null,
 	copy: string | null | undefined
 ): number | null {
-	void book;
-	void kitsuId;
-	void episode;
-	void copy;
-	return null;
+	const offer = book[kitsuId];
+	if (episode === null || !offer) return null;
+	return joinStartingAt(episode, joinsInCopy(offer.offered, copy))?.last ?? null;
 }
 
 /** Whether a fresh check has `episode` back: carried, and neither held
