@@ -66,6 +66,8 @@ import { rememberServedCopy, servedCopy } from '../../src/lib/versions/served-co
 import { get } from 'svelte/store';
 import { breadcrumb } from '../../src/lib/breadcrumb';
 import { externalOpenLabel } from '../../src/lib/play/external-label';
+import { saveStartLook } from '../../src/lib/play/start-look';
+import { episodeNumeral } from '../../src/lib/play/start-veil';
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -216,7 +218,8 @@ describe('the player across a file that holds two episodes', () => {
 			split = null as number | null,
 			on = covers !== null,
 			copy = null as string | null,
-			chose = undefined as string | undefined
+			chose = undefined as string | undefined,
+			started = true
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
@@ -286,7 +289,8 @@ describe('the player across a file that holds two episodes', () => {
 		Object.defineProperty(video, 'duration', { configurable: true, get: () => LENGTH });
 		video.dispatchEvent(new Event('loadedmetadata'));
 		video.dispatchEvent(new Event('durationchange'));
-		video.dispatchEvent(new Event('playing'));
+		// Not started: the start veil stays up.
+		if (started) video.dispatchEvent(new Event('playing'));
 		await until(() => asked.some((a) => a.playing === 1), 'where the episode playing goes');
 		return { video, finished, asked };
 	}
@@ -391,6 +395,29 @@ describe('the player across a file that holds two episodes', () => {
 		moveTo(video, 0, 'timeupdate');
 		await settle();
 		expect(named()).toEqual(naming(2));
+	});
+
+	it('with the switch on, the start veil of a stream on its way to a place in 2 names 2, and resumes at the time into 2', async () => {
+		freshSteps('named-veil');
+		// The card look names the episode; the still look only the time.
+		saveStartLook(window.localStorage, 'card');
+		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
+		await openEpisodeOne(2, { split: SPLIT, started: false });
+		const veil = () => target.querySelector('.start-veil');
+		const card = () => ({
+			numeral: veil()?.querySelector('.numeral')?.textContent?.trim(),
+			title: veil()?.querySelector('.card-title')?.textContent?.trim(),
+			caption: veil()?.querySelector('.card-caption')?.textContent?.trim()
+		});
+		const expected = {
+			numeral: episodeNumeral(2),
+			title: 'Episode 2',
+			caption: m.playstart_resuming({ time: '5:00' })
+		};
+		await until(
+			() => JSON.stringify(card()) === JSON.stringify(expected),
+			`the veil naming episode 2 and the time into it: ${JSON.stringify(card())}`
+		);
 	});
 
 	it('with the switch on, a file whose split is not known is named for its own episode throughout', async () => {
