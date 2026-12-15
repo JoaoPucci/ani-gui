@@ -1198,20 +1198,36 @@ export function historyLinkVerdict(
 }
 
 /** What "Switch to it now" asks of the show picked for a card: the
- *  card's row, the episode playing, the pick's count, and its episodes
- *  with a kept position (left part-way). */
+ *  card's row, the episode playing, the pick's count, its episodes
+ *  with a kept position (left part-way), and the audio and copy its
+ *  play names. */
 export interface SwitchEpisodeRequest {
 	pick: string;
 	card: string;
 	episode: number;
 	episode_count: number | null;
 	part_way: number[];
+	/** `dub`, or anything else for the sub. */
+	mode?: string;
+	/** The copy the pick's play names; absent for none named. */
+	version?: string;
+}
+
+/** A file that holds the episode a switch opens after an earlier one:
+ *  the file's first episode, which its play asks for, and where in it
+ *  the episode opened begins, in seconds. */
+export interface SwitchOpens {
+	episode: number;
+	at: number;
 }
 
 /** Where the switch opens the pick: its own episode, further than the
- *  card's, or null for the card's episode and point. */
+ *  card's, or null for the card's episode and point; and, with the
+ *  video sources on, the file that place opens in when a source keeps
+ *  it inside a file of an earlier episode. */
 export interface SwitchEpisode {
 	episode: number | null;
+	opens?: SwitchOpens;
 }
 
 /** Where a switch opens the show picked for a card, as the backend

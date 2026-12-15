@@ -46,6 +46,13 @@ pub struct SwitchArgs {
     /// The pick's episodes with a kept position: left part-way.
     #[serde(default)]
     pub part_way: Vec<f64>,
+    /// The audio the pick plays in: `dub`, or anything else for the
+    /// sub, as the steps route reads it.
+    #[serde(default)]
+    pub mode: Option<String>,
+    /// The copy of the pick its play names: `None` for none named.
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 /// Where a switch opens the pick.
@@ -54,6 +61,20 @@ pub struct SwitchEpisode {
     /// The pick's own episode, further than the card's; `None` keeps
     /// the card's episode and point.
     pub episode: Option<f64>,
+    /// The file the switch opens for the place it names, when that
+    /// place lies inside a file a source keeps as holding it after an
+    /// earlier episode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opens: Option<Opens>,
+}
+
+/// A file that holds the episode a switch opens after an earlier one.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Opens {
+    /// The file's first episode: the one its play asks for.
+    pub episode: f64,
+    /// Where in the file the episode opened begins, in seconds.
+    pub at: u32,
 }
 
 /// The episode Continue opens for a show last watched at `own`: the
@@ -76,6 +97,24 @@ pub fn switch_episode(
     (opened > card_episode).then_some(opened)
 }
 
+/// Where a switch from the card's `card_episode` opens the pick, its
+/// own row at `own`, across `joins`, the files the pick's switched-on
+/// sources keep as holding two episodes.
+#[must_use]
+pub fn switch_across(
+    card_episode: f64,
+    own: Option<f64>,
+    cap: Option<u32>,
+    part_way: &[f64],
+    joins: &[crate::offer::joined::Join],
+) -> SwitchEpisode {
+    let _ = joins;
+    SwitchEpisode {
+        episode: switch_episode(card_episode, own, cap, part_way),
+        opens: None,
+    }
+}
+
 /// Where a switch to `args.pick` from the card `args.card` opens it.
 ///
 /// # Errors
@@ -89,6 +128,7 @@ pub fn plan(state: &AppState, args: &SwitchArgs) -> Result<SwitchEpisode> {
     let own = own.and_then(|r| crate::offer::resume::history_episode(&r.ep_no));
     Ok(SwitchEpisode {
         episode: switch_episode(args.episode, own, args.episode_count, &args.part_way),
+        opens: None,
     })
 }
 

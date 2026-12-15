@@ -719,8 +719,10 @@
         "card",
         "episode",
         "episode_count",
+        "mode",
         "part_way",
-        "pick"
+        "pick",
+        "version"
       ],
       "requires": [
         "card",
@@ -3957,10 +3959,24 @@
     },
     "SwitchEpisode": {
       "full": {
-        "episode": 7.0
+        "episode": 7.0,
+        "opens": {
+          "at": 1440,
+          "episode": 1.0
+        }
       },
       "min": {
         "episode": null
+      }
+    },
+    "SwitchOpens": {
+      "full": {
+        "at": 1440,
+        "episode": 1.0
+      },
+      "min": {
+        "at": 1440,
+        "episode": 1.0
       }
     },
     "TitleRef": {

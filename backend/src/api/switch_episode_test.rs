@@ -136,3 +136,184 @@ async fn a_pick_that_is_no_kitsu_id_is_refused() {
         .expect("oneshot");
     assert!(response.status().is_client_error());
 }
+
+/// The switch with the video sources' rollout switch `on` or off: a
+/// site stood in for every source asked by number, and the pick's
+/// sources keeping its first file as holding episodes 1 and 2 in the
+/// sub, as Gintama's is kept.
+mod across_joined_files {
+    use super::*;
+    use crate::sources::by_number::testing::StoodIn;
+    use crate::sources::facts::ShowScope;
+    use crate::sources::joins::{self, Join};
+    use crate::sources::registry::ORDER;
+    use crate::sources::Audio;
+
+    const PICK: &str = "8063";
+
+    fn state(on: bool) -> crate::scratch::Scratch<Arc<crate::app::AppState>> {
+        let mut providers = crate::provider_set::ProviderSet::for_tests();
+        for id in ORDER {
+            providers = providers.with_site(*id, Arc::new(StoodIn::default()));
+        }
+        let state = crate::offer::testing::state_providing(
+            crate::offer::testing::NOWHERE,
+            crate::offer::mode::decided(on),
+            providers,
+        );
+        for &id in ORDER {
+            joins::record(
+                &state.cache_pool,
+                &ShowScope::new(id, PICK, Audio::Sub),
+                Join {
+                    first: 1,
+                    last: 2,
+                    secs: 2_868,
+                    split: 1_440,
+                },
+            );
+        }
+        state
+    }
+
+    async fn ask_in(
+        state: &crate::scratch::Scratch<Arc<crate::app::AppState>>,
+        rows: &[crate::history::HistoryEntry],
+        body: serde_json::Value,
+    ) -> serde_json::Value {
+        crate::history::write_atomic(&state.history_path, rows).expect("history");
+        let response = test_router(Arc::clone(state))
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/history/switch-episode")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(response.status(), StatusCode::OK);
+        serde_json::from_str(&body_string(response).await).expect("json")
+    }
+
+    /// The pick's own row at 2, the card's at 1, where the card plays.
+    fn at_two() -> [crate::history::HistoryEntry; 2] {
+        [
+            row("1", CARD, 3_000, Some(PICK)),
+            row("2", OWN, 1_000, Some(PICK)),
+        ]
+    }
+
+    fn body(extra: serde_json::Value) -> serde_json::Value {
+        let mut body = serde_json::json!({
+            "pick": PICK, "card": CARD, "episode": 1, "episode_count": 24, "part_way": [2]
+        });
+        body.as_object_mut()
+            .expect("an object")
+            .extend(extra.as_object().expect("an object").clone());
+        body
+    }
+
+    #[tokio::test]
+    async fn with_the_switch_on_a_place_inside_a_joined_file_opens_that_file_where_it_begins() {
+        let state = state(true);
+        assert_eq!(
+            ask_in(
+                &state,
+                &at_two(),
+                body(serde_json::json!({ "mode": "sub" }))
+            )
+            .await,
+            serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 } })
+        );
+        // No audio named reads the sub, as the steps route does.
+        assert_eq!(
+            ask_in(&state, &at_two(), body(serde_json::json!({}))).await,
+            serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 } })
+        );
+    }
+
+    #[tokio::test]
+    async fn with_the_switch_on_the_cards_episode_inside_a_joined_file_opens_that_file() {
+        let state = state(true);
+        let rows = [row("2", CARD, 3_000, Some(PICK))];
+        let body = serde_json::json!({
+            "pick": PICK, "card": CARD, "episode": 2, "episode_count": 24, "mode": "sub"
+        });
+        assert_eq!(
+            ask_in(&state, &rows, body).await,
+            serde_json::json!({ "episode": null, "opens": { "episode": 1.0, "at": 1440 } })
+        );
+    }
+
+    #[tokio::test]
+    async fn another_audio_or_another_copy_is_answered_as_without_joined_files() {
+        let state = state(true);
+        for extra in [
+            serde_json::json!({ "mode": "dub" }),
+            serde_json::json!({ "mode": "sub", "version": "uncensored" }),
+        ] {
+            assert_eq!(
+                ask_in(&state, &at_two(), body(extra.clone())).await,
+                serde_json::json!({ "episode": 2.0 }),
+                "{extra}"
+            );
+        }
+        // The numbered copy named is the one the files are kept for.
+        assert_eq!(
+            ask_in(
+                &state,
+                &at_two(),
+                body(serde_json::json!({ "mode": "sub", "version": "standard" }))
+            )
+            .await,
+            serde_json::json!({ "episode": 2.0, "opens": { "episode": 1.0, "at": 1440 } })
+        );
+    }
+
+    #[tokio::test]
+    async fn with_the_switch_off_the_answer_is_the_released_one_whatever_is_kept() {
+        // The same history and the same kept files, read by nothing: the
+        // answer is the one the released rule gives, field for field.
+        let state = state(false);
+        let asked = body(serde_json::json!({ "mode": "sub" }));
+        let released =
+            crate::commands::switch_episode::switch_episode(1.0, Some(2.0), Some(24), &[2.0]);
+        assert_eq!(released, Some(2.0));
+        assert_eq!(
+            ask_in(&state, &at_two(), asked).await,
+            serde_json::json!({ "episode": released })
+        );
+        let rows = [row("2", CARD, 3_000, Some(PICK))];
+        let card = serde_json::json!({
+            "pick": PICK, "card": CARD, "episode": 2, "episode_count": 24, "mode": "sub"
+        });
+        assert_eq!(
+            ask_in(&state, &rows, card).await,
+            serde_json::json!({ "episode": null })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_hole_at_the_next_episode_does_not_move_the_switch() {
+        // Finished at 2, and every source notes it has nothing at 3: the
+        // switch still opens 3, as Continue names it, and its play says
+        // the episode cannot be played rather than open an earlier one.
+        let state = state(true);
+        for &id in ORDER {
+            crate::sources::notes::note_not_there_at(
+                &state.cache_pool,
+                &ShowScope::new(id, PICK, Audio::Sub),
+                "m3",
+                3,
+                crate::sources::facts::now(),
+            );
+        }
+        let finished = body(serde_json::json!({ "mode": "sub", "part_way": [] }));
+        assert_eq!(
+            ask_in(&state, &at_two(), finished).await,
+            serde_json::json!({ "episode": 3.0 })
+        );
+    }
+}
