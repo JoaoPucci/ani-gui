@@ -1754,13 +1754,13 @@
 	/** The player's steps that wait, and the viewer's actions that pass
 	 *  them over (a switch to another episode or show, a move within the
 	 *  file or a seek of the viewer's into another episode than the one
-	 *  named, a recheck, a hand-off): a step holds the page while the visit and
-	 *  the episode are the same, the page is still here, no navigation
-	 *  away started and no other step or action started since
-	 *  ($lib/navigation/held). Playback passing into the later episode by
-	 *  itself passes over nothing, nor does the page's own skip of an
-	 *  opening or ending, nor a recovery the player starts by itself:
-	 *  none is the viewer's. */
+	 *  named, a recheck, a hand-off): a step holds the page while the
+	 *  visit and the episode are the same, the page is still here, no
+	 *  navigation away started and no other step or action started
+	 *  since ($lib/navigation/held). Playback passing into the later
+	 *  episode by itself passes over nothing, nor does the page's own
+	 *  skip of an opening or ending, nor a recovery the player starts by
+	 *  itself: none is the viewer's. */
 	const actions = pageActions({
 		visit: () => visit,
 		gone: () => gone,
