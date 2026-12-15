@@ -64,6 +64,7 @@ import type { Holds } from './file-place';
 import { playArgsFor } from './owned-play';
 import { playedEpisode } from './played-episode';
 import type { SwitchAudio } from './switch-plan';
+import { switchOpening } from './switch-opening';
 
 export interface SwitchShowDeps {
 	/** The stream for `args`. Rejects when there is none. */
@@ -159,9 +160,7 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// earlier episode, the play asks for the file's first episode, with
 	// the place's beside it, which the backend plays instead when the
 	// file served holds the first alone ($lib/play/opened-inside).
-	const place = own ?? req.episode;
-	const file = planned.opens ?? null;
-	const asked = file?.episode ?? place;
+	const { place, file, asked } = switchOpening(planned, req.episode);
 	// The pick's own place is kept as Continue keeps it, before the
 	// stream is asked for, as Continue's play keeps it: the file the
 	// backend names, or a point kept for the episode past where its
