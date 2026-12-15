@@ -47,7 +47,9 @@ export interface SourceStart {
 	 *  seek is issued the element reads zero, or its start, wherever the
 	 *  hold stands: a handoff ends the hold with the seek still to come. */
 	heading(): number | null;
-	/** The point the stream resumes at, as the start veil says it. */
+	/** The point the stream resumes at, as the start veil says it: null
+	 *  once the length forgets it, where the stream plays from its start
+	 *  ($lib/play/resume-heading.svelte). */
 	resumesAt(): number | null;
 }
 
@@ -177,6 +179,7 @@ export function armSourceScopedListeners(input: {
 	// The reveal waits for that seek like any other. Any other stream
 	// is already at its start, and is revealed there at once.
 	const startFromTheTop = () => {
+		heading.forgotten();
 		if (input.startedAtPoint) seekTo(0);
 		else {
 			heading.none();
@@ -222,5 +225,10 @@ export function armSourceScopedListeners(input: {
 	video.addEventListener('timeupdate', onTime);
 	video.addEventListener('pause', save);
 	video.addEventListener('ended', onEnded);
-	return { startAt, endHold: () => hold.end(), heading: heading.read, resumesAt: () => startAt };
+	return {
+		startAt,
+		endHold: () => hold.end(),
+		heading: heading.read,
+		resumesAt: heading.resumesAt
+	};
 }

@@ -600,7 +600,8 @@
 	// The episode a switch is on its way to, which the veil shows in
 	// fullscreen; and where the attached stream resumes, which it names.
 	let switchTarget = $state<number | null>(null);
-	let startResumeAt = $state<number | null>(null);
+	// Read live: a point the stream's length forgets resumes nowhere.
+	let startResumeAt = $state.raw<() => number | null>(() => null);
 	// Where the attached stream is on its way to, until its resume seek
 	// lands ($lib/play/arm-source-listeners).
 	let startHeading = $state.raw<() => number | null>(() => null);
@@ -2284,12 +2285,12 @@
 	// Where the attached stream resumes, as the time into the episode the
 	// veil names: in a file that holds a later episode too, past where
 	// that one begins, the time into the later one.
-	const veilResumeAt = $derived(
-		startResumeAt === null
+	const veilResumeAt = $derived.by(() => {
+		const point = startResumeAt();
+		return point === null
 			? null
-			: playingSpot({ episode: episodeNum, served: servedFile, point: startResumeAt, held: null })
-					.seconds
-	);
+			: playingSpot({ episode: episodeNum, served: servedFile, point, held: null }).seconds;
+	});
 	const currentEpisodeMeta = $derived(episodeInPages(kitsuPageCache.values(), spotEpisode));
 
 	const totalEpisodePages = $derived.by(() => {
@@ -2704,7 +2705,7 @@
 		// It also says where the stream starts: an hls engine begins
 		// loading at a resume point's fragment, below, so nothing
 		// before that fragment is fetched or shown.
-		const { startAt, endHold, heading } = armSourceScopedListeners({
+		const { startAt, endHold, heading, resumesAt } = armSourceScopedListeners({
 			video: videoEl,
 			showId: id,
 			episode: episodeNum,
@@ -2725,7 +2726,7 @@
 			served: untrack(() => ({ covers: coversTo, split: coversSplit }))
 		});
 		endResumeHold = endHold;
-		startResumeAt = startAt;
+		startResumeAt = resumesAt;
 		startHeading = heading;
 		// Handed off: a resume hold would start the stream itself once
 		// its seek lands. The seek still goes to the point.
