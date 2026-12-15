@@ -164,22 +164,32 @@ describe('switchToPick', () => {
 	});
 
 	it.each([
-		['the claim', 'claim'],
-		['the remembered choices', 'choices'],
-		['the card row', 'row']
+		['the claim', 'claim', [true, false]],
+		['the remembered choices', 'choices', []],
+		['the card row', 'row', []]
 	] as const)(
-		'frees the lock and carries nothing when %s throws before the switch',
-		async (_what, step) => {
+		'leaves the lock free and carries nothing when %s throws before the switch',
+		async (_what, step, busyLog) => {
+			let claims = 0;
 			const w = world({
-				[step]: () => {
-					throw new Error('refused');
+				claim: () => {
+					claims += 1;
+					return () => true;
 				}
 			});
+			w.deps[step] = () => {
+				throw new Error('refused');
+			};
 			await expect(switchToPick(PICK, w.deps)).rejects.toThrow('refused');
 			expect(w.log).toEqual(['pause', 'resume']);
 			expect(w.busy).toBe(false);
 			expect(w.carried).toBeNull();
 			expect(w.requests).toEqual([]);
+			// The choices and the row are read before the lock is taken and
+			// the player claimed: one that threw neither starts the switch's
+			// band nor outdates the play holding the player.
+			expect(w.busyLog).toEqual(busyLog);
+			expect(claims).toBe(0);
 		}
 	);
 
