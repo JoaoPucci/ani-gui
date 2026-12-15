@@ -258,6 +258,7 @@ describe("the Settings page's saves", () => {
 		await tick();
 		expect(p.reloads).toEqual([]);
 		expect(p.landed).toEqual([]);
+		expect(p.cfg()).toBeNull();
 	});
 
 	it('of a typed value wait 300 ms after the last keystroke when no wait is given', async () => {

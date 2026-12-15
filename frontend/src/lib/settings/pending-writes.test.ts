@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createPendingWrites, type TypedWrite } from './pending-writes';
-import { createWriteChain, type WriteChain } from './write-chain';
+import { createWriteChain, within, type WriteChain } from './write-chain';
 
 /** Pending writes over a chain of their own, with what the window was told. */
 function pending() {
@@ -185,6 +185,15 @@ describe("the Settings writes' pending state, told to the window", () => {
 		await p.flush().then(() => order.push('flushed'));
 		await new Promise((r) => setTimeout(r, 0));
 		expect(order[0]).toBe('a timer');
+	});
+
+	it('ends at the bound set on it, over a holder that waits on after its close', async () => {
+		const { p } = pending();
+		let waits = true;
+		p.hold({ waiting: () => waits, close: () => {} });
+		await expect(within(p.flush(), 30)).resolves.toBeUndefined();
+		// Let the flush end, rather than outlive the test.
+		waits = false;
 	});
 
 	it('flushes at once with nothing waiting', async () => {
