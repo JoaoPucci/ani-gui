@@ -219,7 +219,8 @@ describe('the player across a file that holds two episodes', () => {
 			on = covers !== null,
 			copy = null as string | null,
 			chose = undefined as string | undefined,
-			started = true
+			started = true,
+			oneCard = false
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
@@ -251,7 +252,18 @@ describe('the player across a file that holds two episodes', () => {
 			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 			http.post(`${API_BASE}/api/availability`, () =>
 				HttpResponse.json<AvailabilityResponse>(
-					availabilityAnswer({ available: true, episode_count: EPISODES })
+					oneCard
+						? // The sources' offer, listing the file as one card.
+							({
+								...availabilityAnswer({ available: true, episode_count: EPISODES }),
+								known_upto: EPISODES,
+								also_playable: [],
+								withheld: [],
+								joined: [{ first: 1, last: 2, secs: LENGTH }],
+								pending: false,
+								revision: 'r1'
+							} as AvailabilityResponse)
+						: availabilityAnswer({ available: true, episode_count: EPISODES })
 				)
 			),
 			http.post(
@@ -488,6 +500,74 @@ describe('the player across a file that holds two episodes', () => {
 		await until(() => previous()!.disabled === true, 'Previous closed in 1');
 		await settle();
 		expect(asks()).toBe(before);
+	});
+
+	it("with the switch on, a press on the file's one card, marked playing past the split, does nothing", async () => {
+		freshSteps('named-one-card');
+		const { video } = await openEpisodeOne(2, { split: SPLIT, oneCard: true });
+		await until(() => card(1)?.hasAttribute('data-joined') === true, "the file's one card");
+		expect(card(2)).toBeNull();
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await until(() => named().bar === naming(2).bar, 'named 2');
+		expect(card(1)!.classList.contains('ep-card-current')).toBe(true);
+		const before = asks();
+		card(1)!.click();
+		await settle();
+		expect(video.currentTime).toBe(SPLIT + 30);
+		expect(asks()).toBe(before);
+	});
+
+	it('with the switch on, while a stream is on its way to a place in 2, a press within the file and Previous do nothing', async () => {
+		freshSteps('named-press-starting');
+		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
+		const { video } = await openEpisodeOne(2, { split: SPLIT, started: false });
+		await namesEpisode(2, 'on its way');
+		const previous = target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_episode_nav_previous_aria_label()}"]`
+		)!;
+		// Its seek would be held, or overridden by the resume's.
+		expect(previous.disabled).toBe(true);
+		const at = video.currentTime;
+		const before = asks();
+		card(1)!.click();
+		await settle();
+		expect(video.currentTime).toBe(at);
+		expect(asks()).toBe(before);
+	});
+
+	it('with the switch on, a press on the other episode the file holds plays it while the stream is handed to another player', async () => {
+		freshSteps('named-press-away');
+		server.use(
+			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
+		);
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		let at = 0;
+		Object.defineProperty(video, 'currentTime', {
+			configurable: true,
+			get: () => at,
+			set: (t: number) => (at = t)
+		});
+		video.load = vi.fn(() => {
+			at = 0;
+		});
+		video.pause = vi.fn();
+		video.play = vi.fn(async () => {});
+		moveTo(video, 100, 'timeupdate');
+		await namesEpisode(1, 'before the split');
+		target
+			.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`)!
+			.click();
+		const item = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+				(b.textContent ?? '').includes(externalOpenLabel('mpv'))
+			);
+		await until(() => item() !== undefined, 'the external player menu item');
+		item()!.click();
+		await until(() => at === 0, 'the stream let go of');
+		// A seek would land on the unloaded element: the press plays 2, as
+		// a press on another episode while handed off always did.
+		card(2)!.click();
+		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
 	});
 
 	it('with the switch on, a press on a card the file does not hold plays that episode', async () => {

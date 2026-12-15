@@ -26,18 +26,39 @@ export function playingSpot(r: SpotReading): Place {
 	return placeAt(r.episode, r.point, holdsOf(r.episode, r.served));
 }
 
-/** What a press on an episode's card does: nothing for the episode
- *  playing; a seek within the stream to where the episode begins, for
- *  the other episode the file on screen holds; a play of it otherwise. */
-export type CardPress = { kind: 'playing' } | { kind: 'seek'; to: number } | { kind: 'play' };
+/** How the stream on screen stands to a seek within it: `live`;
+ *  `starting`, its resume hold up or its resume seek not yet landed,
+ *  where a seek of the viewer's would be held or overridden; `away`, let
+ *  go of at a handoff, where a seek lands on nothing. */
+export type StreamState = 'live' | 'starting' | 'away';
 
-/** What a press on the card of episode `n` does, with the file of
- *  `episode` on screen, holding what `served` says, and playback at
- *  `spot`. */
-export function cardPress(
-	n: number,
-	at: { episode: number; served: ServedFile; spot: Place }
-): CardPress {
+/** Where a press is read: the file of `episode` on screen, holding what
+ *  `served` says, playback at `spot`, the strip's card marked current
+ *  (`current`, the tile that stands for the spot's episode, which is
+ *  the file's first where the strip draws the file as one card), and
+ *  how the stream stands. */
+export interface PressAt {
+	episode: number;
+	served: ServedFile;
+	spot: Place;
+	// Optional only while the page does not hand them in yet.
+	current?: number | null;
+	stream?: StreamState;
+}
+
+/** What a press on an episode's card does: nothing for the card marked
+ *  current; a seek within the stream to where the episode begins, for
+ *  the other episode the file on screen holds; nothing while the stream
+ *  is starting, where that seek would be lost; a play of it otherwise,
+ *  and while the stream was let go of at a handoff. */
+export type CardPress =
+	| { kind: 'playing' }
+	| { kind: 'seek'; to: number }
+	| { kind: 'wait' }
+	| { kind: 'play' };
+
+/** What a press on the card of episode `n` does. */
+export function cardPress(n: number, at: PressAt): CardPress {
 	if (n === at.spot.episode) return { kind: 'playing' };
 	if (n === at.episode) return { kind: 'seek', to: 0 };
 	const holds = holdsOf(at.episode, at.served);
@@ -46,8 +67,12 @@ export function cardPress(
 }
 
 /** The episode Previous goes back to within the file on screen: its
- *  own, from a spot in the later episode it holds; none elsewhere, where
- *  Previous plays the episode before. */
-export function previousInFile(at: { episode: number; spot: Place }): number | null {
+ *  own, from a spot in the later episode it holds, while the stream is
+ *  live; none elsewhere, where Previous plays the episode before. */
+export function previousInFile(at: {
+	episode: number;
+	spot: Place;
+	stream?: StreamState;
+}): number | null {
 	return at.spot.episode !== at.episode ? at.episode : null;
 }
