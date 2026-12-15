@@ -190,6 +190,45 @@ describe('switchToPick', () => {
 		});
 		await expect(switchToPick(PICK, w.deps)).rejects.toThrow('refused');
 		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
+		expect(w.busy).toBe(false);
+	});
+
+	it('says a failed switch failed and plays on when tidying up after it throws', async () => {
+		const w = world(
+			{
+				takeAudio: () => {
+					throw new Error('refused');
+				}
+			},
+			'failed'
+		);
+		await expect(switchToPick(PICK, w.deps)).rejects.toThrow('refused');
+		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
+		expect(w.busy).toBe(false);
+	});
+
+	it('plays the episode on screen on when saying a switch failed throws', async () => {
+		const w = world(
+			{
+				failed: () => {
+					throw new Error('refused');
+				}
+			},
+			'failed'
+		);
+		await expect(switchToPick(PICK, w.deps)).rejects.toThrow('refused');
+		expect(w.log).toEqual(['pause', 'run:dub:true', 'resume']);
+	});
+
+	it('leaves nothing carried when carrying the audio throws once it was written', async () => {
+		const w = world();
+		w.deps.carryAudio = (showId, audio) => {
+			w.carried = { showId, audio };
+			throw new Error('refused');
+		};
+		await expect(switchToPick(PICK, w.deps)).rejects.toThrow('refused');
+		expect(w.carried).toBeNull();
+		expect(w.log).toEqual(['pause', 'resume']);
 	});
 
 	it('says nothing and resumes nothing once the viewer left', async () => {
