@@ -64,6 +64,7 @@ import { readKept, savePosition } from '../../src/lib/play/watch-position';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
+	CandidatesRequest,
 	Config,
 	HistoryEntry,
 	KitsuAnimeRef,
@@ -1059,6 +1060,52 @@ describe('switching to the pick', () => {
 			expect(params.get('place')).toBeNull();
 			await land();
 			expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
+		});
+
+		it('names the episode the moment is in throughout the picker, warning of a pick that lists fewer', async () => {
+			// The card's session plays a file that holds 1 and 2, 2 beginning
+			// 1440 s in, and stands 60 s into 2. The pick lists one episode.
+			answerWith({ episode: null });
+			const oneEpisode = { ...show(RIGHT), episode_count: 1, subtype: 'TV' };
+			const candidatesAsked: CandidatesRequest[] = [];
+			server.use(
+				http.post(`${API_BASE}/api/kitsu/search`, () =>
+					HttpResponse.json<KitsuAnimeRef[]>([show(GUESS), oneEpisode])
+				),
+				http.get(`${API_BASE}/api/kitsu/anime/${RIGHT}`, () =>
+					HttpResponse.json<KitsuAnimeRef>(oneEpisode)
+				),
+				http.post(`${API_BASE}/api/history/link-candidates`, async ({ request }) => {
+					// Noted, then answered by the fake backend's own route.
+					candidatesAsked.push((await request.clone().json()) as CandidatesRequest);
+					return undefined;
+				})
+			);
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(1500).dispatchEvent(new Event('timeupdate'));
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			// The candidates are measured against the episode the moment is in.
+			expect(candidatesAsked.map((a) => a.episode)).toEqual(candidatesAsked.map(() => 2));
+			expect(dialog()!.textContent).toContain(
+				m.play_link_dialog_body({ episode: '2', title: TITLE })
+			);
+			row()!.click();
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_warning_episode({ episode: '2', count: '1' })
+					),
+				'the warning naming the episode the switch picks up'
+			);
+			expect(dialog()!.textContent).toContain(
+				m.play_link_switch_hint({ episode: '2', time: formatTime(60) })
+			);
 		});
 
 		it("carries the card's point into the pick's file that holds the card's episode", async () => {
