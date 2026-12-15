@@ -1049,6 +1049,10 @@ describe('switching to the pick', () => {
 			);
 			button(m.play_link_switch_now(), dialog()!)!.click();
 			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			// The step's own question and the switch's ask from the same
+			// place, so the step says where the switch goes.
+			expect(asked.length).toBeGreaterThan(1);
+			expect(asked.map((a) => a.episode)).toEqual(asked.map(() => 2));
 			expect(asked.at(-1)).toMatchObject({ pick: RIGHT, episode: 2 });
 			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
 			expect(params.get('episode')).toBe('2');
