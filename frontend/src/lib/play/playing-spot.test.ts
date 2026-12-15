@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { cardPress, playingSpot } from './playing-spot';
+import { cardPress, playingSpot, previousInFile } from './playing-spot';
 import type { ServedFile } from './file-place';
 
 const JOINED = { covers: 2, split: 1440 };
@@ -133,6 +133,42 @@ describe('cardPress', () => {
 					else if (n === episode) expect(press).toEqual({ kind: 'seek', to: 0 });
 					else if (n === episode + more) expect(press).toEqual({ kind: 'seek', to: split });
 					else expect(press).toEqual({ kind: 'play' });
+				}
+			)
+		);
+	});
+});
+
+describe('previousInFile', () => {
+	const spotAt = (point: number, served: ServedFile = JOINED) =>
+		playingSpot({ episode: 1, served, point, held: null });
+
+	it("goes back to the file's own episode from the later one it holds", () => {
+		expect(previousInFile({ episode: 1, spot: spotAt(1500) })).toBe(1);
+	});
+
+	it("is none in the file's own episode, and where nothing later is known", () => {
+		expect(previousInFile({ episode: 1, spot: spotAt(100) })).toBeNull();
+		expect(
+			previousInFile({ episode: 1, spot: spotAt(1500, { covers: 2, split: null }) })
+		).toBeNull();
+	});
+
+	it("is the file's episode exactly where the spot is past the split", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 200 }),
+				fc.integer({ min: 1, max: 3 }),
+				fc.integer({ min: 1, max: 3000 }),
+				fc.double({ min: 0, max: 6000, noNaN: true }),
+				(episode, more, split, point) => {
+					const spot = playingSpot({
+						episode,
+						served: { covers: episode + more, split },
+						point,
+						held: null
+					});
+					expect(previousInFile({ episode, spot })).toBe(point >= split ? episode : null);
 				}
 			)
 		);

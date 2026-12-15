@@ -466,6 +466,30 @@ describe('the player across a file that holds two episodes', () => {
 		expect(asks()).toBe(before);
 	});
 
+	it("with the switch on, Previous past the split goes back to the file's own episode, within the stream", async () => {
+		freshSteps('named-previous');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		const previous = () =>
+			target.querySelector<HTMLButtonElement>(
+				`button[aria-label="${m.play_episode_nav_previous_aria_label()}"]`
+			);
+		await until(() => previous() !== null, 'Previous');
+		// In 1, the show's first, there is nothing before it.
+		expect(previous()!.disabled).toBe(true);
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await namesEpisode(2, 'past the split');
+		await until(() => previous()!.disabled === false, 'Previous open past the split');
+		expect(previous()!.textContent).toContain(m.play_episode_nav_prev_label({ episode: '1' }));
+		const before = asks();
+		previous()!.click();
+		expect(video.currentTime).toBe(0);
+		video.dispatchEvent(new Event('seeking'));
+		await namesEpisode(1, 'back at the start');
+		await until(() => previous()!.disabled === true, 'Previous closed in 1');
+		await settle();
+		expect(asks()).toBe(before);
+	});
+
 	it('with the switch on, a press on a card the file does not hold plays that episode', async () => {
 		freshSteps('named-cards-other');
 		const { video } = await openEpisodeOne(2, { split: SPLIT });

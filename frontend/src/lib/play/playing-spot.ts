@@ -44,3 +44,12 @@ export function cardPress(
 	if (holds && n === holds.last) return { kind: 'seek', to: holds.split };
 	return { kind: 'play' };
 }
+
+/** The episode Previous goes back to within the file on screen: its
+ *  own, from a spot in the later episode it holds; none elsewhere, where
+ *  Previous plays the episode before. */
+export function previousInFile(at: { episode: number; spot: Place }): number | null {
+	// Not yet: Previous always plays the episode before.
+	void at;
+	return null;
+}
