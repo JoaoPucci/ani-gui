@@ -90,9 +90,10 @@ function single(show: KitsuAnimeRef | null): boolean {
 /** The picker's first line: the title the history saved and the
  *  episode the surface offers. On the player (`playing`) that is the
  *  video playing: its episode, or the episodes it holds (`range`), and
- *  none for a single-video work, as the player names none; Home's card and the show page name the episode they
- *  offer whatever the work. `current` is the show the card shows now,
- *  null while it is not known. */
+ *  none for a single-video work, as the player names none; Home's card
+ *  and the show page name the episode they offer whatever the work.
+ *  `current` is the show the card shows now, null while it is not
+ *  known. */
 export function listBody(o: {
 	playing: boolean;
 	episode: string;
