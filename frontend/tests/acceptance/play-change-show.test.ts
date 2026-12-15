@@ -1330,6 +1330,42 @@ describe('switching to the pick', () => {
 		expect(recoveryResume.consume(RIGHT, 2)).toBe(30);
 	});
 
+	it('from the slip after the episode was handed to another player, picks up where it was let go of', async () => {
+		server.use(
+			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
+		);
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		// An mp4 stream 30 s in: handed off, it is let go of, and the
+		// element, unloaded, reads zero.
+		const v = target.querySelector<HTMLVideoElement>('.player-video-slot video')!;
+		let at = 30;
+		Object.defineProperty(v, 'currentTime', {
+			configurable: true,
+			get: () => at,
+			set: (t: number) => (at = t)
+		});
+		v.load = vi.fn(() => {
+			at = 0;
+		});
+		v.pause = vi.fn();
+		v.play = vi.fn(async () => {});
+		await moreMenu();
+		const item = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+				(b.textContent ?? '').includes(externalOpenLabel('mpv'))
+			);
+		await until(() => item() !== undefined, 'the external player menu item');
+		item()!.click();
+		await until(() => at === 0, 'the stream let go of');
+		await openPicker();
+		await pickAndLink(RIGHT_TITLE);
+		await until(() => button(m.play_link_switch_now(), slip() ?? target) !== null, 'Switch');
+		button(m.play_link_switch_now(), slip()!)!.click();
+		await answerSwitch();
+		expect(recoveryResume.consume(RIGHT, 2)).toBe(30);
+	});
+
 	it('keeps the audio watched in for the switched session when the choice cannot be kept', async () => {
 		rememberAudio(GUESS, 'dub');
 		const storage = window.localStorage;
