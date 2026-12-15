@@ -3,12 +3,14 @@
  * around the switch itself ($lib/play/switch-show.ts).
  *
  * One switch at a time, and none while another play of the page holds
- * the switch lock. Where playback stands is taken first — the point,
- * whether it was playing, the speed — and the video is paused for the
- * between-episodes band. In a file that holds a later episode too, the
- * point is taken in the episode the moment is in. The pick plays in its own Sub or Dub, or the
- * session's when it has none stored ($lib/history/carry-audio.ts), and
- * that audio is handed to the next player of the pick
+ * the switch lock. Where it picks up is the place handed in — the one
+ * the picker opened at — or else where playback stands as it begins;
+ * whether it was playing and the speed are read then too, and the video
+ * is paused for the between-episodes band. In a file that holds a later
+ * episode too, the place is in the episode the moment is in. The pick
+ * plays in its own Sub or Dub, or the session's when it has none stored
+ * ($lib/history/carry-audio.ts), and that audio is handed to the next
+ * player of the pick
  * ($lib/play/switch-audio.ts) before the switch runs; whatever the
  * switch did, nothing is left carried once it is over, since the pick's
  * player took it as it mounted. A switch that failed — one whose own

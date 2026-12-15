@@ -685,9 +685,10 @@
 	// in its warnings and in what its candidates are measured against.
 	const placeOf = (at: number) =>
 		placeAt(episodeNum, at, holdsOf(episodeNum, { covers: coversTo, split: coversSplit }));
-	// The place the picker opened at, read from the video then, which the
-	// picker, its step and its switch keep while it is open: a moment
-	// moving past a split while it opens changes none of them.
+	// The place the picker opened at, read from where playback stood
+	// then, which the picker, its step and its switch keep while it is
+	// open: a moment moving past a split while it opens changes none of
+	// them, and the picker holds back a stream that starts under it.
 	let pickerPlace = $state<Place | null>(null);
 	const switchFrom = $derived(playLink.open && pickerPlace ? pickerPlace : placeOf(currentTime));
 	/** Where playback stands now, in the file on screen: a stream on its
@@ -3415,8 +3416,9 @@
 		}
 	}
 
-	/** "Switch to it now": the same episode, from the point playback
-	 *  stands at — or the pick's own episode, when the viewer is further
+	/** "Switch to it now": the same episode, from `at`, the place the
+	 *  picker opened at, or else where playback stands — or the pick's
+	 *  own episode, when the viewer is further
 	 *  along in it, as Continue would play it — on the stream of the show
 	 *  picked for the card
 	 *  ($lib/play/switch-show.ts). The between-episodes loading band
