@@ -21,7 +21,7 @@ const settings = (over: Partial<Config> = {}) =>
 
 /** A Settings page over a backend of its own, whose writes are each
  *  held until released, landing or refused. */
-function page(start: Config = settings()) {
+function page(start: Config = settings(), { typedMs }: { typedMs?: number } = { typedMs: 20 }) {
 	let stored = start;
 	let cfg: Config | null = start;
 	const puts: { body: Config; release: (ok?: boolean) => void }[] = [];
@@ -67,7 +67,7 @@ function page(start: Config = settings()) {
 			known: (l) => ['en', 'ru', 'es-419'].includes(l),
 			reload: (l) => reloads.push(l)
 		},
-		typedMs: 20
+		typedMs
 	});
 	return {
 		saves,
@@ -77,6 +77,8 @@ function page(start: Config = settings()) {
 		reloads,
 		pending,
 		cfg: () => cfg!,
+		/** The page's settings, as if not read (`null`) or read anew. */
+		hold: (next: Config | null) => (cfg = next),
 		stored: () => stored,
 		/** Another page saves `over` into the backend meanwhile: a
 		 *  write of its own, on the run's chain. */
@@ -199,5 +201,71 @@ describe("the Settings page's saves", () => {
 		await until(() => p.failures.length === 1);
 		expect(p.failures).toEqual(['save_kind']);
 		expect(p.puts).toHaveLength(0);
+	});
+
+	it('of a type change save the type with its command, and say so', async () => {
+		const p = page();
+		p.saves.setKind('vlc');
+		await tick();
+		p.answerKind('vlc');
+		await until(() => p.puts.length === 1);
+		p.puts[0].release();
+		await until(() => p.landed.length === 1);
+		expect(p.landed[0].actions).toEqual(['save', 'save_kind']);
+		expect(p.stored()).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+	});
+
+	it('made before the settings were read save nothing, and say the save failed', async () => {
+		const p = page();
+		const saving = p.saves.persist({ ...p.cfg(), mode: 'dub' });
+		// Gone before the write's turn builds it.
+		p.hold(null);
+		await expect(saving).resolves.toBe(false);
+		expect(p.failures).toEqual(['save']);
+		expect(p.puts).toHaveLength(0);
+		// A change held with no settings read marks nothing: its write
+		// sends the settings as stored.
+		p.hold(null);
+		void p.saves.persist(settings({ auto_play_next: true }));
+		await until(() => p.puts.length === 1);
+		expect(p.puts[0].body.auto_play_next).toBe(false);
+		p.puts[0].release();
+		// A language picked then is not saved either.
+		p.hold(null);
+		p.saves.setLocale('ru');
+		await tick();
+		expect(p.puts).toHaveLength(1);
+		expect(p.reloads).toEqual([]);
+	});
+
+	it('that land once the page holds no settings still count as saved', async () => {
+		const p = page();
+		const saving = p.saves.persist({ ...p.cfg(), mode: 'dub' });
+		await until(() => p.puts.length === 1);
+		p.hold(null);
+		p.puts[0].release();
+		await expect(saving).resolves.toBe(true);
+		expect(p.landed).toHaveLength(1);
+	});
+
+	it('of a language not saved, once the page holds no settings, put nothing back on it', async () => {
+		const p = page();
+		p.saves.setLocale('ru');
+		await until(() => p.puts.length === 1);
+		p.hold(null);
+		p.puts[0].release(false);
+		await until(() => p.failures.length === 1);
+		await tick();
+		expect(p.reloads).toEqual([]);
+		expect(p.landed).toEqual([]);
+	});
+
+	it('of a typed value wait 300 ms after the last keystroke when no wait is given', async () => {
+		const p = page(settings(), {});
+		p.saves.typed({ ...p.cfg(), image_cache_cap_mb: 600 });
+		await new Promise((r) => setTimeout(r, 150));
+		expect(p.puts).toHaveLength(0);
+		await until(() => p.puts.length === 1);
+		expect(p.puts[0].body.image_cache_cap_mb).toBe(600);
 	});
 });
