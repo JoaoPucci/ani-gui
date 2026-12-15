@@ -5,6 +5,7 @@ import fc from 'fast-check';
 import { holdPlayback, type Playable } from './hold-playback';
 
 function media(playing: boolean) {
+	const listeners = new Set<() => void>();
 	const m = {
 		paused: !playing,
 		pause: vi.fn(() => {
@@ -12,7 +13,16 @@ function media(playing: boolean) {
 		}),
 		play: vi.fn(async () => {
 			m.paused = false;
-		})
+		}),
+		addEventListener: (_: 'play', fn: () => void) => void listeners.add(fn),
+		removeEventListener: (_: 'play', fn: () => void) => void listeners.delete(fn),
+		/** Something other than the hold starts the video: its stream's
+		 *  own start, the resume seek's, a media key. */
+		start() {
+			m.paused = false;
+			for (const fn of [...listeners]) fn();
+		},
+		listeners
 	};
 	return m satisfies Playable;
 }
@@ -34,12 +44,26 @@ describe('holdPlayback', () => {
 		expect(v.play).not.toHaveBeenCalled();
 	});
 
-	it('does not play a video the viewer started again meanwhile', () => {
+	it('does not play again a video already playing at release', () => {
 		const v = media(true);
 		const release = holdPlayback(v);
 		v.paused = false;
 		release();
 		expect(v.play).not.toHaveBeenCalled();
+	});
+
+	it('holds back a video that starts while held, and plays it on release', () => {
+		const v = media(false);
+		const release = holdPlayback(v);
+		v.start();
+		expect(v.pause).toHaveBeenCalledTimes(1);
+		expect(v.paused).toBe(true);
+		release();
+		expect(v.play).toHaveBeenCalledTimes(1);
+		// Released, it holds nothing back.
+		expect(v.listeners.size).toBe(0);
+		v.start();
+		expect(v.pause).toHaveBeenCalledTimes(1);
 	});
 
 	it('holds nothing without a video', () => {
@@ -55,15 +79,24 @@ describe('holdPlayback', () => {
 		expect(v.play).toHaveBeenCalledTimes(1);
 	});
 
-	it('plays at most once, and only if it was playing, however often it is released', () => {
+	it('plays at most once, and only if it was playing or started while held, however often it is released', () => {
 		fc.assert(
-			fc.property(fc.boolean(), fc.integer({ min: 1, max: 5 }), (playing, releases) => {
-				const v = media(playing);
-				const release = holdPlayback(v);
-				for (let i = 0; i < releases; i++) release();
-				expect(v.play).toHaveBeenCalledTimes(playing ? 1 : 0);
-				expect(v.paused).toBe(!playing);
-			})
+			fc.property(
+				fc.boolean(),
+				fc.integer({ min: 0, max: 3 }),
+				fc.integer({ min: 1, max: 5 }),
+				(playing, starts, releases) => {
+					const v = media(playing);
+					const release = holdPlayback(v);
+					for (let i = 0; i < starts; i++) v.start();
+					// Held, it stays paused whatever starts it.
+					expect(v.paused).toBe(true);
+					for (let i = 0; i < releases; i++) release();
+					const plays = playing || starts > 0;
+					expect(v.play).toHaveBeenCalledTimes(plays ? 1 : 0);
+					expect(v.paused).toBe(!plays);
+				}
+			)
 		);
 	});
 });

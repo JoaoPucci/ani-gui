@@ -455,6 +455,20 @@ describe('the picker on the player', () => {
 		await until(() => v.play.mock.calls.length === 1, 'playback again');
 	});
 
+	it('holds back a stream that starts while it is open, and plays it when closed', async () => {
+		await openPlayer();
+		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+		const v = video(false);
+		await openPicker();
+		// The stream starts on its own under the picker: its autoplay, or
+		// its resume seek landing.
+		target.querySelector('.player-video-slot video')!.dispatchEvent(new Event('play'));
+		expect(v.pause).toHaveBeenCalledTimes(1);
+		button(m.detail_link_cancel_button())!.click();
+		await until(() => dialog() === null, 'the picker to close');
+		await until(() => v.play.mock.calls.length === 1, 'playback again');
+	});
+
 	it('leaves a paused video paused when it closes', async () => {
 		await openPlayer();
 		await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
