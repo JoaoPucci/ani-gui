@@ -11,6 +11,8 @@
 
 import type { SwitchEpisode } from '$lib/api';
 
+/** What the step says of the pick's own place: its episode, the card's
+ *  line (null), or nothing yet ($lib/play/switch-opening). */
 export type SwitchOwn = { episode: string } | null | 'pending';
 
 export class SwitchPreview {
@@ -35,14 +37,6 @@ export class SwitchPreview {
 			// A read that fails claims nothing: the switch asks again.
 			() => undefined
 		);
-	}
-
-	/** What the step says of `pickId`: its own episode, the card's line
-	 *  (null), or nothing yet. */
-	ownFor(pickId: string): SwitchOwn {
-		const a = this.answerFor(pickId);
-		if (a === 'pending') return 'pending';
-		return a.episode === null ? null : { episode: String(a.episode) };
 	}
 
 	/** The backend's whole answer on `pickId`, or nothing yet. */
