@@ -117,6 +117,7 @@ impl Trusts {
     }
 }
 
+pub mod expiry;
 pub mod listing;
 
 pub use listing::{is_date, render, Line};

@@ -1,8 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import fc from 'fast-check';
-import { failed, landed, type ErrorAction, type ErrorBlock } from './error-block';
+import { failed, landed, saveFailed, type ErrorAction, type ErrorBlock } from './error-block';
 
-const ACTIONS: ErrorAction[] = ['save', 'clear_history', 'clear_images'];
+const ACTIONS: ErrorAction[] = [
+	'save',
+	'save_sources',
+	'save_kind',
+	'clear_history',
+	'clear_images'
+];
 
 describe('error-block', () => {
 	test('a failure puts the block up about that action', () => {
@@ -57,5 +63,15 @@ describe('error-block', () => {
 				}
 			})
 		);
+	});
+
+	test('a save of any kind failing is a failed save, a clear failing is not', () => {
+		expect(saveFailed(null)).toBe(false);
+		for (const action of ['save', 'save_sources', 'save_kind'] as const) {
+			expect(saveFailed(failed(null, action, 'x'))).toBe(true);
+		}
+		for (const action of ['clear_history', 'clear_images'] as const) {
+			expect(saveFailed(failed(null, action, 'x'))).toBe(false);
+		}
 	});
 });

@@ -31,7 +31,15 @@ ani-gui keeps the following on your computer only:
   Linux, equivalent paths on macOS and Windows).
 - **Metadata cache** — anime details, episode lists and similar
   information fetched from public APIs. Stored in a local SQLite
-  database under your OS's cache directory.
+  database under your OS's cache directory. With the `video_sources`
+  rollout switch on, which ships off, it also holds what Diagnostics
+  shows of each video site: whether it answers, and counts of what the
+  app's checks found of its files and of what card checks heard from
+  it. And, for each show a play could not ask the sites asked by
+  number about, the show's Kitsu id and title, why, the episode when
+  that is the reason, and when. A show's row is kept for thirty days,
+  or until a later play finds a MyAnimeList number for the episode it
+  plays. Diagnostics shows the newest twenty.
 - **Image cache** — posters, covers, banners, episode thumbnails and,
   with an account connected, your tracker avatar, as files under your
   OS's cache directory (`$XDG_CACHE_HOME/ani-gui/images/` on Linux).
@@ -427,22 +435,41 @@ kind of request:
   address names the show's MyAnimeList id, the episode number and sub
   or dub, so each site learns which show and episode the app is
   looking at, as the streaming catalogue does for what you browse.
-  Finding how far a site goes for one show in one audio asks it for
-  at most 32 such pages, and what the sites answered is kept in the
+  Finding how far a site goes for one show in one audio asks it for at
+  most 32 such pages, and what the sites answered is kept in the
   metadata cache. Where several Kitsu entries share a MyAnimeList id,
   the same two sites are asked whether they hold episodes past those
   entries, to tell which are the show's. A site listed in
-  `sources_off` in the settings file is not asked, unless every source
-  the app can build is listed: the first of those is then kept on and
-  asked, so there is always one to ask. Each request tells
-  the site your IP address, and carries no account information and no
-  identifier of your install. About one dub play in twenty from a site
-  whose dubs the app trusts, the first time a file is watched, is
-  checked once it starts playing in the app's own player: the app asks the
-  same site for the episode's sub, as it would for a play, and reads
-  the two files' playlists and, when those match, a few of their
-  segments, to tell whether the dub is a copy of the sub. The site
-  learns the show and episode as it does for any play.
+  `sources_off` in the settings file is not asked, except by its own
+  "Check" in Settings (below), unless every source the app can build
+  is listed: the first of those is then kept on and asked, so there is
+  always one to ask. Settings lists the sites with this switch on, and
+  a switch there writes `sources_off`; Settings will not save a change
+  to that list that leaves no site the app can use switched on.
+  Switching megaplay or zokoanime off stops the app asking that site
+  by number, but not hianime playing video kept on that site's
+  servers: hianime's listings name megaplay's and zokoanime's pages as
+  their players (see the streaming catalogue above), so hianime's row
+  in Settings lists those servers among the sites it contacts, and,
+  while hianime is on and answering, a switched-off megaplay or
+  zokoanime row says that hianime can still play video there. "Check
+  now" in Settings asks each video site that is switched on once, and
+  never one switched off. A switched-off site is asked nothing as a
+  source except by the "Check" on its own row in Settings, which asks
+  that one site once when you press it. Either check asks megaplay or
+  zokoanime for the first episode of one fixed show (Cowboy Bebop, by
+  its MyAnimeList id), and hianime for a search of that title. It
+  carries nothing about what you watch. hianime can still play video
+  kept on a switched-off megaplay's or zokoanime's servers, as above.
+  Each request tells the site your IP address, and carries no account
+  information and no identifier of your install. About one dub play in
+  twenty from a site whose dubs the app trusts, the first time a file
+  is watched, is checked once it starts playing in the app's own
+  player: the app asks the same site for the episode's sub, as it
+  would for a play, and reads the two files' playlists and, when those
+  match, a few of their segments, to tell whether the dub is a copy of
+  the sub. The site learns the show and episode as it does for any
+  play.
 - **Aniskip OP/ED timing (automatic, when an episode plays in the
   app)** — once an episode playing in the app's own player has a
   known length, ani-gui asks the Aniskip community service

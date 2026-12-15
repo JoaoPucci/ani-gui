@@ -15,12 +15,13 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { beginVisit } from '$lib/navigation/visit';
 	import { m } from '$lib/paraglide/messages';
-	import { imageProxyUrl, settingsGet, settingsPut, type Config } from '$lib/api';
+	import { imageProxyUrl, settingsGet, type Config } from '$lib/api';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { firstUnfailed, recordImageFailure } from '$lib/images/failed-images';
 	import { parsePrimaryProvider } from '$lib/account/chip-descriptor';
 	import { primaryAccountStore } from '$lib/account/primary-store.svelte';
 	import { applyPrimarySelection } from '$lib/account/set-primary';
+	import { saveField } from '$lib/settings/field-writes';
 	import { seedConnectedList } from '$lib/account/connect-seed';
 	import { pkceForProvider } from '$lib/account/pkce-for-provider';
 	import {
@@ -89,9 +90,9 @@
 	});
 
 	// True while a primary-tracker write is in flight. Gates the radios
-	// so a second pick can't race the first: without it, clicking again
-	// before settingsPut resolves passes a stale `config` into the
-	// helper and the slower response wins.
+	// so a second pick waits for the first: the writes go in turn on the
+	// settings chain, but a pick made while one is out would roll back to
+	// a `config` the first had not yet settled.
 	let savingPrimary = $state(false);
 
 	async function setPrimary(value: string) {
@@ -102,7 +103,9 @@
 			// rollback-on-failure) lives in the tested helper; the page
 			// just adopts whichever config it returns.
 			config = await applyPrimarySelection(config, value, {
-				persist: settingsPut,
+				// In turn with every Settings write, on the settings as they
+				// stand at its turn ($lib/settings/write-chain).
+				persist: (next) => saveField('primary_account', next.primary_account).then(() => {}),
 				applyToStore: (p) => primaryAccountStore.set(p),
 				onError: () => toastStore.push({ kind: 'error', message: m.account_primary_save_error() })
 			});

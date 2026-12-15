@@ -37,6 +37,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import SettingsPage from '../../src/routes/settings/+page.svelte';
+import { pendingWrites } from '../../src/lib/settings/pending-writes';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import type { AppInfo, Config, StandardProgram } from '../../src/lib/api';
 import { appInfoAnswer, configAnswer } from '../answers';
@@ -86,10 +87,13 @@ const ANSWERS: Record<string, string> = {
 };
 
 function serve(over: Partial<typeof CONFIG> = {}) {
+	// Read as the last write left them, as the backend does.
+	let stored: Config = { ...CONFIG, ...over };
 	server.use(
-		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>({ ...CONFIG, ...over })),
+		http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
 		http.put(`${API_BASE}/api/settings`, async ({ request }) => {
-			saved.push((await request.json()) as Record<string, unknown>);
+			stored = (await request.json()) as Config;
+			saved.push(stored as unknown as Record<string, unknown>);
 			return new HttpResponse(null, { status: 204 });
 		}),
 		http.get(`${API_BASE}/api/app-info`, () => HttpResponse.json<AppInfo>(APP_INFO)),
@@ -216,6 +220,10 @@ describe('settings — the external player command follows its type', () => {
 		await choose(m.settings_external_player_kind_vlc());
 		expect(command().value).toBe('vlc');
 		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+		// Whatever the typed value's own write does after it, the
+		// change stands.
+		await new Promise((r) => setTimeout(r, 400));
+		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
 	});
 });
 
@@ -250,5 +258,132 @@ describe('settings — the backend decides what the command becomes', () => {
 		expect(target.querySelector('[role="alert"] .state-headline')?.textContent?.trim()).toBe(
 			m.settings_error_save_headline()
 		);
+	});
+
+	it("keeps saying so when another setting's save lands, until a type change does", async () => {
+		await open();
+		server.use(
+			http.get(
+				`${API_BASE}/api/external-player/after-kind-change`,
+				() => new HttpResponse(null, { status: 500 })
+			)
+		);
+		await choose(m.settings_external_player_kind_vlc());
+		target
+			.querySelector<HTMLInputElement>(
+				`input[aria-label="${m.settings_auto_play_next_aria_label()}"]`
+			)!
+			.click();
+		await settle();
+		// Auto-play saved, but the type did not change.
+		expect(saved.at(-1)).toMatchObject({ auto_play_next: false, external_player_kind: 'mpv' });
+		expect(target.querySelector('[role="alert"] .state-headline')?.textContent?.trim()).toBe(
+			m.settings_error_save_headline()
+		);
+		serve();
+		await choose(m.settings_external_player_kind_vlc());
+		expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+		expect(target.querySelector('[role="alert"]')).toBeNull();
+	});
+
+	it('never says "Saved" beside a standing failure, and stops saying it when one comes', async () => {
+		const savedShown = () => target.querySelector('.saved')?.classList.contains('visible') ?? false;
+		const autoPlay = () =>
+			target.querySelector<HTMLInputElement>(
+				`input[aria-label="${m.settings_auto_play_next_aria_label()}"]`
+			)!;
+		await open();
+		// A save lands and says so, then a type change fails beside it.
+		autoPlay().click();
+		await settle();
+		expect(savedShown()).toBe(true);
+		server.use(
+			http.get(
+				`${API_BASE}/api/external-player/after-kind-change`,
+				() => new HttpResponse(null, { status: 500 })
+			)
+		);
+		await choose(m.settings_external_player_kind_vlc());
+		expect(target.querySelector('[role="alert"]')).not.toBeNull();
+		expect(savedShown()).toBe(false);
+		// Once "Saved" has faded, another setting's save lands beside the
+		// standing failure and does not say it.
+		await new Promise((r) => setTimeout(r, 1700));
+		autoPlay().click();
+		await settle();
+		expect(saved.at(-1)).toMatchObject({ auto_play_next: true });
+		expect(target.querySelector('[role="alert"]')).not.toBeNull();
+		expect(savedShown()).toBe(false);
+		// The type change saved takes the failure down and says "Saved".
+		serve();
+		await choose(m.settings_external_player_kind_vlc());
+		expect(target.querySelector('[role="alert"]')).toBeNull();
+		expect(savedShown()).toBe(true);
+	}, 10_000);
+});
+
+describe('settings — a close while the player type changes', () => {
+	it('is held until the change has been asked about and saved', async () => {
+		// What the window is told: main holds a close only once told
+		// that writes wait.
+		const told: boolean[] = [];
+		const w = window as unknown as { aniGui?: Record<string, unknown> };
+		const bridge = w.aniGui;
+		w.aniGui = {
+			...bridge,
+			settings: { pending: (p: boolean) => told.push(p), onFlush: () => {} }
+		};
+		try {
+			await open();
+			let answer: (() => void) | null = null;
+			server.use(
+				http.get(`${API_BASE}/api/external-player/after-kind-change`, async () => {
+					await new Promise<void>((resolve) => (answer = resolve));
+					return HttpResponse.json<string>('vlc');
+				})
+			);
+			type(m.settings_external_player_kind_vlc()).click();
+			await vi.waitFor(() => expect(answer).not.toBeNull(), { timeout: 3000 });
+			// The backend is still asked: the window was told writes wait.
+			expect(told.at(-1)).toBe(true);
+			// The window closes.
+			let flushed = false;
+			const flush = pendingWrites.flush().then(() => (flushed = true));
+			await settle();
+			expect(flushed).toBe(false);
+			answer!();
+			await flush;
+			expect(saved.at(-1)).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+			await vi.waitFor(() => expect(told.at(-1)).toBe(false));
+		} finally {
+			w.aniGui = bridge;
+		}
+	});
+
+	it('a page opened again while a type change is still asked about reads after it saves', async () => {
+		let stored: Config = { ...CONFIG };
+		await open();
+		let answer: (() => void) | null = null;
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () => HttpResponse.json<Config>(stored)),
+			http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+				stored = (await request.json()) as Config;
+				saved.push(stored as unknown as Record<string, unknown>);
+				return new HttpResponse(null, { status: 204 });
+			}),
+			http.get(`${API_BASE}/api/external-player/after-kind-change`, async () => {
+				await new Promise<void>((resolve) => (answer = resolve));
+				return HttpResponse.json<string>('vlc');
+			})
+		);
+		type(m.settings_external_player_kind_vlc()).click();
+		await vi.waitFor(() => expect(answer).not.toBeNull(), { timeout: 3000 });
+		// Left while the backend is still asked, and opened again.
+		unmount(app!);
+		app = mount(SettingsPage, { target });
+		await settle();
+		answer!();
+		await vi.waitFor(() => expect(command()?.value).toBe('vlc'), { timeout: 3000 });
+		expect(type(m.settings_external_player_kind_vlc()).getAttribute('aria-pressed')).toBe('true');
 	});
 });

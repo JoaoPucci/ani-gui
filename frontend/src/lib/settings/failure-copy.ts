@@ -1,7 +1,7 @@
 /**
- * User-facing copy for a failure to read or save the settings
- * (`settingsGet` / `settingsPut`), on the settings page and the detail
- * page's settings strip. `config` is config.toml failing to parse,
+ * User-facing copy for a failure to read or save the settings, on
+ * the settings page and the detail page's settings strip. `config` is
+ * config.toml failing to parse,
  * usually after a hand edit; `io` is the file or its folder refusing a
  * read or write. Both name the file the user would fix. Every other
  * kind gets describeError's sentence.

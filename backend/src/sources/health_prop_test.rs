@@ -146,4 +146,17 @@ proptest! {
             health = next;
         }
     }
+
+    /// A stamp is past the one before it, and never behind the wall
+    /// clock it was taken at.
+    #[test]
+    fn a_stamp_is_past_the_last_and_not_behind_the_clock(
+        last in any::<u64>(),
+        now_ms in any::<u64>(),
+    ) {
+        let stamp = next_stamp(last, now_ms);
+        prop_assert!(stamp >= now_ms);
+        prop_assert!(stamp > last || last == u64::MAX);
+        prop_assert!(stamp >= last);
+    }
 }

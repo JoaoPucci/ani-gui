@@ -120,6 +120,11 @@
       "run",
       "side"
     ],
+    "UnaskedWhy": [
+      "no_number",
+      "unexplained",
+      "outside_share"
+    ],
     "UnsettledReason": [
       "refused",
       "unanswered",
@@ -171,6 +176,10 @@
     {
       "key": "error.play.not_playable_now",
       "kind": "not_playable_now"
+    },
+    {
+      "key": "error.settings.sources_all_off",
+      "kind": "sources_all_off"
     },
     {
       "key": "error.play.no_dub",
@@ -674,6 +683,14 @@
         "kitsu_id"
       ]
     },
+    "SourceCheckBody": {
+      "accepts": [
+        "source"
+      ],
+      "requires": [
+        "source"
+      ]
+    },
     "StepsAsk": {
       "accepts": [
         "cap",
@@ -909,6 +926,18 @@
         "provider": null
       }
     },
+    "CardCounts": {
+      "full": {
+        "no": 2,
+        "not_known": 3,
+        "yes": 1
+      },
+      "min": {
+        "no": 0,
+        "not_known": 0,
+        "yes": 0
+      }
+    },
     "CardLine": {
       "full": {
         "correctable": true,
@@ -1066,6 +1095,24 @@
       },
       "min": {
         "state": "caught"
+      }
+    },
+    "DubCounts": {
+      "full": {
+        "on_trust": 6,
+        "real": 3,
+        "same_as_sub": 4,
+        "tracks_no_dub": 2,
+        "tracks_with_dub": 1,
+        "unknown": 5
+      },
+      "min": {
+        "on_trust": 0,
+        "real": 0,
+        "same_as_sub": 0,
+        "tracks_no_dub": 0,
+        "tracks_with_dub": 0,
+        "unknown": 0
       }
     },
     "Ended": {
@@ -2105,6 +2152,22 @@
         "next_offset": null
       }
     },
+    "LengthCounts": {
+      "full": {
+        "far_alone": 4,
+        "far_confirmed": 2,
+        "far_lost": 3,
+        "near": 1,
+        "no_kitsu_length": 5
+      },
+      "min": {
+        "far_alone": 0,
+        "far_confirmed": 0,
+        "far_lost": 0,
+        "near": 0,
+        "no_kitsu_length": 0
+      }
+    },
     "LinkCandidate": {
       "full": {
         "current": true,
@@ -3002,6 +3065,45 @@
         ]
       }
     },
+    "SelfCheckHit": {
+      "full": {
+        "at": 1765000000,
+        "episode": "3",
+        "kitsu_id": "1",
+        "title": "A Show"
+      },
+      "min": {
+        "at": 1765000000,
+        "episode": "3",
+        "kitsu_id": "1",
+        "title": "A Show"
+      }
+    },
+    "SelfCheckRow": {
+      "full": {
+        "clean": 1,
+        "full_check_since": 0,
+        "hits": [
+          {
+            "at": 1765000000,
+            "episode": "3",
+            "kitsu_id": "1",
+            "title": "A Show"
+          }
+        ],
+        "rechecking": 7,
+        "sampled": 2,
+        "seen": 21,
+        "unknown": 0
+      },
+      "min": {
+        "clean": 1,
+        "hits": [],
+        "sampled": 2,
+        "seen": 21,
+        "unknown": 0
+      }
+    },
     "SessionSubtitle": {
       "full": {
         "default": true,
@@ -3210,6 +3312,325 @@
         "end_time": 180.5,
         "skip_type": "op",
         "start_time": 90.5
+      }
+    },
+    "SourceCheckAnswer": {
+      "full": {
+        "checked": true,
+        "sources": [
+          {
+            "health_stamp": 1765000000000,
+            "id": "a-source",
+            "line": {
+              "about": "another",
+              "key": "settings_sources_line_same"
+            },
+            "locked": true,
+            "name": "a-source",
+            "next_trial_at": 1765000060,
+            "on": false,
+            "reachable": false,
+            "servers_of": [
+              "another"
+            ],
+            "since": 1765000000,
+            "sites": [
+              "a-source.invalid"
+            ],
+            "still_served_by": [
+              "another"
+            ],
+            "strikes": 1,
+            "usable_here": true
+          }
+        ]
+      },
+      "min": {
+        "checked": false,
+        "sources": []
+      }
+    },
+    "SourceDiagnostics": {
+      "full": {
+        "by_number": true,
+        "cards": {
+          "no": 2,
+          "not_known": 3,
+          "yes": 1
+        },
+        "dub": {
+          "on_trust": 6,
+          "real": 3,
+          "same_as_sub": 4,
+          "tracks_no_dub": 2,
+          "tracks_with_dub": 1,
+          "unknown": 5
+        },
+        "id": "a-source",
+        "length": {
+          "far_alone": 4,
+          "far_confirmed": 2,
+          "far_lost": 3,
+          "near": 1,
+          "no_kitsu_length": 5
+        },
+        "name": "a-source",
+        "next_trial_at": 1765000060,
+        "on": true,
+        "reachable": false,
+        "self_check": {
+          "clean": 1,
+          "full_check_since": 0,
+          "hits": [
+            {
+              "at": 1765000000,
+              "episode": "3",
+              "kitsu_id": "1",
+              "title": "A Show"
+            }
+          ],
+          "rechecking": 7,
+          "sampled": 2,
+          "seen": 21,
+          "unknown": 0
+        },
+        "since": 1765000000,
+        "strikes": 1,
+        "trusts": [
+          {
+            "check": "dub_same_as_sub",
+            "days_left": -1,
+            "expired": true,
+            "good_through": "2027-03-06",
+            "measured_on": "2026-12-06",
+            "sample": "0 of 10",
+            "standing": "trusted",
+            "study": "a-study"
+          }
+        ],
+        "usable_here": false
+      },
+      "min": {
+        "by_number": false,
+        "cards": {
+          "no": 2,
+          "not_known": 3,
+          "yes": 1
+        },
+        "dub": {
+          "on_trust": 6,
+          "real": 3,
+          "same_as_sub": 4,
+          "tracks_no_dub": 2,
+          "tracks_with_dub": 1,
+          "unknown": 5
+        },
+        "id": "a-source",
+        "length": {
+          "far_alone": 4,
+          "far_confirmed": 2,
+          "far_lost": 3,
+          "near": 1,
+          "no_kitsu_length": 5
+        },
+        "name": "a-source",
+        "on": true,
+        "reachable": true,
+        "strikes": 0,
+        "trusts": [
+          {
+            "check": "dub_same_as_sub",
+            "expired": false,
+            "measured_on": "2026-12-06",
+            "sample": "0 of 10",
+            "standing": "checked",
+            "study": "a-study"
+          }
+        ],
+        "usable_here": true
+      }
+    },
+    "SourceLine": {
+      "full": {
+        "about": "another",
+        "key": "settings_sources_line_same"
+      },
+      "min": {
+        "key": "settings_sources_line_same"
+      }
+    },
+    "SourceRow": {
+      "full": {
+        "health_stamp": 1765000000000,
+        "id": "a-source",
+        "line": {
+          "about": "another",
+          "key": "settings_sources_line_same"
+        },
+        "locked": true,
+        "name": "a-source",
+        "next_trial_at": 1765000060,
+        "on": false,
+        "reachable": false,
+        "servers_of": [
+          "another"
+        ],
+        "since": 1765000000,
+        "sites": [
+          "a-source.invalid"
+        ],
+        "still_served_by": [
+          "another"
+        ],
+        "strikes": 1,
+        "usable_here": true
+      },
+      "min": {
+        "health_stamp": 1765000000000,
+        "id": "a-source",
+        "line": {
+          "key": "settings_sources_line_same"
+        },
+        "locked": false,
+        "name": "a-source",
+        "on": true,
+        "reachable": true,
+        "servers_of": [],
+        "sites": [
+          "a-source.invalid"
+        ],
+        "still_served_by": [],
+        "strikes": 0,
+        "usable_here": true
+      }
+    },
+    "SourcesDiagnostics": {
+      "full": {
+        "order": [
+          {
+            "check": "dub_same_as_sub",
+            "days_left": -1,
+            "expired": true,
+            "good_through": "2027-03-06",
+            "measured_on": "2026-12-06",
+            "sample": "0 of 10",
+            "standing": "trusted",
+            "study": "a-study"
+          }
+        ],
+        "recheck_of": 20,
+        "self_check_readable": true,
+        "sources": [
+          {
+            "by_number": true,
+            "cards": {
+              "no": 2,
+              "not_known": 3,
+              "yes": 1
+            },
+            "dub": {
+              "on_trust": 6,
+              "real": 3,
+              "same_as_sub": 4,
+              "tracks_no_dub": 2,
+              "tracks_with_dub": 1,
+              "unknown": 5
+            },
+            "id": "a-source",
+            "length": {
+              "far_alone": 4,
+              "far_confirmed": 2,
+              "far_lost": 3,
+              "near": 1,
+              "no_kitsu_length": 5
+            },
+            "name": "a-source",
+            "next_trial_at": 1765000060,
+            "on": true,
+            "reachable": false,
+            "self_check": {
+              "clean": 1,
+              "full_check_since": 0,
+              "hits": [
+                {
+                  "at": 1765000000,
+                  "episode": "3",
+                  "kitsu_id": "1",
+                  "title": "A Show"
+                }
+              ],
+              "rechecking": 7,
+              "sampled": 2,
+              "seen": 21,
+              "unknown": 0
+            },
+            "since": 1765000000,
+            "strikes": 1,
+            "trusts": [
+              {
+                "check": "dub_same_as_sub",
+                "days_left": -1,
+                "expired": true,
+                "good_through": "2027-03-06",
+                "measured_on": "2026-12-06",
+                "sample": "0 of 10",
+                "standing": "trusted",
+                "study": "a-study"
+              }
+            ],
+            "usable_here": false
+          }
+        ],
+        "unasked": [
+          {
+            "at": 1765000000,
+            "episode": 14,
+            "kitsu_id": "1",
+            "title": "A Show",
+            "why": "outside_share"
+          }
+        ]
+      },
+      "min": {
+        "order": [],
+        "recheck_of": 20,
+        "self_check_readable": false,
+        "sources": [],
+        "unasked": []
+      }
+    },
+    "SourcesList": {
+      "full": {
+        "sources": [
+          {
+            "health_stamp": 1765000000000,
+            "id": "a-source",
+            "line": {
+              "about": "another",
+              "key": "settings_sources_line_same"
+            },
+            "locked": true,
+            "name": "a-source",
+            "next_trial_at": 1765000060,
+            "on": false,
+            "reachable": false,
+            "servers_of": [
+              "another"
+            ],
+            "since": 1765000000,
+            "sites": [
+              "a-source.invalid"
+            ],
+            "still_served_by": [
+              "another"
+            ],
+            "strikes": 1,
+            "usable_here": true
+          }
+        ]
+      },
+      "min": {
+        "sources": []
       }
     },
     "StandardProgram": {
@@ -3562,6 +3983,41 @@
         "access_token": "at",
         "expires_at_epoch_s": 1700000000,
         "refresh_token": null
+      }
+    },
+    "TrustRow": {
+      "full": {
+        "check": "dub_same_as_sub",
+        "days_left": -1,
+        "expired": true,
+        "good_through": "2027-03-06",
+        "measured_on": "2026-12-06",
+        "sample": "0 of 10",
+        "standing": "trusted",
+        "study": "a-study"
+      },
+      "min": {
+        "check": "dub_same_as_sub",
+        "expired": false,
+        "measured_on": "2026-12-06",
+        "sample": "0 of 10",
+        "standing": "checked",
+        "study": "a-study"
+      }
+    },
+    "Unasked": {
+      "full": {
+        "at": 1765000000,
+        "episode": 14,
+        "kitsu_id": "1",
+        "title": "A Show",
+        "why": "outside_share"
+      },
+      "min": {
+        "at": 1765000000,
+        "kitsu_id": "1",
+        "title": "A Show",
+        "why": "no_number"
       }
     },
     "UpNextView": {

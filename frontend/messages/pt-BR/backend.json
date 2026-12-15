@@ -26,6 +26,7 @@
 	"error_scraper_parse_failed": "O serviço enviou uma resposta que o app não conseguiu ler. Tente de novo mais tarde.",
 	"error_scraper_timeout": "O serviço demorou demais para responder. Tente de novo em instantes.",
 	"error_search_no_results": "Não foi possível encontrar este anime na fonte de streaming.",
+	"error_settings_sources_all_off": "Pelo menos uma fonte fica ligada.",
 	"error_stream_invalid_token": "Esta sessão não vale mais. Um link do vídeo expirou ou o login de uma conta foi recusado. Inicie o episódio de novo ou reconecte a conta em Ajustes.",
 	"error_syncplay_spawn_failed": "Não foi possível iniciar o Syncplay ({binary}). Verifique se ele está instalado e o caminho dele em Ajustes."
 }

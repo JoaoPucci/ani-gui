@@ -202,6 +202,7 @@ pub async fn examine_trusting(judging: &Judging<'_>, served: &Served, trusted: b
             Judgment::of(judging.compared(&*files, &dub, &file, copy, left).await)
         }
     };
+    crate::sources::verdicts::count_judged(judging.pool, &file, declared, trusted);
     Examined {
         judgment,
         declared: Some(declared),

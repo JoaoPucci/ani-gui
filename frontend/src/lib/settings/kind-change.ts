@@ -14,6 +14,7 @@
  */
 
 import type { Config, ExternalPlayerKind } from '$lib/api';
+import { createHeldQueue } from './held-queue';
 
 /** Asks the backend what `command` becomes going from `from` to `to`. */
 export type AskCommand = (
@@ -31,14 +32,19 @@ export function createKindChange(
 	ask: AskCommand,
 	current: () => Config | null,
 	save: (next: Config) => Promise<void>,
-	onFail: (error: unknown) => void = () => {}
-): (to: ExternalPlayerKind) => Promise<void> {
-	let queue: Promise<void> = Promise.resolve();
-	return (to) => {
-		const run = queue.then(() => change(to));
-		queue = run.catch(() => {});
-		return run;
-	};
+	onFail: (error: unknown) => void = () => {},
+	changed: () => void = () => {}
+) {
+	// Held back before the settings chain until asked about: a close
+	// waits for every change made ($lib/settings/pending-writes).
+	const queue = createHeldQueue(changed);
+	const run = (to: ExternalPlayerKind): Promise<void> => queue.enqueue(() => change(to));
+	return Object.assign(run, {
+		/** Whether a change has not finished: asked about and saved. */
+		pending: () => queue.waiting() > 0,
+		/** Settles once every change made so far has finished. */
+		drained: queue.drained
+	});
 
 	async function change(to: ExternalPlayerKind): Promise<void> {
 		const before = current();

@@ -945,6 +945,107 @@ async fn a_dub_listed_once_is_compared_with_the_standard_sub() {
     );
 }
 
+/// `pool`'s dub counts for `source`.
+fn counted(pool: &SqlitePool, source: &Teller) -> crate::sources::verdicts::DubCounts {
+    crate::sources::verdicts::dub_kept(pool, source.id)
+}
+
+/// Counted per judging, not per file: a file whose verdict is not kept
+/// is counted again at its next judging.
+#[tokio::test]
+async fn each_judging_that_reads_a_file_is_counted_by_what_it_found() {
+    use crate::sources::verdicts::DubCounts;
+    let all_japanese = "#EXTM3U\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Japanese\",LANGUAGE=\"ja\",URI=\"ja.m3u8\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360,AUDIO=\"a\"\nv.m3u8\n";
+    let unsaid = "#EXTM3U\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Japanese\",LANGUAGE=\"ja\",DEFAULT=YES,URI=\"ja.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Track 2\",URI=\"t2.m3u8\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360,AUDIO=\"a\"\nv.m3u8\n";
+    let cases: [(bool, Host, DubCounts); 7] = [
+        (
+            false,
+            Host::default().with(DUB_MASTER, Reply::Text(THREE_TRACKS.into())),
+            DubCounts {
+                tracks_with_dub: 1,
+                ..DubCounts::default()
+            },
+        ),
+        (
+            false,
+            Host::default().with(DUB_MASTER, Reply::Text(all_japanese.into())),
+            DubCounts {
+                tracks_no_dub: 1,
+                ..DubCounts::default()
+            },
+        ),
+        (
+            false,
+            Host::default().with(DUB_MASTER, Reply::Text(unsaid.into())),
+            DubCounts {
+                unknown: 1,
+                ..DubCounts::default()
+            },
+        ),
+        (
+            true,
+            Host::default().with(DUB_MASTER, Reply::Text(COPIED_SUB.into())),
+            DubCounts {
+                on_trust: 1,
+                ..DubCounts::default()
+            },
+        ),
+        (
+            false,
+            alike((1, 2), (5, 5)),
+            DubCounts {
+                real: 1,
+                ..DubCounts::default()
+            },
+        ),
+        (
+            false,
+            alike((7, 7), (9, 9)),
+            DubCounts {
+                same_as_sub: 1,
+                ..DubCounts::default()
+            },
+        ),
+        (
+            false,
+            alike((7, 7), (1, 2)),
+            DubCounts {
+                unknown: 1,
+                ..DubCounts::default()
+            },
+        ),
+    ];
+    for (i, (trusted, host, want)) in cases.into_iter().enumerate() {
+        let pool = pool();
+        let source = Teller::new(trusted, &Arc::new(host));
+        let _ = judged(&pool, &source).await;
+        assert_eq!(counted(&pool, &source), want, "case {i}");
+        // A kept verdict answering again is no new judging.
+        let _ = judged(&pool, &source).await;
+        let again = counted(&pool, &source);
+        if kept_of(&pool, source.id).is_some() {
+            assert_eq!(again, want, "case {i}, judged again");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_judging_that_reads_nothing_counts_nothing() {
+    let pool = pool();
+    let host = Arc::new(Host::default().with(DUB_MASTER, Reply::Fail));
+    let source = Teller::new(false, &host);
+    let _ = judged(&pool, &source).await;
+    assert_eq!(
+        counted(&pool, &source),
+        crate::sources::verdicts::DubCounts::default()
+    );
+}
+
 /// Examine the dub file at `DUB_MASTER` from `source`, checked or
 /// trusted as `trusted` says, with nothing noted.
 async fn examined(pool: &SqlitePool, source: &Teller, trusted: bool) -> Examined {

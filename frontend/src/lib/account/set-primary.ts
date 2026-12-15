@@ -14,7 +14,8 @@ import type { Provider } from './types';
 import { parsePrimaryProvider } from './chip-descriptor';
 
 export interface ApplyPrimaryDeps {
-	/** Persist the full config (settings_put is a full round-trip). */
+	/** Persist the new primary: the page saves that one field, in turn
+	 *  with every settings write ($lib/settings/field-writes). */
 	persist: (cfg: Config) => Promise<void>;
 	/** Push the coerced provider into the shared reactive store. */
 	applyToStore: (provider: Provider | null) => void;

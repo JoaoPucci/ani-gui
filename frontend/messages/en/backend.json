@@ -26,6 +26,7 @@
 	"error_scraper_parse_failed": "The service sent an answer the app couldn't read. Try again later.",
 	"error_scraper_timeout": "The service took too long to answer. Try again in a moment.",
 	"error_search_no_results": "Couldn't find this title on the streaming source.",
+	"error_settings_sources_all_off": "At least one source stays on.",
 	"error_stream_invalid_token": "This session is no longer valid: a stream link expired, or an account's sign-in was refused. Start the episode again, or reconnect the account in Settings.",
 	"error_syncplay_spawn_failed": "Couldn't start Syncplay ({binary}). Check that it's installed and its path in Settings."
 }

@@ -157,6 +157,9 @@ mod onboarding;
 #[path = "wire_contract_offer_test.rs"]
 mod offer;
 
+#[path = "wire_contract_sources_test.rs"]
+mod sources_wire;
+
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/wire-contract.json");
 
 #[test]
@@ -331,6 +334,7 @@ fn responses() -> Value {
     hero::responses(&mut out);
     onboarding::responses(&mut out);
     offer::responses(&mut out);
+    sources_wire::responses(&mut out);
     Value::Object(out)
 }
 
@@ -882,6 +886,7 @@ fn requests() -> Value {
     hero::requests(all.as_object_mut().expect("an object"));
     onboarding::requests(all.as_object_mut().expect("an object"));
     offer::requests(all.as_object_mut().expect("an object"));
+    sources_wire::requests(all.as_object_mut().expect("an object"));
     all
 }
 
@@ -914,6 +919,7 @@ fn enums() -> Value {
     hero::enums(all.as_object_mut().expect("an object"));
     onboarding::enums(all.as_object_mut().expect("an object"));
     offer::enums(all.as_object_mut().expect("an object"));
+    sources_wire::enums(all.as_object_mut().expect("an object"));
     all
 }
 

@@ -64,7 +64,6 @@
 		playExternal,
 		playSyncplay,
 		settingsGet,
-		settingsPut,
 		type AiringStatus,
 		type Config,
 		type DownloadArgs,
@@ -304,6 +303,8 @@
 	import { applyCarriedRate, carryRate, takeRate } from '$lib/play/rate-carry';
 	import { takeSwitch } from '$lib/history/guess-slip';
 	import { holdPlayback } from '$lib/play/hold-playback';
+	import { saveField } from '$lib/settings/field-writes';
+	import { createAutoPlayToggle } from '$lib/play/auto-play-toggle';
 	import GuessSlip from '$lib/components/GuessSlip.svelte';
 	import DubSlip from '$lib/components/DubSlip.svelte';
 	import GuessMark from '$lib/components/GuessMark.svelte';
@@ -3667,22 +3668,23 @@
 		void switchToEpisode(n);
 	}
 
-	/** Inline toggle handler for the "Auto-play on/off" button next to
-	 *  the episode-nav cluster. Updates local state immediately, then
-	 *  persists to settings so the choice carries across sessions and
-	 *  is reflected on the Settings page. */
+	// The "Auto-play on/off" button next to the episode-nav cluster
+	// shows the new value at once and saves it, in turn with every
+	// settings write, so the choice carries across sessions and shows on
+	// the Settings page. When its save fails it goes back, with a toast
+	// ($lib/play/auto-play-toggle).
+	const pressAutoPlay = createAutoPlayToggle({
+		show: (value) => {
+			autoPlayNext = value;
+			if (config) config = { ...config, auto_play_next: value };
+		},
+		save: (value) => saveField('auto_play_next', value),
+		failed: () => toastStore.push({ kind: 'error', message: m.play_auto_play_save_error() }),
+		stored: async () => (await settingsGet()).auto_play_next
+	});
 	function toggleAutoPlayNext() {
 		if (!config) return;
-		const next = !autoPlayNext;
-		autoPlayNext = next;
-		const merged: Config = { ...config, auto_play_next: next };
-		config = merged;
-		void settingsPut(merged).catch(() => {
-			// Persist failure doesn't undo the local toggle — the user
-			// asked for it now, and the next play action still runs the
-			// updated decision. The settings file will be re-attempted
-			// on the next change.
-		});
+		void pressAutoPlay(autoPlayNext);
 	}
 
 	/** Wired to <video onended>. Consults the pure decision function

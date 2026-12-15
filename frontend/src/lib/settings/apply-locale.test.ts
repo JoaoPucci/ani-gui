@@ -63,4 +63,45 @@ describe('applyLocale', () => {
 		);
 		expect(setRuntimeLocale).not.toHaveBeenCalled();
 	});
+
+	test('reloads only once every write held back or still out has landed', async () => {
+		const calls: string[] = [];
+		let drained = () => {};
+		const run = applyLocale('ru', cfg(), {
+			persist: async () => void calls.push('persist'),
+			drain: () =>
+				new Promise<void>((resolve) => {
+					calls.push('drain');
+					drained = () => {
+						calls.push('drained');
+						resolve();
+					};
+				}),
+			setRuntimeLocale: () => void calls.push('runtime')
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		expect(calls).toEqual(['persist', 'drain']);
+		drained();
+		await run;
+		expect(calls).toEqual(['persist', 'drain', 'drained', 'runtime']);
+	});
+
+	test('reloads into the language the save names, when it names one', async () => {
+		const setRuntimeLocale = vi.fn<NonNullable<ApplyLocaleDeps['setRuntimeLocale']>>();
+		await applyLocale('en', cfg(), { persist: async () => 'ru', setRuntimeLocale });
+		expect(setRuntimeLocale).toHaveBeenCalledExactlyOnceWith('ru');
+	});
+
+	test('does not reload when the pick stopped being the latest while the writes drained', async () => {
+		const setRuntimeLocale = vi.fn<NonNullable<ApplyLocaleDeps['setRuntimeLocale']>>();
+		let latest = true;
+		await applyLocale('ru', cfg(), {
+			persist: async () => {},
+			// A newer pick is made while the writes drain.
+			drain: async () => void (latest = false),
+			current: () => latest,
+			setRuntimeLocale
+		});
+		expect(setRuntimeLocale).not.toHaveBeenCalled();
+	});
 });

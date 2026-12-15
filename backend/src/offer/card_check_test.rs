@@ -310,3 +310,26 @@ fn a_card_asks_the_dub_only_when_it_says_dub() {
         assert_eq!(audio_of(&args), audio, "{mode:?}");
     }
 }
+
+/// Diagnostics counts what each source asked told a card: the first
+/// source with the show is counted, and nobody after it, who was not
+/// asked.
+#[tokio::test(start_paused = true)]
+async fn what_each_source_told_a_card_is_counted_for_it() {
+    use crate::sources::verdicts::{cards_kept, CardCounts};
+    let site = Arc::new(Timed::default());
+    let state = placed_state(&site, &[1, 2]);
+    let on = crate::offer::mode::on_in(&state).await;
+    assert_eq!(check(&state, on, &card(1)).await, Verdict::Yes);
+    assert_eq!(check(&state, on, &card(2)).await, Verdict::Yes);
+    assert_eq!(
+        cards_kept(&state.cache_pool, ORDER[0]),
+        CardCounts {
+            yes: 2,
+            ..CardCounts::default()
+        }
+    );
+    for id in &ORDER[1..] {
+        assert_eq!(cards_kept(&state.cache_pool, *id), CardCounts::default());
+    }
+}

@@ -132,6 +132,11 @@ pub mod keys {
     /// under the same sentence, the stage in the log saying which.
     pub const PLAY_STREAM_SERVER_FAILED: &str = "error.play.stream_server_failed";
 
+    // --- error.settings.* ---
+    /// A settings save would switch off every video source this build
+    /// can use (`AniError::SourcesAllOff`).
+    pub const SETTINGS_SOURCES_ALL_OFF: &str = "error.settings.sources_all_off";
+
     // --- error.search.* ---
     /// The streaming source has no match for the title
     /// (`AniError::NoResults`).
@@ -176,6 +181,7 @@ mod tests {
             SCRAPER_PARSE_FAILED,
             SCRAPER_TIMEOUT,
             SEARCH_NO_RESULTS,
+            SETTINGS_SOURCES_ALL_OFF,
             STREAM_INVALID_TOKEN,
         ];
         for k in all {

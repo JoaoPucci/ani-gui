@@ -42,6 +42,7 @@ pub mod facts;
 pub mod health;
 pub mod joins;
 pub mod kept_revision;
+pub mod listed;
 pub mod listing;
 pub mod measure;
 pub mod notes;
@@ -49,6 +50,8 @@ pub mod numbering;
 pub mod registry;
 pub mod switches;
 pub mod trusts;
+pub mod unasked;
+pub mod verdicts;
 
 pub use contract::{
     Audio, Budget, Captions, Ceiling, CopyServed, Cx, EpisodeAsk, KeptPlayable, RequestClass,

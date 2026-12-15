@@ -55,6 +55,7 @@
 	"auto_play_on_title": "Auto-play is on. The next episode starts by itself.",
 	"auto_play_off_title": "Auto-play is off. Click to turn it on.",
 	"auto_play_label": "Auto-play",
+	"auto_play_save_error": "Couldn't save auto-play. Try again.",
 	"more_aria_label": "More actions",
 	"more_title": "More actions",
 	"external_launching": "Launching…",

@@ -191,6 +191,7 @@ async fn show_for(state: &Arc<AppState>, on: SourcesOn, wanted: &Wanted<'_>) -> 
     let mut query = foundation::show(state, on, &wanted.show, &cx, &witnesses)
         .await
         .query;
+    crate::sources::unasked::noted(&state.cache_pool, &query, wanted.show.episode);
     query.year = query.year.or(wanted.year);
     query.subtype = query
         .subtype

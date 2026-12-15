@@ -90,6 +90,12 @@ pub enum AniError {
     #[error("episode not playable right now")]
     NotPlayableNow,
 
+    /// A settings save would switch off every video source this build
+    /// can use. Refused, and nothing written: some source stays on
+    /// (`crate::sources::listed`). Asking again gets the same answer.
+    #[error("a video source stays on")]
+    SourcesAllOff,
+
     /// Every file served for a dub of the episode was found to hold
     /// none, and no other source served a dub: the episode has no dub.
     /// The video sources' verdict for a dub play
@@ -386,6 +392,7 @@ impl AniError {
             Self::NoResults | Self::RefusedByName => "error.search.no_results",
             Self::EpisodeUnavailable => crate::i18n::keys::PLAY_EPISODE_UNAVAILABLE,
             Self::NotPlayableNow => crate::i18n::keys::PLAY_NOT_PLAYABLE_NOW,
+            Self::SourcesAllOff => crate::i18n::keys::SETTINGS_SOURCES_ALL_OFF,
             Self::NoDub { .. } => crate::i18n::keys::PLAY_NO_DUB,
             Self::StreamServerFailed { .. } => crate::i18n::keys::PLAY_STREAM_SERVER_FAILED,
             Self::ParseFailed { .. } => "error.scraper.parse_failed",
@@ -492,6 +499,9 @@ impl AniError {
             | Self::NoDub { .. } => 404,
             // A state that passes: asked again later, it may serve.
             Self::NotPlayableNow => 503,
+            // The save conflicts with the rule that some source stays
+            // on.
+            Self::SourcesAllOff => 409,
             Self::InvalidToken | Self::RefreshRejected => 401,
             // A rate-limit passes through verbatim so the frontend can tell it
             // apart from a generic bad gateway and tell the user to retry.

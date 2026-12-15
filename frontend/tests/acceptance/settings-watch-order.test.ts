@@ -161,4 +161,38 @@ describe('settings — a change of the watch order', () => {
 		await new Promise((r) => setTimeout(r, 50));
 		expect(rememberedAnswer('42')).toEqual(shown);
 	});
+
+	it('forgets them when a typed value, sent as the page closes, saves the order a failed write left', async () => {
+		const puts: Record<string, unknown>[] = [];
+		server.use(
+			http.get(`${API_BASE}/api/settings`, () =>
+				HttpResponse.json<Config>({ ...appConfig(), watch_order: 'linked' })
+			),
+			http.put(`${API_BASE}/api/settings`, async ({ request }) => {
+				puts.push((await request.json()) as Record<string, unknown>);
+				return new HttpResponse(null, { status: puts.length === 1 ? 503 : 204 });
+			}),
+			http.get(`${API_BASE}/api/app-info`, () => HttpResponse.json<AppInfo>(APP_INFO))
+		);
+		settledAnswer('42', shown);
+		app = mount(SettingsPage, { target });
+		await until(() => group() !== null, 'the watch-order choice');
+		button(m.watchorder_setting_released())!.click();
+		await until(() => puts.length > 0, 'the refused write');
+		await until(
+			() => target.textContent?.includes(m.settings_error_save_headline()) ?? false,
+			'the failure told'
+		);
+		expect(rememberedAnswer('42')).toEqual(shown);
+		const cap = target.querySelector<HTMLInputElement>(
+			`input[aria-label="${m.settings_image_cache_cap_aria_label()}"]`
+		)!;
+		cap.value = '750';
+		cap.dispatchEvent(new Event('input', { bubbles: true }));
+		unmount(app);
+		app = null;
+		await until(() => puts.length > 1, "the typed value's write");
+		expect(puts[1]).toMatchObject({ watch_order: 'released', image_cache_cap_mb: 750 });
+		await until(() => rememberedAnswer('42') === null, 'the remembered answers to go');
+	});
 });

@@ -106,6 +106,13 @@ declare global {
 			 *  Electron main so the close handler can decide whether
 			 *  to prompt the user before quitting. Fire-and-forget. */
 			notifyActiveDownloads?: (count: number) => void;
+			/** The Settings writes still to send: told to Electron main,
+			 *  which holds the window's close while the renderer flushes
+			 *  them ($lib/settings/pending-writes). */
+			settings?: {
+				pending: (pending: boolean) => void;
+				onFlush: (flush: () => Promise<void>) => void;
+			};
 			/** Open an https URL in the OS browser. Used by the
 			 *  /account page's Privacy Policy link. */
 			openExternal?: (url: string) => Promise<boolean>;
@@ -717,6 +724,189 @@ export interface Config {
 	 *  the settings read and written back carries it through. Read by
 	 *  the backend only with the video sources' rollout switch on. */
 	sources_off?: string[];
+}
+
+/** The video sources as the Settings list draws them
+ *  (`GET /api/sources`): one row per source, in the order they are
+ *  asked in. Empty with the video sources' rollout switch off. */
+export interface SourcesList {
+	sources: SourceRow[];
+}
+
+/** What "Check now" answers: the list as it then stands, and whether
+ *  what the source's site said was recorded. A source this build
+ *  cannot make is asked nothing, and a request the app itself held
+ *  back, or an answer that says nothing of the site, records nothing.
+ *  Either way the rows are the ones before the check. */
+export interface SourceCheckAnswer {
+	sources: SourceRow[];
+	checked: boolean;
+}
+
+/** A source's row in the Streaming sources list. Every word that
+ *  tells one source from another is data: its name, its sites, the
+ *  key of its line and the names it speaks of. The renderer names no
+ *  source. */
+export interface SourceRow {
+	/** The stable label the settings list it by when switched off,
+	 *  and "Check now" names it by. */
+	id: string;
+	/** Its name, a brand, never translated. */
+	name: string;
+	/** Switched on, kept on by the rule that some source stays on
+	 *  included. */
+	on: boolean;
+	/** Its switch cannot be turned off. */
+	locked: boolean;
+	/** This build can use it. */
+	usable_here: boolean;
+	/** It answers, as its health has it. */
+	reachable: boolean;
+	/** Down: since when; up: since it came back, absent when never
+	 *  down. Seconds since 1970-01-01. */
+	since?: number;
+	/** Down: its failures since it went down. Up: zero. */
+	strikes: number;
+	/** Down: when it may be tried again, seconds since 1970-01-01. */
+	next_trial_at?: number;
+	/** The stamp of the reading its health was taken from: of two rows
+	 *  of one source, the one with the later stamp was read after every
+	 *  record the other carries. */
+	health_stamp: number;
+	/** The sites its own requests start at. */
+	sites: string[];
+	/** The names of the sources whose video servers its list points at. */
+	servers_of: string[];
+	/** The line saying what it brings. */
+	line: SourceLine;
+	/** Switched off: the names of the sources switched on that still
+	 *  play video kept on its servers. */
+	still_served_by: string[];
+}
+
+/** A source's line, as a message key and the name it speaks of. */
+export interface SourceLine {
+	key: string;
+	about?: string;
+}
+
+/** What "Check now" sends: the source's label. */
+export interface SourceCheckBody {
+	source: string;
+}
+
+/** Why a play could not ask the sources asked by number for a show. */
+export const UNASKED_WHY = ['no_number', 'unexplained', 'outside_share'] as const;
+export type UnaskedWhy = (typeof UNASKED_WHY)[number];
+
+/** What Diagnostics is told of the video sources
+ *  (`GET /api/sources/diagnostics`). Empty with the rollout switch
+ *  off. */
+export interface SourcesDiagnostics {
+	sources: SourceDiagnostics[];
+	/** The trusts the order itself rests on. */
+	order: TrustRow[];
+	/** Whether the dub self-check's record could be read. While it
+	 *  cannot, every source is under the full check since a moment
+	 *  unknown, and no source's entry is told. */
+	self_check_readable: boolean;
+	/** The clean checks a rechecked source needs. */
+	recheck_of: number;
+	/** Shows a play could not ask by number, newest first. */
+	unasked: Unasked[];
+}
+
+/** One source in Diagnostics. */
+export interface SourceDiagnostics {
+	id: string;
+	name: string;
+	on: boolean;
+	/** This build can make it. One it cannot is never asked, and its
+	 *  health says nothing. */
+	usable_here: boolean;
+	reachable: boolean;
+	since?: number;
+	strikes: number;
+	next_trial_at?: number;
+	/** It is asked by MyAnimeList number. */
+	by_number: boolean;
+	trusts: TrustRow[];
+	dub: DubCounts;
+	length: LengthCounts;
+	cards: CardCounts;
+	/** Its entry in the dub self-check's record, where it has one. */
+	self_check?: SelfCheckRow;
+}
+
+/** One trust, with how long its evidence holds. A checked line has
+ *  no gate, and so no expiry. */
+export interface TrustRow {
+	check: string;
+	standing: string;
+	study: string;
+	sample: string;
+	measured_on: string;
+	good_through?: string;
+	days_left?: number;
+	expired: boolean;
+}
+
+/** A source's entry in the dub self-check's record. */
+export interface SelfCheckRow {
+	seen: number;
+	sampled: number;
+	clean: number;
+	unknown: number;
+	hits: SelfCheckHit[];
+	/** Under the full check since, seconds since 1970-01-01; 0 when
+	 *  the moment is unknown. */
+	full_check_since?: number;
+	/** Rechecking: the clean checks so far. */
+	rechecking?: number;
+}
+
+/** A check that found the sub served as a dub. */
+export interface SelfCheckHit {
+	at: number;
+	kitsu_id: string;
+	title: string;
+	episode: string;
+}
+
+/** A show a play could not ask by number, and why. */
+export interface Unasked {
+	kitsu_id: string;
+	title: string;
+	why: UnaskedWhy;
+	/** The episode, where the reason is the episode's. */
+	episode?: number;
+	at: number;
+}
+
+/** What the dub check found of a source's files. */
+export interface DubCounts {
+	tracks_with_dub: number;
+	tracks_no_dub: number;
+	real: number;
+	same_as_sub: number;
+	unknown: number;
+	on_trust: number;
+}
+
+/** What the length check found of a source's files. */
+export interface LengthCounts {
+	near: number;
+	far_confirmed: number;
+	far_lost: number;
+	far_alone: number;
+	no_kitsu_length: number;
+}
+
+/** What card checks heard from a source. */
+export interface CardCounts {
+	yes: number;
+	no: number;
+	not_known: number;
 }
 
 /** Single-size thumbnail Kitsu exposes for episodes (no tiny/small variants). */
@@ -2865,6 +3055,24 @@ export function settingsGet(opts: ReadOptions = {}): Promise<Config> {
 
 export function settingsPut(cfg: Config): Promise<void> {
 	return putJson<void>('/api/settings', cfg);
+}
+
+/** The video sources as the Settings list draws them. Empty with the
+ *  rollout switch off. */
+export function sourcesList(opts: ReadOptions = {}): Promise<SourcesList> {
+	return getJson<SourcesList>('/api/sources', opts);
+}
+
+/** "Check now": one request to the source's site, its health recorded
+ *  from the answer, and the list as it then stands. Up to six seconds. */
+export function sourcesCheck(source: string): Promise<SourceCheckAnswer> {
+	const body: SourceCheckBody = { source };
+	return postJson<SourceCheckAnswer>('/api/sources/check', body);
+}
+
+/** What Diagnostics shows of the video sources. */
+export function sourcesDiagnostics(opts: ReadOptions = {}): Promise<SourcesDiagnostics> {
+	return getJson<SourcesDiagnostics>('/api/sources/diagnostics', opts);
 }
 
 /**

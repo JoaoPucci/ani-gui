@@ -81,6 +81,7 @@ const MESSAGE_BY_KEY: Readonly<Record<string, KeyedMessage>> = {
 	'error.scraper.parse_failed': m.backend_error_scraper_parse_failed,
 	'error.scraper.timeout': m.backend_error_scraper_timeout,
 	'error.search.no_results': m.backend_error_search_no_results,
+	'error.settings.sources_all_off': m.backend_error_settings_sources_all_off,
 	'error.stream.invalid_token': m.backend_error_stream_invalid_token,
 	'error.syncplay.spawn_failed': withName('binary', m.backend_error_syncplay_spawn_failed)
 };

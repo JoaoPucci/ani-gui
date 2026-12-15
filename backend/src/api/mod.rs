@@ -39,6 +39,7 @@ mod onboarding;
 mod play_finished;
 pub(crate) mod play_routes;
 mod refill;
+pub(crate) mod sources;
 mod sse_abort;
 mod syncplay;
 mod update;
@@ -182,6 +183,9 @@ pub fn build_api_router(state: Arc<AppState>) -> Router {
             get(get_title_match).put(put_title_match),
         )
         .route("/api/settings", get(get_settings).put(put_settings))
+        .route("/api/sources", get(sources::list))
+        .route("/api/sources/check", post(sources::check))
+        .route("/api/sources/diagnostics", get(sources::diagnostics))
         .route("/api/cache", delete(delete_cache))
         .route("/api/cache/images", delete(delete_image_cache))
         .route("/api/image", get(get_image))
@@ -627,12 +631,25 @@ async fn put_settings(
     State(state): State<Arc<AppState>>,
     Json(cfg): Json<Config>,
 ) -> Result<StatusCode, AniError> {
+    let sources = matches!(
+        crate::offer::mode::of(&state).await,
+        crate::offer::Mode::Sources(_)
+    );
     // One save at a time, so a save read before another's write does
     // not compare against what that write replaced.
     let _turn = SAVING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let was_off = crate::config::read_config(&state.config_path).map(|was| was.sources_off);
+    // Some video source stays on, whatever the page sent
+    // ([`crate::sources::listed`]).
+    if sources {
+        let was = was_off.as_ref().map_or(&[][..], Vec::as_slice);
+        let can_build = crate::sources::listed::usable_here(&state);
+        if crate::sources::listed::refused(was, &cfg.sources_off, can_build) {
+            return Err(AniError::SourcesAllOff);
+        }
+    }
     settings_inner::settings_put(&state, &cfg)?;
     // The steps route reads the joins of the sources switched on.
     crate::sources::kept_revision::moved_if(was_off.ok().as_ref() != Some(&cfg.sources_off));
@@ -1098,6 +1115,18 @@ mod flags_tests;
 #[cfg(test)]
 #[path = "settings_write_test.rs"]
 mod settings_write_tests;
+
+#[cfg(test)]
+#[path = "settings_sources_test.rs"]
+mod settings_sources_tests;
+
+#[cfg(test)]
+#[path = "sources_test.rs"]
+mod sources_tests;
+
+#[cfg(test)]
+#[path = "sources_diagnostics_test.rs"]
+mod sources_diagnostics_tests;
 
 #[cfg(all(test, feature = "flag-overrides"))]
 #[path = "flag_overrides_test.rs"]
