@@ -1103,8 +1103,14 @@ describe('switching to the pick', () => {
 					),
 				'the warning naming the episode the switch picks up'
 			);
-			expect(dialog()!.textContent).toContain(
-				m.play_link_switch_hint({ episode: '2', time: formatTime(60) })
+			// The step's line waits for the backend's answer on the pick; a
+			// pick of one episode is picked up at the time alone.
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_switch_hint_single({ time: formatTime(60) })
+					),
+				'the step naming the time in 2'
 			);
 		});
 
