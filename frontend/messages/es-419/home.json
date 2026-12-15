@@ -56,5 +56,6 @@
 	"card_held_checking": "Revisando…",
 	"card_held_still": "{title} sigue sin estar disponible. Intenta más tarde.",
 	"card_held_aria": "{title}. No disponible por ahora. Presiona para volver a revisar.",
-	"card_held_episode_aria": "{title}, episodio {episode}. No disponible por ahora. Presiona para volver a revisar."
+	"card_held_episode_aria": "{title}, episodio {episode}. No disponible por ahora. Presiona para volver a revisar.",
+	"card_held_episodes_aria": "{title}, episodios {range}. No disponible por ahora. Presiona para volver a revisar."
 }

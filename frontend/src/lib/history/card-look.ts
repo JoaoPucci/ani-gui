@@ -20,6 +20,7 @@
 // the next visit to Home draws the card in its final look at once.
 
 import type { KitsuAnimeRef, KitsuEpisode } from '$lib/api';
+import { m } from '$lib/paraglide/messages';
 
 /**
  * How long a matched card waits for its episode details before it
@@ -167,6 +168,18 @@ function posterLook(match: KitsuAnimeRef, offered: number | null, proxy: ProxyUr
  * The look a card settles on given what is known, or null while it is
  * still a skeleton. Pure: pinning the first answer is the book's job.
  */
+/** What a held card says to a screen reader: the show, and the episode
+ *  it offers, or the episodes the video it plays holds. */
+export function heldCardAria(text: CardText | null, fallbackTitle: string): string {
+	if (!text || text.tag === null) {
+		return m.home_card_held_aria({ title: text?.show ?? fallbackTitle });
+	}
+	return m.home_card_held_episode_aria({
+		title: text.show,
+		episode: text.range ?? String(text.tag)
+	});
+}
+
 export function decideLook(inputs: LookInputs, proxy: ProxyUrl): SettledLook | null {
 	const { match, offered } = inputs;
 	if (match === undefined) return null;

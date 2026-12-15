@@ -57,5 +57,6 @@
 	"card_held_checking": "Verificando…",
 	"card_held_still": "{title} continua indisponível. Tente de novo mais tarde.",
 	"card_held_aria": "{title}. Indisponível no momento. Pressione para verificar de novo.",
-	"card_held_episode_aria": "{title}, episódio {episode}. Indisponível no momento. Pressione para verificar de novo."
+	"card_held_episode_aria": "{title}, episódio {episode}. Indisponível no momento. Pressione para verificar de novo.",
+	"card_held_episodes_aria": "{title}, episódios {range}. Indisponíveis no momento. Pressione para verificar de novo."
 }

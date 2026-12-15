@@ -389,11 +389,13 @@ describe('the player across a file that holds two episodes', () => {
 		expect(readPosition(KITSU_ID, 2)).toBe(360);
 	});
 
-	/** Every place the player names what plays: the top bar, the
-	 *  episode buttons' current one, the strip's cards marked playing,
-	 *  the window's title and the breadcrumb's last step. */
+	/** Every place the player names what plays: the top bar and the
+	 *  episode's own title beside it, the episode buttons' current one,
+	 *  the strip's cards marked playing, the window's title and the
+	 *  breadcrumb's last step. */
 	const named = () => ({
 		bar: target.querySelector('.np-ep')?.textContent?.trim(),
+		barTitle: target.querySelector('.np-ep-title')?.textContent?.trim() ?? null,
 		nav: target.querySelector('.ep-current-btn span')?.textContent?.trim(),
 		strip: Array.from(target.querySelectorAll('.ep-card-current')).map((c) =>
 			c.closest('li')?.getAttribute('data-ep-num')
@@ -407,6 +409,7 @@ describe('the player across a file that holds two episodes', () => {
 		const episode = String(n);
 		return {
 			bar: m.play_now_playing_episode_label({ episode }),
+			barTitle: `Episode ${episode}`,
 			nav: m.play_episode_nav_current_label({ episode }),
 			strip: [episode],
 			title: `${m.play_head_title_episode_prefix({ episode })} · Episode ${episode} · ${SHOW} · ani-gui`,
@@ -417,6 +420,8 @@ describe('the player across a file that holds two episodes', () => {
 	 *  strip draws apart (`strip`), or as one card. */
 	const namingUnit = (strip: string[] = ['1', '2']) => ({
 		bar: m.play_now_playing_episodes_label({ range: '1–2' }),
+		// No one episode's title: the video is named for both.
+		barTitle: null,
 		nav: m.play_episode_nav_current_label({ episode: '1–2' }),
 		strip,
 		title: `${m.play_head_title_episode_prefix({ episode: '1–2' })} · ${SHOW} · ani-gui`,
