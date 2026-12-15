@@ -1,6 +1,7 @@
 {
 	"eyebrow_key": "Download",
 	"eyebrow_value_this": "episode {episode}",
+	"eyebrow_value_this_range": "episodes {range}",
 	"eyebrow_value_all": [
 		{
 			"declarations": ["input count"],
@@ -25,6 +26,7 @@
 	"range_max_prefix": "max {max}",
 	"range_unknown_suffix": " · episode count unknown",
 	"hint_this": "Downloads episode {episode} only.",
+	"hint_this_range": "Downloads episodes {range} only.",
 	"hint_all_total": [
 		{
 			"declarations": ["input count"],

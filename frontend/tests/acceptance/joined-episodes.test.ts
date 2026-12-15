@@ -13,7 +13,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
 
 import { API_BASE, server } from './setup';
 import { page, setParams, setUrl } from './page-state.svelte';
@@ -726,6 +726,45 @@ describe('the player across a file that holds two episodes', () => {
 		await settle();
 		expect(named()).toEqual(namingUnit());
 	});
+
+	for (const [state, covers, named] of [
+		['on', 2, { range: '1–2' }],
+		['off', null, { episode: '1' }]
+	] as const) {
+		it(`with the switch ${state}, the download of the video playing names it as the player does`, async () => {
+			freshSteps(`unit-download-${state}`);
+			const { video } = await openEpisodeOne(covers, { split: covers === null ? null : SPLIT });
+			moveTo(video, SPLIT + 30, 'timeupdate');
+			const more = () =>
+				target.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`);
+			const dialog = () =>
+				document.querySelector<HTMLElement>('[role="dialog"][aria-labelledby="dl-confirm-title"]');
+			// The entry refuses while the airing answer is still out: open the
+			// menu until a press opens the dialog.
+			await until(() => {
+				if (dialog() !== null) return true;
+				more()?.click();
+				flushSync();
+				const item = Array.from(
+					target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')
+				).find((b) => (b.textContent ?? '').includes(m.play_controls_menu_download()));
+				if (item && !item.disabled) {
+					item.click();
+					flushSync();
+				}
+				return dialog() !== null;
+			}, 'the download dialog');
+			const [eyebrow, hint] =
+				'range' in named
+					? [m.download_eyebrow_value_this_range(named), m.download_hint_this_range(named)]
+					: [m.download_eyebrow_value_this(named), m.download_hint_this(named)];
+			await until(
+				() => (dialog()?.textContent ?? '').includes(hint),
+				'the dialog naming the video playing'
+			);
+			expect(dialog()!.querySelector('.dl-eyebrow-value')?.textContent?.trim()).toBe(eyebrow);
+		});
+	}
 
 	it('with the switch on, a Reload past where 2 begins that fails names the video as one', async () => {
 		freshSteps('unit-reload-failed');
