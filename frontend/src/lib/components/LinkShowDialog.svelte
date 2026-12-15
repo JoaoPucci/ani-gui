@@ -29,12 +29,11 @@
 	import {
 		candidateMeta,
 		createDialogFocus,
-		episodeWarning,
 		listBody,
 		listStatus,
-		switchHint,
-		warnsOfCount
+		switchHint
 	} from '$lib/history/link-dialog-state';
+	import { episodeWarning, warnsOfCount } from '$lib/history/link-warning';
 	import type { SwitchOwn } from '$lib/play/switch-preview.svelte';
 
 	interface Props {

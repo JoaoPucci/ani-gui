@@ -111,35 +111,6 @@ export function listBody(o: {
 		: m.play_link_dialog_body({ episode: o.episode, title });
 }
 
-/** The warning that the pick lists fewer episodes (`count`) than the
- *  one the card is at: on the player the one playing, or the video's
- *  episodes when it holds more than one. */
-/** Whether the picker warns that the pick lists fewer episodes than
- *  the viewer is at: as the backend measured it against the episode the
- *  surface offers (`warned`), or, on the player in a video that holds
- *  several episodes, against the last of them (`last`), wherever
- *  playback is in it. `count` is the pick's, null when not known. */
-export function warnsOfCount(o: {
-	warned: boolean;
-	last: number | null;
-	count: number | null;
-}): boolean {
-	if (o.last === null) return o.warned;
-	return o.count !== null && o.count < o.last;
-}
-
-export function episodeWarning(o: {
-	playing: boolean;
-	episode: string;
-	count: string;
-	range?: string | null;
-}): string {
-	if (!o.playing) return m.detail_link_warning_episode({ episode: o.episode, count: o.count });
-	return o.range
-		? m.play_link_warning_episodes({ range: o.range, count: o.count })
-		: m.play_link_warning_episode({ episode: o.episode, count: o.count });
-}
-
 /** Where a switch to `to` picks up: the episode and the time, or the
  *  time alone for a single-video work. A pick the viewer is further
  *  along in (`own`, as the backend answers it) picks up its own
