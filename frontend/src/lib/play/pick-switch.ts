@@ -92,13 +92,15 @@ export async function switchToPick(
 	// The place handed in, the picker's, else where playback stands.
 	const from = at ?? placeAt(playing, playback.at, served ? holdsOf(playing, served) : undefined);
 	const release = deps.hold();
+	const ran: { outcome?: SwitchOutcome } = {};
 	let outcome: SwitchOutcome;
 	try {
-		outcome = await runHeld(pick, deps, from, playback);
+		outcome = await runHeld(pick, deps, from, playback, ran);
 	} catch (err) {
-		// A step before the switch threw: nothing switched, and the
-		// episode on screen goes on as it was.
-		release(true);
+		// A step threw: before the switch, nothing switched and the
+		// episode on screen goes on as it was; after it, it goes as the
+		// switch left it.
+		release(ran.outcome === undefined || ran.outcome === 'failed');
 		throw err;
 	}
 	if (outcome === 'failed') deps.failed(pick);
@@ -109,40 +111,48 @@ export async function switchToPick(
 	return outcome;
 }
 
-/** The switch, with the episode on screen held. */
+/** The switch, with the episode on screen held: what came of it, also
+ *  put in `ran` as soon as it settles. Whatever throws, the audio is
+ *  not left carried, and the lock, once taken, is freed. */
 async function runHeld(
 	pick: Pick,
 	deps: PickSwitchDeps,
 	from: Place,
-	playback: Playback
+	playback: Playback,
+	ran: { outcome?: SwitchOutcome }
 ): Promise<SwitchOutcome> {
 	const mode = deps.storedAudio(pick.id) ?? deps.sessionAudio();
 	deps.carryAudio(pick.id, mode);
-	const { version, caption } = deps.choices(pick.id);
-	deps.setBusy(true);
-	const here = deps.claim();
+	let locked = false;
 	let outcome: SwitchOutcome;
 	try {
-		outcome = await deps.run(
-			{
-				to: pick.show,
-				episode: from.episode,
-				at: from.seconds,
-				row: deps.row(),
-				mode,
-				version,
-				caption,
-				rate: playback.rate
-			},
-			here
-		);
-	} catch {
-		// A switch whose own effects threw switched to nothing, and is the
-		// player's to say only while the viewer is still on it.
-		outcome = here() ? 'failed' : 'abandoned';
+		const { version, caption } = deps.choices(pick.id);
+		locked = true;
+		deps.setBusy(true);
+		const here = deps.claim();
+		try {
+			outcome = await deps.run(
+				{
+					to: pick.show,
+					episode: from.episode,
+					at: from.seconds,
+					row: deps.row(),
+					mode,
+					version,
+					caption,
+					rate: playback.rate
+				},
+				here
+			);
+		} catch {
+			// A switch whose own effects threw switched to nothing, and is the
+			// player's to say only while the viewer is still on it.
+			outcome = here() ? 'failed' : 'abandoned';
+		}
+		ran.outcome = outcome;
 	} finally {
 		deps.takeAudio(pick.id);
-		deps.setBusy(false);
+		if (locked) deps.setBusy(false);
 	}
 	return outcome;
 }
