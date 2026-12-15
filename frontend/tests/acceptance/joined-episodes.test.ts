@@ -299,7 +299,11 @@ describe('the player across a file that holds two episodes', () => {
 			oneCard = false,
 			// The steps route in place of the plain one, noting what is asked
 			// in `asked` as that does.
-			steps = null as ((asked: StepsAsk[]) => ReturnType<typeof http.post>) | null
+			steps = null as ((asked: StepsAsk[]) => ReturnType<typeof http.post>) | null,
+			// Aniskip's times for the file, and whether an ending is skipped
+			// by itself.
+			skips = [] as SkipInterval[],
+			autoSkipEd = false
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
@@ -307,7 +311,11 @@ describe('the player across a file that holds two episodes', () => {
 		server.use(
 			steps ? steps(asked) : stepsRoute(on, asked),
 			http.get(`${API_BASE}/api/settings`, () =>
-				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: true })
+				HttpResponse.json<Config>({
+					...appConfig(),
+					auto_play_next: true,
+					auto_skip_ed: autoSkipEd
+				})
 			),
 			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 				detail
@@ -355,7 +363,9 @@ describe('the player across a file that holds two episodes', () => {
 				return HttpResponse.json<PlayFinished>({ marked: 2 });
 			}),
 			http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
-			http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
+			http.get(`${API_BASE}/api/aniskip/:id/:episode`, () =>
+				HttpResponse.json<SkipInterval[]>(skips)
+			),
 			http.get(`${API_BASE}/api/download/default-dir`, () =>
 				HttpResponse.json<string | null>('/dl')
 			)
@@ -1086,6 +1096,59 @@ describe('the player across a file that holds two episodes', () => {
 			() => playsOf(2).some((p) => new URL(p.url).searchParams.get('prefetch') === null),
 			'episode 2 asked for'
 		);
+	});
+
+	it("with the switch on, the page's own skip of an ending that runs into the split passes over no Previous that waits for the steps' answer", async () => {
+		freshSteps('named-previous-waits-auto-skip');
+		// A file of 3 that holds 4 too; 3's ending, skipped by itself, runs
+		// to 10 s past where 4 begins.
+		const { steps, answer, asks } = lapsingSteps();
+		const { video } = await openEpisodeOne(4, {
+			episode: 3,
+			split: SPLIT,
+			steps,
+			skips: [{ skip_type: 'ed', start_time: SPLIT - 30, end_time: SPLIT + 10 }],
+			autoSkipEd: true
+		});
+		moveTo(video, SPLIT - 60, 'timeupdate');
+		await namesEpisode(3, 'before the ending');
+		await until(() => asks() > 1, 'the lapsed answer asked for again');
+		await until(() => previousButton()?.disabled === false, 'Previous open');
+		previousButton()!.click();
+		// Playback reaches the ending, which the page skips, past the split.
+		moveTo(video, SPLIT - 20, 'timeupdate');
+		await until(() => video.currentTime > SPLIT, 'the ending skipped');
+		video.dispatchEvent(new Event('seeking'));
+		await namesEpisode(4, 'past the split');
+		answer();
+		await until(
+			() => playsOf(2).some((p) => new URL(p.url).searchParams.get('prefetch') === null),
+			'episode 2 asked for'
+		);
+	});
+
+	it("with the switch on, the viewer's seek back into 1 while the stream is on its way to a place in 2 passes over a Next that waits for the steps' answer", async () => {
+		freshSteps('named-seek-while-starting');
+		savePosition(KITSU_ID, 1, SPLIT + 60, LENGTH, undefined, null, { last: 2, split: SPLIT });
+		const { steps, answer, asks } = lapsingSteps();
+		const { video } = await openEpisodeOne(2, { split: SPLIT, steps, metadata: false });
+		await namesEpisode(2, 'on its way to 1:00 into 2');
+		await until(() => asks() > 1, 'the lapsed answer asked for again');
+		await until(
+			() =>
+				(nextButton()?.textContent ?? '').includes(
+					m.play_episode_nav_next_label({ episode: '3' })
+				) && nextButton()?.disabled === false,
+			'Next naming 3, open'
+		);
+		nextButton()!.click();
+		// Before the stream's own seek lands, the viewer seeks into 1.
+		moveTo(video, 100, 'seeking');
+		answer();
+		await settle();
+		await settle();
+		const stepped = playsOf(3).filter((p) => new URL(p.url).searchParams.get('prefetch') === null);
+		expect(stepped).toEqual([]);
 	});
 
 	/** What waits for the steps' answer: Next pressed past the split, or
