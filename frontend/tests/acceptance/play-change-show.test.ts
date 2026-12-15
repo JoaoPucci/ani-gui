@@ -1044,9 +1044,8 @@ describe('switching to the pick', () => {
 			answerWith({ episode: null });
 			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
 			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
-			// The step reads where playback stands as the player last heard
-			// it, from the video's time updates.
-			videoAt(1500).dispatchEvent(new Event('timeupdate'));
+			// The picker takes where playback stands as it opens.
+			videoAt(1500);
 			await openPicker();
 			const row = () =>
 				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
@@ -1129,51 +1128,6 @@ describe('switching to the pick', () => {
 			);
 		});
 
-		it('takes the place once as the picker opens from the ⋯ menu, from the video, and keeps it', async () => {
-			// The video stands 60 s into 2 of a file holding 1 and 2, but the
-			// player has not heard a time update since it began: the place is
-			// read from the video as the picker opens.
-			answerWith({ episode: null });
-			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
-			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
-			const video = videoAt(1500);
-			await until(() => slipText().includes(guessNote()), 'the slip');
-			await moreMenu();
-			await until(() => button(m.play_link_menu_item()) !== null, 'the menu entry');
-			button(m.play_link_menu_item())!.click();
-			await until(() => dialog()?.open === true, 'the picker');
-			await until(
-				() =>
-					(dialog()?.textContent ?? '').includes(
-						m.play_link_dialog_body({ episode: '2', title: TITLE })
-					),
-				'the picker naming 2 as playing'
-			);
-			// A time update while the picker is open, back before 2 begins,
-			// moves nothing the picker or its switch says.
-			Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 1400 });
-			video.dispatchEvent(new Event('timeupdate'));
-			const row = () =>
-				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
-					(b.textContent ?? '').includes(RIGHT_TITLE)
-				);
-			await until(() => row() !== undefined, 'the pick among the candidates');
-			row()!.click();
-			await until(
-				() =>
-					(dialog()?.textContent ?? '').includes(
-						m.play_link_switch_hint({ episode: '2', time: formatTime(60) })
-					),
-				'the step from the place the picker opened at'
-			);
-			button(m.play_link_switch_now(), dialog()!)!.click();
-			await until(() => pickPlay() !== undefined, 'the play of the pick');
-			expect(asked.map((a) => a.episode)).toEqual(asked.map(() => 2));
-			expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe('2');
-			await land();
-			expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
-		});
-
 		/** Opens the picker from the ⋯ menu. */
 		async function openFromMenu() {
 			await until(() => slipText().includes(guessNote()), 'the slip');
@@ -1181,6 +1135,55 @@ describe('switching to the pick', () => {
 			await until(() => button(m.play_link_menu_item()) !== null, 'the menu entry');
 			button(m.play_link_menu_item())!.click();
 			await until(() => dialog()?.open === true, 'the picker');
+		}
+
+		for (const [entry, open] of [
+			['the ⋯ menu', openFromMenu],
+			['the slip', openPicker]
+		] as const) {
+			it(`takes the place once as the picker opens from ${entry}, from the video, and keeps it`, async () => {
+				// The video stands 60 s into 2 of a file holding 1 and 2, but the
+				// player has not heard a time update since it began: the place is
+				// read from the video as the picker opens.
+				answerWith({ episode: null });
+				await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+				await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+				const video = videoAt(1500);
+				await open();
+				await until(
+					() =>
+						(dialog()?.textContent ?? '').includes(
+							m.play_link_dialog_body({ episode: '2', title: TITLE })
+						),
+					'the picker naming 2 as playing'
+				);
+				// A time update while the picker is open, back before 2 begins,
+				// moves nothing the picker or its switch says.
+				Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 1400 });
+				video.dispatchEvent(new Event('timeupdate'));
+				const row = () =>
+					Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+						(b.textContent ?? '').includes(RIGHT_TITLE)
+					);
+				await until(() => row() !== undefined, 'the pick among the candidates');
+				row()!.click();
+				await until(
+					() =>
+						(dialog()?.textContent ?? '').includes(
+							m.play_link_switch_hint({ episode: '2', time: formatTime(60) })
+						),
+					'the step from the place the picker opened at'
+				);
+				button(m.play_link_switch_now(), dialog()!)!.click();
+				await until(() => pickPlay() !== undefined, 'the play of the pick');
+				expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe('2');
+				await land();
+				expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
+				// The step's preview asked from the place the picker opened at,
+				// and nothing asked again from the moment once it closed.
+				expect(asked.length).toBeGreaterThan(0);
+				expect(asked.map((a) => a.episode)).toEqual(asked.map(() => 2));
+			});
 		}
 
 		for (const [entry, open] of [
