@@ -56,6 +56,8 @@
 	} from '$lib/settings/write-chain';
 	import { pendingWrites } from '$lib/settings/pending-writes';
 	import { createSettingsSaves } from '$lib/settings/settings-saves';
+	import { browseProgram } from '$lib/settings/browse-program';
+	import { runClear } from '$lib/settings/clear-action';
 	const WATCH_ORDERS: Array<{ key: WatchOrder; label: () => string }> = [
 		{ key: 'linked', label: m.watchorder_setting_linked },
 		{ key: 'released', label: m.watchorder_setting_released }
@@ -219,55 +221,38 @@
 		if (!cfg) return;
 		persistDebounced({ ...cfg, external_player_custom_args: value });
 	}
-	async function browseExternalPlayer() {
-		// Native file picker provided by the Electron preload (main.js
-		// `ani-gui:pick-file`). Useful on Windows where mpv.exe is
-		// often installed outside %PATH%, but also handy on Linux for
-		// pointing at a specific build under /opt or /usr/local/bin.
-		const picker = typeof window !== 'undefined' ? window.aniGui?.pickFile : null;
-		if (!picker || !cfg) return;
-		const isWin = typeof navigator !== 'undefined' && /Win/i.test(navigator.platform);
-		const filters = isWin
-			? [
-					{ name: m.settings_file_filter_executables(), extensions: ['exe'] },
-					{ name: m.settings_file_filter_all_files(), extensions: ['*'] }
-				]
-			: [{ name: m.settings_file_filter_all_files(), extensions: ['*'] }];
-		const picked = await picker({
-			title: m.settings_field_external_player_browse_dialog_title(),
-			defaultPath: cfg.external_player || undefined,
-			filters
+	// The desktop's file picker, for a program's path
+	// ($lib/settings/browse-program).
+	function browseFor(title: string, current: string) {
+		return browseProgram(typeof window !== 'undefined' ? window.aniGui?.pickFile : null, {
+			title,
+			current,
+			windows: typeof navigator !== 'undefined' && /Win/i.test(navigator.platform),
+			labels: {
+				executables: m.settings_file_filter_executables(),
+				all: m.settings_file_filter_all_files()
+			}
 		});
-		if (picked) {
-			void persist({ ...cfg, external_player: picked });
-		}
+	}
+	async function browseExternalPlayer() {
+		if (!cfg) return;
+		const picked = await browseFor(
+			m.settings_field_external_player_browse_dialog_title(),
+			cfg.external_player
+		);
+		if (picked && cfg) void persist({ ...cfg, external_player: picked });
 	}
 	function setSyncplayBinary(value: string) {
 		if (!cfg) return;
 		persistDebounced({ ...cfg, syncplay_binary: value });
 	}
 	async function browseSyncplayBinary() {
-		// Same Electron pick-file path as browseExternalPlayer; Syncplay
-		// on Windows often sits in `C:\Program Files\Syncplay\` outside
-		// %PATH%, and the macOS .app inner exec is awkward to type by
-		// hand. Useful on Linux too for AppImage-based installs.
-		const picker = typeof window !== 'undefined' ? window.aniGui?.pickFile : null;
-		if (!picker || !cfg) return;
-		const isWin = typeof navigator !== 'undefined' && /Win/i.test(navigator.platform);
-		const filters = isWin
-			? [
-					{ name: m.settings_file_filter_executables(), extensions: ['exe'] },
-					{ name: m.settings_file_filter_all_files(), extensions: ['*'] }
-				]
-			: [{ name: m.settings_file_filter_all_files(), extensions: ['*'] }];
-		const picked = await picker({
-			title: m.settings_field_syncplay_binary_browse_dialog_title(),
-			defaultPath: cfg.syncplay_binary || undefined,
-			filters
-		});
-		if (picked) {
-			void persist({ ...cfg, syncplay_binary: picked });
-		}
+		if (!cfg) return;
+		const picked = await browseFor(
+			m.settings_field_syncplay_binary_browse_dialog_title(),
+			cfg.syncplay_binary
+		);
+		if (picked && cfg) void persist({ ...cfg, syncplay_binary: picked });
 	}
 	function setCacheCap(valueRaw: string) {
 		if (!cfg) return;
@@ -308,32 +293,22 @@
 		void persist({ ...cfg, update_include_prereleases: value });
 	}
 
-	async function clearHistory() {
-		clearing = true;
-		try {
-			await historyClear();
-			errorBlock = landed(errorBlock, 'clear_history');
-			cleared = true;
-			setTimeout(() => (cleared = false), 2400);
-		} catch (e) {
-			errorBlock = failed(errorBlock, 'clear_history', describeError(e));
-		} finally {
-			clearing = false;
-		}
+	// The Clear buttons ($lib/settings/clear-action).
+	function clearHistory() {
+		return runClear(historyClear, {
+			busy: (on) => (clearing = on),
+			done: () => (errorBlock = landed(errorBlock, 'clear_history')),
+			failed: (e) => (errorBlock = failed(errorBlock, 'clear_history', describeError(e))),
+			flash: (on) => (cleared = on)
+		});
 	}
-
-	async function clearImages() {
-		clearingImages = true;
-		try {
-			await imageCacheClear();
-			errorBlock = landed(errorBlock, 'clear_images');
-			imagesCleared = true;
-			setTimeout(() => (imagesCleared = false), 2400);
-		} catch (e) {
-			errorBlock = failed(errorBlock, 'clear_images', describeError(e));
-		} finally {
-			clearingImages = false;
-		}
+	function clearImages() {
+		return runClear(imageCacheClear, {
+			busy: (on) => (clearingImages = on),
+			done: () => (errorBlock = landed(errorBlock, 'clear_images')),
+			failed: (e) => (errorBlock = failed(errorBlock, 'clear_images', describeError(e))),
+			flash: (on) => (imagesCleared = on)
+		});
 	}
 
 	// "Saved" affordance — fades after 1.6s.
