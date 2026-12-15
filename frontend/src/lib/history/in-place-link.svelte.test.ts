@@ -294,7 +294,7 @@ describe('a pick of another show on the player', () => {
 		await s.arrive(CARD.id, GUESS.id);
 		await s.start(2);
 		s.choose({ ref: RIGHT, current: false, warnings: [] });
-		expect(await s.confirm()).toBe(true);
+		expect(await s.confirmHere()).toBe(true);
 		// A second pick that fails: the first one's switch stays as it was.
 		down = true;
 		await s.start(2);
@@ -398,7 +398,7 @@ describe('a surface that reads nothing from the history', () => {
 });
 
 describe('a pick that lands after the player moved to another card', () => {
-	it('is saved for its own card, and leaves the new session as it is', async () => {
+	it('is saved for its own card, leaves the new session as it is, and has no switch follow it', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
 		const other: HistoryEntry = { ...CARD, id: 'listing:other-1' };
@@ -414,10 +414,11 @@ describe('a pick that lands after the player moved to another card', () => {
 		await s.arrive(CARD.id, GUESS.id);
 		await s.start(2);
 		s.choose({ ref: RIGHT, current: false, warnings: [] });
-		const confirming = s.confirm();
+		const confirming = s.confirmHere();
 		await s.arrive(other.id, GUESS.id);
 		release();
-		await confirming;
+		// Saved, but not for the card on screen: no switch follows it.
+		expect(await confirming).toBe(false);
 		expect(f.rows.find((r) => r.id === CARD.id)?.kitsu_id).toBe(RIGHT.id);
 		// The new card's session plays as its own guess, not the old pick.
 		expect(s.linked).toBeNull();
