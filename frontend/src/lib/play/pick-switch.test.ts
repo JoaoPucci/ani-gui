@@ -120,6 +120,16 @@ describe('switchToPick', () => {
 		expect(w.requests[0]).toMatchObject({ episode: 1, at: 600 });
 	});
 
+	it('asks from the place it is handed, the one the picker opened at, whatever playback says now', async () => {
+		const w = world({
+			episode: () => 1,
+			playback: () => ({ at: 1400, playing: false, rate: 1 }),
+			served: () => ({ covers: 2, split: 1440 })
+		});
+		await switchToPick(PICK, w.deps, { episode: 2, seconds: 60 });
+		expect(w.requests[0]).toMatchObject({ episode: 2, at: 60 });
+	});
+
 	it("plays the pick in its own stored audio, else the session's", async () => {
 		const w = world({ storedAudio: (id) => (id === PICK.id ? 'sub' : undefined) });
 		await switchToPick(PICK, w.deps);

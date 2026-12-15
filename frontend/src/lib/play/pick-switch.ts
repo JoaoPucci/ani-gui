@@ -25,7 +25,7 @@
 import type { KitsuAnimeRef, VersionKind } from '$lib/api';
 import type { AudioMode } from './audio-choice';
 import type { SwitchOutcome, SwitchRequest } from './switch-show';
-import { holdsOf, placeAt, type ServedFile } from './file-place';
+import { holdsOf, placeAt, type Place, type ServedFile } from './file-place';
 
 /** The show picked for the card, while the player still plays the one
  *  before. */
@@ -79,7 +79,10 @@ export interface PickSwitchDeps {
  *  pick or the lock was held. */
 export async function switchToPick(
 	pick: Pick | null,
-	deps: PickSwitchDeps
+	deps: PickSwitchDeps,
+	// Stub: not read yet.
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	at?: Place
 ): Promise<SwitchOutcome | 'skipped'> {
 	if (!pick || deps.busy()) return 'skipped';
 	const playback = deps.playback();
