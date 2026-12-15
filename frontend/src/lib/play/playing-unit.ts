@@ -27,7 +27,11 @@ export function unitRange(unit: PlayingUnit): string | null {
 	return unit.last > unit.first ? `${unit.first}–${unit.last}` : null;
 }
 
-/** Whether episode `n` is one the unit's video holds. */
+/** Whether episode `n` is one the unit's video holds: its own, and
+ *  the whole episodes after it up to its last. An extra a source lists
+ *  between them (1.5 beside a file of 1 and 2) plays on its own, as
+ *  $lib/availability/episode-joins keeps it apart from a file's tail. */
 export function unitHolds(unit: PlayingUnit, n: number): boolean {
-	return n >= unit.first && n <= unit.last;
+	if (n === unit.first) return true;
+	return Number.isInteger(n) && n > unit.first && n <= unit.last;
 }
