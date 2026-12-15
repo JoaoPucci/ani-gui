@@ -99,6 +99,7 @@ import {
 	savePosition
 } from '../../src/lib/play/watch-position';
 import { rememberChoice } from '../../src/lib/versions/version-choice';
+import { recoveryResume } from '../../src/lib/play/resume-after-recovery';
 import { rememberServedCopy, servedCopy } from '../../src/lib/versions/served-copy';
 import { get } from 'svelte/store';
 import { breadcrumb } from '../../src/lib/breadcrumb';
@@ -552,6 +553,23 @@ describe('the player across a file that holds two episodes', () => {
 			title: 'Episode 1',
 			caption: m.playstart_starting({ n: '1' })
 		});
+	});
+
+	it('with the switch off, the start veil of a point less than a second in loads the episode, with no time that would read 0:00', async () => {
+		freshSteps('veil-first-second');
+		saveStartLook(window.localStorage, 'card');
+		// A point a switch to a picked show carries is kept exactly.
+		recoveryResume.carry(KITSU_ID, 1, 0.4);
+		await openEpisodeOne(null, { started: false });
+		const expected = {
+			numeral: episodeNumeral(1),
+			title: 'Episode 1',
+			caption: m.playstart_starting({ n: '1' })
+		};
+		await until(
+			() => JSON.stringify(veilCard()) === JSON.stringify(expected),
+			`the veil loading the episode: ${JSON.stringify(veilCard())}`
+		);
 	});
 
 	it("with the switch on, the start veil of a point the video's end forgets loads the video from its start, with no time to resume at", async () => {

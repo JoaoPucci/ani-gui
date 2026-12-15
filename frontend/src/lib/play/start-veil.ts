@@ -56,6 +56,14 @@ export function clock(seconds: number): string {
 	return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
+/** The time the start veil says it resumes at, for a stream on its way
+ *  to `point` (null: nowhere). The clock reads whole seconds, so a point
+ *  less than a second in would read "Resuming at 0:00": the veil says
+ *  it is loading from the start instead. */
+export function veilResumeAt(point: number | null): number | null {
+	return point;
+}
+
 /** The title card's numeral: a whole episode under ten pads to two
  *  digits ("03"); anything else, a special such as 7.5 included, reads
  *  as it is. */
