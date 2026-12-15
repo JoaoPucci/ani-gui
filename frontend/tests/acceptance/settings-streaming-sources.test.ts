@@ -64,7 +64,9 @@ afterEach(() => {
  *  A row gives the time alone on the day it is read and the day with
  *  it before, so a case that reads the real clock draws the other form
  *  when it runs just past midnight. Only `Date` is faked: the page's
- *  timers and the waits below stay real. */
+ *  timers and the waits below stay real. Each poll of `vi.waitFor`
+ *  also moves the faked clock on 50 ms, which no case here is near a
+ *  day's edge to notice. */
 function clockFrom(at: Date) {
 	vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
 	vi.setSystemTime(at);
