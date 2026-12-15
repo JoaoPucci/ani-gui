@@ -12,7 +12,8 @@
  * none stored ($lib/history/carry-audio.ts), and that audio is handed to
  * the next player of the pick ($lib/play/switch-audio.ts) before the
  * switch runs; whatever the switch did, nothing is left carried once it
- * is over, since the pick's player took it as it mounted. A switch that
+ * is over: the pick's player takes it as it mounts, and the switch takes
+ * back whatever is left. A switch that
  * failed — one whose own effects threw among them — says so, and the
  * episode on screen goes on as it was: playing again if it was playing,
  * or something started it meanwhile. One abandoned — the viewer left —
@@ -61,12 +62,13 @@ export interface PickSwitchDeps {
 	takeAudio: (showId: string) => void;
 	/** The version and captions remembered for the pick. */
 	choices: (showId: string) => { version?: VersionKind; caption?: string };
-	/** The episode playing, and the card row the session is for. */
+	/** The episode playing. */
 	episode: () => number;
 	/** What the file on screen holds, as its play said: in a file that
 	 *  holds a later episode too, the switch asks from the episode and
 	 *  point the moment is in, as a reload does ($lib/play/file-place). */
 	served?: () => ServedFile;
+	/** The card row the session is for. */
 	row: () => string | null;
 	/** Claim the player for this switch: whether the viewer is still on
 	 *  it. Claimed once, as the switch runs, never by a click the lock
@@ -111,7 +113,8 @@ export async function switchToPick(
 /** Say a failed switch failed, and let go of the episode on screen
  *  whatever saying it does: a failed switch, or none at all, leaves it
  *  going on as it was; any other lets go of it playing nothing, as the
- *  pick's player has the screen, or the viewer left. */
+ *  pick's player has the screen, or the viewer left, or whether they
+ *  had could not be told. */
 function settle(
 	pick: Pick,
 	deps: PickSwitchDeps,
