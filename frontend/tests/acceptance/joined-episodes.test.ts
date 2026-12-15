@@ -524,6 +524,25 @@ describe('the player across a file that holds two episodes', () => {
 		);
 	});
 
+	it('with the switch off, the start veil of a point the length forgets loads the episode from its start, with no time to resume at', async () => {
+		freshSteps('named-veil-forgotten-off');
+		saveStartLook(window.localStorage, 'card');
+		// Kept 30 s before the end, while the length was not known.
+		savePosition(KITSU_ID, 1, LENGTH - 30, Number.NaN);
+		const { video } = await openEpisodeOne(null, { started: false, kind: 'hls' });
+		const veil = () => target.querySelector('.start-veil');
+		const look = () => ({
+			numeral: veil()?.querySelector('.numeral')?.textContent?.trim(),
+			caption: veil()?.querySelector('.card-caption')?.textContent?.trim()
+		});
+		await until(() => video.currentTime === 0 && look().numeral !== undefined, 'the veil');
+		await settle();
+		expect(look()).toEqual({
+			numeral: episodeNumeral(1),
+			caption: m.playstart_starting({ n: '1' })
+		});
+	});
+
 	it('with the switch on, the start veil of the file opened where 2 begins names 2 and loads it from its start, with no time to resume at', async () => {
 		freshSteps('named-veil-split');
 		saveStartLook(window.localStorage, 'card');
