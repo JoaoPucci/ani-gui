@@ -51,6 +51,7 @@ vi.mock('hls.js', () => {
 		}
 		handlers: Record<string, Handler[]> = {};
 		startLoadCalls = 0;
+		loadSourceCalls = 0;
 		// Where each load was told to start (-1, hls.js's default: where
 		// it left off).
 		startLoadAt: number[] = [];
@@ -69,7 +70,9 @@ vi.mock('hls.js', () => {
 		constructor() {
 			FakeHls.instances.push(this);
 		}
-		loadSource() {}
+		loadSource() {
+			this.loadSourceCalls += 1;
+		}
 		attachMedia(media: HTMLMediaElement) {
 			this.media = media;
 		}
@@ -133,6 +136,7 @@ type FakeHlsT = {
 	startLoadCalls: number;
 	startLoadAt: number[];
 	stopLoadCalls: number;
+	loadSourceCalls: number;
 	emit: (event: string, data: unknown) => void;
 };
 const hlsInstances = () => (Hls as unknown as { instances: FakeHlsT[] }).instances;
@@ -706,6 +710,8 @@ describe('the player across a file that holds two episodes', () => {
 		server.use(
 			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
 		);
+		// A menu an earlier handoff closed is gone first.
+		await until(() => target.querySelector('#np-more-menu') === null, 'the menu closed');
 		target
 			.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`)!
 			.click();
@@ -714,7 +720,7 @@ describe('the player across a file that holds two episodes', () => {
 				(b.textContent ?? '').includes(externalOpenLabel('mpv'))
 			);
 		await until(() => item() !== undefined, 'the external player menu item');
-		item()!.click();
+		item()?.click();
 	}
 	/** The stream let go of attaches again, and its metadata comes in. */
 	async function attachedAgain(video: HTMLVideoElement) {
@@ -784,14 +790,14 @@ describe('the player across a file that holds two episodes', () => {
 		expect(asks()).toBe(before);
 	});
 
-	for (const parsed of [
-		'after the viewer comes back',
-		'while the episode is handed off'
-	] as const) {
-		it(`with the switch on, a press within the file brings an HLS stream handed off before its manifest was in back at that point, the manifest parsed ${parsed}`, async () => {
-			freshSteps(
-				`named-press-away-manifest-${parsed === 'after the viewer comes back' ? 'after' : 'held'}`
-			);
+	const MANIFEST_CASES = {
+		after: 'the manifest parsed after the viewer comes back',
+		held: 'the manifest parsed while the episode is handed off',
+		again: 'handed off again before the manifest is in, then played'
+	} as const;
+	for (const [key, what] of Object.entries(MANIFEST_CASES)) {
+		it(`with the switch on, a press within the file brings an HLS stream handed off before its manifest was in back at that point: ${what}`, async () => {
+			freshSteps(`named-press-away-manifest-${key}`);
 			const { video } = await openEpisodeOne(2, { split: SPLIT, kind: 'hls' });
 			await until(() => hlsInstances().length > 0, 'the hls engine');
 			const engine = hlsInstances().at(-1)!;
@@ -801,12 +807,24 @@ describe('the player across a file that holds two episodes', () => {
 			await until(() => engine.stopLoadCalls > 0, 'the engine stopped');
 			const levels = { levels: [{ height: 720, width: 1280, bitrate: 2e6 }] };
 			// Held for the viewer: the engine starts when they come back.
-			if (parsed === 'while the episode is handed off') engine.emit('hlsManifestParsed', levels);
+			if (key === 'held') engine.emit('hlsManifestParsed', levels);
+			const sources = engine.loadSourceCalls;
 			const before = asks();
 			card(2)!.click();
-			// The manifest the handoff cut off is asked for again, and the
-			// engine starts once it is in.
-			if (parsed === 'after the viewer comes back') engine.emit('hlsManifestParsed', levels);
+			if (key !== 'held') {
+				// The manifest the handoff cut off is asked for again.
+				expect(engine.loadSourceCalls).toBe(sources + 1);
+			}
+			if (key === 'again') {
+				// Handed off again before it is in, the viewer then comes
+				// back by playing: the element still stands where 2 begins.
+				const stops = engine.stopLoadCalls;
+				await handToExternal();
+				await until(() => engine.stopLoadCalls > stops, 'the engine stopped again');
+				video.dispatchEvent(new Event('play'));
+			}
+			// The engine starts once the manifest is in.
+			if (key !== 'held') engine.emit('hlsManifestParsed', levels);
 			await settle();
 			expect(engine.startLoadAt).toEqual([SPLIT]);
 			expect(video.currentTime).toBe(SPLIT);
