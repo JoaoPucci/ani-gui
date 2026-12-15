@@ -17,8 +17,8 @@ export interface SpotReading {
 	served: ServedFile;
 	/** Where playback stands in the file. */
 	point: number;
-	/** The place the change-show picker holds while it is open, in the
-	 *  file it opened in. */
+	/** The place the change-show picker holds while it is open on the
+	 *  play it opened in ($lib/play/picker-hold). */
 	held: Place | null;
 }
 

@@ -722,16 +722,17 @@
 	// then, which the picker, its step and its switch keep while it is
 	// open: a moment moving past a split while it opens changes none of
 	// them, and the picker holds back a stream that starts under it. The
-	// player names it while the file it opened in is on screen; a move
-	// under the picker (auto-play's step) leaves the player naming the
-	// file on screen, and the picker the place it opened at.
+	// player names it while the play it opened in is on screen; a move
+	// under the picker (auto-play's step, or a new play of the same
+	// episode) leaves the player naming the play on screen, and the
+	// picker the place it opened at.
 	let pickerPlace = $state<Place | null>(null);
-	let pickerFile = $state<string | null>(null);
+	let pickerPlay = $state<string | null>(null);
 	/** The play on screen: of this show's episode, in its session. A
 	 *  new play of the same episode (a Reload, a recovery) is another,
 	 *  which can say what the one before did not, as where a later
 	 *  episode begins in its file. */
-	const fileOnScreen = $derived(`${id}#${episodeNum}#${sessionId}`);
+	const playOnScreen = $derived(`${id}#${episodeNum}#${sessionId}`);
 	/** Where playback stands in the file on screen, at `playhead`: a
 	 *  stream on its way to its resume point stands at that point until
 	 *  its seek lands, and one a handoff let go of where it was let go
@@ -762,8 +763,8 @@
 			held: pickerHeld({
 				open: playLink.open,
 				place: pickerPlace,
-				openedIn: pickerFile,
-				file: fileOnScreen
+				openedIn: pickerPlay,
+				play: playOnScreen
 			})
 		})
 	);
@@ -792,7 +793,7 @@
 			point: standsAt(),
 			held: null
 		});
-		pickerFile = fileOnScreen;
+		pickerPlay = playOnScreen;
 		void playLink.start(pickerPlace.episode);
 	}
 	let duration = $state(0);
