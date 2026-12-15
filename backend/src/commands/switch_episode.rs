@@ -24,11 +24,30 @@
 //! and its episode is the one playing, not the pick's progress. Which
 //! of the pick's episodes were left part-way is what only the renderer
 //! keeps (the positions stay on this computer), and arrives as facts.
+//!
+//! With the video sources on, a source can keep a file as holding two
+//! of Kitsu's episodes ([`crate::offer::joined`]), and the later of them
+//! is then held by no source on its own. A switch opens the place it
+//! names, the pick's own or the card's, as Continue opens a place
+//! there: in that file, at its first episode, where the place's episode
+//! begins (`opens`). It reads the joins as the steps route does for
+//! Continue ([`crate::offer::steps_joined::kept_for`]): those of the
+//! pick's switched-on sources, for the numbered copy, in the audio the
+//! pick plays. Which episode's place is opened is the rule above in
+//! both modes. A finished episode goes on to the next as without joins,
+//! as Continue does, and a hole or an episode held back changes nothing:
+//! Continue names it, and a switch to it fails as a play of it does.
+//! With the switch off nothing past the history is read.
+
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
 use crate::error::Result;
+use crate::offer::steps::Ask;
+use crate::offer::steps_joined::ShowAsk;
+use crate::offer::Mode;
 
 /// A request for the episode a switch to `pick` opens.
 #[derive(Debug, Clone, Deserialize)]
@@ -108,28 +127,77 @@ pub fn switch_across(
     part_way: &[f64],
     joins: &[crate::offer::joined::Join],
 ) -> SwitchEpisode {
-    let _ = joins;
+    let episode = switch_episode(card_episode, own, cap, part_way);
+    let (first, at) = match (episode, own) {
+        // The pick's own place, opened as Continue opens it.
+        (Some(_), Some(own)) => {
+            let continued = crate::offer::steps_joined::steps_across(
+                &continue_ask(own, cap, part_way.contains(&own)),
+                joins,
+            );
+            (continued.steps.resume.episode, continued.resume_at)
+        }
+        // The card's place, in the file of the pick that holds it.
+        _ => crate::offer::joined::opened_at(joins, card_episode),
+    };
     SwitchEpisode {
-        episode: switch_episode(card_episode, own, cap, part_way),
-        opens: None,
+        episode,
+        opens: at.map(|at| Opens { episode: first, at }),
+    }
+}
+
+/// Continue's question for a show last watched at `own`, as a page
+/// asks it.
+fn continue_ask(own: f64, cap: Option<u32>, left_part_way: bool) -> ShowAsk {
+    ShowAsk {
+        ask: Ask {
+            cap,
+            last_watched: Some(own),
+            left_part_way,
+            ..Ask::default()
+        },
+        ..ShowAsk::default()
     }
 }
 
 /// Where a switch to `args.pick` from the card `args.card` opens it.
 ///
+/// In the video sources' mode, across the files the pick's switched-on
+/// sources keep as holding two episodes, in the audio and copy its play
+/// names, as the steps route reads them for Continue
+/// ([`crate::offer::steps_joined::kept_for`]). On the released path
+/// nothing is read past the history, and the answer is
+/// [`switch_episode`]'s.
+///
 /// # Errors
 /// History and cache read errors: a switch that cannot tell where the
 /// pick stands does not guess.
-pub fn plan(state: &AppState, args: &SwitchArgs) -> Result<SwitchEpisode> {
+pub async fn plan(state: &Arc<AppState>, args: &SwitchArgs) -> Result<SwitchEpisode> {
     let kitsu_id = crate::kitsu_id::require(&args.pick)?;
     let own = crate::commands::history::history_by_kitsu_except(state, kitsu_id, |row| {
         crate::commands::history_link::card_listing(&args.card, row)
     })?;
     let own = own.and_then(|r| crate::offer::resume::history_episode(&r.ep_no));
-    Ok(SwitchEpisode {
-        episode: switch_episode(args.episode, own, args.episode_count, &args.part_way),
-        opens: None,
-    })
+    let joins = match crate::offer::mode::of(state).await {
+        Mode::Sources(on) => {
+            let seated = crate::offer::standing::seated(state, on);
+            let asked = ShowAsk {
+                kitsu_id: Some(kitsu_id.to_owned()),
+                mode: args.mode.clone(),
+                version: args.version.clone(),
+                ..ShowAsk::default()
+            };
+            crate::offer::steps_joined::kept_for(state, &seated, &asked)
+        }
+        Mode::Legacy => Vec::new(),
+    };
+    Ok(switch_across(
+        args.episode,
+        own,
+        args.episode_count,
+        &args.part_way,
+        &joins,
+    ))
 }
 
 #[cfg(test)]
