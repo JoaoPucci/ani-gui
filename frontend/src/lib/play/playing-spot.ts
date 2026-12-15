@@ -31,6 +31,23 @@ export function playingSpot(r: SpotReading): Place {
 	return placeAt(r.episode, r.point, holds);
 }
 
+/** What the picker holds the spot at. */
+export interface PickerHold {
+	/** Whether the picker is open. */
+	open: boolean;
+	/** The place it opened at. */
+	place: Place | null;
+	/** The file on screen when it opened. */
+	openedIn: string | null;
+	/** The file on screen now. */
+	file: string;
+}
+
+/** The place the picker holds the spot at: the one it opened at. */
+export function pickerHeld(h: PickerHold): Place | null {
+	return h.open ? h.place : null;
+}
+
 /** The time the start veil says a stream resumes at: the time into the
  *  episode its resume point `point` is in, in the file of `episode`
  *  holding what `served` says; none within that episode's first second,

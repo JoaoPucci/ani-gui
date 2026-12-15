@@ -1186,6 +1186,68 @@ describe('switching to the pick', () => {
 			});
 		}
 
+		const MOVES = {
+			// Auto-play's step, its answer in after the picker opened.
+			'a step on to the next file': {
+				opens: { episode: '2', time: 60, at: 60 },
+				moves: { episode: '3' },
+				plays: 3
+			},
+			// Back under the picker, to a file that holds the episode it opened
+			// at too, but stands in its own.
+			'a move back to a file that holds the episode it opened at': {
+				opens: { episode: '2', time: 60, at: 60 },
+				moves: { episode: '1', covers: '2', split: '1440' },
+				plays: 1
+			}
+		} as const;
+		for (const [move, { opens, moves, plays }] of Object.entries(MOVES)) {
+			it(`keeps the place it opened at through ${move} under it, while the player names the file on screen`, async () => {
+				answerWith({ episode: null });
+				await openPlayer({ guess: '1', row: CARD, episode: opens.episode });
+				await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+				videoAt(opens.at).dispatchEvent(new Event('timeupdate'));
+				await openPicker();
+				const body = m.play_link_dialog_body({ episode: opens.episode, title: TITLE });
+				await until(() => (dialog()?.textContent ?? '').includes(body), 'the picker naming 2');
+				setUrl(`/play/${GUESS}`, {
+					session: 'session-2',
+					kind: 'mp4',
+					guess: '1',
+					row: CARD,
+					...moves
+				});
+				const bar = () => target.querySelector('.np-ep')?.textContent?.trim();
+				const playing = m.play_now_playing_episode_label({ episode: String(plays) });
+				await until(() => bar() === playing, `the bar naming ${plays}: ${bar()}`);
+				expect(dialog()?.open).toBe(true);
+				expect(dialog()!.textContent).toContain(body);
+				const row = () =>
+					Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+						(b.textContent ?? '').includes(RIGHT_TITLE)
+					);
+				await until(() => row() !== undefined, 'the pick among the candidates');
+				row()!.click();
+				const hint = m.play_link_switch_hint({
+					episode: opens.episode,
+					time: formatTime(opens.time)
+				});
+				await until(
+					() => (dialog()?.textContent ?? '').includes(hint),
+					'the step from the place the picker opened at'
+				);
+				// The switch picks up where the step says.
+				button(m.play_link_switch_now(), dialog()!)!.click();
+				await until(() => pickPlay() !== undefined, 'the play of the pick');
+				expect(new URL(pickPlay()!.url, 'http://x').searchParams.get('episode')).toBe(
+					opens.episode
+				);
+				await land();
+				expect(recoveryResume.consume(RIGHT, Number(opens.episode))).toBe(opens.time);
+				expect(asked.map((a) => a.episode)).toEqual(asked.map(() => Number(opens.episode)));
+			});
+		}
+
 		for (const [entry, open] of [
 			['the ⋯ menu', openFromMenu],
 			['the slip', openPicker]
