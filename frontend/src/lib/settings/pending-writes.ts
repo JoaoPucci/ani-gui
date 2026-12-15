@@ -18,7 +18,9 @@ import { settingsWrites, watchSettingsWrites, type WriteChain } from './write-ch
 /** Writes a page holds back before they reach the chain: a typed
  *  value's write, the source switches' queue, or the player type's
  *  changes. `close` sends them: a typed value's write enters the chain
- *  at once, and a queue settles once it has drained. */
+ *  at once, and a queue settles once it has drained. Once `close` has
+ *  settled, `waiting` answers false until something new is held back:
+ *  a flush runs again while any holder waits. */
 export interface HeldWrites {
 	waiting(): boolean;
 	close(): void | Promise<void>;
@@ -60,9 +62,13 @@ export function createPendingWrites(chain: () => WriteChain, tell: (pending: boo
 		async flush(): Promise<void> {
 			// Again while a write was made as it waited: a switch pressed,
 			// a language picked during a reload's wait.
+			// Each pass ends on a timer's turn, so the page runs between
+			// passes and a bound set on the flush can end it, even over a
+			// holder that waits on after its close.
 			do {
 				await Promise.allSettled([...held].map(async (h) => h.close()));
 				await chain().last();
+				await new Promise((r) => setTimeout(r, 0));
 			} while (chain().busy() || [...held].some((h) => h.waiting()));
 		},
 		/** Nothing held, and nothing told: a test scenario of its own. */
