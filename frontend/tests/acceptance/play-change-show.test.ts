@@ -1234,6 +1234,12 @@ describe('switching to the pick', () => {
 		it('holds the episode on screen through the switch while the stream reaches its resume point, and plays it on when the switch fails', async () => {
 			savePosition(GUESS, 1, 1500, Number.NaN, undefined, null, { last: 2, split: 1440 });
 			answerWith({ episode: null });
+			// The stream gets a length here, which asks for its skip times.
+			server.use(
+				http.get(`${API_BASE}/api/aniskip/:id/:episode`, () =>
+					HttpResponse.json<SkipInterval[]>([])
+				)
+			);
 			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
 			await until(() => target.querySelector('.player-resuming') !== null, 'the resume hold');
 			// The element as a browser plays it: a play is reported, and the
