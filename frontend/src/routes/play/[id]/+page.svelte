@@ -724,7 +724,7 @@
 	// them, and the picker holds back a stream that starts under it. The
 	// player names it while the play it opened in is on screen; a move
 	// under the picker (auto-play's step, or a new play of the same
-	// episode) leaves the player naming the play on screen, and the
+	// episode) leaves the player naming the file on screen, and the
 	// picker the place it opened at.
 	let pickerPlace = $state<Place | null>(null);
 	let pickerPlay = $state<string | null>(null);
