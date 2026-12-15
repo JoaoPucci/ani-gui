@@ -523,6 +523,36 @@ describe('the player across a file that holds two episodes', () => {
 		);
 	});
 
+	it("with the switch on, the start veil of a place in 2 the file's end forgets names 1, loading from its start", async () => {
+		freshSteps('named-veil-forgotten');
+		saveStartLook(window.localStorage, 'card');
+		// Kept 30 s before the file's end, while its length was not known:
+		// the length, once in, forgets it.
+		savePosition(KITSU_ID, 1, LENGTH - 30, Number.NaN, undefined, null, {
+			last: 2,
+			split: SPLIT
+		});
+		// Served as HLS, the engine starts at the point: forgotten, the
+		// stream is sought back to the start, the veil up until it lands.
+		const { video } = await openEpisodeOne(2, { split: SPLIT, started: false, kind: 'hls' });
+		const veil = () => target.querySelector('.start-veil');
+		const look = () => ({
+			numeral: veil()?.querySelector('.numeral')?.textContent?.trim(),
+			title: veil()?.querySelector('.card-title')?.textContent?.trim(),
+			caption: veil()?.querySelector('.card-caption')?.textContent?.trim() ?? null
+		});
+		await namesEpisode(1, 'from the start');
+		expect(video.currentTime).toBe(0);
+		await until(() => look().numeral === episodeNumeral(1), 'the veil naming 1');
+		await settle();
+		// Loading 1, from its start: nothing to resume at.
+		expect(look()).toEqual({
+			numeral: episodeNumeral(1),
+			title: 'Episode 1',
+			caption: m.playstart_starting({ n: '1' })
+		});
+	});
+
 	const card = (n: number) =>
 		target.querySelector<HTMLButtonElement>(`li[data-ep-num="${n}"] button.ep-card`);
 	/** Plays asked, and navigations, so far: a press that seeks asks none. */

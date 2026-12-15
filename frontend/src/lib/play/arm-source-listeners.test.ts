@@ -6,6 +6,7 @@
 // and a position store), reset around each case.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { armSourceScopedListeners } from './arm-source-listeners';
+import { playingSpot } from './playing-spot';
 import { recoveryResume } from './resume-after-recovery';
 import { stallMachine } from './stall-machine';
 import { createSourceScope, type SourceScope } from './source-scope';
@@ -471,6 +472,64 @@ describe('armSourceScopedListeners', () => {
 			durationBecomes(1420);
 			expect(video.currentTime).toBe(0);
 			expect(readPosition('show-a', 6, positions)).toBeNull();
+		});
+
+		describe('in a file that holds two episodes, at a place in the later one', () => {
+			// 1 and 2 in one file, 2 beginning at 24:00; kept 30 s before
+			// the file's end, in 2, while the length was not known.
+			const served = { covers: 2, split: 1440 };
+			const armJoined = (startedAtPoint: boolean) => {
+				savePosition('show-j', 1, 2838, Number.NaN, positions, null, { last: 2, split: 1440 });
+				return armSourceScopedListeners({
+					video,
+					showId: 'show-j',
+					episode: 1,
+					scope,
+					positions,
+					served,
+					startedAtPoint
+				});
+			};
+			/** What the start veil reads: the episode named (where the
+			 *  stream stands), and the place its time is read in. */
+			const veil = (start: ReturnType<typeof armJoined>) => {
+				const named = playingSpot({
+					episode: 1,
+					served,
+					point: start.heading() ?? video.currentTime,
+					held: null
+				}).episode;
+				const resumes = start.resumesAt();
+				const at =
+					resumes === null ? null : playingSpot({ episode: 1, served, point: resumes, held: null });
+				return { named, at };
+			};
+
+			for (const startedAtPoint of [false, true]) {
+				const how = startedAtPoint ? 'an engine started at the point' : 'a stream from its src';
+				it(`on its way, names 2 and resumes in 2; forgotten, names 1 and resumes nowhere (${how})`, () => {
+					const start = armJoined(startedAtPoint);
+					expect(veil(start)).toEqual({ named: 2, at: { episode: 2, seconds: 1398 } });
+					metadataWith(2868);
+					expect(video.currentTime).toBe(0);
+					expect(veil(start)).toEqual({ named: 1, at: null });
+				});
+			}
+
+			it('a point short of the end still resumes in 2 once sought to, named 2', () => {
+				savePosition('show-j', 1, 1740, Number.NaN, positions, null, { last: 2, split: 1440 });
+				const start = armSourceScopedListeners({
+					video,
+					showId: 'show-j',
+					episode: 1,
+					scope,
+					positions,
+					served
+				});
+				metadataWith(2868);
+				expect(video.currentTime).toBe(1740);
+				expect(veil(start)).toEqual({ named: 2, at: { episode: 2, seconds: 300 } });
+			});
 		});
 
 		it('decides once: a later length change moves nothing', () => {

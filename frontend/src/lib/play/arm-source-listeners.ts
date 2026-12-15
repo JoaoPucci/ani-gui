@@ -47,6 +47,8 @@ export interface SourceStart {
 	 *  seek is issued the element reads zero, or its start, wherever the
 	 *  hold stands: a handoff ends the hold with the seek still to come. */
 	heading(): number | null;
+	/** The point the stream resumes at, as the start veil says it. */
+	resumesAt(): number | null;
 }
 
 export function armSourceScopedListeners(input: {
@@ -220,5 +222,5 @@ export function armSourceScopedListeners(input: {
 	video.addEventListener('timeupdate', onTime);
 	video.addEventListener('pause', save);
 	video.addEventListener('ended', onEnded);
-	return { startAt, endHold: () => hold.end(), heading: heading.read };
+	return { startAt, endHold: () => hold.end(), heading: heading.read, resumesAt: () => startAt };
 }
