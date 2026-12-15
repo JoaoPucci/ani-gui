@@ -49,8 +49,10 @@ export interface PickSwitchDeps {
 	busy: () => boolean;
 	setBusy: (busy: boolean) => void;
 	playback: () => Playback;
-	/** Hold the episode on screen paused through the switch: what it
-	 *  returns lets go of it, and plays it again when `play` says so. */
+	/** Hold the episode on screen paused through the switch, whatever
+	 *  starts it meanwhile ($lib/play/hold-playback): what it returns
+	 *  lets go of it, playing it again when `play` says so and it was
+	 *  playing or something started it meanwhile. */
 	hold: () => (play: boolean) => void;
 	/** The pick's own stored Sub or Dub, if any. */
 	storedAudio: (showId: string) => AudioMode | undefined;
@@ -120,9 +122,10 @@ export async function switchToPick(
 		deps.takeAudio(pick.id);
 		deps.setBusy(false);
 	}
-	if (outcome === 'failed') {
-		deps.failed(pick);
-		if (playback.playing) release(true);
-	}
+	if (outcome === 'failed') deps.failed(pick);
+	// A failed switch leaves the episode on screen going on as it was;
+	// any other lets go of it playing nothing: the pick's player has the
+	// screen, or the viewer left.
+	release(outcome === 'failed');
 	return outcome;
 }
