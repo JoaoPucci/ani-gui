@@ -10,13 +10,8 @@
  */
 
 import { recoveryResume } from '$lib/play/resume-after-recovery';
-import {
-	holdForResume,
-	noHold,
-	resumeStartAt,
-	SEEK_LANDED_WITHIN_S,
-	type ResumeHold
-} from '$lib/play/resume-hold';
+import { holdForResume, noHold, resumeStartAt, type ResumeHold } from '$lib/play/resume-hold';
+import { resumeHeading } from '$lib/play/resume-heading';
 import { stallMachine } from '$lib/play/stall-machine';
 import { episodeEnd } from '$lib/play/episode-end';
 import type { SourceScope } from '$lib/play/source-scope';
@@ -161,16 +156,12 @@ export function armSourceScopedListeners(input: {
 	const stopWaiting = () => {
 		video.removeEventListener('durationchange', onDuration);
 	};
-	// Where the stream is on its way to, until its seek lands there.
-	let heading = startAt;
+	// Where the stream is on its way to, until its seek lands there
+	// ($lib/play/resume-heading).
+	const heading = resumeHeading(video, startAt);
 	const seekTo = (seconds: number) => {
-		heading = seconds;
+		heading.seeking(seconds);
 		hold.seekTo(seconds);
-	};
-	const onSeeked = () => {
-		if (heading !== null && Math.abs(video.currentTime - heading) <= SEEK_LANDED_WITHIN_S) {
-			heading = null;
-		}
 	};
 	const onDuration = () => {
 		if (Number.isFinite(video.duration)) resumeKept();
@@ -186,7 +177,7 @@ export function armSourceScopedListeners(input: {
 	const startFromTheTop = () => {
 		if (input.startedAtPoint) seekTo(0);
 		else {
-			heading = null;
+			heading.none();
 			hold.release();
 		}
 	};
@@ -222,13 +213,12 @@ export function armSourceScopedListeners(input: {
 		video.removeEventListener('timeupdate', onTime);
 		video.removeEventListener('pause', save);
 		video.removeEventListener('ended', onEnded);
-		video.removeEventListener('seeked', onSeeked);
+		heading.stop();
 	});
 	video.addEventListener('playing', markProgress);
 	video.addEventListener('loadedmetadata', onMetadata, { once: true });
 	video.addEventListener('timeupdate', onTime);
 	video.addEventListener('pause', save);
 	video.addEventListener('ended', onEnded);
-	video.addEventListener('seeked', onSeeked);
-	return { startAt, endHold: () => hold.end(), heading: () => heading };
+	return { startAt, endHold: () => hold.end(), heading: heading.read };
 }
