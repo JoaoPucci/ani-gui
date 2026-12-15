@@ -63,6 +63,9 @@ import {
 } from '../../src/lib/play/watch-position';
 import { rememberChoice } from '../../src/lib/versions/version-choice';
 import { rememberServedCopy, servedCopy } from '../../src/lib/versions/served-copy';
+import { get } from 'svelte/store';
+import { breadcrumb } from '../../src/lib/breadcrumb';
+import { externalOpenLabel } from '../../src/lib/play/external-label';
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -323,6 +326,125 @@ describe('the player across a file that holds two episodes', () => {
 		video.currentTime = SPLIT + 360;
 		video.dispatchEvent(new Event('pause'));
 		expect(readPosition(KITSU_ID, 2)).toBe(360);
+	});
+
+	/** Every place the player names the episode playing: the top bar,
+	 *  the episode buttons' current one, the strip's current card, the
+	 *  window's title and the breadcrumb's last step. */
+	const named = () => ({
+		bar: target.querySelector('.np-ep')?.textContent?.trim(),
+		nav: target.querySelector('.ep-current-btn span')?.textContent?.trim(),
+		strip: target.querySelector('.ep-card-current')?.closest('li')?.getAttribute('data-ep-num'),
+		title: document.title,
+		trail: get(breadcrumb).at(-1)?.label
+	});
+	const naming = (episode: number) => {
+		const n = String(episode);
+		return {
+			bar: m.play_now_playing_episode_label({ episode: n }),
+			nav: m.play_episode_nav_current_label({ episode: n }),
+			strip: n,
+			// The episode's own title (Kitsu's) follows it too.
+			title: `${m.play_head_title_episode_prefix({ episode: n })} · Episode ${n} · ${SHOW} · ani-gui`,
+			trail: m.play_head_title_episode_prefix({ episode: n })
+		};
+	};
+	const namesEpisode = (episode: number, what: string) =>
+		until(
+			() => JSON.stringify(named()) === JSON.stringify(naming(episode)),
+			`episode ${episode} named (${what}): ${JSON.stringify(named())}`
+		);
+	const moveTo = (video: HTMLVideoElement, seconds: number, event: 'timeupdate' | 'seeking') => {
+		video.currentTime = seconds;
+		video.dispatchEvent(new Event(event));
+	};
+	const settle = () => new Promise((r) => setTimeout(r, 20));
+	/** Drops the steps answer an earlier case kept for this player, as a
+	 *  backend saying the sources changed drops it, so this one asks. */
+	const freshSteps = (name: string) => {
+		factsSeen(`${name}-before`);
+		factsSeen(name);
+	};
+
+	it('with the switch on, names the episode the playhead is in: 1 before the split, 2 past it, 1 again after a seek back', async () => {
+		freshSteps('named-split');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		await namesEpisode(1, 'at the start');
+		moveTo(video, SPLIT - 1, 'timeupdate');
+		await settle();
+		expect(named()).toEqual(naming(1));
+		moveTo(video, SPLIT + 5, 'timeupdate');
+		await namesEpisode(2, 'past the split');
+		moveTo(video, SPLIT - 300, 'seeking');
+		await namesEpisode(1, 'after a seek back');
+		moveTo(video, SPLIT + 600, 'seeking');
+		await namesEpisode(2, 'after a seek past the split');
+	});
+
+	it('with the switch on, a stream on its way to a place in 2 is named 2 before it gets there', async () => {
+		freshSteps('named-heading');
+		// Kept 5 minutes into 2 of the file: the attach seeks there, and
+		// until that seek lands the element still reads the start.
+		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		await namesEpisode(2, 'on its way');
+		moveTo(video, 0, 'timeupdate');
+		await settle();
+		expect(named()).toEqual(naming(2));
+	});
+
+	it('with the switch on, a file whose split is not known is named for its own episode throughout', async () => {
+		freshSteps('named-unknown');
+		const { video } = await openEpisodeOne(2);
+		await namesEpisode(1, 'at the start');
+		moveTo(video, SPLIT + 600, 'timeupdate');
+		await settle();
+		expect(named()).toEqual(naming(1));
+	});
+
+	it('with the switch off, the file played is named for its own episode throughout', async () => {
+		freshSteps('named-off');
+		// With the switch off a play says nothing of what its file holds.
+		const { video } = await openEpisodeOne(null);
+		await namesEpisode(1, 'at the start');
+		moveTo(video, SPLIT + 600, 'timeupdate');
+		await settle();
+		expect(named()).toEqual(naming(1));
+	});
+
+	it('with the switch on, handed to another player past the split, stays named 2 where it was let go of', async () => {
+		freshSteps('named-handoff');
+		server.use(
+			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
+		);
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		let at = 0;
+		Object.defineProperty(video, 'currentTime', {
+			configurable: true,
+			get: () => at,
+			set: (t: number) => (at = t)
+		});
+		video.load = vi.fn(() => {
+			at = 0;
+		});
+		video.pause = vi.fn();
+		video.play = vi.fn(async () => {});
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await namesEpisode(2, 'past the split');
+		target
+			.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`)!
+			.click();
+		const item = () =>
+			Array.from(target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+				(b.textContent ?? '').includes(externalOpenLabel('mpv'))
+			);
+		await until(() => item() !== undefined, 'the external player menu item');
+		item()!.click();
+		await until(() => at === 0, 'the stream let go of');
+		// The unloaded element reads zero; the spot is where it was let go.
+		video.dispatchEvent(new Event('timeupdate'));
+		await settle();
+		expect(named()).toEqual(naming(2));
 	});
 
 	it("with the switch on, the file's end forgets the place in 2 though the show's detail never came", async () => {
