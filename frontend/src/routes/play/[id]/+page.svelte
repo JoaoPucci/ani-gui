@@ -5053,9 +5053,11 @@
 									? m.play_now_playing_episodes_label({ range: unitLabel })
 									: m.play_now_playing_episode_label({ episode: String(episodeNum) })}</span
 							>
-							{#if currentEpisodeMeta?.canonical_title}
+							<!-- The episode's own title, none for a video named for
+							     several. -->
+							{#if currentEpisodeTitle}
 								<span class="np-em-dash" aria-hidden="true">—</span>
-								{@render episodeTitle(currentEpisodeMeta.canonical_title)}
+								{@render episodeTitle(currentEpisodeTitle)}
 							{/if}
 						{/if}
 						<!-- Struts, as tall as the dash and the episode's title and

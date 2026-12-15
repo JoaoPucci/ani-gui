@@ -219,6 +219,7 @@
 		EPISODE_WAIT_CAP_MS,
 		EPISODE_WAIT_CEILING_MS,
 		cardText,
+		heldCardAria,
 		offeredEpisode,
 		visibleImage
 	} from '$lib/history/card-look';
@@ -2012,14 +2013,7 @@
 						class:resume-card-held={held}
 						style="--accent: {accent};"
 						aria-busy={card.look === null || heldChecking}
-						aria-label={!held
-							? undefined
-							: card.text && card.text.tag !== null
-								? m.home_card_held_episode_aria({
-										title: card.text.show,
-										episode: card.text.range ?? String(card.text.tag)
-									})
-								: m.home_card_held_aria({ title: card.text?.show ?? target.displayTitle })}
+						aria-label={held ? heldCardAria(card.text, target.displayTitle) : undefined}
 						disabled={!!resumeBusy && !isResuming}
 						onclick={() =>
 							held && nextEpisode !== null

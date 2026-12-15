@@ -174,10 +174,9 @@ export function heldCardAria(text: CardText | null, fallbackTitle: string): stri
 	if (!text || text.tag === null) {
 		return m.home_card_held_aria({ title: text?.show ?? fallbackTitle });
 	}
-	return m.home_card_held_episode_aria({
-		title: text.show,
-		episode: text.range ?? String(text.tag)
-	});
+	return text.range !== null
+		? m.home_card_held_episodes_aria({ title: text.show, range: text.range })
+		: m.home_card_held_episode_aria({ title: text.show, episode: String(text.tag) });
 }
 
 export function decideLook(inputs: LookInputs, proxy: ProxyUrl): SettledLook | null {
