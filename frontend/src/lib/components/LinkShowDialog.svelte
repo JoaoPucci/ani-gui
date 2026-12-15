@@ -72,9 +72,9 @@
 		/** On the player: where playback stands, as the switch question
 		 *  says it; null anywhere else. */
 		switchAt?: string | null;
-		/** On the player: the episode the switch picks up, when it is not
-		 *  `episode` — the later one a file on screen holds, which the
-		 *  moment is in. */
+		/** On the player: the episode the switch picks up, which the step
+		 *  names — the later one a file on screen holds when the moment is
+		 *  in it, else the episode playing; `episode` when not given. */
 		switchEpisode?: string | null;
 		/** "Switch to it now": save the pick and switch to it. */
 		onSwitch?: () => void;
