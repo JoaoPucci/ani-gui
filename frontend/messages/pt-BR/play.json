@@ -55,6 +55,7 @@
 	"auto_play_on_title": "Reprodução automática ligada. O próximo episódio começa sozinho.",
 	"auto_play_off_title": "Reprodução automática desligada. Clique para ligar.",
 	"auto_play_label": "Auto-play",
+	"auto_play_save_error": "Não foi possível salvar a reprodução automática. Tente de novo.",
 	"more_aria_label": "Mais ações",
 	"more_title": "Mais ações",
 	"external_launching": "Abrindo…",

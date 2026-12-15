@@ -36,6 +36,7 @@ vi.mock('$lib/account/push-watched', () => ({
 import SettingsPage from '../../src/routes/settings/+page.svelte';
 import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
 import type {
 	AiringStatus,
 	AppInfo,
@@ -361,5 +362,34 @@ describe('a Settings change whose save failed, once the page is left', () => {
 			timeout: 3000
 		});
 		expect(backend.stored().auto_play_next).toBe(false);
+	});
+});
+
+describe('the auto-play switch, whose save fails', () => {
+	it('goes back to the value stored, and says the save failed', async () => {
+		for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
+		playHandlers();
+		const backend = heldWritesAndKind({ ...appConfig(), auto_play_next: false });
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-turn', episode: '6', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await vi.waitFor(() => expect(autoPlay()).not.toBeNull(), { timeout: 8000 });
+		// A press before the page holds its settings does nothing, so
+		// press until one takes.
+		await vi.waitFor(
+			() => {
+				if (autoPlay()!.getAttribute('aria-pressed') !== 'true') autoPlay()!.click();
+				expect(autoPlay()!.getAttribute('aria-pressed')).toBe('true');
+			},
+			{ timeout: 3000 }
+		);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		backend.writes[0].release(false);
+		await vi.waitFor(
+			() => expect(toastStore.items.map((t) => t.message)).toContain(m.play_auto_play_save_error()),
+			{ timeout: 3000 }
+		);
+		expect(autoPlay()!.getAttribute('aria-pressed')).toBe('false');
+		expect(backend.stored().auto_play_next).toBe(false);
+		for (const t of [...toastStore.items]) toastStore.dismiss(t.id);
 	});
 });
