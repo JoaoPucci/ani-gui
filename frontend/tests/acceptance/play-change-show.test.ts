@@ -1199,6 +1199,14 @@ describe('switching to the pick', () => {
 				opens: { episode: '2', time: 60, at: 60 },
 				moves: { episode: '1', covers: '2', split: '1440' },
 				plays: 1
+			},
+			// A play of the same episode again (a Reload, or the player's own
+			// recovery) that says, as the one before did not, where 2 begins
+			// in its file: the moment is in 2.
+			'a play of the same episode again that says where the later one begins': {
+				opens: { episode: '1', time: 1500, at: 1500 },
+				moves: { episode: '1', covers: '2', split: '1440' },
+				plays: 2
 			}
 		} as const;
 		for (const [move, { opens, moves, plays }] of Object.entries(MOVES)) {
@@ -1209,7 +1217,10 @@ describe('switching to the pick', () => {
 				videoAt(opens.at).dispatchEvent(new Event('timeupdate'));
 				await openPicker();
 				const body = m.play_link_dialog_body({ episode: opens.episode, title: TITLE });
-				await until(() => (dialog()?.textContent ?? '').includes(body), 'the picker naming 2');
+				await until(
+					() => (dialog()?.textContent ?? '').includes(body),
+					`the picker naming ${opens.episode}`
+				);
 				setUrl(`/play/${GUESS}`, {
 					session: 'session-2',
 					kind: 'mp4',
@@ -1219,7 +1230,13 @@ describe('switching to the pick', () => {
 				});
 				const bar = () => target.querySelector('.np-ep')?.textContent?.trim();
 				const playing = m.play_now_playing_episode_label({ episode: String(plays) });
-				await until(() => bar() === playing, `the bar naming ${plays}: ${bar()}`);
+				// The new play's stream plays on from where the video stands, its
+				// time updates going on as it attaches.
+				const video = target.querySelector<HTMLVideoElement>('.player-video-slot video')!;
+				await until(() => {
+					video.dispatchEvent(new Event('timeupdate'));
+					return bar() === playing;
+				}, `the bar naming ${plays}`);
 				expect(dialog()?.open).toBe(true);
 				expect(dialog()!.textContent).toContain(body);
 				const row = () =>
