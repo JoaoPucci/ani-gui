@@ -304,6 +304,7 @@
 	import { takeSwitch } from '$lib/history/guess-slip';
 	import { holdPlayback } from '$lib/play/hold-playback';
 	import { saveField } from '$lib/settings/field-writes';
+	import { createAutoPlayToggle } from '$lib/play/auto-play-toggle';
 	import GuessSlip from '$lib/components/GuessSlip.svelte';
 	import DubSlip from '$lib/components/DubSlip.svelte';
 	import GuessMark from '$lib/components/GuessMark.svelte';
@@ -3667,24 +3668,22 @@
 		void switchToEpisode(n);
 	}
 
-	/** Inline toggle handler for the "Auto-play on/off" button next to
-	 *  the episode-nav cluster. Updates local state immediately, then
-	 *  persists to settings so the choice carries across sessions and
-	 *  is reflected on the Settings page. */
+	// The "Auto-play on/off" button next to the episode-nav cluster
+	// shows the new value at once and saves it, in turn with every
+	// settings write, so the choice carries across sessions and shows on
+	// the Settings page. When its save fails it goes back, with a toast
+	// ($lib/play/auto-play-toggle).
+	const pressAutoPlay = createAutoPlayToggle({
+		show: (value) => {
+			autoPlayNext = value;
+			if (config) config = { ...config, auto_play_next: value };
+		},
+		save: (value) => saveField('auto_play_next', value),
+		failed: () => toastStore.push({ kind: 'error', message: m.play_auto_play_save_error() })
+	});
 	function toggleAutoPlayNext() {
 		if (!config) return;
-		const next = !autoPlayNext;
-		autoPlayNext = next;
-		config = { ...config, auto_play_next: next };
-		// In turn with every Settings write, on the settings as they
-		// stand at its turn, so it puts back nothing a write before it
-		// saved ($lib/settings/write-chain).
-		void saveField('auto_play_next', next).catch(() => {
-			// A failed save doesn't undo the local toggle: the user asked
-			// for it now, and this page's next play action still runs the
-			// updated decision. It is not tried again: a later write sends
-			// only its own change, so the stored setting stays as it was.
-		});
+		void pressAutoPlay(autoPlayNext);
 	}
 
 	/** Wired to <video onended>. Consults the pure decision function
