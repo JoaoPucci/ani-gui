@@ -38,6 +38,9 @@ export function cardPress(
 	n: number,
 	at: { episode: number; served: ServedFile; spot: Place }
 ): CardPress {
-	// Not yet: the episode the file was opened for is the one playing.
-	return n === at.episode ? { kind: 'playing' } : { kind: 'play' };
+	if (n === at.spot.episode) return { kind: 'playing' };
+	if (n === at.episode) return { kind: 'seek', to: 0 };
+	const holds = holdsOf(at.episode, at.served);
+	if (holds && n === holds.last) return { kind: 'seek', to: holds.split };
+	return { kind: 'play' };
 }

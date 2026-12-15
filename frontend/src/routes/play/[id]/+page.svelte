@@ -176,7 +176,7 @@
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
 	import type { Place, ServedFile } from '$lib/play/file-place';
-	import { playingSpot } from '$lib/play/playing-spot';
+	import { cardPress, playingSpot } from '$lib/play/playing-spot';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -3754,7 +3754,14 @@
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
 		if (n === null) return;
-		if (n === episodeNum) return; // already playing
+		// The episode playing does nothing; the other episode the file on
+		// screen holds is a seek within it ($lib/play/playing-spot).
+		const press = cardPress(n, { episode: episodeNum, served: servedFile, spot });
+		if (press.kind === 'playing') return;
+		if (press.kind === 'seek') {
+			if (videoEl) videoEl.currentTime = press.to;
+			return;
+		}
 		comeBackWith();
 		actions.started();
 		void switchToEpisode(n);
