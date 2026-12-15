@@ -4,6 +4,7 @@ import {
 	cardPress,
 	playingSpot,
 	nextPress,
+	pointInFile,
 	previousPress,
 	streamStateOf,
 	type PressAt,
@@ -356,6 +357,41 @@ describe('nextPress', () => {
 							point < split ? { episode: episode + more, move: moves[stream] } : null
 						);
 					}
+				}
+			)
+		);
+	});
+});
+
+describe('pointInFile', () => {
+	it("is the point read in the file's own stream", () => {
+		expect(pointInFile({ episode: 5, readIn: 5, point: 2000 })).toBe(2000);
+	});
+
+	it("is the file's start while the point was read in another episode's stream, or none", () => {
+		// Across a step from 1 to 5, the playhead is 1's until 5's stream
+		// attaches: 2000 s into the file of 5 and 6 would be 6.
+		expect(pointInFile({ episode: 5, readIn: 1, point: 2000 })).toBe(0);
+		expect(pointInFile({ episode: 5, readIn: null, point: 2000 })).toBe(0);
+	});
+
+	it("never names past the file's own episode from a point read in another stream", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 200 }),
+				fc.option(fc.integer({ min: 1, max: 200 }), { nil: null }),
+				fc.integer({ min: 1, max: 3000 }),
+				fc.double({ min: 0, max: 6000, noNaN: true }),
+				(episode, readIn, split, point) => {
+					const at = pointInFile({ episode, readIn, point });
+					const spot = playingSpot({
+						episode,
+						served: { covers: episode + 1, split },
+						point: at,
+						held: null
+					});
+					if (readIn === episode) expect(at).toBe(point);
+					else expect(spot).toEqual({ episode, seconds: 0 });
 				}
 			)
 		);

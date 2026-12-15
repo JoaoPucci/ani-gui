@@ -11,7 +11,7 @@
 // every one of these flows is the released one: on from 1 is 2, and
 // Continue goes back to the episode left part-way.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
@@ -127,6 +127,7 @@ import { breadcrumb } from '../../src/lib/breadcrumb';
 import { externalOpenLabel } from '../../src/lib/play/external-label';
 import { saveStartLook } from '../../src/lib/play/start-look';
 import { episodeNumeral } from '../../src/lib/play/start-veil';
+import { StripPager } from '../../src/lib/play/strip-pager';
 
 type FakeHlsT = {
 	startLoadCalls: number;
@@ -966,6 +967,32 @@ describe('the player across a file that holds two episodes', () => {
 		expect(asks()).toBe(before);
 		card(2)!.click();
 		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
+	});
+
+	it("with the switch on, a step to another joined file never reads the last stream's playhead in the new file", async () => {
+		freshSteps('named-step-strip');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		await until(() => card(1) !== null, 'the strip');
+		moveTo(video, SPLIT + 560, 'timeupdate');
+		await namesEpisode(2, 'past the split');
+		const followed = vi.spyOn(StripPager.prototype, 'episodeChanged');
+		onTestFinished(() => followed.mockRestore());
+		// The player moves to 5, in a file of 5 and 6 where 6 begins at
+		// the same point, as a step's navigation does: the address names
+		// the new session before its stream is on the element.
+		setUrl(`/play/${KITSU_ID}`, {
+			session: 'session-5',
+			episode: '5',
+			kind: 'mp4',
+			covers: '6',
+			split: String(SPLIT)
+		});
+		await namesEpisode(5, 'the new file at its start');
+		await settle();
+		// The strip followed 5 alone: 2000 s into the file of 5 and 6
+		// would have been 6, on the strip's next page.
+		expect(followed.mock.calls.map(([ep]) => ep)).not.toContain(6);
+		expect(followed.mock.calls.map(([ep]) => ep)).toContain(5);
 	});
 
 	it('with the switch on, a file whose split is not known is named for its own episode throughout', async () => {

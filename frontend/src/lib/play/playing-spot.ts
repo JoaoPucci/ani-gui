@@ -26,6 +26,12 @@ export function playingSpot(r: SpotReading): Place {
 	return placeAt(r.episode, r.point, holdsOf(r.episode, r.served));
 }
 
+/** Where playback stands in the file of `episode`, from `point`, read
+ *  from the stream of `readIn` (null: none attached yet). */
+export function pointInFile(at: { episode: number; readIn: number | null; point: number }): number {
+	return at.point;
+}
+
 /** How the stream on screen stands to a move of the viewer's within
  *  it: `live`; `starting`, its resume hold up or its resume seek not yet
  *  landed, where a seek of the viewer's would be held or overridden;
