@@ -5,7 +5,8 @@
  * where the second begins in the file, the second past it, and the
  * first again after a seek back. A press on the card of the other
  * episode the file holds seeks to where that one begins, in the same
- * stream, and one on the card playing does nothing.
+ * stream, and one on the card playing does nothing; past the split,
+ * Previous names the first episode and goes back to the file's start.
  *
  * A play says where the later episode begins (`split=` in the player's
  * address, $lib/play/play-url) only with the video sources switched on,
@@ -186,7 +187,15 @@ for (const joined of [false, true]) {
 			await namesEpisode(page, CONTINUE_EPISODE);
 			await seek(page, SPLIT + 20);
 			await namesEpisode(page, joined ? LATER : CONTINUE_EPISODE);
-			await seek(page, 0);
+			if (joined) {
+				// Past the split, Previous names the file's own episode and
+				// goes back to the file's start, in the same stream.
+				const previous = page.locator('button[aria-label="Previous episode"]');
+				await expect(previous).toContainText(`Ep ${CONTINUE_EPISODE}`);
+				await previous.click();
+			} else {
+				await seek(page, 0);
+			}
 			await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeLessThan(SPLIT);
 			await namesEpisode(page, CONTINUE_EPISODE);
 			if (joined) {
