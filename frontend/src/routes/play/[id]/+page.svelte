@@ -447,7 +447,7 @@
 		if (detail) untrack(() => settledRecord.retry());
 	});
 	$effect(() => {
-		if (playLink.open) return holdPlayback(untrack(() => videoEl));
+		if (playLink.open) return holdPlayback(ownVideo);
 	});
 	// A fractional extra (a 7.5 recap) stays itself: see
 	// $lib/play/episode-number.
@@ -3440,7 +3440,6 @@
 				},
 				playback: () => ({
 					at: standsAt(),
-					playing: videoEl ? !videoEl.paused : false,
 					rate: videoEl?.playbackRate ?? playbackRate
 				}),
 				hold: () => holdPlayback(ownVideo),

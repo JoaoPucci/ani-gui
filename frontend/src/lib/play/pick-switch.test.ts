@@ -23,8 +23,7 @@ interface World {
 
 function world(
 	over: Partial<PickSwitchDeps> = {},
-	outcome: SwitchOutcome | (() => Promise<SwitchOutcome>) = 'switched',
-	playing = true
+	outcome: SwitchOutcome | (() => Promise<SwitchOutcome>) = 'switched'
 ): World {
 	const w: World = {
 		busy: false,
@@ -40,7 +39,7 @@ function world(
 			w.busy = b;
 			w.busyLog.push(b);
 		},
-		playback: () => ({ at: 74, playing, rate: 1.5 }),
+		playback: () => ({ at: 74, rate: 1.5 }),
 		hold: () => {
 			w.log.push('pause');
 			return (play) => w.log.push(play ? 'resume' : 'let go');
@@ -106,7 +105,7 @@ describe('switchToPick', () => {
 		// and playback stands 60 s into 2.
 		const w = world({
 			episode: () => 1,
-			playback: () => ({ at: 1500, playing: true, rate: 1 }),
+			playback: () => ({ at: 1500, rate: 1 }),
 			served: () => ({ covers: 2, split: 1440 })
 		});
 		await switchToPick(PICK, w.deps);
@@ -116,7 +115,7 @@ describe('switchToPick', () => {
 	it('asks for the episode playing in such a file while the moment is before the later one', async () => {
 		const w = world({
 			episode: () => 1,
-			playback: () => ({ at: 600, playing: true, rate: 1 }),
+			playback: () => ({ at: 600, rate: 1 }),
 			served: () => ({ covers: 2, split: 1440 })
 		});
 		await switchToPick(PICK, w.deps);
@@ -126,7 +125,7 @@ describe('switchToPick', () => {
 	it('asks from the place it is handed, the one the picker opened at, whatever playback says now', async () => {
 		const w = world({
 			episode: () => 1,
-			playback: () => ({ at: 1400, playing: false, rate: 1 }),
+			playback: () => ({ at: 1400, rate: 1 }),
 			served: () => ({ covers: 2, split: 1440 })
 		});
 		await switchToPick(PICK, w.deps, { episode: 2, seconds: 60 });
@@ -141,7 +140,7 @@ describe('switchToPick', () => {
 	});
 
 	it('says a failed switch failed, plays the episode on again if it was playing, and leaves nothing carried', async () => {
-		const w = world({}, 'failed', true);
+		const w = world({}, 'failed');
 		expect(await switchToPick(PICK, w.deps)).toBe('failed');
 		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
 		expect(w.carried).toBeNull();
@@ -149,13 +148,13 @@ describe('switchToPick', () => {
 	});
 
 	it('lets the hold play a failed switch on, whether or not it was playing: the hold plays only what was playing or started meanwhile', async () => {
-		const w = world({}, 'failed', false);
+		const w = world({}, 'failed');
 		await switchToPick(PICK, w.deps);
 		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
 	});
 
 	it('says nothing and resumes nothing once the viewer left', async () => {
-		const w = world({}, 'abandoned', true);
+		const w = world({}, 'abandoned');
 		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
 		expect(w.log).toEqual(['pause', 'run:dub:true', 'let go']);
 		expect(w.carried).toBeNull();
