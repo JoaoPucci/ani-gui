@@ -153,6 +153,20 @@ describe('switchToPick', () => {
 		expect(w.log).toEqual(['pause', 'run:dub:true', `failed:${PICK.id}`, 'resume']);
 	});
 
+	it('lets go of the episode on screen, to go on as it was, when a step before the switch throws', async () => {
+		// Defensive: the steps before the switch read and write the page's
+		// own stores, none known to throw today; one that did must not
+		// leave the element held for the life of the page.
+		const w = world({
+			storedAudio: () => {
+				throw new Error('storage refused');
+			}
+		});
+		await expect(switchToPick(PICK, w.deps)).rejects.toThrow('storage refused');
+		expect(w.log).toEqual(['pause', 'resume']);
+		expect(w.requests).toEqual([]);
+	});
+
 	it('says nothing and resumes nothing once the viewer left', async () => {
 		const w = world({}, 'abandoned');
 		expect(await switchToPick(PICK, w.deps)).toBe('abandoned');
