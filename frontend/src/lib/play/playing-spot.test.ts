@@ -153,21 +153,24 @@ describe('cardPress', () => {
 				fc.integer({ min: 1, max: 3 }),
 				fc.integer({ min: 1, max: 3000 }),
 				fc.double({ min: 0, max: 6000, noNaN: true }),
-				fc.integer({ min: 1, max: 210 }),
-				(episode, more, split, point, n) => {
+				(episode, more, split, point) => {
 					const served = { covers: episode + more, split };
 					const spot = playingSpot({ episode, served, point, held: null });
-					const press = cardPress(n, {
-						episode,
-						served,
-						spot,
-						current: spot.episode,
-						stream: 'live'
-					});
-					if (n === spot.episode) expect(press).toEqual({ kind: 'playing' });
-					else if (n === episode) expect(press).toEqual({ kind: 'seek', to: 0 });
-					else if (n === episode + more) expect(press).toEqual({ kind: 'seek', to: split });
-					else expect(press).toEqual({ kind: 'play' });
+					// Every card around the file's: the two it holds, the ones
+					// between them, and the ones either side.
+					for (let n = Math.max(1, episode - 2); n <= episode + more + 2; n++) {
+						const press = cardPress(n, {
+							episode,
+							served,
+							spot,
+							current: spot.episode,
+							stream: 'live'
+						});
+						if (n === spot.episode) expect(press).toEqual({ kind: 'playing' });
+						else if (n === episode) expect(press).toEqual({ kind: 'seek', to: 0 });
+						else if (n === episode + more) expect(press).toEqual({ kind: 'seek', to: split });
+						else expect(press).toEqual({ kind: 'play' });
+					}
 				}
 			)
 		);
@@ -228,19 +231,24 @@ describe('cardPress, in any state of the stream', () => {
 				fc.integer({ min: 1, max: 200 }),
 				fc.integer({ min: 1000, max: 2000 }),
 				fc.double({ min: 0, max: 4000, noNaN: true }),
-				fc.integer({ min: 1, max: 205 }),
-				fc.constantFrom<StreamState>('live', 'starting', 'away'),
-				fc.boolean(),
-				(episode, split, point, n, stream, oneCard) => {
+				(episode, split, point) => {
 					const served = { covers: episode + 1, split };
 					const spot = playingSpot({ episode, served, point, held: null });
-					const current = oneCard ? episode : spot.episode;
-					const press = cardPress(n, { episode, served, spot, current, stream });
-					if (n === current || n === spot.episode) expect(press).toEqual({ kind: 'playing' });
-					else if (n === episode || n === episode + 1) {
-						if (stream === 'live') expect(press.kind).toBe('seek');
-						else expect(press).toEqual({ kind: stream === 'starting' ? 'wait' : 'play' });
-					} else expect(press).toEqual({ kind: 'play' });
+					// Every state, both strip shapes, and every card around the
+					// file's, each time.
+					for (const stream of ['live', 'starting', 'away'] as const) {
+						for (const oneCard of [false, true]) {
+							const current = oneCard ? episode : spot.episode;
+							for (let n = Math.max(1, episode - 2); n <= episode + 3; n++) {
+								const press = cardPress(n, { episode, served, spot, current, stream });
+								if (n === current || n === spot.episode) expect(press).toEqual({ kind: 'playing' });
+								else if (n === episode || n === episode + 1) {
+									if (stream === 'live') expect(press.kind).toBe('seek');
+									else expect(press).toEqual({ kind: stream === 'starting' ? 'wait' : 'play' });
+								} else expect(press).toEqual({ kind: 'play' });
+							}
+						}
+					}
 				}
 			)
 		);
