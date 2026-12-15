@@ -28,6 +28,7 @@
 	import { fade } from '$lib/motion/transitions';
 	import { imageEventAction } from '$lib/images/image-events';
 	import { clock, unitNumeral, type VeilMode } from '$lib/play/start-veil';
+	import { playingUnit, unitRange } from '$lib/play/playing-unit';
 	import type { StartLook } from '$lib/play/start-look';
 
 	interface Props {
@@ -79,7 +80,7 @@
 
 	const n = $derived(String(episode));
 	// The episodes a video that holds several is named by.
-	const range = $derived(last !== null && last > episode ? `${episode}–${last}` : null);
+	const range = $derived(unitRange(playingUnit(episode, last)));
 	const resumeLine = $derived(
 		resumeAt === null ? null : m.playstart_resuming({ time: clock(resumeAt) })
 	);

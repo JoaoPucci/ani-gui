@@ -21,6 +21,7 @@
 
 import type { KitsuAnimeRef, KitsuEpisode } from '$lib/api';
 import { m } from '$lib/paraglide/messages';
+import { playingUnit, unitRange } from '$lib/play/playing-unit';
 
 /**
  * How long a matched card waits for its episode details before it
@@ -136,14 +137,9 @@ export function cardText(
 	 *  holds the ones after `episodeNumber` too. */
 	last: number | null = null
 ): CardText {
-	if (!singleVideo && last !== null && last > episodeNumber) {
-		return {
-			show,
-			tag: episodeNumber,
-			title: null,
-			episodeLabel: null,
-			range: `${episodeNumber}–${last}`
-		};
+	const range = singleVideo ? null : unitRange(playingUnit(episodeNumber, last));
+	if (range !== null) {
+		return { show, tag: episodeNumber, title: null, episodeLabel: null, range };
 	}
 	const title = episode?.canonical_title ?? null;
 	return {
