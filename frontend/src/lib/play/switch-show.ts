@@ -41,7 +41,7 @@
  * be had, or a player that cannot be opened on it, is a failed switch
  * that records nothing and leaves no point, speed or note for a later
  * page (the pick's own place stays kept, as Continue's failed play
- * keeps it): the episode on screen goes on, and the caller says so. A
+ * keeps it): the episode on screen goes on as it was, and the caller says so. A
  * viewer who left the player while where the pick stands was read is
  * asked for no stream; one who left while the stream was on its way is
  * not taken back to it, and a switch that
