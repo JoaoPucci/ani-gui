@@ -154,8 +154,26 @@
 	"link_change_button": "No",
 	"link_dialog_body": "Saved in your history as “{title}”. Episode {episode} is playing.",
 	"link_dialog_body_range": "Saved in your history as “{title}”. Episodes {range} are playing.",
-	"link_warning_episode": "Episode {episode} is playing, but this show lists {count} episodes.",
-	"link_warning_episodes": "Episodes {range} are playing, but this show lists {count} episodes.",
+	"link_warning_episode": [
+		{
+			"declarations": ["input count", "input episode", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Episode {episode} is playing, but this show lists {count} episode.",
+				"countPlural=*": "Episode {episode} is playing, but this show lists {count} episodes."
+			}
+		}
+	],
+	"link_warning_episodes": [
+		{
+			"declarations": ["input count", "input range", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Episodes {range} are playing, but this show lists {count} episode.",
+				"countPlural=*": "Episodes {range} are playing, but this show lists {count} episodes."
+			}
+		}
+	],
 	"link_switch_now": "Switch to it now",
 	"link_keep_watching": "Keep watching this",
 	"link_switch_heading": "Switch to {title}?",

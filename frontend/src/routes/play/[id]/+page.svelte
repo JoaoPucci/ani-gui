@@ -700,6 +700,7 @@
 	// and the picker holds back a stream that starts under it.
 	let pickerPlace = $state<Place | null>(null);
 	let pickerRange = $state<string | null>(null);
+	let pickerLast = $state<number | null>(null);
 	/** Where playback stands in the file on screen, at `playhead`: a
 	 *  stream on its way to its resume point stands at that point until
 	 *  its seek lands, and one a handoff let go of where it was let go
@@ -723,6 +724,7 @@
 	function openLinkPicker() {
 		pickerPlace = placeIn(standsAt());
 		pickerRange = unitLabel;
+		pickerLast = unitLabel === null ? null : unit.last;
 		void playLink.start(pickerPlace.episode);
 	}
 	let duration = $state(0);
@@ -5779,6 +5781,7 @@
 			switchAt={formatTime(switchFrom.seconds)}
 			switchEpisode={String(switchFrom.episode)}
 			playingRange={pickerRange}
+			playingLast={pickerLast}
 			switchOwn={playLink.chosen ? switchPreview.ownFor(switchKey(playLink.chosen.ref)) : null}
 			shown={detail}
 			onSwitch={async () => {

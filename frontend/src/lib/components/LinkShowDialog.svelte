@@ -32,7 +32,8 @@
 		episodeWarning,
 		listBody,
 		listStatus,
-		switchHint
+		switchHint,
+		warnsOfCount
 	} from '$lib/history/link-dialog-state';
 	import type { SwitchOwn } from '$lib/play/switch-preview.svelte';
 
@@ -95,6 +96,10 @@
 		 *  holds more than one ("1–2", $lib/play/playing-unit), as the
 		 *  picker opened: its body and its warning name them. */
 		playingRange?: string | null;
+		/** On the player: the last episode of a video that holds several,
+		 *  as the picker opened, which a pick's count is measured against
+		 *  for its warning wherever playback is in the video. */
+		playingLast?: number | null;
 	}
 	let {
 		open,
@@ -119,7 +124,8 @@
 		onSwitch,
 		switchOwn = null,
 		shown = null,
-		playingRange = null
+		playingRange = null,
+		playingLast = null
 	}: Props = $props();
 
 	/** Whether the answer is "switch now or keep watching". */
@@ -224,12 +230,17 @@
 				{#if rowCount !== null && rowCount > 1}
 					<p class="ls-body ls-rows">{m.detail_link_confirm_rows()}</p>
 				{/if}
-				{#if warnings.length > 0}
+				{@const countWarned = warnsOfCount({
+					warned: warnings.includes('episode'),
+					last: playingLast,
+					count: chosen.ref.episode_count ?? null
+				})}
+				{#if warnings.includes('season') || countWarned}
 					<ul class="ls-warnings">
 						{#if warnings.includes('season')}
 							<li>{m.detail_link_warning_season()}</li>
 						{/if}
-						{#if warnings.includes('episode')}
+						{#if countWarned}
 							<li>
 								{episodeWarning({
 									playing,

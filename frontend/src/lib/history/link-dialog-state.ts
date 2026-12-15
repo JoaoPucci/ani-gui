@@ -124,7 +124,8 @@ export function warnsOfCount(o: {
 	last: number | null;
 	count: number | null;
 }): boolean {
-	return o.warned;
+	if (o.last === null) return o.warned;
+	return o.count !== null && o.count < o.last;
 }
 
 export function episodeWarning(o: {

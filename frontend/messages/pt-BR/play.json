@@ -155,8 +155,28 @@
 	"link_change_button": "Não",
 	"link_dialog_body": "Salvo como “{title}” no seu histórico. O episódio {episode} está passando agora.",
 	"link_dialog_body_range": "Salvo como “{title}” no seu histórico. Os episódios {range} estão passando agora.",
-	"link_warning_episode": "O episódio {episode} está passando agora, mas este anime tem {count} episódios.",
-	"link_warning_episodes": "Os episódios {range} estão passando agora, mas este anime tem {count} episódios.",
+	"link_warning_episode": [
+		{
+			"declarations": ["input count", "input episode", "local countPlural = count: plural"],
+			"selectors": ["count", "countPlural"],
+			"match": {
+				"count=0, countPlural=*": "O episódio {episode} está passando agora, mas este anime tem {count} episódios.",
+				"count=*, countPlural=one": "O episódio {episode} está passando agora, mas este anime tem {count} episódio.",
+				"count=*, countPlural=*": "O episódio {episode} está passando agora, mas este anime tem {count} episódios."
+			}
+		}
+	],
+	"link_warning_episodes": [
+		{
+			"declarations": ["input count", "input range", "local countPlural = count: plural"],
+			"selectors": ["count", "countPlural"],
+			"match": {
+				"count=0, countPlural=*": "Os episódios {range} estão passando agora, mas este anime tem {count} episódios.",
+				"count=*, countPlural=one": "Os episódios {range} estão passando agora, mas este anime tem {count} episódio.",
+				"count=*, countPlural=*": "Os episódios {range} estão passando agora, mas este anime tem {count} episódios."
+			}
+		}
+	],
 	"link_switch_now": "Mudar para ele agora",
 	"link_keep_watching": "Continuar vendo este",
 	"link_switch_heading": "Mudar para {title}?",

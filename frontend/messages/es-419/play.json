@@ -154,8 +154,26 @@
 	"link_change_button": "No",
 	"link_dialog_body": "Guardado como «{title}» en tu historial. Se está reproduciendo el episodio {episode}.",
 	"link_dialog_body_range": "Guardado como «{title}» en tu historial. Se están reproduciendo los episodios {range}.",
-	"link_warning_episode": "Se está reproduciendo el episodio {episode}, pero este anime tiene {count} episodios.",
-	"link_warning_episodes": "Se están reproduciendo los episodios {range}, pero este anime tiene {count} episodios.",
+	"link_warning_episode": [
+		{
+			"declarations": ["input count", "input episode", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Se está reproduciendo el episodio {episode}, pero este anime tiene {count} episodio.",
+				"countPlural=*": "Se está reproduciendo el episodio {episode}, pero este anime tiene {count} episodios."
+			}
+		}
+	],
+	"link_warning_episodes": [
+		{
+			"declarations": ["input count", "input range", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Se están reproduciendo los episodios {range}, pero este anime tiene {count} episodio.",
+				"countPlural=*": "Se están reproduciendo los episodios {range}, pero este anime tiene {count} episodios."
+			}
+		}
+	],
 	"link_switch_now": "Cambiar ahora",
 	"link_keep_watching": "Seguir viendo este",
 	"link_switch_heading": "¿Cambiar a {title}?",
