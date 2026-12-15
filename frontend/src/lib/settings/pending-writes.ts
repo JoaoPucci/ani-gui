@@ -58,8 +58,12 @@ export function createPendingWrites(chain: () => WriteChain, tell: (pending: boo
 		 *  waited for, those it started included: as the window closes,
 		 *  and before a Settings page's first read. */
 		async flush(): Promise<void> {
-			await Promise.allSettled([...held].map(async (h) => h.close()));
-			await chain().last();
+			// Again while a write was made as it waited: a switch pressed,
+			// a language picked during a reload's wait.
+			do {
+				await Promise.allSettled([...held].map(async (h) => h.close()));
+				await chain().last();
+			} while (chain().busy() || [...held].some((h) => h.waiting()));
 		},
 		/** Nothing held, and nothing told: a test scenario of its own. */
 		reset(): void {

@@ -36,5 +36,8 @@ export async function applyLocale(
 ): Promise<void> {
 	const into = (await deps.persist({ ...cfg, locale: newLocale })) || newLocale;
 	await deps.drain?.();
+	// A newer pick made while the writes drained answers for the
+	// language: this one no longer reloads.
+	if (deps.current && !deps.current()) return;
 	deps.setRuntimeLocale(into);
 }

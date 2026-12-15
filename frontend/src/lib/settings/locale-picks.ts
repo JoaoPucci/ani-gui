@@ -66,8 +66,8 @@ export function createLocalePicks(deps: LocalePicksDeps) {
 					deps.putBack(deps.inUse());
 					throw new Error('the language was not saved');
 				},
-				/** Whether no pick has been made since. Stub. */
-				current: () => true
+				/** Whether no pick has been made since. */
+				current: () => mine === latest
 			};
 		}
 	};
