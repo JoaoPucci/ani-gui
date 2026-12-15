@@ -33,6 +33,18 @@ export function playingSpot(r: SpotReading): Place {
  *  a stream the element plays from its src, unloaded. */
 export type StreamState = 'live' | 'starting' | 'away';
 
+/** How the stream on screen stands, from whether the episode is handed
+ *  to another player, whether its resume hold is up, and where it is on
+ *  its way to (null: there, or nowhere to go). */
+export function streamStateOf(s: {
+	handedOff: boolean;
+	holding: boolean;
+	heading: number | null;
+}): StreamState {
+	if (s.handedOff) return 'away';
+	return s.holding || s.heading !== null ? 'starting' : 'live';
+}
+
 /** Where a press is read: the file of `episode` on screen, holding what
  *  `served` says, playback at `spot`, the strip's card marked current
  *  (`current`, the tile that stands for the spot's episode, which is

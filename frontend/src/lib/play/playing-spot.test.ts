@@ -4,6 +4,7 @@ import {
 	cardPress,
 	playingSpot,
 	previousPress,
+	streamStateOf,
 	type PressAt,
 	type StreamState
 } from './playing-spot';
@@ -265,6 +266,36 @@ describe('cardPress, in any state of the stream', () => {
 							}
 						}
 					}
+				}
+			)
+		);
+	});
+});
+
+describe('streamStateOf', () => {
+	it('is live once the stream is there, and away while handed to another player', () => {
+		expect(streamStateOf({ handedOff: false, holding: false, heading: null })).toBe('live');
+		expect(streamStateOf({ handedOff: true, holding: false, heading: null })).toBe('away');
+	});
+
+	it('is starting while the resume hold is up or the resume seek has not landed, handed off or not', () => {
+		for (const handedOff of [false, true]) {
+			expect(streamStateOf({ handedOff, holding: true, heading: null })).toBe('starting');
+			expect(streamStateOf({ handedOff, holding: false, heading: 1740 })).toBe('starting');
+			expect(streamStateOf({ handedOff, holding: false, heading: 0 })).toBe('starting');
+		}
+	});
+
+	it('is starting exactly while a resume is to come, else away exactly while handed off', () => {
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.boolean(),
+				fc.option(fc.double({ min: 0, max: 6000, noNaN: true }), { nil: null }),
+				(handedOff, holding, heading) => {
+					const state = streamStateOf({ handedOff, holding, heading });
+					if (holding || heading !== null) expect(state).toBe('starting');
+					else expect(state).toBe(handedOff ? 'away' : 'live');
 				}
 			)
 		);

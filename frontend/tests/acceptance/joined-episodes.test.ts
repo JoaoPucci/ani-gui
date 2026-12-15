@@ -51,6 +51,9 @@ vi.mock('hls.js', () => {
 		}
 		handlers: Record<string, Handler[]> = {};
 		startLoadCalls = 0;
+		// Where each load was told to start (-1, hls.js's default: where
+		// it left off).
+		startLoadAt: number[] = [];
 		stopLoadCalls = 0;
 		levels: unknown[] = [];
 		startLevel = -1;
@@ -73,8 +76,9 @@ vi.mock('hls.js', () => {
 		on(event: string, handler: Handler) {
 			(this.handlers[event] ??= []).push(handler);
 		}
-		startLoad() {
+		startLoad(at = -1) {
 			this.startLoadCalls += 1;
+			this.startLoadAt.push(at);
 		}
 		stopLoad() {
 			this.stopLoadCalls += 1;
@@ -126,6 +130,7 @@ import { episodeNumeral } from '../../src/lib/play/start-veil';
 
 type FakeHlsT = {
 	startLoadCalls: number;
+	startLoadAt: number[];
 	stopLoadCalls: number;
 	emit: (event: string, data: unknown) => void;
 };
@@ -285,6 +290,7 @@ describe('the player across a file that holds two episodes', () => {
 			copy = null as string | null,
 			chose = undefined as string | undefined,
 			started = true,
+			metadata = true,
 			oneCard = false
 		} = {}
 	) {
@@ -368,8 +374,11 @@ describe('the player across a file that holds two episodes', () => {
 		if (detail) await until(() => (target.textContent ?? '').includes(SHOW), 'the show detail');
 		const video = playerVideo();
 		Object.defineProperty(video, 'duration', { configurable: true, get: () => LENGTH });
-		video.dispatchEvent(new Event('loadedmetadata'));
-		video.dispatchEvent(new Event('durationchange'));
+		// Not in (`metadata` false): the stream's resume seek waits for it.
+		if (metadata) {
+			video.dispatchEvent(new Event('loadedmetadata'));
+			video.dispatchEvent(new Event('durationchange'));
+		}
 		// Not started: the start veil stays up.
 		if (started) video.dispatchEvent(new Event('playing'));
 		await until(() => asked.some((a) => a.playing === episode), 'where the episode playing goes');
@@ -697,11 +706,95 @@ describe('the player across a file that holds two episodes', () => {
 		const before = asks();
 		card(1)!.click();
 		expect(engine.startLoadCalls).toBeGreaterThan(loads);
+		// Told to load from the file's start, not from where it stopped.
+		expect(engine.startLoadAt.at(-1)).toBe(0);
 		expect(video.currentTime).toBe(0);
 		expect(video.play).toHaveBeenCalled();
 		video.dispatchEvent(new Event('seeking'));
 		await namesEpisode(1, "back at the file's start");
 		await settle();
+		expect(asks()).toBe(before);
+	});
+
+	it('with the switch on, a stream served as HLS handed to another player before its resume seek went out takes no move within the file, and resumes where it was kept', async () => {
+		freshSteps('named-press-away-early');
+		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
+		const { video } = await openEpisodeOne(2, {
+			split: SPLIT,
+			kind: 'hls',
+			metadata: false,
+			started: false
+		});
+		await until(() => hlsInstances().length > 0, 'the hls engine');
+		const engine = hlsInstances().at(-1)!;
+		let at = 0;
+		const seeks: number[] = [];
+		Object.defineProperty(video, 'currentTime', {
+			configurable: true,
+			get: () => at,
+			set: (t: number) => {
+				at = t;
+				seeks.push(t);
+			}
+		});
+		video.play = vi.fn(async () => {});
+		await namesEpisode(2, 'on its way past the split');
+		await handToExternal();
+		await until(() => engine.stopLoadCalls > 0, 'the engine stopped');
+		await settle();
+		// The resume seek is still to come, and would override a move.
+		expect(previousButton()!.disabled).toBe(true);
+		const loads = engine.startLoadCalls;
+		const before = asks();
+		card(1)!.click();
+		previousButton()!.click();
+		pressKey('p');
+		await settle();
+		expect(seeks).toEqual([]);
+		expect(video.play).not.toHaveBeenCalled();
+		expect(engine.startLoadCalls).toBe(loads);
+		expect(asks()).toBe(before);
+		// The metadata comes in: the stream goes on to where it was kept.
+		engine.emit('hlsManifestParsed', { levels: [{ height: 720, width: 1280, bitrate: 2e6 }] });
+		video.dispatchEvent(new Event('loadedmetadata'));
+		video.dispatchEvent(new Event('durationchange'));
+		await until(() => at === SPLIT + 300, 'the resume seek');
+		await namesEpisode(2, 'where it was kept');
+	});
+
+	it('with the switch on, a press within the file seeks and plays a stream that attached while the episode was handed to another player', async () => {
+		freshSteps('named-press-away-attached');
+		const { video } = await openEpisodeOne(2, { split: SPLIT });
+		const time = await handOffAt(video, SPLIT + 30);
+		// Another session of the same episode attaches meanwhile, as a
+		// navigation to it does, and is not started.
+		setUrl(`/play/${KITSU_ID}`, {
+			session: 'session-2',
+			episode: '1',
+			kind: 'mp4',
+			covers: '2',
+			split: String(SPLIT)
+		});
+		await until(
+			() => (video.getAttribute('src') ?? '').includes('session-2'),
+			'the other session attached'
+		);
+		video.dispatchEvent(new Event('loadedmetadata'));
+		video.dispatchEvent(new Event('durationchange'));
+		await until(() => time() === SPLIT + 30, 'its resume seek');
+		video.dispatchEvent(new Event('seeked'));
+		// Read from this stream now: the attach ended the wait for the one
+		// let go of, and with it that one's playhead.
+		video.dispatchEvent(new Event('timeupdate'));
+		await namesEpisode(2, 'past the split');
+		await until(() => previousButton()?.disabled === false, 'Previous open');
+		const before = asks();
+		card(1)!.click();
+		await settle();
+		expect(time()).toBe(0);
+		expect(video.play).toHaveBeenCalled();
+		video.dispatchEvent(new Event('seeking'));
+		await namesEpisode(1, "at the file's start");
 		expect(asks()).toBe(before);
 	});
 
