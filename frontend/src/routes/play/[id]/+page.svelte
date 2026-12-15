@@ -180,6 +180,7 @@
 		cardPress,
 		nextPress,
 		playingSpot,
+		pointInFile,
 		previousPress,
 		streamStateOf,
 		type MoveInFile,
@@ -573,6 +574,9 @@
 	// attaches: across a switch the URL names the new session before
 	// its stream is on the element.
 	let lengthFor = $state<string | null>(null);
+	// The episode whose stream the playhead is read from, set as one
+	// attaches: across a step the address names the next episode first.
+	let playheadOf = $state<number | null>(null);
 
 	// Settings-driven: whether to use our custom controls bar in
 	// place of Chromium's native one. Custom gives the timeline
@@ -710,8 +714,13 @@
 	 *  its seek lands, and one a handoff let go of where it was let go
 	 *  of, as a Reload reads it. */
 	const pointAt = (playhead: number) => startHeading() ?? handoff.reloadPoint(playhead);
+	/** Where playback stands in the file on screen at `playhead`: its
+	 *  start while the playhead is another episode's stream's
+	 *  ($lib/play/playing-spot). */
+	const standsIn = (playhead: number) =>
+		pointInFile({ episode: episodeNum, readIn: playheadOf, point: pointAt(playhead) });
 	/** Where playback stands now, read from the element itself. */
-	const standsAt = () => pointAt(videoEl?.currentTime ?? currentTime);
+	const standsAt = () => standsIn(videoEl?.currentTime ?? currentTime);
 	// The spot playback is at: the episode the player names everywhere
 	// (its bar, the episode buttons' current one, the strip, the window's
 	// title, the breadcrumb, the start veil), what a press on an
@@ -724,7 +733,7 @@
 		playingSpot({
 			episode: episodeNum,
 			served: servedFile,
-			point: pointAt(currentTime),
+			point: standsIn(currentTime),
 			held: playLink.open ? pickerPlace : null
 		})
 	);
@@ -2690,6 +2699,7 @@
 		teardown();
 		attachedUrl = mediaUrl;
 		lengthFor = untrack(() => sessionId);
+		playheadOf = untrack(() => episodeNum);
 		// A new engine, not started yet; and a stream the viewer picked
 		// while the episode was handed off ends the handoff: it plays
 		// here, as any pick does.

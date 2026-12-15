@@ -27,9 +27,12 @@ export function playingSpot(r: SpotReading): Place {
 }
 
 /** Where playback stands in the file of `episode`, from `point`, read
- *  from the stream of `readIn` (null: none attached yet). */
+ *  from the stream of `readIn` (null: none attached yet): the point,
+ *  read in that file's own stream; its start otherwise, as across a step
+ *  to another episode, where the address names the new file before its
+ *  stream is on the element and the playhead is still the last one's. */
 export function pointInFile(at: { episode: number; readIn: number | null; point: number }): number {
-	return at.point;
+	return at.readIn === at.episode ? at.point : 0;
 }
 
 /** How the stream on screen stands to a move of the viewer's within
