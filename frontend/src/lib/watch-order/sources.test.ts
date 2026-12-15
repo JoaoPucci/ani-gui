@@ -9,15 +9,22 @@ vi.mock('$lib/api', () => ({
 import { watchOrderFranchise, watchOrderShow, watchOrderUpNext } from '$lib/api';
 import { watchOrderSources } from './sources';
 
+const zone = process.env.TZ;
+
 afterEach(() => {
 	vi.useRealTimers();
+	if (zone === undefined) delete process.env.TZ;
+	else process.env.TZ = zone;
 });
 
 describe('watchOrderSources', () => {
 	it("reads each page's route for the show, on the viewer's local day", async () => {
 		expect(Object.keys(watchOrderSources).sort()).toEqual(['franchise', 'show', 'upNext']);
 		// The day is the clock's, read at each call: pinned, so a run that
-		// crosses midnight between the reads cannot see two days.
+		// crosses midnight between the reads cannot see two days. Half
+		// past midnight in Tokyo is still the day before in UTC, so a day
+		// read in UTC would send 2026-12-15 on any machine, CI included.
+		process.env.TZ = 'Asia/Tokyo';
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(new Date(2026, 11, 16, 0, 30));
 		const today = '2026-12-16';
