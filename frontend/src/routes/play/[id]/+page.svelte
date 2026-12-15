@@ -677,7 +677,9 @@
 	let currentTime = $state(0);
 	// Where the switch picks up: the episode playing and the moment, or,
 	// in a file that holds a later episode too, the episode the moment
-	// is in and how far into it ($lib/play/pick-switch).
+	// is in and how far into it ($lib/play/pick-switch). The picker
+	// opened on the player names that episode throughout: as playing,
+	// in its warnings and in what its candidates are measured against.
 	const switchFrom = $derived(
 		placeAt(episodeNum, currentTime, holdsOf(episodeNum, { covers: coversTo, split: coversSplit }))
 	);
@@ -4904,7 +4906,7 @@
 				switchedTitle={playLink.switchedTitle}
 				busy={playLink.busy}
 				switching={switchBusy}
-				onchange={() => void playLink.start(episodeNum)}
+				onchange={() => void playLink.start(switchFrom.episode)}
 				onright={() => void playLink.answerYes()}
 				onswitch={() => void switchToPick()}
 				onhide={() => playLink.hide()}
@@ -5186,7 +5188,7 @@
 											role="menuitem"
 											onclick={() => {
 												closeMore();
-												void playLink.start(episodeNum);
+												void playLink.start(switchFrom.episode);
 											}}
 										>
 											<GuessMark class="more-icon" />
