@@ -225,4 +225,35 @@ describe('a language change while a switch press is still queued', () => {
 		await vi.waitFor(() => expect(reload.asked).toEqual(['es-419']), { timeout: 3000 });
 		expect(backend.stored().locale).toBe('es-419');
 	});
+
+	it('a language whose write fails once Settings is left reloads nothing', async () => {
+		const backend = heldSettings({ ...appConfig(), locale: 'en', sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(language()).not.toBeNull(), { timeout: 3000 });
+		pick('ru');
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		unmount(app);
+		app = null;
+		backend.writes[0].release(false);
+		await new Promise((r) => setTimeout(r, 100));
+		expect(reload.asked).toEqual([]);
+		expect(backend.stored().locale).toBe('en');
+	});
+
+	it('the last of three picks is the one kept, the first failing', async () => {
+		const backend = heldSettings({ ...appConfig(), locale: 'en', sources_off: [] });
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(language()).not.toBeNull(), { timeout: 3000 });
+		pick('ru');
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		pick('en');
+		pick('ru');
+		backend.writes[0].release(false);
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		backend.writes[1].release();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(3), { timeout: 3000 });
+		backend.writes[2].release();
+		await vi.waitFor(() => expect(reload.asked).toEqual(['ru']), { timeout: 3000 });
+		expect(backend.stored().locale).toBe('ru');
+	});
 });

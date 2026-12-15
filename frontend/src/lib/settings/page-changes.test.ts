@@ -147,3 +147,28 @@ describe("whether a setting is still one of a page's changes", () => {
 		expect(changes.has('mode')).toBe(false);
 	});
 });
+
+describe('a change a landed write saved', () => {
+	it('is saved since its own stamp, and not since a later change', () => {
+		const changes = createPageChanges();
+		changes.mark(cfg({}), cfg({ mode: 'dub' }));
+		const at = changes.stampOf('mode');
+		expect(changes.savedSince('mode', at)).toBe(false);
+		changes.landed(cfg({ mode: 'dub' }), cfg({ mode: 'dub' }));
+		expect(changes.savedSince('mode', at)).toBe(true);
+		changes.mark(cfg({ mode: 'dub' }), cfg({ mode: 'sub' }));
+		expect(changes.savedSince('mode', changes.stampOf('mode'))).toBe(false);
+	});
+
+	it('is not one that was dropped, or went with a closed page', () => {
+		const changes = createPageChanges();
+		changes.mark(cfg({}), cfg({ mode: 'dub', image_cache_cap_mb: 750 }));
+		const mode = changes.stampOf('mode');
+		const cap = changes.stampOf('image_cache_cap_mb');
+		changes.drop('mode');
+		changes.failed(changes.stamp());
+		changes.close();
+		expect(changes.savedSince('mode', mode)).toBe(false);
+		expect(changes.savedSince('image_cache_cap_mb', cap)).toBe(false);
+	});
+});

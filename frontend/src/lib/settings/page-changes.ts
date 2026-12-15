@@ -67,6 +67,19 @@ export function createPageChanges() {
 				else failedKeys.add(key);
 			}
 		},
+		/** The stamp of `key`'s last change, or where the changes stand
+		 *  when it has none. Stub. */
+		stampOf(key: keyof Config): number {
+			void key;
+			return stamped;
+		},
+		/** Whether a write that landed carried `key` as changed at `at` or
+		 *  later. Stub. */
+		savedSince(key: keyof Config, at: number): boolean {
+			void key;
+			void at;
+			return false;
+		},
 		/** Whether `key` is still one of the page's changes: changed, and
 		 *  no write carrying it as the page holds it has landed. */
 		has(key: keyof Config): boolean {
