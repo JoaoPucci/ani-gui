@@ -176,7 +176,7 @@
 	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
 	import { openedInside } from '$lib/play/opened-inside';
 	import type { Place, ServedFile } from '$lib/play/file-place';
-	import { cardPress, playingSpot, previousInFile } from '$lib/play/playing-spot';
+	import { cardPress, playingSpot, previousInFile, type StreamState } from '$lib/play/playing-spot';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -714,6 +714,13 @@
 		})
 	);
 	const spotEpisode = $derived(spot.episode);
+	/** How the stream on screen stands to a seek of the viewer's within
+	 *  it ($lib/play/playing-spot): let go of at a handoff, on its way to
+	 *  its resume point, or live. */
+	function streamState(): StreamState {
+		if (handoff.handedOff) return 'away';
+		return resumeHolding || startHeading() !== null ? 'starting' : 'live';
+	}
 	const switchFrom = $derived(spot);
 	/** Open the picker on the place playback stands at now. */
 	function openLinkPicker() {
@@ -2124,7 +2131,9 @@
 	const nextEpisodeNum = $derived(around?.next.episode ?? null);
 	// Past where the later episode begins in the file on screen, Previous
 	// goes back to the file's own, within the stream ($lib/play/playing-spot).
-	const previousHere = $derived(previousInFile({ episode: episodeNum, spot }));
+	const previousHere = $derived(
+		previousInFile({ episode: episodeNum, spot, stream: streamState() })
+	);
 	const hasPrev = $derived(previousHere !== null || around?.previous.open === true);
 	const hasNext = $derived(around?.next.open === true);
 
@@ -3738,7 +3747,8 @@
 	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
 		if (!hasPrev) return;
-		if (previousHere !== null) {
+		// Read again as pressed: a handoff is not state the label follows.
+		if (previousInFile({ episode: episodeNum, spot, stream: streamState() }) !== null) {
 			if (videoEl) videoEl.currentTime = 0;
 			return;
 		}
@@ -3765,8 +3775,14 @@
 		if (n === null) return;
 		// The episode playing does nothing; the other episode the file on
 		// screen holds is a seek within it ($lib/play/playing-spot).
-		const press = cardPress(n, { episode: episodeNum, served: servedFile, spot });
-		if (press.kind === 'playing') return;
+		const press = cardPress(n, {
+			episode: episodeNum,
+			served: servedFile,
+			spot,
+			current: stripTile,
+			stream: streamState()
+		});
+		if (press.kind === 'playing' || press.kind === 'wait') return;
 		if (press.kind === 'seek') {
 			if (videoEl) videoEl.currentTime = press.to;
 			return;

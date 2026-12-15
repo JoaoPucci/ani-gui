@@ -41,9 +41,8 @@ export interface PressAt {
 	episode: number;
 	served: ServedFile;
 	spot: Place;
-	// Optional only while the page does not hand them in yet.
-	current?: number | null;
-	stream?: StreamState;
+	current: number | null;
+	stream: StreamState;
 }
 
 /** What a press on an episode's card does: nothing for the card marked
@@ -59,11 +58,20 @@ export type CardPress =
 
 /** What a press on the card of episode `n` does. */
 export function cardPress(n: number, at: PressAt): CardPress {
-	if (n === at.spot.episode) return { kind: 'playing' };
-	if (n === at.episode) return { kind: 'seek', to: 0 };
+	if (n === at.current || n === at.spot.episode) return { kind: 'playing' };
+	const to = seekTo(n, at);
+	if (to === null) return { kind: 'play' };
+	if (at.stream === 'starting') return { kind: 'wait' };
+	if (at.stream === 'away') return { kind: 'play' };
+	return { kind: 'seek', to };
+}
+
+/** Where episode `n` begins in the file on screen: none where the file
+ *  is not known to hold it. */
+function seekTo(n: number, at: PressAt): number | null {
+	if (n === at.episode) return 0;
 	const holds = holdsOf(at.episode, at.served);
-	if (holds && n === holds.last) return { kind: 'seek', to: holds.split };
-	return { kind: 'play' };
+	return holds && n === holds.last ? holds.split : null;
 }
 
 /** The episode Previous goes back to within the file on screen: its
@@ -72,7 +80,7 @@ export function cardPress(n: number, at: PressAt): CardPress {
 export function previousInFile(at: {
 	episode: number;
 	spot: Place;
-	stream?: StreamState;
+	stream: StreamState;
 }): number | null {
-	return at.spot.episode !== at.episode ? at.episode : null;
+	return at.stream === 'live' && at.spot.episode !== at.episode ? at.episode : null;
 }
