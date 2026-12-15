@@ -3679,7 +3679,8 @@
 			if (config) config = { ...config, auto_play_next: value };
 		},
 		save: (value) => saveField('auto_play_next', value),
-		failed: () => toastStore.push({ kind: 'error', message: m.play_auto_play_save_error() })
+		failed: () => toastStore.push({ kind: 'error', message: m.play_auto_play_save_error() }),
+		stored: async () => (await settingsGet()).auto_play_next
 	});
 	function toggleAutoPlayNext() {
 		if (!config) return;

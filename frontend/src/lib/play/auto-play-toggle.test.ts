@@ -6,8 +6,10 @@ import { createAutoPlayToggle } from './auto-play-toggle';
 
 /** A switch over a backend whose saves land one at a time, in order,
  *  each held until released, landing or refused. */
-function toggle(start: boolean) {
-	let shown = start;
+function toggle(start: boolean, shownAtStart: boolean = start) {
+	let shown = shownAtStart;
+	let reads: { answer: () => void }[] | null = null;
+	let unreadable = false;
 	let stored = start;
 	let told = 0;
 	const saves: { value: boolean; release: (ok: boolean) => void }[] = [];
@@ -31,14 +33,26 @@ function toggle(start: boolean) {
 			chain = turn.catch(() => {});
 			return turn;
 		},
-		failed: () => (told += 1)
+		failed: () => (told += 1),
+		stored: () => {
+			if (unreadable) return Promise.reject(new Error('unreadable'));
+			if (!reads) return Promise.resolve(stored);
+			return new Promise<boolean>((resolve) => reads!.push({ answer: () => resolve(stored) }));
+		}
 	});
 	return {
 		press: () => press(shown),
 		saves,
 		shown: () => shown,
 		stored: () => stored,
-		told: () => told
+		told: () => told,
+		/** The settings, read after a failure, are held until answered. */
+		holdReads: () => (reads = []),
+		reads: () => reads!,
+		/** The settings cannot be read. */
+		unreadable: () => (unreadable = true),
+		/** Another page saves `value` meanwhile. */
+		elsewhere: (value: boolean) => (stored = value)
 	};
 }
 
@@ -130,4 +144,50 @@ describe("the play page's auto-play switch", () => {
 			{ numRuns: 100 }
 		);
 	});
+
+	it("whose save fails goes back to what the settings hold, read again, not the page's stale value", async () => {
+		// The page read off, then a Settings write still out landed on.
+		const t = toggle(true, false);
+		const pressed = t.press();
+		await tick();
+		t.saves[0].release(false);
+		await pressed;
+		expect(t.shown()).toBe(true);
+		expect(t.told()).toBe(1);
+	});
+
+	it('whose save fails, with the settings unreadable, goes back to the last value known', async () => {
+		const t = toggle(false);
+		t.unreadable();
+		const pressed = t.press();
+		await tick();
+		t.saves[0].release(false);
+		await pressed;
+		expect(t.shown()).toBe(false);
+		expect(t.told()).toBe(1);
+	});
+
+	it('pressed again while the settings are read after a failure is answered by that press', async () => {
+		const t = toggle(false);
+		t.holdReads();
+		const first = t.press();
+		await tick();
+		t.saves[0].release(false);
+		await until(() => t.reads().length === 1);
+		// Pressed again while the read is out: this press answers.
+		const second = t.press();
+		t.reads()[0].answer();
+		await first;
+		expect(t.told()).toBe(0);
+		expect(t.shown()).toBe(true);
+		await tick();
+		t.saves[1].release(true);
+		await second;
+		expect(t.shown()).toBe(true);
+	});
 });
+
+async function until(check: () => boolean) {
+	for (let i = 0; i < 200 && !check(); i += 1) await tick();
+	expect(check()).toBe(true);
+}

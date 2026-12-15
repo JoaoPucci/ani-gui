@@ -18,6 +18,8 @@ export interface AutoPlayToggleDeps {
 	save(value: boolean): Promise<Config>;
 	/** The save failed and the switch went back: tell the viewer. */
 	failed(): void;
+	/** The value the settings hold, read again. Stub: unused. */
+	stored(): Promise<boolean>;
 }
 
 export function createAutoPlayToggle(deps: AutoPlayToggleDeps) {
