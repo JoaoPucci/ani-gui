@@ -38,8 +38,9 @@ export function createLocalePicks(deps: LocalePicksDeps) {
 		 *  when its own write lands, or a landed write carried the
 		 *  language as changed since the pick. One not saved is put back:
 		 *  to the language stored, when an older pick saved one the app
-		 *  has, and the page reloads into it (it answers that language);
-		 *  otherwise to the language in use, and the page stays. */
+		 *  has and the page is still open, and the page reloads into it
+		 *  (it answers that language); otherwise to the language in use,
+		 *  and the page stays. */
 		async pick(saving: Promise<boolean>): Promise<string | void> {
 			const mine = ++latest;
 			const at = changes.stampOf('locale');
@@ -49,7 +50,8 @@ export function createLocalePicks(deps: LocalePicksDeps) {
 			// An older pick may have saved another language meanwhile:
 			// the page, and the app, go to the one stored.
 			const stored = deps.stored();
-			if (stored !== undefined && stored !== deps.inUse() && deps.known(stored)) {
+			// A page left meanwhile reloads nothing.
+			if (!deps.left() && stored !== undefined && stored !== deps.inUse() && deps.known(stored)) {
 				deps.putBack(stored);
 				return stored;
 			}
