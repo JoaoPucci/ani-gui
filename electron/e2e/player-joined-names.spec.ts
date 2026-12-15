@@ -1,30 +1,26 @@
 /**
- * The player names the episode playback is in, across a file that holds
- * two episodes, in the packaged app's own Chromium: its top bar, its
- * episode buttons and the window's title say the first episode before
- * where the second begins in the file, the second past it, and the
- * first again after a seek back. A press on the card of the other
- * episode the file holds seeks to where that one begins, in the same
- * stream, and one on the card playing does nothing; before the split,
- * Next names the second episode and goes on to where it begins; past
- * it, Previous names the first episode and goes back to the file's
- * start.
- * Handed to the external player past the split, a press on the first
- * episode's card brings the stream back at the file's start, with no
- * new play.
+ * The player plays a file that holds two episodes as one, in the
+ * packaged app's own Chromium: its top bar, its episode buttons and the
+ * window's title name both episodes ("Episodes 6–7", "Ep 6–7") wherever
+ * playback is, before where the second begins in the file, past it, and
+ * after a seek back. Both episodes' cards are the one playing, and a
+ * press on either does nothing. Next, before the split, leaves the file
+ * for a play of the episode it names rather than moving to where 7
+ * begins in the stream. Handed to the external player
+ * past the split, the file is still named as one, and so is it in the
+ * notice that the player did not start.
  *
- * A play says where the later episode begins (`split=` in the player's
- * address, $lib/play/play-url) only with the video sources switched on,
- * and such a play asks the sources' sites, which the offline backend
- * cannot: a play in the sources never replays a kept row. So the stream
- * is played as every player spec plays one, from the Continue card with
- * the switch off (real-play.ts), and the player is then opened on the
- * same session at the address a play with the switch on writes for a
- * file holding episodes 6 and 7, with 7 beginning 40 s in. Without that,
- * the address says nothing of what the file holds, and the player names
- * 6 wherever playback is. Which pages write `split=` in each state, and
- * the naming in each, are held by
- * frontend/tests/acceptance/joined-episodes.test.ts.
+ * A play says how far its file goes (`covers=` in the player's address,
+ * $lib/play/play-url) only with the video sources switched on, and such
+ * a play asks the sources' sites, which the offline backend cannot: a
+ * play in the sources never replays a kept row. So the stream is played
+ * as every player spec plays one, from the Continue card with the switch
+ * off (real-play.ts), and the player is then opened on the same session
+ * at the address a play with the switch on writes for a file holding
+ * episodes 6 and 7, with 7 beginning 40 s in. Without that, the address
+ * says nothing of what the file holds, and the player names 6 wherever
+ * playback is. Which pages write `covers=` in each state, and the naming
+ * in each, are held by frontend/tests/acceptance/joined-episodes.test.ts.
  *
  * The stream is `fixtures/mp4/clip.mp4`: 150 s of ffmpeg's testsrc (see
  * player-handoff-unload.spec.ts for how it was made).
@@ -55,7 +51,11 @@ test.beforeAll(() => {
 	}
 });
 
-async function launch(): Promise<{ app: ElectronApplication; page: Page; profile: string }> {
+async function launch(): Promise<{
+	app: ElectronApplication;
+	page: Page;
+	profile: string;
+}> {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-joined-names-'));
 	writeReplayConfig(tmp);
 	const app = await launchPackagedApp(
@@ -121,19 +121,37 @@ async function seek(page: Page, seconds: number) {
 }
 
 /** What the player names as playing: its top bar, its episode buttons'
- *  current one, and the window's title. */
+ *  current one, the window's title, and the strip's cards marked
+ *  playing. */
 const named = (page: Page) =>
 	page.evaluate(() => ({
 		bar: document.querySelector('.np-ep')?.textContent?.trim() ?? null,
 		nav: document.querySelector('.ep-current-btn span')?.textContent?.trim() ?? null,
-		title: document.title
+		title: document.title,
+		cards: Array.from(document.querySelectorAll('.ep-card-current')).map(
+			(c) => c.closest('li')?.getAttribute('data-ep-num') ?? null
+		)
 	}));
 
-async function namesEpisode(page: Page, episode: number) {
+/** The player names episode `n` alone. */
+async function namesEpisode(page: Page, n: number) {
 	await expect
 		.poll(() => named(page), { timeout: 15_000 })
-		.toMatchObject({ bar: `Episode ${episode}`, nav: `Ep ${episode}` });
-	expect((await named(page)).title).toMatch(new RegExp(`^Ep ${episode} · `));
+		.toMatchObject({ bar: `Episode ${n}`, nav: `Ep ${n}` });
+	expect((await named(page)).title).toMatch(new RegExp(`^Ep ${n} · `));
+}
+
+/** The player names the file of 6 and 7 as one, both cards playing. */
+async function namesFile(page: Page) {
+	const range = `${CONTINUE_EPISODE}–${LATER}`;
+	await expect
+		.poll(() => named(page), { timeout: 15_000 })
+		.toMatchObject({
+			bar: `Episodes ${range}`,
+			nav: `Ep ${range}`,
+			cards: [String(CONTINUE_EPISODE), String(LATER)]
+		});
+	expect((await named(page)).title).toMatch(new RegExp(`^Ep ${range} · `));
 }
 
 /** Navigates inside the app, as a link the reader follows would. */
@@ -178,9 +196,37 @@ async function openJoined(page: Page) {
 
 const card = (page: Page, n: number) => page.locator(`li[data-ep-num="${n}"] button.ep-card`);
 
+/** Answers every play of an episode other than the file's own itself,
+ *  so none reaches the offline backend, and keeps the episodes of the
+ *  ones the viewer asked for (a warm of the next episode says
+ *  `prefetch=1`).
+ *
+ *  Which episode Next names is the backend's steps route's answer
+ *  (flags/video_sources_steps.spec.ts). With the switch on it reads the
+ *  file the play said goes to 7 and names 8; the backend here runs with
+ *  the switch off and names 7, and no spec stubs that route
+ *  (stubs.ts). So this spec holds that Next leaves the file for a play,
+ *  and frontend/tests/acceptance/joined-episodes.test.ts that it names
+ *  the episode past the file, as flags/video_sources_joined.spec.ts
+ *  says of the player's Next. */
+async function routeOtherPlays(page: Page): Promise<() => number[]> {
+	const asked: number[] = [];
+	await page.route(
+		(u) =>
+			u.pathname === '/api/play/stream' &&
+			u.searchParams.get('episode') !== String(CONTINUE_EPISODE),
+		(r) => {
+			const q = new URL(r.request().url()).searchParams;
+			if (q.get('prefetch') !== '1') asked.push(Number(q.get('episode')));
+			return r.abort();
+		}
+	);
+	return () => asked;
+}
+
 for (const joined of [false, true]) {
 	const what = joined
-		? `a file that says it holds ${CONTINUE_EPISODE} and ${LATER} names the episode playback is in`
+		? `a file that says it holds ${CONTINUE_EPISODE} and ${LATER} is named as one wherever playback is, and Next leaves it`
 		: `a file that says nothing of what it holds is named ${CONTINUE_EPISODE} throughout`;
 
 	test(`the player: ${what}`, async () => {
@@ -193,53 +239,41 @@ for (const joined of [false, true]) {
 				settings,
 				stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
 			});
+			const otherPlays = await routeOtherPlays(page);
 			if (joined) await routeSeven(page);
 			await playFromContinue(page, play);
 			if (joined) await openJoined(page);
+			const names = () => (joined ? namesFile(page) : namesEpisode(page, CONTINUE_EPISODE));
 			await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThan(1);
-			await namesEpisode(page, CONTINUE_EPISODE);
-			if (joined) {
-				// Before the split, Next names 7 and goes on to where 7
-				// begins, in the same stream.
-				const next = page.locator('button[aria-label="Next episode"]');
-				await expect(next).toContainText(`Ep ${LATER}`);
-				const address = page.url();
-				await next.click();
-				await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(SPLIT);
-				await namesEpisode(page, LATER);
-				expect(page.url()).toBe(address);
-				await seek(page, 0);
-				await namesEpisode(page, CONTINUE_EPISODE);
-			}
+			await names();
 			await seek(page, SPLIT + 20);
-			await namesEpisode(page, joined ? LATER : CONTINUE_EPISODE);
-			if (joined) {
-				// Past the split, Previous names the file's own episode and
-				// goes back to the file's start, in the same stream.
-				const previous = page.locator('button[aria-label="Previous episode"]');
-				await expect(previous).toContainText(`Ep ${CONTINUE_EPISODE}`);
-				await previous.click();
-			} else {
-				await seek(page, 0);
-			}
+			await names();
+			await seek(page, 0);
 			await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeLessThan(SPLIT);
-			await namesEpisode(page, CONTINUE_EPISODE);
-			if (joined) {
-				// A press on 7's card seeks to where 7 begins, in the same
-				// stream; one on the card playing does nothing; one on 6's
-				// goes back to the file's start.
-				const address = page.url();
-				await card(page, LATER).click();
-				await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(SPLIT);
-				await namesEpisode(page, LATER);
-				await card(page, LATER).click();
+			await names();
+			if (!joined) return;
+
+			// A press on either card the file holds does nothing: the
+			// stream stays where it is, at the same address.
+			const address = page.url();
+			await seek(page, SPLIT + 20);
+			for (const n of [LATER, CONTINUE_EPISODE]) {
+				await card(page, n).click();
 				await page.waitForTimeout(500);
 				expect(await playhead(page)).toBeGreaterThanOrEqual(SPLIT);
-				await card(page, CONTINUE_EPISODE).click();
-				await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeLessThan(SPLIT);
-				await namesEpisode(page, CONTINUE_EPISODE);
-				expect(page.url()).toBe(address);
 			}
+			expect(page.url()).toBe(address);
+			await names();
+
+			// Before the split, Next asks for a play of another episode, and
+			// the stream does not move to where 7 begins.
+			await seek(page, 0);
+			await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeLessThan(SPLIT);
+			const next = page.locator('button[aria-label="Next episode"]');
+			await expect(next).toBeEnabled({ timeout: 15_000 });
+			await next.click();
+			await expect.poll(() => otherPlays().length, { timeout: 15_000 }).toBeGreaterThan(0);
+			expect(await playhead(page)).toBeLessThan(SPLIT);
 		} finally {
 			await stopApp(app);
 			host.close();
@@ -247,7 +281,7 @@ for (const joined of [false, true]) {
 	});
 }
 
-test(`the player: handed to the external player past the split, a press on ${CONTINUE_EPISODE}'s card brings the stream back at the file's start`, async () => {
+test(`the player: handed to the external player past the split, a file holding ${CONTINUE_EPISODE} and ${LATER} is still named as one, and so is it in the notice`, async () => {
 	test.setTimeout(120_000);
 	const host = await clipServer();
 	const { app, page, profile } = await launch();
@@ -257,17 +291,17 @@ test(`the player: handed to the external player past the split, a press on ${CON
 			settings,
 			stream: { upstreamUrl: `${host.origin}/clip.mp4`, mediaKind: 'mp4' }
 		});
+		await routeOtherPlays(page);
 		await routeSeven(page);
 		await playFromContinue(page, play);
 		await openJoined(page);
 		await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThan(1);
 		await seek(page, SPLIT + 20);
-		await namesEpisode(page, LATER);
-		const address = page.url();
-		const plays = play.seeded.length;
+		await namesFile(page);
 
 		// Hand it to the external player: the mp4 is let go of. The stub
-		// answers that the player did not start, which the app says.
+		// answers that the player did not start, which the app says,
+		// naming the file's episodes.
 		await page.locator('button[aria-label="More actions"]').click();
 		await page.getByRole('menuitem', { name: /Open in mpv/ }).click();
 		const src = () =>
@@ -280,29 +314,12 @@ test(`the player: handed to the external player past the split, a press on ${CON
 		await expect.poll(src).toBeNull();
 		const dialog = page.getByRole('alertdialog');
 		await dialog.waitFor({ timeout: 15_000 });
+		await expect(dialog).toContainText(
+			`Couldn't open episodes ${CONTINUE_EPISODE}–${LATER} externally`
+		);
 		await page.keyboard.press('Escape');
 		await expect(dialog).toHaveCount(0);
-		// Let go of past the split, it is still named 7.
-		await namesEpisode(page, LATER);
-
-		// 6's card brings the stream back, at the file's start, and plays
-		// it: no new play is asked, and the address stays.
-		await card(page, CONTINUE_EPISODE).click();
-		await expect.poll(src, { timeout: 15_000 }).toContain('/s/');
-		await expect
-			.poll(
-				() =>
-					page.evaluate(
-						() => (document.querySelector('.player-video-slot video') as HTMLVideoElement).paused
-					),
-				{ timeout: 30_000 }
-			)
-			.toBe(false);
-		await expect.poll(() => playhead(page), { timeout: 30_000 }).toBeGreaterThan(0);
-		expect(await playhead(page)).toBeLessThan(SPLIT);
-		await namesEpisode(page, CONTINUE_EPISODE);
-		expect(page.url()).toBe(address);
-		expect(play.seeded.length).toBe(plays);
+		await namesFile(page);
 	} finally {
 		await stopApp(app);
 		host.close();

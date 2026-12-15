@@ -10,6 +10,7 @@ import type { LinkCandidate } from '$lib/api';
 import {
 	candidateMeta,
 	createDialogFocus,
+	episodeWarning,
 	listBody,
 	listStatus,
 	switchHint
@@ -171,6 +172,43 @@ describe("the picker's words for a single-video work", () => {
 		}
 		expect(switchHint({ episode: '2', time: '0:14', to: series })).toBe(
 			m.play_link_switch_hint({ episode: '2', time: '0:14' })
+		);
+	});
+});
+
+describe("the picker's words for a video that holds several episodes", () => {
+	const series = candidate({ subtype: 'TV', episode_count: 26 }).ref;
+	const movie = candidate({ subtype: 'movie', episode_count: 1 }).ref;
+
+	it('name the episodes the video playing holds, on the player', () => {
+		for (const current of [series, null]) {
+			expect(
+				listBody({ playing: true, episode: '2', savedTitle: 'X', current, range: '1–2' })
+			).toBe(m.play_link_dialog_body_range({ range: '1–2', title: 'X' }));
+		}
+		expect(episodeWarning({ playing: true, episode: '2', count: '1', range: '1–2' })).toBe(
+			m.play_link_warning_episodes({ range: '1–2', count: '1' })
+		);
+	});
+
+	it('name the episode of a video of one, and nothing more of a single-video work', () => {
+		expect(
+			listBody({ playing: true, episode: '2', savedTitle: 'X', current: series, range: null })
+		).toBe(m.play_link_dialog_body({ episode: '2', title: 'X' }));
+		expect(
+			listBody({ playing: true, episode: '1', savedTitle: 'X', current: movie, range: '1–2' })
+		).toBe(m.play_link_dialog_body_single({ title: 'X' }));
+		expect(episodeWarning({ playing: true, episode: '2', count: '1', range: null })).toBe(
+			m.play_link_warning_episode({ episode: '2', count: '1' })
+		);
+	});
+
+	it("are the card's off the player, whatever a video holds", () => {
+		expect(
+			listBody({ playing: false, episode: '2', savedTitle: 'X', current: series, range: '1–2' })
+		).toBe(m.detail_link_dialog_body({ episode: '2', title: 'X' }));
+		expect(episodeWarning({ playing: false, episode: '2', count: '1', range: '1–2' })).toBe(
+			m.detail_link_warning_episode({ episode: '2', count: '1' })
 		);
 	});
 });

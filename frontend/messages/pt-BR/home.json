@@ -17,6 +17,7 @@
 	"strip_continue_caption": "continue de onde parou",
 	"resume_ep_key": "EP",
 	"resume_episode_label": "Episódio {episode}",
+	"resume_episodes_label": "Episódios {range}",
 	"error_resume_headline": "Não foi possível retomar {title}",
 	"strip_trending_eyebrow": "Em alta agora",
 	"strip_trending_caption_loading": "carregando",

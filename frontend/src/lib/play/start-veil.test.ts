@@ -5,6 +5,7 @@ import {
 	episodeInPages,
 	episodeNumeral,
 	loadVeil,
+	unitNumeral,
 	veilMode,
 	type VeilInput
 } from './start-veil';
@@ -144,6 +145,20 @@ describe('clock', () => {
 				expect(back).toBe(s);
 			})
 		);
+	});
+});
+
+describe('unitNumeral', () => {
+	it('writes a video of several episodes as its first and last numerals, joined', () => {
+		expect(unitNumeral(1, 2)).toBe('01–02');
+		expect(unitNumeral(9, 10)).toBe('09–10');
+		expect(unitNumeral(12, 13)).toBe('12–13');
+	});
+
+	it("writes a video of one episode as that episode's numeral", () => {
+		expect(unitNumeral(1, null)).toBe('01');
+		expect(unitNumeral(3, 3)).toBe('03');
+		expect(unitNumeral(7.5, null)).toBe('7.5');
 	});
 });
 

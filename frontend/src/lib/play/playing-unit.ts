@@ -1,0 +1,35 @@
+/**
+ * The episodes the video playing holds, as its play said
+ * ($lib/play/play-url-covers). With the video sources on, a play can say
+ * its file goes on past the episode it was opened for (`covers`): the
+ * player plays that video as one unit, named "Episodes 1–2" wherever
+ * playback is in it, and steps from it to the episodes either side. A
+ * play that said nothing of its file, or that its file holds its
+ * episode alone, plays that episode.
+ */
+
+/** The first and last episode the video playing holds; the same one
+ *  for a video of one episode. */
+export interface PlayingUnit {
+	first: number;
+	last: number;
+}
+
+/** The unit a play of `episode` plays, its file going to `covers` as
+ *  its play said (null: it said nothing). */
+export function playingUnit(episode: number, covers: number | null): PlayingUnit {
+	void covers;
+	return { first: episode, last: episode };
+}
+
+/** The unit's episodes as the pages write a joined file's ("1–2"), or
+ *  null for a video of one episode, which is named as before. */
+export function unitRange(unit: PlayingUnit): string | null {
+	void unit;
+	return null;
+}
+
+/** Whether episode `n` is one the unit's video holds. */
+export function unitHolds(unit: PlayingUnit, n: number): boolean {
+	return n === unit.first;
+}

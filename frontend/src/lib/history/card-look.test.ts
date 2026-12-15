@@ -174,7 +174,8 @@ describe('cardText', () => {
 			show: 'Bebop',
 			tag: 5,
 			title: 'Title',
-			episodeLabel: null
+			episodeLabel: null,
+			range: null
 		});
 	});
 	it('falls back to an "Episode N" line when the episode has no title', () => {
@@ -182,21 +183,36 @@ describe('cardText', () => {
 			show: 'Bebop',
 			tag: 5,
 			title: null,
-			episodeLabel: 5
+			episodeLabel: 5,
+			range: null
 		});
 		expect(cardText(undefined, false, 5, 'Bebop')).toEqual({
 			show: 'Bebop',
 			tag: 5,
 			title: null,
-			episodeLabel: 5
+			episodeLabel: 5,
+			range: null
 		});
+	});
+	it("names a video that holds the episodes after its own too as their range, in place of the first one's title", () => {
+		expect(cardText(ep(null, 'Title'), false, 1, 'Gintama', 2)).toEqual({
+			show: 'Gintama',
+			tag: 1,
+			title: null,
+			episodeLabel: null,
+			range: '1–2'
+		});
+		// A file of its episode alone is that episode.
+		expect(cardText(ep(null, 'Title'), false, 1, 'Gintama', 1).range).toBeNull();
+		expect(cardText(ep(null, 'Title'), false, 1, 'Gintama', null).title).toBe('Title');
 	});
 	it('gives a single-video show no number and no episode line', () => {
 		expect(cardText(null, true, 1, 'Bebop')).toEqual({
 			show: 'Bebop',
 			tag: null,
 			title: null,
-			episodeLabel: null
+			episodeLabel: null,
+			range: null
 		});
 	});
 });

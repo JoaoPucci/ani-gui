@@ -17,6 +17,7 @@
 	"strip_continue_caption": "resume from history",
 	"resume_ep_key": "EP",
 	"resume_episode_label": "Episode {episode}",
+	"resume_episodes_label": "Episodes {range}",
 	"error_resume_headline": "Couldn't resume {title}",
 	"strip_trending_eyebrow": "Trending now",
 	"strip_trending_caption_loading": "loading",

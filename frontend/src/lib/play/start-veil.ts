@@ -65,6 +65,14 @@ export function episodeNumeral(episode: number): string {
 		: String(episode);
 }
 
+/** The numeral of a video that holds the episodes `first` to `last`
+ *  ($lib/play/playing-unit): each end as `episodeNumeral` writes it,
+ *  joined as the pages write a joined file's; one episode's alone. */
+export function unitNumeral(first: number, last: number | null): string {
+	void last;
+	return episodeNumeral(first);
+}
+
 /** The episode numbered `episode` on any of the cached episode `pages`
  *  (its absolute number, else its number in its season), or null when
  *  none holds it. An episode with neither number is never the one. */

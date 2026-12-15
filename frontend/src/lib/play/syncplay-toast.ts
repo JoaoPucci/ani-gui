@@ -20,6 +20,9 @@ import { describePlayFailure, type OtherAudio } from './error-copy';
 export function syncplayLaunchSuccessToast(args: {
 	episode: number;
 	isSingleVideo?: boolean;
+	/** The episodes the video holds, when it holds more than one
+	 *  ($lib/play/playing-unit): named as a range. */
+	range?: string | null;
 }): PushArgs {
 	return {
 		kind: 'success',

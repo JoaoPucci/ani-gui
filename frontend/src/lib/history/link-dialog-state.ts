@@ -98,12 +98,30 @@ export function listBody(o: {
 	episode: string;
 	savedTitle: string;
 	current: KitsuAnimeRef | null;
+	/** On the player, the episodes the video playing holds when it holds
+	 *  more than one ($lib/play/playing-unit). */
+	range?: string | null;
 }): string {
 	const title = o.savedTitle;
 	if (!o.playing) return m.detail_link_dialog_body({ episode: o.episode, title });
 	return single(o.current)
 		? m.play_link_dialog_body_single({ title })
 		: m.play_link_dialog_body({ episode: o.episode, title });
+}
+
+/** The warning that the pick lists fewer episodes (`count`) than the
+ *  one the card is at: on the player the one playing, or the video's
+ *  episodes when it holds more than one. */
+export function episodeWarning(o: {
+	playing: boolean;
+	episode: string;
+	count: string;
+	range?: string | null;
+}): string {
+	return (o.playing ? m.play_link_warning_episode : m.detail_link_warning_episode)({
+		episode: o.episode,
+		count: o.count
+	});
 }
 
 /** Where a switch to `to` picks up: the episode and the time, or the

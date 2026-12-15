@@ -1,7 +1,9 @@
 {
 	"loading_aria": "Carregando vídeo",
 	"starting": "Carregando episódio {n}",
+	"starting_range": "Carregando episódios {range}",
 	"resuming": "Retomando em {time}",
 	"buffering": "Carregando",
-	"episode": "Episódio {n}"
+	"episode": "Episódio {n}",
+	"episodes": "Episódios {range}"
 }

@@ -11,7 +11,7 @@
 // every one of these flows is the released one: on from 1 is 2, and
 // Continue goes back to the episode left part-way.
 
-import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { mount, unmount } from 'svelte';
 
@@ -33,13 +33,11 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: vi.fn()
 }));
 
-// An hls.js engine for a play served as HLS: it attaches, loads when
-// told, and stops when told, counting each. A play served as an mp4
-// never builds one.
+// An hls.js engine for a play served as HLS, which attaches and loads
+// as told and says nothing back: the start veil's cases read the page's
+// own seeks. A play served as an mp4 never builds one.
 vi.mock('hls.js', () => {
-	type Handler = (event: string, data: unknown) => void;
 	class FakeHls {
-		static instances: FakeHls[] = [];
 		static Events = {
 			ERROR: 'hlsError',
 			FRAG_LOADED: 'hlsFragLoaded',
@@ -49,13 +47,6 @@ vi.mock('hls.js', () => {
 		static isSupported() {
 			return true;
 		}
-		handlers: Record<string, Handler[]> = {};
-		startLoadCalls = 0;
-		loadSourceCalls = 0;
-		// Where each load was told to start (-1, hls.js's default: where
-		// it left off).
-		startLoadAt: number[] = [];
-		stopLoadCalls = 0;
 		levels: unknown[] = [];
 		startLevel = -1;
 		loadLevel = -1;
@@ -67,34 +58,18 @@ vi.mock('hls.js', () => {
 		subtitleTrack = -1;
 		subtitleDisplay = true;
 		media: HTMLMediaElement | null = null;
-		constructor() {
-			FakeHls.instances.push(this);
-		}
-		loadSource() {
-			this.loadSourceCalls += 1;
-		}
+		loadSource() {}
 		attachMedia(media: HTMLMediaElement) {
 			this.media = media;
 		}
-		on(event: string, handler: Handler) {
-			(this.handlers[event] ??= []).push(handler);
-		}
-		startLoad(at = -1) {
-			this.startLoadCalls += 1;
-			this.startLoadAt.push(at);
-		}
-		stopLoad() {
-			this.stopLoadCalls += 1;
-		}
+		on() {}
+		startLoad() {}
+		stopLoad() {}
 		destroy() {}
-		emit(event: string, data: unknown) {
-			for (const h of this.handlers[event] ?? []) h(event, data);
-		}
 	}
 	return { default: FakeHls };
 });
 
-import Hls from 'hls.js';
 import { goto } from '$app/navigation';
 import HomePage from '../../src/routes/+page.svelte';
 import DetailPage from '../../src/routes/anime/[id]/+page.svelte';
@@ -129,17 +104,8 @@ import { get } from 'svelte/store';
 import { breadcrumb } from '../../src/lib/breadcrumb';
 import { externalOpenLabel } from '../../src/lib/play/external-label';
 import { saveStartLook } from '../../src/lib/play/start-look';
+import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { episodeNumeral } from '../../src/lib/play/start-veil';
-import { StripPager } from '../../src/lib/play/strip-pager';
-
-type FakeHlsT = {
-	startLoadCalls: number;
-	startLoadAt: number[];
-	stopLoadCalls: number;
-	loadSourceCalls: number;
-	emit: (event: string, data: unknown) => void;
-};
-const hlsInstances = () => (Hls as unknown as { instances: FakeHlsT[] }).instances;
 
 const KITSU_ID = '1';
 const SHOW = 'Gintama';
@@ -295,27 +261,15 @@ describe('the player across a file that holds two episodes', () => {
 			copy = null as string | null,
 			chose = undefined as string | undefined,
 			started = true,
-			metadata = true,
-			oneCard = false,
-			// The steps route in place of the plain one, noting what is asked
-			// in `asked` as that does.
-			steps = null as ((asked: StepsAsk[]) => ReturnType<typeof http.post>) | null,
-			// Aniskip's times for the file, and whether an ending is skipped
-			// by itself.
-			skips = [] as SkipInterval[],
-			autoSkipEd = false
+			oneCard = false
 		} = {}
 	) {
 		const finished: Record<string, unknown>[] = [];
 		const asked: StepsAsk[] = [];
 		server.use(
-			steps ? steps(asked) : stepsRoute(on, asked),
+			stepsRoute(on, asked),
 			http.get(`${API_BASE}/api/settings`, () =>
-				HttpResponse.json<Config>({
-					...appConfig(),
-					auto_play_next: true,
-					auto_skip_ed: autoSkipEd
-				})
+				HttpResponse.json<Config>({ ...appConfig(), auto_play_next: true })
 			),
 			http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
 				detail
@@ -363,9 +317,7 @@ describe('the player across a file that holds two episodes', () => {
 				return HttpResponse.json<PlayFinished>({ marked: 2 });
 			}),
 			http.post(`${API_BASE}/api/play/cache/evict`, () => new HttpResponse(null, { status: 204 })),
-			http.get(`${API_BASE}/api/aniskip/:id/:episode`, () =>
-				HttpResponse.json<SkipInterval[]>(skips)
-			),
+			http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
 			http.get(`${API_BASE}/api/download/default-dir`, () =>
 				HttpResponse.json<string | null>('/dl')
 			)
@@ -392,11 +344,8 @@ describe('the player across a file that holds two episodes', () => {
 		if (detail) await until(() => (target.textContent ?? '').includes(SHOW), 'the show detail');
 		const video = playerVideo();
 		Object.defineProperty(video, 'duration', { configurable: true, get: () => LENGTH });
-		// Not in (`metadata` false): the stream's resume seek waits for it.
-		if (metadata) {
-			video.dispatchEvent(new Event('loadedmetadata'));
-			video.dispatchEvent(new Event('durationchange'));
-		}
+		video.dispatchEvent(new Event('loadedmetadata'));
+		video.dispatchEvent(new Event('durationchange'));
 		// Not started: the start veil stays up.
 		if (started) video.dispatchEvent(new Event('playing'));
 		await until(() => asked.some((a) => a.playing === episode), 'where the episode playing goes');
@@ -440,31 +389,43 @@ describe('the player across a file that holds two episodes', () => {
 		expect(readPosition(KITSU_ID, 2)).toBe(360);
 	});
 
-	/** Every place the player names the episode playing: the top bar,
-	 *  the episode buttons' current one, the strip's current card, the
-	 *  window's title and the breadcrumb's last step. */
+	/** Every place the player names what plays: the top bar, the
+	 *  episode buttons' current one, the strip's cards marked playing,
+	 *  the window's title and the breadcrumb's last step. */
 	const named = () => ({
 		bar: target.querySelector('.np-ep')?.textContent?.trim(),
 		nav: target.querySelector('.ep-current-btn span')?.textContent?.trim(),
-		strip: target.querySelector('.ep-card-current')?.closest('li')?.getAttribute('data-ep-num'),
+		strip: Array.from(target.querySelectorAll('.ep-card-current')).map((c) =>
+			c.closest('li')?.getAttribute('data-ep-num')
+		),
 		title: document.title,
 		trail: get(breadcrumb).at(-1)?.label
 	});
-	const naming = (episode: number) => {
-		const n = String(episode);
+	/** The player naming the episode `n` alone: its own title (Kitsu's)
+	 *  follows it in the window's title. */
+	const namingOne = (n: number) => {
+		const episode = String(n);
 		return {
-			bar: m.play_now_playing_episode_label({ episode: n }),
-			nav: m.play_episode_nav_current_label({ episode: n }),
-			strip: n,
-			// The episode's own title (Kitsu's) follows it too.
-			title: `${m.play_head_title_episode_prefix({ episode: n })} · Episode ${n} · ${SHOW} · ani-gui`,
-			trail: m.play_head_title_episode_prefix({ episode: n })
+			bar: m.play_now_playing_episode_label({ episode }),
+			nav: m.play_episode_nav_current_label({ episode }),
+			strip: [episode],
+			title: `${m.play_head_title_episode_prefix({ episode })} · Episode ${episode} · ${SHOW} · ani-gui`,
+			trail: m.play_head_title_episode_prefix({ episode })
 		};
 	};
-	const namesEpisode = (episode: number, what: string) =>
+	/** The player naming the video of 1 and 2 as one, whose cards the
+	 *  strip draws apart (`strip`), or as one card. */
+	const namingUnit = (strip: string[] = ['1', '2']) => ({
+		bar: m.play_now_playing_episodes_label({ range: '1–2' }),
+		nav: m.play_episode_nav_current_label({ episode: '1–2' }),
+		strip,
+		title: `${m.play_head_title_episode_prefix({ episode: '1–2' })} · ${SHOW} · ani-gui`,
+		trail: m.play_head_title_episode_prefix({ episode: '1–2' })
+	});
+	const names = (expected: ReturnType<typeof named>, what: string) =>
 		until(
-			() => JSON.stringify(named()) === JSON.stringify(naming(episode)),
-			`episode ${episode} named (${what}): ${JSON.stringify(named())}`
+			() => JSON.stringify(named()) === JSON.stringify(expected),
+			`${what}: ${JSON.stringify(named())}`
 		);
 	const moveTo = (video: HTMLVideoElement, seconds: number, event: 'timeupdate' | 'seeking') => {
 		video.currentTime = seconds;
@@ -477,67 +438,99 @@ describe('the player across a file that holds two episodes', () => {
 		factsSeen(`${name}-before`);
 		factsSeen(name);
 	};
+	const card = (n: number) =>
+		target.querySelector<HTMLButtonElement>(`li[data-ep-num="${n}"] button.ep-card`);
+	/** Plays asked, and navigations, so far. */
+	const asks = () => FakeEventSource.instances.length + vi.mocked(goto).mock.calls.length;
+	const previousButton = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_episode_nav_previous_aria_label()}"]`
+		);
+	const nextButton = () =>
+		target.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
+		);
+	/** The start veil's card: its numeral, its title and its caption. */
+	const veilCard = () => {
+		const veil = target.querySelector('.start-veil');
+		return {
+			numeral: veil?.querySelector('.numeral')?.textContent?.trim(),
+			title: veil?.querySelector('.card-title')?.textContent?.trim(),
+			caption: veil?.querySelector('.card-caption')?.textContent?.trim()
+		};
+	};
 
-	it('with the switch on, names the episode the playhead is in: 1 before the split, 2 past it, 1 again after a seek back', async () => {
-		freshSteps('named-split');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		await namesEpisode(1, 'at the start');
-		moveTo(video, SPLIT - 1, 'timeupdate');
+	// The maintainer's call (2026-12-16): with the switch on, a video that
+	// holds two episodes is one unit. It is named "Episodes 1–2" wherever
+	// playback is in it, and nothing in it moves within the video.
+	for (const [where, at] of [
+		['at its start', 0],
+		['before where 2 begins', SPLIT - 30],
+		['past where 2 begins', SPLIT + 30],
+		['after a seek back from past it', 60]
+	] as const) {
+		it(`with the switch on, names the video of 1 and 2 as one, "Episodes 1–2", ${where}`, async () => {
+			freshSteps(`unit-names-${at}`);
+			const { video } = await openEpisodeOne(2, { split: SPLIT });
+			if (at === 60) moveTo(video, SPLIT + 30, 'seeking');
+			moveTo(video, at, 'seeking');
+			moveTo(video, at, 'timeupdate');
+			await names(namingUnit(), 'the video named as one');
+			await settle();
+			expect(named()).toEqual(namingUnit());
+		});
+	}
+
+	it('with the switch on, a video whose split is not known is named as one too', async () => {
+		freshSteps('unit-names-unknown');
+		const { video } = await openEpisodeOne(2);
+		await names(namingUnit(), 'the video named as one');
+		moveTo(video, SPLIT + 600, 'timeupdate');
 		await settle();
-		expect(named()).toEqual(naming(1));
-		moveTo(video, SPLIT + 5, 'timeupdate');
-		await namesEpisode(2, 'past the split');
-		moveTo(video, SPLIT - 300, 'seeking');
-		await namesEpisode(1, 'after a seek back');
-		moveTo(video, SPLIT + 600, 'seeking');
-		await namesEpisode(2, 'after a seek past the split');
+		expect(named()).toEqual(namingUnit());
 	});
 
-	it('with the switch on, a stream on its way to a place in 2 is named 2 before it gets there', async () => {
-		freshSteps('named-heading');
-		// Kept 5 minutes into 2 of the file: the attach seeks there, and
-		// until that seek lands the element still reads the start.
-		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		await namesEpisode(2, 'on its way');
-		moveTo(video, 0, 'timeupdate');
-		await settle();
-		expect(named()).toEqual(naming(2));
+	it('with the switch on, a file its play found holding 1 alone is named 1', async () => {
+		freshSteps('unit-names-alone');
+		await openEpisodeOne(1);
+		await names(namingOne(1), 'episode 1 named');
 	});
 
-	it("with the switch on, a stream's resume seek landing before the split names 1, though the time read before it landed", async () => {
-		freshSteps('named-heading-lands');
-		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		await namesEpisode(2, 'on its way');
-		// The player reads the time as the seek starts; the seek's landing
-		// comes after, with no time update behind it while paused.
-		moveTo(video, 100, 'seeking');
+	it('with the switch off, the file played is named for its own episode throughout', async () => {
+		freshSteps('named-off');
+		// With the switch off a play says nothing of what its file holds.
+		const { video } = await openEpisodeOne(null);
+		await names(namingOne(1), 'episode 1 named');
+		moveTo(video, SPLIT + 600, 'timeupdate');
 		await settle();
-		video.dispatchEvent(new Event('seeked'));
-		await namesEpisode(1, 'landed before the split');
+		expect(named()).toEqual(namingOne(1));
 	});
 
-	it('with the switch on, the start veil of a stream on its way to a place in 2 names 2, and resumes at the time into 2', async () => {
-		freshSteps('named-veil');
+	it('with the switch on, a video the strip draws as one card has that card marked playing', async () => {
+		freshSteps('unit-names-one-card');
+		const { video } = await openEpisodeOne(2, { split: SPLIT, oneCard: true });
+		await names(namingUnit(['1']), 'the video named as one');
+		expect(card(1)!.textContent).toContain(m.play_episode_card_num({ episode: '1–2' }));
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await settle();
+		expect(named()).toEqual(namingUnit(['1']));
+	});
+
+	it('with the switch on, the start veil of a stream on its way to a place in 2 names the video as one, and resumes at the time in it', async () => {
+		freshSteps('unit-veil');
 		// The card look names the episode; the still look only the time.
 		saveStartLook(window.localStorage, 'card');
 		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
 		await openEpisodeOne(2, { split: SPLIT, started: false });
-		const veil = () => target.querySelector('.start-veil');
-		const card = () => ({
-			numeral: veil()?.querySelector('.numeral')?.textContent?.trim(),
-			title: veil()?.querySelector('.card-title')?.textContent?.trim(),
-			caption: veil()?.querySelector('.card-caption')?.textContent?.trim()
-		});
 		const expected = {
-			numeral: episodeNumeral(2),
-			title: 'Episode 2',
-			caption: m.playstart_resuming({ time: '5:00' })
+			numeral: '01–02',
+			title: m.playstart_episodes({ range: '1–2' }),
+			// The time in the video, unsplit: 29:00, not 5:00 into 2.
+			caption: m.playstart_resuming({ time: '29:00' })
 		};
 		await until(
-			() => JSON.stringify(card()) === JSON.stringify(expected),
-			`the veil naming episode 2 and the time into it: ${JSON.stringify(card())}`
+			() => JSON.stringify(veilCard()) === JSON.stringify(expected),
+			`the veil naming the video and its time: ${JSON.stringify(veilCard())}`
 		);
 	});
 
@@ -547,57 +540,17 @@ describe('the player across a file that holds two episodes', () => {
 		// Kept 30 s before the end, while the length was not known.
 		savePosition(KITSU_ID, 1, LENGTH - 30, Number.NaN);
 		const { video } = await openEpisodeOne(null, { started: false, kind: 'hls' });
-		const veil = () => target.querySelector('.start-veil');
-		const look = () => ({
-			numeral: veil()?.querySelector('.numeral')?.textContent?.trim(),
-			caption: veil()?.querySelector('.card-caption')?.textContent?.trim()
-		});
-		await until(() => video.currentTime === 0 && look().numeral !== undefined, 'the veil');
+		await until(() => video.currentTime === 0 && veilCard().numeral !== undefined, 'the veil');
 		await settle();
-		expect(look()).toEqual({
+		expect(veilCard()).toEqual({
 			numeral: episodeNumeral(1),
+			title: 'Episode 1',
 			caption: m.playstart_starting({ n: '1' })
 		});
 	});
 
-	it('with the switch on, the start veil of the file opened where 2 begins names 2 and loads it from its start, with no time to resume at', async () => {
-		freshSteps('named-veil-split');
-		saveStartLook(window.localStorage, 'card');
-		// Continue opens the file where 2 begins when nothing was kept in 2.
-		savePosition(KITSU_ID, 1, SPLIT, LENGTH, undefined, null, { last: 2, split: SPLIT });
-		await openEpisodeOne(2, { split: SPLIT, started: false });
-		const veil = () => target.querySelector('.start-veil');
-		const look = () => ({
-			numeral: veil()?.querySelector('.numeral')?.textContent?.trim(),
-			caption: veil()?.querySelector('.card-caption')?.textContent?.trim()
-		});
-		const expected = { numeral: episodeNumeral(2), caption: m.playstart_starting({ n: '2' }) };
-		await until(
-			() => JSON.stringify(look()) === JSON.stringify(expected),
-			`the veil loading 2 from its start: ${JSON.stringify(look())}`
-		);
-	});
-
-	it("with the switch on, the start veil of a place kept within 2's first second loads 2 from its start, not at 0:00", async () => {
-		freshSteps('named-veil-first-second');
-		saveStartLook(window.localStorage, 'card');
-		// Left a moment after a press on 2's card moved there.
-		savePosition(KITSU_ID, 1, SPLIT + 0.4, LENGTH, undefined, null, { last: 2, split: SPLIT });
-		await openEpisodeOne(2, { split: SPLIT, started: false });
-		const veil = () => target.querySelector('.start-veil');
-		const look = () => ({
-			numeral: veil()?.querySelector('.numeral')?.textContent?.trim(),
-			caption: veil()?.querySelector('.card-caption')?.textContent?.trim()
-		});
-		const expected = { numeral: episodeNumeral(2), caption: m.playstart_starting({ n: '2' }) };
-		await until(
-			() => JSON.stringify(look()) === JSON.stringify(expected),
-			`the veil loading 2 from its start: ${JSON.stringify(look())}`
-		);
-	});
-
-	it("with the switch on, the start veil of a place in 2 the file's end forgets names 1, loading from its start", async () => {
-		freshSteps('named-veil-forgotten');
+	it("with the switch on, the start veil of a point the video's end forgets loads the video from its start, with no time to resume at", async () => {
+		freshSteps('unit-veil-forgotten');
 		saveStartLook(window.localStorage, 'card');
 		// Kept 30 s before the file's end, while its length was not known:
 		// the length, once in, forgets it.
@@ -608,674 +561,85 @@ describe('the player across a file that holds two episodes', () => {
 		// Served as HLS, the engine starts at the point: forgotten, the
 		// stream is sought back to the start, the veil up until it lands.
 		const { video } = await openEpisodeOne(2, { split: SPLIT, started: false, kind: 'hls' });
-		const veil = () => target.querySelector('.start-veil');
-		const look = () => ({
-			numeral: veil()?.querySelector('.numeral')?.textContent?.trim(),
-			title: veil()?.querySelector('.card-title')?.textContent?.trim(),
-			caption: veil()?.querySelector('.card-caption')?.textContent?.trim() ?? null
-		});
-		await namesEpisode(1, 'from the start');
-		expect(video.currentTime).toBe(0);
-		await until(() => look().numeral === episodeNumeral(1), 'the veil naming 1');
+		await until(() => video.currentTime === 0 && veilCard().numeral !== undefined, 'the veil');
 		await settle();
-		// Loading 1, from its start: nothing to resume at.
-		expect(look()).toEqual({
-			numeral: episodeNumeral(1),
-			title: 'Episode 1',
-			caption: m.playstart_starting({ n: '1' })
+		expect(veilCard()).toEqual({
+			numeral: '01–02',
+			title: m.playstart_episodes({ range: '1–2' }),
+			caption: m.playstart_starting_range({ range: '1–2' })
 		});
 	});
 
-	const card = (n: number) =>
-		target.querySelector<HTMLButtonElement>(`li[data-ep-num="${n}"] button.ep-card`);
-	/** Plays asked, and navigations, so far: a press that seeks asks none. */
-	const asks = () => FakeEventSource.instances.length + vi.mocked(goto).mock.calls.length;
-
-	it("with the switch on, a press on the other episode's card the file holds seeks to where it begins, and on the one playing does nothing", async () => {
-		freshSteps('named-cards');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		await until(() => card(1) !== null && card(2) !== null, 'the cards of 1 and 2');
-		await namesEpisode(1, 'at the start');
-		const before = asks();
-		// Before the split, 2's card seeks to where 2 begins.
-		card(2)!.click();
-		expect(video.currentTime).toBe(SPLIT);
-		video.dispatchEvent(new Event('seeking'));
-		await namesEpisode(2, 'after the seek to 2');
-		// Past it, 2's card is the one playing: nothing.
-		moveTo(video, SPLIT + 30, 'timeupdate');
-		card(2)!.click();
-		expect(video.currentTime).toBe(SPLIT + 30);
-		// And 1's card seeks back to the file's start.
-		card(1)!.click();
-		expect(video.currentTime).toBe(0);
-		video.dispatchEvent(new Event('seeking'));
-		await namesEpisode(1, 'after the seek to 1');
-		// 1's card, playing: nothing.
-		moveTo(video, 60, 'timeupdate');
-		card(1)!.click();
-		expect(video.currentTime).toBe(60);
-		await settle();
-		expect(asks()).toBe(before);
-	});
-
-	it("with the switch on, Previous past the split goes back to the file's own episode, within the stream", async () => {
-		freshSteps('named-previous');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		const previous = () =>
-			target.querySelector<HTMLButtonElement>(
-				`button[aria-label="${m.play_episode_nav_previous_aria_label()}"]`
-			);
-		await until(() => previous() !== null, 'Previous');
-		// In 1, the show's first, there is nothing before it.
-		expect(previous()!.disabled).toBe(true);
-		moveTo(video, SPLIT + 30, 'timeupdate');
-		await namesEpisode(2, 'past the split');
-		await until(() => previous()!.disabled === false, 'Previous open past the split');
-		expect(previous()!.textContent).toContain(m.play_episode_nav_prev_label({ episode: '1' }));
-		const before = asks();
-		previous()!.click();
-		expect(video.currentTime).toBe(0);
-		video.dispatchEvent(new Event('seeking'));
-		await namesEpisode(1, 'back at the start');
-		await until(() => previous()!.disabled === true, 'Previous closed in 1');
-		await settle();
-		expect(asks()).toBe(before);
-	});
-
-	it("with the switch on, a press on the file's one card, marked playing past the split, does nothing", async () => {
-		freshSteps('named-one-card');
-		const { video } = await openEpisodeOne(2, { split: SPLIT, oneCard: true });
-		await until(() => card(1)?.hasAttribute('data-joined') === true, "the file's one card");
-		expect(card(2)).toBeNull();
-		moveTo(video, SPLIT + 30, 'timeupdate');
-		await until(() => named().bar === naming(2).bar, 'named 2');
-		expect(card(1)!.classList.contains('ep-card-current')).toBe(true);
-		const before = asks();
-		card(1)!.click();
-		await settle();
-		expect(video.currentTime).toBe(SPLIT + 30);
-		expect(asks()).toBe(before);
-	});
-
-	it('with the switch on, while a stream is on its way to a place in 2, a press within the file and Previous do nothing', async () => {
-		freshSteps('named-press-starting');
-		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
-		const { video } = await openEpisodeOne(2, { split: SPLIT, started: false });
-		await namesEpisode(2, 'on its way');
-		const previous = target.querySelector<HTMLButtonElement>(
-			`button[aria-label="${m.play_episode_nav_previous_aria_label()}"]`
-		)!;
-		// Its seek would be held, or overridden by the resume's.
-		expect(previous.disabled).toBe(true);
-		const at = video.currentTime;
-		const before = asks();
-		card(1)!.click();
-		await settle();
-		expect(video.currentTime).toBe(at);
-		expect(asks()).toBe(before);
-	});
-
-	/** The episode handed to the external player at `seconds` into the
-	 *  file, as an mp4 is: unloaded, its element reading zero. Answers
-	 *  the element's playhead from then on. */
-	async function handOffAt(video: HTMLVideoElement, seconds: number) {
-		let at = 0;
-		Object.defineProperty(video, 'currentTime', {
-			configurable: true,
-			get: () => at,
-			set: (t: number) => (at = t)
-		});
-		video.load = vi.fn(() => {
-			at = 0;
-		});
-		video.pause = vi.fn();
-		video.play = vi.fn(async () => {});
-		moveTo(video, seconds, 'timeupdate');
-		await handToExternal();
-		await until(() => video.getAttribute('src') === null, 'the stream let go of');
-		return () => at;
-	}
-	/** Hands the episode to the external player from the player's menu. */
-	async function handToExternal() {
-		server.use(
-			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
-		);
-		// A menu an earlier handoff closed is gone first.
-		await until(() => target.querySelector('#np-more-menu') === null, 'the menu closed');
-		target
-			.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`)!
-			.click();
-		const item = () =>
-			Array.from(target.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
-				(b.textContent ?? '').includes(externalOpenLabel('mpv'))
-			);
-		await until(() => item() !== undefined, 'the external player menu item');
-		item()!.click();
-	}
-	/** The stream let go of attaches again, and its metadata comes in. */
-	async function attachedAgain(video: HTMLVideoElement) {
-		await until(() => video.getAttribute('src') !== null, 'the stream attached again');
-		video.dispatchEvent(new Event('loadedmetadata'));
-		video.dispatchEvent(new Event('durationchange'));
-		await settle();
-	}
-	const previousButton = () =>
-		target.querySelector<HTMLButtonElement>(
-			`button[aria-label="${m.play_episode_nav_previous_aria_label()}"]`
-		);
-	/** A shortcut key as the page sees it, from the page's body. */
-	const pressKey = (key: string) =>
-		document.body.dispatchEvent(
-			new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
-		);
-
-	it('with the switch on, a press on the other episode the file holds, while it is handed to another player, comes back to the stream where that episode begins', async () => {
-		freshSteps('named-press-away');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		const time = await handOffAt(video, 100);
-		await namesEpisode(1, 'let go of before the split');
-		const before = asks();
-		card(2)!.click();
-		await attachedAgain(video);
-		expect(time()).toBe(SPLIT);
-		await namesEpisode(2, 'back where 2 begins');
-		expect(asks()).toBe(before);
-	});
-
-	it("with the switch on, 1's card past the split, while the file is handed to another player, comes back to the file's start, not where it was let go of", async () => {
-		freshSteps('named-press-away-back');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		const time = await handOffAt(video, SPLIT + 30);
-		await namesEpisode(2, 'let go of past the split');
-		const before = asks();
-		card(1)!.click();
-		await attachedAgain(video);
-		expect(time()).toBe(0);
-		await namesEpisode(1, "back at the file's start");
-		expect(asks()).toBe(before);
-	});
-
-	it("with the switch on, 1's card past the split, while a stream served as HLS is handed to another player, loads it again from the file's start and plays it", async () => {
-		freshSteps('named-press-away-hls');
-		const { video } = await openEpisodeOne(2, { split: SPLIT, kind: 'hls' });
-		await until(() => hlsInstances().length > 0, 'the hls engine');
-		const engine = hlsInstances().at(-1)!;
-		engine.emit('hlsManifestParsed', { levels: [{ height: 720, width: 1280, bitrate: 2e6 }] });
-		video.play = vi.fn(async () => {});
-		moveTo(video, SPLIT + 30, 'timeupdate');
-		await namesEpisode(2, 'past the split');
-		await handToExternal();
-		await until(() => engine.stopLoadCalls > 0, 'the engine stopped');
-		const loads = engine.startLoadCalls;
-		const before = asks();
-		card(1)!.click();
-		expect(engine.startLoadCalls).toBeGreaterThan(loads);
-		// Told to load from the file's start, not from where it stopped.
-		expect(engine.startLoadAt.at(-1)).toBe(0);
-		expect(video.currentTime).toBe(0);
-		expect(video.play).toHaveBeenCalled();
-		video.dispatchEvent(new Event('seeking'));
-		await namesEpisode(1, "back at the file's start");
-		await settle();
-		expect(asks()).toBe(before);
-	});
-
-	const MANIFEST_CASES = {
-		after: 'the manifest parsed after the viewer comes back',
-		held: 'the manifest parsed while the episode is handed off',
-		again: 'handed off again before the manifest is in, then played'
-	} as const;
-	for (const [key, what] of Object.entries(MANIFEST_CASES)) {
-		it(`with the switch on, a press within the file brings an HLS stream handed off before its manifest was in back at that point: ${what}`, async () => {
-			freshSteps(`named-press-away-manifest-${key}`);
-			const { video } = await openEpisodeOne(2, { split: SPLIT, kind: 'hls' });
-			await until(() => hlsInstances().length > 0, 'the hls engine');
-			const engine = hlsInstances().at(-1)!;
-			video.play = vi.fn(async () => {});
-			await namesEpisode(1, 'at the start');
-			await handToExternal();
-			await until(() => engine.stopLoadCalls > 0, 'the engine stopped');
-			const levels = { levels: [{ height: 720, width: 1280, bitrate: 2e6 }] };
-			// Held for the viewer: the engine starts when they come back.
-			if (key === 'held') engine.emit('hlsManifestParsed', levels);
-			const sources = engine.loadSourceCalls;
+	for (const [where, at] of [
+		['before where 2 begins', 60],
+		['past where 2 begins', SPLIT + 30]
+	] as const) {
+		it(`with the switch on, a press on the card of 1 or 2 ${where} does nothing: both are the video playing`, async () => {
+			freshSteps(`unit-cards-${at}`);
+			const { video } = await openEpisodeOne(2, { split: SPLIT });
+			await until(() => card(1) !== null && card(2) !== null, 'the cards of 1 and 2');
+			moveTo(video, at, 'timeupdate');
+			await names(namingUnit(), 'the video named as one');
 			const before = asks();
+			card(1)!.click();
 			card(2)!.click();
-			if (key !== 'held') {
-				// The manifest the handoff cut off is asked for again.
-				expect(engine.loadSourceCalls).toBe(sources + 1);
-			}
-			if (key === 'again') {
-				// Handed off again before it is in, the viewer then comes
-				// back by playing: the element still stands where 2 begins.
-				const stops = engine.stopLoadCalls;
-				await handToExternal();
-				await until(() => engine.stopLoadCalls > stops, 'the engine stopped again');
-				video.dispatchEvent(new Event('play'));
-			}
-			// The engine starts once the manifest is in.
-			if (key !== 'held') engine.emit('hlsManifestParsed', levels);
 			await settle();
-			expect(engine.startLoadAt).toEqual([SPLIT]);
-			expect(video.currentTime).toBe(SPLIT);
+			expect(video.currentTime).toBe(at);
 			expect(asks()).toBe(before);
+			expect(named()).toEqual(namingUnit());
 		});
 	}
 
-	it('with the switch on, a stream served as HLS handed to another player before its resume seek went out takes no move within the file, and resumes where it was kept', async () => {
-		freshSteps('named-press-away-early');
-		savePosition(KITSU_ID, 1, SPLIT + 300, LENGTH, undefined, null, { last: 2, split: SPLIT });
-		const { video } = await openEpisodeOne(2, {
-			split: SPLIT,
-			kind: 'hls',
-			metadata: false,
-			started: false
-		});
-		await until(() => hlsInstances().length > 0, 'the hls engine');
-		const engine = hlsInstances().at(-1)!;
-		let at = 0;
-		const seeks: number[] = [];
-		Object.defineProperty(video, 'currentTime', {
-			configurable: true,
-			get: () => at,
-			set: (t: number) => {
-				at = t;
-				seeks.push(t);
-			}
-		});
-		video.play = vi.fn(async () => {});
-		await namesEpisode(2, 'on its way past the split');
-		await handToExternal();
-		await until(() => engine.stopLoadCalls > 0, 'the engine stopped');
-		await settle();
-		// The resume seek is still to come, and would override a move.
-		expect(previousButton()!.disabled).toBe(true);
-		const loads = engine.startLoadCalls;
-		const before = asks();
-		card(1)!.click();
-		previousButton()!.click();
-		pressKey('p');
-		await settle();
-		expect(seeks).toEqual([]);
-		expect(video.play).not.toHaveBeenCalled();
-		expect(engine.startLoadCalls).toBe(loads);
-		expect(asks()).toBe(before);
-		// The metadata comes in: the stream goes on to where it was kept.
-		engine.emit('hlsManifestParsed', { levels: [{ height: 720, width: 1280, bitrate: 2e6 }] });
-		video.dispatchEvent(new Event('loadedmetadata'));
-		video.dispatchEvent(new Event('durationchange'));
-		await until(() => at === SPLIT + 300, 'the resume seek');
-		await namesEpisode(2, 'where it was kept');
-	});
-
-	it('with the switch on, a press within the file seeks and plays a stream that attached while the episode was handed to another player', async () => {
-		freshSteps('named-press-away-attached');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		const time = await handOffAt(video, SPLIT + 30);
-		// Another session of the same episode attaches meanwhile, as a
-		// navigation to it does, and is not started.
-		setUrl(`/play/${KITSU_ID}`, {
-			session: 'session-2',
-			episode: '1',
-			kind: 'mp4',
-			covers: '2',
-			split: String(SPLIT)
-		});
-		await until(
-			() => (video.getAttribute('src') ?? '').includes('session-2'),
-			'the other session attached'
-		);
-		video.dispatchEvent(new Event('loadedmetadata'));
-		video.dispatchEvent(new Event('durationchange'));
-		await until(() => time() === SPLIT + 30, 'its resume seek');
-		video.dispatchEvent(new Event('seeked'));
-		// Read from this stream now: the attach ended the wait for the one
-		// let go of, and with it that one's playhead.
-		video.dispatchEvent(new Event('timeupdate'));
-		await namesEpisode(2, 'past the split');
-		await until(() => previousButton()?.disabled === false, 'Previous open');
+	it('with the switch on, a press on the card of a video drawn as one does nothing', async () => {
+		freshSteps('unit-cards-one');
+		const { video } = await openEpisodeOne(2, { split: SPLIT, oneCard: true });
+		await until(() => card(1) !== null, 'the card of 1–2');
+		moveTo(video, SPLIT + 30, 'timeupdate');
 		const before = asks();
 		card(1)!.click();
 		await settle();
-		expect(time()).toBe(0);
-		expect(video.play).toHaveBeenCalled();
-		video.dispatchEvent(new Event('seeking'));
-		await namesEpisode(1, "at the file's start");
+		expect(video.currentTime).toBe(SPLIT + 30);
 		expect(asks()).toBe(before);
 	});
 
-	it('with the switch on, in a file holding 5 and 6, Previous past the split is closed while the stream is on its way, and names 5, not 4', async () => {
-		freshSteps('named-previous-starting');
-		savePosition(KITSU_ID, 5, SPLIT + 300, LENGTH, undefined, null, { last: 6, split: SPLIT });
-		const { video } = await openEpisodeOne(6, { split: SPLIT, episode: 5, started: false });
-		await namesEpisode(6, 'on its way');
-		await until(() => previousButton() !== null, 'Previous');
-		expect(previousButton()!.textContent).toContain(
-			m.play_episode_nav_prev_label({ episode: '5' })
-		);
-		expect(previousButton()!.disabled).toBe(true);
-		const at = video.currentTime;
-		const before = asks();
-		pressKey('p');
-		await settle();
-		expect(video.currentTime).toBe(at);
-		expect(asks()).toBe(before);
-	});
-
-	it('with the switch on, in a file holding 5 and 6, Previous past the split while it is handed to another player comes back to the start of 5, not a play of 4', async () => {
-		freshSteps('named-previous-away');
-		const { video } = await openEpisodeOne(6, { split: SPLIT, episode: 5 });
-		const time = await handOffAt(video, SPLIT + 30);
-		await namesEpisode(6, 'let go of past the split');
-		await until(() => previousButton()?.disabled === false, 'Previous open');
-		expect(previousButton()!.textContent).toContain(
-			m.play_episode_nav_prev_label({ episode: '5' })
-		);
-		const before = asks();
-		previousButton()!.click();
-		await attachedAgain(video);
-		expect(time()).toBe(0);
-		await namesEpisode(5, "back at the file's start");
-		expect(asks()).toBe(before);
-	});
-
-	it("with the switch on, Previous's key does nothing while a switch to another episode is on its way, as its button", async () => {
-		freshSteps('named-previous-busy');
+	it('with the switch on, a press on a card the video does not hold plays that episode', async () => {
+		freshSteps('named-cards-other');
 		const { video } = await openEpisodeOne(2, { split: SPLIT });
 		await until(() => card(3) !== null, 'the card of 3');
 		moveTo(video, SPLIT + 30, 'timeupdate');
-		await namesEpisode(2, 'past the split');
 		card(3)!.click();
 		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
-		await until(() => previousButton()?.disabled === true, 'Previous closed under the switch');
-		pressKey('p');
-		await settle();
+	});
+
+	for (const [where, at] of [
+		['before where 2 begins', 60],
+		['past where 2 begins', SPLIT + 30]
+	] as const) {
+		it(`with the switch on, Next ${where} names 3 and plays it`, async () => {
+			freshSteps(`unit-next-${at}`);
+			const { video } = await openEpisodeOne(2, { split: SPLIT });
+			moveTo(video, at, 'timeupdate');
+			await until(() => nextButton()?.disabled === false, 'Next open');
+			expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '3' }));
+			nextButton()!.click();
+			await until(() => playsOf(3).length > 0, 'episode 3 asked for');
+			expect(video.currentTime).toBe(at);
+			expect(playsOf(2)).toEqual([]);
+		});
+	}
+
+	it('with the switch on, in a video of 5 and 6, Previous past where 6 begins names 4 and plays it', async () => {
+		freshSteps('unit-previous');
+		const { video } = await openEpisodeOne(6, { episode: 5, split: SPLIT });
+		moveTo(video, SPLIT + 30, 'timeupdate');
+		await until(() => previousButton()?.disabled === false, 'Previous open');
+		expect(previousButton()!.textContent).toContain(
+			m.play_episode_nav_prev_label({ episode: '4' })
+		);
+		previousButton()!.click();
+		await until(() => playsOf(4).length > 0, 'episode 4 asked for');
 		expect(video.currentTime).toBe(SPLIT + 30);
 	});
-
-	const nextButton = () =>
-		target.querySelector<HTMLButtonElement>(
-			`button[aria-label="${m.play_episode_nav_next_aria_label()}"]`
-		);
-
-	it('with the switch on, Next before the split goes on to where 2 begins, within the stream, and past it plays 3', async () => {
-		freshSteps('named-next');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		await namesEpisode(1, 'at the start');
-		await until(() => nextButton()?.disabled === false, 'Next open');
-		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
-		const before = asks();
-		nextButton()!.click();
-		expect(video.currentTime).toBe(SPLIT);
-		video.dispatchEvent(new Event('seeking'));
-		await namesEpisode(2, 'where 2 begins');
-		await settle();
-		expect(asks()).toBe(before);
-		// Past the split, Next steps past the file.
-		await until(
-			() =>
-				(nextButton()?.textContent ?? '').includes(m.play_episode_nav_next_label({ episode: '3' })),
-			'Next naming 3'
-		);
-		nextButton()!.click();
-		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
-	});
-
-	it('with the switch on, Next before the split is closed while the stream is on its way to its resume point, and its key does nothing', async () => {
-		freshSteps('named-next-starting');
-		savePosition(KITSU_ID, 1, 300, LENGTH);
-		const { video } = await openEpisodeOne(2, { split: SPLIT, started: false });
-		await namesEpisode(1, 'on its way to 5:00');
-		await until(() => nextButton() !== null, 'Next');
-		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
-		expect(nextButton()!.disabled).toBe(true);
-		const at = video.currentTime;
-		const before = asks();
-		pressKey('n');
-		await settle();
-		expect(video.currentTime).toBe(at);
-		expect(asks()).toBe(before);
-	});
-
-	it('with the switch on, Next before the split while the file is handed to another player comes back to the stream where 2 begins', async () => {
-		freshSteps('named-next-away');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		const time = await handOffAt(video, 100);
-		await namesEpisode(1, 'let go of before the split');
-		await until(() => nextButton()?.disabled === false, 'Next open');
-		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
-		const before = asks();
-		nextButton()!.click();
-		await attachedAgain(video);
-		expect(time()).toBe(SPLIT);
-		await namesEpisode(2, 'back where 2 begins');
-		expect(asks()).toBe(before);
-	});
-
-	/** A steps route whose first answer says to ask again soon (it read
-	 *  something that lapses), and whose answer to that is held until
-	 *  `answer()`: once the first lapses, a step waits for the new one. */
-	function lapsingSteps() {
-		let answer: () => void = () => {};
-		const held = new Promise<void>((resolve) => {
-			answer = resolve;
-		});
-		let asks = 0;
-		const steps = (asked: StepsAsk[]) =>
-			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
-				const body = (await request.json()) as StepsAsks;
-				asked.push(...body.asks);
-				const first = asks++ === 0;
-				if (!first) await held;
-				return HttpResponse.json<{ steps: Steps[] }>({
-					steps: body.asks.map((a) => ({
-						...joinedStep(a, true),
-						...(first ? { recheck_in: 0.2 } : {})
-					}))
-				});
-			});
-		return { steps, answer: () => answer(), asks: () => asks };
-	}
-
-	it("with the switch on, a Previous that waits for the steps' answer before the split still steps back once playback passes into the later episode by itself", async () => {
-		freshSteps('named-previous-waits-crossing');
-		// A file of 3 that holds 4 too: Previous before the split steps to 2.
-		const { steps, answer, asks } = lapsingSteps();
-		const { video } = await openEpisodeOne(4, { episode: 3, split: SPLIT, steps });
-		moveTo(video, SPLIT - 5, 'timeupdate');
-		await namesEpisode(3, 'just before the split');
-		await until(() => asks() > 1, 'the lapsed answer asked for again');
-		await until(() => previousButton()?.disabled === false, 'Previous open');
-		previousButton()!.click();
-		// Playback goes on past where 4 begins; the viewer did nothing more.
-		moveTo(video, SPLIT + 5, 'timeupdate');
-		await namesEpisode(4, 'past the split');
-		answer();
-		await until(
-			() => playsOf(2).some((p) => new URL(p.url).searchParams.get('prefetch') === null),
-			'episode 2 asked for'
-		);
-	});
-
-	it("with the switch on, the page's own skip of an ending that runs into the split passes over no Previous that waits for the steps' answer", async () => {
-		freshSteps('named-previous-waits-auto-skip');
-		// A file of 3 that holds 4 too; 3's ending, skipped by itself, runs
-		// to 10 s past where 4 begins.
-		const { steps, answer, asks } = lapsingSteps();
-		const { video } = await openEpisodeOne(4, {
-			episode: 3,
-			split: SPLIT,
-			steps,
-			skips: [{ skip_type: 'ed', start_time: SPLIT - 30, end_time: SPLIT + 10 }],
-			autoSkipEd: true
-		});
-		moveTo(video, SPLIT - 60, 'timeupdate');
-		await namesEpisode(3, 'before the ending');
-		await until(() => asks() > 1, 'the lapsed answer asked for again');
-		await until(() => previousButton()?.disabled === false, 'Previous open');
-		previousButton()!.click();
-		// Playback reaches the ending, which the page skips, past the split.
-		moveTo(video, SPLIT - 20, 'timeupdate');
-		await until(() => video.currentTime > SPLIT, 'the ending skipped');
-		video.dispatchEvent(new Event('seeking'));
-		await namesEpisode(4, 'past the split');
-		answer();
-		await until(
-			() => playsOf(2).some((p) => new URL(p.url).searchParams.get('prefetch') === null),
-			'episode 2 asked for'
-		);
-	});
-
-	it("with the switch on, a skip's seek the element never reported is not taken for the viewer's seek on the stream attached next", async () => {
-		freshSteps('named-stale-own-seek');
-		const { steps, answer, asks } = lapsingSteps();
-		const { video } = await openEpisodeOne(2, {
-			split: SPLIT,
-			steps,
-			skips: [{ skip_type: 'ed', start_time: 100, end_time: 200 }],
-			autoSkipEd: true
-		});
-		// The page skips the interval; the element reports no seek (as one
-		// let go of before its seek ran does not).
-		moveTo(video, 150, 'timeupdate');
-		await until(() => video.currentTime > 200, "the skip's seek");
-		// Another session of the file attaches.
-		setUrl(`/play/${KITSU_ID}`, {
-			session: 'session-2',
-			episode: '1',
-			kind: 'mp4',
-			covers: '2',
-			split: String(SPLIT)
-		});
-		await until(
-			() => (video.getAttribute('src') ?? '').includes('session-2'),
-			'the other session attached'
-		);
-		video.dispatchEvent(new Event('loadedmetadata'));
-		video.dispatchEvent(new Event('durationchange'));
-		video.dispatchEvent(new Event('seeked'));
-		moveTo(video, SPLIT + 60, 'timeupdate');
-		await namesEpisode(2, 'past the split');
-		await until(() => asks() > 1, 'the lapsed answer asked for again');
-		await until(
-			() =>
-				(nextButton()?.textContent ?? '').includes(
-					m.play_episode_nav_next_label({ episode: '3' })
-				) && nextButton()?.disabled === false,
-			'Next naming 3, open'
-		);
-		nextButton()!.click();
-		// The viewer seeks into 1, near where the skip's seek went.
-		moveTo(video, 200.3, 'seeking');
-		answer();
-		await settle();
-		await settle();
-		const stepped = playsOf(3).filter((p) => new URL(p.url).searchParams.get('prefetch') === null);
-		expect(stepped).toEqual([]);
-	});
-
-	it("with the switch on, the viewer's seek back into 1 while the stream is on its way to a place in 2 passes over a Next that waits for the steps' answer", async () => {
-		freshSteps('named-seek-while-starting');
-		savePosition(KITSU_ID, 1, SPLIT + 60, LENGTH, undefined, null, { last: 2, split: SPLIT });
-		const { steps, answer, asks } = lapsingSteps();
-		// Its metadata in, the stream's seek to its resume point is out and
-		// has not landed (no `seeked`).
-		const { video } = await openEpisodeOne(2, { split: SPLIT, steps });
-		await namesEpisode(2, 'on its way to 1:00 into 2');
-		await until(() => asks() > 1, 'the lapsed answer asked for again');
-		await until(
-			() =>
-				(nextButton()?.textContent ?? '').includes(
-					m.play_episode_nav_next_label({ episode: '3' })
-				) && nextButton()?.disabled === false,
-			'Next naming 3, open'
-		);
-		nextButton()!.click();
-		// Before the stream's own seek lands, the viewer seeks into 1.
-		moveTo(video, 100, 'seeking');
-		answer();
-		await settle();
-		await settle();
-		const stepped = playsOf(3).filter((p) => new URL(p.url).searchParams.get('prefetch') === null);
-		expect(stepped).toEqual([]);
-	});
-
-	/** What waits for the steps' answer: Next pressed past the split, or
-	 *  auto-play at the file's end. */
-	type Waits = 'Next' | 'auto-play';
-	const MOVES_OVER_A_WAITING_STEP: Record<
-		string,
-		{ waits: Waits; away: boolean; press: (video: HTMLVideoElement) => void }
-	> = {
-		'a press on the card of 1': { waits: 'Next', away: false, press: () => card(1)!.click() },
-		'Previous, back to the file start': {
-			waits: 'Next',
-			away: false,
-			press: () => previousButton()!.click()
-		},
-		"Previous's key": { waits: 'Next', away: false, press: () => pressKey('p') },
-		'a press on the card of 1, handed to another player': {
-			waits: 'Next',
-			away: true,
-			press: () => card(1)!.click()
-		},
-		'a press on the card of 1, auto-play waiting at the end': {
-			waits: 'auto-play',
-			away: false,
-			press: () => card(1)!.click()
-		},
-		// No step, but the episode named is another: what waited was
-		// decided for the one named before.
-		'a seek back into 1': {
-			waits: 'Next',
-			away: false,
-			press: (video) => moveTo(video, 100, 'seeking')
-		}
-	};
-	for (const [move, { waits, away, press }] of Object.entries(MOVES_OVER_A_WAITING_STEP)) {
-		it(`with the switch on, ${move} within the file passes over ${waits} waiting for the steps' answer`, async () => {
-			freshSteps(`named-move-over-step-${move}`);
-			// Once the answer lapses, Next, still open from the answer drawn,
-			// waits for the new one, as auto-play does.
-			const { steps, answer, asks } = lapsingSteps();
-			const { video } = await openEpisodeOne(2, { split: SPLIT, steps });
-			const at = away ? await handOffAt(video, SPLIT + 60) : null;
-			if (!away) moveTo(video, waits === 'auto-play' ? LENGTH : SPLIT + 60, 'timeupdate');
-			await namesEpisode(2, 'past the split');
-			await until(() => asks() > 1, 'the lapsed answer asked for again');
-			await until(
-				() =>
-					(nextButton()?.textContent ?? '').includes(
-						m.play_episode_nav_next_label({ episode: '3' })
-					) && nextButton()?.disabled === false,
-				'Next naming 3, open'
-			);
-			if (waits === 'Next') nextButton()!.click();
-			else video.dispatchEvent(new Event('ended'));
-			// The viewer then moves within the file, back into 1. A seek the
-			// element makes reports itself, as Chromium's does (jsdom's sends
-			// nothing), which on its own takes the element out of its ended
-			// state: auto-play then declines whatever the move started.
-			press(video);
-			if (!away) video.dispatchEvent(new Event('seeking'));
-			if (at) {
-				await attachedAgain(video);
-				expect(at()).toBe(0);
-			} else {
-				expect(video.currentTime).toBeLessThan(SPLIT);
-			}
-			answer();
-			await settle();
-			await settle();
-			// The later move stands: what waited takes the viewer nowhere.
-			// (A warm of 3 asked ahead is no step.)
-			const stepped = playsOf(3).filter(
-				(p) => new URL(p.url).searchParams.get('prefetch') === null
-			);
-			expect(stepped).toEqual([]);
-		});
-	}
 
 	it('with the switch off, Next plays the next episode', async () => {
 		freshSteps('named-next-off');
@@ -1284,15 +648,6 @@ describe('the player across a file that holds two episodes', () => {
 		expect(nextButton()!.textContent).toContain(m.play_episode_nav_next_label({ episode: '2' }));
 		nextButton()!.click();
 		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
-	});
-
-	it('with the switch on, a press on a card the file does not hold plays that episode', async () => {
-		freshSteps('named-cards-other');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		await until(() => card(3) !== null, 'the card of 3');
-		moveTo(video, SPLIT + 30, 'timeupdate');
-		card(3)!.click();
-		await until(() => playsOf(3).length > 0, 'episode 3 asked for');
 	});
 
 	it("with the switch off, a press on the next episode's card plays it, and on the one playing does nothing", async () => {
@@ -1309,53 +664,8 @@ describe('the player across a file that holds two episodes', () => {
 		await until(() => playsOf(2).length > 0, 'episode 2 asked for');
 	});
 
-	it("with the switch on, a step to another joined file never reads the last stream's playhead in the new file", async () => {
-		freshSteps('named-step-strip');
-		const { video } = await openEpisodeOne(2, { split: SPLIT });
-		await until(() => card(1) !== null, 'the strip');
-		moveTo(video, SPLIT + 560, 'timeupdate');
-		await namesEpisode(2, 'past the split');
-		const followed = vi.spyOn(StripPager.prototype, 'episodeChanged');
-		onTestFinished(() => followed.mockRestore());
-		// The player moves to 5, in a file of 5 and 6 where 6 begins at
-		// the same point, as a step's navigation does: the address names
-		// the new session before its stream is on the element.
-		setUrl(`/play/${KITSU_ID}`, {
-			session: 'session-5',
-			episode: '5',
-			kind: 'mp4',
-			covers: '6',
-			split: String(SPLIT)
-		});
-		await namesEpisode(5, 'the new file at its start');
-		await settle();
-		// The strip followed 5 alone: 2000 s into the file of 5 and 6
-		// would have been 6, on the strip's next page.
-		expect(followed.mock.calls.map(([ep]) => ep)).not.toContain(6);
-		expect(followed.mock.calls.map(([ep]) => ep)).toContain(5);
-	});
-
-	it('with the switch on, a file whose split is not known is named for its own episode throughout', async () => {
-		freshSteps('named-unknown');
-		const { video } = await openEpisodeOne(2);
-		await namesEpisode(1, 'at the start');
-		moveTo(video, SPLIT + 600, 'timeupdate');
-		await settle();
-		expect(named()).toEqual(naming(1));
-	});
-
-	it('with the switch off, the file played is named for its own episode throughout', async () => {
-		freshSteps('named-off');
-		// With the switch off a play says nothing of what its file holds.
-		const { video } = await openEpisodeOne(null);
-		await namesEpisode(1, 'at the start');
-		moveTo(video, SPLIT + 600, 'timeupdate');
-		await settle();
-		expect(named()).toEqual(naming(1));
-	});
-
-	it('with the switch on, handed to another player past the split, stays named 2 where it was let go of', async () => {
-		freshSteps('named-handoff');
+	it('with the switch on, handed to the external player past where 2 begins, the video is still named as one, and so is it in the notice', async () => {
+		freshSteps('unit-handoff');
 		server.use(
 			http.post(`${API_BASE}/api/play/external`, () => new HttpResponse(null, { status: 202 }))
 		);
@@ -1372,7 +682,7 @@ describe('the player across a file that holds two episodes', () => {
 		video.pause = vi.fn();
 		video.play = vi.fn(async () => {});
 		moveTo(video, SPLIT + 30, 'timeupdate');
-		await namesEpisode(2, 'past the split');
+		await names(namingUnit(), 'the video named as one');
 		target
 			.querySelector<HTMLButtonElement>(`button[aria-label="${m.play_more_aria_label()}"]`)!
 			.click();
@@ -1383,10 +693,14 @@ describe('the player across a file that holds two episodes', () => {
 		await until(() => item() !== undefined, 'the external player menu item');
 		item()!.click();
 		await until(() => at === 0, 'the stream let go of');
-		// The unloaded element reads zero; the spot is where it was let go.
+		const sent = m.play_external_sent_toast_range({ range: '1–2', player: 'mpv' });
+		await until(
+			() => toastStore.items.some((t) => t.message === sent),
+			'the notice naming the video as one'
+		);
 		video.dispatchEvent(new Event('timeupdate'));
 		await settle();
-		expect(named()).toEqual(naming(2));
+		expect(named()).toEqual(namingUnit());
 	});
 
 	it("with the switch on, the file's end forgets the place in 2 though the show's detail never came", async () => {
@@ -1674,6 +988,60 @@ describe('Continue onto a place inside a file that holds two episodes', () => {
 		const { stream } = await continueFromTwo('joined', { kept: null });
 		expect(stream.searchParams.get('episode')).toBe('1');
 		expect(stream.searchParams.get('place')).toBe('2');
+	});
+
+	/** Home with one row at episode 2, left 5 minutes into it, whose
+	 *  show's sources keep 1 and 2 as one video (with the switch `on`);
+	 *  its Continue card, settled: the number on its artwork and its line. */
+	async function continueCardOf(on: boolean) {
+		// The steps answer an earlier case kept is dropped, as a backend
+		// saying the sources changed drops it, so this one asks.
+		factsSeen(`continue-card-${on}-before`);
+		factsSeen(`continue-card-${on}`);
+		savePosition(KITSU_ID, 2, 300, SPLIT);
+		if (on) launchWithSources();
+		const asked: StepsAsk[] = [];
+		server.use(
+			...homeHandlers(
+				{ history: [{ ep_no: '2', id: 'listing:gintama-1', title: SHOW, kitsu_id: KITSU_ID }] },
+				[
+					stepsRoute(on, asked),
+					http.get(`${API_BASE}/api/kitsu/anime/${KITSU_ID}`, () =>
+						HttpResponse.json<KitsuAnimeRef>(kitsuRef(KITSU_ID, SHOW, EPISODES))
+					),
+					http.post(`${API_BASE}/api/availability`, () =>
+						HttpResponse.json<AvailabilityResponse>(
+							on
+								? ({
+										...availabilityAnswer({ available: true, episode_count: EPISODES }),
+										known_upto: EPISODES,
+										also_playable: [],
+										withheld: [],
+										joined: [{ first: 1, last: 2, secs: LENGTH }],
+										pending: false,
+										revision: 'r1'
+									} as AvailabilityResponse)
+								: availabilityAnswer({ available: true, episode_count: EPISODES })
+						)
+					)
+				]
+			)
+		);
+		app = mount(HomePage, { target });
+		const tag = () => resumeButton()?.querySelector('.resume-ep-num')?.textContent?.trim();
+		const line = () => resumeButton()?.querySelector('.resume-title')?.textContent?.trim();
+		return { tag, line };
+	}
+
+	it('with the switch on, its card names the video it opens as one', async () => {
+		const { tag, line } = await continueCardOf(true);
+		await until(() => tag() === '1–2', `the card naming the video as one: ${tag()}`);
+		expect(line()).toBe(m.home_resume_episodes_label({ range: '1–2' }));
+	});
+
+	it('with the switch off, its card names episode 2', async () => {
+		const { tag } = await continueCardOf(false);
+		await until(() => tag() === '2', `the card naming episode 2: ${tag()}`);
 	});
 
 	it('with the switch off, goes back to episode 2 where it was left', async () => {

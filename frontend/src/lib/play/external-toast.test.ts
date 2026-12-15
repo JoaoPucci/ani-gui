@@ -6,6 +6,7 @@
 // the helper is pure — but mirrors the rest of `lib/play/*.test.ts`.
 import { describe, expect, it } from 'vitest';
 import { externalLaunchSuccessToast, playerKindLabel } from './external-toast';
+import { m } from '$lib/paraglide/messages';
 
 describe('playerKindLabel', () => {
 	// Brand names stay literal — translating "mpv" or "VLC" would be
@@ -54,6 +55,15 @@ describe('externalLaunchSuccessToast', () => {
 	it('falls back to the generic label for custom kind', () => {
 		const toast = externalLaunchSuccessToast({ episode: 7, kind: 'custom' });
 		expect(toast.message).toContain('external player');
+	});
+
+	it('names the episodes of a video that holds several as a range', () => {
+		const toast = externalLaunchSuccessToast({ episode: 1, kind: 'mpv', range: '1–2' });
+		expect(toast.message).toBe(m.play_external_sent_toast_range({ range: '1–2', player: 'mpv' }));
+		// A video of one episode is named as before.
+		expect(externalLaunchSuccessToast({ episode: 1, kind: 'mpv', range: null }).message).toBe(
+			m.play_external_sent_toast({ episode: 1, player: 'mpv' })
+		);
 	});
 
 	it('omits the episode number when isSingleVideo is true', () => {

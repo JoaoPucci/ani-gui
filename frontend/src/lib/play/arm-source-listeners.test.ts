@@ -6,7 +6,6 @@
 // and a position store), reset around each case.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { armSourceScopedListeners } from './arm-source-listeners';
-import { playingSpot } from './playing-spot';
 import { recoveryResume } from './resume-after-recovery';
 import { stallMachine } from './stall-machine';
 import { createSourceScope, type SourceScope } from './source-scope';
@@ -490,33 +489,28 @@ describe('armSourceScopedListeners', () => {
 					startedAtPoint
 				});
 			};
-			/** What the start veil reads: the episode named (where the
-			 *  stream stands), and the place its time is read in. */
-			const veil = (start: ReturnType<typeof armJoined>) => {
-				const named = playingSpot({
-					episode: 1,
-					served,
-					point: start.heading() ?? video.currentTime,
-					held: null
-				}).episode;
-				const resumes = start.resumesAt();
-				const at =
-					resumes === null ? null : playingSpot({ episode: 1, served, point: resumes, held: null });
-				return { named, at };
-			};
+			/** What the page reads of the attach: where the stream is on its
+			 *  way to (the picker and the switch), and where the start veil
+			 *  says it resumes, as the time in the file. */
+			const read = (start: ReturnType<typeof armJoined>) => ({
+				heading: start.heading(),
+				resumes: start.resumesAt()
+			});
 
 			for (const startedAtPoint of [false, true]) {
 				const how = startedAtPoint ? 'an engine started at the point' : 'a stream from its src';
-				it(`on its way, names 2 and resumes in 2; forgotten, names 1 and resumes nowhere (${how})`, () => {
+				it(`on its way, is headed for the point and resumes at it, unsplit; forgotten, resumes nowhere (${how})`, () => {
 					const start = armJoined(startedAtPoint);
-					expect(veil(start)).toEqual({ named: 2, at: { episode: 2, seconds: 1398 } });
+					expect(read(start)).toEqual({ heading: 2838, resumes: 2838 });
 					metadataWith(2868);
 					expect(video.currentTime).toBe(0);
-					expect(veil(start)).toEqual({ named: 1, at: null });
+					// An engine started at the point is sought back to the start;
+					// a stream from its src is there already.
+					expect(read(start)).toEqual({ heading: startedAtPoint ? 0 : null, resumes: null });
 				});
 			}
 
-			it('a point short of the end still resumes in 2 once sought to, named 2', () => {
+			it('a point short of the end still resumes there once sought to, in the file', () => {
 				savePosition('show-j', 1, 1740, Number.NaN, positions, null, { last: 2, split: 1440 });
 				const start = armSourceScopedListeners({
 					video,
@@ -528,7 +522,7 @@ describe('armSourceScopedListeners', () => {
 				});
 				metadataWith(2868);
 				expect(video.currentTime).toBe(1740);
-				expect(veil(start)).toEqual({ named: 2, at: { episode: 2, seconds: 300 } });
+				expect(start.resumesAt()).toBe(1740);
 			});
 		});
 

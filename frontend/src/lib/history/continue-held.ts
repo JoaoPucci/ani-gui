@@ -88,6 +88,25 @@ export function cardHeld(book: ShowOffers, kitsuId: string, episode: number | nu
 	return heldEpisode(episode, offer.offered, offer.extras);
 }
 
+/** The last episode the video a card of `kitsuId` plays at `episode`
+ *  holds, when the show's check lists a file that begins at it and
+ *  holds the ones after it too, in the copy the card plays (`copy`):
+ *  the card names the video as one ($lib/play/playing-unit). Null for
+ *  a video of that episode alone, or with the switch off, where the
+ *  check lists no such files. */
+export function cardUnitLast(
+	book: ShowOffers,
+	kitsuId: string,
+	episode: number | null,
+	copy: string | null | undefined
+): number | null {
+	void book;
+	void kitsuId;
+	void episode;
+	void copy;
+	return null;
+}
+
 /** Whether a fresh check has `episode` back: carried, and neither held
  *  back nor past what plays. */
 export function backAfterCheck(answer: HeldAnswer, episode: number): boolean {

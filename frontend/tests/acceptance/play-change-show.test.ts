@@ -1077,7 +1077,7 @@ describe('switching to the pick', () => {
 			expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
 		});
 
-		it('names the episode the moment is in throughout the picker, warning of a pick that lists fewer', async () => {
+		it('names the video playing as one in the picker, warning of a pick that lists fewer, and asks from the episode the moment is in', async () => {
 			// The card's session plays a file that holds 1 and 2, 2 beginning
 			// 1440 s in, and stands 60 s into 2. The pick lists one episode.
 			answerWith({ episode: null });
@@ -1108,16 +1108,17 @@ describe('switching to the pick', () => {
 			// The candidates are measured against the episode the moment is in.
 			expect(candidatesAsked.length).toBeGreaterThan(0);
 			expect(candidatesAsked.map((a) => a.episode)).toEqual(candidatesAsked.map(() => 2));
+			// The video playing is one: the picker names all it holds.
 			expect(dialog()!.textContent).toContain(
-				m.play_link_dialog_body({ episode: '2', title: TITLE })
+				m.play_link_dialog_body_range({ range: '1–2', title: TITLE })
 			);
 			row()!.click();
 			await until(
 				() =>
 					(dialog()?.textContent ?? '').includes(
-						m.play_link_warning_episode({ episode: '2', count: '1' })
+						m.play_link_warning_episodes({ range: '1–2', count: '1' })
 					),
-				'the warning naming the episode the switch picks up'
+				'the warning naming the video playing'
 			);
 			// The step's line waits for the backend's answer on the pick; a
 			// pick of one episode is picked up at the time alone.
@@ -1155,9 +1156,9 @@ describe('switching to the pick', () => {
 				await until(
 					() =>
 						(dialog()?.textContent ?? '').includes(
-							m.play_link_dialog_body({ episode: '2', title: TITLE })
+							m.play_link_dialog_body_range({ range: '1–2', title: TITLE })
 						),
-					'the picker naming 2 as playing'
+					'the picker naming the video playing as one'
 				);
 				// A time update while the picker is open, back before 2 begins,
 				// moves nothing the picker or its switch says.
@@ -1193,23 +1194,23 @@ describe('switching to the pick', () => {
 			'a step on to the next file': {
 				opens: { episode: '2', time: 60, at: 60 },
 				moves: { episode: '3' },
-				plays: 3
+				plays: { episode: '3' }
 			},
 			// Back under the picker, to a file that holds the episode it opened
 			// at too, but stands in its own.
 			'a move back to a file that holds the episode it opened at': {
 				opens: { episode: '2', time: 60, at: 60 },
 				moves: { episode: '1', covers: '2', split: '1440' },
-				plays: 1
+				plays: { range: '1–2' }
 			},
 			// A play of the same episode again (a Reload, or the player's own
-			// recovery) that says, as the one before did not, where 2 begins
-			// in its file. It carries the point it was asked from, as a
-			// recovery does, and stands there: the moment is in 2.
-			'a play of the same episode again that says where the later one begins': {
+			// recovery) that says, as the one before did not, that its file
+			// holds 2 too, from 1440 s. It carries the point it was asked
+			// from, as a recovery does, and stands there: in 2.
+			'a play of the same episode again that says its file holds the next one too': {
 				opens: { episode: '1', time: 1500, at: 1500 },
 				moves: { episode: '1', covers: '2', split: '1440' },
-				plays: 2,
+				plays: { range: '1–2' },
 				carries: 1500
 			}
 		} as const;
@@ -1236,8 +1237,13 @@ describe('switching to the pick', () => {
 					...moves
 				});
 				const bar = () => target.querySelector('.np-ep')?.textContent?.trim();
-				const playing = m.play_now_playing_episode_label({ episode: String(plays) });
-				await until(() => bar() === playing, `the bar naming ${plays}`);
+				// The player names the video on screen, as one where it holds
+				// several episodes.
+				const playing =
+					'range' in plays
+						? m.play_now_playing_episodes_label({ range: plays.range })
+						: m.play_now_playing_episode_label({ episode: plays.episode });
+				await until(() => bar() === playing, `the bar naming ${playing}`);
 				expect(dialog()?.open).toBe(true);
 				expect(dialog()!.textContent).toContain(body);
 				const row = () =>
@@ -1282,9 +1288,9 @@ describe('switching to the pick', () => {
 				await until(
 					() =>
 						(dialog()?.textContent ?? '').includes(
-							m.play_link_dialog_body({ episode: '2', title: TITLE })
+							m.play_link_dialog_body_range({ range: '1–2', title: TITLE })
 						),
-					'the picker naming 2 as playing'
+					'the picker naming the video playing as one'
 				);
 				await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
 				await until(() => pickPlay() !== undefined, 'the play of the pick');
