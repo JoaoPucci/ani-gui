@@ -219,10 +219,10 @@
 		EPISODE_WAIT_CAP_MS,
 		EPISODE_WAIT_CEILING_MS,
 		cardText,
-		heldCardAria,
 		offeredEpisode,
 		visibleImage
 	} from '$lib/history/card-look';
+	import { heldCardAria } from '$lib/history/held-card-aria';
 	import {
 		createLookBook,
 		lookKey,
