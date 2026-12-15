@@ -568,6 +568,50 @@ describe('with the rollout switch on', () => {
 		expect(told).toEqual([true, false]);
 	});
 
+	it('a switch pressed off behind a save, with Settings left, is decided on the rows read after that save', async () => {
+		launchedWith(true);
+		useBackend([ALL_ON]);
+		const backend = heldWrites({ ...appConfig(), sources_off: ['first', 'third'] });
+		// The rows answer what the writes landed: the last source on is
+		// locked.
+		server.use(
+			http.get(`${API_BASE}/api/sources`, () => {
+				const off = backend.landed().sources_off ?? [];
+				const on = ALL_ON.filter((r) => !off.includes(r.id));
+				return HttpResponse.json<SourcesList>({
+					sources: ALL_ON.map((r) => ({
+						...r,
+						on: !off.includes(r.id),
+						locked: on.length === 1 && on[0].id === r.id
+					}))
+				});
+			})
+		);
+		app = mount(SettingsPage, { target });
+		await vi.waitFor(() => expect(switchOf('second')).not.toBeNull(), { timeout: 3000 });
+		await vi.waitFor(() => expect(switchOf('second')?.getAttribute('aria-disabled')).toBe('true'), {
+			timeout: 3000
+		});
+		// first on: its save is out, and second, pressed off, waits for it.
+		switchOf('first')?.click();
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(1), { timeout: 3000 });
+		switchOf('second')?.click();
+		await vi.waitFor(() => expect(switchOf('second')?.getAttribute('aria-busy')).toBe('true'), {
+			timeout: 3000
+		});
+		// Settings is left.
+		unmount(app);
+		app = null;
+		backend.writes[0].release(true);
+		// With first on, second may go off: its press is saved.
+		await vi.waitFor(() => expect(backend.writes).toHaveLength(2), { timeout: 3000 });
+		expect(backend.writes[1].body.sources_off).toEqual(['third', 'second']);
+		backend.writes[1].release(true);
+		await vi.waitFor(() => expect(backend.landed().sources_off).toEqual(['third', 'second']), {
+			timeout: 3000
+		});
+	});
+
 	it('a page opened again while a switch press is still queued reads after that press saves', async () => {
 		launchedWith(true);
 		useBackend([ALL_ON]);

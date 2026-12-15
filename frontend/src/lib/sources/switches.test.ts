@@ -45,7 +45,7 @@ function held() {
 			),
 		storedOff: () => stored,
 		failed: () => {},
-		reread: async () => {},
+		reread: async () => true,
 		changed: () => (changes += 1)
 	});
 	return { switches, saves, stored: () => stored, changes: () => changes };
@@ -94,5 +94,49 @@ describe('presses still to finish', () => {
 
 	it('drain at once with nothing pressed', async () => {
 		await held().switches.drained();
+	});
+});
+
+describe('a press that waited, with the rows unread after the save before it', () => {
+	it('is sent for the backend to decide, not dropped as drawn locked', async () => {
+		// a is off, b the last on and drawn locked.
+		let rows = [
+			{ id: 'a', on: false, locked: false },
+			{ id: 'b', on: true, locked: true }
+		] as SourceRow[];
+		let stored: string[] = ['a'];
+		const saves: { off: string[]; release: () => void }[] = [];
+		let nudged = 0;
+		const switches = createSwitches({
+			rows: () => rows,
+			draw: (next) => (rows = next),
+			nudge: () => (nudged += 1),
+			waiting: () => {},
+			saveOff: (off) =>
+				new Promise<void>((resolve) =>
+					saves.push({
+						off,
+						release: () => {
+							stored = off;
+							resolve();
+						}
+					})
+				),
+			storedOff: () => stored,
+			failed: () => {},
+			// The rows cannot be read: b stays drawn locked.
+			reread: async () => false
+		});
+		void switches.toggle('a');
+		// b pressed off while a's save is out: it waits.
+		void switches.toggle('b');
+		await turns();
+		saves[0].release();
+		await vi.waitFor(() => expect(saves).toHaveLength(2));
+		expect(saves[1].off).toEqual(['b']);
+		expect(nudged).toBe(0);
+		saves[1].release();
+		await switches.drained();
+		expect(stored).toEqual(['b']);
 	});
 });

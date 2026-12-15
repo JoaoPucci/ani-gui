@@ -788,3 +788,16 @@ describe('rows read before a switch was saved', () => {
 		expect(t.deps.saveOff).not.toHaveBeenCalled();
 	});
 });
+
+describe("the list's reads", () => {
+	it("outlive the page for the switches' queue, and end with it otherwise", async () => {
+		const t = control([row('a'), row('b')]);
+		await t.c.load();
+		expect(t.deps.read).toHaveBeenLastCalledWith();
+		await t.c.toggle('b');
+		// The read after a switch's save decides the presses queued.
+		expect(t.deps.read).toHaveBeenLastCalledWith(true);
+		await t.c.checkOn();
+		expect(t.deps.read).toHaveBeenLastCalledWith();
+	});
+});

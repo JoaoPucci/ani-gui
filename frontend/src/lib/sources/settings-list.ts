@@ -63,7 +63,9 @@ export interface SourcesView {
 
 /** What the list is run with. */
 export interface SourcesDeps {
-	read(): Promise<SourcesList>;
+	/** Read the rows. `lasting` reads for the switches' queue, which
+	 *  outlives the page: such a read must not end with the page. */
+	read(lasting?: boolean): Promise<SourcesList>;
 	check(id: string): Promise<SourceCheckAnswer>;
 	/** Save the settings with `off` as their switched-off list; throws
 	 *  when the write is refused or fails. `told` says whether the press
@@ -125,15 +127,17 @@ export function createSourcesControl(deps: SourcesDeps) {
 		}
 	}
 
-	async function reread(): Promise<void> {
+	async function reread(): Promise<boolean> {
 		const asked = switches.writes();
 		try {
 			const read = await deps.read();
 			// A write started or ended meanwhile, and reads again itself.
 			if (asked === switches.writes())
 				set({ rows: withFlips(newerHealth(view.rows, read.sources), flips) });
+			return true;
 		} catch {
 			/* The rows stay as drawn; the next read corrects them. */
+			return false;
 		}
 	}
 

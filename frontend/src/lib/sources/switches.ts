@@ -41,8 +41,9 @@ export interface SwitchesHost {
 	storedOff(): readonly string[] | null;
 	/** A write that failed, for the page's error block. */
 	failed(error: unknown): void;
-	/** Read the rows again and draw them. */
-	reread(): Promise<void>;
+	/** Read the rows again and draw them; answers whether they were
+	 *  read. */
+	reread(): Promise<boolean>;
 	/** Whether a press waits, or its save is still to finish, changed. */
 	changed?(): void;
 }
