@@ -28,6 +28,7 @@ import { appLinkDeps } from '../../src/lib/history/link-deps';
 import { watchPageFetches } from './page-fetches';
 import { m } from '../../src/lib/paraglide/messages';
 import { externalOpenLabel } from '../../src/lib/play/external-label';
+import { formatTime } from '../../src/lib/play/format';
 
 vi.mock('$app/state', () => ({
 	get page() {
@@ -980,6 +981,59 @@ describe('switching to the pick', () => {
 			expect(readKept(RIGHT, 1)).toEqual({ seconds: 1740, holds: { last: 2, split: 1440 } });
 			// The card's point is not the pick's: none is carried.
 			expect(recoveryResume.consume(RIGHT, 1)).toBeNull();
+		});
+
+		it("opens the pick's own point kept past where the later episode of its file begins, as Continue does", async () => {
+			// The pick's own row is at 3, whose file holds 4 too from 1440 s,
+			// and its point there was kept 60 s into 4. The backend names 3,
+			// in no earlier file; Continue asks 3's play with 4 beside it.
+			backend.rows = [
+				...backend.rows,
+				{ ep_no: '3', id: PICK_OWN, title: RIGHT_TITLE, kitsu_id: RIGHT }
+			];
+			savePosition(RIGHT, 3, 1500, Number.NaN, undefined, null, { last: 4, split: 1440 });
+			answerWith({ episode: 3 });
+			await openPlayer({ guess: '1', row: CARD, episode: '1' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(74);
+			await openPicker();
+			await pickAndLink(RIGHT_TITLE, m.play_link_switch_now());
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			expect(params.get('episode')).toBe('3');
+			expect(params.get('place')).toBe('4');
+		});
+
+		it("asks from the place the card's own file is at, when that file holds a later episode too", async () => {
+			// The card's session plays a file that holds 1 and 2, 2 beginning
+			// 1440 s in, and stands 60 s into 2. The pick keeps no such file.
+			answerWith({ episode: null });
+			await openPlayer({ guess: '1', row: CARD, episode: '1', covers: '2', split: '1440' });
+			await until(() => target.querySelector('.player-video-slot video') !== null, 'the video');
+			videoAt(1500);
+			await openPicker();
+			const row = () =>
+				Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('li button') ?? []).find((b) =>
+					(b.textContent ?? '').includes(RIGHT_TITLE)
+				);
+			await until(() => row() !== undefined, 'the pick among the candidates');
+			row()!.click();
+			// The step names where the moment is: 2, a minute in.
+			await until(
+				() =>
+					(dialog()?.textContent ?? '').includes(
+						m.play_link_switch_hint({ episode: '2', time: formatTime(60) })
+					),
+				'the step saying where the pick picks up'
+			);
+			button(m.play_link_switch_now(), dialog()!)!.click();
+			await until(() => pickPlay() !== undefined, 'the play of the pick');
+			expect(asked.at(-1)).toMatchObject({ pick: RIGHT, episode: 2 });
+			const params = new URL(pickPlay()!.url, 'http://x').searchParams;
+			expect(params.get('episode')).toBe('2');
+			expect(params.get('place')).toBeNull();
+			await land();
+			expect(recoveryResume.consume(RIGHT, 2)).toBe(60);
 		});
 
 		it("carries the card's point into the pick's file that holds the card's episode", async () => {

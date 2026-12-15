@@ -3484,11 +3484,7 @@
 				recoveryResume.carry(showId, episode, seconds, holds),
 			// The pick's own place inside a file that holds it after an
 			// earlier episode, kept as Continue keeps it.
-			openInside: (showId, place, opens) =>
-				void openedInside(showId, place, {
-					resume: { episode: opens.episode },
-					resume_at: opens.at
-				}),
+			openInside: (showId, own, steps) => openedInside(showId, own, steps),
 			noteSwitch,
 			played: (showId, session, requested) => followPlayed(showId, session, requested),
 			carryRate,

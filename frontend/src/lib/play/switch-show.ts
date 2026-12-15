@@ -51,7 +51,6 @@ import type {
 	PlayArgs,
 	PlayStreamArgs,
 	SwitchEpisode,
-	SwitchOpens,
 	VersionKind
 } from '$lib/api';
 import type { Holds } from './file-place';
@@ -93,9 +92,11 @@ export interface SwitchShowDeps {
 	 *  that place opens in, when a source keeps it inside a file of an
 	 *  earlier episode. Rejects when that cannot be read. */
 	plan: (to: KitsuAnimeRef, episode: number, audio?: SwitchAudio) => Promise<SwitchEpisode>;
-	/** Keep the place `opens` opens for `showId`, the pick's own place
-	 *  in `place`, as Continue keeps it ($lib/play/opened-inside). */
-	openInside: (showId: string, place: number, opens: SwitchOpens) => void;
+	/** Keep the place Continue's answer `steps` opens for `showId`, from
+	 *  the pick's own episode `own`, when it lies inside a file in an
+	 *  episode after the one opened: that later episode, or null
+	 *  ($lib/play/opened-inside). */
+	openInside: (showId: string, own: number, steps: InsideAsk) => number | null;
 	/** Whether the viewer is still on the player the switch began on. */
 	isCurrent: () => boolean;
 }
@@ -115,6 +116,13 @@ export interface SwitchRequest {
 	caption?: string;
 	/** The playback speed, kept for the next player. */
 	rate?: number;
+}
+
+/** What Continue's answer says of where it opens, as the pick's own
+ *  place is kept by it ($lib/play/opened-inside). */
+export interface InsideAsk {
+	resume: { episode: number };
+	resume_at?: number;
 }
 
 export type SwitchOutcome = 'switched' | 'failed' | 'abandoned';
@@ -184,7 +192,8 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	} else if (own === null) {
 		deps.carry(req.to.id, episode, req.at);
 	} else if (file) {
-		deps.openInside(req.to.id, own, file);
+		// Stub: not yet before the stream.
+		deps.openInside(req.to.id, own, { resume: { episode: file.episode }, resume_at: file.at });
 	}
 	if (req.rate !== undefined) deps.carryRate(req.to.id, req.rate);
 	if (req.row) deps.noteSwitch(req.row, title);

@@ -98,6 +98,28 @@ describe('switchToPick', () => {
 		expect(w.carried).toBeNull();
 	});
 
+	it('asks for the episode and point the moment is in, in a file that holds a later episode too', async () => {
+		// The file on screen holds episodes 1 and 2, 2 beginning 1440 s in,
+		// and playback stands 60 s into 2.
+		const w = world({
+			episode: () => 1,
+			playback: () => ({ at: 1500, playing: true, rate: 1 }),
+			served: () => ({ covers: 2, split: 1440 })
+		});
+		await switchToPick(PICK, w.deps);
+		expect(w.requests[0]).toMatchObject({ episode: 2, at: 60 });
+	});
+
+	it('asks for the episode playing in such a file while the moment is before the later one', async () => {
+		const w = world({
+			episode: () => 1,
+			playback: () => ({ at: 600, playing: true, rate: 1 }),
+			served: () => ({ covers: 2, split: 1440 })
+		});
+		await switchToPick(PICK, w.deps);
+		expect(w.requests[0]).toMatchObject({ episode: 1, at: 600 });
+	});
+
 	it("plays the pick in its own stored audio, else the session's", async () => {
 		const w = world({ storedAudio: (id) => (id === PICK.id ? 'sub' : undefined) });
 		await switchToPick(PICK, w.deps);

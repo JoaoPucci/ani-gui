@@ -24,6 +24,7 @@
 import type { KitsuAnimeRef, VersionKind } from '$lib/api';
 import type { AudioMode } from './audio-choice';
 import type { SwitchOutcome, SwitchRequest } from './switch-show';
+import type { ServedFile } from './file-place';
 
 /** The show picked for the card, while the player still plays the one
  *  before. */
@@ -58,6 +59,8 @@ export interface PickSwitchDeps {
 	choices: (showId: string) => { version?: VersionKind; caption?: string };
 	/** The episode playing, and the card row the session is for. */
 	episode: () => number;
+	/** What the file on screen holds, as its play said. */
+	served?: () => ServedFile;
 	row: () => string | null;
 	/** Claim the player for this switch: whether the viewer is still on
 	 *  it. Claimed once, as the switch runs, never by a click the lock

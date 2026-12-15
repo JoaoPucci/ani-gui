@@ -57,7 +57,10 @@ function deps(over: Partial<SwitchShowDeps> = {}) {
 		carryRate: vi.fn(),
 		forget: vi.fn(() => void calls.push('forget')),
 		plan: vi.fn(async () => ({ episode: null })),
-		openInside: vi.fn(() => void calls.push('inside')),
+		openInside: vi.fn(() => {
+			calls.push('inside');
+			return null;
+		}),
 		isCurrent: () => true,
 		...over
 	};
@@ -276,9 +279,11 @@ describe('switching to the picked show', () => {
 		expect(d.open).toHaveBeenCalledWith(RIGHT.id, SESSION, 7, CARD);
 		expect(d.record).toHaveBeenCalledWith(expect.objectContaining({ episode: '7' }), SESSION, 7);
 		// The point playback stood at is the card's episode's: none is
-		// carried, and the pick's player starts as Continue would.
+		// carried, and the pick's player starts as Continue would: a place
+		// it kept inside a file is looked for first, as Continue looks.
 		expect(d.carry).not.toHaveBeenCalled();
-		expect(calls).toEqual(['resolve', 'note', 'open', 'record']);
+		expect(d.openInside).toHaveBeenCalledWith(RIGHT.id, 7, { resume: { episode: 7 } });
+		expect(calls).toEqual(['inside', 'resolve', 'note', 'open', 'record']);
 	});
 
 	it("keeps the card's episode and point when the pick is not further along", async () => {
@@ -304,19 +309,51 @@ describe('switching to the picked show', () => {
 
 		it("opens the pick's own place in that file, keeping it as Continue does", async () => {
 			// The pick's row is at 2, left part-way: Continue opens the file
-			// of 1 where 2 begins.
-			const { d, calls } = deps({ plan: vi.fn(async () => ({ episode: 2, opens: OPENS })) });
+			// of 1 where 2 begins, and keeps the place before it asks for the
+			// stream, as its play does.
+			const { d, calls } = deps({
+				plan: vi.fn(async () => ({ episode: 2, opens: OPENS })),
+				openInside: vi.fn(() => {
+					calls.push('inside');
+					return 2;
+				})
+			});
 			expect(await switchShow(d, request({ episode: 1 }))).toBe('switched');
 			const asked = vi.mocked(d.resolve).mock.calls[0][0] as PlayStreamArgs;
 			expect(asked.episode).toBe('1');
 			// The later episode whose place it opens, which the backend plays
 			// instead when the file served holds 1 alone.
 			expect(asked.place).toBe(2);
-			expect(d.openInside).toHaveBeenCalledWith(RIGHT.id, 2, OPENS);
+			expect(d.openInside).toHaveBeenCalledWith(RIGHT.id, 2, {
+				resume: { episode: 1 },
+				resume_at: 1440
+			});
 			expect(d.carry).not.toHaveBeenCalled();
 			expect(d.open).toHaveBeenCalledWith(RIGHT.id, SESSION, 1, CARD);
-			// Kept once the stream is had, before the player opens on it.
-			expect(calls).toEqual(['resolve', 'inside', 'note', 'open', 'record']);
+			expect(calls).toEqual(['inside', 'resolve', 'note', 'open', 'record']);
+		});
+
+		it("opens the pick's own point kept inside its episode's file at the later episode, as Continue does", async () => {
+			// The pick's row is at 3, whose file holds 4 too, and its point
+			// was kept past where 4 begins: the backend names 3 with no file,
+			// and Continue asks 3's play with 4 beside it.
+			const { d } = deps({
+				plan: vi.fn(async () => ({ episode: 3 })),
+				openInside: vi.fn(() => 4)
+			});
+			expect(await switchShow(d, request({ episode: 1 }))).toBe('switched');
+			expect(d.openInside).toHaveBeenCalledWith(RIGHT.id, 3, { resume: { episode: 3 } });
+			const asked = vi.mocked(d.resolve).mock.calls[0][0] as PlayStreamArgs;
+			expect(asked.episode).toBe('3');
+			expect(asked.place).toBe(4);
+		});
+
+		it("asks the pick's own episode alone when no place is kept inside a file", async () => {
+			const { d } = deps({ plan: vi.fn(async () => ({ episode: 3 })) });
+			await switchShow(d, request({ episode: 1 }));
+			const asked = vi.mocked(d.resolve).mock.calls[0][0] as PlayStreamArgs;
+			expect(asked.episode).toBe('3');
+			expect(asked.place).toBeUndefined();
 		});
 
 		it("carries the card's point into the pick's file that holds the card's episode", async () => {
@@ -335,20 +372,47 @@ describe('switching to the picked show', () => {
 			// The file served holds 1 alone: the backend played 2.
 			const { d } = deps({
 				plan: vi.fn(async () => ({ episode: null, opens: OPENS })),
+				resolve: vi.fn(async () => ({ ...SESSION, episode: '2' })),
 				played: vi.fn(() => 2)
 			});
 			await switchShow(d, request({ episode: 2, at: 74 }));
 			expect(d.carry).toHaveBeenCalledWith(RIGHT.id, 1, 1514, { last: 2, split: 1440 });
-			expect(d.open).toHaveBeenCalledWith(RIGHT.id, SESSION, 2, CARD);
-			expect(d.record).toHaveBeenCalledWith(expect.objectContaining({ episode: '2' }), SESSION, 2);
+			expect(d.open).toHaveBeenCalledWith(RIGHT.id, { ...SESSION, episode: '2' }, 2, CARD);
+			expect(d.record).toHaveBeenCalledWith(
+				expect.objectContaining({ episode: '2' }),
+				{ ...SESSION, episode: '2' },
+				2
+			);
+			// The place's own episode was played, not 1 under a new number:
+			// what the pick keeps for 1, its own progress there, stays at 1.
+			expect(d.played).toHaveBeenCalledWith(RIGHT.id, { ...SESSION, episode: '2' }, 2);
 		});
 
-		it('keeps nothing when the stream cannot be had', async () => {
+		it("follows the file's first episode when its play serves the file", async () => {
+			const { d } = deps({ plan: vi.fn(async () => ({ episode: null, opens: OPENS })) });
+			await switchShow(d, request({ episode: 2, at: 74 }));
+			expect(d.played).toHaveBeenCalledWith(RIGHT.id, SESSION, 1);
+		});
+
+		it("keeps the pick's own place as Continue does, even when the stream cannot be had", async () => {
+			// Continue keeps the place before it asks for the stream, so a
+			// failed play leaves it kept: the same place, in the form the
+			// file's play reads. The card's point is carried to no player.
 			const { d } = deps({
 				plan: vi.fn(async () => ({ episode: 2, opens: OPENS })),
 				resolve: vi.fn(async () => Promise.reject(new Error('no stream')))
 			});
 			expect(await switchShow(d, request({ episode: 1 }))).toBe('failed');
+			expect(d.openInside).toHaveBeenCalledTimes(1);
+			expect(d.carry).not.toHaveBeenCalled();
+		});
+
+		it("carries nothing of the card's point when the stream cannot be had", async () => {
+			const { d } = deps({
+				plan: vi.fn(async () => ({ episode: null, opens: OPENS })),
+				resolve: vi.fn(async () => Promise.reject(new Error('no stream')))
+			});
+			expect(await switchShow(d, request({ episode: 2 }))).toBe('failed');
 			expect(d.openInside).not.toHaveBeenCalled();
 			expect(d.carry).not.toHaveBeenCalled();
 		});
