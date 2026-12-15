@@ -2,8 +2,9 @@
  * The episode the player names, and how far into it: the spot playback
  * is at. In a file that holds a later episode too, past where that one
  * begins, the spot is in the later one; before it, and in a file whose
- * split is not known, in the episode the file was opened for. While the
- * change-show picker is open, the place it opened at is the spot.
+ * split is not known, in the episode the file was opened for. A place
+ * the change-show picker holds is the spot while it lies in the file on
+ * screen ($lib/play/picker-hold).
  */
 
 import { holdsOf, placeAt, type Place, type ServedFile } from './file-place';

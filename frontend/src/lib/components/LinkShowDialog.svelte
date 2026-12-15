@@ -69,12 +69,14 @@
 		onChoose: (candidate: LinkCandidate | null) => void;
 		onConfirm: () => void;
 		onCancel: () => void;
-		/** On the player: where playback stands, as the switch question
-		 *  says it; null anywhere else. */
+		/** On the player: the time into the episode the switch picks up
+		 *  from, where playback stood as the picker opened, as the switch
+		 *  question says it; null anywhere else. */
 		switchAt?: string | null;
-		/** On the player: the episode the switch picks up from — the later
-		 *  one a file on screen holds when the moment is in it, else the
-		 *  episode playing — which the step names unless the pick's own
+		/** On the player: the episode the switch picks up from, the one
+		 *  the moment was in as the picker opened (the later one a file
+		 *  holds past where it begins), kept while it is open, which the
+		 *  step names unless the pick's own
 		 *  episode is further along or the pick is a single video;
 		 *  `episode` when not given. */
 		switchEpisode?: string | null;

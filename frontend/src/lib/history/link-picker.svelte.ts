@@ -24,8 +24,9 @@ export class LinkPicker {
 	error = $state<string | null>(null);
 	/** The episode the surface the picker opened from offers for the
 	 *  card — what its card or breadcrumb shows, or on the player the
-	 *  episode the moment is in (the later one of a file that holds two,
-	 *  past where it begins) — or null when it named none. */
+	 *  episode the moment was in as the picker opened (the later one of a
+	 *  file that holds two, past where it begins), kept while it is open
+	 *  — or null when it named none. */
 	protected shownEpisode = $state<number | null>(null);
 	/** The episode the offer's card plays on, as the backend answers
 	 *  it: asked before the offer shows, so it is never drawn without
@@ -49,8 +50,8 @@ export class LinkPicker {
 	}
 
 	/** The episode the card offers, as the card and the breadcrumb show
-	 *  it, or on the player the one the moment is in: the one the
-	 *  surface named, else the one a
+	 *  it, or on the player the one the moment was in as the picker
+	 *  opened: the one the surface named, else the one a
 	 *  Continue click plays for the row's guessed show, as the backend
 	 *  answered it. None while that is not answered. */
 	get episode(): string {
