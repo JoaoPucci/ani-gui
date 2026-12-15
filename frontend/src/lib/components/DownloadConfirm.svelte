@@ -36,6 +36,10 @@
 		 *  there, so Range with equal start/end covers the single-ep
 		 *  case. When false, default mode is "range". */
 		showThisEpisode?: boolean;
+		/** On the player: the episodes the video playing holds, when it
+		 *  holds more than one ("1–2", $lib/play/playing-unit), which
+		 *  "This episode" downloads as the one file. */
+		thisRange?: string | null;
 		onClose: () => void;
 	}
 	let {
@@ -44,6 +48,7 @@
 		defaultDir,
 		availableEpisodes = null,
 		showThisEpisode = true,
+		thisRange = null,
 		onClose
 	}: Props = $props();
 
@@ -213,7 +218,9 @@
 					<span class="dl-eyebrow-rule" aria-hidden="true"></span>
 					<span class="dl-eyebrow-value">
 						{mode === 'this'
-							? m.download_eyebrow_value_this({ episode: args.episode })
+							? thisRange
+								? m.download_eyebrow_value_this_range({ range: thisRange })
+								: m.download_eyebrow_value_this({ episode: args.episode })
 							: mode === 'all'
 								? m.download_eyebrow_value_all({ count: maxEpisode ?? '?' })
 								: m.download_eyebrow_value_range({
@@ -384,7 +391,9 @@
 
 				<p class="dl-hint">
 					{#if mode === 'this'}
-						{m.download_hint_this({ episode: args.episode })}
+						{thisRange
+							? m.download_hint_this_range({ range: thisRange })
+							: m.download_hint_this({ episode: args.episode })}
 					{:else if mode === 'all'}
 						{#if maxEpisode}
 							{hasGap

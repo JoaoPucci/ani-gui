@@ -4143,6 +4143,9 @@
 	// surfaces in the topbar dock + bottom progress strip.
 	let downloadModalOpen = $state(false);
 	let downloadArgs = $state<DownloadArgs | null>(null);
+	// The video playing as the dialog opened, named as one when it holds
+	// several episodes ($lib/play/playing-unit).
+	let downloadRange = $state<string | null>(null);
 	let downloadDefaultDir = $state('');
 
 	void pageReads
@@ -4158,6 +4161,7 @@
 		// total and an All download could range into unaired episodes.
 		if (!detail || airingIsPending) return;
 		const mode = audio;
+		downloadRange = unitLabel;
 		downloadArgs = buildDownloadArgs({
 			detail,
 			episode: episodeNum,
@@ -5885,6 +5889,7 @@
 	args={downloadArgs}
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={airedCap(playableEpisodeCount, airing)}
+	thisRange={downloadRange}
 	onClose={() => (downloadModalOpen = false)}
 />
 
