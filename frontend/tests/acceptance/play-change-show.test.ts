@@ -187,6 +187,8 @@ beforeEach(() => {
 	__resetPlayCacheForTests();
 	__resetHiddenRowsForTests();
 	__resetSwitchAudioForTests();
+	// A point a case carried that no attach took is no later case's.
+	recoveryResume.forgetAll();
 	FakeEventSource.instances.length = 0;
 	g.EventSource = FakeEventSource;
 	window.localStorage.clear();
