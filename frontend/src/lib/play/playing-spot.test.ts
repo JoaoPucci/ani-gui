@@ -7,6 +7,7 @@ import {
 	pointInFile,
 	previousPress,
 	streamStateOf,
+	veilResumeTime,
 	type PressAt,
 	type StreamState
 } from './playing-spot';
@@ -392,6 +393,40 @@ describe('pointInFile', () => {
 					});
 					if (readIn === episode) expect(at).toBe(point);
 					else expect(spot).toEqual({ episode, seconds: 0 });
+				}
+			)
+		);
+	});
+});
+
+describe('veilResumeTime', () => {
+	it('is the time into the episode the resume point is in', () => {
+		expect(veilResumeTime({ episode: 1, served: JOINED, point: 1740 })).toBe(300);
+		expect(veilResumeTime({ episode: 1, served: JOINED, point: 600 })).toBe(600);
+	});
+
+	it('is none with no point, and at the start of the later episode, which the stream opens at, not resumes at', () => {
+		expect(veilResumeTime({ episode: 1, served: JOINED, point: null })).toBeNull();
+		// Continue opens the file where 2 begins: episode 2 from its start,
+		// as a file of 2 alone opens with nothing to resume.
+		expect(veilResumeTime({ episode: 1, served: JOINED, point: 1440 })).toBeNull();
+	});
+
+	it("is a time past an episode's start exactly, or none", () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 200 }),
+				fc.integer({ min: 1, max: 3000 }),
+				fc.option(fc.double({ min: 0, max: 6000, noNaN: true }), { nil: null }),
+				(episode, split, point) => {
+					const served = { covers: episode + 1, split };
+					const time = veilResumeTime({ episode, served, point });
+					if (point === null) {
+						expect(time).toBeNull();
+					} else {
+						const seconds = point >= split ? point - split : point;
+						expect(time).toBe(seconds > 0 ? seconds : null);
+					}
 				}
 			)
 		);

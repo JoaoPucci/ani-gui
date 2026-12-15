@@ -26,6 +26,18 @@ export function playingSpot(r: SpotReading): Place {
 	return placeAt(r.episode, r.point, holdsOf(r.episode, r.served));
 }
 
+/** The time the start veil says a stream resumes at: the time into the
+ *  episode its resume point `point` is in, in the file of `episode`
+ *  holding what `served` says. */
+export function veilResumeTime(at: {
+	episode: number;
+	served: ServedFile;
+	point: number | null;
+}): number | null {
+	if (at.point === null) return null;
+	return playingSpot({ ...at, point: at.point, held: null }).seconds;
+}
+
 /** Where playback stands in the file of `episode`, from `point`, read
  *  from the stream of `readIn` (null: none attached yet): the point,
  *  read in that file's own stream; its start otherwise, as across a step
