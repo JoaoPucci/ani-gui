@@ -1043,6 +1043,51 @@ describe('the player across a file that holds two episodes', () => {
 		expect(asks()).toBe(before);
 	});
 
+	/** A steps route whose first answer says to ask again soon (it read
+	 *  something that lapses), and whose answer to that is held until
+	 *  `answer()`: once the first lapses, a step waits for the new one. */
+	function lapsingSteps() {
+		let answer: () => void = () => {};
+		const held = new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+		let asks = 0;
+		const steps = (asked: StepsAsk[]) =>
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				asked.push(...body.asks);
+				const first = asks++ === 0;
+				if (!first) await held;
+				return HttpResponse.json<{ steps: Steps[] }>({
+					steps: body.asks.map((a) => ({
+						...joinedStep(a, true),
+						...(first ? { recheck_in: 0.2 } : {})
+					}))
+				});
+			});
+		return { steps, answer: () => answer(), asks: () => asks };
+	}
+
+	it("with the switch on, a Previous that waits for the steps' answer before the split still steps back once playback passes into the later episode by itself", async () => {
+		freshSteps('named-previous-waits-crossing');
+		// A file of 3 that holds 4 too: Previous before the split steps to 2.
+		const { steps, answer, asks } = lapsingSteps();
+		const { video } = await openEpisodeOne(4, { episode: 3, split: SPLIT, steps });
+		moveTo(video, SPLIT - 5, 'timeupdate');
+		await namesEpisode(3, 'just before the split');
+		await until(() => asks() > 1, 'the lapsed answer asked for again');
+		await until(() => previousButton()?.disabled === false, 'Previous open');
+		previousButton()!.click();
+		// Playback goes on past where 4 begins; the viewer did nothing more.
+		moveTo(video, SPLIT + 5, 'timeupdate');
+		await namesEpisode(4, 'past the split');
+		answer();
+		await until(
+			() => playsOf(2).some((p) => new URL(p.url).searchParams.get('prefetch') === null),
+			'episode 2 asked for'
+		);
+	});
+
 	/** What waits for the steps' answer: Next pressed past the split, or
 	 *  auto-play at the file's end. */
 	type Waits = 'Next' | 'auto-play';
@@ -1078,33 +1123,14 @@ describe('the player across a file that holds two episodes', () => {
 	for (const [move, { waits, away, press }] of Object.entries(MOVES_OVER_A_WAITING_STEP)) {
 		it(`with the switch on, ${move} within the file passes over ${waits} waiting for the steps' answer`, async () => {
 			freshSteps(`named-move-over-step-${move}`);
-			// The first answer says to ask again soon (it read something that
-			// lapses); the answer to that is held: once it lapses, Next,
-			// still open from the answer drawn, waits for the new one, as
-			// auto-play does.
-			let answer: () => void = () => {};
-			const held = new Promise<void>((resolve) => {
-				answer = resolve;
-			});
-			let asks = 0;
-			const steps = (asked: StepsAsk[]) =>
-				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
-					const body = (await request.json()) as StepsAsks;
-					asked.push(...body.asks);
-					const first = asks++ === 0;
-					if (!first) await held;
-					return HttpResponse.json<{ steps: Steps[] }>({
-						steps: body.asks.map((a) => ({
-							...joinedStep(a, true),
-							...(first ? { recheck_in: 0.2 } : {})
-						}))
-					});
-				});
+			// Once the answer lapses, Next, still open from the answer drawn,
+			// waits for the new one, as auto-play does.
+			const { steps, answer, asks } = lapsingSteps();
 			const { video } = await openEpisodeOne(2, { split: SPLIT, steps });
 			const at = away ? await handOffAt(video, SPLIT + 60) : null;
 			if (!away) moveTo(video, waits === 'auto-play' ? LENGTH : SPLIT + 60, 'timeupdate');
 			await namesEpisode(2, 'past the split');
-			await until(() => asks > 1, 'the lapsed answer asked for again');
+			await until(() => asks() > 1, 'the lapsed answer asked for again');
 			await until(
 				() =>
 					(nextButton()?.textContent ?? '').includes(
