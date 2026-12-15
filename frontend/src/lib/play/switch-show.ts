@@ -36,18 +36,28 @@
  * between-episodes loading band while this runs.
  */
 
-import type { CreateSessionResponse, KitsuAnimeRef, PlayArgs, VersionKind } from '$lib/api';
+import type {
+	CreateSessionResponse,
+	KitsuAnimeRef,
+	PlayArgs,
+	PlayStreamArgs,
+	SwitchEpisode,
+	SwitchOpens,
+	VersionKind
+} from '$lib/api';
+import type { Holds } from './file-place';
 import { playArgsFor } from './owned-play';
+import type { SwitchAudio } from './switch-plan';
 
 export interface SwitchShowDeps {
 	/** The stream for `args`. Rejects when there is none. */
-	resolve: (args: PlayArgs) => Promise<CreateSessionResponse>;
+	resolve: (args: PlayStreamArgs) => Promise<CreateSessionResponse>;
 	/** Record the watch the play stands for, of `episode`, and mirror
 	 *  it. */
 	record: (args: PlayArgs, session: CreateSessionResponse, episode: number) => void;
 	/** Carry `at` seconds over to the next attach of `episode` of
-	 *  `showId`. */
-	carry: (showId: string, episode: number, at: number) => void;
+	 *  `showId`, a point in a file that holds `holds` too when given. */
+	carry: (showId: string, episode: number, at: number, holds?: Holds) => void;
 	/** Tell the session of the card row `row` that it plays `title`. */
 	noteSwitch: (row: string, title: string) => void;
 	/** Open the player on `session`, the episode `episode` of `showId`,
@@ -69,9 +79,14 @@ export interface SwitchShowDeps {
 	 *  the next page: the point, the speed and the note. */
 	forget: (showId: string, row: string | null) => void;
 	/** The pick's own episode, when the viewer is further along in it
-	 *  than `episode`, as the backend decides it; null keeps `episode`.
-	 *  Rejects when that cannot be read. */
-	plan: (to: KitsuAnimeRef, episode: number) => Promise<number | null>;
+	 *  than `episode`, as the backend decides it, in the audio and copy
+	 *  the pick plays (`episode: null` keeps `episode`); and the file
+	 *  that place opens in, when a source keeps it inside a file of an
+	 *  earlier episode. Rejects when that cannot be read. */
+	plan: (to: KitsuAnimeRef, episode: number, audio?: SwitchAudio) => Promise<SwitchEpisode>;
+	/** Keep the place `opens` opens for `showId`, the pick's own place
+	 *  in `place`, as Continue keeps it ($lib/play/opened-inside). */
+	openInside: (showId: string, place: number, opens: SwitchOpens) => void;
 	/** Whether the viewer is still on the player the switch began on. */
 	isCurrent: () => boolean;
 }
@@ -103,7 +118,7 @@ export async function switchShow(deps: SwitchShowDeps, req: SwitchRequest): Prom
 	// that cannot be read is no switch, rather than a guess.
 	let own: number | null;
 	try {
-		own = await deps.plan(req.to, req.episode);
+		own = (await deps.plan(req.to, req.episode)).episode;
 	} catch {
 		return deps.isCurrent() ? 'failed' : 'abandoned';
 	}

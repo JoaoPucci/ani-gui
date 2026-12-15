@@ -68,6 +68,7 @@
 		type Config,
 		type DownloadArgs,
 		type KitsuAnimeRef,
+		type SwitchEpisode,
 		type KitsuEpisode,
 		type MediaKind,
 		type SkipInterval,
@@ -172,7 +173,8 @@
 	import { createSourceScope } from '$lib/play/source-scope';
 	import { clearPosition, keptEpisodes, markStarted } from '$lib/play/watch-position';
 	import { SwitchPreview } from '$lib/play/switch-preview.svelte';
-	import { switchEpisodeAsk } from '$lib/play/switch-plan';
+	import { switchEpisodeAsk, type SwitchAudio } from '$lib/play/switch-plan';
+	import { openedInside } from '$lib/play/opened-inside';
 	import { armSidecarTracks } from '$lib/play/sidecar-tracks';
 	import { StripPager } from '$lib/play/strip-pager';
 	import { playPageWarmTargets } from '$lib/play/warm-plan';
@@ -323,21 +325,33 @@
 	// show it names by then; every URL this page builds carries it on.
 	const fromRow = $derived(openedFromRow(page.url.searchParams));
 	/** Where "Switch to it now" opens `to` from the card's row, as the
-	 *  backend decides it from the history and the pick's kept positions
+	 *  backend decides it from the history and the pick's kept positions,
+	 *  in the audio and copy the pick plays: the switch's own, or, for
+	 *  the step's preview, the ones it will take ($lib/play/pick-switch)
 	 *  ($lib/play/switch-show). */
-	const switchEpisodeOf = (to: KitsuAnimeRef, episode: number): Promise<number | null> =>
-		switchEpisodeAsk(
+	const switchEpisodeOf = (
+		to: KitsuAnimeRef,
+		episode: number,
+		as?: SwitchAudio
+	): Promise<SwitchEpisode> => {
+		const mode = as?.mode ?? storedAudio(to.id) ?? audio;
+		const version = askedCopy(to.id, mode, as ? as.version : storedChoice(to.id));
+		return switchEpisodeAsk(
 			{ ask: historySwitchEpisode, airing: (id) => airingGet(id), kept: keptEpisodes },
 			to,
 			episode,
-			fromRow
+			fromRow,
+			version ? { mode, version } : { mode }
 		);
+	};
 	// What the switch step says of the pick chosen, for the episode
 	// playing ($lib/play/switch-preview).
 	const switchKey = (to: KitsuAnimeRef) => `${to.id}@${episodeNum}`;
 	const switchPreview = new SwitchPreview((key) => {
 		const to = playLink.chosen?.ref;
-		return to && switchKey(to) === key ? switchEpisodeOf(to, episodeNum) : Promise.resolve(null);
+		return to && switchKey(to) === key
+			? switchEpisodeOf(to, episodeNum).then((answer) => answer.episode)
+			: Promise.resolve(null);
 	});
 	$effect(() => {
 		const chosen = playLink.chosen;
@@ -3438,7 +3452,16 @@
 					})
 				);
 				return getOrFire(
-					makeKey(pickId, Number(args.episode), req.mode, req.version, undefined, args.caption),
+					makeKey(
+						pickId,
+						Number(args.episode),
+						req.mode,
+						req.version,
+						undefined,
+						args.caption,
+						undefined,
+						args.place
+					),
 					(emit, signal) => playStream(args, emit, signal),
 					(p) => {
 						switchProgress = progressLabel(p);
@@ -3457,7 +3480,15 @@
 					},
 					{ markWatched, syncTrackers: syncWatchedToTrackers }
 				),
-			carry: (showId, episode, seconds) => recoveryResume.carry(showId, episode, seconds),
+			carry: (showId, episode, seconds, holds) =>
+				recoveryResume.carry(showId, episode, seconds, holds),
+			// The pick's own place inside a file that holds it after an
+			// earlier episode, kept as Continue keeps it.
+			openInside: (showId, place, opens) =>
+				void openedInside(showId, place, {
+					resume: { episode: opens.episode },
+					resume_at: opens.at
+				}),
 			noteSwitch,
 			played: (showId, session, requested) => followPlayed(showId, session, requested),
 			carryRate,

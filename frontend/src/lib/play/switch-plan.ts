@@ -23,13 +23,22 @@ export interface SwitchPlanDeps {
 	kept: (kitsuId: string) => number[];
 }
 
+/** The audio the pick plays in, and the copy its play names. */
+export interface SwitchAudio {
+	mode: string;
+	version?: string;
+}
+
 export async function switchEpisodeAsk(
 	deps: SwitchPlanDeps,
 	to: KitsuAnimeRef,
 	episode: number,
-	card: string | null
-): Promise<number | null> {
-	if (!card) return null;
+	card: string | null,
+	// Stub: not asked with yet.
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	audio: SwitchAudio
+): Promise<SwitchEpisode> {
+	if (!card) return { episode: null };
 	const count = to.episode_count ?? null;
 	const airing = await deps.airing(to.id).catch(() => null);
 	const answer = await deps.ask({
@@ -39,5 +48,5 @@ export async function switchEpisodeAsk(
 		episode_count: airedCap(count, airing),
 		part_way: deps.kept(to.id)
 	});
-	return answer.episode;
+	return { episode: answer.episode };
 }

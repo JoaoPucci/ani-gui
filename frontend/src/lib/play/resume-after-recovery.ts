@@ -50,7 +50,9 @@ export class RecoveryResume {
 	 *  up, and 0:00 is a point there, not the want of one, so the pick's
 	 *  own saved position does not take its place. A value that is no
 	 *  number of seconds carries nothing. */
-	carry(showId: string, episode: number, at: number): void {
+	// Stub: what the file holds is not carried yet.
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	carry(showId: string, episode: number, at: number, holds?: Holds): void {
 		this.pending =
 			Number.isFinite(at) && at >= 0 ? { showId, episode, at, written: nextWrite() } : null;
 	}
