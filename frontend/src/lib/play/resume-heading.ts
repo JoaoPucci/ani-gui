@@ -23,8 +23,8 @@ export interface ResumeHeading {
 	seeking(seconds: number): void;
 	/** No seek is coming: the stream plays from where it is. */
 	none(): void;
-	/** Where the stream is on its way to; null when it is there, or
-	 *  nowhere. */
+	/** Where the stream is on its way to; null once it got there, or
+	 *  its own seek landed elsewhere, or with nowhere to go. */
 	read(): number | null;
 	/** Stops watching the element. */
 	stop(): void;

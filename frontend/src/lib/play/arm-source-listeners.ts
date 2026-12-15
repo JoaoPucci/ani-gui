@@ -156,7 +156,7 @@ export function armSourceScopedListeners(input: {
 	const stopWaiting = () => {
 		video.removeEventListener('durationchange', onDuration);
 	};
-	// Where the stream is on its way to, until its seek lands there
+	// Where the stream is on its way to, until its seek lands
 	// ($lib/play/resume-heading).
 	const heading = resumeHeading(video, startAt);
 	const seekTo = (seconds: number) => {
