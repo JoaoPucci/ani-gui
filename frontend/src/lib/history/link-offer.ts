@@ -51,11 +51,6 @@ export interface LinkDeps {
 	link: (card: string, rows: string[], kitsuId: string) => Promise<LinkOutcome>;
 	/** The rows a link from a card would write ($lib/api `historyLinkGroup`). */
 	group: (request: LinkGroupRequest) => Promise<string[]>;
-	/** The cap the surface's Continue decides against for `show`
-	 *  (`resumeCap`, $lib/detail/episode-caps) — the source's count and
-	 *  the aired count where the surface knows them. Omitted, the anime
-	 *  database's count. */
-	resumeCap?: (show: KitsuAnimeRef) => number | null;
 	/** Whether `episode` of `kitsuId` was left part-way, its position
 	 *  kept ($lib/play/watch-position), as Continue Watching asks it. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;

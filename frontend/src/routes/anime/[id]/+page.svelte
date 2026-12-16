@@ -95,7 +95,6 @@
 	import {
 		airedCap,
 		beyondPlayable,
-		capOnSurface,
 		displayCap,
 		minCap,
 		resumeCap
@@ -1850,10 +1849,6 @@
 		...appLinkDeps(),
 		// The picker names the episode this page's Continue would: for the
 		// show on screen, against the page's own cap.
-		resumeCap: (show) =>
-			capOnSurface(show, id, () =>
-				resumeCap(playableEpisodeCount, detail?.episode_count ?? null, airing)
-			),
 		notify: (notice) => toastStore.push(notice),
 		/* eslint-disable svelte/no-navigation-without-resolve -- resolve() plus the guessed card's query */
 		showPage: (kitsuId, row) =>

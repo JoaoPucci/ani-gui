@@ -88,19 +88,6 @@ export function resumeCap(
 }
 
 /**
- * The cap a surface's Continue decides `show` by, for a surface that
- * knows one show's cap (`shownCap`, the show it is on, `shownId`): that
- * cap for that show, the anime database's count for any other.
- */
-export function capOnSurface(
-	show: { id: string; episode_count: number | null },
-	shownId: string,
-	shownCap: () => number | null
-): number | null {
-	return show.id === shownId ? shownCap() : show.episode_count;
-}
-
-/**
  * Filter a prefetch target list down to aired episodes. The detail
  * page's background warm must not spend scraper slots resolving
  * greyed-out future episodes; unknown airing

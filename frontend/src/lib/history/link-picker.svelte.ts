@@ -58,7 +58,7 @@ export class LinkPicker {
 			continueEpisode(
 				offer.current.id,
 				offer.entry.ep_no,
-				this.#pickerDeps.resumeCap?.(offer.current) ?? offer.current.episode_count,
+				offer.current.episode_count,
 				this.#pickerDeps.leftPartWay
 			)
 		);
