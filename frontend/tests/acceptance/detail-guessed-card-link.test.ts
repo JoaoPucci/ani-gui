@@ -575,6 +575,68 @@ describe('the picker of a page whose Continue starts a video of several', () => 
 	});
 });
 
+describe('the episode the picker names for a row the page does not resume', () => {
+	// The page resumes another row, one the special's own listing
+	// recorded, so the picker asks where the card's Continue goes itself.
+	// The card's row finished the extra 5.5, which a source lists beside
+	// a file it keeps as holding 6 and 7. The steps route reads that file
+	// only for an ask naming the show and its audio, and the card's own
+	// Continue names them: with the switch on it goes past the file, to
+	// 8, and the picker names 8 too. With the switch off, 6.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function serveRows(on: boolean) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui ?? null;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		rows = [
+			{ ep_no: '5.5', id: CARD, title: TITLE },
+			{ ep_no: '2', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+		];
+		server.use(
+			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+				const body = (await request.json()) as StepsAsks;
+				const steps = fakeSteps(body.asks).map((answer, i) => {
+					const ask = body.asks[i];
+					const past = on && ask.kitsu_id === GUESS && ask.mode != null && ask.last_watched === 5.5;
+					return past ? { ...answer, resume: { ...answer.resume, episode: 8 } } : answer;
+				});
+				return HttpResponse.json<StepsAnswers>({ steps });
+			})
+		);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	async function pickerBody(): Promise<string> {
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		const dialog = () => target.querySelector('dialog')!.textContent ?? '';
+		await until(() => /\d/.test(dialog()), 'the episode named');
+		return dialog();
+	}
+
+	it('with the switch on, names the episode past the file, as the card’s Continue does', async () => {
+		serveRows(true);
+		const body = await pickerBody();
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '8', title: TITLE }));
+	});
+
+	it('with the switch off, names the episode after the extra', async () => {
+		serveRows(false);
+		const body = await pickerBody();
+		expect(body).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+	});
+});
+
 describe('the picker, by keyboard and while it links', () => {
 	it('gives focus back to Change when closed', async () => {
 		await openShowPage(GUESS, { guessed: CARD });
