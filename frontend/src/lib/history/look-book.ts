@@ -97,6 +97,13 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 	}
 
 	return {
+		/** The look the card `entryId` is pinned to for the show
+		 *  `matchId`, as it draws it, if any. */
+		kept(entryId: string, matchId: string): KeptLook | null {
+			void entryId;
+			void matchId;
+			return null;
+		},
 		look(entryId: string, key: string, inputs: LookInputs): CardLookState {
 			const pin = pinFor(entryId, key, inputs);
 			// The final look the details settle on, cap or no cap, is
@@ -125,13 +132,22 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 
 export type LookBook = ReturnType<typeof createLookBook>;
 
+/** A card's look as it draws it, without its text. */
+export type KeptLook = Omit<CardLookState, 'text'>;
+
 /** What a matched card draws once the backend could not be asked which
  *  episode it plays, past the waits a failed question is asked again
  *  on: what it knows without that answer, never a skeleton. The show's
  *  poster, else the two-letter placeholder, and the row's title, naming
  *  no episode. Nothing is pinned or remembered: once the answer lands,
  *  the card draws through the book as any card does. */
-export function unansweredLook(match: KitsuAnimeRef, show: string, proxy: ProxyUrl): CardLookState {
+export function unansweredLook(
+	match: KitsuAnimeRef,
+	show: string,
+	proxy: ProxyUrl,
+	kept: KeptLook | null = null
+): CardLookState {
+	void kept;
 	const poster = proxy(posterSource(match));
 	return {
 		look: {
