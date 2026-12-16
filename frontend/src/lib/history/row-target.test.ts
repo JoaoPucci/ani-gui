@@ -57,6 +57,15 @@ describe('rowTarget', () => {
 		});
 	});
 
+	it('reads the page after an episode it replays past a cap the aired count clamped', () => {
+		// Watched 20, a stale schedule says 1 aired: the card replays 20,
+		// and whether 21 is out is on page 2.
+		expect(rowTarget('20', show(24), null, { airing: aired(1) })).toMatchObject({
+			nextEpisode: 20,
+			floorPage: 2
+		});
+	});
+
 	it('reads no other page when the card stops mid-page, or is not stopped by the aired count', () => {
 		expect(rowTarget('5', show(24), null, { airing: aired(5) }).floorPage).toBeNull();
 		expect(rowTarget('3', show(24), null, { airing: aired(20) }).floorPage).toBeNull();

@@ -34,6 +34,7 @@ function book(read: ContinueAiringDeps['read'], extra: Partial<ContinueAiringDep
 		onChange: (id) => changed.push(id),
 		now: () => NOW,
 		memory: new Map(),
+		floorMemory: new Map(),
 		schedule: (fn) => void timers.push(fn),
 		...extra
 	});
@@ -283,16 +284,18 @@ describe('what an earlier visit learned', () => {
 		const first = createContinueAiring({
 			read: () => Promise.resolve(FIVE_OUT),
 			onChange: () => {},
-			schedule: () => {}
+			schedule: () => {},
+			now: () => NOW
 		});
 		await first.settled(current('k-session'));
+		first.notePage('k-session', [dated(7, '2026-12-16')]);
 		const second = createContinueAiring({
 			read: () => new Promise<AiringStatus>(() => {}),
 			onChange: () => {},
 			schedule: () => {}
 		});
 		second.want(current('k-session'));
-		expect(second.airing('k-session')).toEqual(FIVE_OUT);
+		expect(second.airing('k-session')?.aired).toBe(7);
 	});
 });
 
@@ -319,5 +322,67 @@ describe('once Home is left', () => {
 		await airing.settled(current('k1'));
 		airing.notePage('k1', [dated(7, '2026-12-16')]);
 		expect(changed).toEqual([]);
+	});
+});
+
+describe('the floor an earlier visit proved', () => {
+	it('starts a visit from it: dated episodes do not un-air', () => {
+		const { airing } = book(() => new Promise<AiringStatus>(() => {}), {
+			memory: new Map([['k1', FIVE_OUT]]),
+			floorMemory: new Map([['k1', 7]])
+		});
+		airing.want(current('k1'));
+		expect(airing.airing('k1')?.aired).toBe(7);
+	});
+
+	it('remembers what a visit proved, for the next', () => {
+		const floorMemory = new Map<string, number>();
+		const { airing } = book(() => new Promise<AiringStatus>(() => {}), { floorMemory });
+		airing.notePage('k1', [dated(7, '2026-12-16')]);
+		expect(floorMemory.get('k1')).toBe(7);
+	});
+});
+
+describe('a remembered answer past its next airing', () => {
+	// An episode may have aired since: the answer is not drawn, and the
+	// cards wait for the new one as for a first.
+	const due = (at: number): AiringStatus => ({ ...FIVE_OUT, next_airing_at: at });
+
+	it('is not drawn, and the cards wait', () => {
+		const { airing } = book(() => new Promise<AiringStatus>(() => {}), {
+			memory: new Map([['k1', due(NOW / 1000 - 60)]])
+		});
+		airing.want(current('k1'));
+		expect(airing.held(current('k1'))).toBe(true);
+		expect(airing.airing('k1')).toBeNull();
+	});
+
+	it('does not outlive a failed read', async () => {
+		const { airing } = book(() => Promise.reject(new Error('down')), {
+			memory: new Map([['k1', due(NOW / 1000 - 60)]])
+		});
+		airing.want(current('k1'));
+		await airing.settled(current('k1'));
+		expect(airing.airing('k1')).toBeNull();
+	});
+
+	it('is drawn while its next airing is still ahead', () => {
+		const ahead = due(NOW / 1000 + 3600);
+		const { airing } = book(() => new Promise<AiringStatus>(() => {}), {
+			memory: new Map([['k1', ahead]])
+		});
+		airing.want(current('k1'));
+		expect(airing.held(current('k1'))).toBe(false);
+		expect(airing.airing('k1')).toEqual(ahead);
+	});
+});
+
+describe('rowsOfShow, given the rows on screen', () => {
+	it('finds only those, in their order: a removed row is not moved', () => {
+		const a = { id: 'k1' } as KitsuAnimeRef;
+		expect(rowsOfShow({ r1: a, r2: a, r3: a }, 'k1', [{ id: 'r3' }, { id: 'r1' }])).toEqual([
+			['r3', a],
+			['r1', a]
+		]);
 	});
 });
