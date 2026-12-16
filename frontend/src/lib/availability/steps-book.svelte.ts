@@ -14,8 +14,8 @@
  * then says it could not check ($lib/availability/steps-click). Whether
  * the question for the place held now failed is `failed`, which a page
  * draws as the same. A question that failed is asked again by itself
- * after a longer pause ($lib/availability/steps-later), so a page
- * drawing it does not stay that way while the viewer acts on nothing. One
+ * after a longer pause ($lib/availability/steps-later), so a page that
+ * says so does not stay that way while the viewer presses nothing. One
  * question is out at a time; places that change meanwhile are asked
  * once it answers, or fails. A failed answer leaves the last one drawn,
  * and an answer for a place older than the one drawn is kept but not

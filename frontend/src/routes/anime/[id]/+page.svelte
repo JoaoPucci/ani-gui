@@ -578,10 +578,9 @@
 
 	// Most-recent history entry (if any) whose provider show_id maps
 	// to this Kitsu id, via the reverse cache stamped by every
-	// successful play. When set, the primary CTA flips from "Play
-	// episode 1" to "Continue · Episode N+1" — N taken from
-	// resumeEntry.ep_no, capped at the show's known episode count so
-	// we don't propose an episode that doesn't exist yet.
+	// successful play. When set, the primary CTA names where it goes on,
+	// "Continue · Episode N+1", as the backend answers it from
+	// resumeEntry.ep_no; read and none, it reads "Play episode 1".
 	let resumeEntry = $state<HistoryEntry | null>(null);
 	// Whether the show's resume row has been read: until it is, no row is
 	// not yet no history.
@@ -1803,13 +1802,13 @@
 		return last !== null && Number.isFinite(last) && keptPartWay(id, last);
 	}
 
-	/** Label for the primary action button. Five-state machine
-	 *  resolved by `computePlayLabel`: single-video shows (movies,
-	 *  one-episode finished OVAs/specials) read "Watch" / "Watch
-	 *  again" with no episode number; multi-episode shows read
-	 *  "Play episode 1" / "Continue · Episode N" / "Replay ·
-	 *  Episode N" based on the resume entry and the capped
-	 *  defaultEpisode. */
+	/** Label for the primary action button, resolved by
+	 *  `computePlayLabel`: single-video shows (movies, one-episode
+	 *  finished OVAs/specials) read "Watch" / "Watch again" /
+	 *  "Continue" with no episode number; multi-episode shows read
+	 *  "Play episode 1" / "Continue · Episode N" / "Replay · Episode N"
+	 *  from the resume entry and the backend's answer, and a plain
+	 *  "Play" while either is not in or the answer could not be had. */
 	// While the answer for the page as it is now is out, the button keeps
 	// the label it had ($lib/detail/play-label).
 	const holdLabel = heldLabel();
@@ -2040,7 +2039,7 @@
 				// The episode Play would open, asked for first when it is not
 				// in yet, Change busy meanwhile ($lib/availability/steps-click);
 				// `null` when the backend cannot say, and the picker names
-				// none, as Play opens nothing. A page that resumes no row hands
+				// none, as Play names none. A page that resumes no row hands
 				// no episode: the picker asks where the card's line goes, as
 				// Play asks.
 				const holds = actions.click();

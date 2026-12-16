@@ -46,8 +46,7 @@ export function isSingleVideo(
 }
 
 /**
- * State returned by {@link computePlayLabel}. The five kinds map
- * to:
+ * State returned by {@link computePlayLabel}. The kinds map to:
  *
  *   - `watch` — single-video show, never started → "Watch"
  *   - `watch_again` — single-video show, history exists → "Watch again"
@@ -55,10 +54,11 @@ export function isSingleVideo(
  *   - `resume` — multi-ep show, continuing past last watched → "Continue · Episode N"
  *   - `replay` — multi-ep show, last episode reached → "Replay · Episode N"
  *   - `continue` — single-video show left part-way → "Continue"
- *   - `play` — multi-ep show with history, where Play goes not yet
- *     answered → "Play"
- *   - `unchecked` — the same, the backend could not be asked → "Play",
- *     the page saying it could not check
+ *   - `play` — multi-ep show whose history row is not read yet, or
+ *     with history where Play goes is not yet answered → "Play"
+ *   - `unchecked` — multi-ep show with history, the backend could not
+ *     be asked where Play goes → "Play", the page saying it could not
+ *     check
  */
 export type PlayLabelState =
 	| { kind: 'watch' }
@@ -71,8 +71,8 @@ export type PlayLabelState =
 	| { kind: 'unchecked' };
 
 /**
- * Resolve the CTA state from the three inputs the detail page has
- * in scope when the user is about to click play.
+ * Resolve the CTA state from what the detail page has in scope when
+ * the user is about to click play.
  *
  *   - `isSingleVideo` is the boolean from {@link isSingleVideo}.
  *   - `resumeEntry` is the history row for this show, or
@@ -130,7 +130,8 @@ export function computePlayLabel(args: {
  * kept position changing does not blank the button for the moment the
  * backend takes to answer. Before any is known it reads a plain "Play",
  * naming no episode: a show with history may go anywhere, and the
- * episode is the backend's to say.
+ * episode is the backend's to say. A could-not-check label is not kept
+ * once a new question is out: it reads a plain "Play" again.
  */
 export function heldLabel(): (state: PlayLabelState | null) => PlayLabelState {
 	let last: PlayLabelState = { kind: 'play' };

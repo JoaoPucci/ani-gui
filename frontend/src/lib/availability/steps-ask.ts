@@ -6,9 +6,10 @@
  * So a failed question is asked again after each of a few short waits
  * before the failure is taken for the answer, a few seconds in all,
  * and a page does not sit on a card or a button it cannot draw. Past
- * that the page acts on nothing, and asks again when what it holds
- * changes or the viewer acts, and a page's book also asks it again by
- * itself after a longer pause ($lib/availability/steps-later).
+ * that the page says it could not check ($lib/availability/steps-click),
+ * and asks again when what it holds changes or the viewer acts, and a
+ * page's book also asks it again by itself after a longer pause
+ * ($lib/availability/steps-later).
  */
 
 import { availabilitySteps, type ReadOptions } from '$lib/api';

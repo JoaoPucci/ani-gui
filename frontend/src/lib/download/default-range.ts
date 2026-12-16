@@ -22,7 +22,8 @@ export function knownRange(maxEpisode: number | null): { start: number; end: num
  * multi-episode picks, so it never opens on the clicked episode alone
  * (13..13 on the last episode of a 13-episode show). `null` when the
  * backend could not be asked, or `signal` was aborted before it
- * answered: the inputs keep what they hold.
+ * answered: the dialog then writes {@link knownRange} for an ask that
+ * failed, and nothing for one aborted ($lib/download/range-seed).
  */
 export async function rangeOnEnter(
 	maxEpisode: number | null,
