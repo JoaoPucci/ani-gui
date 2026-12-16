@@ -104,7 +104,12 @@ const NOTHING_CACHED: CacheAnswer = { cached: {}, playable_episode_counts: {} };
 interface Scenario {
 	mode?: 'sub' | 'dub';
 	/** The provider's answer for the chosen audio. */
-	availability: { available: boolean; episode_count: number | null; versions?: VersionInfo[] };
+	availability: {
+		available: boolean;
+		episode_count: number | null;
+		versions?: VersionInfo[];
+		extra_episodes?: string[];
+	};
 	/** The cache's answer for the other audio. */
 	other?: CacheAnswer;
 	/** The schedule's aired count; `null` for a finished show. */
@@ -147,7 +152,7 @@ function useHandlers(s: Scenario): Seen {
 		http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([])),
 		http.post(`${API_BASE}/api/availability`, () =>
 			HttpResponse.json<AvailabilityResponse>(
-				availabilityAnswer({ ...s.availability, extra_episodes: [] })
+				availabilityAnswer({ extra_episodes: [], ...s.availability })
 			)
 		),
 		http.post(`${API_BASE}/api/availability/batch`, async ({ request }) => {
@@ -496,6 +501,25 @@ describe('play route — Previous and Next toward an episode no play can reach',
 		// Episode 9 is past the count of 7, as the one on screen is.
 		expect(stepButton(m.play_episode_nav_previous_aria_label())?.disabled).toBe(true);
 		expect(stepButton(m.play_episode_nav_next_aria_label())?.disabled).toBe(true);
+	});
+
+	it('past the playable count, Next is disabled toward a listed extra past it too', async () => {
+		// Next's range lets a listed extra through whatever the count:
+		// from 8.2, the next is its sibling 8.5, which the switch refuses
+		// as past the count of 7.
+		useHandlers({
+			availability: { available: true, episode_count: 7, extra_episodes: ['8.2', '8.5'] }
+		});
+		const { read } = watchPageFetches();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '8.2', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await availabilityApplied(read);
+
+		const next = stepButton(m.play_episode_nav_next_aria_label());
+		expect(next?.textContent).toContain('8.5');
+		expect(next?.disabled).toBe(true);
 	});
 
 	it('past the playable count, Previous stays enabled when its episode is within it', async () => {
