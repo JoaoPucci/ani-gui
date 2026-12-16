@@ -24,7 +24,7 @@
  */
 
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef } from '$lib/api';
-import { resolveResumeEpisode } from './resume-episode';
+import { resolveResumeCount } from './resume-episode';
 import { pickNextEpisode, resumeOr } from '$lib/play/next-episode';
 import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { claimOrHold } from '$lib/navigation/claims';
@@ -211,10 +211,8 @@ export function makeStartResume(deps: StartResumeDeps): (
 			return;
 		}
 		const lastWatchedRaw = parseHistoryEpisode(entry.ep_no) ?? NaN;
-		const resolved = await resolveResumeEpisode(
-			Number.isFinite(lastWatchedRaw) ? lastWatchedRaw : null,
+		const resolved = await resolveResumeCount(
 			deps.getPlayableCount(entry.id),
-			match.episode_count ?? null,
 			() => deps.fetchInteractiveCount(match, mode),
 			// Re-read rather than reuse the snapshot above: the
 			// background probe can publish an exact cap while the

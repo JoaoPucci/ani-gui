@@ -4,13 +4,17 @@ import {
 	loadContinueWatchingState,
 	type ContinueWatchingLoaderDeps
 } from './continue-watching-loader';
+// Imported statically, so they load while the file is collected. Loaded
+// from inside the test, their transform ran against its 5 s budget,
+// which a machine busy with other builds can spend before the click
+// path is reached; nothing here mocks them, so nothing needs the delay.
 import { makeFetchAvailability } from './availability-from-match';
 import { resolveResumeSettings } from './resume-settings';
 import type { AvailabilityResponse, KitsuAnimeRef } from '$lib/api';
 import { availabilityAnswer, configAnswer, kitsuRefAnswer } from '$lib/testing/wire-answers';
 
 // The episode a Continue click plays, by the cap the click settles on
-// (resolveResumeEpisode) and decides against (`resumeCap`). These cases
+// (resolveResumeCount) and decides against (`resumeCap`). These cases
 // state each cap path through the episode it makes the click play.
 
 type Cap = { count: number | null; approximate: boolean };
