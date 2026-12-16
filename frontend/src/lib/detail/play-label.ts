@@ -98,6 +98,9 @@ export function computePlayLabel(args: {
 	leftPartWay?: boolean;
 	/** Whether the backend could not be asked where Play goes. */
 	unanswered?: boolean;
+	/** Whether the show's history row is still being read: no row yet
+	 *  is not yet no history. */
+	historyUnread?: boolean;
 	/** The last episode of the video `episode` starts, when it holds the
 	 *  episodes after it too ($lib/availability/episode-joins); null
 	 *  when it holds `episode` alone. */

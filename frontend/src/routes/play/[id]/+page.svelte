@@ -230,6 +230,7 @@
 	import { askSteps } from '$lib/availability/steps-ask';
 	import type { Steps } from '$lib/availability/steps';
 	import { ClickWait } from '$lib/availability/click-wait.svelte';
+	import { stepTakesPress } from '$lib/play/step-press';
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
@@ -3762,7 +3763,7 @@
 	// the answer it waited for leaves it nowhere to go: it counts as
 	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
-		if (!hasPrev && !stepsUnanswered) return;
+		if (!stepTakesPress(hasPrev, stepsUnanswered, switchBusy)) return;
 		withSteps(
 			(steps) => {
 				actions.started();
@@ -3777,7 +3778,7 @@
 		);
 	}
 	function onNext() {
-		if (!nextOpen && !stepsUnanswered) return;
+		if (!stepTakesPress(nextOpen, stepsUnanswered, switchBusy || airingIsPending)) return;
 		withSteps(
 			(steps) => {
 				actions.started();

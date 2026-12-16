@@ -60,6 +60,9 @@ export interface ResumeRead<T> {
 	showing: () => string;
 	/** Show the row found, or none. */
 	apply: (row: T | null) => void;
+	/** The read is over, found, none or failed, for the show the page
+	 *  shows now and the latest lookup. Omitted, nothing is told. */
+	settled?: () => void;
 }
 
 /** Read the show's resume row under its visit and show it while the
