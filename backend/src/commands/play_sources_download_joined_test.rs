@@ -482,6 +482,12 @@ async fn a_range_starting_inside_a_joined_file_nothing_has_apart_downloads_that_
             .any(|l| l.starts_with("status.download.unavailable")),
         "{progress:?}"
     );
+    // The dock goes on naming the episode the range asked for, which
+    // the file holds: no episode outside the range is said to play.
+    assert!(
+        !progress.contains(&"Playing episode 1".to_string()),
+        "{progress:?}"
+    );
 }
 
 /// A range starting at 2 that a source serves apart downloads that
