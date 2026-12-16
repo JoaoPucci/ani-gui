@@ -3,7 +3,7 @@
 // Where that click goes is the backend's rule (offer/steps.rs, its own
 // tests); the fake answers as it does.
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryEntry, KitsuAnimeRef } from '$lib/api';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import { OfferEpisode } from './link-episode';
@@ -97,5 +97,33 @@ describe('OfferEpisode', () => {
 		const down = new OfferEpisode(() => Promise.reject(new Error('sidecar gone')));
 		void down.ask(offer(28));
 		await expect(down.number(null)).resolves.toBeNull();
+	});
+});
+
+describe('OfferEpisode, while its answer is asked again', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('words the last answer, as the steps book draws it, while it names none to act on', async () => {
+		// With the video sources on, an answer can say when to ask again
+		// (one that read a hole). While that question is out, the picker's
+		// words keep the episode they named rather than lose it, and what
+		// an action reads (`now`) names none until the new answer is in.
+		vi.useFakeTimers();
+		let asked = 0;
+		const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+			asked += 1;
+			if (asked === 1) return Promise.resolve(fakeSteps(a).map((s) => ({ ...s, recheck_in: 30 })));
+			return new Promise<Steps[]>(() => {});
+		});
+		const episode = new OfferEpisode(ask);
+		await episode.ask(offer(28));
+		const lastOf = (_id: string, n: number) => n + 1;
+		expect(episode.label(null)).toBe('5');
+		const unit = episode.unit(offer(28), null, lastOf);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(ask).toHaveBeenCalledTimes(2);
+		expect(episode.now(null)).toBeUndefined();
+		expect(episode.label(null)).toBe('5');
+		expect(episode.unit(offer(28), null, lastOf)).toEqual(unit);
 	});
 });

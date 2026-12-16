@@ -627,6 +627,64 @@ describe('the picker with no episode to name', () => {
 	}
 });
 
+describe('the picker while its episode is asked again', () => {
+	// With the video sources on, an answer can say when to ask again (one
+	// that read a hole). The picker open when it lapses keeps naming the
+	// episode while the question is out, as the page's other words keep
+	// theirs. With the switch off no answer lapses.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+	// The question asked again, held until the case ends.
+	let release: () => void = () => {};
+
+	afterEach(() => {
+		release();
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	for (const on of [true, false]) {
+		it(`keeps naming the episode, with the switch ${on ? 'on' : 'off'}`, async () => {
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			factsSeen(`asked-again-${on}-before`);
+			factsSeen(`asked-again-${on}`);
+			let lineAsked = 0;
+			const held = new Promise<void>((r) => (release = r));
+			server.use(
+				http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+					const body = (await request.json()) as StepsAsks;
+					const steps = fakeSteps(body.asks);
+					// The card's line, at 5: answered once, saying when to ask
+					// again with the switch on; asked again, held.
+					if (body.asks.some((a) => a.last_watched === 5)) {
+						lineAsked += 1;
+						if (lineAsked > 1) await held;
+						if (on)
+							return HttpResponse.json<StepsAnswers>({
+								steps: steps.map((x) => ({ ...x, recheck_in: 1 }))
+							});
+					}
+					return HttpResponse.json<StepsAnswers>({ steps });
+				})
+			);
+			await openShowPage(GUESS, { guessed: CARD });
+			await until(hasNote, 'the matched-from line');
+			button(m.detail_link_change())!.click();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			const dialog = () => target.querySelector('dialog')!.textContent ?? '';
+			expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+			// Past the second the answer holds for.
+			await new Promise((r) => setTimeout(r, 1500));
+			if (on) expect(lineAsked).toBe(2);
+			expect(dialog()).toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		});
+	}
+});
+
 describe('the picker of a page whose Continue starts a video of several', () => {
 	// The row saved 5, and the page's Continue offers 6. With the video
 	// sources on, the show's sources keep 6 and 7 as one video, which
