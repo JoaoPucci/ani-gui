@@ -127,3 +127,27 @@ describe('OfferEpisode, while its answer is asked again', () => {
 		expect(episode.unit(offer(28), null, lastOf)).toEqual(unit);
 	});
 });
+
+describe('OfferEpisode, once its question changed', () => {
+	it('words no answer to the question before, when the new one fails', async () => {
+		// Asked first with the guessed show's count, then, as the picker
+		// opens, with the surface's: an answer to the first is not one to
+		// the second, and the picker names none while the second fails.
+		const surface: { cap?: number } = {};
+		let calls = 0;
+		const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+			calls += 1;
+			return calls === 1 ? Promise.resolve(fakeSteps(a)) : Promise.reject(new Error('gone'));
+		});
+		const episode = new OfferEpisode(ask, () => ({ ...surface }));
+		await episode.ask(offer(28));
+		expect(episode.label(null)).toBe('5');
+		surface.cap = 4;
+		await episode.ask(offer(28));
+		expect(ask).toHaveBeenCalledTimes(2);
+		expect(episode.label(null)).toBe('');
+		expect(episode.unit(offer(28), null, (_id, n) => n + 1)).toEqual(
+			new OfferEpisode(ask).unit(offer(28), null, (_id, n) => n + 1)
+		);
+	});
+});
