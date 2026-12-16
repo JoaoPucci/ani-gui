@@ -24,7 +24,8 @@ export class LinkPicker {
 	chosen = $state<LinkCandidate | null>(null);
 	error = $state<string | null>(null);
 	/** The episode the surface the picker opened from offers for the
-	 *  card — what its card or breadcrumb shows, or on the player the
+	 *  card — Home's card's Continue, the show page's Play from the row
+	 *  it resumes, or on the player the
 	 *  episode the moment was in as the picker opened (the later one of a
 	 *  file that holds two, past where it begins), kept while it is open
 	 *  — or null when it named none. */
@@ -51,11 +52,12 @@ export class LinkPicker {
 		return this.offer && this.chosen ? this.chosen.warnings : [];
 	}
 
-	/** The episode the card offers, as the card and the breadcrumb show
-	 *  it, or on the player the one the moment was in as the picker
-	 *  opened: the one the surface named, else the one a
-	 *  Continue click plays for the row's guessed show, as the backend
-	 *  answered it. None while that is not answered. */
+	/** The episode the picker names: the one the surface named (on the
+	 *  player the one the moment was in as the picker opened), else the
+	 *  one a Continue click on the card plays for the row's guessed
+	 *  show, asked as the surface asks it ({@link LinkDeps.stepsAs}) and
+	 *  as the backend answered it, the last answer while it is asked
+	 *  again. None while no answer is in. */
 	get episode(): string {
 		return this.offer ? this.episodes.label(this.shownEpisode) : '';
 	}
