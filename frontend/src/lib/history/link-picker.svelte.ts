@@ -30,8 +30,9 @@ export class LinkPicker {
 	 *  — or null when it named none. */
 	protected shownEpisode = $state<number | null>(null);
 	/** The episode the offer's card plays on, as the backend answers
-	 *  it: asked before the offer shows, and again as the picker opens,
-	 *  so it is drawn with one unless the backend could not answer. */
+	 *  it: asked before the offer shows, and again as the picker opens
+	 *  naming none, so it is drawn with one unless the backend could not
+	 *  answer. */
 	protected readonly episodes: OfferEpisode;
 
 	#pickerDeps: LinkDeps;

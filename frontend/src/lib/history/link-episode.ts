@@ -59,8 +59,9 @@ export class OfferEpisode {
 	/** {@link ask} again for `offer`, as the picker opens: nothing to
 	 *  wait for when the answer to the ask as it is now is in hand,
 	 *  else the ask settling. Settled and failed again, {@link now}
-	 *  names none, and the picker says its candidates failed, as on an
-	 *  arrival whose ask failed. */
+	 *  names none: the picker opens naming none and asks once more as
+	 *  it reads its candidates, which say they failed if that fails
+	 *  too, as on an arrival whose ask failed. */
 	reasked(offer: LinkOffer): Promise<void> | undefined {
 		const asked = this.ask(offer);
 		return this.now(null) === undefined ? asked : undefined;
