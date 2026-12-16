@@ -30,9 +30,10 @@
 //! later of them opens in that file, whatever another source lists
 //! apart. A switch opens the place it names, the pick's own or the
 //! card's, as Continue opens a place there: in that file, at its first
-//! episode, where the place's episode begins (`opens`). It reads the joins as the steps route does for
-//! Continue ([`crate::offer::steps_joined::kept_for`]): those of the
-//! pick's switched-on sources, for the numbered copy, in the audio the
+//! episode, where the place's episode begins (`opens`). It reads the
+//! joins as the steps route does for Continue
+//! ([`crate::offer::steps_joined::kept_for`]): those of the pick's
+//! switched-on sources, for the numbered copy, in the audio the
 //! pick plays. Which episode's place is opened is the rule above in
 //! both modes, but for one place: a pick finished at an extra beside a
 //! file, 1.5 beside a file of 1 and 2, goes past the file to 3, as its

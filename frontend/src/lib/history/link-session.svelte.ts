@@ -103,7 +103,8 @@ export class LinkSession extends LinkPicker {
 		const found = await this.findOffer(row, pageId, { signal: reads.signal });
 		if (arrival !== this.#arrival) return false;
 		// The episode the offer's card plays on, answered before the offer
-		// shows, so it is never drawn without one.
+		// shows, so it is drawn with one unless the backend could not
+		// answer.
 		await this.episodes.ask(found.offer);
 		if (arrival !== this.#arrival) return false;
 		this.offer = found.offer;

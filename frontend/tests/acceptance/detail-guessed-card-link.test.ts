@@ -582,7 +582,8 @@ describe('the episode the picker names for a row the page does not resume', () =
 	// The card's row finished the extra 5.5, which a source lists beside
 	// a file it keeps, in the sub, as holding 6 and 7. The steps route
 	// reads that file only for an ask naming the show, in the audio it
-	// names (the sub when it names none), and the card's own Continue
+	// names (the sub when it names none), for the numbered copy, and the
+	// card's own Continue
 	// names it: with the switch on it goes past the file, to 8, and the
 	// picker names 8 too. With the switch off, 6.
 	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };

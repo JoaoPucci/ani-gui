@@ -31,9 +31,9 @@ describe('OfferEpisode', () => {
 	it('names the guessed show, and the audio and copy its surface asks in, as a Continue click does', async () => {
 		// With the video sources on, the steps route reads the files the
 		// sources keep only for an ask naming the show, in the audio it
-		// names, for the numbered copy: the card's Continue names them, so a row finished
-		// at an extra beside a file of several episodes goes past the file,
-		// and so must the picker's episode.
+		// names, for the numbered copy: the card's Continue names them, so a
+		// row finished at an extra beside a file of several episodes goes
+		// past the file, and so must the picker's episode.
 		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
 		const stepsAs = vi.fn((id: string) => (id === '7' ? { mode: 'dub', version: 'uncut' } : {}));
 		const episode = new OfferEpisode(ask, stepsAs);
