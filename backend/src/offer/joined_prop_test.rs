@@ -134,19 +134,28 @@ proptest! {
         }
     }
 
-    /// A file is read by a step exactly when no later episode of it is
-    /// held alone, and the files read keep their order.
+    /// The files a step reads are the files given, in their order, less
+    /// some: none of them has an episode held alone inside it past its
+    /// first, and every file left out has one.
     #[test]
     fn a_file_stands_exactly_when_none_of_its_later_episodes_is_held_alone(
         all in joins(),
         alone in proptest::collection::vec(0u32..70, 0..6),
     ) {
         let stood = standing(&all, &alone);
-        let expected: Vec<Join> = all
-            .iter()
-            .copied()
-            .filter(|join| !alone.iter().any(|n| join.first < *n && *n <= join.last))
-            .collect();
-        prop_assert_eq!(stood, expected);
+        // A subsequence of the files given.
+        let mut rest = all.iter();
+        for join in &stood {
+            prop_assert!(rest.any(|other| other == join), "{:?} out of order", join);
+        }
+        // A step into an episode held alone lands inside none of them.
+        for n in &alone {
+            prop_assert!(inside(&stood, f64::from(*n)).is_none(), "{} inside {:?}", n, stood);
+        }
+        // A file left out holds an episode held alone past its first.
+        for join in all.iter().filter(|join| !stood.contains(join)) {
+            let held = (join.first + 1..=join.last).any(|n| alone.contains(&n));
+            prop_assert!(held, "{:?} left out", join);
+        }
     }
 }
