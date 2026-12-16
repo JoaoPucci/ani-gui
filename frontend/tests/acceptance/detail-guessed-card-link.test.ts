@@ -1001,6 +1001,23 @@ describe('the picker, by keyboard and while it links', () => {
 		await until(() => document.activeElement === button(m.detail_link_change()), 'focus on Change');
 	});
 
+	it('gives focus back to Change when closed, though focus had left it as the picker opened', async () => {
+		// A press that waits for the row Play goes on from disables Change
+		// under a busy overlay, which drops focus to the page: the picker
+		// opens with nothing focused to go back to.
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		await until(() => !button(m.detail_link_change())!.disabled, 'Change offered');
+		(document.activeElement as HTMLElement | null)?.blur();
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		(document.activeElement ?? document.body).dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+		);
+		await until(() => target.querySelector('dialog') === null, 'the picker to close');
+		await until(() => document.activeElement === button(m.detail_link_change()), 'focus on Change');
+	});
+
 	it('says it is linking while the link is out', async () => {
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
