@@ -22,9 +22,11 @@ export class LinkPicker {
 	failed = $state(false);
 	chosen = $state<LinkCandidate | null>(null);
 	error = $state<string | null>(null);
-	/** The episode the surface the picker opened from offers for the
-	 *  card — what its card, breadcrumb or player shows — or null when
-	 *  it named none. */
+	/** The episode the surface the picker opened from names for the
+	 *  card's line — Home's card's Continue; on the show page, the one
+	 *  Play opens from the row the page resumes, else Play's rule from
+	 *  the card's line; the player's episode — or null when it named
+	 *  none. */
 	protected shownEpisode = $state<number | null>(null);
 
 	#pickerDeps: LinkDeps;
@@ -42,9 +44,10 @@ export class LinkPicker {
 		return this.offer && this.chosen ? this.chosen.warnings : [];
 	}
 
-	/** The episode the card offers, as the card, the breadcrumb and the
-	 *  player show it: the one the surface named, else the one a
-	 *  Continue click plays for the row's guessed show. */
+	/** The episode the picker names: the one the surface named, else
+	 *  the one a Continue click on the card plays for the row's guessed
+	 *  show — the row's own episode again when it was left part-way, as
+	 *  the card's Continue reopens it. */
 	get episode(): string {
 		return this.offer ? String(this.#episodeNumber(this.offer)) : '';
 	}
@@ -52,7 +55,12 @@ export class LinkPicker {
 	#episodeNumber(offer: LinkOffer): number {
 		return (
 			this.shownEpisode ??
-			continueEpisode(offer.current.id, offer.entry.ep_no, offer.current.episode_count)
+			continueEpisode(
+				offer.current.id,
+				offer.entry.ep_no,
+				offer.current.episode_count,
+				this.#pickerDeps.leftPartWay
+			)
 		);
 	}
 

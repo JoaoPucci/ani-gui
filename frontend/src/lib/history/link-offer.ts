@@ -10,7 +10,7 @@
  * rows a correction covers (`link_verdict.rs` `group_members`, then the
  * card's own listing, `history_link_plan.rs`). What the renderer brings
  * is what only it holds: Continue Watching's match for each row
- * (`resolveKitsuMatchWithTrust`), the episode its surface offers, and
+ * (`resolveKitsuMatchWithTrust`), the episode its surface names, and
  * its session's facts — whether the session was opened from the line
  * as a guess and that guessed play stands ($lib/history/guess-plays.ts),
  * and whether the line was picked on the player in this run
@@ -51,6 +51,9 @@ export interface LinkDeps {
 	link: (card: string, rows: string[], kitsuId: string) => Promise<LinkOutcome>;
 	/** The rows a link from a card would write ($lib/api `historyLinkGroup`). */
 	group: (request: LinkGroupRequest) => Promise<string[]>;
+	/** Whether `episode` of `kitsuId` was left part-way, its position
+	 *  kept ($lib/play/watch-position), as Continue Watching asks it. */
+	leftPartWay?: (kitsuId: string, episode: number) => boolean;
 }
 
 /** The offer: the card's row, and the show it is guessed as. For a

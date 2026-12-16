@@ -135,7 +135,8 @@
 	import { pickResumeEpisode } from '$lib/play/next-episode';
 	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
-	import { markStarted, movePosition, readPosition } from '$lib/play/watch-position';
+	import { leftPartWay as keptPartWay, markStarted, movePosition } from '$lib/play/watch-position';
+	import { openChangeShow } from '$lib/detail/change-show';
 	import { joinResumeRefresh, refreshedResume } from '$lib/detail/resume-refresh';
 	import { warmResumeEpisode } from '$lib/detail/resume-warm';
 	import { settledWithin } from '$lib/detail/resume-join';
@@ -1574,22 +1575,24 @@
 	 *  (resumeEntry populated from the reverse cache), point at the
 	 *  episode AFTER the one they last watched, capped at the show's
 	 *  known episode_count so we don't propose a non-existent ep.
-	 *  Falls back to episode 1. */
-	function defaultEpisode(): number {
+	 *  Falls back to episode 1. `entry` is the row it continues from:
+	 *  the page's resume row, or for the change-show picker of a page
+	 *  that resumes none, the card's line. */
+	function defaultEpisode(entry: HistoryEntry | null = resumeEntry): number {
 		// Delegated to the shared helper so the home Continue Watching
 		// card and this CTA compute the same answer from the same
 		// inputs: no resume entry → 1, mid-show → last + 1, at cap →
 		// last (Replay branch). The cap clamps to the aired count so a
 		// user watched through the aired episodes gets Replay of the
 		// last aired one instead of Continue into an unaired episode.
-		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
+		const last = entry ? parseHistoryEpisode(entry.ep_no) : null;
 		return pickResumeEpisode(last, airedCap(episodeCap, airing), leftPartWay(last));
 	}
 
 	/** Whether the last watched episode was left part-way, its position
 	 *  kept: Play goes back to it instead of on to the next. */
 	function leftPartWay(last: number | null): boolean {
-		return last !== null && Number.isFinite(last) && readPosition(id, last) !== null;
+		return last !== null && Number.isFinite(last) && keptPartWay(id, last);
 	}
 
 	/** Label for the primary action button. Five-state machine
@@ -1755,6 +1758,33 @@
 		// Another action started meanwhile owns the page now.
 		return current() && !actionBusy;
 	}
+
+	/** Whether what Play reads before it names an episode is in: the
+	 *  source's answer, and what has aired of a show still airing. Change
+	 *  waits for the same, so the picker names the episode Play's rule
+	 *  gives, from the row the page resumes or else the card's line. */
+	const playKnown = $derived(availabilityResolved && !airingIsPending);
+
+	/** Open the change-show picker on the episode Play's rule gives,
+	 *  once Play could name it ($lib/detail/change-show): from the row
+	 *  the page resumes (the one Play opens), else the card's line (Play
+	 *  then offers episode 1), counted as the page counts the show. */
+	function onChangeShow() {
+		return openChangeShow({
+			playKnown: () => playKnown,
+			refreshing: () => resumeRefresh.refreshing(),
+			rowSettled: resumeRowSettled,
+			open: () => {
+				const line = linkSession.offer?.entry;
+				if (line) void linkSession.start(defaultEpisode(resumeEntry ?? line));
+			}
+		});
+	}
+
+	// Change, which focus goes back to when the picker closes with
+	// nothing focused as it opened, as can follow a press that waited
+	// under the busy overlay.
+	let changeButton = $state<HTMLButtonElement | null>(null);
 
 	async function onPlay() {
 		if (nothingAiredYet || airingIsPending) return;
@@ -1924,12 +1954,11 @@
 								>
 								<span class="guess-note-ask">{m.detail_link_not_this()}</span>
 								<button
+									bind:this={changeButton}
 									type="button"
 									class="guess-note-change"
-									onclick={() =>
-										void linkSession.start(
-											resumeEntry?.id === linkSession.offer?.entry.id ? defaultEpisode() : undefined
-										)}>{m.detail_link_change()}</button
+									disabled={!playKnown || resumeWaiting}
+									onclick={() => void onChangeShow()}>{m.detail_link_change()}</button
 								>
 							{/if}
 						</p>
@@ -2574,6 +2603,7 @@
 	{#if linkSession.offer}
 		<LinkShowDialog
 			open={linkSession.open}
+			returnFocus={() => changeButton}
 			savedTitle={linkSession.offer.entry.title}
 			episode={linkSession.episode}
 			currentLabel={m.detail_link_shown_now()}
@@ -2800,10 +2830,16 @@
 		cursor: pointer;
 		transition: color var(--dur-fast) var(--ease-out-soft);
 	}
-	.guess-note-change:hover,
+	.guess-note-change:not(:disabled):hover,
 	.guess-note-change:focus-visible {
 		color: var(--bone-100);
 		text-decoration-color: var(--accent);
+	}
+	/* Until the page has what Play reads, and while a press waits for
+	   the row Play goes on from: the picker names an episode by them. */
+	.guess-note-change:disabled {
+		color: var(--bone-400);
+		cursor: progress;
 	}
 
 	/* — Action row. */
