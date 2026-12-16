@@ -657,7 +657,11 @@
 		notify: (notice) => toastStore.push(notice),
 		// The card's show's own Sub or Dub, else the Settings default, as
 		// its resume plays it; none known before the settings are read.
-		audioInForce: (shown) => (config ? audioFor(shown, pickAvailabilityMode(config)) : null)
+		audioInForce: (shown) => (config ? audioFor(shown, pickAvailabilityMode(config)) : null),
+		// The video the card's episode starts, as the card names it: the
+		// picker names it so too ($lib/history/link-unit).
+		unitLast: (kitsuId, episode) =>
+			cardUnitLast(showOffers, kitsuId, episode, versionOf(kitsuId, modeOf(kitsuId)))
 	});
 	const stopHearing = onHistoryLinked(() => void relink.reread().catch(() => {}));
 	// A link answered after the user left Home does nothing here.
@@ -2145,6 +2149,8 @@
 			returnFocus={() => cardButton(linkRow)}
 			savedTitle={cardLink.offer.entry.title}
 			episode={cardLink.episode}
+			unitRange={cardLink.unit.range}
+			unitLast={cardLink.unit.last}
 			currentLabel={m.home_link_on_card()}
 			candidates={cardLink.candidates}
 			failed={cardLink.failed}

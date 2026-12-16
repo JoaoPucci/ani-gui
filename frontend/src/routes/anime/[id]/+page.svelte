@@ -2092,7 +2092,11 @@
 		audioInForce: (shown) => (config ? audioFor(shown, playMode(config)) : null),
 		here: () => page.url.pathname,
 		// The page's own links are heard below, as every other one is.
-		refresh: () => {}
+		refresh: () => {},
+		// The video the episode starts, as the page draws its tile: the
+		// picker names it so too ($lib/history/link-unit).
+		unitLast: (kitsuId, episode) =>
+			kitsuId === id ? (joinStartingAt(episode, offered)?.last ?? null) : null
 	});
 	// Every link answered while the page is on screen, made here or on a
 	// page since left ($lib/history/link-deps.ts), reads the show's
@@ -2904,6 +2908,8 @@
 			open={linkSession.open}
 			savedTitle={linkSession.offer.entry.title}
 			episode={linkSession.episode}
+			unitRange={linkSession.unit.range}
+			unitLast={linkSession.unit.last}
 			currentLabel={m.detail_link_shown_now()}
 			candidates={linkSession.candidates}
 			failed={linkSession.failed}

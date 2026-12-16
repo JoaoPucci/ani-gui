@@ -10,6 +10,8 @@
  * ($lib/history/link-warning `warnsOfCount`).
  */
 
+import { playingUnit, unitRange } from '$lib/play/playing-unit';
+
 /** The picker's video: its episodes as a range, and its last, when it
  *  holds more than one; none otherwise. */
 export interface PickerUnit {
@@ -24,7 +26,8 @@ export const NO_UNIT: PickerUnit = { range: null, last: null };
  *  surface reads it (null: it holds `episode` alone, or nothing is
  *  known); none while the episode is not known. */
 export function pickerUnit(episode: number | undefined, last: number | null): PickerUnit {
-	void episode;
-	void last;
-	return NO_UNIT;
+	if (episode === undefined) return NO_UNIT;
+	const unit = playingUnit(episode, last);
+	const range = unitRange(unit);
+	return range === null ? NO_UNIT : { range, last: unit.last };
 }
