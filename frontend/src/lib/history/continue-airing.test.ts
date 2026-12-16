@@ -141,6 +141,18 @@ describe('createContinueAiring', () => {
 		await expect(airing.settled(current('k1'))).resolves.toMatchObject({ aired: 7 });
 	});
 
+	it('dates pages by the clock when given none', async () => {
+		const changed: string[] = [];
+		const airing = createContinueAiring({
+			read: () => Promise.resolve(FIVE_OUT),
+			onChange: (id) => changed.push(id)
+		});
+		airing.want(current('k1'));
+		await vi.waitFor(() => expect(changed).toEqual(['k1']));
+		airing.notePage('k1', [dated(7, '2020-10-01')]);
+		expect(airing.airing('k1')?.aired).toBe(7);
+	});
+
 	it("reads under the page's signal, so leaving Home cancels a read still out", () => {
 		const page = new AbortController();
 		const read = vi.fn<ContinueAiringDeps['read']>(() => new Promise<AiringStatus>(() => {}));

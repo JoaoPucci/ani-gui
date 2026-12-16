@@ -1066,6 +1066,27 @@ describe('makeStartResume — an airing show', () => {
 		);
 	});
 
+	it('goes on when the schedule could not be read, which gates nothing', async () => {
+		const h = makeHarness({
+			fetchInteractiveCount: noCount,
+			airingFor: () => Promise.reject(new Error('down'))
+		});
+		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 6 }),
+			expect.any(Function)
+		);
+	});
+
+	it('stops at the aired count for a show with no count anywhere', async () => {
+		const h = makeHarness({ fetchInteractiveCount: noCount, airingFor: async () => FIVE_OUT });
+		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', null), null, false);
+		expect(h.deps.resolvePlay).toHaveBeenCalledWith(
+			expect.objectContaining({ episode: 5 }),
+			expect.any(Function)
+		);
+	});
+
 	it('goes on when the schedule is unknown, which gates nothing', async () => {
 		const h = makeHarness({ fetchInteractiveCount: noCount, airingFor: async () => null });
 		await makeStartResume(h.deps)(makeEntry('h1', '5', 'Show'), makeMatch('k1', 12), 12, false);

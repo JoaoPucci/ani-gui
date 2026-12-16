@@ -684,6 +684,21 @@ describe('makeContinueRowReadyHandler — retarget, when what the cap reads chan
 		expect(spy.calls.setEpisode[1]).toEqual(['hist-a', makeKitsuEpisode(4)]);
 	});
 
+	it('does nothing for a row gone from the history since it was placed', async () => {
+		const entry = makeEntry('hist-a', '5', 'Show A');
+		let airing: AiringStatus | null = null;
+		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(6)]));
+		const handle = makeContinueRowReadyHandler({ ...spy.deps, airingFor: () => airing });
+		const match = makeMatch('k-a', 12);
+		handle('hist-a', match, null);
+		await vi.waitFor(() => expect(spy.calls.setEpisode).toHaveLength(1));
+		spy.deps.historyById.delete('hist-a');
+		airing = { aired: 5, next_episode: 6, next_airing_at: null, upcoming: [] };
+		handle.retarget('hist-a', match, null);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(spy.fetchKitsuEpisodes).toHaveBeenCalledTimes(1);
+	});
+
 	it('does nothing for a row it never placed', async () => {
 		const entry = makeEntry('hist-a', '3', 'Show A');
 		const spy = makeSpy([entry], () => Promise.resolve([makeKitsuEpisode(4)]));
