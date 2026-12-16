@@ -341,6 +341,33 @@ describe('the episode the picker names', () => {
 		expect(s.failed).toBe(true);
 	});
 
+	it('names none when the surface could not name it, asking nothing and reading no candidates', async () => {
+		// The show page whose Play's question failed opens the picker with
+		// null: no episode, a list that says it could not load, and a
+		// typed search that fails too.
+		const f = fake();
+		const steps = vi.spyOn(f.deps, 'steps');
+		const candidates = vi.spyOn(f.deps, 'candidates');
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		const askedOnArrival = steps.mock.calls.length;
+		await s.start(null);
+		expect(s.open).toBe(true);
+		expect(s.episode).toBe('');
+		expect(s.unit).toEqual({ range: null, last: null });
+		expect(steps.mock.calls.length).toBe(askedOnArrival);
+		expect(candidates).not.toHaveBeenCalled();
+		expect(s.candidates).toEqual([]);
+		expect(s.failed).toBe(true);
+		await s.search('gintama');
+		expect(s.failed).toBe(true);
+		expect(s.candidates).toEqual([]);
+		// Opened again with an episode named, it names that one.
+		await s.start(4);
+		expect(s.episode).toBe('4');
+		expect(s.failed).toBe(false);
+	});
+
 	it('is the one the backend measures the candidates against', async () => {
 		const asked: number[] = [];
 		const f = fake();
