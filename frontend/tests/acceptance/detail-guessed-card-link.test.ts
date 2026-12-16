@@ -516,6 +516,77 @@ describe('the episode the picker names, for a row left part-way', () => {
 	}
 });
 
+describe('the episode the picker names, as the page’s Play opens it', () => {
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+
+	function switchState(on: boolean, name: string) {
+		if (on) {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		}
+		// A backend launched in this switch state: no steps answer kept
+		// from another case is taken again.
+		factsSeen(`${name}-${on}-before`);
+		factsSeen(`${name}-${on}`);
+	}
+
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	async function pickerText(): Promise<string> {
+		await openShowPage(GUESS, { guessed: CARD });
+		await until(hasNote, 'the matched-from line');
+		// The page's count and the row it resumes are in.
+		await settle();
+		button(m.detail_link_change())!.click();
+		await until(() => target.querySelector('dialog') !== null, 'the picker');
+		return target.querySelector('dialog')!.textContent ?? '';
+	}
+
+	for (const on of [true, false]) {
+		it(`is the one Play opens when the page resumes a newer row than the card’s line, with the switch ${on ? 'on' : 'off'}`, async () => {
+			// The card's line is at 5 and records no show. A later play of
+			// the guess, on another listing, finished episode 6 and
+			// recorded the guessed show: the page resumes that row, as
+			// Continue Watching shows it, and its Play continues at 7.
+			switchState(on, 'newer-row');
+			rows = [
+				{ ep_no: '5', id: CARD, title: TITLE },
+				{ ep_no: '6', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+			];
+			const text = await pickerText();
+			expect(button(m.detail_play_button_resume({ episode: '7' }))).not.toBeNull();
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '7', title: TITLE }));
+		});
+
+		it(`is counted as the page counts the show, not by Kitsu’s count alone, with the switch ${on ? 'on' : 'off'}`, async () => {
+			// Kitsu lists 26 episodes, but the source has 5: the page counts
+			// 5, as the card does, so the line, finished at 5, goes no
+			// further than 5, as the page's Play would take it.
+			switchState(on, 'page-count');
+			server.use(
+				http.post(`${API_BASE}/api/availability`, () =>
+					HttpResponse.json<AvailabilityResponse>(
+						availabilityAnswer({
+							available: true,
+							episode_count: 5,
+							extra_episodes: [],
+							episode_count_approximate: false
+						})
+					)
+				)
+			);
+			const text = await pickerText();
+			expect(text).toContain(m.detail_link_dialog_body({ episode: '5', title: TITLE }));
+			expect(text).not.toContain(m.detail_link_dialog_body({ episode: '6', title: TITLE }));
+		});
+	}
+});
+
 describe('the picker of a page whose Continue starts a video of several', () => {
 	// The row saved 5, and the page's Continue offers 6. With the video
 	// sources on, the show's sources keep 6 and 7 as one video, which
@@ -646,8 +717,8 @@ describe('the picker of a page whose Continue starts a video of several', () => 
 });
 
 describe('the episode the picker names for a row the page does not resume', () => {
-	// The page resumes another row, one the special's own listing
-	// recorded, so the picker asks where the card's Continue goes itself.
+	// No row records the show, so the page resumes none, and the picker
+	// asks where the card's line goes itself, as the page's Play would.
 	// The card's row finished the extra 6.5, which a source lists beside
 	// a file it keeps, in the sub, as holding 6 and 7: on from 6.5 is 7,
 	// inside that file. The steps route reads the file only for an ask
@@ -668,10 +739,7 @@ describe('the episode the picker names for a row the page does not resume', () =
 		// from another case is taken again.
 		factsSeen(`unresumed-${on}-before`);
 		factsSeen(`unresumed-${on}`);
-		rows = [
-			{ ep_no: '6.5', id: CARD, title: TITLE },
-			{ ep_no: '2', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
-		];
+		rows = [{ ep_no: '6.5', id: CARD, title: TITLE }];
 		server.use(
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 				const body = (await request.json()) as StepsAsks;
@@ -913,42 +981,25 @@ describe('the audio a correction from the show page carries', () => {
 
 describe('the change-show picker, opened while the page goes', () => {
 	it('opens nothing once a navigation away started while its episode was asked', async () => {
-		// The card's own row is the page's: the picker opens where the
-		// page's Continue goes, and the question for that is held.
-		// Episode 7, which no other case here stands at: answers are kept
-		// for the session, and a kept one is not asked again.
-		rows = rows.map((r) => (r.id === CARD ? { ...r, ep_no: '7', kitsu_id: GUESS } : r));
-		await markWatched({
-			title: TITLE,
-			episode: '7',
-			mode: 'sub',
-			guess_row: CARD,
-			guess_id: GUESS
-		});
+		// The page resumes a row of its own, newer than the card's line:
+		// the picker opens where the page's Play goes, and the question
+		// for that is held. Episode 7, which no other case here stands
+		// at: answers are kept for the session, and a kept one is not
+		// asked again.
+		rows = [
+			...rows,
+			{ ep_no: '7', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+		];
 		let release!: () => void;
 		const held = new Promise<void>((r) => (release = r));
 		let asked = 0;
 		forgetNavigationListeners();
 		server.use(
-			// The source lists 24 of Kitsu's 26: the page counts 24, the
-			// picker's own question Kitsu's 26.
-			http.post(`${API_BASE}/api/availability`, () =>
-				HttpResponse.json<AvailabilityResponse>(
-					availabilityAnswer({
-						available: true,
-						episode_count: 24,
-						extra_episodes: [],
-						episode_count_approximate: false
-					})
-				)
-			),
 			http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
 				const body = (await request.json()) as StepsAsks;
-				// Where the page's Continue goes, once the show's count is
-				// in: only that is held. Both questions name the show, its
-				// audio and the row's episode; the page's counts the show as
-				// the page does.
-				if (body.asks.some((a) => a.kitsu_id === GUESS && a.cap === 24)) {
+				// Where the page's Play goes, from the row it resumes: only
+				// that is held. The picker's own question is the line's, at 5.
+				if (body.asks.some((a) => a.kitsu_id === GUESS && a.last_watched === 7)) {
 					asked += 1;
 					await held;
 				}

@@ -52,6 +52,17 @@ describe('OfferEpisode', () => {
 		]);
 	});
 
+	it('asks with the count the surface draws with, over the guessed show’s', async () => {
+		const ask = vi.fn(async (a: StepsAsk[]) => fakeSteps(a));
+		const episode = new OfferEpisode(ask, (id) => (id === '7' ? { cap: 4 } : {}));
+		await episode.ask(offer(28));
+		expect(ask.mock.calls[0][0]).toEqual([
+			{ cap: 4, last_watched: 4, left_part_way: false, kitsu_id: '7' }
+		]);
+		// Finished at the surface's last episode: that one again.
+		expect(episode.now(null)).toBe(4);
+	});
+
 	it('takes the episode the surface named over the answer', async () => {
 		const episode = new OfferEpisode(async (a) => fakeSteps(a));
 		await episode.ask(offer(28));
