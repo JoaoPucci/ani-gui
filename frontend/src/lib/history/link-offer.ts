@@ -55,6 +55,9 @@ export interface LinkDeps {
 	/** Where a card's Continue goes, as the backend answers it
 	 *  ($lib/availability/steps-ask `askSteps`). */
 	steps: (asks: StepsAsk[]) => Promise<Steps[]>;
+	/** Whether `episode` of `kitsuId` was left part-way, its position
+	 *  kept ($lib/play/watch-position), as Continue Watching asks it. */
+	leftPartWay?: (kitsuId: string, episode: number) => boolean;
 }
 
 /** The offer: the card's row, and the show it is guessed as. For a
