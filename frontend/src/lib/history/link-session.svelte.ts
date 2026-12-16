@@ -137,6 +137,10 @@ export class LinkSession extends LinkPicker {
 		const offer = this.offer;
 		if (!offer) return;
 		this.shownEpisode = episode ?? null;
+		// Named none, where the row's Continue goes is asked again in the
+		// audio and copy the surface plays as the picker opens: unchanged
+		// since the arrival, the answer it had stands.
+		if (episode === undefined) void this.episodes.ask(offer);
 		this.open = true;
 		this.group = null;
 		// The latest opening's answer stands; a history that cannot be
