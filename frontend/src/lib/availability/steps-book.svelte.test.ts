@@ -645,3 +645,58 @@ describe('StepsBook.lapsed, across places', () => {
 		}
 	});
 });
+
+describe('StepsBook.failed', () => {
+	it('says the question for the place held now failed, and no longer once it is answered', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		expect(book.failed()).toBe(false);
+		asks[0].answer(false);
+		await book.settled();
+		expect(book.failed()).toBe(true);
+		// Asked again, it still says so while the question is out: nothing
+		// is known yet.
+		const acted = book.when('a');
+		expect(book.failed()).toBe(true);
+		asks[1].answer(true);
+		await acted;
+		expect(book.failed()).toBe(false);
+		book.end();
+	});
+
+	it('is no failure for a place the page moved to, nor for one come back to and asked again', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		asks[0].answer(false);
+		await book.settled();
+		expect(book.failed()).toBe(true);
+		book.update({ a: watched(6) });
+		expect(book.failed()).toBe(false);
+		asks[1].answer(true);
+		await book.settled();
+		book.update({ a: watched(5) });
+		expect(book.failed()).toBe(false);
+		asks[2].answer(false);
+		await book.settled();
+		expect(book.failed()).toBe(true);
+		book.end();
+	});
+
+	it('is no failure while an older place is drawn and the one held now is out', async () => {
+		const { ask, asks } = gated();
+		const book = new StepsBook(ask);
+		book.update({ a: watched(5) });
+		asks[0].answer(true);
+		await book.settled();
+		book.update({ a: watched(6) });
+		expect(book.failed()).toBe(false);
+		asks[1].answer(false);
+		await book.settled();
+		// The answer drawn is for another place: the one held now failed.
+		expect(book.of('a')?.resume.episode).toBe(6);
+		expect(book.failed()).toBe(true);
+		book.end();
+	});
+});
