@@ -2,8 +2,9 @@
  * The episode a link offer's card plays on, as the backend answers it
  * ($lib/availability/steps-book): the one the surface the picker opened
  * from named, else the one a Continue click plays for the row's guessed
- * show. Split from $lib/history/link-picker.svelte.ts for the per-file
- * complexity bar.
+ * show — the row's own episode again when it was left part-way, as the
+ * card's Continue reopens it. Split from $lib/history/link-picker.svelte.ts
+ * for the per-file complexity bar.
  */
 
 import { parseHistoryEpisode } from '$lib/play/episode-number';
@@ -14,20 +15,30 @@ import type { LinkOffer } from './link-offer';
 export class OfferEpisode {
 	// Where the offer's card goes on Continue, as the backend answers it.
 	#steps: StepsBook;
+	// Whether an episode of a show was left part-way, as the card asks.
+	#leftPartWay: ((kitsuId: string, episode: number) => boolean) | undefined;
 
-	constructor(ask: (asks: StepsAsk[]) => Promise<Steps[]>) {
+	constructor(
+		ask: (asks: StepsAsk[]) => Promise<Steps[]>,
+		leftPartWay?: (kitsuId: string, episode: number) => boolean
+	) {
 		this.#steps = new StepsBook(ask);
+		this.#leftPartWay = leftPartWay;
 	}
 
 	/** Ask where a Continue click on the card of `offer` goes — with
 	 *  the guessed show's count, as the card's own click does before its
-	 *  cap is measured — settling once that is answered. */
+	 *  cap is measured, and whether the row's episode of that show was
+	 *  left part-way, as the card asks it — settling once that is
+	 *  answered. */
 	ask(offer: LinkOffer | null): Promise<void> {
 		if (offer) {
+			const last = parseHistoryEpisode(offer.entry.ep_no);
 			this.#steps.update({
 				offer: {
 					cap: offer.current.episode_count,
-					last_watched: parseHistoryEpisode(offer.entry.ep_no)
+					last_watched: last,
+					left_part_way: last !== null && (this.#leftPartWay?.(offer.current.id, last) ?? false)
 				}
 			});
 		}
