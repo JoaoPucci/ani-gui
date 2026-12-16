@@ -279,24 +279,9 @@ fn whole(episode: Option<f64>) -> Option<u32> {
 /// route reads only what this machine keeps.
 pub const HOLE_RECHECK_SECS: u32 = 60;
 
-/// `answer` with Next and auto-play stopped at a plain hole: the step
-/// on is closed when it is a whole episode `hole` says nobody has, and
-/// the answer then holds for [`HOLE_RECHECK_SECS`]. Only the step on
-/// stops; nothing is skipped.
-#[must_use]
-pub fn stopped_at_hole(mut answer: ShowSteps, hole: impl Fn(u32) -> bool) -> ShowSteps {
-    if let Some(around) = answer.steps.around.as_mut() {
-        if around.next.open && whole(Some(around.next.episode)).is_some_and(hole) {
-            around.next.open = false;
-            answer.recheck_in = Some(HOLE_RECHECK_SECS);
-        }
-    }
-    answer
-}
-
 #[path = "steps_joined_read.rs"]
 mod read;
-pub use read::{answers, kept_for};
+pub use read::{answers, kept_for, stopped_at_hole};
 
 #[cfg(test)]
 #[path = "steps_joined_test.rs"]

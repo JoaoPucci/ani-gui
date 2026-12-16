@@ -15,7 +15,7 @@ import { visitSeries, type Visit } from '$lib/navigation/visit';
 import type { LinkCandidate, LinkWarning } from '$lib/api';
 import { loadCandidates, searchCandidates, type LinkDeps, type LinkOffer } from './link-offer';
 import { OfferEpisode } from './link-episode';
-import { pickerUnit, type PickerUnit } from './link-unit';
+import type { PickerUnit } from './link-unit';
 
 export class LinkPicker {
 	offer = $state<LinkOffer | null>(null);
@@ -63,12 +63,7 @@ export class LinkPicker {
 	 *  ($lib/history/link-unit): its range and last episode when it holds
 	 *  several, none otherwise or while the episode is not known. */
 	get unit(): PickerUnit {
-		const offer = this.offer;
-		const episode = offer ? this.episodes.now(this.shownEpisode) : undefined;
-		const lastOf = this.#pickerDeps.unitLast;
-		const last =
-			offer && episode !== undefined && lastOf ? lastOf(offer.current.id, episode) : null;
-		return pickerUnit(episode, last);
+		return this.episodes.unit(this.offer, this.shownEpisode, this.#pickerDeps.unitLast);
 	}
 
 	/** Begin the reads of an arrival, cancelling those of the one before. */

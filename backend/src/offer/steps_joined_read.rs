@@ -1,6 +1,7 @@
 //! What the steps route reads in the video sources' mode: the files
 //! the switched-on sources keep as joined, and the notes that make a
-//! plain hole ([`super`]). Split from the pure steps so each file stays
+//! plain hole ([`super`]), and the step on a hole stops
+//! ([`stopped_at_hole`]). Split from the pure steps so each file stays
 //! inside the complexity ratchet's per-file bar.
 
 use std::sync::Arc;
@@ -8,7 +9,8 @@ use std::sync::Arc;
 use super::super::steps::steps;
 use super::super::Mode;
 use super::{
-    steps_across, stopped_at_hole, together, Join, ShowAnswers, ShowAsk, ShowAsks, ShowSteps,
+    steps_across, together, whole, Join, ShowAnswers, ShowAsk, ShowAsks, ShowSteps,
+    HOLE_RECHECK_SECS,
 };
 use crate::app::AppState;
 use crate::sources::facts::ShowScope;
@@ -87,4 +89,19 @@ pub async fn answers(state: &Arc<AppState>, asks: &ShowAsks) -> ShowAnswers {
             })
             .collect(),
     }
+}
+
+/// `answer` with Next and auto-play stopped at a plain hole: the step
+/// on is closed when it is a whole episode `hole` says nobody has, and
+/// the answer then holds for [`HOLE_RECHECK_SECS`]. Only the step on
+/// stops; nothing is skipped.
+#[must_use]
+pub fn stopped_at_hole(mut answer: ShowSteps, hole: impl Fn(u32) -> bool) -> ShowSteps {
+    if let Some(around) = answer.steps.around.as_mut() {
+        if around.next.open && whole(Some(around.next.episode)).is_some_and(hole) {
+            around.next.open = false;
+            answer.recheck_in = Some(HOLE_RECHECK_SECS);
+        }
+    }
+    answer
 }

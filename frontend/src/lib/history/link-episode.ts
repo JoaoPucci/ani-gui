@@ -10,6 +10,7 @@ import { parseHistoryEpisode } from '$lib/play/episode-number';
 import { StepsBook } from '$lib/availability/steps-book.svelte';
 import type { Steps, StepsAsk } from '$lib/availability/steps';
 import type { LinkOffer } from './link-offer';
+import { pickerUnit, type PickerUnit } from './link-unit';
 
 export class OfferEpisode {
 	// Where the offer's card goes on Continue, as the backend answers it.
@@ -50,6 +51,21 @@ export class OfferEpisode {
 	 *  answered. */
 	now(shown: number | null): number | undefined {
 		return shown ?? this.#steps.now('offer')?.resume.episode;
+	}
+
+	/** The video {@link now} starts for `offer`, its last episode as the
+	 *  surface reads it (`lastOf`, $lib/history/link-unit): its range and
+	 *  last episode when it holds several, none otherwise, with no offer
+	 *  or while the episode is not known. */
+	unit(
+		offer: LinkOffer | null,
+		shown: number | null,
+		lastOf?: (kitsuId: string, episode: number) => number | null
+	): PickerUnit {
+		const episode = offer ? this.now(shown) : undefined;
+		const last =
+			offer && episode !== undefined && lastOf ? lastOf(offer.current.id, episode) : null;
+		return pickerUnit(episode, last);
 	}
 
 	/** {@link now} as the picker names it: empty while it is not
