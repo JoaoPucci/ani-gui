@@ -24,7 +24,10 @@
 //! the first episode after everything it covers, and so does a step
 //! from an extra beside one that would land inside it; back onto one
 //! goes to its first episode, and a place saved inside one opens the
-//! file where that episode begins. Every function here is pure.
+//! file where that episode begins. A file holding a later episode a
+//! switched-on source is known to hold on its own is not one a step
+//! reads ([`standing`]), so a step into that episode lands on it. Every
+//! function here is pure.
 
 use serde::Serialize;
 
