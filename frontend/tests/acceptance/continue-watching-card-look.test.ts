@@ -506,35 +506,49 @@ describe('Continue Watching card artwork', () => {
 		expect(looks.seen).toEqual([`image | ${THUMB} | Cowboy Bebop Episode title 4`]);
 	});
 
-	it('keeps its remembered artwork on a return to Home, naming no episode, once where it goes cannot be asked', async () => {
-		server.use(...rowHandlers());
-		app = mount(HomePage, { target });
-		await until(() => imageSource() === THUMB, 'the first visit to settle');
-		await until(() => cell()?.textContent?.includes('Episode title 4') === true, 'its details');
-		unmount(app);
-		app = null;
+	it.each([false, true])(
+		'keeps its remembered artwork on a return to Home, naming no episode, once where it goes cannot be asked (switch on: %s)',
+		async (on) => {
+			const flags = (window as unknown as { aniGui?: { flags?: Record<string, boolean> } }).aniGui;
+			if (on) {
+				(window as unknown as { aniGui?: unknown }).aniGui = {
+					...flags,
+					flags: { ...flags?.flags, video_sources: true }
+				};
+			}
+			try {
+				server.use(...rowHandlers());
+				app = mount(HomePage, { target });
+				await until(() => imageSource() === THUMB, 'the first visit to settle');
+				await until(() => cell()?.textContent?.includes('Episode title 4') === true, 'its details');
+				unmount(app);
+				app = null;
 
-		// No answer kept from the first visit is taken again, and the
-		// question fails past its waits.
-		factsSeen('remembered-unanswered-before');
-		factsSeen('remembered-unanswered');
-		server.use(
-			...rowHandlers(),
-			http.post(`${API_BASE}/api/availability/steps`, () => errorAnswer(500))
-		);
-		const looks = watchLooks();
-		app = mount(HomePage, { target });
-		await until(
-			() => cell()?.textContent?.includes(m.detail_play_unchecked()) === true,
-			'the card to say it could not check',
-			15_000
-		);
-		looks.stop();
-		// The artwork never moves: the still it was drawn with stays.
-		expect(looks.seen.every((a) => a.startsWith(`image | ${THUMB} |`))).toBe(true);
-		expect(cell()!.querySelector('.resume-ep-tag')).toBeNull();
-		expect(cell()!.textContent).not.toContain('Episode title 4');
-	});
+				// No answer kept from the first visit is taken again, and the
+				// question fails past its waits.
+				factsSeen(`remembered-unanswered-${on}-before`);
+				factsSeen(`remembered-unanswered-${on}`);
+				server.use(
+					...rowHandlers(),
+					http.post(`${API_BASE}/api/availability/steps`, () => errorAnswer(500))
+				);
+				const looks = watchLooks();
+				app = mount(HomePage, { target });
+				await until(
+					() => cell()?.textContent?.includes(m.detail_play_unchecked()) === true,
+					'the card to say it could not check',
+					15_000
+				);
+				looks.stop();
+				// The artwork never moves: the still it was drawn with stays.
+				expect(looks.seen.every((a) => a.startsWith(`image | ${THUMB} |`))).toBe(true);
+				expect(cell()!.querySelector('.resume-ep-tag')).toBeNull();
+				expect(cell()!.textContent).not.toContain('Episode title 4');
+			} finally {
+				(window as unknown as { aniGui?: unknown }).aniGui = flags;
+			}
+		}
+	);
 
 	it('gives a card whose episode moves on this visit its own full wait', async () => {
 		const THUMB_5 = 'https://media.kitsu.app/episodes/5/thumb.jpg';
