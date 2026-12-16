@@ -445,3 +445,38 @@ describe('play route — the player-error overlay offers Reload only where it ca
 		expectDeadEnd();
 	});
 });
+
+// The switch every step goes through refuses any episode of a show the
+// provider no longer lists in the chosen audio, as the episode tiles
+// show. Previous and Next say so too, rather than staying enabled for a
+// press that goes nowhere, and their keys go by the same answer.
+describe('play route — Previous and Next on a show the provider no longer lists', () => {
+	const stepButton = (label: string) =>
+		target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+	const press = (key: string) =>
+		document.body.dispatchEvent(
+			new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+		);
+
+	it('are disabled, and their keys start nothing', async () => {
+		useHandlers({ availability: { available: false, episode_count: null } });
+		const { read } = watchPageFetches();
+		setUrl(`/play/${KITSU_ID}`, { session: 'session-1', episode: '2', kind: 'mp4' });
+		app = mount(PlayPage, { target });
+		await until(() => playerVideoInSlot(), 'the video in its slot');
+		await until(() => (target.textContent ?? '').includes(TITLE), 'the show detail');
+		await availabilityApplied(read);
+
+		const previous = stepButton(m.play_episode_nav_previous_aria_label());
+		const next = stepButton(m.play_episode_nav_next_aria_label());
+		expect(previous?.disabled).toBe(true);
+		expect(next?.disabled).toBe(true);
+
+		press('p');
+		press('n');
+		await new Promise((r) => setTimeout(r, 30));
+		// No switch: no play is described here, and a resolve sent anyway
+		// fails the scenario through the acceptance guard.
+		expect(target.querySelector('section.player-frame.player-busy')).toBeNull();
+	});
+});

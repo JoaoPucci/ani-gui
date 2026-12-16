@@ -2,18 +2,20 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { stepsEnabled, type StepFacts } from './step-enabled';
 
-const open: StepFacts = {
+const open = {
 	previousOpen: true,
 	nextOpen: true,
 	switching: false,
-	airingPending: false
-};
+	airingPending: false,
+	delisted: false
+} as StepFacts;
 
 const facts = fc.record({
 	previousOpen: fc.boolean(),
 	nextOpen: fc.boolean(),
 	switching: fc.boolean(),
-	airingPending: fc.boolean()
+	airingPending: fc.boolean(),
+	delisted: fc.boolean()
 });
 
 describe('stepsEnabled', () => {
@@ -39,14 +41,23 @@ describe('stepsEnabled', () => {
 		});
 	});
 
-	it('takes a step only when it has somewhere to go and no switch is on its way', () => {
+	it('takes neither step on a show the provider no longer lists', () => {
+		// The switch refuses every episode of it, as the episode tiles show.
+		expect(stepsEnabled({ ...open, delisted: true } as StepFacts)).toEqual({
+			previous: false,
+			next: false
+		});
+	});
+
+	it('takes a step only with somewhere to go, no switch on its way, and the show listed', () => {
 		fc.assert(
 			fc.property(facts, (f) => {
 				const steps = stepsEnabled(f);
-				expect(steps.previous).toBe(f.previousOpen && !f.switching);
+				expect(steps.previous).toBe(f.previousOpen && !f.switching && !f.delisted);
 				if (steps.next) {
 					expect(f.nextOpen).toBe(true);
 					expect(f.switching).toBe(false);
+					expect(f.delisted).toBe(false);
 				}
 			})
 		);
