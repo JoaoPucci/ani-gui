@@ -22,10 +22,11 @@ export class LinkPicker {
 	failed = $state(false);
 	chosen = $state<LinkCandidate | null>(null);
 	error = $state<string | null>(null);
-	/** The episode the surface the picker opened from offers for the
-	 *  card — Home's card's Continue, the show page's Play (or Play's
-	 *  rule from the card's line), the player's episode — or null when
-	 *  it named none. */
+	/** The episode the surface the picker opened from names for the
+	 *  card's line — Home's card's Continue; on the show page, the one
+	 *  Play opens from the row the page resumes, else Play's rule from
+	 *  the card's line; the player's episode — or null when it named
+	 *  none. */
 	protected shownEpisode = $state<number | null>(null);
 
 	#pickerDeps: LinkDeps;

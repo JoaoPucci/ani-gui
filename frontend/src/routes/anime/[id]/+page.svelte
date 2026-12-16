@@ -1762,9 +1762,6 @@
 	 *  source's answer, and what has aired of a show still airing. Change
 	 *  waits for the same, so the picker names the episode Play's rule
 	 *  gives, from the row the page resumes or else the card's line. */
-	// Change, which focus goes back to when the picker closes: a press
-	// that waited under the busy overlay left focus on nothing.
-	let changeButton = $state<HTMLButtonElement | null>(null);
 	const playKnown = $derived(availabilityResolved && !airingIsPending);
 
 	/** Open the change-show picker on the episode Play's rule gives,
@@ -1778,6 +1775,11 @@
 		if (!playKnown || !linkSession.offer) return;
 		void linkSession.start(defaultEpisode(resumeEntry ?? linkSession.offer.entry));
 	}
+
+	// Change, which focus goes back to when the picker closes with
+	// nothing focused as it opened, as after a press that waited under
+	// the busy overlay.
+	let changeButton = $state<HTMLButtonElement | null>(null);
 
 	async function onPlay() {
 		if (nothingAiredYet || airingIsPending) return;
@@ -2828,8 +2830,8 @@
 		color: var(--bone-100);
 		text-decoration-color: var(--accent);
 	}
-	/* Until the page has what Play reads: the picker names an episode
-	   by it. */
+	/* Until the page has what Play reads, and while a press waits for
+	   the row Play goes on from: the picker names an episode by them. */
 	.guess-note-change:disabled {
 		color: var(--bone-400);
 		cursor: progress;
