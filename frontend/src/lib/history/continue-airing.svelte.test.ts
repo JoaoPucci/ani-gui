@@ -306,3 +306,18 @@ describe('rowsOfShow', () => {
 		]);
 	});
 });
+
+describe('once Home is left', () => {
+	it('tells the page nothing more', async () => {
+		const leave = new AbortController();
+		const schedule = defer<AiringStatus>();
+		const { airing, changed, timers } = book(() => schedule.promise, { signal: leave.signal });
+		airing.want(current('k1'));
+		leave.abort();
+		timers[0]();
+		schedule.resolve(FIVE_OUT);
+		await airing.settled(current('k1'));
+		airing.notePage('k1', [dated(7, '2026-12-16')]);
+		expect(changed).toEqual([]);
+	});
+});
