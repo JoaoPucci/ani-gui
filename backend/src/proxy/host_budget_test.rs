@@ -1325,3 +1325,81 @@ async fn a_waiting_probe_does_not_stall_a_player_taking_turns_with_a_download() 
     download.abort();
     probe.abort();
 }
+
+/// A cached row's probe never takes a token while a player request
+/// waits in the host's line, even with tokens on hand: those are the
+/// player's next requests. It goes once the line is empty. The line is
+/// held here as a waiting player holds it. A real player waits there
+/// only while there is no token it may take, and then comes due on the
+/// same tick a probe ignoring the line would, which would leave the
+/// order to the scheduler.
+#[tokio::test(start_paused = true)]
+async fn a_probe_never_takes_a_token_while_a_player_waits_in_the_line() {
+    let budget = HostBudget::fresh();
+    let host = "cdn.example:443";
+    let line = budget.line(host);
+    let player_waiting = line.lock().await;
+    let probe = {
+        let budget = Arc::clone(&budget);
+        tokio::spawn(async move { budget.admit_probe(host).await })
+    };
+    tokio::time::sleep(SEGMENT_REFILL * 3).await;
+    assert!(
+        !probe.is_finished(),
+        "the probe took a token while the player waited in the line"
+    );
+    // Never fetched from, the host has no bucket yet; one taken from
+    // would show the token gone.
+    let on_hand = budget.on_hand(host);
+    assert!(
+        on_hand.is_none() || on_hand == Some(f64::from(SEGMENT_BURST)),
+        "the tokens are still the player's: {on_hand:?}"
+    );
+    drop(player_waiting);
+    tokio::time::timeout(SEGMENT_REFILL * 2, probe)
+        .await
+        .expect("the probe goes once the line is empty")
+        .expect("the probe ends");
+}
+
+/// Background traffic never takes a token while a cached row's probe
+/// waits at the host, even with tokens above its reserve on hand: the
+/// probe goes first. A probe that found a player in the line waits out
+/// a refill whatever the bucket holds, and is still asleep when the
+/// player has gone; background traffic looking then finds the line
+/// empty and tokens above its reserve, and leaves them to the probe.
+#[tokio::test(start_paused = true)]
+async fn background_traffic_never_takes_a_token_while_a_probe_waits() {
+    let budget = HostBudget::fresh();
+    let host = "cdn.example:443";
+    let line = budget.line(host);
+    let player_waiting = line.lock().await;
+    // Both find the player in the line and sleep a refill: the
+    // background request first, so it is first to look again.
+    let background = {
+        let budget = Arc::clone(&budget);
+        tokio::spawn(async move { budget.admit_background(host).await })
+    };
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    let probe = {
+        let budget = Arc::clone(&budget);
+        tokio::spawn(async move { budget.admit_probe(host).await })
+    };
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    assert!(
+        budget.probe_waiting(host),
+        "the probe waits behind the player"
+    );
+    drop(player_waiting);
+    // Past the probe's next look, before the background request's.
+    tokio::time::sleep(SEGMENT_REFILL).await;
+    assert!(
+        !background.is_finished(),
+        "background traffic took a token while a probe waited"
+    );
+    assert!(probe.is_finished(), "the probe went first");
+    tokio::time::timeout(SEGMENT_REFILL * 2, background)
+        .await
+        .expect("background traffic goes once no probe waits")
+        .expect("the request ends");
+}

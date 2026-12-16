@@ -310,6 +310,63 @@ impl Queue {
     }
 }
 
+/// Tokio's clock, paused and held still while real work runs: a
+/// request out on the network, a process. Paused alone, the clock
+/// jumps to the next timer whenever the runtime is idle, and a request
+/// still out lets it jump past every deadline set on the way; held, it
+/// does not move at all ([`freeze`]), so nothing the subject times can
+/// run out or come due however long the machine takes. A subject that
+/// waits on a timer while the clock is held waits until the hold gives
+/// up, after [`QUEUE_DEADLINE`] of real time: the clock then runs on the
+/// real clock from where it stood, so what the test reads off it shows
+/// the wait, and [`Frozen::thaw`] fails the test.
+pub(crate) struct Frozen {
+    hold: std::sync::mpsc::Sender<()>,
+    standing: tokio::task::JoinHandle<bool>,
+}
+
+/// Pause tokio's clock and hold it still until [`Frozen::thaw`]. The
+/// test must run on a current-thread runtime: tokio holds a paused
+/// clock still while a blocking task runs only there, and the hold is
+/// one.
+#[must_use = "a clock held and never thawed stays paused"]
+pub(crate) fn freeze() -> Frozen {
+    tokio::time::pause();
+    let runtime = tokio::runtime::Handle::current();
+    let (hold, still) = std::sync::mpsc::channel::<()>();
+    // Whether the hold gave up before the test let it go, giving the
+    // clock back to the real one as it did.
+    let standing = tokio::task::spawn_blocking(move || {
+        let gave_up = matches!(
+            still.recv_timeout(QUEUE_DEADLINE),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        );
+        if gave_up {
+            let _runtime = runtime.enter();
+            tokio::time::resume();
+        }
+        gave_up
+    });
+    Frozen { hold, standing }
+}
+
+impl Frozen {
+    /// Let the clock run again, on the real clock from where it stood.
+    ///
+    /// # Panics
+    /// When the hold gave up first: something waited on a timer while
+    /// the clock was held.
+    pub(crate) async fn thaw(self) {
+        drop(self.hold);
+        let gave_up = self.standing.await.expect("the clock's hold ends");
+        assert!(
+            !gave_up,
+            "the clock was held for {QUEUE_DEADLINE:?} of real time: something waited on a timer"
+        );
+        tokio::time::resume();
+    }
+}
+
 /// A bounded wait timed on tokio's clock, from the call
 /// ([`paused_once`], [`frozen_until`]): how long it took, the latest it
 /// can have set its deadline, and when it reached its hold.
@@ -612,4 +669,27 @@ async fn a_wait_whose_deadline_grew_is_seen_past_the_one_it_was_given() {
     gate.release();
     let _ = held.await;
     let _ = timed.ended_by(std::time::Duration::from_millis(300), "a grown deadline");
+}
+
+/// A held clock does not move while real work runs, and a thawed one
+/// runs again from where it stood.
+#[tokio::test]
+async fn a_frozen_clock_stands_still_through_real_work_and_runs_once_thawed() {
+    let frozen = freeze();
+    let start = tokio::time::Instant::now();
+    // A timer due an hour on, which a clock merely paused would jump to
+    // while the runtime waits on the work.
+    let due = tokio::spawn(tokio::time::sleep(std::time::Duration::from_secs(3600)));
+    let (done, work) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let _ = done.send(());
+    });
+    work.await.expect("the work ends");
+    assert_eq!(tokio::time::Instant::now(), start, "the clock stood still");
+    assert!(!due.is_finished(), "nothing came due");
+    frozen.thaw().await;
+    due.abort();
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    assert!(tokio::time::Instant::now() > start, "the clock runs again");
 }
