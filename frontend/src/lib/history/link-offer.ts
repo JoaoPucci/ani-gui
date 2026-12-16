@@ -60,6 +60,10 @@ export interface LinkDeps {
 	 *  card, the show page's tiles); null otherwise. Omitted, a surface
 	 *  that names its own (the player) or none. */
 	unitLast?: (kitsuId: string, episode: number) => number | null;
+	/** The audio and copy the surface asks the show `kitsuId`'s steps
+	 *  in, as its own Continue does. Omitted, a surface that names the
+	 *  episode itself (Home's card, the player). */
+	stepsAs?: (kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>;
 }
 
 /** The offer: the card's row, and the show it is guessed as. For a

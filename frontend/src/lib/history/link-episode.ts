@@ -15,8 +15,12 @@ export class OfferEpisode {
 	// Where the offer's card goes on Continue, as the backend answers it.
 	#steps: StepsBook;
 
-	constructor(ask: (asks: StepsAsk[]) => Promise<Steps[]>) {
+	constructor(
+		ask: (asks: StepsAsk[]) => Promise<Steps[]>,
+		stepsAs?: (kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>
+	) {
 		this.#steps = new StepsBook(ask);
+		void stepsAs;
 	}
 
 	/** Ask where a Continue click on the card of `offer` goes — with

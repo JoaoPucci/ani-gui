@@ -41,7 +41,7 @@ export class LinkPicker {
 
 	constructor(deps: LinkDeps) {
 		this.#pickerDeps = deps;
-		this.episodes = new OfferEpisode(deps.steps);
+		this.episodes = new OfferEpisode(deps.steps, deps.stepsAs);
 	}
 
 	/** What the chosen show would be worth a second look for, as the
