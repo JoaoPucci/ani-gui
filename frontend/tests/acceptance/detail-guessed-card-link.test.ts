@@ -564,6 +564,35 @@ describe('the picker of a page whose Continue starts a video of several', () => 
 		);
 	});
 
+	// The special's own listing, played to episode 5 and recorded as
+	// the page's show: the page's Play continues it, at 6.
+	const PLAYED_SPECIAL: HistoryEntry = {
+		ep_no: '5',
+		id: 'listing:black-clover-special-1',
+		title: GUESS_TITLE,
+		kitsu_id: GUESS
+	};
+
+	it('with the switch on, its Play names the video as one, as its tile does', async () => {
+		serveJoined(true);
+		rows = [...rows, PLAYED_SPECIAL];
+		await openShowPage(GUESS);
+		await until(
+			() => button(m.detail_play_button_resume_range({ range: '6–7' })) !== null,
+			'Play naming episodes 6–7'
+		);
+	});
+
+	it('with the switch off, its Play names episode 6', async () => {
+		serveJoined(false);
+		rows = [...rows, PLAYED_SPECIAL];
+		await openShowPage(GUESS);
+		await until(
+			() => button(m.detail_play_button_resume({ episode: '6' })) !== null,
+			'Play naming episode 6'
+		);
+	});
+
 	it('with the switch off, names episode 6 and gives no warning of a show that lists it', async () => {
 		serveJoined(false);
 		await openPicker();
