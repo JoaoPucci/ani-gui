@@ -4,8 +4,10 @@
 //! A page's ask may name the show and the audio it plays in, and the
 //! player's the last episode its file covers, as its play told it
 //! ([`ShowAsk`]). In the video sources' mode the route reads the files
-//! the show's switched-on sources keep as joined, and answers across
-//! them ([`steps_across`]):
+//! the show's switched-on sources keep as joined, but a file holding a
+//! later episode a switched-on source is known to hold on its own
+//! ([`stepped`]), and answers across them ([`steps_across`]); so the
+//! steps below that land in such a file land on that episode instead:
 //!
 //! - **On, and auto-play**, go past the file playing as far as its play
 //!   said (`covers`), over another source's file that holds its

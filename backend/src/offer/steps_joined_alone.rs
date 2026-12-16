@@ -17,8 +17,11 @@
 //!    episode alone ([`crate::sources::joins::held_alone`]);
 //! 2. its file at the episode was measured near Kitsu's length of the
 //!    episode ([`crate::offer::length_check::far`]), with that length
-//!    in the pages the app keeps of the show's episodes, and the source
-//!    has not said since that it has nothing there.
+//!    in the pages the app keeps of the show's episodes, the note and
+//!    the page both within their lifetimes.
+//!
+//! Neither counts while the source notes, within the hour such a note
+//! answers for, that it has nothing at the episode.
 //!
 //! A source that lists the episode but whose file was never measured
 //! does not count: a listing says a file is there, not what it holds.
