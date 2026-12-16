@@ -16,7 +16,7 @@ describe('rowsOfShow', () => {
 	});
 });
 
-describe('rowsOfShow, given the rows on screen', () => {
+describe('rowsOfShow, given the rows the page holds', () => {
 	it('finds only those, in their order: a removed row is not moved', () => {
 		const a = { id: 'k1' } as KitsuAnimeRef;
 		expect(rowsOfShow({ r1: a, r2: a, r3: a }, 'k1', [{ id: 'r3' }, { id: 'r1' }])).toEqual([
