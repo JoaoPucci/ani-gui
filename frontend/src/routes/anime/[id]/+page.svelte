@@ -1736,13 +1736,17 @@
 		const version = askedCopy(id, mode, versionChoice);
 		return version ? { version } : {};
 	}
+	/** The count Play asks the show's steps with. On through the
+	 *  episodes held back, as Continue's card asks: Play names the
+	 *  episode the history leads to even while it cannot be played right
+	 *  now, and checks it again on a click. */
+	function stepsCap(): number | null {
+		return airedCap(heldTop(episodeCap, offered), airing);
+	}
 	function stepsAsk(): StepsAsk {
 		const last = resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null;
 		return {
-			// On through the episodes held back, as Continue's card asks:
-			// Play names the episode the history leads to even while it
-			// cannot be played right now, and checks it again on a click.
-			cap: airedCap(heldTop(episodeCap, offered), airing),
+			cap: stepsCap(),
 			last_watched: last,
 			left_part_way: leftPartWay(last),
 			// The show and its audio: a file that holds several episodes
@@ -1981,12 +1985,12 @@
 	}
 
 	/** Open the change-show picker, naming the episode Play goes to when
-	 *  the offer is for the page's own resume row. */
+	 *  the page resumes a row. */
 	function startLinkPicker() {
-		// The episode the row's own entry would play, asked for first
-		// when it is not in yet ($lib/navigation/held).
-		const own = resumeEntry?.id === linkSession.offer?.entry.id;
-		return clickActsOn(actions, own ? defaultEpisode() : null, (episode) => {
+		// The episode Play would open, asked for first when it is not in
+		// yet ($lib/navigation/held). A page that resumes no row names
+		// none: the picker asks where the card's line goes, as Play asks.
+		return clickActsOn(actions, resumeEntry ? defaultEpisode() : null, (episode) => {
 			void linkSession.start(episode ?? undefined);
 		});
 	}
@@ -2088,9 +2092,11 @@
 		// picker names it so too ($lib/history/link-unit).
 		unitLast: (kitsuId, episode) =>
 			kitsuId === id ? (joinStartingAt(episode, offered)?.last ?? null) : null,
-		// The audio and copy the page's Play asks its steps in: a row it
-		// does not resume is asked where its Continue goes as its card asks.
-		stepsAs: (kitsuId) => (kitsuId === id ? { mode: audio, ...copyNamed(audio) } : {})
+		// The count, audio and copy the page's Play asks its steps with: a
+		// line on a page that resumes no row is asked where it goes as
+		// Play would ask it.
+		stepsAs: (kitsuId) =>
+			kitsuId === id ? { cap: stepsCap(), mode: audio, ...copyNamed(audio) } : {}
 	});
 	// Every link answered while the page is on screen, made here or on a
 	// page since left ($lib/history/link-deps.ts), reads the show's
