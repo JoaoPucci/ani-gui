@@ -562,3 +562,35 @@ describe('StepsBook drawing an answer that says when to ask again', () => {
 		}
 	});
 });
+
+describe('StepsBook.lapsed', () => {
+	it('keeps the answer drawn for the place held now once it lapsed, and none for another place', async () => {
+		vi.useFakeTimers();
+		try {
+			let calls = 0;
+			const ask = vi.fn((a: StepsAsk[]): Promise<Steps[]> => {
+				calls += 1;
+				if (calls === 1)
+					return Promise.resolve(fakeSteps(a).map((steps) => ({ ...steps, recheck_in: 30 })));
+				return Promise.reject(new Error('down'));
+			});
+			const book = new StepsBook(ask);
+			book.update({ a: watched(5) });
+			await vi.advanceTimersByTimeAsync(0);
+			// Answered and current: nothing lapsed.
+			expect(book.now('a')?.resume.episode).toBe(6);
+			expect(book.lapsed('a')).toBeUndefined();
+			// Lapsed, asked again, failed: the answer for this place stays.
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(book.now('a')).toBeUndefined();
+			expect(book.lapsed('a')?.resume.episode).toBe(6);
+			// Another place: the lapsed answer is not its answer.
+			book.update({ a: watched(7) });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(book.lapsed('a')).toBeUndefined();
+			book.end();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
