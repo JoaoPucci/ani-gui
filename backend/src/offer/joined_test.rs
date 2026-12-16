@@ -92,6 +92,21 @@ fn on_goes_past_the_file_and_back_goes_onto_it() {
 }
 
 #[test]
+fn on_from_an_extra_beside_a_file_goes_past_it_and_from_its_episode_past_the_file_playing() {
+    let kept = [ONE_TWO];
+    // From 1.5, which no file holds: 2 is inside the file, so past it.
+    assert_eq!(next_across(&[], &kept, 1.5, 2.0), 3.0);
+    // From 0.5, before the file: onto its first episode.
+    assert_eq!(next_across(&[], &kept, 0.5, 1.0), 1.0);
+    // From 1, which the file holds: only the file playing is stepped
+    // past. Its play said nothing of it, which may hold 1 alone.
+    assert_eq!(next_across(&[], &kept, 1.0, 2.0), 2.0);
+    assert_eq!(next_across(&kept, &kept, 1.0, 2.0), 3.0);
+    // From an episode past every file, as without joins.
+    assert_eq!(next_across(&[], &kept, 3.5, 4.0), 4.0);
+}
+
+#[test]
 fn a_place_inside_a_joined_file_opens_the_file_where_it_begins() {
     let joins = [ONE_TWO];
     assert_eq!(opened_at(&joins, 2.0), (1.0, Some(1_440)));
