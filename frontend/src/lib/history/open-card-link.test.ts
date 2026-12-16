@@ -30,6 +30,18 @@ describe('openCardLink', () => {
 		expect(log).toEqual(['dismiss', 'check:row-1:42', 'start:3']);
 	});
 
+	it('names the episode the card offers once its check is in', async () => {
+		// A page that lands during the check moves the card on: the
+		// picker names where it stands then.
+		let episode = 20;
+		const { deps, log } = world(async () => {
+			episode = 21;
+			return true;
+		});
+		expect(await openCardLink('row-1', '42', () => episode, deps)).toBe('opened');
+		expect(log).toContain('start:21');
+	});
+
 	it('does nothing while a remove or Clear history is out', async () => {
 		const { deps, log } = world(true, () => true);
 		expect(await openCardLink('row-1', '42', () => 3, deps)).toBe('held');

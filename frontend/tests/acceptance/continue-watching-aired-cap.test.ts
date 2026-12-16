@@ -43,6 +43,7 @@ import { m } from '../../src/lib/paraglide/messages';
 import type {
 	AiringStatus,
 	AvailabilityResponse,
+	HistoryEntry,
 	KitsuAnimeRef,
 	KitsuEpisode
 } from '../../src/lib/api';
@@ -169,6 +170,9 @@ async function mountRow(opts: {
 	announced?: number;
 	/** How long the click's own count lookup takes to answer. */
 	lookupMs?: number;
+	/** How long a history read after Home's first takes to answer: the
+	 *  picker's check of the card reads it. */
+	checkMs?: number;
 	/** Whether to wait for Home to finish reading; a case that clicks
 	 *  while a read is out does not. */
 	settle?: boolean;
@@ -178,39 +182,43 @@ async function mountRow(opts: {
 		...kitsuRef(KITSU_ID, SHOW, opts.announced ?? ANNOUNCED),
 		status: opts.status ?? 'current'
 	};
+	const history = [{ ep_no: String(opts.watched), id: 'hianime:frieren-1', title: SHOW }];
+	let historyReads = 0;
 	server.use(
-		...homeHandlers(
-			{ history: [{ ep_no: String(opts.watched), id: 'hianime:frieren-1', title: SHOW }] },
-			[
-				http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([show])),
-				http.get(`${API_BASE}/api/kitsu/episodes/${KITSU_ID}`, async ({ request }) => {
-					const page = Number(new URL(request.url).searchParams.get('page') ?? '1');
-					const ms = page === 2 && opts.secondPageMs ? opts.secondPageMs : opts.episodesMs;
-					if (ms) await new Promise((r) => setTimeout(r, ms));
-					return HttpResponse.json<KitsuEpisode[]>(
-						episodeRows(opts.dated ?? 0, opts.announced ?? ANNOUNCED, page)
-					);
-				}),
-				http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
-					if (opts.airingMs) await new Promise((r) => setTimeout(r, opts.airingMs));
-					return HttpResponse.json<AiringStatus>({
-						aired: opts.aired,
-						next_episode: opts.aired + 1,
-						next_airing_at: 4_000_000_000,
-						upcoming: []
-					});
-				}),
-				http.post(`${API_BASE}/api/availability`, async ({ request }) => {
-					const body = (await request.json()) as { background?: boolean };
-					if (body.background === false && opts.lookupMs)
-						await new Promise((r) => setTimeout(r, opts.lookupMs));
-					probeAnswered = true;
-					return HttpResponse.json<AvailabilityResponse>(
-						availabilityAnswer({ available: true, episode_count: opts.probed })
-					);
-				})
-			]
-		)
+		...homeHandlers({ history }, [
+			http.get(`${API_BASE}/api/history`, async () => {
+				if (historyReads++ > 0 && opts.checkMs)
+					await new Promise((r) => setTimeout(r, opts.checkMs));
+				return HttpResponse.json<HistoryEntry[]>(history);
+			}),
+			http.post(`${API_BASE}/api/kitsu/search`, () => HttpResponse.json<KitsuAnimeRef[]>([show])),
+			http.get(`${API_BASE}/api/kitsu/episodes/${KITSU_ID}`, async ({ request }) => {
+				const page = Number(new URL(request.url).searchParams.get('page') ?? '1');
+				const ms = page === 2 && opts.secondPageMs ? opts.secondPageMs : opts.episodesMs;
+				if (ms) await new Promise((r) => setTimeout(r, ms));
+				return HttpResponse.json<KitsuEpisode[]>(
+					episodeRows(opts.dated ?? 0, opts.announced ?? ANNOUNCED, page)
+				);
+			}),
+			http.get(`${API_BASE}/api/kitsu/airing/${KITSU_ID}`, async () => {
+				if (opts.airingMs) await new Promise((r) => setTimeout(r, opts.airingMs));
+				return HttpResponse.json<AiringStatus>({
+					aired: opts.aired,
+					next_episode: opts.aired + 1,
+					next_airing_at: 4_000_000_000,
+					upcoming: []
+				});
+			}),
+			http.post(`${API_BASE}/api/availability`, async ({ request }) => {
+				const body = (await request.json()) as { background?: boolean };
+				if (body.background === false && opts.lookupMs)
+					await new Promise((r) => setTimeout(r, opts.lookupMs));
+				probeAnswered = true;
+				return HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({ available: true, episode_count: opts.probed })
+				);
+			})
+		])
 	);
 	app = mount(HomePage, { target });
 	// Every episode the card offers on its way, read as it draws.
@@ -311,6 +319,29 @@ describe('a Continue card for a show still airing', () => {
 		const played = playedEpisode();
 		await until(() => offers(21), 'the card to move on to episode 21');
 		expect(await played).toBe('21');
+	});
+
+	it("names, in the card's picker, the episode the card moved to while the picker checked it", async () => {
+		// The card is a guess, so its pill opens the picker after checking
+		// the card again. The page after 20 lands during that check, dates
+		// 22 as aired, and moves the card to 21. The picker names 21.
+		await mountRow({
+			watched: 20,
+			aired: 20,
+			probed: null,
+			announced: 24,
+			dated: 22,
+			secondPageMs: 400,
+			checkMs: 1200,
+			settle: false
+		});
+		await until(() => offers(20), 'the card to offer episode 20 again');
+		target.querySelector<HTMLButtonElement>('.resume-link')!.click();
+		await until(() => offers(21), 'the card to move on to episode 21');
+		await until(() => target.querySelector('dialog')?.open === true, 'the picker');
+		expect(target.querySelector('dialog')!.textContent).toContain(
+			m.detail_link_dialog_body({ episode: '21', title: SHOW })
+		);
 	});
 
 	it('offers the episode the anime database dated from its first draw on a later visit', async () => {
