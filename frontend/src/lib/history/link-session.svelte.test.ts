@@ -102,6 +102,34 @@ describe('the episode the picker names', () => {
 		expect(s.episode).toBe('4');
 	});
 
+	it("stops where the surface's Continue does, for a show still airing", async () => {
+		// The row is at 3, and the show has aired 3: the show page's
+		// Continue offers 3 again, and so does the picker it opens.
+		const caps: string[] = [];
+		const s = new LinkSession(
+			fake({
+				resumeCap: (show) => {
+					caps.push(show.id);
+					return 3;
+				}
+			}).deps
+		);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		expect(s.episode).toBe('3');
+		expect(caps).toContain(GUESS);
+	});
+
+	it('goes by the anime database count where the surface knows no cap', async () => {
+		const f = fake({
+			resolve: async () => ({ match: ref(GUESS, { episode_count: 3 }), trusted: false })
+		});
+		const s = new LinkSession(f.deps);
+		await s.arrive(CARD.id, GUESS);
+		await s.start();
+		expect(s.episode).toBe('3');
+	});
+
 	it('is the one the backend measures the candidates against', async () => {
 		const asked: number[] = [];
 		const f = fake();
