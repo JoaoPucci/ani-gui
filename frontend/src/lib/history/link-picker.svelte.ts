@@ -52,7 +52,11 @@ export class LinkPicker {
 	#episodeNumber(offer: LinkOffer): number {
 		return (
 			this.shownEpisode ??
-			continueEpisode(offer.current.id, offer.entry.ep_no, offer.current.episode_count)
+			continueEpisode(
+				offer.current.id,
+				offer.entry.ep_no,
+				this.#pickerDeps.resumeCap?.(offer.current) ?? offer.current.episode_count
+			)
 		);
 	}
 
