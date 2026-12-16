@@ -20,6 +20,9 @@ export class OfferEpisode {
 	#leftPartWay: ((kitsuId: string, episode: number) => boolean) | undefined;
 	// What the surface asks the show's steps with.
 	#stepsAs: ((kitsuId: string) => SurfaceAsk) | undefined;
+	// The question last asked for the offer: the picker's words draw its
+	// answer as the steps book draws it.
+	#asked: StepsAsk | null = null;
 
 	constructor(
 		ask: (asks: StepsAsk[]) => Promise<Steps[]>,
@@ -42,15 +45,14 @@ export class OfferEpisode {
 		if (offer) {
 			const show = offer.current.id;
 			const last = parseHistoryEpisode(offer.entry.ep_no);
-			this.#steps.update({
-				offer: {
-					cap: offer.current.episode_count,
-					last_watched: last,
-					left_part_way: last !== null && (this.#leftPartWay?.(show, last) ?? false),
-					kitsu_id: show,
-					...this.#stepsAs?.(show)
-				}
-			});
+			this.#asked = {
+				cap: offer.current.episode_count,
+				last_watched: last,
+				left_part_way: last !== null && (this.#leftPartWay?.(show, last) ?? false),
+				kitsu_id: show,
+				...this.#stepsAs?.(show)
+			};
+			this.#steps.update({ offer: this.#asked });
 		}
 		return this.#steps.settled();
 	}
@@ -73,25 +75,38 @@ export class OfferEpisode {
 		return this.now(null) === undefined ? asked : undefined;
 	}
 
-	/** The video {@link now} starts for `offer`, its last episode as the
-	 *  surface reads it (`lastOf`, $lib/history/link-unit): its range and
-	 *  last episode when it holds several, none otherwise, with no offer
-	 *  or while the episode is not known. */
+	/** {@link now} as the picker's words draw it: while the answer is
+	 *  asked again (one that said when to ask again lapsed), the last one
+	 *  drawn, as the steps book draws its pages' words; none while no
+	 *  answer is in. What an action reads stays {@link now}. */
+	#drawn(shown: number | null): number | undefined {
+		if (shown !== null) return shown;
+		const steps =
+			this.#steps.now('offer') ??
+			(this.#asked ? this.#steps.draw('offer', this.#asked) : undefined);
+		return steps?.resume.episode;
+	}
+
+	/** The video {@link now} starts for `offer`, as the picker's words
+	 *  draw it ({@link #drawn}), its last episode as the surface reads it
+	 *  (`lastOf`, $lib/history/link-unit): its range and last episode
+	 *  when it holds several, none otherwise, with no offer or while no
+	 *  episode is drawn. */
 	unit(
 		offer: LinkOffer | null,
 		shown: number | null,
 		lastOf?: (kitsuId: string, episode: number) => number | null
 	): PickerUnit {
-		const episode = offer ? this.now(shown) : undefined;
+		const episode = offer ? this.#drawn(shown) : undefined;
 		const last =
 			offer && episode !== undefined && lastOf ? lastOf(offer.current.id, episode) : null;
 		return pickerUnit(episode, last);
 	}
 
-	/** {@link now} as the picker names it: empty while it is not
-	 *  answered. */
+	/** {@link now} as the picker names it ({@link #drawn}): empty while
+	 *  no answer is in. */
 	label(shown: number | null): string {
-		const episode = this.now(shown);
+		const episode = this.#drawn(shown);
 		return episode === undefined ? '' : String(episode);
 	}
 
