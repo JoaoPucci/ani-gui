@@ -44,13 +44,17 @@ export interface ContinueRowReadyDeps {
 	 *  Omitted, nothing was. */
 	leftPartWay?: (kitsuId: string, episode: number) => boolean;
 	/** What is known of the show's airing, the floor its pages proved
-	 *  included ($lib/history/continue-airing): the card's episode stops
+	 *  included ($lib/history/continue-airing.svelte): the card's episode stops
 	 *  at the aired count, as the show page's Continue does. Null, or
 	 *  omitted, when nothing is known — which gates nothing. */
 	airingFor?: (kitsuId: string) => AiringStatus | null;
 	/** Each episode page read for a card, under the show it is of: the
 	 *  dated episodes on it are a floor under the aired count. */
 	notePage?: (kitsuId: string, eps: KitsuEpisode[]) => void;
+	/** Whether the card waits for its show's airing before it offers an
+	 *  episode ($lib/history/continue-airing.svelte `held`): nothing is
+	 *  read for it until `retarget`. Omitted, no card waits. */
+	held?: (match: KitsuAnimeRef) => boolean;
 }
 
 /** The row-ready callback, and its re-ask for when what the card's cap

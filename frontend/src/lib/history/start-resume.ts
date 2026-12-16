@@ -77,7 +77,7 @@ export interface StartResumeDeps {
 	modeFor?: (kitsuId: string, fallback: 'sub' | 'dub') => 'sub' | 'dub';
 	/** The show's airing schedule as the card reads it — with the floor
 	 *  its episode pages proved — once it is in: the click decides against
-	 *  the aired count, as the card does ($lib/history/continue-airing).
+	 *  the aired count, as the card does ($lib/history/continue-airing.svelte).
 	 *  Null when nothing is known, which gates nothing. Omitted, nothing
 	 *  is. */
 	airingFor?: (match: KitsuAnimeRef) => Promise<AiringStatus | null>;

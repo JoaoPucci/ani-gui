@@ -133,7 +133,7 @@
 	import { createWarmWatch, warmContinueStrip } from '$lib/history/strip-warm';
 	import { retryApproximateCaps, rowWorthRetrying } from '$lib/history/approximate-retry';
 	import { makeContinueRowReadyHandler } from '$lib/history/row-ready';
-	import { createContinueAiring } from '$lib/history/continue-airing';
+	import { createContinueAiring } from '$lib/history/continue-airing.svelte';
 	import { resumeCap } from '$lib/detail/episode-caps';
 	import { kitsuEntryGone, resolveKitsuMatchWithTrust } from '$lib/history/match';
 	import { createRowTrust } from '$lib/history/row-trust';
@@ -318,7 +318,7 @@
 	// What is known of each show's airing, keyed by Kitsu id, with the
 	// floor its cards' pages proved: an airing show's card stops at the
 	// aired count, as its show page's Continue does
-	// ($lib/history/continue-airing). Absent: nothing known.
+	// ($lib/history/continue-airing.svelte). Absent: nothing known.
 	let historyAiring = $state<Record<string, AiringStatus | null>>({});
 
 	// Entry ids whose stored cap came from the search hit rather than

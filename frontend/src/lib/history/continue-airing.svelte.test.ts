@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AiringStatus } from '$lib/api';
-import { createContinueAiring, type ContinueAiringDeps } from './continue-airing';
+import { createContinueAiring, type ContinueAiringDeps } from './continue-airing.svelte';
 
 // Home's copy of what the show page knows about an airing show: the
 // schedule, read once per show, with the anime database's own dated

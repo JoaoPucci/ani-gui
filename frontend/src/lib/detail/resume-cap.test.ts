@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 
 import { asksAiring, type AiringStatus } from './episode-airing';
-import { resumeCap } from './episode-caps';
+import { capOnSurface, resumeCap } from './episode-caps';
 
 // The one cap every resume decision runs against — the show page's
 // Play, Home's Continue card and that card's click — so two surfaces
@@ -81,5 +81,21 @@ describe('asksAiring', () => {
 		expect(asksAiring('finished')).toBe(false);
 		expect(asksAiring(null)).toBe(false);
 		expect(asksAiring(undefined)).toBe(false);
+	});
+});
+
+describe('capOnSurface', () => {
+	it("is the surface's own cap for the show it is on", () => {
+		expect(capOnSurface({ id: 'k1', episode_count: 12 }, 'k1', () => 5)).toBe(5);
+	});
+
+	it("is the anime database's count for any other show, without asking the surface", () => {
+		let asked = false;
+		const cap = capOnSurface({ id: 'k2', episode_count: 12 }, 'k1', () => {
+			asked = true;
+			return 5;
+		});
+		expect(cap).toBe(12);
+		expect(asked).toBe(false);
 	});
 });

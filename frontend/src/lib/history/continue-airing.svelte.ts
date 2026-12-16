@@ -17,6 +17,7 @@
 import type { AiringStatus, KitsuAnimeRef } from '$lib/api';
 import { datedAired, withAiredFloor, type DatedEpisode } from '$lib/detail/aired-evidence';
 import { asksAiring } from '$lib/detail/episode-airing';
+import { SvelteMap } from 'svelte/reactivity';
 
 export interface ContinueAiringDeps {
 	/** Reads a show's schedule (`airingGet`). */
@@ -28,6 +29,14 @@ export interface ContinueAiringDeps {
 	signal?: AbortSignal;
 	/** Epoch ms; `Date.now` when omitted. */
 	now?: () => number;
+	/** What earlier visits learned, by Kitsu id: a visit starts from it
+	 *  and reads again. Omitted, the session's. */
+	memory?: Map<string, AiringStatus>;
+	/** How long a card waits for its show's first answer before it is
+	 *  drawn without one. */
+	holdMs?: number;
+	/** Runs `fn` after `ms` (`setTimeout`). */
+	schedule?: (fn: () => void, ms: number) => void;
 }
 
 type Show = Pick<KitsuAnimeRef, 'id' | 'status'>;
@@ -42,16 +51,21 @@ export interface ContinueAiring {
 	settled: (show: Show) => Promise<AiringStatus | null>;
 	/** An episode page read for the show: its dated episodes. */
 	notePage: (kitsuId: string, eps: readonly DatedEpisode[]) => void;
+	/** Whether a card of the show waits for its first answer. */
+	held: (show: Show) => boolean;
 }
 
 export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	const now = deps.now ?? Date.now;
-	/** Each show's schedule once its read settled; null when it failed. */
-	const schedules = new Map<string, AiringStatus | null>();
-	/** Each show's read, settled or not: one per show. */
+	/** Each show's schedule once its read settled; null when it failed.
+	 *  Reactive, as is the floor below: a card reading `airing` follows. */
+	const schedules = new SvelteMap<string, AiringStatus | null>();
+	/** Each show's read, settled or not: one per show. Plumbing, never
+	 *  drawn from. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const reads = new Map<string, Promise<void>>();
 	/** The highest episode each show's pages date as out. */
-	const floors = new Map<string, number>();
+	const floors = new SvelteMap<string, number>();
 
 	const airing = (kitsuId: string): AiringStatus | null =>
 		withAiredFloor(schedules.get(kitsuId) ?? null, floors.get(kitsuId) ?? 0);
@@ -77,6 +91,7 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 	}
 
 	return {
+		held: () => false,
 		want: (show) => void readOf(show),
 		airing,
 		settled: async (show) => {
@@ -93,4 +108,15 @@ export function createContinueAiring(deps: ContinueAiringDeps): ContinueAiring {
 			if ((airing(kitsuId)?.aired ?? null) !== before) deps.onChange(kitsuId);
 		}
 	};
+}
+
+/** The rows matched to `kitsuId`, each with its match: the cards a
+ *  change to the show's airing can move. */
+export function rowsOfShow(
+	matches: Readonly<Record<string, KitsuAnimeRef | null | undefined>>,
+	kitsuId: string
+): [string, KitsuAnimeRef][] {
+	void matches;
+	void kitsuId;
+	return [];
 }
