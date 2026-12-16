@@ -111,7 +111,7 @@ export function movePosition(
 }
 
 /** The episodes of `showId` with a kept position: the ones Continue
- *  takes as left part-way ({@link readPosition} not null). */
+ *  takes as left part-way ({@link leftPartWay}). */
 export function keptEpisodes(
 	showId: string,
 	storage: PositionStorage | null = defaultStorage()
@@ -149,9 +149,10 @@ export function readKept(
 }
 
 /** Whether `episode` of `showId` was left part-way: a position is kept
- *  for it. Continue goes back to such an episode rather than on to the
- *  next one: a steps question says so (`left_part_way`,
- *  $lib/availability/steps), and the backend answers it. */
+ *  for it. Continue, the show page's Play and the watch-order rail go
+ *  back to such an episode rather than on to the next one: a steps
+ *  question says so (`left_part_way`, $lib/availability/steps), and
+ *  the backend answers it. */
 export function leftPartWay(
 	showId: string,
 	episode: number,
