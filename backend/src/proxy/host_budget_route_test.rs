@@ -311,6 +311,17 @@ async fn a_subtitle_track_the_player_loads_waits_behind_its_media() {
     let url = url::Url::parse(&format!("{}/en.vtt", server.uri())).expect("url");
     let key = host_budget::host_key(&url);
     let budget = host_budget::HostBudget::new(1, Duration::from_millis(500));
+    // The budget's clock stands still from the spend until the track
+    // is seen waiting. On the real clock the token matures half a
+    // second after the spend, and a runner that takes that long to
+    // build the client, or between two looks at the budget, finds the
+    // track served with nothing having waited: the state this test
+    // waits for never comes. Paused, the token cannot mature before
+    // the track asks, so the track waits, and the media request sees
+    // it there. The media request gives the clock back before it joins
+    // the line, with nothing between the two that lets the track run:
+    // from there the order is the budget's, on the real clock.
+    tokio::time::pause();
     budget.admit(&key).await;
     let client = upstream::build_client().expect("client builds");
     let track = async {
@@ -325,6 +336,7 @@ async fn a_subtitle_track_the_player_loads_waits_behind_its_media() {
             budget.background_waiting(&key)
         })
         .await;
+        tokio::time::resume();
         budget.admit(&key).await;
         tokio::time::Instant::now()
     };
@@ -432,6 +444,17 @@ async fn a_downloads_segment_through_the_proxy_waits_behind_the_player() {
     let seg = format!("{}/seg.ts", server.uri());
     let key = host_budget::host_key(&url::Url::parse(&seg).expect("url"));
     let budget = std::sync::Arc::new(host_budget::HostBudget::new(1, Duration::from_millis(500)));
+    // The budget's clock stands still from the spend until the segment
+    // is seen waiting. On the real clock the token matures half a
+    // second after the spend, and a runner that takes that long to set
+    // up the proxy, or between two looks at the budget, finds the
+    // segment served with nothing having waited: the state this test
+    // waits for never comes. Paused, the token cannot mature before the
+    // segment asks, so the segment waits, and the player sees it
+    // there. The player gives the clock back before it joins the line,
+    // with nothing between the two that lets the segment run: from
+    // there the order is the budget's, on the real clock.
+    tokio::time::pause();
     budget.admit(&key).await;
     let (router, _sessions, id, secret) = background_proxy(
         "https://cdn.example/master.m3u8",
@@ -452,6 +475,7 @@ async fn a_downloads_segment_through_the_proxy_waits_behind_the_player() {
             budget.background_waiting(&key)
         })
         .await;
+        tokio::time::resume();
         budget.admit(&key).await;
         tokio::time::Instant::now()
     };

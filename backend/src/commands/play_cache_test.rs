@@ -340,6 +340,16 @@ async fn a_cached_rows_check_never_queues_ahead_of_a_playing_players_segment() {
     let cached = row_with_tracks(&server, 4).await;
     let state = std::sync::Arc::new(state_with_proxy_origin());
     let host = crate::proxy::host_budget::host_key(&url::Url::parse(&server.uri()).expect("url"));
+    // The budget's clock stands still from the spend until the player
+    // has its token. On the real clock tokens mature a refill apart
+    // after the spend, and a runner slow enough between the spend and
+    // a look at the budget finds the row's probes served with nothing
+    // having waited, or the player's wait stretched by the scheduler
+    // rather than by the check. Paused, the clock moves only once the
+    // probes and the player all wait on timers, so the probes are
+    // waiting when the player asks and the wait read is the budget's
+    // alone.
+    tokio::time::pause();
     for _ in 0..crate::proxy::host_budget::SEGMENT_BURST {
         state.host_budget.admit(&host).await;
     }
@@ -362,12 +372,17 @@ async fn a_cached_rows_check_never_queues_ahead_of_a_playing_players_segment() {
         state.host_budget.probe_waiting(&host)
     })
     .await;
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     state.host_budget.admit(&host).await;
     let waited = start.elapsed();
     checking.abort();
+    tokio::time::resume();
+    // The next token matures within a refill of the spend. The budget
+    // asks a shade past the instant, and tokio fires a timer on the
+    // millisecond tick after it: two milliseconds over at most, and
+    // the slack the real clock needed for a busy runner is gone.
     assert!(
-        waited < crate::proxy::host_budget::SEGMENT_REFILL + std::time::Duration::from_millis(700),
+        waited <= crate::proxy::host_budget::SEGMENT_REFILL + std::time::Duration::from_millis(2),
         "the playing player's segment waited {waited:?} behind the check"
     );
 }

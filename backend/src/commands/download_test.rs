@@ -6536,6 +6536,19 @@ async fn a_sidecar_fetch_queued_first_still_waits_behind_the_player() {
         .await;
     let key = crate::proxy::host_budget::host_key(&url::Url::parse(&server.uri()).expect("url"));
     let budget = HostBudget::new(1, std::time::Duration::from_millis(500));
+    // The budget's clock stands still from the spend until the track
+    // is seen waiting. On the real clock the token matures half a
+    // second after the spend, and a runner that takes that long to
+    // build the client, or between two looks at the budget, finds the
+    // track served with nothing having waited: the state this test
+    // waits for never comes. Paused, the token cannot mature before
+    // the track asks, so the track waits, and the player sees it
+    // there. The player gives the clock back before it joins the line,
+    // with nothing between the two that lets the track run: from there
+    // the order is the budget's, and the track's fetch goes to the
+    // server on the real clock, where a paused one would jump ahead
+    // while the request is out.
+    tokio::time::pause();
     budget.admit(&key).await;
     let dest = tempfile::tempdir().expect("dest");
     let tracks = vec![SubtitleTrack {
@@ -6569,6 +6582,7 @@ async fn a_sidecar_fetch_queued_first_still_waits_behind_the_player() {
             budget.background_waiting(&key)
         })
         .await;
+        tokio::time::resume();
         budget.admit(&key).await;
         std::time::Instant::now()
     };
