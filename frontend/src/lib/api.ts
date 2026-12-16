@@ -813,8 +813,8 @@ export interface LinkCandidate {
 
 /** A request for a guessed row's candidates: the row, its saved title
  *  as Continue Watching searches it, the show the card shows, the
- *  episode the card offers, and the words the user typed (null for the
- *  picker's own searches). */
+ *  episode the picker names (the one its surface offers), and the words
+ *  the user typed (null for the picker's own searches). */
 export interface CandidatesRequest {
 	row: string;
 	title: string;

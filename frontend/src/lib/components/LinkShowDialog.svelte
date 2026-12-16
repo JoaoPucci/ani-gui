@@ -39,8 +39,9 @@
 		open: boolean;
 		/** The title the history row saved. */
 		savedTitle: string;
-		/** The episode the card offers, as the card shows it — or, on the
-		 *  player (`playing`), the episode playing. */
+		/** The episode the surface offers: on Home the card's Continue, on
+		 *  the show page Play's rule from the row it resumes or else the
+		 *  card's line, on the player (`playing`) the episode playing. */
 		episode: string;
 		/** Whether `episode` is the one playing now, not the one Continue
 		 *  Watching picks up at. */
