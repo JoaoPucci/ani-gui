@@ -8,9 +8,8 @@ export const RANGE_FALLBACK_CAP = 10;
 /** The From/To a download's Range mode opens on, from what the dialog
  *  knows of how far a download may go, without asking: the whole season
  *  when the count is known, else 1 to the fallback end. It is what the
- *  backend answers ({@link rangeOnEnter}), written as the dialog enters
- *  Range so the inputs never sit on the clicked episode alone while the
- *  backend is asked, nor after it could not be. */
+ *  backend answers ({@link rangeOnEnter}), written when the backend could
+ *  not be asked, so the inputs never stay on the clicked episode alone. */
 export function knownRange(maxEpisode: number | null): { start: number; end: number } {
 	return { start: 1, end: Math.max(1, maxEpisode ?? RANGE_FALLBACK_CAP) };
 }

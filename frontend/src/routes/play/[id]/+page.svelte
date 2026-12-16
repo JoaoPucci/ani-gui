@@ -228,7 +228,8 @@
 	} from '$lib/play/episode-number';
 	import { StepsBook } from '$lib/availability/steps-book.svelte';
 	import { askSteps } from '$lib/availability/steps-ask';
-	import type { StepsAround } from '$lib/availability/steps';
+	import type { Steps } from '$lib/availability/steps';
+	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { kitsuPagesForUiPage as kitsuPagesOf } from '$lib/detail/episode-page-fetch';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { describeError } from '$lib/play/error-copy';
@@ -2129,7 +2130,14 @@
 		const mode = subbedOf(page.url.searchParams) ? 'sub' : stepsMode;
 		rememberServedOnce(session, id, mode, servedCopy, undefined, undefined, chosen);
 	});
-	const around = $derived(playerSteps.of('player')?.around);
+	// Past its short waits, where the viewer goes from the episode
+	// playing could not be asked: the buttons draw no answer for another
+	// episode, name none, and say they could not check; a press asks
+	// again.
+	const stepsUnanswered = $derived(playerSteps.failed());
+	const around = $derived(stepsUnanswered ? undefined : playerSteps.of('player')?.around);
+	// The step whose press waits for where it goes, shown busy meanwhile.
+	const stepWait = new ClickWait<'previous' | 'next'>();
 	const prevEpisodeNum = $derived(around?.previous.episode ?? null);
 	const nextEpisodeNum = $derived(around?.next.episode ?? null);
 	const hasPrev = $derived(around?.previous.open === true);
@@ -3736,40 +3744,52 @@
 	/** Act on the steps from the episode playing: at once when the
 	 *  answer for it is in, else once it is, while the step still holds
 	 *  the page (`actions`): a viewer's click, unless the page acts on
-	 *  its own (`hold`). Without an answer, `around` is absent. */
+	 *  its own (`hold`), `waiting` begun meanwhile. Without an answer,
+	 *  `steps` is absent. */
 	function withSteps(
-		act: (around: StepsAround | undefined) => void,
-		hold: () => () => boolean = () => actions.click()
+		act: (steps: Steps | undefined) => void,
+		hold: () => () => boolean = () => actions.click(),
+		waiting?: () => () => void
 	) {
-		actWhenHeld(
-			playerSteps.now('player'),
-			() => playerSteps.when('player'),
-			hold,
-			(steps) => act(steps?.around)
-		);
+		actWhenHeld(playerSteps.now('player'), () => playerSteps.when('player'), hold, act, waiting);
+	}
+	/** A step that needed where the viewer goes, which could not be
+	 *  asked: it says so, and the next press asks again. */
+	function notifyUnchecked() {
+		toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
 	}
 	// A step the viewer took is their word on what comes next, even when
 	// the answer it waited for leaves it nowhere to go: it counts as
 	// started either way, so auto-play waiting beside it does not go on.
 	function onPrev() {
-		if (!hasPrev) return;
-		withSteps((around) => {
-			actions.started();
-			const step = around?.previous;
-			if (!step?.open) return;
-			comeBackWith();
-			void switchToEpisode(step.episode);
-		});
+		if (!hasPrev && !stepsUnanswered) return;
+		withSteps(
+			(steps) => {
+				actions.started();
+				if (!steps) return notifyUnchecked();
+				const step = steps.around?.previous;
+				if (!step?.open) return;
+				comeBackWith();
+				void switchToEpisode(step.episode);
+			},
+			undefined,
+			() => stepWait.begin('previous')
+		);
 	}
 	function onNext() {
-		if (!nextOpen) return;
-		withSteps((around) => {
-			actions.started();
-			const step = around?.next;
-			if (!step?.open || !nextOpen) return;
-			comeBackWith();
-			void switchToEpisode(step.episode);
-		});
+		if (!nextOpen && !stepsUnanswered) return;
+		withSteps(
+			(steps) => {
+				actions.started();
+				if (!steps) return notifyUnchecked();
+				const step = steps.around?.next;
+				if (!step?.open || !nextOpen) return;
+				comeBackWith();
+				void switchToEpisode(step.episode);
+			},
+			undefined,
+			() => stepWait.begin('next')
+		);
 	}
 	function onPickEpisode(ep: KitsuEpisode) {
 		const n = ep.number ?? ep.relative_number ?? null;
@@ -3808,15 +3828,16 @@
 	 *  the answer, a step the viewer took that still waits stays theirs,
 	 *  and one they take since passes it over. */
 	function onVideoEnded() {
-		withSteps((around) => {
+		withSteps((steps) => {
 			const decision = decideAutoPlayNext({
 				enabled: autoPlayNext,
 				handedOff: handoff.handedOff,
-				next: around?.next,
+				next: steps?.around?.next,
 				stepOpen: nextOpen,
 				atEnd: videoEnded
 			});
-			if (!decision.advance) return;
+			// Staying for want of an answer is said, not left silent.
+			if (!decision.advance) return decision.unanswered ? notifyUnchecked() : undefined;
 			actions.started();
 			void switchToEpisode(decision.target, undefined, { automatic: true });
 		}, actions.automatic);
@@ -5104,9 +5125,12 @@
 							type="button"
 							class="ep-btn"
 							onclick={onPrev}
-							disabled={!hasPrev || switchBusy}
+							disabled={!(hasPrev || stepsUnanswered) || switchBusy}
 							aria-label={m.play_episode_nav_previous_aria_label()}
-							title={m.play_episode_nav_previous_aria_label()}
+							title={stepsUnanswered
+								? m.detail_ep_recheck_failed()
+								: m.play_episode_nav_previous_aria_label()}
+							aria-busy={stepWait.is('previous') ? 'true' : undefined}
 						>
 							<svg
 								class="ep-btn-icon"
@@ -5124,9 +5148,12 @@
 									stroke-linejoin="round"
 								/>
 							</svg>
-							<span class="ep-btn-label"
-								>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum ?? '') })}</span
-							>
+							<!-- No number known: the arrow alone, never a bare "Ep". -->
+							{#if prevEpisodeNum !== null}
+								<span class="ep-btn-label"
+									>{m.play_episode_nav_prev_label({ episode: String(prevEpisodeNum) })}</span
+								>
+							{/if}
 						</button>
 						<button type="button" class="ep-btn ep-current-btn" disabled aria-current="true">
 							<span>{m.play_episode_nav_current_label({ episode: playingShort })}</span>
@@ -5138,13 +5165,18 @@
 							type="button"
 							class="ep-btn"
 							onclick={onNext}
-							disabled={!nextOpen || switchBusy || airingIsPending}
+							disabled={!(nextOpen || stepsUnanswered) || switchBusy || airingIsPending}
 							aria-label={m.play_episode_nav_next_aria_label()}
-							title={m.play_episode_nav_next_aria_label()}
+							title={stepsUnanswered
+								? m.detail_ep_recheck_failed()
+								: m.play_episode_nav_next_aria_label()}
+							aria-busy={stepWait.is('next') ? 'true' : undefined}
 						>
-							<span class="ep-btn-label"
-								>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum ?? '') })}</span
-							>
+							{#if nextEpisodeNum !== null}
+								<span class="ep-btn-label"
+									>{m.play_episode_nav_next_label({ episode: String(nextEpisodeNum) })}</span
+								>
+							{/if}
 							<svg
 								class="ep-btn-icon"
 								viewBox="0 0 24 24"

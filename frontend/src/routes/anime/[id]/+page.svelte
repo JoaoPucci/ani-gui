@@ -133,7 +133,9 @@
 	} from '$lib/play/play-cache';
 	import { createShowReleases } from '$lib/play/show-release';
 	import { createNavigationClaims } from '$lib/navigation/claims';
-	import { clickActsOn, pageActions, whileHeld } from '$lib/navigation/held';
+	import { pageActions } from '$lib/navigation/held';
+	import { actOnAnswer, answerForClick } from '$lib/availability/steps-click';
+	import { ClickWait } from '$lib/availability/click-wait.svelte';
 	import { openChangeShow } from '$lib/detail/change-show';
 	import { playerStepsAsk, warmPlayerSteps } from '$lib/play/player-steps';
 	import { openedInside } from '$lib/play/opened-inside';
@@ -1766,16 +1768,28 @@
 		pageSteps.update({ page: stepsAsk() });
 	});
 
-	/** Hero CTA target, for an action: the backend's answer for the page
-	 *  as it is now, the kept position read again — at once when that is
-	 *  answered, so the click acts in its own turn as it always did, else
-	 *  once it is; null when it could not be asked. */
-	function defaultEpisode(): number | null | Promise<number | null> {
+	/** The control whose click waits for where Play goes, shown busy
+	 *  meanwhile. */
+	const clickWait = new ClickWait<'play' | 'download' | 'change'>();
+	/** Hero CTA target, for a click on `control` made now (`holds`): the
+	 *  backend's answer for the page as it is now, the kept position read
+	 *  again — at once when that is answered, so the click acts in its own
+	 *  turn as it always did, else once it is, the control busy meanwhile;
+	 *  `NOT_ANSWERED` when it could not be asked, and nothing for a click
+	 *  that no longer holds the page ($lib/availability/steps-click). */
+	function playTarget(control: 'play' | 'download' | 'change', holds: () => boolean) {
 		pageSteps.update({ page: stepsAsk() });
-		return (
-			pageSteps.now('page')?.resume.episode ??
-			pageSteps.when('page').then((steps) => steps?.resume.episode ?? null)
+		return answerForClick(
+			pageSteps.now('page')?.resume.episode,
+			() => pageSteps.when('page').then((steps) => steps?.resume.episode),
+			holds,
+			() => clickWait.begin(control)
 		);
+	}
+	/** A click that needed where Play goes, which could not be asked: it
+	 *  says so, and the next click asks again. */
+	function notifyUnchecked() {
+		toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() });
 	}
 
 	/** Whether the last watched episode was left part-way, its position
@@ -1800,6 +1814,9 @@
 				isSingleVideo: singleVideo,
 				resumeEntry,
 				defaultEpisode: pageSteps.now('page')?.resume.episode ?? null,
+				// Past its short waits, the question could not be asked: Play
+				// says it could not check, naming no episode.
+				unanswered: pageSteps.failed(),
 				leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null),
 				// The video Play opens, named as one where it holds several,
 				// as its tile is ($lib/detail/unit-words).
@@ -1971,6 +1988,10 @@
 	 *  too, so it wraps where the buttons will; the answer it waits for
 	 *  can still change them, where it changes the count they name. */
 	const playText = $derived(playUnaired ? unairedLabel(airing?.next_airing_at ?? null) : playLabel);
+	/** Where Play goes could not be asked: the button says so. */
+	const playUnchecked = $derived(!playUnaired && playState.kind === 'unchecked');
+	/** Play waits for where it goes: before its answer, or on a click. */
+	const playBusy = $derived(playState.kind === 'play' || clickWait.is('play'));
 
 	/** Waits, busy, while the resume row is being read again — it is
 	 *  the one a click goes on from — for at most a bound; whether the
@@ -2010,14 +2031,20 @@
 			rowSettled: resumeRowSettled,
 			open: () => {
 				// The episode Play would open, asked for first when it is not
-				// in yet ($lib/navigation/held); `null` when the backend
-				// cannot say, and the picker names none, as Play opens
-				// nothing. A page that resumes no row hands no episode: the
-				// picker asks where the card's line goes, as Play asks.
-				const resumes = resumeEntry !== null;
-				void clickActsOn(actions, resumes ? defaultEpisode() : null, (episode) => {
-					void linkSession.start(resumes ? episode : undefined);
-				});
+				// in yet, Change busy meanwhile ($lib/availability/steps-click);
+				// `null` when the backend cannot say, and the picker names
+				// none, as Play opens nothing. A page that resumes no row hands
+				// no episode: the picker asks where the card's line goes, as
+				// Play asks.
+				const holds = actions.click();
+				if (resumeEntry === null) {
+					// The picker asks itself; Change is busy until it opens,
+					// or the opening is given up.
+					const end = clickWait.begin('change');
+					return void linkSession.start(undefined).finally(end);
+				}
+				const start = (episode: number | null) => void linkSession.start(episode);
+				void actOnAnswer(playTarget('change', holds), start, () => start(null));
 			}
 		});
 	}
@@ -2032,10 +2059,13 @@
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (playUnaired || airingIsPending) return;
 		// The episode may be asked for first: the click acts on its
-		// answer only while it still holds the page.
-		const known = whileHeld(defaultEpisode(), actions.click());
-		const episode = known instanceof Promise ? await known : known;
-		if (episode === null || playUnaired || airingIsPending) return;
+		// answer only while it still holds the page, and says so when it
+		// could not be asked.
+		await actOnAnswer(playTarget('play', actions.click()), playFrom, notifyUnchecked);
+	}
+	/** Play's click, once it knows the episode it opens. */
+	function playFrom(episode: number) {
+		if (playUnaired || airingIsPending) return;
 		// A place kept inside a file that holds several episodes opens
 		// that file where the episode begins ($lib/play/opened-inside).
 		// The play is asked with the later episode whose place it opens.
@@ -2075,9 +2105,15 @@
 		if (!detail || nothingAiredYet || airingIsPending) return;
 		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
 		if (!detail || nothingAiredYet || airingIsPending) return;
-		const known = whileHeld(defaultEpisode(), actions.click());
-		const named = known instanceof Promise ? await known : known;
-		if (named === null || !detail || nothingAiredYet || airingIsPending) return;
+		// The dialog here hides "This episode": the episode Play names
+		// only seeds it, and it opens on All, or on Range's whole listed
+		// range. So where Play goes not being known opens it from the
+		// first episode rather than not at all.
+		await actOnAnswer(playTarget('download', actions.click()), openDownload, () => openDownload(1));
+	}
+	/** Download's click, once it knows the episode the dialog opens on. */
+	function openDownload(named: number) {
+		if (!detail || nothingAiredYet || airingIsPending) return;
 		// Play may name an episode held back, past the last that plays or
 		// in a hole: the dialog opens within its window, on an episode
 		// that plays ($lib/availability/episode-offer).
@@ -2130,6 +2166,9 @@
 		stepsAs: (kitsuId) =>
 			kitsuId === id ? { cap: stepsCap(), mode: audio, ...copyNamed(audio) } : {}
 	});
+	/** Change waits for the episode its picker names, Play's or the
+	 *  card's line's, until the picker opens. */
+	const changeBusy = $derived(clickWait.is('change') && !linkSession.open);
 	// Every link answered while the page is on screen, made here or on a
 	// page since left ($lib/history/link-deps.ts), reads the show's
 	// history again: the page's Continue follows the rows the link wrote.
@@ -2227,7 +2266,7 @@
 					{#if guessedRow !== null && !(linkSession.settled && !linkSession.offer)}
 						<!-- Held open from the first paint when a guessed card opened
 						     the page, so the line arriving moves nothing below it. -->
-						<p class="guess-note">
+						<p class="guess-note" aria-busy={linkSession.settled ? undefined : 'true'}>
 							{#if linkSession.offer}
 								<GuessMark size={16} />
 								<span class="guess-note-text" title={linkSession.offer.entry.title}
@@ -2239,6 +2278,7 @@
 									type="button"
 									class="guess-note-change"
 									disabled={!playKnown || resumeWaiting}
+									aria-busy={changeBusy ? 'true' : undefined}
 									onclick={() => void startLinkPicker()}>{m.detail_link_change()}</button
 								>
 							{/if}
@@ -2298,6 +2338,13 @@
 													>{m.detail_ep_held()} · {m.detail_ep_held_again()}</span
 												>
 											</span>
+										{:else if playUnchecked}
+											<span class="play-words">
+												<span>{playText}</span>
+												<span class="play-held"
+													>{m.detail_play_unchecked()} · {m.detail_ep_held_again()}</span
+												>
+											</span>
 										{:else}
 											<span>{playText}</span>
 										{/if}
@@ -2316,6 +2363,7 @@
 									onclick={onPlay}
 									disabled={actionBusy || resumeWaiting || playUnaired || airingIsPending}
 									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
+									aria-busy={playBusy ? 'true' : undefined}
 								>
 									<span aria-hidden="true">▸</span>
 									{#if playHeld}
@@ -2327,6 +2375,15 @@
 												>{m.detail_ep_held()} · {m.detail_ep_held_again()}</span
 											>
 										</span>
+									{:else if playUnchecked}
+										<!-- Where Play goes could not be asked: said in the same
+										     place, and a press asks again. -->
+										<span class="play-words">
+											<span>{playText}</span>
+											<span class="play-held"
+												>{m.detail_play_unchecked()} · {m.detail_ep_held_again()}</span
+											>
+										</span>
 									{:else}
 										<span>{playText}</span>
 									{/if}
@@ -2336,6 +2393,7 @@
 									class="btn btn-outline"
 									onclick={onDownload}
 									disabled={nothingAiredYet || airingIsPending}
+									aria-busy={clickWait.is('download') ? 'true' : undefined}
 									title={playUnaired ? m.detail_ep_unaired_tooltip() : undefined}
 								>
 									<span aria-hidden="true">↓</span>
@@ -4322,5 +4380,11 @@
 	}
 	.btn-held {
 		opacity: 0.86;
+	}
+	/* A control waiting for where the steps go: the pointer says so, as a
+	   Continue card's does while it checks again. */
+	.btn[aria-busy='true'],
+	.guess-note-change[aria-busy='true'] {
+		cursor: progress;
 	}
 </style>

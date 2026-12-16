@@ -8,9 +8,10 @@
  * Only the latest ask's answer is written, while the dialog is still in
  * Range and the viewer has typed nothing since it was asked: typing,
  * even the value an input already held, is the viewer's choice, and a
- * dialog closed and opened again asks afresh. The range the dialog knows
- * without asking (`opening`) is written as it enters Range, so a failed
- * ask leaves that in the inputs. Each ask is handed a signal of its own, aborted
+ * dialog closed and opened again asks afresh. An ask that could not be
+ * answered writes the range the dialog knows without asking (`opening`)
+ * on the same terms, the fallback the dialog had before it asked. Each
+ * ask is handed a signal of its own, aborted
  * once its answer can no longer be written: a later ask replaces it,
  * the viewer types, or the dialog leaves Range, closes or goes
  * (`drop`). So a failed one is not asked again for an answer nothing
@@ -30,13 +31,13 @@ export interface RangeSeedDeps {
 	 *  or `signal` was aborted before it was answered. */
 	open?: (max: number | null, signal: AbortSignal) => Promise<Range | null>;
 	/** The range the dialog knows for a count without asking, written
-	 *  as it enters Range, before the ask. Omitted, nothing is. */
+	 *  when the ask could not be answered. Omitted, nothing is. */
 	opening?: (max: number | null) => Range;
 }
 
 export interface RangeSeed {
-	/** The dialog enters Range: write the range it knows for `max`, and
-	 *  ask for the opening range, dropping any still out. */
+	/** The dialog enters Range: ask for the opening range for `max`,
+	 *  dropping any still out. */
 	ask(max: number | null): void;
 	/** The viewer typed in the inputs: the ask still out is aborted. */
 	typed(): void;
@@ -63,13 +64,14 @@ export function rangeSeed({
 	return {
 		ask(max) {
 			drop();
-			// What the dialog knows is written at once: the answer, if it
-			// comes, writes over it, and a failed ask leaves it.
-			if (opening) apply(opening(max));
 			out = new AbortController();
 			const mine = latest;
 			void open(max, out.signal).then((range) => {
-				if (mine === latest && range && inRange()) apply(range);
+				if (mine !== latest || !inRange()) return;
+				// An ask that could not be answered falls back to what the
+				// dialog knows.
+				const written = range ?? opening?.(max);
+				if (written) apply(written);
 			});
 		},
 		typed: drop,

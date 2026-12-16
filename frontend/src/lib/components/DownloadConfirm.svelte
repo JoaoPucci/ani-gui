@@ -14,7 +14,7 @@
 	import { startDownload } from '$lib/download/start';
 	import { modal } from './modal-layer';
 	import { downloadQualityLabel } from '$lib/download/download-quality';
-	import { RANGE_FALLBACK_CAP } from '$lib/download/default-range';
+	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
 	import { rangeSeed } from '$lib/download/range-seed';
 	import { rangeError as rangeErrorFor } from '$lib/download/range-error';
 	import type { DownloadArgs } from '$lib/api';
@@ -66,14 +66,17 @@
 	const rangeMax = $derived(maxEpisode ?? RANGE_FALLBACK_CAP);
 
 	// Range's opening range, asked for as the dialog enters Range and
-	// written once it lands, unless the viewer typed meanwhile or the
-	// dialog left Range ($lib/download/range-seed).
+	// written once it lands, or the whole listed range when it could not
+	// be asked, unless the viewer typed meanwhile or the dialog left Range
+	// ($lib/download/range-seed).
 	const seed = rangeSeed({
 		inRange: () => mode === 'range',
 		apply: (range) => {
 			startEp = range.start;
 			endEp = range.end;
-		}
+		},
+		// The whole listed range, for an ask that could not be answered.
+		opening: knownRange
 	});
 
 	let dir = $state('');
@@ -108,8 +111,9 @@
 			endEp = clickedEp;
 			mode = desiredMode;
 			// Starting directly in Range (detail page, count unknown):
-			// seed with the backend's opening range so the user lands
-			// on a useful default rather than clicked-ep..clicked-ep.
+			// seed with the backend's opening range (the whole listed range
+			// when it cannot be asked) so the user lands on a useful default
+			// rather than clicked-ep..clicked-ep.
 			if (desiredMode === 'range') seed.ask(maxEpisode);
 		} else {
 			// Closed: an opening range still out answers to nothing.
