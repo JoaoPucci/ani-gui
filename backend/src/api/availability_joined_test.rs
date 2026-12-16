@@ -92,6 +92,38 @@ async fn continue_opens_the_file_where_two_begins_and_next_goes_as_far_as_the_pl
     }
 }
 
+/// From the extra 1.5, which is a file of its own beside the file of 1
+/// and 2, Next, auto-play and Continue after it go past the file to 3
+/// with the switch on: no source holds 2 on its own. With it off, 2.
+#[tokio::test]
+async fn from_an_extra_beside_the_file_the_steps_go_past_it() {
+    let kitsu = kitsu().await;
+    let body = json!({ "asks": [
+        { "cap": 3, "extras": ["1.5"], "playing": 1.5, "kitsu_id": "1", "mode": "sub" },
+        { "cap": 3, "extras": ["1.5"], "last_watched": 1.5, "kitsu_id": "1", "mode": "sub" }
+    ]})
+    .to_string();
+    for (on, past) in [(true, 3.0), (false, 2.0)] {
+        let state = seated(&kitsu, on);
+        let steps = answered(&test_router(Arc::clone(&state)), STEPS, &body).await["steps"].clone();
+        assert_eq!(
+            steps[0]["around"]["next"],
+            json!({ "episode": past, "open": true }),
+            "switch on: {on}"
+        );
+        assert_eq!(
+            steps[0]["around"]["previous"]["episode"].as_f64(),
+            Some(1.0)
+        );
+        assert_eq!(
+            steps[1]["resume"]["episode"].as_f64(),
+            Some(past),
+            "switch on: {on}"
+        );
+        assert!(steps[1].get("resume_at").is_none());
+    }
+}
+
 /// Every source noting it has nothing for episode 2 of show 1, in the
 /// subtitled audio.
 fn holed(state: &AppState) {
