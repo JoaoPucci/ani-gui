@@ -136,6 +136,7 @@
 	import { extraOnPage, parseHistoryEpisode, wholeEpisodeCount } from '$lib/play/episode-number';
 	import { fallbackTileTitle } from '$lib/play/tile-title';
 	import { leftPartWay as keptPartWay, markStarted, movePosition } from '$lib/play/watch-position';
+	import { openChangeShow } from '$lib/detail/change-show';
 	import { joinResumeRefresh, refreshedResume } from '$lib/detail/resume-refresh';
 	import { warmResumeEpisode } from '$lib/detail/resume-warm';
 	import { settledWithin } from '$lib/detail/resume-join';
@@ -1765,15 +1766,19 @@
 	const playKnown = $derived(availabilityResolved && !airingIsPending);
 
 	/** Open the change-show picker on the episode Play's rule gives,
-	 *  once Play could name it: from the row the page resumes (the one
-	 *  Play opens), else the card's line (Play then offers episode 1),
-	 *  counted as the page counts the show. */
-	async function onChangeShow() {
-		if (!playKnown) return;
-		// The row Play goes on from, while it is being read again.
-		if (resumeRefresh.refreshing() && !(await resumeRowSettled())) return;
-		if (!playKnown || !linkSession.offer) return;
-		void linkSession.start(defaultEpisode(resumeEntry ?? linkSession.offer.entry));
+	 *  once Play could name it ($lib/detail/change-show): from the row
+	 *  the page resumes (the one Play opens), else the card's line (Play
+	 *  then offers episode 1), counted as the page counts the show. */
+	function onChangeShow() {
+		return openChangeShow({
+			playKnown: () => playKnown,
+			refreshing: () => resumeRefresh.refreshing(),
+			rowSettled: resumeRowSettled,
+			open: () => {
+				const line = linkSession.offer?.entry;
+				if (line) void linkSession.start(defaultEpisode(resumeEntry ?? line));
+			}
+		});
 	}
 
 	// Change, which focus goes back to when the picker closes with
@@ -1953,7 +1958,7 @@
 									type="button"
 									class="guess-note-change"
 									disabled={!playKnown || resumeWaiting}
-									onclick={onChangeShow}>{m.detail_link_change()}</button
+									onclick={() => void onChangeShow()}>{m.detail_link_change()}</button
 								>
 							{/if}
 						</p>
