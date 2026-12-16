@@ -1,7 +1,5 @@
 import type { AiringStatus, HistoryEntry, KitsuAnimeRef, KitsuEpisode } from '$lib/api';
-import { EPISODES_KITSU_PAGE_SIZE } from './resolve';
-import { continueEpisode } from '$lib/play/next-episode';
-import { resumeCap } from '$lib/detail/episode-caps';
+import { rowTarget } from './row-target';
 
 export interface ContinueRowReadyDeps {
 	/** Snapshot of the current history list, keyed by entry id. The
@@ -101,9 +99,6 @@ export interface ContinueRowReadyHandler {
  * lines of imperative logic [...] extract it into a sibling .ts
  * module under $lib and unit-test the module").
  */
-/** The Kitsu episode page holding episode `n`. */
-const pageOf = (n: number) => Math.max(1, Math.ceil(n / EPISODES_KITSU_PAGE_SIZE));
-
 export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): ContinueRowReadyHandler {
 	// The loader fires twice per probed row — once at match release,
 	// once when the probe refines the cap. Each fire that names a NEW
@@ -129,38 +124,12 @@ export function makeContinueRowReadyHandler(deps: ContinueRowReadyDeps): Continu
 	const shown = new Map<string, string>();
 	// Rows handed a match: a retarget leaves any other alone.
 	const placed = new Set<string>();
-	// The episode a card offers, the Kitsu page holding it, and the
-	// request key the two make.
-	const targetOf = (entry: HistoryEntry, match: KitsuAnimeRef, playableCount: number | null) => {
-		// Raw ep_no — not resolveHistoryEntry.kitsuEpisode. The resolver
-		// defensively normalizes a malformed ep_no (`'abc'`, `'0'`,
-		// empty) to displayEpisode=1, which would make the handler
-		// advance the row to episode 2 (last+1=1+1) instead of treating
-		// it as a no-history row. The home card reads the raw ep_no
-		// through the same continueEpisode (a recap's "7.5" stays 7.5),
-		// which lets pickNextEpisode collapse a missing one to episode 1.
-		// The cap is the show page's (`resumeCap`): an airing show's card
-		// stops at the aired count.
-		const count = playableCount ?? match.episode_count ?? null;
-		const cap = resumeCap(
-			playableCount,
-			match.episode_count ?? null,
-			deps.airingFor?.(match.id) ?? null
-		);
-		const nextEpisode = continueEpisode(match.id, entry.ep_no, cap, deps.leftPartWay);
-		const kitsuPage = pageOf(nextEpisode);
-		// Stopped at the aired count, the card's page may end at it: the
-		// next page holds whether the episode after is dated as out — the
-		// page the show page reads to show it.
-		const stopped = cap !== null && cap !== count && nextEpisode === cap;
-		const floorPage = stopped && pageOf(cap + 1) !== kitsuPage ? pageOf(cap + 1) : null;
-		return {
-			nextEpisode,
-			kitsuPage,
-			floorPage,
-			target: `${match.id}|${kitsuPage}|${nextEpisode}`
-		};
-	};
+	// The episode a card offers and the pages it reads ($lib/history/row-target).
+	const targetOf = (entry: HistoryEntry, match: KitsuAnimeRef, playableCount: number | null) =>
+		rowTarget(entry.ep_no, match, playableCount, {
+			airing: deps.airingFor?.(match.id) ?? null,
+			leftPartWay: deps.leftPartWay
+		});
 	// Read the card's episode, unless that read is already out.
 	const place = (
 		entryId: string,
