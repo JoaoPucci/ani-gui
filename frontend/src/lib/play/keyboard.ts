@@ -20,8 +20,8 @@
  *   f / F             → toggle fullscreen
  *   m / M             → toggle mute
  *
- * `n` and `p` are taken only when the Next and Previous buttons would
- * take a click: the page's handlers for both go by one answer
+ * `n` and `p` go by the answer the Next and Previous buttons are
+ * enabled by: the page's handlers for keys and buttons alike read it
  * ($lib/play/step-enabled), so a key never does what its button would
  * turn away.
  *
