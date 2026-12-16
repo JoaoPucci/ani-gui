@@ -2096,7 +2096,10 @@
 		// The video the episode starts, as the page draws its tile: the
 		// picker names it so too ($lib/history/link-unit).
 		unitLast: (kitsuId, episode) =>
-			kitsuId === id ? (joinStartingAt(episode, offered)?.last ?? null) : null
+			kitsuId === id ? (joinStartingAt(episode, offered)?.last ?? null) : null,
+		// The audio and copy the page's Play asks its steps in: a row it
+		// does not resume is asked where its Continue goes as its card asks.
+		stepsAs: (kitsuId) => (kitsuId === id ? { mode: audio, ...copyNamed(audio) } : {})
 	});
 	// Every link answered while the page is on screen, made here or on a
 	// page since left ($lib/history/link-deps.ts), reads the show's

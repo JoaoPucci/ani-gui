@@ -14,24 +14,31 @@ import type { LinkOffer } from './link-offer';
 export class OfferEpisode {
 	// Where the offer's card goes on Continue, as the backend answers it.
 	#steps: StepsBook;
+	// The audio and copy the surface asks the show's steps in.
+	#stepsAs: ((kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>) | undefined;
 
 	constructor(
 		ask: (asks: StepsAsk[]) => Promise<Steps[]>,
 		stepsAs?: (kitsuId: string) => Pick<StepsAsk, 'mode' | 'version'>
 	) {
 		this.#steps = new StepsBook(ask);
-		void stepsAs;
+		this.#stepsAs = stepsAs;
 	}
 
 	/** Ask where a Continue click on the card of `offer` goes — with
 	 *  the guessed show's count, as the card's own click does before its
-	 *  cap is measured — settling once that is answered. */
+	 *  cap is measured, and naming the show and the audio and copy the
+	 *  surface asks it in, so the files the sources keep are stepped past
+	 *  as the click steps them — settling once that is answered. */
 	ask(offer: LinkOffer | null): Promise<void> {
 		if (offer) {
+			const show = offer.current.id;
 			this.#steps.update({
 				offer: {
 					cap: offer.current.episode_count,
-					last_watched: parseHistoryEpisode(offer.entry.ep_no)
+					last_watched: parseHistoryEpisode(offer.entry.ep_no),
+					kitsu_id: show,
+					...this.#stepsAs?.(show)
 				}
 			});
 		}
