@@ -345,7 +345,12 @@ describe('a Continue card for a show still airing', () => {
 			settle: false
 		});
 		await until(() => offers(20), 'the card to offer episode 20 again');
-		target.querySelector<HTMLButtonElement>('.resume-link')!.click();
+		const pill = () => target.querySelector<HTMLButtonElement>('.resume-link');
+		await until(() => pill() !== null, "the card's pill");
+		// Still at 20 as the pill is clicked: a page that landed first
+		// would leave nothing for the check to race.
+		expect(offers(20)).toBe(true);
+		pill()!.click();
 		await until(() => offers(21), 'the card to move on to episode 21');
 		await until(() => target.querySelector('dialog')?.open === true, 'the picker');
 		expect(target.querySelector('dialog')!.textContent).toContain(
