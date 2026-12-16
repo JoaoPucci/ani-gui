@@ -100,9 +100,9 @@ export function createLookBook(proxy: ProxyUrl, remembered: Map<string, Remember
 		/** The look the card `entryId` is pinned to for the show
 		 *  `matchId`, as it draws it, if any. */
 		kept(entryId: string, matchId: string): KeptLook | null {
-			void entryId;
-			void matchId;
-			return null;
+			const pin = pins.get(entryId);
+			if (!pin || pin.look.matchId !== matchId) return null;
+			return { look: pin.look, instant: pin.instant, landedOver: pin.landedOver };
 		},
 		look(entryId: string, key: string, inputs: LookInputs): CardLookState {
 			const pin = pinFor(entryId, key, inputs);
@@ -137,8 +137,10 @@ export type KeptLook = Omit<CardLookState, 'text'>;
 
 /** What a matched card draws once the backend could not be asked which
  *  episode it plays, past the waits a failed question is asked again
- *  on: what it knows without that answer, never a skeleton. The show's
- *  poster, else the two-letter placeholder, and the row's title, naming
+ *  on: what it knows without that answer, never a skeleton. The look
+ *  the card already draws (`kept`, one remembered from an earlier
+ *  visit), so its artwork never changes late; else the show's poster,
+ *  else the two-letter placeholder. Either way the row's title, naming
  *  no episode. Nothing is pinned or remembered: once the answer lands,
  *  the card draws through the book as any card does. */
 export function unansweredLook(
@@ -147,7 +149,8 @@ export function unansweredLook(
 	proxy: ProxyUrl,
 	kept: KeptLook | null = null
 ): CardLookState {
-	void kept;
+	const text = { show, tag: null, title: null, episodeLabel: null, range: null };
+	if (kept) return { ...kept, text };
 	const poster = proxy(posterSource(match));
 	return {
 		look: {
@@ -155,7 +158,7 @@ export function unansweredLook(
 			matchId: match.id,
 			episode: null
 		},
-		text: { show, tag: null, title: null, episodeLabel: null, range: null },
+		text,
 		instant: false,
 		landedOver: null
 	};

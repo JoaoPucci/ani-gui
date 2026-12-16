@@ -1963,13 +1963,19 @@
 			{@const held = match ? cardHeld(showOffers, match.id, nextEpisode) : false}
 			{@const heldChecking = held && heldBusy === entry.id}
 			<!-- Past the waits its question is asked again on, a card the
-			     backend could not say where it goes draws what it knows,
-			     names no episode and says so, never a skeleton; a click asks
-			     again ($lib/history/look-book unansweredLook). -->
+			     backend could not say where it goes draws what it knows, the
+			     artwork it already shows kept, names no episode and says so,
+			     never a skeleton; a click asks again
+			     ($lib/history/look-book unansweredLook). -->
 			{@const unanswered =
 				match && resumable && nextEpisode === null && cardSteps.failed() ? match : null}
 			{@const card = unanswered
-				? unansweredLook(unanswered, target.displayTitle, imageProxyUrl)
+				? unansweredLook(
+						unanswered,
+						target.displayTitle,
+						imageProxyUrl,
+						lookBook.kept(entry.id, unanswered.id)
+					)
 				: lookBook.look(entry.id, lookKey(entry), {
 						match: drawn,
 						episode: ep,
